@@ -17,71 +17,46 @@ item_ids:
   <ItemIcon id="ae2lt:wireless_receiver" />
 </ItemGrid>
 
-The Wireless Network system lets you extend your Overloaded ME network across long distances — or even across dimensions — without running cables. A **Wireless Overloaded Controller** broadcasts on a frequency, and one or more **Wireless Receivers** tune in to create a virtual grid connection.
+The wireless network system provides both **remote ME grid bridging** and **wireless terminal coverage** using two wireless controller tiers (both inheriting Overloaded ME Controller multiblock behavior) and the Wireless Receiver.
 
-## Components
+## Wireless Controller Comparison
 
-### Wireless Overloaded Controller
+| Feature | Wireless Overloaded Controller | Advanced Wireless Overloaded Controller |
+|---------|--------------------------------|-----------------------------------------|
+| Remote ME Grid Range | Same dimension | Cross-dimension |
+| Channels per Wireless Receiver Link | Default **32 channels** per link (scales with AE2 channel multiplier) | High-capacity wireless link |
+| Wireless Terminal Coverage | Full dimension of the controller | Cross-dimensional |
+| Frequency Card Direct Linking & Remote FE | Not supported | Supported (with [Overloaded Frequency Card](overloaded-frequency-card.md)) |
 
-<Row>
-  <BlockImage id="ae2lt:wireless_overloaded_controller" scale="4" />
-</Row>
+## Remote ME Grid Bridging
 
-The **Wireless Overloaded Controller** is an [Overloaded ME Controller](overloaded-controller.md) that doubles as a wireless transmitter. It broadcasts its grid node on a selected frequency so that remote Wireless Receivers can connect to it.
+1. Place a Wireless or Advanced Wireless Overloaded Controller in your controller multiblock (one transmitter represents the entire controller multiblock).
+2. Right-click it to open the frequency UI, create a frequency, and bind it. **Only one transmitter may hold a given frequency at a time.**
+3. Place a **Wireless Receiver** (5 AE/t idle drain, binds one frequency at a time) at your remote site and bind it to the same frequency.
+4. The transmitter must stay chunk-loaded, online, and free of network conflicts or boot states for remote links to activate.
 
-* Supplies the same extra channels and energy as a regular Overloaded Controller
-* One Wireless or Advanced Wireless Overloaded Controller is enough for the whole Overloaded Controller multiblock; the other controller blocks can stay regular Overloaded ME Controllers
-* Each controller can only broadcast on **one frequency** at a time
-* A frequency can only be occupied by one transmitter at a time
-* Same-dimension only; each receiver link has a limited channel capacity (**32 channels** in the default AE2 channel mode)
+## Wireless Terminal Coverage
 
-### Advanced Wireless Overloaded Controller
+Terminal coverage does not require broadcasting a frequency:
 
-<Row>
-  <BlockImage id="ae2lt:advanced_wireless_overloaded_controller" scale="4" />
-</Row>
+* Bind your wireless terminal directly to a Wireless / Advanced Wireless Overloaded Controller (or to an AE2 Wireless Access Point on the same network) to gain same-dimension or cross-dimension coverage.
+* Requires the network, binding anchor, and covering controller to stay online; terminal power consumption is calculated at the equivalent base range of a vanilla AE2 Wireless Access Point.
 
-The **Advanced Wireless Overloaded Controller** is the upgraded variant with two key improvements:
+## Frequency UI & Security
 
-* **Cross-dimension support**: Wireless Receivers in other dimensions can connect to it
-* **Unlimited channel capacity**: removes the per-receiver channel limit entirely (this does not mean truly infinite channels; read carefully!)
+The frequency interface exposes five management pages:
 
-### Wireless Receiver
+* **Overview**: Displays active connection and channel summaries.
+* **Frequencies**: Search, create, bind, or **Disconnect** (use Disconnect for normal unbinding).
+* **Members**: Manage Owner, Admin, and Member roles.
+* **Network Management**: Split into **ME Devices**, **FE Power**, and **Frequency Links**:
+  * **ME Devices**: Locate devices or remotely open supported native GUIs (subject to permissions, chunk loading, and target capabilities).
+  * **FE Power**: Displays average real transfer rate (FE/t, including idle time) over 1t, 1s, 5s, 30s, and 1min windows; unbinding here only removes wireless FE links.
+  * **Frequency Links**: Inspects Wireless Receiver and Frequency Card connections and loaded status.
+* **Settings**: Edit name, color, security level, password, or **Delete** (Owner only; deletes all links on that frequency).
 
-<Row>
-  <BlockImage id="ae2lt:wireless_receiver" scale="4" />
-</Row>
+### Security Levels
 
-The **Wireless Receiver** is the counterpart that connects to a remote Wireless Overloaded Controller. Place it anywhere in the world, set it to the same frequency as the controller, and a virtual grid connection is established automatically.
-
-* Consumes 5 AE/t idle power
-* Can only connect to one frequency at a time
-* Cross-dimension connections require an **Advanced** Wireless Overloaded Controller on the transmitter side
-
-## Setting Up
-
-1. Place or replace one block in the Overloaded Controller multiblock with a **Wireless Overloaded Controller**, then right-click it to open the frequency GUI
-2. Select or create a frequency
-3. Place a **Wireless Receiver** at the remote location and right-click it to open its frequency GUI
-4. Select the same frequency — the receiver will automatically establish a virtual connection to the controller's grid
-
-Once connected, the receiver acts as if it were physically cabled to the controller. Devices attached to the receiver's local network gain access to the controller's ME network, including channels, storage, and crafting.
-
-## Frequency Security
-
-Frequencies support access control:
-
-| Level | Behavior |
-|-------|----------|
-| Public | Anyone can bind a receiver to this frequency |
-| Private | Only the frequency owner and allowed members can bind |
-| Encrypted | Requires a password to bind |
-
-Unbound controllers and receivers are always accessible regardless of security level.
-
-## Tips
-
-* Use the Advanced variant when you need to bridge networks across dimensions
-* Use the Advanced variant when one receiver must serve more channels than the ordinary wireless link allows
-* A single controller can serve many receivers — each receiver creates its own virtual connection
-* You do not need to replace every block in the multiblock with a wireless variant; add more wireless controllers only when you intentionally want extra independent transmitter frequencies
+* **Public**: Anyone may bind; non-members are automatically registered as regular members on their first successful bind.
+* **Private**: Restricted strictly to listed members.
+* **Encrypted**: Authorized members bind directly **without re-entering the password**; new users who enter the correct password join and are registered as regular members.

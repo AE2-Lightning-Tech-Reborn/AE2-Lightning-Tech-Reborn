@@ -6,6 +6,7 @@ import appeng.api.config.CopyMode;
 import appeng.api.config.Settings;
 import appeng.client.gui.Icon;
 import appeng.client.gui.style.Blitter;
+import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.widgets.IconButton;
 import appeng.client.gui.widgets.ToggleButton;
@@ -122,7 +123,14 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
                 Component.translatable("ae2lt.tianshu.work.cell_copy_keep")));
         keepCellConfig.setDisableBackground(true);
         widgets.add("cellKeepConfig", keepCellConfig);
-        anvilName = new AETextField(style, font, 0, 0, 128, 12);
+        anvilName = new AETextField(style, font, 0, 0, 128, 12) {
+            @Override
+            public boolean isMouseOver(double mouseX, double mouseY) {
+                // AEBaseScreen converts right-clicks over widgets to left-clicks. The hidden
+                // anvil editor overlaps the crafting grid, so it must not participate in hit tests.
+                return visible && active && super.isMouseOver(mouseX, mouseY);
+            }
+        };
         anvilName.setBordered(false);
         anvilName.setTooltipMessage(List.of(Component.translatable("ae2lt.tianshu.work.anvil_name")));
         anvilName.setMaxLength(50);
@@ -411,9 +419,9 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
             // Center the range between the two controls, including when both row numbers have two digits.
             int centerX = (previousCell.getX() + previousCell.getWidth() + nextCell.getX()) / 2 - leftPos;
             int textY = previousCell.getY() - topPos + (previousCell.getHeight() - font.lineHeight) / 2;
-            graphics.drawString(font, rows, centerX - font.width(rows) / 2, textY, 0x413f54, false);
+            graphics.drawString(font, rows, centerX - font.width(rows) / 2, textY, getStyle().getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
         } else if (menu.workPage == TianshuWorkPage.ANVIL) {
-            graphics.drawString(font, "+", compact ? 115 : 58, imageHeight - (compact ? 133 : 129), 0x413f54, false);
+            graphics.drawString(font, "+", compact ? 115 : 58, imageHeight - (compact ? 133 : 129), getStyle().getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
             anvilCostView.renderCost(graphics, compact ? 92 : 8, imageHeight - 109, compact ? 93 : 160, mouseX, mouseY);
         }
     }

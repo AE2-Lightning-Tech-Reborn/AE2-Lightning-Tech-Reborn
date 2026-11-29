@@ -4,12 +4,10 @@ import com.moakiee.ae2lt.logic.transfer.TransferPollSchedule;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
-import java.util.function.Function;
 import java.util.function.Predicate;
 
 import org.jetbrains.annotations.Nullable;
@@ -41,8 +39,7 @@ final class ProviderWirelessDispatch {
     private final Predicate<WirelessConnection> blocked = overflow::contains;
     private final Map<WirelessConnection, ConnectionState> states = new HashMap<>();
     private final List<WirelessConnection>[] wheel;
-    private final ReadyQueue<WirelessConnection, ConnectionState> singleReady;
-    private final ReadyQueue<WirelessConnection, ConnectionState> evenReady;
+    private final ReadyQueue ready = new ReadyQueue();
     private final DispatchFairnessScheduler<WirelessConnection, IPatternDetails> fairness =
             DispatchFairnessScheduler.forCanonicalPatterns();
     private final WirelessBatchCadence<WirelessConnection> batchCadence =
@@ -76,8 +73,6 @@ final class ProviderWirelessDispatch {
         for (int i = 0; i < wheel.length; i++) {
             wheel[i] = new ArrayList<>();
         }
-        singleReady = new ReadyQueue<>(states::get);
-        evenReady = new ReadyQueue<>(states::get);
     }
 
     WirelessOverflowQueue overflow() {
@@ -92,13 +87,6 @@ final class ProviderWirelessDispatch {
     @Nullable
     ConnectionState existingState(WirelessConnection connection) {
         return states.get(connection);
-    }
-
-    ReadyQueue<WirelessConnection, ConnectionState> readyQueue(
-            WirelessDispatchMode mode) {
-        return mode == WirelessDispatchMode.SINGLE_TARGET
-                ? singleReady
-                : evenReady;
     }
 
     DispatchFairnessScheduler<WirelessConnection, IPatternDetails>.Pass beginFairPass(
@@ -188,8 +176,7 @@ final class ProviderWirelessDispatch {
         removePenalties(target);
         batchCadence.removeTarget(target);
         fairness.removeTarget(target);
-        evenReady.remove(target);
-        singleReady.remove(target);
+        ready.remove(target);
         if (states.remove(target) != null) {
             // A transient hard failure can remove a target while the validated
             // connection list still contains the same address. Force prepare()
@@ -214,17 +201,16 @@ final class ProviderWirelessDispatch {
     void prepare(
             List<WirelessConnection> valid,
             long gameTick,
-            boolean fastMode,
-            WirelessDispatchMode mode) {
+            boolean fastMode) {
         maintain(gameTick);
         if (structuresDirty || valid != validReference) {
             if (!structuresDirty && valid.equals(validReference)) {
                 validReference = valid;
             } else {
-                rebuild(valid, gameTick, mode);
+                rebuild(valid, gameTick);
             }
         }
-        advance(gameTick, fastMode, mode);
+        advance(gameTick, fastMode);
     }
 
     long dispatchBatch(
@@ -250,6 +236,21 @@ final class ProviderWirelessDispatch {
             BatchAttempt attempt,
             Predicate<WirelessConnection> alive,
             Consumer<WirelessConnection> targetRemoved) {
+        return dispatchBatch(mode, pattern, maxCopies, gameTick, fastMode, machineParallelism,
+                attempt, alive, targetRemoved, connection -> false);
+    }
+
+    long dispatchBatch(
+            WirelessDispatchMode mode,
+            IPatternDetails pattern,
+            long maxCopies,
+            long gameTick,
+            boolean fastMode,
+            int machineParallelism,
+            BatchAttempt attempt,
+            Predicate<WirelessConnection> alive,
+            Consumer<WirelessConnection> targetRemoved,
+            Predicate<WirelessConnection> unboundedInputs) {
         if (mode == WirelessDispatchMode.SINGLE_TARGET) {
             touchPattern(pattern, gameTick);
             return dispatchSingleTargetBatch(
@@ -258,7 +259,7 @@ final class ProviderWirelessDispatch {
         }
         return dispatchFairBatch(
                 pattern, maxCopies, gameTick, fastMode, machineParallelism,
-                attempt, alive, targetRemoved);
+                attempt, alive, targetRemoved, unboundedInputs);
     }
 
     boolean dispatchSingleCopy(
@@ -270,8 +271,11 @@ final class ProviderWirelessDispatch {
             SingleAttempt attempt,
             Predicate<WirelessConnection> alive,
             Consumer<WirelessConnection> targetRemoved) {
-        if (mode == WirelessDispatchMode.EVEN_DISTRIBUTION) touchPattern(pattern, gameTick);
-        var readyQueue = readyQueue(mode);
+        if (mode == WirelessDispatchMode.EVEN_DISTRIBUTION) {
+            return dispatchFairSingleCopy(pattern, gameTick, fastMode, targetAttempts,
+                    attempt, alive, targetRemoved);
+        }
+        var readyQueue = ready;
         int scanBudget = Math.min(targetAttempts, readyQueue.size());
         while (scanBudget-- > 0 && !readyQueue.isEmpty()) {
             var connection = readyQueue.peek();
@@ -279,12 +283,6 @@ final class ProviderWirelessDispatch {
                 readyQueue.removeHead();
                 continue;
             }
-            if (mode == WirelessDispatchMode.EVEN_DISTRIBUTION
-                    && retryAfter(connection, pattern, gameTick) > gameTick) {
-                readyQueue.rotateHeadToTail();
-                continue;
-            }
-
             var state = existingState(connection);
             if (state == null || !state.ready) {
                 readyQueue.removeHead();
@@ -298,17 +296,9 @@ final class ProviderWirelessDispatch {
 
             switch (outcome) {
                 case SUCCESS -> {
-                    if (mode == WirelessDispatchMode.EVEN_DISTRIBUTION) {
-                        recordSuccess(connection, pattern, gameTick, true);
-                    }
                     recordPushSuccess(state, probing, gameTick);
                     if (blocked.test(connection)) {
-                        if (mode == WirelessDispatchMode.EVEN_DISTRIBUTION) {
-                            pauseTarget(connection);
-                        }
                         readyQueue.removeHead();
-                    } else if (mode == WirelessDispatchMode.EVEN_DISTRIBUTION) {
-                        readyQueue.rotateHeadToTail();
                     }
                     return true;
                 }
@@ -317,25 +307,88 @@ final class ProviderWirelessDispatch {
                     if (!alive.test(connection)) {
                         removeTarget(connection);
                         targetRemoved.accept(connection);
-                    } else if (mode == WirelessDispatchMode.EVEN_DISTRIBUTION) {
-                        readyQueue.offer(connection);
                     }
                 }
                 case SOFT_FAIL -> {
-                    if (mode == WirelessDispatchMode.SINGLE_TARGET) {
-                        readyQueue.removeHead();
-                        recordPushFailure(state, probing, gameTick);
-                        scheduleAfterFailure(
-                                connection, state, fastMode, mode);
-                    } else {
-                        long due = recordRejection(
-                                connection, pattern, gameTick, fastMode);
-                        excludeUntil(pattern, connection, due, gameTick);
-                        readyQueue.rotateHeadToTail();
-                    }
+                    readyQueue.removeHead();
+                    recordPushFailure(state, probing, gameTick);
+                    scheduleAfterFailure(connection, state, fastMode);
                 }
                 case GLOBAL_ABORT -> {
                     return false;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean dispatchFairSingleCopy(
+            IPatternDetails pattern,
+            long gameTick,
+            boolean fastMode,
+            int targetAttempts,
+            SingleAttempt attempt,
+            Predicate<WirelessConnection> alive,
+            Consumer<WirelessConnection> targetRemoved) {
+        // A provider-wide cursor can pin interleaved recipes to different
+        // machines forever. Account for each recipe's successful copies just
+        // as the batch path does, without imposing a batch refill delay.
+        try (var pass = beginFairPass(pattern, gameTick)) {
+            int budget = Math.min(targetAttempts, pass.activeTargetsAtStart());
+            while (budget-- > 0) {
+                var connection = pass.poll();
+                if (connection == null) break;
+                if (blocked.test(connection)) {
+                    pauseTarget(connection);
+                    continue;
+                }
+                long due = retryAfter(connection, pattern, gameTick);
+                if (due > gameTick) {
+                    pass.cooldown(connection, due);
+                    continue;
+                }
+                var state = existingState(connection);
+                if (state == null) {
+                    pass.remove(connection);
+                    continue;
+                }
+                if (!state.ready) {
+                    pass.cooldown(connection, Math.max(gameTick + 1L, state.cooldownUntil));
+                    continue;
+                }
+
+                boolean probing = isProbing(state, gameTick);
+                var outcome = attempt.push(connection);
+                if (outcome.consumesTargetAttempt()) state.probeArmed = false;
+                switch (outcome) {
+                    case SUCCESS -> {
+                        pass.success(connection, 1L);
+                        recordSuccess(connection, pattern, gameTick, true);
+                        recordPushSuccess(state, probing, gameTick);
+                        if (blocked.test(connection)) {
+                            pauseTarget(connection);
+                            ready.remove(connection);
+                        } else {
+                            long nextPoll = retryAfter(connection, pattern, gameTick);
+                            if (nextPoll > gameTick) pass.cooldown(connection, nextPoll);
+                        }
+                        return true;
+                    }
+                    case HARD_FAIL -> {
+                        if (!alive.test(connection)) {
+                            pass.remove(connection);
+                            removeTarget(connection);
+                            targetRemoved.accept(connection);
+                        } else {
+                            pass.cooldown(connection,
+                                    recordRejection(connection, pattern, gameTick, fastMode));
+                        }
+                    }
+                    case SOFT_FAIL -> pass.cooldown(connection,
+                            recordRejection(connection, pattern, gameTick, fastMode));
+                    case GLOBAL_ABORT -> {
+                        return false;
+                    }
                 }
             }
         }
@@ -349,7 +402,7 @@ final class ProviderWirelessDispatch {
             BatchAttempt attempt,
             Predicate<WirelessConnection> alive,
             Consumer<WirelessConnection> targetRemoved) {
-        var readyQueue = singleReady;
+        var readyQueue = ready;
         long remaining = maxCopies;
         int attemptBudget = Math.min(1, readyQueue.size());
         for (int attempts = 0;
@@ -392,8 +445,7 @@ final class ProviderWirelessDispatch {
                     readyQueue.removeHead();
                     recordPushFailure(state, probing, gameTick);
                     scheduleAfterFailure(
-                            connection, state, fastMode,
-                            WirelessDispatchMode.SINGLE_TARGET);
+                            connection, state, fastMode);
                 }
                 case GLOBAL_ABORT -> {
                     return remaining;
@@ -421,7 +473,8 @@ final class ProviderWirelessDispatch {
             int machineParallelism,
             BatchAttempt attempt,
             Predicate<WirelessConnection> alive,
-            Consumer<WirelessConnection> targetRemoved) {
+            Consumer<WirelessConnection> targetRemoved,
+            Predicate<WirelessConnection> unboundedInputs) {
         long remaining = maxCopies;
         try (var pass = beginFairPass(pattern, gameTick)) {
             int attemptBudget = pass.activeTargetsAtStart();
@@ -443,7 +496,9 @@ final class ProviderWirelessDispatch {
                     continue;
                 }
 
-                long retryAfter = retryAfter(connection, pattern, gameTick);
+                boolean declaredUnbounded = unboundedInputs.test(connection);
+                if (declaredUnbounded) batchCadence.removePattern(connection, pattern);
+                long retryAfter = declaredUnbounded ? gameTick : retryAfter(connection, pattern, gameTick);
                 if (retryAfter > gameTick) {
                     pass.cooldown(connection, retryAfter);
                     continue;
@@ -461,7 +516,7 @@ final class ProviderWirelessDispatch {
                 }
 
                 boolean probing = isProbing(state, gameTick);
-                boolean exploratoryAttempt =
+                boolean exploratoryAttempt = !declaredUnbounded &&
                         batchCadence.isExploratoryAttempt(
                                 connection, pattern);
                 boolean reopenReservoirTail =
@@ -486,7 +541,7 @@ final class ProviderWirelessDispatch {
                 long equalShareLimit = targetsLeft <= 0
                         ? 0L
                         : remaining / targetsLeft;
-                long rampAllowance = ((ProviderTarget) connection)
+                long rampAllowance = declaredUnbounded ? equalShareLimit : ((ProviderTarget) connection)
                         .batchStepRampAllowance(
                                 pattern, equalShareLimit, gameTick);
                 int reservoirCapacity = ((ProviderTarget) connection)
@@ -497,10 +552,10 @@ final class ProviderWirelessDispatch {
                         && rampAllowance <= equalShareLimit) {
                     share = Math.min(
                             remaining,
-                            pass.raiseAllowance(
+                            pass.raiseRampAllowance(
                                     connection, rampAllowance));
                 }
-                if (!bulkRefill && batchCadence.usesSingleChunkRefill(connection, pattern)
+                if (!declaredUnbounded && !bulkRefill && batchCadence.usesSingleChunkRefill(connection, pattern)
                         && (!exploratoryAttempt || !reopenReservoirTail)) {
                     int candidate = ((ProviderTarget) connection)
                             .batchStepProvenChunk(
@@ -540,7 +595,7 @@ final class ProviderWirelessDispatch {
                     if (!grouped || result.ownedCopies >= groupedShare) {
                         successfulTargets++;
                     }
-                    int coverageTicks = batchCadence.recordSuccess(
+                    int coverageTicks = declaredUnbounded ? 1 : batchCadence.recordSuccess(
                             connection,
                             pattern,
                             gameTick,
@@ -555,7 +610,7 @@ final class ProviderWirelessDispatch {
                     recordPushSuccess(state, probing, gameTick);
                     if (blocked.test(connection)) {
                         pauseTarget(connection);
-                        evenReady.remove(connection);
+                        ready.remove(connection);
                     }
                     if (result.outcome == WirelessPushOutcome.GLOBAL_ABORT) {
                         return remaining;
@@ -649,8 +704,7 @@ final class ProviderWirelessDispatch {
     void scheduleAfterFailure(
             WirelessConnection connection,
             ConnectionState state,
-            boolean fastMode,
-            WirelessDispatchMode mode) {
+            boolean fastMode) {
         if (blocked.test(connection)) {
             return;
         }
@@ -658,7 +712,7 @@ final class ProviderWirelessDispatch {
         state.probeArmed = false;
         if (state.cooldownUntil < 0) {
             state.ready = true;
-            enqueue(connection, state, mode);
+            enqueue(connection, state);
             return;
         }
 
@@ -711,7 +765,7 @@ final class ProviderWirelessDispatch {
         for (var slot : wheel) {
             slot.clear();
         }
-        clearReadyQueues();
+        ready.clear();
         patternsChanged();
         states.clear();
     }
@@ -795,12 +849,11 @@ final class ProviderWirelessDispatch {
 
     private void rebuild(
             List<WirelessConnection> valid,
-            long gameTick,
-            WirelessDispatchMode mode) {
+            long gameTick) {
         for (var slot : wheel) {
             slot.clear();
         }
-        clearReadyQueues();
+        ready.clear();
         for (var connection : valid) {
             if (blocked.test(connection)) {
                 continue;
@@ -813,7 +866,7 @@ final class ProviderWirelessDispatch {
             } else {
                 state.ready = true;
                 state.probeArmed = false;
-                enqueue(connection, state, mode);
+                enqueue(connection, state);
             }
         }
         validReference = valid;
@@ -824,8 +877,7 @@ final class ProviderWirelessDispatch {
 
     private void advance(
             long gameTick,
-            boolean fastMode,
-            WirelessDispatchMode mode) {
+            boolean fastMode) {
         if (lastWheelTick < 0) {
             lastWheelTick = gameTick - 1;
         }
@@ -861,7 +913,7 @@ final class ProviderWirelessDispatch {
                     iterator.remove();
                     state.ready = true;
                     state.probeArmed = probe;
-                    enqueue(connection, state, mode);
+                    enqueue(connection, state);
                 }
             }
         }
@@ -870,23 +922,14 @@ final class ProviderWirelessDispatch {
 
     private void enqueue(
             WirelessConnection connection,
-            ConnectionState state,
-            WirelessDispatchMode mode) {
+            ConnectionState state) {
         if (!state.ready || blocked.test(connection)) {
             return;
         }
-        readyQueue(mode).offer(connection);
+        ready.offer(connection);
     }
 
-    private void clearReadyQueues() {
-        singleReady.clear();
-        evenReady.clear();
-        for (var state : states.values()) {
-            state.setQueued(false);
-        }
-    }
-
-    static final class ConnectionState implements ReadyQueue.State {
+    static final class ConnectionState {
         long cooldownUntil = -1L;
         int cooldown = COOLDOWN_INIT;
         int searchLow = COOLDOWN_MIN;
@@ -983,15 +1026,6 @@ final class ProviderWirelessDispatch {
             return searchHigh - searchLow <= COOLDOWN_NEAR_BAND;
         }
 
-        @Override
-        public boolean isQueued() {
-            return queued;
-        }
-
-        @Override
-        public void setQueued(boolean queued) {
-            this.queued = queued;
-        }
     }
 
     private static final class Penalty {
@@ -1024,46 +1058,35 @@ final class ProviderWirelessDispatch {
     }
 
     /** Ready-queue ownership is local because queued state belongs to dispatch. */
-    static final class ReadyQueue<T, S extends ReadyQueue.State> {
-        interface State {
-            boolean isQueued();
+    private final class ReadyQueue {
+        private final ArrayDeque<WirelessConnection> queue = new ArrayDeque<>();
 
-            void setQueued(boolean queued);
-        }
-
-        private final ArrayDeque<T> queue = new ArrayDeque<>();
-        private final Function<T, S> stateLookup;
-
-        ReadyQueue(Function<T, S> stateLookup) {
-            this.stateLookup = stateLookup;
-        }
-
-        boolean offer(T target) {
-            var state = stateLookup.apply(target);
-            if (state == null || state.isQueued()) {
+        boolean offer(WirelessConnection target) {
+            var state = states.get(target);
+            if (state == null || state.queued) {
                 return false;
             }
-            state.setQueued(true);
+            state.queued = true;
             queue.addLast(target);
             return true;
         }
 
-        T peek() {
+        WirelessConnection peek() {
             return queue.peekFirst();
         }
 
-        T removeHead() {
+        WirelessConnection removeHead() {
             var target = queue.pollFirst();
             if (target != null) {
-                var state = stateLookup.apply(target);
+                var state = states.get(target);
                 if (state != null) {
-                    state.setQueued(false);
+                    state.queued = false;
                 }
             }
             return target;
         }
 
-        T rotateHeadToTail() {
+        WirelessConnection rotateHeadToTail() {
             var target = queue.pollFirst();
             if (target != null) {
                 queue.addLast(target);
@@ -1071,13 +1094,13 @@ final class ProviderWirelessDispatch {
             return target;
         }
 
-        boolean remove(T target) {
+        boolean remove(WirelessConnection target) {
             if (!queue.remove(target)) {
                 return false;
             }
-            var state = stateLookup.apply(target);
+            var state = states.get(target);
             if (state != null) {
-                state.setQueued(false);
+                state.queued = false;
             }
             return true;
         }
@@ -1092,12 +1115,8 @@ final class ProviderWirelessDispatch {
 
         void clear() {
             queue.clear();
-        }
-
-        void clear(Collection<S> knownStates) {
-            queue.clear();
-            for (var state : knownStates) {
-                state.setQueued(false);
+            for (var state : states.values()) {
+                state.queued = false;
             }
         }
     }

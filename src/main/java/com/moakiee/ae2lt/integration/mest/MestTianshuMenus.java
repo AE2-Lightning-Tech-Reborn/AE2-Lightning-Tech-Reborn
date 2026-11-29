@@ -26,6 +26,17 @@ final class MestTianshuMenus {
             if (outer == null) super.setCarried(stack); else outer.setCarried(stack);
         }
         @Override public boolean isValidMenu() { return outer == null ? super.isValidMenu() : outer.isValidMenu(); }
+        @Override public java.math.BigInteger getBigStock(appeng.api.stacks.AEKey key) {
+            return outer instanceof com.moakiee.ae2lt.crafting.big.BigTerminalMenu big
+                    ? big.ae2lt$getBigStock(key) : super.getBigStock(key);
+        }
+        @Override public void applyBigStock(java.util.Map<appeng.api.stacks.AEKey, java.math.BigInteger> changes) {
+            if (outer instanceof com.moakiee.ae2lt.crafting.big.BigTerminalMenu big) {
+                big.ae2lt$applyBigStock(changes);
+            } else {
+                super.applyBigStock(changes);
+            }
+        }
     }
 
     static final class Pattern extends TianshuPatternEncodingTermMenu implements EmbeddedTerminalMenu {

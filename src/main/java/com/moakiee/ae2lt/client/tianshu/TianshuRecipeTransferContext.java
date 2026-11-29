@@ -1,18 +1,33 @@
 package com.moakiee.ae2lt.client.tianshu;
 
+import appeng.api.implementations.menuobjects.ItemMenuHost;
+import appeng.menu.SlotSemantics;
+import appeng.menu.locator.MenuHostLocator;
+import appeng.menu.locator.MenuLocators;
+import appeng.parts.AEBasePart;
+import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuEncodingMode;
 import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.level.Level;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 
 /**
- * One-screen recipe-viewer context carrying recipe/category identity into the provider picker.
+ * Recipe-viewer context carrying recipe/category identity into the provider picker, retained
+ * across menu reopenings while the same terminal draft is still present.
  * This class does not start encoding itself; the optional Alt shortcut starts it only after the
  * viewer confirms a successful transfer, while this remains a reusable metadata bridge.
  *
@@ -22,6 +37,7 @@ import net.minecraft.world.item.crafting.RecipeHolder;
  * alias field. Viewer keywords are retained only as default values that can be copied into the
  * alias field.
  */
+@EventBusSubscriber(modid = AE2LightningTech.MODID, value = Dist.CLIENT)
 public final class TianshuRecipeTransferContext {
     private static final int ENCODING_RESULT_GRACE_TICKS = 5;
     private static WeakReference<TianshuPatternEncodingTermMenu> owner = new WeakReference<>(null);
@@ -30,6 +46,8 @@ public final class TianshuRecipeTransferContext {
     private static boolean encodingPending;
     private static boolean encodingAckReceived;
     private static int encodingBindingDeadline;
+    private static final int MAX_RETAINED_TERMINALS = 64;
+    private static final LinkedHashMap<TerminalKey, RetainedContext> retained = new LinkedHashMap<>();
 
     private TianshuRecipeTransferContext() {
     }
@@ -60,19 +78,14 @@ public final class TianshuRecipeTransferContext {
             Object recipeBase,
             String fallbackSourceKey,
             Iterable<String> additionalAliases) {
-        Recipe<?> recipe = switch (recipeBase) {
-            case RecipeHolder<?> holder -> holder.value();
-            case Recipe<?> direct -> direct;
-            default -> null;
-        };
-        String sourceKey = "";
+        captureVanillaRecipe(menu, recipeBase, fallbackSourceKey, additionalAliases, List.of());
+    }
+
+    public static void captureVanillaRecipe(TianshuPatternEncodingTermMenu menu, Object recipeBase,
+            String fallbackSourceKey, Iterable<String> additionalAliases, List<String> machineIds) {
+        String sourceKey = sourceKeyFor(recipeBase, fallbackSourceKey);
         String recipeId = "";
         var defaultAliases = new ArrayList<String>();
-        if (recipe != null) {
-            var typeId = BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType());
-            sourceKey = typeId == null ? "" : typeId.toString();
-        }
-        if (sourceKey.isBlank() && fallbackSourceKey != null) sourceKey = fallbackSourceKey;
         if (recipeBase instanceof RecipeHolder<?> holder) {
             recipeId = holder.id().toString();
             addDefaultAlias(defaultAliases, firstPathSegment(holder.id().getPath()));
@@ -82,7 +95,22 @@ public final class TianshuRecipeTransferContext {
         if (additionalAliases != null) {
             additionalAliases.forEach(value -> addDefaultAlias(defaultAliases, value));
         }
-        publish(menu, sourceKey, recipeId, defaultAliases);
+        publish(menu, sourceKey, recipeId, defaultAliases, machineIds);
+    }
+
+    /** Resolves source identity without changing the terminal's transferred recipe context. */
+    public static String sourceKeyFor(Object recipeBase, String fallbackSourceKey) {
+        Recipe<?> recipe = switch (recipeBase) {
+            case RecipeHolder<?> holder -> holder.value();
+            case Recipe<?> direct -> direct;
+            case null -> null;
+            default -> null;
+        };
+        if (recipe != null) {
+            var typeId = BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType());
+            if (typeId != null) return typeId.toString();
+        }
+        return fallbackSourceKey == null ? "" : fallbackSourceKey;
     }
 
     /** Publishes viewer metadata without exposing optional viewer types to common code. */
@@ -91,8 +119,14 @@ public final class TianshuRecipeTransferContext {
             String sourceKey,
             String recipeId,
             Iterable<String> defaultAliases) {
+        publish(menu, sourceKey, recipeId, defaultAliases, List.of());
+    }
+
+    public static synchronized void publish(TianshuPatternEncodingTermMenu menu, String sourceKey,
+            String recipeId, Iterable<String> defaultAliases, List<String> machineIds) {
         if (menu == null) return;
         var aliases = new LinkedHashSet<String>();
+        if (machineIds != null) machineIds.stream().filter(id -> id != null && !id.isBlank()).forEach(aliases::add);
         addSourceAliases(aliases, sourceKey);
         if (defaultAliases != null) {
             defaultAliases.forEach(value -> {
@@ -103,7 +137,7 @@ public final class TianshuRecipeTransferContext {
         snapshot = new Snapshot(
                 sourceKey == null ? "" : sourceKey,
                 recipeId == null ? "" : recipeId,
-                List.copyOf(aliases));
+                List.copyOf(aliases), machineIds);
         resetPendingEncoding();
     }
 
@@ -117,11 +151,77 @@ public final class TianshuRecipeTransferContext {
     }
 
     public static synchronized Snapshot snapshotFor(TianshuPatternEncodingTermMenu menu) {
+        restore(menu);
         return owner.get() == menu ? snapshot : Snapshot.EMPTY;
     }
 
+    /** Keep metadata with the terminal draft, not the short-lived menu that displayed it. */
+    public static synchronized void remember(TianshuPatternEncodingTermMenu menu) {
+        if (owner.get() != menu) return;
+        var key = terminalKey(menu);
+        if (key == null) return;
+        retained.remove(key);
+        if (!snapshot.sourceKey().isBlank()) {
+            retained.put(key, new RetainedContext(snapshot, menu.tianshuMode, draft(menu)));
+            while (retained.size() > MAX_RETAINED_TERMINALS) retained.remove(retained.keySet().iterator().next());
+        }
+        // Screen changes also remove the old screen while keeping this menu alive. Preserve
+        // any encoding acknowledgement still in flight; a newly restored menu resets it.
+    }
+
+    private static void restore(TianshuPatternEncodingTermMenu menu) {
+        if (menu == null || owner.get() == menu) return;
+        var saved = retained.get(terminalKey(menu));
+        if (saved == null || saved.mode() != menu.tianshuMode || !sameDraft(saved.draft(), draft(menu))) return;
+        owner = new WeakReference<>(menu);
+        snapshot = saved.snapshot();
+        resetPendingEncoding();
+    }
+
+    private static TerminalKey terminalKey(TianshuPatternEncodingTermMenu menu) {
+        // AE2 populates the menu locator only on the server; derive it from the client host.
+        var locator = switch (menu.getTarget()) {
+            case AEBasePart part -> MenuLocators.forPart(part);
+            case ItemMenuHost<?> item -> item.getLocator();
+            default -> menu.getLocator();
+        };
+        return locator == null ? null
+                : new TerminalKey(menu.getPlayer().level().dimension(), locator);
+    }
+
+    private static List<ItemStack> draft(TianshuPatternEncodingTermMenu menu) {
+        var result = new ArrayList<ItemStack>();
+        for (var semantic : List.of(SlotSemantics.CRAFTING_GRID, SlotSemantics.PROCESSING_INPUTS,
+                SlotSemantics.PROCESSING_OUTPUTS, SlotSemantics.SMITHING_TABLE_TEMPLATE,
+                SlotSemantics.SMITHING_TABLE_BASE, SlotSemantics.SMITHING_TABLE_ADDITION,
+                SlotSemantics.STONECUTTING_INPUT)) {
+            menu.getSlots(semantic).forEach(slot -> result.add(slot.getItem().copy()));
+        }
+        return List.copyOf(result);
+    }
+
+    private static boolean sameDraft(List<ItemStack> left, List<ItemStack> right) {
+        if (left.size() != right.size()) return false;
+        for (int i = 0; i < left.size(); i++) {
+            if (!ItemStack.matches(left.get(i), right.get(i))) return false;
+        }
+        return true;
+    }
+
+    @SubscribeEvent
+    public static synchronized void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        retained.clear();
+        owner = new WeakReference<>(null);
+        snapshot = Snapshot.EMPTY;
+        resetPendingEncoding();
+    }
+
+    private record TerminalKey(ResourceKey<Level> dimension, MenuHostLocator locator) { }
+    private record RetainedContext(Snapshot snapshot, TianshuEncodingMode mode, List<ItemStack> draft) { }
+
     public static synchronized void clear(TianshuPatternEncodingTermMenu menu) {
         if (menu == null) return;
+        retained.remove(terminalKey(menu));
         owner = new WeakReference<>(menu);
         snapshot = Snapshot.EMPTY;
         resetPendingEncoding();
@@ -133,6 +233,7 @@ public final class TianshuRecipeTransferContext {
      */
     public static synchronized void beginEncoding(
             TianshuPatternEncodingTermMenu menu, ItemStack currentPattern) {
+        restore(menu);
         if (owner.get() != menu || snapshot.sourceKey().isBlank()) {
             resetPendingEncoding();
             return;
@@ -209,13 +310,18 @@ public final class TianshuRecipeTransferContext {
         return slash >= 0 ? path.substring(0, slash) : path;
     }
 
-    public record Snapshot(String sourceKey, String recipeId, List<String> defaultAliases) {
+    public record Snapshot(String sourceKey, String recipeId, List<String> defaultAliases, List<String> machineIds) {
+        public Snapshot(String sourceKey, String recipeId, List<String> defaultAliases) {
+            this(sourceKey, recipeId, defaultAliases, List.of());
+        }
         private static final Snapshot EMPTY = new Snapshot("", "", List.of());
 
         public Snapshot {
             sourceKey = sourceKey == null ? "" : sourceKey;
             recipeId = recipeId == null ? "" : recipeId;
             defaultAliases = defaultAliases == null ? List.of() : List.copyOf(defaultAliases);
+            machineIds = machineIds == null ? List.of() : machineIds.stream()
+                    .filter(id -> id != null && !id.isBlank()).distinct().toList();
         }
     }
 }

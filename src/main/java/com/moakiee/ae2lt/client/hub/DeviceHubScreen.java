@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.client.hub;
 
+import appeng.client.gui.style.PaletteColor;
 import java.util.List;
 
 import net.minecraft.client.gui.Font;
@@ -10,7 +11,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -22,6 +23,7 @@ import com.moakiee.ae2lt.menu.hub.DeviceHubMenu;
 import com.moakiee.ae2lt.network.hub.DeviceHubActionPacket;
 import com.moakiee.ae2lt.celestweave.BaseCelestweaveArmorItem;
 import com.moakiee.ae2lt.registry.ModItems;
+import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 
 public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
 
@@ -35,7 +37,6 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
     private static final int GUI_WIDTH = 176;
     private static final int GUI_HEIGHT = 223;
 
-    private static final int TEXT_ON_LIGHT_BG = 0xFF6E748C;
     private static final int TEXT_ON_DARK_BG = 0xFFFFFFFF;
     private static final int ROW_HOVER = 0x304D4D67;
     private static final int ROW_SELECTED = 0x404D4D67;
@@ -156,6 +157,11 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
         renderBackground(gfx, mouseX, mouseY, partialTick);
         super.render(gfx, mouseX, mouseY, partialTick);
 
+        if (menu.isEntityEquipment()) {
+            gfx.drawString(font, truncate(font, title.getString(), GUI_WIDTH),
+                    leftPos, topPos - 12, TEXT_ON_DARK_BG, true);
+        }
+
         int selectedTab = menu.getSelectedTab();
         int tabMask = menu.getTabAvailability();
         boolean railgunTab = selectedTab == DeviceHubMenu.TAB_RAILGUN;
@@ -251,7 +257,7 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
         List<Boolean> moduleEnabled = menu.getModuleEnabled();
 
         gfx.drawString(font, Component.translatable("ae2lt.device_hub.modules"),
-                leftPos + MODULE_HEADER_X, topPos + MODULE_HEADER_Y, TEXT_ON_LIGHT_BG, false);
+                leftPos + MODULE_HEADER_X, topPos + MODULE_HEADER_Y, AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR), false);
 
         scrollOffset = DeviceHubDisplayRules.clampScrollOffset(
                 scrollOffset, moduleNameKeys.size(), MODULE_VISIBLE_ROWS);
@@ -316,7 +322,7 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
         int x = leftPos + CONFIG_ROW_X;
         int y = topPos + CONFIG_Y;
         gfx.drawString(font, Component.translatable("ae2lt.celestweave.screen.module_options"),
-                leftPos + CONFIG_X, topPos + CONFIG_HEADER_Y, TEXT_ON_LIGHT_BG, false);
+                leftPos + CONFIG_X, topPos + CONFIG_HEADER_Y, AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR), false);
         int count = moduleConfigCount();
         if (count <= 0) {
             return;
@@ -346,7 +352,7 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
         int x = leftPos + CONFIG_ROW_X;
         int y = topPos + CONFIG_Y;
         gfx.drawString(font, Component.translatable("ae2lt.device_hub.settings"),
-                leftPos + CONFIG_X, topPos + CONFIG_HEADER_Y, TEXT_ON_LIGHT_BG, false);
+                leftPos + CONFIG_X, topPos + CONFIG_HEADER_Y, AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR), false);
 
         configScrollOffset = DeviceHubDisplayRules.clampScrollOffset(
                 configScrollOffset, railgunSettingCount(), CONFIG_VISIBLE_ROWS);
@@ -796,7 +802,8 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
         if (minecraft == null || minecraft.player == null) {
             return ItemStack.EMPTY;
         }
-        Player player = minecraft.player;
+        LivingEntity player = menu.getEquipmentWearer(minecraft.player);
+        if (player == null) return ItemStack.EMPTY;
         return switch (tab) {
             case DeviceHubMenu.TAB_HELMET -> armorStack(player, EquipmentSlot.HEAD);
             case DeviceHubMenu.TAB_CHESTPLATE -> armorStack(player, EquipmentSlot.CHEST);
@@ -807,12 +814,12 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
         };
     }
 
-    private static ItemStack armorStack(Player player, EquipmentSlot slot) {
+    private static ItemStack armorStack(LivingEntity player, EquipmentSlot slot) {
         ItemStack stack = player.getItemBySlot(slot);
         return stack.getItem() instanceof BaseCelestweaveArmorItem ? stack : ItemStack.EMPTY;
     }
 
-    private static ItemStack railgunStack(Player player) {
+    private static ItemStack railgunStack(LivingEntity player) {
         ItemStack main = player.getMainHandItem();
         if (main.getItem() instanceof ElectromagneticRailgunItem) {
             return main;
