@@ -13,7 +13,7 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
@@ -31,7 +31,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 
 
@@ -92,7 +92,7 @@ public class WirelessConnectorRenderer {
     private static final Set<BlockPos> scratchConnectionSet = new HashSet<>();
 
     @SubscribeEvent
-    public static void onRenderLevelStage(RenderLevelStageEvent.AfterLevel event) {
+    public static void onRenderLevelStage(SubmitCustomGeometryEvent event) {
 
         var mc = Minecraft.getInstance();
         var player = mc.player;
@@ -115,17 +115,10 @@ public class WirelessConnectorRenderer {
 
         // -- Set up camera offset --
         PoseStack poseStack = event.getPoseStack();
-        MultiBufferSource.BufferSource buffer = mc.renderBuffers().bufferSource();
+        SubmitNodeCollector buffer = event.getSubmitNodeCollector();
 
         poseStack.pushPose();
-        Vec3 cam = mc.gameRenderer.getMainCamera().position();
-        // Reuse a single Quaternionf instance instead of allocating per frame.
-        // mc.gameRenderer.getMainCamera().rotation() returns a reference Quaternionf
-        // owned by the camera; copying-and-inverting through scratchRotation keeps
-        // the camera's value untouched while avoiding a per-frame allocation.
-        scratchRotation.set(mc.gameRenderer.getMainCamera().rotation());
-        scratchRotation.invert();
-        poseStack.mulPose(scratchRotation);
+        Vec3 cam = event.getLevelRenderState().cameraRenderState.pos;
         poseStack.translate(-cam.x, -cam.y, -cam.z);
 
         // Resolve selected host for special coloring and preview rendering.
@@ -316,9 +309,9 @@ public class WirelessConnectorRenderer {
         poseStack.popPose();
 
         // Flush render batches
-        buffer.endBatch(Ae2ltRenderTypes.getFaceSeeThrough());
-        buffer.endBatch(RenderTypes.debugFilledBox());
-        buffer.endBatch(RenderTypes.linesTranslucent());
+
+
+
     }
 
     private static int[] decomposeColor(int color) {
@@ -332,14 +325,14 @@ public class WirelessConnectorRenderer {
      * Render a small cube inside the block using a see-through render type
      * (GREATER depth test) so it is visible through the opaque block.
      */
-    private static void renderInnerCube(PoseStack poseStack, MultiBufferSource buffer,
+    private static void renderInnerCube(PoseStack poseStack, SubmitNodeCollector buffer,
             BlockPos pos, int color) {
-        VertexConsumer vc = buffer.getBuffer(Ae2ltRenderTypes.getFaceSeeThrough());
         int[] c = decomposeColor(color);
 
         poseStack.pushPose();
         poseStack.translate(pos.getX(), pos.getY(), pos.getZ());
-        Matrix4f mat = poseStack.last().pose();
+        buffer.submitCustomGeometry(poseStack, Ae2ltRenderTypes.getFaceSeeThrough(), (pose, vc) -> {
+        var mat = pose.pose();
 
         float lo = 0.25f, hi = 0.75f;
 
@@ -356,10 +349,11 @@ public class WirelessConnectorRenderer {
         // EAST (X+)
         quad(vc, mat, c, hi, lo, lo,  hi, hi, lo,  hi, hi, hi,  hi, lo, hi,  1, 0, 0);
 
+        });
         poseStack.popPose();
     }
 
-    private static void renderProviderHost(PoseStack poseStack, MultiBufferSource buffer,
+    private static void renderProviderHost(PoseStack poseStack, SubmitNodeCollector buffer,
             Level level, BlockPos hostPos, WirelessPatternProviderHost provider, boolean selected) {
         renderInnerCube(poseStack, buffer, hostPos, selected ? COLOR_HOST_SELECTED : COLOR_HOST);
 
@@ -370,7 +364,7 @@ public class WirelessConnectorRenderer {
         }
     }
 
-    private static void renderInterfaceHost(PoseStack poseStack, MultiBufferSource buffer,
+    private static void renderInterfaceHost(PoseStack poseStack, SubmitNodeCollector buffer,
             Level level, BlockPos hostPos, OverloadedInterfaceBlockEntity iface, boolean selected) {
         renderInnerCube(poseStack, buffer, hostPos, selected ? COLOR_HOST_SELECTED : COLOR_HOST);
 
@@ -381,7 +375,7 @@ public class WirelessConnectorRenderer {
         }
     }
 
-    private static void renderPowerSupplyHost(PoseStack poseStack, MultiBufferSource buffer,
+    private static void renderPowerSupplyHost(PoseStack poseStack, SubmitNodeCollector buffer,
             Level level, BlockPos hostPos, OverloadedPowerSupplyBlockEntity powerSupply, boolean selected) {
         renderInnerCube(poseStack, buffer, hostPos, selected ? COLOR_HOST_SELECTED : COLOR_HOST);
 
@@ -392,7 +386,7 @@ public class WirelessConnectorRenderer {
         }
     }
 
-    private static void quad(VertexConsumer vc, Matrix4f mat, int[] c,
+    private static void quad(VertexConsumer vc, org.joml.Matrix4fc mat, int[] c,
             float x1, float y1, float z1,
             float x2, float y2, float z2,
             float x3, float y3, float z3,
@@ -408,14 +402,14 @@ public class WirelessConnectorRenderer {
     /**
      * Render a single face overlay (quad) on the given block face.
      */
-    private static void renderFaceOverlay(PoseStack poseStack, MultiBufferSource buffer,
+    private static void renderFaceOverlay(PoseStack poseStack, SubmitNodeCollector buffer,
             BlockPos pos, Direction face, int color) {
-        VertexConsumer vc = buffer.getBuffer(RenderTypes.debugFilledBox());
         int[] c = decomposeColor(color);
 
         poseStack.pushPose();
         poseStack.translate(pos.getX(), pos.getY(), pos.getZ());
-        Matrix4f mat = poseStack.last().pose();
+        buffer.submitCustomGeometry(poseStack, RenderTypes.debugFilledBox(), (pose, vc) -> {
+        var mat = pose.pose();
 
         // Slight offset to avoid z-fighting
         float offset = 0.001f;
@@ -463,18 +457,19 @@ public class WirelessConnectorRenderer {
             }
         }
 
+        });
         poseStack.popPose();
     }
 
     /**
      * Render a line from provider center to the center of the connected face.
      */
-    private static void renderLine(PoseStack poseStack, MultiBufferSource buffer,
+    private static void renderLine(PoseStack poseStack, SubmitNodeCollector buffer,
             BlockPos from, BlockPos to, Direction face, int color) {
-        VertexConsumer vc = buffer.getBuffer(RenderTypes.linesTranslucent());
         int[] c = decomposeColor(color);
 
-        Matrix4f mat = poseStack.last().pose();
+        buffer.submitCustomGeometry(poseStack, RenderTypes.linesTranslucent(), (pose, vc) -> {
+        var mat = pose.pose();
 
         // Provider center
         float fx = from.getX() + 0.5f;
@@ -493,6 +488,7 @@ public class WirelessConnectorRenderer {
 
         vc.addVertex(mat, fx, fy, fz).setColor(c[1], c[2], c[3], c[0]).setNormal(nx, ny, nz);
         vc.addVertex(mat, tx, ty, tz).setColor(c[1], c[2], c[3], c[0]).setNormal(nx, ny, nz);
+        });
     }
 
     // -- Item NBT helpers (client-side read-only) --

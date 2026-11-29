@@ -3,12 +3,12 @@ package com.moakiee.ae2lt.machine.firmament;
 import java.util.Objects;
 
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.MutableItemSlots;
 
 /**
  * Capability-facing inventory: all sides insert inputs and extract output.
  */
-public class FirmamentConversionAutomationInventory implements IItemHandlerModifiable {
+public class FirmamentConversionAutomationInventory implements MutableItemSlots {
     private final FirmamentConversionInventory inventory;
 
     public FirmamentConversionAutomationInventory(FirmamentConversionInventory inventory) {

@@ -19,11 +19,15 @@ public final class RecipeViewerMixinPlugin implements IMixinConfigPlugin {
     @Override
     public void onLoad(String mixinPackage) {
         var mods = LoadingModList.get();
-        jeiPresent = mods.getModFileById("jei") != null;
-        jeiSupplyPresent = jeiPresent;
+        configureJeiTransfer(mods.getModFileById("jei"));
         emiPresent = mods.getModFileById("emi") != null;
         uselessJeiPresent = mods.getModFileById("useless_mod") != null
                 && mods.getModFileById("jei") != null;
+    }
+
+    void configureJeiTransfer(net.neoforged.neoforgespi.language.IModFileInfo jei) {
+        jeiPresent = jei != null;
+        jeiSupplyPresent = jeiPresent;
     }
 
     @Override
@@ -33,9 +37,7 @@ public final class RecipeViewerMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        if (mixinClassName.endsWith("JeiEncodePatternTransferMixin")) {
-            return jeiPresent;
-        }
+        if (mixinClassName.endsWith(".JeiWirelessSupplyMixin")) return false; // pre-context JEI hook
         if (mixinClassName.contains(".jeisupply.")) return jeiSupplyPresent;
         if (mixinClassName.contains(".useless.")) return uselessJeiPresent;
         if (mixinClassName.contains(".jei.")) return jeiPresent;

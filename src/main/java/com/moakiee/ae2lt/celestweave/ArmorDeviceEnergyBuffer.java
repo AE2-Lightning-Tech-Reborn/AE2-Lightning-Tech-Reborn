@@ -2,7 +2,7 @@ package com.moakiee.ae2lt.celestweave;
 
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.energy.IEnergyStorage;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.EnergyStore;
 
 import com.moakiee.ae2lt.device.energy.DeviceEnergyBuffer;
 
@@ -43,7 +43,7 @@ public final class ArmorDeviceEnergyBuffer implements DeviceEnergyBuffer {
     }
 
     @Override
-    public IEnergyStorage asEnergyStorage(ItemStack stack) {
+    public EnergyStore asEnergyStorage(ItemStack stack) {
         return ArmorEnergyBuffer.asEnergyStorage(stack);
     }
 }

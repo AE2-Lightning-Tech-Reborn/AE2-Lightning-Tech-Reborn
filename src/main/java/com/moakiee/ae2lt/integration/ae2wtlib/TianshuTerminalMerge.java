@@ -29,13 +29,12 @@ public final class TianshuTerminalMerge {
         if (!(target.getItem() instanceof ItemWUT universal) || !(source.getItem() instanceof ItemWT terminal)) return ItemStack.EMPTY;
         var result = target.copy();
         result.set(definition.componentType(), Unit.INSTANCE);
-        for (var entry : source.getComponentsPatch().entrySet()) {
-            var type = entry.getKey();
+        for (var type : source.getComponentsPatch().keySet()) {
             if (type == AEComponents.UPGRADES || type == AEComponents.STORED_ENERGY || type == AEComponents.ENERGY_CAPACITY) continue;
             // A removed/default component in one input must not erase the other input's data.
-            if (entry.getValue().isEmpty()) continue;
+            if (source.getComponentsPatch().getPatch(type) == null) continue;
             if (type == AE2wtlibComponents.CURRENT_TERMINAL && result.has(type)) continue;
-            var incoming = entry.getValue().get();
+            var incoming = source.getComponentsPatch().getPatch(type);
             var existing = result.get(type);
             if (type == ModDataComponents.TIANSHU_WORKSTATIONS.get()
                     && incoming instanceof CustomData work && existing instanceof CustomData otherWork

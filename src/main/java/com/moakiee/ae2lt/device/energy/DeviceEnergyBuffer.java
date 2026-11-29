@@ -2,7 +2,7 @@ package com.moakiee.ae2lt.device.energy;
 
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.energy.IEnergyStorage;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.EnergyStore;
 
 import appeng.api.stacks.AEKey;
 
@@ -23,7 +23,7 @@ public interface DeviceEnergyBuffer {
         return 0;
     }
 
-    default IEnergyStorage asEnergyStorage(ItemStack stack) {
+    default EnergyStore asEnergyStorage(ItemStack stack) {
         return null;
     }
 

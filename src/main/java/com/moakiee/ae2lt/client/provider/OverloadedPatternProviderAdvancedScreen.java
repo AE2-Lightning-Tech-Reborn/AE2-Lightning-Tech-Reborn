@@ -4,7 +4,7 @@ import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
 
 import java.util.List;
 
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -16,6 +16,7 @@ import appeng.util.Icon;
 import appeng.client.gui.widgets.TabButton;
 import appeng.client.gui.widgets.AETextField;
 import appeng.menu.SlotSemantics;
+import appeng.client.gui.style.PaletteColor;
 
 import com.moakiee.ae2lt.menu.OverloadedPatternProviderMenu;
 
@@ -29,6 +30,7 @@ public final class OverloadedPatternProviderAdvancedScreen<M extends OverloadedP
     private final TextureToggleButton wirelessStrategyButton;
     private final TextureToggleButton wirelessSpeedButton;
     private final TextureToggleButton filteredImportButton;
+    private final Button machineAdaptationButton;
     private final AETextField machineParallelism;
     private final Button applyParallelism;
     private int lastSyncedParallelism;
@@ -66,9 +68,12 @@ public final class OverloadedPatternProviderAdvancedScreen<M extends OverloadedP
                 List.of(Component.translatable("ae2lt.gui.filtered_import.off")));
         widgets.add("filteredImport", this.filteredImportButton);
 
+        machineAdaptationButton = widgets.addButton("machineAdaptation",
+                Component.empty(), menu::clientToggleMachineAdaptation);
+
         machineParallelism = widgets.addTextField("machineParallelism");
         machineParallelism.setMaxLength(10);
-        machineParallelism.setFilter(OverloadedPatternProviderAdvancedScreen::isParallelismDraft);
+        com.moakiee.ae2lt.client.gui.DraftTextInput.bind(machineParallelism, OverloadedPatternProviderAdvancedScreen::isParallelismDraft, ignored -> {});
         lastSyncedParallelism = menu.machineParallelism;
         machineParallelism.setValue(Integer.toString(lastSyncedParallelism));
         machineParallelism.setTooltip(Tooltip.create(Component.translatable(
@@ -127,6 +132,11 @@ public final class OverloadedPatternProviderAdvancedScreen<M extends OverloadedP
         this.wirelessSpeedButton.setState(menu.isFastSpeedMode());
         this.wirelessSpeedButton.setVisibility(wirelessTuningVisible);
         this.wirelessSpeedButton.active = wirelessTuningActive;
+
+        machineAdaptationButton.setMessage(Component.translatable(menu.isMachineAdaptationEnabled()
+                ? "ae2lt.gui.machine_adaptation.on" : "ae2lt.gui.machine_adaptation.off"));
+        machineAdaptationButton.setTooltip(Tooltip.create(Component.translatable(
+                "ae2lt.gui.machine_adaptation.tooltip")));
 
         this.filteredImportButton.setState(menu.isFilteredImport());
         this.filteredImportButton.setVisibility(menu.isFilteredImportVisible());
@@ -203,13 +213,13 @@ public final class OverloadedPatternProviderAdvancedScreen<M extends OverloadedP
 
     @Override
     public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
-        int keyCode = event.key(), scanCode = event.scancode(), modifiers = event.modifiers();
+        int keyCode = event.key(), scanCode = event.keycode(), modifiers = event.modifiers();
         if (machineParallelism.isFocused()
-                && (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)) {
+                && (keyCode == InputConstants.KEY_RETURN || keyCode == InputConstants.KEY_NUMPADENTER)) {
             if (applyParallelism.active) applyParallelism();
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE
+        if (keyCode == InputConstants.KEY_ESCAPE
                 || !machineParallelism.isFocused()
                         && this.minecraft.options.keyInventory.matches(event)) {
             returnToParent();

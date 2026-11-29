@@ -1,9 +1,9 @@
 package com.moakiee.ae2lt.util;
 
-import net.neoforged.neoforge.energy.IEnergyStorage;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.EnergyStore;
 
 /** Long inventory totals, independently of the legacy API's int transfer amounts. */
-public interface LongEnergyStorage extends IEnergyStorage {
+public interface LongEnergyStorage extends EnergyStore {
     long getStoredEnergyLong();
 
     long getCapacityLong();

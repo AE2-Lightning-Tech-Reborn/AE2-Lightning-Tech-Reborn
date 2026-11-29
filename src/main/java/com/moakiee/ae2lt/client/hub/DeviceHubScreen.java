@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.client.hub;
 
+import appeng.client.gui.style.PaletteColor;
 import java.util.List;
 
 import net.minecraft.client.gui.Font;
@@ -13,7 +14,6 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.item.railgun.ElectromagneticRailgunItem;
@@ -22,6 +22,7 @@ import com.moakiee.ae2lt.menu.hub.DeviceHubMenu;
 import com.moakiee.ae2lt.network.hub.DeviceHubActionPacket;
 import com.moakiee.ae2lt.celestweave.BaseCelestweaveArmorItem;
 import com.moakiee.ae2lt.registry.ModItems;
+import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 
 public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
 
@@ -35,7 +36,6 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
     private static final int GUI_WIDTH = 176;
     private static final int GUI_HEIGHT = 223;
 
-    private static final int TEXT_ON_LIGHT_BG = 0xFF6E748C;
     private static final int TEXT_ON_DARK_BG = 0xFFFFFFFF;
     private static final int ROW_HOVER = 0x304D4D67;
     private static final int ROW_SELECTED = 0x404D4D67;
@@ -250,7 +250,7 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
         List<Boolean> moduleEnabled = menu.getModuleEnabled();
 
         gfx.text(font, Component.translatable("ae2lt.device_hub.modules"),
-                leftPos + MODULE_HEADER_X, topPos + MODULE_HEADER_Y, TEXT_ON_LIGHT_BG, false);
+                leftPos + MODULE_HEADER_X, topPos + MODULE_HEADER_Y, AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR), false);
 
         scrollOffset = DeviceHubDisplayRules.clampScrollOffset(
                 scrollOffset, moduleNameKeys.size(), MODULE_VISIBLE_ROWS);
@@ -315,7 +315,7 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
         int x = leftPos + CONFIG_ROW_X;
         int y = topPos + CONFIG_Y;
         gfx.text(font, Component.translatable("ae2lt.celestweave.screen.module_options"),
-                leftPos + CONFIG_X, topPos + CONFIG_HEADER_Y, TEXT_ON_LIGHT_BG, false);
+                leftPos + CONFIG_X, topPos + CONFIG_HEADER_Y, AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR), false);
         int count = moduleConfigCount();
         if (count <= 0) {
             return;
@@ -345,7 +345,7 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
         int x = leftPos + CONFIG_ROW_X;
         int y = topPos + CONFIG_Y;
         gfx.text(font, Component.translatable("ae2lt.device_hub.settings"),
-                leftPos + CONFIG_X, topPos + CONFIG_HEADER_Y, TEXT_ON_LIGHT_BG, false);
+                leftPos + CONFIG_X, topPos + CONFIG_HEADER_Y, AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR), false);
 
         configScrollOffset = DeviceHubDisplayRules.clampScrollOffset(
                 configScrollOffset, railgunSettingCount(), CONFIG_VISIBLE_ROWS);
@@ -501,7 +501,7 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
     public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean handled) {
         double mouseX = event.x(), mouseY = event.y();
         int button = event.button();
-        if (button != 0) {
+        if (button != com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) {
             return super.mouseClicked(event, handled);
         }
 
@@ -612,7 +612,7 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
 
     @Override
     public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
-        int keyCode = event.key(), scanCode = event.scancode(), modifiers = event.modifiers();
+        int keyCode = event.key(), scanCode = event.keycode(), modifiers = event.modifiers();
         if (keyCode == 258) {
             cycleTab((modifiers & 1) != 0 ? -1 : 1);
             return true;

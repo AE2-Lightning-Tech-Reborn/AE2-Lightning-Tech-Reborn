@@ -93,7 +93,7 @@ side = "BOTH"
 [[dependencies."${mod_id}"]]
 modId = "ae2"
 type = "required"
-versionRange = "[26.1.12-beta,26.2)"
+versionRange = "[26.3.2-alpha,26.4)"
 ordering = "AFTER"
 side = "BOTH"
 
@@ -205,7 +205,7 @@ side = "BOTH"
 [[dependencies."${mod_id}"]]
 modId = "jei"
 type = "optional"
-versionRange = "[0,)"
+versionRange = "[31.23.0.131,32)"
 ordering = "AFTER"
 side = "CLIENT"
 

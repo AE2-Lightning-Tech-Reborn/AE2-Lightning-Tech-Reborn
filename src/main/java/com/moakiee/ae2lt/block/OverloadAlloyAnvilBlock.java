@@ -13,9 +13,8 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /** A falling, wear-free anvil. Work, XP and enchantments use the native anvil menu. */
 public final class OverloadAlloyAnvilBlock extends AnvilBlock {
-    public static final MapCodec<AnvilBlock> CODEC = simpleCodec(OverloadAlloyAnvilBlock::new);
     public OverloadAlloyAnvilBlock(Properties properties) { super(properties); }
-    @Override public MapCodec<AnvilBlock> codec() { return CODEC; }
+
     @Override protected MenuProvider getMenuProvider(BlockState state, Level level, BlockPos pos) {
         return new SimpleMenuProvider((id, inventory, player) ->
                 new OverloadAlloyAnvilMenu(id, inventory, ContainerLevelAccess.create(level, pos)),

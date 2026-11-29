@@ -3,9 +3,12 @@ package com.moakiee.ae2lt.logic.transfer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.FluidUtil;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
+import net.neoforged.neoforge.transfer.access.ItemAccess;
+import com.moakiee.ae2lt.util.LegacyTransferBridge;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.FluidTanks;
+import com.moakiee.ae2lt.machine.overloadfactory.NotifyingFluidTank;
 
 /**
  * 玩家 GUI 菜单上"流体槽 ↔ 手持容器"的通用交互:
@@ -23,17 +26,17 @@ public final class FluidTankInteractionHelper {
     }
 
     /** 右键:把容器里的流体倒入 tank。成功返回 true。 */
-    public static boolean insertFromCarried(Player player, FluidTank tank) {
+    public static boolean insertFromCarried(Player player, NotifyingFluidTank tank) {
         return interactSource(player, source -> tryEmptyOne(player, tank, source));
     }
 
     /** 左键:从 tank 抽出流体到容器。成功返回 true。 */
-    public static boolean extractToCarried(Player player, IFluidHandler tankHandler) {
+    public static boolean extractToCarried(Player player, FluidTanks tankHandler) {
         return interactSource(player, source -> tryFillOne(player, tankHandler, source));
     }
 
     /** shift+click:直接清空 tank;调用方负责后续 setChanged / notify。 */
-    public static void clear(FluidTank tank) {
+    public static void clear(NotifyingFluidTank tank) {
         tank.setFluid(FluidStack.EMPTY);
     }
 
@@ -79,22 +82,26 @@ public final class FluidTankInteractionHelper {
                     && slotStack.getCount() + result.getCount() <= slotStack.getMaxStackSize()) {
                 slotStack.grow(result.getCount());
             } else if (!player.getInventory().add(result)) {
-                player.drop(result, false);
+                player.drop(result, false, net.minecraft.util.Prediction.SERVER_ONLY);
             }
         }
         return true;
     }
 
     /** 尝试从单个容器把流体倒入 tank;成功返回执行后的容器 stack,失败返回 null。 */
-    private static ItemStack tryEmptyOne(Player player, FluidTank tank, ItemStack singleUnit) {
-        var result = FluidUtil.tryEmptyContainer(singleUnit, tank, Integer.MAX_VALUE, player, true);
-        return result.isSuccess() ? result.getResult() : null;
+    private static ItemStack tryEmptyOne(Player player, NotifyingFluidTank tank, ItemStack singleUnit) {
+        var access = ItemAccess.forStack(singleUnit);
+        var item = access.getCapability(Capabilities.Fluid.ITEM);
+        return ResourceHandlerUtil.move(item, tank, fluid -> true, Integer.MAX_VALUE, null) == 0
+                ? null : access.getResource().toStack(access.getAmount());
     }
 
     /** 尝试从 tank 抽流体填入单个容器;成功返回执行后的容器 stack,失败返回 null。 */
-    private static ItemStack tryFillOne(Player player, IFluidHandler tankHandler, ItemStack singleUnit) {
-        var result = FluidUtil.tryFillContainer(singleUnit, tankHandler, Integer.MAX_VALUE, player, true);
-        return result.isSuccess() ? result.getResult() : null;
+    private static ItemStack tryFillOne(Player player, FluidTanks tankHandler, ItemStack singleUnit) {
+        var access = ItemAccess.forStack(singleUnit);
+        var item = access.getCapability(Capabilities.Fluid.ITEM);
+        return ResourceHandlerUtil.move(LegacyTransferBridge.fluids(tankHandler), item, fluid -> true, Integer.MAX_VALUE, null) == 0
+                ? null : access.getResource().toStack(access.getAmount());
     }
 
     private static void consumeOneFromCarried(Player player) {
@@ -126,7 +133,7 @@ public final class FluidTankInteractionHelper {
         }
 
         if (!player.getInventory().add(result)) {
-            player.drop(result, false);
+            player.drop(result, false, net.minecraft.util.Prediction.SERVER_ONLY);
         }
     }
 }

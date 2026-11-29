@@ -37,6 +37,12 @@ public final class CrystalCatalyzerLogic extends AbstractGridRecipeMachineLogic<
 
     @Override
     protected TickRateModulation tickMachine() {
+        if (host.getLevel() != null && !host.isRemoved() && !host.isClientSide()
+                && !host.getRedstoneControl().isEnabled()) {
+            host.setWorking(false);
+            // Keep exporting completed stock so a level emitter can observe it.
+            return host.pushOutResult() ? TickRateModulation.URGENT : TickRateModulation.SLOWER;
+        }
         if (!host.isPigmeeVariant()) {
             return super.tickMachine();
         }
@@ -85,6 +91,7 @@ public final class CrystalCatalyzerLogic extends AbstractGridRecipeMachineLogic<
             CrystalCatalyzerLockedRecipe lockedRecipe) {
         return CrystalCatalyzerRecipeService.findRecipeById(host.getLevel(), lockedRecipe.recipeId())
                 .filter(candidate -> lockedRecipe.matchesFluidInput(candidate.recipe().value()))
+                .filter(candidate -> lockedRecipe.matchesHarvestOutput(candidate.recipe().value()))
                 .filter(candidate -> !host.isPigmeeVariant()
                         || (candidate.recipe().value().isWaterRecipe()
                                 && host.getInventory().getStackInSlot(CrystalCatalyzerInventory.SLOT_CATALYST).getCount()
@@ -103,6 +110,7 @@ public final class CrystalCatalyzerLogic extends AbstractGridRecipeMachineLogic<
         // changes to Strange Matter and the player supplies the new fluid.
         var candidate = CrystalCatalyzerRecipeService.findRecipeById(host.getLevel(), lockedRecipe.recipeId());
         if (candidate.isEmpty() || !lockedRecipe.matchesFluidInput(candidate.get().recipe().value())
+                || !lockedRecipe.matchesHarvestOutput(candidate.get().recipe().value())
                 || (host.isPigmeeVariant() && !candidate.get().recipe().value().isWaterRecipe())) {
             host.abortProcessing();
             return false;

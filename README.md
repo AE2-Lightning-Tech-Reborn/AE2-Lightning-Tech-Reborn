@@ -6,7 +6,7 @@
 
 An [Applied Energistics 2](https://github.com/AppliedEnergistics/Applied-Energistics-2) addon that introduces a lightning energy system, advanced machines, and overloaded network components.
 
-> Requires AE2 · Built for Minecraft 1.21.1 / NeoForge
+> Minecraft 26.3 · NeoForge 26.3.0.118 · Java 25 · AE2 26.3.2-alpha · Thunderbolt 2.0.3+26.3. [Port and test notes (Chinese)](docs/port-26.3.md).
 
 ## About
 

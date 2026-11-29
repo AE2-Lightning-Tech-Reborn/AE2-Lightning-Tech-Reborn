@@ -23,7 +23,6 @@ import appeng.menu.slot.AppEngSlot;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.blockentity.OverloadDeviceWorkbenchBlockEntity;
 import com.moakiee.ae2lt.blockentity.workbench.StructuralSlotSpec;
-import com.moakiee.ae2lt.device.DeviceItem;
 import com.moakiee.ae2lt.device.DeviceKind;
 import com.moakiee.ae2lt.device.DeviceSlotType;
 import com.moakiee.ae2lt.menu.hub.DeviceHubDisplayRules;
@@ -125,7 +124,7 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
             var residual = inputContainer.removeItemNoUpdate(0);
             if (!residual.isEmpty()) {
                 if (!player.getInventory().add(residual)) {
-                    player.drop(residual, false);
+                    player.drop(residual, false, net.minecraft.util.Prediction.SERVER_ONLY);
                 }
             }
         }
@@ -256,7 +255,7 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
             return;
         }
         if (!player.getInventory().add(stack)) {
-            player.drop(stack, false);
+            player.drop(stack, false, net.minecraft.util.Prediction.SERVER_ONLY);
         }
     }
 

@@ -46,9 +46,9 @@ final class CuriosFrequencyCardFinder {
             return top.theillusivec4.curios.api.CuriosApi.getCuriosInventory(player)
                     .map(handler -> {
                         var equipped = handler.getEquippedCurios();
-                        List<ItemStack> stacks = new java.util.ArrayList<>(equipped.getSlots());
-                        for (int slot = 0; slot < equipped.getSlots(); slot++) {
-                            stacks.add(equipped.getStackInSlot(slot));
+                        List<ItemStack> stacks = new java.util.ArrayList<>(equipped.size());
+                        for (int slot = 0; slot < equipped.size(); slot++) {
+                            stacks.add(equipped.getResource(slot).toStack(equipped.getAmountAsInt(slot)));
                         }
                         return stacks;
                     })

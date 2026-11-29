@@ -24,7 +24,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.FluidTanks;
 
 /** Uses real capabilities, powered AE grids, cells and block-entity persistence. */
 

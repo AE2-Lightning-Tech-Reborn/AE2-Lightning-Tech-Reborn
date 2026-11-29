@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.List;
 
 import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.compat.OptionalIntegrationGuard;
 import com.moakiee.ae2lt.client.machine.CrystalCatalyzerScreen;
 import com.moakiee.ae2lt.client.machine.LightningAssemblyChamberScreen;
 import com.moakiee.ae2lt.client.machine.LightningSimulationChamberScreen;
@@ -64,6 +65,8 @@ import appeng.client.integrations.jei.transfer.EncodePatternTransferHandler;
 
 @JeiPlugin
 public class JEIPlugin implements IModPlugin {
+    private static final OptionalIntegrationGuard ADVANCED_AE_FACTORY =
+            new OptionalIntegrationGuard("AdvancedAE factory JEI integration");
     private static final Identifier ID =
             Identifier.fromNamespaceAndPath(AE2LightningTech.MODID, "jei_plugin");
     private static final String EMI_MODID = "emi";
@@ -146,6 +149,7 @@ public class JEIPlugin implements IModPlugin {
     @Override
     public void onRuntimeAvailable(IJeiRuntime runtime) {
         JeiBookmarkAccessImpl.setRuntime(runtime);
+        com.moakiee.ae2lt.client.compat.JeiRecipeTransferMetadata.setRuntime(runtime);
         this.runtime = runtime;
         activePlugin = this;
         publishIfChanged();
@@ -154,6 +158,7 @@ public class JEIPlugin implements IModPlugin {
     @Override
     public void onRuntimeUnavailable() {
         JeiBookmarkAccessImpl.clearRuntime();
+        com.moakiee.ae2lt.client.compat.JeiRecipeTransferMetadata.setRuntime(null);
         if (activePlugin == this) activePlugin = null;
         runtime = null;
         published = null;
@@ -235,7 +240,7 @@ public class JEIPlugin implements IModPlugin {
         registration.addRecipeCatalyst(ModBlocks.LIGHTNING_SIMULATION_CHAMBER.toStack(), LightningSimulationCategory.TYPE);
         registration.addRecipeCatalyst(ModBlocks.OVERLOAD_PROCESSING_FACTORY.toStack(), OverloadProcessingCategory.TYPE);
         if (ModList.get().isLoaded("advanced_ae")) {
-            AdvancedAeFactoryJeiCompat.registerCatalyst(registration);
+            ADVANCED_AE_FACTORY.run(() -> AdvancedAeFactoryJeiCompat.registerCatalyst(registration));
         }
         registration.addRecipeCatalyst(ModBlocks.TESLA_COIL.toStack(), TeslaCoilCategory.TYPE);
         registration.addRecipeCatalyst(ModBlocks.CRYSTAL_CATALYZER.toStack(), CrystalCatalyzerCategory.TYPE);
@@ -271,15 +276,15 @@ public class JEIPlugin implements IModPlugin {
         registration.addRecipeTransferHandler(new UseCraftingRecipeTransfer<>(
                 PigmeeSynthesisStationMenu.class, PigmeeSynthesisStationMenu.TYPE, helper),
                 mezz.jei.api.constants.RecipeTypes.CRAFTING);
-        processingPatternTransfer = new EncodePatternTransferHandler<>(
+        processingPatternTransfer = new TianshuPatternTransferHandler<>(new EncodePatternTransferHandler<>(
                 TianshuPatternEncodingTermMenu.TYPE,
                 TianshuPatternEncodingTermMenu.class,
-                helper);
+                helper));
         registration.addUniversalRecipeTransferHandler(processingPatternTransfer);
-        registration.addUniversalRecipeTransferHandler(new EncodePatternTransferHandler<>(
+        registration.addUniversalRecipeTransferHandler(new TianshuPatternTransferHandler<>(new EncodePatternTransferHandler<>(
                 TianshuWirelessPatternEncodingTermMenu.TYPE,
                 TianshuWirelessPatternEncodingTermMenu.class,
-                helper));
+                helper)));
 
     }
 
@@ -291,10 +296,13 @@ public class JEIPlugin implements IModPlugin {
                 clickableAreaHandler(83, 22, 42, 46, LightningAssemblyCategory.TYPE));
         registration.addGuiContainerHandler(LightningSimulationChamberScreen.class,
                 clickableAreaHandler(82, 25, 35, 46, LightningSimulationCategory.TYPE));
+        mezz.jei.api.recipe.types.IRecipeType<?>[] factoryTypes = {OverloadProcessingCategory.TYPE};
+        if (ModList.get().isLoaded("advanced_ae")) {
+            factoryTypes = ADVANCED_AE_FACTORY.get(() -> new mezz.jei.api.recipe.types.IRecipeType<?>[] {
+                    OverloadProcessingCategory.TYPE, AdvancedAeFactoryJeiCompat.recipeType()}, factoryTypes);
+        }
         registration.addGuiContainerHandler(OverloadProcessingFactoryScreen.class,
-                clickableAreaHandler(84, 46, 31, 10, ModList.get().isLoaded("advanced_ae")
-                        ? new mezz.jei.api.recipe.types.IRecipeType<?>[] {OverloadProcessingCategory.TYPE, AdvancedAeFactoryJeiCompat.recipeType()}
-                        : new mezz.jei.api.recipe.types.IRecipeType<?>[] {OverloadProcessingCategory.TYPE}));
+                clickableAreaHandler(84, 46, 31, 10, factoryTypes));
         registration.addGuiContainerHandler(TeslaCoilScreen.class,
                 clickableAreaHandler(43, 22, 36, 40, TeslaCoilCategory.TYPE));
         registration.addGuiContainerHandler(CrystalCatalyzerScreen.class,

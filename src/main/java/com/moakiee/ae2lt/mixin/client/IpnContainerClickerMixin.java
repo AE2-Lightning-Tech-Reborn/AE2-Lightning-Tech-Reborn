@@ -21,7 +21,7 @@ public abstract class IpnContainerClickerMixin {
         // already use the entry's serial; letting this second click through moves/drops an
         // unrelated hotbar item. Check the original object, never the numeric slot index:
         // real player slots, crafting slots and other screens must retain IPN behavior.
-        if (Minecraft.getInstance().screen instanceof PigmeeSynthesisStationScreen
+        if (Minecraft.getInstance().gui.screen() instanceof PigmeeSynthesisStationScreen
                 && LockSlotsHandler.INSTANCE.getLastMouseClickSlot() instanceof RepoSlot) {
             ci.cancel();
         }

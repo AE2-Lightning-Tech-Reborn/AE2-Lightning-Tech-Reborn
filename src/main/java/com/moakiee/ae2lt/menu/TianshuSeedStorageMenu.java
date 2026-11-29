@@ -65,7 +65,7 @@ public final class TianshuSeedStorageMenu extends AEBaseMenu {
         return !host.isRemoved() && host.getLevel() != null
                 && host.getLevel().getBlockEntity(host.getBlockPos()) == host
                 && player.level() == host.getLevel()
-                && player.distanceToSqr(host.getBlockPos().getCenter()) <= 64.0D;
+                && player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(host.getBlockPos())) <= 64.0D;
     }
 
     private List<Slot> getPlayerDestinationSlots() {

@@ -49,7 +49,7 @@ public abstract class LivingEntityShieldHitFeedbackMixin {
     }
 
     @WrapOperation(
-            method = "hurtServer",
+            method = "dealDefaultKnockback",
             at = @At(
                     value = "INVOKE",
                     target = "Lnet/minecraft/world/entity/LivingEntity;indicateDamage(DD)V"))

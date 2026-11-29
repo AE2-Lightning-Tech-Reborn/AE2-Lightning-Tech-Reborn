@@ -21,17 +21,16 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.energy.IEnergyStorage;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.EnergyStore;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.FluidTanks;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.FluidTanks.FluidAction;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.MutableItemSlots;
 
 import appeng.api.config.Actionable;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.IGridNodeListener;
 import appeng.api.networking.security.IActionSource;
-import appeng.api.stacks.AEKey;
 import appeng.api.networking.ticking.IGridTickable;
 import appeng.api.orientation.BlockOrientation;
 import appeng.api.orientation.RelativeSide;
@@ -158,7 +157,7 @@ public class OverloadProcessingFactoryBlockEntity extends AENetworkedBlockEntity
     }
 
     @Override
-    public IItemHandlerModifiable getMatrixInventory() {
+    public MutableItemSlots getMatrixInventory() {
         return inventory;
     }
 
@@ -167,15 +166,15 @@ public class OverloadProcessingFactoryBlockEntity extends AENetworkedBlockEntity
         return OverloadProcessingFactoryInventory.SLOT_MATRIX;
     }
 
-    public IItemHandlerModifiable getAutomationInventory() {
+    public MutableItemSlots getAutomationInventory() {
         return automationInventory;
     }
 
-    public IFluidHandler getFluidHandlerCapability(Direction side) {
+    public FluidTanks getFluidHandlerCapability(Direction side) {
         return fluidHandler;
     }
 
-    public IEnergyStorage getEnergyStorageCapability(Direction side) {
+    public EnergyStore getEnergyStorageCapability(Direction side) {
         return energyStorage;
     }
 
@@ -752,7 +751,7 @@ public class OverloadProcessingFactoryBlockEntity extends AENetworkedBlockEntity
                 v -> this.autoExport = v,
                 sides -> this.allowedOutputs = sides,
                 tag -> {
-                    FrequencyBindingHelper.importMemoryFrequency(tag, this::setFrequency);
+                    FrequencyBindingHelper.importMemoryFrequency(tag, this::setFrequency, player, this);
                     MemoryCardConfigSupport.restoreMatrixCount(tag, player, this);
                 },
                 () -> {
@@ -802,7 +801,7 @@ public class OverloadProcessingFactoryBlockEntity extends AENetworkedBlockEntity
     }
 
     @Override
-    public IEnergyStorage getMachineEnergyStorage() {
+    public EnergyStore getMachineEnergyStorage() {
         return energyStorage;
     }
 

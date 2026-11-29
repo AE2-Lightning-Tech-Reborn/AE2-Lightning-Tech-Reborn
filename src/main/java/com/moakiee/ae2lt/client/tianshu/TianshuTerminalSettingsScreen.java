@@ -9,6 +9,7 @@ import appeng.client.gui.widgets.AE2Button;
 import appeng.client.gui.widgets.TabButton;
 import appeng.menu.SlotSemantics;
 import appeng.menu.me.common.MEStorageMenu;
+import appeng.client.gui.style.PaletteColor;
 import com.moakiee.ae2lt.config.AE2LTClientConfig;
 import com.moakiee.ae2lt.config.TianshuUploadTrigger;
 import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
@@ -16,12 +17,13 @@ import com.moakiee.ae2lt.menu.Ae2ltSlotSemantics;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 /** Tianshu-specific settings linked from AE2's terminal settings screen. */
 public final class TianshuTerminalSettingsScreen<M extends MEStorageMenu>
         extends AESubScreen<M, TerminalSettingsScreen<M>> {
     private AE2Button triggerButton;
+    private AE2Button autoUploadButton;
     private AE2Button duplicateEncodingButton;
     private AE2Button wirelessSupplyButton;
     private final boolean patternTerminal;
@@ -34,9 +36,27 @@ public final class TianshuTerminalSettingsScreen<M extends MEStorageMenu>
         widgets.add("back", new TabButton(Icon.BACK,
                 Component.translatable("gui.back"), ignored -> returnToParent()));
         if (patternTerminal) {
+            widgets.addButton("uploadAliases", TianshuUploadAliasScreen.text("title"), () ->
+                    switchToScreen(new TianshuUploadAliasManagementScreen<>(this, "", "")));
+            autoUploadButton = widgets.addButton("autoUpload", autoUploadLabel(), () -> {
+                if (AE2LTClientConfig.setUploadMatchMode(AE2LTClientConfig.uploadMatchMode().next())) {
+                    autoUploadButton.setMessage(autoUploadLabel());
+                    autoUploadButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
+                            TianshuUploadAliasScreen.text("auto_mode_help")));
+                } else {
+                    autoUploadButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
+                            TianshuUploadAliasScreen.text("save_failed")));
+                }
+            });
+            autoUploadButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
+                    TianshuUploadAliasScreen.text("auto_mode_help")));
             triggerButton = widgets.addButton("uploadTrigger", triggerLabel(), this::cycleTrigger);
             duplicateEncodingButton = widgets.addButton(
                     "duplicateEncoding", duplicateEncodingLabel(), this::toggleDuplicateEncoding);
+            triggerButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
+                    Component.translatable("ae2lt.tianshu.settings.upload_trigger.hint")));
+            duplicateEncodingButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
+                    Component.translatable("ae2lt.tianshu.settings.duplicate_encoding.hint")));
         }
         wirelessSupplyButton = widgets.addButton("jeiWirelessSupply", wirelessSupplyLabel(), () -> {
             AE2LTClientConfig.setJeiWirelessSupply(!AE2LTClientConfig.jeiWirelessSupply());
@@ -63,6 +83,11 @@ public final class TianshuTerminalSettingsScreen<M extends MEStorageMenu>
                 Ae2ltSlotSemantics.TIANSHU_OMNIVERSAL_MOLDS)) {
             setSlotsHidden(semantic, true);
         }
+    }
+
+    private Component autoUploadLabel() {
+        return TianshuUploadAliasScreen.text("auto_mode."
+                + AE2LTClientConfig.uploadMatchMode().name().toLowerCase(java.util.Locale.ROOT));
     }
 
     private void cycleTrigger() {
@@ -116,8 +141,8 @@ public final class TianshuTerminalSettingsScreen<M extends MEStorageMenu>
     @Override
     public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
         int key = event.key();
-        int keyCode = event.key(), scanCode = event.scancode(), modifiers = event.modifiers();
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+        int keyCode = event.key(), scanCode = event.keycode(), modifiers = event.modifiers();
+        if (keyCode == InputConstants.KEY_ESCAPE) {
             returnToParent();
             return true;
         }

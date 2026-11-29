@@ -29,7 +29,7 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.FluidTanks.FluidAction;
 
 /** Native recipes, codecs, AE lightning storage, machine ticks and persistence. Not shipped. */
 

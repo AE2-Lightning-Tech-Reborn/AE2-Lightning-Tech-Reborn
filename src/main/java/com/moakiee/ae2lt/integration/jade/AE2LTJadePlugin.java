@@ -19,6 +19,7 @@ public class AE2LTJadePlugin implements IWailaPlugin {
             new FirmamentConversionCoreJadeProvider();
     private static final FrequencyCardWirelessNodeJadeProvider FREQUENCY_CARD_WIRELESS_NODE_PROVIDER =
             new FrequencyCardWirelessNodeJadeProvider();
+    private static final WirelessEnergyJadeProvider WIRELESS_ENERGY_PROVIDER = new WirelessEnergyJadeProvider();
 
     @Override
     public void register(IWailaCommonRegistration registration) {
@@ -36,5 +37,6 @@ public class AE2LTJadePlugin implements IWailaPlugin {
         registration.registerBlockComponent(LIGHTNING_COLLECTOR_PROVIDER, Block.class);
         registration.registerBlockComponent(FIRMAMENT_CONVERSION_CORE_PROVIDER, Block.class);
         registration.registerBlockComponent(FREQUENCY_CARD_WIRELESS_NODE_PROVIDER, Block.class);
+        registration.registerBlockComponent(WIRELESS_ENERGY_PROVIDER, Block.class);
     }
 }

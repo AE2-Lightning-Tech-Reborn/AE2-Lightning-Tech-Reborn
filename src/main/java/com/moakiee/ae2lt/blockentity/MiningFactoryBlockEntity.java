@@ -12,7 +12,7 @@ import com.moakiee.ae2lt.logic.transfer.AdjacentItemAutoExportHelper;
 import com.moakiee.ae2lt.logic.config.MemoryCardConfigSupport;
 import com.moakiee.ae2lt.machine.common.LightningCollapseMatrixHost;
 import com.moakiee.ae2lt.registry.ModBlocks;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.MutableItemSlots;
 
 import appeng.api.networking.IGridNodeListener;
 import appeng.api.config.Actionable;
@@ -45,7 +45,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.items.IItemHandler;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.ItemSlots;
 
 public final class MiningFactoryBlockEntity extends AENetworkedBlockEntity implements FrequencyBindingHost, LightningCollapseMatrixHost {
     public static final int PROCESSING_TICKS = 5;
@@ -57,7 +57,7 @@ public final class MiningFactoryBlockEntity extends AENetworkedBlockEntity imple
     private final MachineRechargeController rechargeController = new MachineRechargeController();
     private final FrequencyBindingHelper frequencyBinding = new FrequencyBindingHelper(this);
     private final List<MiningLoot.Drop> pending = new ArrayList<>();
-    private final IItemHandler automation = new IItemHandler() {
+    private final ItemSlots automation = new ItemSlots() {
         @Override public int getSlots() { return inventory.getSlots(); }
         @Override public ItemStack getStackInSlot(int slot) { return inventory.getStackInSlot(slot); }
         @Override public int getSlotLimit(int slot) { return inventory.getSlotLimit(slot); }
@@ -263,7 +263,7 @@ public final class MiningFactoryBlockEntity extends AENetworkedBlockEntity imple
         }
     }
 
-    @Override public IItemHandlerModifiable getMatrixInventory() { return inventory; }
+    @Override public MutableItemSlots getMatrixInventory() { return inventory; }
     @Override public int getMatrixSlot() { return MiningFactoryInventory.MATRIX; }
     public int getInstalledParallelCapacity() { return inventory.getInstalledParallelCapacity(); }
     public boolean isAutoExportEnabled() { return autoExport; }
@@ -342,7 +342,7 @@ public final class MiningFactoryBlockEntity extends AENetworkedBlockEntity imple
         MemoryCardConfigSupport.importAutoExportSettings(mode, input,
                 enabled -> autoExport = enabled, sides -> allowedOutputs = sides,
                 tag -> {
-                    FrequencyBindingHelper.importMemoryFrequency(tag, this::setFrequency);
+                    FrequencyBindingHelper.importMemoryFrequency(tag, this::setFrequency, player, this);
                     MemoryCardConfigSupport.restoreMatrixCount(tag, player, this);
                 }, () -> {
                     exportTargets.invalidate();
@@ -356,7 +356,7 @@ public final class MiningFactoryBlockEntity extends AENetworkedBlockEntity imple
     }
 
     public MiningFactoryInventory getInventory() { return inventory; }
-    public IItemHandler getAutomationInventory() { return automation; }
+    public ItemSlots getAutomationInventory() { return automation; }
     public OverloadProcessingFactoryEnergyStorage getEnergyStorage() { return energy; }
     public Status getStatus() { return status; }
     public int getLastProcessed() { return lastProcessed; }

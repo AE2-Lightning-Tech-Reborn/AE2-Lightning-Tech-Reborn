@@ -10,9 +10,9 @@
     "A": "ae2:quartz_glass",
     "B": "ae2:fluix_crystal",
     "C": "ae2:quartz_glass",
-    "D": "ae2lt:overload_crystal",
+    "D": "#c:gems/overload_crystal",
     "E": "minecraft:quartz_block",
-    "F": "ae2lt:overload_crystal",
+    "F": "#c:gems/overload_crystal",
     "G": "ae2:quartz_glass",
     "H": "ae2:fluix_crystal",
     "I": "ae2:quartz_glass"

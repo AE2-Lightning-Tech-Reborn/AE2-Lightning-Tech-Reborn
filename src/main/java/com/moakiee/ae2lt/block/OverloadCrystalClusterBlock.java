@@ -135,7 +135,7 @@ public class OverloadCrystalClusterBlock extends Block implements SimpleWaterlog
 
     @Override
     public PushReaction getPistonPushReaction(BlockState state) {
-        return PushReaction.DESTROY;
+        return PushReaction.POPPED;
     }
 
     @Override

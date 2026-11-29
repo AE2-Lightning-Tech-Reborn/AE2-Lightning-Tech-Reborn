@@ -34,9 +34,9 @@ import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
-import net.neoforged.neoforge.items.IItemHandler;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.FluidTanks;
+import com.moakiee.ae2lt.machine.overloadfactory.NotifyingFluidTank;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.ItemSlots;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
 /** Opt-in real-world regressions; never included in the published jar. */
@@ -60,12 +60,12 @@ public final class PigmeeAdjacentStorageGameTests {
                 (level, pos, state, be, side) -> FLUID_PORTS.get(pos), Blocks.STRUCTURE_VOID);
     }
 
-    private static final Map<IItemHandler, net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.item.ItemResource>> ITEM_VIEWS = new java.util.IdentityHashMap<>();
-    private static final Map<IFluidHandler, net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.fluid.FluidResource>> FLUID_VIEWS = new java.util.IdentityHashMap<>();
-    private static net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.item.ItemResource> itemView(IItemHandler handler) {
-        return ITEM_VIEWS.computeIfAbsent(handler, h -> com.moakiee.ae2lt.util.LegacyTransferBridge.items((net.neoforged.neoforge.items.IItemHandlerModifiable) h));
+    private static final Map<ItemSlots, net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.item.ItemResource>> ITEM_VIEWS = new java.util.IdentityHashMap<>();
+    private static final Map<FluidTanks, net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.fluid.FluidResource>> FLUID_VIEWS = new java.util.IdentityHashMap<>();
+    private static net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.item.ItemResource> itemView(ItemSlots handler) {
+        return ITEM_VIEWS.computeIfAbsent(handler, h -> com.moakiee.ae2lt.util.LegacyTransferBridge.items((com.moakiee.ae2lt.util.LegacyTransferBridge.MutableItemSlots) h));
     }
-    private static net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.fluid.FluidResource> fluidView(IFluidHandler handler) {
+    private static net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.fluid.FluidResource> fluidView(FluidTanks handler) {
         return FLUID_VIEWS.computeIfAbsent(handler, com.moakiee.ae2lt.util.LegacyTransferBridge::fluids);
     }
 
@@ -81,7 +81,7 @@ public final class PigmeeAdjacentStorageGameTests {
         return barrel;
     }
 
-    private static void port(GameTestHelper helper, Direction side, IItemHandler items, IFluidHandler fluids) {
+    private static void port(GameTestHelper helper, Direction side, ItemSlots items, FluidTanks fluids) {
         var pos = helper.absolutePos(STATION.relative(side));
         if (items != null) ITEM_PORTS.put(pos, itemView(items));
         if (fluids != null) FLUID_PORTS.put(pos, fluidView(fluids));
@@ -229,8 +229,8 @@ public final class PigmeeAdjacentStorageGameTests {
         var storage = host.getInventory();
         var items = new ItemStackHandler(1);
         items.setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 16));
-        var fluid = new FluidTank(4000);
-        fluid.fill(new FluidStack(Fluids.WATER, 2000), IFluidHandler.FluidAction.EXECUTE);
+        var fluid = new NotifyingFluidTank(4000);
+        fluid.fill(new FluidStack(Fluids.WATER, 2000), FluidTanks.FluidAction.EXECUTE);
         var iron = AEItemKey.of(Items.IRON_INGOT);
         var water = AEFluidKey.of(Fluids.WATER);
         try {
@@ -267,12 +267,12 @@ public final class PigmeeAdjacentStorageGameTests {
         var water = AEFluidKey.of(Fluids.WATER);
         var oldItems = new ItemStackHandler(1);
         oldItems.setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 16));
-        var oldFluid = new FluidTank(4000);
-        oldFluid.fill(new FluidStack(Fluids.WATER, 2000), IFluidHandler.FluidAction.EXECUTE);
+        var oldFluid = new NotifyingFluidTank(4000);
+        oldFluid.fill(new FluidStack(Fluids.WATER, 2000), FluidTanks.FluidAction.EXECUTE);
         var newItems = new ItemStackHandler(1);
         newItems.setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 7));
-        var newFluid = new FluidTank(4000);
-        newFluid.fill(new FluidStack(Fluids.WATER, 500), IFluidHandler.FluidAction.EXECUTE);
+        var newFluid = new NotifyingFluidTank(4000);
+        newFluid.fill(new FluidStack(Fluids.WATER, 500), FluidTanks.FluidAction.EXECUTE);
         try {
             port(helper, Direction.NORTH, oldItems, oldFluid);
             port(helper, Direction.EAST, oldItems, oldFluid);
@@ -338,10 +338,10 @@ public final class PigmeeAdjacentStorageGameTests {
     public static void independentFluidTanksCombine(GameTestHelper helper) {
         var host = station(helper);
         var storage = host.getInventory();
-        var first = new FluidTank(4000);
-        var second = new FluidTank(4000);
-        first.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE);
-        second.fill(new FluidStack(Fluids.WATER, 2000), IFluidHandler.FluidAction.EXECUTE);
+        var first = new NotifyingFluidTank(4000);
+        var second = new NotifyingFluidTank(4000);
+        first.fill(new FluidStack(Fluids.WATER, 1000), FluidTanks.FluidAction.EXECUTE);
+        second.fill(new FluidStack(Fluids.WATER, 2000), FluidTanks.FluidAction.EXECUTE);
         var water = AEFluidKey.of(Fluids.WATER);
         try {
             port(helper, Direction.NORTH, null, first);

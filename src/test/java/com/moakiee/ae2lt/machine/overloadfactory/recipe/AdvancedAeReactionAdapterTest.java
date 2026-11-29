@@ -3,6 +3,7 @@ package com.moakiee.ae2lt.machine.overloadfactory.recipe;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.Collections;
+import java.util.AbstractList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -17,6 +18,7 @@ import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
 import com.moakiee.ae2lt.me.key.LightningKey;
+import com.moakiee.ae2lt.compat.OptionalIntegrationGuard;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.component.DataComponents;

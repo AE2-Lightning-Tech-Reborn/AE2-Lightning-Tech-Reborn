@@ -9,7 +9,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.MutableItemSlots;
 
 import appeng.api.inventories.InternalInventory;
 import appeng.util.inv.PlayerInternalInventory;
@@ -24,7 +24,7 @@ import com.moakiee.ae2lt.registry.ModItems;
  * machines and the Overload Processing Factory's larger matrix stack.</p>
  */
 public interface LightningCollapseMatrixHost {
-    IItemHandlerModifiable getMatrixInventory();
+    MutableItemSlots getMatrixInventory();
 
     int getMatrixSlot();
 
@@ -148,7 +148,7 @@ public interface LightningCollapseMatrixHost {
         InternalInventory destination = new PlayerInternalInventory(player.getInventory());
         ItemStack remainder = destination.addItems(stack);
         if (!remainder.isEmpty()) {
-            player.drop(remainder, false);
+            player.drop(remainder, false, net.minecraft.util.Prediction.SERVER_ONLY);
         }
     }
 }

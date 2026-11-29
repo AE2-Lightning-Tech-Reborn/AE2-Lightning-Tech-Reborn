@@ -47,7 +47,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.MutableItemSlots;
 
 public class AtmosphericIonizerBlockEntity extends AENetworkedBlockEntity
         implements IActionHost, FrequencyBindingHost {
@@ -63,7 +63,7 @@ public class AtmosphericIonizerBlockEntity extends AENetworkedBlockEntity
     private static final String TAG_LOCKED_TYPE = "LockedType";
 
     private final AtmosphericIonizerInventory inventory = new AtmosphericIonizerInventory(this::onInventoryChanged);
-    private final IItemHandlerModifiable automationInventory = new InsertOnlyAutomationInventory(inventory);
+    private final MutableItemSlots automationInventory = new InsertOnlyAutomationInventory(inventory);
     private final AtmosphericIonizerLogic logic;
     private final FrequencyBindingHelper frequencyBinding = new FrequencyBindingHelper(this);
 
@@ -116,7 +116,7 @@ public class AtmosphericIonizerBlockEntity extends AENetworkedBlockEntity
         return inventory;
     }
 
-    public IItemHandlerModifiable getAutomationInventory() {
+    public MutableItemSlots getAutomationInventory() {
         return automationInventory;
     }
 
@@ -354,9 +354,9 @@ public class AtmosphericIonizerBlockEntity extends AENetworkedBlockEntity
      * + {@code ResearchRitualService} 按反应场内的物品判定,这里只负责"触发点"。
      */
     private void summonRitualLightning(ServerLevel serverLevel) {
-        LightningBolt bolt = EntityType.LIGHTNING_BOLT.create(serverLevel, net.minecraft.world.entity.EntitySpawnReason.EVENT);
+        LightningBolt bolt = net.minecraft.world.entity.EntityTypes.LIGHTNING_BOLT.create(serverLevel, net.minecraft.world.entity.EntitySpawnReason.EVENT);
         if (bolt == null) {
-            LOG.warn("[ae2lt/ionizer] summonRitualLightning: EntityType.LIGHTNING_BOLT.create returned null at {}",
+            LOG.warn("[ae2lt/ionizer] summonRitualLightning: net.minecraft.world.entity.EntityTypes.LIGHTNING_BOLT.create returned null at {}",
                     worldPosition);
             return;
         }
@@ -436,7 +436,7 @@ public class AtmosphericIonizerBlockEntity extends AENetworkedBlockEntity
                                net.minecraft.core.component.DataComponentMap input,
                                @org.jetbrains.annotations.Nullable Player player) {
         super.importSettings(mode, input, player);
-        FrequencyBindingHelper.importMemorySettings(mode, input, this::setFrequency);
+        FrequencyBindingHelper.importMemorySettings(mode, input, this::setFrequency, player, this);
     }
 
     @Override

@@ -78,13 +78,23 @@ public final class InteractiveMultiblockWidget
                 .map(slot -> new RecipeSlotUnderMouse(slot, POSITION));
     }
 
+    // The viewer-independent preview uses left/right/middle indices, not SDL button IDs.
+    private static int previewButton(InputConstants.Key key) {
+        return switch (key.getValue()) {
+            case InputConstants.MOUSE_BUTTON_LEFT -> 0;
+            case InputConstants.MOUSE_BUTTON_RIGHT -> 1;
+            case InputConstants.MOUSE_BUTTON_MIDDLE -> 2;
+            default -> -1;
+        };
+    }
+
     @Override
     public boolean handleInput(double mouseX, double mouseY, IJeiUserInput input) {
         InputConstants.Key key = input.getKey();
         if (key.getType() != InputConstants.Type.MOUSE) {
             return false;
         }
-        return preview.handleMouseClick(mouseX, mouseY, key.getValue(), input.isSimulate());
+        return preview.handleMouseClick(mouseX, mouseY, previewButton(key), input.isSimulate());
     }
 
     @Override
@@ -97,7 +107,7 @@ public final class InteractiveMultiblockWidget
         if (key.getType() != InputConstants.Type.MOUSE) {
             return false;
         }
-        return preview.handleMouseDragged(mouseX, mouseY, key.getValue(), dragX, dragY);
+        return preview.handleMouseDragged(mouseX, mouseY, previewButton(key), dragX, dragY);
     }
 
     @Override

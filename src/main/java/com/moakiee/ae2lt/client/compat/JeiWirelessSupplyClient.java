@@ -30,7 +30,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 
 /** Adds a real-inventory refill before the existing handler, without registering any new machine handlers. */
@@ -104,7 +103,7 @@ public final class JeiWirelessSupplyClient {
         }
         if (offer == null) return nativeError;
         var operation = new Pending(handler, menu, recipe, slots, player, maximum,
-                Minecraft.getInstance().screen, offer, false, Minecraft.getInstance().hasControlDown(), false, nativeTransfer);
+                Minecraft.getInstance().gui.screen(), offer, false, Minecraft.getInstance().hasControlDown(), false, nativeTransfer);
         if (offer.items == null) {
             if (doTransfer) { pending = operation; return hint(false, "waiting"); }
             return nativeError;
@@ -416,7 +415,7 @@ public final class JeiWirelessSupplyClient {
         if (operation.taking() && packet.status() == 1) return;
         pending = null;
         if (packet.status() == 3) { clear(); return; }
-        if (minecraft.screen != operation.screen()) return;
+        if (minecraft.gui.screen() != operation.screen()) return;
         if (!operation.taking() && packet.status() == 1) {
             var materials = plan(operation);
             if (!materials.isEmpty()) { beginTake(operation, materials, false); return; }
@@ -429,14 +428,14 @@ public final class JeiWirelessSupplyClient {
         } else if (operation.taking() && packet.status() == 2) {
             if (operation.partial()) {
                 if (allows(finishPartial(operation))) {
-                    if (minecraft.screen instanceof RecipesGui gui) gui.onClose();
+                    if (minecraft.gui.screen() instanceof RecipesGui gui) gui.onClose();
                     return;
                 }
             }
             var error = operation.nativeTransfer().transfer(operation.maximum(), false, null);
             if (allows(error)) {
                 error = operation.nativeTransfer().transfer(operation.maximum(), true, null);
-                if (allows(error) && minecraft.screen instanceof RecipesGui gui) gui.onClose();
+                if (allows(error) && minecraft.gui.screen() instanceof RecipesGui gui) gui.onClose();
                 clear();
                 return;
             }

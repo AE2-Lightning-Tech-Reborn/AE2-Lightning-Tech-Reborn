@@ -63,7 +63,7 @@ final class ProgressionAdvancementContractTest {
                 "ae2lt:overload_tnt_from_gunpowder",
                 criteria.getAsJsonObject("craft_overload_tnt")
                         .getAsJsonObject("conditions")
-                        .get("recipe_id")
+                        .get("recipes")
                         .getAsString());
         assertEquals(
                 "minecraft:impossible",

@@ -10,7 +10,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.BlockCapability;
-import net.neoforged.neoforge.energy.IEnergyStorage;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.EnergyStore;
 
 import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
@@ -27,7 +27,6 @@ import com.glodblock.github.appflux.common.me.key.FluxKey;
 import com.glodblock.github.appflux.common.me.key.type.EnergyType;
 import com.glodblock.github.appflux.config.AFConfig;
 
-import dev.technici4n.grandpower.api.ILongEnergyStorage;
 import mekanism.api.Action;
 import mekanism.api.energy.IStrictEnergyHandler;
 import mekanism.common.util.UnitDisplayUtils;
@@ -45,14 +44,12 @@ final class AppFluxAccess {
     static final AEKey FE_KEY = FluxKey.of(EnergyType.FE);
 
     static final long TRANSFER_RATE;
-    private static final boolean GRAND_POWER_LOADED;
     private static final boolean FLUX_NETWORKS_LOADED;
     private static final boolean MEKANISM_LOADED;
 
     static {
         long rate = AFConfig.getFluxAccessorIO();
         TRANSFER_RATE = rate == 0L ? Long.MAX_VALUE : Math.max(0L, rate);
-        GRAND_POWER_LOADED = isClassPresent("dev.technici4n.grandpower.api.ILongEnergyStorage");
         FLUX_NETWORKS_LOADED = isClassPresent("sonar.fluxnetworks.api.energy.IFNEnergyStorage");
         MEKANISM_LOADED = isClassPresent("mekanism.api.energy.IStrictEnergyHandler");
     }
@@ -72,12 +69,21 @@ final class AppFluxAccess {
         if (!(energyCapCache instanceof EnergyCapCache cache)) {
             return null;
         }
+        TargetAccess delegate = resolveUnmeasuredTarget(cache, side);
+        if (delegate == null) return null;
+        var location = (com.moakiee.ae2lt.mixin.appflux.EnergyCapCacheAccessor) cache;
+        var targetLocation = new com.moakiee.ae2lt.logic.management.PowerTelemetry.Target(
+                location.ae2lt$world().dimension().identifier().toString(), location.ae2lt$pos().relative(side), side.getOpposite().ordinal());
+        return new TargetAccess() {
+            public long simulateReceive(long max) { return delegate.simulateReceive(max); }
+            public long receive(long amount) { return delegate.receive(amount); }
+            public java.util.OptionalLong storedEnergyFe() { return delegate.storedEnergyFe(); }
+            public com.moakiee.ae2lt.logic.management.PowerTelemetry.Target telemetryTarget() { return targetLocation; }
+        };
+    }
 
-        TargetAccess target = resolveGrandPowerTarget(cache, side);
-        if (target != null) {
-            return target;
-        }
-        target = resolveFluxNetworkTarget(cache, side);
+    private static TargetAccess resolveUnmeasuredTarget(EnergyCapCache cache, Direction side) {
+        TargetAccess target = resolveFluxNetworkTarget(cache, side);
         if (target != null) {
             return target;
         }
@@ -85,7 +91,8 @@ final class AppFluxAccess {
         if (target != null) {
             return target;
         }
-        return ForgeEnergyTarget.resolve(cache, side);
+        var nativeEnergy = cache.getEnergyCap(Capabilities.Energy.BLOCK, side);
+        return nativeEnergy != null ? new NativeFeTarget(nativeEnergy) : null;
     }
 
     static long simulateTarget(@Nullable TargetAccess access, long maxFe) {
@@ -111,11 +118,12 @@ final class AppFluxAccess {
             return 0L;
         }
 
+        if (storage.getInventory() instanceof BufferedMEStorage buffered) {
+            return deliverWithReceipt(access, buffered, extracted);
+        }
         long accepted = Math.min(extracted, Math.max(0L, access.receive(extracted)));
         long leftover = extracted - accepted;
-        if (leftover > 0L) {
-            storage.getInventory().insert(FE_KEY, leftover, Actionable.MODULATE, source);
-        }
+        if (leftover > 0L) storage.getInventory().insert(FE_KEY, leftover, Actionable.MODULATE, source);
         return accepted;
     }
 
@@ -131,11 +139,12 @@ final class AppFluxAccess {
             return 0L;
         }
 
+        if (storage.getInventory() instanceof BufferedMEStorage buffered) {
+            return deliverWithReceipt(access, buffered, extracted);
+        }
         long accepted = Math.min(extracted, Math.max(0L, access.receive(extracted)));
         long leftover = extracted - accepted;
-        if (leftover > 0L) {
-            storage.getInventory().insert(FE_KEY, leftover, Actionable.MODULATE, source);
-        }
+        if (leftover > 0L) storage.getInventory().insert(FE_KEY, leftover, Actionable.MODULATE, source);
         return accepted;
     }
 
@@ -157,12 +166,7 @@ final class AppFluxAccess {
             return 0L;
         }
 
-        long accepted = Math.min(extracted, Math.max(0L, access.receive(extracted)));
-        long leftover = extracted - accepted;
-        if (leftover > 0L) {
-            buffer.insert(FE_KEY, leftover, Actionable.MODULATE, source);
-        }
-        return accepted;
+        return deliverWithReceipt(access, buffer, extracted);
     }
 
     static long sendToTargetRepeatedOptimistic(@Nullable TargetAccess access, BufferedMEStorage buffer,
@@ -183,7 +187,8 @@ final class AppFluxAccess {
                 }
 
                 long attempt = remaining < maxFe ? remaining : maxFe;
-                long accepted = access.receive(attempt);
+                remaining -= attempt;
+                long accepted = deliverWithReceipt(access, buffer, attempt);
                 if (accepted <= 0L) {
                     break;
                 }
@@ -191,7 +196,7 @@ final class AppFluxAccess {
                     accepted = attempt;
                 }
 
-                remaining -= accepted;
+
                 totalAccepted = saturatingAdd(totalAccepted, accepted);
             }
         } finally {
@@ -200,6 +205,14 @@ final class AppFluxAccess {
             }
         }
         return totalAccepted;
+    }
+
+    private static long deliverWithReceipt(TargetAccess access, BufferedMEStorage buffer, long offered) {
+        buffer.quarantineDelivery(offered);
+        // If the callback throws, keep this amount uncertain; retrying would risk duplication.
+        long accepted = Math.min(offered, Math.max(0, access.receive(offered)));
+        buffer.settleDelivery(offered, accepted);
+        return accepted;
     }
 
     private static long extractRepeatedBudget(TargetAccess access, BufferedMEStorage buffer,
@@ -243,21 +256,6 @@ final class AppFluxAccess {
     private AppFluxAccess() {}
 
     @Nullable
-    private static TargetAccess resolveGrandPowerTarget(EnergyCapCache cache, Direction side) {
-        if (!GRAND_POWER_LOADED) {
-            return null;
-        }
-        try {
-            Object capability = optionalCapability("com.glodblock.github.appflux.xmod.mi.LongEnergyCap");
-            ILongEnergyStorage target = capability instanceof BlockCapability<?, ?> cap
-                    ? (ILongEnergyStorage) cache.getEnergyCap((BlockCapability<Object, Direction>) cap, side) : null;
-            return target != null ? new GrandPowerTarget(target) : null;
-        } catch (LinkageError ignored) {
-            return null;
-        }
-    }
-
-    @Nullable
     private static TargetAccess resolveFluxNetworkTarget(EnergyCapCache cache, Direction side) {
         if (!FLUX_NETWORKS_LOADED) {
             return null;
@@ -284,18 +282,6 @@ final class AppFluxAccess {
             return target != null ? MekanismStrictTarget.create(target) : null;
         } catch (LinkageError ignored) {
             return null;
-        }
-    }
-
-    private record GrandPowerTarget(ILongEnergyStorage target) implements TargetAccess {
-        @Override
-        public long simulateReceive(long maxFe) {
-            return Math.max(0L, target.receive(maxFe, true));
-        }
-
-        @Override
-        public long receive(long amountFe) {
-            return Math.max(0L, target.receive(amountFe, false));
         }
     }
 
@@ -425,30 +411,6 @@ final class AppFluxAccess {
                 return Math.min(effectiveAmountFe, (acceptedJ << 1) / 5L);
             }
             return Math.min(effectiveAmountFe, clampToLong((double) acceptedJ * joulesToFe));
-        }
-    }
-
-    private record ForgeEnergyTarget(net.neoforged.neoforge.transfer.energy.EnergyHandler target) implements TargetAccess {
-        @Nullable
-        static TargetAccess resolve(EnergyCapCache cache, Direction side) {
-            var target = cache.getEnergyCap(Capabilities.Energy.BLOCK, side);
-            return target != null ? new ForgeEnergyTarget(target) : null;
-        }
-
-        @Override
-        public long simulateReceive(long maxFe) {
-            try (var transaction = net.neoforged.neoforge.transfer.transaction.Transaction.openRoot()) {
-                return Math.max(0, target.insert(clampToInt(maxFe), transaction));
-            }
-        }
-
-        @Override
-        public long receive(long amountFe) {
-            try (var transaction = net.neoforged.neoforge.transfer.transaction.Transaction.openRoot()) {
-                int inserted = Math.max(0, target.insert(clampToInt(amountFe), transaction));
-                transaction.commit();
-                return inserted;
-            }
         }
     }
 

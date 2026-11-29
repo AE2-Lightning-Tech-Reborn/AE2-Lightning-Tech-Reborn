@@ -186,7 +186,7 @@ public final class PhaseLockService {
                 continue;
             }
             if (!isRealArmorForSlot(armor, slot)) {
-                player.getInventory().placeItemBackInInventory(armor);
+                player.getInventory().placeItemBackInInventory(armor, net.minecraft.util.Prediction.SERVER_ONLY);
                 continue;
             }
             displaceArmorOccupant(player, slot, armor);
@@ -202,7 +202,7 @@ public final class PhaseLockService {
         // Preserve any future/unknown entries instead of silently deleting them.
         for (ItemStack armor : armorBySlot.values()) {
             if (armor != null && !armor.isEmpty()) {
-                player.getInventory().placeItemBackInInventory(armor);
+                player.getInventory().placeItemBackInInventory(armor, net.minecraft.util.Prediction.SERVER_ONLY);
             }
         }
         ArmorCapabilityCollector.clearCache(player);
@@ -315,7 +315,7 @@ public final class PhaseLockService {
         clearPlayerProjections(player);
         for (ItemStack armor : invalidEntries.values()) {
             if (armor != null && !armor.isEmpty()) {
-                player.getInventory().placeItemBackInInventory(armor);
+                player.getInventory().placeItemBackInInventory(armor, net.minecraft.util.Prediction.SERVER_ONLY);
             }
         }
         ArmorCapabilityCollector.clearCache(player);
@@ -340,7 +340,7 @@ public final class PhaseLockService {
             displaced.setCount(0);
             return;
         }
-        player.getInventory().placeItemBackInInventory(displaced);
+        player.getInventory().placeItemBackInInventory(displaced, net.minecraft.util.Prediction.SERVER_ONLY);
     }
 
     private static boolean isDuplicateOf(ItemStack candidate, ItemStack authoritativeArmor) {

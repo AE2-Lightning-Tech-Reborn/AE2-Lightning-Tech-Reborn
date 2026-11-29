@@ -7,15 +7,15 @@
     "GHI"
   ],
   "key": {
-    "A": "ae2lt:overload_crystal",
-    "B": "ae2lt:overload_alloy",
-    "C": "ae2lt:overload_crystal",
-    "D": "ae2lt:overload_alloy",
+    "A": "#c:gems/overload_crystal",
+    "B": "#c:ingots/overload_alloy",
+    "C": "#c:gems/overload_crystal",
+    "D": "#c:ingots/overload_alloy",
     "E": "minecraft:redstone_block",
-    "F": "ae2lt:overload_alloy",
-    "G": "ae2lt:overload_crystal",
-    "H": "ae2lt:overload_alloy",
-    "I": "ae2lt:overload_crystal"
+    "F": "#c:ingots/overload_alloy",
+    "G": "#c:gems/overload_crystal",
+    "H": "#c:ingots/overload_alloy",
+    "I": "#c:gems/overload_crystal"
   },
   "result": {
     "count": 1,

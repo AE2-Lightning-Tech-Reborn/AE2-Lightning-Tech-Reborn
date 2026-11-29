@@ -186,7 +186,7 @@ public final class WirelessJeiSupply {
                 for (var stack : taken) {
                     long inserted = storage.insert(AEItemKey.of(stack), stack.getCount(), Actionable.MODULATE, source);
                     stack.shrink((int) inserted);
-                    if (!stack.isEmpty() && !player.getInventory().add(stack)) player.drop(stack, false);
+                    if (!stack.isEmpty() && !player.getInventory().add(stack)) player.drop(stack, false, net.minecraft.util.Prediction.SERVER_ONLY);
                 }
                 player.containerMenu.broadcastChanges();
                 player.inventoryMenu.broadcastChanges();

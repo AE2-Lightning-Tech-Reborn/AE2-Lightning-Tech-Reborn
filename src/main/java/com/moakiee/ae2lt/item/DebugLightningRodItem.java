@@ -40,12 +40,12 @@ public class DebugLightningRodItem extends Item {
         Level level = context.getLevel();
         BlockPos pos = context.getClickedPos();
         BlockState state = level.getBlockState(pos);
-        if (!state.is(Blocks.LIGHTNING_ROD)) {
+        if (!state.is(Blocks.LIGHTNING_ROD.weathering().unaffected())) {
             return InteractionResult.PASS;
         }
 
         if (level instanceof ServerLevel serverLevel) {
-            LightningBolt bolt = EntityType.LIGHTNING_BOLT.create(serverLevel, net.minecraft.world.entity.EntitySpawnReason.EVENT);
+            LightningBolt bolt = net.minecraft.world.entity.EntityTypes.LIGHTNING_BOLT.create(serverLevel, net.minecraft.world.entity.EntitySpawnReason.EVENT);
             if (bolt == null) {
                 return InteractionResult.FAIL;
             }

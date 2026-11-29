@@ -84,7 +84,7 @@ final class EmiLightningStrikePreviewWidget extends Widget {
     }
 
     @Override
-    public void render(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         if (blocks.isEmpty() || scale <= 0F) {
             return;
         }

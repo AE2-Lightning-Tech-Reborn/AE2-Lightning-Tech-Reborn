@@ -1,13 +1,13 @@
 package com.moakiee.ae2lt.recipe.compat;
 
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.items.IItemHandler;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.ItemSlots;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 /** Exposes a 26.1 transactional item capability to unchanged slot-oriented transfer logic. */
-public record LegacyItemHandlerView(ResourceHandler<ItemResource> handler) implements IItemHandler {
+public record LegacyItemHandlerView(ResourceHandler<ItemResource> handler) implements ItemSlots {
     @Override
     public int getSlots() {
         return handler.size();

@@ -76,7 +76,7 @@ class PhaseLockSourceContractTest {
         assertTrue(take >= 0 && wear > take);
 
         int clear = source.indexOf("player.setItemSlot(slot, ItemStack.EMPTY)", wear);
-        int returnToInventory = source.indexOf("player.getInventory().placeItemBackInInventory(displaced)", clear);
+        int returnToInventory = source.indexOf("player.getInventory().placeItemBackInInventory(displaced, net.minecraft.util.Prediction.SERVER_ONLY)", clear);
         assertTrue(clear >= 0 && returnToInventory > clear);
 
         assertFalse(source.contains("authoritativeArmor.copy("));

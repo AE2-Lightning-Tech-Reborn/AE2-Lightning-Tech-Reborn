@@ -14,7 +14,7 @@ import net.minecraft.util.RandomSource;
 final class RainbowPigmeeSurfaceLayer {
     private static final float SURFACE_OFFSET = 0.002F;
     private static final RenderType SURFACE = RenderType.create("ae2lt_rainbow_pigmee",
-            RenderSetup.builder(RainbowPigmeeShader.PIPELINE).bufferSize(4096).createRenderSetup());
+            RenderSetup.builder(RainbowPigmeeShader.PIPELINE).createRenderSetup());
     private RainbowPigmeeSurfaceLayer() {}
     static void submit(BlockStateModel model, PoseStack poses, SubmitNodeCollector collector, Direction facing) {
         var quads = new ArrayList<BakedQuad>();

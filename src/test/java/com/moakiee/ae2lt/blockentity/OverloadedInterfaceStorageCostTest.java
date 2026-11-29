@@ -14,7 +14,7 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.fml.loading.LoadingModList;
-import net.neoforged.neoforge.items.ItemStackHandler;
+import com.moakiee.ae2lt.test.MachineItemSlots;
 import appeng.api.config.Actionable;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEItemKey;
@@ -75,10 +75,10 @@ class OverloadedInterfaceStorageCostTest extends com.moakiee.ae2lt.test.Minecraf
     void wrapperRefreshesAreSpreadWithoutSkippingAnyInventoryTransfer() {
         var key = AEItemKey.of(Items.STONE);
         var states = new ArrayList<OverloadedInterfaceBlockEntity.ConnectionState>();
-        var handlers = new ArrayList<ItemStackHandler>();
+        var handlers = new ArrayList<MachineItemSlots>();
         var creations = new AtomicInteger();
         for (int i = 0; i < 512; i++) {
-            var handler = new ItemStackHandler(1);
+            var handler = new MachineItemSlots(1);
             var state = new OverloadedInterfaceBlockEntity.ConnectionState();
             state.storageStrategies = Map.of(key.getType(), (extractable, listener) -> {
                 creations.incrementAndGet();
@@ -124,7 +124,7 @@ class OverloadedInterfaceStorageCostTest extends com.moakiee.ae2lt.test.Minecraf
         var available = new java.util.concurrent.atomic.AtomicBoolean();
         state.storageStrategies = Map.of(key.getType(), (extractable, listener) -> {
             attempts.incrementAndGet();
-            return available.get() ? ExternalStorageFacade.ofItemHandler(LegacyTransferBridge.items(new ItemStackHandler(1))) : null;
+            return available.get() ? ExternalStorageFacade.ofItemHandler(LegacyTransferBridge.items(new MachineItemSlots(1))) : null;
         });
         assertTrue(state.refreshWrappers(0).isEmpty());
         available.set(true);
@@ -169,7 +169,7 @@ class OverloadedInterfaceStorageCostTest extends com.moakiee.ae2lt.test.Minecraf
         }
     }
 
-    private static void fill(ItemStackHandler handler, int kinds) {
+    private static void fill(MachineItemSlots handler, int kinds) {
         for (int slot = 0; slot < handler.getSlots(); slot++) {
             var stack = new ItemStack(Items.STONE, 64);
             stack.set(DataComponents.CUSTOM_NAME, Component.literal("kind-" + slot % kinds));
@@ -177,7 +177,7 @@ class OverloadedInterfaceStorageCostTest extends com.moakiee.ae2lt.test.Minecraf
         }
     }
 
-    private static class CountingHandler extends ItemStackHandler {
+    private static class CountingHandler extends MachineItemSlots {
         long reads;
         CountingHandler(int slots) { super(slots); }
         @Override

@@ -30,7 +30,7 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.crafting.FluidIngredient;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.FluidTanks.FluidAction;
 import net.pedroksl.advanced_ae.recipes.ReactionChamberRecipe;
 import net.pedroksl.ae2addonlib.recipes.IngredientStack;
 

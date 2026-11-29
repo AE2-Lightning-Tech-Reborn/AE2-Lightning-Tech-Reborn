@@ -5,7 +5,6 @@ import org.jetbrains.annotations.Nullable;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
@@ -83,7 +82,7 @@ public final class DashSubmodule extends AbstractCelestweaveArmorSubmodule {
                         player.getDeltaMovement().x + look.x * IMPULSE,
                         Math.max(player.getDeltaMovement().y, 0.0D) + 0.3D,
                         player.getDeltaMovement().z + look.z * IMPULSE));
-        player.hurtMarked = true;
+        player.needsSync = true;
         player.resetFallDistance();
         setCooldown(armor, player, COOLDOWN_TICKS);
     }

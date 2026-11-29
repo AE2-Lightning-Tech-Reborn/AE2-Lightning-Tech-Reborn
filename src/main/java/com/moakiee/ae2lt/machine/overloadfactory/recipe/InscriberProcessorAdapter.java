@@ -289,7 +289,7 @@ final class InscriberProcessorAdapter {
     private boolean hasItems(Ingredient ingredient) {
         var resolved = lookup.apply(ingredient);
         // An unresolved custom predicate is retained as an input, never flattened.
-        return resolved == null || resolved.items().findAny().isPresent();
+        return resolved == null ? ingredient.getCustomIngredient() != null : resolved.items().findAny().isPresent();
     }
 
     private boolean matches(Ingredient ingredient, ItemStackTemplate stack) {

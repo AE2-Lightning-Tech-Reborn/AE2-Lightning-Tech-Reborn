@@ -1,6 +1,6 @@
 package com.moakiee.ae2lt.client.core;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 
@@ -28,7 +28,7 @@ final class CoreEffectRenderTypes {
     }
 
     private static RenderType create(String name, RenderPipeline pipeline, boolean sortOnUpload) {
-        var builder = RenderSetup.builder(pipeline).bufferSize(262144);
+        var builder = RenderSetup.builder(pipeline);
         if (sortOnUpload) {
             builder.sortOnUpload();
         }

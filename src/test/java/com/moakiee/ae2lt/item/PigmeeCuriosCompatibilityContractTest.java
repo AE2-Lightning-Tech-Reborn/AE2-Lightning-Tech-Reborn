@@ -52,7 +52,7 @@ final class PigmeeCuriosCompatibilityContractTest {
 
         assertTrue(clientSetup.contains("ModList.get().isLoaded(\"curios\")"));
         assertTrue(clientSetup.contains("PigmeeCuriosClientBridge.registerRenderers()"));
-        assertEquals(4, countOccurrences(bridge, "CuriosRendererRegistry.register("));
+        assertEquals(4, countOccurrences(bridge, "ICurioRenderer.register("));
         assertTrue(bridge.contains("ModFumos.PIGMEE_FUMO_ITEM.get()"));
         assertTrue(bridge.contains("ModFumos.HYPERDIMENSIONAL_PIGMEE_FUMO_ITEM.get()"));
         assertTrue(bridge.contains("ModFumos.CREATIVE_PIGMEE_FUMO_ITEM.get()"));

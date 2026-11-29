@@ -76,7 +76,7 @@ Crystal Mode supports the following mother rocks that do not degrade while growi
 
 With an AE2CS version that includes mother rocks, Crystal Mode also supports all 11 families: Nether Quartz, Energized Certus Quartz, Ender Quartz, Energized Fluix, Fluix, Redstone, Resonating, Quantum, Link, Meteor, and Entro.
 
-AE2CS mother rock products match the corresponding mature clusters: the first ten yield AE2CS purified crystals, while Entro yields the ExtendedAE Entro Crystal and requires ExtendedAE.
+Mother rock products follow the corresponding mature cluster’s actual drops on the server, including datapack overrides and global loot modifiers, using an unenchanted diamond pickaxe. They do not automatically become purified crystals. The base yield remains 16 items. Recipes with no drops or multiple different products are unavailable. Entro requires ExtendedAE.
 
 Each normal cycle uses 1 B water, 100,000 FE and 1 High Voltage Lightning, with the usual parallel and matrix bonuses. One mother rock produces 16 items per second without a matrix, or 128 with a matrix. With a matrix, 128 mother rocks reach 16,384 items per second. Parallelism is capped by the output slot's total capacity: inserting more mother rocks still works, with a maximum of 16,384 items per cycle.
 
@@ -114,3 +114,16 @@ Final output = base output × parallel count × matrix multiplier.
 * Supports Auto Export; output sides can be configured in the GUI
 * The Crystal Catalyzer **does not** support Speed Cards
 * Crystal Mode completes in **1 second** minimum; Dust Mode completes in **2 seconds** minimum; Pigmee Crystal Catalyzer cycles take **5 seconds** (no FE required)
+
+## Redstone Control
+
+The upgrade panel accepts one AE2 Redstone Card. With the card installed, the toolbar button cycles through **Ignore Redstone**, **Active with Signal**, and **Active without Signal**. Without a card, automatic operation is unchanged. Pulse mode is not supported.
+
+- To limit output stock, configure an ME Level Emitter to signal when the output reaches its stop condition, and select Active without Signal on the machine.
+- To preserve input stock, monitor the consumed resource, signal while enough remains, and select Active with Signal.
+
+A redstone stop preserves the current recipe and paid progress, pausing processing energy, material consumption and new output. Processing resumes when allowed. Automation can still remove existing items. The emitter measures only its own ME network inventory; export catalyzer products into that network for output-stock control.
+
+This is a signal gate: one output batch, one input debit or concurrent machines can cross a threshold. Leave room for a full operation when protecting an input reserve, and reduce batch size when a tighter output limit is needed.
+
+The catalyzer continues auto-exporting completed products while paused. This upgrade slot applies to the normal Crystal Catalyzer.

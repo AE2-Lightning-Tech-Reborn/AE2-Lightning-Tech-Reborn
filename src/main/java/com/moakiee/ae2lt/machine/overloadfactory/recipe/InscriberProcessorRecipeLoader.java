@@ -13,18 +13,38 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 import net.neoforged.neoforge.common.conditions.ICondition;
 
 /** Runs once on fresh datapack JSON, before recipe scripts; never called during factory execution. */
-@net.neoforged.fml.common.EventBusSubscriber(modid = "ae2lt")
 public final class InscriberProcessorRecipeLoader {
     private static final Set<String> SOURCE_TYPES = Set.of("ae2:inscriber", "minecraft:crafting_shaped",
             "minecraft:crafting_shapeless", "ae2lt:overload_processing");
 
     private InscriberProcessorRecipeLoader() { }
 
-    @net.neoforged.bus.api.SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.HIGHEST)
-    public static void beforeRecipeScripts(net.neoforged.neoforge.event.ModifyRecipeJsonsEvent event) {
-        var context = net.neoforged.neoforge.common.conditions.ConditionalOps.retrieveContext().codec()
-                .parse(event.getOps(), event.getOps().emptyMap()).getOrThrow();
-        addRecipes(event.getRecipeJsons(), event.getOps(), context);
+    /** Add native recipe resources on reload, not after pack overrides have been applied to the catalog. */
+    public static Map<Identifier, net.minecraft.server.packs.resources.Resource> withDerived(
+            Map<Identifier, net.minecraft.server.packs.resources.Resource> files,
+            net.minecraft.resources.FileToIdConverter lister, DynamicOps<JsonElement> ops, ICondition.IContext context) {
+        var owner = files.entrySet().stream().filter(entry -> entry.getKey().getNamespace().equals("ae2lt"))
+                .map(entry -> entry.getValue().source()).findFirst().orElse(null);
+        if (owner == null) return files;
+        var json = new java.util.HashMap<Identifier, JsonElement>();
+        for (var entry : files.entrySet()) {
+            try (var reader = entry.getValue().openAsReader()) {
+                var value = net.minecraft.util.StrictJsonParser.parse(reader);
+                if (value.isJsonObject() && value.getAsJsonObject().get("type") instanceof com.google.gson.JsonPrimitive type
+                        && type.isString() && SOURCE_TYPES.contains(type.getAsString())) {
+                    json.put(lister.fileToId(entry.getKey()), value);
+                }
+            } catch (java.io.IOException | com.google.gson.JsonParseException malformed) {
+                // The normal registry loader reports the original resource with its pack and ID.
+            }
+        }
+        addRecipes(json, ops, context);
+        var result = new java.util.HashMap<>(files);
+        json.forEach((id, value) -> result.computeIfAbsent(lister.idToFile(id), ignored -> {
+            var bytes = value.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            return new net.minecraft.server.packs.resources.Resource(owner, () -> new java.io.ByteArrayInputStream(bytes));
+        }));
+        return result;
     }
 
     public static void addRecipes(Map<Identifier, JsonElement> json, DynamicOps<JsonElement> ops,
@@ -36,9 +56,9 @@ public final class InscriberProcessorRecipeLoader {
             var type = entry.getValue().getAsJsonObject().get("type");
             if (type == null || !type.isJsonPrimitive() || !SOURCE_TYPES.contains(type.getAsString())) continue;
             // Use the same conditional codec/context as RecipeManager, including optional-mod conditions.
-            var decoded = Recipe.CONDITIONAL_CODEC.parse(ops, entry.getValue()).result().orElse(java.util.Optional.empty());
+            var decoded = net.neoforged.neoforge.common.conditions.ConditionalOps.createConditionalCodec(Recipe.DIRECT_CODEC).parse(ops, entry.getValue()).result().orElse(java.util.Optional.empty());
             if (decoded.isEmpty()) continue; // Vanilla will report any malformed original recipe later.
-            var recipe = decoded.get().carrier();
+            var recipe = decoded.get();
             sources.add(new RecipeHolder<>(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, entry.getKey()), recipe));
             if (recipe instanceof OverloadProcessingRecipe nativeRecipe) existing.add(new RecipeHolder<>(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, entry.getKey()), nativeRecipe));
         }

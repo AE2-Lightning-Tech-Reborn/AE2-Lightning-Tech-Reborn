@@ -1,7 +1,9 @@
 package com.moakiee.ae2lt.client.widgets;
 
 import java.util.List;
+
 import java.util.function.BooleanSupplier;
+import com.moakiee.ae2lt.api.client.PageNavigationButton;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;

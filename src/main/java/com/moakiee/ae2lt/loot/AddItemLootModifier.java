@@ -19,7 +19,7 @@ public class AddItemLootModifier extends LootModifier {
 
     private final ItemStackTemplate item;
 
-    protected AddItemLootModifier(LootItemCondition[] conditions, int priority, ItemStackTemplate item) {
+    protected AddItemLootModifier(java.util.Optional<net.minecraft.core.Holder<LootItemCondition>> conditions, int priority, ItemStackTemplate item) {
         super(conditions, priority);
         this.item = item;
     }

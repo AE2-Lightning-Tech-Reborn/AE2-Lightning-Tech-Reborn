@@ -23,7 +23,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.FluidTanks.FluidAction;
 
 /** Real world ticks/capabilities, plus repeated ticker calls to emulate external accelerators. */
 

@@ -14,8 +14,8 @@ public final class TianshuCuriosStackAccess {
         var inventory = CuriosApi.getCuriosInventory(player).orElse(null);
         if (inventory == null) return null;
         var equipped = inventory.getEquippedCurios();
-        if (slot < 0 || slot >= equipped.getSlots()) return null;
-        var stack = equipped.getStackInSlot(slot);
+        if (slot < 0 || slot >= equipped.size()) return null;
+        var stack = equipped.getResource(slot).toStack(equipped.getAmountAsInt(slot));
         return TianshuWirelessIngredientSource.isTianshu(stack) ? stack : null;
     }
 }

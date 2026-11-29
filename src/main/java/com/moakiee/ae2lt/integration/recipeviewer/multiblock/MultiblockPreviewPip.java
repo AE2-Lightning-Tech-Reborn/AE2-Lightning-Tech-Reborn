@@ -15,7 +15,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.block.BlockModelRenderState;
 import net.minecraft.client.renderer.block.BlockModelResolver;
 import net.minecraft.client.renderer.block.model.BlockDisplayContext;
@@ -72,9 +71,6 @@ public final class MultiblockPreviewPip {
     private static final class Renderer extends PictureInPictureRenderer<State> {
         private final BlockModelRenderState model = new BlockModelRenderState();
 
-        private Renderer(MultiBufferSource.BufferSource buffers) {
-            super(buffers);
-        }
 
         @Override
         public Class<State> getRenderStateClass() {
@@ -87,19 +83,16 @@ public final class MultiblockPreviewPip {
         }
 
         @Override
-        protected void renderToTexture(State state, PoseStack pose) {
+        protected void renderToTexture(State state, PoseStack pose, net.minecraft.client.renderer.SubmitNodeCollector collector) {
             Minecraft client = Minecraft.getInstance();
-            client.gameRenderer.getLighting().setupFor(Lighting.Entry.ENTITY_IN_UI);
             pose.translate(state.panX() / state.scale(), state.panY() / state.scale(), 0.0F);
             // The PIP base pose scales (+s, +s, -s). Restore the preview's
             // (+s, -s, +s) convention, also used by its screen-space picking.
             pose.scale(1.0F, -1.0F, -state.depthScale());
-            pose.mulPose(Axis.XP.rotationDegrees(state.pitch()));
-            pose.mulPose(Axis.YP.rotationDegrees(state.yaw()));
+            pose.rotate(Axis.XP.rotationDegrees(state.pitch()));
+            pose.rotate(Axis.YP.rotationDegrees(state.yaw()));
             pose.translate(-state.centerX(), -state.centerY(), -state.centerZ());
             BlockModelResolver resolver = new BlockModelResolver(client.getModelManager());
-            var dispatcher = client.gameRenderer.getFeatureRenderDispatcher();
-            var collector = dispatcher.getSubmitNodeStorage();
             for (Block block : state.blocks()) {
                 pose.pushPose();
                 pose.translate(block.x(), block.y(), block.z());
@@ -112,7 +105,6 @@ public final class MultiblockPreviewPip {
                 }
                 pose.popPose();
             }
-            dispatcher.renderAllFeatures();
         }
 
         @Override

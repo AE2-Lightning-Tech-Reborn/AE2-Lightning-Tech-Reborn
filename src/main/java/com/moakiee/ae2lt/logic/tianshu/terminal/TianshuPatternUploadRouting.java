@@ -21,6 +21,8 @@ public final class TianshuPatternUploadRouting {
             Identifier.fromNamespaceAndPath("extendedae", "assembler_matrix_pattern"),
             Identifier.fromNamespaceAndPath(
                     "extendedae_plus", "assembler_matrix_pattern_plus"),
+            Identifier.fromNamespaceAndPath(
+                    "extendedae_plus", "super_assembler_matrix_frame"),
             Identifier.fromNamespaceAndPath("neoecoae", "crafting_system_l4"),
             Identifier.fromNamespaceAndPath("neoecoae", "crafting_system_l6"),
             Identifier.fromNamespaceAndPath("neoecoae", "crafting_system_l9"),

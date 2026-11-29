@@ -49,8 +49,8 @@ final class CoreEffectGeometry {
             PoseStack meshStack = new PoseStack();
             meshStack.last().set(pose);
             meshStack.pushPose();
-            meshStack.mulPose(Axis.YP.rotationDegrees(corePhase * 0.42F));
-            meshStack.mulPose(Axis.XP.rotationDegrees(corePhase * -0.27F));
+            meshStack.rotate(Axis.YP.rotationDegrees(corePhase * 0.42F));
+            meshStack.rotate(Axis.XP.rotationDegrees(corePhase * -0.27F));
             CoreEffectMesh.sphere(
                     meshStack,
                     coreConsumer,
@@ -108,9 +108,9 @@ final class CoreEffectGeometry {
                                          float yaw, float pitch, float roll,
                                          float red, float green, float blue, float alpha) {
         stack.pushPose();
-        stack.mulPose(Axis.YP.rotationDegrees(yaw));
-        stack.mulPose(Axis.XP.rotationDegrees(pitch));
-        stack.mulPose(Axis.ZP.rotationDegrees(roll));
+        stack.rotate(Axis.YP.rotationDegrees(yaw));
+        stack.rotate(Axis.XP.rotationDegrees(pitch));
+        stack.rotate(Axis.ZP.rotationDegrees(roll));
         CoreEffectMesh.ringBand(
                 stack,
                 consumer,
@@ -131,16 +131,16 @@ final class CoreEffectGeometry {
                                          int count, float nodeRadius,
                                          float red, float green, float blue, float alpha) {
         stack.pushPose();
-        stack.mulPose(Axis.YP.rotationDegrees(yaw));
-        stack.mulPose(Axis.XP.rotationDegrees(pitch));
-        stack.mulPose(Axis.ZP.rotationDegrees(roll));
+        stack.rotate(Axis.YP.rotationDegrees(yaw));
+        stack.rotate(Axis.XP.rotationDegrees(pitch));
+        stack.rotate(Axis.ZP.rotationDegrees(roll));
         for (int index = 0; index < count; index++) {
             stack.pushPose();
-            stack.mulPose(Axis.YP.rotationDegrees(
+            stack.rotate(Axis.YP.rotationDegrees(
                     orbitDegrees + index * 360.0F / count));
             stack.translate(radius, 0.0F, 0.0F);
-            stack.mulPose(Axis.YP.rotationDegrees(45.0F));
-            stack.mulPose(Axis.ZP.rotationDegrees(45.0F));
+            stack.rotate(Axis.YP.rotationDegrees(45.0F));
+            stack.rotate(Axis.ZP.rotationDegrees(45.0F));
             CoreEffectMesh.octahedron(
                     stack,
                     consumer,
@@ -182,9 +182,9 @@ final class CoreEffectGeometry {
         float direction = (step & 1) == 0 ? 1.0F : -1.0F;
 
         stack.pushPose();
-        stack.mulPose(Axis.YP.rotationDegrees((float) spinDegrees));
-        stack.mulPose(Axis.XP.rotationDegrees(24.0F));
-        stack.mulPose(Axis.ZP.rotationDegrees(-8.0F));
+        stack.rotate(Axis.YP.rotationDegrees((float) spinDegrees));
+        stack.rotate(Axis.XP.rotationDegrees(24.0F));
+        stack.rotate(Axis.ZP.rotationDegrees(-8.0F));
 
         for (int x = -1; x <= 1; x++) {
             for (int y = -1; y <= 1; y++) {
@@ -209,11 +209,11 @@ final class CoreEffectGeometry {
         int coordinate = axis == 0 ? x : axis == 1 ? y : z;
         if (coordinate == layer) {
             if (axis == 0) {
-                stack.mulPose(Axis.XP.rotationDegrees(turn));
+                stack.rotate(Axis.XP.rotationDegrees(turn));
             } else if (axis == 1) {
-                stack.mulPose(Axis.YP.rotationDegrees(turn));
+                stack.rotate(Axis.YP.rotationDegrees(turn));
             } else {
-                stack.mulPose(Axis.ZP.rotationDegrees(turn));
+                stack.rotate(Axis.ZP.rotationDegrees(turn));
             }
         }
 

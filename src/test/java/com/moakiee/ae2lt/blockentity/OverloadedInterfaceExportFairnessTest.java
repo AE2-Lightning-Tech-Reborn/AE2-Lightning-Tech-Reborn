@@ -502,7 +502,7 @@ class OverloadedInterfaceExportFairnessTest extends com.moakiee.ae2lt.test.Minec
             tick(now, mode, handler);
         }
 
-        void tick(long now, IOSpeedMode mode, net.neoforged.neoforge.items.IItemHandler handler) {
+        void tick(long now, IOSpeedMode mode, com.moakiee.ae2lt.util.LegacyTransferBridge.ItemSlots handler) {
             plan.prepare(handler, storage, SOURCE, now);
             for (int offset = 0; offset < plan.entries().size(); offset++) {
                 int index = plan.indexAt(offset);

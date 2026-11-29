@@ -12,6 +12,7 @@ import appeng.client.gui.widgets.Scrollbar;
 import appeng.client.gui.widgets.TabButton;
 import appeng.menu.SlotSemantics;
 import appeng.menu.slot.AppEngSlot;
+import appeng.client.gui.style.PaletteColor;
 import com.moakiee.ae2lt.logic.tianshu.terminal.ClosedLoopDraftStatus;
 import com.moakiee.ae2lt.logic.tianshu.terminal.ClosedLoopResultPage;
 import com.moakiee.ae2lt.menu.Ae2ltSlotSemantics;
@@ -25,7 +26,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 /** Server-backed, paged editor for one closed-loop pattern draft. */
 final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodingTermMenu>
@@ -100,8 +101,7 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
             var amount = numberField(MEMBER_AMOUNT_X, rowY + MEMBER_AMOUNT_Y_OFFSET,
                     MEMBER_AMOUNT_WIDTH);
             amount.setMaxLength(19);
-            amount.setFilter(TianshuClosedLoopPatternConfigScreen::isPositiveLongDraft);
-            amount.setResponder(value -> submitMemberAmount(visibleRow, value));
+            com.moakiee.ae2lt.client.gui.DraftTextInput.bind(amount, TianshuClosedLoopPatternConfigScreen::isPositiveLongDraft, value -> submitMemberAmount(visibleRow, value));
             memberAmounts[row] = amount;
 
             memberUp[row] = addRenderableWidget(new ArrowButton(
@@ -125,8 +125,6 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
                 menu.closedLoopExecutionSeedMultiplier);
         storedMultiplier = numberBox(SETTINGS_FIELD_X, SETTINGS_STORED_ROW_Y,
                 menu.closedLoopStoredTaskMultiplier);
-        executionMultiplier.setResponder(ignored -> submitMultipliers());
-        storedMultiplier.setResponder(ignored -> submitMultipliers());
         executionMultiplier.setTooltipMessage(List.of(Component.translatable(
                 "ae2lt.tianshu.terminal.closed_loop.execution_seed_multiplier.tooltip")));
         storedMultiplier.setTooltipMessage(List.of(Component.translatable(
@@ -150,7 +148,7 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
     private AETextField numberBox(int x, int y, int value) {
         var field = numberField(x, y, SETTINGS_FIELD_WIDTH);
         field.setMaxLength(9);
-        field.setFilter(TianshuClosedLoopPatternConfigScreen::isPositiveIntDraft);
+        com.moakiee.ae2lt.client.gui.DraftTextInput.bind(field, TianshuClosedLoopPatternConfigScreen::isPositiveIntDraft, ignored -> submitMultipliers());
         syncingFields = true;
         field.setValue(Integer.toString(value));
         syncingFields = false;
@@ -453,8 +451,8 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
 
     @Override
     public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
-        int keyCode = event.key(), scanCode = event.scancode(), modifiers = event.modifiers();
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+        int keyCode = event.key(), scanCode = event.keycode(), modifiers = event.modifiers();
+        if (keyCode == InputConstants.KEY_ESCAPE) {
             closeEditor();
             return true;
         }
@@ -579,7 +577,7 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
         };
     }
 
-    private static int statusColor(ClosedLoopDraftStatus status) {
+    private int statusColor(ClosedLoopDraftStatus status) {
         return switch (status) {
             case VALID, ENCODED -> 0xFF228822;
             case EMPTY, NO_CANDIDATE -> 0xFF666666;

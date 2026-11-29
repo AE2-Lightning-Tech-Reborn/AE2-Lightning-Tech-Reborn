@@ -1,14 +1,14 @@
-# AE2 闪电科技：重生
+# AE2 闪电科技
 
 [English](README.md)
 
 一个 [Applied Energistics 2](https://github.com/AppliedEnergistics/Applied-Energistics-2) 的附属模组，添加了一套闪电能源系统、进阶机器以及过载 ME 网络组件。
 
-> 依赖 AE2 · 适用于 Minecraft 1.21.1 / NeoForge
+> Minecraft 26.3 · NeoForge 26.3.0.118 · Java 25 · AE2 26.3.2-alpha · 雷电核心 2.0.3+26.3。见[构建方法与验证范围](docs/port-26.3.md)。
 
 ## 关于
 
-AE2 闪电科技：重生 把闪电变成一种可用的资源。收集自然雷电，精炼成 **高压闪电** 与 **极高压闪电**，再交给机器培育 **过载水晶** —— 一切过载 ME 网络的基础。它带来了远超原版 AE2 的传输能力、无线样板路由，以及全新的加工流水线。
+AE2 闪电科技把闪电变成一种可用的资源。收集自然雷电，精炼成 **高压闪电** 与 **极高压闪电**，再交给机器培育 **过载水晶** —— 一切过载 ME 网络的基础。它带来了远超原版 AE2 的传输能力、无线样板路由，以及全新的加工流水线。
 
 ## 特性
 
@@ -74,7 +74,7 @@ ECO、Data 与天枢分别维护自己的规划器、规划界面和执行器；
 [![源码许可证](https://img.shields.io/badge/Source-LGPL--3.0-blue)](LICENSE)
 [![材质许可证](https://img.shields.io/badge/Assets-CC%20BY--NC--SA%203.0-lightgrey)](LICENSE_ASSETS.md)
 
-AE2 闪电科技：重生对源码和材质使用不同的许可证：
+AE2 闪电科技对源码和材质使用不同的许可证：
 
 - 源码以 [GNU LGPL 3.0](https://www.gnu.org/licenses/lgpl-3.0.html) 协议开源。
 - 材质与其他视觉资产以 [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/) 协议授权。

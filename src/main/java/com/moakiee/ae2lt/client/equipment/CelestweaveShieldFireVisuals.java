@@ -5,7 +5,7 @@ import net.minecraft.world.entity.player.Player;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.RenderBlockScreenEffectEvent;
+import net.neoforged.neoforge.client.event.ExtractBlockScreenEffectEvent;
 
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.celestweave.service.ArmorCapabilityCollector;
@@ -19,8 +19,8 @@ public final class CelestweaveShieldFireVisuals {
     }
 
     @SubscribeEvent
-    public static void onRenderBlockScreenEffect(RenderBlockScreenEffectEvent event) {
-        if (event.getOverlayType() == RenderBlockScreenEffectEvent.OverlayType.FIRE
+    public static void onRenderBlockScreenEffect(ExtractBlockScreenEffectEvent event) {
+        if (event.getOverlayType() == ExtractBlockScreenEffectEvent.OverlayType.FIRE
                 && shouldHideFire(event.getPlayer())) {
             event.setCanceled(true);
         }

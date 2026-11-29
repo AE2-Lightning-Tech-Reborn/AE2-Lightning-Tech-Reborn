@@ -21,11 +21,11 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluids;
-import net.neoforged.neoforge.energy.IEnergyStorage;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.EnergyStore;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.FluidTanks;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.FluidTanks.FluidAction;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.MutableItemSlots;
 
 import appeng.api.config.Actionable;
 import appeng.api.networking.IGridNode;
@@ -36,10 +36,7 @@ import appeng.api.networking.security.IActionSource;
 import appeng.api.networking.ticking.IGridTickable;
 import appeng.api.orientation.BlockOrientation;
 import appeng.api.orientation.RelativeSide;
-import appeng.api.stacks.AEKey;
 import appeng.api.upgrades.IUpgradeInventory;
-import appeng.api.upgrades.IUpgradeableObject;
-import appeng.api.upgrades.UpgradeInventories;
 import appeng.api.util.AECableType;
 import appeng.blockentity.grid.AENetworkedBlockEntity;
 import appeng.menu.MenuOpener;
@@ -55,6 +52,8 @@ import com.moakiee.ae2lt.logic.transfer.AdjacentItemAutoExportHelper;
 import com.moakiee.ae2lt.logic.config.MemoryCardConfigSupport;
 import com.moakiee.ae2lt.machine.common.GridRecipeMachineHost;
 import com.moakiee.ae2lt.machine.common.LightningCollapseMatrixHost;
+import com.moakiee.ae2lt.machine.common.MachineRedstoneControl;
+import com.moakiee.ae2lt.machine.common.RedstoneControlledMachine;
 import com.moakiee.ae2lt.machine.crystalcatalyzer.CrystalCatalyzerAutomationInventory;
 import com.moakiee.ae2lt.machine.crystalcatalyzer.CrystalCatalyzerFluidHandler;
 import com.moakiee.ae2lt.machine.crystalcatalyzer.CrystalCatalyzerInventory;
@@ -73,7 +72,7 @@ import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.util.NativeStackDropHelper;
 
 public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
-        implements IActionHost, IUpgradeableObject,
+        implements IActionHost, RedstoneControlledMachine,
         LightningCollapseMatrixHost,
         GridRecipeMachineHost<CrystalCatalyzerLockedRecipe, CrystalCatalyzerRecipeCandidate> {
 
@@ -111,8 +110,9 @@ public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
             new CrystalCatalyzerFluidHandler(tank);
     private final OverloadProcessingFactoryEnergyStorage energyStorage =
             new OverloadProcessingFactoryEnergyStorage(ENERGY_CAPACITY, this::onEnergyChanged);
-    private final IUpgradeInventory upgrades =
-            UpgradeInventories.forMachine(ModBlocks.CRYSTAL_CATALYZER, 0, this::onUpgradesChanged);
+    private final MachineRedstoneControl redstoneControl = new MachineRedstoneControl(
+            ModBlocks.CRYSTAL_CATALYZER, isPigmeeVariant() ? 0 : 1,
+            () -> level != null && level.hasNeighborSignal(worldPosition), this::onUpgradesChanged);
     private final CrystalCatalyzerLogic logic;
     // Only the normal registered subtype implements FrequencyBindingHost.
     protected final FrequencyBindingHelper frequencyBinding = this instanceof FrequencyBindingHost host
@@ -188,7 +188,7 @@ public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
     }
 
     @Override
-    public IItemHandlerModifiable getMatrixInventory() {
+    public MutableItemSlots getMatrixInventory() {
         return inventory;
     }
 
@@ -197,7 +197,7 @@ public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
         return CrystalCatalyzerInventory.SLOT_MATRIX;
     }
 
-    public IItemHandlerModifiable getAutomationInventory() {
+    public MutableItemSlots getAutomationInventory() {
         return automationInventory;
     }
 
@@ -236,11 +236,11 @@ public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
         saveChanges();
     }
 
-    public IFluidHandler getFluidHandlerCapability(Direction side) {
+    public FluidTanks getFluidHandlerCapability(Direction side) {
         return fluidHandler;
     }
 
-    public IEnergyStorage getEnergyStorageCapability(Direction side) {
+    public EnergyStore getEnergyStorageCapability(Direction side) {
         return energyStorage;
     }
 
@@ -254,7 +254,18 @@ public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
 
     @Override
     public IUpgradeInventory getUpgrades() {
-        return upgrades;
+        return redstoneControl.getUpgrades();
+    }
+
+    @Override
+    public MachineRedstoneControl getRedstoneControl() {
+        return redstoneControl;
+    }
+
+    public void onRedstoneStateChanged() {
+        if (level == null || level.isClientSide()) return;
+        if (!redstoneControl.isEnabled()) setWorking(false);
+        logic.onStateChanged();
     }
 
     public void openMenu(Player player, MenuHostLocator locator) {
@@ -273,7 +284,7 @@ public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
             legacyPigmeeFrequencyId = -1;
         }
         inventory.setLevel(level);
-        setWorking(lockedRecipe != null);
+        setWorking(lockedRecipe != null && redstoneControl.isEnabled());
     }
 
     @Override
@@ -636,6 +647,7 @@ public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
     }
 
     public void onNeighborChanged() {
+        if (redstoneControl.hasCard()) onRedstoneStateChanged();
         exportTargetCache.invalidate();
     }
 
@@ -655,6 +667,7 @@ public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
         }
 
         if (!lockedRecipe.matchesFluidInput(candidate.recipe().value())
+                || !lockedRecipe.matchesHarvestOutput(candidate.recipe().value())
                 || (isPigmeeVariant() && !candidate.recipe().value().isWaterRecipe())) {
             return false;
         }
@@ -715,7 +728,7 @@ public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
     }
 
     @Override
-    public IEnergyStorage getMachineEnergyStorage() {
+    public EnergyStore getMachineEnergyStorage() {
         return energyStorage;
     }
 
@@ -896,6 +909,9 @@ public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
     @Override
     public void addAdditionalDrops(Level level, BlockPos pos, List<ItemStack> drops) {
         super.addAdditionalDrops(level, pos, drops);
+        for (var upgrade : getUpgrades()) {
+            if (!upgrade.isEmpty()) NativeStackDropHelper.addDrops(drops, upgrade);
+        }
         for (int slot = 0; slot < inventory.getSlots(); slot++) {
             ItemStack stack = inventory.getStackInSlot(slot);
             if (!stack.isEmpty()) {
@@ -907,6 +923,7 @@ public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
     @Override
     public void clearContent() {
         super.clearContent();
+        getUpgrades().clear();
         abortProcessing();
         inventory.clear();
         tank.setFluid(FluidStack.EMPTY);
@@ -925,6 +942,7 @@ public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
                                @org.jetbrains.annotations.Nullable Player player) {
         super.exportSettings(mode, builder, player);
         MemoryCardConfigSupport.exportAutoExportSettings(mode, builder, autoExport, allowedOutputs, tag -> {
+            redstoneControl.writeSettings(tag);
             MemoryCardConfigSupport.writeEnum(tag, TAG_MODE, this.mode);
             if (frequencyBinding != null) {
                 FrequencyBindingHelper.writeMemoryFrequency(tag, frequencyBinding.getFrequencyId());
@@ -942,6 +960,7 @@ public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
                 v -> this.autoExport = v,
                 sides -> this.allowedOutputs = sides,
                 tag -> {
+                    redstoneControl.readSettings(tag);
                     Mode importedMode = MemoryCardConfigSupport.readEnum(
                             tag, TAG_MODE, Mode.class, this.mode);
                     if (isPigmeeVariant()) {
@@ -952,7 +971,7 @@ public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
                         abortProcessing();
                     }
                     if (frequencyBinding != null) {
-                        FrequencyBindingHelper.importMemoryFrequency(tag, frequencyBinding::setFrequency);
+                        FrequencyBindingHelper.importMemoryFrequency(tag, frequencyBinding::setFrequency, player, this);
                     }
                     MemoryCardConfigSupport.restoreMatrixCount(tag, player, this);
                 },
@@ -1004,6 +1023,6 @@ public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
 
     private void onUpgradesChanged() {
         saveChanges();
-        logic.onStateChanged();
+        onRedstoneStateChanged();
     }
 }

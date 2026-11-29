@@ -25,12 +25,14 @@ import net.minecraft.world.item.ItemStack;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.core.localization.GuiText;
+import appeng.client.gui.style.PaletteColor;
 
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.menu.MatrixPortMenu;
+import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 
 /**
- * Searchable, scrollable view of every pattern held by a matter warping matrix.
+ * Searchable, scrollable view of one matrix warehouse at a time.
  *
  * <p>The search behavior mirrors ExtendedAE's assembler matrix: a row remains visible if any
  * pattern in it has an input or output whose display name matches the ordered search tokens.
@@ -108,7 +110,7 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
         searchField.setMaxLength(64);
         searchField.setTextColor(0xFFF2F2F2);
         searchField.setHint(GuiText.SearchPlaceholder.text().copy().setStyle(
-                Style.EMPTY.withColor(TextColor.fromRgb(0xDEDFE3))));
+                Style.EMPTY.withColor(TextColor.fromRgb(AE2GuiPalette.color(PaletteColor.TEXTFIELD_PLACEHOLDER)))));
         searchField.setResponder(ignored -> refreshList(true));
         addRenderableWidget(searchField);
         setInitialFocus(searchField);
@@ -149,7 +151,7 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
 
     @Override
     protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        if (migration != null) migration.render(graphics, font, 13, 129, 162, 0xFF404040);
+        if (migration != null) migration.extractRenderState(graphics, font, 13, 129, 162, 0xFF404040);
         graphics.text(
                 font,
                 Component.translatable("ae2lt.gui.matrix_port.title"),
@@ -167,9 +169,8 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
 
     /**
      * Vanilla walks every menu slot twice per frame even when most slots are inactive. Keep the
-     * authoritative full slot list outside rendering, but expose only this six-row window while
-     * the vanilla renderer and render events are running. Slot.index remains the physical server
-     * slot id, so normal container clicks and synchronization keep their existing contract.
+     * authoritative warehouse slot list outside rendering, but expose only this six-row window
+     * while the vanilla renderer and render events are running.
      */
     private void renderVisibleBatch(
             GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
@@ -187,10 +188,10 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
     public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean handled) {
         double mouseX = event.x(), mouseY = event.y();
         int button = event.button();
-        if (button == 1 && searchField != null && searchField.isMouseOver(mouseX, mouseY)) {
+        if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT && searchField != null && searchField.isMouseOver(mouseX, mouseY)) {
             searchField.setValue("");
         }
-        if (button == 0 && isWithinScrollbar(mouseX, mouseY) && maxScrollRow() > 0) {
+        if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT && isWithinScrollbar(mouseX, mouseY) && maxScrollRow() > 0) {
             draggingScrollbar = true;
             updateScrollFromMouse(mouseY);
             return true;
@@ -229,13 +230,23 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
+    private void selectWarehouse(int index) {
+        if (index < 0 || index >= menu.getWarehouseCount()
+                || index == menu.getSelectedWarehouse() || minecraft == null
+                || minecraft.gameMode == null) return;
+        menu.selectWarehouseClient(index);
+        minecraft.gameMode.handleInventoryButtonClick(menu.containerId, index);
+        if (searchField != null) searchField.setValue("");
+        refreshList(true);
+    }
+
     private void refreshList(boolean resetScroll) {
         filteredRows.clear();
         matchingPatternSlots.clear();
         nameMatchCache.clear();
 
         List<String> searchTokens = tokenize(searchField == null ? "" : searchField.getValue());
-        int rowCount = (menu.getPatternSlotCount() + MatrixPortMenu.COLUMNS - 1)
+        int rowCount = (menu.getSelectedWarehouseCapacity() + MatrixPortMenu.COLUMNS - 1)
                 / MatrixPortMenu.COLUMNS;
         for (int row = 0; row < rowCount; row++) {
             if (searchTokens.isEmpty() || rowMatches(row, searchTokens)) {
@@ -255,7 +266,8 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
     private boolean rowMatches(int row, List<String> searchTokens) {
         boolean rowMatches = false;
         int firstSlot = row * MatrixPortMenu.COLUMNS;
-        int lastSlot = Math.min(firstSlot + MatrixPortMenu.COLUMNS, menu.getPatternSlotCount());
+        int lastSlot = Math.min(firstSlot + MatrixPortMenu.COLUMNS,
+                menu.getSelectedWarehouseCapacity());
         for (int slotIndex = firstSlot; slotIndex < lastSlot; slotIndex++) {
             ItemStack stack = menu.getPatternSlots().get(slotIndex).getItem();
             if (patternMatches(stack, searchTokens)) {
@@ -357,7 +369,8 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
         for (int visibleRow = 0; visibleRow < visibleRows; visibleRow++) {
             int patternRow = filteredRows.get(scrollRow + visibleRow);
             int firstSlot = patternRow * MatrixPortMenu.COLUMNS;
-            int lastSlot = Math.min(firstSlot + MatrixPortMenu.COLUMNS, slots.size());
+            int lastSlot = Math.min(firstSlot + MatrixPortMenu.COLUMNS,
+                    menu.getSelectedWarehouseCapacity());
             for (int slotIndex = firstSlot; slotIndex < lastSlot; slotIndex++) {
                 int column = slotIndex - firstSlot;
                 var slot = slots.get(slotIndex);

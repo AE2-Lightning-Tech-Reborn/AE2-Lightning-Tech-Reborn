@@ -13,13 +13,13 @@ import appeng.client.gui.widgets.AETextField;
 import appeng.client.gui.widgets.Scrollbar;
 import appeng.client.gui.widgets.TabButton;
 import appeng.core.localization.ButtonToolTips;
-import appeng.menu.SlotSemantics;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.InventoryMaintenanceBadge;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.InventoryMaintenanceStatus;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.ReservedStockMatchMode;
 import com.moakiee.ae2lt.logic.tianshu.terminal.MaintenanceEditorData;
 import com.moakiee.ae2lt.menu.TianshuMaintenanceMenu;
 import appeng.menu.me.common.MEStorageMenu;
+import appeng.client.gui.style.PaletteColor;
 import com.moakiee.ae2lt.network.tianshu.SaveMaintenanceRulePacket;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,7 +28,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.Slot;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 /** Shift-middle-click inventory-maintenance rule editor, backed by the menu-bound Tianshu. */
 public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & TianshuMaintenanceMenu>
@@ -92,7 +92,7 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
     private AETextField numberField(String id, long initialValue) {
         var field = widgets.addTextField(id);
         field.setMaxLength(19);
-        field.setFilter(TianshuMaintenanceRuleScreen::isNonNegativeIntegerDraft);
+        com.moakiee.ae2lt.client.gui.DraftTextInput.bind(field, TianshuMaintenanceRuleScreen::isNonNegativeIntegerDraft, ignored -> {});
         field.setValue(Long.toString(initialValue));
         return field;
     }
@@ -240,7 +240,7 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
     public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean handled) {
         double mouseX = event.x(), mouseY = event.y();
         int button = event.button();
-        if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE || button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+        if (button == InputConstants.MOUSE_BUTTON_MIDDLE || button == InputConstants.MOUSE_BUTTON_LEFT) {
             int row = (int) ((mouseY - topPos - FIRST_ROW_Y) / ROW_HEIGHT);
             int index = scrollbar.getCurrentScroll() + row;
             if (mouseY >= topPos + FIRST_ROW_Y
@@ -359,8 +359,8 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
     @Override
     public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
         int key = event.key();
-        int keyCode = event.key(), scanCode = event.scancode(), modifiers = event.modifiers();
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+        int keyCode = event.key(), scanCode = event.keycode(), modifiers = event.modifiers();
+        if (keyCode == InputConstants.KEY_ESCAPE) {
             returnToParent();
             return true;
         }
@@ -481,7 +481,7 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
             scrollbar.setCaptureMouseWheel(false);
             amount = widgets.addTextField("amount");
             amount.setMaxLength(19);
-            amount.setFilter(ReserveEditorScreen::validDraft);
+            com.moakiee.ae2lt.client.gui.DraftTextInput.bind(amount, ReserveEditorScreen::validDraft, ignored -> {});
             amount.setValue(formatReserve(globalAmount).replace("∞", "-1"));
             scopeButton = widgets.addButton("scope", scopeLabel(), this::toggleScope);
             modeButton = widgets.addButton("mode", modeLabel(), this::toggleMode);
@@ -684,8 +684,8 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
         @Override
         public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
         int key = event.key();
-        int keyCode = event.key(), scanCode = event.scancode(), modifiers = event.modifiers();
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+        int keyCode = event.key(), scanCode = event.keycode(), modifiers = event.modifiers();
+            if (keyCode == InputConstants.KEY_ESCAPE) {
                 returnToParent();
                 return true;
             }

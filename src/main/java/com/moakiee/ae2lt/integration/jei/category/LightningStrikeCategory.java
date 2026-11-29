@@ -148,7 +148,7 @@ public class LightningStrikeCategory implements IRecipeCategory<LightningStrikeR
         // The consumed center block.
         widgetBuilder.addBlock(recipe.centerInput(), BlockPos.ZERO);
         // The implicit lightning rod at (0, +1, 0).
-        widgetBuilder.addBlock(Blocks.LIGHTNING_ROD, new BlockPos(0, 1, 0));
+        widgetBuilder.addBlock(Blocks.LIGHTNING_ROD.weathering().unaffected(), new BlockPos(0, 1, 0));
 
         builder.addWidget(widgetBuilder.build());
     }

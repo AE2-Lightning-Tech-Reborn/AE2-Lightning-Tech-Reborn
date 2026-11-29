@@ -2,7 +2,7 @@ package com.moakiee.ae2lt.client.frequency;
 
 import com.moakiee.ae2lt.client.Ae2ltKeyCategory;
 
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.network.FrequencyCardLinkShortcutPacket;
@@ -16,7 +16,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 @EventBusSubscriber(modid = AE2LightningTech.MODID, value = Dist.CLIENT)
 public final class FrequencyCardKeyMappings {
@@ -24,11 +23,11 @@ public final class FrequencyCardKeyMappings {
 
     private static final KeyMapping TOGGLE_AUTO_CONNECT = new KeyMapping(
             "key.ae2lt.toggle_frequency_card_auto_connect",
-            GLFW.GLFW_KEY_UNKNOWN,
+            InputConstants.UNKNOWN.getValue(),
             CATEGORY);
     private static final KeyMapping TOGGLE_LINK = new KeyMapping(
             "key.ae2lt.toggle_frequency_card_link",
-            GLFW.GLFW_KEY_UNKNOWN,
+            InputConstants.UNKNOWN.getValue(),
             CATEGORY);
 
     private FrequencyCardKeyMappings() {
@@ -52,7 +51,7 @@ public final class FrequencyCardKeyMappings {
             }
             while (TOGGLE_LINK.consumeClick()) {
                 var minecraft = Minecraft.getInstance();
-                if (minecraft.player == null || minecraft.level == null || minecraft.screen != null
+                if (minecraft.player == null || minecraft.level == null || minecraft.gui.screen() != null
                         || !(minecraft.hitResult instanceof BlockHitResult hit)) {
                     continue;
                 }

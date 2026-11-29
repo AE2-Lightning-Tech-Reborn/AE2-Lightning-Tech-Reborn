@@ -47,7 +47,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.MutableItemSlots;
 
 public class LightningCollectorBlockEntity extends AENetworkedBlockEntity
         implements IActionHost, FrequencyBindingHost {
@@ -125,7 +125,7 @@ public class LightningCollectorBlockEntity extends AENetworkedBlockEntity
         frequencyBinding.onMainNodeStateChanged(reason);
     }
 
-    public IItemHandlerModifiable getAutomationInventory() {
+    public MutableItemSlots getAutomationInventory() {
         return inventory;
     }
 
@@ -371,7 +371,7 @@ public class LightningCollectorBlockEntity extends AENetworkedBlockEntity
                                net.minecraft.core.component.DataComponentMap input,
                                @org.jetbrains.annotations.Nullable Player player) {
         super.importSettings(mode, input, player);
-        FrequencyBindingHelper.importMemorySettings(mode, input, this::setFrequency);
+        FrequencyBindingHelper.importMemorySettings(mode, input, this::setFrequency, player, this);
     }
 
     @Override

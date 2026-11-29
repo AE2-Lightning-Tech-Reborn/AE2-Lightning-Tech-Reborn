@@ -24,7 +24,7 @@ public class BuddingOverloadCrystalBlock extends Block {
 
     @Override
     public PushReaction getPistonPushReaction(BlockState state) {
-        return PushReaction.DESTROY;
+        return PushReaction.POPPED;
     }
 
     @Override

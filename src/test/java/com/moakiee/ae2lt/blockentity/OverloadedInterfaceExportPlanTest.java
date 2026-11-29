@@ -21,8 +21,9 @@ import net.minecraft.world.item.Items;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
-import net.neoforged.neoforge.items.wrapper.InvWrapper;
-import net.neoforged.neoforge.items.ItemStackHandler;
+import com.moakiee.ae2lt.recipe.compat.LegacyItemHandlerView;
+import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper;
+import com.moakiee.ae2lt.test.MachineItemSlots;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -66,7 +67,7 @@ class OverloadedInterfaceExportPlanTest {
     @Test void slotHintUsesLiveAcceptanceAndRelearnsAfterHandlerReplacement() {
         var key = AEItemKey.of(Items.STONE);
         var transfer = new OverloadedInterfaceBlockEntity.ExportTransferState();
-        var handler = new ItemStackHandler(27) {
+        var handler = new MachineItemSlots(27) {
             @Override public boolean isItemValid(int slot, ItemStack stack) { return slot == 26; }
         };
         assertEquals(64, OverloadedInterfaceBlockEntity.insertIntoItemHandler(transfer, handler, key, 64, true));
@@ -74,7 +75,7 @@ class OverloadedInterfaceExportPlanTest {
         assertEquals(64, OverloadedInterfaceBlockEntity.insertIntoItemHandler(transfer, handler, key, 64, false));
         assertEquals(26, transfer.preferredSlot);
         assertEquals(0, OverloadedInterfaceBlockEntity.insertIntoItemHandler(transfer, handler, key, 64, false));
-        var replacement = new ItemStackHandler(1);
+        var replacement = new MachineItemSlots(1);
         assertEquals(64, OverloadedInterfaceBlockEntity.insertIntoItemHandler(transfer, replacement, key, 64, false));
         assertEquals(0, transfer.preferredSlot);
         assertEquals(128, handler.getStackInSlot(26).getCount() + replacement.getStackInSlot(0).getCount());
@@ -84,7 +85,7 @@ class OverloadedInterfaceExportPlanTest {
         var key = AEItemKey.of(Items.STONE);
         var transfer = new OverloadedInterfaceBlockEntity.ExportTransferState();
         transfer.preferredSlot = 0;
-        var handler = new ItemStackHandler(3);
+        var handler = new MachineItemSlots(3);
         handler.setStackInSlot(0, new ItemStack(Items.DIRT, 64));
         assertEquals(64, OverloadedInterfaceBlockEntity.insertIntoItemHandler(transfer, handler, key, 64, true));
         assertTrue(handler.getStackInSlot(1).isEmpty());
@@ -131,7 +132,7 @@ class OverloadedInterfaceExportPlanTest {
     @Test void boundedExportUsesActualSupplyReceiptWithoutRedundantSuccessSimulation() {
         var key = AEItemKey.of(Items.STONE);
         var supply = new Supply(); supply.items = 23;
-        var handler = new ItemStackHandler(1);
+        var handler = new MachineItemSlots(1);
         double[] power = {100};
         var grid = grid(power);
         var transfer = new OverloadedInterfaceBlockEntity.ExportTransferState();
@@ -149,7 +150,7 @@ class OverloadedInterfaceExportPlanTest {
     @Test void targetMutationAfterExtractionBuffersOnlyTheUndeliveredReceipt() {
         var key = AEItemKey.of(Items.STONE);
         var supply = new Supply();
-        var handler = new ItemStackHandler(1);
+        var handler = new MachineItemSlots(1);
         supply.afterExtract = () -> handler.setStackInSlot(0, new ItemStack(Items.DIRT, 64));
         long[] overflow = {0}; double[] power = {100}; var grid = grid(power);
         assertEquals(0, OverloadedInterfaceBlockEntity.exportBoundedItemKey(
@@ -165,7 +166,7 @@ class OverloadedInterfaceExportPlanTest {
     @Test void noPowerOrOfflineNeverExtractsAndPartialPowerPreservesIdleReserve() {
         var key = AEItemKey.of(Items.STONE);
         var entry = new OverloadedInterfaceBlockEntity.ExportConfigEntry(key, 64);
-        var supply = new Supply(); var handler = new ItemStackHandler(1);
+        var supply = new Supply(); var handler = new MachineItemSlots(1);
         double[] power = {4}; var grid = grid(power);
         var access = new PowerCostUtil.EnergyAccess();
         for (IGrid candidate : new IGrid[]{null, grid}) {
@@ -185,7 +186,7 @@ class OverloadedInterfaceExportPlanTest {
     @Test void fullTargetAndEmptySupplyKeepShortagePollingWithoutMutatingEitherOwner() {
         var key = AEItemKey.of(Items.STONE);
         var supply = new Supply(); supply.items = 0;
-        var handler = new ItemStackHandler(1);
+        var handler = new MachineItemSlots(1);
         handler.setStackInSlot(0, new ItemStack(Items.STONE, 64));
         double[] power = {100}; var grid = grid(power);
         var transfer = new OverloadedInterfaceBlockEntity.ExportTransferState();
@@ -202,7 +203,7 @@ class OverloadedInterfaceExportPlanTest {
 
     @Test void vanillaBarrelProjectionMatchesForgeSimulationForComponentsAndSlotLimits() {
         var barrel = new BarrelBlockEntity(BlockPos.ZERO, Blocks.BARREL.defaultBlockState());
-        var handler = new InvWrapper(barrel);
+        var handler = new LegacyItemHandlerView(VanillaContainerWrapper.of(barrel));
         var transfer = new OverloadedInterfaceBlockEntity.ExportTransferState();
         var plain = AEItemKey.of(Items.STONE);
         var named = new ItemStack(Items.STONE);
@@ -231,7 +232,7 @@ class OverloadedInterfaceExportPlanTest {
     @Test void customWrapperOnVanillaBarrelStillHonorsSimulationCallbacks() {
         var barrel = new BarrelBlockEntity(BlockPos.ZERO, Blocks.BARREL.defaultBlockState());
         var calls = new AtomicInteger();
-        var handler = new InvWrapper(barrel) {
+        var handler = new MachineItemSlots(barrel.getContainerSize()) {
             @Override public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
                 calls.incrementAndGet();
                 return stack;
@@ -247,7 +248,7 @@ class OverloadedInterfaceExportPlanTest {
 
     @Test void vanillaProjectionRespectsUnstackableAndSixteenItemLimits() {
         var barrel = new BarrelBlockEntity(BlockPos.ZERO, Blocks.BARREL.defaultBlockState());
-        var handler = new InvWrapper(barrel);
+        var handler = new LegacyItemHandlerView(VanillaContainerWrapper.of(barrel));
         var transfer = new OverloadedInterfaceBlockEntity.ExportTransferState();
         for (var item : List.of(Items.ENDER_PEARL, Items.IRON_SWORD)) {
             barrel.clearContent();

@@ -91,13 +91,13 @@ class PigmeeRecipeContractTest {
 
         assertTrue(pigBrainOverload.contains("\"parent\": \"ae2lt:main/pig_zip\""));
         assertTrue(pigBrainOverload.contains("\"trigger\": \"minecraft:recipe_crafted\""));
-        assertTrue(pigBrainOverload.contains("\"recipe_id\": \"ae2lt:pigmee_mentalmath_unit\""));
+        assertTrue(pigBrainOverload.contains("\"recipes\": \"ae2lt:pigmee_mentalmath_unit\""));
         assertTrue(pigBrainOverload.contains("\"hidden\": false"));
 
         assertTrue(pigmeeTechnology.contains("\"parent\": \"ae2lt:main/pig_zip\""));
-        assertTrue(pigmeeTechnology.contains("\"recipe_id\": \"ae2lt:pigmee_pattern_provider\""));
-        assertTrue(pigmeeTechnology.contains("\"recipe_id\": \"ae2lt:pigmee_mentalmath_unit\""));
-        assertTrue(pigmeeTechnology.contains("\"recipe_id\": \"ae2lt:pigmee_storage_cell_from_housing\""));
+        assertTrue(pigmeeTechnology.contains("\"recipes\": \"ae2lt:pigmee_pattern_provider\""));
+        assertTrue(pigmeeTechnology.contains("\"recipes\": \"ae2lt:pigmee_mentalmath_unit\""));
+        assertTrue(pigmeeTechnology.contains("\"recipes\": \"ae2lt:pigmee_storage_cell_from_housing\""));
 
         assertTrue(pigZip.contains("\"id\": \"ae2lt:pigmee_core\""));
         assertTrue(pigZip.contains("\"trigger\": \"minecraft:inventory_changed\""));

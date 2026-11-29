@@ -56,7 +56,7 @@ public class CrystalCatalyzerRenderer implements BlockEntityRenderer<CrystalCata
         }
         poseStack.pushPose();
         poseStack.translate(0.5D, CAVITY_CENTER_Y, 0.5D);
-        poseStack.mulPose(Axis.YP.rotationDegrees(state.rotation));
+        poseStack.rotate(Axis.YP.rotationDegrees(state.rotation));
         poseStack.scale(ITEM_SCALE, ITEM_SCALE, ITEM_SCALE);
         state.item.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, 0);
         poseStack.popPose();

@@ -54,10 +54,10 @@ final class EmiInteractiveMultiblockWidget extends Widget
     }
 
     @Override
-    public void render(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float delta) {
         lastMouseX = mouseX;
         lastMouseY = mouseY;
-        ownerScreen = Minecraft.getInstance().screen;
+        ownerScreen = Minecraft.getInstance().gui.screen();
         Vector3f origin = guiGraphics.pose().last().pose()
                 .transformPosition(new Vector3f(0.0F, 0.0F, 0.0F));
         screenOriginX = origin.x;

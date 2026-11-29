@@ -34,7 +34,7 @@ public final class TianshuWirelessPatternEncodingTermScreen
 
     @Override
     public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
-        int keyCode = event.key(), scanCode = event.scancode(), modifiers = event.modifiers();
+        int keyCode = event.key(), scanCode = event.keycode(), modifiers = event.modifiers();
         boolean handled = super.keyPressed(event);
         return handled || checkForTerminalKeys(event);
     }

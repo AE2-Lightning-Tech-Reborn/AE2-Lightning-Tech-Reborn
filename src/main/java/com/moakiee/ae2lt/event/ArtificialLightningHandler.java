@@ -61,7 +61,7 @@ public final class ArtificialLightningHandler {
     }
 
     public static void spawnArtificialLightning(ServerLevel level, Vec3 position, @Nullable ServerPlayer cause) {
-        LightningBolt lightningBolt = EntityType.LIGHTNING_BOLT.create(level, net.minecraft.world.entity.EntitySpawnReason.EVENT);
+        LightningBolt lightningBolt = net.minecraft.world.entity.EntityTypes.LIGHTNING_BOLT.create(level, net.minecraft.world.entity.EntitySpawnReason.EVENT);
         if (lightningBolt == null) {
             return;
         }

@@ -3,20 +3,40 @@
   "priority": 0,
   "inputs": [
     {
-      "ingredient": "ae2lt:wireless_overloaded_controller",
+      "ingredient": {
+        "item": "ae2lt:wireless_overloaded_controller"
+      },
       "count": 1
     },
     {
-      "ingredient": "ae2:fluix_pearl",
+      "ingredient": {
+        "item": "ae2:fluix_pearl"
+      },
       "count": 256
     },
     {
-      "ingredient": "ae2lt:overload_machine_frame",
+      "ingredient": {
+        "item": "ae2lt:overload_machine_frame"
+      },
       "count": 4
     },
     {
-      "ingredient": "ae2lt:lightning_collapse_matrix",
-      "count": 4
+      "ingredient": {
+        "item": "ae2lt:lightning_collapse_matrix"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:entangled_topological_lattice"
+      },
+      "count": 1
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:overloaded_power_supply"
+      },
+      "count": 1
     }
   ],
   "result": {
@@ -25,5 +45,11 @@
   },
   "totalEnergy": 1000000,
   "lightningCost": 256,
-  "lightningTier": "extreme_high_voltage"
+  "lightningTier": "extreme_high_voltage",
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "appflux"
+    }
+  ]
 }

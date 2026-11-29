@@ -45,6 +45,6 @@ final class RitualItemBurstClientBridge {
                 1.0F,
                 1.0F,
                 false);
-        minecraft.gameRenderer.displayItemActivation(activationItem);
+        if (minecraft.player != null) minecraft.player.displayItemActivation(activationItem);
     }
 }

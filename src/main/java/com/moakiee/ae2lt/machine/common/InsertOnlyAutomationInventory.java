@@ -3,15 +3,15 @@ package com.moakiee.ae2lt.machine.common;
 import java.util.Objects;
 
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.MutableItemSlots;
 
 /**
  * Capability-facing item wrapper for machines whose exposed slots are inputs.
  */
-public class InsertOnlyAutomationInventory implements IItemHandlerModifiable {
-    private final IItemHandlerModifiable inventory;
+public class InsertOnlyAutomationInventory implements MutableItemSlots {
+    private final MutableItemSlots inventory;
 
-    public InsertOnlyAutomationInventory(IItemHandlerModifiable inventory) {
+    public InsertOnlyAutomationInventory(MutableItemSlots inventory) {
         this.inventory = Objects.requireNonNull(inventory, "inventory");
     }
 

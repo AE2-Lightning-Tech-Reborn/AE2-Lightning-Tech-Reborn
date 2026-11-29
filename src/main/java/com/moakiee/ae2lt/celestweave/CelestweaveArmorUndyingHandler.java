@@ -189,7 +189,7 @@ public final class CelestweaveArmorUndyingHandler {
         if (player.getHealth() < targetHealth) {
             player.setHealth(targetHealth);
         }
-        player.invulnerableTime = Math.max(player.invulnerableTime, 20);
+        player.setInvulnerableTime(Math.max(player.getInvulnerableTime(), 20));
         player.hurtTime = 0;
         player.hurtDuration = 0;
     }

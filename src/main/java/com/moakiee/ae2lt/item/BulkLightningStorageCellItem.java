@@ -114,7 +114,7 @@ public final class BulkLightningStorageCellItem extends Item {
 
         playerInventory.setItem(playerInventory.getSelectedSlot(), ItemStack.EMPTY);
         for (var disassembledStack : disassembledStacks) {
-            playerInventory.placeItemBackInInventory(disassembledStack.copy());
+            playerInventory.placeItemBackInInventory(disassembledStack.copy(), net.minecraft.util.Prediction.SERVER_ONLY);
         }
         return true;
     }

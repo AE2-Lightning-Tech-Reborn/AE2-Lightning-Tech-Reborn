@@ -110,8 +110,9 @@ public final class NaturalLightningTransformationHandler {
         // Each collector accepts strikes in the 3x3x3 cube around its top rod.
         // Search the inverse cube around the strike. With offsets limited to one
         // block, Manhattan order is also squared-distance order, nearest first.
-        for (BlockPos rodPos : BlockPos.withinManhattan(lightningPos, 1, 1, 1)) {
-            if (!level.hasChunkAt(rodPos) || !level.getBlockState(rodPos).is(Blocks.LIGHTNING_ROD)) {
+        for (BlockPos rodPos : BlockPos.withinManhattan(lightningPos, 3)) {
+            if (rodPos.distChessboard(lightningPos) > 1) continue;
+            if (!level.hasChunkAt(rodPos) || !level.getBlockState(rodPos).is(Blocks.LIGHTNING_ROD.weathering().unaffected())) {
                 continue;
             }
 
@@ -137,7 +138,7 @@ public final class NaturalLightningTransformationHandler {
         for (int yOffset = 0; yOffset <= 2; yOffset++) {
             BlockPos rodPos = lightningPos.below(yOffset);
             BlockState rodState = level.getBlockState(rodPos);
-            if (!rodState.is(Blocks.LIGHTNING_ROD)) {
+            if (!rodState.is(Blocks.LIGHTNING_ROD.weathering().unaffected())) {
                 continue;
             }
 

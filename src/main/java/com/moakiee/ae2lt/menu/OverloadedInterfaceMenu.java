@@ -377,7 +377,7 @@ public class OverloadedInterfaceMenu extends InterfaceMenu implements FrequencyB
         if (extracted > 0) {
             var stack = itemKey.toStack((int) Math.min(extracted, Integer.MAX_VALUE));
             if (!player.getInventory().add(stack)) {
-                player.drop(stack, false);
+                player.drop(stack, false, net.minecraft.util.Prediction.SERVER_ONLY);
             }
         }
     }
@@ -391,7 +391,7 @@ public class OverloadedInterfaceMenu extends InterfaceMenu implements FrequencyB
                 : 1;
         long extracted = proxy.proxyExtract(key, maxExtract, Actionable.MODULATE);
         if (extracted > 0) {
-            player.drop(itemKey.toStack((int) Math.min(extracted, Integer.MAX_VALUE)), true);
+            player.drop(itemKey.toStack((int) Math.min(extracted, Integer.MAX_VALUE)), true, net.minecraft.util.Prediction.SERVER_ONLY);
         }
     }
 
@@ -443,7 +443,7 @@ public class OverloadedInterfaceMenu extends InterfaceMenu implements FrequencyB
             if (hotbarStack.isEmpty()) {
                 player.getInventory().setItem(button, extractedStack);
             } else if (!player.getInventory().add(extractedStack)) {
-                player.drop(extractedStack, false);
+                player.drop(extractedStack, false, net.minecraft.util.Prediction.SERVER_ONLY);
             }
         }
     }

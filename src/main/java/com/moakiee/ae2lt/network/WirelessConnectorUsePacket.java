@@ -1,5 +1,7 @@
 package com.moakiee.ae2lt.network;
 
+import com.moakiee.ae2lt.logic.world.PlayerWorldActions;
+
 import com.moakiee.ae2lt.block.OverloadedInterfaceBlock;
 import com.moakiee.ae2lt.block.OverloadedPowerSupplyBlock;
 import com.moakiee.ae2lt.blockentity.OverloadedInterfaceBlockEntity;
@@ -155,6 +157,8 @@ public record WirelessConnectorUsePacket(
             return;
         }
 
+        if (!PlayerWorldActions.mayInteract(player, level, provider.getProviderPos())) return;
+
         if (level.getBlockEntity(pos) instanceof WirelessPatternProviderHost) {
             com.moakiee.ae2lt.recipe.compat.LegacyPlayerMessages.display(player,
                     Component.translatable("ae2lt.connector.cannot_bind_provider")
@@ -187,12 +191,14 @@ public record WirelessConnectorUsePacket(
                 WirelessConnectionRef::boundFace);
 
         for (var targetPos : plan.disconnect()) {
+            if (!PlayerWorldActions.mayInteract(player, level, targetPos)) continue;
             if (provider.removeConnection(targetDim, targetPos)) {
                 disconnected.add(targetPos.immutable());
             }
         }
 
         for (var targetPos : plan.update()) {
+            if (!PlayerWorldActions.mayInteract(player, level, targetPos)) continue;
             if (!WirelessConnectionRange.isConnectorLinkInRange(
                     level, provider.getProviderPos(), targetPos)) {
                 skippedOutOfRange++;
@@ -204,6 +210,7 @@ public record WirelessConnectorUsePacket(
         }
 
         for (var targetPos : plan.connect()) {
+            if (!PlayerWorldActions.mayInteract(player, level, targetPos)) continue;
             if (!WirelessConnectionRange.isConnectorLinkInRange(
                     level, provider.getProviderPos(), targetPos)) {
                 skippedOutOfRange++;
@@ -306,6 +313,8 @@ public record WirelessConnectorUsePacket(
             return;
         }
 
+        if (!PlayerWorldActions.mayInteract(player, level, iface.getBlockPos())) return;
+
         if (level.getBlockEntity(pos) instanceof OverloadedInterfaceBlockEntity) {
             com.moakiee.ae2lt.recipe.compat.LegacyPlayerMessages.display(player,
                     Component.translatable("ae2lt.connector.cannot_bind_provider")
@@ -337,12 +346,14 @@ public record WirelessConnectorUsePacket(
                 OverloadedInterfaceBlockEntity.WirelessConnection::boundFace);
 
         for (var targetPos : plan.disconnect()) {
+            if (!PlayerWorldActions.mayInteract(player, level, targetPos)) continue;
             if (iface.removeConnection(targetDim, targetPos, face)) {
                 disconnected.add(targetPos.immutable());
             }
         }
 
         for (var targetPos : plan.connect()) {
+            if (!PlayerWorldActions.mayInteract(player, level, targetPos)) continue;
             if (!WirelessConnectionRange.isConnectorLinkInRange(
                     level, iface.getBlockPos(), targetPos)) {
                 skippedOutOfRange++;
@@ -371,6 +382,8 @@ public record WirelessConnectorUsePacket(
             OverloadedWirelessConnectorItem.clearSelection(stack);
             return;
         }
+
+        if (!PlayerWorldActions.mayInteract(player, level, powerSupply.getBlockPos())) return;
 
         if (level.getBlockEntity(pos) instanceof OverloadedPowerSupplyBlockEntity) {
             com.moakiee.ae2lt.recipe.compat.LegacyPlayerMessages.display(player,
@@ -403,12 +416,14 @@ public record WirelessConnectorUsePacket(
         int skippedOutOfRange = 0;
 
         for (var targetPos : plan.disconnect()) {
+            if (!PlayerWorldActions.mayInteract(player, level, targetPos)) continue;
             if (powerSupply.removeConnection(targetDim, targetPos)) {
                 disconnected.add(targetPos.immutable());
             }
         }
 
         for (var targetPos : plan.update()) {
+            if (!PlayerWorldActions.mayInteract(player, level, targetPos)) continue;
             if (!WirelessConnectionRange.isConnectorLinkInRange(
                     level, powerSupply.getBlockPos(), targetPos)) {
                 skippedOutOfRange++;
@@ -420,6 +435,7 @@ public record WirelessConnectorUsePacket(
         }
 
         for (var targetPos : plan.connect()) {
+            if (!PlayerWorldActions.mayInteract(player, level, targetPos)) continue;
             if (!WirelessConnectionRange.isConnectorLinkInRange(
                     level, powerSupply.getBlockPos(), targetPos)) {
                 skippedOutOfRange++;

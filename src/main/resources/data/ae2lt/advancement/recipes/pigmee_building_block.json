@@ -17,7 +17,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "ae2lt:pigmee_building_block"
+        "recipes": "ae2lt:pigmee_building_block"
       }
     }
   },

@@ -6,7 +6,6 @@ import java.util.OptionalInt;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import com.moakiee.ae2lt.api.frequency.FrequencyApiProvider;
 import com.moakiee.ae2lt.api.frequency.FrequencyBindingAccess;

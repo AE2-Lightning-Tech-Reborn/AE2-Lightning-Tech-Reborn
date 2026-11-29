@@ -21,7 +21,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BannerBlockEntity;
-import net.minecraft.world.level.block.entity.BedBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -160,7 +159,7 @@ public final class RailgunTerrainService {
         if (state.is(BlockTags.WITHER_IMMUNE)) return false;
         BlockEntity be = level.getBlockEntity(pos);
         if (be instanceof Container) return false;
-        if (be instanceof SignBlockEntity || be instanceof BannerBlockEntity || be instanceof BedBlockEntity) {
+        if (be instanceof SignBlockEntity || be instanceof BannerBlockEntity || state.is(BlockTags.BEDS)) {
             return false;
         }
         // Identity-set lookup replaces a per-block registry id + namespace match.

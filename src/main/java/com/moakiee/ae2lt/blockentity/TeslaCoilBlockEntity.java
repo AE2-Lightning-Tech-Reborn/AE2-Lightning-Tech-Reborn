@@ -22,6 +22,8 @@ import com.moakiee.ae2lt.grid.FrequencyBindingHelper;
 import com.moakiee.ae2lt.grid.FrequencyBindingHost;
 import com.moakiee.ae2lt.logic.config.MemoryCardConfigSupport;
 import com.moakiee.ae2lt.machine.common.LightningCollapseMatrixHost;
+import com.moakiee.ae2lt.machine.common.MachineRedstoneControl;
+import com.moakiee.ae2lt.machine.common.RedstoneControlledMachine;
 import com.moakiee.ae2lt.machine.teslacoil.TeslaCoilAutomationInventory;
 import com.moakiee.ae2lt.machine.teslacoil.TeslaCoilEnergyStorage;
 import com.moakiee.ae2lt.machine.teslacoil.TeslaCoilInventory;
@@ -43,11 +45,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.energy.IEnergyStorage;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.EnergyStore;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.MutableItemSlots;
 
 public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
-        implements IActionHost, FrequencyBindingHost, LightningCollapseMatrixHost {
+        implements IActionHost, FrequencyBindingHost, LightningCollapseMatrixHost, RedstoneControlledMachine {
     public static final int ENERGY_CAPACITY = 16_000_000;
     private static final String TAG_INVENTORY = "Inventory";
     private static final String TAG_ENERGY = "Energy";
@@ -62,6 +64,10 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
     private final TeslaCoilEnergyStorage energyStorage = new TeslaCoilEnergyStorage(
             ENERGY_CAPACITY,
             this::onEnergyChanged);
+    private final MachineRedstoneControl redstoneControl = new MachineRedstoneControl(
+            ModBlocks.TESLA_COIL, 1,
+            () -> level != null && (level.hasNeighborSignal(worldPosition)
+                    || level.hasNeighborSignal(worldPosition.above())), this::onUpgradesChanged);
     private final TeslaCoilLogic logic;
     private final FrequencyBindingHelper frequencyBinding = new FrequencyBindingHelper(this);
 
@@ -117,7 +123,7 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
     }
 
     @Override
-    public IItemHandlerModifiable getMatrixInventory() {
+    public MutableItemSlots getMatrixInventory() {
         return inventory;
     }
 
@@ -126,16 +132,21 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
         return TeslaCoilInventory.SLOT_MATRIX;
     }
 
-    public IItemHandlerModifiable getAutomationInventory() {
+    public MutableItemSlots getAutomationInventory() {
         return automationInventory;
     }
 
-    public IEnergyStorage getEnergyStorageCapability(Direction side) {
+    public EnergyStore getEnergyStorageCapability(Direction side) {
         return energyStorage;
     }
 
     public TeslaCoilEnergyStorage getEnergyStorage() {
         return energyStorage;
+    }
+
+    private void onUpgradesChanged() {
+        saveChanges();
+        onRedstoneStateChanged();
     }
 
     public TeslaCoilLogic getLogic() {
@@ -271,6 +282,7 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
     }
 
     public TeslaCoilStatus getStatus() {
+        if (!redstoneControl.isEnabled()) return TeslaCoilStatus.REDSTONE_PAUSED;
         if (lockedMode == null) {
             return TeslaCoilStatus.IDLE;
         }
@@ -339,6 +351,17 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
         return true;
     }
 
+    @Override
+    public MachineRedstoneControl getRedstoneControl() {
+        return redstoneControl;
+    }
+
+    public void onRedstoneStateChanged() {
+        if (level == null || level.isClientSide()) return;
+        if (!redstoneControl.isEnabled()) setWorking(false);
+        logic.onStateChanged();
+    }
+
     public void openMenu(Player player, MenuHostLocator locator) {
         MenuOpener.open(TeslaCoilMenu.TYPE, player, locator);
     }
@@ -367,7 +390,7 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
     public void onReady() {
         super.onReady();
         frequencyBinding.onReady();
-        setWorking(hasLockedMode());
+        setWorking(hasLockedMode() && redstoneControl.isEnabled());
     }
 
     @Override
@@ -441,6 +464,9 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
     @Override
     public void addAdditionalDrops(Level level, BlockPos pos, List<ItemStack> drops) {
         super.addAdditionalDrops(level, pos, drops);
+        for (var upgrade : getUpgrades()) {
+            if (!upgrade.isEmpty()) NativeStackDropHelper.addDrops(drops, upgrade);
+        }
         for (int slot = 0; slot < inventory.getSlots(); slot++) {
             ItemStack stack = inventory.getStackInSlot(slot);
             if (!stack.isEmpty()) {
@@ -452,6 +478,7 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
     @Override
     public void clearContent() {
         super.clearContent();
+        getUpgrades().clear();
         inventory.clear();
     }
 
@@ -461,6 +488,7 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
                                @org.jetbrains.annotations.Nullable Player player) {
         super.exportSettings(mode, builder, player);
         MemoryCardConfigSupport.exportMemoryCardSettings(mode, builder, tag -> {
+            redstoneControl.writeSettings(tag);
             MemoryCardConfigSupport.writeEnum(tag, TAG_SELECTED_MODE, selectedMode);
             FrequencyBindingHelper.writeMemoryFrequency(tag, getFrequencyId());
             MemoryCardConfigSupport.writeMatrixCount(tag, this);
@@ -473,10 +501,11 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
                                @org.jetbrains.annotations.Nullable Player player) {
         super.importSettings(mode, input, player);
         MemoryCardConfigSupport.importMemoryCardSettings(mode, input, tag -> {
+            redstoneControl.readSettings(tag);
             var mode2 = MemoryCardConfigSupport.readEnum(
                     tag, TAG_SELECTED_MODE, TeslaCoilMode.class, selectedMode);
             this.selectedMode = mode2;
-            FrequencyBindingHelper.importMemoryFrequency(tag, this::setFrequency);
+            FrequencyBindingHelper.importMemoryFrequency(tag, this::setFrequency, player, this);
             MemoryCardConfigSupport.restoreMatrixCount(tag, player, this);
             saveChanges();
             markForClientUpdate();

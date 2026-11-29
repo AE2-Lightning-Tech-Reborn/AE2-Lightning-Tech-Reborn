@@ -8,6 +8,7 @@ import appeng.api.config.CopyMode;
 import appeng.api.config.Settings;
 import appeng.util.Icon;
 import appeng.client.gui.style.Blitter;
+import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.widgets.IconButton;
 import appeng.client.gui.widgets.ToggleButton;
@@ -21,7 +22,6 @@ import appeng.core.localization.GuiText;
 import appeng.core.definitions.AEBlocks;
 import appeng.core.network.serverbound.InventoryActionPacket;
 import appeng.helpers.InventoryAction;
-import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.math.Axis;
 import appeng.menu.SlotSemantic;
 import appeng.menu.SlotSemantics;
@@ -39,9 +39,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.ContainerInput;
-import net.neoforged.neoforge.network.PacketDistributor;
 import org.anti_ad.mc.ipn.api.IPNIgnore;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -168,7 +167,7 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
         if (menu.isWorkResult(slot)) {
             // Match AEBaseScreen's CraftingTermSlot gestures; vanilla menus still own actual consumption.
             var action = net.minecraft.client.Minecraft.getInstance().hasShiftDown() ? InventoryAction.CRAFT_SHIFT
-                    : InputConstants.isKeyDown(getMinecraft().getWindow(), GLFW.GLFW_KEY_SPACE)
+                    : InputConstants.isKeyDown(InputConstants.KEY_SPACE)
                     ? InventoryAction.CRAFT_ALL : mouseButton == 1 ? InventoryAction.CRAFT_STACK : InventoryAction.CRAFT_ITEM;
             net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new InventoryActionPacket(action, index, 0));
         } else super.slotClicked(slot, index, mouseButton, type);
@@ -315,7 +314,7 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
         int button = event.button();
         if (handleMaintenanceClick(button)) return true;
         if (menu.workPage == TianshuWorkPage.CELL && net.minecraft.client.Minecraft.getInstance().hasControlDown()
-                && button == org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_MIDDLE
+                && button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_MIDDLE
                 && getSlotUnderMouse() instanceof appeng.client.gui.me.common.RepoSlot repoSlot) {
             var entry = repoSlot.getEntry();
             if (entry != null && entry.getWhat() != null) {
@@ -430,7 +429,7 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
 
     @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
         int key = event.key();
-        if (anvilName.visible && anvilName.active && anvilName.isFocused() && key != org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
+        if (anvilName.visible && anvilName.active && anvilName.isFocused() && key != com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
             return anvilName.keyPressed(event) || anvilName.canConsumeInput();
         }
         return super.keyPressed(event);

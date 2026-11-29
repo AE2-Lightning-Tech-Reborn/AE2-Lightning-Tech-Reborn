@@ -61,7 +61,7 @@ public class ResearchNoteItem extends Item {
 
             heldStack.shrink(1);
             if (!player.addItem(generatedStack)) {
-                player.drop(generatedStack, false);
+                player.drop(generatedStack, false, net.minecraft.util.Prediction.SERVER_ONLY);
             }
             player.awardStat(Stats.ITEM_USED.get(this));
             return InteractionResult.SUCCESS_SERVER;
@@ -106,11 +106,9 @@ public class ResearchNoteItem extends Item {
     }
 
     public static boolean isUsableGeneratedNote(ItemStack stack) {
-        return stack.getItem() instanceof ResearchNoteItem && isGenerated(stack) && !ResearchNoteData.isConsumed(stack);
-    }
-
-    public static boolean isGenerated(ItemStack stack) {
-        return ResearchNoteData.read(stack) != null;
+        if (!(stack.getItem() instanceof ResearchNoteItem)) return false;
+        ResearchNoteData data = ResearchNoteData.read(stack);
+        return data != null && !data.consumed();
     }
 
     public static @Nullable ResearchNoteData getData(ItemStack stack) {

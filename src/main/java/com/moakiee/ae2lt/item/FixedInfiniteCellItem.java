@@ -77,7 +77,7 @@ public final class FixedInfiniteCellItem extends Item {
 
         public AEKey displayKey() {
             return switch (this) {
-                case LIGHTNING_ROD -> AEItemKey.of(Items.LIGHTNING_ROD);
+                case LIGHTNING_ROD -> AEItemKey.of(Items.LIGHTNING_ROD.weathering().unaffected());
                 case HIGH_VOLTAGE -> LightningKey.HIGH_VOLTAGE;
                 case EXTREME_HIGH_VOLTAGE -> LightningKey.EXTREME_HIGH_VOLTAGE;
                 case LIGHTNING_COLLAPSE_MATRIX -> AEItemKey.of(ModItems.LIGHTNING_COLLAPSE_MATRIX.get());

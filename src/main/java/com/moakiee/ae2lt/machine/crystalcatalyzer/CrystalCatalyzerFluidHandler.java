@@ -3,13 +3,13 @@ package com.moakiee.ae2lt.machine.crystalcatalyzer;
 import java.util.Objects;
 
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.FluidTanks;
 
 /**
  * Capability-facing fluid handler. Only exposes the single 16 B input tank,
  * and forbids extraction — drainage happens internally during recipe completion.
  */
-public final class CrystalCatalyzerFluidHandler implements IFluidHandler {
+public final class CrystalCatalyzerFluidHandler implements FluidTanks {
     private final com.moakiee.ae2lt.machine.overloadfactory.NotifyingFluidTank tank;
 
     public CrystalCatalyzerFluidHandler(com.moakiee.ae2lt.machine.overloadfactory.NotifyingFluidTank tank) {

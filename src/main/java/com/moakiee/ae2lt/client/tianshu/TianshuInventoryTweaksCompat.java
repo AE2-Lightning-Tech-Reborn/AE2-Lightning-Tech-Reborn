@@ -7,7 +7,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ScreenEvent;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 /**
  * Inventory Tweaks Refoxed binds its "sort either" action to middle mouse and cancels the
@@ -22,7 +22,7 @@ public final class TianshuInventoryTweaksCompat {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onMousePressed(ScreenEvent.MouseButtonPressed.Pre event) {
-        if (event.getButton() == GLFW.GLFW_MOUSE_BUTTON_MIDDLE
+        if (event.getButton() == InputConstants.MOUSE_BUTTON_MIDDLE
                 && ModList.get().isLoaded("invtweaks")
                 && event.getScreen() instanceof TianshuMaintenanceTermScreen<?> screen) {
             if (screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(

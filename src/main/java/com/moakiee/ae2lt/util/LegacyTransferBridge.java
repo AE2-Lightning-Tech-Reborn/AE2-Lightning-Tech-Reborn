@@ -10,10 +10,7 @@ import com.google.common.cache.LoadingCache;
 
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.energy.IEnergyStorage;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.access.ItemAccess;
 import net.neoforged.neoforge.transfer.energy.EnergyHandler;
@@ -27,24 +24,64 @@ public final class LegacyTransferBridge {
     // Capabilities on different faces expose the same backing object. Sharing its journal
     // prevents separate views from promising the same amount within one root transaction.
     // Weak keys use identity; weak values avoid retaining unloaded machines through the view.
-    private static final LoadingCache<IItemHandler, Items> ITEMS = CacheBuilder.newBuilder()
+    private static final LoadingCache<ItemSlots, Items> ITEMS = CacheBuilder.newBuilder()
             .weakKeys().weakValues().build(CacheLoader.from(Items::new));
-    private static final LoadingCache<IFluidHandler, Fluids> FLUIDS = CacheBuilder.newBuilder()
+    private static final LoadingCache<FluidTanks, Fluids> FLUIDS = CacheBuilder.newBuilder()
             .weakKeys().weakValues().build(CacheLoader.from(Fluids::new));
-    private static final LoadingCache<IEnergyStorage, Energy> ENERGY = CacheBuilder.newBuilder()
+    private static final LoadingCache<EnergyStore, Energy> ENERGY = CacheBuilder.newBuilder()
             .weakKeys().weakValues().build(CacheLoader.from(Energy::new));
+
+    // Machine-internal simulation contracts. They are never registered as NeoForge capabilities:
+    // only the transactional views below cross a machine boundary.
+    public interface ItemSlots {
+        int getSlots();
+        ItemStack getStackInSlot(int slot);
+        ItemStack insertItem(int slot, ItemStack stack, boolean simulate);
+        ItemStack extractItem(int slot, int amount, boolean simulate);
+        boolean isItemValid(int slot, ItemStack stack);
+        int getSlotLimit(int slot);
+    }
+
+    public interface MutableItemSlots extends ItemSlots {
+        void setStackInSlot(int slot, ItemStack stack);
+    }
+
+    public interface FluidTanks {
+        enum FluidAction {
+            EXECUTE, SIMULATE;
+            public boolean execute() { return this == EXECUTE; }
+            public boolean simulate() { return this == SIMULATE; }
+        }
+        int getTanks();
+        int getTankCapacity(int tank);
+        FluidStack getFluidInTank(int tank);
+        boolean isFluidValid(int tank, FluidStack resource);
+        int fill(FluidStack resource, FluidAction action);
+        FluidStack drain(FluidStack resource, FluidAction action);
+        FluidStack drain(int amount, FluidAction action);
+    }
+
+    public interface EnergyStore {
+        int receiveEnergy(int amount, boolean simulate);
+        int extractEnergy(int amount, boolean simulate);
+        int getEnergyStored();
+        int getMaxEnergyStored();
+        boolean canReceive();
+        boolean canExtract();
+    }
 
     private LegacyTransferBridge() {}
 
-    public static ResourceHandler<ItemResource> items(IItemHandler handler) {
+    public static ResourceHandler<ItemResource> items(ItemSlots handler) {
         return handler == null ? null : ITEMS.getUnchecked(handler);
     }
 
-    public static ResourceHandler<FluidResource> fluids(IFluidHandler handler) {
-        return handler == null ? null : FLUIDS.getUnchecked(handler);
+    public static ResourceHandler<FluidResource> fluids(FluidTanks handler) {
+        return handler instanceof com.moakiee.ae2lt.machine.overloadfactory.NotifyingFluidTank tank
+                ? tank : handler == null ? null : FLUIDS.getUnchecked(handler);
     }
 
-    public static EnergyHandler energy(IEnergyStorage storage) {
+    public static EnergyHandler energy(EnergyStore storage) {
         return storage == null ? null : ENERGY.getUnchecked(storage);
     }
 
@@ -54,10 +91,10 @@ public final class LegacyTransferBridge {
     }
 
     private static final class Items extends SnapshotJournal<ItemStack[]> implements ResourceHandler<ItemResource> {
-        private final IItemHandler source;
+        private final ItemSlots source;
         private ItemStack[] staged;
 
-        private Items(IItemHandler source) { this.source = Objects.requireNonNull(source); }
+        private Items(ItemSlots source) { this.source = Objects.requireNonNull(source); }
         private ItemStack[] copyLive() {
             ItemStack[] result = new ItemStack[source.getSlots()];
             for (int i = 0; i < result.length; i++) result[i] = source.getStackInSlot(i).copy();
@@ -148,19 +185,19 @@ public final class LegacyTransferBridge {
     }
 
     private static final class Fluids extends SnapshotJournal<FluidStack[]> implements ResourceHandler<FluidResource> {
-        private final IFluidHandler source;
+        private final FluidTanks source;
         private FluidStack[] staged;
-        private Fluids(IFluidHandler source) {
+        private Fluids(FluidTanks source) {
             this.source = Objects.requireNonNull(source);
             if (source.getTanks() != 1 && !(source instanceof IndexedFluidHandler)) {
                 throw new IllegalArgumentException("Multiple tanks require indexed fluid operations");
             }
         }
-        private int fill(int index, FluidStack stack, IFluidHandler.FluidAction action) {
+        private int fill(int index, FluidStack stack, FluidTanks.FluidAction action) {
             return source instanceof IndexedFluidHandler indexed
                     ? indexed.fillTank(index, stack, action) : source.fill(stack, action);
         }
-        private FluidStack drain(int index, FluidStack stack, IFluidHandler.FluidAction action) {
+        private FluidStack drain(int index, FluidStack stack, FluidTanks.FluidAction action) {
             return source instanceof IndexedFluidHandler indexed
                     ? indexed.drainTank(index, stack, action) : source.drain(stack, action);
         }
@@ -186,12 +223,12 @@ public final class LegacyTransferBridge {
                 for (int i = 0; i < staged.length; i++) {
                     int before = original[i].getAmount(), after = staged[i].getAmount();
                     if (after > before && fill(i, staged[i].copyWithAmount(after - before),
-                            IFluidHandler.FluidAction.EXECUTE) != after - before) {
+                            FluidTanks.FluidAction.EXECUTE) != after - before) {
                         throw new IllegalStateException("Fluid capability insertion changed before commit at tank " + i);
                     }
                     if (after < before) {
                         var extracted = drain(i, original[i].copyWithAmount(before - after),
-                                IFluidHandler.FluidAction.EXECUTE);
+                                FluidTanks.FluidAction.EXECUTE);
                         if (extracted.getAmount() != before - after
                                 || !FluidStack.isSameFluidSameComponents(extracted, original[i])) {
                             throw new IllegalStateException("Fluid capability extraction changed before commit at tank " + i);
@@ -218,7 +255,7 @@ public final class LegacyTransferBridge {
             FluidStack current = tank(index);
             if (!current.isEmpty() && !resource.matches(current)) return 0;
             int request = Math.min(amount, Math.max(0, source.getTankCapacity(index) - current.getAmount()));
-            int allowed = fill(index, resource.toStack(request), IFluidHandler.FluidAction.SIMULATE);
+            int allowed = fill(index, resource.toStack(request), FluidTanks.FluidAction.SIMULATE);
             allowed = Math.min(request, allowed);
             if (allowed <= 0) return 0;
             updateSnapshots(transaction);
@@ -232,7 +269,7 @@ public final class LegacyTransferBridge {
             FluidStack current = tank(index);
             if (!resource.matches(current)) return 0;
             int request = Math.min(amount, current.getAmount());
-            int allowed = drain(index, resource.toStack(request), IFluidHandler.FluidAction.SIMULATE).getAmount();
+            int allowed = drain(index, resource.toStack(request), FluidTanks.FluidAction.SIMULATE).getAmount();
             if (allowed <= 0) return 0;
             updateSnapshots(transaction);
             int remaining = current.getAmount() - allowed;
@@ -242,9 +279,9 @@ public final class LegacyTransferBridge {
     }
 
     private static final class Energy extends SnapshotJournal<Long> implements EnergyHandler {
-        private final IEnergyStorage source;
+        private final EnergyStore source;
         private long staged;
-        private Energy(IEnergyStorage source) { this.source = source; }
+        private Energy(EnergyStore source) { this.source = source; }
         private long liveAmount() {
             return source instanceof LongEnergyStorage extended
                     ? extended.getStoredEnergyLong() : source.getEnergyStored();

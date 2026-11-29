@@ -27,7 +27,7 @@ final class HyperdimensionalPigmeeTextureLayer {
     static void submitBlock(BlockState state, PoseStack poseStack, SubmitNodeCollector collector, int overlay) {
         poseStack.pushPose();
         poseStack.translate(0.5F, 0.5F, 0.5F);
-        poseStack.mulPose(Axis.YP.rotationDegrees(rotationFor(state)));
+        poseStack.rotate(Axis.YP.rotationDegrees(rotationFor(state)));
         poseStack.translate(-0.5F, -0.5F, -0.5F);
         submit(poseStack, collector, overlay);
         poseStack.popPose();

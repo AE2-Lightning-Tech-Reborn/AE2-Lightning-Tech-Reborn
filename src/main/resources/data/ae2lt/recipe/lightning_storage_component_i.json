@@ -13,9 +13,9 @@
     "D": "minecraft:redstone",
     "E": "ae2lt:lightning_cell_component_i",
     "F": "minecraft:redstone",
-    "G": "ae2lt:overload_alloy",
-    "H": "ae2lt:overload_alloy",
-    "I": "ae2lt:overload_alloy"
+    "G": "#c:ingots/overload_alloy",
+    "H": "#c:ingots/overload_alloy",
+    "I": "#c:ingots/overload_alloy"
   },
   "result": {
     "count": 1,

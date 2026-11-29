@@ -2,7 +2,7 @@ package com.moakiee.ae2lt.machine.common;
 
 import java.util.Optional;
 
-import net.neoforged.neoforge.energy.IEnergyStorage;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.EnergyStore;
 
 public interface GridRecipeMachineHost<L, C> {
     boolean hasLockedRecipe();
@@ -37,7 +37,7 @@ public interface GridRecipeMachineHost<L, C> {
 
     long getMachineStoredEnergy();
 
-    IEnergyStorage getMachineEnergyStorage();
+    EnergyStore getMachineEnergyStorage();
 
     default long getMachineEnergyCapacity() {
         return getMachineEnergyStorage().getMaxEnergyStored();

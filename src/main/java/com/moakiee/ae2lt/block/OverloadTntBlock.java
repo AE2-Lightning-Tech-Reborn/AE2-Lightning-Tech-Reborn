@@ -90,7 +90,7 @@ public class OverloadTntBlock extends TntBlock {
     }
 
     @Override
-    public boolean onCaughtFire(BlockState state, Level level, BlockPos pos, @Nullable Direction face, @Nullable LivingEntity igniter) {
+    public boolean onCaughtFire(BlockState state, Level level, BlockPos pos, @Nullable Direction face, @Nullable LivingEntity igniter, net.minecraft.world.item.ItemStack ignitionItem) {
         prime(level, pos, igniter);
         level.removeBlock(pos, false);
         return true;

@@ -13,7 +13,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.MutableItemSlots;
 import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
@@ -31,7 +31,7 @@ import com.mojang.logging.LogUtils;
  * size, which means automation commonly stops at 64 even when the slot says
  * 1024.</p>
  */
-public abstract class LargeStackItemHandler implements IItemHandlerModifiable, InternalInventory {
+public abstract class LargeStackItemHandler implements MutableItemSlots, InternalInventory {
     private static final Set<String> LOGGED_EXPORT_FAILURES = ConcurrentHashMap.newKeySet();
     private static final String TAG_SLOT = "Slot";
     private static final String TAG_COUNT_INT = "CountInt";

@@ -44,7 +44,7 @@ final class PigmeeConversionLogic {
 
     @Nullable
     private static Conversion identify(ItemStack target) {
-        if (target.is(Items.LIGHTNING_ROD)) {
+        if (target.is(Items.LIGHTNING_ROD.weathering().unaffected())) {
             return Conversion.HIGH_VOLTAGE;
         }
         if (target.is(ModItems.THUNDERSTORM_CONDENSATE.get())) {

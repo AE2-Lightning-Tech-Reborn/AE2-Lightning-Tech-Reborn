@@ -15,7 +15,7 @@ final class EmiLightningIcon implements EmiRenderable {
     }
 
     @Override
-    public void render(GuiGraphicsExtractor graphics, int x, int y, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, int x, int y, float delta) {
         AEKeyRendering.drawInGui(
                 Minecraft.getInstance(),
                 graphics,

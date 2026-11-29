@@ -127,7 +127,7 @@ public class OverloadTntEntity extends PrimedTnt {
         }
 
         for (int i = 0; i < EASTER_EGG_LIGHTNING_COUNT; i++) {
-            LightningBolt bolt = EntityType.LIGHTNING_BOLT.create(serverLevel, net.minecraft.world.entity.EntitySpawnReason.TRIGGERED);
+            LightningBolt bolt = net.minecraft.world.entity.EntityTypes.LIGHTNING_BOLT.create(serverLevel, net.minecraft.world.entity.EntitySpawnReason.TRIGGERED);
             if (bolt == null) {
                 continue;
             }

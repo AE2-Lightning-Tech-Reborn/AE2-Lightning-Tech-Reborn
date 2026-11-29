@@ -1,6 +1,13 @@
 {
-    "pack": {
-        "description": "AE2 Lightning Tech resources",
-        "pack_format": 34
-    }
+  "pack": {
+    "description": "AE2 Lightning Tech resources",
+    "min_format": [
+      97,
+      1
+    ],
+    "max_format": [
+      121,
+      0
+    ]
+  }
 }

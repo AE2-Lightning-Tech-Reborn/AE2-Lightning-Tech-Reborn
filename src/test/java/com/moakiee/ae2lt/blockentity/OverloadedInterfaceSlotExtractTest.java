@@ -15,7 +15,7 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.fml.loading.LoadingModList;
-import net.neoforged.neoforge.items.IItemHandler;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.ItemSlots;
 
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
@@ -31,7 +31,7 @@ class OverloadedInterfaceSlotExtractTest extends com.moakiee.ae2lt.test.Minecraf
     }
 
     /** Minimal handler: one slot, optional per-call cap, counts extract calls. */
-    private static final class CappedSlot implements IItemHandler {
+    private static final class CappedSlot implements ItemSlots {
         ItemStack stack;
         final int perCallCap;
         int extractCalls;

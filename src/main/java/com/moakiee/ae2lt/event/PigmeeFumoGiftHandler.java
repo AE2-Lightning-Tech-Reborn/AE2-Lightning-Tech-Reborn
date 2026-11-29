@@ -60,11 +60,10 @@ public final class PigmeeFumoGiftHandler {
     private static void dropOverflow(Player player, ItemStack gift) {
         ItemStack dropStack = gift.copy();
         gift.setCount(0);
-        var dropped = player.drop(dropStack, false, false);
+        var dropped = player.drop(dropStack, false, net.minecraft.util.Prediction.SERVER_ONLY);
         if (dropped != null) {
             dropped.setNoPickUpDelay();
             dropped.setUnlimitedLifetime();
-            player.level().addFreshEntity(dropped);
         }
     }
 

@@ -16,7 +16,6 @@ import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import top.theillusivec4.curios.api.SlotContext;
-import top.theillusivec4.curios.api.client.CuriosRendererRegistry;
 import top.theillusivec4.curios.api.client.ICurioRenderer;
 
 import com.moakiee.ae2lt.registry.ModFumos;
@@ -32,11 +31,11 @@ final class PigmeeCuriosClientBridge {
     }
 
     static void registerRenderers() {
-        CuriosRendererRegistry.register(ModFumos.PIGMEE_FUMO_ITEM.get(), PigmeeHeadRenderer::new);
-        CuriosRendererRegistry.register(ModFumos.RAINBOW_PIGMEE_FUMO_ITEM.get(), PigmeeHeadRenderer::new);
-        CuriosRendererRegistry.register(
+        ICurioRenderer.register(ModFumos.PIGMEE_FUMO_ITEM.get(), PigmeeHeadRenderer::new);
+        ICurioRenderer.register(ModFumos.RAINBOW_PIGMEE_FUMO_ITEM.get(), PigmeeHeadRenderer::new);
+        ICurioRenderer.register(
                 ModFumos.HYPERDIMENSIONAL_PIGMEE_FUMO_ITEM.get(), PigmeeHeadRenderer::new);
-        CuriosRendererRegistry.register(
+        ICurioRenderer.register(
                 ModFumos.CREATIVE_PIGMEE_FUMO_ITEM.get(), PigmeeHeadRenderer::new);
     }
 
@@ -69,16 +68,9 @@ final class PigmeeCuriosClientBridge {
             boolean villagerHead = wearer instanceof Villager || wearer instanceof ZombieVillager;
             CustomHeadLayer.translateToHead(poseStack, villagerHead
                     ? VillagerRenderer.CUSTOM_HEAD_TRANSFORMS : CustomHeadLayer.Transforms.DEFAULT);
-            Minecraft.getInstance()
-                    .getEntityRenderDispatcher()
-                    .getItemInHandRenderer()
-                    .renderItem(
-                            wearer,
-                            stack,
-                            ItemDisplayContext.HEAD,
-                            poseStack,
-                            collector,
-                            packedLight);
+            var item = new net.minecraft.client.renderer.item.ItemStackRenderState();
+            context.getItemModelResolver().updateForLiving(item, stack, ItemDisplayContext.HEAD, wearer);
+            item.submit(poseStack, collector, packedLight, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, 0);
             poseStack.popPose();
         }
     }

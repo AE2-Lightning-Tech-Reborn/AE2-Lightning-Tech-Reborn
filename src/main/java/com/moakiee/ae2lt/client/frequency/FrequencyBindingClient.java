@@ -1,14 +1,14 @@
 package com.moakiee.ae2lt.client.frequency;
 
+import com.moakiee.ae2lt.network.ToggleFrequencyCardAutoConnectPacket;
+
 import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
 
 import java.util.List;
 
 import com.moakiee.ae2lt.menu.FrequencyBindingMenu;
 import com.moakiee.ae2lt.network.OpenFrequencyMenuPacket;
-import com.moakiee.ae2lt.network.ToggleFrequencyCardAutoConnectPacket;
 import net.minecraft.network.chat.Component;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class FrequencyBindingClient {
     private FrequencyBindingClient() {

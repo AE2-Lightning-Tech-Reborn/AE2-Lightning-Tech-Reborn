@@ -3,7 +3,7 @@ package com.moakiee.ae2lt.celestweave;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.energy.IEnergyStorage;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.EnergyStore;
 
 import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
@@ -120,8 +120,8 @@ public final class ArmorEnergyBuffer {
         return accepted;
     }
 
-    public static IEnergyStorage asEnergyStorage(ItemStack stack) {
-        return new IEnergyStorage() {
+    public static EnergyStore asEnergyStorage(ItemStack stack) {
+        return new EnergyStore() {
             @Override
             public int receiveEnergy(int maxReceive, boolean simulate) {
                 return receiveFe(stack, maxReceive, simulate);

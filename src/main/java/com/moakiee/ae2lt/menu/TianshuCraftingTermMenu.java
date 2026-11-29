@@ -415,7 +415,7 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
             if (oversizedSingle) setCarried(crafted);
             else {
                 var remaining = target.addItems(crafted);
-                if (!remaining.isEmpty()) { getPlayer().drop(remaining, false); break; }
+                if (!remaining.isEmpty()) { getPlayer().drop(remaining, false, net.minecraft.util.Prediction.SERVER_ONLY); break; }
             }
         }
         if (tookResult) {
@@ -517,9 +517,9 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
             // JEI/EMI repair examples use illustrative damage. Any damaged instance is valid;
             // a newly crafted undamaged tool cannot stand in for the tool being repaired.
             if (left && sample.isDamaged() && !stack.isDamaged()) return false;
-            for (var component : sample.getComponentsPatch().entrySet()) {
-                if (component.getKey() == DataComponents.DAMAGE || component.getKey() == DataComponents.REPAIR_COST) continue;
-                if (!Objects.equals(component.getValue().orElse(null), stack.get(component.getKey()))) return false;
+            for (var type : sample.getComponentsPatch().keySet()) {
+                if (type == DataComponents.DAMAGE || type == DataComponents.REPAIR_COST) continue;
+                if (!Objects.equals(sample.getComponentsPatch().getPatch(type), stack.get(type))) return false;
             }
             return true;
         }, sample.getCount());

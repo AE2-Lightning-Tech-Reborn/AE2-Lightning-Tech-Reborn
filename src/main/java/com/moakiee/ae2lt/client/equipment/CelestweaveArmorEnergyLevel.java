@@ -34,7 +34,7 @@ public final class CelestweaveArmorEnergyLevel implements GuiLayer {
         if (minecraft.player == null
                 || minecraft.gameMode == null
                 || !minecraft.gameMode.canHurtPlayer()
-                || minecraft.options.hideGui) {
+                || minecraft.gui.hud.isHidden()) {
             return;
         }
 
@@ -60,7 +60,7 @@ public final class CelestweaveArmorEnergyLevel implements GuiLayer {
         }
 
         int x = graphics.guiWidth() / 2 - 91;
-        int y = graphics.guiHeight() - minecraft.gui.leftHeight + 2;
+        int y = graphics.guiHeight() - minecraft.gui.hud.leftHeight + 2;
         int length = Mth.clamp((int) Math.round(((double) Math.min(stored, capacity) / capacity) * INNER_WIDTH),
                 0, INNER_WIDTH);
 
@@ -68,7 +68,7 @@ public final class CelestweaveArmorEnergyLevel implements GuiLayer {
         if (length > 0) {
             graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, BAR_OVERLAY, x + 1, y + 1, length, INNER_HEIGHT, 1, 1, length, INNER_HEIGHT, BAR_WIDTH, BAR_HEIGHT);
         }
-        minecraft.gui.leftHeight += 8;
+        minecraft.gui.hud.leftHeight += 8;
     }
 
     private static long addClamped(long left, long right) {

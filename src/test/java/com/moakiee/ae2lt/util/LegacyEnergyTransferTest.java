@@ -2,7 +2,6 @@ package com.moakiee.ae2lt.util;
 
 import com.moakiee.ae2lt.util.LegacyTransferBridge;
 import com.moakiee.ae2lt.machine.overloadfactory.OverloadProcessingFactoryEnergyStorage;
-import net.neoforged.neoforge.energy.EnergyStorage;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -41,7 +40,17 @@ public class LegacyEnergyTransferTest {
 
     @Test
     void twoCapabilityViewsMustNotExtractTheSameStoredEnergy() {
-        var actual = new EnergyStorage(200, 200, 200, 100);
+        var actual = new com.moakiee.ae2lt.util.LegacyTransferBridge.EnergyStore() {
+            int stored = 100;
+            public int receiveEnergy(int amount, boolean simulate) { return 0; }
+            public int extractEnergy(int amount, boolean simulate) {
+                int taken = Math.min(stored, amount); if (!simulate) stored -= taken; return taken;
+            }
+            public int getEnergyStored() { return stored; }
+            public int getMaxEnergyStored() { return 200; }
+            public boolean canExtract() { return true; }
+            public boolean canReceive() { return false; }
+        };
         var north = LegacyTransferBridge.energy(actual);
         var south = LegacyTransferBridge.energy(actual);
         int extracted;

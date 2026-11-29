@@ -22,15 +22,14 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.energy.IEnergyStorage;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.EnergyStore;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.MutableItemSlots;
 
 import appeng.api.config.Actionable;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.IGridNodeListener;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.orientation.RelativeSide;
-import appeng.api.stacks.AEKey;
 import appeng.api.networking.ticking.IGridTickable;
 import appeng.api.orientation.BlockOrientation;
 import appeng.api.upgrades.IUpgradeInventory;
@@ -143,7 +142,7 @@ public class LightningSimulationChamberBlockEntity extends AENetworkedBlockEntit
     }
 
     @Override
-    public IItemHandlerModifiable getMatrixInventory() {
+    public MutableItemSlots getMatrixInventory() {
         return inventory;
     }
 
@@ -152,11 +151,11 @@ public class LightningSimulationChamberBlockEntity extends AENetworkedBlockEntit
         return LightningSimulationChamberInventory.SLOT_CATALYST;
     }
 
-    public IItemHandlerModifiable getAutomationInventory() {
+    public MutableItemSlots getAutomationInventory() {
         return automationInventory;
     }
 
-    public IEnergyStorage getEnergyStorageCapability(Direction side) {
+    public EnergyStore getEnergyStorageCapability(Direction side) {
         return energyStorage;
     }
 
@@ -613,7 +612,7 @@ public class LightningSimulationChamberBlockEntity extends AENetworkedBlockEntit
                 v -> this.autoExport = v,
                 sides -> this.allowedOutputs = sides,
                 tag -> {
-                    FrequencyBindingHelper.importMemoryFrequency(tag, this::setFrequency);
+                    FrequencyBindingHelper.importMemoryFrequency(tag, this::setFrequency, player, this);
                     MemoryCardConfigSupport.restoreMatrixCount(tag, player, this);
                 },
                 () -> {
@@ -653,7 +652,7 @@ public class LightningSimulationChamberBlockEntity extends AENetworkedBlockEntit
     }
 
     @Override
-    public IEnergyStorage getMachineEnergyStorage() {
+    public EnergyStore getMachineEnergyStorage() {
         return energyStorage;
     }
 

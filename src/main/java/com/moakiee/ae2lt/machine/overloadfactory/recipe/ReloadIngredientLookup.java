@@ -34,9 +34,7 @@ final class ReloadIngredientLookup implements UnaryOperator<Ingredient> {
             if (key.isEmpty()) resolved = ingredient;
             else {
                 var items = context.getTag(key.get()).stream().map(net.minecraft.core.Holder::value).toList();
-                resolved = items.isEmpty() ? net.neoforged.neoforge.common.crafting.DifferenceIngredient.of(
-                        Ingredient.of(net.minecraft.world.item.Items.STONE), Ingredient.of(net.minecraft.world.item.Items.STONE))
-                        : Ingredient.of(items.stream());
+                resolved = items.isEmpty() ? null : Ingredient.of(items.stream());
             }
         } else {
             var json = Ingredient.CODEC.encodeStart(ops, ingredient).result().orElse(null);

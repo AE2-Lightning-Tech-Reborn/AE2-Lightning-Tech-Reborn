@@ -6,7 +6,6 @@ import org.slf4j.Logger;
 import appeng.menu.me.crafting.CraftConfirmMenu;
 import net.minecraft.client.Minecraft;
 import net.neoforged.fml.ModList;
-import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.registration.NetworkRegistry;
 
 public final class EaepForceCraftingAccess {

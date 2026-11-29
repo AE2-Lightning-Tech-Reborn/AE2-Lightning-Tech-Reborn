@@ -272,7 +272,8 @@ public final class ModBlockEntities {
                     () -> com.moakiee.ae2lt.recipe.compat.LegacyBlockEntityTypes.of(
                             MatrixPatternStorageBlockEntity::new,
                             ModBlocks.MATTER_WARPING_MATRIX_PATTERN_STORAGE_T1.get(),
-                            ModBlocks.MATTER_WARPING_MATRIX_PATTERN_STORAGE_T2.get())
+                            ModBlocks.MATTER_WARPING_MATRIX_PATTERN_STORAGE_T2.get(),
+                            ModBlocks.MATTER_WARPING_MATRIX_PATTERN_STORAGE_T3.get())
                             );
 
     @SuppressWarnings("DataFlowIssue")

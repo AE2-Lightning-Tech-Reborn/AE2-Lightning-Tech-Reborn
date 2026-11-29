@@ -17,8 +17,8 @@
   "catalyst": "ae2cs:entro_mother_rock",
   "catalystCount": 1,
   "output": {
-    "id": "extendedae:entro_crystal",
-    "count": 8
+    "count": 8,
+    "harvestBlock": "extendedae:entro_cluster"
   },
   "energyPerCycle": 100000,
   "lightningCost": 1,

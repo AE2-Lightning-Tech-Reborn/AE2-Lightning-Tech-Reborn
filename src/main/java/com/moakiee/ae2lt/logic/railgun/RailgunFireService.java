@@ -300,7 +300,7 @@ public final class RailgunFireService {
             }
             double finalDamage = DamageContext.finalDamage(
                     Math.min(Float.MAX_VALUE, hit.damage() + percentageBonus), ctx.bypassRatio(), armorReduction);
-            target.invulnerableTime = 0; // bypass i-frames for charged shots? keep for fairness on beam, allow here.
+            target.setInvulnerableTime(0); // bypass i-frames for charged shots? keep for fairness on beam, allow here.
             target.hurt(ds, (float) finalDamage);
             if (paralysisDur > 0 && (!(target instanceof Player) || paralyzePlayers)) {
                 target.addEffect(new MobEffectInstance(

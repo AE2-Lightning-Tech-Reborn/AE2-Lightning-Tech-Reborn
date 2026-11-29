@@ -12,16 +12,16 @@ class PhaseFlightRenderingSourceContractTest {
     @Test
     void phaseFlightOnlyOverridesTheRendererSpectatorArgument() throws Exception {
         String mixin = Files.readString(Path.of(
-                "src/main/java/com/moakiee/ae2lt/mixin/client/LevelRendererPhaseFlightMixin.java"));
+                "src/main/java/com/moakiee/ae2lt/mixin/client/CameraPhaseFlightMixin.java"));
         String mixinConfig = Files.readString(Path.of("src/main/resources/ae2lt.mixins.json"));
 
-        assertTrue(mixinConfig.contains("client.LevelRendererPhaseFlightMixin"));
-        assertTrue(mixin.contains("@ModifyArg("));
-        assertTrue(mixin.contains("method = \"update\""));
-        assertTrue(mixin.contains("LevelRenderer;cullTerrain("));
-        assertTrue(mixin.contains("index = 2"));
-        assertTrue(mixin.contains("isSpectator || PhaseFlightMovementGuard.isPhaseFlightActive"));
-        assertFalse(mixin.contains("isSpectator()"));
+        assertTrue(mixinConfig.contains("client.CameraPhaseFlightMixin"));
+        assertTrue(mixin.contains("@ModifyExpressionValue("));
+        assertTrue(mixin.contains("method = \"extractRenderState\""));
+        assertTrue(mixin.contains("LocalPlayer;isSpectator()Z"));
+        assertTrue(mixin.contains("@Mixin(Camera.class)"));
+        assertTrue(mixin.contains("spectator || PhaseFlightMovementGuard.isPhaseFlightActive"));
+        assertFalse(mixin.contains("player.isSpectator()"));
         assertFalse(mixin.contains("GameType.SPECTATOR"));
     }
 }

@@ -176,7 +176,8 @@ public final class RainbowPigmeeColoring {
             if (recipe instanceof TransmuteRecipe) {
                 var nativeRecipe = (TransmuteColoringRecipeAccessor) recipe;
                 var output = nativeRecipe.ae2lt$colorResult();
-                var family = coloredVariant(output.item().value());
+                if (output.item().isEmpty()) continue; // 26.3 also allows transforms preserving the input item.
+                var family = coloredVariant(output.item().orElseThrow().value());
                 if (family.isPresent() && output.count() == 1 && output.components().isEmpty()
                         && !nativeRecipe.ae2lt$addsColorMaterialCount()
                         && nativeRecipe.ae2lt$colorMaterialCount().matches(1)
@@ -236,7 +237,7 @@ public final class RainbowPigmeeColoring {
     }
 
     private boolean isDyeable(ItemStack input) {
-        var testInput = CraftingInput.of(2, 1, List.of(input, new ItemStack(Items.WHITE_DYE)));
+        var testInput = CraftingInput.of(2, 1, List.of(input, new ItemStack(Items.DYE.white())));
         return recipes.stream().map(RecipeHolder::value)
                 .filter(recipe -> recipe.getClass() == DyeRecipe.class)
                 .anyMatch(recipe -> recipe.matches(testInput, null)

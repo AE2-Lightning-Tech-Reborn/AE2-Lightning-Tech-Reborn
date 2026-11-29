@@ -2,7 +2,7 @@ package com.moakiee.ae2lt.client.hub;
 
 import com.moakiee.ae2lt.client.Ae2ltKeyCategory;
 
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -13,7 +13,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.menu.hub.DeviceHubMenu;
@@ -29,12 +28,12 @@ public final class DeviceHubKeyMappings {
 
     public static final KeyMapping DASH = new KeyMapping(
             "key.ae2lt.dash",
-            GLFW.GLFW_KEY_V,
+            InputConstants.KEY_V,
             CATEGORY);
 
     public static final KeyMapping OPEN_CONFIG = new KeyMapping(
             "key.ae2lt.open_config",
-            GLFW.GLFW_KEY_G,
+            InputConstants.KEY_G,
             CATEGORY);
 
     private DeviceHubKeyMappings() {
@@ -54,7 +53,7 @@ public final class DeviceHubKeyMappings {
         @SubscribeEvent
         public static void onClientTick(ClientTickEvent.Post event) {
             var minecraft = Minecraft.getInstance();
-            if (minecraft.player == null || minecraft.screen != null) {
+            if (minecraft.player == null || minecraft.gui.screen() != null) {
                 return;
             }
 

@@ -9,7 +9,6 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.item.railgun.ElectromagneticRailgunItem;
@@ -38,7 +37,7 @@ public final class RailgunBeamInput {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || e.getEntity() != mc.player) return;
         boolean holdingGun = mc.player.getMainHandItem().getItem() instanceof ElectromagneticRailgunItem;
-        boolean attackPressed = mc.options.keyAttack.isDown() && mc.screen == null && holdingGun;
+        boolean attackPressed = mc.options.keyAttack.isDown() && mc.gui.screen() == null && holdingGun;
         if (attackPressed != firing) {
             firing = attackPressed;
             RailgunBeamRenderClient.setLocalRequestedFiring(firing);

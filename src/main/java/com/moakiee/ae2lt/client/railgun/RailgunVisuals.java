@@ -75,7 +75,7 @@ public final class RailgunVisuals {
      */
     public static Vec3 computeBarrelDirection(Player player, float partialTick) {
         if (isLocalFirstPerson(player)) {
-            Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+            Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
             Vec3 look = fromJoml(camera.forwardVector());
             if (look.lengthSqr() < 1.0E-9D) {
                 return new Vec3(1.0D, 0.0D, 0.0D);
@@ -159,7 +159,7 @@ public final class RailgunVisuals {
     }
 
     private static Vec3 computeFirstPersonBarrelOrigin(Player player, float partialTick) {
-        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
         Vec3 eye = camera.position();
         Vec3 look = fromJoml(camera.forwardVector()).normalize();
         Vec3 right = fromJoml(camera.leftVector()).scale(-1.0D).normalize();

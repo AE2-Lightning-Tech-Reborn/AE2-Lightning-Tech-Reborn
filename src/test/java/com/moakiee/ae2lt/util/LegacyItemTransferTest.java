@@ -3,7 +3,7 @@ package com.moakiee.ae2lt.util;
 import com.moakiee.ae2lt.test.MinecraftComponentsTestBase;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.neoforged.neoforge.items.ItemStackHandler;
+import com.moakiee.ae2lt.test.MachineItemSlots;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 import org.junit.jupiter.api.Test;
@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class LegacyItemTransferTest extends MinecraftComponentsTestBase {
     @Test
     void repeatedViewsShareSlotCapacityAndReleaseAbortedReservations() {
-        var source = new ItemStackHandler(1);
+        var source = new MachineItemSlots(1);
         var a = LegacyTransferBridge.items(source);
         var b = LegacyTransferBridge.items(source);
         var item = ItemResource.of(new ItemStack(Items.IRON_INGOT));
@@ -38,7 +38,7 @@ class LegacyItemTransferTest extends MinecraftComponentsTestBase {
     @Test
     void reservationsRespectResourceAndCustomSlotLimits() {
         for (var stack : new ItemStack[] {new ItemStack(Items.ENDER_PEARL), new ItemStack(Items.IRON_INGOT)}) {
-            var source = new ItemStackHandler(1) {
+            var source = new MachineItemSlots(1) {
                 @Override public int getSlotLimit(int slot) { return 32; }
             };
             int capacity = Math.min(32, stack.getMaxStackSize());

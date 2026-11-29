@@ -171,7 +171,7 @@ public final class ModBlocks {
             .strength(-1.0F, 3600000.0F)
             .sound(SoundType.METAL)
             .forceSolidOn()
-            .pushReaction(PushReaction.BLOCK)
+            .pushReaction(PushReaction.IMMOVEABLE)
             .noLootTable();
 
     private static final Supplier<BlockBehaviour.Properties> MATRIX_MACHINE_PROPERTIES = () -> BlockBehaviour.Properties.of()
@@ -187,7 +187,7 @@ public final class ModBlocks {
             .sound(SoundType.GLASS)
             .noOcclusion()
             .isSuffocating((state, level, pos) -> false)
-            .isViewBlocking((state, level, pos) -> false)
+            .isViewBlocking((state, level, pos, nearPlane) -> false)
             .requiresCorrectToolForDrops();
 
     public static final DeferredBlock<Block> OVERLOAD_CRYSTAL_BLOCK =
@@ -423,6 +423,10 @@ public final class ModBlocks {
     public static final DeferredBlock<MatrixPatternStorageBlock> MATTER_WARPING_MATRIX_PATTERN_STORAGE_T2 =
             registerBlock("matter_warping_matrix_pattern_storage_t2", () -> new MatrixPatternStorageBlock(
                     registeredProperties(MATRIX_MACHINE_PROPERTIES.get()), MatrixMultiblockComponent.PATTERN_STORAGE_T2));
+
+    public static final DeferredBlock<MatrixPatternStorageBlock> MATTER_WARPING_MATRIX_PATTERN_STORAGE_T3 =
+            registerBlock("matter_warping_matrix_pattern_storage_t3", () -> new MatrixPatternStorageBlock(
+                    registeredProperties(MATRIX_MACHINE_PROPERTIES.get()), MatrixMultiblockComponent.PATTERN_STORAGE_T3));
 
     private ModBlocks() {
     }

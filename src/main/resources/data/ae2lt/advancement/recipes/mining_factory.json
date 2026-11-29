@@ -14,7 +14,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "ae2lt:mining_factory"
+        "recipes": "ae2lt:mining_factory"
       }
     }
   },

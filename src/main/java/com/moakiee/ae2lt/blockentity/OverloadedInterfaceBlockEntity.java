@@ -58,7 +58,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.capabilities.BlockCapabilityCache;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.items.IItemHandler;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.ItemSlots;
 
 import appeng.api.behaviors.ExternalStorageStrategy;
 import appeng.api.behaviors.GenericInternalInventory;
@@ -546,14 +546,14 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         }
 
         @Nullable
-        IItemHandler resolveItemHandler() {
+        ItemSlots resolveItemHandler() {
             var cache = itemHandlerCache;
             var handler = cache != null ? cache.getCapability() : null;
             return itemHandlerView(handler);
         }
 
         @Nullable
-        IItemHandler itemHandlerView(@Nullable net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.item.ItemResource> handler) {
+        ItemSlots itemHandlerView(@Nullable net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.item.ItemResource> handler) {
             if (handler == null) itemHandlerView = null;
             else if (itemHandlerView == null || itemHandlerView.handler() != handler) {
                 itemHandlerView = new com.moakiee.ae2lt.recipe.compat.LegacyItemHandlerView(handler);
@@ -1787,7 +1787,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     }
 
     /** Walk each live item slot once instead of rescanning all slots per key. */
-    private long scanItemHandlerSlots(IItemHandler handler, ImportSlotKeyCache cache, long transferLimit,
+    private long scanItemHandlerSlots(ItemSlots handler, ImportSlotKeyCache cache, long transferLimit,
                                      CooldownTracker cd, long now) {
         long budget = transferLimit;
         long moved = 0;
@@ -1825,7 +1825,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         return moved;
     }
 
-    private long importExtractSlotToBuffer(IItemHandler handler, int slot, AEItemKey key, long amount,
+    private long importExtractSlotToBuffer(ItemSlots handler, int slot, AEItemKey key, long amount,
                                           PowerCostUtil.EnergyAccess energyAccess) {
         var grid = getMainNode().getGrid();
         long affordable = energyAccess.maxAffordable(grid, key, amount);
@@ -1837,7 +1837,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         return extracted;
     }
 
-    static long extractSlotForKey(IItemHandler handler, int slot, AEItemKey key, long amount,
+    static long extractSlotForKey(ItemSlots handler, int slot, AEItemKey key, long amount,
                                   BiConsumer<AEKey, Long> sink) {
         long extracted = 0;
         while (extracted < amount) {
@@ -1896,8 +1896,8 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
                            MEStorage me, IActionSource src, long now) {
         var entries = exportEntriesForType(keyType, now);
         KeyCounter stock = null;
-        IItemHandler directItemHandler = null;
-        IItemHandler itemHandler = null;
+        ItemSlots directItemHandler = null;
+        ItemSlots itemHandler = null;
         long moved = 0;
         long next = Long.MAX_VALUE;
         // References are scoped to this target pass. Power balances and external
@@ -1913,8 +1913,8 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
                     var target = state.storageBERef != null ? state.storageBERef.get() : null;
                     if (ioSpeedMode == IOSpeedMode.FAST && target != null
                             && target.getClass() == BarrelBlockEntity.class
-                            && handler.getClass() == net.neoforged.neoforge.items.wrapper.InvWrapper.class
-                            && ((net.neoforged.neoforge.items.wrapper.InvWrapper) handler).getInv() == target) {
+                            && handler instanceof com.moakiee.ae2lt.recipe.compat.LegacyItemHandlerView view
+                            && view.handler() == net.neoforged.neoforge.transfer.item.VanillaContainerWrapper.of((BarrelBlockEntity) target)) {
                         directItemHandler = handler;
                     }
                     if (ioSpeedMode == IOSpeedMode.NORMAL
@@ -1958,7 +1958,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     }
 
     private long exportItemKey(ExportTransferState transfer, ExportConfigEntry entry,
-                               IItemHandler handler, MEStorage me, IActionSource src,
+                               ItemSlots handler, MEStorage me, IActionSource src,
                                PowerCostUtil.EnergyAccess energyAccess, long now, long stockBefore) {
         return exportBoundedItemKey(transfer, entry, handler, me, src, energyAccess,
                 () -> getMainNode().getGrid(), (key, amount) -> {
@@ -1968,7 +1968,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     }
 
     static long exportBoundedItemKey(ExportTransferState transfer, ExportConfigEntry entry,
-                                    IItemHandler handler, MEStorage me, IActionSource src,
+                                    ItemSlots handler, MEStorage me, IActionSource src,
                                     PowerCostUtil.EnergyAccess energyAccess,
                                     java.util.function.Supplier<appeng.api.networking.IGrid> grid,
                                     BiConsumer<AEKey, Long> overflowSink, IOSpeedMode ioSpeedMode,
@@ -2023,15 +2023,8 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         return inserted;
     }
 
-    static long insertIntoItemHandler(ExportTransferState transfer, IItemHandler handler, AEItemKey key,
+    static long insertIntoItemHandler(ExportTransferState transfer, ItemSlots handler, AEItemKey key,
                                               int amount, boolean simulate) {
-        // InvWrapper's public contract is checked against the exact vanilla
-        // barrel only. Do not infer capacity for custom/sided handlers: their
-        // simulation callbacks may enforce limits not visible in slot contents.
-        if (simulate && handler.getClass() == net.neoforged.neoforge.items.wrapper.InvWrapper.class
-                && ((net.neoforged.neoforge.items.wrapper.InvWrapper) handler).getInv().getClass() == BarrelBlockEntity.class) {
-            return simulateBarrelInsertion(transfer, handler, key, amount);
-        }
         ItemStack remainder = key.toStack(amount);
         long inserted = 0;
         int slots = handler.getSlots();
@@ -2055,7 +2048,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         return inserted;
     }
 
-    static long simulateBarrelInsertion(ExportTransferState transfer, IItemHandler handler, AEItemKey key, int amount) {
+    static long simulateBarrelInsertion(ExportTransferState transfer, ItemSlots handler, AEItemKey key, int amount) {
         if (amount <= 0) return 0;
         long accepted = 0;
         int slots = handler.getSlots();
@@ -2070,7 +2063,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         return accepted;
     }
 
-    private static long barrelSlotRoom(IItemHandler handler, int slot, AEItemKey key, long requested) {
+    private static long barrelSlotRoom(ItemSlots handler, int slot, AEItemKey key, long requested) {
         var stack = handler.getStackInSlot(slot);
         var requestedStack = key.getReadOnlyStack();
         // Follow the public InvWrapper component and stack compatibility contract.
@@ -2081,7 +2074,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     }
 
     /** One bounded-frequency scan for every configured item, using only public capabilities. */
-    static void observeInsertableStock(IItemHandler handler, ImportSlotKeyCache cache, KeyCounter stock) {
+    static void observeInsertableStock(ItemSlots handler, ImportSlotKeyCache cache, KeyCounter stock) {
         int slots = handler.getSlots();
         cache.prepareSlots(slots);
         for (int slot = 0; slot < slots; slot++) {
@@ -2827,7 +2820,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
                     unlimitedSlots[i] = (bits & (1L << i)) != 0;
                 }
             }
-            FrequencyBindingHelper.importMemoryFrequency(tag, this::setFrequency);
+            FrequencyBindingHelper.importMemoryFrequency(tag, this::setFrequency, player, this);
             invalidateConnectionCache();
             // Unconditional: eject registration depends on interfaceMode AND
             // importMode, both possibly changed above (idempotent re-register)

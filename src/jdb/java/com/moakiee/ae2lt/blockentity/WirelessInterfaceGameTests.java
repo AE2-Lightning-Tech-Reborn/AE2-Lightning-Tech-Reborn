@@ -130,10 +130,10 @@ public final class WirelessInterfaceGameTests {
                 require(remainingItems(fixture) == 128 && storedAmount(storage, namedStone) == 0
                                 && owner.benchmarkBufferedImportAmount() == 0,
                         "unlimited export or component replacement changed item ownership");
-                var handler = new net.neoforged.neoforge.items.wrapper.InvWrapper(fixture.inventories[0]);
+                var targetInventory = fixture.inventories[0];
                 var keys = new appeng.api.stacks.KeyCounter();
-                for (int slot = 0; slot < handler.getSlots(); slot++) {
-                    var stack = handler.getStackInSlot(slot);
+                for (int slot = 0; slot < targetInventory.getContainerSize(); slot++) {
+                    var stack = targetInventory.getItem(slot);
                     if (!stack.isEmpty()) keys.add(requireItemKey(stack), stack.getCount());
                 }
                 require(keys.get(stone) == 64 && keys.get(namedStone) == 64, "export lost component identity");

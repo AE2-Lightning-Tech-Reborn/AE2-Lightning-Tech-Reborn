@@ -69,7 +69,7 @@ public final class Ae2ltDevCommands {
 
         for (ItemStack ritualItem : ritualItems) {
             if (!player.addItem(ritualItem)) {
-                player.drop(ritualItem, false);
+                player.drop(ritualItem, false, net.minecraft.util.Prediction.SERVER_ONLY);
             }
         }
         source.sendSuccess(() -> Component.literal("已按笔记顺序给予 9 项仪式材料。"), false);

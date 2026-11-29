@@ -314,7 +314,7 @@ public class OverloadPatternEncoderMenu extends AEBaseMenu {
             }
 
             if (!player.getInventory().add(stack)) {
-                player.drop(stack, false);
+                player.drop(stack, false, net.minecraft.util.Prediction.SERVER_ONLY);
             }
         }
     }

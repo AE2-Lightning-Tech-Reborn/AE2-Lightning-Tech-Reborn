@@ -196,7 +196,7 @@ public final class OverloadExecutionService {
         //    the target actually has, so we don't heal them down to a higher value).
         if (currentHp > finalHp) {
             // Bypass i-frames and protection: directly clamp to the recorded value.
-            target.invulnerableTime = 0;
+            target.setInvulnerableTime(0);
             target.setHealth((float) finalHp);
             // Visual feedback — recompute combat tracker without re-running damage rules.
             target.getCombatTracker().recordDamage(
@@ -333,7 +333,7 @@ public final class OverloadExecutionService {
             LivingEntity target,
             DamageSource source,
             float damage) {
-        target.invulnerableTime = 0;
+        target.setInvulnerableTime(0);
         target.hurt(source, damage);
     }
 
@@ -492,7 +492,7 @@ public final class OverloadExecutionService {
         victim.setNoActionTime(0);
         victim.walkAnimation.setSpeed(1.5F);
         victim.lastHurt = amount;
-        victim.invulnerableTime = 0;
+        victim.setInvulnerableTime(0);
         victim.getCombatTracker().recordDamage(source, amount);
         victim.setHealth(0.0F);
         victim.gameEvent(GameEvent.ENTITY_DAMAGE);

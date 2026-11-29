@@ -205,7 +205,7 @@ public final class RailgunBeamRenderClient {
     private static void refreshLocalBeam(Minecraft mc, long now, float partialTick) {
         if (!localFiring || mc.player == null || mc.level == null) return;
         ItemStack stack = mc.player.getMainHandItem();
-        if (!(stack.getItem() instanceof ElectromagneticRailgunItem) || mc.screen != null) {
+        if (!(stack.getItem() instanceof ElectromagneticRailgunItem) || mc.gui.screen() != null) {
             setLocalFiring(false);
             return;
         }

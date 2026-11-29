@@ -68,7 +68,7 @@ public final class FumoBlockRenderer implements BlockEntityRenderer<FumoBlockEnt
         poseStack.pushPose();
         if (state.yRotation != 0.0F) {
             poseStack.translate(0.5D, 0.0D, 0.5D);
-            poseStack.mulPose(Axis.YP.rotationDegrees(state.yRotation));
+            poseStack.rotate(Axis.YP.rotationDegrees(state.yRotation));
             poseStack.translate(-0.5D, 0.0D, -0.5D);
         }
         if (state.hyperdimensional || state.rainbow) {

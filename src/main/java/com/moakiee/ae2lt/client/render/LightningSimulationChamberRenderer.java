@@ -62,7 +62,7 @@ public class LightningSimulationChamberRenderer
     public void submit(State state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera) {
         poseStack.pushPose();
         poseStack.translate(0.5D, 0.0D, 0.5D);
-        poseStack.mulPose(Axis.YP.rotationDegrees(state.facing.toYRot()));
+        poseStack.rotate(Axis.YP.rotationDegrees(state.facing.toYRot()));
         poseStack.translate(-0.5D, 0.0D, -0.5D);
         for (int i = 0; i < state.items.length; i++) {
             if (state.items[i].isEmpty()) {
@@ -70,7 +70,7 @@ public class LightningSimulationChamberRenderer
             }
             poseStack.pushPose();
             poseStack.translate(INPUT_X_POSITIONS[i], ITEM_BASE_HEIGHT + ITEM_LAYER_OFFSET * i, ITEM_DEPTH);
-            poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
+            poseStack.rotate(Axis.XP.rotationDegrees(90.0F));
             poseStack.scale(ITEM_SCALE, ITEM_SCALE, ITEM_SCALE);
             state.items[i].submit(poseStack, collector, state.lightCoords, 0, 0);
             poseStack.popPose();

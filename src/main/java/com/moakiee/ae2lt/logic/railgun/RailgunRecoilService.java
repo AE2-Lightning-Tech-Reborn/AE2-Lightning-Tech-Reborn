@@ -65,7 +65,7 @@ public final class RailgunRecoilService {
         PhaseFlightMovementGuard.runAsSelfMovement(
                 player,
                 () -> player.setDeltaMovement(player.getDeltaMovement().add(push)));
-        player.hurtMarked = true;
+        player.needsSync = true;
         player.fallDistance = 0.0F;
         player.getPersistentData().putLong(RECOIL_GRACE_TAG, level.getGameTime() + 60L);
 

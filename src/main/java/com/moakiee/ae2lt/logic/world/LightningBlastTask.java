@@ -314,7 +314,7 @@ public class LightningBlastTask {
     }
 
     private void spawnLightningAt(BlockPos strikePos) {
-        LightningBolt lightningBolt = EntityType.LIGHTNING_BOLT.create(this.level,
+        LightningBolt lightningBolt = net.minecraft.world.entity.EntityTypes.LIGHTNING_BOLT.create(this.level,
                 net.minecraft.world.entity.EntitySpawnReason.EVENT);
         if (lightningBolt == null) {
             return;

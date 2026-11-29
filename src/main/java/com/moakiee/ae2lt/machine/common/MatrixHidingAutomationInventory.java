@@ -3,7 +3,7 @@ package com.moakiee.ae2lt.machine.common;
 import java.util.Objects;
 
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.MutableItemSlots;
 
 /**
  * Common automation view for machines with a dedicated Lightning Collapse
@@ -13,8 +13,8 @@ import net.neoforged.neoforge.items.IItemHandlerModifiable;
  * stable, but automation sees the matrix slot as empty and cannot write to it.
  * This keeps permanent machine upgrades out of recipe-inventory scans.</p>
  */
-public abstract class MatrixHidingAutomationInventory<T extends IItemHandlerModifiable>
-        implements IItemHandlerModifiable {
+public abstract class MatrixHidingAutomationInventory<T extends MutableItemSlots>
+        implements MutableItemSlots {
     protected final T inventory;
 
     private final int matrixSlot;

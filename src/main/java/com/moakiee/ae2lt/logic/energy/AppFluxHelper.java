@@ -3,14 +3,12 @@ package com.moakiee.ae2lt.logic.energy;
 import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.world.item.Item;
-import net.neoforged.neoforge.energy.IEnergyStorage;
+import com.moakiee.ae2lt.util.LegacyTransferBridge.EnergyStore;
 
 import appeng.api.config.Actionable;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.MEStorage;
-
-import com.moakiee.ae2lt.logic.energy.AppFluxBridge;
 
 /**
  * Backwards-compatible helper facade for existing direct FE transfer call-sites.
@@ -37,14 +35,14 @@ public final class AppFluxHelper {
         return AppFluxBridge.isInductionCard(item);
     }
 
-    public static int simulateReceivable(IEnergyStorage target) {
+    public static int simulateReceivable(EnergyStore target) {
         if (!isAvailable()) {
             return 0;
         }
         return target.receiveEnergy(getTransferRateIntHint(), true);
     }
 
-    public static int pullPowerFromNetwork(MEStorage meStorage, IEnergyStorage target, IActionSource source) {
+    public static int pullPowerFromNetwork(MEStorage meStorage, EnergyStore target, IActionSource source) {
         if (!isAvailable() || FE_KEY == null) {
             return 0;
         }

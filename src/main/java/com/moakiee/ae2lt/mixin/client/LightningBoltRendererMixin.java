@@ -14,9 +14,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyArgs;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 
 @Mixin(LightningBoltRenderer.class)
 public abstract class LightningBoltRendererMixin {
@@ -34,17 +32,17 @@ public abstract class LightningBoltRendererMixin {
                 && FumoBlockItem.isWearingPigmee(player));
     }
 
-    @ModifyArgs(method = "lambda$submit$0", at = @At(value = "INVOKE", target =
-            "Lnet/minecraft/client/renderer/entity/LightningBoltRenderer;quad(Lorg/joml/Matrix4fc;Lcom/mojang/blaze3d/vertex/VertexConsumer;FFIFFFFFFFZZZZ)V"),
-            require = 4)
-    private static void ae2lt$tintNaturalLightning(Args args, LightningBoltRenderState state,
-            float[] xOffsets, float xOffset, float[] zOffsets, float zOffset,
-            PoseStack.Pose pose, VertexConsumer consumer) {
-        // Deferred geometry reads its own state instead of a renderer-wide flag.
-        if (Boolean.TRUE.equals(state.getRenderData(AE2LT_PIGMEE_LIGHTNING))) {
-            args.set(7, 1.0F);
-            args.set(8, 186 / 255.0F);
-            args.set(9, 211 / 255.0F);
-        }
+    @org.spongepowered.asm.mixin.injection.ModifyVariable(method = "lambda$submit$0", at = @At("HEAD"),
+            argsOnly = true, ordinal = 0)
+    private static VertexConsumer ae2lt$tintNaturalLightning(VertexConsumer original, LightningBoltRenderState state,
+            float[] xOffsets, float xOffset, float[] zOffsets, float zOffset, PoseStack.Pose pose, VertexConsumer consumer) {
+        if (!Boolean.TRUE.equals(state.getRenderData(AE2LT_PIGMEE_LIGHTNING))) return original;
+        // Vanilla now sets the colour on each vertex inside quad, rather than accepting RGB arguments.
+        return new net.neoforged.neoforge.client.model.pipeline.VertexConsumerWrapper(original) {
+            @Override public VertexConsumer setColor(float red, float green, float blue, float alpha) {
+                parent.setColor(1.0F, 186 / 255.0F, 211 / 255.0F, alpha);
+                return this;
+            }
+        };
     }
 }

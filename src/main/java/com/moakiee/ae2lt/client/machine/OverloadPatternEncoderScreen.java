@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.client.machine;
 
+import appeng.client.gui.style.PaletteColor;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -16,6 +17,7 @@ import net.minecraft.world.item.ItemStack;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.menu.OverloadPatternEncoderMenu;
 import com.moakiee.ae2lt.overload.runtime.model.MatchMode;
+import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 
 /**
  * Client-side screen for the overload pattern encoder.
@@ -105,7 +107,7 @@ public class OverloadPatternEncoderScreen extends AbstractContainerScreen<Overlo
     public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean handled) {
         double mouseX = event.x(), mouseY = event.y();
         int button = event.button();
-        if (button == 0) {
+        if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) {
             if (isWithinScrollbar(mouseX, mouseY)) {
                 draggingScrollbar = true;
                 updateScrollFromMouse(mouseY);
