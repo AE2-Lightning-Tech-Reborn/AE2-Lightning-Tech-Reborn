@@ -1,5 +1,8 @@
 {
   "ae2lt.wireless_coverage.bound": "无线设备已绑定到此 ME 网络",
+  "ae2lt.controller.unformed": "未成形",
+  "ae2lt.controller.warning": "提示",
+  "ae2lt.controller.ready": "就绪",
   "tooltip.ae2lt.wireless_coverage.same_dimension": "ME 网络无线覆盖：整个所在维度",
   "tooltip.ae2lt.wireless_coverage.all_dimensions": "ME 网络无线覆盖：所有维度",
   "tooltip.ae2lt.wireless_coverage.bind": "手持无线终端右键绑定网络",
@@ -1146,6 +1149,7 @@
   "block.ae2lt.parallel_supercomputing_unit": "天枢超算并行单元",
   "block.ae2lt.tianshu_amplifier_unit": "天枢增幅单元",
   "block.ae2lt.closed_loop_pattern_storage": "天枢超算闭环样板仓",
+  "ae2lt.tianshu.pattern_storage.title": "闭环样板仓",
   "block.ae2lt.closed_loop_seed_storage": "天枢超算闭环种子仓",
   "ae2lt.tianshu.gui.formed": "运行中 · 主核心：%s",
   "ae2lt.tianshu.gui.unformed": "结构未成形",

@@ -69,6 +69,6 @@ With a **Quantum Main Core**, `S = 6`, `P = 5`, and `A = 15` (`R = 16`):
 
 **Closed-Loop Pattern Storages** and **Closed-Loop Seed Storages** occupy the 17 cooling-compatible shell slots and **do not** take up core chamber unit slots:
 
-* **Closed-Loop Pattern Storage**: **36** closed-loop pattern slots per block.
+* **Closed-Loop Pattern Storage**: **36** closed-loop pattern slots per block. Right-click Closed-Loop Pattern Storage to open its **36-slot inventory** and insert or remove encoded closed-loop patterns, including Shift-click transfers; the inventory is available even before the multiblock forms, and once formed, edits update Tianshu's available closed-loop recipes.
 * **Closed-Loop Seed Storage**: **10** ME storage cell slots per block; insert cells matching your seed types and use Refill Seeds in the [Tianshu Pattern Encoding Terminal](../terminals/pattern-encoding-terminal.md).
 * **Availability**: Every valid Main Core (including Baseline) supports closed-loop planning and inventory maintenance (up to **2,048** rules).

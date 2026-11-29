@@ -1,5 +1,8 @@
 {
   "ae2lt.wireless_coverage.bound": "Wireless device linked to this ME network",
+  "ae2lt.controller.unformed": "Fault",
+  "ae2lt.controller.warning": "Warn",
+  "ae2lt.controller.ready": "Ready",
   "tooltip.ae2lt.wireless_coverage.same_dimension": "ME network wireless coverage: entire dimension",
   "tooltip.ae2lt.wireless_coverage.all_dimensions": "ME network wireless coverage: all dimensions",
   "tooltip.ae2lt.wireless_coverage.bind": "Right-click with a wireless terminal to link it",
@@ -1146,6 +1149,7 @@
   "block.ae2lt.parallel_supercomputing_unit": "Tianshu Supercomputer Parallel Unit",
   "block.ae2lt.tianshu_amplifier_unit": "Tianshu Amplifier Unit",
   "block.ae2lt.closed_loop_pattern_storage": "Tianshu Supercomputer Closed-Loop Pattern Storage",
+  "ae2lt.tianshu.pattern_storage.title": "Closed-Loop Patterns",
   "block.ae2lt.closed_loop_seed_storage": "Tianshu Supercomputer Closed-Loop Seed Storage",
   "ae2lt.tianshu.gui.formed": "Online · Main Core: %s",
   "ae2lt.tianshu.gui.unformed": "Structure Not Formed",
