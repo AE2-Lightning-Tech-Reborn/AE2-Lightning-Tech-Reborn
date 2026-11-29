@@ -9,6 +9,8 @@
   "ae2lt.wireless_energy.bulk_cancelled": "批量操作已中止；已完成的更改保留",
   "ae2lt.wireless_energy.bulk_busy": "已有批量操作正在处理，请稍后重试",
   "ae2lt.wireless_energy.bulk_queued": "批量供电操作已排队，将分批处理",
+  "ae2lt.gui.frequency.pin": "置顶频道：%s",
+  "ae2lt.gui.frequency.unpin": "取消置顶：%s",
   "ae2lt.gui.frequency.bound": "已绑定",
   "ae2lt.wireless_energy.bulk_reason_count": "%s ×%s",
   "ae2lt.wireless_energy.bulk_reason.target_changed": "目标已变化",

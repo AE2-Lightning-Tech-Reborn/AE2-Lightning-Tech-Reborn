@@ -9,6 +9,8 @@
   "ae2lt.wireless_energy.bulk_cancelled": "Group operation stopped; completed changes were kept",
   "ae2lt.wireless_energy.bulk_busy": "A group operation is already running; try again later",
   "ae2lt.wireless_energy.bulk_queued": "Group power operation queued; processing in batches",
+  "ae2lt.gui.frequency.pin": "Pin frequency: %s",
+  "ae2lt.gui.frequency.unpin": "Unpin frequency: %s",
   "ae2lt.gui.frequency.bound": "Bound",
   "ae2lt.wireless_energy.bulk_reason_count": "%s ×%s",
   "ae2lt.wireless_energy.bulk_reason.target_changed": "Target changed",

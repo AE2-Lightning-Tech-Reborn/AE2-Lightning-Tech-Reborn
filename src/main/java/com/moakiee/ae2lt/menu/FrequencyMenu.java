@@ -23,6 +23,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import appeng.api.implementations.menuobjects.IMenuItem;
 import appeng.api.storage.ISubMenuHost;
 import appeng.menu.AEBaseMenu;
+import appeng.menu.guisync.GuiSync;
 import appeng.menu.ISubMenu;
 import appeng.menu.MenuOpener;
 import appeng.menu.locator.ItemMenuHostLocator;
@@ -30,6 +31,7 @@ import appeng.menu.locator.MenuHostLocator;
 
 import com.moakiee.ae2lt.api.frequency.FrequencyBindingHost;
 import com.moakiee.ae2lt.blockentity.WirelessOverloadedControllerBlockEntity;
+import com.moakiee.ae2lt.grid.FrequencyPins;
 import com.moakiee.ae2lt.grid.WirelessFrequencyManager;
 import com.moakiee.ae2lt.logic.management.ManagementQuery;
 import com.moakiee.ae2lt.item.OverloadedFrequencyCardData;
@@ -48,6 +50,11 @@ public class FrequencyMenu extends AEBaseMenu implements ISubMenu {
     public static final MenuType<FrequencyMenu> TYPE = IMenuTypeExtension.create(FrequencyMenu::clientCreate);
     private static final String ACTION_TOGGLE_AUTO_CONNECT = "toggleAutoConnect";
     private static final String ACTION_TOGGLE_AUTO_CONNECT_ENERGY = "toggleAutoConnectEnergy";
+
+    private static final String ACTION_TOGGLE_PIN = "toggleFrequencyPin";
+
+    @GuiSync(20)
+    public FrequencyPins pins = FrequencyPins.EMPTY;
 
     static {
         MenuOpener.addOpener(TYPE, FrequencyMenu::openWithAe2MenuOpener);
@@ -298,8 +305,10 @@ public class FrequencyMenu extends AEBaseMenu implements ISubMenu {
     }
 
     private void registerClientActions() {
+        registerClientAction(ACTION_TOGGLE_PIN, Integer.class, this::togglePin);
         registerClientAction(ACTION_TOGGLE_AUTO_CONNECT, () -> toggleAutoConnect(false));
         registerClientAction(ACTION_TOGGLE_AUTO_CONNECT_ENERGY, () -> toggleAutoConnect(true));
+        refreshPins();
     }
 
     public void openManagement(ServerPlayer player, ManagementQuery view) {
@@ -501,6 +510,7 @@ public class FrequencyMenu extends AEBaseMenu implements ISubMenu {
 
     @Override
     public void broadcastChanges() {
+        refreshPins();
         if (cardMode) {
             var cardData = readCardData();
             int real = cardData.isBound() ? cardData.frequencyId() : -1;
@@ -687,6 +697,23 @@ public class FrequencyMenu extends AEBaseMenu implements ISubMenu {
 
     public boolean isAutoConnect() {
         return autoConnectSlot.get() != 0;
+    }
+
+    public void togglePin(int id) {
+        if (isClientSide()) {
+            sendClientAction(ACTION_TOGGLE_PIN, id);
+        } else if (getPlayerInventory().player instanceof ServerPlayer player
+                && player.containerMenu == this && stillValid(player)) {
+            var manager = WirelessFrequencyManager.get(player.server);
+            if (manager != null) manager.togglePin(player.getUUID(), id);
+        }
+    }
+
+    private void refreshPins() {
+        if (getPlayerInventory().player instanceof ServerPlayer player) {
+            var manager = WirelessFrequencyManager.get(player.server);
+            pins = manager == null ? FrequencyPins.EMPTY : manager.getPins(player.getUUID());
+        }
     }
 
     public void clientToggleAutoConnect() {

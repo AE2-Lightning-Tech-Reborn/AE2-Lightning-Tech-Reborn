@@ -33,7 +33,7 @@ public final class NetworkInit {
 
     @SubscribeEvent
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("3");
+        var registrar = event.registrar("4");
         registrar.playToServer(ReturnToDeviceManagementPacket.TYPE, ReturnToDeviceManagementPacket.STREAM_CODEC, ReturnToDeviceManagementPacket::handle);
         registrar.playToServer(NetworkManagementRequestPacket.TYPE, NetworkManagementRequestPacket.STREAM_CODEC, NetworkManagementRequestPacket::handle);
         registrar.playToClient(NetworkManagementSyncPacket.TYPE, NetworkManagementSyncPacket.STREAM_CODEC, NetworkManagementSyncPacket::handle);
