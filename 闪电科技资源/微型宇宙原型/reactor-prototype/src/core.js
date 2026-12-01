@@ -167,7 +167,8 @@ function baseOutputMult(st) {
 // 每秒产出的势
 export function income(st) {
   const R = st.R;
-  return R.e0 * (st.excited + R.cloudYield * structQ(st, 'cloud')) * outputMult(st) * st.power;
+  const legacyAfterglow = R.legacyU4 && hasLaw(st, 'afterglow') ? 0.5 * toQ(R, st.settledQ) : 0;
+  return R.e0 * (st.excited + R.cloudYield * structQ(st, 'cloud') + legacyAfterglow) * outputMult(st) * st.power;
 }
 
 // 成熟度
@@ -312,7 +313,7 @@ const handlers = {
     const scattered = nano(st, toQ(R, st.free) * R.collapseLoss * lossMult(st));
     st.free -= scattered;
     st.loss += scattered;
-    st.devices = R.devices.map(() => 0);
+    if (!(R.legacyU4 && hasLaw(st, 'selfexc'))) st.devices = R.devices.map(() => 0);
     st.charge = 0;
     st.heat = 1;
     st.excited = 0;
@@ -507,7 +508,7 @@ export function step(st, intents = []) {
     if (burned > st.free) burned = st.free;
     st.free -= burned;
     st.loss += burned;
-    if (burned > 0n && hasLaw(st, 'afterglow')) {
+    if (!R.legacyU4 && burned > 0n && hasLaw(st, 'afterglow')) {
       const burnedQ = toQ(R, burned);
       const q0 = toQ(R, st.Q0);
       produced += burnedQ * R.afterglowYield * (mstar(st) / q0) * baseOutputMult(st) * st.power;

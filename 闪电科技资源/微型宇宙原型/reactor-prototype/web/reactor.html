@@ -200,14 +200,14 @@ const RULES = Object.freeze({
   lawResonate: 2.5,
   lawConserve: 0.25,
   lawCrystal: 0.25,
-  afterglowYield: 5000, // 每损失1 Q产生的基础势，按 M* / Q0 缩放
-  selfexcShare: 0.5, // 自激允许计入激发态的结构质量比例
+  afterglowYield: 2500, // 每损失1 Q产生的基础势，按 M* / Q0 缩放
+  selfexcShare: 0.7, // 自激允许计入激发态的结构质量比例
 
   // —— 凝聚时代：把弥散质量分给结构 ——
   // 结构里的质量不能被激发，也不能直接抽取；要先溶解回弥散态。
-  cloudYield: 0.6, // 尘云：每 Q 每秒被动产生的势（相对激发态的 1），不用击发、不衰减；坍缩后立刻有收入
+  cloudYield: 0.4, // 尘云：每 Q 每秒被动产生的势（相对激发态的 1），不用击发、不衰减；坍缩后立刻有收入
   nucleusK: 8, // 晶核：成熟花费 ÷ (1 + nucleusK × 晶核质量占比)
-  haloK: 6, // 暗晕：势的总产出 × (1 + haloK × 暗晕质量占比)
+  haloK: 8, // 暗晕：势的总产出 × (1 + haloK × 暗晕质量占比)
   formLoss: 0.01, // 凝聚时损失的比例，再乘 K
   dissolveLoss: 0.02, // 溶解时损失的比例
 
@@ -398,7 +398,8 @@ function baseOutputMult(st) {
 // 每秒产出的势
 function income(st) {
   const R = st.R;
-  return R.e0 * (st.excited + R.cloudYield * structQ(st, 'cloud')) * outputMult(st) * st.power;
+  const legacyAfterglow = R.legacyU4 && hasLaw(st, 'afterglow') ? 0.5 * toQ(R, st.settledQ) : 0;
+  return R.e0 * (st.excited + R.cloudYield * structQ(st, 'cloud') + legacyAfterglow) * outputMult(st) * st.power;
 }
 
 // 成熟度
@@ -543,7 +544,7 @@ const handlers = {
     const scattered = nano(st, toQ(R, st.free) * R.collapseLoss * lossMult(st));
     st.free -= scattered;
     st.loss += scattered;
-    st.devices = R.devices.map(() => 0);
+    if (!(R.legacyU4 && hasLaw(st, 'selfexc'))) st.devices = R.devices.map(() => 0);
     st.charge = 0;
     st.heat = 1;
     st.excited = 0;
@@ -738,7 +739,7 @@ function step(st, intents = []) {
     if (burned > st.free) burned = st.free;
     st.free -= burned;
     st.loss += burned;
-    if (burned > 0n && hasLaw(st, 'afterglow')) {
+    if (!R.legacyU4 && burned > 0n && hasLaw(st, 'afterglow')) {
       const burnedQ = toQ(R, burned);
       const q0 = toQ(R, st.Q0);
       produced += burnedQ * R.afterglowYield * (mstar(st) / q0) * baseOutputMult(st) * st.power;
