@@ -22,7 +22,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("ae2lt_phase_command")
 @PrefixGameTestTemplate(false)
 public final class PhaseCommandSourceGameTests {
-    @GameTest(template = "pigmee_station_empty")
+    @GameTest(template = "lt_empty")
     public static void queueExecutionHasNoGuardWrapperAndAuthorizesOnlyItsPlayer(GameTestHelper h) {
         ServerPlayer owner = player(h);
         ServerPlayer other = player(h);
@@ -50,7 +50,7 @@ public final class PhaseCommandSourceGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "pigmee_station_empty")
+    @GameTest(template = "lt_empty")
     public static void nestedInitializationRestoresOuterSourceIncludingOnException(GameTestHelper h) {
         ServerPlayer outer = player(h);
         ServerPlayer nested = player(h);
@@ -82,7 +82,7 @@ public final class PhaseCommandSourceGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "pigmee_station_empty")
+    @GameTest(template = "lt_empty")
     public static void initializationAndQueueFailuresLeaveNoAuthorization(GameTestHelper h) {
         ServerPlayer first = player(h);
         ServerPlayer next = player(h);
@@ -115,7 +115,7 @@ public final class PhaseCommandSourceGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "pigmee_station_empty")
+    @GameTest(template = "lt_empty")
     public static void privilegedCommandPolicyAppliesOnlyDuringItsQueue(GameTestHelper h) {
         ServerPlayer owner = player(h);
         ServerPlayer other = player(h);

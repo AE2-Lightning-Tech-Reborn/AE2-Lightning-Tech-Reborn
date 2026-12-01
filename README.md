@@ -8,6 +8,8 @@
 </p>
 <p align="center"><strong>English</strong> · <a href="README_zh_CN.md">简体中文</a></p>
 
+> Pigmee dolls, machines, building materials, research notes, rituals and the first-join gift now belong to the independent [Pigmee Craft](https://github.com/AE2-Lightning-Tech-Reborn/Pigmee-Craft) mod; see the [extraction notes](docs/pigmee-tech-extraction.zh-CN.md). Thunderstorm Generator, Observable Black Hole, Multidimensional Expansion and the Applied Create doll lightning easter egg remain in Lightning Tech and work without Pigmee Craft.
+
 <h2 align="center">Downloads</h2>
 
 <table align="center">

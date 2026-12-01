@@ -8,7 +8,7 @@ navigation:
 
 # Materials & Items
 
-AE2 Lightning Tech introduces interconnected material lines spanning starter Overload components, late-game singularities and matrices, End-tier Firmament refining, world-interaction drops, and the Pigmee starter and building lines.
+AE2 Lightning Tech introduces interconnected material lines spanning starter Overload components, late-game singularities and matrices, End-tier Firmament refining, and world-interaction drops.
 
 <SubPages />
 
@@ -46,12 +46,9 @@ All three weather condensates are crafted on a crafting table and consumed by th
 | Rain Condensate | Rain | 1,000,000 AE | 12,000–24,000 |
 | Thunderstorm Condensate | Thunderstorm | 8,000,000 AE | 3,600–15,600 |
 
-### Pigmee Line & Notable Blocks
+### Notable Blocks
 
 | Category | Description |
 |----------|-------------|
-| [Pigmee Starter Automation](pigmee-automation.md) | Pigmee Core, Pigmee Storage Cell, Pigmee Synthesis Station, and compact starter autocrafting |
-| [Rainbow Pigmee Dyeing](rainbow-pigmee.md) | Dye crafting, 16-color cycling, and direct item recoloring with Rainbow Pigmee Fumo |
-| [Pigmee Building Materials](pigmee-building-materials.md) | Pigmee Building Block and Slab, stonecuttable into 32 colored panels and 32 colored slabs |
 | [Overload Machine Frame & Structural Blocks](overload-machine-frame.md) | Overload Machine Frame, Block of Silicon, and the wear-free Overload Alloy Anvil |
 | <ItemLink id="ae2lt:overload_tnt" /> | Triggers a multi-stage lightning blast; see [Overload TNT](../lightning/overload-tnt.md) |

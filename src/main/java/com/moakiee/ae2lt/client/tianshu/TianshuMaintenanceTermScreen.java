@@ -8,7 +8,6 @@ import appeng.client.gui.me.common.Repo;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.widgets.IconButton;
 import appeng.client.gui.widgets.SettingToggleButton;
-import appeng.client.gui.widgets.TabButton;
 import appeng.api.config.Settings;
 import appeng.api.config.ViewItems;
 import appeng.api.client.AEKeyRendering;

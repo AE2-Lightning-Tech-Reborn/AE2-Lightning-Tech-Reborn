@@ -30,7 +30,7 @@ item_ids:
 |----------|-----------:|------|
 | [闪电模拟室](../machines/lightning-simulation-chamber.md) / [闪电装配室](../machines/lightning-assembly-chamber.md) | 1 枚 | 极高压闪电不足时，允许以 **4 高压闪电∶1 极高压闪电** 整份代偿 |
 | [过载处理工厂](../machines/overload-processing-factory.md) | 32 枚 | 支持 4∶1 补足极高压缺口，且默认每枚提供 8 并行（32 枚达 256 并行）；潜行右击可快速装入 |
-| [水晶催化器](../machines/crystal-catalyzer.md) | 1 枚 | 水晶与粉化模式下均使单次产出提升至 **8 倍**（猪咪水晶催化器无矩阵槽） |
+| [水晶催化器](../machines/crystal-catalyzer.md) | 1 枚 | 水晶与粉化模式下均使单次产出提升至 **8 倍** |
 | [特斯拉线圈](../lightning/tesla-coil.md) | 1 枚 | 解锁极高压模式，将高压闪电升压为极高压闪电 |
 | [挖掘工厂](../machines/mining-factory.md) | 8 枚 | 每枚提供 256 并行上限（无矩阵为 8 块/批） |
 | [过载 IO 端口](../overloaded-network/overloaded-io-port.md) | 8 枚 | 按矩阵数量提高每轮尝试次数与单次同种资源搬运上限（8 枚时单次上限达到 64 位整数极值） |

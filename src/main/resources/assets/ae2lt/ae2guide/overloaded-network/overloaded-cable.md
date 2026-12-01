@@ -34,7 +34,7 @@ item_ids:
   <ItemIcon id="ae2lt:overloaded_cable_black" />
 </ItemGrid>
 
-**Overloaded Cables** are high-capacity dense ME cables available in Fluix plus all 16 dye colors (17 variants total). They follow standard AE2 color-separation rules and can be recolored with the [Rainbow Pigmee Fumo](../materials/rainbow-pigmee.md).
+**Overloaded Cables** are high-capacity dense ME cables available in Fluix plus all 16 dye colors (17 variants total) and follow standard AE2 color-separation rules.
 
 ## Mixed Topology & Path Bottlenecks
 

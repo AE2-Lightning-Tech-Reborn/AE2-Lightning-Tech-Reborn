@@ -6,7 +6,7 @@ navigation:
 
 # AE2 Lightning Tech
 
-AE2 Lightning Tech is a mid-to-late-game addon for Applied Energistics 2. It introduces **Lightning** as a new storable resource in the ME network and builds five major progression tracks around it: lightning-driven processing machines, high-capacity Overloaded networking, the Tianshu crafting multiblocks and terminals, End-tier Firmament equipment, and Pigmee starter automation and building variants.
+AE2 Lightning Tech is a mid-to-late-game addon for Applied Energistics 2. It introduces **Lightning** as a new storable resource in the ME network and builds four major progression tracks around it: lightning-driven processing machines, high-capacity Overloaded networking, the Tianshu crafting multiblocks and terminals, and End-tier Firmament equipment.
 
 Key areas covered by this addon:
 
@@ -14,7 +14,6 @@ Key areas covered by this addon:
 * **Overloaded Networking**: Expand channel capacity, remote connectivity, and high-throughput automation with the Overloaded ME Controller, Overloaded Cables, wireless links, Overloaded Pattern Providers, Overloaded ME Interfaces, and the Overloaded IO Port.
 * **Tianshu Computing & Terminals**: Build the Tianshu Matter Warping Matrix and Tianshu Supercomputer alongside the two Tianshu Terminals for large-scale crafting, closed-loop automation, and inventory maintenance.
 * **Firmament Materials & Overload Devices**: Harvest Firmament materials in the End to assemble and configure Celestweave armor and the Electromagnetic Railgun.
-* **Pigmee Starter & Building Line**: Craft compact starter storage and synthesis devices from Pigmee Cores, recolor items with Rainbow Pigmee Fumo, and produce Pigmee building blocks.
 
 > Throughout this guide, **AE** refers to ME network power, **FE** refers to machine and device energy, and **High Voltage / Extreme High Voltage Lightning** refers to the lightning resources stored in your ME network.
 
@@ -23,7 +22,7 @@ Key areas covered by this addon:
 * [Getting Started](getting-started.md) — From your first Budding Overload Crystal to a working Lightning production line
 * [Lightning System](lightning/lightning-index.md) — Lightning strikes, Lightning Collector, Tesla Coil, Lightning Storage Cells, and Overload TNT
 * [Processing Machines](machines/machines-index.md) — Lightning Simulation Room, Lightning Assembly Chamber, Overload Processing Factory, Crystal Catalyzer, Mining Factory, and Atmospheric Ionizer
-* [Materials & Items](materials/materials-index.md) — Overload materials, Lightning Collapse Matrix, Firmament materials, Floating Matter, and the Pigmee line
+* [Materials & Items](materials/materials-index.md) — Overload materials, Lightning Collapse Matrix, Firmament materials, and Floating Matter
 * [Tianshu Matter Warping Matrix](matrix/matrix-index.md) — High-throughput parallel crafting for Molecular Assembler-compatible patterns
 * [Tianshu Supercomputer](tianshu/tianshu-index.md) — Shared crafting storage, concurrent dispatching, and closed-loop automation
 * [Tianshu Pattern Encoding Terminal](terminals/pattern-encoding-terminal.md) — Pattern encoding, auto-upload, upload aliases, closed-loop patterns, and inventory maintenance
