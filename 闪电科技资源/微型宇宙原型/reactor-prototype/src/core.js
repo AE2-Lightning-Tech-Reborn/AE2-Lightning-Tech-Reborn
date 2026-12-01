@@ -6,7 +6,7 @@
 //
 // 质量的去处：
 //   投入 = 弥散 + 结构（尘云、晶核、暗晕）+ 抽取口占用 + 已抽取 + 样本胚 + 散失
-// “激发态”是弥散质量的一种状态（Number，不超过弥散质量），不是单独的账目。
+// “激发态”是可激发质量的一种状态（Number，不超过弥散质量；持有自激时额外计入部分结构质量），不是单独的账目。
 //
 // 每个 tick 的顺序：
 //   1. 依次校验并执行本 tick 的意图。
@@ -194,7 +194,7 @@ function gradeInt(st) {
   return BigInt(Math.min(Math.floor(grade(st) * scale), Math.floor(R.C * scale) - 1));
 }
 
-// 下一次坍缩需要本时代累计多少势
+// 当前可被激发的质量上限
 export function excitationCap(st) {
   const free = toQ(st.R, st.free);
   if (!hasLaw(st, 'selfexc')) return free;
@@ -202,6 +202,7 @@ export function excitationCap(st) {
   return free + st.R.selfexcShare * toQ(st.R, structure);
 }
 
+// 下一次坍缩需要本时代累计多少势
 export function collapseNeed(st) {
   const R = st.R;
   return R.collapseRef * collapseMstar(st) * R.collapseGrowth ** st.laws.length;
@@ -356,6 +357,7 @@ const handlers = {
     st.struct[kind] -= take;
     st.free += take - lost;
     st.loss += lost;
+    clampExcited(st);
     return OK;
   },
 
@@ -550,7 +552,10 @@ export function assertLedger(st) {
   if (!l.balanced) throw new Error(`质量账不平：投入 ${l.Q0}，合计 ${l.total}（tick ${st.t}）`);
   if (st.free < 0n || st.loss < 0n) throw new Error('出现负余额');
   if (st.excitedFree > toQ(st.R, st.free) + 1e-6) throw new Error('弥散激发态超过了弥散质量');
-  if (st.excitedStruct > st.R.selfexcShare * toQ(st.R, st.struct.cloud + st.struct.nucleus + st.struct.halo) + 1e-6) {
+  const structCap = hasLaw(st, 'selfexc')
+    ? st.R.selfexcShare * toQ(st.R, st.struct.cloud + st.struct.nucleus + st.struct.halo)
+    : 0;
+  if (st.excitedStruct > structCap + 1e-6) {
     throw new Error('结构激发态超过了自激上限');
   }
   if (st.excited > excitationCap(st) + 1e-6) throw new Error('激发态超过了可激发质量');

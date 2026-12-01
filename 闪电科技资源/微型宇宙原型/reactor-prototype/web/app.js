@@ -322,7 +322,7 @@ function runCommand(game, cmd, arg) {
     case 'autoBuy':
       if (!autoBuyAllowed(st)) return say(game, false, '完成第一次坍缩后才能让它代买装置。');
       game.autoBuy = !game.autoBuy;
-      say(game, true, game.autoBuy ? '已开启代买装置：按最划算的顺序买，直到全部弥散质量都能保持激发。' : '已关闭代买装置。');
+      say(game, true, game.autoBuy ? '已开启代买装置：按最划算的顺序买，直到全部可激发质量都能保持激发。' : '已关闭代买装置。');
       return;
     case 'mature': {
       const level = Math.floor(maturity(st) + 1e-9) + 1;
@@ -459,8 +459,8 @@ function renderUniverse(game) {
   const F = toQ(R, st.free);
   const share = (q) => q / q0;
   const parts = [
-    { name: '激发态', cls: 'excited', q: st.excited },
-    { name: '弥散（未激发）', cls: 'free', q: Math.max(0, F - st.excited) },
+    { name: '激发态（弥散）', cls: 'excited', q: st.excitedFree },
+    { name: '弥散（未激发）', cls: 'free', q: Math.max(0, F - st.excitedFree) },
     { name: '尘云', cls: 'cloud', q: structQ(st, 'cloud') },
     { name: '晶核', cls: 'nucleus', q: structQ(st, 'nucleus') },
     { name: '暗晕', cls: 'halo', q: structQ(st, 'halo') },
@@ -619,7 +619,7 @@ function renderStructures(game) {
   return `
   <section class="card">
     <h3>结构 ${badge(game, 'structure')}<small>坍缩时保留</small></h3>
-    <p class="note">按总质量的比例凝聚。凝聚时散失 ${pct(quote.formLoss(st), 2)}，溶解时散失 ${pct(quote.dissolveLoss(st), 2)}。结构里的质量不能被激发，抽取前要先溶解。</p>
+    <p class="note">按总质量的比例凝聚。凝聚时散失 ${pct(quote.formLoss(st), 2)}，溶解时散失 ${pct(quote.dissolveLoss(st), 2)}。${hasLaw(st, 'selfexc') ? `持有“自激”时，结构质量的 ${pct(R.selfexcShare, 0)} 也可被激发；` : '结构里的质量不能被激发（持有“自激”时除外）；'}抽取前要先溶解。</p>
     ${rows}
     <div class="row wrap">${skip}</div>
   </section>`;
