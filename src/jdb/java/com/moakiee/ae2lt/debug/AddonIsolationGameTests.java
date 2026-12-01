@@ -13,7 +13,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("ae2lt")
 @PrefixGameTestTemplate(false)
 public final class AddonIsolationGameTests {
-    @GameTest(template = "pigmee_station_empty")
+    @GameTest(template = "lt_empty")
     public static void coreHasNoPigmeeContent(GameTestHelper h) {
         for (var id : BuiltInRegistries.ITEM.keySet()) {
             h.assertTrue(!id.getNamespace().equals("pigmeecraft"), "addon accidentally loaded");
@@ -23,7 +23,7 @@ public final class AddonIsolationGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "pigmee_station_empty")
+    @GameTest(template = "lt_empty")
     public static void allDrawsExcludeTheAbsentResearchReward(GameTestHelper h) {
         h.assertTrue(!MysteriousCellRewards.hasRareReward() && MysteriousCellRewards.rareWeight() == 0,
                 "rare prize available without addon");

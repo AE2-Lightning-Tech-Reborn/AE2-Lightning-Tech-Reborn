@@ -29,7 +29,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class OverloadProcessingRecipeSyncGameTests {
     private static final int[] COUNTS = {1, 64, 65, 99, 100, 127, 128, 255, 256, 16384};
 
-    @GameTest(templateNamespace = "ae2lt", template = "pigmee_station_empty")
+    @GameTest(templateNamespace = "ae2lt", template = "lt_empty")
     public static void programmaticRecipesSurviveLoginSync(GameTestHelper helper) {
         var failures = new ArrayList<String>();
         for (int count : COUNTS) {
@@ -57,7 +57,7 @@ public final class OverloadProcessingRecipeSyncGameTests {
         helper.succeed();
     }
 
-    @GameTest(templateNamespace = "ae2lt", template = "pigmee_station_empty")
+    @GameTest(templateNamespace = "ae2lt", template = "lt_empty")
     public static void datapackRecipesKeepLargeResults(GameTestHelper helper) {
         var failures = new ArrayList<String>();
         var ops = helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE);
@@ -83,7 +83,7 @@ public final class OverloadProcessingRecipeSyncGameTests {
         helper.succeed();
     }
 
-    @GameTest(templateNamespace = "ae2lt", template = "pigmee_station_empty")
+    @GameTest(templateNamespace = "ae2lt", template = "lt_empty")
     public static void invalidDatapackResultsAreRejected(GameTestHelper helper) {
         var codec = new OverloadProcessingRecipe.Serializer().codec().codec();
         var ops = helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE);
@@ -106,7 +106,7 @@ public final class OverloadProcessingRecipeSyncGameTests {
         helper.succeed();
     }
 
-    @GameTest(templateNamespace = "ae2lt", template = "pigmee_station_empty")
+    @GameTest(templateNamespace = "ae2lt", template = "lt_empty")
     public static void kubeJsRecipesSurviveLoginSync(GameTestHelper helper) {
         // The fixture is installed by the dedicated regression run, never in production.
         if (!Boolean.getBoolean("ae2lt.recipeSyncKubeJsFixture")) {

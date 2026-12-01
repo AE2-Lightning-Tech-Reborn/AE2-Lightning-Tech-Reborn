@@ -23,7 +23,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("ae2lt")
 @PrefixGameTestTemplate(false)
 public final class ReturnedProgressionGameTests {
-    @GameTest(template = "pigmee_station_empty")
+    @GameTest(template = "lt_empty")
     public static void progressionTreeLoadsWithoutPigmee(GameTestHelper h) {
         h.assertTrue(!ModList.get().isLoaded("pigmeecraft"), "This fixture must run without Pigmee");
         var advancements = h.getLevel().getServer().getAdvancements();
@@ -38,7 +38,7 @@ public final class ReturnedProgressionGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "pigmee_station_empty")
+    @GameTest(template = "lt_empty")
     public static void inspectingCellsAwardsOnlyTheirOwnCriteria(GameTestHelper h) {
         var player = player(h);
         var storm = advancement(h, "thunderstorm_generator");
@@ -67,7 +67,7 @@ public final class ReturnedProgressionGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "pigmee_station_empty")
+    @GameTest(template = "lt_empty")
     public static void bothMultidimensionalCoresAreRequired(GameTestHelper h) {
         var player = player(h);
         var advancement = advancement(h, "multidimensional_expansion");

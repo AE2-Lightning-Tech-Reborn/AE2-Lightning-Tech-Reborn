@@ -20,7 +20,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("ae2lt_phase_movement")
 @PrefixGameTestTemplate(false)
 public final class PhaseLockMovementGameTests {
-    @GameTest(templateNamespace = "ae2lt", template = "pigmee_station_empty")
+    @GameTest(templateNamespace = "ae2lt", template = "lt_empty")
     public static void walkingWallCollisionAndFrictionMatchUnprotectedPlayer(GameTestHelper h) {
         floor(h, Blocks.STONE.defaultBlockState());
         for (int z = 0; z < 7; z++) for (int y = 1; y < 4; y++) {
@@ -34,7 +34,7 @@ public final class PhaseLockMovementGameTests {
         h.succeed();
     }
 
-    @GameTest(templateNamespace = "ae2lt", template = "pigmee_station_empty")
+    @GameTest(templateNamespace = "ae2lt", template = "lt_empty")
     public static void sprintJumpCeilingAndLandingMatchUnprotectedPlayer(GameTestHelper h) {
         floor(h, Blocks.STONE.defaultBlockState());
         for (int x = 0; x < 7; x++) for (int z = 0; z < 7; z++) {
@@ -69,7 +69,7 @@ public final class PhaseLockMovementGameTests {
         h.succeed();
     }
 
-    @GameTest(templateNamespace = "ae2lt", template = "pigmee_station_empty")
+    @GameTest(templateNamespace = "ae2lt", template = "lt_empty")
     public static void slimeBounceAndStepFrictionMatchUnprotectedPlayer(GameTestHelper h) {
         floor(h, Blocks.SLIME_BLOCK.defaultBlockState());
         paired(h, new Vec3(3.5, 1.1, 3.5), new Vec3(0.1, -0.5, 0), 1,
@@ -82,7 +82,7 @@ public final class PhaseLockMovementGameTests {
         h.succeed();
     }
 
-    @GameTest(templateNamespace = "ae2lt", template = "pigmee_station_empty")
+    @GameTest(templateNamespace = "ae2lt", template = "lt_empty")
     public static void honeySideSlideMatchesUnprotectedPlayer(GameTestHelper h) {
         floor(h, Blocks.STONE.defaultBlockState());
         for (int y = 1; y < 5; y++) h.setBlock(new BlockPos(3, y, 3), Blocks.HONEY_BLOCK);
@@ -93,7 +93,7 @@ public final class PhaseLockMovementGameTests {
         h.succeed();
     }
 
-    @GameTest(templateNamespace = "ae2lt", template = "pigmee_station_empty")
+    @GameTest(templateNamespace = "ae2lt", template = "lt_empty")
     public static void cobwebMovementMatchesUnprotectedPlayer(GameTestHelper h) {
         floor(h, Blocks.STONE.defaultBlockState());
         h.setBlock(new BlockPos(3, 1, 3), Blocks.COBWEB);
