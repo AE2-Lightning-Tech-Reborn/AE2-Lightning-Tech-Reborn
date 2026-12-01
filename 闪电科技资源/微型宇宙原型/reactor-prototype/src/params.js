@@ -68,14 +68,14 @@ export const RULES = Object.freeze({
   lawResonate: 2.5,
   lawConserve: 0.25,
   lawCrystal: 0.25,
-  afterglowYield: 5000, // 每损失1 Q产生的基础势，按 M* / Q0 缩放
-  selfexcShare: 0.5, // 自激允许计入激发态的结构质量比例
+  afterglowYield: 2500, // 每损失1 Q产生的基础势，按 M* / Q0 缩放
+  selfexcShare: 0.7, // 自激允许计入激发态的结构质量比例
 
   // —— 凝聚时代：把弥散质量分给结构 ——
   // 结构里的质量不能被激发，也不能直接抽取；要先溶解回弥散态。
-  cloudYield: 0.6, // 尘云：每 Q 每秒被动产生的势（相对激发态的 1），不用击发、不衰减；坍缩后立刻有收入
+  cloudYield: 0.4, // 尘云：每 Q 每秒被动产生的势（相对激发态的 1），不用击发、不衰减；坍缩后立刻有收入
   nucleusK: 8, // 晶核：成熟花费 ÷ (1 + nucleusK × 晶核质量占比)
-  haloK: 6, // 暗晕：势的总产出 × (1 + haloK × 暗晕质量占比)
+  haloK: 8, // 暗晕：势的总产出 × (1 + haloK × 暗晕质量占比)
   formLoss: 0.01, // 凝聚时损失的比例，再乘 K
   dissolveLoss: 0.02, // 溶解时损失的比例
 

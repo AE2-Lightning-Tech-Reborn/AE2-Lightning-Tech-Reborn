@@ -18,23 +18,24 @@
 需要 Node 18 以上，无第三方依赖。
 
 ```text
-node test/core.test.js      # 规则核，25 项
+node test/core.test.js      # 规则核，27 项
 node test/web.test.js       # 界面逻辑，8 项：按引导用按钮命令手动打完一个教学轮
 node test/bundle.test.js    # 单文件版本的冒烟测试，3 项
 node src/cli.js run --q 1e6 --k 1.25 --strategy balanced
 node src/cli.js sweep
 node scripts/compare.js 1e6 1.25   # 逐项改变一个选择，看回收率和轮长怎么变
 node scripts/winners.js U4                 # U4基线；分阶段搜索，逐轮保存检查点
-node scripts/winners.js U5                 # U5同空间复测；可从检查点续跑
+node scripts/winners.js U5                 # U5同空间复测；支持 --out / --q / --k / --summary-only
 ```
 
 测试请按上面的方式直接运行。`node --test` 会另起子进程，在受限沙箱里可能报 `spawn EPERM`。
 
 ## U5规则变化
 
-- 成熟花费的特征质量指数仍为 0.25；坍缩阈值改用 `collapseExp`（默认 0.10），随规模增长得更慢。
-- 自激允许 `selfexcShare`（默认 50%）的结构质量进入激发态；自动击发无需电容，但每次坍缩仍清空装置。
-- 余辉只对过热烧失的质量产势，基准 `afterglowYield` 为每 Q 5000 势，再按成熟特征质量与投入质量之比、共振和暗晕加成。
+- 成熟花费的特征质量指数仍为 0.25；坍缩阈值改用 `collapseExp`（0.10），随规模增长得更慢。
+- 自激允许 `selfexcShare`（70%）的结构质量进入激发态；自动击发无需电容，但每次坍缩仍清空装置。
+- 余辉只对过热烧失的质量产势，基准 `afterglowYield` 为每 Q 2500 势，再按成熟特征质量与投入质量之比、共振和暗晕加成，不再重复乘过热倍率。
+- 结构参数调整为 `cloudYield = 0.4`、`nucleusK = 8`、`haloK = 8`；验证结果见 [reports/U5-报告.md](reports/U5-报告.md)。
 - `plan()` 可设置规律顺序、首次/全部规律后凝聚结构、1/2/3 格击发、目标成熟度和抽取前/后的结构溶解时机。
 
 ## 文件
@@ -50,7 +51,8 @@ node scripts/winners.js U5                 # U5同空间复测；可从检查点
 | `web/app.js`、`web/style.css` | 试玩界面：纯函数渲染 + 很薄的 DOM 绑定 |
 | `web/reactor.html` | 打包好的单文件版本，由 `scripts/build-web.js` 生成 |
 | `scripts/compare.js`、`scripts/winners.js` | 打法比较，用来检查有没有唯一解 |
-| `test/` | 规则核、界面逻辑、单文件版本三组测试，共 36 项 |
+| `test/` | 规则核、界面逻辑、单文件版本三组测试，共 38 项 |
+| `reports/U5-报告.md` | U4 基线重测、U5 调参复测、退化打法检查与验收结论 |
 
 ## 约定
 

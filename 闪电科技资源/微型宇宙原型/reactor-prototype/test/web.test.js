@@ -234,8 +234,8 @@ test('显示全部面板、暂停和快进', () => {
   dispatch(game, 'showAll');
   const html = render(game);
   for (const shown of ['<h3>装置', '<h3>成熟', '<h3>坍缩', '<h3>结构', '<h3>抽取']) assert.match(html, new RegExp(shown), shown);
-  assert.match(html, /结构质量的 50% 可被激发/);
-  assert.match(html, /过热每散失 1 Q 产生 5000/);
+  assert.match(html, new RegExp(`结构质量的 ${Math.round(RULES.selfexcShare * 100)}% 可被激发`));
+  assert.match(html, new RegExp(`过热每散失 1 Q 产生 ${fmt(RULES.afterglowYield).replace('.', '\\.')}`));
   assert.equal(STAGES.length, 7);
   const t = game.st.t;
   dispatch(game, 'pause');

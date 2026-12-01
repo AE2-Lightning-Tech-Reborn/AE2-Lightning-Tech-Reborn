@@ -200,14 +200,14 @@ const RULES = Object.freeze({
   lawResonate: 2.5,
   lawConserve: 0.25,
   lawCrystal: 0.25,
-  afterglowYield: 5000, // 每损失1 Q产生的基础势，按 M* / Q0 缩放
-  selfexcShare: 0.5, // 自激允许计入激发态的结构质量比例
+  afterglowYield: 2500, // 每损失1 Q产生的基础势，按 M* / Q0 缩放
+  selfexcShare: 0.7, // 自激允许计入激发态的结构质量比例
 
   // —— 凝聚时代：把弥散质量分给结构 ——
   // 结构里的质量不能被激发，也不能直接抽取；要先溶解回弥散态。
-  cloudYield: 0.6, // 尘云：每 Q 每秒被动产生的势（相对激发态的 1），不用击发、不衰减；坍缩后立刻有收入
+  cloudYield: 0.4, // 尘云：每 Q 每秒被动产生的势（相对激发态的 1），不用击发、不衰减；坍缩后立刻有收入
   nucleusK: 8, // 晶核：成熟花费 ÷ (1 + nucleusK × 晶核质量占比)
-  haloK: 6, // 暗晕：势的总产出 × (1 + haloK × 暗晕质量占比)
+  haloK: 8, // 暗晕：势的总产出 × (1 + haloK × 暗晕质量占比)
   formLoss: 0.01, // 凝聚时损失的比例，再乘 K
   dissolveLoss: 0.02, // 溶解时损失的比例
 
@@ -238,7 +238,7 @@ function lawById(R, id) {
 //
 // 质量的去处：
 //   投入 = 弥散 + 结构（尘云、晶核、暗晕）+ 抽取口占用 + 已抽取 + 样本胚 + 散失
-// “激发态”是弥散质量的一种状态（Number，不超过弥散质量），不是单独的账目。
+// “激发态”是可激发质量的一种状态（Number，不超过弥散质量；持有自激时额外计入部分结构质量），不是单独的账目。
 //
 // 每个 tick 的顺序：
 //   1. 依次校验并执行本 tick 的意图。
@@ -398,7 +398,8 @@ function baseOutputMult(st) {
 // 每秒产出的势
 function income(st) {
   const R = st.R;
-  return R.e0 * (st.excited + R.cloudYield * structQ(st, 'cloud')) * outputMult(st) * st.power;
+  const legacyAfterglow = R.legacyU4 && hasLaw(st, 'afterglow') ? 0.5 * toQ(R, st.settledQ) : 0;
+  return R.e0 * (st.excited + R.cloudYield * structQ(st, 'cloud') + legacyAfterglow) * outputMult(st) * st.power;
 }
 
 // 成熟度
@@ -425,7 +426,7 @@ function gradeInt(st) {
   return BigInt(Math.min(Math.floor(grade(st) * scale), Math.floor(R.C * scale) - 1));
 }
 
-// 下一次坍缩需要本时代累计多少势
+// 当前可被激发的质量上限
 function excitationCap(st) {
   const free = toQ(st.R, st.free);
   if (!hasLaw(st, 'selfexc')) return free;
@@ -433,6 +434,7 @@ function excitationCap(st) {
   return free + st.R.selfexcShare * toQ(st.R, structure);
 }
 
+// 下一次坍缩需要本时代累计多少势
 function collapseNeed(st) {
   const R = st.R;
   return R.collapseRef * collapseMstar(st) * R.collapseGrowth ** st.laws.length;
@@ -542,7 +544,7 @@ const handlers = {
     const scattered = nano(st, toQ(R, st.free) * R.collapseLoss * lossMult(st));
     st.free -= scattered;
     st.loss += scattered;
-    st.devices = R.devices.map(() => 0);
+    if (!(R.legacyU4 && hasLaw(st, 'selfexc'))) st.devices = R.devices.map(() => 0);
     st.charge = 0;
     st.heat = 1;
     st.excited = 0;
@@ -587,6 +589,7 @@ const handlers = {
     st.struct[kind] -= take;
     st.free += take - lost;
     st.loss += lost;
+    clampExcited(st);
     return OK;
   },
 
@@ -736,7 +739,7 @@ function step(st, intents = []) {
     if (burned > st.free) burned = st.free;
     st.free -= burned;
     st.loss += burned;
-    if (burned > 0n && hasLaw(st, 'afterglow')) {
+    if (!R.legacyU4 && burned > 0n && hasLaw(st, 'afterglow')) {
       const burnedQ = toQ(R, burned);
       const q0 = toQ(R, st.Q0);
       produced += burnedQ * R.afterglowYield * (mstar(st) / q0) * baseOutputMult(st) * st.power;
@@ -781,7 +784,10 @@ function assertLedger(st) {
   if (!l.balanced) throw new Error(`质量账不平：投入 ${l.Q0}，合计 ${l.total}（tick ${st.t}）`);
   if (st.free < 0n || st.loss < 0n) throw new Error('出现负余额');
   if (st.excitedFree > toQ(st.R, st.free) + 1e-6) throw new Error('弥散激发态超过了弥散质量');
-  if (st.excitedStruct > st.R.selfexcShare * toQ(st.R, st.struct.cloud + st.struct.nucleus + st.struct.halo) + 1e-6) {
+  const structCap = hasLaw(st, 'selfexc')
+    ? st.R.selfexcShare * toQ(st.R, st.struct.cloud + st.struct.nucleus + st.struct.halo)
+    : 0;
+  if (st.excitedStruct > structCap + 1e-6) {
     throw new Error('结构激发态超过了自激上限');
   }
   if (st.excited > excitationCap(st) + 1e-6) throw new Error('激发态超过了可激发质量');
@@ -1123,7 +1129,7 @@ function runCommand(game, cmd, arg) {
     case 'autoBuy':
       if (!autoBuyAllowed(st)) return say(game, false, '完成第一次坍缩后才能让它代买装置。');
       game.autoBuy = !game.autoBuy;
-      say(game, true, game.autoBuy ? '已开启代买装置：按最划算的顺序买，直到全部弥散质量都能保持激发。' : '已关闭代买装置。');
+      say(game, true, game.autoBuy ? '已开启代买装置：按最划算的顺序买，直到全部可激发质量都能保持激发。' : '已关闭代买装置。');
       return;
     case 'mature': {
       const level = Math.floor(maturity(st) + 1e-9) + 1;
@@ -1260,8 +1266,8 @@ function renderUniverse(game) {
   const F = toQ(R, st.free);
   const share = (q) => q / q0;
   const parts = [
-    { name: '激发态', cls: 'excited', q: st.excited },
-    { name: '弥散（未激发）', cls: 'free', q: Math.max(0, F - st.excited) },
+    { name: '激发态（弥散）', cls: 'excited', q: st.excitedFree },
+    { name: '弥散（未激发）', cls: 'free', q: Math.max(0, F - st.excitedFree) },
     { name: '尘云', cls: 'cloud', q: structQ(st, 'cloud') },
     { name: '晶核', cls: 'nucleus', q: structQ(st, 'nucleus') },
     { name: '暗晕', cls: 'halo', q: structQ(st, 'halo') },
@@ -1420,7 +1426,7 @@ function renderStructures(game) {
   return `
   <section class="card">
     <h3>结构 ${badge(game, 'structure')}<small>坍缩时保留</small></h3>
-    <p class="note">按总质量的比例凝聚。凝聚时散失 ${pct(quote.formLoss(st), 2)}，溶解时散失 ${pct(quote.dissolveLoss(st), 2)}。结构里的质量不能被激发，抽取前要先溶解。</p>
+    <p class="note">按总质量的比例凝聚。凝聚时散失 ${pct(quote.formLoss(st), 2)}，溶解时散失 ${pct(quote.dissolveLoss(st), 2)}。${hasLaw(st, 'selfexc') ? `持有“自激”时，结构质量的 ${pct(R.selfexcShare, 0)} 也可被激发；` : '结构里的质量不能被激发（持有“自激”时除外）；'}抽取前要先溶解。</p>
     ${rows}
     <div class="row wrap">${skip}</div>
   </section>`;

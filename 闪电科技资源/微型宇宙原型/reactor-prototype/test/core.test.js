@@ -460,3 +460,74 @@ test('精确处理超过 2^53 的质量', () => {
   wait(st, 5);
   assertLedger(st);
 });
+
+test('U5 自激：溶解立即钳制结构激发态，且与尘云被动产出叠加', () => {
+  const st = createRun({ Q0: 1e6, K: 1 });
+  withLaw(st, 'selfexc');
+  assert.equal(act(st, { type: 'form', kind: 'cloud', amount: 3e5 }).ok, true);
+  assert.equal(act(st, { type: 'form', kind: 'halo', amount: 3e5 }).ok, true);
+  st.devices[1] = 60;
+  wait(st, RULES.chargeTime);
+  act(st, { type: 'strike' });
+  assert.ok(st.excitedStruct > 0);
+  assertLedger(st);
+  // 溶解全部暗晕后，无需等下一 tick，excitedStruct 立即回落到剩余结构上限
+  const haloQ = toQ(RULES, st.struct.halo);
+  assert.equal(act(st, { type: 'dissolve', kind: 'halo', amount: haloQ }).ok, true);
+  assertLedger(st);
+  const expectedCap = RULES.selfexcShare * toQ(RULES, st.struct.cloud);
+  assert.ok(st.excitedStruct <= expectedCap + 1e-6);
+  // 全部溶解后结构激发态归零
+  const cloudQ = toQ(RULES, st.struct.cloud);
+  assert.equal(act(st, { type: 'dissolve', kind: 'cloud', amount: cloudQ }).ok, true);
+  assert.equal(st.excitedStruct, 0);
+  assertLedger(st);
+});
+
+test('U5 余辉：非过热散失不产势；过热产势受规模、共振、暗晕和守恒影响，不重复乘过热倍率', () => {
+  // 1) 坍缩、凝聚、溶解、建抽取口造成的散失都不触发余辉
+  const st = createRun({ Q0: 1e6, K: 2 });
+  withLaw(st, 'afterglow');
+  assert.equal(st.phi, 0);
+  assert.equal(act(st, { type: 'form', kind: 'halo', amount: 2e5 }).ok, true);
+  assert.equal(st.phi, 0);
+  assert.equal(act(st, { type: 'dissolve', kind: 'halo', amount: 1e5 }).ok, true);
+  assert.equal(st.phi, 0);
+  st.phi = RULES.pt * 100;
+  assert.equal(act(st, { type: 'buyFlux', amount: 100 }).ok, true);
+  assert.equal(st.phi, 0);
+  st.phiEra = collapseNeed(st);
+  assert.equal(act(st, { type: 'collapse', law: 'resonate' }).ok, true);
+  assert.equal(st.phi, 0);
+  assertLedger(st);
+
+  // 2) 大规模 + 共振 + 暗晕 + 过热：按 afterglowYield * (M*/Q0) * baseOutputMult * power 结算，不乘 overGain
+  const big = createRun({ Q0: 1e10, K: 1, power: 0.5 });
+  withLaw(big, 'afterglow');
+  withLaw(big, 'resonate');
+  assert.equal(act(big, { type: 'form', kind: 'halo', amount: 2e9 }).ok, true);
+  big.heat = 3;
+  const lossBefore = big.loss;
+  wait(big, RULES.dt);
+  const burnedQ = toQ(RULES, big.loss - lossBefore);
+  const haloFrac = toQ(RULES, big.struct.halo) / 1e10;
+  const expectedMult = (1 + RULES.haloK * haloFrac) * RULES.lawResonate;
+  const expectedPhi = burnedQ * RULES.afterglowYield * (mstar(big) / 1e10) * expectedMult * 0.5;
+  assert.ok(Math.abs(big.phi - expectedPhi) / expectedPhi < 1e-6);
+  assert.ok(Math.abs(big.phiEra - expectedPhi) / expectedPhi < 1e-6);
+
+  // 3) 配守恒后，过热烧失和余辉产势同步降到四分之一
+  const cons = createRun({ Q0: 1e10, K: 1, power: 0.5 });
+  withLaw(cons, 'afterglow');
+  withLaw(cons, 'resonate');
+  withLaw(cons, 'conserve');
+  assert.equal(act(cons, { type: 'form', kind: 'halo', amount: 2e9 }).ok, true);
+  cons.heat = 3;
+  const cLossBefore = cons.loss;
+  wait(cons, RULES.dt);
+  const cBurnedQ = toQ(RULES, cons.loss - cLossBefore);
+  // 守恒让凝聚损耗也更小，所以暗晕占比略高；按各自烧失量和暗晕倍率核对比例
+  assert.ok(Math.abs(cBurnedQ / burnedQ - RULES.lawConserve) < 0.02);
+  assert.ok(Math.abs(cons.phi / big.phi - RULES.lawConserve) < 0.03);
+  assertLedger(cons);
+});

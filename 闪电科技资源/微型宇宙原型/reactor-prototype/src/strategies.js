@@ -61,22 +61,29 @@ export function plan(options = {}) {
     if (!formed && era(st) >= 1 && shouldForm) {
       formed = true;
       const q0 = toQ(R, st.Q0);
-      for (const k of KINDS) if (o.struct[k] > 0) acts.push({ type: 'form', kind: k, amount: q0 * o.struct[k] });
+      const totalShare = KINDS.reduce((s, k) => s + Math.max(0, o.struct[k] ?? 0), 0);
+      if (totalShare > 0) {
+        const avail = toQ(R, st.free) * (1 - 1e-6);
+        const scale = Math.min(1, avail / (q0 * totalShare));
+        for (const k of KINDS) {
+          const share = o.struct[k] ?? 0;
+          if (share > 0) acts.push({ type: 'form', kind: k, amount: q0 * share * scale });
+        }
+        return acts;
+      }
+    }
+
+    // 已经满足坍缩条件时立即坍缩，避免在坍缩前白造会被清空的装置
+    if (st.laws.length < o.laws.length && st.phiEra >= collapseNeed(st)) {
+      acts.push({ type: 'collapse', law: o.laws[st.laws.length] });
       return acts;
     }
 
-    // 买装置，直到激发态覆盖全部弥散质量
+    // 买装置，直到激发态覆盖全部可激发质量
     const g = passive ? { intent: null, busy: false } : devicePurchase(st, level);
     if (g.intent) acts.push(g.intent);
     if (g.busy) return acts;
 
-    // 还有规律要拿：够了就坍缩；等待期间把势投入成熟（成熟度在坍缩时保留）
-    if (st.laws.length < o.laws.length) {
-      if (st.phiEra >= collapseNeed(st)) {
-        acts.push({ type: 'collapse', law: o.laws[st.laws.length] });
-        return acts;
-      }
-    }
     const need = quote.matureTo(st, o.matureX);
     if (need > 1e-6) {
       const phi = Math.min(spend(), need);
@@ -98,7 +105,8 @@ export function plan(options = {}) {
     const want = Math.min(toQ(R, st.free) / o.tau, fluxCap(st));
     const missing = want - st.thr;
     if (missing > want * 1e-3) {
-      const amount = Math.min(missing, spend() / R.pt);
+      const maxByMatter = (toQ(R, st.free) * 0.999) / (R.gamma * st.K);
+      const amount = Math.min(missing, spend() / R.pt, maxByMatter);
       if (amount > 0) acts.push({ type: 'buyFlux', amount });
       return acts;
     }
