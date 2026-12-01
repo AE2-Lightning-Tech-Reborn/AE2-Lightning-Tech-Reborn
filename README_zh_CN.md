@@ -1,88 +1,45 @@
-# AE2 闪电科技
+<p align="center"><a href="https://media.forgecdn.net/attachments/1655/778/title_image_a-png.png"><img src="docs/images/lightning-tech.png" width="435" alt="Lightning Tech 官方标题图"></a></p>
+<h1 align="center">AE2 闪电科技</h1>
+<p align="center"><strong>把雷暴存进 ME 网络，天晴了也能开工。</strong><br>为 Applied Energistics 2 添加闪电产线、无线网络和大型自动合成。</p>
+
+<p align="center">
+  <span><a href="https://modrinth.com/mod/ae2-lightning-tech"><img src="https://img.shields.io/modrinth/dt/ArHeh5Fz?style=for-the-badge&amp;logo=modrinth&amp;logoColor=white&amp;label=Modrinth&amp;color=166534" height="24" alt="在 Modrinth 下载"></a>&nbsp;<a href="https://www.curseforge.com/minecraft/mc-mods/ae2-lightning-tech"><img src="https://img.shields.io/curseforge/dt/1527395?style=for-the-badge&amp;logo=curseforge&amp;logoColor=white&amp;label=CurseForge&amp;color=b9471c" height="24" alt="在 CurseForge 下载"></a></span>
+  <span><a href="https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/LICENSE"><img src="https://img.shields.io/badge/Source-LGPL--3.0-007ec6?style=for-the-badge&amp;logo=github&amp;logoColor=white" height="24" alt="源码许可证：LGPL-3.0"></a>&nbsp;<a href="https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/LICENSE_ASSETS.md"><img src="https://img.shields.io/badge/Assets-CC%20BY--NC--SA%203.0-687079?style=for-the-badge&amp;logo=creativecommons&amp;logoColor=white" height="24" alt="美术素材许可证：CC BY-NC-SA 3.0"></a></span>
+</p>
+<p align="center"><a href="README.md">English</a> · <strong>简体中文</strong></p>
 
 > 猪咪、设备、建材、研究笔记、仪式与首登礼物已拆到独立模组 [猪咪工艺](https://github.com/AE2-Lightning-Tech-Reborn/Pigmee-Craft)，详见[拆分说明](docs/pigmee-tech-extraction.zh-CN.md)。雷暴发生器、可观测黑洞、多维展开三个进度及 Applied Create 玩偶雷击彩蛋由闪电科技提供，无需安装猪咪工艺。
 
-[English](README.md)
+<h2 align="center">版本下载</h2>
 
-一个 [Applied Energistics 2](https://github.com/AppliedEnergistics/Applied-Energistics-2) 的附属模组，添加了一套闪电能源系统、进阶机器以及过载 ME 网络组件。
+<table align="center">
+  <thead>
+    <tr><th align="center">Minecraft</th><th align="center">加载器</th><th align="center">Modrinth 发布版本</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center">1.21.1</td><td align="center">NeoForge</td>
+      <td align="center"><a href="https://modrinth.com/mod/ae2-lightning-tech/versions?g=1.21.1"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.modrinth.com%2Fv2%2Fproject%2FArHeh5Fz%2Fversion%3Fgame_versions%3D%255B%25221.21.1%2522%255D%26loaders%3D%255B%2522neoforge%2522%255D&amp;query=%24%5B0%5D.version_number&amp;label=release&amp;color=007ec6" alt="1.21.1 NeoForge：在 Modrinth 查看发布版本"></a></td>
+    </tr>
+    <tr>
+      <td align="center">1.20.1</td><td align="center">Forge</td>
+      <td align="center"><a href="https://modrinth.com/mod/ae2-lightning-tech/versions?g=1.20.1"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.modrinth.com%2Fv2%2Fproject%2FArHeh5Fz%2Fversion%3Fgame_versions%3D%255B%25221.20.1%2522%255D%26loaders%3D%255B%2522forge%2522%255D&amp;query=%24%5B0%5D.version_number&amp;label=release&amp;color=007ec6" alt="1.20.1 Forge：在 Modrinth 查看发布版本"></a></td>
+    </tr>
+    <tr>
+      <td align="center">26.1.2</td><td align="center">NeoForge</td>
+      <td align="center"><a href="https://modrinth.com/mod/ae2-lightning-tech/versions?g=26.1.2"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.modrinth.com%2Fv2%2Fproject%2FArHeh5Fz%2Fversion%3Fgame_versions%3D%255B%252226.1.2%2522%255D%26loaders%3D%255B%2522neoforge%2522%255D&amp;query=%24%5B0%5D.version_number&amp;label=release&amp;color=007ec6" alt="26.1.2 NeoForge：在 Modrinth 查看发布版本"></a></td>
+    </tr>
+  </tbody>
+</table>
 
-> 依赖 AE2 · 适用于 Minecraft 1.21.1 / NeoForge
+## AE2 闪电科技提供了什么
 
-## 关于
+* **闪电能源体系**：将落雷转化为可存入 ME 网络的**高压闪电**与**极高压闪电**，由**闪电存储元件**分别计数并按配方取用，与驱动机器的 FE 双轨并行。
+* **雷电加工产线**：从早期的露天雷击转化与**闪电收集器**，逐步推进到室内的**闪电装配室**、**闪电模拟室**、**特斯拉线圈**与**过载处理工厂**。
+* **过载网络扩展**：提供高频道**过载控制器**、无频道限制线缆以及支持同维度／跨维度的**无线过载控制器**，承接大型自动化互联。
+* **天枢算力与装配**：以**天枢超算**提供共享合成存储与自动补货调度，以**天枢物质扭曲矩阵**将样板仓与大规模并行装配整合进同一座多方块结构。
+* **末地苍穹产线与装备**：包含末地高空的**苍穹粉**采集、自然生成**苍穹星舰**内的**苍穹转换核心**精炼，以及可按部位装配功能模块的**苍穹织雷护甲**。
 
-AE2 闪电科技把闪电变成一种可用的资源。收集自然雷电，精炼成 **高压闪电** 与 **极高压闪电**，再交给机器培育 **过载水晶** —— 一切过载 ME 网络的基础。它带来了远超原版 AE2 的传输能力、无线样板路由，以及全新的加工流水线。
+---
 
-## 特性
-
-### 闪电能源系统
-两个等级的闪电能源 —— **高压闪电 / 极高压闪电** —— 与 FE 并列，能像物品和液体一样被存储、传输和参与合成。
-
-### 闪电收集
-- **闪电收集器** —— 捕获击中附近避雷针的雷电。
-- **大气电离仪** —— 多方块天气调节装置，产出晴天 / 雨天 / 雷暴凝液。
-- **特斯拉线圈** —— 消耗过载水晶粉与 FE，将闪电提纯为高压 / 极高压。
-
-### 过载水晶
-基于 AE2 赛特斯石英分级体系的成长线 —— 含 **受损 / 破裂 / 瑕疵 / 完美** 四级母岩、衰变机制、支持水晶生长加速器，最终结晶为过载水晶簇。
-
-### 闪电机械
-- **闪电装配室** —— 用原料与闪电装配过载组件。
-- **闪电模拟室** —— 通过 闪电塌缩矩阵 在室内运行雷击转化配方。
-- **过载处理工厂** —— 高吞吐并行处理器，量产过载合金、合金板与核心。
-- **水晶催化器** —— 多催化剂并行加速水晶产出，闪电塌缩矩阵 可成倍放大产量。
-
-### 过载 ME 网络
-- **过载ME控制器**、**过载ME接口**、**过载样板供应器** 以及 16 种染色的 **过载ME线缆** —— AE2 网络的高吞吐升级版。
-- **过载样板编码器** 支持副产物槽位与 *忽略 NBT* 模式。
-- **无线过载控制器** + **无线接收器** —— 不用线缆即可把样板供应器对接到远程机器，可选 轮询 / 均衡 两种分配策略。
-- **过载无线连接工具** —— 在世界中直接绑定样板供应器和电源供应器与目标机器。
-
-### 独立规划闭环与可选能力适配
-
-ECO、Data 与天枢分别维护自己的规划器、规划界面和执行器；模组是否存在不会自动改变其他系统的主控权。只有 ECO 主控时由 ECO 全权执行，只有 Data 或天枢时分别由对应系统全权执行。
-
-跨模组只通过窄的、可选的 API 能力边界：ECO 可以把适合的步骤提交给 Lightning 的过载样板供应器进行自适应批量/翻倍；天枢 CPU 可以选择使用 ECO fastpath/F 系列主机；ECO CPU 也可以把步骤提交给天枢合成器。规划模型、规划界面、执行器、CPU、provider 和内部 job 状态不跨模组共享。提供方缺失、版本不兼容或拒绝请求时，调用方回退到自己的执行器。
-
-完整接口草案与线程、幂等、回退约束见 `docs/independent-planners-and-cross-mod-capabilities.md`。
-
-## Addon 开发者 API
-
-`com.moakiee.ae2lt.api.*` 是本 mod 对第三方模组暴露的唯一稳定接口。Addon 可以 `compileOnly` 依赖本 jar 并 import：
-
-- **`AE2LTCapabilities.LIGHTNING_ENERGY_BLOCK`** —— 方块侧 capability，返回 `ILightningEnergyHandler`。已为 5 个接入闪电网格的方块实体注册：闪电收集器、闪电模拟室、闪电装配室、过载处理工厂、特斯拉线圈。Handler 直接桥接到 AE2 网格闪电存储，不需要任何反射。
-- **`LightningTier`** —— `HIGH_VOLTAGE` / `EXTREME_HIGH_VOLTAGE`。序列化名固化为 `"high_voltage"` / `"extreme_high_voltage"`。
-- **`LightningCollectedEvent`** —— 在 `NeoForge.EVENT_BUS` 上发布的可取消事件，于 `LightningCollectorBlockEntity.captureLightning(boolean)` 内部、roll 出数量之后、写入网格之前触发。订阅者可以取消捕获或改写入库数量。
-- **`AE2LTBlockEntityIds`** / **`AE2LTRecipeIds`** —— 公开方块实体与配方类型的固化 `ResourceLocation` 常量。
-- **`com.moakiee.ae2lt.api.frequency.FrequencyApi`** —— 无线频率系统的静态门面（服务器线程）。提供只读查询：`getBoundFrequencyId(BlockEntity)`、`getFrequencyInfo(server, id)`、`getTransmitter(server, id)`、`isValidFrequency(server, id)`，返回 `FrequencyInfo` / `TransmitterInfo` / `FrequencySecurity` 等不可变快照，不暴露内部可变状态。
-- **`FrequencyBindingHost`** + **`FrequencyBindingAccess`** —— 让第三方方块实体作为接收设备加入无线控制器。BE 必须继承 AE2 的 `AENetworkedBlockEntity`；把 `FrequencyApi.createBinding(this)` 得到的 access 存进一个字段，从 `getFrequencyBindingAccess()` 返回（同时实现另外三个 host 访问器：`getFrequencyBindingBlockEntity` / `saveFrequencyBindingChanges` / `markFrequencyBindingForUpdate`），并把生命周期方法（`onReady` / `setRemoved` / `clearRemoved` / `serverTick` / `save` / `load` / `onMainNodeStateChanged`）转发给句柄。虚拟连接重试、监听订阅、绑定设备列表全部由内部 helper 自动处理。完整可参考实现见 `package-info.java`。
-- **`FrequencyBindingMenuHost`** + **`FrequencyApi.openBindingScreen(menu)`** —— 让第三方菜单复用本 mod 完整的频率选择 / 创建 / 成员管理 UI。在你的 `AbstractContainerMenu` 上实现 Marker，在 `Screen` 上自绘按钮，`onPress` 里调一行辅助函数即可——服务端权限校验、列表同步、密码、成员管理全部复用。
-
-`com.moakiee.ae2lt.api.*` 之外的所有代码都是内部实现，可能在小版本之间变更。完整契约与"发布即冻结"清单见 `package-info.java`。
-
-## 依赖
-
-| 模组 | 是否必需 |
-|------|----------|
-| Applied Energistics 2 | 必需 |
-| Jade、Flywheel、Ponder | 可选 |
-| Advanced AE、ExtendedAE、Applied Flux、AE2 JEI Integration | 可选联动 |
-
-## 问题反馈
-
-发现 bug 或有建议？欢迎在项目 issue 跟踪器中提交，请附上 Minecraft / NeoForge / AE2LT 的版本号，清晰的描述以及必要的日志。
-
-## 许可证
-
-[![源码许可证](https://img.shields.io/badge/Source-LGPL--3.0-blue)](LICENSE)
-[![材质许可证](https://img.shields.io/badge/Assets-CC%20BY--NC--SA%203.0-lightgrey)](LICENSE_ASSETS.md)
-
-AE2 闪电科技对源码和材质使用不同的许可证：
-
-- 源码以 [GNU LGPL 3.0](https://www.gnu.org/licenses/lgpl-3.0.html) 协议开源。
-- 材质与其他视觉资产以 [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/) 协议授权。
-
-## 鸣谢
-
-由 **MOAKIEE**、**CystrySU**、**gjmhmm8**、**_leng**、**TedXenon**、**MHanHanBing** 开发。
-
-特别感谢 Applied Energistics 2 团队 —— 没有 AE2 就没有这个附属。
+**开发团队：** MOAKIEE、CystrySU、gjmhmm8、\_leng、TedXenon、MHanHanBing。感谢 Applied Energistics 2 团队。

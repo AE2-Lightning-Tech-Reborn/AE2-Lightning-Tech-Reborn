@@ -347,6 +347,9 @@ public class AE2LightningTech {
         // its built-in terminals by then, so this terminal is appended after them in the
         // universal-terminal selector instead of always occupying the first position.
         modEventBus.addListener(Ae2wtlibIntegration::onRegister);
+        if (net.neoforged.fml.ModList.get().isLoaded("mesplicedterminal")) {
+            com.moakiee.ae2lt.integration.mest.MestCompat.register(modEventBus);
+        }
         ModFumos.register();
         LegacyRegistryAliases.register();
         ModBlocks.BLOCKS.register(modEventBus);
@@ -720,6 +723,12 @@ public class AE2LightningTech {
                 ModBlocks.OVERLOADED_PATTERN_PROVIDER.get(),
                 ModBlocks.EXTENDED_OVERLOADED_PATTERN_PROVIDER.get());
 
+        // Match vanilla interfaces: storage buses use ME_STORAGE to access
+        // the grid, or the interface inventory when stocking is configured.
+        event.registerBlockEntity(
+                AECapabilities.ME_STORAGE,
+                ModBlockEntities.OVERLOADED_INTERFACE.get(),
+                (blockEntity, context) -> blockEntity.getInterfaceLogic().getInventory());
         event.registerBlock(
                 AECapabilities.GENERIC_INTERNAL_INV,
                 (level, pos, state, blockEntity, context) -> {
@@ -745,6 +754,7 @@ public class AE2LightningTech {
         FrequencyApi.setProvider(new FrequencyApiBridge());
         BatchExecutor.registerBatchEligibilityRule(BatchPatternEligibility::isEligible);
         event.enqueueWork(() -> {
+            com.moakiee.ae2lt.compat.mmcr.MmcrBatchIntegration.initialize();
             com.moakiee.thunderbolt.api.crafting.CraftingPlanningEngines.registerExactBackend(
                     com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine.ID,
                     com.moakiee.ae2lt.crafting.big.TianshuExactCraftingBackend.INSTANCE);

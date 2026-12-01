@@ -20,9 +20,11 @@ import appeng.core.network.serverbound.SwitchGuisPacket;
 
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.client.frequency.ClientFrequencyCache;
+import com.moakiee.ae2lt.client.frequency.ClientFrequencyCache.CachedFrequency;
 import com.moakiee.ae2lt.client.frequency.ManagementViewCache;
 import com.moakiee.ae2lt.client.widgets.SmallScrollbarTrack;
 import com.moakiee.ae2lt.grid.FrequencyAccessLevel;
+import com.moakiee.ae2lt.grid.FrequencyPins;
 import com.moakiee.ae2lt.grid.FrequencySecurityLevel;
 import com.moakiee.ae2lt.grid.WirelessFrequency;
 import com.moakiee.ae2lt.item.OverloadedFrequencyCardItem;
@@ -38,6 +40,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -61,6 +64,8 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
             AE2LightningTech.MODID, "textures/gui/wireless_overloaded_home.png");
     private static final ResourceLocation TEXTURE_SELECTION = ResourceLocation.fromNamespaceAndPath(
             AE2LightningTech.MODID, "textures/gui/wireless_overloaded_selection.png");
+    private static final ResourceLocation TEXTURE_PIN = ResourceLocation.fromNamespaceAndPath(
+            AE2LightningTech.MODID, "textures/gui/buttons/frequency_pin.png");
     private static final ResourceLocation TEXTURE_LIST = ResourceLocation.fromNamespaceAndPath(
             AE2LightningTech.MODID, "textures/gui/wireless_overloaded_list.png");
     private static final ResourceLocation TEXTURE_FORM = ResourceLocation.fromNamespaceAndPath(
@@ -104,6 +109,8 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
      * Top row index currently scrolled to within the Selection / Member tab lists.
      */
     private int selectionScroll = 0;
+    private List<CachedFrequency> selectionRows = List.of();
+    private FrequencyPins lastPins = FrequencyPins.EMPTY;
     private int memberScroll = 0;
     private int connectionScroll = 0;
 
@@ -182,7 +189,9 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
             if (child instanceof FrequencyNavigation.PageButton button && button.page().isManagement())
                 button.active = managementAvailable();
         }
-        if (rev != lastCacheRevision || fid != lastFreqId) {
+        boolean pinsChanged = freqMenu().pins != lastPins;
+        lastPins = freqMenu().pins;
+        if (rev != lastCacheRevision || fid != lastFreqId || (pinsChanged && currentTab == FrequencyPage.TAB_SELECTION)) {
             lastCacheRevision = rev;
             lastFreqId = fid;
             initTabWidgets();
@@ -565,7 +574,8 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         searchField.setPlaceholder(Component.translatable("ae2lt.gui.frequency.search"));
         addRenderableWidget(searchField);
 
-        int total = filteredFrequencies().size();
+        selectionRows = filteredFrequencies();
+        int total = selectionRows.size();
         selectionScroll = clampScroll(selectionScroll, total, ITEMS_PER_PAGE_LIST);
 
         currentScrollbar = new ScrollbarWidget(
@@ -586,8 +596,8 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
                 Component.translatable("ae2lt.gui.tab.create"), btn -> switchTab(FrequencyPage.TAB_CREATE)));
     }
 
-    private java.util.List<com.moakiee.ae2lt.client.frequency.ClientFrequencyCache.CachedFrequency> filteredFrequencies() {
-        var all = ClientFrequencyCache.getAllFrequenciesSorted();
+    private List<CachedFrequency> filteredFrequencies() {
+        var all = ClientFrequencyCache.getAllFrequenciesSorted(freqMenu().pins.ids());
         String q = selectionSearchQuery.trim().toLowerCase(java.util.Locale.ROOT);
         if (q.isEmpty()) return all;
         return all.stream()
@@ -601,7 +611,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
 
     private void rebuildSelectionRows() {
         clearRowButtons();
-        var freqs = filteredFrequencies();
+        var freqs = selectionRows;
         int x0 = leftPos;
         int y0 = topPos;
         int start = selectionScroll;
@@ -622,7 +632,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
             Component display = Component.literal(label)
                     .setStyle(Style.EMPTY.withColor(TextColor.fromRgb(f.color() & 0xFFFFFF)));
             RowSpriteButton btn = new RowSpriteButton(
-                    x0 + LIST_ROW_X, by, LIST_ROW_WIDTH, LIST_ROW_BUTTON_HEIGHT,
+                    x0 + LIST_ROW_X, by, LIST_ROW_WIDTH - LIST_ROW_BUTTON_HEIGHT, LIST_ROW_BUTTON_HEIGHT,
                     display, f.id() == freqMenu().getCurrentFrequencyId(),
                     b -> {
                         if (needsPasswordUnlock(f)) {
@@ -637,6 +647,9 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
                     });
             currentRowButtons.add(btn);
             addRenderableWidget(btn);
+            var pin = new FrequencyPinButton(btn.getX() + btn.getWidth(), by, f, freqMenu().pins.ids().contains(f.id()));
+            currentRowButtons.add(pin);
+            addRenderableWidget(pin);
         }
     }
 
@@ -1207,7 +1220,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
     }
 
     private void renderSelectionLabels(GuiGraphics g) {
-        var freqs = ClientFrequencyCache.getAllFrequenciesSorted();
+        var freqs = ClientFrequencyCache.getAllFrequencies();
         var current = ClientFrequencyCache.getFrequency(freqMenu().getCurrentFrequencyId());
 
         Component left = Component.translatable("ae2lt.gui.frequency.current")
@@ -1230,7 +1243,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         }
         drawFlat(g, right, rightX, 37, textColor());
 
-        if (filteredFrequencies().isEmpty()) {
+        if (selectionRows.isEmpty()) {
             drawFlatCentered(g, Component.translatable("ae2lt.gui.frequency.none"),
                     LIST_ROW_X + LIST_ROW_WIDTH / 2, LIST_ROW_FIRST_Y + 56, textColor());
         }
@@ -1434,6 +1447,30 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         }
     }
 
+    private final class FrequencyPinButton extends Button {
+        private static final int ICON_SIZE = 16;
+        private final boolean pinned;
+
+        FrequencyPinButton(int x, int y, CachedFrequency frequency, boolean pinned) {
+            super(x, y, LIST_ROW_BUTTON_HEIGHT, LIST_ROW_BUTTON_HEIGHT,
+                    Component.translatable(pinned ? "ae2lt.gui.frequency.unpin" : "ae2lt.gui.frequency.pin", frequency.name()),
+                    b -> freqMenu().togglePin(frequency.id()), DEFAULT_NARRATION);
+            this.pinned = pinned;
+            setTooltip(Tooltip.create(getMessage()));
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+            int inset = (getHeight() - ICON_SIZE) / 2;
+            int x = getX() + inset, y = getY() + inset;
+            if (isHoveredOrFocused()) {
+                g.renderOutline(x - 1, y - 1, ICON_SIZE + 2, ICON_SIZE + 2,
+                        ae2Style.getColor(PaletteColor.SELECTION_COLOR).toARGB());
+            }
+            g.blit(TEXTURE_PIN, x, y, pinned ? ICON_SIZE : 0, 0, ICON_SIZE, ICON_SIZE, ICON_SIZE * 2, ICON_SIZE);
+        }
+    }
+
     /** AE2 list row with a persistent binding badge independent of hover/focus, preserving label colours. */
     private final class RowSpriteButton extends AE2Button {
         private final boolean bound;
@@ -1464,7 +1501,8 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
 
         @Override
         protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-            int x = getX(), y = getY(), w = getWidth(), h = getHeight();
+            // Paint the full card behind both buttons, but keep their click targets disjoint.
+            int x = getX(), y = getY(), w = LIST_ROW_WIDTH, h = getHeight();
             boolean hover = active && isHoveredOrFocused();
             if (bound) {
                 g.fill(x, y, x + w, y + h, hover ? 0xFF88C0F4 : 0xFF78B0E4);
@@ -1492,7 +1530,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
 
             if (bound) {
                 int bw = font.width(boundLabel) + 6;
-                int bx = x + w - bw - 4;
+                int bx = x + getWidth() - bw - 4;
                 int by = y + (h - 12) / 2;
                 g.fill(bx, by, bx + bw, by + 12, 0x44183858);
                 g.drawString(font, boundLabel, bx + 3, textY, 0xFF102840, false);
