@@ -1,19 +1,8 @@
 // ./gradlew -I scripts/frequency-permissions-test.init.gradle test runGameTestServer
 // Optional local copy of the matching released TB: -Pae2ltSecurityThunderboltJar=/path/to/thunderbolt.jar
-// Real-claim integration: -Pae2ltSecurityFtbMods=/path/to/chunks.jar:/path/to/teams.jar:/path/to/library.jar:/path/to/architectury.jar
-// Verified on MC 1.21.1 with Chunks 2101.1.22, Teams 2101.1.11, Library 2101.1.36, Architectury 13.0.11.
 allprojects {
     afterEvaluate {
         sourceSets.jdb.java.setIncludes(['**/FrequencyPermissionsGameTests.java'])
-        // Supply the four real FTB/Architectury jars separated by File.pathSeparator.
-        def ftbMods = providers.gradleProperty('ae2ltSecurityFtbMods').orNull
-        if (ftbMods) {
-            def jars = ftbMods.split(java.io.File.pathSeparator).collect { project.file(it) }
-            dependencies.add('jdbCompileOnly', project.files(jars))
-            dependencies.add('runtimeOnly', project.files(jars))
-            sourceSets.jdb.java.srcDir 'src/ftbTest/java'
-            sourceSets.jdb.java.include '**/FtbChunksFrequencyGameTests.java'
-        }
         tasks.named('test', Test) {
             include '**/*Frequency*Test*.class', '**/*Wireless*Test*.class', '**/*AutoBuild*Test*.class',
                     '**/*MemoryCard*Test*.class', '**/*PasswordAttempt*Test*.class'

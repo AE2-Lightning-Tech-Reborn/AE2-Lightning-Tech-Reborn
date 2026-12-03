@@ -32,15 +32,6 @@ The unchanged official NeoForge JEI jars tested with the real Mixin transformer 
 
 Both main and alpha are checked against this matrix. The harness verifies the transformed methods, checks that the required hooks actually matched exactly once, exercises exception/nested metadata cleanup, and verifies public-context forwarding. The original alpha button mixin fails the 19.70.0.464 bytecode control with `Expected an object reference, but found I`.
 
-Run the reproducible matrix with Java 21:
-
-```sh
-./gradlew --no-configuration-cache \
-  -I scripts/jei-compatibility-test.init.gradle \
-  -PjeiCompatJars=/path/to/old-jei.jar:/path/to/new-jei.jar \
-  jeiCompatibilityTest
-```
-
 The focused client probe is opt-in and excluded from production jars. Seed a disposable `build/jei-compat-client/saves/JeiQA` world and test options, then run:
 
 ```sh

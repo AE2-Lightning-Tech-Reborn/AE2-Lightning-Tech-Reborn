@@ -74,6 +74,6 @@ Reborn `alpha` 验证通过 1294 项单元测试、包含 AppGen 和 KJS 的 11 
 
 JEI 和 EMI 客户端验证均通过：当前隔离测试组合显示 19 条原反应仓配方和 22 条最终工厂配方，包含测试包装配方，没有复制反应仓条目。截图 `factory-inscriber-jei.png` 和 `factory-inscriber-emi.png` 位于 `run-overload-factory-client/`；界面显示脚本修改后的约 123.5k FE、1 个高压闪电，以及三种块材料各 4 个、输出 36 个。
 
-处理器验证另加 `-Pae2ltInscriberFixture=true`，仅向开发测试资源中加入合成的三合一源配方，不进入发布 JAR。针对 KJS 的测试先将 `src/overloadTest/kubejs/inscriber_wrappers.js` 复制到隔离游戏目录的 `kubejs/server_scripts/`，再加 `-Pae2ltInscriberScriptTest=true`。测试会修改包装配方 FE、删除另一条包装配方、删除已有处理器配方，并验证真实工厂加工及 `/reload` 后的最终结果。`-Pae2ltNoKjsForTest=true` 可单独验证未安装 KJS 的加载路径。
+`-Pae2ltNoKjsForTest=true` 可单独验证未安装 KJS 的加载路径。
 
 Reborn 复验使用 Java 21、NeoForge 21.1.220 和 Thunderbolt Core Reborn 2.0.0（Minecraft 1.21.1）。本机 Maven 缓存含不匹配的 Thunderbolt 构建，测试通过临时 Gradle init 文件固定已核对的 1.21.1 JAR；未改变项目依赖声明。

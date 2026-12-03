@@ -500,10 +500,6 @@ if (providers.gradleProperty('ae2ltOverloadFactoryTestsOnly').getOrElse('false')
 }
 
 sourceSets.main.resources { srcDir 'src/generated/resources' }
-// A synthetic final inscriber recipe for isolated execution/viewer verification only.
-if (providers.gradleProperty('ae2ltInscriberFixture').getOrElse('false').toBoolean()) {
-    sourceSets.jdb.resources.srcDir 'src/overloadTest/resources'
-}
 sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
 sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
 

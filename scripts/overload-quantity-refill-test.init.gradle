@@ -7,7 +7,6 @@ allprojects {
             throw new GradleException('Set -Pae2ltOverloadRefillModsDir to the target-mod directory')
         }
         sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/debug/OverloadQuantityRefillGameTests.java'])
-        sourceSets.jdb.resources.srcDir 'src/overloadRefillTest/resources'
         configurations.runtimeOnly.dependencies.removeIf { dep ->
             !(dep.group == null || dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics',
                     'top.theillusivec4.curios', 'de.mari_023'])
