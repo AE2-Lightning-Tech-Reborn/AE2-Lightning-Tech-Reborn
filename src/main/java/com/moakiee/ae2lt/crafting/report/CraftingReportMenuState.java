@@ -7,4 +7,10 @@ public interface CraftingReportMenuState {
     long ae2lt$getCalculationNanos();
 
     UnencodedLoopSync ae2lt$getUnencodedLoops();
+
+    MissingSeedSync ae2lt$getMissingSeeds();
+
+    /** Server only: encodes a diagnosed loop candidate, uploads it and replans once it is live. */
+    void ae2lt$encodeUnencodedLoop(net.minecraft.server.level.ServerPlayer player,
+            appeng.api.stacks.AEKey what, int candidate);
 }

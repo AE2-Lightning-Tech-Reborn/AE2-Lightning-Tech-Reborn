@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.function.Supplier;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 
@@ -17,20 +18,30 @@ import appeng.client.gui.me.crafting.AbstractTableRenderer;
 import appeng.core.localization.GuiText;
 import appeng.menu.me.crafting.CraftingPlanSummaryEntry;
 
+import com.moakiee.ae2lt.crafting.report.MissingSeedSync;
 import com.moakiee.ae2lt.crafting.report.UnencodedLoopSync;
 import com.moakiee.thunderbolt.ae2.crafting.ExactPlanPresentation;
 
 /** AE2 plan cells fitted to the resizable AE2LT report texture. */
 final class AE2LtCraftConfirmTableRenderer
         extends AbstractTableRenderer<CraftingPlanSummaryEntry> {
-    private static final int MAX_TOOLTIP_MEMBERS = 6;
+    private static final int LOOP_TEXT = 0x9A5800;
+    private static final int LOOP_TINT = 0x33FFAA00;
+    private static final int SEED_TEXT = 0x6A3FB5;
+    private static final int SEED_TINT = 0x339966FF;
 
     private final Supplier<UnencodedLoopSync> unencodedLoops;
+    private final Supplier<MissingSeedSync> missingSeeds;
 
     AE2LtCraftConfirmTableRenderer(AEBaseScreen<?> screen, int rows,
-            Supplier<UnencodedLoopSync> unencodedLoops) {
+            Supplier<UnencodedLoopSync> unencodedLoops, Supplier<MissingSeedSync> missingSeeds) {
         super(screen, 9, 27, rows);
         this.unencodedLoops = unencodedLoops;
+        this.missingSeeds = missingSeeds;
+    }
+
+    private boolean missingSeed(CraftingPlanSummaryEntry entry) {
+        return entry.getMissingAmount() > 0 && missingSeeds.get().contains(entry.getWhat());
     }
 
     UnencodedLoopSync.Entry unencodedLoop(CraftingPlanSummaryEntry entry) {
@@ -42,8 +53,13 @@ final class AE2LtCraftConfirmTableRenderer
         var lines = describe(entry);
         if (unencodedLoop(entry) != null) {
             lines = new ArrayList<>(lines);
+            // Dark amber keeps the marker legible on the light cell background.
             lines.add(Component.translatable("gui.ae2lt.crafting_report.unencoded_loop.short")
-                    .withStyle(ChatFormatting.GOLD));
+                    .withColor(LOOP_TEXT));
+        } else if (missingSeed(entry)) {
+            lines = new ArrayList<>(lines);
+            lines.add(Component.translatable("gui.ae2lt.crafting_report.missing_seed.short")
+                    .withColor(SEED_TEXT));
         }
         return lines;
     }
@@ -74,44 +90,47 @@ final class AE2LtCraftConfirmTableRenderer
 
     @Override
     protected List<Component> getEntryTooltip(CraftingPlanSummaryEntry entry) {
-        var lines = tooltip(entry);
         var loop = unencodedLoop(entry);
-        if (loop != null) {
+        if (loop != null) return loopTooltip(entry, loop);
+        var lines = tooltip(entry);
+        if (missingSeed(entry)) {
             lines = new ArrayList<>(lines);
-            appendLoopTooltip(lines, loop);
+            lines.add(Component.translatable("gui.ae2lt.crafting_report.missing_seed.title")
+                    .withStyle(ChatFormatting.LIGHT_PURPLE));
+            lines.add(Component.translatable("gui.ae2lt.crafting_report.missing_seed.hint")
+                    .withStyle(ChatFormatting.DARK_GRAY));
         }
         return lines;
     }
 
-    private static void appendLoopTooltip(List<Component> lines, UnencodedLoopSync.Entry entry) {
-        var loop = entry.first();
+    /** Item tooltip, then the shortage and the loop it needs, then how to open the loop graph. */
+    private static List<Component> loopTooltip(CraftingPlanSummaryEntry entry, UnencodedLoopSync.Entry loop) {
+        var lines = new ArrayList<Component>(AEKeyRendering.getTooltip(entry.getWhat()));
+        int itemLines = lines.size();
+        lines.add(Component.translatable(GuiText.Missing.getTranslationKey(),
+                Component.literal(entry.getWhat().formatAmount(entry.getMissingAmount(), AmountFormat.FULL))
+                        .withStyle(ChatFormatting.RED)).withStyle(ChatFormatting.GRAY));
         lines.add(Component.translatable("gui.ae2lt.crafting_report.unencoded_loop.title")
                 .withStyle(ChatFormatting.GOLD));
-        lines.add(Component.translatable("gui.ae2lt.crafting_report.unencoded_loop.hint")
-                .withStyle(ChatFormatting.GRAY));
-        lines.add(Component.translatable("gui.ae2lt.crafting_report.unencoded_loop.members",
-                loop.members().size()).withStyle(ChatFormatting.YELLOW));
-        int shown = Math.min(loop.members().size(), MAX_TOOLTIP_MEMBERS);
-        for (int i = 0; i < shown; i++) {
-            var member = loop.members().get(i);
-            lines.add(Component.translatable("gui.ae2lt.crafting_report.unencoded_loop.member",
-                    member.copiesPerCycle(), joinStacks(member.inputs()), joinStacks(member.outputs()))
-                    .withStyle(ChatFormatting.GRAY));
-        }
-        if (loop.members().size() > shown) {
-            lines.add(Component.translatable("gui.ae2lt.crafting_report.unencoded_loop.more",
-                    loop.members().size() - shown).withStyle(ChatFormatting.DARK_GRAY));
-        }
-        if (!loop.seeds().isEmpty()) {
-            lines.add(Component.translatable("gui.ae2lt.crafting_report.unencoded_loop.seeds",
-                    joinStacks(loop.seeds())).withStyle(ChatFormatting.AQUA));
-        }
-        if (entry.candidateCount() > 1) {
-            lines.add(Component.translatable("gui.ae2lt.crafting_report.unencoded_loop.candidates",
-                    entry.candidateCount()).withStyle(ChatFormatting.DARK_GRAY));
-        }
+        lines.add(Component.translatable("gui.ae2lt.crafting_report.unencoded_loop.involves",
+                loop.first().members().size()).withStyle(ChatFormatting.DARK_GRAY));
+        int detailEnd = lines.size();
         lines.add(Component.translatable("gui.ae2lt.crafting_report.unencoded_loop.open")
                 .withStyle(ChatFormatting.GREEN));
+        var rule = rule(lines);
+        lines.add(detailEnd, rule);
+        lines.add(itemLines, rule);
+        return lines;
+    }
+
+    /** Struck-through spaces as wide as the tooltip, the usual way to draw a divider in a text tooltip. */
+    private static Component rule(List<Component> lines) {
+        var font = Minecraft.getInstance().font;
+        int width = 0;
+        for (var line : lines) width = Math.max(width, font.width(line));
+        int spaces = Math.max(1, Math.round(width / (float) Math.max(1, font.width(" "))));
+        return Component.literal(" ".repeat(spaces))
+                .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.STRIKETHROUGH);
     }
 
     static Component joinStacks(List<GenericStack> stacks) {
@@ -145,9 +164,17 @@ final class AE2LtCraftConfirmTableRenderer
     }
 
     @Override
+    protected int getEntryBackgroundColor(CraftingPlanSummaryEntry entry) {
+        // Amber ("encode this loop") and violet ("refill seeds") separate fixable loop shortages from
+        // genuinely absent materials. They are drawn under the text, since an overlay would wash out
+        // the marker line.
+        if (unencodedLoop(entry) != null) return LOOP_TINT;
+        return missingSeed(entry) ? SEED_TINT : 0;
+    }
+
+    @Override
     protected int getEntryOverlayColor(CraftingPlanSummaryEntry entry) {
-        if (entry.getMissingAmount() <= 0) return 0;
-        // Amber separates "encode this loop" from genuinely absent materials.
-        return unencodedLoop(entry) != null ? 0x26FFAA00 : 0x1AFF0000;
+        return entry.getMissingAmount() > 0 && unencodedLoop(entry) == null && !missingSeed(entry)
+                ? 0x1AFF0000 : 0;
     }
 }

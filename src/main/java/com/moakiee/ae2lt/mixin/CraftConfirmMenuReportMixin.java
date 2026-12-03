@@ -11,6 +11,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import appeng.api.networking.IGrid;
+import appeng.api.stacks.AEKey;
+import net.minecraft.server.level.ServerPlayer;
 import appeng.api.storage.ISubMenuHost;
 import net.minecraft.world.entity.player.Inventory;
 import appeng.api.networking.crafting.ICraftingPlan;
@@ -19,7 +21,9 @@ import appeng.menu.me.crafting.CraftConfirmMenu;
 
 import com.moakiee.ae2lt.crafting.report.CraftingReportDiagnostics;
 import com.moakiee.ae2lt.crafting.report.CraftingReportMenuState;
+import com.moakiee.ae2lt.crafting.report.MissingSeedSync;
 import com.moakiee.ae2lt.crafting.report.UnencodedLoopDiagnostics;
+import com.moakiee.ae2lt.crafting.report.UnencodedLoopEncoder;
 import com.moakiee.ae2lt.crafting.report.UnencodedLoopSync;
 import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCPU;
 import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCpuPool;
@@ -46,10 +50,16 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
         ae2lt$serverMenu = !inventory.player.level().isClientSide();
     }
 
+    @Unique
+    private int ae2lt$replanDelay;
+
     @Inject(method = "broadcastChanges", at = @At("HEAD"))
     private void ae2lt$syncReportAvailability(CallbackInfo ci) {
         if (!ae2lt$serverMenu) {
             return;
+        }
+        if (ae2lt$replanDelay > 0 && --ae2lt$replanDelay == 0) {
+            ((CraftConfirmMenu) (Object) this).replan();
         }
         IGrid grid = getGrid();
         boolean hasTianshu = false;
@@ -93,6 +103,10 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
     @GuiSync(30_102)
     private UnencodedLoopSync ae2lt$unencodedLoops = UnencodedLoopSync.none();
 
+    @Unique
+    @GuiSync(30_103)
+    private MissingSeedSync ae2lt$missingSeeds = MissingSeedSync.none();
+
     @Inject(method = "<init>", at = @At("RETURN"))
     private void ae2lt$initializeReportTimer(
             int id, Inventory inventory, ISubMenuHost host, CallbackInfo ci) {
@@ -107,6 +121,7 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
         ae2lt$showReport = false;
         ae2lt$calculationNanos = 0L;
         ae2lt$unencodedLoops = UnencodedLoopSync.none();
+        ae2lt$missingSeeds = MissingSeedSync.none();
         ae2lt$calculationStartedNanos = System.nanoTime();
     }
 
@@ -136,6 +151,7 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
             // Closed loops only execute on Tianshu, so only the Thunderbolt report explains them.
             ae2lt$unencodedLoops = UnencodedLoopDiagnostics.diagnose(
                     getGrid(), ((CraftConfirmMenu) (Object) this).getPlayer().level(), result);
+            ae2lt$missingSeeds = MissingSeedSync.diagnose(result);
         }
     }
 
@@ -147,5 +163,22 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
     @Override
     public UnencodedLoopSync ae2lt$getUnencodedLoops() {
         return ae2lt$unencodedLoops;
+    }
+
+    @Override
+    public MissingSeedSync ae2lt$getMissingSeeds() {
+        return ae2lt$missingSeeds;
+    }
+
+    @Override
+    public void ae2lt$encodeUnencodedLoop(ServerPlayer player, AEKey what, int candidate) {
+        var grid = getGrid();
+        if (!ae2lt$serverMenu || grid == null || ae2lt$unencodedLoops.find(what) == null) {
+            return;
+        }
+        if (UnencodedLoopEncoder.encodeAndUpload(player, grid, what, candidate)) {
+            // AE2 rebuilds the craftable pattern index at the end of the grid tick.
+            ae2lt$replanDelay = 2;
+        }
     }
 }

@@ -18,7 +18,7 @@ import appeng.menu.guisync.PacketWritable;
  */
 public record UnencodedLoopSync(List<Entry> entries) implements PacketWritable {
     static final int MAX_ENTRIES = 8;
-    static final int MAX_LOOPS = 4;
+    public static final int MAX_LOOPS = 4;
     static final int MAX_MEMBERS = 27;
     static final int MAX_STACKS = 9;
     private static final UnencodedLoopSync NONE = new UnencodedLoopSync(List.of());

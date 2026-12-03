@@ -16,14 +16,15 @@
       "align": "LEFT"
     },
     "candidate": {
-      "position": { "left": 119, "top": 194 },
+      "position": { "left": 141, "top": 235 },
       "align": "CENTER"
     }
   },
   "widgets": {
-    "previousCandidate": { "left": 9, "top": 190, "width": 20, "height": 16 },
-    "nextCandidate": { "left": 209, "top": 190, "width": 20, "height": 16 },
-    "back": { "left": 8, "bottom": 11, "width": 50, "height": 18 },
-    "fit": { "left": 154, "bottom": 11, "width": 75, "height": 18 }
+    "back": { "left": 9, "top": 229, "width": 32, "height": 20 },
+    "encode": { "left": 45, "top": 229, "width": 50, "height": 20 },
+    "previousCandidate": { "left": 99, "top": 229, "width": 16, "height": 20 },
+    "nextCandidate": { "left": 167, "top": 229, "width": 16, "height": 20 },
+    "fit": { "left": 187, "top": 229, "width": 42, "height": 20 }
   }
 }

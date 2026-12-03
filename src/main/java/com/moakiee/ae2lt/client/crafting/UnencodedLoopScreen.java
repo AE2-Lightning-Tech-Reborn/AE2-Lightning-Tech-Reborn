@@ -11,9 +11,11 @@ import org.lwjgl.glfw.GLFW;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.Component;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 import appeng.api.client.AEKeyRendering;
 import appeng.api.stacks.AmountFormat;
@@ -27,6 +29,7 @@ import com.moakiee.ae2lt.client.crafting.UnencodedLoopGraph.Kind;
 import com.moakiee.ae2lt.client.crafting.UnencodedLoopGraph.Node;
 import com.moakiee.ae2lt.client.crafting.UnencodedLoopGraph.Role;
 import com.moakiee.ae2lt.crafting.report.UnencodedLoopSync;
+import com.moakiee.ae2lt.network.tianshu.EncodeUnencodedLoopPacket;
 
 /**
  * Pannable, zoomable graph of a loop that blocks a crafting report, drawn in the style of ECO's
@@ -36,29 +39,33 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
     private static final int CANVAS_LEFT = 9;
     private static final int CANVAS_TOP = 27;
     private static final int CANVAS_RIGHT = 229;
-    private static final int CANVAS_BOTTOM = 187;
-    private static final int HINT_Y = 209;
+    private static final int CANVAS_BOTTOM = 224;
+    private static final int LEGEND_HEIGHT = 10;
     private static final float MIN_ZOOM = 0.35f;
     private static final float MAX_ZOOM = 2.5f;
     private static final float FIT_MAX_ZOOM = 1.5f;
     private static final float FIT_MARGIN = 14;
     private static final double DRAG_THRESHOLD = 3;
 
-    // ECO's dark graph palette, so both mods' graphs read the same way.
-    private static final int CANVAS = 0xFF151A21;
-    private static final int GRID = 0xFF2D3542;
-    private static final int PANEL = 0xFF1C222B;
-    private static final int EDGE = 0xFF5D6675;
-    private static final int TEXT = 0xFFD8DDE5;
-    private static final int MUTED = 0xFF8B94A3;
-    private static final int ACCENT = 0xFF4CC3D6;
-    private static final int SEED = 0xFF4CC3D6;
-    private static final int EXTERNAL = 0xFFA08CF0;
-    private static final int PRIMARY = 0xFF5CC489;
-    private static final int BYPRODUCT = 0xFFE3A840;
-    private static final int RETURN = 0xFF7BB2D4;
-    private static final int STEP = 0xFF83C5BE;
-    private static final int FRAME = 0xFF0E1116;
+    // Light palette built from the crafting report texture's slate greys and the mod's lightning blue.
+    private static final int FRAME = 0xFF696D88;
+    private static final int CANVAS = 0xFFF0F1F5;
+    private static final int GRID = 0xFFD3D6E0;
+    private static final int LEGEND_BAR = 0xFFE3E5EC;
+    private static final int SHADOW = 0x22413F54;
+    private static final int EDGE = 0xFF878FA5;
+    private static final int TEXT = 0xFF413F54;
+    private static final int MUTED = 0xFF696D88;
+    private static final int ACCENT = 0xFF1864AB;
+    private static final int SEED = 0xFF3D7CC9;
+    private static final int EXTERNAL = 0xFF7B64C8;
+    private static final int PRIMARY = 0xFF3C9A62;
+    private static final int BYPRODUCT = 0xFFC48A1C;
+    private static final int RETURN = 0xFF2F9AA8;
+    private static final int STEP = 0xFF696D88;
+    private static final int REGION_FILL = 0xFFE4ECF8;
+    private static final int REGION_HEADER = 0xFFD2E0F4;
+    private static final int REGION_BORDER = 0xFF9DBCE4;
 
     private final UnencodedLoopSync.Entry entry;
     private final Button previousCandidate;
@@ -85,6 +92,9 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
                 () -> selectCandidate(candidate + 1));
         widgets.addButton("fit", Component.translatable("gui.ae2lt.unencoded_loop.fit"), this::fitView);
         widgets.addButton("back", Component.translatable("gui.back"), this::returnToParent);
+        var encode = widgets.addButton("encode", Component.translatable("gui.ae2lt.unencoded_loop.encode"),
+                this::encodeAndUpload);
+        encode.setTooltip(Tooltip.create(Component.translatable("gui.ae2lt.unencoded_loop.encode.tooltip")));
         setTextContent(TEXT_ID_DIALOG_TITLE, Component.empty());
         setTextContent("loop_title", Component.translatable(
                 "gui.ae2lt.unencoded_loop.title", entry.what().getDisplayName()));
@@ -104,14 +114,20 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         fitView();
     }
 
+    /** The server re-authors the candidate, uploads it to Tianshu and replans the report. */
+    private void encodeAndUpload() {
+        PacketDistributor.sendToServer(new EncodeUnencodedLoopPacket(menu.containerId, entry.what(), candidate));
+        returnToParent();
+    }
+
     private void fitView() {
         var bounds = graph.bounds;
         float width = CANVAS_RIGHT - CANVAS_LEFT - 2 * FIT_MARGIN;
-        float height = CANVAS_BOTTOM - CANVAS_TOP - 2 * FIT_MARGIN;
+        float height = CANVAS_BOTTOM - LEGEND_HEIGHT - CANVAS_TOP - 2 * FIT_MARGIN;
         zoom = clamp(Math.min(width / Math.max(1, bounds.width()), height / Math.max(1, bounds.height())),
                 MIN_ZOOM, FIT_MAX_ZOOM);
         cameraX = (CANVAS_LEFT + CANVAS_RIGHT) / 2f - (bounds.left() + bounds.width() / 2) * zoom;
-        cameraY = (CANVAS_TOP + CANVAS_BOTTOM) / 2f - (bounds.top() + bounds.height() / 2) * zoom;
+        cameraY = (CANVAS_TOP + CANVAS_BOTTOM - LEGEND_HEIGHT) / 2f - (bounds.top() + bounds.height() / 2) * zoom;
     }
 
     // ---- coordinates ------------------------------------------------------------------------
@@ -127,7 +143,7 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
     private boolean overCanvas(double screenX, double screenY) {
         double x = screenX - leftPos;
         double y = screenY - topPos;
-        return x >= CANVAS_LEFT && x < CANVAS_RIGHT && y >= CANVAS_TOP && y < CANVAS_BOTTOM;
+        return x >= CANVAS_LEFT && x < CANVAS_RIGHT && y >= CANVAS_TOP && y < CANVAS_BOTTOM - LEGEND_HEIGHT;
     }
 
     // ---- rendering --------------------------------------------------------------------------
@@ -152,19 +168,29 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         pose.translate(offsetX + cameraX, offsetY + cameraY, 0);
         pose.scale(zoom, zoom, 1);
         drawRegion(graphics);
-        for (var edge : graph.edges) {
-            if (!touchesHovered(edge)) drawEdge(graphics, edge, edgeColor(edge));
-        }
-        for (var edge : graph.edges) {
-            if (touchesHovered(edge)) drawEdge(graphics, edge, ACCENT);
-        }
         for (var node : graph.nodes) drawCard(graphics, node);
+        for (var edge : graph.edges) {
+            if (!touchesHovered(edge)) drawEdge(graphics, edge, edgeColor(edge), false);
+        }
+        for (var edge : graph.edges) {
+            if (touchesHovered(edge)) drawEdge(graphics, edge, ACCENT, true);
+        }
         graphics.flush();
         for (var node : graph.nodes) drawContent(graphics, node);
+        int returns = 0;
+        for (var edge : graph.edges) if (edge.back()) returns++;
+        int returnIndex = 0;
+        for (var edge : graph.edges) {
+            if (edge.back()) {
+                drawReturnLabel(graphics, edge, touchesHovered(edge) ? ACCENT : SEED, returnIndex++, returns);
+            }
+        }
         graphics.flush();
         pose.popPose();
 
-        drawLegend(graphics, left + 3, bottom - 10);
+        graphics.fill(left, bottom - LEGEND_HEIGHT, right, bottom, LEGEND_BAR);
+        graphics.fill(left, bottom - LEGEND_HEIGHT - 1, right, bottom - LEGEND_HEIGHT, GRID);
+        drawLegend(graphics, left + 4, bottom - LEGEND_HEIGHT + 2);
         graphics.flush();
         graphics.disableScissor();
     }
@@ -178,7 +204,7 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         float top = offsetY + CANVAS_TOP;
         float firstX = originX + (float) Math.floor((left - originX) / step) * step;
         float firstY = originY + (float) Math.floor((top - originY) / step) * step;
-        for (float y = firstY; y < offsetY + CANVAS_BOTTOM; y += step) {
+        for (float y = firstY; y < offsetY + CANVAS_BOTTOM - LEGEND_HEIGHT; y += step) {
             for (float x = firstX; x < offsetX + CANVAS_RIGHT; x += step) {
                 quadFill(graphics, x - 0.5f, y - 0.5f, x + 0.5f, y + 0.5f, GRID);
             }
@@ -188,43 +214,82 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
     private void drawRegion(GuiGraphics graphics) {
         var region = graph.loopRegion;
         float unit = lineWidth();
-        rounded(graphics, region.left(), region.top(), region.right(), region.bottom(), 0x1A4CC3D6, unit);
-        for (float x = region.left() + 4; x < region.right() - 4; x += 8) {
-            quadFill(graphics, x, region.top(), Math.min(x + 4, region.right() - 4), region.top() + unit, SEED);
-            quadFill(graphics, x, region.bottom() - unit, Math.min(x + 4, region.right() - 4), region.bottom(), SEED);
-        }
-        for (float y = region.top() + 4; y < region.bottom() - 4; y += 8) {
-            quadFill(graphics, region.left(), y, region.left() + unit, Math.min(y + 4, region.bottom() - 4), SEED);
-            quadFill(graphics, region.right() - unit, y, region.right(), Math.min(y + 4, region.bottom() - 4), SEED);
-        }
-        String label = Component.translatable("gui.ae2lt.unencoded_loop.region").getString();
-        float scale = 0.6f;
-        quadFill(graphics, region.left() + 3, region.top() - 3, region.left() + 7 + font.width(label) * scale,
-                region.top() + 3, CANVAS);
-        text(graphics, label, region.left() + 5, region.top() - 2.5f, SEED, scale);
+        float headerBottom = region.top() + 7;
+        rounded(graphics, region.left(), region.top() + unit, region.right(), region.bottom() + unit, SHADOW, unit);
+        rounded(graphics, region.left(), region.top(), region.right(), region.bottom(), REGION_BORDER, unit);
+        rounded(graphics, region.left() + unit, region.top() + unit, region.right() - unit,
+                region.bottom() - unit, REGION_FILL, unit);
+        roundedTop(graphics, region.left() + unit, region.top() + unit, region.right() - unit, headerBottom,
+                REGION_HEADER, unit);
+        quadFill(graphics, region.left() + unit, headerBottom, region.right() - unit, headerBottom + unit,
+                REGION_BORDER);
+        String label = "↻ " + Component.translatable("gui.ae2lt.unencoded_loop.region").getString();
+        text(graphics, label, region.left() + 3, region.top() + 1.8f, SEED, 0.55f);
     }
 
-    private void drawEdge(GuiGraphics graphics, UnencodedLoopGraph.Edge edge, int color) {
+    /** Orthogonal edge with square joins and an arrowhead that stops at the target card's border. */
+    private void drawEdge(GuiGraphics graphics, UnencodedLoopGraph.Edge edge, int color, boolean highlighted) {
         var route = graph.routes.get(edge);
         if (route == null || route.size() < 2) return;
-        float half = lineWidth() * (color == ACCENT ? 0.9f : 0.6f);
+        float width = lineWidth() * (highlighted ? 1.5f : 1);
+        float half = width / 2;
+        float arrowLength = Math.max(4.5f, width * 3);
+        float arrowHalf = Math.max(2.5f, width * 1.8f);
+        var points = new ArrayList<>(route);
+        // Pull the line back so it ends inside the arrowhead instead of poking through its tip.
+        var tip = points.getLast();
+        var beforeTip = points.get(points.size() - 2);
+        float lastLength = (float) Math.hypot(tip.x() - beforeTip.x(), tip.y() - beforeTip.y());
+        float pull = Math.min(arrowLength - 0.5f, lastLength);
+        float ux = lastLength == 0 ? 0 : (tip.x() - beforeTip.x()) / lastLength;
+        float uy = lastLength == 0 ? 0 : (tip.y() - beforeTip.y()) / lastLength;
+        points.set(points.size() - 1, new UnencodedLoopGraph.Point(tip.x() - ux * pull, tip.y() - uy * pull));
+
+        if (edge.external()) {
+            dashedPath(graphics, points, color, half);
+        } else {
+            for (int i = 1; i < points.size(); i++) {
+                var a = points.get(i - 1);
+                var b = points.get(i);
+                // Joints extend by half the width so corners close squarely.
+                segment(graphics, a.x(), a.y(), b.x(), b.y(), color, half, i > 1, i < points.size() - 1);
+            }
+        }
+        float baseX = tip.x() - ux * arrowLength;
+        float baseY = tip.y() - uy * arrowLength;
+        triangle(graphics, tip.x(), tip.y(), baseX - uy * arrowHalf, baseY + ux * arrowHalf,
+                baseX + uy * arrowHalf, baseY - ux * arrowHalf, color);
+    }
+
+    private void drawReturnLabel(GuiGraphics graphics, UnencodedLoopGraph.Edge edge, int color, int index,
+            int count) {
+        var route = graph.routes.get(edge);
+        if (route == null || route.size() < 2) return;
+        // The label sits on the long bottom lane of the return edge.
+        UnencodedLoopGraph.Point a = route.get(0);
+        UnencodedLoopGraph.Point b = route.get(1);
+        float best = -1;
         for (int i = 1; i < route.size(); i++) {
-            var a = route.get(i - 1);
-            var b = route.get(i);
-            if (edge.external()) dashed(graphics, a.x(), a.y(), b.x(), b.y(), color, half);
-            else segment(graphics, a.x(), a.y(), b.x(), b.y(), color, half);
+            var p = route.get(i - 1);
+            var q = route.get(i);
+            float length = Math.abs(q.x() - p.x());
+            if (Math.abs(q.y() - p.y()) < 0.01f && length > best) {
+                best = length;
+                a = p;
+                b = q;
+            }
         }
-        arrowHead(graphics, route.get(route.size() - 2), route.getLast(), color);
-        if (edge.back()) {
-            var a = route.get(1);
-            var b = route.get(2);
-            String label = "↻ " + Component.translatable("gui.ae2lt.unencoded_loop.return_edge").getString();
-            float scale = 0.55f;
-            float width = font.width(label) * scale;
-            float x = (a.x() + b.x()) / 2 - width / 2;
-            quadFill(graphics, x - 1.5f, a.y() - 3, x + width + 1.5f, a.y() + 3, CANVAS);
-            text(graphics, label, x, a.y() - 2.2f, color, scale);
-        }
+        String label = "↻ " + Component.translatable("gui.ae2lt.unencoded_loop.return_edge").getString();
+        float scale = 0.5f;
+        float width = font.width(label) * scale;
+        // Several returns share the bottom lanes, so their labels are staggered along them.
+        float fraction = (index + 1f) / (count + 1f);
+        float x = Math.min(a.x(), b.x()) + Math.abs(b.x() - a.x()) * fraction - width / 2;
+        float unit = lineWidth();
+        rounded(graphics, x - 2.5f, a.y() - 3.5f, x + width + 2, a.y() + 3.5f, color, unit);
+        rounded(graphics, x - 2.5f + unit, a.y() - 3.5f + unit, x + width + 2 - unit, a.y() + 3.5f - unit,
+                0xFFFFFFFF, unit);
+        text(graphics, label, x, a.y() - 2, color, scale);
     }
 
     private boolean touchesHovered(UnencodedLoopGraph.Edge edge) {
@@ -235,32 +300,37 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         if (edge.back()) return SEED;
         if (edge.external()) return EXTERNAL;
         var target = graph.nodes.get(edge.to());
-        return target.kind == Kind.MATERIAL ? roleColor(target.role) : EDGE;
+        return target.kind == Kind.MATERIAL && target.role != Role.INTERMEDIATE ? roleColor(target.role) : EDGE;
     }
 
     private void drawCard(GuiGraphics graphics, Node node) {
         float unit = lineWidth();
-        int border = roleColor(node.role);
+        int accent = roleColor(node.role);
         boolean neighbor = hovered != null && hovered != node && isNeighbor(hovered, node);
-        if (node == hovered || neighbor) border = ACCENT;
-        rounded(graphics, node.x, node.y + unit, node.right(), node.bottom() + unit, 0x66000000, unit);
+        int border = node == hovered || neighbor ? ACCENT : node.kind == Kind.PATTERN ? EDGE : accent;
+        rounded(graphics, node.x, node.y + unit, node.right(), node.bottom() + unit, SHADOW, unit);
         rounded(graphics, node.x, node.y, node.right(), node.bottom(), border, unit);
         float inset = node == hovered ? 2 * unit : unit;
-        rounded(graphics, node.x + inset, node.y + inset, node.right() - inset, node.bottom() - inset, PANEL, unit);
-        if (node.kind == Kind.MATERIAL) {
-            // Status strip, as on ECO's compact material nodes.
-            quadFill(graphics, node.x + 3, node.bottom() - 1.5f - inset + unit, node.right() - 3,
-                    node.bottom() - inset + unit, roleColor(node.role));
+        rounded(graphics, node.x + inset, node.y + inset, node.right() - inset, node.bottom() - inset,
+                roleFill(node.role), unit);
+        if (node.kind == Kind.PATTERN) {
+            roundedTop(graphics, node.x + inset, node.y + inset, node.right() - inset, node.y + 10,
+                    LEGEND_BAR, unit);
+            quadFill(graphics, node.x + inset, node.y + 10, node.right() - inset, node.y + 10 + unit, GRID);
+        } else {
+            // Role stripe on the left edge, like the reference cards.
+            quadFill(graphics, node.x + inset, node.y + 2 * unit + inset, node.x + inset + 1.5f * unit,
+                    node.bottom() - 2 * unit - inset, accent);
         }
     }
 
     private void drawContent(GuiGraphics graphics, Node node) {
         var pose = graphics.pose();
         if (node.kind == Kind.PATTERN) {
-            centered(graphics, "⚒", node.centerX(), node.y + 3, STEP, 1);
-            centered(graphics, "#" + (node.member + 1), node.centerX(), node.y + 12.5f, TEXT, 0.55f);
+            centered(graphics, "#" + (node.member + 1), node.centerX(), node.y + 3, TEXT, 0.55f);
+            centered(graphics, "⚒", node.centerX(), node.y + 12, STEP, 0.8f);
             if (node.amount > 1) {
-                text(graphics, "×" + node.amount, node.x + 2, node.y + 2, MUTED, 0.5f);
+                centered(graphics, "×" + node.amount, node.centerX(), node.bottom() - 5.5f, MUTED, 0.45f);
             }
             return;
         }
@@ -278,7 +348,7 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         if (node.feedsSeed) {
             pose.pushPose();
             pose.translate(0, 0, 250);
-            text(graphics, "↻", node.right() - 5.5f, node.y + 0.5f, SEED, 0.6f);
+            text(graphics, "↻", node.right() - 5.5f, node.y + 1, SEED, 0.6f);
             pose.popPose();
         }
     }
@@ -289,27 +359,15 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         float cursor = x;
         for (var role : roles) {
             String label = roleLabel(role).getString();
-            quadFill(graphics, cursor, y + 1, cursor + 4, y + 5, roleColor(role));
-            text(graphics, label, cursor + 6, y + 1, MUTED, scale);
+            quadFill(graphics, cursor, y + 0.5f, cursor + 5, y + 5.5f, roleColor(role));
+            quadFill(graphics, cursor + 1, y + 1.5f, cursor + 4, y + 4.5f, roleFill(role));
+            text(graphics, label, cursor + 7, y + 1, TEXT, scale);
             cursor += 10 + font.width(label) * scale;
         }
     }
 
     @Override
     public void drawFG(GuiGraphics graphics, int offsetX, int offsetY, int mouseX, int mouseY) {
-        var hint = Component.translatable("gui.ae2lt.unencoded_loop.hint", candidate + 1);
-        float scale = 0.75f;
-        float y = HINT_Y;
-        var lines = font.split(hint, (int) ((CANVAS_RIGHT - CANVAS_LEFT) / scale));
-        var pose = graphics.pose();
-        for (int i = 0; i < Math.min(2, lines.size()); i++) {
-            pose.pushPose();
-            pose.translate(CANVAS_LEFT, y, 0);
-            pose.scale(scale, scale, 1);
-            graphics.drawString(font, lines.get(i), 0, 0, 0xFF404050, false);
-            pose.popPose();
-            y += font.lineHeight * scale + 1;
-        }
         if (hovered != null) {
             drawTooltipWithHeader(graphics, mouseX - leftPos, mouseY - topPos, tooltip(hovered));
         }
@@ -481,6 +539,18 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         };
     }
 
+    private static int roleFill(Role role) {
+        return switch (role) {
+            case SEED -> 0xFFE3EDFA;
+            case EXTERNAL -> 0xFFEDE9FA;
+            case PRIMARY -> 0xFFE2F3E9;
+            case BYPRODUCT -> 0xFFF8EFDA;
+            case RETURN -> 0xFFDFF2F4;
+            case INTERMEDIATE -> 0xFFF4F5F8;
+            case PATTERN -> 0xFFFAFAFC;
+        };
+    }
+
     private void text(GuiGraphics graphics, String value, float x, float y, int color, float scale) {
         var pose = graphics.pose();
         pose.pushPose();
@@ -494,36 +564,46 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         text(graphics, value, centerX - font.width(value) * scale / 2, y, color, scale);
     }
 
+    /** Axis-aligned segment; each end extends by half the width only where it joins another segment. */
     private static void segment(GuiGraphics graphics, float x1, float y1, float x2, float y2, int color,
-            float half) {
-        quadFill(graphics, Math.min(x1, x2) - half, Math.min(y1, y2) - half,
-                Math.max(x1, x2) + half, Math.max(y1, y2) + half, color);
-    }
-
-    private static void dashed(GuiGraphics graphics, float x1, float y1, float x2, float y2, int color,
-            float half) {
-        float length = (float) Math.hypot(x2 - x1, y2 - y1);
-        if (length < 0.001f) return;
-        float dx = (x2 - x1) / length;
-        float dy = (y2 - y1) / length;
-        for (float start = 0; start < length; start += 5) {
-            float end = Math.min(length, start + 3);
-            segment(graphics, x1 + dx * start, y1 + dy * start, x1 + dx * end, y1 + dy * end, color, half);
+            float half, boolean extendStart, boolean extendEnd) {
+        float startCap = extendStart ? half : 0;
+        float endCap = extendEnd ? half : 0;
+        if (Math.abs(y2 - y1) < 0.001f) {
+            float sign = Math.signum(x2 - x1);
+            quadFill(graphics, x1 - sign * startCap, y1 - half, x2 + sign * endCap, y1 + half, color);
+        } else {
+            float sign = Math.signum(y2 - y1);
+            quadFill(graphics, x1 - half, y1 - sign * startCap, x1 + half, y2 + sign * endCap, color);
         }
     }
 
-    private static void arrowHead(GuiGraphics graphics, UnencodedLoopGraph.Point from,
-            UnencodedLoopGraph.Point to, int color) {
-        float dx = to.x() - from.x();
-        float dy = to.y() - from.y();
-        float length = Math.max(0.001f, (float) Math.hypot(dx, dy));
-        float ux = dx / length;
-        float uy = dy / length;
-        float baseX = to.x() - ux * 4;
-        float baseY = to.y() - uy * 4;
-        float nx = -uy * 2.5f;
-        float ny = ux * 2.5f;
-        triangle(graphics, to.x(), to.y(), baseX + nx, baseY + ny, baseX - nx, baseY - ny, color);
+    /** Dash pattern measured along the whole path, so dashes stay evenly spaced around corners. */
+    private static void dashedPath(GuiGraphics graphics, List<UnencodedLoopGraph.Point> points, int color,
+            float half) {
+        float dash = 3;
+        float gap = 2;
+        float phase = 0;
+        for (int i = 1; i < points.size(); i++) {
+            var a = points.get(i - 1);
+            var b = points.get(i);
+            float length = (float) Math.hypot(b.x() - a.x(), b.y() - a.y());
+            if (length < 0.001f) continue;
+            float dx = (b.x() - a.x()) / length;
+            float dy = (b.y() - a.y()) / length;
+            float position = 0;
+            while (position < length) {
+                boolean on = phase < dash;
+                float step = Math.min(length - position, on ? dash - phase : dash + gap - phase);
+                if (on) {
+                    segment(graphics, a.x() + dx * position, a.y() + dy * position, a.x() + dx * (position + step),
+                            a.y() + dy * (position + step), color, half, position == 0 && i > 1,
+                            position + step >= length && i < points.size() - 1);
+                }
+                position += step;
+                phase = (phase + step) % (dash + gap);
+            }
+        }
     }
 
     /** Pixel-stepped rounded rectangle, matching ECO's card corners. */
@@ -536,6 +616,16 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         quadFill(graphics, left, top + 2 * u, right, bottom - 2 * u, color);
         quadFill(graphics, left + u, bottom - 2 * u, right - u, bottom - u, color);
         quadFill(graphics, left + 2 * u, bottom - u, right - 2 * u, bottom, color);
+    }
+
+    /** Rounded only at the top corners, for card and group headers. */
+    private static void roundedTop(GuiGraphics graphics, float left, float top, float right, float bottom,
+            int color, float unit) {
+        if (right <= left || bottom <= top) return;
+        float u = Math.min(unit, Math.min(right - left, bottom - top) / 3);
+        quadFill(graphics, left + 2 * u, top, right - 2 * u, top + u, color);
+        quadFill(graphics, left + u, top + u, right - u, top + 2 * u, color);
+        quadFill(graphics, left, top + 2 * u, right, bottom, color);
     }
 
     private static void quadFill(GuiGraphics graphics, float x1, float y1, float x2, float y2, int color) {

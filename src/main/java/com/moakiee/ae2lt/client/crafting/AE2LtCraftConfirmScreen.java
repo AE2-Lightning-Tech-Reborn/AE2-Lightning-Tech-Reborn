@@ -27,6 +27,7 @@ import appeng.util.ReadableNumberConverter;
 import com.moakiee.thunderbolt.ae2.crafting.ExactAmountFormatter;
 import com.moakiee.thunderbolt.ae2.crafting.ExactPlanReports;
 import com.moakiee.ae2lt.crafting.report.MissingMaterialBookmarks;
+import com.moakiee.ae2lt.crafting.report.MissingSeedSync;
 import com.moakiee.ae2lt.crafting.report.CraftingReportMenuState;
 import com.moakiee.ae2lt.crafting.report.CraftingReportStartState;
 import com.moakiee.ae2lt.crafting.report.UnencodedLoopSync;
@@ -78,7 +79,7 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
         };
         visibleRows = Math.min(maxRows, preferredRows);
         imageHeight = HEADER_HEIGHT + visibleRows * ROW_HEIGHT + FOOTER_HEIGHT;
-        table = new AE2LtCraftConfirmTableRenderer(this, visibleRows, this::unencodedLoops);
+        table = new AE2LtCraftConfirmTableRenderer(this, visibleRows, this::unencodedLoops, this::missingSeeds);
         scrollbar.setHeight(visibleRows * ROW_HEIGHT);
         super.init();
     }
@@ -161,6 +162,11 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
                 ? state.ae2lt$getUnencodedLoops() : UnencodedLoopSync.none();
     }
 
+    private MissingSeedSync missingSeeds() {
+        return menu instanceof CraftingReportMenuState state
+                ? state.ae2lt$getMissingSeeds() : MissingSeedSync.none();
+    }
+
     private static Component formatBytes(long bytes) {
         return Component.translatable(
                 "gui.ae2lt.crafting_report.bytes",
@@ -229,7 +235,7 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT || button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             StackWithBounds hovered = table.getHoveredStack();
             var loop = hovered == null ? null : unencodedLoops().find(hovered.stack().what());
             if (loop != null) {

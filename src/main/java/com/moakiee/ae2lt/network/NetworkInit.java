@@ -13,6 +13,7 @@ import com.moakiee.ae2lt.network.railgun.RailgunRecoilFxPacket;
 import com.moakiee.ae2lt.network.tianshu.OpenMaintenanceEditorPacket;
 import com.moakiee.ae2lt.network.tianshu.ClosedLoopResultPagePacket;
 import com.moakiee.ae2lt.network.tianshu.MaintenanceEditorSyncPacket;
+import com.moakiee.ae2lt.network.tianshu.EncodeUnencodedLoopPacket;
 import com.moakiee.ae2lt.network.tianshu.RequestClosedLoopResultPagePacket;
 import com.moakiee.ae2lt.network.tianshu.SaveMaintenanceRulePacket;
 import com.moakiee.ae2lt.network.tianshu.MaintenanceSummarySyncPacket;
@@ -46,6 +47,8 @@ public final class NetworkInit {
         registrar.playToServer(com.moakiee.ae2lt.network.tianshu.ConfirmBigAmountPacket.TYPE,
                 com.moakiee.ae2lt.network.tianshu.ConfirmBigAmountPacket.STREAM_CODEC,
                 com.moakiee.ae2lt.network.tianshu.ConfirmBigAmountPacket::handle);
+        registrar.playToServer(EncodeUnencodedLoopPacket.TYPE,
+                EncodeUnencodedLoopPacket.STREAM_CODEC, EncodeUnencodedLoopPacket::handle);
         registrar.playToServer(com.moakiee.ae2lt.network.jei.WirelessJeiSupplyPacket.TYPE,
                 com.moakiee.ae2lt.network.jei.WirelessJeiSupplyPacket.STREAM_CODEC,
                 com.moakiee.ae2lt.network.jei.WirelessJeiSupplyPacket::handle);

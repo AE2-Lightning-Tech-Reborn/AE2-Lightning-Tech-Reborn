@@ -46,7 +46,9 @@ public final class UnencodedLoopDiagnostics {
                 if (loops.size() >= UnencodedLoopSync.MAX_LOOPS) break;
                 var payload = candidate.payload();
                 var members = describeMembers(payload.memberPatterns(), level);
-                if (!members.isEmpty()) loops.add(new UnencodedLoopSync.Loop(limit(payload.seeds()),
+                // Stop rather than skip, so a synced loop's index is still its discovery index.
+                if (members.isEmpty()) break;
+                loops.add(new UnencodedLoopSync.Loop(limit(payload.seeds()),
                         limit(payload.externalInputs()), limit(payload.netOutputs()), members));
             }
             if (!loops.isEmpty()) entries.add(new UnencodedLoopSync.Entry(key, candidates.size(), loops));
