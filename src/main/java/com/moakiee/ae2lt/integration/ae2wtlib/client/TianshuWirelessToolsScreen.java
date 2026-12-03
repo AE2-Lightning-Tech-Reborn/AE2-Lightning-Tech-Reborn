@@ -14,20 +14,20 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
 /** WT's settings/trash layouts bound to the current terminal container, preserving all work inputs. */
-final class TianshuWirelessToolsScreen extends AESubScreen<TianshuWirelessCraftingTermMenu, TianshuEnhancedWirelessCraftingScreen> {
-    private final TianshuEnhancedWirelessCraftingMenu features;
+public final class TianshuWirelessToolsScreen<M extends appeng.menu.AEBaseMenu, S extends appeng.client.gui.AEBaseScreen<M>> extends AESubScreen<M, S> {
+    private final com.moakiee.ae2lt.integration.ae2wtlib.TianshuWirelessTools features;
     private final WirelessPage page;
 
-    TianshuWirelessToolsScreen(TianshuEnhancedWirelessCraftingScreen parent, WirelessPage page) {
+    public TianshuWirelessToolsScreen(S parent, WirelessPage page) {
         super(parent, switch (page) {
             case SETTINGS -> "/screens/wtlib/wireless_terminal_settings.json";
             case TRASH -> "/screens/wtlib/trash.json";
             default -> throw new IllegalArgumentException("Not a settings/trash page: " + page);
         });
         this.page = page;
-        features = parent.features();
+        features = (com.moakiee.ae2lt.integration.ae2wtlib.TianshuWirelessTools) parent.getMenu();
         features.setWirelessPage(page);
-        widgets.add("back", new TabButton(Icon.ARROW_LEFT, menu.getHost().getMainMenuIcon().getHoverName(), b -> returnToParent()));
+        widgets.add("back", new TabButton(Icon.ARROW_LEFT, features.getWirelessHost().getMainMenuIcon().getHoverName(), b -> returnToParent()));
         if (page == WirelessPage.SETTINGS) addSettings();
     }
 
@@ -37,7 +37,7 @@ final class TianshuWirelessToolsScreen extends AESubScreen<TianshuWirelessCrafti
         var restock = widgets.addCheckbox("restock", TextConstants.RESTOCK, null);
         var magnet = widgets.addCheckbox("magnet", TextConstants.MAGNET, null);
         var pickupToME = widgets.addCheckbox("pickupToME", TextConstants.PICKUP_TO_ME, null);
-        var stack = menu.getWirelessHost().getItemStack();
+        var stack = features.getWirelessHost().getItemStack();
         pickBlock.setSelected(stack.getOrCreateTag().getBoolean("pick_block"));
         craftIfMissing.setSelected(stack.getOrCreateTag().getBoolean("craft_if_missing"));
         craftIfMissing.active = pickBlock.isSelected();
@@ -71,7 +71,7 @@ final class TianshuWirelessToolsScreen extends AESubScreen<TianshuWirelessCrafti
     }
 
     @Override public void drawFG(GuiGraphics graphics, int offsetX, int offsetY, int mouseX, int mouseY) {
-        if (page == WirelessPage.TRASH) setTextContent("title", TextConstants.TRASH.copy().append(" · ")
+        if (page == WirelessPage.TRASH) setTextContent("title", TextConstants.TRASH.copy().append(" \u00b7 ")
                 .append(Component.translatable("ae2lt.tianshu.wireless.trash_notice")));
         super.drawFG(graphics, offsetX, offsetY, mouseX, mouseY);
     }

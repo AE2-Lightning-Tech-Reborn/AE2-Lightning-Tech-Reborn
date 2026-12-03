@@ -27,7 +27,8 @@ class WirelessTianshuAe2wtlibContractTest {
         assertTrue(menu.contains("AE2wtlibSlotSemantics.SINGULARITY"));
         assertTrue(menu.contains("WTMenuHost.INV_SINGULARITY"));
         assertTrue(menu.contains("public IGridNode getNetworkNode()"));
-        assertTrue(menu.contains("return wirelessHost.getActionableNode();"));
+        // Actual node identity and constructor-safe routing are exercised by
+        // TianshuWirelessMenuGuardGameTests, independently of the expression used here.
         assertTrue(screen.contains("new BackgroundPanel(style.getImage(\"singularityBackground\"))"));
         assertTrue(style.contains("wtlib/universal_terminal_with_viewcells.json"));
         assertFalse(terminalStyle.contains("\"helpTopic\""));

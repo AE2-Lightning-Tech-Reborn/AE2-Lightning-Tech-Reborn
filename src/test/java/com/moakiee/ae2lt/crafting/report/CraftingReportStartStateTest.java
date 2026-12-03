@@ -16,6 +16,21 @@ import org.junit.jupiter.api.Test;
 
 class CraftingReportStartStateTest {
     @Test
+    void everyNonFeasibleTerminalStateBlocksManagedSubmission() {
+        var outcome = com.moakiee.thunderbolt.api.crafting.PlanningOutcome.unclassified();
+        assertFalse(CraftingReportStartState.permitsOutcome(true, outcome));
+        assertFalse(CraftingReportStartState.permitsOutcome(true, null));
+        assertTrue(CraftingReportStartState.permitsOutcome(false, null));
+        for (var pair : java.util.List.of(
+                new String[]{"UNSUPPORTED", "REQUEST_UNSUPPORTED"},
+                new String[]{"CANCELLED", "INTERRUPTED"},
+                new String[]{"PROVEN_INFEASIBLE", "EXHAUSTIVE_PROOF"},
+                new String[]{"INTERNAL_ERROR", "MODEL_INVALID"})) {
+            assertFalse(CraftingReportStartState.permitsOutcome(true,
+                    CraftingPlanningReportState.decode(pair[0], pair[1])));
+        }
+    }
+    @Test
     void missingOrdinaryPlanCanOnlyUseForceStart() {
         var plan = plan(true, 5);
         assertFalse(CraftingReportStartState.normallyStartable(plan, false));

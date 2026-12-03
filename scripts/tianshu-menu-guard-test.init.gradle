@@ -1,0 +1,40 @@
+// Focused regressions for the portable menu session and bulk-slot guard.
+gradle.beforeProject { p ->
+    p.layout.buildDirectory.set(p.file('build/tianshu-menu-guard-fix-20261118/outputs'))
+}
+allprojects { afterEvaluate { p ->
+    def absent = (p.findProperty('guardWithoutWt') ?: 'false').toBoolean()
+    def namespace = absent ? 'ae2lt_wireless_guard_absent' : 'ae2lt_wireless_guard'
+    sourceSets.jdb.java.setIncludes(absent ? ['**/TianshuWirelessMenuAbsentGameTests.java']
+            : ['**/TianshuWirelessMenuGuardGameTests.java'])
+    // These fixtures use the ordinary menu API, not the separate IF-only JDB dependency.
+    sourceSets.jdb.compileClasspath = sourceSets.main.output + sourceSets.main.compileClasspath
+    sourceSets.jdb.runtimeClasspath = sourceSets.jdb.output + sourceSets.main.runtimeClasspath
+    tasks.named('processJdbResources', ProcessResources).configure {
+        from('src/jdb/resources/data/ae2lt/structures/workstation_test.nbt') {
+            into 'data/' + namespace + '/structures'
+        }
+    }
+    sourceSets.test.java.setIncludes(['**/WirelessTianshuAe2wtlibContractTest.java'])
+    tasks.named('test').configure { outputs.upToDateWhen { false } }
+    def label = p.findProperty('guardRun') ?: (absent ? 'without-wtlib' : 'with-wtlib')
+    def runDir = p.file('build/tianshu-menu-guard-fix-20261118/' + label)
+    minecraft.runs.gameTestServer {
+        workingDirectory runDir
+        jvmArgs '-Xms512m', '-Xmx2g'
+        property 'forge.logging.console.level', 'info'
+        property 'mixin.debug.export', 'true'
+        property 'forge.enabledGameTestNamespaces', namespace
+        mods { ae2lt { source sourceSets.jdb } }
+    }
+    tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+        doLast {
+            def log = new File(runDir, 'logs/latest.log')
+            def text = log.isFile() ? log.getText('UTF-8') : ''
+            def matcher = text =~ /All (\d+) required tests passed/
+            if (!matcher.find() || matcher.group(1).toInteger() != (absent ? 1 : 8)) {
+                throw new GradleException('Expected portable-menu regressions did not all run and pass')
+            }
+        }
+    }
+} }

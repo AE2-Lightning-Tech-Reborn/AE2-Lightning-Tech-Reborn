@@ -18,9 +18,15 @@ public final class TianshuWctIntegration {
     public static boolean hasTianshuCrafting(ItemStack stack) {
         return WUTHandler.hasTerminal(stack, Ae2wtlibIntegration.TIANSHU_CRAFTING_NAME);
     }
+    public static boolean hasTianshuTerminal(ItemStack stack) {
+        return hasTianshuCrafting(stack)
+                || WUTHandler.hasTerminal(stack, Ae2wtlibIntegration.TIANSHU_TERMINAL_NAME);
+    }
     @SubscribeEvent public static void tick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)) return;
-        var selected = CraftingTerminalHandler.getCraftingTerminalHandler(player).getCraftingTerminal();
-        if (hasTianshuCrafting(selected)) MagnetHandler.handle(player, selected);
+        try (var action = TianshuToolAction.enter(player)) {
+            var selected = CraftingTerminalHandler.getCraftingTerminalHandler(player).getCraftingTerminal();
+            if (hasTianshuTerminal(selected)) MagnetHandler.handle(player, selected);
+        }
     }
 }

@@ -19,7 +19,7 @@ public abstract class TianshuTerminalRecipeMixin {
     private void ae2lt$rejectConflictingInputs(CraftingContainer input, Level level, CallbackInfoReturnable<Boolean> cir) {
         if (!cir.getReturnValue()) return;
         for (int i = 0; i < input.getContainerSize(); i++) {
-            if (TianshuWctIntegration.hasTianshuCrafting(input.getItem(i))) {
+            if (TianshuWctIntegration.hasTianshuTerminal(input.getItem(i))) {
                 if (((CraftingRecipe) this).assemble(input, level.registryAccess()).isEmpty()) cir.setReturnValue(false);
                 return;
             }

@@ -5,6 +5,7 @@ import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
+import com.moakiee.ae2lt.crafting.report.CraftingPlanningFailurePresentation;
 import com.moakiee.ae2lt.crafting.runtime.CraftingExecutionState;
 import com.moakiee.ae2lt.crafting.runtime.CraftingTickBudget;
 import com.moakiee.thunderbolt.api.crafting.*;
@@ -100,33 +101,99 @@ public final class BigCraftingService {
     public static CompletableFuture<BigCraftingPlanner.Result<AEKey>> preview(
             appeng.api.networking.IGrid grid, net.minecraft.world.level.Level level,
             AEKey target, BigInteger amount, IActionSource source) {
+        return schedulePreview(() -> BigGraphExport.capture(grid, level, target, source),
+                export -> BigCraftingPlanner.plan(export.graph(), target, amount, export.stock()), PLANNERS);
+    }
+
+    /** One deadline and cancellation owner cover capture, queueing, solving and certification. */
+    static <C, R> CompletableFuture<R> schedulePreview(java.util.function.Supplier<C> capture,
+            java.util.function.Function<C, R> solve, Executor executor) {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
-        var context =
-                new PlanningAttemptContext() {
-                    public long deadlineNanos() {
-                        return deadline;
+        var future = new PreviewFuture<R>(executor);
+        var context = new PlanningAttemptContext() {
+            public long deadlineNanos() { return deadline; }
+            public void checkpoint() {
+                if (future.isCancelled())
+                    throw new PlanningExitException(CraftingPlanningFailurePresentation.outcome(
+                            PlanningOutcome.Status.CANCELLED, PlanningOutcome.Reason.USER_CANCELLED), "cancelled");
+                if (Thread.currentThread().isInterrupted())
+                    throw new PlanningExitException(CraftingPlanningFailurePresentation.outcome(
+                            PlanningOutcome.Status.CANCELLED, PlanningOutcome.Reason.INTERRUPTED), "interrupted");
+                if (System.nanoTime() - deadline >= 0)
+                    throw new PlanningExitException(CraftingPlanningFailurePresentation.outcome(
+                            PlanningOutcome.Status.INCOMPLETE, PlanningOutcome.Reason.DEADLINE_EXHAUSTED), "deadline");
+            }
+            public void report(PlanningDiagnosticSnapshot snapshot) {}
+        };
+        try {
+            C captured;
+            try (var ignored = PlanningCancellation.bind(context)) {
+                context.checkpoint();
+                captured = capture.get();
+                context.checkpoint();
+            }
+            var task = new FutureTask<R>(() -> {
+                try (var ignored = PlanningCancellation.bind(context)) {
+                    context.checkpoint();
+                    R result = solve.apply(captured);
+                    // Do not adopt work completed after the original end-to-end deadline.
+                    context.checkpoint();
+                    return result;
+                }
+            }) {
+                @Override protected void done() {
+                    if (isCancelled()) { future.cancel(false); return; }
+                    try { future.complete(get()); }
+                    catch (ExecutionException error) { future.fail(error.getCause()); }
+                    catch (InterruptedException error) {
+                        Thread.currentThread().interrupt();
+                        future.cancel(false);
                     }
-
-                    public void checkpoint() {
-                        if (Thread.currentThread().isInterrupted()
-                                || System.nanoTime() - deadline >= 0)
-                            throw new CancellationException("budget");
-                    }
-
-                    public void report(PlanningDiagnosticSnapshot snapshot) {}
-                };
-        BigGraphExport export;
-        try (var ignored = PlanningCancellation.bind(context)) {
-            export = BigGraphExport.capture(grid, level, target, source);
+                }
+            };
+            future.source = task;
+            try { executor.execute(task); }
+            catch (RejectedExecutionException error) {
+                future.completeExceptionally(new PlanningFailureException(
+                        CraftingPlanningFailurePresentation.outcome(PlanningOutcome.Status.INCOMPLETE,
+                                PlanningOutcome.Reason.QUEUE_REJECTED), "Planner queue rejected", error));
+                task.cancel(false);
+            }
+        } catch (RuntimeException | StackOverflowError error) {
+            future.fail(error);
         }
-        return CompletableFuture.supplyAsync(
-                () -> {
-                    try (var ignored = PlanningCancellation.bind(context)) {
-                        return BigCraftingPlanner.plan(
-                                export.graph(), target, amount, export.stock());
-                    }
-                },
-                PLANNERS);
+        return future;
+    }
+
+    private static final class PreviewFuture<R> extends CompletableFuture<R> {
+        private final Executor executor;
+        private FutureTask<R> source;
+        private PreviewFuture(Executor executor) { this.executor = executor; }
+        @Override public boolean cancel(boolean interrupt) {
+            if (isCancelled()) return true;
+            boolean cancelled = super.cancel(interrupt);
+            if (cancelled && source != null) {
+                source.cancel(interrupt);
+                if (executor instanceof ThreadPoolExecutor pool) pool.remove(source);
+            }
+            return cancelled;
+        }
+        private void fail(Throwable error) {
+            Throwable cause = CraftingPlanningFailurePresentation.unwrap(error);
+            if (cause instanceof Error && !(cause instanceof StackOverflowError)) {
+                completeExceptionally(cause);
+                return;
+            }
+            var outcome = CraftingPlanningFailurePresentation.failure(cause);
+            if (outcome.status() == PlanningOutcome.Status.CANCELLED) {
+                cancel(false);
+            } else {
+                if (outcome.status() == PlanningOutcome.Status.INTERNAL_ERROR)
+                    com.mojang.logging.LogUtils.getLogger().error("Exact crafting planning failed", cause);
+                completeExceptionally(cause instanceof PlanningFailureException ? cause
+                        : new PlanningFailureException(outcome, "Exact planning terminated", cause));
+            }
+        }
     }
 
     public boolean submit(

@@ -113,6 +113,7 @@ public final class Ae2wtlibIntegration {
         Upgrades.add(AE2wtlib.MAGNET_CARD, crafting, 1);
         Upgrades.add(AE2wtlib.QUANTUM_BRIDGE_CARD, crafting, 1);
         Upgrades.add(AEItems.ENERGY_CARD, crafting, 2);
+        Upgrades.add(AE2wtlib.MAGNET_CARD, ModItems.TIANSHU_WIRELESS_PATTERN_ENCODING_TERMINAL.get(), 1);
         // WTLib's initial sweep can precede our item-registry callback on Forge.
         var terminal = ModItems.TIANSHU_WIRELESS_PATTERN_ENCODING_TERMINAL.get();
         appeng.api.upgrades.Upgrades.add(de.mari_023.ae2wtlib.AE2wtlib.QUANTUM_BRIDGE_CARD, terminal, 1);

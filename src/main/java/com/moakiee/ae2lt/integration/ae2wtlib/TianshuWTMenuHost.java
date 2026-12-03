@@ -38,6 +38,7 @@ public final class TianshuWTMenuHost extends WTMenuHost
         implements TianshuPatternTerminalHost, IPatternTerminalLogicHost, IViewCellStorage {
     private static final String TAG_PATTERN_LOGIC = "patternEncodingLogic";
 
+    private final TianshuTerminalSession session;
     private final PatternEncodingLogic logic = new PatternEncodingLogic(this);
     private final TianshuTerminalState terminalState = new TianshuTerminalState();
 
@@ -48,12 +49,23 @@ public final class TianshuWTMenuHost extends WTMenuHost
             BiConsumer<Player, ISubMenu> returnToMainMenu) {
         super(player, inventorySlot, stack, returnToMainMenu);
         readFromNbt();
+        session = new TianshuTerminalSession(this);
 
         // Tianshu pulls blank patterns from ME storage and stages only the pattern being encoded.
         // Keep the inherited physical blank-pattern slot unavailable, just like the wired part.
         if (logic.getBlankPatternInv() instanceof AppEngInternalInventory inventory) {
             inventory.setMaxStackSize(0, 0);
         }
+    }
+
+    @Override
+    public boolean stillValid() {
+        return session != null && session.stillValid(this) && super.stillValid();
+    }
+
+    @Override
+    public boolean onBroadcastChanges(net.minecraft.world.inventory.AbstractContainerMenu menu) {
+        return (isClientSide() || stillValid()) && super.onBroadcastChanges(menu);
     }
 
     @Override

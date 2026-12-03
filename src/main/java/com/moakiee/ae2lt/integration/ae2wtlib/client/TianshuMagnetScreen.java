@@ -9,14 +9,14 @@ import de.mari_023.ae2wtlib.wct.magnet_card.config.MagnetScreen;
 
 /** Inherits WT's complete magnet UI, widgets, tooltips and resource-pack layout. */
 public final class TianshuMagnetScreen extends MagnetScreen {
-    private final TianshuEnhancedWirelessCraftingScreen parent;
-    private final TianshuEnhancedWirelessCraftingMenu features;
+    private final appeng.client.gui.AEBaseScreen<?> parent;
+    private final com.moakiee.ae2lt.integration.ae2wtlib.TianshuWirelessTools features;
 
-    TianshuMagnetScreen(TianshuEnhancedWirelessCraftingScreen parent) {
-        super(parent.features().getMagnetMenu().asClientView(), parent.getMenu().getPlayerInventory(),
+    public TianshuMagnetScreen(appeng.client.gui.AEBaseScreen<?> parent) {
+        super(((com.moakiee.ae2lt.integration.ae2wtlib.TianshuWirelessTools) parent.getMenu()).getMagnetMenu().asClientView(), parent.getMenu().getPlayerInventory(),
                 parent.getTitle(), StyleManager.loadStyleDoc("/screens/wtlib/magnet.json"));
         this.parent = parent;
-        features = parent.features();
+        features = (com.moakiee.ae2lt.integration.ae2wtlib.TianshuWirelessTools) parent.getMenu();
         features.setWirelessPage(WirelessPage.MAGNET);
     }
 
@@ -28,7 +28,7 @@ public final class TianshuMagnetScreen extends MagnetScreen {
     @Override public void onClose() { returnToTerminal(); }
     @Override protected void updateBeforeRender() {
         super.updateBeforeRender();
-        if (features.wirelessPage != WirelessPage.MAGNET) {
+        if (features.getWirelessPage() != WirelessPage.MAGNET) {
             switchToScreen(parent);
             return;
         }

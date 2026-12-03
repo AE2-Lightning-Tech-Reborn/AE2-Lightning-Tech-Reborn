@@ -14,6 +14,6 @@ public abstract class WutCraftingPredicateMixin {
     @Inject(method = "hasTerminal", at = @At("RETURN"), cancellable = true, require = 1)
     private static void ae2lt$craftingEnhancementSource(ItemStack stack, String terminal, CallbackInfoReturnable<Boolean> cir) {
         if (!cir.getReturnValue() && TianshuCraftingLocatorScope.active() && "crafting".equals(terminal)
-                && TianshuWctIntegration.hasTianshuCrafting(stack)) cir.setReturnValue(true);
+                && TianshuWctIntegration.hasTianshuTerminal(stack)) cir.setReturnValue(true);
     }
 }

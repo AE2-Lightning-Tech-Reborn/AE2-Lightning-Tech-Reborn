@@ -16,7 +16,8 @@ public final class TianshuTerminalMerge {
 
     public static boolean applies(ItemStack target, ItemStack source, String terminal) {
         return Ae2wtlibIntegration.TIANSHU_CRAFTING_NAME.equals(terminal)
-                || TianshuWctIntegration.hasTianshuCrafting(target) || TianshuWctIntegration.hasTianshuCrafting(source);
+                || Ae2wtlibIntegration.TIANSHU_TERMINAL_NAME.equals(terminal)
+                || TianshuWctIntegration.hasTianshuTerminal(target) || TianshuWctIntegration.hasTianshuTerminal(source);
     }
 
     public static ItemStack merge(ItemStack target, ItemStack source, String terminal) {
@@ -29,8 +30,17 @@ public final class TianshuTerminalMerge {
             if (ENERGY_UPGRADES.contains(key)) continue;
             var incoming = sourceTag.get(key);
             var existing = resultTag.get(key);
-            if (key.equals("currentTerminal") && existing != null) continue;
-            if (isPhysicalInventory(key)) {
+            if (key.equals("currentTerminal")) continue;
+            if (key.equals("patternEncodingLogic") || key.equals("ae2lt:tianshu_workstations")) {
+                // These roots also own drafts/settings. An empty physical inventory does not mean
+                // that the whole compound can be discarded. Reject incompatible owners intact.
+                if (containsItems(key, incoming) && containsItems(key, existing)) return ItemStack.EMPTY;
+                if (existing instanceof CompoundTag data && !data.isEmpty()) {
+                    if (incoming instanceof CompoundTag addition && addition.isEmpty()) continue;
+                    if (!existing.equals(incoming)) return ItemStack.EMPTY;
+                    continue;
+                }
+            } else if (isPhysicalInventory(key)) {
                 boolean hasIncoming = containsItems(key, incoming);
                 boolean hasExisting = containsItems(key, existing);
                 if (!hasIncoming) continue;

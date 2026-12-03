@@ -17,7 +17,7 @@ allprojects {
             throw new GradleException('Actual compatibility requires the complete full profile')
         }
         sourceSets.jdb.java.setIncludes(['**/*GameTests.java', '**/ForgeCraftingInput.java'])
-        def excluded = ['NeoEcoIntegrationGameTests', 'NeoEcoMigrationGameTests']
+        def excluded = []
         if (!actualCompatibility) excluded += 'ActualCompatibilityGameTests'
         sourceSets.jdb.java.setExcludes(excluded.collect { '**/' + it + '.java' })
         tasks.named('processJdbResources', ProcessResources) {
@@ -56,7 +56,6 @@ allprojects {
             property 'forge.enabledGameTestNamespaces', namespaces.join(',')
             property 'forge.logging.console.level', 'info'
             property 'ae2lt.addonApiTests', 'true'
-            property 'ae2lt.neoecoTestPresent', 'false'
             if (actualCompatibility) {
                 // LDLib's optional EMI render target is unsuitable for global server audit.
                 // Keep runtime injections active and test normal dedicated-server loading.

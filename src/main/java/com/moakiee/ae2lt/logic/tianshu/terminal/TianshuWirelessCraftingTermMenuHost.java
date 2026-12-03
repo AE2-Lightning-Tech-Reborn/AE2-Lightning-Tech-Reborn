@@ -12,6 +12,7 @@ public final class TianshuWirelessCraftingTermMenuHost extends WCTMenuHost imple
     public static final String WORKSTATIONS_TAG = "ae2lt:tianshu_workstations";
     private final TianshuWorkstationStorage workstations;
     private final ItemStack workstationAnchor;
+    private final com.moakiee.ae2lt.integration.ae2wtlib.TianshuTerminalSession session;
     private final Integer playerInventorySlot;
     public Integer getPlayerInventorySlot() { return playerInventorySlot; }
 
@@ -20,6 +21,7 @@ public final class TianshuWirelessCraftingTermMenuHost extends WCTMenuHost imple
         super(player, inventorySlot, stack, returnToMainMenu);
         playerInventorySlot = inventorySlot;
         workstationAnchor = getItemStack();
+        session = new com.moakiee.ae2lt.integration.ae2wtlib.TianshuTerminalSession(this);
         workstations = new TianshuWorkstationStorage(data -> {
             if (data.isEmpty()) workstationAnchor.removeTagKey(WORKSTATIONS_TAG);
             else workstationAnchor.getOrCreateTag().put(WORKSTATIONS_TAG, data);
@@ -31,6 +33,9 @@ public final class TianshuWirelessCraftingTermMenuHost extends WCTMenuHost imple
 
     @Override public TianshuWorkstationStorage getWorkstationStorage() { return workstations; }
     @Override public boolean stillValid() {
-        return (getPlayer().level().isClientSide() || getItemStack() == workstationAnchor) && super.stillValid();
+        return session != null && session.stillValid(this) && super.stillValid();
+    }
+    @Override public boolean onBroadcastChanges(net.minecraft.world.inventory.AbstractContainerMenu menu) {
+        return (isClientSide() || stillValid()) && super.onBroadcastChanges(menu);
     }
 }

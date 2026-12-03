@@ -7,6 +7,12 @@ public final class CraftingReportStartState {
     private CraftingReportStartState() {
     }
 
+    public static boolean permitsOutcome(boolean managed,
+            com.moakiee.thunderbolt.api.crafting.PlanningOutcome outcome) {
+        return !managed || outcome != null
+                && outcome.status() == com.moakiee.thunderbolt.api.crafting.PlanningOutcome.Status.FEASIBLE;
+    }
+
     public static boolean normallyStartable(CraftingPlanSummary plan, boolean bigMode) {
         return plan != null && !plan.isSimulation() && (ExactPlanReports.get(plan) == null || bigMode);
     }

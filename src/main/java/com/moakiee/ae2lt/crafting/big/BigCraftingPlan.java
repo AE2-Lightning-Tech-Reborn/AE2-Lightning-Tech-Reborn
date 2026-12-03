@@ -23,10 +23,13 @@ public record BigCraftingPlan(
     }
 
     @Override
+    public com.moakiee.thunderbolt.api.crafting.PlanningOutcome planningOutcome() {
+        return exact == null ? com.moakiee.thunderbolt.api.crafting.PlanningOutcome.unclassified() : exact.outcome();
+    }
+
+    @Override
     public net.minecraft.network.chat.Component planningError() {
-        String error = exact != null && !exact.verified() ? "unverified" : failure;
-        return error == null || error.isEmpty() ? net.minecraft.network.chat.Component.empty()
-                : net.minecraft.network.chat.Component.translatable("gui.ae2lt.crafting_report." + error);
+        return com.moakiee.ae2lt.crafting.report.CraftingPlanningFailurePresentation.message(planningOutcome());
     }
 
     public GenericStack finalOutput() {

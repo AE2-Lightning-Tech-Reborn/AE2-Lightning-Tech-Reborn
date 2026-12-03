@@ -27,7 +27,7 @@ import net.minecraft.world.item.Equipable;
 import net.minecraft.world.item.ItemStack;
 
 /** WCT enhancement adapter. Sub-pages retain this menu; manual inputs belong to its terminal item. */
-public final class TianshuEnhancedWirelessCraftingMenu extends TianshuWirelessCraftingTermMenu {
+public final class TianshuEnhancedWirelessCraftingMenu extends TianshuWirelessCraftingTermMenu implements TianshuWirelessTools {
     public enum WirelessPage { MAIN, EQUIPMENT, SETTINGS, MAGNET, TRASH }
     public static final Set<SlotSemantic> ARMOR_SLOTS = Set.of(AE2wtlibSlotSemantics.HELMET,
             AE2wtlibSlotSemantics.CHESTPLATE, AE2wtlibSlotSemantics.LEGGINGS,
@@ -52,7 +52,7 @@ public final class TianshuEnhancedWirelessCraftingMenu extends TianshuWirelessCr
                 ? new ArmorSlot.DisabledOffhandSlot(inventory) : new ArmorSlot(inventory, ArmorSlot.Armor.OFFHAND),
                 AE2wtlibSlotSemantics.OFFHAND);
 
-        magnetMenu = new TianshuMagnetMenu(this);
+        magnetMenu = new TianshuMagnetMenu(this, host);
         for (var semantic : java.util.List.of(AE2wtlibSlotSemantics.PICKUP_CONFIG, AE2wtlibSlotSemantics.INSERT_CONFIG)) {
             for (var slot : magnetMenu.getSlots(semantic)) addSlot(slot, semantic);
         }
@@ -61,7 +61,7 @@ public final class TianshuEnhancedWirelessCraftingMenu extends TianshuWirelessCr
         registerClientAction("wirelessPage", WirelessPage.class, this::setWirelessPage);
         for (var action : TianshuMagnetMenu.ACTIONS) {
             registerClientAction(action, () -> {
-                if (wirelessPage != WirelessPage.MAGNET || !hasMagnetCard()) return;
+                if (wirelessPage != WirelessPage.MAGNET || !hasMagnetCard() || !isValidMenu() || !stillValid(getPlayer())) return;
                 var magnetHost = magnetMenu.getMagnetHost();
                 switch (action) {
                     case "togglepickupmode" -> magnetHost.togglePickupMode();
@@ -92,6 +92,10 @@ public final class TianshuEnhancedWirelessCraftingMenu extends TianshuWirelessCr
         invalidateFilters();
     }
 
+    @Override public WirelessPage getWirelessPage() { return wirelessPage; }
+    @Override protected void handleNetworkInteraction(ServerPlayer player, appeng.api.stacks.AEKey key, InventoryAction action) {
+        if (wirelessPage == WirelessPage.MAIN && isValidMenu() && stillValid(player)) super.handleNetworkInteraction(player, key, action);
+    }
     public TianshuMagnetMenu getMagnetMenu() { return magnetMenu; }
     public boolean hasMagnetCard() {
         var mode = MagnetHandler.getMagnetMode(wirelessHost.getItemStack());
@@ -99,9 +103,16 @@ public final class TianshuEnhancedWirelessCraftingMenu extends TianshuWirelessCr
     }
 
     public void setWirelessPage(WirelessPage page) {
-        if (isClientSide()) { wirelessPage = page; sendClientAction("wirelessPage", page); return; }
+        if (isClientSide()) {
+            if (wirelessPage != page) resetQuickCraft();
+            wirelessPage = page;
+            sendClientAction("wirelessPage", page);
+            return;
+        }
+        if (!isValidMenu() || !stillValid(getPlayer())) return;
         if (page == WirelessPage.MAGNET && !hasMagnetCard()) return;
         if (wirelessPage == WirelessPage.TRASH && page != WirelessPage.TRASH) trash.clear();
+        if (wirelessPage != page) resetQuickCraft();
         wirelessPage = page;
         broadcastChanges();
     }
@@ -132,6 +143,7 @@ public final class TianshuEnhancedWirelessCraftingMenu extends TianshuWirelessCr
     }
 
     @Override protected boolean allowsSlot(int index) {
+        if (!stillValid(getPlayer())) return false;
         if (index < 0 || index >= slots.size()) return super.allowsSlot(index);
         var slot = slots.get(index);
         var semantic = getSlotSemantic(slot);
@@ -158,10 +170,17 @@ public final class TianshuEnhancedWirelessCraftingMenu extends TianshuWirelessCr
     }
 
     @Override public void broadcastChanges() {
+        if (isServerSide() && !stillValid(getPlayer())) {
+            setValidMenu(false);
+            return;
+        }
         if (isServerSide() && magnetMenu != null) {
             pickupMode = magnetMenu.getMagnetHost().getPickupMode();
             insertMode = magnetMenu.getMagnetHost().getInsertMode();
-            if (wirelessPage == WirelessPage.MAGNET && !hasMagnetCard()) wirelessPage = WirelessPage.SETTINGS;
+            if (wirelessPage == WirelessPage.MAGNET && !hasMagnetCard()) {
+                resetQuickCraft();
+                wirelessPage = WirelessPage.SETTINGS;
+            }
         }
         super.broadcastChanges();
     }

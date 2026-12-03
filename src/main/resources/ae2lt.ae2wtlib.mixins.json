@@ -14,6 +14,7 @@
     "WutCraftingPredicateMixin",
     "TianshuMagnetMenuMixin",
     "TianshuMagnetHandlerMixin",
+    "TianshuToolEventsMixin",
     "TianshuTerminalMergeMixin",
     "TianshuTerminalRecipeMixin"
   ],

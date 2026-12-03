@@ -11,7 +11,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraftforge.fml.ModList;
 
-public class TianshuWirelessCraftingTermMenu extends TianshuCraftingTermMenu {
+public class TianshuWirelessCraftingTermMenu extends TianshuCraftingTermMenu implements TianshuWirelessMenu {
     public static final MenuType<TianshuWirelessCraftingTermMenu> TYPE = Ae2ltMenuBuilder.buildUnregistered(MenuTypeBuilder
             .create(TianshuWirelessCraftingTermMenu::create, TianshuWirelessCraftingTermMenuHost.class)
             , new ResourceLocation("ae2lt", "wireless_tianshu_crafting_terminal"));
@@ -28,6 +28,22 @@ public class TianshuWirelessCraftingTermMenu extends TianshuCraftingTermMenu {
     }
     public boolean isWUT() { return wirelessHost.getItemStack().getItem() instanceof ItemWUT; }
     public TianshuWirelessCraftingTermMenuHost getWirelessHost() { return wirelessHost; }
+    @Override public boolean stillValid(net.minecraft.world.entity.player.Player player) {
+        // getTarget is assigned by AEBaseMenu before superclass constructors can call back here.
+        return player == getPlayer() && super.stillValid(player)
+                && (isClientSide() || getTarget() instanceof TianshuWirelessCraftingTermMenuHost host
+                        && host.stillValid());
+    }
+    @Override protected boolean allowsSlot(int index) {
+        return stillValid(getPlayer()) && super.allowsSlot(index);
+    }
+    @Override public void broadcastChanges() {
+        if (isServerSide() && !stillValid(getPlayer())) {
+            setValidMenu(false);
+            return;
+        }
+        super.broadcastChanges();
+    }
     @Override public appeng.api.networking.IGridNode getNetworkNode() {
         return wirelessHost == null ? super.getNetworkNode() : wirelessHost.getActionableNode();
     }

@@ -24,13 +24,13 @@ public final class TianshuEnhancedWirelessCraftingScreen extends TianshuWireless
 
     public TianshuEnhancedWirelessCraftingScreen(TianshuWirelessCraftingTermMenu menu, Inventory inventory, Component title, ScreenStyle style) {
         super(menu, inventory, title, style);
-        settingsButton = new IconButton(button -> switchToScreen(new TianshuWirelessToolsScreen(this, WirelessPage.SETTINGS)), new Icon(0, 13 * 16, 16, 16, Icon.AE2_TEXTURE));
+        settingsButton = new IconButton(button -> switchToScreen(new TianshuWirelessToolsScreen<>(this, WirelessPage.SETTINGS)), new Icon(0, 13 * 16, 16, 16, Icon.AE2_TEXTURE));
         settingsButton.setMessage(TextConstants.TERMINAL_SETTINGS);
         widgets.add("wirelessTerminalSettingsButton", settingsButton);
         magnetButton = new IconButton(button -> switchToScreen(new TianshuMagnetScreen(this)), Icon.MAGNET);
         magnetButton.setMessage(TextConstants.MAGNET_FILTER);
         widgets.add("magnetCardMenuButton", magnetButton);
-        trashButton = new IconButton(button -> switchToScreen(new TianshuWirelessToolsScreen(this, WirelessPage.TRASH)), Icon.TRASH);
+        trashButton = new IconButton(button -> switchToScreen(new TianshuWirelessToolsScreen<>(this, WirelessPage.TRASH)), Icon.TRASH);
         trashButton.setMessage(TextConstants.TRASH);
         widgets.add("trashButton", trashButton);
         playerPreview = new PlayerEntityWidget(menu.getPlayer());

@@ -44,6 +44,8 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
     private final Button start;
     private final Button selectCpu;
     private final Button bookmarkMissing;
+    private Button replan;
+    private long lastReplanRevision = Long.MIN_VALUE;
     private final Scrollbar scrollbar;
     private int visibleRows = 7;
 
@@ -79,6 +81,12 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
         table = new AE2LtCraftConfirmTableRenderer(this, visibleRows);
         scrollbar.setHeight(visibleRows * ROW_HEIGHT);
         super.init();
+        replan = addRenderableWidget(Button.builder(Component.translatable("gui.ae2lt.crafting_report.replan"), b -> {
+            lastReplanRevision = ((com.moakiee.ae2lt.crafting.report.CraftingReportMenuState) menu).ae2lt$getPlanningRevision();
+            b.active = false;
+            menu.replan();
+        }).bounds(selectCpu.getX(), selectCpu.getY(), selectCpu.getWidth(), selectCpu.getHeight()).build());
+        replan.visible = false;
     }
 
     private void toggleTerminalStyle(SettingToggleButton<TerminalStyle> button, boolean backwards) {
@@ -105,8 +113,12 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
         boolean bigMode = menu instanceof com.moakiee.thunderbolt.api.crafting.CraftingRequestMenu big && big.thunderbolt$isExactRequest();
         Component bigFailure = bigMode ? ((com.moakiee.thunderbolt.api.crafting.CraftingRequestMenu)menu).thunderbolt$getRequestError() : Component.empty();
         boolean startable = CraftingReportStartState.normallyStartable(plan, bigMode);
+        var planningState = (com.moakiee.ae2lt.crafting.report.CraftingReportMenuState) menu;
+        boolean permitted = CraftingReportStartState.permitsOutcome(
+                planningState.ae2lt$isPlanningManaged(), planningState.ae2lt$getPlanningOutcome());
+        startable &= permitted;
         boolean canForce = CraftingReportStartState.forceCandidate(plan, bigMode)
-                && EaepForceCraftingAccess.isAvailable(menu);
+                && permitted && EaepForceCraftingAccess.isAvailable(menu);
         boolean forceStart = canForce && hasShiftDown();
         start.active = !menu.hasNoCPU() && (startable || forceStart);
         start.setMessage(forceStart ? Component.translatable("gui.ae2lt.crafting_report.force_start")
@@ -116,10 +128,20 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
                 : "gui.ae2lt.crafting_report.force_start.hint")) : null);
         selectCpu.active = startable || forceStart;
         selectCpu.setMessage(getNextCpuButtonLabel());
+        boolean retryNeeded = planningState.ae2lt$isPlanningManaged() && planningState.ae2lt$getPlanningOutcome() != null
+                && planningState.ae2lt$getPlanningOutcome().status()
+                        != com.moakiee.thunderbolt.api.crafting.PlanningOutcome.Status.FEASIBLE;
+        selectCpu.visible = !retryNeeded;
+        replan.visible = retryNeeded;
+        replan.active = retryNeeded && lastReplanRevision != planningState.ae2lt$getPlanningRevision();
         bookmarkMissing.active = JeiBookmarkAccess.isAvailable() && MissingMaterialBookmarks.hasMissing(plan);
 
         Component cpuDetails = Component.empty();
-        if (!bigFailure.getString().isEmpty()) {
+        Component planningMessage = com.moakiee.ae2lt.crafting.report.CraftingPlanningFailurePresentation
+                .message(planningState.ae2lt$getPlanningOutcome());
+        if (!planningMessage.getString().isEmpty()) {
+            cpuDetails = planningMessage;
+        } else if (!bigFailure.getString().isEmpty()) {
             cpuDetails = bigFailure;
         } else if (errorResult != null && errorResult.errorCode() != null) {
             cpuDetails = Component.translatable(

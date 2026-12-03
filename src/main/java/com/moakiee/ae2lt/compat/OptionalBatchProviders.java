@@ -1,7 +1,6 @@
 package com.moakiee.ae2lt.compat;
 
 import com.moakiee.ae2lt.compat.useless.UselessBatchCompat;
-import com.moakiee.ae2lt.compat.neoeco.NeoEcoBatchCompat;
 import com.moakiee.thunderbolt.api.crafting.batch.BatchProviderAdapter;
 import com.moakiee.thunderbolt.api.crafting.batch.BatchProviderResolver;
 import com.moakiee.thunderbolt.api.crafting.batch.IBatchCraftingProvider;
@@ -13,7 +12,7 @@ public final class OptionalBatchProviders {
     }
 
     public static BatchProviderAdapter createAdapter() {
-        return combine(NeoEcoBatchCompat.createAdapter(), UselessBatchCompat.createAdapter());
+        return UselessBatchCompat.createAdapter();
     }
 
     static BatchProviderResolver combine(BatchProviderResolver first, BatchProviderResolver second) {

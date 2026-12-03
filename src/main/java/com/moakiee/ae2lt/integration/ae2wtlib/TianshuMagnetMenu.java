@@ -8,13 +8,13 @@ import net.minecraft.world.item.ItemStack;
 
 /** Native slots and actions, presented inside the existing terminal container. */
 public final class TianshuMagnetMenu extends MagnetMenu {
-    static final List<String> ACTIONS = List.of("togglepickupmode", "toggleinsertmode", "copy_up", "copy_down", "switch");
-    private final TianshuEnhancedWirelessCraftingMenu terminalMenu;
+    public static final List<String> ACTIONS = List.of("togglepickupmode", "toggleinsertmode", "copy_up", "copy_down", "switch");
+    private final appeng.menu.AEBaseMenu terminalMenu;
     private boolean clientView;
 
-    TianshuMagnetMenu(TianshuEnhancedWirelessCraftingMenu terminalMenu) {
+    public TianshuMagnetMenu(appeng.menu.AEBaseMenu terminalMenu, de.mari_023.ae2wtlib.terminal.WTMenuHost host) {
         super(terminalMenu.containerId, terminalMenu.getPlayerInventory(),
-                new TianshuMagnetMenuHost(terminalMenu.getPlayer(), terminalMenu.getWirelessHost()));
+                new TianshuMagnetMenuHost(terminalMenu.getPlayer(), host));
         this.terminalMenu = terminalMenu;
     }
 
