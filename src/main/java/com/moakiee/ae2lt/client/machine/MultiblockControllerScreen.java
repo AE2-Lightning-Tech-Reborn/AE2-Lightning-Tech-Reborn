@@ -3,11 +3,14 @@ package com.moakiee.ae2lt.client.machine;
 import appeng.client.gui.style.PaletteColor;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
+import com.moakiee.ae2lt.client.gui.SideButtonBar;
 
 import com.moakiee.ae2lt.logic.compute.ComputeTier;
+import java.util.List;
 import java.util.Locale;
 
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -16,10 +19,11 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.level.block.Block;
 
 public abstract class MultiblockControllerScreen<T extends AbstractContainerMenu> extends AbstractContainerScreen<T> {
-    protected static final int BLUE = 221, RED = 228, AMBER = 235, GREEN = 242;
+    protected static final int BLUE = 221, RED = 228, AMBER = 235, GREEN = 242, PINK = 249;
     private static final int BAR_WIDTH = 150;
     private final ResourceLocation atlas;
     private final int machineIconV;
+    private SideButtonBar sideButtons;
 
     protected MultiblockControllerScreen(T menu, Inventory inventory, Component title, String atlasName, int machineIconV) {
         super(menu, inventory, title);
@@ -34,8 +38,20 @@ public abstract class MultiblockControllerScreen<T extends AbstractContainerMenu
     }
 
     @Override
+    protected void init() {
+        super.init();
+        sideButtons = new SideButtonBar(leftPos, topPos);
+    }
+
+    /** Docks {@code button} in the left side bar and registers it as a widget. */
+    protected <B extends Button> B addToSideBar(B button) {
+        return addRenderableWidget(sideButtons.add(button));
+    }
+
+    @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
         graphics.blit(atlas, leftPos, topPos, 0, 0, imageWidth, imageHeight, 256, 256);
+        sideButtons.renderBackground(graphics);
     }
 
     @Override
@@ -43,6 +59,14 @@ public abstract class MultiblockControllerScreen<T extends AbstractContainerMenu
         renderBackground(graphics, mouseX, mouseY, partialTick);
         super.render(graphics, mouseX, mouseY, partialTick);
         renderTooltip(graphics, mouseX, mouseY);
+        if (isHovering(20, 36, 22, 32, mouseX, mouseY)) {
+            var lines = coreTooltip();
+            if (!lines.isEmpty()) graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
+        }
+    }
+
+    protected List<Component> coreTooltip() {
+        return List.of();
     }
 
     protected void drawHeader(GuiGraphics graphics, ComputeTier tier, Block core, Component name, boolean formed, boolean warning) {
@@ -72,9 +96,7 @@ public abstract class MultiblockControllerScreen<T extends AbstractContainerMenu
         text(graphics, value, 168 - valueWidth, 94 + offset, 150);
         int barY = 104 + offset;
         if (fraction == Double.POSITIVE_INFINITY) {
-            for (int start = 0; start < BAR_WIDTH; start += 12) {
-                graphics.blit(atlas, 18 + start, barY, 1 + start, barV, Math.min(6, BAR_WIDTH - start), 5, 256, 256);
-            }
+            graphics.blit(atlas, 18, barY, 1, PINK, BAR_WIDTH, 5, 256, 256);
         } else if (fraction > 0) {
             int width = Math.clamp(Math.round(BAR_WIDTH * fraction), 1, BAR_WIDTH);
             graphics.blit(atlas, 18, barY, 1, barV, width, 5, 256, 256);

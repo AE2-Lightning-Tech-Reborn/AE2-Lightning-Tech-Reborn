@@ -10,12 +10,17 @@ import com.moakiee.ae2lt.logic.craft.MatrixMultiblockScanIssue;
 import com.moakiee.ae2lt.menu.MatrixControllerMenu;
 import com.moakiee.ae2lt.network.MatrixControllerActionPacket;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+
+import net.minecraft.ChatFormatting;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.world.entity.player.Inventory;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -29,24 +34,19 @@ public class MatrixControllerScreen extends MultiblockControllerScreen<MatrixCon
     @Override
     protected void init() {
         super.init();
-        int x = leftPos - 18;
-        int y = topPos;
-
         var build = new TextureToggleButton(
                 TextureToggleButton.ButtonType.QUICK_BUILD,
                 state -> sendAction(MatrixControllerActionPacket.Action.AUTO_BUILD));
         build.setTooltip(Tooltip.create(Component.translatable("ae2lt.matrix.gui.build")));
-        build.setPosition(x, y);
-        addRenderableWidget(build);
+        addToSideBar(build);
 
         var upgrade = new TextureToggleButton(
                 TextureToggleButton.ButtonType.PATTERN_STORAGE_UPGRADE,
                 state -> sendAction(MatrixControllerActionPacket.Action.UPGRADE_PATTERN_STORAGE));
         upgrade.setTooltip(Tooltip.create(Component.translatable("ae2lt.matrix.gui.upgrade")));
-        upgrade.setPosition(x, y + 22);
-        addRenderableWidget(upgrade);
-        migration = new MatrixMigrationWidget(menu, x, y + 44);
-        addRenderableWidget(migration.button);
+        addToSideBar(upgrade);
+        migration = new MatrixMigrationWidget(menu);
+        addToSideBar(migration.button);
     }
 
     @Override protected void containerTick() {
@@ -112,6 +112,35 @@ public class MatrixControllerScreen extends MultiblockControllerScreen<MatrixCon
                     formatCount(menu.getPatternStorageCount()), formatCount(menu.getPatternSlotCount())), 16, 195, 154);
         }
         if (migration != null) migration.render(graphics, font, 16, 206, 154, textColor());
+    }
+
+    @Override
+    protected List<Component> coreTooltip() {
+        var mode = menu.getMode();
+        String key = switch (mode) {
+            case STABLE -> "stable";
+            case QUANTUM -> "quantum";
+            case OVERLOAD -> "overload";
+            case MULTIDIMENSIONAL -> "multidimensional";
+            default -> null;
+        };
+        if (key == null) return List.of();
+        long cap = switch (mode) {
+            case STABLE -> MatrixCraftingMath.STABLE_OPERATION_CAP;
+            case QUANTUM -> MatrixCraftingMath.QUANTUM_OPERATION_CAP;
+            case OVERLOAD -> ComputeTier.OVERLOAD.copyCap();
+            default -> Long.MAX_VALUE;
+        };
+        var lines = new ArrayList<Component>();
+        lines.add(modeName());
+        for (var line : font.getSplitter().splitLines(Component.translatable("ae2lt.matrix.gui.core." + key), 200,
+                Style.EMPTY)) {
+            lines.add(Component.literal(line.getString()).withStyle(ChatFormatting.GRAY));
+        }
+        lines.add(Component.translatable("ae2lt.gui.core_limit",
+                Component.translatable("ae2lt.matrix.gui.label_throughput"), formatCount(cap) + " op/t")
+                .withStyle(ChatFormatting.LIGHT_PURPLE));
+        return lines;
     }
 
     private Component modeName() {

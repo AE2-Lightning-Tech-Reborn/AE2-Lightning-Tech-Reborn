@@ -10,13 +10,17 @@ import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.menu.TianshuSupercomputerControllerMenu;
 import com.moakiee.ae2lt.network.TianshuControllerActionPacket;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Locale;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.world.entity.player.Inventory;
 import net.neoforged.neoforge.network.PacketDistributor;
 import appeng.client.gui.Icon;
@@ -37,23 +41,18 @@ public class TianshuSupercomputerControllerScreen
     @Override
     protected void init() {
         super.init();
-        int x = leftPos - 18;
-        int y = topPos;
-
         var build = new TextureToggleButton(
                 TextureToggleButton.ButtonType.QUICK_BUILD,
                 state -> sendAction(TianshuControllerActionPacket.Action.AUTO_BUILD));
         build.setTooltip(Tooltip.create(Component.translatable("ae2lt.tianshu.gui.build")));
-        build.setPosition(x, y);
-        addRenderableWidget(build);
+        addToSideBar(build);
 
         var selection = new TextureToggleButton(
                 TextureToggleButton.ButtonType.CPU_SELECTION,
                 state -> sendAction(TianshuControllerActionPacket.Action.OPEN_ALGORITHM_SELECTION));
         selection.setTooltip(Tooltip.create(Component.translatable(
                 "ae2lt.tianshu.gui.algorithm_selection")));
-        selection.setPosition(x, y + 22);
-        addRenderableWidget(selection);
+        addToSideBar(selection);
 
         var cpuPriorityLabel = Component.translatable("ae2lt.tianshu.gui.cpu_priority");
         var priority = new TabButton(
@@ -104,6 +103,30 @@ public class TianshuSupercomputerControllerScreen
                 limits.multidimensional() ? Double.POSITIVE_INFINITY : (double) copies / limits.copyCap(), BLUE);
         text(graphics, I18n.get("ae2lt.tianshu.gui.label_loop") + ": " + I18n.get("ae2lt.tianshu.gui.value_loop",
                 formatCount(menu.getClosedLoopPatternStorages()), formatCount(menu.getClosedLoopSeedStorages())), 16, 199, 154);
+    }
+
+    @Override
+    protected List<Component> coreTooltip() {
+        var tier = menu.getTier();
+        if (tier == null) return List.of();
+        var limits = tier.computeTier();
+        long maxStorage = STORAGE_LIMITS.computeIfAbsent(tier, CpuInternalCoreCalculator::maximumStorage);
+        var lines = new ArrayList<Component>();
+        lines.add(tierName());
+        for (var line : font.getSplitter().splitLines(Component.translatable(
+                "ae2lt.tianshu.gui.core." + tier.name().toLowerCase(Locale.ROOT)), 200,
+                Style.EMPTY)) {
+            lines.add(Component.literal(line.getString()).withStyle(ChatFormatting.GRAY));
+        }
+        lines.add(limitLine("ae2lt.tianshu.gui.label_storage", formatStorage(maxStorage)));
+        lines.add(limitLine("ae2lt.tianshu.gui.label_dispatches", formatCount(limits.dispatchCap()) + "/t"));
+        lines.add(limitLine("ae2lt.tianshu.gui.label_batch", formatCount(limits.copyCap()) + "/t"));
+        return lines;
+    }
+
+    private static Component limitLine(String label, String value) {
+        return Component.translatable("ae2lt.gui.core_limit", Component.translatable(label), value)
+                .withStyle(ChatFormatting.LIGHT_PURPLE);
     }
 
     private Component issueText() {
