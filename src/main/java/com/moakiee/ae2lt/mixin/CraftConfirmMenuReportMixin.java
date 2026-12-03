@@ -99,17 +99,21 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
     @Unique
     private long ae2lt$calculationStartedNanos;
 
+    // Assigned in the constructor hook rather than by field initializers so they are never null
+    // when AE2 first syncs the menu; a null PacketWritable makes sendAllDataToRemote throw.
     @Unique
     @GuiSync(30_102)
-    private UnencodedLoopSync ae2lt$unencodedLoops = UnencodedLoopSync.none();
+    private UnencodedLoopSync ae2lt$unencodedLoops;
 
     @Unique
     @GuiSync(30_103)
-    private MissingSeedSync ae2lt$missingSeeds = MissingSeedSync.none();
+    private MissingSeedSync ae2lt$missingSeeds;
 
     @Inject(method = "<init>", at = @At("RETURN"))
     private void ae2lt$initializeReportTimer(
             int id, Inventory inventory, ISubMenuHost host, CallbackInfo ci) {
+        ae2lt$unencodedLoops = UnencodedLoopSync.none();
+        ae2lt$missingSeeds = MissingSeedSync.none();
         // Some callers install a pre-started Future through setJob rather than planJob.
         // Start timing when the menu is created so that path cannot fall back to nanoTime() - 0.
         ae2lt$calculationStartedNanos = System.nanoTime();
