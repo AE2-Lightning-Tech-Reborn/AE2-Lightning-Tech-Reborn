@@ -1,5 +1,8 @@
 package com.moakiee.ae2lt.integration.ae2wtlib;
 
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegisterEvent;
 
@@ -7,6 +10,7 @@ import com.moakiee.ae2lt.menu.TianshuWirelessPatternEncodingTermMenu;
 import com.moakiee.ae2lt.registry.ModItems;
 
 import de.mari_023.ae2wtlib.UpgradeHelper;
+import de.mari_023.ae2wtlib.wct.CraftingTerminalHandler;
 import de.mari_023.ae2wtlib.wut.WUTHandler;
 
 /**
@@ -22,6 +26,7 @@ import de.mari_023.ae2wtlib.wut.WUTHandler;
  * finished, which makes the registration order safe.</p>
  */
 public final class Ae2wtlibIntegration {
+    public static final String NATIVE_CRAFTING_TERMINAL_NAME = "crafting";
     public static final String TIANSHU_TERMINAL_NAME = "tianshu_pattern_encoding";
     public static final String TIANSHU_TERMINAL_DESCRIPTION_ID =
             "item.ae2lt.wireless_tianshu_pattern_encoding_terminal";
@@ -89,10 +94,30 @@ public final class Ae2wtlibIntegration {
      * queues this and applies it once it is ready.
      */
     public static void register() {
+        MinecraftForge.EVENT_BUS.addListener(Ae2wtlibIntegration::onPlayerTickEnd);
         UpgradeHelper.addUpgradeToAllTerminals(ModItems.OVERLOADED_FREQUENCY_CARD.get(), 1);
         // WTLib's initial sweep can precede our item-registry callback on Forge.
         var terminal = ModItems.TIANSHU_WIRELESS_PATTERN_ENCODING_TERMINAL.get();
         appeng.api.upgrades.Upgrades.add(de.mari_023.ae2wtlib.AE2wtlib.QUANTUM_BRIDGE_CARD, terminal, 1);
+        appeng.api.upgrades.Upgrades.add(de.mari_023.ae2wtlib.AE2wtlib.MAGNET_CARD, terminal, 1);
         appeng.api.upgrades.Upgrades.add(appeng.core.definitions.AEItems.ENERGY_CARD, terminal, 2);
+    }
+
+    private static void onPlayerTickEnd(TickEvent.PlayerTickEvent event) {
+        if (event.phase == TickEvent.Phase.END && event.player instanceof ServerPlayer player) {
+            checkIntegratedHudSelection(player);
+        }
+    }
+
+    public static void checkIntegratedHudSelection(ServerPlayer player) {
+        if (usesSharedHud(player)) hudSelection(player).ae2lt$checkHudSelection();
+    }
+
+    public static boolean usesSharedHud(ServerPlayer player) {
+        return !player.server.isDedicatedServer() && player.server.isSingleplayerOwner(player.getGameProfile());
+    }
+
+    public static HudTerminalSelection hudSelection(ServerPlayer player) {
+        return (HudTerminalSelection) (Object) CraftingTerminalHandler.getCraftingTerminalHandler(player);
     }
 }

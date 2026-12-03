@@ -24,6 +24,7 @@ import com.moakiee.ae2lt.menu.TeslaCoilMenu;
 import com.moakiee.ae2lt.menu.TianshuSupercomputerControllerMenu;
 import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
 import com.moakiee.ae2lt.menu.TianshuWirelessPatternEncodingTermMenu;
+import com.moakiee.ae2lt.menu.TianshuMagnetConfigMenu;
 import com.moakiee.ae2lt.menu.TianshuSeedStorageMenu;
 import com.moakiee.ae2lt.menu.VoidCellMenu;
 import com.moakiee.ae2lt.menu.FrequencyMenu;
@@ -171,6 +172,12 @@ public final class ModMenuTypes {
                             new ResourceLocation(
                                     AE2LightningTech.MODID,
                                     "wireless_tianshu_pattern_encoding_terminal"),
+                            ForgeRegistries.MENU_TYPES);
+
+    public static final RegistryObject<MenuType<TianshuMagnetConfigMenu>> TIANSHU_MAGNET_CONFIG =
+            TianshuWirelessTerminalFactory.isAvailable()
+                    ? MENU_TYPES.register("tianshu_magnet_config", () -> TianshuMagnetConfigMenu.TYPE)
+                    : RegistryObject.create(new ResourceLocation(AE2LightningTech.MODID, "tianshu_magnet_config"),
                             ForgeRegistries.MENU_TYPES);
 
     private ModMenuTypes() {

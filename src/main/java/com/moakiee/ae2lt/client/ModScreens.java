@@ -23,6 +23,8 @@ import com.moakiee.ae2lt.client.tianshu.TianshuPatternEncodingTermScreen;
 import com.moakiee.ae2lt.client.tianshu.TianshuSeedStorageScreen;
 import com.moakiee.ae2lt.client.tianshu.TianshuSupercomputerControllerScreen;
 import com.moakiee.ae2lt.client.tianshu.TianshuWirelessPatternEncodingTermScreen;
+import com.moakiee.ae2lt.client.tianshu.TianshuMagnetConfigScreen;
+import com.moakiee.ae2lt.menu.TianshuMagnetConfigMenu;
 
 import net.minecraft.client.gui.screens.MenuScreens;
 import com.moakiee.ae2lt.menu.OverloadedIOPortMenu;
@@ -104,6 +106,7 @@ public class ModScreens {
             if (TianshuWirelessTerminalFactory.isAvailable()) {
                 MenuScreens.register(TianshuWirelessPatternEncodingTermMenu.TYPE,
                         ModScreens::createTianshuWirelessPatternEncodingTermScreen);
+                MenuScreens.register(TianshuMagnetConfigMenu.TYPE, ModScreens::createTianshuMagnetConfigScreen);
             }
             MenuScreens.register(TianshuSeedStorageMenu.TYPE, ModScreens::createTianshuSeedStorageScreen);
             MenuScreens.register(VoidCellMenu.TYPE, ModScreens::createVoidCellScreen);
@@ -121,6 +124,12 @@ public class ModScreens {
         var style = StyleManager.loadStyleDoc(
                 "/screens/wireless_tianshu_terminal_entry.json");
         return new TianshuWirelessPatternEncodingTermScreen(menu, inv, title, style);
+    }
+
+    private static TianshuMagnetConfigScreen createTianshuMagnetConfigScreen(
+            TianshuMagnetConfigMenu menu, Inventory inventory, Component title) {
+        return new TianshuMagnetConfigScreen(menu, inventory, title,
+                StyleManager.loadStyleDoc("/screens/wtlib/magnet.json"));
     }
 
     private static TianshuSeedStorageScreen createTianshuSeedStorageScreen(

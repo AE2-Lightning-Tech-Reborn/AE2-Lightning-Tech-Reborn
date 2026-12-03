@@ -118,9 +118,19 @@ public abstract class TianshuMaintenanceTermScreen<M extends MEStorageMenu & Tia
         return false;
     }
 
+    /** Only LT-owned operations; deliberately does not delegate to container mouseClicked. */
+    public boolean handleTianshuReservedClick(double x, double y, int button) {
+        return currentTianshuSlot(x, y) != null && handleMaintenanceClick(button);
+    }
+
+    protected final Slot currentTianshuSlot(double x, double y) {
+        var slot = getSlotUnderMouse();
+        return slot != null && isHovering(slot, x, y) ? slot : null;
+    }
+
     @Override
     public boolean mouseClicked(double x, double y, int button) {
-        return handleMaintenanceClick(button) || super.mouseClicked(x, y, button);
+        return handleTianshuReservedClick(x, y, button) || super.mouseClicked(x, y, button);
     }
 
     @Override

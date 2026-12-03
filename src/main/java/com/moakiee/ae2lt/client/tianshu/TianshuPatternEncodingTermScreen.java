@@ -301,11 +301,11 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (handleMaintenanceClick(button)) return true;
+    public boolean handleTianshuReservedClick(double mouseX, double mouseY, int button) {
+        if (super.handleTianshuReservedClick(mouseX, mouseY, button)) return true;
 
         if (minecraft.options.keyPickItem.matchesMouse(button)) {
-            var slot = getSlotUnderMouse();
+            var slot = currentTianshuSlot(mouseX, mouseY);
             if (isClosedLoopMemberSlot(slot) && slot.hasItem()) {
                 int memberIndex = slot.getContainerSlot();
                 var key = AEItemKey.of(slot.getItem());
@@ -342,7 +342,7 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
             }
         }
 
-        return super.mouseClicked(mouseX, mouseY, button);
+        return false;
     }
 
     @Override

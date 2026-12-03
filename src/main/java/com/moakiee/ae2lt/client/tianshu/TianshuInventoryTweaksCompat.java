@@ -12,8 +12,8 @@ import org.lwjgl.glfw.GLFW;
 /**
  * Inventory Tweaks Refoxed binds its "sort either" action to middle mouse and cancels the
  * pre-screen event for screen classes it does not recognize. Its built-in AE2 exclusions only
- * match AE2 package names, so AE2LT's terminal subclasses are missed. Dispatch the click to the
- * Tianshu screen first and consume the outer event when the screen handled it.
+ * match AE2 package names, so AE2LT's terminal subclasses are missed. Give only Tianshu's
+ * reserved operations priority; container mouseClicked also returns true for unhandled space.
  */
 @Mod.EventBusSubscriber(modid = AE2LightningTech.MODID, value = Dist.CLIENT)
 public final class TianshuInventoryTweaksCompat {
@@ -25,7 +25,7 @@ public final class TianshuInventoryTweaksCompat {
         if (event.getButton() == GLFW.GLFW_MOUSE_BUTTON_MIDDLE
                 && ModList.get().isLoaded("invtweaks")
                 && event.getScreen() instanceof TianshuMaintenanceTermScreen<?> screen) {
-            if (screen.mouseClicked(event.getMouseX(), event.getMouseY(), event.getButton())) {
+            if (screen.handleTianshuReservedClick(event.getMouseX(), event.getMouseY(), event.getButton())) {
                 event.setCanceled(true);
             }
         }
