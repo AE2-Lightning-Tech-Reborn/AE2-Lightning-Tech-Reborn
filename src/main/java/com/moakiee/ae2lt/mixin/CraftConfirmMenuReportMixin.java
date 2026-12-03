@@ -19,6 +19,8 @@ import appeng.menu.me.crafting.CraftConfirmMenu;
 
 import com.moakiee.ae2lt.crafting.report.CraftingReportDiagnostics;
 import com.moakiee.ae2lt.crafting.report.CraftingReportMenuState;
+import com.moakiee.ae2lt.crafting.report.UnencodedLoopDiagnostics;
+import com.moakiee.ae2lt.crafting.report.UnencodedLoopSync;
 import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCPU;
 import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCpuPool;
 import com.moakiee.thunderbolt.api.crafting.CraftingPlanningEngines;
@@ -87,6 +89,10 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
     @Unique
     private long ae2lt$calculationStartedNanos;
 
+    @Unique
+    @GuiSync(30_102)
+    private UnencodedLoopSync ae2lt$unencodedLoops = UnencodedLoopSync.none();
+
     @Inject(method = "<init>", at = @At("RETURN"))
     private void ae2lt$initializeReportTimer(
             int id, Inventory inventory, ISubMenuHost host, CallbackInfo ci) {
@@ -100,6 +106,7 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
             CallbackInfoReturnable<Boolean> cir) {
         ae2lt$showReport = false;
         ae2lt$calculationNanos = 0L;
+        ae2lt$unencodedLoops = UnencodedLoopSync.none();
         ae2lt$calculationStartedNanos = System.nanoTime();
     }
 
@@ -125,10 +132,20 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
                 ae2lt$calculationNanos = measuredNanos;
             }
         }
+        if (result != null && ae2lt$serverMenu && ae2lt$shouldShowReport()) {
+            // Closed loops only execute on Tianshu, so only the Thunderbolt report explains them.
+            ae2lt$unencodedLoops = UnencodedLoopDiagnostics.diagnose(
+                    getGrid(), ((CraftConfirmMenu) (Object) this).getPlayer().level(), result);
+        }
     }
 
     @Override
     public long ae2lt$getCalculationNanos() {
         return ae2lt$calculationNanos;
+    }
+
+    @Override
+    public UnencodedLoopSync ae2lt$getUnencodedLoops() {
+        return ae2lt$unencodedLoops;
     }
 }

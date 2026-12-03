@@ -1,0 +1,29 @@
+{
+  "$schema": "schema.json",
+  "includes": ["common/common.json"],
+  "background": {
+    "texture": "ae2lt:textures/guis/ae2lt_craftingreport.png",
+    "textureWidth": 238,
+    "textureHeight": 260,
+    "srcRect": [0, 0, 238, 260]
+  },
+  "text": {
+    "dialog_title": {
+      "position": { "left": 8, "top": 7 }
+    },
+    "loop_title": {
+      "position": { "left": 28, "top": 10 },
+      "align": "LEFT"
+    },
+    "candidate": {
+      "position": { "left": 119, "top": 194 },
+      "align": "CENTER"
+    }
+  },
+  "widgets": {
+    "previousCandidate": { "left": 9, "top": 190, "width": 20, "height": 16 },
+    "nextCandidate": { "left": 209, "top": 190, "width": 20, "height": 16 },
+    "back": { "left": 8, "bottom": 11, "width": 50, "height": 18 },
+    "fit": { "left": 154, "bottom": 11, "width": 75, "height": 18 }
+  }
+}

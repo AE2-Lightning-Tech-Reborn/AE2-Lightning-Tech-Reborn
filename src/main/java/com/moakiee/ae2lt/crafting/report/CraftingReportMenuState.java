@@ -5,4 +5,6 @@ public interface CraftingReportMenuState {
     boolean ae2lt$shouldShowReport();
 
     long ae2lt$getCalculationNanos();
+
+    UnencodedLoopSync ae2lt$getUnencodedLoops();
 }
