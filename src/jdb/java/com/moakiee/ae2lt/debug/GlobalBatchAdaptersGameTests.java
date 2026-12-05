@@ -65,7 +65,8 @@ public final class GlobalBatchAdaptersGameTests {
 
         boolean forgeApi = hasClass("cn.dancingsnow.neoecoae.api.me.ECOBatchCapacityProvider")
                 && hasClass("cn.dancingsnow.neoecoae.api.me.ECOBatchDispatchContext")
-                && hasClass("cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECOExtractedPatternExecution");
+                && (hasClass("cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.ECOExtractedPatternExecution")
+                        || hasClass("cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECOExtractedPatternExecution"));
         boolean facadeApi = hasClass("cn.dancingsnow.neoecoae.api.me.provider.ECOFastPathDispatchProvider")
                 && hasClass("cn.dancingsnow.neoecoae.api.me.ECOFastPathFacade");
         var neoAdapter = NeoEcoFastPathCompat.createAdapter();
@@ -94,7 +95,7 @@ public final class GlobalBatchAdaptersGameTests {
     private static void verifyNeoEcoNativeAccounting(GameTestHelper helper, boolean uncertain) throws Exception {
         var type = Class.forName("cn.dancingsnow.neoecoae.api.me.ECOBatchCapacityProvider");
         Class<?> admission;
-        try { admission = Class.forName("cn.dancingsnow.neoecoae.crafting.execution.batch.ECOBatchAdmission"); }
+        try { admission = neoEcoAdmissionType(); }
         catch (ClassNotFoundException atomic) { admission = null; }
         final var receiptType = admission;
         var pattern = new Pattern();
@@ -396,5 +397,11 @@ public final class GlobalBatchAdaptersGameTests {
         @Override public UUID craftingId() { return craftingId; }
         @Override public void addContainerMaxItems(long count, AEKeyType type) {}
         @Override public void failDispatch(String reason, Throwable cause) { failure = reason; failureCause = cause; }
+    }
+
+    /** NeoECOAE's 1.21.1-aligned layout moved the receipt into grid.crafting.execution.batch.provider. */
+    private static Class<?> neoEcoAdmissionType() throws ClassNotFoundException {
+        try { return Class.forName("cn.dancingsnow.neoecoae.grid.crafting.execution.batch.provider.ECOBatchAdmission"); }
+        catch (ClassNotFoundException relocated) { return Class.forName("cn.dancingsnow.neoecoae.crafting.execution.batch.ECOBatchAdmission"); }
     }
 }

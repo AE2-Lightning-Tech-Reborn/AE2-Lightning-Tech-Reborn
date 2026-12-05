@@ -101,7 +101,7 @@ public final class BigMixedProviderGameTests {
         if (!net.minecraftforge.fml.ModList.get().isLoaded("neoecoae")) { h.succeed(); return; }
         var type = Class.forName("cn.dancingsnow.neoecoae.api.me.ECOBatchCapacityProvider");
         Class<?> admission;
-        try { admission = Class.forName("cn.dancingsnow.neoecoae.crafting.execution.batch.ECOBatchAdmission"); }
+        try { admission = neoEcoAdmissionType(); }
         catch (ClassNotFoundException atomic) { admission = null; }
         final var receiptType = admission;
         var details = details(h); var recipe = recipe(h, details); var job = job(recipe, N);
@@ -278,5 +278,11 @@ public final class BigMixedProviderGameTests {
         require(!ExactPlanReports.isPreview(decodedPlan), "native decoded plan became preview only");
         buffer.release();
         h.succeed();
+    }
+
+    /** NeoECOAE's 1.21.1-aligned layout moved the receipt into grid.crafting.execution.batch.provider. */
+    private static Class<?> neoEcoAdmissionType() throws ClassNotFoundException {
+        try { return Class.forName("cn.dancingsnow.neoecoae.grid.crafting.execution.batch.provider.ECOBatchAdmission"); }
+        catch (ClassNotFoundException relocated) { return Class.forName("cn.dancingsnow.neoecoae.crafting.execution.batch.ECOBatchAdmission"); }
     }
 }
