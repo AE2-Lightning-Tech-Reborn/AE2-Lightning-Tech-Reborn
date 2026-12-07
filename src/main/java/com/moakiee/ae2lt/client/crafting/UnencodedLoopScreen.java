@@ -125,7 +125,7 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         super(parent, "/screens/ae2lt_unencoded_loop.json");
         this.sync = sync;
         this.entry = entry;
-        imageWidth = 332;
+        imageWidth = 334;
         imageHeight = 217;
         scrollbar = widgets.addScrollBar("scrollbar", Scrollbar.SMALL);
         scrollbar.setCaptureMouseWheel(false);
