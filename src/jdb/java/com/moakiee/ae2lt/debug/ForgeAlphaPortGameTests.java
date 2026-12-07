@@ -1,13 +1,23 @@
 package com.moakiee.ae2lt.debug;
 
+import java.util.List;
 import java.util.UUID;
 
+import appeng.api.crafting.PatternDetailsHelper;
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.GenericStack;
+import com.moakiee.ae2lt.blockentity.TianshuPatternStorageBlockEntity;
 import com.moakiee.ae2lt.celestweave.ArmorEnergyBuffer;
 import com.moakiee.ae2lt.celestweave.ArmorWearer;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.celestweave.module.NightVisionSubmodule;
 import com.moakiee.ae2lt.machine.lightningassembly.recipe.LightningAssemblyRecipe;
+import com.moakiee.ae2lt.item.ClosedLoopPatternItem;
+import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopMemberPattern;
+import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternPayload;
+import com.moakiee.ae2lt.menu.TianshuPatternStorageMenu;
 import com.moakiee.ae2lt.menu.hub.DeviceHubHost;
+import com.moakiee.ae2lt.overload.runtime.pattern.SourcePatternSnapshot;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.mojang.authlib.GameProfile;
@@ -21,6 +31,8 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
@@ -28,6 +40,53 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("ae2lt_forge_alpha")
 @PrefixGameTestTemplate(false)
 public final class ForgeAlphaPortGameTests {
+    @GameTest(templateNamespace = "ae2lt", template = "workstation_test")
+    public static void closedLoopWarehousePreservesPatterns(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var pos = new BlockPos(2, 2, 2);
+        helper.setBlock(pos, ModBlocks.CLOSED_LOOP_PATTERN_STORAGE.get());
+        var warehouse = (TianshuPatternStorageBlockEntity) helper.getBlockEntity(pos);
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "PatternStorageQA"));
+        player.setPos(warehouse.getBlockPos().getCenter());
+        var menu = new TianshuPatternStorageMenu(1, player.getInventory(), warehouse);
+        player.containerMenu = menu;
+
+        var seed = new GenericStack(AEItemKey.of(Items.DIAMOND), 1);
+        var input = new GenericStack(AEItemKey.of(Items.REDSTONE), 1);
+        var output = new GenericStack(AEItemKey.of(Items.PAPER), 1);
+        var member = PatternDetailsHelper.encodeProcessingPattern(
+                new GenericStack[]{seed, input}, new GenericStack[]{seed, output});
+        var payload = new ClosedLoopPatternPayload(List.of(new ClosedLoopMemberPattern(
+                SourcePatternSnapshot.fromItemStack(member), 1)),
+                List.of(seed), List.of(input), List.of(output), 1, 1, true);
+        var pattern = ((ClosedLoopPatternItem) ModItems.CLOSED_LOOP_PATTERN.get())
+                .createStack(payload, level.registryAccess());
+        int hotbar = menu.slots.stream().filter(slot -> slot.container == player.getInventory()
+                && slot.getContainerSlot() == 0).findFirst().orElseThrow().index;
+        player.getInventory().setItem(0, pattern.copy());
+        menu.quickMoveStack(player, hotbar);
+        helper.assertTrue(warehouse.patterns().size() == 1 && player.getInventory().getItem(0).isEmpty(),
+                "shift insertion transfers exactly one pattern");
+        menu.quickMoveStack(player, 0);
+        helper.assertTrue(warehouse.patterns().isEmpty() && player.getInventory().countItem(pattern.getItem()) == 1,
+                "shift extraction transfers exactly one pattern");
+
+        var source = warehouse.getTerminalPatternInventory();
+        source.insertItem(5, pattern.copy(), false);
+        menu.clicked(5, 0, ClickType.PICKUP, player);
+        menu.clicked(7, 0, ClickType.PICKUP, player);
+        helper.assertTrue(menu.getCarried().isEmpty() && source.getStackInSlot(5).isEmpty()
+                && ItemStack.matches(pattern, source.getStackInSlot(7)), "moving slots preserves the stored pattern");
+        var restored = new TianshuPatternStorageBlockEntity(warehouse.getBlockPos(), warehouse.getBlockState());
+        restored.setLevel(level);
+        restored.load(warehouse.saveWithoutMetadata());
+        helper.assertTrue(restored.patterns().size() == 1
+                && ItemStack.matches(pattern, restored.getTerminalPatternInventory().getStackInSlot(0)),
+                "the edited warehouse persists its payload");
+        player.containerMenu = player.inventoryMenu;
+        helper.succeed();
+    }
+
     @GameTest(templateNamespace = "ae2lt", template = "workstation_test")
     public static void simulationRoomRecipesLoad(GameTestHelper helper) {
         var recipes = helper.getLevel().getRecipeManager();
