@@ -24,17 +24,14 @@ import appeng.menu.implementations.MenuTypeBuilder;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.blockentity.CrystalCatalyzerBlockEntity;
 import com.moakiee.ae2lt.machine.crystalcatalyzer.CrystalCatalyzerInventory;
-import com.moakiee.ae2lt.machine.crystalcatalyzer.CrystalCatalyzerLogic;
+import com.moakiee.ae2lt.api.machine.CrystalCatalyzerSettings;
 import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.Mode;
 
 public class CrystalCatalyzerMenu extends RedstoneMachineMenu<CrystalCatalyzerBlockEntity> implements FrequencyBindingMenu, MachineOutputConfigMenu {
     public static final MenuType<CrystalCatalyzerMenu> TYPE = Ae2ltMenuBuilder.buildUnregistered(
             MenuTypeBuilder
                     .create(CrystalCatalyzerMenu::new, CrystalCatalyzerBlockEntity.class)
-                    .withMenuTitle(host -> Component.translatable(
-                            host.isPigmeeVariant()
-                                    ? "block.ae2lt.pigmee_crystal_catalyzer"
-                                    : "block.ae2lt.crystal_catalyzer")),
+                    .withMenuTitle(host -> host.getBlockState().getBlock().getName()),
             new ResourceLocation(AE2LightningTech.MODID, "crystal_catalyzer"));
 
     @GuiSync(20)
@@ -59,8 +56,6 @@ public class CrystalCatalyzerMenu extends RedstoneMachineMenu<CrystalCatalyzerBl
     public long highVoltageAvailable;
     @GuiSync(30)
     public long extremeHighVoltageAvailable;
-    @GuiSync(31)
-    public boolean pigmeeVariant;
     @GuiSync(32)
     public int processingTicksSpent;
 
@@ -80,7 +75,7 @@ public class CrystalCatalyzerMenu extends RedstoneMachineMenu<CrystalCatalyzerBl
                 Ae2ltSlotSemantics.CRYSTAL_CATALYZER_CATALYST);
         this.matrixSlot = new LargeStackAppEngSlot(inventory, CrystalCatalyzerInventory.SLOT_MATRIX);
         addSlot(this.matrixSlot, Ae2ltSlotSemantics.CRYSTAL_CATALYZER_MATRIX);
-        this.matrixSlot.setActive(!host.isPigmeeVariant());
+        this.matrixSlot.setActive(host.getCatalyzerSettings().scaleOutput());
         Ae2ltSlotBackgrounds.withBackground(this.matrixSlot, Ae2ltSlotBackgrounds.LIGHTNING_COLLAPSE_MATRIX);
         addSlot(
                 new LargeStackAppEngSlot(inventory, CrystalCatalyzerInventory.SLOT_OUTPUT),
@@ -115,7 +110,6 @@ public class CrystalCatalyzerMenu extends RedstoneMachineMenu<CrystalCatalyzerBl
             modeOrdinal = host.getMode().ordinal();
             highVoltageAvailable = host.getAvailableHighVoltage();
             extremeHighVoltageAvailable = host.getAvailableExtremeHighVoltage();
-            pigmeeVariant = host.isPigmeeVariant();
             processingTicksSpent = host.getProcessingTicksSpent();
         }
         super.broadcastChanges();
@@ -200,9 +194,10 @@ public class CrystalCatalyzerMenu extends RedstoneMachineMenu<CrystalCatalyzerBl
     }
 
     public double getProgress() {
-        if (pigmeeVariant) {
+        int fixedTicks = getSettings().fixedProcessTicks();
+        if (getSettings().energyFree() && fixedTicks > 0) {
             return Math.min(1.0D, (double) processingTicksSpent
-                    / (double) CrystalCatalyzerLogic.PIGMEE_PROCESS_TICKS);
+                    / (double) fixedTicks);
         }
         return totalEnergy <= 0L ? 0.0D : Math.min(1.0D, (double) consumedEnergy / (double) totalEnergy);
     }
@@ -233,8 +228,8 @@ public class CrystalCatalyzerMenu extends RedstoneMachineMenu<CrystalCatalyzerBl
         return modeOrdinal >= 0 && modeOrdinal < values.length ? values[modeOrdinal] : Mode.CRYSTAL;
     }
 
-    public boolean isPigmeeVariant() {
-        return pigmeeVariant;
+    public CrystalCatalyzerSettings getSettings() {
+        return host.getCatalyzerSettings();
     }
 
     public long getHighVoltageAvailable() {

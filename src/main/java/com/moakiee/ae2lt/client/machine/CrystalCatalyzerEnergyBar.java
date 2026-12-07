@@ -25,7 +25,7 @@ public class CrystalCatalyzerEnergyBar extends AbstractWidget implements IToolti
 
     @Override
     protected void renderWidget(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        if (menu.isPigmeeVariant()) {
+        if (menu.getSettings().energyFree()) {
             return;
         }
         fill.copy().opacity(0.2f).dest(getX(), getY(), width, height).blit(guiGraphics);
@@ -61,7 +61,7 @@ public class CrystalCatalyzerEnergyBar extends AbstractWidget implements IToolti
 
     @Override
     public boolean isTooltipAreaVisible() {
-        return !menu.isPigmeeVariant();
+        return !menu.getSettings().energyFree();
     }
 
     @Override

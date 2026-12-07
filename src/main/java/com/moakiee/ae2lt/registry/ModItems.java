@@ -15,7 +15,6 @@ import com.moakiee.ae2lt.item.OverloadPatternItem;
 import com.moakiee.ae2lt.item.OverloadedFilterComponentItem;
 import com.moakiee.ae2lt.item.OverloadedWirelessConnectorItem;
 import com.moakiee.ae2lt.item.PerfectElectroChimeCrystalItem;
-import com.moakiee.ae2lt.item.ResearchNoteItem;
 import com.moakiee.ae2lt.item.WeatherCondensateItem;
 import com.moakiee.ae2lt.item.VoidStorageCellItem;
 import com.moakiee.ae2lt.item.BulkLightningStorageCellItem;
@@ -39,8 +38,6 @@ import com.moakiee.ae2lt.item.OverloadedPatternProviderUpgradeItem;
 import com.moakiee.ae2lt.item.PhaseFlightSubmoduleItem;
 import com.moakiee.ae2lt.item.PhaseLockProjectionItem;
 import com.moakiee.ae2lt.item.PhaseLockSubmoduleItem;
-import com.moakiee.ae2lt.item.PigmeeCoreItem;
-import com.moakiee.ae2lt.item.PigmeeStorageCellItem;
 import com.moakiee.ae2lt.item.PurificationSubmoduleItem;
 import com.moakiee.ae2lt.item.ReachSubmoduleItem;
 import com.moakiee.ae2lt.item.ReflectSubmoduleItem;
@@ -79,8 +76,6 @@ public final class ModItems {
             "overload_crystal",
             OverloadCrystalItem::new,
             new Item.Properties());
-
-    public static final RegistryObject<Item> DYE_BASE = registerSimpleItem("dye_base", new Item.Properties());
 
     public static final RegistryObject<Item> OVERLOAD_CRYSTAL_DUST =
             registerSimpleItem("overload_crystal_dust", new Item.Properties());
@@ -182,12 +177,6 @@ public final class ModItems {
             ITEMS.register("mysterious_cell",
                     () -> new FixedInfiniteCellItem(new Item.Properties()));
 
-    public static final RegistryObject<ResearchNoteItem> RESEARCH_NOTE =
-            registerItem("research_note", ResearchNoteItem::new, new Item.Properties().stacksTo(16));
-
-    public static final RegistryObject<Item> CHARRED_RITUAL_FRAGMENT =
-            registerSimpleItem("charred_ritual_fragment", new Item.Properties());
-
     public static final RegistryObject<OverloadedWirelessConnectorItem> OVERLOADED_WIRELESS_CONNECT_TOOL = registerItem(
             "overloaded_wireless_connect_tool",
             OverloadedWirelessConnectorItem::new,
@@ -253,18 +242,6 @@ public final class ModItems {
     public static final RegistryObject<FloatingMatterItem> FLOATING_MATTER = ITEMS.register(
             "floating_matter",
             () -> new FloatingMatterItem(new Item.Properties()));
-
-    public static final RegistryObject<Item> PIGMEE_ITEM_CELL_HOUSING =
-            registerSimpleItem("pigmee_item_cell_housing", new Item.Properties());
-
-    public static final RegistryObject<PigmeeCoreItem> PIGMEE_CORE =
-            registerItem("pigmee_core", PigmeeCoreItem::new, new Item.Properties().stacksTo(1));
-
-    public static final RegistryObject<Item> PIGMEE_STORAGE_COMPONENT =
-            registerSimpleItem("pigmee_storage_component", new Item.Properties());
-
-    public static final RegistryObject<PigmeeStorageCellItem> PIGMEE_STORAGE_CELL =
-            ITEMS.register("pigmee_storage_cell", () -> new PigmeeStorageCellItem(new Item.Properties()));
 
     public static final RegistryObject<BulkLightningStorageCellItem> BULK_LIGHTNING_STORAGE_COMPONENT =
             ITEMS.register(
@@ -585,7 +562,6 @@ public final class ModItems {
         registerStorageCellModel(BULK_LIGHTNING_STORAGE_COMPONENT);
         registerStorageCellModel(INFINITE_STORAGE_CELL);
         registerStorageCellModel(MYSTERIOUS_CELL, "256k_item_cell");
-        registerStorageCellModel(PIGMEE_STORAGE_CELL);
         // Temporary AE2 model until the dedicated void-cell artwork is replaced.
         registerStorageCellModel(VOID_CELL, "16k_item_cell");
     }

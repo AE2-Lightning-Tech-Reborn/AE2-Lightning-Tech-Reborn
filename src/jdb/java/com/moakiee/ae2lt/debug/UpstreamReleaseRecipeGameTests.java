@@ -10,11 +10,6 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class UpstreamReleaseRecipeGameTests {
     @GameTest(templateNamespace = "ae2lt_release_recipes", template = "empty", timeoutTicks = 300)
-    public static void stationUsesDiamondsAndAnvilAndConsumesPigmee(GameTestHelper helper) {
-        PigmeeBuildingGameTests.otherPigmeeRecipesStillConsumePigmee(helper);
-    }
-
-    @GameTest(templateNamespace = "ae2lt_release_recipes", template = "empty", timeoutTicks = 300)
     public static void ioPortUsesSingularityAndRegistersNativeMenu(GameTestHelper helper) {
         OverloadedIOPortGameTests.recipeAndMenuRegistration(helper);
     }

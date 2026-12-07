@@ -7,9 +7,9 @@ import net.minecraftforge.fml.ModList;
 
 public final class CoverageClientSequence {
     private static final List<String> PROBES = List.of("patternMigrationClientProbe", "miningClientProbe",
-            "ioClientProbe", "jeiTransferCompatibilityProbe", "craftReportProbe", "pigmeeLightningClientProbe");
+            "ioClientProbe", "jeiTransferCompatibilityProbe", "craftReportProbe");
     private static final List<String> RESULTS = List.of("migration-client-result.txt", "mining-client-probe.txt",
-            "io-port-result.txt", "jei-transfer-result.txt", "report-result.txt", "pigmee-lightning-client-probe.txt");
+            "io-port-result.txt", "jei-transfer-result.txt", "report-result.txt");
     private static int completed;
 
     private CoverageClientSequence() {
@@ -38,7 +38,7 @@ public final class CoverageClientSequence {
             System.setProperty("ae2lt." + PROBES.get(completed), "true");
             return;
         }
-        var result = new StringBuilder("PASS: migration, mining, IO Port, JEI transfer, crafting report and Pigmee lightning\n");
+        var result = new StringBuilder("PASS: migration, mining, IO Port, JEI transfer, and crafting report\n");
         for (String id : List.of("ae2lt", "neoecoae", "extendedae_plus", "configuration", "ldlib", "jei")) {
             var mod = ModList.get().getModContainerById(id).orElseThrow();
             result.append(id).append('=').append(mod.getModInfo().getVersion()).append('\n');

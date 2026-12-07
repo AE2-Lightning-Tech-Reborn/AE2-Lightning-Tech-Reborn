@@ -5,8 +5,8 @@ allprojects {
     afterEvaluate {
         sourceSets.jdb.java.setIncludes([
                 '**/ForgeCraftingInput.java', '**/MiningFactoryGameTests.java',
-                '**/OverloadedIOPortGameTests.java', '**/RainbowPigmeeGameTests.java',
-                '**/PigmeeBuildingGameTests.java', '**/ProviderReturnFilterGameTests.java',
+                '**/OverloadedIOPortGameTests.java',
+                '**/ProviderReturnFilterGameTests.java',
                 '**/PhaseLockCreativeRecoveryGameTests.java',
                 '**/PhaseFlightAndLockGameTests.java', '**/PhaseFlightGroundCrouchGameTests.java',
                 '**/OverloadProcessingRecipeSyncGameTests.java', '**/TianshuWirelessBindingGameTests.java'])

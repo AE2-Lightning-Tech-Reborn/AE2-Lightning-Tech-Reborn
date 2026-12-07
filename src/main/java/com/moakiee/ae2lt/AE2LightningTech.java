@@ -35,9 +35,6 @@ import com.moakiee.ae2lt.blockentity.LightningSimulationChamberBlockEntity;
 import com.moakiee.ae2lt.blockentity.OverloadProcessingFactoryBlockEntity;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity;
 import com.moakiee.ae2lt.blockentity.OverloadedPowerSupplyBlockEntity;
-import com.moakiee.ae2lt.blockentity.PigmeeMentalmathUnitBlockEntity;
-import com.moakiee.ae2lt.blockentity.PigmeeMolecularAssemblerBlockEntity;
-import com.moakiee.ae2lt.blockentity.PigmeePatternProviderBlockEntity;
 import com.moakiee.ae2lt.blockentity.TeslaCoilBlockEntity;
 import com.moakiee.ae2lt.blockentity.AdvancedWirelessOverloadedControllerBlockEntity;
 import com.moakiee.ae2lt.blockentity.WirelessOverloadedControllerBlockEntity;
@@ -356,34 +353,6 @@ public class AE2LightningTech {
                         // Fumo 收藏品（猪咪系列留在独立物品栏）
                         output.accept(ModFumos.MOAKIEE_FUMO_ITEM.get());
                         output.accept(ModFumos.CYSTRYSU_FUMO_ITEM.get());
-                    })
-                    .build());
-
-    public static final RegistryObject<CreativeModeTab> PIGMEE_TAB =
-            CREATIVE_MODE_TABS.register("pigmee", () -> CreativeModeTab.builder()
-                    .title(Component.translatable("itemGroup.ae2lt.pigmee"))
-                    .withTabsAfter(MAIN_TAB.getKey())
-                    .icon(() -> ModFumos.PIGMEE_FUMO_ITEM.get().getDefaultInstance())
-                    .displayItems((parameters, output) -> {
-                        output.accept(ModFumos.PIGMEE_FUMO_ITEM.get());
-                        output.accept(ModFumos.RAINBOW_PIGMEE_FUMO_ITEM.get());
-                        output.accept(ModItems.DYE_BASE.get());
-                        output.accept(ModFumos.CREATIVE_PIGMEE_FUMO_ITEM.get());
-                        acceptCreative(output, ModBlocks.PIGMEE_CRYSTAL_CATALYZER);
-                        acceptCreative(output, ModBlocks.PIGMEE_MENTALMATH_UNIT);
-                        acceptCreative(output, ModBlocks.PIGMEE_PATTERN_PROVIDER);
-                        acceptCreative(output, ModBlocks.PIGMEE_MOLECULAR_ASSEMBLER);
-                        acceptCreative(output, ModBlocks.PIGMEE_SYNTHESIS_STATION);
-                        acceptCreative(output, ModBlocks.PIGMEE_BUILDING_BLOCK);
-                        acceptCreative(output, ModBlocks.PIGMEE_BUILDING_SLAB);
-                        ModBlocks.PIGMEE_BUILDING_SLABS.values().forEach(slab -> acceptCreative(output, slab));
-                        ModBlocks.PIGMEE_FRAMED_BUILDING_SLABS.values().forEach(slab -> acceptCreative(output, slab));
-                        ModBlocks.PIGMEE_BUILDING_PANELS.values().forEach(panel -> acceptCreative(output, panel));
-                        ModBlocks.PIGMEE_FRAMED_BUILDING_PANELS.values().forEach(panel -> acceptCreative(output, panel));
-                        acceptCreative(output, ModItems.PIGMEE_CORE);
-                        acceptCreative(output, ModItems.PIGMEE_ITEM_CELL_HOUSING);
-                        acceptCreative(output, ModItems.PIGMEE_STORAGE_COMPONENT);
-                        acceptCreative(output, ModItems.PIGMEE_STORAGE_CELL);
                     })
                     .build());
 
@@ -749,9 +718,6 @@ public class AE2LightningTech {
                 || blockEntity instanceof AdvancedWirelessOverloadedControllerBlockEntity
                 || blockEntity instanceof WirelessReceiverBlockEntity
                 || blockEntity instanceof OverloadDeviceWorkbenchBlockEntity
-                || blockEntity instanceof PigmeeMentalmathUnitBlockEntity
-                || blockEntity instanceof PigmeePatternProviderBlockEntity
-                || blockEntity instanceof PigmeeMolecularAssemblerBlockEntity
                 || blockEntity instanceof MatrixPortBlockEntity
                 || blockEntity instanceof TianshuSupercomputerPortBlockEntity;
     }
@@ -816,7 +782,7 @@ public class AE2LightningTech {
             return be.getEnergyStorageCapability(side);
         }
         if (blockEntity instanceof CrystalCatalyzerBlockEntity be) {
-            return be.isPigmeeVariant() ? null : be.getEnergyStorageCapability(side);
+            return be.getCatalyzerSettings().energyFree() ? null : be.getEnergyStorageCapability(side);
         }
         if (blockEntity instanceof OverloadedControllerBlockEntity be) {
             return be.getEnergyStorageCapability(side);
@@ -862,9 +828,6 @@ public class AE2LightningTech {
             return new com.moakiee.ae2lt.logic.provider.InsertOnlyReturnInvWrapper(
                     (com.moakiee.ae2lt.logic.provider.UnlimitedReturnInventory) logic.getInternalReturnInv(),
                     logic);
-        }
-        if (blockEntity instanceof PigmeePatternProviderBlockEntity be) {
-            return be.getReturnInventory();
         }
         if (blockEntity instanceof OverloadedInterfaceBlockEntity be) {
             return be.getExposedGenericInv();
@@ -991,14 +954,6 @@ public class AE2LightningTech {
                     null,
                     CrystalCatalyzerBlockEntity::serverTick);
 
-            var pigmeeCrystalCatalyzerBlock = ModBlocks.PIGMEE_CRYSTAL_CATALYZER.get();
-            var pigmeeCrystalCatalyzerBeType = ModBlockEntities.PIGMEE_CRYSTAL_CATALYZER.get();
-            pigmeeCrystalCatalyzerBlock.setBlockEntity(
-                    CrystalCatalyzerBlockEntity.class,
-                    pigmeeCrystalCatalyzerBeType,
-                    null,
-                    CrystalCatalyzerBlockEntity::serverTick);
-
             var block = ModBlocks.OVERLOADED_PATTERN_PROVIDER.get();
             var beType = ModBlockEntities.OVERLOADED_PATTERN_PROVIDER.get();
             block.setBlockEntity(
@@ -1016,37 +971,6 @@ public class AE2LightningTech {
                     null,
                     ExtendedOverloadedPatternProviderBlockEntity::serverTick
             );
-
-            var pigmeeMentalmathUnitBlock = ModBlocks.PIGMEE_MENTALMATH_UNIT.get();
-            var pigmeeMentalmathUnitBeType = ModBlockEntities.PIGMEE_MENTALMATH_UNIT.get();
-            pigmeeMentalmathUnitBlock.setBlockEntity(
-                    PigmeeMentalmathUnitBlockEntity.class,
-                    pigmeeMentalmathUnitBeType,
-                    null,
-                    null);
-
-            var pigmeePatternProviderBlock = ModBlocks.PIGMEE_PATTERN_PROVIDER.get();
-            var pigmeePatternProviderBeType = ModBlockEntities.PIGMEE_PATTERN_PROVIDER.get();
-            pigmeePatternProviderBlock.setBlockEntity(
-                    PigmeePatternProviderBlockEntity.class,
-                    pigmeePatternProviderBeType,
-                    null,
-                    PigmeePatternProviderBlockEntity::serverTick);
-
-            var pigmeeStationBlock = ModBlocks.PIGMEE_SYNTHESIS_STATION.get();
-            var pigmeeStationType = ModBlockEntities.PIGMEE_SYNTHESIS_STATION.get();
-            pigmeeStationBlock.setBlockEntity(
-                    com.moakiee.ae2lt.blockentity.PigmeeSynthesisStationBlockEntity.class,
-                    pigmeeStationType, null, null);
-            AEBaseBlockEntity.registerBlockEntityItem(pigmeeStationType, pigmeeStationBlock.asItem());
-
-            var pigmeeAssemblerBlock = ModBlocks.PIGMEE_MOLECULAR_ASSEMBLER.get();
-            var pigmeeAssemblerBeType = ModBlockEntities.PIGMEE_MOLECULAR_ASSEMBLER.get();
-            pigmeeAssemblerBlock.setBlockEntity(
-                    PigmeeMolecularAssemblerBlockEntity.class,
-                    pigmeeAssemblerBeType,
-                    null,
-                    null);
 
             var matrixPortBlock = ModBlocks.MATTER_WARPING_MATRIX_PORT.get();
             var matrixPortBeType = ModBlockEntities.MATRIX_PORT.get();
@@ -1099,15 +1023,6 @@ public class AE2LightningTech {
                     ModBlockEntities.EXTENDED_OVERLOADED_PATTERN_PROVIDER.get(),
                     ModBlocks.EXTENDED_OVERLOADED_PATTERN_PROVIDER.get().asItem());
             appeng.blockentity.AEBaseBlockEntity.registerBlockEntityItem(
-                    pigmeeMentalmathUnitBeType,
-                    pigmeeMentalmathUnitBlock.asItem());
-            appeng.blockentity.AEBaseBlockEntity.registerBlockEntityItem(
-                    pigmeePatternProviderBeType,
-                    pigmeePatternProviderBlock.asItem());
-            appeng.blockentity.AEBaseBlockEntity.registerBlockEntityItem(
-                    pigmeeAssemblerBeType,
-                    pigmeeAssemblerBlock.asItem());
-            appeng.blockentity.AEBaseBlockEntity.registerBlockEntityItem(
                     matrixPortBeType,
                     matrixPortBlock.asItem());
             appeng.blockentity.AEBaseBlockEntity.registerBlockEntityItem(
@@ -1139,9 +1054,6 @@ public class AE2LightningTech {
             appeng.blockentity.AEBaseBlockEntity.registerBlockEntityItem(
                     crystalCatalyzerBeType,
                     crystalCatalyzerBlock.asItem());
-            appeng.blockentity.AEBaseBlockEntity.registerBlockEntityItem(
-                    pigmeeCrystalCatalyzerBeType,
-                    pigmeeCrystalCatalyzerBlock.asItem());
 
             setupWirelessControllerBlock(
                     ModBlocks.WIRELESS_OVERLOADED_CONTROLLER.get(),

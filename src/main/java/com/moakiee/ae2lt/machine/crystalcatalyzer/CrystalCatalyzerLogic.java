@@ -20,17 +20,15 @@ public final class CrystalCatalyzerLogic extends AbstractGridRecipeMachineLogic<
         CrystalCatalyzerRecipeCandidate> {
 
     private static final long MAX_ENERGY_PER_TICK = 200_000L;
-    public static final int PIGMEE_PROCESS_TICKS = 5 * 20;
-
-    private long lastPigmeeGameTime = Long.MIN_VALUE;
-    private TickRateModulation lastPigmeeModulation = TickRateModulation.SLOWER;
+    private long lastStandaloneGameTime = Long.MIN_VALUE;
+    private TickRateModulation lastStandaloneModulation = TickRateModulation.SLOWER;
 
     public CrystalCatalyzerLogic(CrystalCatalyzerBlockEntity host) {
         super(host);
     }
 
     public void tickStandalone() {
-        if (host.isPigmeeVariant()) {
+        if (host.getCatalyzerSettings().standalone()) {
             tickMachine();
         }
     }
@@ -43,7 +41,7 @@ public final class CrystalCatalyzerLogic extends AbstractGridRecipeMachineLogic<
             // Keep exporting completed stock so a level emitter can observe it.
             return host.pushOutResult() ? TickRateModulation.URGENT : TickRateModulation.SLOWER;
         }
-        if (!host.isPigmeeVariant()) {
+        if (!host.getCatalyzerSettings().standalone()) {
             return super.tickMachine();
         }
         var level = host.getLevel();
@@ -53,17 +51,17 @@ public final class CrystalCatalyzerLogic extends AbstractGridRecipeMachineLogic<
         // 加速器可能在同一世界刻重复调用 BE ticker 或 grid tick；每刻最多推进一次。
         // 不补算跳过的刻，缺水、堵输出和区块卸载期间不会积累加工进度。
         long gameTime = level.getGameTime();
-        if (gameTime == lastPigmeeGameTime) {
-            return lastPigmeeModulation;
+        if (gameTime == lastStandaloneGameTime) {
+            return lastStandaloneModulation;
         }
-        lastPigmeeGameTime = gameTime;
-        lastPigmeeModulation = super.tickMachine();
-        return lastPigmeeModulation;
+        lastStandaloneGameTime = gameTime;
+        lastStandaloneModulation = super.tickMachine();
+        return lastStandaloneModulation;
     }
 
     @Override
     protected int getMinProcessTicks() {
-        return host.isPigmeeVariant() ? PIGMEE_PROCESS_TICKS : host.getMode().getMinProcessTicks();
+        return host.getMinimumProcessTicks();
     }
 
     @Override
@@ -73,12 +71,12 @@ public final class CrystalCatalyzerLogic extends AbstractGridRecipeMachineLogic<
 
     @Override
     protected long getTotalEnergy(CrystalCatalyzerLockedRecipe lockedRecipe) {
-        return host.isPigmeeVariant() ? 0L : lockedRecipe.totalEnergy();
+        return host.getCatalyzerSettings().energyFree() ? 0L : lockedRecipe.totalEnergy();
     }
 
     @Override
     protected boolean shouldRechargeFromAppliedFlux() {
-        return !host.isPigmeeVariant();
+        return !host.getCatalyzerSettings().energyFree();
     }
 
     @Override
@@ -92,10 +90,9 @@ public final class CrystalCatalyzerLogic extends AbstractGridRecipeMachineLogic<
         return CrystalCatalyzerRecipeService.findRecipeById(host.getLevel(), lockedRecipe.recipeId())
                 .filter(candidate -> lockedRecipe.matchesFluidInput(candidate.recipe()))
                 .filter(candidate -> lockedRecipe.matchesHarvestOutput(candidate.recipe()))
-                .filter(candidate -> !host.isPigmeeVariant()
-                        || (candidate.recipe().isWaterRecipe()
-                                && host.getInventory().getStackInSlot(CrystalCatalyzerInventory.SLOT_CATALYST).getCount()
-                                        >= CrystalCatalyzerInventory.PIGMEE_CATALYST_SLOT_LIMIT))
+                .filter(candidate -> !host.getCatalyzerSettings().waterOnly() || candidate.recipe().isWaterRecipe())
+                .filter(candidate -> host.getInventory().getStackInSlot(CrystalCatalyzerInventory.SLOT_CATALYST).getCount()
+                        >= host.getCatalyzerSettings().minimumCatalysts())
                 .filter(candidate -> candidate.recipe().mode() == host.getMode())
                 // Missing fluid pauses the locked cycle in canAcceptOutputThisTick;
                 // it must not discard already paid energy or select a different fluid recipe.
@@ -111,7 +108,7 @@ public final class CrystalCatalyzerLogic extends AbstractGridRecipeMachineLogic<
         var candidate = CrystalCatalyzerRecipeService.findRecipeById(host.getLevel(), lockedRecipe.recipeId());
         if (candidate.isEmpty() || !lockedRecipe.matchesFluidInput(candidate.get().recipe())
                 || !lockedRecipe.matchesHarvestOutput(candidate.get().recipe())
-                || (host.isPigmeeVariant() && !candidate.get().recipe().isWaterRecipe())) {
+                || (host.getCatalyzerSettings().waterOnly() && !candidate.get().recipe().isWaterRecipe())) {
             host.abortProcessing();
             return false;
         }

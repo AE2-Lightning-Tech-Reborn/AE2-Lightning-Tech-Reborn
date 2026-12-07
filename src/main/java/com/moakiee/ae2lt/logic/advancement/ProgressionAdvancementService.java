@@ -1,11 +1,13 @@
 package com.moakiee.ae2lt.logic.advancement;
 
 import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.api.event.MysteriousCellInspectEvent;
 import com.moakiee.ae2lt.item.FixedInfiniteCellItem;
 import com.moakiee.ae2lt.registry.ModItems;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.common.MinecraftForge;
 
 /**
  * Awards progression criteria whose conditions cannot be represented accurately
@@ -35,6 +37,8 @@ public final class ProgressionAdvancementService {
             return;
         }
 
+        MinecraftForge.EVENT_BUS.post(new MysteriousCellInspectEvent(player, stack));
+
         if (!FixedInfiniteCellItem.hasType(stack)) {
             award(player, NEUTRALIZATION, "obtain_mysterious_component");
             return;
@@ -49,7 +53,7 @@ public final class ProgressionAdvancementService {
                     award(player, THUNDERSTORM_GENERATOR, "obtain_infinite_extreme_high_voltage");
             case LIGHTNING_COLLAPSE_MATRIX ->
                     award(player, OBSERVABLE_BLACK_HOLE, "obtain_infinite_collapse_matrix");
-            case RESEARCH_NOTE, MOAKIEE_FUMO, CYSTRYSU_FUMO -> {
+            case ADDON_REWARD, MOAKIEE_FUMO, CYSTRYSU_FUMO -> {
                 // These outcomes have distinct real output items and use vanilla
                 // inventory_changed criteria after being extracted.
             }

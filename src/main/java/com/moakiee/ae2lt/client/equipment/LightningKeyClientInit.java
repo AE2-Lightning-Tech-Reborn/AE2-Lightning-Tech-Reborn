@@ -1,12 +1,10 @@
 package com.moakiee.ae2lt.client.equipment;
 
-import com.moakiee.ae2lt.client.ResearchNoteClientBootstrap;
 
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import net.minecraftforge.client.event.RegisterColorHandlersEvent;
@@ -35,11 +33,7 @@ public final class LightningKeyClientInit {
     public static void onClientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
             RailgunClientBootstrap.install();
-            ResearchNoteClientBootstrap.install();
             ShieldHitFeedbackClientBootstrap.install();
-            if (ModList.get().isLoaded("curios")) {
-                PigmeeCuriosClientBridge.registerRenderers();
-            }
             AEKeyRendering.register(LightningKeyType.INSTANCE, LightningKey.class, LightningKeyRenderHandler.INSTANCE);
 
             ItemProperties.register(
@@ -85,7 +79,6 @@ public final class LightningKeyClientInit {
                 ModItems.LIGHTNING_STORAGE_COMPONENT_III.get(),
                 ModItems.LIGHTNING_STORAGE_COMPONENT_IV.get(),
                 ModItems.LIGHTNING_STORAGE_COMPONENT_V.get(),
-                ModItems.PIGMEE_STORAGE_CELL.get(),
                 ModItems.VOID_CELL.get());
     }
 

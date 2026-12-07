@@ -36,7 +36,7 @@ class PortedMixinTargetContractTest {
         "client.BigNumberEntryWidgetMixin", "client.BigCraftAmountScreenMixin",
         "client.BigCraftingStatusTableMixin", "client.BigTerminalAmountMixin", "client.BigCpuListMixin",
         "CraftingCPURecordAccessor", "TimeWheelCraftingCPUCyclerMixin",
-        "LightningBoltOriginMixin", "client.LightningBoltRendererMixin"
+        "LightningBoltOriginMixin"
     })
     void selectorsMatchForgeAe2Binary(String name) throws Exception {
         var mixin = read("com/moakiee/ae2lt/mixin/" + name.replace('.', '/'));

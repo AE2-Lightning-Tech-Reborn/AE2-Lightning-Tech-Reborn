@@ -22,10 +22,6 @@ import com.moakiee.ae2lt.blockentity.OverloadedControllerBlockEntity;
 import com.moakiee.ae2lt.blockentity.OverloadedInterfaceBlockEntity;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity;
 import com.moakiee.ae2lt.blockentity.OverloadedPowerSupplyBlockEntity;
-import com.moakiee.ae2lt.blockentity.PigmeeMentalmathUnitBlockEntity;
-import com.moakiee.ae2lt.blockentity.PigmeeMolecularAssemblerBlockEntity;
-import com.moakiee.ae2lt.blockentity.PigmeePatternProviderBlockEntity;
-import com.moakiee.ae2lt.blockentity.PigmeeSynthesisStationBlockEntity;
 import com.moakiee.ae2lt.blockentity.TeslaCoilBlockEntity;
 import com.moakiee.ae2lt.blockentity.TeslaCoilUpperBlockEntity;
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
@@ -133,14 +129,6 @@ public final class ModBlockEntities {
                             ModBlocks.CRYSTAL_CATALYZER.get())
                             .build(null));
 
-    public static final RegistryObject<BlockEntityType<CrystalCatalyzerBlockEntity>>
-            PIGMEE_CRYSTAL_CATALYZER = BLOCK_ENTITY_TYPES.register(
-                    "pigmee_crystal_catalyzer",
-                    () -> BlockEntityType.Builder.<CrystalCatalyzerBlockEntity>of(
-                            CrystalCatalyzerBlockEntity::new,
-                            ModBlocks.PIGMEE_CRYSTAL_CATALYZER.get())
-                            .build(null));
-
     public static final RegistryObject<BlockEntityType<OverloadedPatternProviderBlockEntity>>
             OVERLOADED_PATTERN_PROVIDER = BLOCK_ENTITY_TYPES.register(
                     "overloaded_pattern_provider",
@@ -197,38 +185,6 @@ public final class ModBlockEntities {
                     () -> BlockEntityType.Builder.of(
                             AdvancedWirelessOverloadedControllerBlockEntity::new,
                             ModBlocks.ADVANCED_WIRELESS_OVERLOADED_CONTROLLER.get())
-                            .build(null));
-
-    public static final RegistryObject<BlockEntityType<PigmeeMentalmathUnitBlockEntity>>
-            PIGMEE_MENTALMATH_UNIT = BLOCK_ENTITY_TYPES.register(
-                    "pigmee_mentalmath_unit",
-                    () -> BlockEntityType.Builder.of(
-                            PigmeeMentalmathUnitBlockEntity::new,
-                            ModBlocks.PIGMEE_MENTALMATH_UNIT.get())
-                            .build(null));
-
-    public static final RegistryObject<BlockEntityType<PigmeePatternProviderBlockEntity>>
-            PIGMEE_PATTERN_PROVIDER = BLOCK_ENTITY_TYPES.register(
-                    "pigmee_pattern_provider",
-                    () -> BlockEntityType.Builder.of(
-                            PigmeePatternProviderBlockEntity::new,
-                            ModBlocks.PIGMEE_PATTERN_PROVIDER.get())
-                            .build(null));
-
-    public static final RegistryObject<BlockEntityType<PigmeeMolecularAssemblerBlockEntity>>
-            PIGMEE_MOLECULAR_ASSEMBLER = BLOCK_ENTITY_TYPES.register(
-                    "pigmee_molecular_assembler",
-                    () -> BlockEntityType.Builder.of(
-                            PigmeeMolecularAssemblerBlockEntity::new,
-                            ModBlocks.PIGMEE_MOLECULAR_ASSEMBLER.get())
-                            .build(null));
-
-    public static final RegistryObject<BlockEntityType<PigmeeSynthesisStationBlockEntity>>
-            PIGMEE_SYNTHESIS_STATION = BLOCK_ENTITY_TYPES.register(
-                    "pigmee_synthesis_station",
-                    () -> BlockEntityType.Builder.of(
-                            PigmeeSynthesisStationBlockEntity::new,
-                            ModBlocks.PIGMEE_SYNTHESIS_STATION.get())
                             .build(null));
 
     public static final RegistryObject<BlockEntityType<TianshuSupercomputerControllerBlockEntity>>
@@ -300,11 +256,7 @@ public final class ModBlockEntities {
                     () -> BlockEntityType.Builder.of(
                             FumoBlockEntity::new,
                             ModFumos.MOAKIEE_FUMO.get(),
-                            ModFumos.CYSTRYSU_FUMO.get(),
-                            ModFumos.PIGMEE_FUMO.get(),
-                            ModFumos.RAINBOW_PIGMEE_FUMO.get(),
-                            ModFumos.CREATIVE_PIGMEE_FUMO.get(),
-                            ModFumos.HYPERDIMENSIONAL_PIGMEE_FUMO.get())
+                            ModFumos.CYSTRYSU_FUMO.get())
                             .build(null));
 
     public static final RegistryObject<BlockEntityType<OverloadDeviceWorkbenchBlockEntity>>

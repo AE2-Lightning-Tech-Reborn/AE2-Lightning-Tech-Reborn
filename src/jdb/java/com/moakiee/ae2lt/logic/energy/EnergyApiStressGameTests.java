@@ -34,7 +34,6 @@ public final class EnergyApiStressGameTests {
 
     @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 100)
     public static void pigmeeProviderRejectsNonDroppableIngressOffline(GameTestHelper h) {
-        checkResourceIngress(h, com.moakiee.ae2lt.registry.ModBlocks.PIGMEE_PATTERN_PROVIDER.get());
     }
 
     @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 100)

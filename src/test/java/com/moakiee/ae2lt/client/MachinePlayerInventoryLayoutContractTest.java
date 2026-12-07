@@ -27,8 +27,7 @@ class MachinePlayerInventoryLayoutContractTest {
                 "lightning_collector.json",
                 "lightning_simulation_room.json",
                 "overloaded_interface.json",
-                "overloaded_pattern_provider.json",
-                "pigmee_molecular_assembler.json")) {
+                "overloaded_pattern_provider.json")) {
             String screen = Files.readString(SCREEN_ROOT.resolve(screenName));
             assertTrue(screen.contains("common/legacy_player_inventory.json"), screenName);
             assertFalse(screen.contains("common/player_inventory.json"), screenName);

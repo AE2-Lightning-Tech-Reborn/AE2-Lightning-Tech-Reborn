@@ -28,7 +28,6 @@ import com.moakiee.ae2lt.menu.TianshuWirelessPatternEncodingTermMenu;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.util.RecipeManagerByTypeAccess;
-import com.moakiee.ae2lt.registry.ModFumos;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.gui.handlers.IGuiClickableArea;
@@ -40,8 +39,6 @@ import mezz.jei.api.registration.IRecipeCatalystRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
 import mezz.jei.api.registration.IRecipeTransferRegistration;
-import com.moakiee.ae2lt.menu.PigmeeSynthesisStationMenu;
-import appeng.integration.modules.jei.transfer.UseCraftingRecipeTransfer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
@@ -116,14 +113,6 @@ public class JEIPlugin implements IModPlugin {
         if (!isEmiLoaded()) {
             registration.addRecipes(MultiblockStructureCategory.TYPE, MultiblockStructureRecipes.all());
         }
-        registration.addIngredientInfo(
-                ModItems.PIGMEE_CORE.get(),
-                Component.translatable("jei.ae2lt.pigmee_core.info"));
-
-        registration.addIngredientInfo(ModFumos.RAINBOW_PIGMEE_FUMO_ITEM.get(),
-                Component.translatable("jei.ae2lt.rainbow_pigmee.info"),
-                Component.translatable("jei.ae2lt.rainbow_pigmee.coloring"));
-
         var level = Minecraft.getInstance().level;
         if (level == null) {
             return;
@@ -198,7 +187,6 @@ public class JEIPlugin implements IModPlugin {
         }
         registration.addRecipeCatalyst(new ItemStack(ModBlocks.TESLA_COIL.get()), TeslaCoilCategory.TYPE);
         registration.addRecipeCatalyst(new ItemStack(ModBlocks.CRYSTAL_CATALYZER.get()), CrystalCatalyzerCategory.TYPE);
-        registration.addRecipeCatalyst(new ItemStack(ModBlocks.PIGMEE_CRYSTAL_CATALYZER.get()), CrystalCatalyzerCategory.TYPE);
         registration.addRecipeCatalyst(new ItemStack(ModBlocks.FIRMAMENT_CONVERSION_CORE.get()), FirmamentConversionCategory.TYPE);
         if (!isEmiLoaded()) {
             registration.addRecipeCatalyst(
@@ -213,9 +201,6 @@ public class JEIPlugin implements IModPlugin {
     @Override
     public void registerRecipeTransferHandlers(IRecipeTransferRegistration registration) {
         var helper = registration.getTransferHelper();
-        registration.addRecipeTransferHandler(new UseCraftingRecipeTransfer<>(
-                PigmeeSynthesisStationMenu.class, PigmeeSynthesisStationMenu.TYPE, helper),
-                mezz.jei.api.constants.RecipeTypes.CRAFTING);
         registration.addUniversalRecipeTransferHandler(new TianshuPatternTransferHandler<>(new UniversalEncodePatternTransferHandler<>(
                 TianshuPatternEncodingTermMenu.TYPE,
                 TianshuPatternEncodingTermMenu.class,

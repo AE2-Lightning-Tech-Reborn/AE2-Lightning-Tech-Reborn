@@ -40,7 +40,8 @@ public final class NetworkInit {
     // Version 12 requires executable exact reports in native AE2 confirmation packets.
     // Version 17 adds upload target query identifiers.
     // Version 18 adds the owned entity device hub request.
-    private static final String PROTOCOL_VERSION = "18";
+    // Version 19 removes the Pigmee animation and research packets.
+    private static final String PROTOCOL_VERSION = "19";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             id("main"),
             () -> PROTOCOL_VERSION,
@@ -191,20 +192,6 @@ public final class NetworkInit {
                 FrequencyResponsePacket::encode,
                 FrequencyResponsePacket::decode,
                 FrequencyResponsePacket::handle,
-                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
-        CHANNEL.registerMessage(
-                nextPacketId++,
-                PigmeeAssemblerAnimationPacket.class,
-                (pkt, buf) -> pkt.write(buf),
-                PigmeeAssemblerAnimationPacket::decode,
-                PigmeeAssemblerAnimationPacket::handle,
-                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
-        CHANNEL.registerMessage(
-                nextPacketId++,
-                RitualItemBurstPacket.class,
-                (pkt, buf) -> pkt.write(buf),
-                RitualItemBurstPacket::decode,
-                RitualItemBurstPacket::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(
                 nextPacketId++,
@@ -386,13 +373,6 @@ public final class NetworkInit {
                 ClosedLoopResultPagePacket::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
 
-        CHANNEL.registerMessage(
-                nextPacketId++,
-                OpenResearchNotePacket.class,
-                (pkt, buf) -> pkt.write(buf),
-                OpenResearchNotePacket::decode,
-                OpenResearchNotePacket::handle,
-                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(
                 nextPacketId++,
                 MatrixPatternMigrationActionPacket.class,

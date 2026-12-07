@@ -12,7 +12,6 @@ import com.moakiee.ae2lt.machine.lightningchamber.recipe.LightningSimulationReci
 import com.moakiee.ae2lt.machine.overloadfactory.recipe.OverloadProcessingIngredient;
 import com.moakiee.ae2lt.machine.overloadfactory.recipe.OverloadProcessingRecipe;
 import com.moakiee.ae2lt.me.key.LightningKey;
-import com.moakiee.ae2lt.network.PigmeeAssemblerAnimationPacket;
 import com.moakiee.ae2lt.util.LargeStackStreamCodecs;
 import com.moakiee.ae2lt.util.LargeStackNbt;
 import com.moakiee.ae2lt.machine.lightningassembly.recipe.LightningAssemblyLockedRecipe;
@@ -130,23 +129,21 @@ public final class LargeStackRecipeSyncGameTests {
     }
 
     @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty")
-    public static void stacksAndAnimationsRoundTrip(GameTestHelper helper) {
+    public static void stacksRoundTrip(GameTestHelper helper) {
         var buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {
             LargeStackStreamCodecs.writeItemStack(buffer, ItemStack.EMPTY);
             for (int count : COUNTS) {
                 var output = new ItemStack(Items.DIAMOND, count);
                 output.getOrCreateTag().putInt("marker", count);
-                new PigmeeAssemblerAnimationPacket(new BlockPos(3, 4, 5), (byte) 7, output).write(buffer);
+                LargeStackStreamCodecs.writeItemStack(buffer, output);
             }
             helper.assertTrue(LargeStackStreamCodecs.readItemStack(buffer).isEmpty(), "Empty stack round trip");
             for (int count : COUNTS) {
-                var decoded = PigmeeAssemblerAnimationPacket.decode(buffer);
-                helper.assertTrue(decoded.pos().equals(new BlockPos(3, 4, 5)) && decoded.speed() == 7,
-                        "Animation metadata must survive");
-                helper.assertTrue(decoded.output().is(Items.DIAMOND) && decoded.output().getCount() == count
-                        && decoded.output().getOrCreateTag().getInt("marker") == count,
-                        "Animation must retain item, count and NBT: " + count);
+                var decoded = LargeStackStreamCodecs.readItemStack(buffer);
+                helper.assertTrue(decoded.is(Items.DIAMOND) && decoded.getCount() == count
+                        && decoded.getOrCreateTag().getInt("marker") == count,
+                        "Stack must retain item, count and NBT: " + count);
             }
             helper.assertTrue(!buffer.isReadable(), "All bytes must be consumed");
         } finally {

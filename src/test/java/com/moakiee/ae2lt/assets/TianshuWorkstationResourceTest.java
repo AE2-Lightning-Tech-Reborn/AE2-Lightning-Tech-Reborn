@@ -92,17 +92,4 @@ class TianshuWorkstationResourceTest {
         assertTrue(pixels.size() > 4, "Report texture must not be blank");
     }
 
-    @Test
-    void finishedPanelsTagResolvesBothRegisteredFamilies() throws Exception {
-        var tag = json("data/ae2lt/tags/items/pigmee_finished_building_panels.json");
-        var values = tag.getAsJsonArray("values");
-        assertEquals(2, values.size());
-        for (var value : values) {
-            var reference = value.getAsString();
-            assertTrue(reference.startsWith("#ae2lt:"));
-            assertFalse(reference.equals("#ae2lt:pigmee_finished_building_panels"));
-            assertTrue(Files.isRegularFile(RESOURCES.resolve("data/ae2lt/tags/items/"
-                    + reference.substring("#ae2lt:".length()) + ".json")));
-        }
-    }
 }

@@ -2,7 +2,7 @@
 allprojects {
     afterEvaluate {
         sourceSets.jdb.java.setIncludes(['**/ArmorProtectionGameTests.java', '**/OverloadedIOPortGameTests.java',
-                '**/CrystalCatalyzerFluidGameTests.java', '**/PigmeeCrystalCatalyzerGameTests.java',
+                '**/CrystalCatalyzerFluidGameTests.java',
                 '**/GlobalBatchAdaptersGameTests.java', '**/TianshuDeferredReturnsGameTests.java', '**/OverloadFactoryReactionGameTests.java'])
         sourceSets.jdb.resources.srcDir 'src/overloadTest/resources'
         minecraft.runs.gameTestServer {

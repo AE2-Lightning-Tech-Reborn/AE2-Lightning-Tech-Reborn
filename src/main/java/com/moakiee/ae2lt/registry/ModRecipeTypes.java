@@ -8,16 +8,10 @@ import com.moakiee.ae2lt.machine.firmament.recipe.FirmamentConversionRecipe;
 import com.moakiee.ae2lt.machine.lightningassembly.recipe.LightningAssemblyRecipe;
 import com.moakiee.ae2lt.machine.lightningchamber.recipe.LightningSimulationRecipe;
 import com.moakiee.ae2lt.machine.overloadfactory.recipe.OverloadProcessingRecipe;
-import com.moakiee.ae2lt.recipe.CreativePigmeeDuplicationRecipe;
-import com.moakiee.ae2lt.recipe.HyperdimensionalPigmeeConversionRecipe;
-import com.moakiee.ae2lt.recipe.PigmeeBuildingRecipe;
-import com.moakiee.ae2lt.recipe.RainbowPigmeeDyeRecipe;
-import com.moakiee.ae2lt.recipe.RainbowPigmeeColorCycleRecipe;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
-import net.minecraft.world.item.crafting.SimpleCraftingRecipeSerializer;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.RegistryObject;
 
@@ -86,37 +80,11 @@ public final class ModRecipeTypes {
                     RECIPE_SERIALIZERS.register(
                             "firmament_conversion", FirmamentConversionRecipe.Serializer::new);
 
-    public static final RegistryObject<RecipeSerializer<HyperdimensionalPigmeeConversionRecipe>>
-            HYPERDIMENSIONAL_PIGMEE_CONVERSION_SERIALIZER =
-                    RECIPE_SERIALIZERS.register(
-                            "hyperdimensional_pigmee_conversion",
-                            () -> new SimpleCraftingRecipeSerializer<>(
-                                    HyperdimensionalPigmeeConversionRecipe::new));
-
     public static final RegistryObject<RecipeType<FirmamentConversionRecipe>>
             FIRMAMENT_CONVERSION_TYPE =
                     RECIPE_TYPES.register(
                             "firmament_conversion",
                             () -> RecipeType.simple(new ResourceLocation(AE2LightningTech.MODID, "firmament_conversion")));
-
-    public static final RegistryObject<RecipeSerializer<CreativePigmeeDuplicationRecipe>>
-            CREATIVE_PIGMEE_DUPLICATION_SERIALIZER =
-                    RECIPE_SERIALIZERS.register(
-                            "creative_pigmee_duplication",
-                            () -> new SimpleCraftingRecipeSerializer<>(
-                                    CreativePigmeeDuplicationRecipe::new));
-
-    public static final RegistryObject<RecipeSerializer<PigmeeBuildingRecipe>> PIGMEE_BUILDING_SERIALIZER =
-            RECIPE_SERIALIZERS.register("pigmee_building", PigmeeBuildingRecipe.Serializer::new);
-
-    public static final RegistryObject<RecipeSerializer<RainbowPigmeeDyeRecipe>>
-            RAINBOW_PIGMEE_DYE_SERIALIZER =
-                    RECIPE_SERIALIZERS.register("rainbow_pigmee_dye", RainbowPigmeeDyeRecipe.Serializer::new);
-
-    public static final RegistryObject<RecipeSerializer<RainbowPigmeeColorCycleRecipe>>
-            RAINBOW_PIGMEE_COLOR_CYCLE_SERIALIZER =
-                    RECIPE_SERIALIZERS.register("rainbow_pigmee_color_cycle",
-                            () -> new SimpleCraftingRecipeSerializer<>(RainbowPigmeeColorCycleRecipe::new));
 
     private ModRecipeTypes() {
     }

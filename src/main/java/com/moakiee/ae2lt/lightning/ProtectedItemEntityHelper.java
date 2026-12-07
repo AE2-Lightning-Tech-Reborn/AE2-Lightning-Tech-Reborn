@@ -16,6 +16,9 @@ public final class ProtectedItemEntityHelper {
     private static final String NO_TRANSFORM_UNTIL_TAG = "ae2lt.lightning_transform.no_transform_until";
     private static final String TRANSFORM_LOCK_UNTIL_TAG = "ae2lt.lightning_transform.lock_until";
 
+    private static final net.minecraft.tags.TagKey<Item> FIREPROOF_ITEMS = net.minecraft.tags.TagKey.create(
+            net.minecraft.core.registries.Registries.ITEM,
+            new net.minecraft.resources.ResourceLocation("ae2lt", "lightning_fireproof"));
     private static volatile Set<Item> fireproofItems;
 
     private static Set<Item> getFireproofItems() {
@@ -28,8 +31,6 @@ public final class ProtectedItemEntityHelper {
                     ModItems.OVERLOAD_CRYSTAL.get(),
                     ModItems.OVERLOAD_ALLOY.get(),
                     ModItems.OVERLOAD_CIRCUIT_BOARD.get(),
-                    ModItems.RESEARCH_NOTE.get(),
-                    ModItems.CHARRED_RITUAL_FRAGMENT.get(),
                     ModBlocks.OVERLOAD_CRYSTAL_BLOCK.get().asItem(),
                     ModItems.OVERLOAD_SINGULARITY.get(),
                     ModItems.LIGHTNING_COLLAPSE_MATRIX.get());
@@ -38,7 +39,8 @@ public final class ProtectedItemEntityHelper {
     }
 
     public static boolean isFireproofItem(ItemEntity itemEntity) {
-        return getFireproofItems().contains(itemEntity.getItem().getItem());
+        return getFireproofItems().contains(itemEntity.getItem().getItem())
+                || itemEntity.getItem().is(FIREPROOF_ITEMS);
     }
 
     private ProtectedItemEntityHelper() {

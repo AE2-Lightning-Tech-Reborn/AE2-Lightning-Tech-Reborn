@@ -4,7 +4,7 @@
 allprojects {
     afterEvaluate {
         def probe = project.findProperty('alpha_client_probe') ?: 'mining'
-        def probes = [mining: 'MiningFactory', io: 'OverloadedIOPort', rainbow: 'RainbowPigmee', phase: 'PhaseFlight']
+        def probes = [mining: 'MiningFactory', io: 'OverloadedIOPort', phase: 'PhaseFlight']
         if (!probes.containsKey(probe)) throw new GradleException('Unknown alpha client probe: ' + probe)
         sourceSets.jdb.java.setIncludes(probes.values().collect { '**/' + it + 'ClientProbe.java' })
         sourceSets.jdb.java.include '**/CoverageClientSequence.java'

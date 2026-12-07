@@ -22,20 +22,4 @@ class UpstreamVisualResourceTest {
         assertTrue(image.getHeight() >= 183);
     }
 
-    @Test
-    void rainbowPigmeeShaderModelAndDropArePresent() throws Exception {
-        Path assetRoot = Path.of("src/main/resources/assets/ae2lt");
-        for (String resource : new String[] {
-                "shaders/core/rainbow_pigmee.json",
-                "shaders/core/rainbow_pigmee.vsh",
-                "shaders/core/rainbow_pigmee.fsh",
-                "blockstates/rainbow_pigmee_fumo.json",
-                "models/block/rainbow_pigmee_fumo.json",
-                "models/item/rainbow_pigmee_fumo.json"}) {
-            assertTrue(Files.isRegularFile(assetRoot.resolve(resource)), resource);
-        }
-        var loot = JsonParser.parseString(Files.readString(Path.of(
-                "src/main/resources/data/ae2lt/loot_tables/blocks/rainbow_pigmee_fumo.json")));
-        assertTrue(loot.toString().contains("ae2lt:rainbow_pigmee_fumo"));
-    }
 }

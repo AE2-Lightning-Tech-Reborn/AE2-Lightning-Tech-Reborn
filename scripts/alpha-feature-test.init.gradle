@@ -2,7 +2,7 @@
 allprojects {
     afterEvaluate {
         sourceSets.jdb.java.setIncludes(['**/CrystalCatalyzerFluidGameTests.java',
-                '**/PigmeeCrystalCatalyzerGameTests.java', '**/RailgunCombatGameTests.java', '**/TianshuQuantumBridgeGameTests.java'])
+                '**/RailgunCombatGameTests.java', '**/TianshuQuantumBridgeGameTests.java'])
         minecraft.runs.gameTestServer {
             property 'forge.enabledGameTestNamespaces', 'ae2lt_catalyzer,ae2lt_railgun,ae2lt_quantum'
             workingDirectory project.file('build/alpha-feature-forge')

@@ -102,20 +102,6 @@ class Ae2TexturePortCompatibilityTest {
     }
 
     @Test
-    void pigmeeAssemblerUsesTheAe2_1_20CutoutLayer() throws IOException {
-        String model = Files.readString(AE2LT_MODELS.resolve(Path.of(
-                "block", "pigmee_molecular_assembler.json")));
-        assertTrue(model.contains("\"parent\": \"ae2:block/molecular_assembler\""));
-        assertTrue(model.contains("\"render_type\": \"cutout\""));
-
-        String clientInit = Files.readString(Path.of(
-                "src", "main", "java", "com", "moakiee", "ae2lt", "client",
-                "render/ModEntityRenderers.java"));
-        assertTrue(clientInit.contains("ModBlocks.PIGMEE_MOLECULAR_ASSEMBLER.get()"));
-        assertTrue(clientInit.contains("RenderType.cutout()"));
-    }
-
-    @Test
     void teslaCoilTopRingDisablesForgeAmbientOcclusion() throws IOException {
         var blockstate = JsonParser.parseString(Files.readString(RESOURCES.resolve(Path.of(
                 "assets", "ae2lt", "blockstates", "tesla_coil.json")))).getAsJsonObject();

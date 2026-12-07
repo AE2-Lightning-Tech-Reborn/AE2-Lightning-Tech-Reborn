@@ -10,19 +10,15 @@ import com.moakiee.ae2lt.registry.ModEntities;
 import com.moakiee.ae2lt.registry.ModBlockEntities;
 import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.client.renderer.ItemBlockRenderTypes;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.ItemEntityRenderer;
 import net.minecraft.client.renderer.entity.TntRenderer;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.ModelEvent;
 
-import com.moakiee.ae2lt.registry.ModBlocks;
 
 @Mod.EventBusSubscriber(modid = AE2LightningTech.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class ModEntityRenderers {
@@ -30,19 +26,9 @@ public final class ModEntityRenderers {
     }
 
     @SubscribeEvent
-    public static void registerRenderLayers(FMLClientSetupEvent event) {
-        event.enqueueWork(() -> ItemBlockRenderTypes.setRenderLayer(
-                ModBlocks.PIGMEE_MOLECULAR_ASSEMBLER.get(),
-                RenderType.cutout()));
-    }
-
-    @SubscribeEvent
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(ModEntities.OVERLOAD_TNT.get(), TntRenderer::new);
         event.registerEntityRenderer(ModEntities.FLOATING_MATTER.get(), ItemEntityRenderer::new);
-        event.registerEntityRenderer(
-                ModEntities.RITUAL_HYPERDIMENSIONAL_PIGMEE.get(),
-                RitualHyperdimensionalPigmeeRenderer::new);
         event.registerBlockEntityRenderer(
                 ModBlockEntities.LIGHTNING_SIMULATION_CHAMBER.get(),
                 LightningSimulationChamberRenderer::new);
@@ -53,14 +39,8 @@ public final class ModEntityRenderers {
                 ModBlockEntities.CRYSTAL_CATALYZER.get(),
                 CrystalCatalyzerRenderer::new);
         event.registerBlockEntityRenderer(
-                ModBlockEntities.PIGMEE_CRYSTAL_CATALYZER.get(),
-                CrystalCatalyzerRenderer::new);
-        event.registerBlockEntityRenderer(
                 ModBlockEntities.FUMO.get(),
                 FumoBlockRenderer::new);
-        event.registerBlockEntityRenderer(
-                ModBlockEntities.PIGMEE_MOLECULAR_ASSEMBLER.get(),
-                PigmeeMolecularAssemblerRenderer::new);
         event.registerBlockEntityRenderer(
                 ModBlockEntities.MATRIX_CONTROLLER.get(),
                 MatrixCoreEffectRenderer::new);
@@ -80,27 +60,14 @@ public final class ModEntityRenderers {
     }
 
     @SubscribeEvent
-    public static void registerAdditionalModels(ModelEvent.RegisterAdditional event) {
-        event.register(PigmeeMolecularAssemblerRenderer.LIGHTS_MODEL);
-        event.register(HyperdimensionalPigmeeTextureLayer.MODEL);
-    }
-
-    @SubscribeEvent
     public static void wrapFumoItemModels(ModelEvent.ModifyBakingResult event) {
         wrapFumoItemModel(event, "moakiee_fumo");
         wrapFumoItemModel(event, "cystrysu_fumo");
-        wrapFumoItemModel(event, "pigmee_fumo");
-        wrapFumoItemModel(event, "rainbow_pigmee_fumo");
-        wrapFumoItemModel(event, "creative_pigmee_fumo");
-        wrapFumoItemModel(event, "hyperdimensional_pigmee_fumo");
     }
 
     private static void wrapFumoItemModel(ModelEvent.ModifyBakingResult event, String itemId) {
         ResourceLocation id = new ResourceLocation(AE2LightningTech.MODID, itemId);
         ModelResourceLocation modelId = new ModelResourceLocation(id, "inventory");
-        event.getModels().computeIfPresent(modelId, (ignored, model) ->
-                (itemId.equals("hyperdimensional_pigmee_fumo") || itemId.equals("rainbow_pigmee_fumo"))
-                        ? new HyperdimensionalPigmeeBakedModel(model)
-                        : new SpinningFumoBakedModel(model));
+        event.getModels().computeIfPresent(modelId, (ignored, model) -> new SpinningFumoBakedModel(model));
     }
 }

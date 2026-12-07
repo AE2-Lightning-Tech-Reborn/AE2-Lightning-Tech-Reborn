@@ -1,8 +1,8 @@
-// Native Forge regressions for alpha 63c0115a: mining, bulk IO, rainbow Pigmee and ground crouch.
+// Native Forge regressions for mining, bulk IO and ground crouch.
 allprojects {
     afterEvaluate {
         sourceSets.jdb.java.setIncludes(['**/ForgeCraftingInput.java', '**/MiningFactoryGameTests.java', '**/OverloadedIOPortGameTests.java',
-                '**/PhaseFlightGroundCrouchGameTests.java', '**/RainbowPigmeeGameTests.java', '**/PigmeeBuildingGameTests.java'])
+                '**/PhaseFlightGroundCrouchGameTests.java'])
         minecraft.runs.gameTestServer {
             property 'forge.enabledGameTestNamespaces', 'ae2lt,ae2lt_mining'
             workingDirectory project.file('build/latest-alpha-forge')

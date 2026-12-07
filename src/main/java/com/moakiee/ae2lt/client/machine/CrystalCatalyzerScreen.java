@@ -79,7 +79,7 @@ public class CrystalCatalyzerScreen extends RedstoneMachineScreen<CrystalCatalyz
                 Component.translatable("ae2lt.gui.crystal_catalyzer.mode.tooltip.dust")));
         addToLeftToolbar(this.modeButton);
 
-        widgets.add("lightningStatus", new LightningStatusIconWidget(() -> menu.isPigmeeVariant()
+        widgets.add("lightningStatus", new LightningStatusIconWidget(() -> menu.getSettings().energyFree()
                 ? List.of(
                         LightningStatusLines.title(),
                         LightningStatusLines.status(menu.isWorking()),
@@ -99,13 +99,11 @@ public class CrystalCatalyzerScreen extends RedstoneMachineScreen<CrystalCatalyz
     @Override
     protected void updateBeforeRender() {
         super.updateBeforeRender();
-        setTextContent("dialog_title", Component.translatable(menu.isPigmeeVariant()
-                ? "block.ae2lt.pigmee_crystal_catalyzer"
-                : "block.ae2lt.crystal_catalyzer"));
+        setTextContent("dialog_title", getTitle());
         this.autoExportButton.setState(menu.isAutoExportEnabled());
         this.configureOutputButton.setVisibility(menu.isAutoExportEnabled());
-        this.frequencyButton.setVisibility(!menu.isPigmeeVariant());
-        this.modeButton.setVisibility(!menu.isPigmeeVariant());
+        this.frequencyButton.setVisibility(!menu.getSettings().standalone());
+        this.modeButton.setVisibility(menu.getSettings().modeSwitching());
         this.modeButton.setState(menu.getMode() == Mode.DUST);
     }
 
@@ -113,12 +111,11 @@ public class CrystalCatalyzerScreen extends RedstoneMachineScreen<CrystalCatalyz
     public void drawBG(GuiGraphics graphics, int offsetX, int offsetY,
                        int mouseX, int mouseY, float partialTicks) {
         super.drawBG(graphics, offsetX, offsetY, mouseX, mouseY, partialTicks);
-        if (menu.isPigmeeVariant()) {
-            // Cover the shared background's FE scale and unused matrix branch with its own blank texture.
-            var background = new net.minecraft.resources.ResourceLocation(
-                    "ae2lt", "textures/guis/crystal_catalyzer.png");
+        var background = new net.minecraft.resources.ResourceLocation("ae2lt", "textures/guis/crystal_catalyzer.png");
+        if (menu.getSettings().energyFree()) {
             graphics.blit(background, offsetX + 138, offsetY + 28, 150, 28, 10, 22);
-            // Matrix connectors begin directly below the horizontal arrow at y=40.
+        }
+        if (!menu.getSettings().scaleOutput()) {
             graphics.blit(background, offsetX + 80, offsetY + 40, 150, 28, 24, 33);
         }
     }

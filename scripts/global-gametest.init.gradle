@@ -40,8 +40,7 @@ allprojects {
                     'MguConveyorPhaseLockGameTests', 'PhaseLockConveyorGameTests', 'JeiWirelessSupplyGameTests', 'TianshuWirelessBindingGameTests',
                     'TianshuQuantumBridgeGameTests', 'TianshuPatternUploadGameTests', 'InterfaceEnergyRoutingGameTests',
                     'PatternMigrationGameTests', 'OverloadedInterfaceWiredTargetGameTests',
-                    'ProviderEnergyOutputGameTests', 'OverloadFactoryReactionGameTests', 'MachineNetworkRechargeGameTests',
-                    'PigmeeCuttingBoardGameTests']
+                    'ProviderEnergyOutputGameTests', 'OverloadFactoryReactionGameTests', 'MachineNetworkRechargeGameTests']
             excluded.each { sourceSets.jdb.java.exclude '**/' + it + '.java' }
             configurations.runtimeOnly.dependencies.removeIf { !(it.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics']) }
         }
@@ -61,8 +60,6 @@ allprojects {
                 // Keep runtime injections active and test normal dedicated-server loading.
                 property 'thunderbolt.mixinAudit', 'false'
             }
-            property 'ae2lt.pigmeeSenseWithCurios',
-                    (profile == 'full' && (findProperty('enable_curios_runtime') ?: 'true').toBoolean()).toString()
             mods { ae2lt { source sourceSets.jdb } }
             jvmArgs '-Xms512m', '-Xmx2g'
         }

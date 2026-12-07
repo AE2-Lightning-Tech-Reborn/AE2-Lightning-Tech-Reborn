@@ -18,16 +18,31 @@ import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.client.model.data.ModelData;
 
 import java.util.List;
+import java.util.IdentityHashMap;
+import java.util.Map;
 
 import com.moakiee.ae2lt.block.FumoBlock;
 import com.moakiee.ae2lt.blockentity.FumoBlockEntity;
-import com.moakiee.ae2lt.registry.ModFumos;
 
 public class FumoBlockRenderer implements BlockEntityRenderer<FumoBlockEntity> {
+
+    @FunctionalInterface
+    public interface Appearance {
+        void render(FumoBlockEntity entity, float partialTick, PoseStack poses,
+                MultiBufferSource buffers, int light, int overlay);
+    }
+
+    private static final Map<Block, Appearance> APPEARANCES = new IdentityHashMap<>();
+
+    /** Registers a custom appearance during client setup. */
+    public static void registerAppearance(Block block, Appearance appearance) {
+        APPEARANCES.put(block, appearance);
+    }
 
     private static final RandomSource RAND = RandomSource.create();
 
@@ -38,6 +53,11 @@ public class FumoBlockRenderer implements BlockEntityRenderer<FumoBlockEntity> {
     public void render(FumoBlockEntity blockEntity, float partialTick, PoseStack poseStack,
                        MultiBufferSource buffer, int packedLight, int packedOverlay) {
         BlockState state = blockEntity.getBlockState();
+        var appearance = APPEARANCES.get(state.getBlock());
+        if (appearance != null) {
+            appearance.render(blockEntity, partialTick, poseStack, buffer, packedLight, packedOverlay);
+            return;
+        }
         boolean spinning = blockEntity.isSpinning();
 
         BlockState renderState = spinning && state.hasProperty(FumoBlock.FACING)
@@ -57,13 +77,7 @@ public class FumoBlockRenderer implements BlockEntityRenderer<FumoBlockEntity> {
         Level level = blockEntity.getLevel();
         BlockPos pos = blockEntity.getBlockPos();
 
-        if (state.is(ModFumos.RAINBOW_PIGMEE_FUMO.get())) {
-            RainbowPigmeeSurfaceLayer.renderBlock(model, renderState, modelData, poseStack, buffer);
-            HyperdimensionalPigmeeTextureLayer.renderBlock(renderState, poseStack, buffer, packedOverlay);
-        } else if (state.is(ModFumos.HYPERDIMENSIONAL_PIGMEE_FUMO.get())) {
-            HyperdimensionalPigmeePortalLayer.renderBlock(model, renderState, modelData, poseStack, buffer);
-            HyperdimensionalPigmeeTextureLayer.renderBlock(renderState, poseStack, buffer, packedOverlay);
-        } else if (level != null) {
+        if (level != null) {
             ModelBlockRenderer modelRenderer = dispatcher.getModelRenderer();
             for (RenderType renderType : model.getRenderTypes(renderState, RAND, modelData)) {
                 modelRenderer.tesselateBlock(

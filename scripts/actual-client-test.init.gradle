@@ -4,7 +4,7 @@ allprojects {
         sourceSets.jdb.java.setIncludes(['**/PatternMigrationClientProbe.java', '**/MiningFactoryClientProbe.java',
                 '**/OverloadedIOPortClientProbe.java', '**/JeiTransferCompatibilityClientProbe.java',
                 '**/CoverageClientSequence.java', '**/CraftingReportClientProbe.java',
-                '**/PigmeeLightningClientProbe.java', '**/PatternMigrationGameTests.java',
+                '**/PatternMigrationGameTests.java',
                 '**/ForgeCraftingInput.java', '**/ClientStartupProbe.java'])
         def viewer = (project.findProperty('enable_emi_runtime') ?: 'true').toBoolean() ? 'emi' : 'jei'
         def mode = project.findProperty('ae2ltClientMode') ?: 'coverage'
@@ -12,8 +12,7 @@ allprojects {
         def individual = project.findProperty('ae2ltClientProbe')
         def individualResults = [patternMigrationClientProbe: 'migration-client-result.txt',
                 miningClientProbe: 'mining-client-probe.txt', ioClientProbe: 'io-port-result.txt',
-                jeiTransferCompatibilityProbe: 'jei-transfer-result.txt', craftReportProbe: 'report-result.txt',
-                pigmeeLightningClientProbe: 'pigmee-lightning-client-probe.txt']
+                jeiTransferCompatibilityProbe: 'jei-transfer-result.txt', craftReportProbe: 'report-result.txt']
         if (individual && !individualResults.containsKey(individual)) throw new GradleException('Unknown ae2ltClientProbe: ' + individual)
         def directory = project.file(project.findProperty('ae2ltClientRunDirectory') ?: 'build/actual-client-' + viewer)
         minecraft.runs.client {

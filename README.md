@@ -10,6 +10,8 @@ This branch is the maintained Forge 1.20.1 port. The primary project targets new
 
 ## Features
 
+Pigmee dolls, machines, storage, building blocks, and research rituals are provided by [Pigmee Craft](https://github.com/AE2-Lightning-Tech-Reborn/Pigmee-Craft/tree/1.20). Back up existing worlds and install Pigmee Craft 1.0.0-alpha.12 alongside Lightning Tech 2.1.5 before loading a world that contains the migrated content.
+
 - Two lightning-energy tiers: High Voltage and Extreme High Voltage.
 - Lightning Collector, Atmospheric Ionizer and Tesla Coil energy production.
 - Lightning Assembly Chamber, Lightning Simulation Room, Overload Processing Factory and Crystal Catalyzer processing chains.
