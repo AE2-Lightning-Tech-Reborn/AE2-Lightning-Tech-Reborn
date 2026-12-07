@@ -104,6 +104,10 @@ public final class UnencodedLoopDiagnostics {
                     seedKeys.add(seed.what());
                     seedBases.add(seed.what().dropSecondary());
                 }
+                for (var external : loop.externalInputs()) {
+                    if (seedKeys.size() >= UnencodedLoopSync.MAX_SEED_STOCKS) break;
+                    seedKeys.add(external.what());
+                }
             }
         }
 

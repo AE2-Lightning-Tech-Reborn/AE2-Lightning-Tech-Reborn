@@ -16,18 +16,18 @@
       "align": "LEFT"
     },
     "candidate": {
-      "position": { "left": 176, "top": 196 },
+      "position": { "left": 160, "top": 196 },
       "align": "CENTER"
     }
   },
   "widgets": {
     "scrollbar": { "left": 314, "top": 27, "height": 160 },
-    "executionMultiplier": { "left": 225, "top": 8, "width": 32, "height": 12 },
-    "storedMultiplier": { "left": 288, "top": 8, "width": 32, "height": 12 },
-    "back": { "left": 9, "top": 190, "width": 42, "height": 20 },
-    "fit": { "left": 55, "top": 190, "width": 54, "height": 20 },
-    "previousCandidate": { "left": 128, "top": 190, "width": 16, "height": 20 },
-    "nextCandidate": { "left": 208, "top": 190, "width": 16, "height": 20 },
-    "encode": { "left": 246, "top": 190, "width": 74, "height": 20 }
+    "executionMultiplier": { "left": 238, "top": 8, "width": 26, "height": 12 },
+    "storedMultiplier": { "left": 282, "top": 8, "width": 26, "height": 12 },
+    "back": { "left": 8, "top": 190, "width": 38, "height": 20 },
+    "fit": { "left": 49, "top": 190, "width": 52, "height": 20 },
+    "previousCandidate": { "left": 107, "top": 190, "width": 16, "height": 20 },
+    "nextCandidate": { "left": 197, "top": 190, "width": 16, "height": 20 },
+    "encode": { "left": 231, "top": 190, "width": 70, "height": 20 }
   }
 }
