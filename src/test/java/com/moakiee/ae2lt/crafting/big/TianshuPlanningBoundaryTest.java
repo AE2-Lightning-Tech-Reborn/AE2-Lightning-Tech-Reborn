@@ -8,35 +8,58 @@ import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.networking.security.IActionHost;
 import com.google.common.collect.ImmutableSet;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
+import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
 import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCpuPool;
-import com.moakiee.ae2lt.mixin.thunderbolt.TianshuPlanningServiceMixin;
+import com.moakiee.ae2lt.mixin.thunderbolt.TianshuAlgorithmProviderEligibilityMixin;
+import com.moakiee.thunderbolt.api.crafting.CraftingAlgorithmProvider;
+import com.moakiee.thunderbolt.api.crafting.CraftingAlgorithmSelection;
+import com.moakiee.thunderbolt.api.crafting.CraftingPlanningEngine;
+import com.moakiee.thunderbolt.api.crafting.CraftingPlanningEngines;
+import com.moakiee.thunderbolt.api.crafting.DefaultCraftingAlgorithmProviderState;
 import com.moakiee.thunderbolt.api.crafting.ICraftingPlanningService;
 import com.moakiee.thunderbolt.api.crafting.PlanningChoice;
+import com.moakiee.thunderbolt.core.crafting.algorithm.CraftingPlanningService;
 import com.moakiee.thunderbolt.core.crafting.planner.CpSatPlanningEngine;
 import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Set;
 
-/** Exercises the production menu gate and resolver injection with real CPU-pool instances. */
 class TianshuPlanningBoundaryTest {
     private static final PlanningChoice TIANSHU = PlanningChoice.engine(ThunderboltV2PlanningEngine.ID);
+    private static final PlanningChoice ECO = PlanningChoice.engine(BigCraftingPlanningPolicy.ECO_PLANNER);
+    private static final PlanningChoice OTHER = PlanningChoice.engine(
+            ResourceLocation.fromNamespaceAndPath("ae2lt_test", "other_planner"));
+
+    @BeforeAll
+    static void registerPrivateEngines() {
+        for (var choice : List.of(TIANSHU, ECO, OTHER)) {
+            CraftingPlanningEngines.register(proxy(CraftingPlanningEngine.class, (method, args) -> switch (method) {
+                case "id" -> choice.engineId();
+                case "getName" -> Component.literal(choice.engineId().toString());
+                default -> throw new AssertionError(method);
+            }), 0, false);
+        }
+    }
 
     @Test
-    void anotherCpuCannotEnableTianshuOrEvenQueryItsPlanningPolicy() throws Exception {
+    void anotherCpuCannotEnableTianshuOrEvenQueryItsPlanningPolicy() {
         var other = proxy(ICraftingCPU.class, (method, args) -> null);
         var grid = grid(ImmutableSet.of(other), null);
         assertFalse(BigCraftingMenus.hasTianshu(grid));
         assertFalse(BigCraftingMenus.planningEnabled(grid));
         assertNull(BigCraftingMenus.planningContext(host(grid)));
-        assertEquals(List.of(PlanningChoice.VANILLA), inject(grid,
-                List.of(TIANSHU, PlanningChoice.VANILLA)));
     }
 
     @Test
-    void fullCpuPoolStillEnablesTianshuPlanning() throws Exception {
+    void fullCpuPoolStillEnablesTianshuPlanning() {
         // No remaining storage and no free virtual CPU are required to own planning.
         var pool = new TimeWheelCraftingCpuPool(null, 0, 0, 1, false);
         var choices = List.of(TIANSHU, PlanningChoice.VANILLA);
@@ -44,27 +67,69 @@ class TianshuPlanningBoundaryTest {
         assertTrue(BigCraftingMenus.hasTianshu(grid));
         assertTrue(BigCraftingMenus.planningEnabled(grid));
         assertSame(grid, BigCraftingMenus.planningContext(host(grid)).grid());
-        assertEquals(choices, inject(grid, choices));
     }
 
     @Test
-    void vanillaOptOutDisablesBigInputDespiteAnOnlineTianshuPool() throws Exception {
+    void vanillaOptOutDisablesBigInputDespiteAnOnlineTianshuPool() {
         var pool = new TimeWheelCraftingCpuPool(null, 1024, 0, 1, false);
         var choices = List.of(PlanningChoice.VANILLA);
         var grid = grid(ImmutableSet.of(pool), choices);
         assertTrue(BigCraftingMenus.hasTianshu(grid));
         assertFalse(BigCraftingMenus.planningEnabled(grid));
         assertNull(BigCraftingMenus.planningContext(host(grid)));
-        assertEquals(choices, inject(grid, choices));
     }
 
     @Test
-    void extendedRequestsKeepAnExplicitCpSatSelection() throws Exception {
+    void extendedRequestsKeepAnExplicitCpSatSelection() {
         var pool = new TimeWheelCraftingCpuPool(null, 0, 0, 1, false);
         var choices = List.of(PlanningChoice.engine(CpSatPlanningEngine.ID), PlanningChoice.VANILLA);
         var grid = grid(ImmutableSet.of(pool), choices);
         assertSame(grid, BigCraftingMenus.planningContext(host(grid)).grid());
-        assertEquals(choices, inject(grid, choices));
+    }
+
+    @Test
+    void eligibleTianshuContributesOnlyItsSelectionAndPreservesCoreFallbacks() throws Exception {
+        var service = new CraftingPlanningService(grid(ImmutableSet.of(), null));
+        var port = eligiblePort();
+        addProvider(service, port);
+        assertEquals(List.of(TIANSHU, PlanningChoice.VANILLA), service.resolve());
+
+        var other = new DefaultCraftingAlgorithmProviderState(OTHER.engineId(), 20, () -> {});
+        addProvider(service, other);
+        assertEquals(List.of(OTHER, TIANSHU, PlanningChoice.VANILLA), service.resolve());
+        port.setSelection(new CraftingAlgorithmSelection(TIANSHU.engineId(), -1));
+        assertEquals(List.of(OTHER, PlanningChoice.VANILLA), service.resolve());
+
+        port.setSelection(new CraftingAlgorithmSelection(ECO.engineId(), 30));
+        assertEquals(List.of(ECO, OTHER, PlanningChoice.VANILLA), service.resolve());
+        assertFalse(BigCraftingPlanningPolicy.enabled(true, service.resolve()));
+        port.setSelection(new CraftingAlgorithmSelection(CraftingPlanningEngines.VANILLA_ID, 30));
+        assertEquals(List.of(PlanningChoice.VANILLA), service.resolve());
+    }
+
+    @Test
+    void ineligiblePortWithdrawsOnlyItsOwnContributionAndCanResumeWithoutRemounting() throws Exception {
+        var service = new CraftingPlanningService(grid(ImmutableSet.of(), null));
+        var port = eligiblePort();
+        var controller = port.controller;
+        port.setSelection(new CraftingAlgorithmSelection(ECO.engineId(), 30));
+        addProvider(service, port);
+        var other = new DefaultCraftingAlgorithmProviderState(OTHER.engineId(), 20, () -> {});
+        addProvider(service, other);
+        var independentEco = addProvider(service,
+                new DefaultCraftingAlgorithmProviderState(ECO.engineId(), 10, () -> {}));
+        assertEquals(List.of(ECO, OTHER, PlanningChoice.VANILLA), service.resolve());
+
+        controller.cpuActive = false;
+        assertEquals(List.of(OTHER, ECO, PlanningChoice.VANILLA), service.resolve());
+        service.removeNode(independentEco);
+        assertEquals(List.of(OTHER, PlanningChoice.VANILLA), service.resolve());
+
+        port.controller = null;
+        assertEquals(List.of(OTHER, PlanningChoice.VANILLA), service.resolve());
+        port.controller = controller;
+        controller.cpuActive = true;
+        assertEquals(List.of(ECO, OTHER, PlanningChoice.VANILLA), service.resolve());
     }
 
     private static IActionHost host(IGrid grid) {
@@ -77,17 +142,56 @@ class TianshuPlanningBoundaryTest {
                 method.equals("getActionableNode") ? node : null);
     }
 
-    private static List<PlanningChoice> inject(IGrid grid, List<PlanningChoice> choices) throws Exception {
-        var hook = new TianshuPlanningServiceMixin() {};
-        var field = TianshuPlanningServiceMixin.class.getDeclaredField("grid");
-        field.setAccessible(true);
-        field.set(hook, grid);
-        var method = TianshuPlanningServiceMixin.class.getDeclaredMethod(
-                "ae2lt$requireTianshuCpu", List.class);
+    private static IGridNode addProvider(CraftingPlanningService service, CraftingAlgorithmProvider provider)
+            throws Exception {
+        var hook = new TianshuAlgorithmProviderEligibilityMixin() {};
+        var method = TianshuAlgorithmProviderEligibilityMixin.class.getDeclaredMethod(
+                "ae2lt$canContributeSelection", IGridNode.class, Operation.class);
         method.setAccessible(true);
-        @SuppressWarnings("unchecked")
-        var result = (List<PlanningChoice>) method.invoke(hook, choices);
-        return result;
+        var node = (IGridNode) Proxy.newProxyInstance(IGridNode.class.getClassLoader(),
+                new Class<?>[] {IGridNode.class}, (self, called, args) -> switch (called.getName()) {
+                    case "getService" -> provider;
+                    case "isOnline" -> method.invoke(hook, self, (Operation<Boolean>) ignored -> true);
+                    default -> throw new AssertionError(called);
+                });
+        service.addNode(node, null);
+        return node;
+    }
+
+    private static TestPort eligiblePort() throws Exception {
+        var port = allocateBlockEntity(TestPort.class);
+        var controller = allocateBlockEntity(TestController.class);
+        controller.provider = new DefaultCraftingAlgorithmProviderState(TIANSHU.engineId(),
+                BigCraftingPlanningPolicy.selectablePrivateEngines(), 0, () -> {});
+        controller.cpuActive = true;
+        port.controller = controller;
+        return port;
+    }
+
+    private static <T> T allocateBlockEntity(Class<T> type) throws Exception {
+        var unsafeType = Class.forName("sun.misc.Unsafe");
+        var field = unsafeType.getDeclaredField("theUnsafe");
+        field.setAccessible(true);
+        return type.cast(unsafeType.getMethod("allocateInstance", Class.class).invoke(field.get(null), type));
+    }
+
+    private static final class TestPort extends TianshuSupercomputerPortBlockEntity {
+        private TestController controller;
+
+        private TestPort() { super(null, null); }
+
+        @Override public TianshuSupercomputerControllerBlockEntity getController() { return controller; }
+    }
+
+    private static final class TestController extends TianshuSupercomputerControllerBlockEntity {
+        private DefaultCraftingAlgorithmProviderState provider;
+        private boolean cpuActive;
+
+        private TestController() { super(null, null); }
+
+        @Override public boolean isCpuActive() { return cpuActive; }
+        @Override public DefaultCraftingAlgorithmProviderState getCraftingAlgorithmProvider() { return provider; }
+        @Override public int getCraftingAlgorithmPriority() { return provider.getPriority(); }
     }
 
     private static IGrid grid(ImmutableSet<ICraftingCPU> cpus, List<PlanningChoice> choices) {

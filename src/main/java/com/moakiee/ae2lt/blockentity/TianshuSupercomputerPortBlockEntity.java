@@ -121,6 +121,11 @@ public class TianshuSupercomputerPortBlockEntity extends AENetworkedBlockEntity
         return ThunderboltV2PlanningEngine.ID;
     }
 
+    public boolean canProvideCraftingAlgorithm() {
+        var controller = getController();
+        return controller != null && controller.isCpuActive();
+    }
+
     @Override
     public List<ResourceLocation> getProvidedAlgorithms() {
         var controller = getController();
