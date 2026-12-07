@@ -11,7 +11,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import appeng.api.networking.IGrid;
+import appeng.api.stacks.AEKey;
 import appeng.api.storage.ISubMenuHost;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.menu.guisync.GuiSync;
@@ -19,6 +21,10 @@ import appeng.menu.me.crafting.CraftConfirmMenu;
 
 import com.moakiee.ae2lt.crafting.report.CraftingReportDiagnostics;
 import com.moakiee.ae2lt.crafting.report.CraftingReportMenuState;
+import com.moakiee.ae2lt.crafting.report.MissingSeedSync;
+import com.moakiee.ae2lt.crafting.report.UnencodedLoopDiagnostics;
+import com.moakiee.ae2lt.crafting.report.UnencodedLoopEncoder;
+import com.moakiee.ae2lt.crafting.report.UnencodedLoopSync;
 import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCPU;
 import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCpuPool;
 import com.moakiee.thunderbolt.api.crafting.CraftingPlanningEngines;
@@ -38,6 +44,9 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
     @GuiSync(30_101)
     private boolean ae2lt$showReport;
 
+    @Unique
+    private int ae2lt$replanDelay;
+
     @Inject(method = "<init>", at = @At("RETURN"))
     private void ae2lt$captureMenuSide(int id, Inventory inventory, ISubMenuHost host, CallbackInfo ci) {
         ae2lt$serverMenu = !inventory.player.level().isClientSide();
@@ -47,6 +56,9 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
     private void ae2lt$syncReportAvailability(CallbackInfo ci) {
         if (!ae2lt$serverMenu) {
             return;
+        }
+        if (ae2lt$replanDelay > 0 && --ae2lt$replanDelay == 0) {
+            ((CraftConfirmMenu) (Object) this).replan();
         }
         IGrid grid = getGrid();
         boolean hasTianshu = false;
@@ -86,9 +98,18 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
     @Unique
     private long ae2lt$calculationStartedNanos;
 
+    @Unique
+    @GuiSync(30_102)
+    private UnencodedLoopSync ae2lt$unencodedLoops;
+
+    @Unique
+    @GuiSync(30_103)
+    private MissingSeedSync ae2lt$missingSeeds;
+
     @Inject(method = "<init>", at = @At("RETURN"))
     private void ae2lt$initializeReportTimer(
             int id, Inventory inventory, ISubMenuHost host, CallbackInfo ci) {
+        ae2lt$clearLoopDiagnostics();
         // Some callers install a pre-started Future through setJob rather than planJob.
         // Start timing when the menu is created so that path cannot fall back to nanoTime() - 0.
         ae2lt$calculationStartedNanos = System.nanoTime();
@@ -99,7 +120,15 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
             CallbackInfoReturnable<Boolean> cir) {
         ae2lt$showReport = false;
         ae2lt$calculationNanos = 0L;
+        ae2lt$replanDelay = 0;
+        ae2lt$clearLoopDiagnostics();
         ae2lt$calculationStartedNanos = System.nanoTime();
+    }
+
+    @Unique
+    private void ae2lt$clearLoopDiagnostics() {
+        ae2lt$unencodedLoops = UnencodedLoopSync.none();
+        ae2lt$missingSeeds = MissingSeedSync.none();
     }
 
     @Inject(
@@ -124,10 +153,45 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
                 ae2lt$calculationNanos = measuredNanos;
             }
         }
+        ae2lt$clearLoopDiagnostics();
+        if (result != null && ae2lt$serverMenu && ae2lt$showReport) {
+            var menu = (CraftConfirmMenu) (Object) this;
+            ae2lt$unencodedLoops = UnencodedLoopDiagnostics.diagnose(getGrid(), menu.getPlayer().level(), result);
+            ae2lt$missingSeeds = MissingSeedSync.diagnose(result);
+        }
     }
 
     @Override
     public long ae2lt$getCalculationNanos() {
         return ae2lt$calculationNanos;
+    }
+
+    @Override
+    public UnencodedLoopSync ae2lt$getUnencodedLoops() {
+        return ae2lt$unencodedLoops;
+    }
+
+    @Override
+    public MissingSeedSync ae2lt$getMissingSeeds() {
+        return ae2lt$missingSeeds;
+    }
+
+    @Override
+    public void ae2lt$encodeUnencodedLoop(ServerPlayer player, AEKey what, int candidate,
+                                         int executionSeedMultiplier, int storedTaskMultiplier) {
+        var grid = getGrid();
+        var entry = ae2lt$unencodedLoops.find(what);
+        var menu = (CraftConfirmMenu) (Object) this;
+        if (!ae2lt$serverMenu || grid == null || job != null || ae2lt$replanDelay != 0
+                || entry == null || candidate < 0 || candidate >= entry.loops().size()
+                || !menu.stillValid(player)) {
+            return;
+        }
+        if (UnencodedLoopEncoder.encodeAndUpload(player, grid, what, candidate,
+                executionSeedMultiplier, storedTaskMultiplier)) {
+            // Let AE2 refresh its craftable-pattern index before planning again.
+            ae2lt$replanDelay = 2;
+            ae2lt$clearLoopDiagnostics();
+        }
     }
 }

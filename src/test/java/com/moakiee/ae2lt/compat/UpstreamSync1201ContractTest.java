@@ -37,9 +37,10 @@ class UpstreamSync1201ContractTest {
         }
         assertTrue(packets.size() > 2);
         assertEquals(java.util.List.of("ReturnToDeviceManagementPacket", "NetworkManagementRequestPacket",
-                        "NetworkManagementSyncPacket", "SelectOmniversalPatternPacket", "OpenEntityDeviceHubPacket"),
-                packets.subList(packets.size() - 5, packets.size()));
-        assertTrue(network.contains("PROTOCOL_VERSION = \"19\""),
+                        "NetworkManagementSyncPacket", "SelectOmniversalPatternPacket", "OpenEntityDeviceHubPacket",
+                        "EncodeUnencodedLoopPacket"),
+                packets.subList(packets.size() - 6, packets.size()));
+        assertTrue(network.contains("PROTOCOL_VERSION = \"20\""),
                 "reject clients with a different packet table");
     }
 

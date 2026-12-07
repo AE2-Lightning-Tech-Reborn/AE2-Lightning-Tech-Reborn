@@ -27,7 +27,10 @@ import appeng.util.ReadableNumberConverter;
 import com.moakiee.thunderbolt.ae2.crafting.ExactAmountFormatter;
 import com.moakiee.thunderbolt.ae2.crafting.ExactPlanReports;
 import com.moakiee.ae2lt.crafting.report.MissingMaterialBookmarks;
+import com.moakiee.ae2lt.crafting.report.MissingSeedSync;
+import com.moakiee.ae2lt.crafting.report.CraftingReportMenuState;
 import com.moakiee.ae2lt.crafting.report.CraftingReportStartState;
+import com.moakiee.ae2lt.crafting.report.UnencodedLoopSync;
 import com.moakiee.ae2lt.integration.eaep.EaepForceCraftingAccess;
 import com.moakiee.ae2lt.integration.jei.JeiBookmarkAccess;
 import com.moakiee.ae2lt.mixin.client.CraftConfirmScreenAccessor;
@@ -76,7 +79,7 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
         };
         visibleRows = Math.min(maxRows, preferredRows);
         imageHeight = HEADER_HEIGHT + visibleRows * ROW_HEIGHT + FOOTER_HEIGHT;
-        table = new AE2LtCraftConfirmTableRenderer(this, visibleRows);
+        table = new AE2LtCraftConfirmTableRenderer(this, visibleRows, this::unencodedLoops, this::missingSeeds);
         scrollbar.setHeight(visibleRows * ROW_HEIGHT);
         super.init();
     }
@@ -127,6 +130,8 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
         } else if (plan != null) {
             if (exact != null && !bigMode) {
                 cpuDetails = Component.translatable("gui.ae2lt.crafting_report.exact_preview");
+            } else if (plan.isSimulation() && !unencodedLoops().isEmpty()) {
+                cpuDetails = Component.translatable("gui.ae2lt.crafting_report.unencoded_loop.status");
             } else if (plan.isSimulation()) {
                 cpuDetails = GuiText.PartialPlan.text();
             } else if (menu.getCpuAvailableBytes() > 0) {
@@ -151,6 +156,16 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
         scrollbar.setCurrentScroll(scroll);
     }
 
+
+    private UnencodedLoopSync unencodedLoops() {
+        return menu instanceof CraftingReportMenuState state
+                ? state.ae2lt$getUnencodedLoops() : UnencodedLoopSync.none();
+    }
+
+    private MissingSeedSync missingSeeds() {
+        return menu instanceof CraftingReportMenuState state
+                ? state.ae2lt$getMissingSeeds() : MissingSeedSync.none();
+    }
 
     private static Component formatBytes(long bytes) {
         return Component.translatable(
@@ -216,6 +231,20 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
     public @Nullable StackWithBounds getStackUnderMouse(double mouseX, double mouseY) {
         StackWithBounds hovered = table.getHoveredStack();
         return hovered != null ? hovered : super.getStackUnderMouse(mouseX, mouseY);
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT || button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            StackWithBounds hovered = table.getHoveredStack();
+            var loops = unencodedLoops();
+            var loop = hovered == null ? null : loops.find(hovered.stack().what());
+            if (loop != null) {
+                switchToScreen(new UnencodedLoopScreen(this, loops, loop));
+                return true;
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override

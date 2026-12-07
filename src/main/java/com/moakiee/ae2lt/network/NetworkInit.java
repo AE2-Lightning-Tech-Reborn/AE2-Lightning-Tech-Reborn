@@ -13,6 +13,7 @@ import com.moakiee.ae2lt.network.railgun.RailgunRecoilFxPacket;
 import com.moakiee.ae2lt.network.tianshu.MaintenanceEditorSyncPacket;
 import com.moakiee.ae2lt.network.tianshu.MaintenanceSummarySyncPacket;
 import com.moakiee.ae2lt.network.tianshu.ClosedLoopResultPagePacket;
+import com.moakiee.ae2lt.network.tianshu.EncodeUnencodedLoopPacket;
 import com.moakiee.ae2lt.network.tianshu.OpenMaintenanceEditorPacket;
 import com.moakiee.ae2lt.network.tianshu.RequestClosedLoopResultPagePacket;
 import com.moakiee.ae2lt.network.tianshu.RequestUploadTargetsPacket;
@@ -41,7 +42,7 @@ public final class NetworkInit {
     // Version 17 adds upload target query identifiers.
     // Version 18 adds the owned entity device hub request.
     // Version 19 removes the Pigmee animation and research packets.
-    private static final String PROTOCOL_VERSION = "19";
+    private static final String PROTOCOL_VERSION = "20";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             id("main"),
             () -> PROTOCOL_VERSION,
@@ -405,6 +406,13 @@ public final class NetworkInit {
                 OpenEntityDeviceHubPacket::write,
                 OpenEntityDeviceHubPacket::decode,
                 OpenEntityDeviceHubPacket::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(
+                nextPacketId++,
+                EncodeUnencodedLoopPacket.class,
+                EncodeUnencodedLoopPacket::write,
+                EncodeUnencodedLoopPacket::decode,
+                EncodeUnencodedLoopPacket::handle,
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
     }
 
