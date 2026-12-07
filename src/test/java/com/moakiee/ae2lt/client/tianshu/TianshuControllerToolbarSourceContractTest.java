@@ -19,6 +19,7 @@ class TianshuControllerToolbarSourceContractTest {
         assertTrue(source.contains("TianshuControllerActionPacket.Action.AUTO_BUILD"));
         assertTrue(source.contains("TextureToggleButton.ButtonType.CPU_SELECTION"));
         assertTrue(source.contains("TianshuControllerActionPacket.Action.OPEN_ALGORITHM_SELECTION"));
-        assertTrue(source.contains("selection.setPosition(x, y + 22)"));
+        assertTrue(source.contains("addToSideBar(build)"));
+        assertTrue(source.contains("addToSideBar(selection)"));
     }
 }
