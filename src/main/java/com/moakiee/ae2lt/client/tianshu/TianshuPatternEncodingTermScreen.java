@@ -508,6 +508,12 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
     }
 
     @Override
+    public void removed() {
+        TianshuRecipeTransferContext.remember(menu);
+        super.removed();
+    }
+
+    @Override
     public void onClose() {
         if (config.isClearGridOnClose()) {
             menu.clear();

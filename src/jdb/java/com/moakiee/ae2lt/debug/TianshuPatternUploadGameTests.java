@@ -191,8 +191,12 @@ public final class TianshuPatternUploadGameTests {
             check(helper, a.uploadState == 1 && source.isEmpty() && !target.isEmpty(), "Alice upload succeeds");
             b.undoLastUpload();
             check(helper, source.isEmpty() && !target.isEmpty(), "Bob cannot undo Alice's receipt");
+            a.removed(alice);
+            a = new TianshuPatternEncodingTermMenu(33, alice.getInventory(), terminal);
+            alice.containerMenu = a;
             a.undoLastUpload();
-            check(helper, ItemStack.matches(first, source.getStackInSlot(0)) && target.isEmpty(), "Alice reclaims original paid pattern");
+            check(helper, ItemStack.matches(first, source.getStackInSlot(0)) && target.isEmpty(),
+                    "Alice reclaims the paid pattern after reopening the terminal");
             a.undoLastUpload();
             check(helper, source.getStackInSlot(0).getCount() == 1 && target.isEmpty(), "repeated undo cannot duplicate");
 

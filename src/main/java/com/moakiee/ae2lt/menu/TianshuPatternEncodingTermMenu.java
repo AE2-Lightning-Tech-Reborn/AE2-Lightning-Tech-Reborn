@@ -380,9 +380,6 @@ public class TianshuPatternEncodingTermMenu extends PatternEncodingTermMenu impl
 
     @Override
     public void removed(Player player) {
-        if (isClientSide()) {
-            com.moakiee.ae2lt.client.tianshu.TianshuRecipeTransferContext.remember(this);
-        }
         if (isServerSide()) {
             lastAutoUploadPattern = lastAutoUploadContents = ItemStack.EMPTY;
             if (closedLoopDraftDirty && tianshuMode == TianshuEncodingMode.CLOSED_LOOP) {
