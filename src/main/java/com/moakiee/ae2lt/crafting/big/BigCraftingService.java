@@ -8,6 +8,7 @@ import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
 import com.moakiee.ae2lt.crafting.runtime.CraftingExecutionState;
 import com.moakiee.ae2lt.crafting.runtime.CraftingTickBudget;
 import com.moakiee.thunderbolt.api.crafting.*;
+import com.moakiee.thunderbolt.compat.neoeco.NeoEcoFastPathCompat;
 import com.moakiee.thunderbolt.core.crafting.big.*;
 import com.moakiee.thunderbolt.core.crafting.planner.PlanningCancellation;
 import com.moakiee.thunderbolt.core.storage.big.*;
@@ -175,9 +176,11 @@ public final class BigCraftingService {
     }
 
     public void cancel() {
-        if (job != null) {
-            job.cancel();
+        var current = job;
+        if (current != null && !current.returning) {
+            current.cancel();
             changed();
+            NeoEcoFastPathCompat.cancelJob(host.getLevel(), current.id);
             tick();
         }
     }

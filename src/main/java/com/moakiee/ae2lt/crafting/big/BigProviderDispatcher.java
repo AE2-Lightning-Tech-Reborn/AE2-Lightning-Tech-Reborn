@@ -10,6 +10,7 @@ import appeng.crafting.inv.ListCraftingInventory;
 import com.moakiee.ae2lt.crafting.runtime.CraftingDispatch;
 import com.moakiee.ae2lt.crafting.runtime.api.DeferredCraftingProvider;
 import com.moakiee.thunderbolt.api.crafting.batch.*;
+import com.moakiee.thunderbolt.compat.neoeco.NeoEcoFastPathCompat;
 import com.moakiee.thunderbolt.core.crafting.batch.BatchCopyLimitPattern;
 import com.moakiee.thunderbolt.core.storage.big.BigAmounts;
 import net.minecraft.world.level.Level;
@@ -92,7 +93,7 @@ final class BigProviderDispatcher {
                     ? batch.pushBatch(details, recipe.template(), copies, view)
                     : (provider instanceof DeferredCraftingProvider deferred
                             ? deferred.pushPattern(details, recipe.template(), transaction.outputSink())
-                            : provider.pushPattern(details, recipe.template())) ? 0 : copies;
+                            : NeoEcoFastPathCompat.pushPattern(provider, details, recipe.template(), job.id)) ? 0 : copies;
             if (leftover < 0 || leftover > copies)
                 throw new IllegalStateException("Provider returned an invalid accepted count");
             long received = copies - leftover;
