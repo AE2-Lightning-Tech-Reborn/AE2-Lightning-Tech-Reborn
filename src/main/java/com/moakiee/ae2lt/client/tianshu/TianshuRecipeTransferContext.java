@@ -1,17 +1,31 @@
 package com.moakiee.ae2lt.client.tianshu;
 
+import appeng.api.implementations.menuobjects.ItemMenuHost;
+import appeng.menu.SlotSemantics;
+import appeng.menu.locator.MenuLocator;
+import appeng.menu.locator.MenuLocators;
+import appeng.parts.AEBasePart;
+import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuEncodingMode;
 import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.level.Level;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 
 /**
- * One-screen recipe-viewer context carrying recipe/category identity into the provider picker.
+ * Recipe-viewer context retained while the terminal keeps the same draft.
  * This class does not start encoding itself; the optional Alt shortcut starts it only after the
  * viewer confirms a successful transfer, while this remains a reusable metadata bridge.
  *
@@ -21,8 +35,11 @@ import net.minecraft.world.item.crafting.Recipe;
  * alias field. Viewer keywords are retained only as default values that can be copied into the
  * alias field.
  */
+@Mod.EventBusSubscriber(modid = AE2LightningTech.MODID, value = Dist.CLIENT)
 public final class TianshuRecipeTransferContext {
     private static final int ENCODING_RESULT_GRACE_TICKS = 5;
+    private static final int MAX_RETAINED_TERMINALS = 64;
+    private static final LinkedHashMap<TerminalKey, RetainedContext> retained = new LinkedHashMap<>();
     private static WeakReference<TianshuPatternEncodingTermMenu> owner = new WeakReference<>(null);
     private static Snapshot snapshot = Snapshot.EMPTY;
     private static ItemStack encodingSourcePattern = ItemStack.EMPTY;
@@ -127,11 +144,78 @@ public final class TianshuRecipeTransferContext {
     }
 
     public static synchronized Snapshot snapshotFor(TianshuPatternEncodingTermMenu menu) {
+        restore(menu);
         return owner.get() == menu ? snapshot : Snapshot.EMPTY;
     }
 
+    public static synchronized void remember(TianshuPatternEncodingTermMenu menu) {
+        if (owner.get() != menu) return;
+        var key = terminalKey(menu);
+        if (key == null) return;
+        retained.remove(key);
+        if (snapshot.sourceKey().isBlank()) return;
+        retained.put(key, new RetainedContext(snapshot, menu.tianshuMode, draft(menu)));
+        if (retained.size() > MAX_RETAINED_TERMINALS) {
+            retained.remove(retained.keySet().iterator().next());
+        }
+    }
+
+    private static void restore(TianshuPatternEncodingTermMenu menu) {
+        if (menu == null || owner.get() == menu) return;
+        var saved = retained.get(terminalKey(menu));
+        if (saved == null || saved.mode() != menu.tianshuMode || !sameDraft(saved.draft(), draft(menu))) return;
+        owner = new WeakReference<>(menu);
+        snapshot = saved.snapshot();
+        resetPendingEncoding();
+    }
+
+    private static TerminalKey terminalKey(TianshuPatternEncodingTermMenu menu) {
+        var locator = menu.getLocator();
+        ResourceLocation itemId = null;
+        if (menu.getTarget() instanceof AEBasePart part) {
+            locator = MenuLocators.forPart(part);
+        } else if (menu.getTarget() instanceof ItemMenuHost itemHost) {
+            Integer slot = itemHost.getSlot();
+            if (slot == null) return null;
+            locator = MenuLocators.forInventorySlot(slot);
+            itemId = BuiltInRegistries.ITEM.getKey(itemHost.getItemStack().getItem());
+        }
+        return locator == null ? null : new TerminalKey(menu.getPlayer().level().dimension(), locator, itemId);
+    }
+
+    private static List<ItemStack> draft(TianshuPatternEncodingTermMenu menu) {
+        var result = new ArrayList<ItemStack>();
+        for (var semantic : List.of(SlotSemantics.CRAFTING_GRID, SlotSemantics.PROCESSING_INPUTS,
+                SlotSemantics.PROCESSING_OUTPUTS, SlotSemantics.SMITHING_TABLE_TEMPLATE,
+                SlotSemantics.SMITHING_TABLE_BASE, SlotSemantics.SMITHING_TABLE_ADDITION,
+                SlotSemantics.STONECUTTING_INPUT)) {
+            menu.getSlots(semantic).forEach(slot -> result.add(slot.getItem().copy()));
+        }
+        return List.copyOf(result);
+    }
+
+    private static boolean sameDraft(List<ItemStack> left, List<ItemStack> right) {
+        if (left.size() != right.size()) return false;
+        for (int i = 0; i < left.size(); i++) {
+            if (!ItemStack.matches(left.get(i), right.get(i))) return false;
+        }
+        return true;
+    }
+
+    @SubscribeEvent
+    public static synchronized void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        retained.clear();
+        owner = new WeakReference<>(null);
+        snapshot = Snapshot.EMPTY;
+        resetPendingEncoding();
+    }
+
+    private record TerminalKey(ResourceKey<Level> dimension, MenuLocator locator, ResourceLocation itemId) { }
+    private record RetainedContext(Snapshot snapshot, TianshuEncodingMode mode, List<ItemStack> draft) { }
+
     public static synchronized void clear(TianshuPatternEncodingTermMenu menu) {
         if (menu == null) return;
+        retained.remove(terminalKey(menu));
         owner = new WeakReference<>(menu);
         snapshot = Snapshot.EMPTY;
         resetPendingEncoding();
@@ -143,6 +227,7 @@ public final class TianshuRecipeTransferContext {
      */
     public static synchronized void beginEncoding(
             TianshuPatternEncodingTermMenu menu, ItemStack currentPattern) {
+        restore(menu);
         if (owner.get() != menu || snapshot.sourceKey().isBlank()) {
             resetPendingEncoding();
             return;
