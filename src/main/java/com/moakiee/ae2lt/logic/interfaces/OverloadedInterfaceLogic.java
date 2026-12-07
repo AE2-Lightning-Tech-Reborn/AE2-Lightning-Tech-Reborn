@@ -382,7 +382,11 @@ public class OverloadedInterfaceLogic extends InterfaceLogic {
         }
 
         public ConfigInventory cfg() {
-            return logic.getConfig();
+            try {
+                return (ConfigInventory) F_CONFIG.get(logic);
+            } catch (IllegalAccessException exception) {
+                throw new IllegalStateException("Failed to read interface config", exception);
+            }
         }
 
         public long capForSlot(int slot) {

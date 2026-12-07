@@ -9,6 +9,7 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.cells.ICellWorkbenchItem;
 import appeng.blockentity.storage.DriveBlockEntity;
+import appeng.capabilities.Capabilities;
 import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEItems;
 import com.moakiee.ae2lt.logic.interfaces.BufferedInterfaceInput;
@@ -77,7 +78,10 @@ public final class OverloadedInterfacePassiveInputGameTests {
     public static void rejectingNetworkRetainsInputThroughSaveReloadAndRecovery(GameTestHelper helper) {
         var owner = fixture(helper, true, false);
         helper.runAfterDelay(40, () -> {
-            var input = owner.getExposedGenericInv();
+            var input = owner.getCapability(Capabilities.GENERIC_INTERNAL_INV, Direction.UP).orElse(null);
+            check(input != null && input == owner.getExposedGenericInv(), "generic capability bypassed passive input");
+            check(input.insert(0, STONE, 64, Actionable.SIMULATE) == 64 && buffer(owner).isEmpty(),
+                    "generic capability simulation must not claim input");
             check(input.insert(0, STONE, 64, Actionable.MODULATE) == 64, "empty network must allow local buffering");
         });
         helper.runAfterDelay(55, () -> {

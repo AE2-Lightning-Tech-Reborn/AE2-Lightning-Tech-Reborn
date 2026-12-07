@@ -21,7 +21,6 @@ import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fluids.FluidStack;
 
 import appeng.client.gui.style.Blitter;
-import appeng.client.gui.style.FluidBlitter;
 import appeng.client.gui.widgets.ITooltip;
 import appeng.core.localization.Tooltips;
 
@@ -31,7 +30,7 @@ import com.moakiee.ae2lt.menu.CrystalCatalyzerMenu;
 /**
  * Vertical fluid tank widget for the Crystal Catalyzer.
  *
- * <p>Fluid fills the tank interior using AE2's {@link FluidBlitter} (actual fluid texture,
+ * <p>Fluid fills the tank interior using AE2's fluid sprite (actual fluid texture,
  * matching Advanced AE's reaction chamber), and the bright tick marks baked into the tank
  * background are redrawn on top as 1-pixel-tall strips so they remain visible regardless of
  * fluid level (without smearing the dull interior colour over the fluid).</p>
@@ -114,29 +113,8 @@ public class CrystalCatalyzerFluidWidget extends AbstractWidget implements ITool
 
     @Override
     protected void renderWidget(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        FluidStack fluid = fluidSupplier.get();
-        if (!fluid.isEmpty()) {
-            int capacity = Math.max(1, capacitySupplier.getAsInt());
-            int filled = (int) Math.round((double) height * (double) fluid.getAmount() / (double) capacity);
-            filled = Math.max(0, Math.min(filled, height));
-            if (filled > 0) {
-                // FluidBlitter.dest(w, h) stretches a 16x16 fluid texture to fit the
-                // destination. Our inner tank is 53 px tall, so a single dest call
-                // would vertically stretch the fluid. Tile the texture bottom-up in
-                // 16-px chunks instead, keeping its native aspect ratio. Only the
-                // final (top) chunk gets clipped when filled is not a multiple of 16.
-                int y = getY() + height;
-                int remaining = filled;
-                while (remaining > 0) {
-                    int chunk = Math.min(16, remaining);
-                    y -= chunk;
-                    FluidBlitter.create(fluid)
-                            .dest(getX(), y, width, chunk)
-                            .blit(guiGraphics);
-                    remaining -= chunk;
-                }
-            }
-        }
+        TankFluidRenderer.draw(guiGraphics, fluidSupplier.get(), capacitySupplier.getAsInt(),
+                getX(), getY(), width, height, false);
 
         // 把刻度行从原贴图挑出来(只 1px 高的亮色行),盖到流体最上层,
         // 模仿 AdvAE 反应仓的"水填满内腔 + 刻度叠在水之上"的视觉效果。

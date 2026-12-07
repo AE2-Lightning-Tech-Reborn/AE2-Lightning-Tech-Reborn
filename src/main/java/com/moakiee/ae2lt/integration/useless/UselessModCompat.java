@@ -19,6 +19,8 @@ public final class UselessModCompat {
     private static final Logger LOG = LoggerFactory.getLogger(UselessModCompat.class);
     private static final ResourceLocation PATTERN_ID =
             new ResourceLocation("useless_mod", "omniversal_pattern");
+    private static final ResourceLocation ICON_ID =
+            new ResourceLocation("useless_mod", "omniversal_mold_hub");
     private static boolean reportedFailure;
 
     private UselessModCompat() {
@@ -35,7 +37,7 @@ public final class UselessModCompat {
     }
 
     public static ItemStack icon() {
-        return isLoaded() ? new ItemStack(BuiltInRegistries.ITEM.get(PATTERN_ID)) : ItemStack.EMPTY;
+        return isLoaded() ? new ItemStack(BuiltInRegistries.ITEM.get(ICON_ID)) : ItemStack.EMPTY;
     }
 
     public static long recipeGeneration() {

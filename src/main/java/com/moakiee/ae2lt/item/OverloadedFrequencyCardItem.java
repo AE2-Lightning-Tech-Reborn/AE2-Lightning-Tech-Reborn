@@ -256,12 +256,7 @@ public class OverloadedFrequencyCardItem extends UpgradeCardItem {
                     requireAutoConnect, requireBound, energy);
         }
 
-        // Cards installed inside a wireless terminal's upgrade slot only feed the
-        // read-only auto-connect path: their auto-connect flag and frequency are
-        // read, never mutated here (mutations would be lost because the upgrade
-        // inventory returns deserialized snapshots). Configuration of a
-        // terminal-installed card happens through the in-terminal GUI instead.
-        if (requireAutoConnect) {
+        if (requireBound) {
             for (var stack : TerminalFrequencyCardFinder.findFrequencyCards(player)) {
                 addCandidate(candidates, FrequencyCardCandidateSelector.Source.WIRELESS_TERMINAL,
                         stack, playerUuid, requireAutoConnect, requireBound, energy);
