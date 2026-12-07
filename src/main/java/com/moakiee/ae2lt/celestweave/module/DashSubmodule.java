@@ -1,5 +1,7 @@
 package com.moakiee.ae2lt.celestweave.module;
 
+import net.minecraft.world.entity.LivingEntity;
+
 import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.nbt.CompoundTag;
@@ -24,6 +26,11 @@ public final class DashSubmodule extends AbstractCelestweaveArmorSubmodule {
     private static final String TAG_READY_AT_TICK = "DashReadyAtTick";
 
     private DashSubmodule() {}
+
+    @Override
+    public boolean supportsWearer(@Nullable LivingEntity wearer) {
+        return wearer instanceof Player;
+    }
 
     @Override
     public String id() {

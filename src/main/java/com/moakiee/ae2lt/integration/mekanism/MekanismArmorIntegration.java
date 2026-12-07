@@ -22,6 +22,7 @@ import mekanism.common.util.UnitDisplayUtils;
 import org.jetbrains.annotations.Nullable;
 
 import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.celestweave.ArmorWearer;
 import com.moakiee.ae2lt.celestweave.MekanismProtectionRules;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.celestweave.module.MekanismProtectionSubmodule;
@@ -101,7 +102,7 @@ public final class MekanismArmorIntegration {
         return CelestweaveArmorState.isSubmoduleRuntimeActive(stack, submoduleId);
     }
 
-    public static void tickRadiationRegeneration(ServerPlayer player) {
+    public static void tickRadiationRegeneration(LivingEntity player) {
         var radiationManager = IRadiationManager.INSTANCE;
         double radiationLevel = radiationManager.getRadiationLevel(player);
         // 1.20.1: RadiationScale is a nested enum of RadiationManager and IRadiationManager
@@ -117,8 +118,8 @@ public final class MekanismArmorIntegration {
         float healthBefore = player.getHealth();
         player.heal(MekanismProtectionRules.radiationHealing(
                 RadiationManager.RadiationScale.getScaledDoseSeverity(radiationLevel)));
-        if (player.getHealth() > healthBefore) {
-            CelestweaveAdvancementService.awardRadiationAssimilation(player);
+        if (player.getHealth() > healthBefore && player instanceof ServerPlayer serverPlayer) {
+            CelestweaveAdvancementService.awardRadiationAssimilation(serverPlayer);
         }
     }
 
@@ -129,10 +130,10 @@ public final class MekanismArmorIntegration {
     public static void absorbLaserEnergy(
             LivingEntity target,
             FloatingLong absorbedEnergy) {
-        if (!(target instanceof ServerPlayer player)) {
+        if (!ArmorWearer.canRun(target)) {
             return;
         }
-        ItemStack chest = CelestweaveEquipmentAccess.findArmor(player, EquipmentSlot.CHEST);
+        ItemStack chest = CelestweaveEquipmentAccess.findArmor(target, EquipmentSlot.CHEST);
         if (chest.isEmpty()
                 || !CelestweaveArmorState.isSubmoduleRuntimeActive(
                         chest,
@@ -151,6 +152,6 @@ public final class MekanismArmorIntegration {
         long forgeEnergy = convertedEnergy.greaterThan(MAX_SIGNED_LONG)
                 ? Long.MAX_VALUE
                 : Math.max(0L, convertedEnergy.longValue());
-        ArmorEnergyService.receiveExternalEnergy(player, chest, forgeEnergy);
+        ArmorEnergyService.receiveExternalEnergy(target, chest, forgeEnergy);
     }
 }

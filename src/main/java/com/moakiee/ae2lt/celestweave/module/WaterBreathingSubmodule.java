@@ -1,5 +1,7 @@
 package com.moakiee.ae2lt.celestweave.module;
 
+import net.minecraft.world.entity.LivingEntity;
+
 import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.world.effect.MobEffectInstance;
@@ -46,21 +48,21 @@ public final class WaterBreathingSubmodule extends AbstractCelestweaveArmorSubmo
     }
 
     @Override
-    public void onActivated(@Nullable Player player, Dist dist, ItemStack armor) {
+    public void onActivated(@Nullable LivingEntity player, Dist dist, ItemStack armor) {
         if (player != null && dist == Dist.DEDICATED_SERVER) {
             applyEffect(player);
         }
     }
 
     @Override
-    public void onDeactivated(@Nullable Player player, Dist dist, ItemStack armor) {
+    public void onDeactivated(@Nullable LivingEntity player, Dist dist, ItemStack armor) {
         if (player != null && dist == Dist.DEDICATED_SERVER) {
             player.removeEffect(MobEffects.WATER_BREATHING);
         }
     }
 
     @Override
-    public int tickActive(@Nullable Player player, Dist dist, ItemStack armor) {
+    public int tickActive(@Nullable LivingEntity player, Dist dist, ItemStack armor) {
         if (player != null && dist == Dist.DEDICATED_SERVER
                 && player.tickCount % REFRESH_INTERVAL_TICKS == 0) {
             applyEffect(player);
@@ -68,7 +70,22 @@ public final class WaterBreathingSubmodule extends AbstractCelestweaveArmorSubmo
         return 0;
     }
 
-    private static void applyEffect(Player player) {
+    @Override
+    public void onActivated(@Nullable Player player, Dist dist, ItemStack armor) {
+        onActivated((LivingEntity) player, dist, armor);
+    }
+
+    @Override
+    public void onDeactivated(@Nullable Player player, Dist dist, ItemStack armor) {
+        onDeactivated((LivingEntity) player, dist, armor);
+    }
+
+    @Override
+    public int tickActive(@Nullable Player player, Dist dist, ItemStack armor) {
+        return tickActive((LivingEntity) player, dist, armor);
+    }
+
+    private static void applyEffect(LivingEntity player) {
         player.addEffect(new MobEffectInstance(
                 MobEffects.WATER_BREATHING,
                 EFFECT_DURATION_TICKS,

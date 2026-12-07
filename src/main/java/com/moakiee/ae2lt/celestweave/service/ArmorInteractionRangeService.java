@@ -3,7 +3,7 @@ package com.moakiee.ae2lt.celestweave.service;
 import java.util.List;
 import java.util.UUID;
 
-import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -23,7 +23,7 @@ public final class ArmorInteractionRangeService {
     private ArmorInteractionRangeService() {
     }
 
-    public static void tick(ServerPlayer player, List<ActiveCapability> capabilities) {
+    public static void tick(LivingEntity player, List<ActiveCapability> capabilities) {
         double blockBonus = 0.0D;
         double entityBonus = 0.0D;
         for (var active : capabilities) {
@@ -39,7 +39,7 @@ public final class ArmorInteractionRangeService {
     }
 
     private static void updateModifier(
-            ServerPlayer player,
+            LivingEntity player,
             Attribute attribute,
             UUID id,
             double amount) {

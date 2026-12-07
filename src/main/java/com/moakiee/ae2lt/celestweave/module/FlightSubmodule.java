@@ -1,5 +1,7 @@
 package com.moakiee.ae2lt.celestweave.module;
 
+import net.minecraft.world.entity.LivingEntity;
+
 import java.util.List;
 
 import org.jetbrains.annotations.Nullable;
@@ -30,6 +32,11 @@ public final class FlightSubmodule extends AbstractCelestweaveArmorSubmodule {
     private static final String LEGACY_TAG_HAD_GAME_MODE_FLIGHT = "FlightHadGameModeFlight";
     private static final float SPEED_EPSILON = 1.0E-6F;
     private FlightSubmodule() {}
+
+    @Override
+    public boolean supportsWearer(@Nullable LivingEntity wearer) {
+        return wearer instanceof Player;
+    }
 
     @Override
     public String id() {

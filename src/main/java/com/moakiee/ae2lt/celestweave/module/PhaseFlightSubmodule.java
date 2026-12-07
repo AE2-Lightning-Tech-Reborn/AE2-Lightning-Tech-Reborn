@@ -1,5 +1,7 @@
 package com.moakiee.ae2lt.celestweave.module;
 
+import net.minecraft.world.entity.LivingEntity;
+
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -45,6 +47,11 @@ public final class PhaseFlightSubmodule extends AbstractCelestweaveArmorSubmodul
     private static final int ESCAPE_PHASE_TICKS = 40;
 
     private PhaseFlightSubmodule() {
+    }
+
+    @Override
+    public boolean supportsWearer(@Nullable LivingEntity wearer) {
+        return wearer instanceof Player;
     }
 
     @Override

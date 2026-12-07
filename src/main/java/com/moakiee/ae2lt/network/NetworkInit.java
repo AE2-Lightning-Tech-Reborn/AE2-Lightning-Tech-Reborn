@@ -4,6 +4,7 @@ import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.network.hub.DeviceHubActionPacket;
 import com.moakiee.ae2lt.network.hub.DeviceHubSyncPacket;
 import com.moakiee.ae2lt.network.hub.OpenDeviceHubPacket;
+import com.moakiee.ae2lt.network.hub.OpenEntityDeviceHubPacket;
 import com.moakiee.ae2lt.network.railgun.RailgunBeamChainFxPacket;
 import com.moakiee.ae2lt.network.railgun.RailgunBeamTogglePacket;
 import com.moakiee.ae2lt.network.railgun.RailgunBeamUpdatePacket;
@@ -38,7 +39,8 @@ public final class NetworkInit {
     // Version 11 adds wireless JEI crafting requests and craftable ingredient offers.
     // Version 12 requires executable exact reports in native AE2 confirmation packets.
     // Version 17 adds upload target query identifiers.
-    private static final String PROTOCOL_VERSION = "17";
+    // Version 18 adds the owned entity device hub request.
+    private static final String PROTOCOL_VERSION = "18";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             id("main"),
             () -> PROTOCOL_VERSION,
@@ -416,6 +418,13 @@ public final class NetworkInit {
                 SelectOmniversalPatternPacket::write,
                 SelectOmniversalPatternPacket::decode,
                 SelectOmniversalPatternPacket::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(
+                nextPacketId++,
+                OpenEntityDeviceHubPacket.class,
+                OpenEntityDeviceHubPacket::write,
+                OpenEntityDeviceHubPacket::decode,
+                OpenEntityDeviceHubPacket::handle,
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
     }
 

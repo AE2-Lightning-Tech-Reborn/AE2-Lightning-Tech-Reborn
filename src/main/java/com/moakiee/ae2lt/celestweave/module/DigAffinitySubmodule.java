@@ -1,5 +1,7 @@
 package com.moakiee.ae2lt.celestweave.module;
 
+import net.minecraft.world.entity.LivingEntity;
+
 import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.world.entity.player.Player;
@@ -11,6 +13,11 @@ public final class DigAffinitySubmodule extends AbstractCelestweaveArmorSubmodul
     public static final DigAffinitySubmodule INSTANCE = new DigAffinitySubmodule();
 
     private DigAffinitySubmodule() {
+    }
+
+    @Override
+    public boolean supportsWearer(@Nullable LivingEntity wearer) {
+        return wearer instanceof Player;
     }
 
     @Override

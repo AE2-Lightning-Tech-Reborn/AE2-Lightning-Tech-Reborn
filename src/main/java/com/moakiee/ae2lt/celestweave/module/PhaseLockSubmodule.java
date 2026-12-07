@@ -1,5 +1,7 @@
 package com.moakiee.ae2lt.celestweave.module;
 
+import net.minecraft.world.entity.LivingEntity;
+
 import java.util.List;
 
 import org.jetbrains.annotations.Nullable;
@@ -32,6 +34,11 @@ public final class PhaseLockSubmodule extends AbstractCelestweaveArmorSubmodule 
     public static final String BLOCK_EXTERNAL_TELEPORTS_CONFIG_KEY = "phase_block_external_teleports";
 
     private PhaseLockSubmodule() {
+    }
+
+    @Override
+    public boolean supportsWearer(@Nullable LivingEntity wearer) {
+        return wearer instanceof Player;
     }
 
     @Override
