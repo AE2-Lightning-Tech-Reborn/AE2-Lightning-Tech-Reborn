@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.jetbrains.annotations.Nullable;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 
 import appeng.api.stacks.AEKey;
@@ -13,15 +14,21 @@ import appeng.menu.guisync.PacketWritable;
 
 /**
  * Missing report entries whose only network recipes form a loop that Thunderbolt will not plan
- * until the player encodes it as a closed-loop pattern. Carries one discovered loop per entry so
- * the client can explain which patterns close the cycle.
+ * until the player encodes it as a closed-loop pattern. Carries discovered loops plus a live
+ * snapshot of each seed's stock in connected Tianshu seed storages and the ME network.
  */
-public record UnencodedLoopSync(List<Entry> entries) implements PacketWritable {
+public record UnencodedLoopSync(
+        List<Entry> entries,
+        List<TianshuTarget> tianshuTargets,
+        List<SeedStock> seedStocks) implements PacketWritable {
     static final int MAX_ENTRIES = 8;
     public static final int MAX_LOOPS = 4;
     static final int MAX_MEMBERS = 27;
     static final int MAX_STACKS = 9;
-    private static final UnencodedLoopSync NONE = new UnencodedLoopSync(List.of());
+    static final int MAX_TIANSHU = 16;
+    static final int MAX_SEED_STOCKS = 64;
+    static final int MAX_VARIANTS = 8;
+    private static final UnencodedLoopSync NONE = new UnencodedLoopSync(List.of(), List.of(), List.of());
 
     /** {@code candidateCount} counts every discovered loop; only the first few are synced. */
     public record Entry(AEKey what, int candidateCount, List<Loop> loops) {
@@ -54,12 +61,57 @@ public record UnencodedLoopSync(List<Entry> entries) implements PacketWritable {
         }
     }
 
+    /** Linked Tianshu supercomputer on the grid that can host or store closed-loop seeds. */
+    public record TianshuTarget(BlockPos pos, String dimension, boolean supportsSeeds, boolean uploadTarget) {
+    }
+
+    /** Alternate key sharing a seed's base identity ({@link AEKey#dropSecondary()}) found in storage. */
+    public record VariantStock(AEKey what, long networkAmount, List<Long> tianshuStored) {
+        public VariantStock {
+            tianshuStored = List.copyOf(tianshuStored);
+        }
+    }
+
+    /** Live stock snapshot for one seed key across the ME network and every linked Tianshu. */
+    public record SeedStock(
+            AEKey what,
+            long networkAmount,
+            List<Long> tianshuStored,
+            List<VariantStock> variants) {
+        public SeedStock {
+            tianshuStored = List.copyOf(tianshuStored);
+            variants = List.copyOf(variants);
+        }
+
+        public long totalTianshuStored() {
+            long total = 0L;
+            for (long value : tianshuStored) {
+                try {
+                    total = Math.addExact(total, Math.max(0L, value));
+                } catch (ArithmeticException overflow) {
+                    return Long.MAX_VALUE;
+                }
+            }
+            return total;
+        }
+    }
+
     public UnencodedLoopSync {
         entries = List.copyOf(entries);
+        tianshuTargets = List.copyOf(tianshuTargets);
+        seedStocks = List.copyOf(seedStocks);
+    }
+
+    public UnencodedLoopSync(List<Entry> entries) {
+        this(entries, List.of(), List.of());
     }
 
     public UnencodedLoopSync(RegistryFriendlyByteBuf data) {
-        this(readEntries(data));
+        this(readPayload(data));
+    }
+
+    private UnencodedLoopSync(DecodedPayload payload) {
+        this(payload.entries(), payload.tianshuTargets(), payload.seedStocks());
     }
 
     public static UnencodedLoopSync none() {
@@ -73,6 +125,13 @@ public record UnencodedLoopSync(List<Entry> entries) implements PacketWritable {
     public @Nullable Entry find(AEKey what) {
         for (var entry : entries) {
             if (entry.what().equals(what)) return entry;
+        }
+        return null;
+    }
+
+    public @Nullable SeedStock stockOf(AEKey what) {
+        for (var stock : seedStocks) {
+            if (stock.what().equals(what)) return stock;
         }
         return null;
     }
@@ -96,6 +155,61 @@ public record UnencodedLoopSync(List<Entry> entries) implements PacketWritable {
                 }
             }
         }
+        data.writeVarInt(tianshuTargets.size());
+        for (var target : tianshuTargets) {
+            data.writeBlockPos(target.pos());
+            data.writeUtf(target.dimension(), 128);
+            data.writeBoolean(target.supportsSeeds());
+            data.writeBoolean(target.uploadTarget());
+        }
+        data.writeVarInt(seedStocks.size());
+        for (var stock : seedStocks) {
+            AEKey.writeKey(data, stock.what());
+            data.writeVarLong(stock.networkAmount());
+            writeLongList(data, stock.tianshuStored());
+            data.writeVarInt(stock.variants().size());
+            for (var variant : stock.variants()) {
+                AEKey.writeKey(data, variant.what());
+                data.writeVarLong(variant.networkAmount());
+                writeLongList(data, variant.tianshuStored());
+            }
+        }
+    }
+
+    private record DecodedPayload(
+            List<Entry> entries,
+            List<TianshuTarget> tianshuTargets,
+            List<SeedStock> seedStocks) {
+    }
+
+    private static DecodedPayload readPayload(RegistryFriendlyByteBuf data) {
+        var entries = readEntries(data);
+        int targetCount = bounded(data.readVarInt(), MAX_TIANSHU);
+        var targets = new ArrayList<TianshuTarget>(targetCount);
+        for (int i = 0; i < targetCount; i++) {
+            targets.add(new TianshuTarget(
+                    data.readBlockPos(),
+                    data.readUtf(128),
+                    data.readBoolean(),
+                    data.readBoolean()));
+        }
+        int stockCount = bounded(data.readVarInt(), MAX_SEED_STOCKS);
+        var stocks = new ArrayList<SeedStock>(stockCount);
+        for (int i = 0; i < stockCount; i++) {
+            var what = AEKey.readKey(data);
+            long networkAmount = Math.max(0L, data.readVarLong());
+            var tianshuStored = readLongList(data, targetCount);
+            int variantCount = bounded(data.readVarInt(), MAX_VARIANTS);
+            var variants = new ArrayList<VariantStock>(variantCount);
+            for (int v = 0; v < variantCount; v++) {
+                var variantKey = AEKey.readKey(data);
+                long variantNet = Math.max(0L, data.readVarLong());
+                var variantStored = readLongList(data, targetCount);
+                variants.add(new VariantStock(variantKey, variantNet, variantStored));
+            }
+            stocks.add(new SeedStock(what, networkAmount, tianshuStored, variants));
+        }
+        return new DecodedPayload(entries, targets, stocks);
     }
 
     private static List<Entry> readEntries(RegistryFriendlyByteBuf data) {
@@ -135,6 +249,23 @@ public record UnencodedLoopSync(List<Entry> entries) implements PacketWritable {
             if (stack != null) stacks.add(stack);
         }
         return stacks;
+    }
+
+    private static void writeLongList(RegistryFriendlyByteBuf data, List<Long> values) {
+        data.writeVarInt(values.size());
+        for (long value : values) data.writeVarLong(Math.max(0L, value));
+    }
+
+    private static List<Long> readLongList(RegistryFriendlyByteBuf data, int expectedSize) {
+        int size = bounded(data.readVarInt(), MAX_TIANSHU);
+        if (size != expectedSize) {
+            throw new IllegalArgumentException("invalid tianshu stock length: " + size);
+        }
+        var result = new ArrayList<Long>(size);
+        for (int i = 0; i < size; i++) {
+            result.add(Math.max(0L, data.readVarLong()));
+        }
+        return result;
     }
 
     private static int bounded(int size, int max) {

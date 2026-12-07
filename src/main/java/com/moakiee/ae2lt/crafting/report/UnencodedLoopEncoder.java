@@ -29,13 +29,23 @@ public final class UnencodedLoopEncoder {
     }
 
     /** Returns true when the loop was stored, so the caller can replan with it. */
-    public static boolean encodeAndUpload(ServerPlayer player, IGrid grid, AEKey what, int candidate) {
+    public static boolean encodeAndUpload(
+            ServerPlayer player,
+            IGrid grid,
+            AEKey what,
+            int candidate,
+            int executionSeedMultiplier,
+            int storedTaskMultiplier) {
         var level = player.level();
         // Rediscover instead of trusting client data: the candidate order matches the report's.
         var candidates = ClosedLoopDiscoveryService.discover(grid.getCraftingService(), level, what);
         if (candidate < 0 || candidate >= candidates.size()) return fail(player, "stale");
         var authored = ClosedLoopPatternAuthoringService.createFromDraft(
-                candidates.get(candidate).payload().memberPatterns(), what, 1, 1, level);
+                candidates.get(candidate).payload().memberPatterns(),
+                what,
+                Math.max(1, executionSeedMultiplier),
+                Math.max(1, storedTaskMultiplier),
+                level);
         if (!authored.valid()) return fail(player, "invalid");
 
         var available = TianshuTerminalHost.availableTianshu(grid);

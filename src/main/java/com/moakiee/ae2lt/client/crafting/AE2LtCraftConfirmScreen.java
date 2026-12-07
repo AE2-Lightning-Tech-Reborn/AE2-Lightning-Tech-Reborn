@@ -237,9 +237,10 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT || button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             StackWithBounds hovered = table.getHoveredStack();
-            var loop = hovered == null ? null : unencodedLoops().find(hovered.stack().what());
+            var loops = unencodedLoops();
+            var loop = hovered == null ? null : loops.find(hovered.stack().what());
             if (loop != null) {
-                switchToScreen(new UnencodedLoopScreen(this, loop));
+                switchToScreen(new UnencodedLoopScreen(this, loops, loop));
                 return true;
             }
         }

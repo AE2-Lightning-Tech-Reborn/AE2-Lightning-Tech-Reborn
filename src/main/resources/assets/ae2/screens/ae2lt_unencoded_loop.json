@@ -2,10 +2,10 @@
   "$schema": "schema.json",
   "includes": ["common/common.json"],
   "background": {
-    "texture": "ae2lt:textures/guis/ae2lt_craftingreport.png",
-    "textureWidth": 238,
-    "textureHeight": 260,
-    "srcRect": [0, 0, 238, 260]
+    "texture": "ae2lt:textures/guis/ae2lt_cycling_craftingreport.png",
+    "textureWidth": 384,
+    "textureHeight": 256,
+    "srcRect": [0, 0, 332, 217]
   },
   "text": {
     "dialog_title": {
@@ -16,15 +16,18 @@
       "align": "LEFT"
     },
     "candidate": {
-      "position": { "left": 141, "top": 235 },
+      "position": { "left": 176, "top": 196 },
       "align": "CENTER"
     }
   },
   "widgets": {
-    "back": { "left": 9, "top": 229, "width": 32, "height": 20 },
-    "encode": { "left": 45, "top": 229, "width": 50, "height": 20 },
-    "previousCandidate": { "left": 99, "top": 229, "width": 16, "height": 20 },
-    "nextCandidate": { "left": 167, "top": 229, "width": 16, "height": 20 },
-    "fit": { "left": 187, "top": 229, "width": 42, "height": 20 }
+    "scrollbar": { "left": 314, "top": 27, "height": 160 },
+    "executionMultiplier": { "left": 225, "top": 8, "width": 32, "height": 12 },
+    "storedMultiplier": { "left": 288, "top": 8, "width": 32, "height": 12 },
+    "back": { "left": 9, "top": 190, "width": 42, "height": 20 },
+    "fit": { "left": 55, "top": 190, "width": 54, "height": 20 },
+    "previousCandidate": { "left": 128, "top": 190, "width": 16, "height": 20 },
+    "nextCandidate": { "left": 208, "top": 190, "width": 16, "height": 20 },
+    "encode": { "left": 246, "top": 190, "width": 74, "height": 20 }
   }
 }

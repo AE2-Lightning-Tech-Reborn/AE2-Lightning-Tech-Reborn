@@ -175,12 +175,18 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
     }
 
     @Override
-    public void ae2lt$encodeUnencodedLoop(ServerPlayer player, AEKey what, int candidate) {
+    public void ae2lt$encodeUnencodedLoop(
+            ServerPlayer player,
+            AEKey what,
+            int candidate,
+            int executionSeedMultiplier,
+            int storedTaskMultiplier) {
         var grid = getGrid();
         if (!ae2lt$serverMenu || grid == null || ae2lt$unencodedLoops.find(what) == null) {
             return;
         }
-        if (UnencodedLoopEncoder.encodeAndUpload(player, grid, what, candidate)) {
+        if (UnencodedLoopEncoder.encodeAndUpload(
+                player, grid, what, candidate, executionSeedMultiplier, storedTaskMultiplier)) {
             // AE2 rebuilds the craftable pattern index at the end of the grid tick.
             ae2lt$replanDelay = 2;
         }
