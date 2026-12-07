@@ -21,12 +21,11 @@ final class MatrixMigrationWidget {
     private boolean showingDetails;
     final TextureToggleButton button;
 
-    MatrixMigrationWidget(MatrixMigrationMenu menu, int x, int y) {
+    MatrixMigrationWidget(MatrixMigrationMenu menu) {
         this.menu = menu;
         button = new TextureToggleButton(TextureToggleButton.ButtonType.PATTERN_MIGRATION, ignored ->
                 NetworkInit.sendToServer(new MatrixPatternMigrationActionPacket(
                         ((AbstractContainerMenu) menu).containerId, menu.getMigrationMenuPos(), menu.getMigrationSnapshot().active())));
-        button.setPosition(x, y);
         update();
     }
 

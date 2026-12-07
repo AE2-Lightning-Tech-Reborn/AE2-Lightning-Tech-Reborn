@@ -28,6 +28,7 @@ import appeng.api.crafting.PatternDetailsHelper;
 import appeng.core.localization.GuiText;
 import appeng.client.gui.style.PaletteColor;
 import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
+import com.moakiee.ae2lt.client.gui.SideButtonBar;
 
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.menu.MatrixPortMenu;
@@ -83,6 +84,7 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
     private boolean draggingScrollbar;
     private long lastPatternContentRevision;
     private MatrixMigrationWidget migration;
+    private SideButtonBar sideButtons;
 
     public MatrixPortScreen(MatrixPortMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
@@ -118,8 +120,9 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
         addRenderableWidget(searchField);
         setInitialFocus(searchField);
         refreshList(true);
-        migration = new MatrixMigrationWidget(menu, leftPos - 18, topPos);
-        addRenderableWidget(migration.button);
+        sideButtons = new SideButtonBar(leftPos, topPos);
+        migration = new MatrixMigrationWidget(menu);
+        addRenderableWidget(sideButtons.add(migration.button));
     }
 
     @Override
@@ -146,6 +149,7 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
                 imageHeight,
                 TEXTURE_SIZE,
                 TEXTURE_SIZE);
+        sideButtons.renderBackground(graphics);
         renderSearchHighlights(graphics);
         renderScrollbar(graphics, mouseX, mouseY);
     }

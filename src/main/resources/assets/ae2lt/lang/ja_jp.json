@@ -1,4 +1,7 @@
 {
+  "ae2lt.controller.unformed": "未形成",
+  "ae2lt.controller.warning": "注意",
+  "ae2lt.controller.ready": "準備完了",
   "itemGroup.ae2lt": "AE2 ライトニングテック",
   "structure.ae2lt.alien_starship": "異星の宇宙船",
   "message.ae2lt.config_migrated_v2": "[AE2 ライトニングテック] このアップデートで再調整された値を適用するため、ae2lt-common.toml を既定値にリセットしました。設定を変更していた場合は、新しいファイルで再設定してください。",
