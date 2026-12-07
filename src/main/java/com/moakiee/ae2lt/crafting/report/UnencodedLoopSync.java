@@ -22,7 +22,7 @@ public record UnencodedLoopSync(
         List<TianshuTarget> tianshuTargets,
         List<SeedStock> seedStocks) implements PacketWritable {
     static final int MAX_ENTRIES = 8;
-    public static final int MAX_LOOPS = 4;
+    private static final int MIN_LOOP_BYTES = 4;
     static final int MAX_MEMBERS = 27;
     static final int MAX_STACKS = 9;
     static final int MAX_TIANSHU = 16;
@@ -30,7 +30,6 @@ public record UnencodedLoopSync(
     static final int MAX_VARIANTS = 8;
     private static final UnencodedLoopSync NONE = new UnencodedLoopSync(List.of(), List.of(), List.of());
 
-    /** {@code candidateCount} counts every discovered loop; only the first few are synced. */
     public record Entry(AEKey what, int candidateCount, List<Loop> loops) {
         public Entry {
             loops = List.copyOf(loops);
@@ -218,7 +217,8 @@ public record UnencodedLoopSync(
         for (int i = 0; i < size; i++) {
             AEKey what = AEKey.readKey(data);
             int candidateCount = data.readVarInt();
-            int loopCount = bounded(data.readVarInt(), MAX_LOOPS);
+            int loopCount = data.readVarInt();
+            bounded(loopCount, Math.min(candidateCount, data.readableBytes() / MIN_LOOP_BYTES));
             var loops = new ArrayList<Loop>(loopCount);
             for (int l = 0; l < loopCount; l++) {
                 var seeds = readStacks(data);

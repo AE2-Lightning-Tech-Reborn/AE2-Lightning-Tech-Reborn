@@ -211,7 +211,7 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         rebuildSeedTree();
         // Candidate order matches the terminal's auto-fill, so the index is also the click count.
         setTextContent("candidate", Component.translatable("gui.ae2lt.unencoded_loop.candidate",
-                candidate + 1, entry.candidateCount()));
+                candidate + 1, entry.loops().size()));
         fitView();
     }
 

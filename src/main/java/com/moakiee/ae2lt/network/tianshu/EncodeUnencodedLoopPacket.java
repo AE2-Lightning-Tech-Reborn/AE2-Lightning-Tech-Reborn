@@ -1,7 +1,6 @@
 package com.moakiee.ae2lt.network.tianshu;
 
 import com.moakiee.ae2lt.crafting.report.CraftingReportMenuState;
-import com.moakiee.ae2lt.crafting.report.UnencodedLoopSync;
 import com.moakiee.ae2lt.network.NetworkInit;
 import appeng.api.stacks.AEKey;
 import io.netty.handler.codec.DecoderException;
@@ -42,7 +41,7 @@ public record EncodeUnencodedLoopPacket(
         int candidate = buf.readVarInt();
         int executionSeedMultiplier = buf.readVarInt();
         int storedTaskMultiplier = buf.readVarInt();
-        if (what == null || candidate < 0 || candidate >= UnencodedLoopSync.MAX_LOOPS
+        if (what == null || candidate < 0
                 || executionSeedMultiplier < 1 || storedTaskMultiplier < 1) {
             throw new DecoderException("invalid unencoded loop request");
         }

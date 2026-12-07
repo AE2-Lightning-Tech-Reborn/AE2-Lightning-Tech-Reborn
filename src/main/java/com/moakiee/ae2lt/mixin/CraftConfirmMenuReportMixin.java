@@ -182,7 +182,8 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
             int executionSeedMultiplier,
             int storedTaskMultiplier) {
         var grid = getGrid();
-        if (!ae2lt$serverMenu || grid == null || ae2lt$unencodedLoops.find(what) == null) {
+        var entry = ae2lt$unencodedLoops.find(what);
+        if (!ae2lt$serverMenu || grid == null || entry == null || candidate < 0 || candidate >= entry.loops().size()) {
             return;
         }
         if (UnencodedLoopEncoder.encodeAndUpload(
