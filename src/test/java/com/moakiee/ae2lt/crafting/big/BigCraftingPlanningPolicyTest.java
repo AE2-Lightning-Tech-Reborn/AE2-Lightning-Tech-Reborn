@@ -13,6 +13,7 @@ import java.util.List;
 class BigCraftingPlanningPolicyTest {
     private static final PlanningChoice TIANSHU = PlanningChoice.engine(ThunderboltV2PlanningEngine.ID);
     private static final PlanningChoice CP_SAT = PlanningChoice.engine(CpSatPlanningEngine.ID);
+    private static final PlanningChoice ECO = PlanningChoice.engine(BigCraftingPlanningPolicy.ECO_PLANNER);
     private static final PlanningChoice OTHER = PlanningChoice.engine(
             ResourceLocation.fromNamespaceAndPath("other", "exact"));
 
@@ -42,6 +43,14 @@ class BigCraftingPlanningPolicyTest {
         assertEquals(List.of(CP_SAT, PlanningChoice.VANILLA), BigCraftingPlanningPolicy.resolve(
                 true, List.of(CP_SAT, TIANSHU, PlanningChoice.VANILLA)));
         assertTrue(BigCraftingPlanningPolicy.enabled(true, List.of(CP_SAT, PlanningChoice.VANILLA)));
+    }
+
+    @Test
+    void ecoSelectionRoutesOrdinaryRequestsButDoesNotEnableTheThunderboltBigOrderBackend() {
+        var choices = List.of(ECO, TIANSHU, PlanningChoice.VANILLA);
+        assertEquals(List.of(ECO, PlanningChoice.VANILLA), BigCraftingPlanningPolicy.resolve(true, choices));
+        assertFalse(BigCraftingPlanningPolicy.enabled(true, choices));
+        assertEquals(List.of(PlanningChoice.VANILLA), BigCraftingPlanningPolicy.resolve(false, choices));
     }
 
     @Test

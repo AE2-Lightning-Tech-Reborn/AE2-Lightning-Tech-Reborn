@@ -29,7 +29,7 @@ item_ids:
 
 The **Tianshu Supercomputer Controller** UI exposes **CPU Algorithm Selection** on the left toolbar and **CPU Priority** in the top-right corner:
 
-* **Planning Phase**: Clicking **CPU Algorithm Selection** opens the algorithm menu to inspect or switch planning engines and set algorithm priority. Controllers initialize with **Thunderbolt V2** at priority `0`, and the Port mirrors the Controller's saved configuration.
+* **Planning Phase**: Clicking **CPU Algorithm Selection** opens the algorithm menu to inspect or switch planning engines and set algorithm priority. Controllers default to the **Thunderbolt Planner** at priority `0`, and the Port mirrors the Controller's saved configuration. With compatible NeoECOAE installed, choose **ECO Planner** for ordinary orders; this does not enable the Thunderbolt big-order backend.
 * **Execution Phase**: Algorithm selection only affects **pre-submission planning**; once a job starts, execution is governed by the supercomputer's shared storage pool, per-tick dispatch cap, and per-job copy budget.
 * **CPU Priority**: Determines selection order when multiple crafting CPUs share the same ME network.
 
