@@ -94,6 +94,10 @@ sourceSets {
         java.srcDir 'src/jdb/java'
         // Enabled by its dedicated init script, which supplies Extended Crafting and Cucumber.
         java.exclude '**/JeiWirelessSupplyExtendedCraftingProbe.java'
+        if (!providers.gradleProperty('ae2ltEnableMestDevRuntime').getOrElse('false').toBoolean()) {
+            java.exclude '**/MestTianshuClientProbe.java'
+            java.exclude '**/MestTianshuGameTests.java'
+        }
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += output + sourceSets.main.runtimeClasspath
     }
