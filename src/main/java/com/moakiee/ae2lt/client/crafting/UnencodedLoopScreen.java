@@ -25,6 +25,7 @@ import appeng.api.client.AEKeyRendering;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AmountFormat;
 import appeng.api.stacks.GenericStack;
+import appeng.client.Point;
 import appeng.client.gui.AESubScreen;
 import appeng.client.gui.StackWithBounds;
 import appeng.client.gui.me.common.StackSizeRenderer;
@@ -127,7 +128,8 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         this.entry = entry;
         imageWidth = 334;
         imageHeight = 217;
-        scrollbar = widgets.addScrollBar("scrollbar", Scrollbar.SMALL);
+        scrollbar = new WideSmallScrollbar();
+        widgets.add("scrollbar", scrollbar);
         scrollbar.setCaptureMouseWheel(false);
         executionMultiplierField = widgets.addTextField("executionMultiplier");
         storedMultiplierField = widgets.addTextField("storedMultiplier");
@@ -314,11 +316,13 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
     }
 
     private void drawMultiplierLabels(GuiGraphics graphics, int offsetX, int offsetY) {
-        float scale = 0.6f;
         String execLabel = Component.translatable("gui.ae2lt.unencoded_loop.seed.exec_mult.short").getString();
         String storedLabel = Component.translatable("gui.ae2lt.unencoded_loop.seed.stored_mult.short").getString();
-        text(graphics, execLabel, offsetX + 223 - font.width(execLabel) * scale, offsetY + 11, TEXT, scale);
-        text(graphics, storedLabel, offsetX + 286 - font.width(storedLabel) * scale, offsetY + 11, TEXT, scale);
+        float execScale = Math.min(0.55f, 12f / Math.max(1, font.width(execLabel)));
+        float storedScale = Math.min(0.55f, 13f / Math.max(1, font.width(storedLabel)));
+        text(graphics, execLabel, offsetX + SEED_LIST_LEFT, offsetY + 11.5f, TEXT, execScale);
+        text(graphics, storedLabel, offsetX + 280 - font.width(storedLabel) * storedScale,
+                offsetY + 11.5f, TEXT, storedScale);
         graphics.flush();
     }
 
@@ -427,10 +431,15 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
     private boolean matchesHoveredSeed(Node node) {
         if (hoveredSeedRow == null || node.key == null) return false;
         if (hoveredSeedRow.group()) {
-            return node.key.dropSecondary().equals(hoveredSeedRow.groupKey());
+            return node.role == Role.PRIMARY && node.key.equals(entry.what());
         }
         var item = hoveredSeedRow.item();
-        return item != null && (node.key.equals(item.what()) || node.key.dropSecondary().equals(item.groupKey()));
+        if (item == null) return false;
+        if (!node.key.equals(item.what()) && !node.key.dropSecondary().equals(item.what().dropSecondary())) {
+            return false;
+        }
+        return item.role() == Role.SEED ? node.role == Role.SEED || node.feedsSeed
+                : node.role == item.role();
     }
 
     private int edgeColor(UnencodedLoopGraph.Edge edge) {
@@ -512,74 +521,63 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         }
     }
 
-    // ---- right seed tree list (ECO PatternUploadScreen folding style) -----------------------
-
-    private enum SeedDetailKind {
-        TIANSHU_STORAGE,
-        NETWORK,
-        VARIANT,
-        MEMBER_STEP
-    }
+    // ---- right loop material tree (ECO PatternUploadScreen folding style) ------------------
 
     private record SeedItem(
-            SeedDetailKind detailKind,
+            Role role,
             AEKey what,
-            AEKey groupKey,
             long basePerCycle,
             long required,
             long tianshuStored,
             long networkAvailable,
-            int tianshuIndex,
-            boolean uploadTarget,
-            boolean supportsSeeds,
-            int memberIndex,
-            long memberConsumed,
-            List<Integer> consumers) {
+            boolean anySupportsSeeds,
+            List<Integer> consumers,
+            List<Integer> producers) {
+        boolean isSeed() {
+            return role == Role.SEED;
+        }
+
         boolean readyInSeedStorage() {
-            return supportsSeeds && tianshuStored >= required;
+            return isSeed() && anySupportsSeeds && tianshuStored >= required;
         }
 
         boolean refillableFromNetwork() {
-            return supportsSeeds && tianshuStored < required && saturatingAdd(tianshuStored, networkAvailable) >= required;
+            return isSeed() && anySupportsSeeds && tianshuStored < required
+                    && saturatingAdd(tianshuStored, networkAvailable) >= required;
         }
 
         long deficit() {
-            long total = supportsSeeds ? saturatingAdd(tianshuStored, networkAvailable) : networkAvailable;
+            if (!isSeed()) return 0L;
+            long total = anySupportsSeeds ? saturatingAdd(tianshuStored, networkAvailable) : networkAvailable;
             return Math.max(0L, required - total);
         }
     }
 
-    private record SeedGroupSummary(
+    private record LoopSummary(
             AEKey primaryKey,
-            long required,
-            long totalStored,
-            long networkAvailable,
-            int targetCount,
-            int readyTargets,
-            boolean anySupportsSeeds,
-            List<Integer> consumers) {
-        boolean readyInSeedStorage() {
-            return anySupportsSeeds && totalStored >= required;
+            long primaryPerCycle,
+            int seedCount,
+            int readySeedCount,
+            int refillableSeedCount,
+            int missingSeedCount,
+            boolean anySupportsSeeds) {
+        boolean allReady() {
+            return anySupportsSeeds && missingSeedCount == 0 && refillableSeedCount == 0;
         }
 
-        boolean refillableFromNetwork() {
-            return anySupportsSeeds && totalStored < required && saturatingAdd(totalStored, networkAvailable) >= required;
-        }
-
-        long deficit() {
-            long total = anySupportsSeeds ? saturatingAdd(totalStored, networkAvailable) : networkAvailable;
-            return Math.max(0L, required - total);
+        boolean allRefillable() {
+            return anySupportsSeeds && missingSeedCount == 0 && refillableSeedCount > 0;
         }
     }
 
     private record SeedTreeRow(
             AEKey groupKey,
-            @Nullable SeedGroupSummary summary,
+            @Nullable LoopSummary summary,
             @Nullable SeedItem item,
             @Nullable List<SeedItem> children,
             boolean child,
             boolean lastChild) {
-        static SeedTreeRow group(AEKey groupKey, SeedGroupSummary summary, List<SeedItem> children) {
+        static SeedTreeRow group(AEKey groupKey, LoopSummary summary, List<SeedItem> children) {
             return new SeedTreeRow(groupKey, summary, null, List.copyOf(children), false, false);
         }
 
@@ -599,115 +597,88 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
     private void rebuildSeedTree() {
         seedTree.clear();
         var loop = entry.loops().get(candidate);
-        var byGroup = new LinkedHashMap<AEKey, List<GenericStack>>();
-        for (var seedStack : loop.seeds()) {
-            byGroup.computeIfAbsent(seedStack.what().dropSecondary(), ignored -> new ArrayList<>()).add(seedStack);
-        }
         var targets = sync.tianshuTargets();
-        for (var groupEntry : byGroup.entrySet()) {
-            var baseKey = groupEntry.getKey();
-            var groupSeeds = groupEntry.getValue();
-            var children = new ArrayList<SeedItem>();
-            long groupReq = 0L;
-            long groupStored = 0L;
-            long groupNet = 0L;
-            int targetCount = 0;
-            int readyTargets = 0;
-            boolean anySupportsSeeds = false;
-            var allConsumers = new TreeSet<Integer>();
+        boolean anySupportsSeeds = targets.stream().anyMatch(UnencodedLoopSync.TianshuTarget::supportsSeeds);
+        var children = new ArrayList<SeedItem>();
 
-            for (var seedStack : groupSeeds) {
-                var key = seedStack.what();
-                long required = effectiveRequired(seedStack.amount());
-                groupReq = saturatingAdd(groupReq, required);
+        int seedCount = 0;
+        int readySeeds = 0;
+        int refillableSeeds = 0;
+        int missingSeeds = 0;
+
+        // 1. Seeds (each seed holds required, seed-bay stock, and ME network stock in one card).
+        for (var seedStack : loop.seeds()) {
+            var key = seedStack.what();
+            long required = effectiveRequired(seedStack.amount());
+            var stock = sync.stockOf(key);
+            long stored = stock != null ? stock.totalTianshuStored() : 0L;
+            long netAmt = stock != null ? stock.networkAmount() : 0L;
+            var item = new SeedItem(
+                    Role.SEED, key, seedStack.amount(), required, stored, netAmt, anySupportsSeeds,
+                    findConsumers(loop, key), findProducers(loop, key));
+            children.add(item);
+            seedCount++;
+            if (item.readyInSeedStorage()) readySeeds++;
+            else if (item.refillableFromNetwork()) refillableSeeds++;
+            else missingSeeds++;
+        }
+
+        // 2. External inputs consumed per cycle.
+        for (var extStack : loop.externalInputs()) {
+            var key = extStack.what();
+            var stock = sync.stockOf(key);
+            long netAmt = stock != null ? stock.networkAmount() : 0L;
+            children.add(new SeedItem(
+                    Role.EXTERNAL, key, extStack.amount(), extStack.amount(), 0L, netAmt, anySupportsSeeds,
+                    findConsumers(loop, key), List.of()));
+        }
+
+        // 3. Net byproducts (excluding the primary output already shown on the group header).
+        long primaryPerCycle = 0L;
+        for (var outStack : loop.netOutputs()) {
+            if (outStack.what().equals(entry.what())) {
+                primaryPerCycle = saturatingAdd(primaryPerCycle, outStack.amount());
+            } else {
+                var key = outStack.what();
                 var stock = sync.stockOf(key);
                 long netAmt = stock != null ? stock.networkAmount() : 0L;
-                groupNet = saturatingAdd(groupNet, netAmt);
-                var consumers = findSeedConsumers(loop, key);
-                allConsumers.addAll(consumers);
-
-                if (targets.isEmpty()) {
-                    targetCount++;
-                    children.add(new SeedItem(
-                            SeedDetailKind.TIANSHU_STORAGE, key, baseKey, seedStack.amount(), required,
-                            0L, netAmt, -1, false, false, -1, 0L, consumers));
-                } else {
-                    for (int i = 0; i < targets.size(); i++) {
-                        var target = targets.get(i);
-                        long stored = stock != null && i < stock.tianshuStored().size()
-                                ? stock.tianshuStored().get(i) : 0L;
-                        groupStored = saturatingAdd(groupStored, stored);
-                        targetCount++;
-                        if (target.supportsSeeds()) {
-                            anySupportsSeeds = true;
-                            if (stored >= required) readyTargets++;
-                        }
-                        children.add(new SeedItem(
-                                SeedDetailKind.TIANSHU_STORAGE, key, baseKey, seedStack.amount(), required,
-                                stored, netAmt, i, target.uploadTarget(), target.supportsSeeds(),
-                                -1, 0L, consumers));
-                    }
-                }
-
-                long exactStored = stock != null ? stock.totalTianshuStored() : 0L;
                 children.add(new SeedItem(
-                        SeedDetailKind.NETWORK, key, baseKey, seedStack.amount(), required,
-                        exactStored, netAmt, -1, false, anySupportsSeeds || !targets.isEmpty(),
-                        -1, 0L, consumers));
-
-                if (stock != null) {
-                    for (var variant : stock.variants()) {
-                        long vStored = 0L;
-                        for (long v : variant.tianshuStored()) vStored = saturatingAdd(vStored, v);
-                        boolean sSeeds = !targets.isEmpty()
-                                && targets.stream().anyMatch(UnencodedLoopSync.TianshuTarget::supportsSeeds);
-                        targetCount++;
-                        if (sSeeds && vStored >= required) readyTargets++;
-                        children.add(new SeedItem(
-                                SeedDetailKind.VARIANT, variant.what(), baseKey, seedStack.amount(), required,
-                                vStored, variant.networkAmount(), -1, false, sSeeds,
-                                -1, 0L, consumers));
-                    }
-                }
-
-                for (int memberIdx : consumers) {
-                    long consumed = memberConsumedAmount(loop.members().get(memberIdx - 1), key);
-                    children.add(new SeedItem(
-                            SeedDetailKind.MEMBER_STEP, key, baseKey, seedStack.amount(), required,
-                            exactStored, netAmt, -1, false, anySupportsSeeds,
-                            memberIdx - 1, consumed, consumers));
-                }
+                        Role.BYPRODUCT, key, outStack.amount(), outStack.amount(), 0L, netAmt, anySupportsSeeds,
+                        List.of(), findProducers(loop, key)));
             }
+        }
 
-            var summary = new SeedGroupSummary(
-                    groupSeeds.get(0).what(), groupReq, groupStored, groupNet,
-                    targetCount, readyTargets, anySupportsSeeds, List.copyOf(allConsumers));
-            seedTree.add(SeedTreeRow.group(baseKey, summary, children));
-            if (expandedSeedGroups.contains(baseKey)) {
-                for (int i = 0; i < children.size(); i++) {
-                    seedTree.add(SeedTreeRow.child(baseKey, children.get(i), i == children.size() - 1));
-                }
+        var summary = new LoopSummary(
+                entry.what(), primaryPerCycle, seedCount, readySeeds, refillableSeeds, missingSeeds, anySupportsSeeds);
+        seedTree.add(SeedTreeRow.group(entry.what(), summary, children));
+        if (expandedSeedGroups.contains(entry.what())) {
+            for (int i = 0; i < children.size(); i++) {
+                seedTree.add(SeedTreeRow.child(entry.what(), children.get(i), i == children.size() - 1));
             }
         }
         updateScrollbarRange();
     }
 
-    private static long memberConsumedAmount(UnencodedLoopSync.Member member, AEKey key) {
-        long perCopy = 0L;
-        for (var input : member.inputs()) {
-            if (input.what().equals(key)) {
-                perCopy = saturatingAdd(perCopy, input.amount());
-            }
-        }
-        return saturatingMul(perCopy, Math.max(1L, member.copiesPerCycle()));
-    }
-
-    private static List<Integer> findSeedConsumers(UnencodedLoopSync.Loop loop, AEKey seedKey) {
+    private static List<Integer> findConsumers(UnencodedLoopSync.Loop loop, AEKey key) {
         var result = new ArrayList<Integer>();
         var members = loop.members();
         for (int i = 0; i < members.size(); i++) {
             for (var input : members.get(i).inputs()) {
-                if (input.what().equals(seedKey)) {
+                if (input.what().equals(key)) {
+                    result.add(i + 1);
+                    break;
+                }
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private static List<Integer> findProducers(UnencodedLoopSync.Loop loop, AEKey key) {
+        var result = new ArrayList<Integer>();
+        var members = loop.members();
+        for (int i = 0; i < members.size(); i++) {
+            for (var output : members.get(i).outputs()) {
+                if (output.what().equals(key)) {
                     result.add(i + 1);
                     break;
                 }
@@ -754,7 +725,7 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         }
 
         int scroll = scrollbar.getCurrentScroll();
-        // Pass 1: slate card fills with clean top/bottom bevels, tree guide lines, and status bars.
+        // Pass 1: slate card fills with clean top/bottom bevels, tree guide lines, and role/status bars.
         for (int slot = 0; slot < SEED_LIST_ROWS; slot++) {
             int index = scroll + slot;
             if (index >= seedTree.size()) break;
@@ -776,7 +747,7 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
                 quadFill(graphics, listX + 4, branchY, listX + 9, branchY + 1, LIST_TREE_LINE);
                 var item = row.item();
                 if (item != null) {
-                    quadFill(graphics, listX + 11, y + 3, listX + 13, y + h - 3, seedStatusColor(item));
+                    quadFill(graphics, listX + 11, y + 3, listX + 13, y + h - 3, materialBarColor(item));
                 }
             }
         }
@@ -801,14 +772,15 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
                 pose.translate(listX + 9, iconY, 0);
                 AEKeyRendering.drawInGui(minecraft, graphics, 0, 0, summary.primaryKey());
                 pose.popPose();
-                boolean showBadge = summary.targetCount() > 1;
-                float textMaxW = showBadge ? 38f : 54f;
-                String title = trimText(row.groupKey().getDisplayName().getString(), textMaxW, 0.55f);
+                int childCount = row.children().size();
+                boolean showBadge = childCount > 1;
+                float textMaxW = showBadge ? 40f : 54f;
+                String title = trimText(summary.primaryKey().getDisplayName().getString(), textMaxW, 0.55f);
                 text(graphics, title, listX + 27, textTopY, TEXT, 0.55f);
-                String sub = trimText(groupSummaryLine(summary), textMaxW, 0.55f);
-                text(graphics, sub, listX + 27, textBotY, groupStatusTextColor(summary), 0.55f);
+                fitText(graphics, loopSummaryLine(summary), listX + 27, textBotY, textMaxW, 0.55f,
+                        loopStatusTextColor(summary));
                 if (showBadge) {
-                    centered(graphics, "×" + summary.targetCount(), listX + 74, y + (h - 5) / 2f, TEXT, 0.6f);
+                    centered(graphics, "×" + childCount, listX + 75, y + (h - 5) / 2f, TEXT, 0.6f);
                 }
                 continue;
             }
@@ -819,115 +791,95 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
             AEKeyRendering.drawInGui(minecraft, graphics, 0, 0, item.what());
             pose.popPose();
             int textX = listX + 32;
-            int textW = listX + SEED_LIST_WIDTH - 2 - textX;
-            String title = trimText(seedRowTitle(item), textW, 0.55f);
-            text(graphics, title, textX, textTopY,
-                    item.detailKind() == SeedDetailKind.VARIANT ? MUTED : TEXT, 0.55f);
-            String sub = trimText(seedRowSubtitle(item), textW, 0.55f);
-            text(graphics, sub, textX, textBotY, seedLineTextColor(item), 0.55f);
+            float textW = listX + SEED_LIST_WIDTH - 2 - textX;
+            String title = trimText(item.what().getDisplayName().getString(), textW, 0.55f);
+            text(graphics, title, textX, textTopY, TEXT, 0.55f);
+            fitText(graphics, materialCardLine(item), textX, textBotY, textW, 0.55f, materialTextColor(item));
         }
         graphics.flush();
         graphics.disableScissor();
     }
 
-    private String groupSummaryLine(SeedGroupSummary summary) {
-        if (summary.targetCount() > 1) {
-            return Component.translatable("gui.ae2lt.unencoded_loop.seed.group_sub",
-                    summary.readyTargets(), summary.targetCount()).getString();
-        }
-        String req = summary.primaryKey().formatAmount(summary.required(), AmountFormat.SLOT);
+    private String loopSummaryLine(LoopSummary summary) {
+        String prod = summary.primaryKey().formatAmount(Math.max(1L, summary.primaryPerCycle()), AmountFormat.SLOT);
         if (!summary.anySupportsSeeds()) {
-            return Component.translatable("gui.ae2lt.unencoded_loop.seed.line.no_storage", req).getString();
+            return Component.translatable("gui.ae2lt.unencoded_loop.list.loop_no_bay", prod).getString();
         }
-        if (summary.readyInSeedStorage()) {
-            return Component.translatable("gui.ae2lt.unencoded_loop.seed.line.ready",
-                    summary.primaryKey().formatAmount(summary.totalStored(), AmountFormat.SLOT), req).getString();
+        if (summary.allReady()) {
+            return Component.translatable("gui.ae2lt.unencoded_loop.list.loop_ready", prod).getString();
         }
-        if (summary.refillableFromNetwork()) {
-            return Component.translatable("gui.ae2lt.unencoded_loop.seed.line.refill",
-                    req, summary.primaryKey().formatAmount(summary.networkAvailable(), AmountFormat.SLOT)).getString();
+        if (summary.allRefillable()) {
+            return Component.translatable("gui.ae2lt.unencoded_loop.list.loop_refill", prod).getString();
         }
-        return Component.translatable("gui.ae2lt.unencoded_loop.seed.line.missing",
-                req, summary.primaryKey().formatAmount(summary.deficit(), AmountFormat.SLOT)).getString();
+        return Component.translatable("gui.ae2lt.unencoded_loop.list.loop_missing",
+                prod, summary.missingSeedCount()).getString();
     }
 
-    private static int groupStatusTextColor(SeedGroupSummary summary) {
+    private static int loopStatusTextColor(LoopSummary summary) {
         if (!summary.anySupportsSeeds()) return STATUS_MISSING;
-        if (summary.readyInSeedStorage()) return 0xFF287346;
-        if (summary.refillableFromNetwork()) return ACCENT;
+        if (summary.allReady()) return 0xFF287346;
+        if (summary.allRefillable()) return ACCENT;
         return STATUS_MISSING;
     }
 
-    private String seedRowTitle(SeedItem item) {
-        return switch (item.detailKind()) {
-            case TIANSHU_STORAGE -> {
-                if (item.tianshuIndex() < 0) {
-                    yield Component.translatable("gui.ae2lt.unencoded_loop.seed.no_storage_tip").getString();
+    private String materialCardLine(SeedItem item) {
+        return switch (item.role()) {
+            case SEED -> {
+                String req = item.what().formatAmount(item.required(), AmountFormat.SLOT);
+                String net = item.what().formatAmount(item.networkAvailable(), AmountFormat.SLOT);
+                if (!item.anySupportsSeeds()) {
+                    yield Component.translatable("gui.ae2lt.unencoded_loop.list.seed_no_bay", req, net).getString();
                 }
-                String name = Component.translatable("gui.ae2lt.unencoded_loop.seed.tianshu",
-                        item.tianshuIndex() + 1).getString();
-                yield item.uploadTarget() && sync.tianshuTargets().size() > 1 ? "★ " + name : name;
-            }
-            case NETWORK -> Component.translatable("gui.ae2lt.unencoded_loop.seed.net_node").getString();
-            case VARIANT -> Component.translatable("gui.ae2lt.unencoded_loop.seed.variant",
-                    item.what().getDisplayName()).getString();
-            case MEMBER_STEP -> Component.translatable("gui.ae2lt.unencoded_loop.seed.member_step",
-                    item.memberIndex() + 1).getString();
-        };
-    }
-
-    private String seedRowSubtitle(SeedItem item) {
-        String req = item.what().formatAmount(item.required(), AmountFormat.SLOT);
-        return switch (item.detailKind()) {
-            case NETWORK -> Component.translatable("gui.ae2lt.unencoded_loop.seed.net_avail",
-                    item.what().formatAmount(item.networkAvailable(), AmountFormat.SLOT)).getString();
-            case MEMBER_STEP -> Component.translatable("gui.ae2lt.unencoded_loop.seed.member_use",
-                    item.what().formatAmount(item.memberConsumed(), AmountFormat.SLOT)).getString();
-            case TIANSHU_STORAGE, VARIANT -> {
-                if (!item.supportsSeeds()) {
-                    yield Component.translatable("gui.ae2lt.unencoded_loop.seed.line.no_storage", req).getString();
-                }
+                String stored = item.what().formatAmount(item.tianshuStored(), AmountFormat.SLOT);
                 if (item.readyInSeedStorage()) {
-                    yield Component.translatable("gui.ae2lt.unencoded_loop.seed.line.ready",
-                            item.what().formatAmount(item.tianshuStored(), AmountFormat.SLOT), req).getString();
+                    yield Component.translatable("gui.ae2lt.unencoded_loop.list.seed_ready", stored, req).getString();
                 }
-                if (item.refillableFromNetwork()) {
-                    yield Component.translatable("gui.ae2lt.unencoded_loop.seed.line.refill",
-                            req, item.what().formatAmount(item.networkAvailable(), AmountFormat.SLOT)).getString();
-                }
-                yield Component.translatable("gui.ae2lt.unencoded_loop.seed.line.missing",
-                        req, item.what().formatAmount(item.deficit(), AmountFormat.SLOT)).getString();
+                yield Component.translatable("gui.ae2lt.unencoded_loop.list.seed_line", req, stored, net).getString();
             }
+            case EXTERNAL -> Component.translatable("gui.ae2lt.unencoded_loop.list.external_line",
+                    item.what().formatAmount(item.basePerCycle(), AmountFormat.SLOT),
+                    item.what().formatAmount(item.networkAvailable(), AmountFormat.SLOT)).getString();
+            case BYPRODUCT -> Component.translatable("gui.ae2lt.unencoded_loop.list.byproduct_line",
+                    item.what().formatAmount(item.basePerCycle(), AmountFormat.SLOT)).getString();
+            default -> "";
         };
     }
 
-    private static int seedStatusColor(SeedItem item) {
-        return switch (item.detailKind()) {
-            case NETWORK -> item.networkAvailable() >= item.required() ? STATUS_REFILL
-                    : item.networkAvailable() > 0L ? STATUS_PARTIAL : STATUS_MISSING;
-            case MEMBER_STEP -> LOOP_BLUE;
-            case TIANSHU_STORAGE, VARIANT -> {
-                if (!item.supportsSeeds()) yield STATUS_MISSING;
+    private static int materialBarColor(SeedItem item) {
+        return switch (item.role()) {
+            case SEED -> {
+                if (!item.anySupportsSeeds()) yield STATUS_MISSING;
                 if (item.readyInSeedStorage()) yield STATUS_OK;
                 if (item.refillableFromNetwork()) yield STATUS_REFILL;
                 long total = saturatingAdd(item.tianshuStored(), item.networkAvailable());
                 yield total > 0L ? STATUS_PARTIAL : STATUS_MISSING;
             }
+            case EXTERNAL -> EXTERNAL;
+            case BYPRODUCT -> BYPRODUCT;
+            default -> MUTED;
         };
     }
 
-    private static int seedLineTextColor(SeedItem item) {
-        return switch (item.detailKind()) {
-            case NETWORK -> item.networkAvailable() >= item.required() ? ACCENT
-                    : item.networkAvailable() > 0L ? MUTED : STATUS_MISSING;
-            case MEMBER_STEP -> MUTED;
-            case TIANSHU_STORAGE, VARIANT -> {
-                if (!item.supportsSeeds()) yield STATUS_MISSING;
+    private static int materialTextColor(SeedItem item) {
+        return switch (item.role()) {
+            case SEED -> {
+                if (!item.anySupportsSeeds()) yield STATUS_MISSING;
                 if (item.readyInSeedStorage()) yield 0xFF287346;
                 if (item.refillableFromNetwork()) yield ACCENT;
                 yield STATUS_MISSING;
             }
+            case EXTERNAL -> 0xFF5D46A8;
+            case BYPRODUCT -> 0xFF96660E;
+            default -> MUTED;
         };
+    }
+
+    private void fitText(
+            GuiGraphics graphics, String value, float x, float y, float maxScreenPixels, float baseScale, int color) {
+        int rawWidth = Math.max(1, font.width(value));
+        float scale = Math.min(baseScale, maxScreenPixels / rawWidth);
+        scale = Math.max(0.38f, scale);
+        text(graphics, trimText(value, maxScreenPixels, scale), x, y, color, scale);
     }
 
     private String trimText(String value, float maxScreenPixels, float scale) {
@@ -1031,79 +983,75 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         if (row.group()) {
             var summary = row.summary();
             var lines = new ArrayList<Component>(AEKeyRendering.getTooltip(summary.primaryKey()));
-            if (summary.targetCount() > 1) {
-                lines.add(Component.translatable("gui.ae2lt.unencoded_loop.seed.group_tip_count",
-                        summary.targetCount(), summary.readyTargets()).withStyle(ChatFormatting.GOLD));
+            lines.add(Component.translatable("gui.ae2lt.unencoded_loop.role", roleLabel(Role.PRIMARY))
+                    .withStyle(ChatFormatting.GOLD));
+            if (summary.primaryPerCycle() > 0L) {
+                lines.add(Component.translatable("gui.ae2lt.unencoded_loop.net",
+                        summary.primaryKey().formatAmount(summary.primaryPerCycle(), AmountFormat.FULL))
+                        .withStyle(ChatFormatting.GREEN));
             }
-            lines.add(Component.translatable("gui.ae2lt.unencoded_loop.seed.required",
-                    summary.primaryKey().formatAmount(summary.required(), AmountFormat.FULL))
-                    .withStyle(ChatFormatting.GRAY));
-            if (summary.anySupportsSeeds()) {
-                lines.add(Component.translatable("gui.ae2lt.unencoded_loop.seed.stored_total",
-                        summary.primaryKey().formatAmount(summary.totalStored(), AmountFormat.FULL))
-                        .withStyle(summary.readyInSeedStorage() ? ChatFormatting.GREEN : ChatFormatting.AQUA));
-            } else {
-                lines.add(Component.translatable("gui.ae2lt.unencoded_loop.seed.no_storage_tip")
-                        .withStyle(ChatFormatting.RED));
-            }
-            lines.add(Component.translatable("gui.ae2lt.unencoded_loop.seed.network",
-                    summary.primaryKey().formatAmount(summary.networkAvailable(), AmountFormat.FULL))
-                    .withStyle(ChatFormatting.GRAY));
-            long deficit = summary.deficit();
-            if (deficit > 0L) {
-                lines.add(Component.translatable("gui.ae2lt.unencoded_loop.seed.deficit",
-                        summary.primaryKey().formatAmount(deficit, AmountFormat.FULL))
-                        .withStyle(ChatFormatting.RED));
-            } else if (!summary.readyInSeedStorage() && summary.refillableFromNetwork()) {
-                lines.add(Component.translatable("gui.ae2lt.unencoded_loop.seed.refill_tip")
-                        .withStyle(ChatFormatting.AQUA));
-            }
-            if (!summary.consumers().isEmpty()) {
-                lines.add(Component.translatable("gui.ae2lt.unencoded_loop.consumed_by",
-                        memberList(new TreeSet<>(summary.consumers()))).withStyle(ChatFormatting.GRAY));
-            }
-            lines.add(Component.translatable("gui.ae2lt.unencoded_loop.seed.expand_tip")
+            lines.add(Component.translatable("gui.ae2lt.unencoded_loop.list.seed_summary",
+                    summary.readySeedCount(), summary.seedCount())
+                    .withStyle(summary.allReady() ? ChatFormatting.GREEN : ChatFormatting.AQUA));
+            lines.add(Component.translatable("gui.ae2lt.unencoded_loop.list.expand_loop_tip")
                     .withStyle(ChatFormatting.DARK_GRAY));
             return lines;
         }
         var item = row.item();
         if (item == null) return List.of();
         var lines = new ArrayList<Component>(AEKeyRendering.getTooltip(item.what()));
-        if (item.tianshuIndex() >= 0 && item.tianshuIndex() < sync.tianshuTargets().size()) {
-            var target = sync.tianshuTargets().get(item.tianshuIndex());
-            var header = Component.translatable("gui.ae2lt.unencoded_loop.seed.tianshu_pos",
-                    item.tianshuIndex() + 1, target.pos().getX(), target.pos().getY(), target.pos().getZ());
-            if (item.uploadTarget()) {
-                header = Component.literal("★ ").withStyle(ChatFormatting.GOLD).append(header);
+        lines.add(Component.translatable("gui.ae2lt.unencoded_loop.role", roleLabel(item.role()))
+                .withStyle(ChatFormatting.GOLD));
+        if (item.isSeed()) {
+            lines.add(Component.translatable("gui.ae2lt.unencoded_loop.amount",
+                    item.what().formatAmount(item.basePerCycle(), AmountFormat.FULL)).withStyle(ChatFormatting.GRAY));
+            lines.add(Component.translatable("gui.ae2lt.unencoded_loop.seed.required",
+                    item.what().formatAmount(item.required(), AmountFormat.FULL)).withStyle(ChatFormatting.GRAY));
+            if (item.anySupportsSeeds()) {
+                lines.add(Component.translatable("gui.ae2lt.unencoded_loop.seed.stored",
+                        item.what().formatAmount(item.tianshuStored(), AmountFormat.FULL))
+                        .withStyle(item.readyInSeedStorage() ? ChatFormatting.GREEN : ChatFormatting.AQUA));
+                var stock = sync.stockOf(item.what());
+                var targets = sync.tianshuTargets();
+                if (stock != null && targets.size() > 1) {
+                    for (int i = 0; i < targets.size(); i++) {
+                        long stored = i < stock.tianshuStored().size() ? stock.tianshuStored().get(i) : 0L;
+                        var pos = targets.get(i).pos();
+                        var line = Component.translatable("gui.ae2lt.unencoded_loop.list.tianshu_detail",
+                                i + 1, pos.getX(), pos.getY(), pos.getZ(),
+                                item.what().formatAmount(stored, AmountFormat.FULL));
+                        if (targets.get(i).uploadTarget()) {
+                            line = Component.literal("★ ").withStyle(ChatFormatting.GOLD).append(line);
+                        }
+                        lines.add(line.withStyle(ChatFormatting.GRAY));
+                    }
+                }
+            } else {
+                lines.add(Component.translatable("gui.ae2lt.unencoded_loop.seed.no_storage_tip")
+                        .withStyle(ChatFormatting.RED));
             }
-            lines.add(header.withStyle(ChatFormatting.YELLOW));
-        } else if (item.detailKind() == SeedDetailKind.VARIANT) {
-            lines.add(Component.translatable("gui.ae2lt.unencoded_loop.seed.variant_hint")
-                    .withStyle(ChatFormatting.LIGHT_PURPLE));
-        } else if (item.detailKind() == SeedDetailKind.MEMBER_STEP) {
-            lines.add(Component.translatable("gui.ae2lt.unencoded_loop.member_title",
-                    item.memberIndex() + 1, entry.loops().get(candidate).members().get(item.memberIndex()).copiesPerCycle())
-                    .withStyle(ChatFormatting.GOLD));
+            lines.add(Component.translatable("gui.ae2lt.unencoded_loop.seed.network",
+                    item.what().formatAmount(item.networkAvailable(), AmountFormat.FULL)).withStyle(ChatFormatting.GRAY));
+            long deficit = item.deficit();
+            if (deficit > 0L) {
+                lines.add(Component.translatable("gui.ae2lt.unencoded_loop.seed.deficit",
+                        item.what().formatAmount(deficit, AmountFormat.FULL)).withStyle(ChatFormatting.RED));
+            } else if (!item.readyInSeedStorage() && item.refillableFromNetwork()) {
+                lines.add(Component.translatable("gui.ae2lt.unencoded_loop.seed.refill_tip")
+                        .withStyle(ChatFormatting.AQUA));
+            }
+        } else if (item.role() == Role.EXTERNAL) {
+            lines.add(Component.translatable("gui.ae2lt.unencoded_loop.amount",
+                    item.what().formatAmount(item.basePerCycle(), AmountFormat.FULL)).withStyle(ChatFormatting.GRAY));
+            lines.add(Component.translatable("gui.ae2lt.unencoded_loop.seed.network",
+                    item.what().formatAmount(item.networkAvailable(), AmountFormat.FULL)).withStyle(ChatFormatting.GRAY));
+        } else if (item.role() == Role.BYPRODUCT) {
+            lines.add(Component.translatable("gui.ae2lt.unencoded_loop.net",
+                    item.what().formatAmount(item.basePerCycle(), AmountFormat.FULL)).withStyle(ChatFormatting.GREEN));
         }
-        lines.add(Component.translatable("gui.ae2lt.unencoded_loop.seed.required",
-                item.what().formatAmount(item.required(), AmountFormat.FULL)).withStyle(ChatFormatting.GRAY));
-        if (item.supportsSeeds()) {
-            lines.add(Component.translatable("gui.ae2lt.unencoded_loop.seed.stored",
-                    item.what().formatAmount(item.tianshuStored(), AmountFormat.FULL))
-                    .withStyle(item.readyInSeedStorage() ? ChatFormatting.GREEN : ChatFormatting.AQUA));
-        } else {
-            lines.add(Component.translatable("gui.ae2lt.unencoded_loop.seed.no_storage_tip")
-                    .withStyle(ChatFormatting.RED));
-        }
-        lines.add(Component.translatable("gui.ae2lt.unencoded_loop.seed.network",
-                item.what().formatAmount(item.networkAvailable(), AmountFormat.FULL)).withStyle(ChatFormatting.GRAY));
-        long deficit = item.deficit();
-        if (deficit > 0L) {
-            lines.add(Component.translatable("gui.ae2lt.unencoded_loop.seed.deficit",
-                    item.what().formatAmount(deficit, AmountFormat.FULL)).withStyle(ChatFormatting.RED));
-        } else if (!item.readyInSeedStorage() && item.refillableFromNetwork()) {
-            lines.add(Component.translatable("gui.ae2lt.unencoded_loop.seed.refill_tip")
-                    .withStyle(ChatFormatting.AQUA));
+        if (!item.producers().isEmpty()) {
+            lines.add(Component.translatable("gui.ae2lt.unencoded_loop.produced_by",
+                    memberList(new TreeSet<>(item.producers()))).withStyle(ChatFormatting.GRAY));
         }
         if (!item.consumers().isEmpty()) {
             lines.add(Component.translatable("gui.ae2lt.unencoded_loop.consumed_by",
@@ -1160,11 +1108,7 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
                     }
                     rebuildSeedTree();
                 } else if (row.item() != null) {
-                    if (row.item().detailKind() == SeedDetailKind.MEMBER_STEP) {
-                        focusPatternNode(row.item().memberIndex());
-                    } else {
-                        focusNodeByKey(row.item().what(), row.item().groupKey());
-                    }
+                    focusNodeByRoleAndKey(row.item().what(), row.item().role());
                 }
                 return true;
             }
@@ -1172,27 +1116,17 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
-    private void focusPatternNode(int memberIndex) {
-        for (var node : graph.nodes) {
-            if (node.kind == Kind.PATTERN && node.member == memberIndex) {
-                cameraX = (CANVAS_LEFT + CANVAS_RIGHT) / 2f - node.centerX() * zoom;
-                cameraY = (CANVAS_TOP + CANVAS_BOTTOM - LEGEND_HEIGHT) / 2f - node.centerY() * zoom;
-                return;
-            }
-        }
-    }
-
-    private void focusNodeByKey(AEKey exactKey, AEKey groupKey) {
+    private void focusNodeByRoleAndKey(AEKey exactKey, Role preferredRole) {
         Node target = null;
         for (var node : graph.nodes) {
-            if (node.role == Role.SEED && exactKey.equals(node.key)) {
+            if (node.role == preferredRole && exactKey.equals(node.key)) {
                 target = node;
                 break;
             }
         }
         if (target == null) {
             for (var node : graph.nodes) {
-                if (node.key != null && groupKey.equals(node.key.dropSecondary())) {
+                if (exactKey.equals(node.key)) {
                     target = node;
                     break;
                 }
@@ -1409,5 +1343,61 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
 
     static Component roleLabel(Role role) {
         return Component.translatable("gui.ae2lt.unencoded_loop.role." + role.name().toLowerCase(Locale.ROOT));
+    }
+
+    /** Stretches AE2's 7px small scroller 1px right (8x15) so both sides overhang the 6px track equally. */
+    private static final class WideSmallScrollbar extends Scrollbar {
+        private static final int HANDLE_WIDTH = 8;
+        private int trackX;
+        private int trackY;
+        private int trackHeight = 16;
+        private int minScroll;
+        private int maxScroll;
+
+        WideSmallScrollbar() {
+            super(Scrollbar.SMALL);
+        }
+
+        @Override
+        public void setPosition(Point position) {
+            super.setPosition(position);
+            trackX = position.getX();
+            trackY = position.getY();
+        }
+
+        @Override
+        public Scrollbar setHeight(int height) {
+            super.setHeight(height);
+            trackHeight = height;
+            return this;
+        }
+
+        @Override
+        public void setSize(int width, int height) {
+            super.setSize(width, height);
+            if (height != 0) trackHeight = height;
+        }
+
+        @Override
+        public void setRange(int min, int max, int pageSize) {
+            super.setRange(min, max, pageSize);
+            minScroll = min;
+            maxScroll = Math.max(min, max);
+        }
+
+        @Override
+        public Rect2i getBounds() {
+            return new Rect2i(trackX, trackY, HANDLE_WIDTH, trackHeight);
+        }
+
+        @Override
+        public void drawForegroundLayer(GuiGraphics graphics, Rect2i bounds, Point mouse) {
+            int range = maxScroll - minScroll;
+            int handleHeight = Scrollbar.SMALL.handleHeight();
+            int yOffset = range <= 0 ? 0
+                    : (getCurrentScroll() - minScroll) * Math.max(0, trackHeight - handleHeight) / range;
+            var blitter = range <= 0 ? Scrollbar.SMALL.disabledBlitter() : Scrollbar.SMALL.enabledBlitter();
+            blitter.copy().dest(trackX, trackY + yOffset, HANDLE_WIDTH, handleHeight).blit(graphics);
+        }
     }
 }
