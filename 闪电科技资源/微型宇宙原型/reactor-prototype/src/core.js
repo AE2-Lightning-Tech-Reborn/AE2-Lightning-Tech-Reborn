@@ -16,7 +16,7 @@
 //   5. 蓄能、激发态衰减。
 //   6. 入账本 tick 产出的势。新产出的势下一 tick 才能花。
 
-import { RULES, KINDS, lawById } from './params.js';
+import { RULES, KINDS, STAR_TIERS, GALAXY_NODES, lawById, starById, galaxyNodeById } from './params.js';
 
 const LONG_MAX = 9223372036854775807n;
 
@@ -39,6 +39,9 @@ export function createRun({ Q0, K = 1, power = 1, rules = RULES, runId = 'run-1'
     // —— 质量账（BigInt）——
     free: q0, // 弥散质量
     struct: { cloud: 0n, nucleus: 0n, halo: 0n },
+    stars: { dwarf: 0n, main: 0n, giant: 0n }, // 恒星质量（时代 2）
+    galaxy: { feeder: 0n, relay: 0n, anchor: 0n }, // 星系网络节点质量（时代 3）
+    horizon: 0n, // 事件视界黑洞质量（时代 4）
     embedded: 0n, // 抽取口占用
     settledQ: 0n, // 已抽取
     blank: 0n, // 样本胚
@@ -46,8 +49,9 @@ export function createRun({ Q0, K = 1, power = 1, rules = RULES, runId = 'run-1'
     value: 0n, // Σ 抽取量 × 提取率定点值
 
     // —— 势与宇宙状态（Number）——
+    era: 0, // 0 原初，1 凝聚，2 恒星，3 星系，4 视界
     phi: 0,
-    phiEra: 0, // 上次坍缩以来累计产出的势
+    phiEra: 0, // 上次坍缩/时代跃迁以来累计产出的势
     charge: 0, // 蓄能，单位：格
     heat: 1, // 过热：上一击的格数，不小于 1
     excited: 0, // 激发态质量（弥散与自激结构的合计，Q）
@@ -57,16 +61,21 @@ export function createRun({ Q0, K = 1, power = 1, rules = RULES, runId = 'run-1'
     auto: { on: false, level: 1 },
     matureR: 0, // 累计成熟投入（已折算）
     laws: [],
+    heavy: 0, // 恒星核聚变累计产出的星核素（Q 当量，本轮保留）
+    cohesion: 0, // 星系互联累计协同度（无量纲，本轮保留）
+    starBurnAcc: { dwarf: 0, main: 0, giant: 0 },
 
-    // —— 抽取 ——
+    // —— 抽取与黑洞收束 ——
     thr: 0, // 抽取通量（Q/秒）
     extracting: false,
     blankShare: 0,
     acc: 0,
+    horizonMode: 0, // 0 关闭，1/2/3 吸积档位
+    horizonAcc: 0,
     emergency: false,
     emergencyAcc: 0,
 
-    counts: { collapse: 0, strikes: 0, overStrikes: 0, rejected: 0 },
+    counts: { collapse: 0, ascends: 0, ignitions: 0, strikes: 0, overStrikes: 0, rejected: 0 },
     lastRejection: null,
   };
 }
@@ -87,9 +96,9 @@ export function hasLaw(st, id) {
   return st.laws.includes(id);
 }
 
-// 时代：0 原初，1 凝聚。完成第一次坍缩后进入凝聚时代。
+// 时代：0 原初，1 凝聚，2 恒星，3 星系，4 视界。
 export function era(st) {
-  return st.laws.length >= 1 ? 1 : 0;
+  return Math.max(st.era ?? 0, st.laws.length >= 1 ? 1 : 0);
 }
 
 // 特征质量：成熟和坍缩的花费按它计
@@ -155,6 +164,70 @@ function structFrac(st, kind) {
   return structQ(st, kind) / toQ(st.R, st.Q0);
 }
 
+export function starQ(st, tier) {
+  return toQ(st.R, st.stars[tier]);
+}
+
+export function totalStarNano(st) {
+  return st.stars.dwarf + st.stars.main + st.stars.giant;
+}
+
+export function galaxyNodeQ(st, nodeId) {
+  return toQ(st.R, st.galaxy[nodeId]);
+}
+
+export function totalGalaxyNano(st) {
+  return st.galaxy.feeder + st.galaxy.relay + st.galaxy.anchor;
+}
+
+export function galaxyStatus(st) {
+  const R = st.R;
+  const q0 = toQ(R, st.Q0);
+  const fFeed = galaxyNodeQ(st, 'feeder') / q0;
+  const fRel = galaxyNodeQ(st, 'relay') / q0;
+  const fAnc = galaxyNodeQ(st, 'anchor') / q0;
+  const link = Math.min(fFeed, fRel, fAnc);
+  let bottleneck = null;
+  if (fFeed + fRel + fAnc > 0) {
+    if (fFeed <= fRel && fFeed <= fAnc) bottleneck = 'feeder';
+    else if (fRel <= fFeed && fRel <= fAnc) bottleneck = 'relay';
+    else bottleneck = 'anchor';
+  }
+  const overload = Math.max(0, fFeed + fRel - R.galaxyOverloadRatio * fAnc);
+  return {
+    link,
+    bottleneck,
+    overload,
+    boost: 1 + R.galaxyLinkBoost * link,
+    save: 1 + R.galaxyLinkSave * link,
+  };
+}
+
+export function heavyMatureFactor(st) {
+  const R = st.R;
+  const h = st.heavy / toQ(R, st.Q0);
+  if (!(h > 0)) return 1;
+  return (1 + R.heavyMatureK * h) ** R.heavyMatureExp;
+}
+
+export function cohesionMatureFactor(st) {
+  const R = st.R;
+  if (!(st.cohesion > 0)) return 1;
+  return (1 + R.cohesionMatureK * st.cohesion) ** R.cohesionMatureExp;
+}
+
+export function starIncome(st) {
+  const R = st.R;
+  const scale = mstar(st) / toQ(R, st.Q0);
+  const { boost } = galaxyStatus(st);
+  let total = 0;
+  for (const s of R.stars) {
+    const q = starQ(st, s.id);
+    if (q > 0) total += q * s.burnRate * s.phiYield * scale * boost * st.power;
+  }
+  return total;
+}
+
 export function outputMult(st) {
   return baseOutputMult(st) * (1 + st.R.overGain * (st.heat - 1));
 }
@@ -164,11 +237,16 @@ function baseOutputMult(st) {
   return (1 + R.haloK * structFrac(st, 'halo')) * (hasLaw(st, 'resonate') ? R.lawResonate : 1);
 }
 
-// 每秒产出的势
+// 每秒产出的常规势（激发态与尘云）
 export function income(st) {
   const R = st.R;
   const legacyAfterglow = R.legacyU4 && hasLaw(st, 'afterglow') ? 0.5 * toQ(R, st.settledQ) : 0;
   return R.e0 * (st.excited + R.cloudYield * structQ(st, 'cloud') + legacyAfterglow) * outputMult(st) * st.power;
+}
+
+// 每秒总势产出（常规势 + 恒星核聚变势）
+export function totalIncome(st) {
+  return income(st) + starIncome(st);
 }
 
 // 成熟度
@@ -179,7 +257,10 @@ export function maturity(st) {
 // 成熟的花费倍率：投入 1 势，计入 1 ÷ 倍率 的成熟投入
 export function matureCostMult(st) {
   const R = st.R;
-  return (hasLaw(st, 'crystal') ? R.lawCrystal : 1) / (1 + R.nucleusK * structFrac(st, 'nucleus'));
+  return (
+    (hasLaw(st, 'crystal') ? R.lawCrystal : 1) /
+    ((1 + R.nucleusK * structFrac(st, 'nucleus')) * heavyMatureFactor(st) * cohesionMatureFactor(st))
+  );
 }
 
 // 提取率，严格小于 C
@@ -209,6 +290,62 @@ export function collapseNeed(st) {
   return R.collapseRef * collapseMstar(st) * R.collapseGrowth ** st.laws.length;
 }
 
+// 时代跃迁需求（1→2 恒星；2→3 星系；3→4 视界）
+export function ascendNeed(st) {
+  const cur = era(st);
+  if (cur === 1) {
+    return { targetEra: 2, minMaturity: st.R.starAscendMaturity, phiEra: st.R.starAscendRef * collapseMstar(st) };
+  }
+  if (cur === 2) {
+    return {
+      targetEra: 3,
+      minMaturity: st.R.galaxyAscendMaturity,
+      minHeavyFrac: st.R.galaxyAscendHeavyFrac,
+      phiEra: st.R.galaxyAscendRef * collapseMstar(st),
+    };
+  }
+  if (cur === 3) {
+    return {
+      targetEra: 4,
+      minMaturity: st.R.horizonAscendMaturity,
+      minCohesion: st.R.horizonAscendCohesion,
+      phiEra: st.R.horizonAscendRef * collapseMstar(st),
+    };
+  }
+  return null;
+}
+
+export function horizonPhiCost(st, amount) {
+  const frac = amount / toQ(st.R, st.Q0);
+  return (st.R.horizonPhiBase + st.R.horizonPhiRate * frac) * collapseMstar(st);
+}
+
+export function horizonRate(st, modeId = st.horizonMode) {
+  if (!modeId || st.horizon <= 0n) return 0;
+  const m = st.R.horizonModes.find((x) => x.id === modeId);
+  if (!m) return 0;
+  const q0 = toQ(st.R, st.Q0);
+  const hFrac = toQ(st.R, st.horizon) / q0;
+  const scale = Math.min(1, hFrac / st.R.horizonFullFrac);
+  return (q0 / m.tau) * scale;
+}
+
+// 点燃指定档位恒星需要消耗的势
+export function starPhiCost(st, tierId, amount) {
+  const s = starById(st.R, tierId);
+  if (!s) return Infinity;
+  const frac = amount / toQ(st.R, st.Q0);
+  return (s.phiBase + st.R.starPhiRate * frac) * collapseMstar(st);
+}
+
+// 建造星系节点需要消耗的势
+export function galaxyPhiCost(st, nodeId, amount) {
+  const n = galaxyNodeById(st.R, nodeId);
+  if (!n) return Infinity;
+  const frac = amount / toQ(st.R, st.Q0);
+  return (n.phiBase + st.R.galaxyPhiRate * frac) * collapseMstar(st);
+}
+
 export function devicePrice(st, j, count = 1) {
   const d = st.R.devices[j];
   const first = d.base * d.growth ** st.devices[j];
@@ -235,6 +372,16 @@ export const quote = {
   formPhi: (st, amount) => formPhiCost(st, amount),
   formLoss: (st) => Math.min(1, st.R.formLoss * st.K * lossMult(st)),
   dissolveLoss: (st) => st.R.dissolveLoss * lossMult(st),
+  starPhi: (st, tierId, amount) => starPhiCost(st, tierId, amount),
+  starIgniteLoss: (st) => Math.min(1, st.R.starIgniteLoss * st.K * lossMult(st)),
+  starQuenchLoss: (st) => Math.min(1, st.R.starQuenchLoss * lossMult(st)),
+  galaxyPhi: (st, nodeId, amount) => galaxyPhiCost(st, nodeId, amount),
+  galaxyBuildLoss: (st) => Math.min(1, st.R.galaxyBuildLoss * st.K * lossMult(st)),
+  galaxyDismantleLoss: (st) => Math.min(1, st.R.galaxyDismantleLoss * lossMult(st)),
+  horizonPhi: (st, amount) => horizonPhiCost(st, amount),
+  horizonFormLoss: (st) => Math.min(1, st.R.horizonFormLoss * st.K * lossMult(st)),
+  horizonDevourLoss: (st) => Math.min(1, st.R.horizonDevourLoss * lossMult(st)),
+  horizonEvapLoss: (st) => Math.min(1, st.R.horizonEvapLoss * lossMult(st)),
   // 过热时弥散质量每秒散失的比例
   burnRate: (st, h = st.heat) => (h > 1 ? st.R.overBurnRate * (h - 1) * lossMult(st) : 0),
   bookedPoints: (st) => (st.value * BigInt(st.R.P)) / (st.R.NQ * st.R.GRADE_SCALE),
@@ -332,10 +479,178 @@ const handlers = {
     st.phi = 0;
     st.phiEra = 0;
     st.laws.push(law);
+    if (st.era < 1) st.era = 1;
     if (!autoAvailable(st)) st.auto.on = false;
     if (st.auto.level > maxCharge(st)) st.auto.level = 1;
     st.counts.collapse += 1;
     return { ok: true, scattered: toQ(R, scattered) };
+  },
+
+  // 时代跃迁（凝聚 → 恒星 → 星系）
+  ascend(st) {
+    const R = st.R;
+    const req = ascendNeed(st);
+    if (!req) return reject(era(st) < 1 ? '要先进入凝聚时代' : '已经到达当前最高时代');
+    if (maturity(st) + 1e-9 < req.minMaturity) return reject(`成熟度需达到 ${req.minMaturity} 级`);
+    if (req.minHeavyFrac && st.heavy / toQ(R, st.Q0) + 1e-9 < req.minHeavyFrac) {
+      return reject(`星核素密度需达到 ${(req.minHeavyFrac * 100).toFixed(1)}%`);
+    }
+    if (req.minCohesion && st.cohesion + 1e-9 < req.minCohesion) {
+      return reject(`星系协同度需达到 ${req.minCohesion.toFixed(2)}`);
+    }
+    if (st.phiEra < req.phiEra) return reject('本时代累计的势不足');
+    const scattered = nano(st, toQ(R, st.free) * R.collapseLoss * lossMult(st));
+    st.free -= scattered;
+    st.loss += scattered;
+    st.devices = R.devices.map(() => 0);
+    st.charge = 0;
+    st.heat = 1;
+    st.excited = 0;
+    st.excitedFree = 0;
+    st.excitedStruct = 0;
+    st.phi = 0;
+    st.phiEra = 0;
+    st.era = req.targetEra;
+    if (!autoAvailable(st)) st.auto.on = false;
+    if (st.auto.level > maxCharge(st)) st.auto.level = 1;
+    st.counts.ascends += 1;
+    return { ok: true, era: st.era, scattered: toQ(R, scattered) };
+  },
+
+  // 点燃恒星：消耗弥散质量与势，按档位进入恒星核聚变池
+  igniteStar(st, { tier, amount }) {
+    if (era(st) < 2) return reject('要先进入恒星时代');
+    if (!STAR_TIERS.includes(tier)) return reject('恒星档位不存在');
+    if (!(amount > 0) || !Number.isFinite(amount)) return reject('数量无效');
+    const take = nano(st, amount);
+    if (take > st.free) return reject('弥散质量不足');
+    const phiCost = starPhiCost(st, tier, amount);
+    if (phiCost > st.phi) return reject('势不足');
+    const lost = nano(st, amount * quote.starIgniteLoss(st));
+    st.phi -= phiCost;
+    st.free -= take;
+    st.stars[tier] += take - lost;
+    st.loss += lost;
+    st.counts.ignitions += 1;
+    clampExcited(st);
+    return OK;
+  },
+
+  // 熄灭恒星：将未烧完的恒星质量回收为弥散质量，承担强制熄灭散失
+  quenchStar(st, { tier, amount }) {
+    if (!STAR_TIERS.includes(tier)) return reject('恒星档位不存在');
+    if (!(amount > 0) || !Number.isFinite(amount)) return reject('数量无效');
+    let take = nano(st, amount);
+    if (take > st.stars[tier]) {
+      if (take - st.stars[tier] > st.R.NQ / 1000n) return reject('该档位恒星没有这么多质量');
+      take = st.stars[tier];
+    }
+    if (take <= 0n) return reject('该档位没有运行中的恒星');
+    const lost = nano(st, toQ(st.R, take) * quote.starQuenchLoss(st));
+    st.stars[tier] -= take;
+    st.free += take - lost;
+    st.loss += lost;
+    return OK;
+  },
+
+  // 建造星系网络节点（时代 3）
+  buildNode(st, { node, amount }) {
+    if (era(st) < 3) return reject('要先进入星系时代');
+    if (!GALAXY_NODES.includes(node)) return reject('节点类型不存在');
+    if (!(amount > 0) || !Number.isFinite(amount)) return reject('数量无效');
+    const take = nano(st, amount);
+    if (take > st.free) return reject('弥散质量不足');
+    const phiCost = galaxyPhiCost(st, node, amount);
+    if (phiCost > st.phi) return reject('势不足');
+    const lost = nano(st, amount * quote.galaxyBuildLoss(st));
+    st.phi -= phiCost;
+    st.free -= take;
+    st.galaxy[node] += take - lost;
+    st.loss += lost;
+    clampExcited(st);
+    return OK;
+  },
+
+  // 拆解星系网络节点，回收为弥散质量
+  dismantleNode(st, { node, amount }) {
+    if (!GALAXY_NODES.includes(node)) return reject('节点类型不存在');
+    if (!(amount > 0) || !Number.isFinite(amount)) return reject('数量无效');
+    let take = nano(st, amount);
+    if (take > st.galaxy[node]) {
+      if (take - st.galaxy[node] > st.R.NQ / 1000n) return reject('该节点没有这么多质量');
+      take = st.galaxy[node];
+    }
+    if (take <= 0n) return reject('该节点尚未建造');
+    const lost = nano(st, toQ(st.R, take) * quote.galaxyDismantleLoss(st));
+    st.galaxy[node] -= take;
+    st.free += take - lost;
+    st.loss += lost;
+    return OK;
+  },
+
+  // 凝成黑洞事件视界种子（时代 4）
+  formHorizon(st, { amount }) {
+    if (era(st) < 4) return reject('要先进入视界时代');
+    if (!(amount > 0) || !Number.isFinite(amount)) return reject('数量无效');
+    const take = nano(st, amount);
+    if (take > st.free) return reject('弥散质量不足');
+    const phiCost = horizonPhiCost(st, amount);
+    if (phiCost > st.phi) return reject('势不足');
+    const lost = nano(st, amount * quote.horizonFormLoss(st));
+    st.phi -= phiCost;
+    st.free -= take;
+    st.horizon += take - lost;
+    st.loss += lost;
+    clampExcited(st);
+    return OK;
+  },
+
+  // 设置黑洞吸积档位（0 停止，1 温和 / 2 均衡 / 3 极速）
+  setHorizon(st, { mode = 0, blankShare = st.blankShare }) {
+    if (era(st) < 4) return reject('要先进入视界时代');
+    if (mode !== 0 && st.horizon <= 0n) return reject('需要先凝成事件视界黑洞');
+    if (![0, 1, 2, 3].includes(mode)) return reject('吸积档位无效');
+    if (!(blankShare >= 0 && blankShare <= 1)) return reject('比例无效');
+    st.horizonMode = mode;
+    st.blankShare = blankShare;
+    return OK;
+  },
+
+  // 终极吞噬：低损耗一键将剩余凝聚结构、恒星与星系节点转为可吸积的弥散质量
+  devour(st) {
+    if (era(st) < 4) return reject('要先进入视界时代');
+    if (st.horizon <= 0n) return reject('需要先凝成事件视界黑洞');
+    const totalStruct = st.struct.cloud + st.struct.nucleus + st.struct.halo;
+    const totalStars = totalStarNano(st);
+    const totalGalaxy = totalGalaxyNano(st);
+    const total = totalStruct + totalStars + totalGalaxy;
+    if (total <= 0n) return reject('没有可吞噬的结构、恒星或星系节点');
+    const lost = nano(st, toQ(st.R, total) * quote.horizonDevourLoss(st));
+    for (const k of KINDS) st.struct[k] = 0n;
+    for (const t of STAR_TIERS) st.stars[t] = 0n;
+    for (const n of GALAXY_NODES) st.galaxy[n] = 0n;
+    st.free += total - lost;
+    st.loss += lost;
+    clampExcited(st);
+    return { ok: true, reclaimed: toQ(st.R, total - lost) };
+  },
+
+  // 黑洞蒸发收尾：将事件视界核质量按当前提取率收束为最终产出
+  evaporateHorizon(st) {
+    if (era(st) < 4) return reject('要先进入视界时代');
+    if (st.horizon <= 0n) return reject('没有可蒸发的事件视界黑洞');
+    const total = st.horizon;
+    const lost = nano(st, toQ(st.R, total) * quote.horizonEvapLoss(st));
+    const usable = total - lost;
+    const toBlank = (usable * BigInt(Math.round(st.blankShare * 1e6))) / 1000000n;
+    const toSettle = usable - toBlank;
+    st.horizon = 0n;
+    st.horizonMode = 0;
+    st.loss += lost;
+    st.blank += toBlank;
+    st.settledQ += toSettle;
+    st.value += toSettle * gradeInt(st);
+    return OK;
   },
 
   // 凝聚：把弥散质量变成结构
@@ -427,6 +742,8 @@ function settle(st, sampleTier) {
   let samples = 0n;
   if (sampleTier !== null) samples = st.blank / (BigInt(Math.round(R.sampleRate[sampleTier])) * R.NQ);
   const inStruct = st.struct.cloud + st.struct.nucleus + st.struct.halo;
+  const inStars = totalStarNano(st);
+  const inGalaxy = totalGalaxyNano(st);
   st.receipt = Object.freeze({
     runId: st.runId,
     rulesVersion: R.version,
@@ -439,6 +756,8 @@ function settle(st, sampleTier) {
     recovery: Number(points) / (R.P * toQ(R, st.Q0)),
     era: era(st),
     maturity: maturity(st),
+    heavy: st.heavy,
+    cohesion: st.cohesion,
     laws: Object.freeze([...st.laws]),
     matter: Object.freeze({
       Q0: st.Q0,
@@ -447,6 +766,9 @@ function settle(st, sampleTier) {
       loss: st.loss,
       discardedFree: st.free,
       discardedStruct: inStruct,
+      discardedStars: inStars,
+      discardedGalaxy: inGalaxy,
+      discardedHorizon: st.horizon,
       discardedEmbedded: st.embedded,
     }),
     counts: Object.freeze({ ...st.counts }),
@@ -514,6 +836,31 @@ export function step(st, intents = []) {
       st.value += amount * BigInt(Math.floor(R.emergencyGrade * Number(R.GRADE_SCALE)));
     }
   }
+  // 视界时代：事件视界黑洞动态吸积与霍金辐射反哺
+  if (st.horizonMode > 0 && st.horizon > 0n && st.free > 0n) {
+    const mode = R.horizonModes.find((m) => m.id === st.horizonMode);
+    const rate = horizonRate(st, st.horizonMode);
+    if (mode && rate > 0) {
+      st.horizonAcc += rate * R.dt * st.power * nq;
+      const whole = Math.floor(st.horizonAcc);
+      if (whole >= 1) {
+        st.horizonAcc -= whole;
+        let amount = BigInt(whole);
+        if (amount > st.free) amount = st.free;
+        const tidal = nano(st, toQ(R, amount) * mode.tidalLoss * lossMult(st));
+        const usable = amount - tidal;
+        const toBlank = (usable * BigInt(Math.round(st.blankShare * 1e6))) / 1000000n;
+        const toSettle = usable - toBlank;
+        st.free -= amount;
+        st.loss += tidal;
+        st.blank += toBlank;
+        st.settledQ += toSettle;
+        st.value += toSettle * gradeInt(st);
+        const accretedQ = toQ(R, amount);
+        produced += accretedQ * mode.hawkingYield * (mstar(st) / toQ(R, st.Q0));
+      }
+    }
+  }
 
   // 过热：弥散质量持续散失；余辉只按这笔烧失量产势。
   if (st.heat > 1 && st.free > 0n) {
@@ -527,6 +874,39 @@ export function step(st, intents = []) {
       const mult = R.afterglowIndependent ? 1 : baseOutputMult(st);
       produced += burnedQ * R.afterglowYield * (mstar(st) / q0) * mult * st.power;
     }
+  }
+
+  // 恒星核聚变燃烧与星系互联协同：星系有效协同降低燃耗并放大产势/星核素，同时累积协同度
+  const q0 = toQ(R, st.Q0);
+  const starScale = mstar(st) / q0;
+  const gStat = galaxyStatus(st);
+  const starTotalQBefore = toQ(R, totalStarNano(st));
+  for (const s of R.stars) {
+    const cur = st.stars[s.id];
+    if (cur <= 0n) continue;
+    st.starBurnAcc[s.id] += (toQ(R, cur) * s.burnRate * R.dt * st.power * nq) / gStat.save;
+    const whole = Math.floor(st.starBurnAcc[s.id]);
+    if (whole >= 1) {
+      st.starBurnAcc[s.id] -= whole;
+      let burned = BigInt(whole);
+      if (burned > cur) burned = cur;
+      st.stars[s.id] -= burned;
+      st.loss += burned;
+      const burnedQ = toQ(R, burned);
+      const effMult = gStat.save * gStat.boost;
+      produced += burnedQ * s.phiYield * starScale * effMult;
+      st.heavy += burnedQ * s.heavyYield * effMult;
+    }
+  }
+  if (gStat.link > 0 && starTotalQBefore > 0) {
+    st.cohesion += gStat.link * (starTotalQBefore / q0) * R.cohesionRate * R.dt * st.power;
+  }
+  // 星系引力过载：供给+催化超出引力锚承载时缓慢烧蚀弥散质量（不触发余辉）
+  if (gStat.overload > 0 && st.free > 0n) {
+    let ovBurn = nano(st, toQ(R, st.free) * R.galaxyOverloadBurn * gStat.overload * lossMult(st) * R.dt);
+    if (ovBurn > st.free) ovBurn = st.free;
+    st.free -= ovBurn;
+    st.loss += ovBurn;
   }
 
   // 蓄能与衰减
@@ -548,11 +928,16 @@ export function step(st, intents = []) {
 
 export function ledger(st) {
   const structure = st.struct.cloud + st.struct.nucleus + st.struct.halo;
-  const total = st.free + structure + st.embedded + st.settledQ + st.blank + st.loss;
+  const stars = totalStarNano(st);
+  const galaxy = totalGalaxyNano(st);
+  const total = st.free + structure + stars + galaxy + st.horizon + st.embedded + st.settledQ + st.blank + st.loss;
   return {
     Q0: st.Q0,
     free: st.free,
     structure,
+    stars,
+    galaxy,
+    horizon: st.horizon,
     embedded: st.embedded,
     settled: st.settledQ,
     blank: st.blank,
@@ -565,7 +950,19 @@ export function ledger(st) {
 export function assertLedger(st) {
   const l = ledger(st);
   if (!l.balanced) throw new Error(`质量账不平：投入 ${l.Q0}，合计 ${l.total}（tick ${st.t}）`);
-  if (st.free < 0n || st.loss < 0n) throw new Error('出现负余额');
+  if (
+    st.free < 0n ||
+    st.loss < 0n ||
+    st.horizon < 0n ||
+    st.stars.dwarf < 0n ||
+    st.stars.main < 0n ||
+    st.stars.giant < 0n ||
+    st.galaxy.feeder < 0n ||
+    st.galaxy.relay < 0n ||
+    st.galaxy.anchor < 0n
+  ) {
+    throw new Error('出现负余额');
+  }
   if (st.excitedFree > toQ(st.R, st.free) + 1e-6) throw new Error('弥散激发态超过了弥散质量');
   const structCap = hasLaw(st, 'selfexc')
     ? st.R.selfexcShare * toQ(st.R, st.struct.cloud + st.struct.nucleus + st.struct.halo)

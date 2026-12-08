@@ -1,9 +1,11 @@
 // 规则参数表：奇点里的宇宙（原初、凝聚两个时代）。所有数值都是候选，改动时提升 version。
 
 export const KINDS = ['cloud', 'nucleus', 'halo']; // 尘云 / 晶核 / 暗晕
+export const STAR_TIERS = ['dwarf', 'main', 'giant']; // 红矮星 / 主序星 / 蓝巨星
+export const GALAXY_NODES = ['feeder', 'relay', 'anchor']; // 旋臂燃料网 / 旋臂共振桥 / 引力锚
 
 export const RULES = Object.freeze({
-  version: '0.6.0-U6',
+  version: '0.9.0-U9',
 
   // —— 时间与精度 ——
   dt: 0.05, // 一个真实 tick 的秒数（20 TPS）
@@ -82,7 +84,57 @@ export const RULES = Object.freeze({
   formLoss: 0.05, // 凝聚时损失的比例，再乘 K
   dissolveLoss: 0.05, // 溶解时损失的比例
 
-  // —— 抽取口（原型里凝聚时代起可建；视界时代的黑洞是它的高效版本，尚未实现）——
+  // —— 恒星时代（时代 2）：点燃分档恒星，烧质量换高阶势与星核素 ——
+  starAscendMaturity: 4, // 进入恒星时代要求的最低成熟度
+  starAscendRef: 120, // 进入恒星时代需要本时代累计产出 starAscendRef × collapseMstar 的势
+  starPhiRate: 25, // 点火比例势耗（乘 amount/Q0 × collapseMstar）
+  starIgniteLoss: 0.03, // 点火封装散失（再乘 K 与守恒）
+  starQuenchLoss: 0.10, // 强制熄灭散失（再乘守恒）
+  heavyMatureK: 120, // 星核素对成熟花费的催化系数：÷ (1 + heavyMatureK × heavyFrac)^3
+  heavyMatureExp: 3,
+  stars: Object.freeze([
+    Object.freeze({ id: 'dwarf', name: '红矮星', burnRate: 0.0008, phiYield: 24000, heavyYield: 1.5, phiBase: 6, text: '慢烧省料，单位燃料产势与星核素最高' }),
+    Object.freeze({ id: 'main', name: '主序星', burnRate: 0.0035, phiYield: 16000, heavyYield: 1.0, phiBase: 10, text: '燃速与效率均衡' }),
+    Object.freeze({ id: 'giant', name: '蓝巨星', burnRate: 0.015, phiYield: 9000, heavyYield: 0.55, phiBase: 16, text: '极速爆发产势与星核素，但烧失沉重' }),
+  ]),
+
+  // —— 星系时代（时代 3）：恒星互联网络与瓶颈协同 ——
+  galaxyAscendMaturity: 8, // 进入星系时代要求的最低成熟度
+  galaxyAscendHeavyFrac: 0.025, // 进入星系时代要求的最低星核素密度（heavy / Q0）
+  galaxyAscendRef: 360, // 进入星系时代需要本时代累计产出 galaxyAscendRef × collapseMstar 的势
+  galaxyPhiRate: 35, // 建网比例势耗
+  galaxyBuildLoss: 0.04, // 建网损耗（再乘 K 与守恒）
+  galaxyDismantleLoss: 0.06, // 拆网损耗（再乘守恒）
+  galaxyLinkBoost: 30, // 有效协同对恒星产势与星核素的放大系数：×(1 + 30 × link)
+  galaxyLinkSave: 12, // 有效协同对恒星燃耗的折减系数：÷(1 + 12 × link)
+  galaxyOverloadRatio: 2.5, // (feeder + relay) / anchor 超过此值则过载
+  galaxyOverloadBurn: 2e-4, // 过载时每秒对弥散质量的额外烧蚀系数
+  cohesionRate: 0.5, // 每秒协同度累积系数（乘 link × starFrac）
+  cohesionMatureK: 60, // 协同度对成熟花费的额外减免：÷(1 + 60 × cohesion)^2
+  cohesionMatureExp: 2,
+  galaxyNodes: Object.freeze([
+    Object.freeze({ id: 'feeder', name: '旋臂燃料网', phiBase: 12, text: '连通恒星燃料供给通路（三类节点短板决定有效协同）' }),
+    Object.freeze({ id: 'relay', name: '旋臂共振桥', phiBase: 12, text: '串联辐射与星核素放大（三类节点短板决定有效协同）' }),
+    Object.freeze({ id: 'anchor', name: '引力锚', phiBase: 12, text: '稳定星系势阱，防止供给与共振过载烧蚀' }),
+  ]),
+
+  // —— 视界时代（时代 4）：事件视界黑洞吸积与终极收束 ——
+  horizonAscendMaturity: 16, // 进入视界时代要求的最低成熟度
+  horizonAscendCohesion: 0.15, // 进入视界时代要求的最低星系协同度
+  horizonAscendRef: 1200, // 进入视界时代需要本时代累计产出 horizonAscendRef × collapseMstar 的势
+  horizonPhiBase: 20, // 形成黑洞种子的起步势垒
+  horizonPhiRate: 40, // 比例势耗
+  horizonFormLoss: 0.01, // 形成黑洞种子的初始散失（再乘 K 与守恒）
+  horizonFullFrac: 0.02, // 黑洞质量达到总质量 2% 时即可满速吸积
+  horizonDevourLoss: 0.015, // 终极吞噬结构/恒星/星系节点的散失（再乘守恒）
+  horizonEvapLoss: 0.02, // 黑洞蒸发收尾的散失（再乘守恒）
+  horizonModes: Object.freeze([
+    Object.freeze({ id: 1, name: '温和吸积', tau: 120, tidalLoss: 0, hawkingYield: 1500, text: '零潮汐损耗，温和霍金辐射推高成熟度' }),
+    Object.freeze({ id: 2, name: '均衡吸积', tau: 60, tidalLoss: 0.008, hawkingYield: 3000, text: '吞吐翻倍，霍金辐射增强，轻微潮汐损耗' }),
+    Object.freeze({ id: 3, name: '极速吞噬', tau: 30, tidalLoss: 0.025, hawkingYield: 5500, text: '30 秒极速收束并爆发霍金势，潮汐损耗较高' }),
+  ]),
+
+  // —— 抽取口（时代 1–3 可建；时代 4 可由黑洞事件视界高速无占用收束）——
   pt: 3000, // 每 (Q/秒) 抽取通量的势价
   tauMin: 120, // 抽取通量上限 = Q0 / tauMin
   gamma: 3, // 每 (Q/秒) 抽取通量占用的质量（Q），实付再乘 K
@@ -92,10 +144,18 @@ export const RULES = Object.freeze({
   emergencyGrade: 0.05,
 
   // —— 样本（转化率是占位）——
-  sampleNames: ['凝聚样本'],
-  sampleRate: [1e3], // 多少 Q 的样本胚换一份该级样本
+  sampleNames: ['凝聚样本', '恒星样本', '星系样本', '视界样本'],
+  sampleRate: [1e3, 2e3, 4e3, 8e3], // 多少 Q 的样本胚换一份该级样本
 });
 
 export function lawById(R, id) {
   return R.laws.find((l) => l.id === id);
+}
+
+export function starById(R, id) {
+  return R.stars.find((s) => s.id === id);
+}
+
+export function galaxyNodeById(R, id) {
+  return R.galaxyNodes.find((n) => n.id === id);
 }

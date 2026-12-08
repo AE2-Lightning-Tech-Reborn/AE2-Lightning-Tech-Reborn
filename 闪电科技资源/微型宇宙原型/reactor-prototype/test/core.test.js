@@ -12,6 +12,13 @@ import {
   toQ,
   era,
   income,
+  totalIncome,
+  starIncome,
+  heavyMatureFactor,
+  cohesionMatureFactor,
+  galaxyStatus,
+  horizonRate,
+  ascendNeed,
   chargeRate,
   strikeAmount,
   decayTime,
@@ -561,4 +568,205 @@ test('U6 凝聚势耗：成核势垒按规模缩放且不可通过拆单绕过',
   const scaleRatio = quote.formPhi(big, 5e7) / singleCost;
   const expectedRatio = 1000 * 1000 ** RULES.collapseExp;
   assert.ok(Math.abs(scaleRatio - expectedRatio) / expectedRatio < 1e-9);
+});
+
+test('U7 恒星时代：跃迁门槛、三档点火/燃烧/星核素催化、熄灭回收与恒星样本', () => {
+  const st = createRun({ Q0: 1e6, K: 1.25 });
+  // 原初时代不能跃迁也不能点火
+  assert.match(act(st, { type: 'ascend' }).reason, /凝聚时代/);
+  assert.match(act(st, { type: 'igniteStar', tier: 'dwarf', amount: 5e4 }).reason, /恒星时代/);
+  withLaw(st, 'resonate');
+  // 成熟度不足不能跃迁
+  st.phiEra = ascendNeed(st).phiEra;
+  assert.match(act(st, { type: 'ascend' }).reason, /成熟度/);
+  // 补足成熟度后成功跃迁进入时代 2
+  st.phi = quote.matureTo(st, RULES.starAscendMaturity) * 1.01;
+  assert.equal(act(st, { type: 'mature', phi: st.phi }).ok, true);
+  assert.equal(act(st, { type: 'ascend' }).ok, true);
+  assert.equal(era(st), 2);
+  assert.equal(st.phi, 0);
+  assert.deepEqual(st.devices, [0, 0, 0]);
+  assertLedger(st);
+
+  // 点火势不足拒绝且不改状态
+  assert.equal(act(st, { type: 'igniteStar', tier: 'dwarf', amount: 5e4 }).reason, '势不足');
+  assert.equal(st.stars.dwarf, 0n);
+
+  // 点燃红矮星与蓝巨星：核聚变烧料产势与星核素，巨星每秒产势高于矮星但单位质量效率低
+  st.phi = quote.starPhi(st, 'dwarf', 5e4) + quote.starPhi(st, 'giant', 5e4);
+  assert.equal(act(st, { type: 'igniteStar', tier: 'dwarf', amount: 5e4 }).ok, true);
+  assert.equal(act(st, { type: 'igniteStar', tier: 'giant', amount: 5e4 }).ok, true);
+  assert.ok(starIncome(st) > 0);
+  assert.equal(totalIncome(st), income(st) + starIncome(st));
+  assertLedger(st);
+
+  const multBefore = matureCostMult(st);
+  const lossBefore = st.loss;
+  wait(st, 10);
+  assert.ok(st.loss > lossBefore);
+  assert.ok(st.heavy > 0);
+  assert.ok(heavyMatureFactor(st) > 1);
+  assert.ok(matureCostMult(st) < multBefore);
+  assertLedger(st);
+
+  // 熄灭回收剩余恒星质量并承担熄灭散失，且不凭空产势或星核素
+  const phiBeforeQuench = st.phi;
+  const heavyBeforeQuench = st.heavy;
+  const remGiant = toQ(RULES, st.stars.giant);
+  assert.equal(act(st, { type: 'quenchStar', tier: 'giant', amount: remGiant }).ok, true);
+  assert.equal(st.stars.giant, 0n);
+  assert.equal(st.phi, phiBeforeQuench);
+  assert.equal(st.heavy, heavyBeforeQuench);
+  assertLedger(st);
+
+  // 结算可带出二级样本（恒星样本）
+  st.phi = 1e12;
+  act(st, { type: 'buyFlux', amount: 5000 });
+  act(st, { type: 'setExtract', on: true, blankShare: 0.5 });
+  wait(st, 30);
+  const { ok, receipt } = act(st, { type: 'settle', sampleTier: 1 });
+  assert.equal(ok, true);
+  assert.equal(receipt.era, 2);
+  assert.equal(receipt.sampleName, '恒星样本');
+  assert.ok(receipt.samples > 0n);
+  assert.ok(receipt.recovery < RULES.C);
+  assertLedger(st);
+});
+
+test('U8 星系时代：跃迁门槛、木桶瓶颈、引力过载、恒星互联协同与星系样本', () => {
+  const st = createRun({ Q0: 1e7, K: 1.25 });
+  withLaw(st, 'conserve');
+  withLaw(st, 'crystal');
+  // 升入恒星时代
+  st.phi = quote.matureTo(st, RULES.starAscendMaturity) * 1.01;
+  act(st, { type: 'mature', phi: st.phi });
+  st.phiEra = ascendNeed(st).phiEra;
+  assert.equal(act(st, { type: 'ascend' }).ok, true);
+  assert.equal(era(st), 2);
+  // 星系节点在恒星时代不能建造
+  assert.match(act(st, { type: 'buildNode', node: 'feeder', amount: 1e5 }).reason, /星系时代/);
+  // 星核素不足不能跃迁到星系时代
+  st.phi = quote.matureTo(st, RULES.galaxyAscendMaturity) * 1.01;
+  act(st, { type: 'mature', phi: st.phi });
+  st.phiEra = ascendNeed(st).phiEra;
+  assert.match(act(st, { type: 'ascend' }).reason, /星核素/);
+
+  // 补足星核素并跃迁至星系时代
+  st.heavy = 1e7 * RULES.galaxyAscendHeavyFrac * 1.2;
+  assert.equal(act(st, { type: 'ascend' }).ok, true);
+  assert.equal(era(st), 3);
+  assertLedger(st);
+
+  // 只建燃料网不建共振桥与引力锚：断路（link = 0）且触发引力过载
+  st.phi = quote.galaxyPhi(st, 'feeder', 5e5) * 4;
+  assert.equal(act(st, { type: 'buildNode', node: 'feeder', amount: 5e5 }).ok, true);
+  let gs = galaxyStatus(st);
+  assert.equal(gs.link, 0);
+  assert.ok(gs.overload > 0);
+  const lossBeforeOv = st.loss;
+  wait(st, 5);
+  assert.ok(st.loss > lossBeforeOv);
+  assertLedger(st);
+
+  // 补齐三类节点并点燃红矮星：过载消除，产生有效协同与协同度累积
+  assert.equal(act(st, { type: 'buildNode', node: 'relay', amount: 5e5 }).ok, true);
+  assert.equal(act(st, { type: 'buildNode', node: 'anchor', amount: 5e5 }).ok, true);
+  gs = galaxyStatus(st);
+  assert.ok(gs.link > 0.04);
+  assert.equal(gs.overload, 0);
+  assert.ok(gs.boost > 1 && gs.save > 1);
+
+  st.phi = quote.starPhi(st, 'dwarf', 5e5);
+  assert.equal(act(st, { type: 'igniteStar', tier: 'dwarf', amount: 5e5 }).ok, true);
+  const multBefore = matureCostMult(st);
+  wait(st, 20);
+  assert.ok(st.cohesion > 0);
+  assert.ok(cohesionMatureFactor(st) > 1);
+  assert.ok(matureCostMult(st) < multBefore);
+  assertLedger(st);
+
+  // 拆解节点正常回收质量且账本闭合
+  const feedQ = toQ(RULES, st.galaxy.feeder);
+  assert.equal(act(st, { type: 'dismantleNode', node: 'feeder', amount: feedQ }).ok, true);
+  assert.equal(st.galaxy.feeder, 0n);
+  assertLedger(st);
+
+  // 结算带出三级样本（星系样本）
+  st.phi = 1e14;
+  act(st, { type: 'buyFlux', amount: 20000 });
+  act(st, { type: 'setExtract', on: true, blankShare: 0.4 });
+  wait(st, 20);
+  const { ok, receipt } = act(st, { type: 'settle', sampleTier: 2 });
+  assert.equal(ok, true);
+  assert.equal(receipt.era, 3);
+  assert.equal(receipt.sampleName, '星系样本');
+  assert.ok(receipt.samples > 0n);
+  assert.ok(receipt.recovery < RULES.C);
+  assertLedger(st);
+});
+
+test('U9 视界时代：黑洞种子、三档吸积与霍金辐射、终极吞噬、蒸发收尾与视界样本', () => {
+  const st = createRun({ Q0: 1e8, K: 1.25 });
+  withLaw(st, 'conserve');
+  withLaw(st, 'crystal');
+  // 升入时代 2 → 时代 3
+  st.phi = quote.matureTo(st, RULES.starAscendMaturity) * 1.01;
+  act(st, { type: 'mature', phi: st.phi });
+  st.phiEra = ascendNeed(st).phiEra;
+  assert.equal(act(st, { type: 'ascend' }).ok, true);
+  st.phi = quote.matureTo(st, RULES.galaxyAscendMaturity) * 1.01;
+  act(st, { type: 'mature', phi: st.phi });
+  st.heavy = 1e8 * RULES.galaxyAscendHeavyFrac * 1.2;
+  st.phiEra = ascendNeed(st).phiEra;
+  assert.equal(act(st, { type: 'ascend' }).ok, true);
+  assert.equal(era(st), 3);
+
+  // 协同度不足不能进入视界时代
+  st.phi = quote.matureTo(st, RULES.horizonAscendMaturity) * 1.01;
+  act(st, { type: 'mature', phi: st.phi });
+  st.phiEra = ascendNeed(st).phiEra;
+  assert.match(act(st, { type: 'ascend' }).reason, /星系协同度/);
+
+  // 补足协同度进入视界时代
+  st.cohesion = RULES.horizonAscendCohesion * 1.1;
+  assert.equal(act(st, { type: 'ascend' }).ok, true);
+  assert.equal(era(st), 4);
+  assert.equal(ascendNeed(st), null);
+  assert.match(act(st, { type: 'setHorizon', mode: 1 }).reason, /事件视界黑洞/);
+
+  // 预留一点凝聚结构用于测试终极吞噬
+  st.phi = quote.formPhi(st, 1e7) + quote.horizonPhi(st, 3e6);
+  assert.equal(act(st, { type: 'form', kind: 'nucleus', amount: 1e7 }).ok, true);
+  assert.equal(act(st, { type: 'formHorizon', amount: 3e6 }).ok, true);
+  assert.ok(st.horizon > 0n);
+  assert.ok(horizonRate(st, 3) > horizonRate(st, 2) && horizonRate(st, 2) > horizonRate(st, 1));
+  assertLedger(st);
+
+  // 开启 2 档吸积：弥散质量转入已抽取与样本胚，且霍金辐射产出势
+  assert.equal(act(st, { type: 'setHorizon', mode: 2, blankShare: 0.2 }).ok, true);
+  const phiBefore = st.phi;
+  wait(st, 5);
+  assert.ok(st.settledQ > 0n && st.blank > 0n);
+  assert.ok(st.phi > phiBefore);
+  assertLedger(st);
+
+  // 终极吞噬把剩余凝聚结构低损耗转为弥散质量
+  assert.equal(act(st, { type: 'devour' }).ok, true);
+  assert.equal(st.struct.nucleus, 0n);
+  assertLedger(st);
+
+  // 吸干弥散并蒸发黑洞核，结算带出四级样本（视界样本）
+  assert.equal(act(st, { type: 'setHorizon', mode: 3, blankShare: 0.2 }).ok, true);
+  wait(st, 40);
+  assert.equal(st.free, 0n);
+  assert.equal(act(st, { type: 'evaporateHorizon' }).ok, true);
+  assert.equal(st.horizon, 0n);
+  assertLedger(st);
+
+  const { ok, receipt } = act(st, { type: 'settle', sampleTier: 3 });
+  assert.equal(ok, true);
+  assert.equal(receipt.era, 4);
+  assert.equal(receipt.sampleName, '视界样本');
+  assert.ok(receipt.samples > 0n);
+  assert.ok(receipt.recovery < RULES.C);
 });
