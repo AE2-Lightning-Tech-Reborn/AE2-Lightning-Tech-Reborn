@@ -1,6 +1,6 @@
 ---
 navigation:
-  title: Port, Jobs, and Fast Planning
+  title: Port, Jobs, and Planning Algorithms
   icon: ae2lt:tianshu_supercomputer_port
   parent: tianshu/tianshu-index.md
   position: 30
@@ -9,7 +9,7 @@ item_ids:
   - ae2lt:tianshu_supercomputer_port
 ---
 
-# Port, Jobs, and Fast Planning
+# Port, Jobs, and Planning Algorithms
 
 ## Tianshu Supercomputer Port
 
@@ -45,17 +45,17 @@ Use the <ItemLink id="ae2lt:tianshu_supercomputer_controller" /> to view:
 * The raw dispatch value and the effective successful-dispatch budget `D`, with an indicator when the Main Core cap is reached
 * Internal capacity, amplified external capacity, and total crafting storage
 * Each job's per-tick copy budget `T`; note that the parallelism shown in AE2's crafting confirmation counts successful dispatches only, not the copy budget
-* Controls for shell auto-build and Fast Planning
+* Controls for shell auto-build and planning algorithm selection
 
 Replacing a core-chamber unit, or removing closed-loop storage from a cooling-compatible position, temporarily unforms the structure while the position is empty. If the port retains active jobs, the new profile takes effect after all existing jobs end; restoring the structure and network allows retained jobs to continue. A Tianshu Supercomputer Cooling Unit is valid in the same cooling-compatible position but provides no corresponding closed-loop capacity.
 
-## Fast Planning
+## Planning Algorithm Selection
 
-**Fast Planning** is enabled by default and reduces the calculation time of large crafting plans. It affects only planning before job submission; it does not alter recipes, material requirements, crafting storage, or execution speed.
+Click **CPU Algorithm Selection** on the controller's left toolbar to choose a planning engine and set its priority. Controllers default to the **Thunderbolt Planner** at priority `0`; the Port reads the saved selection.
 
-When a plan is unsupported by the fast path or an error occurs, calculation automatically falls back to AE2's standard planner. Disable Fast Planning in the controller when diagnosing pattern compatibility or comparing calculation results.
+With compatible NeoECOAE installed, **ECO Planner** is available for ordinary crafting orders. The Thunderbolt big-order entry is enabled when the Thunderbolt planner is selected first. Algorithm selection affects planning before submission; the Tianshu shared storage pool and dispatch budgets continue to govern execution.
 
-Fast-planning eligibility is aggregated across the entire ME network. If another active crafting CPU with fast-planning support still permits the feature, that network may continue to use fast planning. Disable the corresponding setting or take those CPUs offline to force the standard planner exclusively.
+Only an active Tianshu CPU contributes its configured algorithm to the network. Other providers retain their selections and priorities, including when the Tianshu CPU becomes unavailable.
 
 ## Troubleshooting
 

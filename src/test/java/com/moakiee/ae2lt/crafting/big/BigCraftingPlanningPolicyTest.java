@@ -13,42 +13,33 @@ import java.util.List;
 class BigCraftingPlanningPolicyTest {
     private static final PlanningChoice TIANSHU = PlanningChoice.engine(ThunderboltV2PlanningEngine.ID);
     private static final PlanningChoice CP_SAT = PlanningChoice.engine(CpSatPlanningEngine.ID);
+    private static final PlanningChoice ECO = PlanningChoice.engine(BigCraftingPlanningPolicy.ECO_PLANNER);
     private static final PlanningChoice OTHER = PlanningChoice.engine(
             new ResourceLocation("other", "exact"));
 
     @Test
-    void absentCpuRemovesEveryTianshuEngineAndPreservesOtherPlanners() {
-        assertEquals(List.of(OTHER, PlanningChoice.VANILLA), BigCraftingPlanningPolicy.resolve(
-                false, List.of(TIANSHU, OTHER, CP_SAT, PlanningChoice.VANILLA)));
+    void absentCpuCannotEnableTheDedicatedEntry() {
         assertFalse(BigCraftingPlanningPolicy.enabled(false, List.of(TIANSHU, PlanningChoice.VANILLA)));
     }
 
     @Test
-    void onlineCpuTakesOverEvenWhenAnotherPlannerHasHigherPriority() {
-        assertEquals(List.of(TIANSHU, PlanningChoice.VANILLA), BigCraftingPlanningPolicy.resolve(
-                true, List.of(OTHER, TIANSHU, PlanningChoice.VANILLA)));
+    void onlineCpuDoesNotEnableTheDedicatedEntryWhenAnotherPlannerComesFirst() {
+        assertFalse(BigCraftingPlanningPolicy.enabled(true, List.of(OTHER, TIANSHU, PlanningChoice.VANILLA)));
         assertTrue(BigCraftingPlanningPolicy.enabled(true, List.of(TIANSHU, PlanningChoice.VANILLA)));
     }
 
     @Test
-    void explicitVanillaSelectionDisablesAllTianshuEntryPoints() {
-        assertEquals(List.of(PlanningChoice.VANILLA), BigCraftingPlanningPolicy.resolve(
-                true, List.of(PlanningChoice.VANILLA)));
+    void explicitVanillaSelectionDisablesTheDedicatedEntry() {
         assertFalse(BigCraftingPlanningPolicy.enabled(true, List.of(PlanningChoice.VANILLA)));
     }
 
     @Test
-    void selectedTianshuCpSatEngineRemainsSelected() {
-        assertEquals(List.of(CP_SAT, PlanningChoice.VANILLA), BigCraftingPlanningPolicy.resolve(
-                true, List.of(CP_SAT, TIANSHU, PlanningChoice.VANILLA)));
+    void selectedTianshuCpSatEngineEnablesTheDedicatedEntry() {
         assertTrue(BigCraftingPlanningPolicy.enabled(true, List.of(CP_SAT, PlanningChoice.VANILLA)));
     }
 
     @Test
-    void absentCpuNeverTurnsAnUnrelatedChainIntoTianshuPlanning() {
-        var unrelated = List.of(OTHER, PlanningChoice.VANILLA);
-        assertEquals(unrelated, BigCraftingPlanningPolicy.resolve(false, unrelated));
-        assertFalse(BigCraftingPlanningPolicy.ownsEngine(OTHER.engineId()));
-        assertFalse(BigCraftingPlanningPolicy.ownsEngine(null));
+    void ecoFirstDoesNotEnableTheDedicatedEntryEvenWithV2AsFallback() {
+        assertFalse(BigCraftingPlanningPolicy.enabled(true, List.of(ECO, TIANSHU, PlanningChoice.VANILLA)));
     }
 }

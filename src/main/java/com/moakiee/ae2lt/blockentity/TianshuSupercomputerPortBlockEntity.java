@@ -49,6 +49,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -115,16 +116,29 @@ public class TianshuSupercomputerPortBlockEntity extends AENetworkBlockEntity
     }
 
     @Override
-    public net.minecraft.resources.ResourceLocation getProvidedAlgorithm() {
+    public ResourceLocation getProvidedAlgorithm() {
         return ThunderboltV2PlanningEngine.ID;
     }
 
+    public boolean canProvideCraftingAlgorithm() {
+        var controller = getController();
+        return controller != null && controller.isCpuActive();
+    }
+
     @Override
-    public net.minecraft.resources.ResourceLocation getSelectedAlgorithm() {
+    public List<ResourceLocation> getProvidedAlgorithms() {
         var controller = getController();
         return controller != null
-                ? controller.getCraftingAlgorithmProvider().getSelectedAlgorithm()
-                : ThunderboltV2PlanningEngine.ID;
+                ? controller.getCraftingAlgorithmProvider().getProvidedAlgorithms() : List.of(getProvidedAlgorithm());
+    }
+
+    @Override
+    public ResourceLocation getSelectedAlgorithm() {
+        var controller = getController();
+        if (controller == null) return getProvidedAlgorithm();
+        var provider = controller.getCraftingAlgorithmProvider();
+        var selected = provider.getSelectedAlgorithm();
+        return provider.canSelectAlgorithm(selected) ? selected : getProvidedAlgorithm();
     }
 
     @Override
