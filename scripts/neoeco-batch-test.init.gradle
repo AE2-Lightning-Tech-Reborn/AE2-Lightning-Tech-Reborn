@@ -5,7 +5,7 @@ allprojects {
         def neoEcoJar = project.findProperty('neoEcoBatchTestJar')
         if (!neoEcoJar || !project.file(neoEcoJar).isFile())
             throw new GradleException('Set -PneoEcoBatchTestJar to a mapped NeoECO development jar.')
-        sourceSets.jdb.java.setIncludes(['**/GlobalBatchAdaptersGameTests.java', '**/BigMixedProviderGameTests.java'])
+        sourceSets.jdb.java.setIncludes(['**/GlobalBatchAdaptersGameTests.java', '**/BigMixedProviderGameTests.java', '**/BigServiceTestFixture.java'])
         configurations.runtimeOnly.dependencies.removeIf { dep ->
             !(dep.group in ['com.moakiee.thunderbolt', 'appeng', 'org.appliedenergistics'])
         }

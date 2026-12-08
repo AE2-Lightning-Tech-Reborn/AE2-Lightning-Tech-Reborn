@@ -8,6 +8,7 @@ import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
 import com.moakiee.ae2lt.crafting.runtime.CraftingExecutionState;
 import com.moakiee.ae2lt.crafting.runtime.CraftingTickBudget;
 import com.moakiee.thunderbolt.api.crafting.*;
+import com.moakiee.thunderbolt.compat.neoeco.NeoEcoFastPathCompat;
 import com.moakiee.thunderbolt.core.crafting.big.*;
 import com.moakiee.thunderbolt.core.crafting.planner.PlanningCancellation;
 import com.moakiee.thunderbolt.core.storage.big.*;
@@ -175,9 +176,11 @@ public final class BigCraftingService {
     }
 
     public void cancel() {
-        if (job != null) {
-            job.cancel();
+        var current = job;
+        if (current != null && !current.returning) {
+            current.cancel();
             changed();
+            NeoEcoFastPathCompat.cancelJob(host.getLevel(), current.id);
             tick();
         }
     }
@@ -333,6 +336,9 @@ public final class BigCraftingService {
         }
         for (var provider : nativeCrafting.getProviders(details)) {
             if (!takeWork()) break;
+            if (job.returning || job.dispatchFailed) return false;
+            if (NeoEcoBigIntegerCompat.dispatch(job, recipe, details, provider,
+                    host.getLevel(), host.getGrid().getEnergyService(), this::changed)) return true;
             if (job.returning || job.dispatchFailed) return false;
             long received = providerDispatcher.dispatch(job, recipe, details, provider,
                     host.getLevel(), host.getGrid().getEnergyService(), now, this::changed);

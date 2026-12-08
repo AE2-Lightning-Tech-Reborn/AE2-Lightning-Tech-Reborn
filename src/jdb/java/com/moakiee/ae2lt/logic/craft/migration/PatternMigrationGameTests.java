@@ -374,6 +374,42 @@ public final class PatternMigrationGameTests {
         System.out.println("MIGRATION_ECO_ACTUAL_JAR_PASS slots="+physical.size());h.succeed();
     }
 
+    @GameTest(templateNamespace="ae2lt_migration", template="migration_test", timeoutTicks=600)
+    public static void compactF9MigratesThroughWorldHost(GameTestHelper h) {
+        var mods = net.minecraftforge.fml.ModList.get();
+        if (!mods.isLoaded("useless_mod") || !mods.isLoaded("neoecoae")) { h.succeed(); return; }
+        fixture(h, f -> {
+            var pos = f.provider.getBlockPos().north();
+            var id = new net.minecraft.resources.ResourceLocation("useless_mod:useless_compact_f9");
+            var block = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(id);
+            h.getLevel().setBlockAndUpdate(pos, block.defaultBlockState());
+            var host = h.getLevel().getBlockEntity(pos);
+            h.assertTrue(host != null, "real compact F9 block entity exists");
+            h.runAfterDelay(20, () -> {
+                var managed = (appeng.api.networking.IManagedGridNode) MigrationReflection.call(host, "getMainNode");
+                var node = managed.getNode();
+                if (node.getGrid() != f.port.getGrid())
+                    appeng.api.networking.GridHelper.createConnection(f.provider.getMainNode().getNode(), node);
+                h.runAfterDelay(10, () -> {
+                    Object exposed = MigrationReflection.field(host, "exposedBus");
+                    h.assertTrue(exposed != null && node.isActive() && node.getGrid() == f.port.getGrid(), "compact host formed and joined target network");
+                    var inventory = (appeng.api.inventories.InternalInventory) MigrationReflection.call(exposed, "getPatternSlotInventory");
+                    var encoded = pattern(h, false);
+                    inventory.setItemDirect(0, encoded.copy());
+                    h.assertTrue(ItemStack.matches(encoded, inventory.getStackInSlot(0)), "real shadow slot contains encoded pattern");
+                    f.controller.getPatternMigration().start(f.player);
+                    await(h, f, () -> {
+                        var report = f.controller.getPatternMigration().snapshot();
+                        h.assertTrue(report.moved() == 1 && report.recovered() == 0 && count(f, encoded) == 1
+                                && inventory.getStackInSlot(0).isEmpty(), "compact pattern moves exactly once: " + report);
+                        System.out.println("MIGRATION_REAL_COMPACT_F9_PASS");
+                        done(h, f);
+                    });
+                });
+            });
+        });
+    }
+
     private static net.minecraft.world.level.block.entity.BlockEntity place(GameTestHelper h,BlockPos relative,String id){
         var block=net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(new net.minecraft.resources.ResourceLocation(id));
         h.assertTrue(block!=net.minecraft.world.level.block.Blocks.AIR,"optional block exists: "+id);

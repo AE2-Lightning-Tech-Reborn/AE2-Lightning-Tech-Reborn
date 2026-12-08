@@ -27,15 +27,14 @@ final class EcoMigrationLease implements AutoCloseable {
             if (!Boolean.TRUE.equals(type.getMethod("tryAcquire", Object.class).invoke(coordinator, owner))) return null;
             return new EcoMigrationLease(coordinator, owner, release, isOwner);
         } catch (ClassNotFoundException absent) {
-            // Forge 20.x has no ECO migration command or coordinator. Our grid lease
-            // still serializes LT migrations; a present but incompatible API fails closed.
+            // Older Forge builds lack the coordinator; the local grid lease still serializes LT migrations.
             return new EcoMigrationLease(null, owner, null, null);
         } catch (ReflectiveOperationException | LinkageError e) {
             throw new IllegalStateException("ECO migration lease API unavailable", e);
         }
     }
 
-    /** NeoECOAE's 1.21.1-aligned layout moved the coordinator into grid.pattern; older builds keep grid. */
+    /** Resolve both NeoECOAE coordinator package layouts. */
     private static Class<?> coordinatorType() throws ClassNotFoundException {
         try {
             return Class.forName("cn.dancingsnow.neoecoae.grid.pattern.PatternMigrationCoordinator");
