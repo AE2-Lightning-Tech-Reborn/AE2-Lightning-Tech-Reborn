@@ -8,6 +8,8 @@
 import { readFileSync } from 'node:fs';
 import { runStrategy } from './runner.js';
 import { runPlayerScript } from './script-api.js';
+import { simulateFullProgression } from './economy.js';
+import { compareDualReactorScenarios } from './cluster.js';
 import { STRATEGIES, plan } from './strategies.js';
 import { RULES } from './params.js';
 
@@ -136,13 +138,40 @@ function cmdSweep(args) {
   console.log('\n* 表示超时后强制结算');
 }
 
+function cmdEconomy() {
+  const { econ, steps, convOut } = simulateFullProgression();
+  console.log(`规则 ${RULES.version}  外部多轮自循环（T0 首轮 → T4 终局 + 三类挑战 + 转化器满级）`);
+  for (const s of steps) {
+    console.log(
+      `  ${pad(s.label, 20)} T${s.supportTier} Q0=${pad(s.Q0.toExponential(1), 8)} ${pad(fmtTime(s.seconds), 8)} rec=${pad(pct(s.recovery), 6)} 产出 ${s.samplesGained} ${s.sampleName ?? ''}`,
+    );
+  }
+  console.log(`转化器稀有合金 Lv${econ.converters[0].levels.rare_alloy}（600s 产出 ${convOut.count} 个）`);
+  console.log('剩余样本库存：', Object.entries(econ.samples).map(([k, v]) => `${k}:${v}`).join('  '));
+}
+
+function cmdCluster(args) {
+  const Q0 = Number(args.q ?? 1e7);
+  const K = Number(args.k ?? 1.25);
+  const budget = Number(args.budget ?? 2);
+  const rows = compareDualReactorScenarios({ Q0, K, totalPowerBudget: budget });
+  console.log(`规则 ${RULES.version}  双堆五情景对照（每台 Q0=${Q0.toExponential(0)}, K=${K}, 限电预算=${budget}）`);
+  for (const r of rows) {
+    console.log(
+      `  ${pad(r.name, 32)} ${pad(fmtTime(r.wallSeconds), 8)} rec=${pad(pct(r.recovery), 6)} rate=${pad(pct(r.recoveryPerHour), 8)} energy=${r.energyUsed.toFixed(0)}`,
+    );
+  }
+}
+
 const args = parseArgs(process.argv.slice(2));
 const cmd = args._[0] ?? 'sweep';
 if (cmd === 'run') cmdRun(args);
 else if (cmd === 'sweep') cmdSweep(args);
 else if (cmd === 'script') cmdScript(args);
 else if (cmd === 'compare-eras') cmdCompareEras(args);
+else if (cmd === 'economy') cmdEconomy();
+else if (cmd === 'cluster') cmdCluster(args);
 else {
-  console.log('用法：node src/cli.js run|sweep|script|compare-eras [选项]');
+  console.log('用法：node src/cli.js run|sweep|script|compare-eras|economy|cluster [选项]');
   process.exitCode = 1;
 }

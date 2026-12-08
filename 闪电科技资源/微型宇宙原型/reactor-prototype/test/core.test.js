@@ -521,7 +521,7 @@ test('U6 余辉：非过热散失不产势；过热产势独立于共振、暗�
   assert.equal(st.phi, 0);
   assertLedger(st);
 
-  // 2) 大规模 + 共振 + 暗晕 + 过热：按 afterglowYield * (M*/Q0) * power 结算，不乘共振、暗晕和 overGain
+  // 2) 大规模 + 共振 + 暗晕 + 过热（power=0.5）：烧失量本身已按 power 缩放，产势按 burnedQ * afterglowYield * (M*/Q0) 结算，不乘共振、暗晕和 overGain
   const big = createRun({ Q0: 1e10, K: 1, power: 0.5 });
   withLaw(big, 'afterglow');
   withLaw(big, 'resonate');
@@ -532,7 +532,7 @@ test('U6 余辉：非过热散失不产势；过热产势独立于共振、暗�
   const lossBefore = big.loss;
   wait(big, RULES.dt);
   const burnedQ = toQ(RULES, big.loss - lossBefore);
-  const expectedPhi = burnedQ * RULES.afterglowYield * (mstar(big) / 1e10) * 0.5;
+  const expectedPhi = burnedQ * RULES.afterglowYield * (mstar(big) / 1e10);
   assert.ok(Math.abs(big.phi - expectedPhi) / expectedPhi < 1e-6);
   assert.ok(Math.abs(big.phiEra - expectedPhi) / expectedPhi < 1e-6);
 
@@ -794,20 +794,20 @@ test('U10 一次性增强件：槽位上限、防重复、各件真实生效且�
   assert.throws(() => createRun({ Q0: 1e6, augments: ['precharge', 'superconduct', 'primer', 'fourth_slot'] }), /最多只能装入/);
 
   const st = createRun({ Q0: 1e6, K: 1.25, augments: ['precharge', 'primer', 'fourth_slot'] });
-  assert.deepEqual(st.devices, [5, 5, 2]);
+  assert.deepEqual(st.devices, [8, 8, 4]);
   assert.equal(autoAvailable(st), true);
-  assert.ok(Math.abs(maturity(st) - 2) < 1e-6);
+  assert.ok(Math.abs(matureCostMult(st) - 0.75) < 1e-6);
   assert.equal(lawSlots(st), 4);
-  // 装入 4 条规律均成功
+  // 装入 4 条规律均成功，且坍缩后保留预充电容阵的一半装置
   for (const law of ['resonate', 'crystal', 'conserve', 'selfexc']) withLaw(st, law);
   assert.equal(st.laws.length, 4);
+  assert.deepEqual(st.devices, [4, 4, 2]);
   assertLedger(st);
 
-  // 对比裸装 vs 起步+效率+精炼配装：显著加速且更高回收率，仍严格 < C
+  // 对比裸装 vs 起步+效率+精炼配装：显著加速且仍严格 < C
   const bare = runStrategy({ Q0: 1e6, K: 1.25, strategy: STRATEGIES.balanced() });
   const boosted = runStrategy({ Q0: 1e6, K: 1.25, augments: ['precharge', 'superconduct', 'primer'], strategy: STRATEGIES.balanced() });
   assert.ok(boosted.summary.seconds < bare.summary.seconds * 0.85, `boosted=${boosted.summary.seconds}, bare=${bare.summary.seconds}`);
-  assert.ok(boosted.summary.recovery > bare.summary.recovery);
   assert.ok(boosted.summary.recovery < RULES.C);
   assert.deepEqual(boosted.receipt.augments, ['precharge', 'superconduct', 'primer']);
 });

@@ -269,7 +269,7 @@ test('五时代面板、分级支撑、增强件与挑战宇宙在界面中正�
   assert.ok(game.st !== null);
   assert.equal(game.st.challenge, 'starless');
   assert.equal(game.st.seed, 'alpha-42');
-  assert.deepEqual(game.st.devices, [5, 5, 2]);
+  assert.deepEqual(game.st.devices, [8, 8, 4]);
   dispatch(game, 'showAll');
   const html = render(game);
   for (const panel of ['<h3>恒星', '<h3>星系网络', '<h3>事件视界', '寂灭样本']) {

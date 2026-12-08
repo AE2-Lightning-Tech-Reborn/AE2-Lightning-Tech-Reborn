@@ -5,7 +5,7 @@ export const STAR_TIERS = ['dwarf', 'main', 'giant']; // 红矮星 / 主序星 /
 export const GALAXY_NODES = ['feeder', 'relay', 'anchor']; // 旋臂燃料网 / 旋臂共振桥 / 引力锚
 
 export const RULES = Object.freeze({
-  version: '1.0.0',
+  version: '1.3.0',
 
   // —— 时间与精度 ——
   dt: 0.05, // 一个真实 tick 的秒数（20 TPS）
@@ -158,11 +158,11 @@ export const RULES = Object.freeze({
   // —— 一次性增强件（最多 3 槽，开局装入、结算清空）——
   augmentSlots: 3,
   augments: Object.freeze([
-    Object.freeze({ id: 'precharge', name: '预充电容阵', kind: '起步件', sample: '凝聚样本', text: '开局自带 5 电容、5 线圈、2 约束环，立刻可用自动击发' }),
-    Object.freeze({ id: 'superconduct', name: '超导约束芯', kind: '效率件', sample: '恒星样本', text: '常规与恒星势产出 ×1.5，坍缩与时代跃迁势门槛 −25%' }),
-    Object.freeze({ id: 'fourth_slot', name: '额外规律槽', kind: '路线件', sample: '星系样本', text: '规律槽位上限由 3 扩至 4' }),
-    Object.freeze({ id: 'primer', name: '精炼引晶', kind: '精炼件', sample: '凝聚样本', text: '开局自带 2 级成熟度，且坍缩/凝聚/溶解散失 ×0.7' }),
-    Object.freeze({ id: 'overclock_core', name: '裂变催化核', kind: '变异件', sample: '恒星样本', text: '恒星产势与星核素 ×1.8，同时恒星燃速 ×1.4' }),
+    Object.freeze({ id: 'precharge', name: '预充电容阵', kind: '起步件', sample: '凝聚样本', text: '开局自带 8 电容、8 线圈、4 约束环，坍缩/跃迁后保留 [4, 4, 2]' }),
+    Object.freeze({ id: 'superconduct', name: '超导约束芯', kind: '效率件', sample: '恒星样本', text: '常规与恒星势产出 ×1.45、坍缩/跃迁门槛 −20%，但质量散失 ×1.25' }),
+    Object.freeze({ id: 'fourth_slot', name: '额外规律槽', kind: '路线件', sample: '星系样本', text: '规律槽位上限 3 → 4，且第 3/4 次坍缩门槛减半并免坍缩散失' }),
+    Object.freeze({ id: 'primer', name: '精炼引晶', kind: '精炼件', sample: '凝聚样本', text: '成熟花费 ×0.75、建造/坍缩/拆解损耗 ×0.55，但常规势产出 ×0.92' }),
+    Object.freeze({ id: 'overclock_core', name: '裂变催化核', kind: '变异件', sample: '恒星样本', text: '恒星每秒产势与星核素 ×1.8，但恒星燃速 ×2.2（更快也更烧料）' }),
     Object.freeze({ id: 'chaos_module', name: '混沌奇点模组', kind: '随机模块', sample: '特殊样本', text: '按显式种子启用确定性随机宇宙扰动（同种子可复现）' }),
   ]),
 
@@ -174,7 +174,7 @@ export const RULES = Object.freeze({
       id: 'starless',
       name: '无星宇宙',
       sampleName: '寂灭样本',
-      sampleRate: 2500,
+      sampleRate: 1e4,
       minMaturity: 6,
       text: '禁止跃迁恒星时代与点燃恒星，仅靠原初与凝聚走到底（结算寂灭样本需凝聚时代且成熟度 ≥ 6）',
     }),
@@ -182,7 +182,7 @@ export const RULES = Object.freeze({
       id: 'highEntropy',
       name: '高熵宇宙',
       sampleName: '余烬样本',
-      sampleRate: 2500,
+      sampleRate: 1e4,
       minRecovery: 0.4,
       text: '弥散质量每秒自然散失 0.03%（不触发余辉），逼出速战决策（结算余烬样本需凝聚时代且回收率 ≥ 40%）',
     }),
@@ -190,15 +190,15 @@ export const RULES = Object.freeze({
       id: 'singleShot',
       name: '单次宇宙',
       sampleName: '孤态样本',
-      sampleRate: 2500,
+      sampleRate: 1e4,
       minMaturity: 5,
       text: '禁止坍缩重启（无规律可用），成熟度 2 级开放凝聚与抽取（结算孤态样本需成熟度 ≥ 5）',
     }),
   ]),
 
-  // —— 样本（转化率是占位）——
+  // —— 样本（按 T0–T4 承载量级正式标定）——
   sampleNames: ['凝聚样本', '恒星样本', '星系样本', '视界样本'],
-  sampleRate: [1e3, 2e3, 4e3, 8e3], // 多少 Q 的样本胚换一份该级样本
+  sampleRate: [1e3, 1e4, 1e5, 1e7], // 多少 Q 的样本胚换一份该级样本
 });
 
 export function lawById(R, id) {

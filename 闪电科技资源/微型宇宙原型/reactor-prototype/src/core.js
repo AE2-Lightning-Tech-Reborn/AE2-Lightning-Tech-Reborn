@@ -131,10 +131,8 @@ export function createRun({
   const chaosSeed = hasChaos ? String(seed ?? 'seed-1') : null;
   const chaos = hasChaos ? deriveChaos(chaosSeed) : null;
 
-  const q0Num = toQ(R, q0);
-  const initMstar = q0Num * (q0Num / R.scaleRef) ** R.scaleExp;
-  const initDevices = augList.includes('precharge') ? [5, 5, 2] : R.devices.map(() => 0);
-  const initMatureR = augList.includes('primer') ? R.r0 * initMstar * (2 ** 2 - 1) : 0;
+  const initDevices = augList.includes('precharge') ? [8, 8, 4] : R.devices.map(() => 0);
+  const initMatureR = 0;
 
   return {
     R,
@@ -148,6 +146,8 @@ export function createRun({
     seed: chaosSeed,
     chaos,
     power,
+    paused: false,
+    externalSupportBoost: 0,
     t: 0,
     settled: false,
     receipt: null,
@@ -162,6 +162,9 @@ export function createRun({
     settledQ: 0n, // 已抽取
     blank: 0n, // 样本胚
     loss: 0n, // 散失
+    transferredIn: 0n, // 跨堆接收累计质量（受 maxTransferIn 锁定上限约束）
+    transferredOut: 0n, // 跨堆送出累计质量
+    maxTransferIn: q0 / 2n, // 开局锁定的最大累计接收额度（不随消耗重发）
     value: 0n, // Σ 抽取量 × 提取率定点值
 
     // —— 势与宇宙状态（Number）——
@@ -247,7 +250,7 @@ export function milestone(st, key) {
 }
 
 export function lossMult(st) {
-  return hasLaw(st, 'conserve') ? st.R.lawConserve : 1;
+  return (hasLaw(st, 'conserve') ? st.R.lawConserve : 1) * (hasAugment(st, 'superconduct') ? 1.25 : 1);
 }
 
 // 每秒蓄多少格
@@ -349,11 +352,12 @@ export function starIncome(st) {
   const R = st.R;
   const scale = mstar(st) / toQ(R, st.Q0);
   const { boost } = galaxyStatus(st);
-  const augMult = (hasAugment(st, 'superconduct') ? 1.5 : 1) * (hasAugment(st, 'overclock_core') ? 1.8 : 1);
+  const augMult = (hasAugment(st, 'superconduct') ? 1.45 : 1) * (hasAugment(st, 'overclock_core') ? 1.8 : 1);
+  const supMult = 1 + Math.max(0, st.externalSupportBoost ?? 0);
   let total = 0;
   for (const s of R.stars) {
     const q = starQ(st, s.id);
-    if (q > 0) total += q * s.burnRate * s.phiYield * scale * boost * augMult * st.power;
+    if (q > 0) total += q * s.burnRate * s.phiYield * scale * boost * augMult * supMult * st.power;
   }
   return total;
 }
@@ -364,9 +368,10 @@ export function outputMult(st) {
 
 function baseOutputMult(st) {
   const R = st.R;
-  const augMult = hasAugment(st, 'superconduct') ? 1.5 : 1;
+  const augMult = (hasAugment(st, 'superconduct') ? 1.45 : 1) * (hasAugment(st, 'primer') ? 0.92 : 1);
   const chaosMult = st.chaos ? st.chaos.outputMult : 1;
-  return (1 + R.haloK * structFrac(st, 'halo')) * (hasLaw(st, 'resonate') ? R.lawResonate : 1) * augMult * chaosMult;
+  const supMult = 1 + Math.max(0, st.externalSupportBoost ?? 0);
+  return (1 + R.haloK * structFrac(st, 'halo')) * (hasLaw(st, 'resonate') ? R.lawResonate : 1) * augMult * chaosMult * supMult;
 }
 
 // 每秒产出的常规势（激发态与尘云）
@@ -390,8 +395,9 @@ export function maturity(st) {
 export function matureCostMult(st) {
   const R = st.R;
   const chaosMult = st.chaos ? st.chaos.matureCostMult : 1;
+  const primerMult = hasAugment(st, 'primer') ? 0.75 : 1;
   return (
-    ((hasLaw(st, 'crystal') ? R.lawCrystal : 1) * chaosMult) /
+    ((hasLaw(st, 'crystal') ? R.lawCrystal : 1) * primerMult * chaosMult) /
     ((1 + R.nucleusK * structFrac(st, 'nucleus')) * heavyMatureFactor(st) * cohesionMatureFactor(st))
   );
 }
@@ -420,14 +426,14 @@ export function excitationCap(st) {
 // 下一次坍缩需要本时代累计多少势
 export function collapseNeed(st) {
   const R = st.R;
-  const disc = hasAugment(st, 'superconduct') ? 0.75 : 1;
+  const disc = (hasAugment(st, 'superconduct') ? 0.8 : 1) * (hasAugment(st, 'fourth_slot') && st.laws.length >= 2 ? 0.5 : 1);
   return R.collapseRef * collapseMstar(st) * R.collapseGrowth ** st.laws.length * disc;
 }
 
 // 时代跃迁需求（1→2 恒星；2→3 星系；3→4 视界）
 export function ascendNeed(st) {
   const cur = era(st);
-  const disc = hasAugment(st, 'superconduct') ? 0.75 : 1;
+  const disc = hasAugment(st, 'superconduct') ? 0.8 : 1;
   if (cur === 1) {
     if (st.challenge === 'starless') return null;
     return { targetEra: 2, minMaturity: st.R.starAscendMaturity, phiEra: st.R.starAscendRef * collapseMstar(st) * disc };
@@ -501,8 +507,12 @@ export function formPhiCost(st, amount) {
   return (base + rate * frac) * collapseMstar(st);
 }
 
+function primerLossFactor(st) {
+  return hasAugment(st, 'primer') ? 0.55 : 1;
+}
+
 function structLossFactor(st) {
-  return (hasAugment(st, 'primer') ? 0.7 : 1) * (st.chaos ? st.chaos.structLossMult : 1);
+  return primerLossFactor(st) * (st.chaos ? st.chaos.structLossMult : 1);
 }
 
 export const quote = {
@@ -512,17 +522,20 @@ export const quote = {
   formPhi: (st, amount) => formPhiCost(st, amount),
   formLoss: (st) => Math.min(1, st.R.formLoss * st.K * lossMult(st) * structLossFactor(st)),
   dissolveLoss: (st) => Math.min(1, st.R.dissolveLoss * lossMult(st) * structLossFactor(st)),
-  collapseLoss: (st) => Math.min(1, st.R.collapseLoss * lossMult(st) * (hasAugment(st, 'primer') ? 0.7 : 1)),
+  collapseLoss: (st) => {
+    if (hasAugment(st, 'fourth_slot') && st.laws.length >= 2) return 0;
+    return Math.min(1, st.R.collapseLoss * lossMult(st) * primerLossFactor(st));
+  },
   starPhi: (st, tierId, amount) => starPhiCost(st, tierId, amount),
-  starIgniteLoss: (st) => Math.min(1, st.R.starIgniteLoss * st.K * lossMult(st)),
-  starQuenchLoss: (st) => Math.min(1, st.R.starQuenchLoss * lossMult(st)),
+  starIgniteLoss: (st) => Math.min(1, st.R.starIgniteLoss * st.K * lossMult(st) * primerLossFactor(st)),
+  starQuenchLoss: (st) => Math.min(1, st.R.starQuenchLoss * lossMult(st) * primerLossFactor(st)),
   galaxyPhi: (st, nodeId, amount) => galaxyPhiCost(st, nodeId, amount),
-  galaxyBuildLoss: (st) => Math.min(1, st.R.galaxyBuildLoss * st.K * lossMult(st)),
-  galaxyDismantleLoss: (st) => Math.min(1, st.R.galaxyDismantleLoss * lossMult(st)),
+  galaxyBuildLoss: (st) => Math.min(1, st.R.galaxyBuildLoss * st.K * lossMult(st) * primerLossFactor(st)),
+  galaxyDismantleLoss: (st) => Math.min(1, st.R.galaxyDismantleLoss * lossMult(st) * primerLossFactor(st)),
   horizonPhi: (st, amount) => horizonPhiCost(st, amount),
-  horizonFormLoss: (st) => Math.min(1, st.R.horizonFormLoss * st.K * lossMult(st)),
-  horizonDevourLoss: (st) => Math.min(1, st.R.horizonDevourLoss * lossMult(st)),
-  horizonEvapLoss: (st) => Math.min(1, st.R.horizonEvapLoss * lossMult(st)),
+  horizonFormLoss: (st) => Math.min(1, st.R.horizonFormLoss * st.K * lossMult(st) * primerLossFactor(st)),
+  horizonDevourLoss: (st) => Math.min(1, st.R.horizonDevourLoss * lossMult(st) * primerLossFactor(st)),
+  horizonEvapLoss: (st) => Math.min(1, st.R.horizonEvapLoss * lossMult(st) * primerLossFactor(st)),
   // 过热时弥散质量每秒散失的比例
   burnRate: (st, h = st.heat) => (h > 1 ? st.R.overBurnRate * (h - 1) * lossMult(st) : 0),
   bookedPoints: (st) => (st.value * BigInt(st.R.P)) / (st.R.NQ * st.R.GRADE_SCALE),
@@ -612,7 +625,9 @@ const handlers = {
     const scattered = nano(st, toQ(R, st.free) * quote.collapseLoss(st));
     st.free -= scattered;
     st.loss += scattered;
-    if (!(R.legacyU4 && hasLaw(st, 'selfexc'))) st.devices = R.devices.map(() => 0);
+    if (!(R.legacyU4 && hasLaw(st, 'selfexc'))) {
+      st.devices = hasAugment(st, 'precharge') ? [4, 4, 2] : R.devices.map(() => 0);
+    }
     st.charge = 0;
     st.heat = 1;
     st.excited = 0;
@@ -645,7 +660,7 @@ const handlers = {
     const scattered = nano(st, toQ(R, st.free) * quote.collapseLoss(st));
     st.free -= scattered;
     st.loss += scattered;
-    st.devices = R.devices.map(() => 0);
+    st.devices = hasAugment(st, 'precharge') ? [4, 4, 2] : R.devices.map(() => 0);
     st.charge = 0;
     st.heat = 1;
     st.excited = 0;
@@ -866,6 +881,17 @@ const handlers = {
     return OK;
   },
 
+  setPower(st, { power }) {
+    if (!(power >= 0 && power <= 1) || !Number.isFinite(power)) return reject('供电满足率必须在 0 到 1 之间（供电不加速）');
+    st.power = power;
+    return OK;
+  },
+
+  setPaused(st, { paused }) {
+    st.paused = Boolean(paused);
+    return OK;
+  },
+
   settle(st, { sampleTier = null }) {
     return settle(st, sampleTier);
   },
@@ -877,7 +903,8 @@ function settle(st, sampleTier) {
   if (st.settled) return { ok: true, receipt: st.receipt, repeated: true };
   const points = quote.bookedPoints(st);
   if (points > LONG_MAX) throw new Error('点数超出 long 范围：P 的标定与最大投料量不一致');
-  const recovery = Number(points) / (R.P * toQ(R, st.Q0));
+  const denomQ = toQ(R, st.Q0 + st.transferredIn);
+  const recovery = Number(points) / (R.P * denomQ);
 
   let samples = 0n;
   let sampleName = null;
@@ -928,6 +955,8 @@ function settle(st, sampleTier) {
     laws: Object.freeze([...st.laws]),
     matter: Object.freeze({
       Q0: st.Q0,
+      transferredIn: st.transferredIn,
+      transferredOut: st.transferredOut,
       settled: st.settledQ,
       blank: st.blank,
       loss: st.loss,
@@ -967,7 +996,12 @@ export function step(st, intents = []) {
     st.counts.rejected += 1;
     results.push(reject('超过每 tick 的动作上限'));
   }
-  if (st.settled) return results;
+  if (st.settled || st.paused) return results;
+  // 断电（power === 0）：现实时间推进，但内部冻结不做功也不白烧料
+  if (st.power <= 0) {
+    st.t += 1;
+    return results;
+  }
 
   // 自动击发
   if (st.auto.on && autoAvailable(st) && st.charge >= Math.min(st.auto.level, maxCharge(st)) - 1e-9) doStrike(st);
@@ -1029,9 +1063,9 @@ export function step(st, intents = []) {
     }
   }
 
-  // 过热：弥散质量持续散失；余辉只按这笔烧失量产势。
+  // 过热：弥散质量持续散失（按供电满足率缩放）；余辉只按这笔烧失量产势。
   if (st.heat > 1 && st.free > 0n) {
-    let burned = nano(st, toQ(R, st.free) * quote.burnRate(st) * R.dt);
+    let burned = nano(st, toQ(R, st.free) * quote.burnRate(st) * st.power * R.dt);
     if (burned > st.free) burned = st.free;
     st.free -= burned;
     st.loss += burned;
@@ -1039,13 +1073,13 @@ export function step(st, intents = []) {
       const burnedQ = toQ(R, burned);
       const q0 = toQ(R, st.Q0);
       const mult = R.afterglowIndependent ? 1 : baseOutputMult(st);
-      produced += burnedQ * R.afterglowYield * (mstar(st) / q0) * mult * st.power;
+      produced += burnedQ * R.afterglowYield * (mstar(st) / q0) * mult;
     }
   }
 
-  // 高熵挑战宇宙：弥散质量持续自然散失（不触发余辉）
+  // 高熵挑战宇宙：弥散质量持续自然散失（按供电满足率缩放，不触发余辉）
   if (st.challenge === 'highEntropy' && st.free > 0n) {
-    let entBurn = nano(st, toQ(R, st.free) * R.highEntropyBurnRate * lossMult(st) * R.dt);
+    let entBurn = nano(st, toQ(R, st.free) * R.highEntropyBurnRate * lossMult(st) * st.power * R.dt);
     if (entBurn > st.free) entBurn = st.free;
     st.free -= entBurn;
     st.loss += entBurn;
@@ -1056,8 +1090,11 @@ export function step(st, intents = []) {
   const starScale = mstar(st) / q0;
   const gStat = galaxyStatus(st);
   const starTotalQBefore = toQ(R, totalStarNano(st));
-  const starBurnAug = (hasAugment(st, 'overclock_core') ? 1.4 : 1) * (st.chaos ? st.chaos.starBurnMult : 1);
-  const starYieldAug = (hasAugment(st, 'superconduct') ? 1.5 : 1) * (hasAugment(st, 'overclock_core') ? 1.8 : 1);
+  const starBurnAug = (hasAugment(st, 'overclock_core') ? 2.2 : 1) * (st.chaos ? st.chaos.starBurnMult : 1);
+  const starYieldAug =
+    (hasAugment(st, 'superconduct') ? 1.45 : 1) *
+    (hasAugment(st, 'overclock_core') ? 1.8 : 1) *
+    (1 + Math.max(0, st.externalSupportBoost ?? 0));
   for (const s of R.stars) {
     const cur = st.stars[s.id];
     if (cur <= 0n) continue;
@@ -1078,17 +1115,17 @@ export function step(st, intents = []) {
   if (gStat.link > 0 && starTotalQBefore > 0) {
     st.cohesion += gStat.link * (starTotalQBefore / q0) * R.cohesionRate * R.dt * st.power;
   }
-  // 星系引力过载：供给+催化超出引力锚承载时缓慢烧蚀弥散质量（不触发余辉）
+  // 星系引力过载：供给+催化超出引力锚承载时缓慢烧蚀弥散质量（按供电满足率缩放，不触发余辉）
   if (gStat.overload > 0 && st.free > 0n) {
-    let ovBurn = nano(st, toQ(R, st.free) * R.galaxyOverloadBurn * gStat.overload * lossMult(st) * R.dt);
+    let ovBurn = nano(st, toQ(R, st.free) * R.galaxyOverloadBurn * gStat.overload * lossMult(st) * st.power * R.dt);
     if (ovBurn > st.free) ovBurn = st.free;
     st.free -= ovBurn;
     st.loss += ovBurn;
   }
 
-  // 蓄能与衰减
+  // 蓄能与衰减（按供电满足率缩放）
   st.charge = Math.min(maxCharge(st), st.charge + chargeRate(st) * R.dt * st.power);
-  const decay = Math.exp(-R.dt / decayTime(st));
+  const decay = Math.exp((-R.dt * st.power) / decayTime(st));
   st.excitedFree *= decay;
   st.excitedStruct *= decay;
   st.excited = st.excitedFree + st.excitedStruct;
@@ -1107,9 +1144,13 @@ export function ledger(st) {
   const structure = st.struct.cloud + st.struct.nucleus + st.struct.halo;
   const stars = totalStarNano(st);
   const galaxy = totalGalaxyNano(st);
-  const total = st.free + structure + stars + galaxy + st.horizon + st.embedded + st.settledQ + st.blank + st.loss;
+  const total =
+    st.free + structure + stars + galaxy + st.horizon + st.embedded + st.settledQ + st.blank + st.loss + st.transferredOut;
+  const expected = st.Q0 + st.transferredIn;
   return {
     Q0: st.Q0,
+    transferredIn: st.transferredIn,
+    transferredOut: st.transferredOut,
     free: st.free,
     structure,
     stars,
@@ -1120,17 +1161,19 @@ export function ledger(st) {
     blank: st.blank,
     loss: st.loss,
     total,
-    balanced: total === st.Q0,
+    balanced: total === expected,
   };
 }
 
 export function assertLedger(st) {
   const l = ledger(st);
-  if (!l.balanced) throw new Error(`质量账不平：投入 ${l.Q0}，合计 ${l.total}（tick ${st.t}）`);
+  if (!l.balanced) throw new Error(`质量账不平：投入+转入 ${st.Q0 + st.transferredIn}，合计 ${l.total}（tick ${st.t}）`);
   if (
     st.free < 0n ||
     st.loss < 0n ||
     st.horizon < 0n ||
+    st.transferredIn < 0n ||
+    st.transferredOut < 0n ||
     st.stars.dwarf < 0n ||
     st.stars.main < 0n ||
     st.stars.giant < 0n ||

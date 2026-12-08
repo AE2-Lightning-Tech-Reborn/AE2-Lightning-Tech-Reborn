@@ -477,6 +477,9 @@ function runCommand(game, cmd, arg) {
     case 'emergency':
       doAct(game, { type: 'setEmergency', on: !st.emergency }, st.emergency ? '兜底抽取已关闭。' : '兜底抽取已开启：很慢，提取率只有 5%。');
       return;
+    case 'setPower':
+      doAct(game, { type: 'setPower', power: Number(arg.value) }, `供电满足率已设为 ${pct(Number(arg.value), 0)}（供电不加速，0% 时内部冻结）。`);
+      return;
     case 'settle': {
       const sampleTier =
         arg.sample === undefined || arg.sample === ''
@@ -926,13 +929,18 @@ function renderExtract(game) {
 }
 
 function renderTools(game) {
+  const st = game.st;
   const speeds = SPEEDS.map((v) => btn(`${v}×`, 'speed', { value: v }, { active: !game.paused && game.speed === v })).join('');
+  const powers = [1, 0.5, 0]
+    .map((p) => btn(`供电 ${pct(p, 0)}`, 'setPower', { value: p }, { active: Math.abs(st.power - p) < 1e-6 }))
+    .join('');
   return `
   <section class="card tools">
-    <div class="row wrap"><span class="label">试玩工具</span>
+    <div class="row wrap"><span class="label">运行与试玩</span>
       ${btn(game.paused ? '继续' : '暂停', 'pause', {}, { active: game.paused })}${speeds}
+      ${powers}
       ${btn(game.showAll ? '按步骤显示' : '显示全部面板', 'showAll', {}, { active: game.showAll })}
-      <span class="note">快进和“显示全部面板”只是原型的试玩工具，不是游戏规则。</span></div>
+      <span class="note">快进和“显示全部面板”是原型工具；供电满足率（0%–100%）与暂停为正式规则。</span></div>
   </section>`;
 }
 

@@ -57,6 +57,14 @@ export function plan(options = {}) {
     }
 
     if (extracting) {
+      if (era(st) >= 4 && st.horizon > 0n) {
+        const q0 = toQ(R, st.Q0);
+        const hNeed = q0 * Math.max(o.horizonSeed, R.horizonFullFrac * 1.05) - toQ(R, st.horizon);
+        if (hNeed > q0 * 0.002 && toQ(R, st.free) > hNeed * 1.05) {
+          if (st.phi >= quote.horizonPhi(st, hNeed)) acts.push({ type: 'formHorizon', amount: hNeed });
+          return acts;
+        }
+      }
       if (st.free === 0n) {
         const left = KINDS.filter((k) => st.struct[k] > 0n);
         const leftStars = STAR_TIERS.filter((t) => st.stars[t] > 0n);
