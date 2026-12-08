@@ -36,13 +36,14 @@ import { devicePurchase } from '../src/advisor.js';
 
 const KIND_NAME = { cloud: '尘云', nucleus: '晶核', halo: '暗晕' };
 const KIND_TEXT = {
-  cloud: '不用击发就持续产生势，坍缩后立刻有收入',
+  cloud: '不用击发就持续产生势，多次坍缩后立刻有收入',
   nucleus: '让成熟更便宜',
-  halo: '放大势的总产出',
+  halo: '放大常规势产出（激发态与尘云）',
 };
 function lawText(st, law) {
+  if (law.id === 'resonate') return `常规势产出 ×${st.R.lawResonate}`;
   if (law.id === 'selfexc') return `结构质量的 ${pct(st.R.selfexcShare, 0)} 可被激发；自动击发不需要电容`;
-  if (law.id === 'afterglow') return `过热每散失 1 Q 产生 ${fmt(st.R.afterglowYield)} ×（M* / Q0）势`;
+  if (law.id === 'afterglow') return `过热每散失 1 Q 独立产生 ${fmt(st.R.afterglowYield)} ×（M* / Q0）势（不吃共振与暗晕）`;
   return law.text;
 }
 const ERA_NAME = ['原初时代', '凝聚时代'];
@@ -118,7 +119,7 @@ export const STAGES = [
   {
     id: 'structure',
     title: '凝聚',
-    intro: '凝聚时代可以把弥散质量凝成结构：尘云、晶核、暗晕，各有用处。结构里的质量不能被激发，也不能直接抽取，凝聚和溶解都会散失一点。要不要凝、凝多少，由你决定。',
+    intro: '凝聚时代可以把弥散质量凝成结构：尘云、晶核、暗晕，各有用处。凝聚需要消耗势，且凝聚与溶解都会散失一部分质量。刚坍缩时可以先重建装置攒势，也可以先不凝聚。',
     done: (st, game) => game.seenStructure,
   },
   {
@@ -503,7 +504,7 @@ function renderStrike(game) {
   const max = maxCharge(st);
   const ready = st.charge >= R.minStrike;
   const next = strikeAmount(st, Math.max(st.charge, R.minStrike));
-  const hot = st.heat > 1 ? `<p class="warn">宇宙过热（${st.heat.toFixed(1)} 格）：普通势产出 ×${(1 + R.overGain * (st.heat - 1)).toFixed(2)}，弥散质量每分钟散失 ${pct(quote.burnRate(st) * 60, 2)}。${hasLaw(st, 'afterglow') ? `余辉按烧失质量另行产势，不再乘过热倍率。` : ''}下一次不超过 1 格的击发会让它冷却。</p>` : '';
+  const hot = st.heat > 1 ? `<p class="warn">宇宙过热（${st.heat.toFixed(1)} 格）：普通势产出 ×${(1 + R.overGain * (st.heat - 1)).toFixed(2)}，弥散质量每分钟散失 ${pct(quote.burnRate(st) * 60, 2)}。${hasLaw(st, 'afterglow') ? `余辉按烧失质量独立产势（不乘共振、暗晕与过热倍率）。` : ''}下一次不超过 1 格的击发会让它冷却。</p>` : '';
   let auto = '';
   if (autoAvailable(st)) {
     const levels = max > 1 ? [1, 2, 3] : [1];
@@ -601,14 +602,23 @@ function renderStructures(game) {
   const st = game.st;
   const R = st.R;
   const q0 = toQ(R, st.Q0);
+  const freeQ = toQ(R, st.free);
+  const phi = spendable(st);
   const effect = {
     cloud: `每秒 +${fmt(R.cloudYield * structQ(st, 'cloud') * outputMult(st))} 势`,
     nucleus: `成熟花费 ÷${(1 + (R.nucleusK * structQ(st, 'nucleus')) / q0).toFixed(2)}`,
-    halo: `势的产出 ×${(1 + (R.haloK * structQ(st, 'halo')) / q0).toFixed(2)}`,
+    halo: `常规势产出 ×${(1 + (R.haloK * structQ(st, 'halo')) / q0).toFixed(2)}`,
   };
   const rows = KINDS.map((k) => {
     const have = structQ(st, k);
-    const forms = [0.1, 0.3].map((f) => btn(`凝聚 ${pct(f, 0)}`, 'form', { kind: k, frac: f })).join('');
+    const forms = [0.1, 0.3]
+      .map((f) => {
+        const amt = q0 * f;
+        const cost = quote.formPhi(st, amt);
+        const cant = era(st) < 1 || cost > phi || amt > freeQ;
+        return btn(`凝聚 ${pct(f, 0)} · ${fmt(cost)} 势`, 'form', { kind: k, frac: f }, { cant });
+      })
+      .join('');
     return `
     <div class="item">
       <div class="row wrap"><i class="seg ${k} dotbig"></i><b>${KIND_NAME[k]}</b><span class="note">${KIND_TEXT[k]}</span></div>
@@ -619,7 +629,7 @@ function renderStructures(game) {
   return `
   <section class="card">
     <h3>结构 ${badge(game, 'structure')}<small>坍缩时保留</small></h3>
-    <p class="note">按总质量的比例凝聚。凝聚时散失 ${pct(quote.formLoss(st), 2)}，溶解时散失 ${pct(quote.dissolveLoss(st), 2)}。${hasLaw(st, 'selfexc') ? `持有“自激”时，结构质量的 ${pct(R.selfexcShare, 0)} 也可被激发；` : '结构里的质量不能被激发（持有“自激”时除外）；'}抽取前要先溶解。</p>
+    <p class="note">按总质量的比例凝聚，需消耗势（成核起步 ${fmt(quote.formPhi(st, 0))} 势）；凝聚时散失 ${pct(quote.formLoss(st), 2)}，溶解时散失 ${pct(quote.dissolveLoss(st), 2)}。${hasLaw(st, 'selfexc') ? `持有“自激”时，结构质量的 ${pct(R.selfexcShare, 0)} 也可被激发；` : '结构里的质量不能被激发（持有“自激”时除外）；'}抽取前要先溶解。</p>
     ${rows}
     <div class="row wrap">${skip}</div>
   </section>`;

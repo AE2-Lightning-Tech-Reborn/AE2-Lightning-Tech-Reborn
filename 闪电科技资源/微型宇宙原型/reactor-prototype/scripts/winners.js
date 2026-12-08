@@ -1,6 +1,6 @@
-// 分阶段打法扫描器：U4基线与U5复测共用，单进程运行并逐轮写入检查点。
+// 分阶段打法扫描器：U4 / U5 / U6 共用，单进程运行并逐轮写入检查点。
 // 用法：
-//   node scripts/winners.js U4|U5 [--out <dir>] [--rules '<json>'] [--q 1e6] [--k 1.25] [--summary-only]
+//   node scripts/winners.js U4|U5|U6 [--out <dir>] [--rules '<json>'] [--q 1e6] [--k 1.25] [--summary-only]
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -9,8 +9,8 @@ import { plan } from '../src/strategies.js';
 import { RULES, KINDS } from '../src/params.js';
 
 const args = process.argv.slice(2);
-const phase = String(args[0] ?? 'U4').toUpperCase();
-if (!['U4', 'U5'].includes(phase)) throw new Error('阶段只能是 U4 或 U5');
+const phase = String(args[0] ?? 'U6').toUpperCase();
+if (!['U4', 'U5', 'U6'].includes(phase)) throw new Error('阶段只能是 U4、U5 或 U6');
 
 function flagValue(name) {
   const idx = args.indexOf(name);
@@ -28,15 +28,39 @@ const activeRules =
         ...RULES,
         version: '0.4.0-U4',
         collapseExp: RULES.scaleExp,
+        lawResonate: 2.5,
         selfexcShare: 0,
         afterglowYield: 0,
+        afterglowIndependent: false,
         cloudYield: 0.6,
         nucleusK: 8,
         haloK: 6,
+        formPhiBase: 0,
+        formPhiRate: 0,
+        formLoss: 0.01,
+        dissolveLoss: 0.02,
         legacyU4: true,
         ...customRules,
       })
-    : Object.freeze({ ...RULES, ...customRules });
+    : phase === 'U5'
+      ? Object.freeze({
+          ...RULES,
+          version: '0.5.0-U5',
+          collapseExp: 0.10,
+          lawResonate: 2.5,
+          selfexcShare: 0.7,
+          afterglowYield: 2500,
+          afterglowIndependent: false,
+          cloudYield: 0.4,
+          nucleusK: 8,
+          haloK: 8,
+          formPhiBase: 0,
+          formPhiRate: 0,
+          formLoss: 0.01,
+          dissolveLoss: 0.02,
+          ...customRules,
+        })
+      : Object.freeze({ ...RULES, ...customRules });
 
 const lawIds = activeRules.laws.map((law) => law.id);
 const lawSequences = [];

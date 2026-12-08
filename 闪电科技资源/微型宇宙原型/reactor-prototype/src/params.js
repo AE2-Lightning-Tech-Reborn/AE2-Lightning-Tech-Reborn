@@ -3,7 +3,7 @@
 export const KINDS = ['cloud', 'nucleus', 'halo']; // 尘云 / 晶核 / 暗晕
 
 export const RULES = Object.freeze({
-  version: '0.5.0-U5',
+  version: '0.6.0-U6',
 
   // —— 时间与精度 ——
   dt: 0.05, // 一个真实 tick 的秒数（20 TPS）
@@ -59,25 +59,28 @@ export const RULES = Object.freeze({
   lawSlots: 3,
   collapseLoss: 0.01, // 坍缩时散失的弥散质量比例
   laws: Object.freeze([
-    Object.freeze({ id: 'resonate', name: '共振', text: '势的产出 ×2.5' }),
+    Object.freeze({ id: 'resonate', name: '共振', text: '常规势产出 ×2.2' }),
     Object.freeze({ id: 'selfexc', name: '自激', text: '部分结构质量也能被激发，自动击发不需要电容' }),
-    Object.freeze({ id: 'afterglow', name: '余辉', text: '过热散失的质量会放出势' }),
+    Object.freeze({ id: 'afterglow', name: '余辉', text: '过热散失的质量独立放出势（不吃共振与暗晕）' }),
     Object.freeze({ id: 'conserve', name: '守恒', text: '一切质量散失降到四分之一（过热、坍缩、凝聚、溶解）' }),
     Object.freeze({ id: 'crystal', name: '结晶', text: '成熟的花费降到四分之一' }),
   ]),
-  lawResonate: 2.5,
+  lawResonate: 2.2,
   lawConserve: 0.25,
   lawCrystal: 0.25,
-  afterglowYield: 2500, // 每损失1 Q产生的基础势，按 M* / Q0 缩放
+  afterglowYield: 3000, // 每损失 1 Q 产生的基础势，按 M* / Q0 缩放
+  afterglowIndependent: true, // U6：余辉作为独立烧料产势，不吃共振、暗晕与过热倍率
   selfexcShare: 0.7, // 自激允许计入激发态的结构质量比例
 
   // —— 凝聚时代：把弥散质量分给结构 ——
   // 结构里的质量不能被激发，也不能直接抽取；要先溶解回弥散态。
-  cloudYield: 0.4, // 尘云：每 Q 每秒被动产生的势（相对激发态的 1），不用击发、不衰减；坍缩后立刻有收入
+  cloudYield: 0.55, // 尘云：每 Q 每秒被动产生的势（相对激发态的 1），不用击发、不衰减；多次坍缩后立刻有收入
   nucleusK: 8, // 晶核：成熟花费 ÷ (1 + nucleusK × 晶核质量占比)
-  haloK: 8, // 暗晕：势的总产出 × (1 + haloK × 暗晕质量占比)
-  formLoss: 0.01, // 凝聚时损失的比例，再乘 K
-  dissolveLoss: 0.02, // 溶解时损失的比例
+  haloK: 6, // 暗晕：常规势产出 × (1 + haloK × 暗晕质量占比)
+  formPhiBase: 4, // 成核势垒（乘 collapseMstar），防止坍缩后零成本/拆单绕过冷启动
+  formPhiRate: 30, // 比例凝聚势耗（乘 amount/Q0 × collapseMstar）
+  formLoss: 0.05, // 凝聚时损失的比例，再乘 K
+  dissolveLoss: 0.05, // 溶解时损失的比例
 
   // —— 抽取口（原型里凝聚时代起可建；视界时代的黑洞是它的高效版本，尚未实现）——
   pt: 3000, // 每 (Q/秒) 抽取通量的势价

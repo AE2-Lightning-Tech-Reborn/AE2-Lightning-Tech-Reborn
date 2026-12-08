@@ -1,6 +1,6 @@
 # 奇点里的宇宙：规则核原型
 
-规则版本 `0.5.0-U5`：原初与凝聚两个时代，精确质量账本、固定 tick、命令行固定策略，外加一个可以手动试玩的网页界面。
+规则版本 `0.6.0-U6`：原初与凝聚两个时代，精确质量账本、固定 tick、命令行固定策略，外加一个可以手动试玩的网页界面。
 
 设计依据：[核心概念](../方案/增量游戏核心概念-微型宇宙.md)、[内容设计：原初与凝聚时代](../方案/增量游戏内容设计-原初与凝聚时代.md)、[整体玩法方案](../方案/增量游戏整体玩法方案.md)。
 
@@ -18,25 +18,25 @@
 需要 Node 18 以上，无第三方依赖。
 
 ```text
-node test/core.test.js      # 规则核，27 项
+node test/core.test.js      # 规则核，28 项
 node test/web.test.js       # 界面逻辑，8 项：按引导用按钮命令手动打完一个教学轮
 node test/bundle.test.js    # 单文件版本的冒烟测试，3 项
 node src/cli.js run --q 1e6 --k 1.25 --strategy balanced
 node src/cli.js sweep
 node scripts/compare.js 1e6 1.25   # 逐项改变一个选择，看回收率和轮长怎么变
-node scripts/winners.js U4                 # U4基线；分阶段搜索，逐轮保存检查点
-node scripts/winners.js U5                 # U5同空间复测；支持 --out / --q / --k / --summary-only
+node scripts/winners.js U4         # U4 基线；分阶段搜索，逐轮保存检查点
+node scripts/winners.js U5         # U5 基线复现
+node scripts/winners.js U6         # U6 全 8 条件扫描；支持 --out / --q / --k / --summary-only
 ```
 
 测试请按上面的方式直接运行。`node --test` 会另起子进程，在受限沙箱里可能报 `spawn EPERM`。
 
-## U5规则变化
+## U6 规则变化（相对 U5）
 
-- 成熟花费的特征质量指数仍为 0.25；坍缩阈值改用 `collapseExp`（0.10），随规模增长得更慢。
-- 自激允许 `selfexcShare`（70%）的结构质量进入激发态；自动击发无需电容，但每次坍缩仍清空装置。
-- 余辉只对过热烧失的质量产势，基准 `afterglowYield` 为每 Q 2500 势，再按成熟特征质量与投入质量之比、共振和暗晕加成，不再重复乘过热倍率。
-- 结构参数调整为 `cloudYield = 0.4`、`nucleusK = 8`、`haloK = 8`；验证结果见 [reports/U5-报告.md](reports/U5-报告.md)。
-- `plan()` 可设置规律顺序、首次/全部规律后凝聚结构、1/2/3 格击发、目标成熟度和抽取前/后的结构溶解时机。
+- **凝聚势耗与质量损耗**：凝聚 `amount` 质量（占比 `f = amount / Q0`）需支付势 `(4 + 30 × f) × collapseMstar`（`formPhiBase = 4`、`formPhiRate = 30`）；凝聚与溶解基础损耗调整为 `formLoss = 0.05`（再乘 `K` 与守恒）、`dissolveLoss = 0.05`（再乘守恒）。
+- **独立余辉产势**：过热散失的质量独立放出 `3000 × (M* / Q0)` 势（受 `power` 影响，不再乘共振、暗晕或过热倍率）。
+- **常规产势平衡**：`lawResonate = 2.2`、`cloudYield = 0.55`、`haloK = 6`、`nucleusK = 8`、`selfexcShare = 0.7`、`collapseExp = 0.10`；完整验证结论见 [reports/U6-报告.md](reports/U6-报告.md)。
+- `plan()` 在有凝聚势耗时先完成装置重建再依次凝聚结构，同时保留对 U4/U5 无势耗基线的完整兼容。
 
 ## 文件
 
@@ -50,9 +50,10 @@ node scripts/winners.js U5                 # U5同空间复测；支持 --out / 
 | `src/cli.js` | 命令行：单轮运行、批量扫参 |
 | `web/app.js`、`web/style.css` | 试玩界面：纯函数渲染 + 很薄的 DOM 绑定 |
 | `web/reactor.html` | 打包好的单文件版本，由 `scripts/build-web.js` 生成 |
-| `scripts/compare.js`、`scripts/winners.js` | 打法比较，用来检查有没有唯一解 |
-| `test/` | 规则核、界面逻辑、单文件版本三组测试，共 38 项 |
-| `reports/U5-报告.md` | U4 基线重测、U5 调参复测、退化打法检查与验收结论 |
+| `scripts/compare.js`、`scripts/winners.js` | 打法比较与 U4/U5/U6 同空间扫描 |
+| `test/` | 规则核、界面逻辑、单文件版本三组测试，共 39 项 |
+| `reports/U5-报告.md` | U4/U5 同空间复测、调参、退化检查与验收结论 |
+| `reports/U6-报告.md` | U6 结构成本与独立余辉全条件复测、五类退化检查与验收结论 |
 
 ## 约定
 
@@ -71,7 +72,7 @@ node scripts/winners.js U5                 # U5同空间复测；支持 --out / 
 | `buyDevice` | `kind`（0 电容 / 1 击发线圈 / 2 约束环）, `count` |
 | `mature` | `phi` |
 | `collapse` | `law`：`resonate` / `selfexc` / `afterglow` / `conserve` / `crystal` |
-| `form` | `kind`：`cloud` / `nucleus` / `halo`；`amount`（Q） |
+| `form` | `kind`：`cloud` / `nucleus` / `halo`；`amount`（Q），需支付势并承担质量损耗 |
 | `dissolve` | `kind`, `amount`（Q） |
 | `buyFlux` | `amount`（Q/秒） |
 | `setExtract` | `on`, `blankShare` |

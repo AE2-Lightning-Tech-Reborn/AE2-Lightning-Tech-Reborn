@@ -22,7 +22,8 @@ export function plan(options = {}) {
     passiveAfterFirst: false, // 退化路线测试：首坍缩后不再击发或购买装置
     ...options,
   };
-  let formed = false;
+  const pendingStruct = KINDS.filter((k) => (o.struct[k] ?? 0) > 0);
+  let formedIdx = 0;
   let dissolvedBefore = false;
   let extracting = false;
 
@@ -58,19 +59,18 @@ export function plan(options = {}) {
     }
 
     const shouldForm = o.collapseWhen === 'first' ? st.laws.length >= 1 : st.laws.length >= o.laws.length;
-    if (!formed && era(st) >= 1 && shouldForm) {
-      formed = true;
+    const hasFormPhi = (R.formPhiBase ?? 0) > 0 || (R.formPhiRate ?? 0) > 0;
+    // 无势耗（U4/U5 基线）时在达到凝聚时机后立刻一次性凝聚
+    if (!hasFormPhi && formedIdx < pendingStruct.length && era(st) >= 1 && shouldForm) {
       const q0 = toQ(R, st.Q0);
-      const totalShare = KINDS.reduce((s, k) => s + Math.max(0, o.struct[k] ?? 0), 0);
-      if (totalShare > 0) {
-        const avail = toQ(R, st.free) * (1 - 1e-6);
-        const scale = Math.min(1, avail / (q0 * totalShare));
-        for (const k of KINDS) {
-          const share = o.struct[k] ?? 0;
-          if (share > 0) acts.push({ type: 'form', kind: k, amount: q0 * share * scale });
-        }
-        return acts;
+      const totalShare = pendingStruct.reduce((s, k) => s + o.struct[k], 0);
+      const avail = toQ(R, st.free) * (1 - 1e-6);
+      const scale = Math.min(1, avail / (q0 * totalShare));
+      for (const k of pendingStruct) {
+        acts.push({ type: 'form', kind: k, amount: q0 * o.struct[k] * scale });
       }
+      formedIdx = pendingStruct.length;
+      return acts;
     }
 
     // 已经满足坍缩条件时立即坍缩，避免在坍缩前白造会被清空的装置
@@ -83,6 +83,23 @@ export function plan(options = {}) {
     const g = passive ? { intent: null, busy: false } : devicePurchase(st, level);
     if (g.intent) acts.push(g.intent);
     if (g.busy) return acts;
+
+    // 有势耗（U6）：装置重建完成后，依次攒够势凝聚各目标结构
+    if (hasFormPhi && formedIdx < pendingStruct.length && era(st) >= 1 && shouldForm) {
+      const k = pendingStruct[formedIdx];
+      const q0 = toQ(R, st.Q0);
+      const totalRemain = pendingStruct.slice(formedIdx).reduce((s, kk) => s + o.struct[kk], 0);
+      const avail = toQ(R, st.free) * (1 - 1e-6);
+      const scale = Math.min(1, avail / (q0 * totalRemain));
+      const amount = q0 * o.struct[k] * scale;
+      if (amount <= 0) {
+        formedIdx += 1;
+      } else if (st.phi >= quote.formPhi(st, amount)) {
+        acts.push({ type: 'form', kind: k, amount });
+        formedIdx += 1;
+      }
+      return acts;
+    }
 
     const need = quote.matureTo(st, o.matureX);
     if (need > 1e-6) {

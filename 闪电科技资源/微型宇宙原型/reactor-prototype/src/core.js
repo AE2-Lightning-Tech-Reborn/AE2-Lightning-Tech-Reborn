@@ -219,10 +219,20 @@ export function fluxCap(st) {
   return toQ(st.R, st.Q0) / st.R.tauMin;
 }
 
+// 凝聚 amount（Q）结构需要消耗的势：成核势垒 + 比例势耗，按坍缩特征质量缩放
+export function formPhiCost(st, amount) {
+  const base = st.R.formPhiBase ?? 0;
+  const rate = st.R.formPhiRate ?? 0;
+  if (base === 0 && rate === 0) return 0;
+  const frac = amount / toQ(st.R, st.Q0);
+  return (base + rate * frac) * collapseMstar(st);
+}
+
 export const quote = {
   // 把成熟度提到 x 还要花多少势
   matureTo: (st, x) => Math.max(0, st.R.r0 * mstar(st) * (2 ** x - 1) - st.matureR) * matureCostMult(st),
   fluxMatterPerUnit: (st) => st.R.gamma * st.K,
+  formPhi: (st, amount) => formPhiCost(st, amount),
   formLoss: (st) => Math.min(1, st.R.formLoss * st.K * lossMult(st)),
   dissolveLoss: (st) => st.R.dissolveLoss * lossMult(st),
   // 过热时弥散质量每秒散失的比例
@@ -335,7 +345,10 @@ const handlers = {
     if (!(amount > 0) || !Number.isFinite(amount)) return reject('数量无效');
     const take = nano(st, amount);
     if (take > st.free) return reject('弥散质量不足');
+    const phiCost = formPhiCost(st, amount);
+    if (phiCost > st.phi) return reject('势不足');
     const lost = nano(st, amount * quote.formLoss(st));
+    st.phi -= phiCost;
     st.free -= take;
     st.struct[kind] += take - lost;
     st.loss += lost;
@@ -511,7 +524,8 @@ export function step(st, intents = []) {
     if (!R.legacyU4 && burned > 0n && hasLaw(st, 'afterglow')) {
       const burnedQ = toQ(R, burned);
       const q0 = toQ(R, st.Q0);
-      produced += burnedQ * R.afterglowYield * (mstar(st) / q0) * baseOutputMult(st) * st.power;
+      const mult = R.afterglowIndependent ? 1 : baseOutputMult(st);
+      produced += burnedQ * R.afterglowYield * (mstar(st) / q0) * mult * st.power;
     }
   }
 

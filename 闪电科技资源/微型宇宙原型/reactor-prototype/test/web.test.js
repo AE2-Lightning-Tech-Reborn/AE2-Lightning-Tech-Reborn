@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { newGame, dispatch, tick, render, currentGoal, STAGES, fmt, fmtTime } from '../web/app.js';
-import { toQ, maturity, era, autoAvailable, collapseNeed, assertLedger, steadyExcited } from '../src/core.js';
+import { toQ, maturity, era, autoAvailable, collapseNeed, assertLedger, steadyExcited, quote } from '../src/core.js';
 import { RULES } from '../src/params.js';
 
 const stageId = (game) => STAGES[game.stage].id;
@@ -151,17 +151,21 @@ test('按引导手动打完教学轮：面板逐步出现', () => {
   assert.match(render(game), /<h3>结构 <span class="new">新<\/span>/);
   assert.doesNotMatch(render(game), /<h3>抽取/);
 
-  // 6 凝聚：凝一成暗晕
+  // 6 凝聚：坍缩后先重建装置攒够势，再凝一成暗晕
+  dispatch(game, 'form', { kind: 'halo', frac: '0.1' });
+  assert.equal(game.messageOk, false);
+  assert.match(game.message, /势不足/);
+  dispatch(game, 'autoBuy');
+  assert.equal(game.autoBuy, true);
+  until(game, () => autoAvailable(st), strike);
+  dispatch(game, 'auto', { on: '1', level: '1' });
+  until(game, () => st.phi >= quote.formPhi(st, 1e5), () => {});
   dispatch(game, 'form', { kind: 'halo', frac: '0.1' });
   note();
   assert.ok(st.struct.halo > 0n);
   assert.equal(stageId(game), 'extract');
 
-  // 7 重建（可以代买）→ 成熟到 4 → 抽取口 → 抽取 → 溶解 → 结算
-  dispatch(game, 'autoBuy');
-  assert.equal(game.autoBuy, true);
-  until(game, () => autoAvailable(st), strike);
-  dispatch(game, 'auto', { on: '1', level: '1' });
+  // 7 成熟到 4 → 抽取口 → 抽取 → 溶解 → 结算
   until(game, () => maturity(st) >= 4 - 1e-9, () => {
     if (!game.sink && steadyExcited(st) >= toQ(RULES, st.free)) dispatch(game, 'mature');
   });
@@ -235,7 +239,8 @@ test('显示全部面板、暂停和快进', () => {
   const html = render(game);
   for (const shown of ['<h3>装置', '<h3>成熟', '<h3>坍缩', '<h3>结构', '<h3>抽取']) assert.match(html, new RegExp(shown), shown);
   assert.match(html, new RegExp(`结构质量的 ${Math.round(RULES.selfexcShare * 100)}% 可被激发`));
-  assert.match(html, new RegExp(`过热每散失 1 Q 产生 ${fmt(RULES.afterglowYield).replace('.', '\\.')}`));
+  assert.match(html, new RegExp(`过热每散失 1 Q 独立产生 ${fmt(RULES.afterglowYield).replace('.', '\\.')}`));
+  assert.match(html, /成核起步/);
   assert.equal(STAGES.length, 7);
   const t = game.st.t;
   dispatch(game, 'pause');

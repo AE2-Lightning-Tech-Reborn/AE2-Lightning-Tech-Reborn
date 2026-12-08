@@ -210,6 +210,7 @@ test('规律各自的效果', () => {
   withLaw(st, 'selfexc');
   assert.deepEqual(st.devices, [0, 0, 0]);
   assert.equal(autoAvailable(st), true);
+  st.phi = quote.formPhi(st, 4e5);
   assert.equal(act(st, { type: 'form', kind: 'cloud', amount: 4e5 }).ok, true);
   st.devices[1] = 60;
   wait(st, 4);
@@ -258,7 +259,7 @@ test('规律各自的效果', () => {
   const resonantPhi = st.phi;
   wait(st, RULES.dt);
   const resonantBurned = toQ(RULES, st.loss - resonantLoss);
-  assert.ok(Math.abs((st.phi - resonantPhi) / resonantBurned - RULES.afterglowYield * RULES.lawResonate) < 1e-6);
+  assert.ok(Math.abs((st.phi - resonantPhi) / resonantBurned - RULES.afterglowYield) < 1e-6);
 
   // 最多三条
   st = createRun({ Q0: 1e6 });
@@ -271,8 +272,14 @@ test('凝聚和溶解：结构不能被激发，也不能直接抽取', () => {
   const st = createRun({ Q0: 1e6, K: 2 });
   assert.match(act(st, { type: 'form', kind: 'halo', amount: 1e5 }).reason, /凝聚时代/);
   withLaw(st, 'resonate');
+  // 势不足时拒绝凝聚，不改变任何状态
+  assert.equal(act(st, { type: 'form', kind: 'halo', amount: 3e5 }).reason, '势不足');
+  assert.equal(st.struct.halo, 0n);
   const free = toQ(RULES, st.free);
+  const phiNeed = quote.formPhi(st, 3e5);
+  st.phi = phiNeed;
   assert.equal(act(st, { type: 'form', kind: 'halo', amount: 3e5 }).ok, true);
+  assert.equal(st.phi, 0);
   // 凝聚的散失 = 数量 × formLoss × K
   const lost = 3e5 * RULES.formLoss * 2;
   assert.ok(Math.abs(toQ(RULES, st.struct.halo) - (3e5 - lost)) < 1e-3);
@@ -295,7 +302,8 @@ test('三种结构各自的作用', () => {
   const make = (kind) => {
     const st = createRun({ Q0: 1e6 });
     withLaw(st, 'conserve');
-    act(st, { type: 'form', kind, amount: 4e5 });
+    st.phi = quote.formPhi(st, 4e5);
+    assert.equal(act(st, { type: 'form', kind, amount: 4e5 }).ok, true);
     return st;
   };
   // 尘云：不用击发就有收入
@@ -303,12 +311,12 @@ test('三种结构各自的作用', () => {
   assert.ok(Math.abs(income(cloud) - RULES.cloudYield * toQ(RULES, cloud.struct.cloud)) < 1e-6);
   // 晶核：成熟更便宜
   const nucleus = make('nucleus');
-  assert.ok(matureCostMult(nucleus) < 1 / (1 + RULES.nucleusK * 0.39));
+  assert.ok(matureCostMult(nucleus) < 1 / (1 + RULES.nucleusK * 0.38));
   // 暗晕：放大激发态的产出
   const halo = make('halo');
   wait(halo, 4);
   act(halo, { type: 'strike' });
-  assert.ok(income(halo) / halo.excited > 1 + RULES.haloK * 0.39);
+  assert.ok(income(halo) / halo.excited > 1 + RULES.haloK * 0.38);
 });
 
 test('抽取按此刻的提取率记价，后抽的更值钱', () => {
@@ -464,6 +472,7 @@ test('精确处理超过 2^53 的质量', () => {
 test('U5 自激：溶解立即钳制结构激发态，且与尘云被动产出叠加', () => {
   const st = createRun({ Q0: 1e6, K: 1 });
   withLaw(st, 'selfexc');
+  st.phi = quote.formPhi(st, 3e5) * 2;
   assert.equal(act(st, { type: 'form', kind: 'cloud', amount: 3e5 }).ok, true);
   assert.equal(act(st, { type: 'form', kind: 'halo', amount: 3e5 }).ok, true);
   st.devices[1] = 60;
@@ -484,11 +493,12 @@ test('U5 自激：溶解立即钳制结构激发态，且与尘云被动产出�
   assertLedger(st);
 });
 
-test('U5 余辉：非过热散失不产势；过热产势受规模、共振、暗晕和守恒影响，不重复乘过热倍率', () => {
+test('U6 余辉：非过热散失不产势；过热产势独立于共振、暗晕与过热倍率，仅受规模、守恒和供电影响', () => {
   // 1) 坍缩、凝聚、溶解、建抽取口造成的散失都不触发余辉
   const st = createRun({ Q0: 1e6, K: 2 });
   withLaw(st, 'afterglow');
   assert.equal(st.phi, 0);
+  st.phi = quote.formPhi(st, 2e5);
   assert.equal(act(st, { type: 'form', kind: 'halo', amount: 2e5 }).ok, true);
   assert.equal(st.phi, 0);
   assert.equal(act(st, { type: 'dissolve', kind: 'halo', amount: 1e5 }).ok, true);
@@ -501,18 +511,18 @@ test('U5 余辉：非过热散失不产势；过热产势受规模、共振、�
   assert.equal(st.phi, 0);
   assertLedger(st);
 
-  // 2) 大规模 + 共振 + 暗晕 + 过热：按 afterglowYield * (M*/Q0) * baseOutputMult * power 结算，不乘 overGain
+  // 2) 大规模 + 共振 + 暗晕 + 过热：按 afterglowYield * (M*/Q0) * power 结算，不乘共振、暗晕和 overGain
   const big = createRun({ Q0: 1e10, K: 1, power: 0.5 });
   withLaw(big, 'afterglow');
   withLaw(big, 'resonate');
+  big.phi = quote.formPhi(big, 2e9);
   assert.equal(act(big, { type: 'form', kind: 'halo', amount: 2e9 }).ok, true);
+  assert.equal(big.phi, 0);
   big.heat = 3;
   const lossBefore = big.loss;
   wait(big, RULES.dt);
   const burnedQ = toQ(RULES, big.loss - lossBefore);
-  const haloFrac = toQ(RULES, big.struct.halo) / 1e10;
-  const expectedMult = (1 + RULES.haloK * haloFrac) * RULES.lawResonate;
-  const expectedPhi = burnedQ * RULES.afterglowYield * (mstar(big) / 1e10) * expectedMult * 0.5;
+  const expectedPhi = burnedQ * RULES.afterglowYield * (mstar(big) / 1e10) * 0.5;
   assert.ok(Math.abs(big.phi - expectedPhi) / expectedPhi < 1e-6);
   assert.ok(Math.abs(big.phiEra - expectedPhi) / expectedPhi < 1e-6);
 
@@ -521,13 +531,34 @@ test('U5 余辉：非过热散失不产势；过热产势受规模、共振、�
   withLaw(cons, 'afterglow');
   withLaw(cons, 'resonate');
   withLaw(cons, 'conserve');
+  cons.phi = quote.formPhi(cons, 2e9);
   assert.equal(act(cons, { type: 'form', kind: 'halo', amount: 2e9 }).ok, true);
   cons.heat = 3;
   const cLossBefore = cons.loss;
   wait(cons, RULES.dt);
   const cBurnedQ = toQ(RULES, cons.loss - cLossBefore);
-  // 守恒让凝聚损耗也更小，所以暗晕占比略高；按各自烧失量和暗晕倍率核对比例
   assert.ok(Math.abs(cBurnedQ / burnedQ - RULES.lawConserve) < 0.02);
-  assert.ok(Math.abs(cons.phi / big.phi - RULES.lawConserve) < 0.03);
+  assert.ok(Math.abs(cons.phi / big.phi - RULES.lawConserve) < 0.02);
   assertLedger(cons);
+});
+
+test('U6 凝聚势耗：成核势垒按规模缩放且不可通过拆单绕过', () => {
+  const small = createRun({ Q0: 1e6, K: 1.25 });
+  withLaw(small, 'resonate');
+  const tinyCost = quote.formPhi(small, 1e3); // 0.1%
+  const singleCost = quote.formPhi(small, 5e4); // 5%
+  // 拆成 50 次 0.1% 比一次 5% 贵得多，无法拆单绕过成核势垒
+  assert.ok(tinyCost * 50 > singleCost * 10);
+  // 势不足时拒绝且不改状态
+  small.phi = tinyCost * 0.99;
+  const beforeFree = small.free;
+  assert.equal(act(small, { type: 'form', kind: 'cloud', amount: 1e3 }).reason, '势不足');
+  assert.equal(small.free, beforeFree);
+  assert.equal(small.phi, tinyCost * 0.99);
+  // 大规模按 collapseMstar 缩放
+  const big = createRun({ Q0: 1e9, K: 1.25 });
+  withLaw(big, 'resonate');
+  const scaleRatio = quote.formPhi(big, 5e7) / singleCost;
+  const expectedRatio = 1000 * 1000 ** RULES.collapseExp;
+  assert.ok(Math.abs(scaleRatio - expectedRatio) / expectedRatio < 1e-9);
 });
