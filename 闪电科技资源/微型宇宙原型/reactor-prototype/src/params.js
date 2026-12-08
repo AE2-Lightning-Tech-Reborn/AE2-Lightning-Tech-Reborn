@@ -5,7 +5,7 @@ export const STAR_TIERS = ['dwarf', 'main', 'giant']; // 红矮星 / 主序星 /
 export const GALAXY_NODES = ['feeder', 'relay', 'anchor']; // 旋臂燃料网 / 旋臂共振桥 / 引力锚
 
 export const RULES = Object.freeze({
-  version: '0.9.0-U9',
+  version: '1.0.0',
 
   // —— 时间与精度 ——
   dt: 0.05, // 一个真实 tick 的秒数（20 TPS）
@@ -143,6 +143,59 @@ export const RULES = Object.freeze({
   emergencySeconds: 43200, // 12 小时抽完全部投入
   emergencyGrade: 0.05,
 
+  // —— 分级支撑（T0–T4）：承载上限与启动阈值 ——
+  minStartEta: 0.05, // 利用率低于 5%（K > 20）禁止启动
+  supportLoadMid: 0.8, // 负载比 0.8 时利用率约 50%
+  supportLoadExp: 2.2,
+  supports: Object.freeze([
+    Object.freeze({ tier: 0, id: 'T0', name: '基础约束支撑', sample: null, nominalQ: 2e6 }),
+    Object.freeze({ tier: 1, id: 'T1', name: '凝聚约束支撑', sample: '凝聚样本', nominalQ: 2e8 }),
+    Object.freeze({ tier: 2, id: 'T2', name: '恒星约束支撑', sample: '恒星样本', nominalQ: 2e10 }),
+    Object.freeze({ tier: 3, id: 'T3', name: '星系约束支撑', sample: '星系样本', nominalQ: 2e12 }),
+    Object.freeze({ tier: 4, id: 'T4', name: '视界约束支撑', sample: '视界样本', nominalQ: 1.6e13 }),
+  ]),
+
+  // —— 一次性增强件（最多 3 槽，开局装入、结算清空）——
+  augmentSlots: 3,
+  augments: Object.freeze([
+    Object.freeze({ id: 'precharge', name: '预充电容阵', kind: '起步件', sample: '凝聚样本', text: '开局自带 5 电容、5 线圈、2 约束环，立刻可用自动击发' }),
+    Object.freeze({ id: 'superconduct', name: '超导约束芯', kind: '效率件', sample: '恒星样本', text: '常规与恒星势产出 ×1.5，坍缩与时代跃迁势门槛 −25%' }),
+    Object.freeze({ id: 'fourth_slot', name: '额外规律槽', kind: '路线件', sample: '星系样本', text: '规律槽位上限由 3 扩至 4' }),
+    Object.freeze({ id: 'primer', name: '精炼引晶', kind: '精炼件', sample: '凝聚样本', text: '开局自带 2 级成熟度，且坍缩/凝聚/溶解散失 ×0.7' }),
+    Object.freeze({ id: 'overclock_core', name: '裂变催化核', kind: '变异件', sample: '恒星样本', text: '恒星产势与星核素 ×1.8，同时恒星燃速 ×1.4' }),
+    Object.freeze({ id: 'chaos_module', name: '混沌奇点模组', kind: '随机模块', sample: '特殊样本', text: '按显式种子启用确定性随机宇宙扰动（同种子可复现）' }),
+  ]),
+
+  // —— 挑战宇宙与特殊样本 ——
+  highEntropyBurnRate: 3e-4, // 高熵宇宙弥散质量每秒自然散失 0.03%
+  singleShotUnlockMaturity: 2, // 单次宇宙成熟度达到 2 级自动解锁凝聚与抽取
+  challenges: Object.freeze([
+    Object.freeze({
+      id: 'starless',
+      name: '无星宇宙',
+      sampleName: '寂灭样本',
+      sampleRate: 2500,
+      minMaturity: 6,
+      text: '禁止跃迁恒星时代与点燃恒星，仅靠原初与凝聚走到底（结算寂灭样本需凝聚时代且成熟度 ≥ 6）',
+    }),
+    Object.freeze({
+      id: 'highEntropy',
+      name: '高熵宇宙',
+      sampleName: '余烬样本',
+      sampleRate: 2500,
+      minRecovery: 0.4,
+      text: '弥散质量每秒自然散失 0.03%（不触发余辉），逼出速战决策（结算余烬样本需凝聚时代且回收率 ≥ 40%）',
+    }),
+    Object.freeze({
+      id: 'singleShot',
+      name: '单次宇宙',
+      sampleName: '孤态样本',
+      sampleRate: 2500,
+      minMaturity: 5,
+      text: '禁止坍缩重启（无规律可用），成熟度 2 级开放凝聚与抽取（结算孤态样本需成熟度 ≥ 5）',
+    }),
+  ]),
+
   // —— 样本（转化率是占位）——
   sampleNames: ['凝聚样本', '恒星样本', '星系样本', '视界样本'],
   sampleRate: [1e3, 2e3, 4e3, 8e3], // 多少 Q 的样本胚换一份该级样本
@@ -158,4 +211,16 @@ export function starById(R, id) {
 
 export function galaxyNodeById(R, id) {
   return R.galaxyNodes.find((n) => n.id === id);
+}
+
+export function supportByTier(R, tier) {
+  return R.supports.find((s) => s.tier === tier);
+}
+
+export function augmentById(R, id) {
+  return R.augments.find((a) => a.id === id);
+}
+
+export function challengeById(R, id) {
+  return R.challenges.find((c) => c.id === id);
 }

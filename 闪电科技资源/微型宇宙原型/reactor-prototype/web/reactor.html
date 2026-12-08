@@ -111,6 +111,9 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 10px 0; }
 .seg.cloud { background: #6fb7c9; }
 .seg.nucleus { background: #c98fd9; }
 .seg.halo { background: #55607a; }
+.seg.stars { background: #f28c38; }
+.seg.galaxy { background: #38b2ac; }
+.seg.horizon { background: #222638; }
 .seg.dotbig { width: 12px; height: 12px; border-radius: 3px; }
 .universe .bar { height: 26px; border-radius: 6px; }
 .universe .bar .seg { min-width: 0; }
@@ -133,9 +136,11 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 10px 0; }
 // 规则参数表：奇点里的宇宙（原初、凝聚两个时代）。所有数值都是候选，改动时提升 version。
 
 const KINDS = ['cloud', 'nucleus', 'halo']; // 尘云 / 晶核 / 暗晕
+const STAR_TIERS = ['dwarf', 'main', 'giant']; // 红矮星 / 主序星 / 蓝巨星
+const GALAXY_NODES = ['feeder', 'relay', 'anchor']; // 旋臂燃料网 / 旋臂共振桥 / 引力锚
 
 const RULES = Object.freeze({
-  version: '0.6.0-U6',
+  version: '1.0.0',
 
   // —— 时间与精度 ——
   dt: 0.05, // 一个真实 tick 的秒数（20 TPS）
@@ -214,7 +219,57 @@ const RULES = Object.freeze({
   formLoss: 0.05, // 凝聚时损失的比例，再乘 K
   dissolveLoss: 0.05, // 溶解时损失的比例
 
-  // —— 抽取口（原型里凝聚时代起可建；视界时代的黑洞是它的高效版本，尚未实现）——
+  // —— 恒星时代（时代 2）：点燃分档恒星，烧质量换高阶势与星核素 ——
+  starAscendMaturity: 4, // 进入恒星时代要求的最低成熟度
+  starAscendRef: 120, // 进入恒星时代需要本时代累计产出 starAscendRef × collapseMstar 的势
+  starPhiRate: 25, // 点火比例势耗（乘 amount/Q0 × collapseMstar）
+  starIgniteLoss: 0.03, // 点火封装散失（再乘 K 与守恒）
+  starQuenchLoss: 0.10, // 强制熄灭散失（再乘守恒）
+  heavyMatureK: 120, // 星核素对成熟花费的催化系数：÷ (1 + heavyMatureK × heavyFrac)^3
+  heavyMatureExp: 3,
+  stars: Object.freeze([
+    Object.freeze({ id: 'dwarf', name: '红矮星', burnRate: 0.0008, phiYield: 24000, heavyYield: 1.5, phiBase: 6, text: '慢烧省料，单位燃料产势与星核素最高' }),
+    Object.freeze({ id: 'main', name: '主序星', burnRate: 0.0035, phiYield: 16000, heavyYield: 1.0, phiBase: 10, text: '燃速与效率均衡' }),
+    Object.freeze({ id: 'giant', name: '蓝巨星', burnRate: 0.015, phiYield: 9000, heavyYield: 0.55, phiBase: 16, text: '极速爆发产势与星核素，但烧失沉重' }),
+  ]),
+
+  // —— 星系时代（时代 3）：恒星互联网络与瓶颈协同 ——
+  galaxyAscendMaturity: 8, // 进入星系时代要求的最低成熟度
+  galaxyAscendHeavyFrac: 0.025, // 进入星系时代要求的最低星核素密度（heavy / Q0）
+  galaxyAscendRef: 360, // 进入星系时代需要本时代累计产出 galaxyAscendRef × collapseMstar 的势
+  galaxyPhiRate: 35, // 建网比例势耗
+  galaxyBuildLoss: 0.04, // 建网损耗（再乘 K 与守恒）
+  galaxyDismantleLoss: 0.06, // 拆网损耗（再乘守恒）
+  galaxyLinkBoost: 30, // 有效协同对恒星产势与星核素的放大系数：×(1 + 30 × link)
+  galaxyLinkSave: 12, // 有效协同对恒星燃耗的折减系数：÷(1 + 12 × link)
+  galaxyOverloadRatio: 2.5, // (feeder + relay) / anchor 超过此值则过载
+  galaxyOverloadBurn: 2e-4, // 过载时每秒对弥散质量的额外烧蚀系数
+  cohesionRate: 0.5, // 每秒协同度累积系数（乘 link × starFrac）
+  cohesionMatureK: 60, // 协同度对成熟花费的额外减免：÷(1 + 60 × cohesion)^2
+  cohesionMatureExp: 2,
+  galaxyNodes: Object.freeze([
+    Object.freeze({ id: 'feeder', name: '旋臂燃料网', phiBase: 12, text: '连通恒星燃料供给通路（三类节点短板决定有效协同）' }),
+    Object.freeze({ id: 'relay', name: '旋臂共振桥', phiBase: 12, text: '串联辐射与星核素放大（三类节点短板决定有效协同）' }),
+    Object.freeze({ id: 'anchor', name: '引力锚', phiBase: 12, text: '稳定星系势阱，防止供给与共振过载烧蚀' }),
+  ]),
+
+  // —— 视界时代（时代 4）：事件视界黑洞吸积与终极收束 ——
+  horizonAscendMaturity: 16, // 进入视界时代要求的最低成熟度
+  horizonAscendCohesion: 0.15, // 进入视界时代要求的最低星系协同度
+  horizonAscendRef: 1200, // 进入视界时代需要本时代累计产出 horizonAscendRef × collapseMstar 的势
+  horizonPhiBase: 20, // 形成黑洞种子的起步势垒
+  horizonPhiRate: 40, // 比例势耗
+  horizonFormLoss: 0.01, // 形成黑洞种子的初始散失（再乘 K 与守恒）
+  horizonFullFrac: 0.02, // 黑洞质量达到总质量 2% 时即可满速吸积
+  horizonDevourLoss: 0.015, // 终极吞噬结构/恒星/星系节点的散失（再乘守恒）
+  horizonEvapLoss: 0.02, // 黑洞蒸发收尾的散失（再乘守恒）
+  horizonModes: Object.freeze([
+    Object.freeze({ id: 1, name: '温和吸积', tau: 120, tidalLoss: 0, hawkingYield: 1500, text: '零潮汐损耗，温和霍金辐射推高成熟度' }),
+    Object.freeze({ id: 2, name: '均衡吸积', tau: 60, tidalLoss: 0.008, hawkingYield: 3000, text: '吞吐翻倍，霍金辐射增强，轻微潮汐损耗' }),
+    Object.freeze({ id: 3, name: '极速吞噬', tau: 30, tidalLoss: 0.025, hawkingYield: 5500, text: '30 秒极速收束并爆发霍金势，潮汐损耗较高' }),
+  ]),
+
+  // —— 抽取口（时代 1–3 可建；时代 4 可由黑洞事件视界高速无占用收束）——
   pt: 3000, // 每 (Q/秒) 抽取通量的势价
   tauMin: 120, // 抽取通量上限 = Q0 / tauMin
   gamma: 3, // 每 (Q/秒) 抽取通量占用的质量（Q），实付再乘 K
@@ -223,13 +278,86 @@ const RULES = Object.freeze({
   emergencySeconds: 43200, // 12 小时抽完全部投入
   emergencyGrade: 0.05,
 
+  // —— 分级支撑（T0–T4）：承载上限与启动阈值 ——
+  minStartEta: 0.05, // 利用率低于 5%（K > 20）禁止启动
+  supportLoadMid: 0.8, // 负载比 0.8 时利用率约 50%
+  supportLoadExp: 2.2,
+  supports: Object.freeze([
+    Object.freeze({ tier: 0, id: 'T0', name: '基础约束支撑', sample: null, nominalQ: 2e6 }),
+    Object.freeze({ tier: 1, id: 'T1', name: '凝聚约束支撑', sample: '凝聚样本', nominalQ: 2e8 }),
+    Object.freeze({ tier: 2, id: 'T2', name: '恒星约束支撑', sample: '恒星样本', nominalQ: 2e10 }),
+    Object.freeze({ tier: 3, id: 'T3', name: '星系约束支撑', sample: '星系样本', nominalQ: 2e12 }),
+    Object.freeze({ tier: 4, id: 'T4', name: '视界约束支撑', sample: '视界样本', nominalQ: 1.6e13 }),
+  ]),
+
+  // —— 一次性增强件（最多 3 槽，开局装入、结算清空）——
+  augmentSlots: 3,
+  augments: Object.freeze([
+    Object.freeze({ id: 'precharge', name: '预充电容阵', kind: '起步件', sample: '凝聚样本', text: '开局自带 5 电容、5 线圈、2 约束环，立刻可用自动击发' }),
+    Object.freeze({ id: 'superconduct', name: '超导约束芯', kind: '效率件', sample: '恒星样本', text: '常规与恒星势产出 ×1.5，坍缩与时代跃迁势门槛 −25%' }),
+    Object.freeze({ id: 'fourth_slot', name: '额外规律槽', kind: '路线件', sample: '星系样本', text: '规律槽位上限由 3 扩至 4' }),
+    Object.freeze({ id: 'primer', name: '精炼引晶', kind: '精炼件', sample: '凝聚样本', text: '开局自带 2 级成熟度，且坍缩/凝聚/溶解散失 ×0.7' }),
+    Object.freeze({ id: 'overclock_core', name: '裂变催化核', kind: '变异件', sample: '恒星样本', text: '恒星产势与星核素 ×1.8，同时恒星燃速 ×1.4' }),
+    Object.freeze({ id: 'chaos_module', name: '混沌奇点模组', kind: '随机模块', sample: '特殊样本', text: '按显式种子启用确定性随机宇宙扰动（同种子可复现）' }),
+  ]),
+
+  // —— 挑战宇宙与特殊样本 ——
+  highEntropyBurnRate: 3e-4, // 高熵宇宙弥散质量每秒自然散失 0.03%
+  singleShotUnlockMaturity: 2, // 单次宇宙成熟度达到 2 级自动解锁凝聚与抽取
+  challenges: Object.freeze([
+    Object.freeze({
+      id: 'starless',
+      name: '无星宇宙',
+      sampleName: '寂灭样本',
+      sampleRate: 2500,
+      minMaturity: 6,
+      text: '禁止跃迁恒星时代与点燃恒星，仅靠原初与凝聚走到底（结算寂灭样本需凝聚时代且成熟度 ≥ 6）',
+    }),
+    Object.freeze({
+      id: 'highEntropy',
+      name: '高熵宇宙',
+      sampleName: '余烬样本',
+      sampleRate: 2500,
+      minRecovery: 0.4,
+      text: '弥散质量每秒自然散失 0.03%（不触发余辉），逼出速战决策（结算余烬样本需凝聚时代且回收率 ≥ 40%）',
+    }),
+    Object.freeze({
+      id: 'singleShot',
+      name: '单次宇宙',
+      sampleName: '孤态样本',
+      sampleRate: 2500,
+      minMaturity: 5,
+      text: '禁止坍缩重启（无规律可用），成熟度 2 级开放凝聚与抽取（结算孤态样本需成熟度 ≥ 5）',
+    }),
+  ]),
+
   // —— 样本（转化率是占位）——
-  sampleNames: ['凝聚样本'],
-  sampleRate: [1e3], // 多少 Q 的样本胚换一份该级样本
+  sampleNames: ['凝聚样本', '恒星样本', '星系样本', '视界样本'],
+  sampleRate: [1e3, 2e3, 4e3, 8e3], // 多少 Q 的样本胚换一份该级样本
 });
 
 function lawById(R, id) {
   return R.laws.find((l) => l.id === id);
+}
+
+function starById(R, id) {
+  return R.stars.find((s) => s.id === id);
+}
+
+function galaxyNodeById(R, id) {
+  return R.galaxyNodes.find((n) => n.id === id);
+}
+
+function supportByTier(R, tier) {
+  return R.supports.find((s) => s.tier === tier);
+}
+
+function augmentById(R, id) {
+  return R.augments.find((a) => a.id === id);
+}
+
+function challengeById(R, id) {
+  return R.challenges.find((c) => c.id === id);
 }
 
 // —— src/core.js ——
@@ -254,17 +382,122 @@ function lawById(R, id) {
 
 const LONG_MAX = 9223372036854775807n;
 
-function createRun({ Q0, K = 1, power = 1, rules = RULES, runId = 'run-1' }) {
+// 纯确定性字符串哈希 + Mulberry32 PRNG（仅供可选混沌模块使用，绝不调用 Math.random）
+function hashSeed(str) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h || 1;
+}
+
+function mulberry32(seedInt) {
+  let a = seedInt >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function deriveChaos(seed) {
+  const rng = mulberry32(hashSeed(String(seed ?? 'seed-1')));
+  const span = (lo, hi) => Number((lo + (hi - lo) * rng()).toFixed(4));
+  return Object.freeze({
+    outputMult: span(0.85, 1.18),
+    matureCostMult: span(0.85, 1.18),
+    structLossMult: span(0.85, 1.18),
+    starBurnMult: span(0.85, 1.18),
+  });
+}
+
+// 分级支撑负载与利用率评估
+function evaluateSupport(R, Q0, supportTier, supportCount = 1) {
+  const s = supportByTier(R, supportTier);
+  if (!s) throw new Error(`支撑档位不存在：${supportTier}`);
+  const q0Num = typeof Q0 === 'bigint' ? Number(Q0) : Number(Q0);
+  if (!(q0Num > 0) || !Number.isFinite(q0Num)) throw new Error('Q0 必须为正');
+  if (!(supportCount > 0) || !Number.isFinite(supportCount)) throw new Error('支撑数量必须为正');
+  const cap = s.nominalQ * supportCount;
+  const load = q0Num / cap;
+  const eta = 1 / (1 + (load / R.supportLoadMid) ** R.supportLoadExp);
+  const K = 1 / eta;
+  return Object.freeze({
+    tier: s.tier,
+    id: s.id,
+    name: s.name,
+    sample: s.sample,
+    nominalQ: cap,
+    load,
+    eta,
+    K,
+    canStart: eta >= R.minStartEta,
+  });
+}
+
+function createRun({
+  Q0,
+  K = null,
+  supportTier = null,
+  supportCount = 1,
+  augments = [],
+  challenge = null,
+  seed = null,
+  power = 1,
+  rules = RULES,
+  runId = 'run-1',
+}) {
   const R = rules;
   const q0 = toNano(R, Q0);
   if (q0 <= 0n) throw new Error('Q0 必须为正');
-  if (!(K >= 1) || !Number.isFinite(K)) throw new Error('K 必须是不小于 1 的有限数');
   if (!(power >= 0 && power <= 1)) throw new Error('供电满足率必须在 0 到 1 之间');
+
+  let finalK = K ?? 1;
+  let supportInfo = null;
+  if (supportTier !== null) {
+    supportInfo = evaluateSupport(R, Q0, supportTier, supportCount);
+    if (!supportInfo.canStart) {
+      throw new Error(`支撑承载不足：当前利用率 ${(supportInfo.eta * 100).toFixed(2)}% 低于启动阈值 ${(R.minStartEta * 100).toFixed(0)}%`);
+    }
+    finalK = supportInfo.K;
+  }
+  if (!(finalK >= 1) || !Number.isFinite(finalK)) throw new Error('K 必须是不小于 1 的有限数');
+
+  const augList = Array.isArray(augments) ? [...augments] : [];
+  if (augList.length > R.augmentSlots) throw new Error(`最多只能装入 ${R.augmentSlots} 件增强件`);
+  if (new Set(augList).size !== augList.length) throw new Error('不能重复装入同一增强件');
+  for (const id of augList) {
+    if (!augmentById(R, id)) throw new Error(`增强件不存在：${id}`);
+  }
+
+  let challengeDef = null;
+  if (challenge !== null && challenge !== '') {
+    challengeDef = challengeById(R, challenge);
+    if (!challengeDef) throw new Error(`挑战架构不存在：${challenge}`);
+  }
+
+  const hasChaos = augList.includes('chaos_module');
+  const chaosSeed = hasChaos ? String(seed ?? 'seed-1') : null;
+  const chaos = hasChaos ? deriveChaos(chaosSeed) : null;
+
+  const q0Num = toQ(R, q0);
+  const initMstar = q0Num * (q0Num / R.scaleRef) ** R.scaleExp;
+  const initDevices = augList.includes('precharge') ? [5, 5, 2] : R.devices.map(() => 0);
+  const initMatureR = augList.includes('primer') ? R.r0 * initMstar * (2 ** 2 - 1) : 0;
+
   return {
     R,
     runId,
     Q0: q0,
-    K,
+    K: finalK,
+    supportTier: supportInfo ? supportInfo.tier : null,
+    supportCount: supportInfo ? supportCount : null,
+    augments: Object.freeze(augList),
+    challenge: challengeDef ? challengeDef.id : null,
+    seed: chaosSeed,
+    chaos,
     power,
     t: 0,
     settled: false,
@@ -273,6 +506,9 @@ function createRun({ Q0, K = 1, power = 1, rules = RULES, runId = 'run-1' }) {
     // —— 质量账（BigInt）——
     free: q0, // 弥散质量
     struct: { cloud: 0n, nucleus: 0n, halo: 0n },
+    stars: { dwarf: 0n, main: 0n, giant: 0n }, // 恒星质量（时代 2）
+    galaxy: { feeder: 0n, relay: 0n, anchor: 0n }, // 星系网络节点质量（时代 3）
+    horizon: 0n, // 事件视界黑洞质量（时代 4）
     embedded: 0n, // 抽取口占用
     settledQ: 0n, // 已抽取
     blank: 0n, // 样本胚
@@ -280,27 +516,33 @@ function createRun({ Q0, K = 1, power = 1, rules = RULES, runId = 'run-1' }) {
     value: 0n, // Σ 抽取量 × 提取率定点值
 
     // —— 势与宇宙状态（Number）——
+    era: 0, // 0 原初，1 凝聚，2 恒星，3 星系，4 视界
     phi: 0,
-    phiEra: 0, // 上次坍缩以来累计产出的势
+    phiEra: 0, // 上次坍缩/时代跃迁以来累计产出的势
     charge: 0, // 蓄能，单位：格
     heat: 1, // 过热：上一击的格数，不小于 1
     excited: 0, // 激发态质量（弥散与自激结构的合计，Q）
     excitedFree: 0,
     excitedStruct: 0,
-    devices: R.devices.map(() => 0),
+    devices: initDevices,
     auto: { on: false, level: 1 },
-    matureR: 0, // 累计成熟投入（已折算）
+    matureR: initMatureR, // 累计成熟投入（已折算）
     laws: [],
+    heavy: 0, // 恒星核聚变累计产出的星核素（Q 当量，本轮保留）
+    cohesion: 0, // 星系互联累计协同度（无量纲，本轮保留）
+    starBurnAcc: { dwarf: 0, main: 0, giant: 0 },
 
-    // —— 抽取 ——
+    // —— 抽取与黑洞收束 ——
     thr: 0, // 抽取通量（Q/秒）
     extracting: false,
     blankShare: 0,
     acc: 0,
+    horizonMode: 0, // 0 关闭，1/2/3 吸积档位
+    horizonAcc: 0,
     emergency: false,
     emergencyAcc: 0,
 
-    counts: { collapse: 0, strikes: 0, overStrikes: 0, rejected: 0 },
+    counts: { collapse: 0, ascends: 0, ignitions: 0, strikes: 0, overStrikes: 0, rejected: 0 },
     lastRejection: null,
   };
 }
@@ -321,9 +563,22 @@ function hasLaw(st, id) {
   return st.laws.includes(id);
 }
 
-// 时代：0 原初，1 凝聚。完成第一次坍缩后进入凝聚时代。
+function hasAugment(st, id) {
+  return st.augments?.includes(id) ?? false;
+}
+
+function lawSlots(st) {
+  if (st.challenge === 'singleShot') return 0;
+  return st.R.lawSlots + (hasAugment(st, 'fourth_slot') ? 1 : 0);
+}
+
+// 时代：0 原初，1 凝聚，2 恒星，3 星系，4 视界。
 function era(st) {
-  return st.laws.length >= 1 ? 1 : 0;
+  let e = Math.max(st.era ?? 0, st.laws.length >= 1 ? 1 : 0);
+  if (st.challenge === 'singleShot' && e < 1 && maturity(st) + 1e-9 >= st.R.singleShotUnlockMaturity) {
+    e = 1;
+  }
+  return e;
 }
 
 // 特征质量：成熟和坍缩的花费按它计
@@ -389,20 +644,92 @@ function structFrac(st, kind) {
   return structQ(st, kind) / toQ(st.R, st.Q0);
 }
 
+function starQ(st, tier) {
+  return toQ(st.R, st.stars[tier]);
+}
+
+function totalStarNano(st) {
+  return st.stars.dwarf + st.stars.main + st.stars.giant;
+}
+
+function galaxyNodeQ(st, nodeId) {
+  return toQ(st.R, st.galaxy[nodeId]);
+}
+
+function totalGalaxyNano(st) {
+  return st.galaxy.feeder + st.galaxy.relay + st.galaxy.anchor;
+}
+
+function galaxyStatus(st) {
+  const R = st.R;
+  const q0 = toQ(R, st.Q0);
+  const fFeed = galaxyNodeQ(st, 'feeder') / q0;
+  const fRel = galaxyNodeQ(st, 'relay') / q0;
+  const fAnc = galaxyNodeQ(st, 'anchor') / q0;
+  const link = Math.min(fFeed, fRel, fAnc);
+  let bottleneck = null;
+  if (fFeed + fRel + fAnc > 0) {
+    if (fFeed <= fRel && fFeed <= fAnc) bottleneck = 'feeder';
+    else if (fRel <= fFeed && fRel <= fAnc) bottleneck = 'relay';
+    else bottleneck = 'anchor';
+  }
+  const overload = Math.max(0, fFeed + fRel - R.galaxyOverloadRatio * fAnc);
+  return {
+    link,
+    bottleneck,
+    overload,
+    boost: 1 + R.galaxyLinkBoost * link,
+    save: 1 + R.galaxyLinkSave * link,
+  };
+}
+
+function heavyMatureFactor(st) {
+  const R = st.R;
+  const h = st.heavy / toQ(R, st.Q0);
+  if (!(h > 0)) return 1;
+  return (1 + R.heavyMatureK * h) ** R.heavyMatureExp;
+}
+
+function cohesionMatureFactor(st) {
+  const R = st.R;
+  if (!(st.cohesion > 0)) return 1;
+  return (1 + R.cohesionMatureK * st.cohesion) ** R.cohesionMatureExp;
+}
+
+function starIncome(st) {
+  const R = st.R;
+  const scale = mstar(st) / toQ(R, st.Q0);
+  const { boost } = galaxyStatus(st);
+  const augMult = (hasAugment(st, 'superconduct') ? 1.5 : 1) * (hasAugment(st, 'overclock_core') ? 1.8 : 1);
+  let total = 0;
+  for (const s of R.stars) {
+    const q = starQ(st, s.id);
+    if (q > 0) total += q * s.burnRate * s.phiYield * scale * boost * augMult * st.power;
+  }
+  return total;
+}
+
 function outputMult(st) {
   return baseOutputMult(st) * (1 + st.R.overGain * (st.heat - 1));
 }
 
 function baseOutputMult(st) {
   const R = st.R;
-  return (1 + R.haloK * structFrac(st, 'halo')) * (hasLaw(st, 'resonate') ? R.lawResonate : 1);
+  const augMult = hasAugment(st, 'superconduct') ? 1.5 : 1;
+  const chaosMult = st.chaos ? st.chaos.outputMult : 1;
+  return (1 + R.haloK * structFrac(st, 'halo')) * (hasLaw(st, 'resonate') ? R.lawResonate : 1) * augMult * chaosMult;
 }
 
-// 每秒产出的势
+// 每秒产出的常规势（激发态与尘云）
 function income(st) {
   const R = st.R;
   const legacyAfterglow = R.legacyU4 && hasLaw(st, 'afterglow') ? 0.5 * toQ(R, st.settledQ) : 0;
   return R.e0 * (st.excited + R.cloudYield * structQ(st, 'cloud') + legacyAfterglow) * outputMult(st) * st.power;
+}
+
+// 每秒总势产出（常规势 + 恒星核聚变势）
+function totalIncome(st) {
+  return income(st) + starIncome(st);
 }
 
 // 成熟度
@@ -413,7 +740,11 @@ function maturity(st) {
 // 成熟的花费倍率：投入 1 势，计入 1 ÷ 倍率 的成熟投入
 function matureCostMult(st) {
   const R = st.R;
-  return (hasLaw(st, 'crystal') ? R.lawCrystal : 1) / (1 + R.nucleusK * structFrac(st, 'nucleus'));
+  const chaosMult = st.chaos ? st.chaos.matureCostMult : 1;
+  return (
+    ((hasLaw(st, 'crystal') ? R.lawCrystal : 1) * chaosMult) /
+    ((1 + R.nucleusK * structFrac(st, 'nucleus')) * heavyMatureFactor(st) * cohesionMatureFactor(st))
+  );
 }
 
 // 提取率，严格小于 C
@@ -440,7 +771,66 @@ function excitationCap(st) {
 // 下一次坍缩需要本时代累计多少势
 function collapseNeed(st) {
   const R = st.R;
-  return R.collapseRef * collapseMstar(st) * R.collapseGrowth ** st.laws.length;
+  const disc = hasAugment(st, 'superconduct') ? 0.75 : 1;
+  return R.collapseRef * collapseMstar(st) * R.collapseGrowth ** st.laws.length * disc;
+}
+
+// 时代跃迁需求（1→2 恒星；2→3 星系；3→4 视界）
+function ascendNeed(st) {
+  const cur = era(st);
+  const disc = hasAugment(st, 'superconduct') ? 0.75 : 1;
+  if (cur === 1) {
+    if (st.challenge === 'starless') return null;
+    return { targetEra: 2, minMaturity: st.R.starAscendMaturity, phiEra: st.R.starAscendRef * collapseMstar(st) * disc };
+  }
+  if (cur === 2) {
+    return {
+      targetEra: 3,
+      minMaturity: st.R.galaxyAscendMaturity,
+      minHeavyFrac: st.R.galaxyAscendHeavyFrac,
+      phiEra: st.R.galaxyAscendRef * collapseMstar(st) * disc,
+    };
+  }
+  if (cur === 3) {
+    return {
+      targetEra: 4,
+      minMaturity: st.R.horizonAscendMaturity,
+      minCohesion: st.R.horizonAscendCohesion,
+      phiEra: st.R.horizonAscendRef * collapseMstar(st) * disc,
+    };
+  }
+  return null;
+}
+
+function horizonPhiCost(st, amount) {
+  const frac = amount / toQ(st.R, st.Q0);
+  return (st.R.horizonPhiBase + st.R.horizonPhiRate * frac) * collapseMstar(st);
+}
+
+function horizonRate(st, modeId = st.horizonMode) {
+  if (!modeId || st.horizon <= 0n) return 0;
+  const m = st.R.horizonModes.find((x) => x.id === modeId);
+  if (!m) return 0;
+  const q0 = toQ(st.R, st.Q0);
+  const hFrac = toQ(st.R, st.horizon) / q0;
+  const scale = Math.min(1, hFrac / st.R.horizonFullFrac);
+  return (q0 / m.tau) * scale;
+}
+
+// 点燃指定档位恒星需要消耗的势
+function starPhiCost(st, tierId, amount) {
+  const s = starById(st.R, tierId);
+  if (!s) return Infinity;
+  const frac = amount / toQ(st.R, st.Q0);
+  return (s.phiBase + st.R.starPhiRate * frac) * collapseMstar(st);
+}
+
+// 建造星系节点需要消耗的势
+function galaxyPhiCost(st, nodeId, amount) {
+  const n = galaxyNodeById(st.R, nodeId);
+  if (!n) return Infinity;
+  const frac = amount / toQ(st.R, st.Q0);
+  return (n.phiBase + st.R.galaxyPhiRate * frac) * collapseMstar(st);
 }
 
 function devicePrice(st, j, count = 1) {
@@ -462,13 +852,28 @@ function formPhiCost(st, amount) {
   return (base + rate * frac) * collapseMstar(st);
 }
 
+function structLossFactor(st) {
+  return (hasAugment(st, 'primer') ? 0.7 : 1) * (st.chaos ? st.chaos.structLossMult : 1);
+}
+
 const quote = {
   // 把成熟度提到 x 还要花多少势
   matureTo: (st, x) => Math.max(0, st.R.r0 * mstar(st) * (2 ** x - 1) - st.matureR) * matureCostMult(st),
   fluxMatterPerUnit: (st) => st.R.gamma * st.K,
   formPhi: (st, amount) => formPhiCost(st, amount),
-  formLoss: (st) => Math.min(1, st.R.formLoss * st.K * lossMult(st)),
-  dissolveLoss: (st) => st.R.dissolveLoss * lossMult(st),
+  formLoss: (st) => Math.min(1, st.R.formLoss * st.K * lossMult(st) * structLossFactor(st)),
+  dissolveLoss: (st) => Math.min(1, st.R.dissolveLoss * lossMult(st) * structLossFactor(st)),
+  collapseLoss: (st) => Math.min(1, st.R.collapseLoss * lossMult(st) * (hasAugment(st, 'primer') ? 0.7 : 1)),
+  starPhi: (st, tierId, amount) => starPhiCost(st, tierId, amount),
+  starIgniteLoss: (st) => Math.min(1, st.R.starIgniteLoss * st.K * lossMult(st)),
+  starQuenchLoss: (st) => Math.min(1, st.R.starQuenchLoss * lossMult(st)),
+  galaxyPhi: (st, nodeId, amount) => galaxyPhiCost(st, nodeId, amount),
+  galaxyBuildLoss: (st) => Math.min(1, st.R.galaxyBuildLoss * st.K * lossMult(st)),
+  galaxyDismantleLoss: (st) => Math.min(1, st.R.galaxyDismantleLoss * lossMult(st)),
+  horizonPhi: (st, amount) => horizonPhiCost(st, amount),
+  horizonFormLoss: (st) => Math.min(1, st.R.horizonFormLoss * st.K * lossMult(st)),
+  horizonDevourLoss: (st) => Math.min(1, st.R.horizonDevourLoss * lossMult(st)),
+  horizonEvapLoss: (st) => Math.min(1, st.R.horizonEvapLoss * lossMult(st)),
   // 过热时弥散质量每秒散失的比例
   burnRate: (st, h = st.heat) => (h > 1 ? st.R.overBurnRate * (h - 1) * lossMult(st) : 0),
   bookedPoints: (st) => (st.value * BigInt(st.R.P)) / (st.R.NQ * st.R.GRADE_SCALE),
@@ -550,11 +955,12 @@ const handlers = {
   // 坍缩重启：清掉装置、蓄能、激发态和势，换一条规律
   collapse(st, { law }) {
     const R = st.R;
+    if (st.challenge === 'singleShot') return reject('单次宇宙禁止坍缩重启');
     if (!lawById(R, law)) return reject('规律不存在');
     if (hasLaw(st, law)) return reject('已经持有这条规律');
-    if (st.laws.length >= R.lawSlots) return reject('规律已满');
+    if (st.laws.length >= lawSlots(st)) return reject('规律已满');
     if (st.phiEra < collapseNeed(st)) return reject('本时代累计的势不足');
-    const scattered = nano(st, toQ(R, st.free) * R.collapseLoss * lossMult(st));
+    const scattered = nano(st, toQ(R, st.free) * quote.collapseLoss(st));
     st.free -= scattered;
     st.loss += scattered;
     if (!(R.legacyU4 && hasLaw(st, 'selfexc'))) st.devices = R.devices.map(() => 0);
@@ -566,10 +972,180 @@ const handlers = {
     st.phi = 0;
     st.phiEra = 0;
     st.laws.push(law);
+    if (st.era < 1) st.era = 1;
     if (!autoAvailable(st)) st.auto.on = false;
     if (st.auto.level > maxCharge(st)) st.auto.level = 1;
     st.counts.collapse += 1;
     return { ok: true, scattered: toQ(R, scattered) };
+  },
+
+  // 时代跃迁（凝聚 → 恒星 → 星系 → 视界）
+  ascend(st) {
+    const R = st.R;
+    if (st.challenge === 'starless' && era(st) >= 1) return reject('无星宇宙禁止进入恒星时代');
+    const req = ascendNeed(st);
+    if (!req) return reject(era(st) < 1 ? '要先进入凝聚时代' : '已经到达当前最高时代');
+    if (maturity(st) + 1e-9 < req.minMaturity) return reject(`成熟度需达到 ${req.minMaturity} 级`);
+    if (req.minHeavyFrac && st.heavy / toQ(R, st.Q0) + 1e-9 < req.minHeavyFrac) {
+      return reject(`星核素密度需达到 ${(req.minHeavyFrac * 100).toFixed(1)}%`);
+    }
+    if (req.minCohesion && st.cohesion + 1e-9 < req.minCohesion) {
+      return reject(`星系协同度需达到 ${req.minCohesion.toFixed(2)}`);
+    }
+    if (st.phiEra < req.phiEra) return reject('本时代累计的势不足');
+    const scattered = nano(st, toQ(R, st.free) * quote.collapseLoss(st));
+    st.free -= scattered;
+    st.loss += scattered;
+    st.devices = R.devices.map(() => 0);
+    st.charge = 0;
+    st.heat = 1;
+    st.excited = 0;
+    st.excitedFree = 0;
+    st.excitedStruct = 0;
+    st.phi = 0;
+    st.phiEra = 0;
+    st.era = req.targetEra;
+    if (!autoAvailable(st)) st.auto.on = false;
+    if (st.auto.level > maxCharge(st)) st.auto.level = 1;
+    st.counts.ascends += 1;
+    return { ok: true, era: st.era, scattered: toQ(R, scattered) };
+  },
+
+  // 点燃恒星：消耗弥散质量与势，按档位进入恒星核聚变池
+  igniteStar(st, { tier, amount }) {
+    if (st.challenge === 'starless') return reject('无星宇宙禁止点燃恒星');
+    if (era(st) < 2) return reject('要先进入恒星时代');
+    if (!STAR_TIERS.includes(tier)) return reject('恒星档位不存在');
+    if (!(amount > 0) || !Number.isFinite(amount)) return reject('数量无效');
+    const take = nano(st, amount);
+    if (take > st.free) return reject('弥散质量不足');
+    const phiCost = starPhiCost(st, tier, amount);
+    if (phiCost > st.phi) return reject('势不足');
+    const lost = nano(st, amount * quote.starIgniteLoss(st));
+    st.phi -= phiCost;
+    st.free -= take;
+    st.stars[tier] += take - lost;
+    st.loss += lost;
+    st.counts.ignitions += 1;
+    clampExcited(st);
+    return OK;
+  },
+
+  // 熄灭恒星：将未烧完的恒星质量回收为弥散质量，承担强制熄灭散失
+  quenchStar(st, { tier, amount }) {
+    if (!STAR_TIERS.includes(tier)) return reject('恒星档位不存在');
+    if (!(amount > 0) || !Number.isFinite(amount)) return reject('数量无效');
+    let take = nano(st, amount);
+    if (take > st.stars[tier]) {
+      if (take - st.stars[tier] > st.R.NQ / 1000n) return reject('该档位恒星没有这么多质量');
+      take = st.stars[tier];
+    }
+    if (take <= 0n) return reject('该档位没有运行中的恒星');
+    const lost = nano(st, toQ(st.R, take) * quote.starQuenchLoss(st));
+    st.stars[tier] -= take;
+    st.free += take - lost;
+    st.loss += lost;
+    return OK;
+  },
+
+  // 建造星系网络节点（时代 3）
+  buildNode(st, { node, amount }) {
+    if (era(st) < 3) return reject('要先进入星系时代');
+    if (!GALAXY_NODES.includes(node)) return reject('节点类型不存在');
+    if (!(amount > 0) || !Number.isFinite(amount)) return reject('数量无效');
+    const take = nano(st, amount);
+    if (take > st.free) return reject('弥散质量不足');
+    const phiCost = galaxyPhiCost(st, node, amount);
+    if (phiCost > st.phi) return reject('势不足');
+    const lost = nano(st, amount * quote.galaxyBuildLoss(st));
+    st.phi -= phiCost;
+    st.free -= take;
+    st.galaxy[node] += take - lost;
+    st.loss += lost;
+    clampExcited(st);
+    return OK;
+  },
+
+  // 拆解星系网络节点，回收为弥散质量
+  dismantleNode(st, { node, amount }) {
+    if (!GALAXY_NODES.includes(node)) return reject('节点类型不存在');
+    if (!(amount > 0) || !Number.isFinite(amount)) return reject('数量无效');
+    let take = nano(st, amount);
+    if (take > st.galaxy[node]) {
+      if (take - st.galaxy[node] > st.R.NQ / 1000n) return reject('该节点没有这么多质量');
+      take = st.galaxy[node];
+    }
+    if (take <= 0n) return reject('该节点尚未建造');
+    const lost = nano(st, toQ(st.R, take) * quote.galaxyDismantleLoss(st));
+    st.galaxy[node] -= take;
+    st.free += take - lost;
+    st.loss += lost;
+    return OK;
+  },
+
+  // 凝成黑洞事件视界种子（时代 4）
+  formHorizon(st, { amount }) {
+    if (era(st) < 4) return reject('要先进入视界时代');
+    if (!(amount > 0) || !Number.isFinite(amount)) return reject('数量无效');
+    const take = nano(st, amount);
+    if (take > st.free) return reject('弥散质量不足');
+    const phiCost = horizonPhiCost(st, amount);
+    if (phiCost > st.phi) return reject('势不足');
+    const lost = nano(st, amount * quote.horizonFormLoss(st));
+    st.phi -= phiCost;
+    st.free -= take;
+    st.horizon += take - lost;
+    st.loss += lost;
+    clampExcited(st);
+    return OK;
+  },
+
+  // 设置黑洞吸积档位（0 停止，1 温和 / 2 均衡 / 3 极速）
+  setHorizon(st, { mode = 0, blankShare = st.blankShare }) {
+    if (era(st) < 4) return reject('要先进入视界时代');
+    if (mode !== 0 && st.horizon <= 0n) return reject('需要先凝成事件视界黑洞');
+    if (![0, 1, 2, 3].includes(mode)) return reject('吸积档位无效');
+    if (!(blankShare >= 0 && blankShare <= 1)) return reject('比例无效');
+    st.horizonMode = mode;
+    st.blankShare = blankShare;
+    return OK;
+  },
+
+  // 终极吞噬：低损耗一键将剩余凝聚结构、恒星与星系节点转为可吸积的弥散质量
+  devour(st) {
+    if (era(st) < 4) return reject('要先进入视界时代');
+    if (st.horizon <= 0n) return reject('需要先凝成事件视界黑洞');
+    const totalStruct = st.struct.cloud + st.struct.nucleus + st.struct.halo;
+    const totalStars = totalStarNano(st);
+    const totalGalaxy = totalGalaxyNano(st);
+    const total = totalStruct + totalStars + totalGalaxy;
+    if (total <= 0n) return reject('没有可吞噬的结构、恒星或星系节点');
+    const lost = nano(st, toQ(st.R, total) * quote.horizonDevourLoss(st));
+    for (const k of KINDS) st.struct[k] = 0n;
+    for (const t of STAR_TIERS) st.stars[t] = 0n;
+    for (const n of GALAXY_NODES) st.galaxy[n] = 0n;
+    st.free += total - lost;
+    st.loss += lost;
+    clampExcited(st);
+    return { ok: true, reclaimed: toQ(st.R, total - lost) };
+  },
+
+  // 黑洞蒸发收尾：将事件视界核质量按当前提取率收束为最终产出
+  evaporateHorizon(st) {
+    if (era(st) < 4) return reject('要先进入视界时代');
+    if (st.horizon <= 0n) return reject('没有可蒸发的事件视界黑洞');
+    const total = st.horizon;
+    const lost = nano(st, toQ(st.R, total) * quote.horizonEvapLoss(st));
+    const usable = total - lost;
+    const toBlank = (usable * BigInt(Math.round(st.blankShare * 1e6))) / 1000000n;
+    const toSettle = usable - toBlank;
+    st.horizon = 0n;
+    st.horizonMode = 0;
+    st.loss += lost;
+    st.blank += toBlank;
+    st.settledQ += toSettle;
+    st.value += toSettle * gradeInt(st);
+    return OK;
   },
 
   // 凝聚：把弥散质量变成结构
@@ -650,17 +1226,37 @@ const handlers = {
 function settle(st, sampleTier) {
   const R = st.R;
   if (st.settled) return { ok: true, receipt: st.receipt, repeated: true };
-  if (sampleTier !== null) {
+  const points = quote.bookedPoints(st);
+  if (points > LONG_MAX) throw new Error('点数超出 long 范围：P 的标定与最大投料量不一致');
+  const recovery = Number(points) / (R.P * toQ(R, st.Q0));
+
+  let samples = 0n;
+  let sampleName = null;
+  if (sampleTier === 'special' || (typeof sampleTier === 'string' && sampleTier.length > 0)) {
+    if (!st.challenge) return reject('普通宇宙无法带出特殊样本');
+    const ch = challengeById(R, st.challenge);
+    if (sampleTier !== 'special' && sampleTier !== ch.id) return reject('只能带出当前挑战架构的特殊样本');
+    if (ch.id !== 'singleShot' && era(st) < 1) return reject('需先进入凝聚时代才可结算特殊样本');
+    if (ch.minMaturity && maturity(st) + 1e-9 < ch.minMaturity) {
+      return reject(`带出${ch.sampleName}需成熟度达到 ${ch.minMaturity} 级`);
+    }
+    if (ch.minRecovery && recovery + 1e-9 < ch.minRecovery) {
+      return reject(`带出${ch.sampleName}需回收率达到 ${(ch.minRecovery * 100).toFixed(0)}%`);
+    }
+    samples = st.blank / (BigInt(Math.round(ch.sampleRate)) * R.NQ);
+    sampleName = ch.sampleName;
+  } else if (sampleTier !== null) {
     if (!Number.isInteger(sampleTier) || sampleTier < 0 || sampleTier >= R.sampleRate.length) {
       return reject('样本级别不存在');
     }
     if (era(st) < sampleTier + 1) return reject('这个宇宙没有到过这个时代');
+    samples = st.blank / (BigInt(Math.round(R.sampleRate[sampleTier])) * R.NQ);
+    sampleName = R.sampleNames[sampleTier];
   }
-  const points = quote.bookedPoints(st);
-  if (points > LONG_MAX) throw new Error('点数超出 long 范围：P 的标定与最大投料量不一致');
-  let samples = 0n;
-  if (sampleTier !== null) samples = st.blank / (BigInt(Math.round(R.sampleRate[sampleTier])) * R.NQ);
+
   const inStruct = st.struct.cloud + st.struct.nucleus + st.struct.halo;
+  const inStars = totalStarNano(st);
+  const inGalaxy = totalGalaxyNano(st);
   st.receipt = Object.freeze({
     runId: st.runId,
     rulesVersion: R.version,
@@ -668,11 +1264,18 @@ function settle(st, sampleTier) {
     seconds: st.t * R.dt,
     points,
     sampleTier,
-    sampleName: sampleTier === null ? null : R.sampleNames[sampleTier],
+    sampleName,
     samples,
-    recovery: Number(points) / (R.P * toQ(R, st.Q0)),
+    recovery,
     era: era(st),
     maturity: maturity(st),
+    heavy: st.heavy,
+    cohesion: st.cohesion,
+    supportTier: st.supportTier,
+    augments: st.augments,
+    challenge: st.challenge,
+    seed: st.seed,
+    chaos: st.chaos,
     laws: Object.freeze([...st.laws]),
     matter: Object.freeze({
       Q0: st.Q0,
@@ -681,6 +1284,9 @@ function settle(st, sampleTier) {
       loss: st.loss,
       discardedFree: st.free,
       discardedStruct: inStruct,
+      discardedStars: inStars,
+      discardedGalaxy: inGalaxy,
+      discardedHorizon: st.horizon,
       discardedEmbedded: st.embedded,
     }),
     counts: Object.freeze({ ...st.counts }),
@@ -748,6 +1354,31 @@ function step(st, intents = []) {
       st.value += amount * BigInt(Math.floor(R.emergencyGrade * Number(R.GRADE_SCALE)));
     }
   }
+  // 视界时代：事件视界黑洞动态吸积与霍金辐射反哺
+  if (st.horizonMode > 0 && st.horizon > 0n && st.free > 0n) {
+    const mode = R.horizonModes.find((m) => m.id === st.horizonMode);
+    const rate = horizonRate(st, st.horizonMode);
+    if (mode && rate > 0) {
+      st.horizonAcc += rate * R.dt * st.power * nq;
+      const whole = Math.floor(st.horizonAcc);
+      if (whole >= 1) {
+        st.horizonAcc -= whole;
+        let amount = BigInt(whole);
+        if (amount > st.free) amount = st.free;
+        const tidal = nano(st, toQ(R, amount) * mode.tidalLoss * lossMult(st));
+        const usable = amount - tidal;
+        const toBlank = (usable * BigInt(Math.round(st.blankShare * 1e6))) / 1000000n;
+        const toSettle = usable - toBlank;
+        st.free -= amount;
+        st.loss += tidal;
+        st.blank += toBlank;
+        st.settledQ += toSettle;
+        st.value += toSettle * gradeInt(st);
+        const accretedQ = toQ(R, amount);
+        produced += accretedQ * mode.hawkingYield * (mstar(st) / toQ(R, st.Q0));
+      }
+    }
+  }
 
   // 过热：弥散质量持续散失；余辉只按这笔烧失量产势。
   if (st.heat > 1 && st.free > 0n) {
@@ -761,6 +1392,49 @@ function step(st, intents = []) {
       const mult = R.afterglowIndependent ? 1 : baseOutputMult(st);
       produced += burnedQ * R.afterglowYield * (mstar(st) / q0) * mult * st.power;
     }
+  }
+
+  // 高熵挑战宇宙：弥散质量持续自然散失（不触发余辉）
+  if (st.challenge === 'highEntropy' && st.free > 0n) {
+    let entBurn = nano(st, toQ(R, st.free) * R.highEntropyBurnRate * lossMult(st) * R.dt);
+    if (entBurn > st.free) entBurn = st.free;
+    st.free -= entBurn;
+    st.loss += entBurn;
+  }
+
+  // 恒星核聚变燃烧与星系互联协同：星系有效协同降低燃耗并放大产势/星核素，同时累积协同度
+  const q0 = toQ(R, st.Q0);
+  const starScale = mstar(st) / q0;
+  const gStat = galaxyStatus(st);
+  const starTotalQBefore = toQ(R, totalStarNano(st));
+  const starBurnAug = (hasAugment(st, 'overclock_core') ? 1.4 : 1) * (st.chaos ? st.chaos.starBurnMult : 1);
+  const starYieldAug = (hasAugment(st, 'superconduct') ? 1.5 : 1) * (hasAugment(st, 'overclock_core') ? 1.8 : 1);
+  for (const s of R.stars) {
+    const cur = st.stars[s.id];
+    if (cur <= 0n) continue;
+    st.starBurnAcc[s.id] += (toQ(R, cur) * s.burnRate * starBurnAug * R.dt * st.power * nq) / gStat.save;
+    const whole = Math.floor(st.starBurnAcc[s.id]);
+    if (whole >= 1) {
+      st.starBurnAcc[s.id] -= whole;
+      let burned = BigInt(whole);
+      if (burned > cur) burned = cur;
+      st.stars[s.id] -= burned;
+      st.loss += burned;
+      const burnedQ = toQ(R, burned);
+      const effMult = (gStat.save * gStat.boost * starYieldAug) / starBurnAug;
+      produced += burnedQ * s.phiYield * starScale * effMult;
+      st.heavy += burnedQ * s.heavyYield * effMult;
+    }
+  }
+  if (gStat.link > 0 && starTotalQBefore > 0) {
+    st.cohesion += gStat.link * (starTotalQBefore / q0) * R.cohesionRate * R.dt * st.power;
+  }
+  // 星系引力过载：供给+催化超出引力锚承载时缓慢烧蚀弥散质量（不触发余辉）
+  if (gStat.overload > 0 && st.free > 0n) {
+    let ovBurn = nano(st, toQ(R, st.free) * R.galaxyOverloadBurn * gStat.overload * lossMult(st) * R.dt);
+    if (ovBurn > st.free) ovBurn = st.free;
+    st.free -= ovBurn;
+    st.loss += ovBurn;
   }
 
   // 蓄能与衰减
@@ -782,11 +1456,16 @@ function step(st, intents = []) {
 
 function ledger(st) {
   const structure = st.struct.cloud + st.struct.nucleus + st.struct.halo;
-  const total = st.free + structure + st.embedded + st.settledQ + st.blank + st.loss;
+  const stars = totalStarNano(st);
+  const galaxy = totalGalaxyNano(st);
+  const total = st.free + structure + stars + galaxy + st.horizon + st.embedded + st.settledQ + st.blank + st.loss;
   return {
     Q0: st.Q0,
     free: st.free,
     structure,
+    stars,
+    galaxy,
+    horizon: st.horizon,
     embedded: st.embedded,
     settled: st.settledQ,
     blank: st.blank,
@@ -799,7 +1478,19 @@ function ledger(st) {
 function assertLedger(st) {
   const l = ledger(st);
   if (!l.balanced) throw new Error(`质量账不平：投入 ${l.Q0}，合计 ${l.total}（tick ${st.t}）`);
-  if (st.free < 0n || st.loss < 0n) throw new Error('出现负余额');
+  if (
+    st.free < 0n ||
+    st.loss < 0n ||
+    st.horizon < 0n ||
+    st.stars.dwarf < 0n ||
+    st.stars.main < 0n ||
+    st.stars.giant < 0n ||
+    st.galaxy.feeder < 0n ||
+    st.galaxy.relay < 0n ||
+    st.galaxy.anchor < 0n
+  ) {
+    throw new Error('出现负余额');
+  }
   if (st.excitedFree > toQ(st.R, st.free) + 1e-6) throw new Error('弥散激发态超过了弥散质量');
   const structCap = hasLaw(st, 'selfexc')
     ? st.R.selfexcShare * toQ(st.R, st.struct.cloud + st.struct.nucleus + st.struct.halo)
@@ -870,10 +1561,11 @@ function lawText(st, law) {
   if (law.id === 'afterglow') return `过热每散失 1 Q 独立产生 ${fmt(st.R.afterglowYield)} ×（M* / Q0）势（不吃共振与暗晕）`;
   return law.text;
 }
-const ERA_NAME = ['原初时代', '凝聚时代'];
+const ERA_NAME = ['原初时代', '凝聚时代', '恒星时代', '星系时代', '视界时代'];
 const SPEEDS = [1, 5, 20, 100];
-const Q0_CHOICES = [1e6, 1e7, 1e8, 1e9];
+const Q0_CHOICES = [1e6, 1e7, 1e8, 1e9, 1e11];
 const ETA_CHOICES = [1, 0.8, 0.5, 0.2];
+const SEED_CHOICES = ['seed-1', 'alpha-42', 'nova-7', 'omega-99'];
 const FIRST_MATURE = 4;
 
 // ———————————————————————— 格式化 ————————————————————————
@@ -1009,7 +1701,7 @@ function currentGoal(game) {
 function newGame() {
   return {
     st: null,
-    setup: { Q0: 1e6, eta: 0.8 },
+    setup: { Q0: 1e6, eta: 0.8, supportTier: null, augments: [], challenge: null, seed: 'seed-1' },
     speed: 1,
     paused: false,
     autoBuy: false,
@@ -1024,13 +1716,27 @@ function newGame() {
 }
 
 function startGame(game) {
-  game.st = createRun({ Q0: game.setup.Q0, K: 1 / game.setup.eta });
+  const s = game.setup;
+  const opts = {
+    Q0: s.Q0,
+    augments: s.augments,
+    challenge: s.challenge,
+    seed: s.seed,
+  };
+  if (s.supportTier !== null) opts.supportTier = s.supportTier;
+  else opts.K = 1 / s.eta;
+  try {
+    game.st = createRun(opts);
+  } catch (err) {
+    say(game, false, `无法启动：${err.message}`);
+    return;
+  }
   game.paused = false;
   game.autoBuy = false;
   game.sink = null;
   game.seenStructure = game.runs > 0;
   game.stage = game.runs > 0 ? STAGES.length - 1 : 0; // 打完过一轮之后不再逐步引导
-  say(game, true, '奇点已封闭。投入和利用率已锁定。');
+  say(game, true, '奇点已封闭。投入、约束场与开局配置已锁定。');
 }
 
 function say(game, ok, text) {
@@ -1096,9 +1802,34 @@ function runCommand(game, cmd, arg) {
   switch (cmd) {
     case 'setQ0':
       game.setup.Q0 = Number(arg.value);
+      say(game, true, '');
       return;
     case 'setEta':
       game.setup.eta = Number(arg.value);
+      game.setup.supportTier = null;
+      say(game, true, '');
+      return;
+    case 'setSupport':
+      game.setup.supportTier = arg.tier === '' ? null : Number(arg.tier);
+      say(game, true, '');
+      return;
+    case 'toggleAugment': {
+      const id = arg.id;
+      const cur = game.setup.augments;
+      if (cur.includes(id)) {
+        game.setup.augments = cur.filter((x) => x !== id);
+      } else if (cur.length < R.augmentSlots) {
+        game.setup.augments = [...cur, id];
+      } else {
+        say(game, false, `最多只能装入 ${R.augmentSlots} 件增强件。`);
+      }
+      return;
+    }
+    case 'setChallenge':
+      game.setup.challenge = arg.id === '' ? null : arg.id;
+      return;
+    case 'setSeed':
+      game.setup.seed = arg.seed;
       return;
     case 'start':
       startGame(game);
@@ -1165,6 +1896,51 @@ function runCommand(game, cmd, arg) {
       if (res.ok) game.sink = null;
       return;
     }
+    case 'ascend': {
+      const res = doAct(game, { type: 'ascend' }, (r) => `时代跃迁成功！进入${ERA_NAME[r.era]}，散失 ${fmt(r.scattered)} Q。`);
+      if (res.ok) game.sink = null;
+      return;
+    }
+    case 'igniteStar': {
+      const s = starById(R, arg.tier);
+      const amount = toQ(R, st.Q0) * Number(arg.frac);
+      doAct(game, { type: 'igniteStar', tier: arg.tier, amount }, `点燃了 ${fmt(amount)} Q 的${s.name}。`);
+      return;
+    }
+    case 'quenchStar': {
+      const s = starById(R, arg.tier);
+      const amount = starQ(st, arg.tier);
+      doAct(game, { type: 'quenchStar', tier: arg.tier, amount }, `${s.name}已熄灭并回收剩余质量。`);
+      return;
+    }
+    case 'buildNode': {
+      const n = galaxyNodeById(R, arg.node);
+      const amount = toQ(R, st.Q0) * Number(arg.frac);
+      doAct(game, { type: 'buildNode', node: arg.node, amount }, `建造了 ${fmt(amount)} Q 的${n.name}。`);
+      return;
+    }
+    case 'dismantleNode': {
+      const n = galaxyNodeById(R, arg.node);
+      const amount = galaxyNodeQ(st, arg.node);
+      doAct(game, { type: 'dismantleNode', node: arg.node, amount }, `${n.name}已全部拆解回弥散质量。`);
+      return;
+    }
+    case 'formHorizon': {
+      const amount = toQ(R, st.Q0) * Number(arg.frac);
+      doAct(game, { type: 'formHorizon', amount }, `凝成了 ${fmt(amount)} Q 的事件视界黑洞。`);
+      return;
+    }
+    case 'setHorizon': {
+      const mode = Number(arg.mode);
+      doAct(game, { type: 'setHorizon', mode, blankShare: st.blankShare }, mode === 0 ? '已关闭黑洞吸积。' : `已开启黑洞 ${mode} 档吸积。`);
+      return;
+    }
+    case 'devour':
+      doAct(game, { type: 'devour' }, (r) => `终极吞噬完成，回收 ${fmt(r.reclaimed)} Q 至弥散质量。`);
+      return;
+    case 'evaporateHorizon':
+      doAct(game, { type: 'evaporateHorizon' }, '事件视界已蒸发收束并计入最终产出。');
+      return;
     case 'form': {
       const amount = toQ(R, st.Q0) * Number(arg.frac);
       const res = doAct(game, { type: 'form', kind: arg.kind, amount }, `凝聚了 ${fmt(amount)} Q 的${KIND_NAME[arg.kind]}。`);
@@ -1204,7 +1980,12 @@ function runCommand(game, cmd, arg) {
       doAct(game, { type: 'setEmergency', on: !st.emergency }, st.emergency ? '兜底抽取已关闭。' : '兜底抽取已开启：很慢，提取率只有 5%。');
       return;
     case 'settle': {
-      const sampleTier = arg.sample === undefined || arg.sample === '' ? null : Number(arg.sample);
+      const sampleTier =
+        arg.sample === undefined || arg.sample === ''
+          ? null
+          : arg.sample === 'special'
+            ? 'special'
+            : Number(arg.sample);
       const res = doAct(game, { type: 'settle', sampleTier }, '宇宙终结，已结算。');
       if (res.ok) game.runs += 1;
       return;
@@ -1242,20 +2023,51 @@ function badge(game, id) {
 }
 
 function renderSetup(game) {
-  const q = Q0_CHOICES.map((v) => btn(`${fmt(v)} Q`, 'setQ0', { value: v }, { active: game.setup.Q0 === v })).join('');
-  const e = ETA_CHOICES.map((v) => btn(pct(v, 0), 'setEta', { value: v }, { active: game.setup.eta === v })).join('');
+  const s = game.setup;
+  const q = Q0_CHOICES.map((v) => btn(`${fmt(v)} Q`, 'setQ0', { value: v }, { active: s.Q0 === v })).join('');
+  const e = ETA_CHOICES.map((v) => btn(pct(v, 0), 'setEta', { value: v }, { active: s.supportTier === null && s.eta === v })).join('');
+  const supBtns = [
+    btn('自由利用率', 'setSupport', { tier: '' }, { active: s.supportTier === null }),
+    ...RULES.supports.map((sp) => btn(`${sp.id} ${sp.name}`, 'setSupport', { tier: sp.tier }, { active: s.supportTier === sp.tier })),
+  ].join('');
+  let supInfo = null;
+  if (s.supportTier !== null) supInfo = evaluateSupport(RULES, s.Q0, s.supportTier, 1);
+  const canStart = !supInfo || supInfo.canStart;
+  const kNote = supInfo
+    ? `分级支撑 ${supInfo.id}（标称 ${fmt(supInfo.nominalQ)} Q）· 负载 ${(supInfo.load * 100).toFixed(0)}% · 利用率 ${pct(supInfo.eta, 1)}（K = ${supInfo.K.toFixed(2)}）${supInfo.canStart ? '' : ' · 低于 5% 启动阈值，无法启动'}`
+    : `利用率越低，凝聚/点火/建网和建抽取口时多散失的质量越多（K = ${(1 / s.eta).toFixed(2)}）`;
+  const augBtns = RULES.augments
+    .map((a) => btn(`${a.name}（${a.kind}）`, 'toggleAugment', { id: a.id }, { active: s.augments.includes(a.id) }))
+    .join('');
+  const augNotes = s.augments.length > 0 ? s.augments.map((id) => `${augmentById(RULES, id).name}：${augmentById(RULES, id).text}`).join('；') : '裸装开局（不装一次性增强件）';
+  const chBtns = [
+    btn('普通宇宙', 'setChallenge', { id: '' }, { active: s.challenge === null }),
+    ...RULES.challenges.map((c) => btn(c.name, 'setChallenge', { id: c.id }, { active: s.challenge === c.id })),
+  ].join('');
+  const chNote = s.challenge ? challengeById(RULES, s.challenge).text : '标准五时代演化（原初 → 凝聚 → 恒星 → 星系 → 视界）';
+  const seedRow = s.augments.includes('chaos_module')
+    ? `<div class="row wrap"><span class="label">混沌种子</span>${SEED_CHOICES.map((sd) => btn(sd, 'setSeed', { seed: sd }, { active: s.seed === sd })).join('')}<span class="note">同种子 100% 复现</span></div>`
+    : '';
   return `
   <section class="card">
     <h2>创生</h2>
-    <p>把一批物质压成奇点，点燃成一个微型宇宙。把它养成熟，再抽干，换成资源点和样本。</p>
-    <p>选好投入多少物质和约束场的利用率。封闭之后两者都锁定，不能补料。这个宇宙的总质量只会减少，不会增加。</p>
+    <p>把一批物质压成奇点，点燃成一个微型宇宙。推动它经过原初、凝聚、恒星、星系、视界五个时代，最后收割成资源点和样本。</p>
+    <p>选好投入多少物质、约束场支撑、一次性增强件与宇宙架构。封闭之后全部锁定，总质量只减不增。</p>
     <div class="row wrap"><span class="label">投入物质</span>${q}</div>
-    <div class="row wrap"><span class="label">利用率</span>${e}<span class="note">利用率越低，凝聚和建抽取口时多散失的质量越多（K = ${(1 / game.setup.eta).toFixed(2)}）</span></div>
-    <div class="row">${btn('封闭并点火', 'start', {}, { primary: true })}</div>
+    <div class="row wrap"><span class="label">支撑档位</span>${supBtns}</div>
+    ${s.supportTier === null ? `<div class="row wrap"><span class="label">利用率</span>${e}</div>` : ''}
+    <p class="${canStart ? 'note' : 'warn'}">${kNote}</p>
+    <div class="row wrap"><span class="label">增强件 (${s.augments.length}/${RULES.augmentSlots})</span>${augBtns}</div>
+    <p class="note">${augNotes}</p>
+    ${seedRow}
+    <div class="row wrap"><span class="label">宇宙架构</span>${chBtns}</div>
+    <p class="note">${chNote}</p>
+    ${game.message ? `<p class="msg ${game.messageOk ? 'ok' : 'bad'}">${game.message}</p>` : ''}
+    <div class="row">${btn('封闭并点火', 'start', {}, { primary: true, cant: !canStart })}</div>
     <p class="note">${
       game.runs === 0
-        ? '第一轮建议用 100.0万 Q、80%。界面会一步一步放出内容，每一步只有一个目标，整轮十几分钟。'
-        : '你已经打完过一轮，这次开局就显示全部面板。宇宙越大，同样的成熟度越难达到。'
+        ? '第一轮建议用 100.0万 Q、80%、裸装普通宇宙。界面会一步一步放出内容，每一步只有一个目标，整轮十几分钟。'
+        : '你已经打完过一轮，这次开局就显示全部面板。宇宙越大，越值得冲入恒星、星系与视界时代。'
     }</p>
   </section>`;
 }
@@ -1289,6 +2101,9 @@ function renderUniverse(game) {
     { name: '尘云', cls: 'cloud', q: structQ(st, 'cloud') },
     { name: '晶核', cls: 'nucleus', q: structQ(st, 'nucleus') },
     { name: '暗晕', cls: 'halo', q: structQ(st, 'halo') },
+    { name: '恒星', cls: 'stars', q: toQ(R, totalStarNano(st)) },
+    { name: '星系网', cls: 'galaxy', q: toQ(R, totalGalaxyNano(st)) },
+    { name: '黑洞', cls: 'horizon', q: toQ(R, st.horizon) },
     { name: '抽取口', cls: 'embedded', q: toQ(R, l.embedded) },
     { name: '已抽取', cls: 'settled', q: toQ(R, l.settled) },
     { name: '样本胚', cls: 'blank', q: toQ(R, l.blank) },
@@ -1303,8 +2118,9 @@ function renderUniverse(game) {
     .filter((p) => p.q > 0)
     .map((p) => `<span><i class="seg ${p.cls}"></i>${p.name} ${p.q / q0 < 0.001 ? `${fmt(p.q)} Q` : pct(share(p.q))}</span>`)
     .join('');
+  const sInc = starIncome(st);
   const stats = [
-    `<div class="stat"><b>${fmt(st.phi)}</b><span>势（每秒 +${fmt(income(st))}）</span></div>`,
+    `<div class="stat"><b>${fmt(st.phi)}</b><span>势（每秒 +${fmt(totalIncome(st))}${sInc > 0 ? `，含恒星 +${fmt(sInc)}` : ''}）</span></div>`,
     `<div class="stat"><b>${fmt(st.excited)} Q</b><span>激发态（弥散 ${fmt(st.excitedFree)} Q + 结构 ${fmt(st.excitedStruct)} Q）</span></div>`,
   ];
   if (reached(game, 'mature')) stats.push(`<div class="stat"><b>${maturity(st).toFixed(2)} 级</b><span>成熟度 · 提取率 ${pct(grade(st))}</span></div>`);
@@ -1312,13 +2128,18 @@ function renderUniverse(game) {
     const booked = Number(quote.bookedPoints(st)) / (R.P * q0);
     stats.push(`<div class="stat"><b>${pct(booked)}</b><span>已入账回收率（上限 ${pct(R.C, 0)}）</span></div>`);
   }
+  const tags = [];
+  if (st.challenge) tags.push(`<span class="chip">${challengeById(R, st.challenge).name}</span>`);
+  for (const id of st.augments) tags.push(`<span class="chip">${augmentById(R, id).name}</span>`);
+  if (st.seed) tags.push(`<span class="chip">种子 ${st.seed}</span>`);
+  const tagRow = tags.length > 0 ? `<div class="row wrap"><span class="label">配置</span>${tags.join('')}</div>` : '';
   const laws = st.laws.length > 0 ? `<div class="row wrap"><span class="label">规律</span>${st.laws.map((id) => `<span class="chip own">${lawById(R, id).name} · ${lawText(st, lawById(R, id))}</span>`).join('')}</div>` : '';
   return `
   <section class="card universe ${st.heat > 1 ? 'hot' : ''}">
     <div class="row wrap">${stats.join('')}</div>
     <div class="bar">${bar}</div>
-    <div class="legend">${legend}<span class="note">总质量 ${fmt(q0)} Q · 利用率 ${pct(1 / st.K, 0)}</span></div>
-    ${laws}
+    <div class="legend">${legend}<span class="note">总质量 ${fmt(q0)} Q · 利用率 ${pct(1 / st.K, 0)} · ${ERA_NAME[era(st)]}</span></div>
+    ${tagRow}${laws}
   </section>`;
 }
 
@@ -1403,9 +2224,10 @@ function renderMature(game) {
 function renderCollapse(game) {
   const st = game.st;
   const R = st.R;
+  const slots = lawSlots(st);
   const need = collapseNeed(st);
-  const full = st.laws.length >= R.lawSlots;
-  const ready = st.phiEra >= need && !full;
+  const full = st.laws.length >= slots;
+  const ready = st.phiEra >= need && !full && st.challenge !== 'singleShot';
   const keep = '装置清空';
   const laws = R.laws
     .map((l) => {
@@ -1413,12 +2235,25 @@ function renderCollapse(game) {
       return `<div class="row wrap">${btn(`坍缩，取得“${l.name}”`, 'collapse', { law: l.id }, { danger: true, cant: !ready })}<span class="note">${lawText(st, l)}</span></div>`;
     })
     .join('');
+  const req = ascendNeed(st);
+  let ascendBox = '';
+  if (req) {
+    const mOk = maturity(st) + 1e-9 >= req.minMaturity;
+    const hOk = !req.minHeavyFrac || st.heavy / toQ(R, st.Q0) + 1e-9 >= req.minHeavyFrac;
+    const cOk = !req.minCohesion || st.cohesion + 1e-9 >= req.minCohesion;
+    const pOk = st.phiEra >= req.phiEra;
+    const reqParts = [`成熟度 ≥ ${req.minMaturity} 级`, `本时代势 ≥ ${fmt(req.phiEra)}`];
+    if (req.minHeavyFrac) reqParts.push(`星核素密度 ≥ ${(req.minHeavyFrac * 100).toFixed(1)}%`);
+    if (req.minCohesion) reqParts.push(`星系协同度 ≥ ${req.minCohesion.toFixed(2)}`);
+    ascendBox = `<hr><div class="row wrap">${btn(`时代跃迁 → ${ERA_NAME[req.targetEra]}`, 'ascend', {}, { primary: mOk && hOk && cOk && pOk, cant: !(mOk && hOk && cOk && pOk) })}<span class="note">需要：${reqParts.join(' · ')}（不占规律槽）</span></div>`;
+  }
   return `
   <section class="card">
-    <h3>坍缩 ${badge(game, 'collapse')}<small>规律 ${st.laws.length} / ${R.lawSlots}</small></h3>
-    <p>${full ? '规律已满，不能再坍缩。' : `本时代累计的势 ${fmt(st.phiEra)} / ${fmt(need)}。`} 坍缩时：${keep}，蓄能、激发态和势清空，弥散质量散失 ${pct(R.collapseLoss * (hasLaw(st, 'conserve') ? R.lawConserve : 1), 2)}；成熟度、结构和已抽取的质量保留。</p>
-    ${full ? '' : progress(st.phiEra, need)}
-    ${laws}
+    <h3>坍缩与跃迁 ${badge(game, 'collapse')}<small>规律 ${st.laws.length} / ${slots}</small></h3>
+    <p>${st.challenge === 'singleShot' ? '单次宇宙禁止坍缩重启（成熟度 2 级开放凝聚与抽取）。' : full ? '规律已满，不能再坍缩。' : `本时代累计的势 ${fmt(st.phiEra)} / ${fmt(need)}。`} 坍缩/跃迁时：${keep}，蓄能、激发态和势清空，弥散质量散失 ${pct(quote.collapseLoss(st), 2)}；成熟度、结构、恒星、星系与已抽取质量保留。</p>
+    ${full || st.challenge === 'singleShot' ? '' : progress(st.phiEra, need)}
+    ${st.challenge === 'singleShot' ? '' : laws}
+    ${ascendBox}
   </section>`;
 }
 
@@ -1459,6 +2294,106 @@ function renderStructures(game) {
   </section>`;
 }
 
+function renderStars(game) {
+  const st = game.st;
+  const R = st.R;
+  const q0 = toQ(R, st.Q0);
+  const freeQ = toQ(R, st.free);
+  const phi = spendable(st);
+  const locked = era(st) < 2 || st.challenge === 'starless';
+  const rows = R.stars
+    .map((s) => {
+      const have = starQ(st, s.id);
+      const ignites = [0.05, 0.15]
+        .map((f) => {
+          const amt = q0 * f;
+          const cost = quote.starPhi(st, s.id, amt);
+          const cant = locked || cost > phi || amt > freeQ;
+          return btn(`点燃 ${pct(f, 0)} · ${fmt(cost)} 势`, 'igniteStar', { tier: s.id, frac: f }, { cant });
+        })
+        .join('');
+      return `
+      <div class="item">
+        <div class="row wrap"><i class="seg stars dotbig"></i><b>${s.name}</b><span class="note">${s.text} · 燃速 ${(s.burnRate * 100).toFixed(2)}%/秒</span></div>
+        <div class="row wrap"><span>${fmt(have)} Q（${pct(have / q0)}）</span>${ignites}${have > 0 ? btn('全部熄灭', 'quenchStar', { tier: s.id }) : ''}</div>
+      </div>`;
+    })
+    .join('');
+  return `
+  <section class="card${locked ? ' locked' : ''}">
+    <h3>恒星 <small>时代 2 · 星核素密度 ${pct(st.heavy / q0, 2)}（成熟花费 ÷${heavyMatureFactor(st).toFixed(1)}）</small></h3>
+    <p class="note">${st.challenge === 'starless' ? '无星宇宙禁止点燃恒星。' : `点火散失 ${pct(quote.starIgniteLoss(st), 2)}，熄灭散失 ${pct(quote.starQuenchLoss(st), 2)}。核聚变烧失恒星质量换取高阶势与本轮保留的星核素。`}</p>
+    ${rows}
+  </section>`;
+}
+
+function renderGalaxy(game) {
+  const st = game.st;
+  const R = st.R;
+  const q0 = toQ(R, st.Q0);
+  const freeQ = toQ(R, st.free);
+  const phi = spendable(st);
+  const locked = era(st) < 3;
+  const gs = galaxyStatus(st);
+  const bnName = gs.bottleneck ? galaxyNodeById(R, gs.bottleneck).name : '无';
+  const rows = R.galaxyNodes
+    .map((n) => {
+      const have = galaxyNodeQ(st, n.id);
+      const builds = [0.05, 0.1]
+        .map((f) => {
+          const amt = q0 * f;
+          const cost = quote.galaxyPhi(st, n.id, amt);
+          const cant = locked || cost > phi || amt > freeQ;
+          return btn(`建 ${pct(f, 0)} · ${fmt(cost)} 势`, 'buildNode', { node: n.id, frac: f }, { cant });
+        })
+        .join('');
+      return `
+      <div class="item">
+        <div class="row wrap"><i class="seg galaxy dotbig"></i><b>${n.name}</b><span class="note">${n.text}</span></div>
+        <div class="row wrap"><span>${fmt(have)} Q（${pct(have / q0)}）</span>${builds}${have > 0 ? btn('全部拆解', 'dismantleNode', { node: n.id }) : ''}</div>
+      </div>`;
+    })
+    .join('');
+  const warn = gs.overload > 0 ? `<p class="warn">引力过载！供给与共振超出引力锚承载，弥散质量正在缓慢烧蚀，请补足引力锚。</p>` : '';
+  return `
+  <section class="card${locked ? ' locked' : ''}">
+    <h3>星系网络 <small>时代 3 · 协同度 ${st.cohesion.toFixed(3)}（成熟花费 ÷${cohesionMatureFactor(st).toFixed(1)}）</small></h3>
+    <p class="note">有效连接 ${pct(gs.link, 1)}（瓶颈：${bnName}）· 恒星产率 ×${gs.boost.toFixed(2)} · 燃耗 ÷${gs.save.toFixed(2)}。建造散失 ${pct(quote.galaxyBuildLoss(st), 2)}，拆解散失 ${pct(quote.galaxyDismantleLoss(st), 2)}。</p>
+    ${warn}${rows}
+  </section>`;
+}
+
+function renderHorizon(game) {
+  const st = game.st;
+  const R = st.R;
+  const q0 = toQ(R, st.Q0);
+  const freeQ = toQ(R, st.free);
+  const phi = spendable(st);
+  const locked = era(st) < 4;
+  const hQ = toQ(R, st.horizon);
+  const seeds = [0.025, 0.05]
+    .map((f) => {
+      const amt = q0 * f;
+      const cost = quote.horizonPhi(st, amt);
+      const cant = locked || cost > phi || amt > freeQ;
+      return btn(`凝成黑洞 ${pct(f, 1)} · ${fmt(cost)} 势`, 'formHorizon', { frac: f }, { cant });
+    })
+    .join('');
+  const modes = [
+    btn('停机', 'setHorizon', { mode: 0 }, { active: st.horizonMode === 0, cant: locked }),
+    ...R.horizonModes.map((m) => btn(`${m.id} 档 · ${m.name}（${m.tau}s）`, 'setHorizon', { mode: m.id }, { active: st.horizonMode === m.id, cant: locked || st.horizon === 0n })),
+  ].join('');
+  const hasReclaim = st.struct.cloud + st.struct.nucleus + st.struct.halo + totalStarNano(st) + totalGalaxyNano(st) > 0n;
+  return `
+  <section class="card${locked ? ' locked' : ''}">
+    <h3>事件视界 <small>时代 4 · 黑洞 ${fmt(hQ)} Q（${pct(hQ / q0, 1)}）</small></h3>
+    <p class="note">黑洞吸积替代高占用抽取口，并释放霍金辐射反哺成熟度；终极吞噬散失仅 ${pct(quote.horizonDevourLoss(st), 2)}，蒸发收尾散失 ${pct(quote.horizonEvapLoss(st), 2)}。</p>
+    <div class="row wrap">${seeds}</div>
+    <div class="row wrap"><span class="label">动态吸积</span>${modes}<span class="note">当前速率 ${fmt(horizonRate(st))} Q/秒</span></div>
+    <div class="row wrap">${btn('终极吞噬（结构/恒星/星系）', 'devour', {}, { danger: true, cant: locked || st.horizon === 0n || !hasReclaim })}${btn('蒸发黑洞收尾', 'evaporateHorizon', {}, { danger: true, cant: locked || st.horizon === 0n })}</div>
+  </section>`;
+}
+
 function renderExtract(game) {
   const st = game.st;
   const R = st.R;
@@ -1466,7 +2401,14 @@ function renderExtract(game) {
   const points = quote.bookedPoints(st);
   const blankQ = toQ(R, st.blank);
   const samples = R.sampleRate.map((rate, i) => (era(st) >= i + 1 ? btn(`结算并带出 ${Math.floor(blankQ / rate)} 份${R.sampleNames[i]}`, 'settle', { sample: i }, { danger: true }) : '')).join('');
+  const specialSample = st.challenge
+    ? (() => {
+        const ch = challengeById(R, st.challenge);
+        return btn(`结算并带出 ${Math.floor(blankQ / ch.sampleRate)} 份${ch.sampleName}（特殊）`, 'settle', { sample: 'special' }, { danger: true });
+      })()
+    : '';
   const leftStruct = KINDS.reduce((s, k) => s + structQ(st, k), 0);
+  const leftDeep = toQ(R, totalStarNano(st) + totalGalaxyNano(st) + st.horizon);
   return `
   <section class="card">
     <h3>抽取 ${badge(game, 'extract')}</h3>
@@ -1477,9 +2419,9 @@ function renderExtract(game) {
       ${st.extracting ? btn('停止抽取', 'extract', { on: 0 }) : btn('开始抽取', 'extract', { on: 1 }, { primary: true })}
       <span class="label">样本胚比例</span>${shares}</div>
     <hr>
-    <p>现在结算可得 <b>${points}</b> 点。结算后宇宙终结：还没抽的 ${fmt(toQ(R, st.free))} Q 弥散质量${leftStruct > 0 ? `和 ${fmt(leftStruct)} Q 结构` : ''}作废。</p>
-    <p class="note">样本胚 ${fmt(blankQ)} Q。结算时只能带出一种样本，只能选这个宇宙到过的时代。</p>
-    <div class="row wrap">${btn('结算（不带样本）', 'settle', {}, { danger: true })}${samples}</div>
+    <p>现在结算可得 <b>${points}</b> 点。结算后宇宙终结：还没抽的 ${fmt(toQ(R, st.free))} Q 弥散质量${leftStruct > 0 ? `、${fmt(leftStruct)} Q 结构` : ''}${leftDeep > 0 ? `和 ${fmt(leftDeep)} Q 恒星/星系/黑洞` : ''}作废。</p>
+    <p class="note">样本胚 ${fmt(blankQ)} Q。结算时只能带出一种样本，只能选这个宇宙到过的时代${st.challenge ? '或本挑战专属特殊样本' : ''}。</p>
+    <div class="row wrap">${btn('结算（不带样本）', 'settle', {}, { danger: true })}${samples}${specialSample}</div>
     <div class="row wrap">${btn(st.emergency ? '关闭兜底抽取' : '开启兜底抽取', 'emergency', {}, { active: st.emergency })}
       <span class="note">兜底抽取不用建抽取口，12 小时抽完，提取率只有 5%</span></div>
   </section>`;
@@ -1502,6 +2444,18 @@ function renderReceipt(game) {
   const r = st.receipt;
   const q0 = toQ(R, r.matter.Q0);
   const share = (v) => pct(toQ(R, v) / q0);
+  const discarded =
+    r.matter.discardedFree +
+    r.matter.discardedStruct +
+    (r.matter.discardedStars ?? 0n) +
+    (r.matter.discardedGalaxy ?? 0n) +
+    (r.matter.discardedHorizon ?? 0n) +
+    r.matter.discardedEmbedded;
+  const metaParts = [];
+  if (r.supportTier !== null) metaParts.push(`支撑 T${r.supportTier}`);
+  if (r.augments?.length) metaParts.push(`增强件：${r.augments.map((id) => augmentById(R, id).name).join('、')}`);
+  if (r.challenge) metaParts.push(`挑战：${challengeById(R, r.challenge).name}`);
+  if (r.seed) metaParts.push(`混沌种子：${r.seed}`);
   return `
   <section class="card">
     <h2>宇宙终结 · 本轮结算</h2>
@@ -1512,15 +2466,16 @@ function renderReceipt(game) {
       <div class="stat"><b>${r.sampleName ? `${r.samples} 份${r.sampleName}` : '无'}</b><span>带出的样本</span></div>
       <div class="stat"><b>${ERA_NAME[r.era]} · ${r.maturity.toFixed(2)} 级</b><span>宇宙等级</span></div>
     </div>
-    <p>规律：${r.laws.length > 0 ? r.laws.map((id) => lawById(R, id).name).join('、') : '无'} · 击发 ${r.counts.strikes} 次，其中超限 ${r.counts.overStrikes} 次</p>
-    <p>质量去向：已抽取 ${share(r.matter.settled)} · 样本胚 ${share(r.matter.blank)} · 散失 ${share(r.matter.loss)} · 结算时作废 ${share(r.matter.discardedFree + r.matter.discardedStruct + r.matter.discardedEmbedded)}</p>
+    <p>规律：${r.laws.length > 0 ? r.laws.map((id) => lawById(R, id).name).join('、') : '无'} · 击发 ${r.counts.strikes} 次，其中超限 ${r.counts.overStrikes} 次${r.counts.ascends > 0 ? ` · 时代跃迁 ${r.counts.ascends} 次` : ''}</p>
+    ${metaParts.length > 0 ? `<p class="note">${metaParts.join(' · ')}</p>` : ''}
+    <p>质量去向：已抽取 ${share(r.matter.settled)} · 样本胚 ${share(r.matter.blank)} · 散失 ${share(r.matter.loss)} · 结算时作废 ${share(discarded)}</p>
     <p class="note">规则版本 ${r.rulesVersion}</p>
     <div class="row">${btn('再造一个宇宙', 'restart', {}, { primary: true })}</div>
   </section>`;
 }
 
 function render(game) {
-  const head = '<h1>奇点里的宇宙 <small>玩法原型 · 原初与凝聚时代</small></h1>';
+  const head = '<h1>奇点里的宇宙 <small>玩法原型 · 五时代完整版</small></h1>';
   focusFn = () => false;
   if (!game.st) return head + renderSetup(game);
   const st = game.st;
@@ -1530,9 +2485,12 @@ function render(game) {
   const left = [renderStrike(game)];
   if (reached(game, 'devices')) left.push(renderDevices(game));
   if (reached(game, 'mature')) left.push(renderMature(game));
+  if (era(st) >= 2 || game.showAll) left.push(renderStars(game));
+  if (era(st) >= 3 || game.showAll) left.push(renderGalaxy(game));
   const right = [];
   if (reached(game, 'collapse')) right.push(renderCollapse(game));
   if (reached(game, 'structure') && (era(st) >= 1 || game.showAll)) right.push(renderStructures(game));
+  if (era(st) >= 4 || game.showAll) right.push(renderHorizon(game));
   if (reached(game, 'extract') && (era(st) >= 1 || game.showAll)) right.push(renderExtract(game));
   const html = `${head}${renderGoal(game)}${renderUniverse(game)}
   <div class="grid${right.length === 0 ? ' single' : ''}">

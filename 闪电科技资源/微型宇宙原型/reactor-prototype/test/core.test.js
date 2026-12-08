@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 
 import {
   createRun,
+  evaluateSupport,
+  deriveChaos,
   step,
   act,
   ledger,
@@ -11,6 +13,7 @@ import {
   maturity,
   toQ,
   era,
+  lawSlots,
   income,
   totalIncome,
   starIncome,
@@ -769,4 +772,107 @@ test('U9 视界时代：黑洞种子、三档吸积与霍金辐射、终极吞�
   assert.equal(receipt.sampleName, '视界样本');
   assert.ok(receipt.samples > 0n);
   assert.ok(receipt.recovery < RULES.C);
+});
+
+test('U10 分级支撑：负载曲线计算 η/K，超载低于 5% 禁止启动', () => {
+  const half = evaluateSupport(RULES, 1e6, 0); // T0 标称 2e6，半载
+  const full = evaluateSupport(RULES, 2e6, 0); // 满载
+  const over = evaluateSupport(RULES, 1e8, 0); // 严重超载
+  assert.ok(half.canStart && half.eta > full.eta);
+  assert.equal(over.canStart, false);
+  assert.throws(() => createRun({ Q0: 1e8, supportTier: 0 }), /启动阈值/);
+  const st = createRun({ Q0: 1e6, supportTier: 0 });
+  assert.ok(Math.abs(st.K - half.K) < 1e-9);
+  assert.equal(st.supportTier, 0);
+  // T4 可承载 1.6e13 Q 且不溢出 long
+  const t4 = evaluateSupport(RULES, 1.6e13, 4);
+  assert.equal(t4.canStart, true);
+});
+
+test('U10 一次性增强件：槽位上限、防重复、各件真实生效且不突破上限 C', () => {
+  assert.throws(() => createRun({ Q0: 1e6, augments: ['precharge', 'precharge'] }), /重复/);
+  assert.throws(() => createRun({ Q0: 1e6, augments: ['precharge', 'superconduct', 'primer', 'fourth_slot'] }), /最多只能装入/);
+
+  const st = createRun({ Q0: 1e6, K: 1.25, augments: ['precharge', 'primer', 'fourth_slot'] });
+  assert.deepEqual(st.devices, [5, 5, 2]);
+  assert.equal(autoAvailable(st), true);
+  assert.ok(Math.abs(maturity(st) - 2) < 1e-6);
+  assert.equal(lawSlots(st), 4);
+  // 装入 4 条规律均成功
+  for (const law of ['resonate', 'crystal', 'conserve', 'selfexc']) withLaw(st, law);
+  assert.equal(st.laws.length, 4);
+  assertLedger(st);
+
+  // 对比裸装 vs 起步+效率+精炼配装：显著加速且更高回收率，仍严格 < C
+  const bare = runStrategy({ Q0: 1e6, K: 1.25, strategy: STRATEGIES.balanced() });
+  const boosted = runStrategy({ Q0: 1e6, K: 1.25, augments: ['precharge', 'superconduct', 'primer'], strategy: STRATEGIES.balanced() });
+  assert.ok(boosted.summary.seconds < bare.summary.seconds * 0.85, `boosted=${boosted.summary.seconds}, bare=${bare.summary.seconds}`);
+  assert.ok(boosted.summary.recovery > bare.summary.recovery);
+  assert.ok(boosted.summary.recovery < RULES.C);
+  assert.deepEqual(boosted.receipt.augments, ['precharge', 'superconduct', 'primer']);
+});
+
+test('U10 挑战宇宙：无星/高熵/单次规则改写与专属特殊样本', () => {
+  // 1) 无星宇宙：禁止进入恒星时代与点燃恒星，成熟度 ≥ 6 可带出寂灭样本
+  const sl = createRun({ Q0: 1e6, K: 1.25, challenge: 'starless' });
+  withLaw(sl, 'resonate');
+  sl.phi = quote.matureTo(sl, 6.5) * 1.01;
+  act(sl, { type: 'mature', phi: sl.phi });
+  sl.phiEra = 1e12;
+  assert.match(act(sl, { type: 'ascend' }).reason, /无星宇宙/);
+  assert.match(act(sl, { type: 'igniteStar', tier: 'dwarf', amount: 1e4 }).reason, /无星宇宙/);
+  sl.phi = 1e12;
+  act(sl, { type: 'buyFlux', amount: 5000 });
+  act(sl, { type: 'setExtract', on: true, blankShare: 0.3 });
+  wait(sl, 20);
+  const slRes = act(sl, { type: 'settle', sampleTier: 'special' });
+  assert.equal(slRes.ok, true);
+  assert.equal(slRes.receipt.sampleName, '寂灭样本');
+  assert.ok(slRes.receipt.samples > 0n);
+
+  // 2) 高熵宇宙：弥散质量持续自然散失且不触发余辉
+  const he = createRun({ Q0: 1e6, K: 1.25, challenge: 'highEntropy' });
+  withLaw(he, 'afterglow');
+  const lossBefore = he.loss;
+  wait(he, 10);
+  assert.ok(he.loss > lossBefore);
+  assert.equal(he.phi, 0);
+  assertLedger(he);
+
+  // 3) 单次宇宙：禁止坍缩重启，成熟度 2 级自动解锁凝聚与抽取，成熟度 ≥ 5 可带出孤态样本
+  const ss = createRun({ Q0: 1e6, K: 1.25, challenge: 'singleShot' });
+  ss.phiEra = 1e12;
+  assert.match(act(ss, { type: 'collapse', law: 'resonate' }).reason, /单次宇宙/);
+  assert.equal(era(ss), 0);
+  ss.phi = quote.matureTo(ss, 2.1) * 1.01;
+  act(ss, { type: 'mature', phi: ss.phi });
+  assert.equal(era(ss), 1); // 无需坍缩即可凝聚和抽取
+  ss.phi = quote.matureTo(ss, 5.2) * 1.01 + quote.formPhi(ss, 1e5) + 1e10;
+  act(ss, { type: 'mature', phi: quote.matureTo(ss, 5.2) * 1.01 });
+  assert.equal(act(ss, { type: 'form', kind: 'nucleus', amount: 1e5 }).ok, true);
+  act(ss, { type: 'buyFlux', amount: 5000 });
+  act(ss, { type: 'setExtract', on: true, blankShare: 0.3 });
+  wait(ss, 20);
+  const ssRes = act(ss, { type: 'settle', sampleTier: 'special' });
+  assert.equal(ssRes.ok, true);
+  assert.equal(ssRes.receipt.sampleName, '孤态样本');
+  assert.ok(ssRes.receipt.samples > 0n);
+  assertLedger(ss);
+});
+
+test('U10 混沌模块：不装完全确定性，装入后同种子 100% 复现、不同种子有差异', () => {
+  const c1 = deriveChaos('alpha-42');
+  const c2 = deriveChaos('alpha-42');
+  const c3 = deriveChaos('beta-99');
+  assert.deepEqual(c1, c2);
+  assert.notDeepEqual(c1, c3);
+
+  const r1 = runStrategy({ Q0: 1e6, K: 1.25, augments: ['chaos_module'], seed: 'alpha-42', strategy: STRATEGIES.quick() });
+  const r2 = runStrategy({ Q0: 1e6, K: 1.25, augments: ['chaos_module'], seed: 'alpha-42', strategy: STRATEGIES.quick() });
+  const r3 = runStrategy({ Q0: 1e6, K: 1.25, augments: ['chaos_module'], seed: 'beta-99', strategy: STRATEGIES.quick() });
+  assert.equal(r1.receipt.points, r2.receipt.points);
+  assert.equal(r1.receipt.ticks, r2.receipt.ticks);
+  assert.equal(r1.receipt.seed, 'alpha-42');
+  assert.ok(r1.receipt.ticks !== r3.receipt.ticks || r1.receipt.points !== r3.receipt.points);
+  assert.ok(r1.receipt.recovery < RULES.C && r3.receipt.recovery < RULES.C);
 });

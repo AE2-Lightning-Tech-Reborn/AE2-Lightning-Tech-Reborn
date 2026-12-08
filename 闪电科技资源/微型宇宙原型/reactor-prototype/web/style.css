@@ -104,6 +104,9 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 10px 0; }
 .seg.cloud { background: #6fb7c9; }
 .seg.nucleus { background: #c98fd9; }
 .seg.halo { background: #55607a; }
+.seg.stars { background: #f28c38; }
+.seg.galaxy { background: #38b2ac; }
+.seg.horizon { background: #222638; }
 .seg.dotbig { width: 12px; height: 12px; border-radius: 3px; }
 .universe .bar { height: 26px; border-radius: 6px; }
 .universe .bar .seg { min-width: 0; }

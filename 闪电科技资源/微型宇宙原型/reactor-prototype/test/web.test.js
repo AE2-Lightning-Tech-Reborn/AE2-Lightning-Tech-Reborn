@@ -131,7 +131,7 @@ test('按引导手动打完教学轮：面板逐步出现', () => {
   until(game, () => stageId(game) !== 'mature', () => {});
   note();
   assert.equal(game.sink, null);
-  assert.match(render(game), /<h3>坍缩 <span class="new">新<\/span>/);
+  assert.match(render(game), /<h3>坍缩与跃迁 <span class="new">新<\/span>/);
   assert.doesNotMatch(render(game), /<h3>结构/);
 
   // 5 坍缩：等累计够了，期间继续成熟
@@ -249,4 +249,35 @@ test('显示全部面板、暂停和快进', () => {
   dispatch(game, 'speed', { value: '20' });
   tick(game, 100);
   assert.equal(game.st.t, t + 100);
+});
+
+test('五时代面板、分级支撑、增强件与挑战宇宙在界面中正常交互', () => {
+  const game = newGame();
+  // 1) 创生页：选分级支撑 T0、选 1e8 超载被拒，切回 1e6 + 增强件 + 挑战成功启动
+  dispatch(game, 'setQ0', { value: '100000000' });
+  dispatch(game, 'setSupport', { tier: '0' });
+  dispatch(game, 'start');
+  assert.equal(game.st, null);
+  assert.match(game.message, /启动阈值/);
+
+  dispatch(game, 'setQ0', { value: '1000000' });
+  dispatch(game, 'toggleAugment', { id: 'precharge' });
+  dispatch(game, 'toggleAugment', { id: 'chaos_module' });
+  dispatch(game, 'setSeed', { seed: 'alpha-42' });
+  dispatch(game, 'setChallenge', { id: 'starless' });
+  dispatch(game, 'start');
+  assert.ok(game.st !== null);
+  assert.equal(game.st.challenge, 'starless');
+  assert.equal(game.st.seed, 'alpha-42');
+  assert.deepEqual(game.st.devices, [5, 5, 2]);
+  dispatch(game, 'showAll');
+  const html = render(game);
+  for (const panel of ['<h3>恒星', '<h3>星系网络', '<h3>事件视界', '寂灭样本']) {
+    assert.match(html, new RegExp(panel), panel);
+  }
+  assert.match(html, /无星宇宙禁止点燃恒星/);
+  // 点击恒星点火明确提示拒绝原因
+  dispatch(game, 'igniteStar', { tier: 'dwarf', frac: '0.05' });
+  assert.equal(game.messageOk, false);
+  assert.match(game.message, /无星宇宙/);
 });
