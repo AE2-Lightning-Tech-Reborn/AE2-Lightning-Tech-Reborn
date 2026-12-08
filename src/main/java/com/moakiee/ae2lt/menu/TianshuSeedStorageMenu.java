@@ -19,7 +19,7 @@ import net.minecraft.world.item.ItemStack;
 public final class TianshuSeedStorageMenu extends AEBaseMenu {
     public static final MenuType<TianshuSeedStorageMenu> TYPE = MenuTypeBuilder
             .create(TianshuSeedStorageMenu::new, TianshuSeedStorageBlockEntity.class)
-            .withMenuTitle(host -> Component.translatable("block.ae2lt.closed_loop_seed_storage"))
+            .withMenuTitle(host -> Component.translatable("ae2lt.tianshu.seed_storage.title"))
             .build("closed_loop_seed_storage");
 
     private final TianshuSeedStorageBlockEntity host;

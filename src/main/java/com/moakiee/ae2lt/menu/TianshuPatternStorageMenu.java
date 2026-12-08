@@ -20,7 +20,7 @@ import net.minecraft.world.item.ItemStack;
 public final class TianshuPatternStorageMenu extends AEBaseMenu {
     public static final MenuType<TianshuPatternStorageMenu> TYPE = MenuTypeBuilder
             .create(TianshuPatternStorageMenu::new, TianshuPatternStorageBlockEntity.class)
-            .withMenuTitle(host -> Component.translatable("block.ae2lt.closed_loop_pattern_storage"))
+            .withMenuTitle(host -> Component.translatable("ae2lt.tianshu.pattern_storage.title"))
             .build("closed_loop_pattern_storage");
     public static final int PATTERN_SLOTS = TianshuFunctionProfile.PATTERNS_PER_CLOSED_LOOP_STORAGE;
     public static final int ROWS = PATTERN_SLOTS / 9;

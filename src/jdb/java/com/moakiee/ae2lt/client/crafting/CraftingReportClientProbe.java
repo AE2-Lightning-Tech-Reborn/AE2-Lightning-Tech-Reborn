@@ -60,6 +60,11 @@ public final class CraftingReportClientProbe {
     private static volatile Throwable serverFailure;
     private static AE2LtCraftConfirmScreen report;
     private static UiMenu menu;
+    private static com.moakiee.ae2lt.logic.craft.migration.PatternMigrationGameTests.Fixture migrationFixture;
+    private static int migrationTicks;
+    private static BlockEntity compactHost;
+    private static appeng.api.inventories.InternalInventory compactInventory;
+    private static ItemStack compactPattern;
 
     @SubscribeEvent
     public static void tick(TickEvent.ClientTickEvent event) {
@@ -77,7 +82,14 @@ public final class CraftingReportClientProbe {
                     mc.getSingleplayerServer().execute(() -> {
                         try {
                             serverChecks(mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID()));
-                            serverPassed = true;
+                            var mods = net.minecraftforge.fml.ModList.get();
+                            if (mods.isLoaded("useless_mod") && mods.isLoaded("neoecoae")) {
+                                var level = mc.getSingleplayerServer().overworld();
+                                level.setChunkForced(0, 0, true);
+                                level.getChunk(0, 0);
+                                migrationFixture = com.moakiee.ae2lt.logic.craft.migration.PatternMigrationGameTests.build(
+                                        level, new BlockPos(0, 100, 0));
+                            } else serverPassed = true;
                         } catch (Throwable failure) { serverFailure = failure; }
                     });
                 }
@@ -167,10 +179,54 @@ public final class CraftingReportClientProbe {
                     require(mc.screen == report && menu.retries == 1, "retry did not return to report and submit");
                 }
                 case 9 -> {
+                    var host = new com.moakiee.ae2lt.blockentity.TianshuPatternStorageBlockEntity(
+                            BlockPos.ZERO, com.moakiee.ae2lt.registry.ModBlocks.CLOSED_LOOP_PATTERN_STORAGE.get().defaultBlockState());
+                    host.setLevel(mc.level);
+                    var warehouse = new com.moakiee.ae2lt.menu.TianshuPatternStorageMenu(42, mc.player.getInventory(), host);
+                    var seed = AEItemKey.of(Items.DIAMOND);
+                    var raw = AEItemKey.of(Items.REDSTONE);
+                    var output = AEItemKey.of(Items.PAPER);
+                    var member = appeng.api.crafting.PatternDetailsHelper.encodeProcessingPattern(
+                            new GenericStack[]{new GenericStack(seed, 1), new GenericStack(raw, 1)},
+                            new GenericStack[]{new GenericStack(seed, 1), new GenericStack(output, 1)});
+                    var payload = new com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternPayload(
+                            List.of(new com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopMemberPattern(
+                                    com.moakiee.ae2lt.overload.runtime.pattern.SourcePatternSnapshot.fromItemStack(member, mc.level.registryAccess()), 1)),
+                            List.of(new GenericStack(seed, 1)), List.of(new GenericStack(raw, 1)),
+                            List.of(new GenericStack(output, 1)), 1, 1, true);
+                    var item = (com.moakiee.ae2lt.item.ClosedLoopPatternItem) com.moakiee.ae2lt.registry.ModItems.CLOSED_LOOP_PATTERN.get();
+                    var stack = item.createStack(payload, mc.level.registryAccess());
+                    warehouse.getSlots(appeng.menu.SlotSemantics.ENCODED_PATTERN).get(0).set(stack);
+                    require(item.getOutput(stack).is(Items.PAPER), "warehouse preview did not use the native closed-loop output");
+                    mc.player.containerMenu = warehouse;
+                    mc.setScreen(new com.moakiee.ae2lt.client.tianshu.TianshuPatternStorageScreen(
+                            warehouse, mc.player.getInventory(), Component.translatable("ae2lt.tianshu.pattern_storage.title")));
+                }
+                case 10 -> {
+                    capture("pattern-storage.png");
+                    var key = AEItemKey.of(Items.PAPER);
+                    var loops = java.util.stream.IntStream.rangeClosed(1, 26)
+                            .mapToObj(copies -> new com.moakiee.ae2lt.crafting.report.UnencodedLoopSync.Loop(
+                                    List.of(new GenericStack(AEItemKey.of(Items.DIAMOND), copies)), List.of(),
+                                    List.of(new GenericStack(key, copies)), List.of())).toList();
+                    var entry = new com.moakiee.ae2lt.crafting.report.UnencodedLoopSync.Entry(key, loops.size(), loops);
+                    mc.player.containerMenu = menu;
+                    mc.setScreen(new UnencodedLoopScreen(report,
+                            new com.moakiee.ae2lt.crafting.report.UnencodedLoopSync(List.of(entry)), entry));
+                }
+                case 11 -> {
+                    var next = (Button) field(mc.screen, "nextCandidate").get(mc.screen);
+                    for (int i = 0; i < 25; i++) next.onPress();
+                    require(intField(mc.screen, "candidate") == 25, "last closed-loop candidate was unreachable");
+                }
+                case 12 -> {
+                    capture("closed-loop-candidate-26.png");
                     Files.writeString(mc.gameDirectory.toPath().resolve("report-result.txt"),
                             "PASS: native server menu initial capture, missing x2, frozen replan 100->80->75, "
                                     + "fresh request reset; medium=210px/5 rows, 4 style buttons, "
-                                    + "optional Crafting Tree routing, JEI item/fluid bookmarks, native missing popup and retry.");
+                                    + "optional Crafting Tree routing, JEI item/fluid bookmarks, native missing popup and retry; "
+                                    + "AE2 pattern warehouse background/output preview and all 26 closed-loop candidates; "
+                                    + "compact F9 migration when NeoECOAE and Useless Mod are loaded.");
                     done = true;
                     com.moakiee.ae2lt.debug.CoverageClientSequence.finish("craftReportProbe");
                 }
@@ -183,6 +239,71 @@ public final class CraftingReportClientProbe {
             catch (Exception ignored) { }
             done = true;
             mc.stop();
+        }
+    }
+
+    @SubscribeEvent
+    public static void serverTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || migrationFixture == null) return;
+        var f = migrationFixture;
+        var level = f.player().serverLevel();
+        try {
+            int tick = ++migrationTicks;
+            if (tick == 50) {
+                f.controller().scanAndForm(f.player());
+                require(f.controller().isFormed() && f.port().isLinkConnected(),
+                        "compact migration target did not form: "
+                                + com.moakiee.ae2lt.logic.craft.MatrixMultiblockScanner.scan(
+                                        level, f.controller().getBlockPos(), net.minecraft.core.Direction.EAST).issues()
+                                + ", port formed=" + f.port().isFormed()
+                                + ", active=" + f.port().getMainNode().isActive());
+                var pos = f.provider().getBlockPos().north();
+                var block = BuiltInRegistries.BLOCK.get(new net.minecraft.resources.ResourceLocation("useless_mod:useless_compact_f9"));
+                level.setBlockAndUpdate(pos, block.defaultBlockState());
+                compactHost = level.getBlockEntity(pos);
+                require(compactHost != null, "compact F9 world host was not registered");
+            } else if (tick == 70) {
+                var managed = (appeng.api.networking.IManagedGridNode) compactHost.getClass().getMethod("getMainNode").invoke(compactHost);
+                var node = managed.getNode();
+                require(node != null, "compact F9 node was not initialized");
+                if (node.getGrid() != f.port().getGrid())
+                    appeng.api.networking.GridHelper.createConnection(f.provider().getMainNode().getNode(), node);
+            } else if (tick == 90) {
+                var exposed = field(compactHost, "exposedBus").get(compactHost);
+                require(exposed != null, "compact F9 shadow fleet did not form");
+                compactInventory = (appeng.api.inventories.InternalInventory) exposed.getClass().getMethod("getPatternSlotInventory").invoke(exposed);
+                var recipe = (net.minecraft.world.item.crafting.CraftingRecipe) level.getRecipeManager()
+                        .byKey(new net.minecraft.resources.ResourceLocation("oak_planks")).orElseThrow();
+                var slots = new ItemStack[9];
+                java.util.Arrays.fill(slots, ItemStack.EMPTY);
+                slots[0] = new ItemStack(Items.OAK_LOG);
+                compactPattern = appeng.api.crafting.PatternDetailsHelper.encodeCraftingPattern(
+                        recipe, slots, new ItemStack(Items.OAK_PLANKS, 4), false, false);
+                compactInventory.setItemDirect(0, compactPattern.copy());
+                f.controller().getPatternMigration().start(f.player());
+            } else if (tick > 90) {
+                var report = f.controller().getPatternMigration().snapshot();
+                if (report.stage() == com.moakiee.ae2lt.logic.craft.migration.PatternMigrationSnapshot.Stage.COMPLETE) {
+                    long stored = 0;
+                    for (var storage : f.port().getPatternStorages())
+                        for (int slot = 0; slot < storage.capacity(); slot++) {
+                            var stack = storage.getInventory().getStackInSlot(slot);
+                            if (ItemStack.isSameItemSameTags(stack, compactPattern)) stored += stack.getCount();
+                        }
+                    require(report.moved() == 1 && report.recovered() == 0 && stored == 1
+                            && compactInventory.getStackInSlot(0).isEmpty(), "compact pattern did not migrate exactly once: " + report);
+                    com.moakiee.ae2lt.logic.craft.migration.PatternMigrationGameTests.unregister(f.player());
+                    level.setChunkForced(0, 0, false);
+                    migrationFixture = null;
+                    System.out.println("MIGRATION_REAL_COMPACT_F9_CLIENT_PASS");
+                    serverPassed = true;
+                } else require(tick < 900, "compact migration timed out: " + report);
+            }
+        } catch (Throwable failure) {
+            com.moakiee.ae2lt.logic.craft.migration.PatternMigrationGameTests.unregister(f.player());
+            level.setChunkForced(0, 0, false);
+            migrationFixture = null;
+            serverFailure = failure;
         }
     }
 

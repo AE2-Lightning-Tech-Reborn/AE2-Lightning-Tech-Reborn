@@ -48,6 +48,7 @@ sourceSets {
         java.include '**/blockentity/*Interface*GameTests.java'
         java.include '**/blockentity/ManualItemExportReceiptGameTests.java'
         java.include '**/client/crafting/CraftingReportClientProbe.java'
+        java.include '**/logic/craft/migration/PatternMigrationGameTests.java'
         java.include '**/debug/CoverageClientSequence.java'
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += output + sourceSets.main.runtimeClasspath

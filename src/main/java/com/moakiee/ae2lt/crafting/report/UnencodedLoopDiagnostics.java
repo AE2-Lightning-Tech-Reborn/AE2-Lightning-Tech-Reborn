@@ -48,9 +48,8 @@ public final class UnencodedLoopDiagnostics {
             if (missing.getLongValue() <= 0 || !hasOnlyOrdinaryPatterns(crafting.getCraftingFor(key))) continue;
             var candidates = ClosedLoopDiscoveryService.discover(crafting, level, key);
             if (candidates.isEmpty()) continue;
-            var loops = new ArrayList<UnencodedLoopSync.Loop>();
+            var loops = new ArrayList<UnencodedLoopSync.Loop>(candidates.size());
             for (var candidate : candidates) {
-                if (loops.size() >= UnencodedLoopSync.MAX_LOOPS) break;
                 var payload = candidate.payload();
                 var members = describeMembers(payload.memberPatterns(), level);
                 // Stop rather than skip, so a synced loop's index is still its discovery index.
@@ -58,7 +57,7 @@ public final class UnencodedLoopDiagnostics {
                 loops.add(new UnencodedLoopSync.Loop(limit(payload.seeds()),
                         limit(payload.externalInputs()), limit(payload.netOutputs()), members));
             }
-            if (!loops.isEmpty()) entries.add(new UnencodedLoopSync.Entry(key, candidates.size(), loops));
+            if (!loops.isEmpty()) entries.add(new UnencodedLoopSync.Entry(key, loops.size(), loops));
         }
         if (entries.isEmpty()) return UnencodedLoopSync.none();
 
