@@ -21,6 +21,7 @@ import {
   KINDS,
   STAR_TIERS,
   GALAXY_NODES,
+  POWER_DOMAINS,
   lawById,
   starById,
   galaxyNodeById,
@@ -95,6 +96,7 @@ export function createRun({
   challenge = null,
   seed = null,
   power = 1,
+  powerPriorities = null,
   rules = RULES,
   runId = 'run-1',
 }) {
@@ -102,6 +104,19 @@ export function createRun({
   const q0 = toNano(R, Q0);
   if (q0 <= 0n) throw new Error('Q0 必须为正');
   if (!(power >= 0 && power <= 1)) throw new Error('供电满足率必须在 0 到 1 之间');
+
+  const initPriorities = { strike: 1, extract: 1, stars: 1, galaxy: 1, horizon: 1 };
+  if (powerPriorities && typeof powerPriorities === 'object') {
+    for (const d of POWER_DOMAINS) {
+      if (powerPriorities[d] !== undefined) {
+        const p = powerPriorities[d];
+        if (!Number.isInteger(p) || p < R.priorityMin || p > R.priorityMax) {
+          throw new Error(`供电优先级必须是 ${R.priorityMin} 到 ${R.priorityMax} 的整数`);
+        }
+        initPriorities[d] = p;
+      }
+    }
+  }
 
   let finalK = K ?? 1;
   let supportInfo = null;
@@ -146,6 +161,7 @@ export function createRun({
     seed: chaosSeed,
     chaos,
     power,
+    powerPriorities: initPriorities,
     paused: false,
     externalSupportBoost: 0,
     t: 0,
@@ -348,16 +364,75 @@ export function cohesionMatureFactor(st) {
   return (1 + R.cohesionMatureK * st.cohesion) ** R.cohesionMatureExp;
 }
 
+// 分结构相对供电需求：由当前已建/激活结构决定，未激活域需求为 0
+export function powerDemands(st) {
+  const R = st.R;
+  const q0 = toQ(R, st.Q0);
+  const devCount = st.devices[0] + st.devices[1] + st.devices[2];
+  const structTotalQ = toQ(R, st.struct.cloud + st.struct.nucleus + st.struct.halo);
+  const strike = 1 + 0.05 * devCount + 2 * (structTotalQ / q0);
+  const extractActive = (st.extracting && st.thr > 0) || st.emergency;
+  const extract = extractActive
+    ? st.extracting && st.thr > 0
+      ? 1.2 + 2.5 * (st.thr / Math.max(1e-9, fluxCap(st)))
+      : 0.4
+    : 0;
+  const starQTotal = toQ(R, totalStarNano(st));
+  const stars = starQTotal > 0 ? 1.5 + 8 * (starQTotal / q0) : 0;
+  const galaxyQTotal = toQ(R, totalGalaxyNano(st));
+  const galaxy = galaxyQTotal > 0 ? 1.2 + 6 * (galaxyQTotal / q0) : 0;
+  const horizon = st.horizonMode > 0 && st.horizon > 0n ? 1.5 + 0.8 * st.horizonMode : 0;
+  const total = strike + extract + stars + galaxy + horizon;
+  return { strike, extract, stars, galaxy, horizon, total };
+}
+
+// 按结构优先级（1 最高 ~ 5 最低）分配供电：给够满速（上限 1），欠压时高优先级优先、同级等比、低级停工不退化
+export function powerAllocation(st) {
+  const R = st.R;
+  const demands = powerDemands(st);
+  const ratios = { strike: 0, extract: 0, stars: 0, galaxy: 0, horizon: 0 };
+  if (st.power <= 0 || demands.total <= 0) {
+    return { ...ratios, demands, totalDemand: demands.total, available: 0 };
+  }
+  if (st.power >= 1) {
+    for (const d of POWER_DOMAINS) ratios[d] = demands[d] > 0 ? 1 : 0;
+    return { ...ratios, demands, totalDemand: demands.total, available: demands.total };
+  }
+  let avail = st.power * demands.total;
+  const prios = st.powerPriorities ?? { strike: 1, extract: 1, stars: 1, galaxy: 1, horizon: 1 };
+  for (let p = R.priorityMin; p <= R.priorityMax; p++) {
+    const group = POWER_DOMAINS.filter((d) => demands[d] > 0 && (prios[d] ?? 1) === p);
+    if (group.length === 0) continue;
+    const groupDemand = group.reduce((s, d) => s + demands[d], 0);
+    if (avail >= groupDemand) {
+      for (const d of group) ratios[d] = 1;
+      avail -= groupDemand;
+    } else if (avail > 0) {
+      const share = avail / groupDemand;
+      for (const d of group) ratios[d] = share;
+      avail = 0;
+    } else {
+      for (const d of group) ratios[d] = 0;
+    }
+  }
+  return { ...ratios, demands, totalDemand: demands.total, available: st.power * demands.total };
+}
+
 export function starIncome(st) {
   const R = st.R;
+  const alloc = powerAllocation(st);
+  const pStars = alloc.stars;
+  if (pStars <= 0) return 0;
   const scale = mstar(st) / toQ(R, st.Q0);
-  const { boost } = galaxyStatus(st);
+  const gs = galaxyStatus(st);
+  const effLink = gs.link * alloc.galaxy;
+  const boost = 1 + R.galaxyLinkBoost * effLink;
   const augMult = (hasAugment(st, 'superconduct') ? 1.45 : 1) * (hasAugment(st, 'overclock_core') ? 1.8 : 1);
   const supMult = 1 + Math.max(0, st.externalSupportBoost ?? 0);
   let total = 0;
   for (const s of R.stars) {
     const q = starQ(st, s.id);
-    if (q > 0) total += q * s.burnRate * s.phiYield * scale * boost * augMult * supMult * st.power;
+    if (q > 0) total += q * s.burnRate * s.phiYield * scale * boost * augMult * supMult * pStars;
   }
   return total;
 }
@@ -377,8 +452,9 @@ function baseOutputMult(st) {
 // 每秒产出的常规势（激发态与尘云）
 export function income(st) {
   const R = st.R;
+  const pStrike = powerAllocation(st).strike;
   const legacyAfterglow = R.legacyU4 && hasLaw(st, 'afterglow') ? 0.5 * toQ(R, st.settledQ) : 0;
-  return R.e0 * (st.excited + R.cloudYield * structQ(st, 'cloud') + legacyAfterglow) * outputMult(st) * st.power;
+  return R.e0 * (st.excited + R.cloudYield * structQ(st, 'cloud') + legacyAfterglow) * outputMult(st) * pStrike;
 }
 
 // 每秒总势产出（常规势 + 恒星核聚变势）
@@ -887,6 +963,25 @@ const handlers = {
     return OK;
   },
 
+  setPriority(st, { target = null, priority = null, priorities = null }) {
+    const R = st.R;
+    const updates = [];
+    if (priorities && typeof priorities === 'object') {
+      for (const [k, v] of Object.entries(priorities)) updates.push([k, v]);
+    } else {
+      updates.push([target, priority]);
+    }
+    if (updates.length === 0) return reject('未指定供电优先级目标');
+    for (const [k, v] of updates) {
+      if (!POWER_DOMAINS.includes(k)) return reject(`供电域不存在：${k}`);
+      if (!Number.isInteger(v) || v < R.priorityMin || v > R.priorityMax) {
+        return reject(`供电优先级必须是 ${R.priorityMin} 到 ${R.priorityMax} 的整数`);
+      }
+    }
+    for (const [k, v] of updates) st.powerPriorities[k] = v;
+    return OK;
+  },
+
   setPaused(st, { paused }) {
     st.paused = Boolean(paused);
     return OK;
@@ -1003,15 +1098,24 @@ export function step(st, intents = []) {
     return results;
   }
 
-  // 自动击发
-  if (st.auto.on && autoAvailable(st) && st.charge >= Math.min(st.auto.level, maxCharge(st)) - 1e-9) doStrike(st);
+  // 冻结本 tick 的分结构供电分配（高优先级先满速，同级等比，低级停工不退化）
+  const alloc = powerAllocation(st);
+  const pStrike = alloc.strike;
+  const pExtract = alloc.extract;
+  const pStars = alloc.stars;
+  const pGalaxy = alloc.galaxy;
+  const pHorizon = alloc.horizon;
+
+  // 自动击发（击发域有电时才触发）
+  if (pStrike > 0 && st.auto.on && autoAvailable(st) && st.charge >= Math.min(st.auto.level, maxCharge(st)) - 1e-9) doStrike(st);
 
   const nq = Number(R.NQ);
-  let produced = income(st) * R.dt;
+  const legacyAfterglow = R.legacyU4 && hasLaw(st, 'afterglow') ? 0.5 * toQ(R, st.settledQ) : 0;
+  let produced = R.e0 * (st.excited + R.cloudYield * structQ(st, 'cloud') + legacyAfterglow) * outputMult(st) * pStrike * R.dt;
 
   // 抽取
-  if (st.extracting && st.thr > 0 && st.free > 0n) {
-    st.acc += st.thr * R.dt * st.power * nq;
+  if (pExtract > 0 && st.extracting && st.thr > 0 && st.free > 0n) {
+    st.acc += st.thr * R.dt * pExtract * nq;
     const whole = Math.floor(st.acc);
     if (whole >= 1) {
       st.acc -= whole;
@@ -1025,8 +1129,8 @@ export function step(st, intents = []) {
       st.value += toSettle * gradeInt(st);
     }
   }
-  if (st.emergency && st.free > 0n) {
-    st.emergencyAcc += (toQ(R, st.Q0) / R.emergencySeconds) * R.dt * st.power * nq;
+  if (pExtract > 0 && st.emergency && st.free > 0n) {
+    st.emergencyAcc += (toQ(R, st.Q0) / R.emergencySeconds) * R.dt * pExtract * nq;
     const whole = Math.floor(st.emergencyAcc);
     if (whole >= 1) {
       st.emergencyAcc -= whole;
@@ -1038,11 +1142,11 @@ export function step(st, intents = []) {
     }
   }
   // 视界时代：事件视界黑洞动态吸积与霍金辐射反哺
-  if (st.horizonMode > 0 && st.horizon > 0n && st.free > 0n) {
+  if (pHorizon > 0 && st.horizonMode > 0 && st.horizon > 0n && st.free > 0n) {
     const mode = R.horizonModes.find((m) => m.id === st.horizonMode);
     const rate = horizonRate(st, st.horizonMode);
     if (mode && rate > 0) {
-      st.horizonAcc += rate * R.dt * st.power * nq;
+      st.horizonAcc += rate * R.dt * pHorizon * nq;
       const whole = Math.floor(st.horizonAcc);
       if (whole >= 1) {
         st.horizonAcc -= whole;
@@ -1063,9 +1167,9 @@ export function step(st, intents = []) {
     }
   }
 
-  // 过热：弥散质量持续散失（按供电满足率缩放）；余辉只按这笔烧失量产势。
-  if (st.heat > 1 && st.free > 0n) {
-    let burned = nano(st, toQ(R, st.free) * quote.burnRate(st) * st.power * R.dt);
+  // 过热：弥散质量持续散失（按击发域供电满足率缩放）；余辉只按这笔烧失量产势。
+  if (pStrike > 0 && st.heat > 1 && st.free > 0n) {
+    let burned = nano(st, toQ(R, st.free) * quote.burnRate(st) * pStrike * R.dt);
     if (burned > st.free) burned = st.free;
     st.free -= burned;
     st.loss += burned;
@@ -1077,7 +1181,7 @@ export function step(st, intents = []) {
     }
   }
 
-  // 高熵挑战宇宙：弥散质量持续自然散失（按供电满足率缩放，不触发余辉）
+  // 高熵挑战宇宙：弥散质量持续自然散失（按整堆供电满足率缩放，不触发余辉）
   if (st.challenge === 'highEntropy' && st.free > 0n) {
     let entBurn = nano(st, toQ(R, st.free) * R.highEntropyBurnRate * lossMult(st) * st.power * R.dt);
     if (entBurn > st.free) entBurn = st.free;
@@ -1085,50 +1189,57 @@ export function step(st, intents = []) {
     st.loss += entBurn;
   }
 
-  // 恒星核聚变燃烧与星系互联协同：星系有效协同降低燃耗并放大产势/星核素，同时累积协同度
+  // 恒星核聚变燃烧与星系互联协同：星系有效协同按星系域供电缩放，降低燃耗并放大产势/星核素，同时累积协同度
   const q0 = toQ(R, st.Q0);
   const starScale = mstar(st) / q0;
   const gStat = galaxyStatus(st);
+  const effLink = gStat.link * pGalaxy;
+  const effBoost = 1 + R.galaxyLinkBoost * effLink;
+  const effSave = 1 + R.galaxyLinkSave * effLink;
   const starTotalQBefore = toQ(R, totalStarNano(st));
   const starBurnAug = (hasAugment(st, 'overclock_core') ? 2.2 : 1) * (st.chaos ? st.chaos.starBurnMult : 1);
   const starYieldAug =
     (hasAugment(st, 'superconduct') ? 1.45 : 1) *
     (hasAugment(st, 'overclock_core') ? 1.8 : 1) *
     (1 + Math.max(0, st.externalSupportBoost ?? 0));
-  for (const s of R.stars) {
-    const cur = st.stars[s.id];
-    if (cur <= 0n) continue;
-    st.starBurnAcc[s.id] += (toQ(R, cur) * s.burnRate * starBurnAug * R.dt * st.power * nq) / gStat.save;
-    const whole = Math.floor(st.starBurnAcc[s.id]);
-    if (whole >= 1) {
-      st.starBurnAcc[s.id] -= whole;
-      let burned = BigInt(whole);
-      if (burned > cur) burned = cur;
-      st.stars[s.id] -= burned;
-      st.loss += burned;
-      const burnedQ = toQ(R, burned);
-      const effMult = (gStat.save * gStat.boost * starYieldAug) / starBurnAug;
-      produced += burnedQ * s.phiYield * starScale * effMult;
-      st.heavy += burnedQ * s.heavyYield * effMult;
+  if (pStars > 0) {
+    for (const s of R.stars) {
+      const cur = st.stars[s.id];
+      if (cur <= 0n) continue;
+      st.starBurnAcc[s.id] += (toQ(R, cur) * s.burnRate * starBurnAug * R.dt * pStars * nq) / effSave;
+      const whole = Math.floor(st.starBurnAcc[s.id]);
+      if (whole >= 1) {
+        st.starBurnAcc[s.id] -= whole;
+        let burned = BigInt(whole);
+        if (burned > cur) burned = cur;
+        st.stars[s.id] -= burned;
+        st.loss += burned;
+        const burnedQ = toQ(R, burned);
+        const effMult = (effSave * effBoost * starYieldAug) / starBurnAug;
+        produced += burnedQ * s.phiYield * starScale * effMult;
+        st.heavy += burnedQ * s.heavyYield * effMult;
+      }
     }
   }
-  if (gStat.link > 0 && starTotalQBefore > 0) {
-    st.cohesion += gStat.link * (starTotalQBefore / q0) * R.cohesionRate * R.dt * st.power;
+  if (pGalaxy > 0 && gStat.link > 0 && starTotalQBefore > 0) {
+    st.cohesion += gStat.link * (starTotalQBefore / q0) * R.cohesionRate * R.dt * pGalaxy;
   }
-  // 星系引力过载：供给+催化超出引力锚承载时缓慢烧蚀弥散质量（按供电满足率缩放，不触发余辉）
-  if (gStat.overload > 0 && st.free > 0n) {
-    let ovBurn = nano(st, toQ(R, st.free) * R.galaxyOverloadBurn * gStat.overload * lossMult(st) * st.power * R.dt);
+  // 星系引力过载：供给+催化超出引力锚承载时缓慢烧蚀弥散质量（按星系域供电缩放，不触发余辉）
+  if (pGalaxy > 0 && gStat.overload > 0 && st.free > 0n) {
+    let ovBurn = nano(st, toQ(R, st.free) * R.galaxyOverloadBurn * gStat.overload * lossMult(st) * pGalaxy * R.dt);
     if (ovBurn > st.free) ovBurn = st.free;
     st.free -= ovBurn;
     st.loss += ovBurn;
   }
 
-  // 蓄能与衰减（按供电满足率缩放）
-  st.charge = Math.min(maxCharge(st), st.charge + chargeRate(st) * R.dt * st.power);
-  const decay = Math.exp((-R.dt * st.power) / decayTime(st));
-  st.excitedFree *= decay;
-  st.excitedStruct *= decay;
-  st.excited = st.excitedFree + st.excitedStruct;
+  // 蓄能与衰减（按击发域供电满足率缩放；击发域停工时停滞不退化不丢蓄能）
+  if (pStrike > 0) {
+    st.charge = Math.min(maxCharge(st), st.charge + chargeRate(st) * R.dt * pStrike);
+    const decay = Math.exp((-R.dt * pStrike) / decayTime(st));
+    st.excitedFree *= decay;
+    st.excitedStruct *= decay;
+    st.excited = st.excitedFree + st.excitedStruct;
+  }
   clampExcited(st);
 
   // 入账：新产出的势下一 tick 才能花

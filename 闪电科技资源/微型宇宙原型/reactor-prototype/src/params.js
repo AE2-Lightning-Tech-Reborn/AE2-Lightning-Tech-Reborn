@@ -3,9 +3,21 @@
 export const KINDS = ['cloud', 'nucleus', 'halo']; // 尘云 / 晶核 / 暗晕
 export const STAR_TIERS = ['dwarf', 'main', 'giant']; // 红矮星 / 主序星 / 蓝巨星
 export const GALAXY_NODES = ['feeder', 'relay', 'anchor']; // 旋臂燃料网 / 旋臂共振桥 / 引力锚
+export const POWER_DOMAINS = ['strike', 'extract', 'stars', 'galaxy', 'horizon']; // 击发循环 / 抽取口 / 恒星 / 星系网络 / 事件视界
 
 export const RULES = Object.freeze({
-  version: '1.3.0',
+  version: '1.4.0',
+
+  // —— 供电优先级（1 最高 ~ 5 最低；默认全部为 1，欠压时等比降速）——
+  priorityMin: 1,
+  priorityMax: 5,
+  powerDomains: Object.freeze([
+    Object.freeze({ id: 'strike', name: '击发与循环', text: '闪电蓄能、激发态维持、常规产势与过热散热' }),
+    Object.freeze({ id: 'extract', name: '抽取口', text: '常规抽取口与兜底抽取' }),
+    Object.freeze({ id: 'stars', name: '恒星核聚变', text: '恒星燃烧产势与星核素积累' }),
+    Object.freeze({ id: 'galaxy', name: '星系互联', text: '旋臂网络协同放大与协同度积累' }),
+    Object.freeze({ id: 'horizon', name: '事件视界', text: '黑洞动态吸积与霍金辐射反哺' }),
+  ]),
 
   // —— 时间与精度 ——
   dt: 0.05, // 一个真实 tick 的秒数（20 TPS）

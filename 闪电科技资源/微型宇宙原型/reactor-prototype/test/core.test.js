@@ -33,6 +33,8 @@ import {
   mstar,
   collapseMstar,
   excitationCap,
+  powerDemands,
+  powerAllocation,
   quote,
 } from '../src/core.js';
 import { RULES } from '../src/params.js';
@@ -876,3 +878,80 @@ test('U10 混沌模块：不装完全确定性，装入后同种子 100% 复现�
   assert.ok(r1.receipt.ticks !== r3.receipt.ticks || r1.receipt.points !== r3.receipt.points);
   assert.ok(r1.receipt.recovery < RULES.C && r3.receipt.recovery < RULES.C);
 });
+
+test('U11 分结构供电优先级：满电不超速，同级等比降速，欠压高优优先且低优停工不退化', () => {
+  const st = createRun({ Q0: 1e6, K: 1.25 });
+  withLaw(st, 'resonate');
+  st.phi = 1e12;
+  act(st, { type: 'buyFlux', amount: 4000 });
+  act(st, { type: 'setExtract', on: true, blankShare: 0 });
+  st.charge = 0.5;
+  st.excitedFree = 1000;
+  st.excited = 1000;
+  st.heat = 2.5;
+
+  // 1) 参数校验：非法域或越界优先级拒绝
+  assert.match(act(st, { type: 'setPriority', target: 'unknown', priority: 1 }).reason, /不存在/);
+  assert.match(act(st, { type: 'setPriority', target: 'strike', priority: 0 }).reason, /整数/);
+  assert.match(act(st, { type: 'setPriority', target: 'strike', priority: 6 }).reason, /整数/);
+
+  // 2) 满电（power = 1）时无论优先级怎么设，激活域满足率严格等于 1（不超速）
+  assert.equal(act(st, { type: 'setPriority', priorities: { extract: 1, strike: 4 } }).ok, true);
+  let alloc = powerAllocation(st);
+  assert.equal(alloc.extract, 1);
+  assert.equal(alloc.strike, 1);
+  assert.equal(alloc.stars, 0);
+
+  // 3) 默认同优先级欠压（power = 0.4）时所有激活域等比降速至 0.4
+  assert.equal(act(st, { type: 'setPriority', priorities: { extract: 1, strike: 1 } }).ok, true);
+  assert.equal(act(st, { type: 'setPower', power: 0.4 }).ok, true);
+  alloc = powerAllocation(st);
+  assert.ok(Math.abs(alloc.extract - 0.4) < 1e-9);
+  assert.ok(Math.abs(alloc.strike - 0.4) < 1e-9);
+
+  // 4) 欠压（power = 0.55）时把抽取设为 1、击发设为 4：抽取先吃满 100%，击发拿剩余功率或停工
+  const d = powerDemands(st);
+  const exactExtractPower = d.extract / d.total;
+  assert.equal(act(st, { type: 'setPriority', priorities: { extract: 1, strike: 4 } }).ok, true);
+  assert.equal(act(st, { type: 'setPower', power: exactExtractPower }).ok, true);
+  alloc = powerAllocation(st);
+  assert.ok(Math.abs(alloc.extract - 1) < 1e-9);
+  assert.ok(alloc.strike < 1e-9);
+
+  // 击发域停工时：抽取以 100% 满速推进，但击发蓄能、激发态与过热质量完全停滞不退化不丢进度
+  const charge0 = st.charge;
+  const excited0 = st.excitedFree;
+  const loss0 = st.loss;
+  const settled0 = st.settledQ;
+  wait(st, 2);
+  assert.equal(st.charge, charge0);
+  assert.equal(st.excitedFree, excited0);
+  assert.equal(st.loss, loss0); // 过热也不会白烧料
+  assert.ok(st.settledQ > settled0); // 抽取满速推进
+  assertLedger(st);
+
+  // 5) 星系与恒星欠压分层：把 stars 设高优、galaxy 设低优停工时，已有 cohesion 不丢失，协同增益暂退为 1
+  const gSt = createRun({ Q0: 1e7, K: 1.25 });
+  withLaw(gSt, 'conserve');
+  gSt.era = 3;
+  gSt.heavy = 1e7 * 0.05;
+  gSt.cohesion = 0.2;
+  gSt.phi = 1e14;
+  act(gSt, { type: 'buildNode', node: 'anchor', amount: 5e5 });
+  act(gSt, { type: 'buildNode', node: 'feeder', amount: 5e5 });
+  act(gSt, { type: 'buildNode', node: 'relay', amount: 5e5 });
+  act(gSt, { type: 'igniteStar', tier: 'dwarf', amount: 5e5 });
+  const incFull = starIncome(gSt);
+  const gd = powerDemands(gSt);
+  act(gSt, { type: 'setPriority', priorities: { stars: 1, strike: 2, galaxy: 5 } });
+  act(gSt, { type: 'setPower', power: gd.stars / gd.total });
+  const gAlloc = powerAllocation(gSt);
+  assert.ok(Math.abs(gAlloc.stars - 1) < 1e-9);
+  assert.ok(gAlloc.galaxy < 1e-9);
+  const incNoGal = starIncome(gSt);
+  assert.ok(incNoGal > 0 && incNoGal < incFull);
+  wait(gSt, 5);
+  assert.equal(gSt.cohesion, 0.2); // 已有协同度不退化
+  assertLedger(gSt);
+});
+

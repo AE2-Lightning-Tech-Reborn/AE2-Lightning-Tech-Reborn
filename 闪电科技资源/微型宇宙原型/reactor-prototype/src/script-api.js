@@ -24,6 +24,8 @@ import {
   galaxyStatus,
   horizonRate,
   lawSlots,
+  powerDemands,
+  powerAllocation,
   quote,
 } from './core.js';
 import { RULES, KINDS, STAR_TIERS, GALAXY_NODES } from './params.js';
@@ -55,6 +57,8 @@ export function createSnapshot(st) {
     Q0: toQ(R, st.Q0),
     K: st.K,
     power: st.power,
+    powerPriorities: { ...st.powerPriorities },
+    powerAllocation: { ...powerAllocation(st) },
     supportTier: st.supportTier,
     augments: [...st.augments],
     challenge: st.challenge,
@@ -119,6 +123,8 @@ export function createQuoteApi(st) {
     horizonRate: (mode = st.horizonMode) => horizonRate(st, mode),
     fluxCap: () => fluxCap(st),
     fluxMatterPerUnit: () => quote.fluxMatterPerUnit(st),
+    powerDemands: () => Object.freeze({ ...powerDemands(st) }),
+    powerAllocation: () => Object.freeze({ ...powerAllocation(st) }),
     bookedPoints: () => Number(quote.bookedPoints(st)),
     suggestDevice: (level = 1) => {
       const g = devicePurchase(st, level);
