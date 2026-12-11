@@ -6,7 +6,15 @@
 import { runStrategy } from './runner.js';
 import { RULES } from './params.js';
 import { plan, STRATEGIES } from './strategies.js';
-import { AUTOMATION_CORE_RECIPE, STRATEGY_CARDS, strategyCardById, deepFreeze } from './automation.js';
+import {
+  AUTOMATION_CORE_RECIPE,
+  STRATEGY_CARDS,
+  strategyCardById,
+  deepFreeze,
+  compileBrowserScript,
+  runSandboxScript,
+  utf8ByteLength,
+} from './automation.js';
 
 export const SAMPLE_KEYS = [
   '凝聚样本',
@@ -402,3 +410,95 @@ export function simulateFullProgression(rules = RULES) {
 
   return { econ, steps, convOut };
 }
+
+// 浏览器/跨环境连续多轮脚本调度器（使用纯 JS 沙盘编译器，驱动 planRun + onTick 对接外部经济）
+export function runMultiRunSandbox({
+  econ,
+  code,
+  maxRuns = 3,
+  maxSecondsPerRun = 4 * 3600,
+  memoryLimitBytes = 64 * 1024,
+  decideEveryTicks = 4,
+  rules = RULES,
+}) {
+  if (!econ) throw new Error('必须提供外部经济状态');
+  if (!econ.automationCore) throw new Error('请先安装自动化核心，再运行连续自动脚本');
+  const compiled = compileBrowserScript(code);
+  if (!compiled.invokePlan) throw new Error('脚本未定义 planRun(econ, lastReport, memory) 函数');
+
+  const reports = [];
+  let planMemoryJson = '{}';
+  let planMemory = {};
+  let lastReport = null;
+  let stopReason = '达到最大轮数上限';
+
+  for (let i = 0; i < maxRuns; i++) {
+    const econSnap = createEconomySnapshot(econ);
+    const safeReport = lastReport
+      ? Object.freeze({
+          ...lastReport,
+          points: Number(lastReport.points),
+          pointsExact: lastReport.points.toString(),
+          samples: Number(lastReport.samples),
+        })
+      : null;
+
+    let planCfg = null;
+    try {
+      planCfg = compiled.invokePlan(econSnap, safeReport, planMemory);
+      const serialized = JSON.stringify(planMemory);
+      if (serialized === undefined || utf8ByteLength(serialized) > memoryLimitBytes) {
+        throw new Error(`planRun memory 超出上限（${memoryLimitBytes} 字节）`);
+      }
+      planMemoryJson = serialized;
+    } catch (err) {
+      planMemory = JSON.parse(planMemoryJson);
+      stopReason = `planRun 异常：${err?.message ?? err}`;
+      break;
+    }
+
+    if (!planCfg || planCfg === false || planCfg.stop === true) {
+      stopReason = '脚本主动停止';
+      break;
+    }
+
+    const supportTier = planCfg.supportTier ?? 0;
+    const supportCount = planCfg.supportCount ?? 1;
+    const augments = Array.isArray(planCfg.augments) ? [...planCfg.augments] : [];
+    const cost = runCostRecipe({ supportTier, supportCount, augments });
+    if (!canAfford(econ, cost)) {
+      stopReason = '外部样本不足，自动停机';
+      break;
+    }
+    spendSamples(econ, cost);
+
+    const out = runSandboxScript({
+      onTick: (snap, quotes, mem) => compiled.invokeTick(snap, quotes, mem),
+      label: planCfg.label ?? `自动轮 #${i + 1}`,
+      Q0: planCfg.Q0 ?? 1e6,
+      K: planCfg.K ?? null,
+      supportTier,
+      supportCount,
+      augments,
+      challenge: planCfg.challenge ?? null,
+      seed: planCfg.seed ?? null,
+      power: planCfg.power ?? 1,
+      powerPriorities: planCfg.powerPriorities ?? null,
+      rules,
+      maxSeconds: planCfg.maxSeconds ?? maxSecondsPerRun,
+      memoryLimitBytes,
+      decideEveryTicks,
+    });
+    creditRunToEconomy(econ, out.receipt, {
+      label: out.report.label,
+      Q0: out.report.Q0,
+      cost,
+      timedOut: out.timedOut,
+    });
+    reports.push(out.report);
+    lastReport = out.report;
+  }
+
+  return { econ, reports, runsCompleted: reports.length, stopReason };
+}
+

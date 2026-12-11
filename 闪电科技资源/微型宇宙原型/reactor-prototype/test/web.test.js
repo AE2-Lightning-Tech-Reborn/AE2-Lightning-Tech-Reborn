@@ -281,3 +281,72 @@ test('五时代面板、分级支撑、增强件与挑战宇宙在界面中正�
   assert.equal(game.messageOk, false);
   assert.match(game.message, /无星宇宙/);
 });
+
+test('U11 分结构供电优先级面板、外部经济账本、脚本沙盘与双堆协同全功能工作台', () => {
+  const game = newGame();
+  // 1) 运行页欠压时供电优先级控制
+  dispatch(game, 'start');
+  dispatch(game, 'setPower', { value: '0.5' });
+  dispatch(game, 'setPriority', { target: 'extract', priority: '1' });
+  dispatch(game, 'setPriority', { target: 'strike', priority: '4' });
+  assert.equal(game.st.powerPriorities.extract, 1);
+  assert.equal(game.st.powerPriorities.strike, 4);
+  const rHtml = render(game);
+  assert.match(rHtml, /供电优先级/);
+  assert.match(rHtml, /击发与循环/);
+  assert.match(rHtml, /事件视界/);
+
+  // 2) 外部经济页：未解锁策略卡不显示源码；模拟完整自循环后自动化核心、全部策略卡与转化器 Lv4 均到位
+  dispatch(game, 'setTab', { tab: 'script' });
+  assert.match(render(game), /尚未解锁，按规则不显示其源码/);
+  assert.doesNotMatch(render(game), /function onTick\(snap, quotes\)/);
+
+  dispatch(game, 'setTab', { tab: 'economy' });
+  dispatch(game, 'simulateProgression');
+  assert.equal(game.econ.automationCore, true);
+  assert.equal(game.econ.strategyCards.length, 5);
+  assert.match(render(game), /自动化核心：已安装/);
+  assert.match(render(game), /已满级（硬上限）/);
+
+  // 切回创生页测试外部经济账本模式真实扣样本
+  dispatch(game, 'setTab', { tab: 'reactor' });
+  dispatch(game, 'restart');
+  dispatch(game, 'setEconomyMode', { on: '1' });
+  dispatch(game, 'setSupport', { tier: '1' });
+  dispatch(game, 'setQ0', { value: '10000000' });
+  const beforeSamples = game.econ.samples['凝聚样本'];
+  dispatch(game, 'start');
+  assert.equal(game.econ.samples['凝聚样本'], beforeSamples - 60n);
+
+  // 3) 脚本与沙盘页：已解锁策略卡展示源码、支持沙盘对比、挂载托管与 planRun 多轮调度
+  dispatch(game, 'setTab', { tab: 'script' });
+  dispatch(game, 'selectCard', { id: 'condense_cycle' });
+  const sHtml = render(game);
+  assert.match(sHtml, /const LAW =/);
+  dispatch(game, 'loadCardToEditor', { id: 'condense_cycle' });
+  dispatch(game, 'runSandbox');
+  assert.equal(game.script.reports.length, 1);
+  assert.ok(game.script.reports[0].recovery > 0.4);
+  dispatch(game, 'compareSandbox');
+  assert.equal(game.script.reports.length, 3);
+  dispatch(game, 'mountScript', { cardId: 'basic_assist' });
+  assert.ok(game.script.activeMount !== null);
+  tick(game, 200);
+  assert.ok(game.st.counts.strikes >= 1);
+  dispatch(game, 'unmountScript');
+  assert.equal(game.script.activeMount, null);
+
+  // 4) 双堆协同页：调整预算、暂停不计 N、推进、建立支援与五情景对照
+  dispatch(game, 'setTab', { tab: 'cluster' });
+  dispatch(game, 'clusterBudget', { value: '2' });
+  dispatch(game, 'clusterTogglePause', { id: 'fast' });
+  const cHtml = render(game);
+  assert.match(cHtml, /N = 1（×1）/);
+  assert.match(cHtml, /严格闭合 ✓/);
+  dispatch(game, 'clusterTogglePause', { id: 'fast' });
+  dispatch(game, 'clusterStep', { seconds: '10' });
+  dispatch(game, 'clusterCompare');
+  assert.equal(game.clusterView.scenarios.length, 5);
+  assert.match(render(game), /两堆顺序运行/);
+});
+

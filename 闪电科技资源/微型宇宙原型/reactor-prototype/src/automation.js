@@ -675,6 +675,9 @@ export function getBuiltinScriptSource(econ, cardId, params = {}) {
 // 跨环境（含浏览器单文件模式）纯 JS 脚本编译器：屏蔽危险全局标识符并提取 onTick/decide 与 planRun
 export function compileBrowserScript(code) {
   if (typeof code !== 'string' || !code.trim()) throw new Error('脚本源码不能为空');
+  if (/\b(eval|importScripts)\s*\(|\bimport\s*\(/.test(code)) {
+    throw new Error('受控沙盘禁止使用 eval / 动态 import');
+  }
   const blocked = [
     'window',
     'document',
@@ -690,7 +693,6 @@ export function compileBrowserScript(code) {
     'localStorage',
     'sessionStorage',
     'Function',
-    'eval',
   ];
   const body = `"use strict";\n${code}\nconst __tick = (typeof onTick === 'function') ? onTick : (typeof decide === 'function' ? decide : null);\nif (!__tick) throw new Error('脚本必须定义 onTick(snap, quotes, memory) 或 decide(snap, quotes, memory) 函数');\nconst __plan = (typeof planRun === 'function') ? planRun : null;\nreturn { onTick: __tick, planRun: __plan };`;
   const factory = new Function(...blocked, body);
