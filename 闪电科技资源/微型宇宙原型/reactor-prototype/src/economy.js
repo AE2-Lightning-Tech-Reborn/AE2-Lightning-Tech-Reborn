@@ -6,6 +6,7 @@
 import { runStrategy } from './runner.js';
 import { RULES } from './params.js';
 import { plan, STRATEGIES } from './strategies.js';
+import { AUTOMATION_CORE_RECIPE, STRATEGY_CARDS, strategyCardById, deepFreeze } from './automation.js';
 
 export const SAMPLE_KEYS = [
   '凝聚样本',
@@ -102,8 +103,75 @@ export function createEconomy({ converters = 1 } = {}) {
     points: 0n,
     samples,
     converters: convList,
+    automationCore: false,
+    strategyCards: [],
     runs: [],
   };
+}
+
+// 制作并安装自动化核心（外部持久设备，结算后保留；自带基础托管策略卡，玩家自写脚本不受限）
+export function craftAutomationCore(econ) {
+  if (econ.automationCore) throw new Error('自动化核心已安装，无需重复制作');
+  spendSamples(econ, AUTOMATION_CORE_RECIPE);
+  econ.automationCore = true;
+  if (!econ.strategyCards.includes('basic_assist')) econ.strategyCards.push('basic_assist');
+  return { installed: true, unlocked: ['basic_assist'], cost: AUTOMATION_CORE_RECIPE };
+}
+
+// 制作并插入指定策略卡（逐级解锁内置脚本源码与托管能力，安装后保留）
+export function craftStrategyCard(econ, cardId) {
+  const card = strategyCardById(cardId);
+  if (!card) throw new Error(`策略卡不存在：${cardId}`);
+  if (!econ.automationCore) throw new Error('请先制作并安装自动化核心');
+  if (econ.strategyCards.includes(cardId)) throw new Error(`策略卡“${card.name}”已安装`);
+  spendSamples(econ, card.cost);
+  econ.strategyCards.push(cardId);
+  return { id: card.id, name: card.name, cost: card.cost };
+}
+
+// 生成面向 planRun 轮间回调的只读外部经济快照（样本以 Number 暴露便于脚本直接判断，同时附精确字符串）
+export function createEconomySnapshot(econ) {
+  const samples = {};
+  for (const k of SAMPLE_KEYS) samples[k] = Number(econ.samples[k] ?? 0n);
+  return deepFreeze({
+    points: Number(econ.points),
+    pointsExact: econ.points.toString(),
+    samples,
+    automationCore: Boolean(econ.automationCore),
+    strategyCards: [...(econ.strategyCards ?? [])],
+    runsCount: econ.runs.length,
+    converters: econ.converters.map((c) => ({
+      id: c.id,
+      levels: { ...c.levels },
+    })),
+  });
+}
+
+// 将单轮结算收据计入外部经济账本
+export function creditRunToEconomy(econ, receipt, meta = {}) {
+  econ.points += receipt.points;
+  const gainedName = receipt.sampleName;
+  const gainedCount = receipt.samples;
+  if (gainedName && gainedCount > 0n) {
+    econ.samples[gainedName] = (econ.samples[gainedName] ?? 0n) + gainedCount;
+  }
+  const record = {
+    label: meta.label ?? 'run',
+    Q0: meta.Q0 ?? Number(receipt.matter.Q0) / Number(RULES.NQ),
+    supportTier: receipt.supportTier,
+    augments: [...(receipt.augments ?? [])],
+    challenge: receipt.challenge ?? null,
+    cost: meta.cost ?? {},
+    seconds: receipt.seconds,
+    recovery: receipt.recovery,
+    era: receipt.era,
+    points: receipt.points,
+    sampleName: gainedName,
+    samplesGained: gainedCount,
+    timedOut: Boolean(meta.timedOut),
+  };
+  econ.runs.push(record);
+  return record;
 }
 
 export function canAfford(econ, recipe) {
@@ -196,29 +264,7 @@ export function executeEconomicRun(
   const cost = runCostRecipe({ supportTier, supportCount, augments });
   spendSamples(econ, cost);
   const out = runStrategy({ Q0, supportTier, supportCount, augments, challenge, seed, power, strategy, rules, maxSeconds });
-  econ.points += out.receipt.points;
-  const gainedName = out.receipt.sampleName;
-  const gainedCount = out.receipt.samples;
-  if (gainedName && gainedCount > 0n) {
-    econ.samples[gainedName] = (econ.samples[gainedName] ?? 0n) + gainedCount;
-  }
-  const record = {
-    label,
-    Q0,
-    supportTier,
-    augments: [...augments],
-    challenge,
-    cost,
-    seconds: out.summary.seconds,
-    recovery: out.summary.recovery,
-    era: out.receipt.era,
-    points: out.receipt.points,
-    sampleName: gainedName,
-    samplesGained: gainedCount,
-    timedOut: out.timedOut,
-  };
-  econ.runs.push(record);
-  return record;
+  return creditRunToEconomy(econ, out.receipt, { label, Q0, cost, timedOut: out.timedOut });
 }
 
 // 全链路多轮自循环模拟：从首轮 T0 裸装一路打到 T4 终局 + 三类挑战 + 混沌模组 + 转化器满级升级
@@ -344,7 +390,13 @@ export function simulateFullProgression(rules = RULES) {
     }),
   });
 
-  // 10. 升级转化器稀有合金至满级（Lv 1→4）并兑换 600 秒产出
+  // 10. 制作自动化核心并逐级解锁全部 4 张付费策略卡（共 5 级内置脚本）
+  craftAutomationCore(econ);
+  for (const card of STRATEGY_CARDS) {
+    if (!card.requiresCoreOnly) craftStrategyCard(econ, card.id);
+  }
+
+  // 11. 升级转化器稀有合金至满级（Lv 1→4）并兑换 600 秒产出
   for (let lv = 1; lv <= 4; lv++) upgradeConverter(econ, 0, 'rare_alloy');
   const convOut = convertPoints(econ, 0, 'rare_alloy', 600);
 
