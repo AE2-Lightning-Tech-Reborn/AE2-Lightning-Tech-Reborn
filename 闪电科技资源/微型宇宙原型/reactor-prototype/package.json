@@ -1,13 +1,16 @@
 {
   "name": "reactor-prototype",
-  "version": "0.5.0-u5",
+  "version": "1.4.0",
   "private": true,
-  "description": "奇点里的宇宙：增量玩法规则核原型（原初与凝聚时代）",
+  "description": "奇点里的宇宙：完整闭环增量玩法原型（五时代、分级支撑、增强件、挑战、供电优先级、自动化核心/脚本沙盘、外部经济与双堆协同）",
   "type": "module",
   "scripts": {
-    "test": "node test/core.test.js && node test/web.test.js && node test/bundle.test.js",
+    "test": "node test/core.test.js && node test/script.test.js && node test/economy.test.js && node test/cluster.test.js && node test/web.test.js && node test/bundle.test.js",
     "build:web": "node scripts/build-web.js",
     "run": "node src/cli.js run",
-    "sweep": "node src/cli.js sweep"
+    "sweep": "node src/cli.js sweep",
+    "sandbox": "node src/cli.js sandbox",
+    "economy": "node src/cli.js economy",
+    "cluster": "node src/cli.js cluster"
   }
 }

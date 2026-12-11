@@ -7,8 +7,8 @@
 
 import { readFileSync } from 'node:fs';
 import { runStrategy } from './runner.js';
-import { runPlayerScript } from './script-api.js';
-import { simulateFullProgression } from './economy.js';
+import { runPlayerScript, runMultiRunScript, compareScripts, renderBuiltinSource } from './script-api.js';
+import { createEconomy, craftAutomationCore, simulateFullProgression } from './economy.js';
 import { compareDualReactorScenarios } from './cluster.js';
 import { STRATEGIES, plan } from './strategies.js';
 import { RULES } from './params.js';
@@ -79,12 +79,50 @@ function cmdRun(args) {
 function cmdScript(args) {
   if (!args.file) throw new Error('请使用 --file 指定玩家脚本文件路径');
   const code = readFileSync(args.file, 'utf8');
+  if (args.multi !== undefined) {
+    const econ = createEconomy();
+    econ.samples['凝聚样本'] = 40n;
+    craftAutomationCore(econ);
+    const maxRuns = Number(args.runs ?? 3);
+    const res = runMultiRunScript({ econ, code, maxRuns, decideEveryTicks: 4 });
+    console.log(`多轮脚本 ${args.file}  规则 ${RULES.version}  完成 ${res.runsCompleted} 轮（原因：${res.stopReason}）`);
+    for (const r of res.reports) {
+      console.log(`  ${pad(r.label, 16)} ${pad(fmtTime(r.seconds), 8)} rec=${pad(pct(r.recovery), 6)} 点/时=${r.pointsPerHour.toExponential(2)} 样本=${r.samples}${r.sampleName ?? ''}`);
+    }
+    return;
+  }
   const common = parseCommon(args);
   const out = runPlayerScript({ ...common, code });
-  const s = out.summary;
-  console.log(`脚本 ${args.file}  规则 ${RULES.version}  投入 ${common.Q0.toExponential(2)} Q  K=${s.K.toFixed(2)}`);
-  console.log(`轮长 ${fmtTime(s.seconds)}${out.timedOut ? '（超时）' : ''}  回收率 ${pct(s.recovery)}  时代 ${s.era}  成熟度 ${s.maturity.toFixed(2)}`);
+  const r = out.report;
+  console.log(`脚本 ${args.file}  规则 ${RULES.version}  投入 ${common.Q0.toExponential(2)} Q  K=${r.K.toFixed(2)}`);
+  console.log(`轮长 ${fmtTime(r.seconds)}${r.timedOut ? '（超时）' : ''}  回收率 ${pct(r.recovery)}  回收率/时 ${pct(r.recoveryPerHour)}  点/时 ${r.pointsPerHour.toExponential(2)}  时代 ${r.era}  成熟度 ${r.maturity.toFixed(2)}`);
+  console.log(`质量去向：已抽取 ${pct(r.matterShare.settled)}  样本胚 ${pct(r.matterShare.blank)}  散失 ${pct(r.matterShare.loss)}  作废 ${pct(r.matterShare.discarded)}`);
   console.log(`脚本统计：调用 ${out.scriptStats.calls} 次  报错 ${out.scriptStats.errors} 次  回滚 ${out.scriptStats.rollbacks} 次`);
+}
+
+function cmdSandbox(args) {
+  const Q0 = Number(args.q ?? 1e6);
+  const K = Number(args.k ?? 1.25);
+  const scripts = [
+    { label: '凝聚·速轮', code: renderBuiltinSource('condense_cycle', { law: 'resonate', haloFrac: 0, matureX: 2.5, blankShare: 0, sampleTier: 0 }) },
+    { label: '凝聚·均衡', code: renderBuiltinSource('condense_cycle', { law: 'resonate', haloFrac: 0.15, matureX: 4, blankShare: 0.15, sampleTier: 0 }) },
+    { label: '凝聚·深榨', code: renderBuiltinSource('condense_cycle', { law: 'crystal', haloFrac: 0.2, matureX: 6, blankShare: 0.15, sampleTier: 0 }) },
+    { label: '恒星·主序', code: renderBuiltinSource('stellar_cycle', { starTier: 'main', starFrac: 0.04, matureX: 14, blankShare: 0.15, sampleTier: 1 }) },
+  ];
+  const reports = compareScripts({ scripts, Q0, K });
+  console.log(`规则 ${RULES.version}  无界面沙盘策略对照（Q0=${Q0.toExponential(0)}, K=${K}）`);
+  console.log([pad('脚本', 14), pad('时代', 5), pad('轮长', 9), pad('回收率', 8), pad('回收率/时', 10), pad('散失', 7), '样本'].join(' '));
+  for (const r of reports) {
+    console.log([
+      pad(r.label, 14),
+      pad(r.era, 5),
+      pad(fmtTime(r.seconds), 9),
+      pad(pct(r.recovery), 8),
+      pad(pct(r.recoveryPerHour), 10),
+      pad(pct(r.matterShare.loss), 7),
+      `${r.samples}${r.sampleName ? `(${r.sampleName})` : ''}`,
+    ].join(' '));
+  }
 }
 
 function cmdCompareEras(args) {
@@ -146,6 +184,7 @@ function cmdEconomy() {
       `  ${pad(s.label, 20)} T${s.supportTier} Q0=${pad(s.Q0.toExponential(1), 8)} ${pad(fmtTime(s.seconds), 8)} rec=${pad(pct(s.recovery), 6)} 产出 ${s.samplesGained} ${s.sampleName ?? ''}`,
     );
   }
+  console.log(`自动化核心：${econ.automationCore ? '已安装' : '未安装'}  已解锁策略卡：${econ.strategyCards.length} 张（${econ.strategyCards.join(', ')}）`);
   console.log(`转化器稀有合金 Lv${econ.converters[0].levels.rare_alloy}（600s 产出 ${convOut.count} 个）`);
   console.log('剩余样本库存：', Object.entries(econ.samples).map(([k, v]) => `${k}:${v}`).join('  '));
 }
@@ -168,10 +207,11 @@ const cmd = args._[0] ?? 'sweep';
 if (cmd === 'run') cmdRun(args);
 else if (cmd === 'sweep') cmdSweep(args);
 else if (cmd === 'script') cmdScript(args);
+else if (cmd === 'sandbox') cmdSandbox(args);
 else if (cmd === 'compare-eras') cmdCompareEras(args);
 else if (cmd === 'economy') cmdEconomy();
 else if (cmd === 'cluster') cmdCluster(args);
 else {
-  console.log('用法：node src/cli.js run|sweep|script|compare-eras|economy|cluster [选项]');
+  console.log('用法：node src/cli.js run|sweep|script|sandbox|compare-eras|economy|cluster [选项]');
   process.exitCode = 1;
 }
