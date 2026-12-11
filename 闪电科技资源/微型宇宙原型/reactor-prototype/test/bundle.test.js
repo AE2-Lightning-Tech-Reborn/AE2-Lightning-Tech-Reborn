@@ -90,3 +90,22 @@ test('带参数的地址可以直接开一轮', () => {
   page.advance(40);
   assert.match(page.root.innerHTML, /已运行 00:40/);
 });
+
+test('单文件版本四视图工作台（经济/脚本沙盘/双堆协同）均可离线响应', () => {
+  const page = load();
+  page.click({ cmd: 'setTab', tab: 'economy' });
+  assert.match(page.root.innerHTML, /外部经济与样本库存/);
+  page.click({ cmd: 'simulateProgression' });
+  assert.match(page.root.innerHTML, /自动化核心：已安装/);
+
+  page.click({ cmd: 'setTab', tab: 'script' });
+  assert.match(page.root.innerHTML, /脚本与沙盘工作台/);
+  page.click({ cmd: 'runSandbox' });
+  assert.match(page.root.innerHTML, /沙盘试跑完成/);
+
+  page.click({ cmd: 'setTab', tab: 'cluster' });
+  assert.match(page.root.innerHTML, /双堆协同调度台/);
+  page.click({ cmd: 'clusterStep', seconds: '10' });
+  assert.match(page.root.innerHTML, /严格闭合 ✓/);
+});
+

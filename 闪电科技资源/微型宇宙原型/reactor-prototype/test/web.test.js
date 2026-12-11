@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { newGame, dispatch, tick, render, currentGoal, STAGES, fmt, fmtTime } from '../web/app.js';
-import { toQ, maturity, era, autoAvailable, collapseNeed, assertLedger, steadyExcited } from '../src/core.js';
+import { toQ, maturity, era, autoAvailable, collapseNeed, assertLedger, steadyExcited, quote } from '../src/core.js';
 import { RULES } from '../src/params.js';
 
 const stageId = (game) => STAGES[game.stage].id;
@@ -131,7 +131,7 @@ test('按引导手动打完教学轮：面板逐步出现', () => {
   until(game, () => stageId(game) !== 'mature', () => {});
   note();
   assert.equal(game.sink, null);
-  assert.match(render(game), /<h3>坍缩 <span class="new">新<\/span>/);
+  assert.match(render(game), /<h3>坍缩与跃迁 <span class="new">新<\/span>/);
   assert.doesNotMatch(render(game), /<h3>结构/);
 
   // 5 坍缩：等累计够了，期间继续成熟
@@ -151,17 +151,21 @@ test('按引导手动打完教学轮：面板逐步出现', () => {
   assert.match(render(game), /<h3>结构 <span class="new">新<\/span>/);
   assert.doesNotMatch(render(game), /<h3>抽取/);
 
-  // 6 凝聚：凝一成暗晕
+  // 6 凝聚：坍缩后先重建装置攒够势，再凝一成暗晕
+  dispatch(game, 'form', { kind: 'halo', frac: '0.1' });
+  assert.equal(game.messageOk, false);
+  assert.match(game.message, /势不足/);
+  dispatch(game, 'autoBuy');
+  assert.equal(game.autoBuy, true);
+  until(game, () => autoAvailable(st), strike);
+  dispatch(game, 'auto', { on: '1', level: '1' });
+  until(game, () => st.phi >= quote.formPhi(st, 1e5), () => {});
   dispatch(game, 'form', { kind: 'halo', frac: '0.1' });
   note();
   assert.ok(st.struct.halo > 0n);
   assert.equal(stageId(game), 'extract');
 
-  // 7 重建（可以代买）→ 成熟到 4 → 抽取口 → 抽取 → 溶解 → 结算
-  dispatch(game, 'autoBuy');
-  assert.equal(game.autoBuy, true);
-  until(game, () => autoAvailable(st), strike);
-  dispatch(game, 'auto', { on: '1', level: '1' });
+  // 7 成熟到 4 → 抽取口 → 抽取 → 溶解 → 结算
   until(game, () => maturity(st) >= 4 - 1e-9, () => {
     if (!game.sink && steadyExcited(st) >= toQ(RULES, st.free)) dispatch(game, 'mature');
   });
@@ -234,8 +238,9 @@ test('显示全部面板、暂停和快进', () => {
   dispatch(game, 'showAll');
   const html = render(game);
   for (const shown of ['<h3>装置', '<h3>成熟', '<h3>坍缩', '<h3>结构', '<h3>抽取']) assert.match(html, new RegExp(shown), shown);
-  assert.match(html, /结构质量的 50% 可被激发/);
-  assert.match(html, /过热每散失 1 Q 产生 5000/);
+  assert.match(html, new RegExp(`结构质量的 ${Math.round(RULES.selfexcShare * 100)}% 可被激发`));
+  assert.match(html, new RegExp(`过热每散失 1 Q 独立产生 ${fmt(RULES.afterglowYield).replace('.', '\\.')}`));
+  assert.match(html, /成核起步/);
   assert.equal(STAGES.length, 7);
   const t = game.st.t;
   dispatch(game, 'pause');
@@ -245,3 +250,103 @@ test('显示全部面板、暂停和快进', () => {
   tick(game, 100);
   assert.equal(game.st.t, t + 100);
 });
+
+test('五时代面板、分级支撑、增强件与挑战宇宙在界面中正常交互', () => {
+  const game = newGame();
+  // 1) 创生页：选分级支撑 T0、选 1e8 超载被拒，切回 1e6 + 增强件 + 挑战成功启动
+  dispatch(game, 'setQ0', { value: '100000000' });
+  dispatch(game, 'setSupport', { tier: '0' });
+  dispatch(game, 'start');
+  assert.equal(game.st, null);
+  assert.match(game.message, /启动阈值/);
+
+  dispatch(game, 'setQ0', { value: '1000000' });
+  dispatch(game, 'toggleAugment', { id: 'precharge' });
+  dispatch(game, 'toggleAugment', { id: 'chaos_module' });
+  dispatch(game, 'setSeed', { seed: 'alpha-42' });
+  dispatch(game, 'setChallenge', { id: 'starless' });
+  dispatch(game, 'start');
+  assert.ok(game.st !== null);
+  assert.equal(game.st.challenge, 'starless');
+  assert.equal(game.st.seed, 'alpha-42');
+  assert.deepEqual(game.st.devices, [8, 8, 4]);
+  dispatch(game, 'showAll');
+  const html = render(game);
+  for (const panel of ['<h3>恒星', '<h3>星系网络', '<h3>事件视界', '寂灭样本']) {
+    assert.match(html, new RegExp(panel), panel);
+  }
+  assert.match(html, /无星宇宙禁止点燃恒星/);
+  // 点击恒星点火明确提示拒绝原因
+  dispatch(game, 'igniteStar', { tier: 'dwarf', frac: '0.05' });
+  assert.equal(game.messageOk, false);
+  assert.match(game.message, /无星宇宙/);
+});
+
+test('U11 分结构供电优先级面板、外部经济账本、脚本沙盘与双堆协同全功能工作台', () => {
+  const game = newGame();
+  // 1) 运行页欠压时供电优先级控制
+  dispatch(game, 'start');
+  dispatch(game, 'setPower', { value: '0.5' });
+  dispatch(game, 'setPriority', { target: 'extract', priority: '1' });
+  dispatch(game, 'setPriority', { target: 'strike', priority: '4' });
+  assert.equal(game.st.powerPriorities.extract, 1);
+  assert.equal(game.st.powerPriorities.strike, 4);
+  const rHtml = render(game);
+  assert.match(rHtml, /供电优先级/);
+  assert.match(rHtml, /击发与循环/);
+  assert.match(rHtml, /事件视界/);
+
+  // 2) 外部经济页：未解锁策略卡不显示源码；模拟完整自循环后自动化核心、全部策略卡与转化器 Lv4 均到位
+  dispatch(game, 'setTab', { tab: 'script' });
+  assert.match(render(game), /尚未解锁，按规则不显示其源码/);
+  assert.doesNotMatch(render(game), /function onTick\(snap, quotes\)/);
+
+  dispatch(game, 'setTab', { tab: 'economy' });
+  dispatch(game, 'simulateProgression');
+  assert.equal(game.econ.automationCore, true);
+  assert.equal(game.econ.strategyCards.length, 5);
+  assert.match(render(game), /自动化核心：已安装/);
+  assert.match(render(game), /已满级（硬上限）/);
+
+  // 切回创生页测试外部经济账本模式真实扣样本
+  dispatch(game, 'setTab', { tab: 'reactor' });
+  dispatch(game, 'restart');
+  dispatch(game, 'setEconomyMode', { on: '1' });
+  dispatch(game, 'setSupport', { tier: '1' });
+  dispatch(game, 'setQ0', { value: '10000000' });
+  const beforeSamples = game.econ.samples['凝聚样本'];
+  dispatch(game, 'start');
+  assert.equal(game.econ.samples['凝聚样本'], beforeSamples - 60n);
+
+  // 3) 脚本与沙盘页：已解锁策略卡展示源码、支持沙盘对比、挂载托管与 planRun 多轮调度
+  dispatch(game, 'setTab', { tab: 'script' });
+  dispatch(game, 'selectCard', { id: 'condense_cycle' });
+  const sHtml = render(game);
+  assert.match(sHtml, /const LAW =/);
+  dispatch(game, 'loadCardToEditor', { id: 'condense_cycle' });
+  dispatch(game, 'runSandbox');
+  assert.equal(game.script.reports.length, 1);
+  assert.ok(game.script.reports[0].recovery > 0.4);
+  dispatch(game, 'compareSandbox');
+  assert.equal(game.script.reports.length, 3);
+  dispatch(game, 'mountScript', { cardId: 'basic_assist' });
+  assert.ok(game.script.activeMount !== null);
+  tick(game, 200);
+  assert.ok(game.st.counts.strikes >= 1);
+  dispatch(game, 'unmountScript');
+  assert.equal(game.script.activeMount, null);
+
+  // 4) 双堆协同页：调整预算、暂停不计 N、推进、建立支援与五情景对照
+  dispatch(game, 'setTab', { tab: 'cluster' });
+  dispatch(game, 'clusterBudget', { value: '2' });
+  dispatch(game, 'clusterTogglePause', { id: 'fast' });
+  const cHtml = render(game);
+  assert.match(cHtml, /N = 1（×1）/);
+  assert.match(cHtml, /严格闭合 ✓/);
+  dispatch(game, 'clusterTogglePause', { id: 'fast' });
+  dispatch(game, 'clusterStep', { seconds: '10' });
+  dispatch(game, 'clusterCompare');
+  assert.equal(game.clusterView.scenarios.length, 5);
+  assert.match(render(game), /两堆顺序运行/);
+});
+
