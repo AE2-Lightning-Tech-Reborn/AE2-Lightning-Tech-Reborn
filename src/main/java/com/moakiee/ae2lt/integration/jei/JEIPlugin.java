@@ -26,7 +26,6 @@ import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructure
 import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
 import com.moakiee.ae2lt.menu.TianshuWirelessPatternEncodingTermMenu;
 import com.moakiee.ae2lt.registry.ModBlocks;
-import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.util.RecipeManagerByTypeAccess;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
@@ -34,14 +33,12 @@ import mezz.jei.api.gui.handlers.IGuiClickableArea;
 import mezz.jei.api.gui.handlers.IGuiContainerHandler;
 import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.registration.IGuiHandlerRegistration;
-import mezz.jei.api.registration.IModIngredientRegistration;
 import mezz.jei.api.registration.IRecipeCatalystRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
 import mezz.jei.api.registration.IRecipeTransferRegistration;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.fml.ModList;
@@ -74,16 +71,6 @@ public class JEIPlugin implements IModPlugin {
     public void onRuntimeUnavailable() {
         JeiBookmarkAccessImpl.clearRuntime();
         com.moakiee.ae2lt.client.compat.JeiRecipeTransferMetadata.setRuntime(null);
-    }
-
-    @Override
-    public void registerIngredients(IModIngredientRegistration registration) {
-        // 1.20.1 JEI has no ingredient codec parameter (added in 1.21).
-        registration.register(
-                LightningJeiIngredients.TYPE,
-                LightningJeiIngredients.INGREDIENTS,
-                LightningJeiIngredients.HELPER,
-                LightningJeiIngredients.RENDERER);
     }
 
     @Override
