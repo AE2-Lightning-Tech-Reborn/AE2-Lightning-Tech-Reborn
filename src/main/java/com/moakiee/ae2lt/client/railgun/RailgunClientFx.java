@@ -22,15 +22,10 @@ public final class RailgunClientFx {
         if (mc.level == null) return;
 
         Vec3 hit = p.firstHit();
-        // Packet and integration boundaries are untrusted geometry. Ordinary railgun shots
-        // are unchanged; only non-finite or far-out-of-range effects are discarded before
-        // they can allocate a huge arc or feed unsafe native vertex writes.
         if (!RailgunArcRenderer.isRenderableSegment(p.from(), hit)) return;
         boolean isMax = p.isMax();
         int tier = Math.max(1, p.tier());
 
-        // Resolve shooter once; fall back to server-supplied eye/hit if the player
-        // isn't loaded clientside.
         float partialTick = RailgunVisuals.currentPartialTick();
         Player shooter = mc.level.getPlayerByUUID(p.shooterId());
         Vec3 plasmaOrigin = shooter == null
@@ -40,23 +35,22 @@ public final class RailgunClientFx {
                 ? hit
                 : RailgunVisuals.computeBarrelEndpoint(shooter, plasmaOrigin, p.from(), hit, partialTick);
 
-        // 1. Shockwave + flash core at the impact point (slow, deliberate ease-out).
+        // 1. Volumetric impact burst: dual ground shockwave + 3D plasma dome + pillar + starburst
         float radius = p.impactRadius();
         if (radius > 0.0F) {
-            int waveLife = isMax ? 80 : 56 + tier * 6;
-            RailgunShockwaveRenderer.spawn(hit, radius, waveLife);
-            // Faster inner ring for a layered "double pop" feel.
-            RailgunShockwaveRenderer.spawn(hit, radius * 0.50F, Math.max(35, waveLife - 15));
+            int waveLife = isMax ? 34 : 20 + tier * 4;
+            RailgunShockwaveRenderer.spawn(hit, radius, waveLife, tier, isMax);
+            // Faster inner secondary ground ring for a layered "double pop" shock feel
+            RailgunShockwaveRenderer.spawn(hit, radius * 0.54F, Math.max(14, waveLife - 8));
         }
 
-        // 2. Chain arcs — render real lightning along each (from -> to) pair.
+        // 2. Chain arcs — forked lightning along each (from -> to) pair
         var path = p.chainPath();
         for (int i = 0; i + 1 < path.size(); i += 2) {
             Vec3 a = path.get(i);
             Vec3 b = path.get(i + 1);
-            int chainLife = isMax ? 40 : 32;
+            int chainLife = isMax ? 22 : 16;
             RailgunArcRenderer.spawnChain(a, b, chainLife);
-            // Endpoint sparks for each chain target.
             for (int s = 0; s < 4; s++) {
                 mc.level.addParticle(ParticleTypes.ELECTRIC_SPARK, b.x, b.y, b.z,
                         (mc.level.random.nextDouble() - 0.5) * 0.4,
@@ -65,34 +59,32 @@ public final class RailgunClientFx {
             }
         }
 
-        // 3. Plasma trail from gun barrel to impact — the headline "shot" effect.
-        // Slightly thinner spread + longer lifetime than the chain arcs so it
-        // reads as the main projectile path.
+        // 3. Headline hypervelocity railgun shot: coaxial beam + twin helices + Mach shock rings
+        int shotLife = isMax ? 28 : 18 + tier * 3;
+        RailgunArcRenderer.spawnRailgunShot(plasmaOrigin, plasmaEnd, tier, isMax, shotLife);
+        // Companion jagged plasma arc crackling around the main hypervelocity trajectory
         RailgunArcRenderer.spawnPlasma(plasmaOrigin, plasmaEnd,
                 Math.max(10, (int) Math.round(plasmaOrigin.distanceTo(plasmaEnd) * 1.2D)),
-                isMax ? 0.30F : 0.18F,
-                isMax ? 36 : 30);
+                isMax ? 0.34F : 0.20F,
+                isMax ? 22 : 16);
 
-        // 4. Radial mini-bolts crackling outward from the impact (longer-lived now).
+        // 4. Radial mini-bolts crackling outward from the impact
         if (radius > 0.0F) {
             int bolts = isMax ? 18 : 8 + tier * 2;
             var rng = mc.level.random;
             for (int i = 0; i < bolts; i++) {
                 double yaw = rng.nextDouble() * Math.PI * 2.0D;
-                double pitch = (rng.nextDouble() - 0.3D) * Math.PI;       // bias upward
+                double pitch = (rng.nextDouble() - 0.3D) * Math.PI;
                 double r = radius * (0.6F + rng.nextFloat() * 0.6F);
                 double dx = Math.cos(yaw) * Math.cos(pitch) * r;
                 double dy = Math.sin(pitch) * r;
                 double dz = Math.sin(yaw) * Math.cos(pitch) * r;
                 Vec3 end = hit.add(dx, dy, dz);
-                RailgunArcRenderer.spawnImpactSpark(hit, end, 22 + rng.nextInt(10));
+                RailgunArcRenderer.spawnImpactSpark(hit, end, 12 + rng.nextInt(7));
             }
         }
 
-        // 5. Layered vanilla particles for grit + dust.
-        // Scale spread/counts by radius — the central FLASH/smoke/spark cloud
-        // has fixed offsets historically, which now reads small inside the bigger
-        // shockwave ring. radiusScale = radius / 7 (the old tier-3 default).
+        // 5. Layered vanilla particles for grit + dust
         float radiusScale = Math.max(1.0F, radius / 7.0F);
         mc.level.addParticle(ParticleTypes.FLASH, hit.x, hit.y, hit.z, 0, 0, 0);
         if (isMax) {
@@ -125,16 +117,16 @@ public final class RailgunClientFx {
                     (mc.level.random.nextDouble() - 0.5D) * sparkVel);
         }
 
-        // 6. Sound: the muzzle report belongs near the shooter, not the impact
-        // point. Otherwise a long-range shot can look correct but be inaudible
-        // for the player who fired it.
+        // 6. Sound
         if (p.soundEnabled()) {
             var sound = isMax ? ModSounds.RAILGUN_FIRE_MAX.get() : ModSounds.RAILGUN_FIRE_CHARGED.get();
+            float fireVol = isMax ? 1.15f : (tier <= 1 ? 0.85f : 1.00f);
+            float firePitch = isMax ? 1.00f : (tier <= 1 ? 1.06f : 0.98f);
             mc.level.playLocalSound(plasmaOrigin.x, plasmaOrigin.y, plasmaOrigin.z, sound, SoundSource.PLAYERS,
-                    isMax ? 1.7f : 0.9f + 0.15f * tier, 1.0f, false);
+                    fireVol, firePitch, false);
             if (isMax) {
                 mc.level.playLocalSound(hit.x, hit.y, hit.z, ModSounds.RAILGUN_FIRE_IMPACT.get(),
-                        SoundSource.PLAYERS, 1.4f, 0.7f, false);
+                        SoundSource.PLAYERS, 0.90f, 0.96f, false);
             }
         }
     }

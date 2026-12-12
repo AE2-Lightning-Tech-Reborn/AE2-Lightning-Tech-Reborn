@@ -7,7 +7,9 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraftforge.registries.RegistryObject;
 import net.minecraftforge.registries.DeferredRegister;
 
-/** Sound events mapped to vanilla sounds by sounds.json. */
+/**
+ * 自定义音效注册。
+ */
 public final class ModSounds {
     public static final DeferredRegister<SoundEvent> SOUND_EVENTS =
             DeferredRegister.create(Registries.SOUND_EVENT, AE2LightningTech.MODID);
@@ -16,19 +18,23 @@ public final class ModSounds {
     public static final RegistryObject<SoundEvent> RAILGUN_FIRE_CHARGED =
             register("railgun.fire.charged");
 
-    /** EHV3 满档蓄力释放的主音（雷暴轰鸣层）。 */
+    /** EHV3 满档蓄力释放的主音。 */
     public static final RegistryObject<SoundEvent> RAILGUN_FIRE_MAX =
             register("railgun.fire.max");
 
-    /** 满档释放 / 地形破坏的冲击爆裂叠加层。 */
+    /** 蓄力释放命中 / 地形破坏的电磁冲击波。 */
     public static final RegistryObject<SoundEvent> RAILGUN_FIRE_IMPACT =
             register("railgun.fire.impact");
 
-    /** 左键持续光束的链跳清脆反馈。 */
+    /** 左键持续光束的起束点亮音。 */
+    public static final RegistryObject<SoundEvent> RAILGUN_BEAM_START =
+            register("railgun.beam.start");
+
+    /** 左键持续光束的链跳清脆电弧反馈。 */
     public static final RegistryObject<SoundEvent> RAILGUN_BEAM_CHAIN =
             register("railgun.beam.chain");
 
-    /** 左键持续光束的循环 hum（激光发射风格的连续音）。 */
+    /** 左键持续光束的无缝循环音。 */
     public static final RegistryObject<SoundEvent> RAILGUN_BEAM_LOOP =
             register("railgun.beam.loop");
 
@@ -36,9 +42,13 @@ public final class ModSounds {
     public static final RegistryObject<SoundEvent> RAILGUN_CHARGE_RAMP =
             register("railgun.charge.ramp");
 
-    /** 右键满蓄后继续按住时的高压维持循环音。 */
+    /** 右键满蓄后继续按住时的无缝维持循环音。 */
     public static final RegistryObject<SoundEvent> RAILGUN_CHARGE_SUSTAIN =
             register("railgun.charge.loop");
+
+    /** 右键蓄力到达 EHV1 / EHV2 / EHV3 档位时的锁止提示音。 */
+    public static final RegistryObject<SoundEvent> RAILGUN_CHARGE_TIER =
+            register("railgun.charge.tier");
 
     private static RegistryObject<SoundEvent> register(String name) {
         var id = new ResourceLocation(AE2LightningTech.MODID, name);

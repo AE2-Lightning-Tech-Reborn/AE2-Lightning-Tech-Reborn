@@ -2,26 +2,34 @@
   "railgun.fire.charged": {
     "subtitle": "subtitles.ae2lt.railgun.fire.charged",
     "sounds": [
-      { "name": "ae2lt:railgun/fire", "stream": false }
+      { "name": "ae2lt:railgun/fire_charged_1", "stream": false },
+      { "name": "ae2lt:railgun/fire_charged_2", "stream": false }
     ]
   },
   "railgun.fire.max": {
     "subtitle": "subtitles.ae2lt.railgun.fire.max",
     "sounds": [
-      { "name": "ae2lt:railgun/fire", "stream": false }
+      { "name": "ae2lt:railgun/fire_max_1", "stream": false },
+      { "name": "ae2lt:railgun/fire_max_2", "stream": false }
     ]
   },
   "railgun.fire.impact": {
     "subtitle": "subtitles.ae2lt.railgun.fire.impact",
     "sounds": [
-      { "name": "minecraft:entity.generic.explode", "type": "event" }
+      { "name": "ae2lt:railgun/fire_impact", "stream": false }
+    ]
+  },
+  "railgun.beam.start": {
+    "subtitle": "subtitles.ae2lt.railgun.beam.start",
+    "sounds": [
+      { "name": "ae2lt:railgun/beam_start", "stream": false }
     ]
   },
   "railgun.beam.chain": {
     "subtitle": "subtitles.ae2lt.railgun.beam.chain",
     "sounds": [
-      { "name": "minecraft:block.amethyst_block.chime", "type": "event", "volume": 0.75, "pitch": 1.8 },
-      { "name": "minecraft:entity.lightning_bolt.impact", "type": "event", "volume": 0.25, "pitch": 2.0 }
+      { "name": "ae2lt:railgun/beam_chain_1", "stream": false },
+      { "name": "ae2lt:railgun/beam_chain_2", "stream": false }
     ]
   },
   "railgun.beam.loop": {
@@ -40,6 +48,12 @@
     "subtitle": "subtitles.ae2lt.railgun.charge.ramp",
     "sounds": [
       { "name": "ae2lt:railgun/charge_ramp", "stream": false }
+    ]
+  },
+  "railgun.charge.tier": {
+    "subtitle": "subtitles.ae2lt.railgun.charge.tier",
+    "sounds": [
+      { "name": "ae2lt:railgun/charge_tier", "stream": false }
     ]
   }
 }
