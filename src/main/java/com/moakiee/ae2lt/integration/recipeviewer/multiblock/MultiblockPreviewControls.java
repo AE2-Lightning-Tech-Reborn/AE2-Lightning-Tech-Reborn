@@ -1,172 +1,112 @@
 package com.moakiee.ae2lt.integration.recipeviewer.multiblock;
 
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
+import appeng.client.gui.Icon;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
-/** Code-drawn controls shared by recipe-viewer multiblock previews. */
 final class MultiblockPreviewControls {
-    private static final int BORDER_COLOR = 0xFF000000;
-    private static final int HOVER_BORDER_COLOR = 0xFFFFFFFF;
-    private static final int FACE_COLOR = 0xFF6E6E6E;
-    private static final int PRESSED_FACE_COLOR = 0xFF6D6D6D;
-    private static final int DISABLED_FACE_COLOR = 0xFF2B2B2B;
-    private static final int LIGHT_EDGE_COLOR = 0xFFAAAAAA;
-    private static final int DARK_EDGE_COLOR = 0xFF555555;
-    private static final int PRESSED_LIGHT_EDGE_COLOR = 0xFF707070;
-    private static final int DISABLED_LIGHT_EDGE_COLOR = 0xFF303030;
-    private static final int DISABLED_DARK_EDGE_COLOR = 0xFF242424;
-    private static final int ICON_COLOR = 0xFFE0E0E0;
-    private static final int HOVER_ICON_COLOR = 0xFFFFFFFF;
-    private static final int DISABLED_ICON_COLOR = 0xFFA0A0A0;
-    private static final int INSET_FACE_COLOR = 0xFF303030;
+    static final int INK = 0xFF303048;
+    static final int MUTED = 0xFF53566F;
+    static final int LIGHT = 0xFFF2F3FF;
+    static final int ACCENT = 0xFF31669E;
+    static final int ACTIVE = 0xFF424F83;
+    static final int EDGE = 0xFF7E8196;
+    static final int PANEL = 0xFFC9CBD7;
 
-    static void drawIconButton(
-            GuiGraphics guiGraphics,
-            int x,
-            int y,
-            int width,
-            int height,
-            PixelIcon icon,
-            boolean pressed,
-            boolean contentPressed,
-            boolean enabled,
-            boolean hovered) {
-        drawButtonFrame(guiGraphics, x, y, width, height, pressed, enabled, enabled && hovered);
-        int color = !enabled
-                ? DISABLED_ICON_COLOR
-                : hovered ? HOVER_ICON_COLOR : ICON_COLOR;
-        drawPixelIcon(guiGraphics, x, y, width, height, icon, color, contentPressed);
-    }
+    static final int SURFACE = 0xFFE4E5EC;
+    static final int SELECTED = 0xFFA1D2FC;
 
-    static void drawTextButton(
-            GuiGraphics guiGraphics,
-            Font font,
-            int x,
-            int y,
-            int width,
-            int height,
-            Component label,
-            boolean pressed,
-            boolean hovered) {
-        drawButtonFrame(guiGraphics, x, y, width, height, pressed, true, hovered);
-        String value = label.getString();
-        int maxWidth = Math.max(0, width - 6);
-        if (font.width(value) > maxWidth) {
-            value = font.plainSubstrByWidth(value, maxWidth);
+    record Rect(int x, int y, int w, int h) {
+        int right() {
+            return x + w;
         }
-        int textX = x + (width - font.width(value)) / 2;
-        int textY = y + (height - font.lineHeight) / 2 + 1;
-        int color = hovered ? HOVER_ICON_COLOR : ICON_COLOR;
-        guiGraphics.drawString(font, value, textX, textY, color, false);
-    }
 
-    static void drawInsetLabel(
-            GuiGraphics guiGraphics,
-            Font font,
-            int x,
-            int y,
-            int width,
-            int height,
-            Component label) {
-        int right = x + width;
-        int bottom = y + height;
-        guiGraphics.fill(x, y, right, bottom, BORDER_COLOR);
-        guiGraphics.fill(x + 1, y + 1, right - 1, bottom - 1, INSET_FACE_COLOR);
-        guiGraphics.fill(x + 1, y + 1, right - 1, y + 2, DARK_EDGE_COLOR);
-        guiGraphics.fill(x + 1, y + 1, x + 2, bottom - 1, DARK_EDGE_COLOR);
-        guiGraphics.fill(x + 1, bottom - 2, right - 1, bottom - 1, LIGHT_EDGE_COLOR);
-        guiGraphics.fill(right - 2, y + 1, right - 1, bottom - 1, LIGHT_EDGE_COLOR);
-
-        String value = label.getString();
-        int maxWidth = Math.max(0, width - 6);
-        if (font.width(value) > maxWidth) {
-            value = font.plainSubstrByWidth(value, maxWidth);
+        int bottom() {
+            return y + h;
         }
-        int textX = x + (width - font.width(value)) / 2;
-        int textY = y + (height - font.lineHeight) / 2 + 1;
-        guiGraphics.drawString(font, value, textX, textY, ICON_COLOR, false);
-    }
 
-    private static void drawButtonFrame(
-            GuiGraphics guiGraphics,
-            int x,
-            int y,
-            int width,
-            int height,
-            boolean pressed,
-            boolean enabled,
-            boolean hovered) {
-        int right = x + width;
-        int bottom = y + height;
-        int border = hovered ? HOVER_BORDER_COLOR : BORDER_COLOR;
-        int face = !enabled ? DISABLED_FACE_COLOR : pressed ? PRESSED_FACE_COLOR : FACE_COLOR;
-        int topLeft = !enabled
-                ? DISABLED_LIGHT_EDGE_COLOR
-                : pressed ? DARK_EDGE_COLOR : LIGHT_EDGE_COLOR;
-        int bottomRight = !enabled
-                ? DISABLED_DARK_EDGE_COLOR
-                : pressed ? PRESSED_LIGHT_EDGE_COLOR : DARK_EDGE_COLOR;
+        boolean contains(double mouseX, double mouseY) {
+            return mouseX >= x && mouseX < right() && mouseY >= y && mouseY < bottom();
+        }
 
-        guiGraphics.fill(x, y, right, bottom, border);
-        guiGraphics.fill(x + 1, y + 1, right - 1, bottom - 1, face);
-        guiGraphics.fill(x + 1, y + 1, right - 1, y + 2, topLeft);
-        guiGraphics.fill(x + 1, y + 1, x + 2, bottom - 1, topLeft);
-        guiGraphics.fill(x + 1, bottom - 2, right - 1, bottom - 1, bottomRight);
-        guiGraphics.fill(right - 2, y + 1, right - 1, bottom - 1, bottomRight);
-    }
+        void fill(GuiGraphics g, int color) {
+            g.fill(x, y, right(), bottom(), color);
+        }
 
-    private static void drawPixelIcon(
-            GuiGraphics guiGraphics,
-            int x,
-            int y,
-            int width,
-            int height,
-            PixelIcon icon,
-            int color,
-            boolean contentPressed) {
-        String[] pixels = icon.pixels;
-        double pressOffset = contentPressed ? 0.5D : 0.0D;
-        double startX = x + (width - icon.inkWidth) / 2.0D - icon.minX + pressOffset;
-        double startY = y + (height - icon.inkHeight) / 2.0D - icon.minY + pressOffset;
-        var pose = guiGraphics.pose();
-        pose.pushPose();
-        pose.translate(startX, startY, 0.0D);
+        void label(GuiGraphics g, Font font, String text, int color) {
+            g.drawString(font, text, x + (w - font.width(text)) / 2, y + (h - 8) / 2, color, false);
+        }
 
-        for (int row = 0; row < pixels.length; row++) {
-            String line = pixels[row];
-            int column = 0;
-            while (column < line.length()) {
-                int runStart = line.indexOf('#', column);
-                if (runStart < 0) {
-                    break;
+        void inset(GuiGraphics g, int fill) {
+            fill(g, LIGHT);
+            g.fill(x, y, right() - 1, bottom() - 1, EDGE);
+            g.fill(x + 1, y + 1, right() - 1, bottom() - 1, fill);
+        }
+
+        void tab(GuiGraphics g, Font font, Component text, boolean active, boolean hover) {
+            background(g, active, hover);
+            label(g, font, text.getString(), INK);
+        }
+
+        void background(GuiGraphics g, boolean active, boolean hover) {
+            Icon bg = hover ? Icon.TOOLBAR_BUTTON_BACKGROUND_HOVER
+                    : active ? Icon.TOOLBAR_BUTTON_BACKGROUND_FOCUS : Icon.TOOLBAR_BUTTON_BACKGROUND;
+            // Keep the AE2 bevel at native pixel size even on wider text buttons.
+            bg.getBlitter().src(bg.x, bg.y, 3, 20).dest(x, y).blit(g);
+            bg.getBlitter().src(bg.x + 3, bg.y, 12, 20).dest(x + 3, y, w - 6, 20).blit(g);
+            bg.getBlitter().src(bg.x + 15, bg.y, 3, 20).dest(right() - 3, y).blit(g);
+        }
+
+        void button(GuiGraphics g, PixelIcon icon, boolean active, boolean hover, boolean enabled) {
+            background(g, active, enabled && hover);
+            int color = !enabled ? EDGE : active ? ACTIVE : INK;
+            int left = x + w / 2 - 4;
+            int top = y + 5;
+            for (int row = 0; row < icon.pixels.length; row++) {
+                String line = icon.pixels[row];
+                for (int i = line.indexOf('#'); i >= 0; ) {
+                    int end = line.indexOf('.', i);
+                    if (end < 0) {
+                        end = line.length();
+                    }
+                    g.fill(left + i, top + row, left + end, top + row + 1, color);
+                    i = line.indexOf('#', end);
                 }
-                int runEnd = runStart + 1;
-                while (runEnd < line.length() && line.charAt(runEnd) == '#') {
-                    runEnd++;
-                }
-                guiGraphics.fill(
-                        runStart,
-                        row,
-                        runEnd,
-                        row + 1,
-                        color);
-                column = runEnd;
             }
         }
-        pose.popPose();
+    }
+
+    /** GuiGraphics scissor coordinates are absolute and do not follow PoseStack translations. */
+    static void enableLocalScissor(
+            GuiGraphics guiGraphics,
+            int left,
+            int top,
+            int right,
+            int bottom) {
+        Matrix4f pose = guiGraphics.pose().last().pose();
+        Vector3f first = pose.transformPosition(new Vector3f(left, top, 0.0F));
+        Vector3f second = pose.transformPosition(new Vector3f(right, bottom, 0.0F));
+        int screenLeft = (int) Math.floor(Math.min(first.x, second.x));
+        int screenTop = (int) Math.floor(Math.min(first.y, second.y));
+        int screenRight = (int) Math.ceil(Math.max(first.x, second.x));
+        int screenBottom = (int) Math.ceil(Math.max(first.y, second.y));
+        guiGraphics.enableScissor(screenLeft, screenTop, screenRight, screenBottom);
     }
 
     enum PixelIcon {
         RESET_VIEW(
-                "...###...",
-                "...#.#...",
-                "...#.#...",
-                "###...###",
-                "#...#...#",
-                "###...###",
-                "...#.#...",
-                "...#.#...",
+                "...####..",
+                "..#....#.",
+                ".#......#",
+                ".#......#",
+                "###.....#",
+                ".#......#",
+                ".......#.",
+                "..#...#..",
                 "...###..."),
         PLAY(
                 "..#......",
@@ -208,36 +148,16 @@ final class MultiblockPreviewControls {
                 ".###..##.",
                 ".####....",
                 "#........"),
-        LAYERS_FULL(
-                ".#######.",
-                "..#####..",
-                ".........",
-                ".#######.",
-                "..#####..",
-                ".........",
-                ".#######.",
-                "..#####..",
-                "........."),
-        LAYERS_UP_TO(
-                ".........",
-                ".........",
-                ".........",
-                ".#######.",
-                "..#####..",
-                ".........",
-                ".#######.",
-                "..#####..",
-                "........."),
-        LAYERS_SINGLE(
-                ".........",
-                ".........",
-                ".........",
-                ".#######.",
-                "..#####..",
-                ".........",
-                ".........",
-                ".........",
-                "........."),
+        PLAN(
+                "#########",
+                "#..#.#..#",
+                "#..#.#..#",
+                "#########",
+                "#..#.#..#",
+                "#########",
+                "#..#.#..#",
+                "#..#.#..#",
+                "#########"),
         MINUS(
                 ".........",
                 ".........",
@@ -260,35 +180,9 @@ final class MultiblockPreviewControls {
                 ".........");
 
         private final String[] pixels;
-        private final int minX;
-        private final int minY;
-        private final int inkWidth;
-        private final int inkHeight;
 
         PixelIcon(String... pixels) {
             this.pixels = pixels;
-            int left = Integer.MAX_VALUE;
-            int top = Integer.MAX_VALUE;
-            int right = Integer.MIN_VALUE;
-            int bottom = Integer.MIN_VALUE;
-            for (int y = 0; y < pixels.length; y++) {
-                String row = pixels[y];
-                for (int x = 0; x < row.length(); x++) {
-                    if (row.charAt(x) == '#') {
-                        left = Math.min(left, x);
-                        top = Math.min(top, y);
-                        right = Math.max(right, x);
-                        bottom = Math.max(bottom, y);
-                    }
-                }
-            }
-            if (left == Integer.MAX_VALUE) {
-                throw new IllegalArgumentException("Pixel icon must not be empty");
-            }
-            this.minX = left;
-            this.minY = top;
-            this.inkWidth = right - left + 1;
-            this.inkHeight = bottom - top + 1;
         }
     }
 

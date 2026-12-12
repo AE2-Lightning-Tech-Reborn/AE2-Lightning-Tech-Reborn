@@ -1,1032 +1,448 @@
 package com.moakiee.ae2lt.integration.recipeviewer.multiblock;
 
-import java.util.ArrayList;
+import static com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockPreviewControls.*;
+
 import java.util.List;
 import java.util.Optional;
 
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
+import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipe.Cell;
 
-import com.mojang.blaze3d.platform.Lighting;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
-
+import appeng.client.gui.Icon;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.RenderShape;
-import net.neoforged.neoforge.client.model.data.ModelData;
 
-import appeng.client.render.overlay.OverlayRenderType;
-
-/** Viewer-neutral, interactive orthographic 3D multiblock preview. */
+/** Shared Tianshu construction guide. Slot rendering and recipe navigation belong to the viewer. */
 public final class InteractiveMultiblockPreview {
     public static final int DEFAULT_WIDTH = 300;
     public static final int DEFAULT_HEIGHT = 184;
     public static final int MAX_ALTERNATIVE_SLOTS = 7;
 
-    private static final int NAME_Y = 1;
-    private static final int TOOLBAR_Y = 14;
-    private static final int TOOLBAR_HEIGHT = 16;
-    private static final int VIEW_X = 2;
-    private static final int VIEW_Y = 31;
-    private static final int PANEL_WIDTH = 105;
-    private static final int FOOTER_HEIGHT = 17;
-    private static final int PANEL_TAB_HEIGHT = 15;
-    private static final int MATERIAL_ROW_HEIGHT = 26;
+    enum Mode {
+        FULL, UP_TO, SINGLE;
 
-    private static final float DEFAULT_YAW = 225.0F;
-    private static final float DEFAULT_PITCH = 30.0F;
-    private static final float MIN_ZOOM = 0.35F;
-    private static final float MAX_ZOOM = 3.5F;
-    private static final float AUTO_ROTATION_PER_TICK = 0.35F;
-    private static final float MODEL_Z = 80.0F;
-    private static final float DEPTH_SCALE_FACTOR = 0.1F;
-
-    private static final int PANEL_BACKGROUND = 0xFF181818;
-    private static final int VIEW_BACKGROUND = 0xFF101010;
-    private static final int BORDER_COLOR = 0xFF626262;
-    private static final int HOVER_COLOR = 0xFF353535;
-    private static final int BUTTON_COLOR = 0xFF262626;
-    private static final int TEXT_COLOR = 0xFFFFFFFF;
-    private static final int MUTED_TEXT_COLOR = 0xFFD0D0D0;
-    private static final int FOOTER_TEXT_COLOR = 0xFF000000;
-    private static final int SELECTED_GLOW_ALPHA = 132;
-    private static final int HOVERED_GLOW_ALPHA = 190;
+        boolean includes(int y, int layer) {
+            return switch (this) {
+                case FULL -> true;
+                case UP_TO -> y <= layer;
+                case SINGLE -> y == layer;
+            };
+        }
+    }
 
     private final MultiblockStructureRecipe recipe;
-    private final int width;
-    private final int height;
-    private final int panelX;
-    private final int panelY;
-    private final int panelHeight;
-    private final int viewWidth;
-    private final int viewHeight;
-    private final float baseScale;
-    private final SlotDelegate slots;
+    private final Rect frame;
+    private final Rect view;
+    private final Rect rail;
+    private final Rect layerLabel;
+    private final Rect down;
+    private final Rect up;
+    private final Rect reset;
+    private final Rect rotate;
+    private final Rect shell;
+    private final Rect plan;
+    private final Rect help;
+    private final MultiblockCamera camera;
+    private final MultiblockPartsPanel panel;
+    private final Cell controller;
+    private final int tile;
+    private final int gridX;
+    private final int gridY;
 
-    private final UiRect resetButton = new UiRect(2, TOOLBAR_Y, 16, TOOLBAR_HEIGHT);
-    private final UiRect autoButton = new UiRect(20, TOOLBAR_Y, 16, TOOLBAR_HEIGHT);
-    private final UiRect shellButton = new UiRect(38, TOOLBAR_Y, 16, TOOLBAR_HEIGHT);
-    private final UiRect layerModeButton = new UiRect(56, TOOLBAR_Y, 16, TOOLBAR_HEIGHT);
-    private final UiRect layerDownButton = new UiRect(76, TOOLBAR_Y, 16, TOOLBAR_HEIGHT);
-    private final UiRect layerUpButton = new UiRect(145, TOOLBAR_Y, 16, TOOLBAR_HEIGHT);
-
-    private float yaw = DEFAULT_YAW;
-    private float pitch = DEFAULT_PITCH;
-    private float zoom = 1.0F;
-    private float panX;
-    private float panY;
-    private boolean autoRotate = true;
+    private List<Cell> visible;
+    private Cell selected;
+    private Block isolate;
+    private boolean autoRotate;
     private boolean hideShell;
-    private LayerMode layerMode = LayerMode.FULL;
+    private boolean blueprint;
+    private Mode mode = Mode.FULL;
     private int layer;
-    private int materialScroll;
-    private PanelTab panelTab = PanelTab.MATERIALS;
-    private MultiblockStructureRecipe.Cell selectedCell;
-    private MultiblockStructureRecipe.Cell hoveredCell;
-    private UiRect transientPressedButton;
-    private int transientPressedTicks;
+    private boolean dragged;
 
-    public InteractiveMultiblockPreview(
-            MultiblockStructureRecipe recipe,
-            int width,
-            int height,
-            SlotDelegate slots) {
+    public InteractiveMultiblockPreview(MultiblockStructureRecipe recipe, int width, int height, SlotDelegate slots) {
         this.recipe = recipe;
-        this.width = width;
-        this.height = height;
-        this.panelX = width - PANEL_WIDTH - 2;
-        this.panelY = VIEW_Y;
-        this.panelHeight = height - VIEW_Y - FOOTER_HEIGHT;
-        this.viewWidth = panelX - VIEW_X - 4;
-        this.viewHeight = panelHeight;
-        this.layer = (recipe.sizeY() - 1) / 2;
-        this.slots = slots;
-
-        float horizontal = (float) Math.hypot(recipe.sizeX(), recipe.sizeZ());
-        float projectedHeight = recipe.sizeY() * 0.866F + horizontal * 0.5F;
-        float widthScale = viewWidth * 0.90F / Math.max(1.0F, horizontal);
-        float heightScale = viewHeight * 0.90F / Math.max(1.0F, projectedHeight);
-        this.baseScale = Math.min(widthScale, heightScale);
+        frame = new Rect(0, 0, width, height);
+        view = new Rect(4, 23, width - 150, height - 50);
+        rail = new Rect(view.right() + 2, view.y(), 18, view.h());
+        int barY = view.bottom() + 3;
+        up = new Rect(rail.right() - 18, barY, 18, 20);
+        int gap = 2;
+        int labelWidth = 37;
+        layerLabel = new Rect(up.x() - gap - labelWidth, barY, labelWidth, up.h());
+        down = new Rect(layerLabel.x() - gap - up.w(), barY, up.w(), up.h());
+        reset = new Rect(rail.right() + 4, barY, 22, 20);
+        rotate = new Rect(reset.x() + 24, barY, 22, 20);
+        shell = new Rect(rotate.x() + 24, barY, 22, 20);
+        plan = new Rect(shell.x() + 24, barY, 22, 20);
+        help = new Rect(plan.x() + 24, barY, 22, 20);
+        controller = recipe.cells().stream().filter(c -> c.localPos().equals(recipe.controller())).findFirst().orElseThrow();
+        camera = new MultiblockCamera(recipe, view);
+        panel = new MultiblockPartsPanel(recipe, slots, new Rect(reset.x(), view.y(), help.right() - reset.x(), view.h()));
+        tile = Math.min((view.w() - 22) / recipe.sizeX(), (view.h() - 19) / recipe.sizeZ());
+        gridX = view.x() + (view.w() - tile * recipe.sizeX()) / 2 + 3;
+        gridY = view.y() + (view.h() - tile * recipe.sizeZ()) / 2 + 5;
+        layer = recipe.sizeY() / 2;
+        refresh();
     }
 
-    public void drawWidget(GuiGraphics guiGraphics, double mouseX, double mouseY) {
-        Minecraft minecraft = Minecraft.getInstance();
-        Font font = minecraft.font;
-
-        hoveredCell = inside(VIEW_X, VIEW_Y, viewWidth, viewHeight, mouseX, mouseY)
-                ? pickCell(mouseX, mouseY)
-                : null;
-
-        drawHeader(guiGraphics, font);
-        drawToolbar(guiGraphics, font, mouseX, mouseY);
-        drawViewport(guiGraphics);
-        drawPanel(guiGraphics, font, mouseX, mouseY);
-        drawFooter(guiGraphics, font);
-    }
-
-    private void drawHeader(GuiGraphics guiGraphics, Font font) {
-        drawTrimmed(guiGraphics, font, recipe.title(), 2, NAME_Y, width - 70, TEXT_COLOR);
-        String dimensions = recipe.sizeX() + "x" + recipe.sizeY() + "x" + recipe.sizeZ();
-        guiGraphics.drawString(font, dimensions, width - font.width(dimensions) - 2, NAME_Y, MUTED_TEXT_COLOR, false);
-    }
-
-    private void drawToolbar(GuiGraphics guiGraphics, Font font, double mouseX, double mouseY) {
-        drawControlButton(
-                guiGraphics,
-                resetButton,
-                MultiblockPreviewControls.PixelIcon.RESET_VIEW,
-                false,
-                true,
-                mouseX,
-                mouseY);
-        drawControlButton(
-                guiGraphics,
-                autoButton,
-                autoRotate ? MultiblockPreviewControls.PixelIcon.PAUSE : MultiblockPreviewControls.PixelIcon.PLAY,
-                autoRotate,
-                true,
-                mouseX,
-                mouseY);
-        drawControlButton(
-                guiGraphics,
-                shellButton,
-                hideShell
-                        ? MultiblockPreviewControls.PixelIcon.SHELL_HIDDEN
-                        : MultiblockPreviewControls.PixelIcon.SHELL,
-                hideShell,
-                true,
-                mouseX,
-                mouseY);
-        drawControlButton(
-                guiGraphics,
-                layerModeButton,
-                layerMode.icon(),
-                layerMode != LayerMode.FULL,
-                true,
-                mouseX,
-                mouseY);
-        drawControlButton(
-                guiGraphics,
-                layerDownButton,
-                MultiblockPreviewControls.PixelIcon.MINUS,
-                false,
-                layer > 0,
-                mouseX,
-                mouseY);
-        drawControlButton(
-                guiGraphics,
-                layerUpButton,
-                MultiblockPreviewControls.PixelIcon.PLUS,
-                false,
-                layer < recipe.sizeY() - 1,
-                mouseX,
-                mouseY);
-
-        UiRect layerLabel = layerLabelRect();
-        Component text = Component.translatable(
-                "jei.ae2lt.multiblock.layer",
-                layer + 1,
-                recipe.sizeY());
-        MultiblockPreviewControls.drawInsetLabel(
-                guiGraphics,
-                font,
-                layerLabel.x(),
-                layerLabel.y(),
-                layerLabel.width(),
-                layerLabel.height(),
-                text);
-    }
-
-    private void drawControlButton(
-            GuiGraphics guiGraphics,
-            UiRect rect,
-            MultiblockPreviewControls.PixelIcon icon,
-            boolean pressed,
-            boolean enabled,
-            double mouseX,
-            double mouseY) {
-        boolean transientPressed = transientPressedTicks > 0 && rect.equals(transientPressedButton);
-        MultiblockPreviewControls.drawIconButton(
-                guiGraphics,
-                rect.x(),
-                rect.y(),
-                rect.width(),
-                rect.height(),
-                icon,
-                pressed || transientPressed,
-                transientPressed,
-                enabled,
-                rect.contains(mouseX, mouseY));
-    }
-
-    private void drawViewport(GuiGraphics guiGraphics) {
-        guiGraphics.fill(VIEW_X, VIEW_Y, VIEW_X + viewWidth, VIEW_Y + viewHeight, VIEW_BACKGROUND);
-        guiGraphics.renderOutline(VIEW_X, VIEW_Y, viewWidth, viewHeight, BORDER_COLOR);
-        enableLocalScissor(
-                guiGraphics,
-                VIEW_X + 1,
-                VIEW_Y + 1,
-                VIEW_X + viewWidth - 1,
-                VIEW_Y + viewHeight - 1);
-
-        Minecraft client = Minecraft.getInstance();
-        var bufferSource = client.renderBuffers().bufferSource();
-        var blockRenderer = client.getBlockRenderer();
-        PoseStack pose = guiGraphics.pose();
-        float scale = renderScale();
-
-        pose.pushPose();
-        pose.translate(viewCenterX() + panX, viewCenterY() + panY, MODEL_Z);
-        pose.scale(scale, -scale, scale * DEPTH_SCALE_FACTOR);
-        pose.mulPose(Axis.XP.rotationDegrees(pitch));
-        pose.mulPose(Axis.YP.rotationDegrees(yaw));
-        pose.translate(-recipe.sizeX() / 2.0F, -recipe.sizeY() / 2.0F, -recipe.sizeZ() / 2.0F);
-
-        for (var cell : recipe.cells()) {
-            if (!isVisible(cell) || cell.state().getRenderShape() == RenderShape.ENTITYBLOCK_ANIMATED) {
-                continue;
-            }
-            pose.pushPose();
-            pose.translate(cell.localPos().getX(), cell.localPos().getY(), cell.localPos().getZ());
-            blockRenderer.renderSingleBlock(
-                    cell.state(),
-                    pose,
-                    bufferSource,
-                    LightTexture.FULL_BRIGHT,
-                    OverlayTexture.NO_OVERLAY,
-                    ModelData.EMPTY,
-                    null);
-            pose.popPose();
+    private void refresh() {
+        visible = recipe.cells().stream()
+                .filter(c -> mode.includes(c.localPos().getY(), layer) && (!hideShell || !c.shell()))
+                .toList();
+        if (selected != null && (!visible.contains(selected) || !blueprint && selected.state().isAir())) {
+            selected = null;
         }
-        bufferSource.endBatch();
-
-        if (selectedCell != null && selectedCell != hoveredCell && isVisible(selectedCell)) {
-            renderGlowCube(pose, bufferSource, selectedCell, SELECTED_GLOW_ALPHA);
-        }
-        if (hoveredCell != null && isVisible(hoveredCell)) {
-            renderGlowCube(pose, bufferSource, hoveredCell, HOVERED_GLOW_ALPHA);
-        }
-        pose.popPose();
-        bufferSource.endBatch(OverlayRenderType.getBlockHilightFace());
-        Lighting.setupFor3DItems();
-        guiGraphics.disableScissor();
+        isolate = null;
+        panel.update(visible, selected);
     }
 
-    private static void renderGlowCube(
-            PoseStack pose,
-            MultiBufferSource bufferSource,
-            MultiblockStructureRecipe.Cell cell,
-            int alpha) {
-        VertexConsumer consumer = bufferSource.getBuffer(OverlayRenderType.getBlockHilightFace());
-        pose.pushPose();
-        pose.translate(
-                cell.localPos().getX(),
-                cell.localPos().getY(),
-                cell.localPos().getZ());
-
-        Matrix4f matrix = pose.last().pose();
-        float low = -0.025F;
-        float high = 1.025F;
-
-        glowQuad(consumer, matrix, alpha,
-                low, low, low, high, low, low, high, low, high, low, low, high, 0.0F, -1.0F, 0.0F);
-        glowQuad(consumer, matrix, alpha,
-                low, high, high, high, high, high, high, high, low, low, high, low, 0.0F, 1.0F, 0.0F);
-        glowQuad(consumer, matrix, alpha,
-                low, low, low, low, high, low, high, high, low, high, low, low, 0.0F, 0.0F, -1.0F);
-        glowQuad(consumer, matrix, alpha,
-                high, low, high, high, high, high, low, high, high, low, low, high, 0.0F, 0.0F, 1.0F);
-        glowQuad(consumer, matrix, alpha,
-                low, low, high, low, high, high, low, high, low, low, low, low, -1.0F, 0.0F, 0.0F);
-        glowQuad(consumer, matrix, alpha,
-                high, low, low, high, high, low, high, high, high, high, low, high, 1.0F, 0.0F, 0.0F);
-        pose.popPose();
+    private float midY() {
+        return switch (mode) {
+            case FULL -> recipe.sizeY() / 2F;
+            case UP_TO -> (layer + 1) / 2F;
+            case SINGLE -> layer + 0.5F;
+        };
     }
 
-    private static void glowQuad(
-            VertexConsumer consumer,
-            Matrix4f matrix,
-            int alpha,
-            float x1, float y1, float z1,
-            float x2, float y2, float z2,
-            float x3, float y3, float z3,
-            float x4, float y4, float z4,
-            float normalX, float normalY, float normalZ) {
-        consumer.addVertex(matrix, x1, y1, z1).setColor(255, 220, 0, alpha)
-                .setNormal(normalX, normalY, normalZ);
-        consumer.addVertex(matrix, x2, y2, z2).setColor(255, 220, 0, alpha)
-                .setNormal(normalX, normalY, normalZ);
-        consumer.addVertex(matrix, x3, y3, z3).setColor(255, 220, 0, alpha)
-                .setNormal(normalX, normalY, normalZ);
-        consumer.addVertex(matrix, x4, y4, z4).setColor(255, 220, 0, alpha)
-                .setNormal(normalX, normalY, normalZ);
+    private Rect modeTab(Mode value) {
+        int stride = (down.x() - view.x()) / 3;
+        return new Rect(view.x() + value.ordinal() * stride, down.y(), stride - 2, 20);
     }
 
-    private void drawPanel(GuiGraphics guiGraphics, Font font, double mouseX, double mouseY) {
-        guiGraphics.fill(panelX, panelY, panelX + PANEL_WIDTH, panelY + panelHeight, PANEL_BACKGROUND);
-        guiGraphics.renderOutline(panelX, panelY, PANEL_WIDTH, panelHeight, BORDER_COLOR);
-
-        UiRect materialsTab = materialsTabRect();
-        UiRect detailsTab = detailsTabRect();
-        MultiblockPreviewControls.drawTextButton(
-                guiGraphics,
-                font,
-                materialsTab.x(),
-                materialsTab.y(),
-                materialsTab.width(),
-                materialsTab.height(),
-                Component.translatable("jei.ae2lt.multiblock.materials"),
-                panelTab == PanelTab.MATERIALS,
-                materialsTab.contains(mouseX, mouseY));
-        MultiblockPreviewControls.drawTextButton(
-                guiGraphics,
-                font,
-                detailsTab.x(),
-                detailsTab.y(),
-                detailsTab.width(),
-                detailsTab.height(),
-                Component.translatable("jei.ae2lt.multiblock.details"),
-                panelTab == PanelTab.DETAILS,
-                detailsTab.contains(mouseX, mouseY));
-
-        if (panelTab == PanelTab.MATERIALS) {
-            drawMaterials(guiGraphics, font, mouseX, mouseY);
-        } else {
-            drawDetails(guiGraphics, font);
-        }
+    private Rect layerRow(int index) {
+        int y = rail.y() + rail.h() * (recipe.sizeY() - index - 1) / recipe.sizeY();
+        int bottom = rail.y() + rail.h() * (recipe.sizeY() - index) / recipe.sizeY();
+        return new Rect(rail.x(), y, rail.w(), bottom - y);
     }
 
-    private void drawMaterials(GuiGraphics guiGraphics, Font font, double mouseX, double mouseY) {
-        int contentTop = panelContentTop();
-        int contentBottom = panelContentBottom();
-        enableLocalScissor(guiGraphics, panelX + 1, contentTop, panelX + PANEL_WIDTH - 1, contentBottom);
-
-        List<MultiblockStructureRecipe.MaterialEntry> materials = recipe.materials();
-        int count = Math.min(materials.size(), slots.materialSlotCount());
-        for (int i = 0; i < count; i++) {
-            int rowY = materialRowY(i);
-            if (rowY + MATERIAL_ROW_HEIGHT <= contentTop || rowY >= contentBottom) {
-                continue;
-            }
-
-            boolean hovered = inside(
-                    panelX + 1,
-                    rowY,
-                    PANEL_WIDTH - 2,
-                    MATERIAL_ROW_HEIGHT,
-                    mouseX,
-                    mouseY);
-            guiGraphics.fill(
-                    panelX + 1,
-                    rowY,
-                    panelX + PANEL_WIDTH - 1,
-                    rowY + MATERIAL_ROW_HEIGHT,
-                    hovered ? HOVER_COLOR : (i % 2 == 0 ? 0xFF202020 : 0xFF1C1C1C));
-
-            slots.drawMaterialSlot(guiGraphics, i, panelX + 4, rowY + 4);
-            var material = materials.get(i);
-            int textX = panelX + 27;
-            int textWidth = PANEL_WIDTH - 34;
-            drawTrimmed(guiGraphics, font, material.block().getName(), textX, rowY + 3,
-                    textWidth, TEXT_COLOR);
-            drawTrimmed(
-                    guiGraphics,
-                    font,
-                    Component.translatable("jei.ae2lt.multiblock.count", material.count()),
-                    textX,
-                    rowY + 14,
-                    textWidth,
-                    MUTED_TEXT_COLOR);
-        }
-        guiGraphics.disableScissor();
-        drawMaterialScrollbar(guiGraphics);
-    }
-
-    private void drawMaterialScrollbar(GuiGraphics guiGraphics) {
-        int maxScroll = maxMaterialScroll();
-        if (maxScroll <= 0) {
-            return;
-        }
-        int trackTop = panelContentTop() + 1;
-        int trackHeight = panelContentHeight() - 2;
-        int trackX = panelX + PANEL_WIDTH - 4;
-        int contentHeight = recipe.materials().size() * MATERIAL_ROW_HEIGHT;
-        int thumbHeight = Math.max(12, trackHeight * panelContentHeight() / contentHeight);
-        int thumbTravel = Math.max(0, trackHeight - thumbHeight);
-        int thumbY = trackTop + (int) Math.round((double) materialScroll / maxScroll * thumbTravel);
-        guiGraphics.fill(trackX, trackTop, trackX + 2, trackTop + trackHeight, 0xFF303030);
-        guiGraphics.fill(trackX, thumbY, trackX + 2, thumbY + thumbHeight, 0xFFB0B0B0);
-    }
-
-    private void drawDetails(GuiGraphics guiGraphics, Font font) {
-        int contentTop = panelContentTop();
-        if (selectedCell == null) {
-            List<net.minecraft.util.FormattedCharSequence> lines = font.split(
-                    Component.translatable("jei.ae2lt.multiblock.select_hint"),
-                    PANEL_WIDTH - 10);
-            int y = contentTop + 5;
-            for (var line : lines) {
-                guiGraphics.drawString(font, line, panelX + 5, y, MUTED_TEXT_COLOR, false);
-                y += font.lineHeight + 2;
-            }
-            return;
-        }
-
-        Block selectedBlock = selectedCell.state().getBlock();
-        slots.drawSelectedBlockSlot(guiGraphics, selectedBlock, panelX + 4, contentTop + 2);
-        drawTrimmed(guiGraphics, font, selectedBlock.getName(), panelX + 25, contentTop + 3,
-                PANEL_WIDTH - 27, TEXT_COLOR);
-        drawTrimmed(guiGraphics, font,
-                Component.translatable("jei.ae2lt.multiblock.role_label", selectedCell.role()),
-                panelX + 4, contentTop + 24, PANEL_WIDTH - 8, MUTED_TEXT_COLOR);
-        drawTrimmed(guiGraphics, font,
-                Component.translatable(
-                        "jei.ae2lt.multiblock.position",
-                        selectedCell.localPos().getX(),
-                        selectedCell.localPos().getY(),
-                        selectedCell.localPos().getZ()),
-                panelX + 4, contentTop + 35, PANEL_WIDTH - 8, MUTED_TEXT_COLOR);
-        guiGraphics.drawString(
-                font,
-                Component.translatable("jei.ae2lt.multiblock.replacements"),
-                panelX + 4,
-                contentTop + 48,
-                TEXT_COLOR,
-                false);
-
-        List<Block> alternatives = visibleAlternatives();
-        boolean allowsAir = selectedCell.alternatives().contains(Blocks.AIR);
-        if (alternatives.size() == 1 && !allowsAir) {
-            guiGraphics.drawString(
-                    font,
-                    Component.translatable("jei.ae2lt.multiblock.fixed"),
-                    panelX + 4,
-                    contentTop + 62,
-                    MUTED_TEXT_COLOR,
-                    false);
-        } else {
-            for (int i = 0; i < Math.min(alternatives.size(), slots.alternativeSlotCount()); i++) {
-                int x = panelX + 4 + i % 4 * 23;
-                int y = contentTop + 63 + i / 4 * 21;
-                slots.drawAlternativeSlot(guiGraphics, i, alternatives.get(i), x, y);
-            }
-            if (allowsAir) {
-                UiRect airRect = airAlternativeRect();
-                guiGraphics.fill(airRect.x(), airRect.y(), airRect.right(), airRect.bottom(), BUTTON_COLOR);
-                guiGraphics.renderOutline(
-                        airRect.x(),
-                        airRect.y(),
-                        airRect.width(),
-                        airRect.height(),
-                        BORDER_COLOR);
-                String airMarker = "X";
-                guiGraphics.drawString(
-                        font,
-                        airMarker,
-                        airRect.x() + (airRect.width() - font.width(airMarker)) / 2,
-                        airRect.y() + 5,
-                        MUTED_TEXT_COLOR,
-                        false);
+    private int layerAt(double x, double y) {
+        for (int i = 0; i < recipe.sizeY(); i++) {
+            if (layerRow(i).contains(x, y)) {
+                return i;
             }
         }
-
-        if (!selectedCell.rules().isEmpty()) {
-            int ruleY = panelContentBottom() - font.lineHeight - 2;
-            drawTrimmed(guiGraphics, font, selectedCell.rules().getFirst(), panelX + 4, ruleY,
-                    PANEL_WIDTH - 8, MUTED_TEXT_COLOR);
-        }
+        return -1;
     }
 
-    private void drawFooter(GuiGraphics guiGraphics, Font font) {
-        Component controls = Component.translatable("jei.ae2lt.multiblock.controls");
-        drawCenteredTrimmed(
-                guiGraphics,
-                font,
-                controls,
-                new UiRect(2, height - FOOTER_HEIGHT + 3, width - 4, font.lineHeight),
-                FOOTER_TEXT_COLOR);
-    }
-
-    public List<Component> getTooltip(double mouseX, double mouseY) {
-        List<Component> tooltip = new ArrayList<>();
-        Component toolbarTooltip = toolbarTooltip(mouseX, mouseY);
-        if (toolbarTooltip != null) {
-            tooltip.add(toolbarTooltip);
-            return tooltip;
+    private Cell pick(double x, double y) {
+        if (!view.contains(x, y)) {
+            return null;
         }
-
-        if (inside(VIEW_X, VIEW_Y, viewWidth, viewHeight, mouseX, mouseY)) {
-            MultiblockStructureRecipe.Cell hovered = pickCell(mouseX, mouseY);
-            if (hovered != null) {
-                tooltip.add(hovered.state().getBlock().getName());
-                tooltip.add(Component.translatable("jei.ae2lt.multiblock.role_label", hovered.role()));
-                tooltip.add(Component.translatable("jei.ae2lt.multiblock.click_for_details"));
+        if (!blueprint) {
+            return camera.pick(visible, midY(), isolate, x, y);
+        }
+        int col = (int) Math.floor((x - gridX) / tile);
+        int row = (int) Math.floor((y - gridY) / tile);
+        for (Cell cell : visible) {
+            if ((isolate == null || cell.state().is(isolate)) && cell.localPos().getX() == col && cell.localPos().getZ() == row) {
+                return cell;
             }
-            return tooltip;
-        }
-
-        if (!inside(panelX, panelY, PANEL_WIDTH, panelHeight, mouseX, mouseY)) {
-            return tooltip;
-        }
-        if (panelTab == PanelTab.DETAILS && selectedCell != null) {
-            UiRect airRect = airAlternativeRect();
-            if (airRect != null && airRect.contains(mouseX, mouseY)) {
-                tooltip.add(Component.translatable("jei.ae2lt.multiblock.air"));
-            } else if (mouseY >= panelContentBottom() - 14) {
-                tooltip.addAll(selectedCell.rules());
-            }
-        }
-        return tooltip;
-    }
-
-    public Optional<SlotReference> getSlotUnderMouse(double mouseX, double mouseY) {
-        if (panelTab == PanelTab.MATERIALS) {
-            if (!inside(panelX, panelContentTop(), PANEL_WIDTH, panelContentHeight(), mouseX, mouseY)) {
-                return Optional.empty();
-            }
-            for (int i = 0; i < Math.min(recipe.materials().size(), slots.materialSlotCount()); i++) {
-                int rowY = materialRowY(i);
-                if (rowY + MATERIAL_ROW_HEIGHT <= panelContentTop() || rowY >= panelContentBottom()) {
-                    continue;
-                }
-                if (inside(panelX + 4, rowY + 4, 18, 18, mouseX, mouseY)) {
-                    return Optional.of(new SlotReference(SlotKind.MATERIAL, i));
-                }
-            }
-            return Optional.empty();
-        }
-        if (selectedCell == null) {
-            return Optional.empty();
-        }
-
-        if (inside(panelX + 4, panelContentTop() + 2, 18, 18, mouseX, mouseY)) {
-            return Optional.of(new SlotReference(SlotKind.SELECTED, 0));
-        }
-        int visibleCount = Math.min(visibleAlternatives().size(), slots.alternativeSlotCount());
-        for (int i = 0; i < visibleCount; i++) {
-            int x = panelX + 4 + i % 4 * 23;
-            int y = panelContentTop() + 63 + i / 4 * 21;
-            if (inside(x, y, 18, 18, mouseX, mouseY)) {
-                return Optional.of(new SlotReference(SlotKind.ALTERNATIVE, i));
-            }
-        }
-        return Optional.empty();
-    }
-
-    public boolean handleMouseClick(double mouseX, double mouseY, int button, boolean simulate) {
-        if (button != 0 && button != 2) {
-            return false;
-        }
-        if (button == 0 && getSlotUnderMouse(mouseX, mouseY).isPresent()) {
-            return false;
-        }
-        boolean handled = isClickableArea(mouseX, mouseY, button);
-        if (!handled || simulate) {
-            return handled;
-        }
-
-        if (button == 0 && handleToolbarClick(mouseX, mouseY)) {
-            return true;
-        }
-        if (button == 0 && materialsTabRect().contains(mouseX, mouseY)) {
-            playButtonClick();
-            panelTab = PanelTab.MATERIALS;
-            return true;
-        }
-        if (button == 0 && detailsTabRect().contains(mouseX, mouseY)) {
-            playButtonClick();
-            panelTab = PanelTab.DETAILS;
-            return true;
-        }
-        if (inside(VIEW_X, VIEW_Y, viewWidth, viewHeight, mouseX, mouseY)) {
-            autoRotate = false;
-            if (button == 0) {
-                selectedCell = pickCell(mouseX, mouseY);
-                panelTab = selectedCell == null ? PanelTab.MATERIALS : PanelTab.DETAILS;
-            }
-            return true;
-        }
-        return false;
-    }
-
-    public boolean handleMouseDragged(
-            double mouseX,
-            double mouseY,
-            int button,
-            double dragX,
-            double dragY) {
-        if (!inside(VIEW_X, VIEW_Y, viewWidth, viewHeight, mouseX, mouseY)) {
-            return false;
-        }
-        if (button == 2 || (button == 0 && Screen.hasShiftDown())) {
-            panX += (float) dragX;
-            panY += (float) dragY;
-            clampPan();
-        } else if (button == 0) {
-            yaw = wrapDegrees(yaw + (float) dragX * 0.8F);
-            pitch = Mth.clamp(pitch + (float) dragY * 0.8F, -85.0F, 85.0F);
-        } else {
-            return false;
-        }
-        autoRotate = false;
-        return true;
-    }
-
-    public boolean handleMouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (inside(VIEW_X, VIEW_Y, viewWidth, viewHeight, mouseX, mouseY)) {
-            float oldZoom = zoom;
-            zoom = Mth.clamp((float) (zoom * Math.exp(scrollY * 0.12D)), MIN_ZOOM, MAX_ZOOM);
-            float ratio = zoom / oldZoom;
-            float relativeX = (float) mouseX - viewCenterX();
-            float relativeY = (float) mouseY - viewCenterY();
-            panX = relativeX - ratio * (relativeX - panX);
-            panY = relativeY - ratio * (relativeY - panY);
-            clampPan();
-            autoRotate = false;
-            return true;
-        }
-        if (panelTab == PanelTab.MATERIALS
-                && inside(panelX, panelContentTop(), PANEL_WIDTH, panelContentHeight(), mouseX, mouseY)) {
-            materialScroll = Mth.clamp(
-                    materialScroll - (int) Math.round(scrollY * 14.0D),
-                    0,
-                    maxMaterialScroll());
-            return true;
-        }
-        return false;
-    }
-
-    public void tick() {
-        if (transientPressedTicks > 0 && --transientPressedTicks == 0) {
-            transientPressedButton = null;
-        }
-        if (autoRotate) {
-            yaw = wrapDegrees(yaw + AUTO_ROTATION_PER_TICK);
-        }
-    }
-
-    private boolean handleToolbarClick(double mouseX, double mouseY) {
-        if (resetButton.contains(mouseX, mouseY)) {
-            pressButton(resetButton);
-            playButtonClick();
-            resetCamera();
-            return true;
-        }
-        if (autoButton.contains(mouseX, mouseY)) {
-            pressButton(autoButton);
-            playButtonClick();
-            autoRotate = !autoRotate;
-            return true;
-        }
-        if (shellButton.contains(mouseX, mouseY)) {
-            pressButton(shellButton);
-            playButtonClick();
-            hideShell = !hideShell;
-            return true;
-        }
-        if (layerModeButton.contains(mouseX, mouseY)) {
-            pressButton(layerModeButton);
-            playButtonClick();
-            layerMode = layerMode.next();
-            return true;
-        }
-        if (layerDownButton.contains(mouseX, mouseY)) {
-            if (layer > 0) {
-                pressButton(layerDownButton);
-                playButtonClick();
-                layer--;
-            }
-            return true;
-        }
-        if (layerUpButton.contains(mouseX, mouseY)) {
-            if (layer < recipe.sizeY() - 1) {
-                pressButton(layerUpButton);
-                playButtonClick();
-                layer++;
-            }
-            return true;
-        }
-        return false;
-    }
-
-    private void pressButton(UiRect button) {
-        transientPressedButton = button;
-        transientPressedTicks = 2;
-    }
-
-    private static void playButtonClick() {
-        Minecraft.getInstance().getSoundManager().play(
-                SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.0F));
-    }
-
-    private boolean isClickableArea(double mouseX, double mouseY, int button) {
-        if (button == 2) {
-            return inside(VIEW_X, VIEW_Y, viewWidth, viewHeight, mouseX, mouseY);
-        }
-        return resetButton.contains(mouseX, mouseY)
-                || autoButton.contains(mouseX, mouseY)
-                || shellButton.contains(mouseX, mouseY)
-                || layerModeButton.contains(mouseX, mouseY)
-                || layerDownButton.contains(mouseX, mouseY)
-                || layerUpButton.contains(mouseX, mouseY)
-                || materialsTabRect().contains(mouseX, mouseY)
-                || detailsTabRect().contains(mouseX, mouseY)
-                || inside(VIEW_X, VIEW_Y, viewWidth, viewHeight, mouseX, mouseY);
-    }
-
-    private Component toolbarTooltip(double mouseX, double mouseY) {
-        if (resetButton.contains(mouseX, mouseY)) {
-            return Component.translatable("jei.ae2lt.multiblock.tooltip.reset");
-        }
-        if (autoButton.contains(mouseX, mouseY)) {
-            return Component.translatable("jei.ae2lt.multiblock.tooltip.auto");
-        }
-        if (shellButton.contains(mouseX, mouseY)) {
-            return Component.translatable("jei.ae2lt.multiblock.tooltip.shell");
-        }
-        if (layerModeButton.contains(mouseX, mouseY)) {
-            return Component.translatable("jei.ae2lt.multiblock.tooltip.layer_mode")
-                    .append(" · ")
-                    .append(layerMode.label());
-        }
-        if (layerDownButton.contains(mouseX, mouseY) || layerUpButton.contains(mouseX, mouseY)
-                || layerLabelRect().contains(mouseX, mouseY)) {
-            return Component.translatable("jei.ae2lt.multiblock.tooltip.layer");
         }
         return null;
     }
 
-    private MultiblockStructureRecipe.Cell pickCell(double mouseX, double mouseY) {
-        MultiblockStructureRecipe.Cell closest = null;
-        float closestDepth = Float.NEGATIVE_INFINITY;
-        for (var cell : recipe.cells()) {
-            if (!isVisible(cell)) {
-                continue;
+    public void drawWidget(GuiGraphics g, double x, double y) {
+        Font font = Minecraft.getInstance().font;
+        Cell hovered = pick(x, y);
+        Block material = panel.materialAt(x, y);
+        frame.fill(g, PANEL);
+        g.renderOutline(0, 0, frame.w(), frame.h(), EDGE);
+        g.fill(1, 1, frame.w() - 1, 2, LIGHT);
+        drawHeader(g, font);
+        view.inset(g, SURFACE);
+        enableLocalScissor(g, view.x() + 1, view.y() + 1, view.right() - 1, view.bottom() - 1);
+        try {
+            if (blueprint) {
+                drawPlan(g, font, hovered, material);
+            } else {
+                drawModel(g, font, hovered, material);
             }
-            ProjectedBounds bounds = project(cell);
-            float padding = Math.max(1.0F, renderScale() * 0.08F);
-            if (mouseX >= bounds.minX() - padding
-                    && mouseX <= bounds.maxX() + padding
-                    && mouseY >= bounds.minY() - padding
-                    && mouseY <= bounds.maxY() + padding
-                    && bounds.depth() > closestDepth) {
-                closest = cell;
-                closestDepth = bounds.depth();
-            }
+        } finally {
+            g.disableScissor();
         }
-        return closest;
+        drawLayers(g, font, x, y, hovered, material);
+        panel.draw(g, font, x, y, hovered, isolate, mode, hideShell);
+        drawTools(g, x, y);
     }
 
-    private ProjectedBounds project(MultiblockStructureRecipe.Cell cell) {
-        Matrix4f transform = modelTransform();
-        float minX = Float.POSITIVE_INFINITY;
-        float minY = Float.POSITIVE_INFINITY;
-        float maxX = Float.NEGATIVE_INFINITY;
-        float maxY = Float.NEGATIVE_INFINITY;
-        float x = cell.localPos().getX();
-        float y = cell.localPos().getY();
-        float z = cell.localPos().getZ();
-        for (int dx = 0; dx <= 1; dx++) {
-            for (int dy = 0; dy <= 1; dy++) {
-                for (int dz = 0; dz <= 1; dz++) {
-                    Vector3f point = new Vector3f(x + dx, y + dy, z + dz);
-                    transform.transformPosition(point);
-                    minX = Math.min(minX, point.x);
-                    minY = Math.min(minY, point.y);
-                    maxX = Math.max(maxX, point.x);
-                    maxY = Math.max(maxY, point.y);
+    private void drawHeader(GuiGraphics g, Font font) {
+        g.renderItem(controller.state().getBlock().asItem().getDefaultInstance(), 5, 4);
+        String size = recipe.sizeX() + " × " + recipe.sizeY() + " × " + recipe.sizeZ();
+        int sizeX = rail.right() - font.width(size) - 1;
+        drawFit(g, font, recipe.title().getString(), 25, 8, sizeX - 29, INK);
+        g.drawString(font, size, sizeX, 8, MUTED, false);
+    }
+
+    private void drawTools(GuiGraphics g, double x, double y) {
+        reset.button(g, PixelIcon.RESET_VIEW, false, reset.contains(x, y), true);
+        rotate.button(g, autoRotate ? PixelIcon.PAUSE : PixelIcon.PLAY, autoRotate, rotate.contains(x, y), true);
+        shell.button(g, hideShell ? PixelIcon.SHELL_HIDDEN : PixelIcon.SHELL, hideShell, shell.contains(x, y), true);
+        plan.button(g, PixelIcon.PLAN, blueprint, plan.contains(x, y), true);
+        help.background(g, false, help.contains(x, y));
+        Icon.HELP.getBlitter().dest(help.x() + 3, help.y() + 1).blit(g);
+    }
+
+    private void drawModel(GuiGraphics g, Font font, Cell hovered, Block material) {
+        camera.draw(g, visible, midY(), isolate, material, hovered != null ? hovered : selected);
+        if (isolate != null) {
+            String text = panel.name(isolate);
+            var pose = g.pose();
+            pose.pushPose();
+            pose.translate(0, 0, 160);
+            g.fill(view.x() + 5, view.y() + 5, view.x() + 13 + font.width(text), view.y() + 18, LIGHT);
+            g.drawString(font, text, view.x() + 9, view.y() + 8, ACCENT, false);
+            pose.popPose();
+        }
+    }
+
+    private void drawPlan(GuiGraphics g, Font font, Cell hovered, Block material) {
+        for (int col = 0; col < recipe.sizeX(); col++) {
+            int x = gridX + col * tile;
+            new Rect(x, gridY - 11, tile, 10).label(g, font, String.valueOf(col + 1), ACCENT);
+            for (int row = 0; row < recipe.sizeZ(); row++) {
+                int y = gridY + row * tile;
+                if (col == 0) {
+                    new Rect(x - 10, y, 9, tile).label(g, font, String.valueOf(row + 1), ACCENT);
+                }
+                g.fill(x, y, x + tile - 1, y + tile - 1, 0xFFD2D5E0);
+            }
+        }
+        int marker = recipe.controller().getX() == 0 ? gridX - 2 : gridX + recipe.sizeX() * tile;
+        int markerY = gridY + recipe.controller().getZ() * tile;
+        g.fill(marker, markerY, marker + 1, markerY + tile - 1, 0xFFBD6812);
+        for (Cell c : visible) {
+            if (isolate != null && !c.state().is(isolate)) continue;
+            int x = gridX + c.localPos().getX() * tile;
+            int y = gridY + c.localPos().getZ() * tile;
+            boolean focus = c == selected || c == hovered || material != null && c.state().is(material);
+            g.fill(x, y, x + tile - 1, y + tile - 1, focus ? SELECTED : 0xFFF5F5FA);
+            if (c.state().isAir()) {
+                new Rect(x, y, tile, tile).label(g, font, "+", ACCENT);
+            } else {
+                var pose = g.pose();
+                pose.pushPose();
+                pose.translate(x, y, 0);
+                float scale = (tile - 1) / 16F;
+                pose.scale(scale, scale, 1);
+                g.renderItem(c.state().getBlock().asItem().getDefaultInstance(), 0, 0);
+                pose.popPose();
+            }
+            if (focus || c == controller) {
+                g.renderOutline(x, y, tile - 1, tile - 1, focus ? ACCENT : 0xFFBD6812);
+            }
+        }
+    }
+
+    private void drawLayers(GuiGraphics g, Font font, double x, double y, Cell hovered, Block material) {
+        for (int i = 0; i < recipe.sizeY(); i++) {
+            var row = layerRow(i);
+            boolean current = mode != Mode.FULL && layer == i;
+            boolean focus = current || hovered != null && hovered.localPos().getY() == i;
+            int background = mode.includes(i, layer) ? SURFACE : 0xFFB8BACA;
+            row.fill(g, focus ? SELECTED : row.contains(x, y) ? LIGHT : background);
+            g.fill(row.x(), row.bottom() - 1, row.right(), row.bottom(), 0xFFABADBF);
+            row.label(g, font, String.valueOf(i + 1), INK);
+            Block match = material != null ? material : isolate;
+            if (current || match != null && containsMaterial(i, match)) {
+                g.fill(row.x(), row.y(), row.x() + 2, row.bottom() - 1, ACCENT);
+            }
+        }
+        for (Mode value : Mode.values()) {
+            var tab = modeTab(value);
+            tab.tab(g, font, modeLabel(value), mode == value, tab.contains(x, y));
+        }
+        down.button(g, PixelIcon.MINUS, false, down.contains(x, y), layer > 0);
+        up.button(g, PixelIcon.PLUS, false, up.contains(x, y), layer < recipe.sizeY() - 1);
+        layerLabel.inset(g, SURFACE);
+        layerLabel.label(g, font, (layer + 1) + "/" + recipe.sizeY(), INK);
+    }
+
+    private boolean containsMaterial(int layer, Block block) {
+        for (Cell cell : recipe.cells()) {
+            if (cell.localPos().getY() == layer && cell.state().is(block) && (!hideShell || !cell.shell())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Component modeLabel(Mode value) {
+        return tr(switch (value) {
+            case FULL -> "mode.full";
+            case UP_TO -> "mode.up_to";
+            case SINGLE -> "mode.single";
+        });
+    }
+
+    public List<Component> getTooltip(double x, double y) {
+        if (reset.contains(x, y)) return List.of(tr("tooltip.reset"));
+        if (rotate.contains(x, y)) return List.of(tr("tooltip.auto"));
+        if (shell.contains(x, y)) return List.of(tr("tooltip.shell"));
+        if (plan.contains(x, y)) return List.of(tr("tooltip.plan"));
+        if (help.contains(x, y)) {
+            return List.of(recipe.title(), tr("controls"), tr("tooltip.layer"), tr("tooltip.locate"), tr("tooltip.grid"));
+        }
+        if (y < view.y() && x < rail.right()) return List.of(recipe.title());
+        if (down.contains(x, y) || up.contains(x, y) || layerLabel.contains(x, y)) {
+            return List.of(tr("tooltip.layer"));
+        }
+        for (Mode value : Mode.values()) {
+            if (modeTab(value).contains(x, y)) {
+                return List.of(modeLabel(value), tr("tooltip.layer_mode"));
+            }
+        }
+        if (view.contains(x, y)) {
+            Cell c = pick(x, y);
+            if (c == null) {
+                return blueprint ? List.of(tr("tooltip.grid")) : List.of();
+            }
+            return List.of(c.state().isAir() ? tr("air") : c.state().getBlock().getName(),
+                    c.role().copy().withStyle(ChatFormatting.AQUA), position(c), tr("click_for_details").withStyle(ChatFormatting.GRAY));
+        }
+        return panel.tooltip(x, y);
+    }
+
+    public Optional<SlotReference> getSlotUnderMouse(double x, double y) {
+        return panel.slotAt(x, y);
+    }
+
+    public boolean inViewport(double x, double y) {
+        return view.contains(x, y);
+    }
+
+    public boolean handleMouseClick(double x, double y, int button, boolean simulate) {
+        if (simulate) {
+            dragged = false;
+        } else if (dragged) {
+            dragged = false;
+            return true;
+        }
+        if (button == 2) return view.contains(x, y);
+        if (button != 0 || getSlotUnderMouse(x, y).isPresent()) return false;
+        if (simulate) return frame.contains(x, y);
+
+        if (reset.contains(x, y)) {
+            camera.reset();
+            autoRotate = hideShell = blueprint = false;
+            mode = Mode.FULL;
+            layer = recipe.sizeY() / 2;
+            selected = null;
+            refresh();
+        } else if (rotate.contains(x, y)) {
+            if (blueprint) {
+                blueprint = false;
+                if (selected != null && selected.state().isAir()) {
+                    selected = null;
+                    panel.update(visible, null);
                 }
             }
+            autoRotate = !autoRotate;
+        } else if (shell.contains(x, y)) {
+            hideShell = !hideShell;
+            refresh();
+        } else if (plan.contains(x, y)) {
+            changeMode(Mode.SINGLE, !blueprint, selected == null ? layer : selected.localPos().getY());
+        } else if (rail.contains(x, y)) {
+            changeLayer(layerAt(x, y));
+        } else if (up.contains(x, y) || down.contains(x, y)) {
+            changeLayer(layer + (up.contains(x, y) ? 1 : -1));
+        } else if (view.contains(x, y)) {
+            autoRotate = false;
+            selected = pick(x, y);
+            if (selected == null) isolate = null;
+            panel.update(visible, selected);
+            return true;
+        } else if (panel.backAt(x, y)) {
+            selected = null;
+            panel.update(visible, null);
+        } else if (panel.materialAt(x, y) != null) {
+            Block block = panel.materialAt(x, y);
+            isolate = isolate == block ? null : block;
+        } else {
+            for (Mode value : Mode.values()) {
+                if (modeTab(value).contains(x, y)) {
+                    changeMode(value, value == Mode.SINGLE, selected == null ? layer : selected.localPos().getY());
+                    clickSound();
+                    return true;
+                }
+            }
+            return panel.scrollTo(x, y);
         }
-        Vector3f center = new Vector3f(x + 0.5F, y + 0.5F, z + 0.5F);
-        transform.transformPosition(center);
-        return new ProjectedBounds(minX, minY, maxX, maxY, center.z);
+        clickSound();
+        return true;
     }
 
-    private Matrix4f modelTransform() {
-        float scale = renderScale();
-        return new Matrix4f()
-                .translation(viewCenterX() + panX, viewCenterY() + panY, MODEL_Z)
-                .scale(scale, -scale, scale * DEPTH_SCALE_FACTOR)
-                .rotateX((float) Math.toRadians(pitch))
-                .rotateY((float) Math.toRadians(yaw))
-                .translate(-recipe.sizeX() / 2.0F, -recipe.sizeY() / 2.0F, -recipe.sizeZ() / 2.0F);
+    private static void clickSound() {
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1));
     }
 
-    private boolean isVisible(MultiblockStructureRecipe.Cell cell) {
-        if (cell.state().isAir() || (hideShell && cell.shell())) {
-            return false;
-        }
-        int y = cell.localPos().getY();
-        return switch (layerMode) {
-            case FULL -> true;
-            case UP_TO -> y <= layer;
-            case SINGLE -> y == layer;
-        };
-    }
-
-    private List<Block> visibleAlternatives() {
-        if (selectedCell == null) {
-            return List.of();
-        }
-        return selectedCell.alternatives().stream()
-                .filter(block -> block != Blocks.AIR)
-                .toList();
-    }
-
-    private UiRect airAlternativeRect() {
-        if (selectedCell == null || !selectedCell.alternatives().contains(Blocks.AIR)) {
-            return null;
-        }
-        int index = Math.min(visibleAlternatives().size(), MAX_ALTERNATIVE_SLOTS);
-        return new UiRect(
-                panelX + 4 + index % 4 * 23,
-                panelContentTop() + 63 + index / 4 * 21,
-                18,
-                18);
-    }
-
-    private void resetCamera() {
-        yaw = DEFAULT_YAW;
-        pitch = DEFAULT_PITCH;
-        zoom = 1.0F;
-        panX = 0.0F;
-        panY = 0.0F;
-    }
-
-    private void clampPan() {
-        panX = Mth.clamp(panX, -viewWidth * 0.65F, viewWidth * 0.65F);
-        panY = Mth.clamp(panY, -viewHeight * 0.65F, viewHeight * 0.65F);
-    }
-
-    private int materialRowY(int index) {
-        return panelContentTop() + index * MATERIAL_ROW_HEIGHT - materialScroll;
-    }
-
-    private int maxMaterialScroll() {
-        return Math.max(0, recipe.materials().size() * MATERIAL_ROW_HEIGHT - panelContentHeight());
-    }
-
-    private float renderScale() {
-        return baseScale * zoom;
-    }
-
-    private float viewCenterX() {
-        return VIEW_X + viewWidth / 2.0F;
-    }
-
-    private float viewCenterY() {
-        return VIEW_Y + viewHeight / 2.0F;
-    }
-
-    private int panelContentTop() {
-        return panelY + PANEL_TAB_HEIGHT + 2;
-    }
-
-    private int panelContentBottom() {
-        return panelY + panelHeight - 1;
-    }
-
-    private int panelContentHeight() {
-        return panelContentBottom() - panelContentTop();
-    }
-
-    private UiRect materialsTabRect() {
-        return new UiRect(panelX + 1, panelY + 1, (PANEL_WIDTH - 2) / 2, PANEL_TAB_HEIGHT);
-    }
-
-    private UiRect detailsTabRect() {
-        UiRect materials = materialsTabRect();
-        return new UiRect(materials.right(), panelY + 1, PANEL_WIDTH - 2 - materials.width(), PANEL_TAB_HEIGHT);
-    }
-
-    private UiRect layerLabelRect() {
-        return new UiRect(94, TOOLBAR_Y, 49, TOOLBAR_HEIGHT);
-    }
-
-    private static void drawTrimmed(
-            GuiGraphics guiGraphics,
-            Font font,
-            Component text,
-            int x,
-            int y,
-            int maxWidth,
-            int color) {
-        String value = text.getString();
-        if (font.width(value) > maxWidth) {
-            String ellipsis = "...";
-            value = font.plainSubstrByWidth(value, Math.max(0, maxWidth - font.width(ellipsis))) + ellipsis;
-        }
-        guiGraphics.drawString(font, value, x, y, color, false);
-    }
-
-    private static void drawCenteredTrimmed(
-            GuiGraphics guiGraphics,
-            Font font,
-            Component text,
-            UiRect rect,
-            int color) {
-        String value = text.getString();
-        int maxWidth = Math.max(0, rect.width() - 4);
-        if (font.width(value) > maxWidth) {
-            value = font.plainSubstrByWidth(value, maxWidth);
-        }
-        int x = rect.x() + (rect.width() - font.width(value)) / 2;
-        int y = rect.y() + (rect.height() - font.lineHeight) / 2 + 1;
-        guiGraphics.drawString(font, value, x, y, color, false);
-    }
-
-    private static boolean inside(int x, int y, int width, int height, double mouseX, double mouseY) {
-        return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
-    }
-
-    /** GuiGraphics scissor coordinates are absolute and do not follow PoseStack translations. */
-    private static void enableLocalScissor(
-            GuiGraphics guiGraphics,
-            int left,
-            int top,
-            int right,
-            int bottom) {
-        Matrix4f pose = guiGraphics.pose().last().pose();
-        Vector3f first = pose.transformPosition(new Vector3f(left, top, 0.0F));
-        Vector3f second = pose.transformPosition(new Vector3f(right, bottom, 0.0F));
-        int screenLeft = (int) Math.floor(Math.min(first.x, second.x));
-        int screenTop = (int) Math.floor(Math.min(first.y, second.y));
-        int screenRight = (int) Math.ceil(Math.max(first.x, second.x));
-        int screenBottom = (int) Math.ceil(Math.max(first.y, second.y));
-        guiGraphics.enableScissor(screenLeft, screenTop, screenRight, screenBottom);
-    }
-
-    private static float wrapDegrees(float degrees) {
-        float wrapped = degrees % 360.0F;
-        return wrapped < 0.0F ? wrapped + 360.0F : wrapped;
-    }
-
-    private enum LayerMode {
-        FULL("jei.ae2lt.multiblock.mode.full"),
-        UP_TO("jei.ae2lt.multiblock.mode.up_to"),
-        SINGLE("jei.ae2lt.multiblock.mode.single");
-
-        private final String translationKey;
-
-        LayerMode(String translationKey) {
-            this.translationKey = translationKey;
-        }
-
-        Component label() {
-            return Component.translatable(translationKey);
-        }
-
-        MultiblockPreviewControls.PixelIcon icon() {
-            return switch (this) {
-                case FULL -> MultiblockPreviewControls.PixelIcon.LAYERS_FULL;
-                case UP_TO -> MultiblockPreviewControls.PixelIcon.LAYERS_UP_TO;
-                case SINGLE -> MultiblockPreviewControls.PixelIcon.LAYERS_SINGLE;
-            };
-        }
-
-        LayerMode next() {
-            return switch (this) {
-                case FULL -> UP_TO;
-                case UP_TO -> SINGLE;
-                case SINGLE -> FULL;
-            };
+    private void changeLayer(int next) {
+        if (next >= 0 && next < recipe.sizeY()) {
+            changeMode(mode == Mode.FULL ? Mode.SINGLE : mode, blueprint || mode == Mode.FULL, next);
         }
     }
 
-    private enum PanelTab {
-        MATERIALS,
-        DETAILS
+    private void changeMode(Mode next, boolean grid, int index) {
+        mode = next;
+        layer = index;
+        blueprint = grid;
+        autoRotate = false;
+        refresh();
     }
 
-    private record UiRect(int x, int y, int width, int height) {
-        int right() {
-            return x + width;
+    public boolean handleMouseDragged(double x, double y, int button, double dx, double dy) {
+        if (button == 0 && panel.scrollTo(x, y)) return true;
+        if (!view.contains(x, y) || blueprint || button != 0 && button != 2) return false;
+        dragged = true;
+        autoRotate = false;
+        if (button == 2 || Screen.hasShiftDown()) {
+            camera.pan(dx, dy);
+        } else {
+            camera.rotate(dx * 0.8, dy * 0.8);
         }
-
-        int bottom() {
-            return y + height;
-        }
-
-        boolean contains(double mouseX, double mouseY) {
-            return inside(x, y, width, height, mouseX, mouseY);
-        }
+        return true;
     }
 
-    private record ProjectedBounds(float minX, float minY, float maxX, float maxY, float depth) {
+    public boolean handleMouseScrolled(double x, double y, double scrollX, double scrollY) {
+        if (scrollY == 0) return false;
+        if (rail.contains(x, y) || y >= down.y() && x < rail.right()
+                || view.contains(x, y) && (blueprint || Screen.hasShiftDown())) {
+            changeLayer(layer + (scrollY > 0 ? 1 : -1));
+            return true;
+        }
+        if (view.contains(x, y)) {
+            camera.zoom(x, y, scrollY);
+            autoRotate = false;
+            return true;
+        }
+        return panel.scroll(x, y, scrollY);
+    }
+
+    public void tick() {
+        if (autoRotate) camera.rotate(0.5, 0);
+    }
+
+    static MutableComponent tr(String key, Object... args) {
+        return Component.translatable("jei.ae2lt.multiblock." + key, args);
+    }
+
+    static Component position(Cell c) {
+        var p = c.localPos();
+        return tr("position", p.getX() + 1, p.getY() + 1, p.getZ() + 1);
+    }
+
+    static void drawFit(GuiGraphics g, Font font, String value, int x, int y, int width, int color) {
+        if (font.width(value) > width) {
+            value = font.plainSubstrByWidth(value, width - font.width("...")) + "...";
+        }
+        g.drawString(font, value, x, y, color, false);
     }
 
     public enum SlotKind {

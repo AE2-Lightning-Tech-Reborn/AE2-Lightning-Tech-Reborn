@@ -30,20 +30,6 @@ public final class MultiblockStructureCategory implements IRecipeCategory<Multib
     public static final int HEIGHT = InteractiveMultiblockPreview.DEFAULT_HEIGHT;
 
     private static final int RECIPE_BORDER_PADDING = 4;
-    private static final int PANEL_WIDTH = 105;
-    private static final int PANEL_X = WIDTH - PANEL_WIDTH - 2;
-    private static final int PANEL_CONTENT_TOP = 48;
-    private static final int MATERIAL_ROW_STEP = 26;
-    private static final int MATERIAL_SLOT_X = PANEL_X + 4;
-    private static final int MATERIAL_SLOT_Y = PANEL_CONTENT_TOP + 4;
-    private static final int SELECTED_SLOT_X = PANEL_X + 4;
-    private static final int SELECTED_SLOT_Y = PANEL_CONTENT_TOP + 2;
-    private static final int ALTERNATIVE_SLOT_X = PANEL_X + 4;
-    private static final int ALTERNATIVE_SLOT_Y = PANEL_CONTENT_TOP + 63;
-    private static final int ALTERNATIVE_COLUMN_STEP = 23;
-    private static final int ALTERNATIVE_ROW_STEP = 21;
-    private static final int ALTERNATIVE_COLUMNS = 4;
-
     public static final RecipeType<MultiblockStructureRecipe> TYPE = RecipeType.create(
             AE2LightningTech.MODID,
             "multiblock_structure",
@@ -109,15 +95,14 @@ public final class MultiblockStructureCategory implements IRecipeCategory<Multib
             ItemStack displayStack = new ItemStack(material.block());
             ItemStack transferStack = displayStack.copy();
             transferStack.setCount(material.count());
-            int y = MATERIAL_SLOT_Y + i * MATERIAL_ROW_STEP;
 
-            builder.addSlot(RecipeIngredientRole.CATALYST, MATERIAL_SLOT_X, y)
+            builder.addSlot(RecipeIngredientRole.CATALYST)
                     .setSlotName(InteractiveMultiblockWidget.MATERIAL_SLOT_PREFIX + i)
                     .setStandardSlotBackground()
                     .addItemStack(displayStack)
                     .addRichTooltipCallback((slot, tooltip) -> {
                         tooltip.add(Component.translatable(
-                                "jei.ae2lt.multiblock.count",
+                                "jei.ae2lt.multiblock.total",
                                 material.count()));
                         if (!material.note().getString().isEmpty()) {
                             tooltip.add(material.note());
@@ -128,15 +113,13 @@ public final class MultiblockStructureCategory implements IRecipeCategory<Multib
                     .addItemStack(transferStack);
         }
 
-        builder.addSlot(RecipeIngredientRole.CATALYST, SELECTED_SLOT_X, SELECTED_SLOT_Y)
+        builder.addSlot(RecipeIngredientRole.CATALYST)
                 .setSlotName(InteractiveMultiblockWidget.SELECTED_BLOCK_SLOT)
                 .setStandardSlotBackground()
                 .addItemStacks(recipe.focusStacks());
 
         for (int i = 0; i < InteractiveMultiblockWidget.MAX_ALTERNATIVE_SLOTS; i++) {
-            int x = ALTERNATIVE_SLOT_X + i % ALTERNATIVE_COLUMNS * ALTERNATIVE_COLUMN_STEP;
-            int y = ALTERNATIVE_SLOT_Y + i / ALTERNATIVE_COLUMNS * ALTERNATIVE_ROW_STEP;
-            builder.addSlot(RecipeIngredientRole.CATALYST, x, y)
+            builder.addSlot(RecipeIngredientRole.CATALYST)
                     .setSlotName(InteractiveMultiblockWidget.ALTERNATIVE_SLOT_PREFIX + i)
                     .setStandardSlotBackground()
                     .addItemStacks(recipe.focusStacks());
