@@ -1,0 +1,32 @@
+// ./gradlew -I scripts/gui-background-client-test.init.gradle -PguiProbeScale=2 runClient
+allprojects {
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes(['**/GuiBackgroundClientProbe.java'])
+        configurations.runtimeOnly.dependencies.removeIf { dep ->
+            !(dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics'])
+        }
+        def scale = providers.gradleProperty('guiProbeScale').getOrElse('2').toInteger()
+        def directory = layout.buildDirectory.dir("gui-background-client/scale-${scale}").get().asFile
+        def report = new File(directory, 'result.txt')
+        minecraft.runs.client {
+            workingDirectory directory
+            property 'forge.logging.console.level', 'info'
+            property 'ae2lt.guiBackgroundProbe', 'true'
+            property 'ae2lt.guiBackgroundReport', report.absolutePath
+            args '--username', 'GuiQA', '--width', '1200', '--height', '900'
+            mods { ae2lt { source sourceSets.jdb } }
+        }
+        tasks.matching { it.name == 'runClient' }.configureEach {
+            doFirst {
+                directory.mkdirs()
+                new File(directory, 'options.txt').text = "version:3465\nonboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\nrenderDistance:3\nlang:zh_cn\nguiScale:${scale}\n"
+                report.text = 'RUNNING'
+            }
+            doLast {
+                if (!report.isFile() || !report.text.startsWith('PASS:')) {
+                    throw new GradleException("GUI probe failed, inspect ${report}")
+                }
+            }
+        }
+    }
+}

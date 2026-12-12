@@ -8,18 +8,24 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
 class TianshuControllerToolbarSourceContractTest {
-    private static final Path SCREEN_SOURCE = Path.of(
-            "src/main/java/com/moakiee/ae2lt/client/tianshu/TianshuSupercomputerControllerScreen.java");
-
     @Test
-    void controllerToolbarKeepsAutoBuildAndAlgorithmSelectionActions() throws Exception {
-        String source = Files.readString(SCREEN_SOURCE);
+    void autoBuildAndAlgorithmSelectionRemainAvailableTogether() throws Exception {
+        String screen = Files.readString(Path.of(
+                "src/main/java/com/moakiee/ae2lt/client/tianshu/TianshuSupercomputerControllerScreen.java"));
+        String packet = Files.readString(Path.of(
+                "src/main/java/com/moakiee/ae2lt/network/TianshuControllerActionPacket.java"));
 
-        assertTrue(source.contains("TextureToggleButton.ButtonType.QUICK_BUILD"));
-        assertTrue(source.contains("TianshuControllerActionPacket.Action.AUTO_BUILD"));
-        assertTrue(source.contains("TextureToggleButton.ButtonType.CPU_SELECTION"));
-        assertTrue(source.contains("TianshuControllerActionPacket.Action.OPEN_ALGORITHM_SELECTION"));
-        assertTrue(source.contains("addToSideBar(build)"));
-        assertTrue(source.contains("addToSideBar(selection)"));
+        int buildButton = screen.indexOf("TextureToggleButton.ButtonType.QUICK_BUILD");
+        int selectionButton = screen.indexOf("TextureToggleButton.ButtonType.CPU_SELECTION");
+
+        assertTrue(buildButton >= 0);
+        assertTrue(selectionButton > buildButton);
+        assertTrue(screen.contains("TianshuControllerActionPacket.Action.AUTO_BUILD"));
+        assertTrue(screen.contains("TianshuControllerActionPacket.Action.OPEN_ALGORITHM_SELECTION"));
+        int buildSlot = screen.indexOf("addToSideBar(build)");
+        int selectionSlot = screen.indexOf("addToSideBar(selection)");
+        assertTrue(buildSlot > buildButton && buildSlot < selectionButton);
+        assertTrue(selectionSlot > selectionButton);
+        assertTrue(packet.contains("case AUTO_BUILD -> controller.autoBuild(player)"));
     }
 }
