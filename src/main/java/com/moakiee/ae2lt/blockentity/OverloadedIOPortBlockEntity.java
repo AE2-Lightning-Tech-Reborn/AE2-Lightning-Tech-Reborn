@@ -1,7 +1,9 @@
 package com.moakiee.ae2lt.blockentity;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import appeng.api.config.*;
 import appeng.api.inventories.ISegmentedInventory;
@@ -21,6 +23,7 @@ import appeng.api.upgrades.*;
 import appeng.api.util.*;
 import appeng.blockentity.grid.AENetworkedInvBlockEntity;
 import appeng.core.definitions.AEItems;
+import appeng.me.cells.BasicCellInventory;
 import appeng.me.helpers.MachineSource;
 import appeng.util.SettingsFrom;
 import appeng.util.inv.*;
@@ -79,7 +82,7 @@ public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
     private boolean clientActive;
     private Status status = Status.IDLE;
     private int lastBatches;
-    private java.util.function.Predicate<AEKey> resourceFilter = key -> true;
+    private OverloadedFilterComponentItem.Rules rules = OverloadedFilterComponentItem.Rules.ALL;
     public enum Status { IDLE, ACTIVE, NO_NETWORK, REDSTONE, NO_POWER, BLOCKED, RECOVERING }
 
     public OverloadedIOPortBlockEntity(BlockPos pos, BlockState state) {
@@ -148,8 +151,8 @@ public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
     }
     private void rebuildFilter() {
         var stack = filter.getStackInSlot(0);
-        resourceFilter = stack.getItem() instanceof OverloadedFilterComponentItem item
-                ? item.createMatcher(stack) : key -> true;
+        rules = stack.getItem() instanceof OverloadedFilterComponentItem item
+                ? item.rules(stack) : OverloadedFilterComponentItem.Rules.ALL;
     }
     private void wake() {
         getMainNode().ifPresent((grid, node) -> grid.getTickManager().alertDevice(node));
@@ -198,17 +201,19 @@ public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
             return pending == null ? TickRateModulation.URGENT : TickRateModulation.SLOWER;
         }
         var mode = settings.getSetting(Settings.OPERATION_MODE);
-        List<AEKey> networkKeys = null;
+        var storage = grid.getStorageService();
+        var network = mode == OperationMode.FILL ? new FillCandidates(storage.getCachedInventory()) : null;
         boolean progressed = false;
         boolean unfinished = false;
         boolean noPower = false;
         boolean[] done = new boolean[CELL_SLOTS];
         int doneCount = 0;
-        int attempts = 0;
+        int probes = 0;
         int batchLimit = getBatchLimit();
+        int probeLimit = network == null ? batchLimit : OverloadedIOPortThroughput.scanLimit(getMatrixCount());
         long transferCap = getTransferCap();
         var energy = grid.getEnergyService();
-        while (attempts < batchLimit && doneCount < CELL_SLOTS) {
+        while (probes < probeLimit && lastBatches < batchLimit && doneCount < CELL_SLOTS) {
             int slot = nextSlot;
             nextSlot = (nextSlot + 1) % CELL_SLOTS;
             if (done[slot]) continue;
@@ -225,21 +230,27 @@ public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
                 done[slot] = true; doneCount++; continue;
             }
             if (scan.keys == null) {
-                if (mode == OperationMode.EMPTY) {
-                    scan.keys = keys(scan.cell.getAvailableStacks());
-                } else {
-                    // One enumeration per call, shared by all six cells. No per-key storage probes here.
-                    if (networkKeys == null) networkKeys = keys(grid.getStorageService().getCachedInventory());
-                    scan.keys = networkKeys;
-                }
+                scan.keys = network == null ? keys(scan.cell.getAvailableStacks()) : network.forCell(scan.cell);
+                scan.started = now;
             }
             if (scan.cursor < scan.keys.size()) {
-                var key = scan.keys.get(scan.cursor++);
-                attempts++; // Rejected and missing keys also spend the work budget.
-                var from = mode == OperationMode.EMPTY ? scan.cell : grid.getStorageService().getInventory();
-                var to = mode == OperationMode.EMPTY ? grid.getStorageService().getInventory() : scan.cell;
+                // Retry a capped transfer once next cycle, then continue the shared round-robin scan.
+                boolean retry = scan.retry != null && scan.retryAfter < now && scan.cursor > scan.retryCursor;
+                var key = retry ? scan.retry : scan.keys.get(scan.cursor++);
+                probes++;
                 long nativeCap = OverloadedIOPortThroughput.nativeAmountCap(transferCap, key.getAmountPerOperation());
-                var result = OverloadedIOTransfer.move(from, to, key, source, energy, nativeCap);
+                var result = network == null
+                        ? OverloadedIOTransfer.move(scan.cell, storage.getInventory(), key, source, energy, nativeCap)
+                        : OverloadedIOTransfer.fill(storage.getInventory(), scan.cell, key, source, energy,
+                                Math.min(nativeCap, network.inventory.get(key)));
+                if (retry && !result.powerBlocked()) {
+                    scan.retry = null;
+                    scan.retryCursor = scan.cursor;
+                }
+                if (network != null && result.inserted() == nativeCap) {
+                    scan.retry = key;
+                    scan.retryAfter = now;
+                }
                 if (result.inserted() > 0 || result.remainder() > 0) {
                     progressed = true;
                     scan.moved = true;
@@ -255,7 +266,7 @@ public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
                 }
                 // Power loss must not be interpreted as a completed pass for the HALF eject mode.
                 if (result.powerBlocked()) {
-                    scan.cursor--;
+                    if (!retry) scan.cursor--;
                     noPower = true;
                     break;
                 }
@@ -263,14 +274,17 @@ public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
             if (scan.cursor == scan.keys.size()) {
                 boolean stalled = !scan.moved;
                 // A multi-tick scan must not eject a HALF cell while newly arrived keys remain unseen.
-                if (stalled && mode == OperationMode.FILL
+                if (stalled && network != null && scan.started != now
                         && settings.getSetting(Settings.FULLNESS_MODE) == FullnessMode.HALF) {
                     var seen = new java.util.HashSet<>(scan.keys);
-                    var fresh = keys(grid.getStorageService().getCachedInventory());
-                    fresh.removeIf(seen::contains);
+                    var fresh = new ArrayList<AEKey>();
+                    for (var key : network.forCell(scan.cell)) {
+                        if (!seen.contains(key)) fresh.add(key);
+                    }
                     if (!fresh.isEmpty()) {
                         scan.keys = new ArrayList<>(scan.keys);
                         scan.keys.addAll(fresh);
+                        scan.started = now;
                         unfinished = true;
                         continue;
                     }
@@ -291,10 +305,50 @@ public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
         status = noPower ? Status.NO_POWER : progressed ? Status.ACTIVE : Status.BLOCKED;
         return progressed || unfinished ? TickRateModulation.URGENT : TickRateModulation.SLOWER;
     }
+    /** Share the unpartitioned candidate list across all six slots for this work cycle. */
+    private final class FillCandidates {
+        private final KeyCounter inventory;
+        private List<AEKey> shared;
+
+        FillCandidates(KeyCounter inventory) {
+            this.inventory = inventory;
+        }
+
+        List<AEKey> forCell(StorageCell cell) {
+            // Prefer an exact whitelist over a fuzzy one. Cell insertion still validates the partition.
+            if (cell instanceof BasicCellInventory basic && basic.isPreformatted()
+                    && basic.getPartitionListMode() == IncludeExclude.WHITELIST
+                    && (!basic.isFuzzy() || rules.whitelist().isEmpty() || rules.fuzzy())) {
+                return lookup(basic.getConfigInventory().keySet(), basic.isFuzzy());
+            }
+            if (shared == null) {
+                shared = rules.whitelist().isEmpty() ? keys(inventory) : lookup(rules.whitelist(), rules.fuzzy());
+            }
+            return shared;
+        }
+
+        private List<AEKey> lookup(Set<AEKey> configured, boolean fuzzy) {
+            var result = new LinkedHashSet<AEKey>();
+            var primaries = fuzzy ? java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()) : null;
+            for (var key : configured) {
+                if (fuzzy) {
+                    if (!primaries.add(key.getPrimaryKey())) continue;
+                    // Keep every variant of the primary key. The filter and cell enforce their own thresholds.
+                    for (var entry : inventory.findFuzzy(key, FuzzyMode.IGNORE_ALL)) {
+                        if (entry.getLongValue() > 0 && rules.matcher().test(entry.getKey())) result.add(entry.getKey());
+                    }
+                } else if (inventory.get(key) > 0 && rules.matcher().test(key)) {
+                    result.add(key);
+                }
+            }
+            return new ArrayList<>(result);
+        }
+    }
+
     private List<AEKey> keys(KeyCounter counter) {
         var result = new ArrayList<AEKey>();
         for (var entry : counter) {
-            if (entry.getLongValue() > 0 && resourceFilter.test(entry.getKey())) result.add(entry.getKey());
+            if (entry.getLongValue() > 0 && rules.matcher().test(entry.getKey())) result.add(entry.getKey());
         }
         return result;
     }
@@ -302,7 +356,7 @@ public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
         if (filter.isEmpty()) return cell.getStatus() == CellState.EMPTY;
         // Check current contents, not the scan snapshot or whether the destination accepts them.
         for (var entry : cell.getAvailableStacks()) {
-            if (entry.getLongValue() > 0 && resourceFilter.test(entry.getKey())) return false;
+            if (entry.getLongValue() > 0 && rules.matcher().test(entry.getKey())) return false;
         }
         return true;
     }
@@ -322,6 +376,10 @@ public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
         List<AEKey> keys;
         int cursor;
         boolean moved;
+        long started;
+        AEKey retry;
+        long retryAfter;
+        int retryCursor;
         Scan(ItemStack stack, StorageCell cell, OperationMode mode) {
             this.stack = stack; this.cell = cell; this.mode = mode;
         }
