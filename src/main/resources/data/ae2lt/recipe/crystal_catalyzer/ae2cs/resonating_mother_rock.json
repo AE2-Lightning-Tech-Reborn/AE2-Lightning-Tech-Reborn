@@ -13,8 +13,8 @@
   "catalyst": "ae2cs:resonating_mother_rock",
   "catalystCount": 1,
   "output": {
-    "id": "ae2cs:purified_resonating_crystal",
-    "count": 8
+    "count": 8,
+    "harvestBlock": "ae2cs:resonating_crystal_cluster"
   },
   "energyPerCycle": 100000,
   "lightningCost": 1,

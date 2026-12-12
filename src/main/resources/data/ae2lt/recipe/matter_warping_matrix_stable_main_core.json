@@ -8,13 +8,13 @@
   ],
   "key": {
     "A": "ae2lt:matter_warping_matrix_casing",
-    "B": "ae2lt:overload_crystal",
+    "B": "#c:gems/overload_crystal",
     "C": "ae2lt:matter_warping_matrix_casing",
     "D": "ae2lt:overload_processor",
     "E": "ae2:molecular_assembler",
     "F": "ae2lt:overload_processor",
     "G": "ae2lt:matter_warping_matrix_casing",
-    "H": "ae2lt:overload_crystal",
+    "H": "#c:gems/overload_crystal",
     "I": "ae2lt:matter_warping_matrix_casing"
   },
   "result": {

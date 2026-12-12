@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.logic.tianshu.terminal;
 
+import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionHost;
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
 import java.util.Comparator;
@@ -10,7 +11,11 @@ import org.jetbrains.annotations.Nullable;
 public interface TianshuTerminalHost extends IActionHost {
     default List<TianshuSupercomputerPortBlockEntity> getAvailableTianshu() {
         var node = getActionableNode();
-        var grid = node != null ? node.getGrid() : null;
+        return availableTianshu(node != null ? node.getGrid() : null);
+    }
+
+    /** Linked Tianshu ports on a grid, in the stable order every terminal binds by. */
+    static List<TianshuSupercomputerPortBlockEntity> availableTianshu(@Nullable IGrid grid) {
         if (grid == null) return List.of();
         return grid.getActiveMachines(TianshuSupercomputerPortBlockEntity.class).stream()
                 .filter(TianshuSupercomputerPortBlockEntity::isLinkActive)

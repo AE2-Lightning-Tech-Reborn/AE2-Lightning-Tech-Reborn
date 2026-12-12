@@ -8,13 +8,13 @@
   ],
   "key": {
     "A": "minecraft:water_bucket",
-    "B": "ae2lt:overload_alloy",
+    "B": "#c:ingots/overload_alloy",
     "C": "minecraft:water_bucket",
-    "D": "ae2lt:overload_alloy",
+    "D": "#c:ingots/overload_alloy",
     "E": "minecraft:redstone_block",
-    "F": "ae2lt:overload_alloy",
+    "F": "#c:ingots/overload_alloy",
     "G": "minecraft:water_bucket",
-    "H": "ae2lt:overload_alloy",
+    "H": "#c:ingots/overload_alloy",
     "I": "minecraft:water_bucket"
   },
   "result": {

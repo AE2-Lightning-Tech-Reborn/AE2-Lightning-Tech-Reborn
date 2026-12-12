@@ -1,7 +1,6 @@
 package com.moakiee.ae2lt.crafting.big;
 
 import appeng.api.crafting.IPatternDetails;
-import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.stacks.*;
 import appeng.menu.me.crafting.*;
 
@@ -15,9 +14,16 @@ import java.util.*;
 /** Native menu/CPU adapter. Projected long values are display-only, never execution inputs. */
 public record BigCraftingPlan(
         AEKey target, BigInteger amount, BigCraftingPlanner.Result<AEKey> exact, String failure)
-        implements ICraftingPlan {
+        implements com.moakiee.thunderbolt.api.crafting.ExactCraftingPlan {
     public BigCraftingPlan {
         BigAmounts.nonNegative(amount);
+    }
+
+    @Override
+    public net.minecraft.network.chat.Component planningError() {
+        String error = exact != null && !exact.verified() ? "unverified" : failure;
+        return error == null || error.isEmpty() ? net.minecraft.network.chat.Component.empty()
+                : net.minecraft.network.chat.Component.translatable("gui.ae2lt.crafting_report." + error);
     }
 
     public GenericStack finalOutput() {
@@ -27,6 +33,12 @@ public record BigCraftingPlan(
     public long bytes() {
         return 0;
     } // Multidimensional CPUs have no byte reservation.
+
+    /** Report the calculation cost independently of the CPU's unbounded reservation policy. */
+    public BigInteger reportBytes() {
+        return exact == null || exact.diagnostic() == null ? BigInteger.ZERO
+                : exact.diagnostic().byteCost(key -> key.getType().getAmountPerByte(), Set.of());
+    }
 
     public boolean simulation() {
         return exact == null || !exact.executable();
@@ -123,10 +135,11 @@ public record BigCraftingPlan(
                 Comparator.comparing(
                                 (CraftingPlanSummaryEntry e) -> precise.get(e.getWhat()).missing())
                         .reversed());
-        var summary = new CraftingPlanSummary(0, simulation(), List.copyOf(entries));
+        var bytes = reportBytes();
+        var summary = new CraftingPlanSummary(ExactPlanReport.project(bytes), simulation(), List.copyOf(entries));
         ExactPlanReports.attach(
                 summary,
-                new ExactPlanReport(BigInteger.ZERO, precise, exact == null || !exact.verified(), false));
+                new ExactPlanReport(bytes, precise, exact == null || !exact.verified(), false));
         return summary;
     }
 }

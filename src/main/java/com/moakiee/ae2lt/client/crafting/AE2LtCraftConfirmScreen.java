@@ -1,10 +1,13 @@
 package com.moakiee.ae2lt.client.crafting;
 
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+
 import java.text.NumberFormat;
+import java.util.List;
 import java.util.Locale;
 
 import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -26,8 +29,13 @@ import appeng.util.ReadableNumberConverter;
 
 import com.moakiee.thunderbolt.ae2.crafting.ExactAmountFormatter;
 import com.moakiee.thunderbolt.ae2.crafting.ExactPlanReports;
+import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
 import com.moakiee.ae2lt.crafting.report.MissingMaterialBookmarks;
+import com.moakiee.ae2lt.network.tianshu.OpenPatternEncodingTerminalPacket;
+import com.moakiee.ae2lt.crafting.report.MissingSeedSync;
+import com.moakiee.ae2lt.crafting.report.CraftingReportMenuState;
 import com.moakiee.ae2lt.crafting.report.CraftingReportStartState;
+import com.moakiee.ae2lt.crafting.report.UnencodedLoopSync;
 import com.moakiee.ae2lt.integration.eaep.EaepForceCraftingAccess;
 import com.moakiee.ae2lt.integration.jei.JeiBookmarkAccess;
 import com.moakiee.ae2lt.mixin.client.CraftConfirmScreenAccessor;
@@ -62,6 +70,14 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
                 Component.translatable("gui.ae2lt.crafting_report.bookmark_missing.tooltip")));
         addToLeftToolbar(new SettingToggleButton<>(Settings.TERMINAL_STYLE,
                 config.getTerminalStyle(), this::toggleTerminalStyle));
+        var openPatternTerminal = new TextureToggleButton(
+                TextureToggleButton.ButtonType.OPEN_PATTERN_TERMINAL,
+                ignored -> ClientPacketDistributor.sendToServer(
+                        new OpenPatternEncodingTerminalPacket(menu.containerId)));
+        openPatternTerminal.setTooltipAt(0, List.of(
+                Component.translatable("gui.ae2lt.crafting_report.open_pattern_terminal"),
+                Component.translatable("gui.ae2lt.crafting_report.open_pattern_terminal.tooltip")));
+        addToLeftToolbar(openPatternTerminal);
     }
 
     @Override
@@ -76,7 +92,7 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
         };
         visibleRows = Math.min(maxRows, preferredRows);
         imageHeight = HEADER_HEIGHT + visibleRows * ROW_HEIGHT + FOOTER_HEIGHT;
-        table = new AE2LtCraftConfirmTableRenderer(this, visibleRows);
+        table = new AE2LtCraftConfirmTableRenderer(this, visibleRows, this::unencodedLoops, this::missingSeeds);
         scrollbar.setHeight(visibleRows * ROW_HEIGHT);
         super.init();
     }
@@ -102,8 +118,8 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
         var errorResult = menu.submitError.result();
         CraftingPlanSummary plan = menu.getPlan();
         var exact = ExactPlanReports.get(plan);
-        boolean bigMode = menu instanceof com.moakiee.ae2lt.crafting.big.BigConfirmMenu big && big.ae2lt$isBig();
-        String bigFailure = bigMode ? ((com.moakiee.ae2lt.crafting.big.BigConfirmMenu)menu).ae2lt$failure() : "";
+        boolean bigMode = menu instanceof com.moakiee.thunderbolt.api.crafting.CraftingRequestMenu big && big.thunderbolt$isExactRequest();
+        Component bigFailure = bigMode ? ((com.moakiee.thunderbolt.api.crafting.CraftingRequestMenu)menu).thunderbolt$getRequestError() : Component.empty();
         boolean startable = CraftingReportStartState.normallyStartable(plan, bigMode);
         boolean canForce = CraftingReportStartState.forceCandidate(plan, bigMode)
                 && EaepForceCraftingAccess.isAvailable(menu);
@@ -119,14 +135,16 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
         bookmarkMissing.active = JeiBookmarkAccess.isAvailable() && MissingMaterialBookmarks.hasMissing(plan);
 
         Component cpuDetails = Component.empty();
-        if (!bigFailure.isEmpty()) {
-            cpuDetails = Component.translatable("gui.ae2lt.crafting_report." + bigFailure);
+        if (!bigFailure.getString().isEmpty()) {
+            cpuDetails = bigFailure;
         } else if (errorResult != null && errorResult.errorCode() != null) {
             cpuDetails = Component.translatable(
                     "gui.ae2lt.crafting_report.submit_error", errorResult.errorCode().name());
         } else if (plan != null) {
             if (exact != null && !bigMode) {
                 cpuDetails = Component.translatable("gui.ae2lt.crafting_report.exact_preview");
+            } else if (plan.isSimulation() && !unencodedLoops().isEmpty()) {
+                cpuDetails = Component.translatable("gui.ae2lt.crafting_report.unencoded_loop.status");
             } else if (plan.isSimulation()) {
                 cpuDetails = GuiText.PartialPlan.text();
             } else if (menu.getCpuAvailableBytes() > 0) {
@@ -152,6 +170,16 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
     }
 
 
+    private UnencodedLoopSync unencodedLoops() {
+        return menu instanceof CraftingReportMenuState state
+                ? state.ae2lt$getUnencodedLoops() : UnencodedLoopSync.none();
+    }
+
+    private MissingSeedSync missingSeeds() {
+        return menu instanceof CraftingReportMenuState state
+                ? state.ae2lt$getMissingSeeds() : MissingSeedSync.none();
+    }
+
     private static Component formatBytes(long bytes) {
         return Component.translatable(
                 "gui.ae2lt.crafting_report.bytes",
@@ -161,7 +189,7 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
 
     public void startJob() {
         var plan = menu.getPlan();
-        boolean bigMode = menu instanceof com.moakiee.ae2lt.crafting.big.BigConfirmMenu big && big.ae2lt$isBig();
+        boolean bigMode = menu instanceof com.moakiee.thunderbolt.api.crafting.CraftingRequestMenu big && big.thunderbolt$isExactRequest();
         boolean forceStart = minecraft.hasShiftDown() && CraftingReportStartState.forceCandidate(plan, bigMode)
                 && EaepForceCraftingAccess.isAvailable(menu);
         if (menu.hasNoCPU() || (!CraftingReportStartState.normallyStartable(plan, bigMode) && !forceStart)) {
@@ -219,9 +247,25 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
     }
 
     @Override
+    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
+        if (button == org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_RIGHT || button == org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            StackWithBounds hovered = table.getHoveredStack();
+            var loops = unencodedLoops();
+            var loop = hovered == null ? null : loops.find(hovered.stack().what());
+            if (loop != null) {
+                switchToScreen(new UnencodedLoopScreen(this, loops, loop));
+                return true;
+            }
+        }
+        return super.mouseClicked(event, doubleClick);
+    }
+
+    @Override
     public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
         int keyCode = event.key();
-        if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+        if (keyCode == InputConstants.KEY_RETURN || keyCode == InputConstants.KEY_NUMPADENTER) {
             startJob();
             return true;
         }

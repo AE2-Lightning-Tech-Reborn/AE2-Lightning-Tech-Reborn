@@ -56,7 +56,7 @@ public class OverloadProcessingFactoryFluidWidget extends AbstractWidget impleme
         int button = event.button();
         // AE2 WidgetContainer 只分发 button=0;右键/中键由 Screen 层的 mouseClicked
         // 拦截后调用 {@link #handleClick(int)}。
-        if (!this.active || !this.visible || !isMouseOver(mouseX, mouseY) || button != 0) {
+        if (!this.active || !this.visible || !isMouseOver(mouseX, mouseY) || button != com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) {
             return false;
         }
         return handleClick(button);
@@ -72,12 +72,12 @@ public class OverloadProcessingFactoryFluidWidget extends AbstractWidget impleme
             playClickSound();
             return true;
         }
-        if (button == 0) {
+        if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) {
             menu.clientExtractFluid(tankIndex);
             playClickSound();
             return true;
         }
-        if (button == 1) {
+        if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT) {
             menu.clientInsertFluid(tankIndex);
             playClickSound();
             return true;

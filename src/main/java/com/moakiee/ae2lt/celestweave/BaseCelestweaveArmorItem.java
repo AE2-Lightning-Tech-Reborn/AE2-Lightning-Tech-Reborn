@@ -10,6 +10,7 @@ import net.minecraft.world.InteractionHand;
 
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.equipment.ArmorType;
 import net.minecraft.world.item.component.TooltipDisplay;
@@ -52,7 +53,7 @@ public abstract class BaseCelestweaveArmorItem extends Item implements DeviceIte
     @Override
     public void inventoryTick(ItemStack stack, ServerLevel level, Entity entity, EquipmentSlot slot) {
         super.inventoryTick(stack, level, entity, slot);
-        if (!(entity instanceof Player player)) {
+        if (!(entity instanceof LivingEntity player)) {
             return;
         }
         CelestweaveArmorState.ensureArmorId(stack);

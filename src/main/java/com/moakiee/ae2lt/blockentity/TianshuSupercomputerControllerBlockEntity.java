@@ -1,8 +1,11 @@
 package com.moakiee.ae2lt.blockentity;
 
+import com.moakiee.ae2lt.logic.world.PlayerWorldActions;
+
 import com.moakiee.ae2lt.block.TianshuSupercomputerControllerBlock;
 import com.moakiee.ae2lt.block.TianshuSupercomputerPortBlock;
 import com.moakiee.ae2lt.block.TianshuSupercomputerStructureBlock;
+import com.moakiee.ae2lt.crafting.big.BigCraftingPlanningPolicy;
 import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockScanAttempt;
 import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockComponent;
 import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockScanResult;
@@ -144,7 +147,8 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
             new CraftingProviderChangeTracker();
     private final DefaultCraftingAlgorithmProviderState algorithmProvider =
             new DefaultCraftingAlgorithmProviderState(
-                    ThunderboltV2PlanningEngine.ID, 0, this::algorithmProviderChanged);
+                    ThunderboltV2PlanningEngine.ID, BigCraftingPlanningPolicy.selectablePrivateEngines(),
+                    0, this::algorithmProviderChanged);
 
     public TianshuSupercomputerControllerBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.TIANSHU_SUPERCOMPUTER_CONTROLLER.get(), pos, state);
@@ -411,7 +415,7 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
             abortAutoBuildMissingItem(player, consumedItem.getName(consumedItem.getDefaultInstance()));
             return;
         }
-        if (!level.setBlock(pos, state, Block.UPDATE_ALL)) {
+        if (!PlayerWorldActions.placeBlock(player, level, pos, state)) {
             abortAutoBuildPlacement(player, pos);
             return;
         }

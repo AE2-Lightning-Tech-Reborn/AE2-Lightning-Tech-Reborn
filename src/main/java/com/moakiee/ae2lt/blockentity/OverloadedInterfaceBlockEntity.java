@@ -1913,8 +1913,8 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
                     var target = state.storageBERef != null ? state.storageBERef.get() : null;
                     if (ioSpeedMode == IOSpeedMode.FAST && target != null
                             && target.getClass() == BarrelBlockEntity.class
-                            && handler.getClass() == net.neoforged.neoforge.items.wrapper.InvWrapper.class
-                            && ((net.neoforged.neoforge.items.wrapper.InvWrapper) handler).getInv() == target) {
+                            && handler instanceof com.moakiee.ae2lt.recipe.compat.LegacyItemHandlerView view
+                            && view.handler() == net.neoforged.neoforge.transfer.item.VanillaContainerWrapper.of((BarrelBlockEntity) target)) {
                         directItemHandler = handler;
                     }
                     if (ioSpeedMode == IOSpeedMode.NORMAL
@@ -2025,13 +2025,6 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
 
     static long insertIntoItemHandler(ExportTransferState transfer, IItemHandler handler, AEItemKey key,
                                               int amount, boolean simulate) {
-        // InvWrapper's public contract is checked against the exact vanilla
-        // barrel only. Do not infer capacity for custom/sided handlers: their
-        // simulation callbacks may enforce limits not visible in slot contents.
-        if (simulate && handler.getClass() == net.neoforged.neoforge.items.wrapper.InvWrapper.class
-                && ((net.neoforged.neoforge.items.wrapper.InvWrapper) handler).getInv().getClass() == BarrelBlockEntity.class) {
-            return simulateBarrelInsertion(transfer, handler, key, amount);
-        }
         ItemStack remainder = key.toStack(amount);
         long inserted = 0;
         int slots = handler.getSlots();
@@ -2827,7 +2820,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
                     unlimitedSlots[i] = (bits & (1L << i)) != 0;
                 }
             }
-            FrequencyBindingHelper.importMemoryFrequency(tag, this::setFrequency);
+            FrequencyBindingHelper.importMemoryFrequency(tag, this::setFrequency, player, this);
             invalidateConnectionCache();
             // Unconditional: eject registration depends on interfaceMode AND
             // importMode, both possibly changed above (idempotent re-register)

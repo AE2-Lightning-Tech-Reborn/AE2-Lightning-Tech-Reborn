@@ -15,7 +15,6 @@ import de.mari_023.ae2wtlib.networking.TerminalSettingsPacket;
 import de.mari_023.ae2wtlib.wct.magnet_card.MagnetMode;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 /** WT's settings/trash layouts bound to the current terminal container, preserving all work inputs. */
 final class TianshuWirelessToolsScreen extends AESubScreen<TianshuWirelessCraftingTermMenu, TianshuEnhancedWirelessCraftingScreen> {
@@ -63,7 +62,7 @@ final class TianshuWirelessToolsScreen extends AESubScreen<TianshuWirelessCrafti
     @Override protected boolean shouldAddToolbar() { return false; }
     @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
         int key = event.key();
-        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) { returnToParent(); return true; }
+        if (key == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) { returnToParent(); return true; }
         return super.keyPressed(event);
     }
 

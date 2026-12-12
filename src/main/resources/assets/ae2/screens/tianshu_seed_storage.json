@@ -14,7 +14,7 @@
   },
   "text": {
     "dialog_title": {
-      "text": { "translate": "block.ae2lt.closed_loop_seed_storage" },
+      "text": { "translate": "ae2lt.tianshu.seed_storage.title" },
       "position": { "left": 8, "top": 6 }
     }
   }

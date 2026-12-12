@@ -21,7 +21,7 @@ import net.minecraft.world.item.ItemStack;
 public final class TianshuSeedStorageMenu extends AEBaseMenu {
     public static final MenuType<TianshuSeedStorageMenu> TYPE = MenuTypeBuilder
             .create(TianshuSeedStorageMenu::new, TianshuSeedStorageBlockEntity.class)
-            .withMenuTitle(host -> Component.translatable("block.ae2lt.closed_loop_seed_storage"))
+            .withMenuTitle(host -> Component.translatable("ae2lt.tianshu.seed_storage.title"))
             .buildUnregistered(Identifier.fromNamespaceAndPath(
                     AE2LightningTech.MODID, "closed_loop_seed_storage"));
 
@@ -65,7 +65,7 @@ public final class TianshuSeedStorageMenu extends AEBaseMenu {
         return !host.isRemoved() && host.getLevel() != null
                 && host.getLevel().getBlockEntity(host.getBlockPos()) == host
                 && player.level() == host.getLevel()
-                && player.distanceToSqr(host.getBlockPos().getCenter()) <= 64.0D;
+                && player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(host.getBlockPos())) <= 64.0D;
     }
 
     private List<Slot> getPlayerDestinationSlots() {

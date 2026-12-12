@@ -26,7 +26,7 @@ public final class PhaseWingFlight {
         if (player == null) {
             return false;
         }
-        if (player.level().isClientSide() && player.isLocalPlayer()) {
+        if (player.level().isClientSide() && PhaseFlightPlayerState.isLocalClientPlayer(player)) {
             return CelestweaveArmorState.isAnyClientFlightControlActive();
         }
         for (var active : ArmorCapabilityCollector.collectPerInstalledStack(player)) {
@@ -38,7 +38,7 @@ public final class PhaseWingFlight {
     }
 
     /** 26.1 uses the GLIDER data component in place of the removed item flight hooks. */
-    public static void syncGlider(Player player, ItemStack armor, boolean powered) {
+    public static void syncGlider(LivingEntity player, ItemStack armor, boolean powered) {
         if (!(armor.getItem() instanceof CelestweaveCoreItem)) {
             return;
         }
@@ -57,7 +57,7 @@ public final class PhaseWingFlight {
         }
         // A phase-locked remote player wears an inert projection whose private modules are not
         // replicated. Trust the server-synced glide flag instead of the observing client's cache.
-        if (player.level().isClientSide() && !player.isLocalPlayer()) {
+        if (player.level().isClientSide() && !PhaseFlightPlayerState.isLocalClientPlayer(player)) {
             return player.isFallFlying();
         }
         return canUse(player) && !PhaseFlightPlayerState.isFlying(player);
@@ -86,7 +86,7 @@ public final class PhaseWingFlight {
                 player.getLookAngle(),
                 speedMultiplier);
         PhaseFlightMovementGuard.runAsSelfMovement(player, () -> player.setDeltaMovement(target));
-        player.hurtMarked = true;
+        player.needsSync = true;
     }
 
     /** Matches the velocity update used by a firework rocket attached to a gliding player. */

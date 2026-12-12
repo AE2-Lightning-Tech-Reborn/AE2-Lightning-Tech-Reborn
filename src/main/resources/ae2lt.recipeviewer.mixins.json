@@ -5,11 +5,8 @@
   "compatibilityLevel": "JAVA_25",
   "plugin": "com.moakiee.ae2lt.mixin.recipeviewer.RecipeViewerMixinPlugin",
   "client": [
-    "jei.JeiEncodePatternTransferMixin",
     "jei.JeiRecipeTransferButtonControllerMixin",
     "jei.JeiMultiblockLayoutMixin",
-    "jeisupply.JeiWirelessSupplyMixin",
-    "jeisupply.JeiWirelessSupplyContextAccessor",
     "jeisupply.JeiWirelessSupplyServiceMixin"
   ],
   "injectors": {

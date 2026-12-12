@@ -80,7 +80,7 @@ public class CrystalCatalyzerFluidWidget extends AbstractWidget implements ITool
         // AE2 WidgetContainer 只分发 button=0;真正的处理由 Screen 层的
         // mouseClicked 预拦截后调用 {@link #handleClick(int)} 完成。这里给
         // AE2 分发链一个稳妥的 fallback(纯左键语义),不处理 shift / 右键。
-        if (!this.active || !this.visible || !isMouseOver(mouseX, mouseY) || button != 0) {
+        if (!this.active || !this.visible || !isMouseOver(mouseX, mouseY) || button != com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) {
             return false;
         }
         return handleClick(button);
@@ -96,12 +96,12 @@ public class CrystalCatalyzerFluidWidget extends AbstractWidget implements ITool
             playClickSound();
             return true;
         }
-        if (button == 0) {
+        if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) {
             menu.clientExtractFluid();
             playClickSound();
             return true;
         }
-        if (button == 1) {
+        if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT) {
             menu.clientInsertFluid();
             playClickSound();
             return true;

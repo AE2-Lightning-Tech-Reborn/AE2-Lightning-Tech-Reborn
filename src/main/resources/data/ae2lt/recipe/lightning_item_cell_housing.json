@@ -4,7 +4,7 @@
   "key": {
     "a": "ae2:quartz_glass",
     "b": "#c:dusts/redstone",
-    "d": "ae2lt:overload_alloy"
+    "d": "#c:ingots/overload_alloy"
   },
   "pattern": [
     "aba",

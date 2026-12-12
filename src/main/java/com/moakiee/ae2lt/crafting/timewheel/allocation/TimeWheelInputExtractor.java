@@ -24,7 +24,6 @@ import appeng.crafting.inv.ICraftingInventory;
 import appeng.crafting.inv.ListCraftingInventory;
 
 import com.moakiee.thunderbolt.api.crafting.batch.BatchJobView;
-import com.moakiee.ae2lt.crafting.timewheel.allocation.CraftingInputAllocation;
 import com.moakiee.ae2lt.crafting.timewheel.allocation.CraftingInputAllocation.Choices;
 
 /** LT-local extraction and accounting, adapted from Thunderbolt's batch helper. The only native
@@ -448,6 +447,11 @@ public final class TimeWheelInputExtractor {
             this.sharedPerBatch = sharedPerBatch;
             this.remainders = remainders;
             this.remainingCopies = actualCopies;
+        }
+
+        /** Container items (tools, buckets) that come back separately from the pattern outputs. */
+        public boolean hasRemainders() {
+            return remainders != null && !remainders.isEmpty();
         }
 
         public boolean hasSharedInputs() {

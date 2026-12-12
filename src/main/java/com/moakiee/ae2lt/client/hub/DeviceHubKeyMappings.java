@@ -2,18 +2,21 @@ package com.moakiee.ae2lt.client.hub;
 
 import com.moakiee.ae2lt.client.Ae2ltKeyCategory;
 
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.EntityHitResult;
+import com.moakiee.ae2lt.celestweave.ArmorWearer;
+import com.moakiee.ae2lt.network.hub.OpenEntityDeviceHubPacket;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.menu.hub.DeviceHubMenu;
@@ -29,12 +32,12 @@ public final class DeviceHubKeyMappings {
 
     public static final KeyMapping DASH = new KeyMapping(
             "key.ae2lt.dash",
-            GLFW.GLFW_KEY_V,
+            InputConstants.KEY_V,
             CATEGORY);
 
     public static final KeyMapping OPEN_CONFIG = new KeyMapping(
             "key.ae2lt.open_config",
-            GLFW.GLFW_KEY_G,
+            InputConstants.KEY_G,
             CATEGORY);
 
     private DeviceHubKeyMappings() {
@@ -63,6 +66,13 @@ public final class DeviceHubKeyMappings {
             }
 
             while (OPEN_CONFIG.consumeClick()) {
+                if (minecraft.hitResult instanceof EntityHitResult hit
+                        && hit.getEntity() instanceof LivingEntity wearer
+                        && ArmorWearer.isOwnedBy(wearer, minecraft.player)
+                        && hasEntityDevice(wearer)) {
+                    net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new OpenEntityDeviceHubPacket(wearer.getId()));
+                    continue;
+                }
                 int defaultTab = -1;
                 if (minecraft.player.getMainHandItem().getItem() instanceof ElectromagneticRailgunItem
                         || minecraft.player.getOffhandItem().getItem() instanceof ElectromagneticRailgunItem) {
@@ -98,6 +108,16 @@ public final class DeviceHubKeyMappings {
                     net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new OpenDeviceHubPacket(defaultTab));
                 }
             }
+        }
+
+        private static boolean hasEntityDevice(LivingEntity wearer) {
+            for (var slot : EquipmentSlot.values()) {
+                if (!slot.isArmor()) continue;
+                var armor = wearer.getItemBySlot(slot);
+                if (armor.getItem() instanceof BaseCelestweaveArmorItem) return true;
+            }
+            return wearer.getMainHandItem().getItem() instanceof ElectromagneticRailgunItem
+                    || wearer.getOffhandItem().getItem() instanceof ElectromagneticRailgunItem;
         }
 
         private static int tabFor(EquipmentSlot slot) {

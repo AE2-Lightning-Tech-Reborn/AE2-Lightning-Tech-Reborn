@@ -4,6 +4,7 @@ import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.network.hub.DeviceHubActionPacket;
 import com.moakiee.ae2lt.network.hub.DeviceHubSyncPacket;
 import com.moakiee.ae2lt.network.hub.OpenDeviceHubPacket;
+import com.moakiee.ae2lt.network.hub.OpenEntityDeviceHubPacket;
 import com.moakiee.ae2lt.network.railgun.RailgunBeamChainFxPacket;
 import com.moakiee.ae2lt.network.railgun.RailgunBeamTogglePacket;
 import com.moakiee.ae2lt.network.railgun.RailgunBeamUpdatePacket;
@@ -12,6 +13,7 @@ import com.moakiee.ae2lt.network.railgun.RailgunRecoilFxPacket;
 import com.moakiee.ae2lt.network.tianshu.OpenMaintenanceEditorPacket;
 import com.moakiee.ae2lt.network.tianshu.ClosedLoopResultPagePacket;
 import com.moakiee.ae2lt.network.tianshu.MaintenanceEditorSyncPacket;
+import com.moakiee.ae2lt.network.tianshu.EncodeUnencodedLoopPacket;
 import com.moakiee.ae2lt.network.tianshu.RequestClosedLoopResultPagePacket;
 import com.moakiee.ae2lt.network.tianshu.SaveMaintenanceRulePacket;
 import com.moakiee.ae2lt.network.tianshu.MaintenanceSummarySyncPacket;
@@ -32,25 +34,36 @@ public final class NetworkInit {
 
     @SubscribeEvent
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("2");
+        var registrar = event.registrar("4");
+        registrar.playToServer(ReturnToDeviceManagementPacket.TYPE,
+                ReturnToDeviceManagementPacket.STREAM_CODEC, ReturnToDeviceManagementPacket::handle);
+        registrar.playToServer(NetworkManagementRequestPacket.TYPE,
+                NetworkManagementRequestPacket.STREAM_CODEC, NetworkManagementRequestPacket::handle);
+        registrar.playToClient(NetworkManagementSyncPacket.TYPE,
+                NetworkManagementSyncPacket.STREAM_CODEC, NetworkManagementSyncPacket::handle);
         registrar.playToClient(com.moakiee.ae2lt.network.tianshu.BigStockPacket.TYPE,
                 com.moakiee.ae2lt.network.tianshu.BigStockPacket.STREAM_CODEC,
                 com.moakiee.ae2lt.network.tianshu.BigStockPacket::handle);
         registrar.playToServer(com.moakiee.ae2lt.network.tianshu.ConfirmBigAmountPacket.TYPE,
                 com.moakiee.ae2lt.network.tianshu.ConfirmBigAmountPacket.STREAM_CODEC,
                 com.moakiee.ae2lt.network.tianshu.ConfirmBigAmountPacket::handle);
+        registrar.playToServer(EncodeUnencodedLoopPacket.TYPE,
+                EncodeUnencodedLoopPacket.STREAM_CODEC, EncodeUnencodedLoopPacket::handle);
         registrar.playToServer(com.moakiee.ae2lt.network.jei.WirelessJeiSupplyPacket.TYPE,
                 com.moakiee.ae2lt.network.jei.WirelessJeiSupplyPacket.STREAM_CODEC,
                 com.moakiee.ae2lt.network.jei.WirelessJeiSupplyPacket::handle);
         registrar.playToClient(com.moakiee.ae2lt.network.jei.WirelessJeiSupplyResultPacket.TYPE,
                 com.moakiee.ae2lt.network.jei.WirelessJeiSupplyResultPacket.STREAM_CODEC,
                 com.moakiee.ae2lt.network.jei.WirelessJeiSupplyResultPacket::handle);
+        registrar.playToServer(com.moakiee.ae2lt.network.tianshu.OpenPatternEncodingTerminalPacket.TYPE,
+                com.moakiee.ae2lt.network.tianshu.OpenPatternEncodingTerminalPacket.STREAM_CODEC,
+                com.moakiee.ae2lt.network.tianshu.OpenPatternEncodingTerminalPacket::handle);
 
         registrar.playToServer(
                 WirelessConnectorUsePacket.TYPE,
                 WirelessConnectorUsePacket.STREAM_CODEC,
                 WirelessConnectorUsePacket::handle);
-        registrar.playToServer(
+        registrar.versioned("2").playToServer(
                 FrequencyCardUsePacket.TYPE,
                 FrequencyCardUsePacket.STREAM_CODEC,
                 FrequencyCardUsePacket::handle);
@@ -101,19 +114,10 @@ public final class NetworkInit {
                 ChangeMemberPacket.STREAM_CODEC,
                 ChangeMemberPacket::handle);
 
+        registrar.playToClient(EasterEggPacket.TYPE, EasterEggPacket.STREAM_CODEC, EasterEggPacket::handle);
+
         // S→C
-        registrar.playToClient(
-                EasterEggPacket.TYPE,
-                EasterEggPacket.STREAM_CODEC,
-                EasterEggPacket::handle);
-        registrar.playToClient(
-                PigmeeAssemblerAnimationPacket.TYPE,
-                PigmeeAssemblerAnimationPacket.STREAM_CODEC,
-                PigmeeAssemblerAnimationPacket::handle);
-        registrar.playToClient(
-                RitualItemBurstPacket.TYPE,
-                RitualItemBurstPacket.STREAM_CODEC,
-                RitualItemBurstPacket::handle);
+
         registrar.playToClient(
                 SyncFrequencyListPacket.TYPE,
                 SyncFrequencyListPacket.STREAM_CODEC,
@@ -184,6 +188,8 @@ public final class NetworkInit {
                 OpenDeviceHubPacket.TYPE,
                 OpenDeviceHubPacket.STREAM_CODEC,
                 OpenDeviceHubPacket::handle);
+        registrar.playToServer(OpenEntityDeviceHubPacket.TYPE,
+                OpenEntityDeviceHubPacket.STREAM_CODEC, OpenEntityDeviceHubPacket::handle);
         registrar.playToServer(
                 DeviceHubActionPacket.TYPE,
                 DeviceHubActionPacket.STREAM_CODEC,
@@ -218,7 +224,7 @@ public final class NetworkInit {
                 SelectOmniversalPatternPacket.TYPE,
                 SelectOmniversalPatternPacket.STREAM_CODEC,
                 SelectOmniversalPatternPacket::handle);
-        registrar.playToServer(
+        registrar.versioned("upload-target-query-3").playToServer(
                 RequestUploadTargetsPacket.TYPE,
                 RequestUploadTargetsPacket.STREAM_CODEC,
                 RequestUploadTargetsPacket::handle);
@@ -226,11 +232,11 @@ public final class NetworkInit {
                 RequestClosedLoopResultPagePacket.TYPE,
                 RequestClosedLoopResultPagePacket.STREAM_CODEC,
                 RequestClosedLoopResultPagePacket::handle);
-        registrar.playToServer(
+        registrar.versioned("upload-target-2").playToServer(
                 UploadPatternToTargetPacket.TYPE,
                 UploadPatternToTargetPacket.STREAM_CODEC,
                 UploadPatternToTargetPacket::handle);
-        registrar.playToClient(
+        registrar.versioned("upload-target-query-3").playToClient(
                 UploadTargetsSyncPacket.TYPE,
                 UploadTargetsSyncPacket.STREAM_CODEC,
                 UploadTargetsSyncPacket::handle);

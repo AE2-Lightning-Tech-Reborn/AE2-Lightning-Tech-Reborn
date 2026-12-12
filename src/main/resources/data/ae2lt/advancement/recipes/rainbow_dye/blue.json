@@ -14,7 +14,7 @@
     "has_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "ae2lt:rainbow_dye/blue"
+        "recipes": "ae2lt:rainbow_dye/blue"
       }
     }
   },

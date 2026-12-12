@@ -2,11 +2,15 @@ plugins {
     id 'java-library'
     id 'maven-publish'
     id 'idea'
-    id 'net.neoforged.moddev' version '2.0.147'
+    id 'net.neoforged.moddev' version '2.0.148'
 }
 
 def releaseTag = System.getenv('TAG')?.trim()
 version = releaseTag ?: mod_version
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
 def resolvedProjectVersion = project.version.toString()
 group = mod_group_id
 
@@ -497,8 +501,10 @@ if (providers.gradleProperty('ae2ltAlloyAnvilTestsOnly').getOrElse('false').toBo
 
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 // EMI is deferred for this port at the user's request. AE2's previous EMI bridge
-// is absent from the 26.1.12-beta API; preserve the adapter sources for a later update.
+// is absent from the 26.1.14-beta API; preserve the adapter sources for a later update.
 // Preserve unavailable 1.21.1 Useless Mod adapters as source until its 26.1 port exists.
+sourceSets.main.java.exclude 'com/moakiee/ae2lt/integration/industrialforegoing/*Output*Handler.java'
+sourceSets.main.java.exclude 'com/moakiee/ae2lt/integration/mekanism/MekanismOutput*Handler.java'
 sourceSets.main.java.exclude 'com/moakiee/ae2lt/integration/useless/UselessModPatternBridge.java'
 sourceSets.main.java.exclude 'com/moakiee/ae2lt/integration/useless/UselessModClientTransfer.java'
 sourceSets.main.java.exclude 'com/moakiee/ae2lt/mixin/recipeviewer/useless/**'
@@ -542,7 +548,7 @@ dependencies {
     // class, so installing NeoECO remains optional at runtime.
     jdbProbeModPaths.each { runtimeOnly files(it) }
 
-    implementation "org.appliedenergistics:appliedenergistics2:26.1.12-beta"
+    implementation "org.appliedenergistics:appliedenergistics2:26.1.14-beta"
     // Veil does not publish a NeoForge 26.1.2 artifact yet. The native renderer remains available.
     // The API is embedded so the wireless terminal item remains loadable when the optional
     // AE2WTLib implementation is not installed. This is the integration pattern used by

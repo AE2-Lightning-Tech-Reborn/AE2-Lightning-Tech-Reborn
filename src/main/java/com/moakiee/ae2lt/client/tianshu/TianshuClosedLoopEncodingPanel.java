@@ -13,6 +13,7 @@ import appeng.client.gui.ICompositeWidget;
 import appeng.util.Icon;
 import appeng.client.gui.WidgetContainer;
 import appeng.client.gui.style.Blitter;
+import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.widgets.AE2Button;
 import appeng.client.gui.widgets.AETextField;
 import appeng.client.gui.widgets.ActionButton;
@@ -127,8 +128,7 @@ final class TianshuClosedLoopEncodingPanel implements ICompositeWidget {
         storedField = widgets.addTextField("closedLoopStoredMultiplier");
         for (var field : List.of(executionField, storedField)) {
             field.setMaxLength(9);
-            field.setFilter(TianshuClosedLoopEncodingPanel::isPositiveIntDraft);
-            field.setResponder(ignored -> submitMultipliers());
+            com.moakiee.ae2lt.client.gui.DraftTextInput.bind(field, TianshuClosedLoopEncodingPanel::isPositiveIntDraft, ignored -> submitMultipliers());
         }
         updateMultiplierTooltips();
     }

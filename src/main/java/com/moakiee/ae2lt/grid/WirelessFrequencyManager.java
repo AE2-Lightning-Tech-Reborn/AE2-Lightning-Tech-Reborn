@@ -1,12 +1,15 @@
 package com.moakiee.ae2lt.grid;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import com.moakiee.ae2lt.config.AE2LTCommonConfig;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -97,6 +100,7 @@ public final class WirelessFrequencyManager extends SavedData {
     private final Int2ObjectOpenHashMap<WirelessFrequency> frequencies = new Int2ObjectOpenHashMap<>();
     private final Int2ObjectOpenHashMap<TransmitterEntry> transmitters = new Int2ObjectOpenHashMap<>();
     private final FrequencyDeviceIndex<DeviceEntry> devices = new FrequencyDeviceIndex<>();
+    private final Map<UUID, FrequencyPins> playerPins = new HashMap<>();
     private final Map<Integer, List<TransmitterListener>> listeners = new HashMap<>();
     private final List<DeviceListener> deviceListeners = new ArrayList<>();
     private final Set<Integer> pendingDeviceNotifications = new HashSet<>();
@@ -109,7 +113,7 @@ public final class WirelessFrequencyManager extends SavedData {
 
     private WirelessFrequencyManager() {}
 
-    private WirelessFrequencyManager(CompoundTag tag, HolderLookup.Provider registries) {
+    WirelessFrequencyManager(CompoundTag tag, HolderLookup.Provider registries) {
         read(tag);
     }
 
@@ -163,9 +167,20 @@ public final class WirelessFrequencyManager extends SavedData {
 
     // ── Frequency CRUD ──
 
+    public long countOwnedFrequencies(UUID playerId) {
+        return frequencies.values().stream()
+                .filter(frequency -> frequency.getPlayerAccess(playerId) == FrequencyAccessLevel.OWNER)
+                .count();
+    }
+
+    public boolean canOwnAnotherFrequency(UUID playerId) {
+        return countOwnedFrequencies(playerId) < AE2LTCommonConfig.maxOwnedFrequenciesPerPlayer();
+    }
+
     @Nullable
     public WirelessFrequency createFrequency(ServerPlayer creator, String name, int color,
                                               FrequencySecurityLevel security, String password) {
+        if (!canOwnAnotherFrequency(creator.getUUID())) return null;
         do {
             uniqueId++;
             if (uniqueId < 0) uniqueId = 1;
@@ -175,6 +190,19 @@ public final class WirelessFrequencyManager extends SavedData {
         frequencies.put(freq.getId(), freq);
         setDirty();
         return freq;
+    }
+
+    public FrequencyPins getPins(UUID player) {
+        return playerPins.getOrDefault(player, FrequencyPins.EMPTY);
+    }
+
+    public void togglePin(UUID player, int id) {
+        if (!frequencies.containsKey(id)) return;
+        var current = getPins(player);
+        var next = current.withPinned(id, !current.ids().contains(id));
+        if (next.ids().isEmpty()) playerPins.remove(player);
+        else playerPins.put(player, next);
+        setDirty();
     }
 
     public boolean deleteFrequency(int id, MinecraftServer server) {
@@ -203,6 +231,8 @@ public final class WirelessFrequencyManager extends SavedData {
             }
             transmitters.remove(id);
             devices.clearFrequency(id);
+            playerPins.replaceAll((player, pins) -> pins.withPinned(id, false));
+            playerPins.values().removeIf(pins -> pins.ids().isEmpty());
             fireListeners(id, false);
             queueDeviceListeners(id);
             setDirty();
@@ -415,6 +445,15 @@ public final class WirelessFrequencyManager extends SavedData {
             }
         }
 
+        var pinList = root.getListOrEmpty("playerPins");
+        for (int i = 0; i < pinList.size(); i++) {
+            var entry = pinList.getCompoundOrEmpty(i);
+            var owner = entry.read("player", net.minecraft.core.UUIDUtil.CODEC);
+            if (owner.isEmpty()) continue;
+            var ids = Arrays.stream(entry.getIntArray("ids").orElseGet(() -> new int[0])).filter(frequencies::containsKey).distinct().boxed().toList();
+            if (!ids.isEmpty()) playerPins.put(owner.get(), new FrequencyPins(ids));
+        }
+
         ListTag txList = root.getListOrEmpty("transmitters");
         for (int i = 0; i < txList.size(); i++) {
             CompoundTag entry = txList.getCompoundOrEmpty(i);
@@ -453,6 +492,15 @@ public final class WirelessFrequencyManager extends SavedData {
             freqList.add(tag);
         }
         root.put("frequencies", freqList);
+
+        var pinList = new ListTag();
+        playerPins.forEach((player, pins) -> {
+            var entry = new CompoundTag();
+            entry.store("player", net.minecraft.core.UUIDUtil.CODEC, player);
+            entry.putIntArray("ids", pins.ids().stream().mapToInt(Integer::intValue).toArray());
+            pinList.add(entry);
+        });
+        root.put("playerPins", pinList);
 
         ListTag txList = new ListTag();
         for (var e : transmitters.int2ObjectEntrySet()) {

@@ -13,8 +13,8 @@
   "catalyst": "ae2cs:nether_quartz_mother_rock",
   "catalystCount": 1,
   "output": {
-    "id": "ae2cs:purified_nether_quartz_crystal",
-    "count": 8
+    "count": 8,
+    "harvestBlock": "ae2cs:nether_quartz_crystal_cluster"
   },
   "energyPerCycle": 100000,
   "lightningCost": 1,

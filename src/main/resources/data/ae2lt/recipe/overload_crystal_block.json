@@ -7,10 +7,10 @@
     "   "
   ],
   "key": {
-    "A": "ae2lt:overload_crystal",
-    "B": "ae2lt:overload_crystal",
-    "C": "ae2lt:overload_crystal",
-    "D": "ae2lt:overload_crystal"
+    "A": "#c:gems/overload_crystal",
+    "B": "#c:gems/overload_crystal",
+    "C": "#c:gems/overload_crystal",
+    "D": "#c:gems/overload_crystal"
   },
   "result": {
     "count": 1,

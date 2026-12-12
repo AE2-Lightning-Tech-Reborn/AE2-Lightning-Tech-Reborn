@@ -1,7 +1,7 @@
 {
   "type": "ae2:inscriber",
   "ingredients": {
-    "middle": "ae2lt:overload_crystal"
+    "middle": "#c:gems/overload_crystal"
   },
   "mode": "inscribe",
   "result": {

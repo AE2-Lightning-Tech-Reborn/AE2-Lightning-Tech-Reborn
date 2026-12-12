@@ -3,7 +3,7 @@
   "priority": 0,
   "inputs": [
     {
-      "ingredient": "ae2lt:overload_alloy",
+      "ingredient": "#c:ingots/overload_alloy",
       "count": 16
     },
     {

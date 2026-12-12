@@ -19,7 +19,7 @@ public final class UselessModCompat {
     }
 
     public static boolean isLoaded() {
-        // No compatible Useless Mod artifact exists for 26.1.2. Keep the page unavailable.
+        // The Useless Mod recipe bridge is not enabled on 26.3.
         return false;
     }
 
@@ -29,7 +29,9 @@ public final class UselessModCompat {
     }
 
     public static ItemStack icon() {
-        return isLoaded() ? new ItemStack(BuiltInRegistries.ITEM.getValue(PATTERN_ID)) : ItemStack.EMPTY;
+        // Never render an unencoded pattern: AE2/addon renderers can try to decode it.
+        return isLoaded() ? new ItemStack(BuiltInRegistries.ITEM.getValue(
+                Identifier.fromNamespaceAndPath("useless_mod", "omniversal_mold_hub"))) : ItemStack.EMPTY;
     }
 
     public static long recipeGeneration() {
