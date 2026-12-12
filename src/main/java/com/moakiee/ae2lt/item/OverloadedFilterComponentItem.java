@@ -74,6 +74,14 @@ public class OverloadedFilterComponentItem extends AE2LTItem implements ICellWor
 
     /** Snapshot of the configured rules, matching the interface's empty/fuzzy/inverted semantics. */
     public Predicate<AEKey> createMatcher(ItemStack stack) {
+        return rules(stack).matcher();
+    }
+
+    public record Rules(Set<AEKey> whitelist, boolean fuzzy, Predicate<AEKey> matcher) {
+        public static final Rules ALL = new Rules(Set.of(), false, key -> true);
+    }
+
+    public Rules rules(ItemStack stack) {
         var config = getConfigInventory(stack);
         var configured = new HashSet<AEKey>();
         for (int i = 0; i < config.size(); i++) {
@@ -83,7 +91,9 @@ public class OverloadedFilterComponentItem extends AE2LTItem implements ICellWor
         var upgrades = getUpgrades(stack);
         var fuzzy = upgrades.isInstalled(AEItems.FUZZY_CARD) ? getFuzzyMode(stack) : null;
         boolean inverted = upgrades.isInstalled(AEItems.INVERTER_CARD);
-        return createMatcher(configured, fuzzy, inverted);
+        if (configured.isEmpty()) return Rules.ALL;
+        var keys = Set.copyOf(configured);
+        return new Rules(inverted ? Set.of() : keys, fuzzy != null, createMatcher(keys, fuzzy, inverted));
     }
 
     /**
