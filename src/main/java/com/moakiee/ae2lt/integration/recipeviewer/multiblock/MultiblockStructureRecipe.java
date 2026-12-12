@@ -27,6 +27,7 @@ public record MultiblockStructureRecipe(
         int sizeX,
         int sizeY,
         int sizeZ,
+        BlockPos controller,
         List<Cell> cells,
         List<MaterialEntry> materials,
         List<ItemStack> focusStacks) {
@@ -48,6 +49,7 @@ public record MultiblockStructureRecipe(
             int sizeX,
             int sizeY,
             int sizeZ,
+            BlockPos controller,
             List<Cell> cells,
             List<MaterialSpec> materialOrder) {
         List<Cell> cellCopy = List.copyOf(cells);
@@ -77,7 +79,7 @@ public record MultiblockStructureRecipe(
         }
         var focusStacks = focusBlocks.stream().map(ItemStack::new).toList();
         return new MultiblockStructureRecipe(
-                id, title, sizeX, sizeY, sizeZ, cellCopy, materials, focusStacks);
+                id, title, sizeX, sizeY, sizeZ, controller, cellCopy, materials, focusStacks);
     }
 
     private static List<ItemStack> copyStacks(List<ItemStack> stacks) {
