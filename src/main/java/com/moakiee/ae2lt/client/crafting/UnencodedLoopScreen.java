@@ -40,6 +40,7 @@ import com.moakiee.ae2lt.client.crafting.UnencodedLoopGraph.Role;
 import com.moakiee.ae2lt.crafting.report.UnencodedLoopSync;
 import com.moakiee.ae2lt.network.NetworkInit;
 import com.moakiee.ae2lt.network.tianshu.EncodeUnencodedLoopPacket;
+import com.moakiee.ae2lt.network.tianshu.EncodeUnencodedLoopPacket.Action;
 
 /**
  * Pannable, zoomable graph of a loop that blocks a crafting report, drawn in the style of ECO's
@@ -147,9 +148,9 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
                 () -> selectCandidate(candidate + 1));
         widgets.addButton("fit", Component.translatable("gui.ae2lt.unencoded_loop.fit"), this::fitView);
         widgets.addButton("back", Component.translatable("gui.back"), this::returnToParent);
-        var encode = widgets.addButton("encode", Component.translatable("gui.ae2lt.unencoded_loop.encode"),
-                this::encodeAndUpload);
-        encode.setTooltip(Tooltip.create(Component.translatable("gui.ae2lt.unencoded_loop.encode.tooltip")));
+        addEncodeButton("give", Action.GIVE);
+        addEncodeButton("encode", Action.UPLOAD);
+        addEncodeButton("refill", Action.UPLOAD_AND_REFILL);
         setTextContent(TEXT_ID_DIALOG_TITLE, Component.empty());
         selectCandidate(0);
     }
@@ -212,11 +213,16 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         scrollbar.setCurrentScroll(current);
     }
 
-    /** The server re-authors the candidate, uploads it to Tianshu and replans the report. */
-    private void encodeAndUpload() {
-        NetworkInit.sendToServer(new EncodeUnencodedLoopPacket(
-                menu.containerId, entry.what(), candidate, executionSeedMultiplier, storedTaskMultiplier));
-        returnToParent();
+    private void addEncodeButton(String id, Action action) {
+        String key = "gui.ae2lt.unencoded_loop." + id;
+        var button = widgets.addButton(id, Component.translatable(key), () -> {
+            NetworkInit.sendToServer(new EncodeUnencodedLoopPacket(menu.containerId, entry.what(),
+                    entry.revision(), candidate, executionSeedMultiplier, storedTaskMultiplier, action));
+            returnToParent();
+        });
+        button.setTooltip(Tooltip.create(Component.translatable(key + ".tooltip")));
+        button.active = action == Action.GIVE || sync.tianshuTargets().stream()
+                .anyMatch(UnencodedLoopSync.TianshuTarget::uploadTarget);
     }
 
     private void fitView() {

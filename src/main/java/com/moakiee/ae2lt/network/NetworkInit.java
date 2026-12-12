@@ -42,7 +42,8 @@ public final class NetworkInit {
     // Version 17 adds upload target query identifiers.
     // Version 18 adds the owned entity device hub request.
     // Version 19 removes the Pigmee animation and research packets.
-    private static final String PROTOCOL_VERSION = "20";
+    // Version 21 adds the report revision and action to closed-loop requests.
+    private static final String PROTOCOL_VERSION = "21";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             id("main"),
             () -> PROTOCOL_VERSION,

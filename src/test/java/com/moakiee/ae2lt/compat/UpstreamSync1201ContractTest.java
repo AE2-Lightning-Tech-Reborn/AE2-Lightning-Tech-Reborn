@@ -40,7 +40,7 @@ class UpstreamSync1201ContractTest {
                         "NetworkManagementSyncPacket", "SelectOmniversalPatternPacket", "OpenEntityDeviceHubPacket",
                         "EncodeUnencodedLoopPacket"),
                 packets.subList(packets.size() - 6, packets.size()));
-        assertTrue(network.contains("PROTOCOL_VERSION = \"20\""),
+        assertTrue(network.contains("PROTOCOL_VERSION = \"21\""),
                 "reject clients with a different packet table");
     }
 

@@ -30,7 +30,7 @@ public record UnencodedLoopSync(
     static final int MAX_VARIANTS = 8;
     private static final UnencodedLoopSync NONE = new UnencodedLoopSync(List.of(), List.of(), List.of());
 
-    public record Entry(AEKey what, int candidateCount, List<Loop> loops) {
+    public record Entry(AEKey what, long revision, List<Loop> loops) {
         public Entry {
             loops = List.copyOf(loops);
             if (loops.isEmpty()) throw new IllegalArgumentException("unencoded loop entry requires a loop");
@@ -140,7 +140,7 @@ public record UnencodedLoopSync(
         data.writeVarInt(entries.size());
         for (var entry : entries) {
             AEKey.writeKey(data, entry.what());
-            data.writeVarInt(entry.candidateCount());
+            data.writeVarLong(entry.revision());
             data.writeVarInt(entry.loops().size());
             for (var loop : entry.loops()) {
                 writeStacks(data, loop.seeds());
@@ -216,9 +216,9 @@ public record UnencodedLoopSync(
         var entries = new ArrayList<Entry>(size);
         for (int i = 0; i < size; i++) {
             AEKey what = AEKey.readKey(data);
-            int candidateCount = data.readVarInt();
+            long revision = data.readVarLong();
             int loopCount = data.readVarInt();
-            bounded(loopCount, Math.min(candidateCount, data.readableBytes() / MIN_LOOP_BYTES));
+            bounded(loopCount, data.readableBytes() / MIN_LOOP_BYTES);
             var loops = new ArrayList<Loop>(loopCount);
             for (int l = 0; l < loopCount; l++) {
                 var seeds = readStacks(data);
@@ -231,7 +231,7 @@ public record UnencodedLoopSync(
                 }
                 loops.add(new Loop(seeds, externalInputs, netOutputs, members));
             }
-            entries.add(new Entry(what, candidateCount, loops));
+            entries.add(new Entry(what, revision, loops));
         }
         return entries;
     }

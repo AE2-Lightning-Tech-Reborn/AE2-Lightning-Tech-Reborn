@@ -4,62 +4,52 @@ import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 
 import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEItemKey;
-import appeng.api.stacks.AEKey;
 import appeng.api.storage.StorageHelper;
 import appeng.core.definitions.AEItems;
 
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
-import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopDiscoveryService;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternAuthoringService;
+import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternPayload;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternRepository;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternUploadService;
+import com.moakiee.ae2lt.logic.tianshu.loop.TianshuSeedRefillService;
+import com.moakiee.ae2lt.logic.tianshu.terminal.SeedRefillSync;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalHost;
+import com.moakiee.ae2lt.network.tianshu.EncodeUnencodedLoopPacket;
+import com.moakiee.ae2lt.network.tianshu.EncodeUnencodedLoopPacket.Action;
+import com.moakiee.ae2lt.registry.ModItems;
 
-/**
- * Encodes one diagnosed loop candidate straight from the crafting report and uploads it to the
- * grid's first Tianshu, the same machine and canonical authoring path the pattern terminal uses.
- */
 public final class UnencodedLoopEncoder {
     private UnencodedLoopEncoder() {
     }
 
-    /** Returns true when the loop was stored, so the caller can replan with it. */
-    public static boolean encodeAndUpload(
-            ServerPlayer player,
-            IGrid grid,
-            AEKey what,
-            int candidate,
-            int executionSeedMultiplier,
-            int storedTaskMultiplier) {
-        var level = player.level();
-        // Rediscover instead of trusting client data: the candidate order matches the report's.
-        var candidates = ClosedLoopDiscoveryService.discover(grid.getCraftingService(), level, what);
-        if (candidate < 0 || candidate >= candidates.size()) return fail(player, "stale");
+    /** Returns true only after upload, when the menu needs to replan. */
+    public static boolean encode(ServerPlayer player, IGrid grid, @Nullable ClosedLoopPatternPayload candidate,
+            EncodeUnencodedLoopPacket request) {
+        if (candidate == null) return fail(player, "stale");
         var authored = ClosedLoopPatternAuthoringService.createFromDraft(
-                candidates.get(candidate).payload().memberPatterns(),
-                what,
-                Math.max(1, executionSeedMultiplier),
-                Math.max(1, storedTaskMultiplier),
-                level);
+                candidate.memberPatterns(), request.what(), request.executionSeedMultiplier(),
+                request.storedTaskMultiplier(), player.level());
         if (!authored.valid()) return fail(player, "invalid");
 
-        var available = TianshuTerminalHost.availableTianshu(grid);
-        if (available.isEmpty()) return fail(player, "no_tianshu");
-        // Prefer a machine that can actually hold closed loops; otherwise explain what the first one lacks.
-        var target = available.get(0);
-        for (var port : available) {
-            if (missingPart(port) == null) {
-                target = port;
-                break;
-            }
+        TianshuSupercomputerPortBlockEntity target = null;
+        ItemStack encoded = ItemStack.EMPTY;
+        if (request.action() == Action.GIVE) {
+            encoded = ModItems.CLOSED_LOOP_PATTERN.get()
+                    .createStack(authored.payload(), player.level().registryAccess());
+        } else {
+            var available = TianshuTerminalHost.availableTianshu(grid);
+            if (available.isEmpty()) return fail(player, "no_tianshu");
+            target = available.stream().filter(port -> missingPart(port) == null).findFirst().orElse(available.get(0));
+            var missing = missingPart(target);
+            if (missing != null) return fail(player, missing);
         }
-        var missing = missingPart(target);
-        if (missing != null) return fail(player, missing);
 
         // The terminal charges one blank pattern per encoded closed loop; so does this shortcut.
         var storage = grid.getStorageService().getInventory();
@@ -73,10 +63,15 @@ public final class UnencodedLoopEncoder {
             return failWith(player, "ae2lt.tianshu.encode.insufficient_power");
         }
 
+        if (request.action() == Action.GIVE) {
+            player.getInventory().placeItemBackInInventory(encoded);
+            player.displayClientMessage(Component.translatable("ae2lt.unencoded_loop.encode.delivered"), false);
+            return false;
+        }
         var result = ClosedLoopPatternUploadService.upload(target, authored.payload());
         if (result != ClosedLoopPatternRepository.PutResult.ADDED
                 && result != ClosedLoopPatternRepository.PutResult.UPDATED) {
-            if (StorageHelper.poweredInsert(energy, storage, blank, 1, source) != 1) {
+            if (storage.insert(blank, 1, Actionable.MODULATE, source) == 0) {
                 player.getInventory().placeItemBackInInventory(blank.toStack());
             }
             return fail(player, switch (result) {
@@ -85,7 +80,12 @@ public final class UnencodedLoopEncoder {
                 default -> "invalid";
             });
         }
-        player.displayClientMessage(Component.translatable("ae2lt.unencoded_loop.encode.success"), false);
+        var message = Component.translatable("ae2lt.unencoded_loop.encode.success");
+        if (request.action() == Action.UPLOAD_AND_REFILL) {
+            var refill = TianshuSeedRefillService.refillPattern(target, authored.payload());
+            message.append(" · ").append(SeedRefillSync.of(refill).statusText());
+        }
+        player.displayClientMessage(message, false);
         return true;
     }
 
