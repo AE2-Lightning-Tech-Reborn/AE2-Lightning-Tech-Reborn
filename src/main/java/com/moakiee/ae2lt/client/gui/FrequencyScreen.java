@@ -444,8 +444,8 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
     private void initHomeTab(int x0, int y0) {
         boolean card = freqMenu().isCardMode();
         if (card) {
-            channelAutoButton = addAutoButton(x0 + 91, y0 + 148, false);
-            energyAutoButton = addAutoButton(x0 + 203, y0 + 148, true);
+            channelAutoButton = addAutoButton(x0 + 94, y0 + 146, false);
+            energyAutoButton = addAutoButton(x0 + 206, y0 + 146, true);
             updateAutoButtons();
         }
         if (freqMenu().usesLocalConnectionList()) {
@@ -456,43 +456,12 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
     }
 
     private ToggleButton addAutoButton(int x, int y, boolean energy) {
-        var button = new Ae2SwitchButton(state -> {
+        var button = new ToggleButton(Icon.AUTO_EXPORT_ON, Icon.AUTO_EXPORT_OFF, state -> {
             if (energy) freqMenu().clientToggleAutoConnectEnergy();
             else freqMenu().clientToggleAutoConnect();
         });
         button.setPosition(x, y);
         return addRenderableWidget(button);
-    }
-
-    private static final class Ae2SwitchButton extends ToggleButton {
-        private static final Blitter SWITCH_BLITTER = Blitter.texture("guis/checkbox.png", 64, 64);
-        private boolean selected;
-
-        Ae2SwitchButton(Listener listener) {
-            super(Icon.AUTO_EXPORT_ON, Icon.AUTO_EXPORT_OFF, listener);
-            this.width = 22;
-            this.height = 12;
-        }
-
-        @Override
-        public void setState(boolean isOn) {
-            this.selected = isOn;
-            super.setState(isOn);
-        }
-
-        @Override
-        public void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-            if (!this.visible) return;
-            int srcX = this.active && isHoveredOrFocused() ? 22 : 0;
-            int srcY = this.selected ? 40 : 28;
-            SWITCH_BLITTER.copy().src(srcX, srcY, 22, 12).dest(getX(), getY()).blit(g);
-            if (!this.active) g.fill(getX(), getY(), getX() + this.width, getY() + this.height, 0x66000000);
-        }
-
-        @Override
-        public Rect2i getTooltipArea() {
-            return new Rect2i(getX(), getY(), this.width, this.height);
-        }
     }
 
     private void updateAutoButtons() {
