@@ -18,6 +18,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.item.railgun.ElectromagneticRailgunItem;
 import com.moakiee.ae2lt.menu.hub.DeviceHubDisplayRules;
@@ -38,15 +39,7 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
     private static final int GUI_HEIGHT = 223;
 
     private static final int TEXT_ON_DARK_BG = 0xFFFFFFFF;
-    private static final int ROW_HOVER = 0x304D4D67;
-    private static final int ROW_SELECTED = 0x404D4D67;
     private static final int ROW_DIVIDER = 0xFF878DA4;
-    private static final int BUTTON_BORDER = 0xFF4D5268;
-    private static final int BUTTON_BORDER_HOVER = 0xFF8C96B3;
-    private static final int BUTTON_DISABLED = 0xFF6B7086;
-    private static final int BUTTON_FILL = 0xFF69708A;
-    private static final int BUTTON_FILL_HOVER = 0xFF7B849F;
-    private static final int BUTTON_FILL_DISABLED = 0xFF7D839B;
     private static final int BUTTON_TEXT = TEXT_ON_DARK_BG;
 
     private static final int TAB_COUNT = 5;
@@ -273,9 +266,9 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
                     && mouseY >= rowY
                     && mouseY < rowY + MODULE_ROW_H;
             if (hovered || idx == selectedModuleIndex) {
-                gfx.fill(leftPos + MODULE_LIST_X - 1, rowY - 1,
-                        leftPos + MODULE_LIST_RIGHT, rowY + MODULE_ROW_H - 1,
-                        idx == selectedModuleIndex ? ROW_SELECTED : ROW_HOVER);
+                var row = idx == selectedModuleIndex ? GuiSprite.HUB_ROW_SELECTED : GuiSprite.HUB_ROW_HOVER;
+                row.draw(gfx, leftPos + MODULE_LIST_X - 1, rowY - 1,
+                        MODULE_LIST_RIGHT - MODULE_LIST_X + 1, MODULE_ROW_H);
             }
 
             int count = idx < moduleCounts.size() ? moduleCounts.get(idx) : 1;
@@ -443,10 +436,9 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
                 && mouseX <= x + CONFIG_BUTTON_W
                 && mouseY >= y
                 && mouseY <= y + CONFIG_BUTTON_H;
-        int borderColor = editable ? hovered ? BUTTON_BORDER_HOVER : BUTTON_BORDER : BUTTON_DISABLED;
-        int fillColor = editable ? hovered ? BUTTON_FILL_HOVER : BUTTON_FILL : BUTTON_FILL_DISABLED;
-        gfx.fill(x - 1, y - 1, x + CONFIG_BUTTON_W + 1, y + CONFIG_BUTTON_H + 1, borderColor);
-        gfx.fill(x, y, x + CONFIG_BUTTON_W, y + CONFIG_BUTTON_H, fillColor);
+        var button = !editable ? GuiSprite.HUB_BUTTON_DISABLED
+                : hovered ? GuiSprite.HUB_BUTTON_HOVER : GuiSprite.HUB_BUTTON_NORMAL;
+        button.draw(gfx, x - 1, y - 1, CONFIG_BUTTON_W + 2, CONFIG_BUTTON_H + 2);
         String text = truncate(font, value, CONFIG_BUTTON_W - 4);
         int textColor = editable ? BUTTON_TEXT : TEXT_ON_DARK_BG;
         gfx.drawString(font, Component.literal(text),

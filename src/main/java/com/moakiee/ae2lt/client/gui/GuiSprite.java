@@ -1,0 +1,46 @@
+package com.moakiee.ae2lt.client.gui;
+
+import com.moakiee.ae2lt.AE2LightningTech;
+
+import appeng.client.gui.style.Blitter;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.ResourceLocation;
+
+public enum GuiSprite {
+    FREQUENCY_BOUND_LABEL("frequency/bound_label"),
+    FREQUENCY_CARD("frequency/card"),
+    FREQUENCY_CONTROLLER("frequency/controller"),
+    FREQUENCY_DEVICE("frequency/device"),
+    FREQUENCY_DIMMER("frequency/dimmer"),
+    FREQUENCY_ERROR("frequency/error"),
+    FREQUENCY_MODAL_TITLE("frequency/modal_title"),
+    FREQUENCY_PREVIEW("frequency/preview"),
+    FREQUENCY_ROW_SELECTED("frequency/row_selected"),
+    FREQUENCY_ROW_SELECTED_HOVER("frequency/row_selected_hover"),
+    FREQUENCY_SWATCH_HOVER("frequency/swatch_hover"),
+    FREQUENCY_SWATCH_NORMAL("frequency/swatch_normal"),
+    FREQUENCY_SWATCH_SELECTED("frequency/swatch_selected"),
+    HUB_BUTTON_DISABLED("hub/button_disabled"),
+    HUB_BUTTON_HOVER("hub/button_hover"),
+    HUB_BUTTON_NORMAL("hub/button_normal"),
+    HUB_ROW_HOVER("hub/row_hover"),
+    HUB_ROW_SELECTED("hub/row_selected"),
+    NETWORK_LOCATE_HOVER("network/locate_hover"),
+    NETWORK_LOCATE_NORMAL("network/locate_normal"),
+    NETWORK_LOCATE_SELECTED("network/locate_selected"),
+    NETWORK_LOCATE_SELECTED_HOVER("network/locate_selected_hover"),
+    NETWORK_ROW_HOVER("network/row_hover"),
+    NETWORK_ROW_NORMAL("network/row_normal"),
+    NETWORK_ROW_SELECTED("network/row_selected"),
+    NETWORK_ROW_SELECTED_HOVER("network/row_selected_hover");
+
+    private final ResourceLocation texture;
+
+    GuiSprite(String path) {
+        texture = new ResourceLocation(AE2LightningTech.MODID, "textures/gui/sprites/" + path + ".png");
+    }
+
+    public void draw(GuiGraphics graphics, int x, int y, int width, int height) {
+        Blitter.texture(texture).dest(x, y, width, height).blit(graphics);
+    }
+}
