@@ -842,7 +842,7 @@
   "ae2lt.celestweave.config.phase_mode.all": "创造加鞘翅",
   "ae2lt.celestweave.config.phase_mode.creative_flight_only": "仅创造飞行",
   "ae2lt.celestweave.config.phase_mode.off": "关闭",
-  "ae2lt.celestweave.config.phase_mode.hint": "关闭：保留飞行但关闭穿墙；仅创造飞行：只有悬停可穿墙；创造加鞘翅：悬停与相位翼滑翔均可穿墙。",
+  "ae2lt.celestweave.config.phase_mode.hint": "默认「仅创造飞行」只在悬停时穿墙，滑翔可正常落地。「创造加鞘翅」允许滑翔时穿过墙壁和地面，双击跳跃键可切换到悬停。「关闭」保留飞行能力并禁用穿墙。",
   "ae2lt.celestweave.config.flight_lock": "飞行锁定",
   "ae2lt.celestweave.config.flight_lock.hint": "冻结当前飞行状态并阻止外部更改；识别飞行模块、游戏模式与 NeoForge 创造飞行属性，但不会自行授予飞行。",
   "ae2lt.celestweave.config.phase_armor_lock": "盔甲锁定",

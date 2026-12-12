@@ -39,7 +39,7 @@ public final class CelestweaveArmorState {
     public static final int SLOT_CORE = 0;
     public static final int SLOT_COUNT = 1;
     private static volatile boolean CLIENT_FLIGHT_INERTIA = true;
-    private static volatile PhaseFlightMode CLIENT_PHASE_MODE = PhaseFlightMode.ALL;
+    private static volatile PhaseFlightMode CLIENT_PHASE_MODE = PhaseFlightMode.DEFAULT;
     private static volatile UUID CLIENT_PHASE_LOCK_ARMOR_ID = null;
     private static volatile boolean CLIENT_PHASE_LOCK_BLOCK_EXTERNAL_FORCES = false;
     // Server-authoritative client cache for modules using the shared hover/glide controls.
@@ -550,7 +550,7 @@ public final class CelestweaveArmorState {
             CLIENT_FLIGHT_CONTROL_GENERATION.incrementAndGet();
         }
         CLIENT_FLIGHT_INERTIA = true;
-        CLIENT_PHASE_MODE = PhaseFlightMode.ALL;
+        CLIENT_PHASE_MODE = PhaseFlightMode.DEFAULT;
         CLIENT_PHASE_LOCK_ARMOR_ID = null;
         CLIENT_PHASE_LOCK_BLOCK_EXTERNAL_FORCES = false;
     }
