@@ -16,12 +16,8 @@ import com.moakiee.ae2lt.item.railgun.ElectromagneticRailgunItem;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 
 /**
- * Renders a small charge-progress bar near the crosshair while the player is
- * holding right-click on the railgun.
- *
- * <p>The bar is a 13x19 lightning-bolt icon placed immediately to the right of
- * the crosshair. The empty texture is drawn as the background; the full
- * texture is revealed progressively from the bottom up as charge builds.
+ * Renders a compact charge-progress bolt + 3 tier lock-in pips beside the
+ * crosshair while the player is holding right-click on the railgun.
  */
 @EventBusSubscriber(modid = AE2LightningTech.MODID, value = Dist.CLIENT)
 public final class RailgunHudRenderer {
@@ -43,12 +39,13 @@ public final class RailgunHudRenderer {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
 
-        // Charge-progress bar only while right-click-charging.
         if (!mc.player.isUsingItem()) return;
         ItemStack stack = mc.player.getUseItem();
         if (!(stack.getItem() instanceof ElectromagneticRailgunItem)) return;
 
         long ticks = stack.getOrDefault(ModDataComponents.RAILGUN_CHARGE_TICKS.get(), 0L);
+        int t1 = RailgunDefaults.CHARGE_TICKS_TIER1;
+        int t2 = RailgunDefaults.CHARGE_TICKS_TIER2;
         int t3 = RailgunDefaults.CHARGE_TICKS_TIER3;
         float progress = Math.min(1.0f, (float) ticks / (float) t3);
 
@@ -58,19 +55,36 @@ public final class RailgunHudRenderer {
         int x = w / 2 + CROSSHAIR_OFFSET_X;
         int y = (h - ICON_H) / 2;
 
+        // Subtle pulsing overcharge aura behind the bolt when Tier 3 (MAX) is locked
+        if (ticks >= t3 && mc.level != null) {
+            float pulse = 0.55F + 0.45F * (float) Math.sin((mc.level.getGameTime()
+                    + mc.getTimer().getGameTimeDeltaPartialTick(true)) * 0.55D);
+            int glowAlpha = Math.round(64 * pulse);
+            int auraColor = (glowAlpha << 24) | 0xFF48A8;
+            gfx.fill(x - 1, y - 1, x + ICON_W + 1, y + ICON_H + 1, auraColor);
+        }
+
         // Empty bolt as the always-visible background.
         gfx.blit(EMPTY_TEX, x, y, 0, 0, ICON_W, ICON_H, ICON_W, ICON_H);
 
-        // Reveal the lit bolt from the bottom up by sampling the matching
-        // bottom slice of the full texture; this keeps pixel alignment exact
-        // even at fractional progress values.
+        // Reveal the lit bolt from the bottom up.
         int filledH = Math.round(ICON_H * progress);
         if (filledH > 0) {
             int emptyTop = ICON_H - filledH;
             gfx.blit(FULL_TEX, x, y + emptyTop, 0, emptyTop, ICON_W, filledH, ICON_W, ICON_H);
         }
 
+        // 3 compact tier lock-in pips stacked vertically on the right of the bolt
+        int pipX = x + ICON_W + 2;
+        drawTierPip(gfx, pipX, y + 14, ticks >= t1, 0xFF45E8FF);
+        drawTierPip(gfx, pipX, y + 8,  ticks >= t2, 0xFFC86BFF);
+        drawTierPip(gfx, pipX, y + 2,  ticks >= t3, 0xFFFF52A8);
+
         ensureUserStillUsing(mc.player, stack);
+    }
+
+    private static void drawTierPip(GuiGraphics gfx, int x, int y, boolean lit, int litColor) {
+        gfx.fill(x, y, x + 2, y + 3, lit ? litColor : 0x55202430);
     }
 
     private static void ensureUserStillUsing(LivingEntity user, ItemStack stack) {

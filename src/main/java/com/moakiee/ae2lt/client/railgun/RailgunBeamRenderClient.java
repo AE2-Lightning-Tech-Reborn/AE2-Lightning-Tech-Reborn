@@ -4,6 +4,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -28,51 +29,46 @@ import com.moakiee.ae2lt.item.railgun.ElectromagneticRailgunItem;
 import com.moakiee.ae2lt.network.railgun.RailgunBeamUpdatePacket;
 
 /**
- * Renders persistent left-click beams.
+ * Renders persistent left-click high-voltage / extreme-high-voltage railgun beams.
  *
- * <p>Visual model: each active shooter has a {@link BeamState} carrying the
- * server-supplied eye position, the impact endpoint, and bookkeeping ticks.
- * Each frame, the renderer:
+ * <p>Visual stack per active beam:
  * <ul>
- *   <li>Resolves the player's current gun-barrel position (so the beam visibly
- *       emanates from the weapon, not the screen-center).</li>
- *   <li>Subdivides the beam into several short prism segments, each with
- *       independent vertex-color alpha that animates over time. This produces a
- *       slow "energy flow" that travels along the beam.</li>
- *   <li>Stacks three rectangular-prism layers per segment (outer halo + mid +
- *       core), each rotating around the beam axis at a different rate so the
- *       beam reads as a glowing cyan-white HV or pink-white EHV stream with real volume from
- *       any viewing angle.</li>
- *   <li>Adds a camera-facing flash quad at the impact tip that tracks the
- *       breath pulse for a "burning hot endpoint" feel.</li>
- *   <li>Periodically (every {@value #ARC_INTERVAL_TICKS} ticks per beam)
- *       branches a short electric arc off a random point along the beam via
- *       {@link RailgunArcRenderer} for crackle.</li>
+ *   <li>Three smooth coaxial octagonal plasma tubes (wide outer bloom, mid plasma sheath,
+ *       incandescent core) counter-rotating around the beam axis with traveling energy waves.</li>
+ *   <li>Dual helical energy ribbons spiraling from muzzle to impact.</li>
+ *   <li>Traveling electromagnetic accelerator pulse rings shooting down the beam.</li>
+ *   <li>Counter-rotating muzzle collar rings &amp; barrel surge flare.</li>
+ *   <li>Multi-layered volumetric starburst &amp; spinning glare blades at the impact point.</li>
+ *   <li>Periodic branching crackle arcs along the beam via {@link RailgunArcRenderer}.</li>
  * </ul>
- *
- * <p>Stale beam states (no packet for {@value #STALE_TICKS} ticks) self-expire
- * to recover from missed stop signals.
  */
 @EventBusSubscriber(modid = AE2LightningTech.MODID, value = Dist.CLIENT)
 public final class RailgunBeamRenderClient {
 
     private static final Map<UUID, BeamState> ACTIVE = new ConcurrentHashMap<>();
     private static final long STALE_TICKS = 6L;
-    private static final float OUTER_RADIUS = 0.20F;
-    private static final float MID_RADIUS = 0.11F;
-    private static final float CORE_RADIUS = 0.038F;
-    /** Number of sub-segments along the beam length for the energy-flow effect. */
-    private static final int BEAM_SEGMENTS = 12;
-    /** How fast the breath pulse oscillates (rad / tick). Lower = slower breath. */
-    private static final double PULSE_RATE = 0.30D;
-    /** How fast the energy-flow stripes scroll along the beam (rad / tick). */
-    private static final double FLOW_RATE = 0.22D;
-    /** Self-rotation speeds (rad / tick) of each prism layer around the beam axis. */
-    private static final double SPIN_OUTER = 0.18D;
-    private static final double SPIN_MID = -0.32D;
-    private static final double SPIN_CORE = 0.55D;
-    /** Tick spacing between auto-spawned crackle arcs per beam. */
+    private static final int TUBE_SIDES = 8;
+    private static final int BEAM_SEGMENTS = 16;
+    private static final float OUTER_RADIUS = 0.24F;
+    private static final float MID_RADIUS = 0.115F;
+    private static final float CORE_RADIUS = 0.042F;
+    private static final double PULSE_RATE = 0.34D;
+    private static final double FLOW_RATE = 0.38D;
+    private static final double SPIN_OUTER = 0.16D;
+    private static final double SPIN_MID = -0.34D;
+    private static final double SPIN_CORE = 0.58D;
     private static final long ARC_INTERVAL_TICKS = 3L;
+    private static final float[] UNIT_COS = new float[TUBE_SIDES + 1];
+    private static final float[] UNIT_SIN = new float[TUBE_SIDES + 1];
+
+    static {
+        for (int i = 0; i <= TUBE_SIDES; i++) {
+            double a = (i / (double) TUBE_SIDES) * Math.PI * 2.0D;
+            UNIT_COS[i] = (float) Math.cos(a);
+            UNIT_SIN[i] = (float) Math.sin(a);
+        }
+    }
+
     private static volatile boolean localRequestedFiring = false;
     private static volatile boolean localFiring = false;
 
@@ -170,9 +166,6 @@ public final class RailgunBeamRenderClient {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         long now = mc.level.getGameTime();
-        // Interpolation factor for the current render frame; without this every
-        // {@code getEyePosition()}/{@code getYRot()} call snaps in 50 ms steps and the
-        // beam visibly stutters during movement.
         float partialTick = mc.getTimer().getGameTimeDeltaPartialTick(true);
         refreshLocalBeam(mc, now, partialTick);
         ACTIVE.entrySet().removeIf(en -> now - en.getValue().lastUpdateTick > STALE_TICKS);
@@ -184,37 +177,27 @@ public final class RailgunBeamRenderClient {
         stack.pushPose();
         stack.translate(-camPos.x, -camPos.y, -camPos.z);
 
-        // Depth-test ON so the beam is occluded by blocks/entities (the endpoint is
-        // already clipped server- and client-side; without depth-test the prism would
-        // still paint over every block, producing an X-ray beam). AFTER_TRANSLUCENT_BLOCKS
-        // may leave depth-test disabled, so we enable it explicitly.
-        // depthMask off so the additive prism doesn't pollute depth for later passes.
         RenderSystem.enableDepthTest();
         RenderSystem.depthFunc(org.lwjgl.opengl.GL11.GL_LEQUAL);
         RenderSystem.depthMask(false);
         RenderSystem.disableCull();
         RenderSystem.enableBlend();
-        // Additive blending for the bright plasma feel.
         RenderSystem.blendFuncSeparate(
-                com.mojang.blaze3d.platform.GlStateManager.SourceFactor.SRC_ALPHA,
-                com.mojang.blaze3d.platform.GlStateManager.DestFactor.ONE,
-                com.mojang.blaze3d.platform.GlStateManager.SourceFactor.ONE,
-                com.mojang.blaze3d.platform.GlStateManager.DestFactor.ZERO);
+                GlStateManager.SourceFactor.SRC_ALPHA,
+                GlStateManager.DestFactor.ONE,
+                GlStateManager.SourceFactor.ONE,
+                GlStateManager.DestFactor.ZERO);
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
 
-        // Slow-breath pulse that affects all layers' alpha. Range ~0.85..1.05.
-        // Use partial-tick-interpolated time for smooth animation between ticks.
         double smoothTime = now + partialTick;
-        float pulse = 0.95F + 0.10F * (float) Math.sin(smoothTime * PULSE_RATE);
+        float pulse = 0.94F + 0.11F * (float) Math.sin(smoothTime * PULSE_RATE);
 
         var bb = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         var matrix = stack.last().pose();
         for (BeamState s : ACTIVE.values()) {
-            // Per-frame: rebuild origin AND endpoint so the beam stays parallel to the
-            // rendered barrel during fast camera motion (see RailgunVisuals).
             BeamGeometry g = resolveBeamGeometry(s, mc, partialTick);
-            addBeam(bb, matrix, g.origin, g.endpoint, pulse, smoothTime, s.ehv);
-            addEndpointGlow(bb, matrix, g.endpoint, camPos, pulse, s.ehv);
+            addBeam(bb, matrix, g.origin, g.endpoint, camPos, pulse, smoothTime, s.ehv);
+            addEndpointGlow(bb, matrix, g.endpoint, camPos, pulse, smoothTime, s.ehv);
         }
         var built = bb.build();
         if (built != null) {
@@ -228,7 +211,6 @@ public final class RailgunBeamRenderClient {
         RenderSystem.enableDepthTest();
         stack.popPose();
 
-        // Crackle arcs (use the shared bolt renderer; runs in its own pass).
         spawnCrackleArcs(mc, now, partialTick);
     }
 
@@ -244,11 +226,8 @@ public final class RailgunBeamRenderClient {
         // resolves the current barrel origin/direction in resolveBeamGeometry().
     }
 
-    /**
-     * Build the prism segments along the beam. Hot path: uses primitive doubles
-     * to avoid the per-frame Vec3 allocations the original implementation produced.
-     */
-    private static void addBeam(BufferBuilder bb, org.joml.Matrix4f matrix, Vec3 origin, Vec3 endpoint,
+    private static void addBeam(BufferBuilder bb, org.joml.Matrix4f matrix,
+                                Vec3 origin, Vec3 endpoint, Vec3 camPos,
                                 float pulse, double smoothTime, boolean ehv) {
         double ax = endpoint.x - origin.x;
         double ay = endpoint.y - origin.y;
@@ -258,28 +237,28 @@ public final class RailgunBeamRenderClient {
         double inv = 1.0D / len;
         double dx = ax * inv, dy = ay * inv, dz = az * inv;
 
-        // Build a fixed world-space orthonormal basis in the plane perpendicular to
-        // dir. Decoupling from the camera is what turns this from a flat billboard
-        // into real volume — the prism keeps its shape from any viewing angle.
+        // Orthonormal basis perpendicular to beam axis
         double hx, hy, hz;
         if (Math.abs(dy) < 0.95D) { hx = 0.0D; hy = 1.0D; hz = 0.0D; }
         else                       { hx = 1.0D; hy = 0.0D; hz = 0.0D; }
-        // e1 = dir × helper
         double e1x = dy * hz - dz * hy;
         double e1y = dz * hx - dx * hz;
         double e1z = dx * hy - dy * hx;
         double e1l = Math.sqrt(e1x * e1x + e1y * e1y + e1z * e1z);
         e1x /= e1l; e1y /= e1l; e1z /= e1l;
-        // e2 = dir × e1 (already unit length, dir & e1 are perpendicular & unit)
         double e2x = dy * e1z - dz * e1y;
         double e2y = dz * e1x - dx * e1z;
         double e2z = dx * e1y - dy * e1x;
 
-        // Each layer spins around dir at its own rate for a "twisting plasma" feel.
+        // Layer palettes (HV = Electric Ice Cyan; EHV = Overload Plasma Magenta-Rose)
+        float outerR = ehv ? 1.00F : 0.14F, outerG = ehv ? 0.18F : 0.56F, outerB = ehv ? 0.56F : 1.00F;
+        float midR   = ehv ? 1.00F : 0.44F, midG   = ehv ? 0.48F : 0.88F, midB   = ehv ? 0.78F : 1.00F;
+        float coreR  = ehv ? 1.00F : 0.94F, coreG  = ehv ? 0.90F : 0.99F, coreB  = ehv ? 0.96F : 1.00F;
+
         double cO = Math.cos(smoothTime * SPIN_OUTER), sO = Math.sin(smoothTime * SPIN_OUTER);
         double cM = Math.cos(smoothTime * SPIN_MID),   sM = Math.sin(smoothTime * SPIN_MID);
         double cC = Math.cos(smoothTime * SPIN_CORE),  sC = Math.sin(smoothTime * SPIN_CORE);
-        // Rotated bases: u = e1*cos + e2*sin, v = -e1*sin + e2*cos
+
         double oUx = e1x * cO + e2x * sO, oUy = e1y * cO + e2y * sO, oUz = e1z * cO + e2z * sO;
         double oVx = -e1x * sO + e2x * cO, oVy = -e1y * sO + e2y * cO, oVz = -e1z * sO + e2z * cO;
         double mUx = e1x * cM + e2x * sM, mUy = e1y * cM + e2y * sM, mUz = e1z * cM + e2z * sM;
@@ -289,162 +268,327 @@ public final class RailgunBeamRenderClient {
 
         double ox = origin.x, oy = origin.y, oz = origin.z;
 
-        // Sub-segment the beam so vertex-color interpolation can paint a traveling
-        // energy wave along its length. Each segment also slightly tapers from the
-        // muzzle (thicker) to the impact tip (thinner) for a sense of depth.
+        // 1. Coaxial smooth octagonal plasma beam tubes with energy flow waves
         for (int i = 0; i < BEAM_SEGMENTS; i++) {
             float t0 = i / (float) BEAM_SEGMENTS;
             float t1 = (i + 1) / (float) BEAM_SEGMENTS;
             double afx = ox + ax * t0, afy = oy + ay * t0, afz = oz + az * t0;
             double atx = ox + ax * t1, aty = oy + ay * t1, atz = oz + az * t1;
-            // Subtle taper: 1.0 at the muzzle, 0.78 at the tip.
-            float taper0 = 1.0F - 0.22F * t0;
-            float taper1 = 1.0F - 0.22F * t1;
-            // Energy flow: bright "stripes" travel from muzzle toward impact (smooth between ticks).
-            float flow0 = 0.55F + 0.45F * (float) Math.sin(t0 * 9.0F - smoothTime * FLOW_RATE);
-            float flow1 = 0.55F + 0.45F * (float) Math.sin(t1 * 9.0F - smoothTime * FLOW_RATE);
+
+            float wave0 = 0.08F * (float) Math.sin(t0 * 14.0F - smoothTime * 0.65D);
+            float wave1 = 0.08F * (float) Math.sin(t1 * 14.0F - smoothTime * 0.65D);
+            float taper0 = (1.0F - 0.18F * t0) * (1.0F + wave0);
+            float taper1 = (1.0F - 0.18F * t1) * (1.0F + wave1);
+            float flow0 = 0.58F + 0.42F * (float) Math.sin(t0 * 11.0F - smoothTime * FLOW_RATE);
+            float flow1 = 0.58F + 0.42F * (float) Math.sin(t1 * 11.0F - smoothTime * FLOW_RATE);
             float a0 = pulse * flow0;
             float a1 = pulse * flow1;
 
-            // Keep the mode palette through HV compensation: damage is still EHV.
-            addPrismSegment(bb, matrix, afx, afy, afz, atx, aty, atz,
+            addTubeSegment(bb, matrix, afx, afy, afz, atx, aty, atz,
                     oUx, oUy, oUz, oVx, oVy, oVz,
                     OUTER_RADIUS * taper0, OUTER_RADIUS * taper1,
-                    ehv ? 1.00F : 0.22F, ehv ? 0.30F : 0.58F, ehv ? 0.60F : 1.00F,
-                    0.18F * a0, 0.18F * a1);
-            // Mid plasma layer supplies most of the beam's color.
-            addPrismSegment(bb, matrix, afx, afy, afz, atx, aty, atz,
+                    outerR, outerG, outerB, 0.14F * a0, 0.14F * a1);
+            addTubeSegment(bb, matrix, afx, afy, afz, atx, aty, atz,
                     mUx, mUy, mUz, mVx, mVy, mVz,
                     MID_RADIUS * taper0, MID_RADIUS * taper1,
-                    ehv ? 1.00F : 0.52F, ehv ? 0.50F : 0.88F, ehv ? 0.75F : 1.00F,
-                    0.34F * a0, 0.34F * a1);
-            // Hot near-white core — narrow and bright, with extra pulse intensity.
-            float coreA0 = Math.min(1.0F, 1.10F * a0);
-            float coreA1 = Math.min(1.0F, 1.10F * a1);
-            addPrismSegment(bb, matrix, afx, afy, afz, atx, aty, atz,
+                    midR, midG, midB, 0.34F * a0, 0.34F * a1);
+            addTubeSegment(bb, matrix, afx, afy, afz, atx, aty, atz,
                     cUx, cUy, cUz, cVx, cVy, cVz,
                     CORE_RADIUS * taper0, CORE_RADIUS * taper1,
-                    ehv ? 1.00F : 0.95F, ehv ? 0.80F : 1.00F, ehv ? 0.90F : 1.00F,
-                    0.70F * coreA0, 0.70F * coreA1);
+                    coreR, coreG, coreB,
+                    Math.min(1.0F, 0.86F * a0), Math.min(1.0F, 0.86F * a1));
+        }
+
+        // 2. Dual counter-winding helical plasma ribbons spiraling along the beam
+        addHelixRibbons(bb, matrix, ox, oy, oz, ax, ay, az, len,
+                e1x, e1y, e1z, e2x, e2y, e2z, camPos,
+                smoothTime, pulse, midR, midG, midB, coreR, coreG, coreB);
+
+        // 3. Traveling electromagnetic pulse rings shooting down the beam axis
+        addBeamPulseRings(bb, matrix, ox, oy, oz, dx, dy, dz, len,
+                e1x, e1y, e1z, e2x, e2y, e2z,
+                smoothTime, pulse, outerR, outerG, outerB, coreR, coreG, coreB);
+
+        // 4. Muzzle barrel surge flare & accelerator collar rings
+        addMuzzleFlare(bb, matrix, ox, oy, oz, dx, dy, dz,
+                e1x, e1y, e1z, e2x, e2y, e2z, camPos,
+                smoothTime, pulse, outerR, outerG, outerB, midR, midG, midB);
+    }
+
+    private static void addHelixRibbons(BufferBuilder bb, org.joml.Matrix4f matrix,
+                                        double ox, double oy, double oz,
+                                        double ax, double ay, double az, double len,
+                                        double e1x, double e1y, double e1z,
+                                        double e2x, double e2y, double e2z,
+                                        Vec3 camPos, double smoothTime, float pulse,
+                                        float midR, float midG, float midB,
+                                        float coreR, float coreG, float coreB) {
+        int steps = Math.max(12, Math.min(44, (int) (len * 1.4D)));
+        double turns = Math.max(1.5D, len * 0.28D);
+        double phaseShift = smoothTime * 0.55D;
+
+        for (int strand = 0; strand < 2; strand++) {
+            double strandOffset = strand * Math.PI;
+            double dirSign = strand == 0 ? 1.0D : -1.0D;
+            double prevX = 0, prevY = 0, prevZ = 0;
+            for (int i = 0; i <= steps; i++) {
+                double t = i / (double) steps;
+                double envelope = Math.sin(t * Math.PI);
+                double helixRadius = (0.145D + 0.055D * envelope) * (1.0D - 0.16D * t);
+                double angle = dirSign * (t * turns * Math.PI * 2.0D - phaseShift) + strandOffset;
+                double cos = Math.cos(angle), sin = Math.sin(angle);
+                double px = ox + ax * t + (e1x * cos + e2x * sin) * helixRadius;
+                double py = oy + ay * t + (e1y * cos + e2y * sin) * helixRadius;
+                double pz = oz + az * t + (e1z * cos + e2z * sin) * helixRadius;
+                if (i > 0) {
+                    float a = 0.42F * pulse * (float) (0.35D + 0.65D * envelope);
+                    emitBillboardSegment(bb, matrix, prevX, prevY, prevZ, px, py, pz, camPos,
+                            0.044F, midR, midG, midB, a);
+                    emitBillboardSegment(bb, matrix, prevX, prevY, prevZ, px, py, pz, camPos,
+                            0.017F, coreR, coreG, coreB, Math.min(1.0F, a * 1.45F));
+                }
+                prevX = px; prevY = py; prevZ = pz;
+            }
         }
     }
 
-    /**
-     * Draw a hot camera-facing flash quad at the beam's impact point. Sells the
-     * "burning into the surface" feel; tracks the breath pulse.
-     */
+    private static void addBeamPulseRings(BufferBuilder bb, org.joml.Matrix4f matrix,
+                                          double ox, double oy, double oz,
+                                          double dx, double dy, double dz, double len,
+                                          double e1x, double e1y, double e1z,
+                                          double e2x, double e2y, double e2z,
+                                          double smoothTime, float pulse,
+                                          float ringR, float ringG, float ringB,
+                                          float coreR, float coreG, float coreB) {
+        if (len < 1.5D) return;
+        int ringCount = Math.max(2, Math.min(5, (int) (len / 5.5D) + 1));
+        double speed = 0.055D;
+        for (int i = 0; i < ringCount; i++) {
+            double u = (smoothTime * speed + i / (double) ringCount) % 1.0D;
+            double dist = 0.6D + u * (len - 0.8D);
+            if (dist >= len) continue;
+            double cx = ox + dx * dist;
+            double cy = oy + dy * dist;
+            double cz = oz + dz * dist;
+            float fade = (float) Math.sin(u * Math.PI) * pulse;
+            float outerRad = 0.24F + 0.16F * (float) u;
+            float innerRad = outerRad * 0.72F;
+            emitAxisRing(bb, matrix, cx, cy, cz, e1x, e1y, e1z, e2x, e2y, e2z,
+                    innerRad, outerRad,
+                    coreR, coreG, coreB, 0.58F * fade,
+                    ringR, ringG, ringB, 0.12F * fade, 16);
+        }
+    }
+
+    private static void addMuzzleFlare(BufferBuilder bb, org.joml.Matrix4f matrix,
+                                       double ox, double oy, double oz,
+                                       double dx, double dy, double dz,
+                                       double e1x, double e1y, double e1z,
+                                       double e2x, double e2y, double e2z,
+                                       Vec3 camPos, double smoothTime, float pulse,
+                                       float outerR, float outerG, float outerB,
+                                       float midR, float midG, float midB) {
+        // Two tight electromagnetic collar rings just ahead of the barrel opening
+        double spinA = smoothTime * 0.42D;
+        double cosA = Math.cos(spinA), sinA = Math.sin(spinA);
+        double u1x = e1x * cosA + e2x * sinA, u1y = e1y * cosA + e2y * sinA, u1z = e1z * cosA + e2z * sinA;
+        double v1x = -e1x * sinA + e2x * cosA, v1y = -e1y * sinA + e2y * cosA, v1z = -e1z * sinA + e2z * cosA;
+
+        emitAxisRing(bb, matrix, ox + dx * 0.08D, oy + dy * 0.08D, oz + dz * 0.08D,
+                u1x, u1y, u1z, v1x, v1y, v1z,
+                0.14F * pulse, 0.24F * pulse,
+                1.00F, 0.96F, 1.00F, 0.62F * pulse,
+                outerR, outerG, outerB, 0.08F * pulse, 16);
+        emitAxisRing(bb, matrix, ox + dx * 0.30D, oy + dy * 0.30D, oz + dz * 0.30D,
+                u1x, u1y, u1z, v1x, v1y, v1z,
+                0.20F * pulse, 0.29F * pulse,
+                midR, midG, midB, 0.46F * pulse,
+                outerR, outerG, outerB, 0.04F * pulse, 16);
+
+        // Compact bright muzzle bloom billboard
+        emitStarburstBillboard(bb, matrix, ox, oy, oz, camPos,
+                0.30F * pulse, smoothTime * 0.35D,
+                outerR, outerG, outerB, midR, midG, midB, 0.55F * pulse);
+    }
+
     private static void addEndpointGlow(BufferBuilder bb, org.joml.Matrix4f matrix, Vec3 center,
-                                        Vec3 cameraPos, float pulse, boolean ehv) {
-        double tcx = cameraPos.x - center.x;
-        double tcy = cameraPos.y - center.y;
-        double tcz = cameraPos.z - center.z;
+                                        Vec3 cameraPos, float pulse, double smoothTime, boolean ehv) {
+        float outerR = ehv ? 1.00F : 0.24F, outerG = ehv ? 0.24F : 0.72F, outerB = ehv ? 0.62F : 1.00F;
+        float midR   = ehv ? 1.00F : 0.62F, midG   = ehv ? 0.64F : 0.94F, midB   = ehv ? 0.86F : 1.00F;
+        emitStarburstBillboard(bb, matrix, center.x, center.y, center.z, cameraPos,
+                0.78F * pulse, -smoothTime * 0.28D,
+                outerR, outerG, outerB, midR, midG, midB, 0.95F * pulse);
+    }
+
+    private static void emitStarburstBillboard(BufferBuilder bb, org.joml.Matrix4f matrix,
+                                               double cx, double cy, double cz, Vec3 cameraPos,
+                                               float radius, double spinRad,
+                                               float outerR, float outerG, float outerB,
+                                               float midR, float midG, float midB, float intensity) {
+        double tcx = cameraPos.x - cx;
+        double tcy = cameraPos.y - cy;
+        double tcz = cameraPos.z - cz;
         double tcLenSqr = tcx * tcx + tcy * tcy + tcz * tcz;
         if (tcLenSqr < 1.0E-6D) return;
         double tcInv = 1.0D / Math.sqrt(tcLenSqr);
         double fx = tcx * tcInv, fy = tcy * tcInv, fz = tcz * tcInv;
 
-        // right = fwd × up; fall back if degenerate.
-        double rx = fy * 0.0D - fz * 1.0D;       // = -fz
-        double ry = fz * 0.0D - fx * 0.0D;       // = 0
-        double rz = fx * 1.0D - fy * 0.0D;       // = fx
-        double rLenSqr = rx * rx + ry * ry + rz * rz;
+        double rx = -fz, ry = 0.0D, rz = fx;
+        double rLenSqr = rx * rx + rz * rz;
         if (rLenSqr < 1.0E-9D) {
-            // Fallback: fwd × (1,0,0) = (0, fz, -fy)
             rx = 0.0D; ry = fz; rz = -fy;
             rLenSqr = ry * ry + rz * rz;
         }
-        float radius = 0.55F * pulse;
-        double rNormScale = radius / Math.sqrt(rLenSqr);
-        rx *= rNormScale; ry *= rNormScale; rz *= rNormScale;
-        // up = right × fwd, then renormalize and scale to radius
+        double rInv = 1.0D / Math.sqrt(rLenSqr);
+        rx *= rInv; ry *= rInv; rz *= rInv;
         double ux = ry * fz - rz * fy;
         double uy = rz * fx - rx * fz;
         double uz = rx * fy - ry * fx;
-        double uLen = Math.sqrt(ux * ux + uy * uy + uz * uz);
-        double uScale = radius / uLen;
-        ux *= uScale; uy *= uScale; uz *= uScale;
+        double uInv = 1.0D / Math.sqrt(ux * ux + uy * uy + uz * uz);
+        ux *= uInv; uy *= uInv; uz *= uInv;
 
-        double cx = center.x, cy = center.y, cz = center.z;
-        // Outer faded quad
-        emitGlowQuad(bb, matrix,
-                cx + rx + ux, cy + ry + uy, cz + rz + uz,
-                cx - rx + ux, cy - ry + uy, cz - rz + uz,
-                cx - rx - ux, cy - ry - uy, cz - rz - uz,
-                cx + rx - ux, cy + ry - uy, cz + rz - uz,
-                ehv ? 1.00F : 0.65F, ehv ? 0.65F : 0.90F, ehv ? 0.80F : 1.00F, 0.05F * pulse);
-        // Inner bright core (45% radius)
-        double irx = rx * 0.45D, iry = ry * 0.45D, irz = rz * 0.45D;
-        double iux = ux * 0.45D, iuy = uy * 0.45D, iuz = uz * 0.45D;
-        emitGlowQuad(bb, matrix,
-                cx + irx + iux, cy + iry + iuy, cz + irz + iuz,
-                cx - irx + iux, cy - iry + iuy, cz - irz + iuz,
-                cx - irx - iux, cy - iry - iuy, cz - irz - iuz,
-                cx + irx - iux, cy + iry - iuy, cz + irz - iuz,
-                1.00F, 1.00F, 1.00F, 0.90F * pulse);
+        // Soft wide outer bloom octagon (center bright -> rim zero)
+        emitRadialDisc(bb, matrix, cx, cy, cz, rx, ry, rz, ux, uy, uz,
+                radius, outerR, outerG, outerB, 0.34F * intensity, 12);
+        emitRadialDisc(bb, matrix, cx, cy, cz, rx, ry, rz, ux, uy, uz,
+                radius * 0.56F, midR, midG, midB, 0.62F * intensity, 12);
+        emitRadialDisc(bb, matrix, cx, cy, cz, rx, ry, rz, ux, uy, uz,
+                radius * 0.28F, 1.00F, 1.00F, 1.00F, Math.min(1.0F, 0.96F * intensity), 10);
+
+        // 4 spinning flare blades (crossed anisotropic lens glare)
+        double cosS = Math.cos(spinRad), sinS = Math.sin(spinRad);
+        double b1x = rx * cosS + ux * sinS, b1y = ry * cosS + uy * sinS, b1z = rz * cosS + uz * sinS;
+        double b2x = -rx * sinS + ux * cosS, b2y = -ry * sinS + uy * cosS, b2z = -rz * sinS + uz * cosS;
+        emitFlareBlade(bb, matrix, cx, cy, cz, b1x, b1y, b1z, b2x, b2y, b2z,
+                radius * 1.25F, radius * 0.09F, midR, midG, midB, 0.55F * intensity);
+        emitFlareBlade(bb, matrix, cx, cy, cz, b2x, b2y, b2z, b1x, b1y, b1z,
+                radius * 1.25F, radius * 0.09F, midR, midG, midB, 0.55F * intensity);
     }
 
-    private static void emitGlowQuad(BufferBuilder bb, org.joml.Matrix4f matrix,
-                                     double p0x, double p0y, double p0z,
-                                     double p1x, double p1y, double p1z,
-                                     double p2x, double p2y, double p2z,
-                                     double p3x, double p3y, double p3z,
-                                     float r, float g, float b, float a) {
-        bb.addVertex(matrix, (float) p0x, (float) p0y, (float) p0z).setColor(r, g, b, a);
-        bb.addVertex(matrix, (float) p1x, (float) p1y, (float) p1z).setColor(r, g, b, a);
-        bb.addVertex(matrix, (float) p2x, (float) p2y, (float) p2z).setColor(r, g, b, a);
-        bb.addVertex(matrix, (float) p3x, (float) p3y, (float) p3z).setColor(r, g, b, a);
+    private static void emitRadialDisc(BufferBuilder bb, org.joml.Matrix4f matrix,
+                                       double cx, double cy, double cz,
+                                       double rx, double ry, double rz,
+                                       double ux, double uy, double uz,
+                                       float radius, float r, float g, float b, float centerA, int segs) {
+        for (int i = 0; i < segs; i++) {
+            double a0 = (i / (double) segs) * Math.PI * 2.0D;
+            double a1 = ((i + 1) / (double) segs) * Math.PI * 2.0D;
+            double c0 = Math.cos(a0) * radius, s0 = Math.sin(a0) * radius;
+            double c1 = Math.cos(a1) * radius, s1 = Math.sin(a1) * radius;
+            double p0x = cx + rx * c0 + ux * s0, p0y = cy + ry * c0 + uy * s0, p0z = cz + rz * c0 + uz * s0;
+            double p1x = cx + rx * c1 + ux * s1, p1y = cy + ry * c1 + uy * s1, p1z = cz + rz * c1 + uz * s1;
+            // Degenerate quad acting as feathered triangle fan slice
+            bb.addVertex(matrix, (float) cx, (float) cy, (float) cz).setColor(r, g, b, centerA);
+            bb.addVertex(matrix, (float) cx, (float) cy, (float) cz).setColor(r, g, b, centerA);
+            bb.addVertex(matrix, (float) p1x, (float) p1y, (float) p1z).setColor(r, g, b, 0.0F);
+            bb.addVertex(matrix, (float) p0x, (float) p0y, (float) p0z).setColor(r, g, b, 0.0F);
+        }
     }
 
-    /**
-     * Emit the four side faces of a rectangular prism segment whose cross-section
-     * is aligned to (uX,uY,uZ) and (vX,vY,vZ) — a pre-rotated orthonormal pair in
-     * the plane perpendicular to the beam axis. Radii may differ at each end for
-     * taper. End caps are hidden by the endpoint glow and the muzzle.
-     */
-    private static void addPrismSegment(BufferBuilder bb, org.joml.Matrix4f matrix,
-                                        double fx, double fy, double fz,
-                                        double tx, double ty, double tz,
-                                        double uX, double uY, double uZ,
-                                        double vX, double vY, double vZ,
-                                        float radiusFrom, float radiusTo,
-                                        float r, float g, float b,
-                                        float aFrom, float aTo) {
-        double uFx = uX * radiusFrom, uFy = uY * radiusFrom, uFz = uZ * radiusFrom;
-        double vFx = vX * radiusFrom, vFy = vY * radiusFrom, vFz = vZ * radiusFrom;
-        double uTx = uX * radiusTo,   uTy = uY * radiusTo,   uTz = uZ * radiusTo;
-        double vTx = vX * radiusTo,   vTy = vY * radiusTo,   vTz = vZ * radiusTo;
-        // Four corners at each end (CCW from the muzzle looking down the beam).
-        double f0x = fx + uFx + vFx, f0y = fy + uFy + vFy, f0z = fz + uFz + vFz;
-        double f1x = fx - uFx + vFx, f1y = fy - uFy + vFy, f1z = fz - uFz + vFz;
-        double f2x = fx - uFx - vFx, f2y = fy - uFy - vFy, f2z = fz - uFz - vFz;
-        double f3x = fx + uFx - vFx, f3y = fy + uFy - vFy, f3z = fz + uFz - vFz;
-        double t0x = tx + uTx + vTx, t0y = ty + uTy + vTy, t0z = tz + uTz + vTz;
-        double t1x = tx - uTx + vTx, t1y = ty - uTy + vTy, t1z = tz - uTz + vTz;
-        double t2x = tx - uTx - vTx, t2y = ty - uTy - vTy, t2z = tz - uTz - vTz;
-        double t3x = tx + uTx - vTx, t3y = ty + uTy - vTy, t3z = tz + uTz - vTz;
-        emitFace(bb, matrix, f0x, f0y, f0z, f1x, f1y, f1z, t1x, t1y, t1z, t0x, t0y, t0z, r, g, b, aFrom, aTo);
-        emitFace(bb, matrix, f1x, f1y, f1z, f2x, f2y, f2z, t2x, t2y, t2z, t1x, t1y, t1z, r, g, b, aFrom, aTo);
-        emitFace(bb, matrix, f2x, f2y, f2z, f3x, f3y, f3z, t3x, t3y, t3z, t2x, t2y, t2z, r, g, b, aFrom, aTo);
-        emitFace(bb, matrix, f3x, f3y, f3z, f0x, f0y, f0z, t0x, t0y, t0z, t3x, t3y, t3z, r, g, b, aFrom, aTo);
+    private static void emitFlareBlade(BufferBuilder bb, org.joml.Matrix4f matrix,
+                                       double cx, double cy, double cz,
+                                       double lx, double ly, double lz,
+                                       double wx, double wy, double wz,
+                                       float halfLen, float halfWidth,
+                                       float r, float g, float b, float alpha) {
+        // Two diamond halves from center -> tips, fading cleanly to 0 at tips
+        double tipPx = cx + lx * halfLen, tipPy = cy + ly * halfLen, tipPz = cz + lz * halfLen;
+        double tipNx = cx - lx * halfLen, tipNy = cy - ly * halfLen, tipNz = cz - lz * halfLen;
+        double sidePx = cx + wx * halfWidth, sidePy = cy + wy * halfWidth, sidePz = cz + wz * halfWidth;
+        double sideNx = cx - wx * halfWidth, sideNy = cy - wy * halfWidth, sideNz = cz - wz * halfWidth;
+
+        bb.addVertex(matrix, (float) sidePx, (float) sidePy, (float) sidePz).setColor(r, g, b, alpha);
+        bb.addVertex(matrix, (float) sideNx, (float) sideNy, (float) sideNz).setColor(r, g, b, alpha);
+        bb.addVertex(matrix, (float) tipPx, (float) tipPy, (float) tipPz).setColor(r, g, b, 0.0F);
+        bb.addVertex(matrix, (float) tipPx, (float) tipPy, (float) tipPz).setColor(r, g, b, 0.0F);
+
+        bb.addVertex(matrix, (float) sideNx, (float) sideNy, (float) sideNz).setColor(r, g, b, alpha);
+        bb.addVertex(matrix, (float) sidePx, (float) sidePy, (float) sidePz).setColor(r, g, b, alpha);
+        bb.addVertex(matrix, (float) tipNx, (float) tipNy, (float) tipNz).setColor(r, g, b, 0.0F);
+        bb.addVertex(matrix, (float) tipNx, (float) tipNy, (float) tipNz).setColor(r, g, b, 0.0F);
     }
 
-    private static void emitFace(BufferBuilder bb, org.joml.Matrix4f matrix,
-                                 double p0x, double p0y, double p0z,
-                                 double p1x, double p1y, double p1z,
-                                 double p2x, double p2y, double p2z,
-                                 double p3x, double p3y, double p3z,
-                                 float r, float g, float b,
-                                 float aFrom, float aTo) {
-        bb.addVertex(matrix, (float) p0x, (float) p0y, (float) p0z).setColor(r, g, b, aFrom);
-        bb.addVertex(matrix, (float) p1x, (float) p1y, (float) p1z).setColor(r, g, b, aFrom);
-        bb.addVertex(matrix, (float) p2x, (float) p2y, (float) p2z).setColor(r, g, b, aTo);
-        bb.addVertex(matrix, (float) p3x, (float) p3y, (float) p3z).setColor(r, g, b, aTo);
+    private static void addTubeSegment(BufferBuilder bb, org.joml.Matrix4f matrix,
+                                       double fx, double fy, double fz,
+                                       double tx, double ty, double tz,
+                                       double uX, double uY, double uZ,
+                                       double vX, double vY, double vZ,
+                                       float radiusFrom, float radiusTo,
+                                       float r, float g, float b,
+                                       float aFrom, float aTo) {
+        for (int i = 0; i < TUBE_SIDES; i++) {
+            float c0 = UNIT_COS[i], s0 = UNIT_SIN[i];
+            float c1 = UNIT_COS[i + 1], s1 = UNIT_SIN[i + 1];
+
+            double d0x = uX * c0 + vX * s0, d0y = uY * c0 + vY * s0, d0z = uZ * c0 + vZ * s0;
+            double d1x = uX * c1 + vX * s1, d1y = uY * c1 + vY * s1, d1z = uZ * c1 + vZ * s1;
+
+            bb.addVertex(matrix, (float) (fx + d0x * radiusFrom), (float) (fy + d0y * radiusFrom), (float) (fz + d0z * radiusFrom))
+                    .setColor(r, g, b, aFrom);
+            bb.addVertex(matrix, (float) (fx + d1x * radiusFrom), (float) (fy + d1y * radiusFrom), (float) (fz + d1z * radiusFrom))
+                    .setColor(r, g, b, aFrom);
+            bb.addVertex(matrix, (float) (tx + d1x * radiusTo), (float) (ty + d1y * radiusTo), (float) (tz + d1z * radiusTo))
+                    .setColor(r, g, b, aTo);
+            bb.addVertex(matrix, (float) (tx + d0x * radiusTo), (float) (ty + d0y * radiusTo), (float) (tz + d0z * radiusTo))
+                    .setColor(r, g, b, aTo);
+        }
     }
 
-    /**
-     * Periodically spawn small crackle arcs branching off the beam to sell the
-     * "high voltage current" feel. Throttled per-beam by {@link BeamState#lastArcTick}.
-     */
+    private static void emitAxisRing(BufferBuilder bb, org.joml.Matrix4f matrix,
+                                     double cx, double cy, double cz,
+                                     double uX, double uY, double uZ,
+                                     double vX, double vY, double vZ,
+                                     float innerR, float outerR,
+                                     float ir, float ig, float ib, float ia,
+                                     float or, float og, float ob, float oa,
+                                     int segs) {
+        for (int i = 0; i < segs; i++) {
+            double a0 = (i / (double) segs) * Math.PI * 2.0D;
+            double a1 = ((i + 1) / (double) segs) * Math.PI * 2.0D;
+            double c0 = Math.cos(a0), s0 = Math.sin(a0);
+            double c1 = Math.cos(a1), s1 = Math.sin(a1);
+            double d0x = uX * c0 + vX * s0, d0y = uY * c0 + vY * s0, d0z = uZ * c0 + vZ * s0;
+            double d1x = uX * c1 + vX * s1, d1y = uY * c1 + vY * s1, d1z = uZ * c1 + vZ * s1;
+
+            bb.addVertex(matrix, (float) (cx + d0x * innerR), (float) (cy + d0y * innerR), (float) (cz + d0z * innerR))
+                    .setColor(ir, ig, ib, ia);
+            bb.addVertex(matrix, (float) (cx + d1x * innerR), (float) (cy + d1y * innerR), (float) (cz + d1z * innerR))
+                    .setColor(ir, ig, ib, ia);
+            bb.addVertex(matrix, (float) (cx + d1x * outerR), (float) (cy + d1y * outerR), (float) (cz + d1z * outerR))
+                    .setColor(or, og, ob, oa);
+            bb.addVertex(matrix, (float) (cx + d0x * outerR), (float) (cy + d0y * outerR), (float) (cz + d0z * outerR))
+                    .setColor(or, og, ob, oa);
+        }
+    }
+
+    private static void emitBillboardSegment(BufferBuilder bb, org.joml.Matrix4f matrix,
+                                             double ax, double ay, double az,
+                                             double bx, double by, double bz,
+                                             Vec3 camPos, float width,
+                                             float r, float g, float b, float alpha) {
+        double dx = bx - ax, dy = by - ay, dz = bz - az;
+        double lenSqr = dx * dx + dy * dy + dz * dz;
+        if (lenSqr < 1.0E-9D) return;
+        double inv = 1.0D / Math.sqrt(lenSqr);
+        dx *= inv; dy *= inv; dz *= inv;
+
+        double tcx = camPos.x - (ax + bx) * 0.5D;
+        double tcy = camPos.y - (ay + by) * 0.5D;
+        double tcz = camPos.z - (az + bz) * 0.5D;
+        double sx = dy * tcz - dz * tcy;
+        double sy = dz * tcx - dx * tcz;
+        double sz = dx * tcy - dy * tcx;
+        double sLenSqr = sx * sx + sy * sy + sz * sz;
+        if (sLenSqr < 1.0E-9D) return;
+        double sScale = width / Math.sqrt(sLenSqr);
+        sx *= sScale; sy *= sScale; sz *= sScale;
+
+        bb.addVertex(matrix, (float) (ax + sx), (float) (ay + sy), (float) (az + sz)).setColor(r, g, b, alpha);
+        bb.addVertex(matrix, (float) (ax - sx), (float) (ay - sy), (float) (az - sz)).setColor(r, g, b, alpha);
+        bb.addVertex(matrix, (float) (bx - sx), (float) (by - sy), (float) (bz - sz)).setColor(r, g, b, alpha);
+        bb.addVertex(matrix, (float) (bx + sx), (float) (by + sy), (float) (bz + sz)).setColor(r, g, b, alpha);
+    }
+
     private static void spawnCrackleArcs(Minecraft mc, long now, float partialTick) {
         if (mc.level == null) return;
         for (BeamState s : ACTIVE.values()) {
@@ -454,19 +598,18 @@ public final class RailgunBeamRenderClient {
             Vec3 axis = g.endpoint.subtract(g.origin);
             double len = axis.length();
             if (len < 1.0D) continue;
-            // 1-2 small arcs per pulse
             int n = 1 + mc.level.random.nextInt(2);
             for (int i = 0; i < n; i++) {
-                double t = 0.10D + mc.level.random.nextDouble() * 0.85D;
+                double t = 0.08D + mc.level.random.nextDouble() * 0.86D;
                 Vec3 fromArc = g.origin.add(axis.scale(t));
                 Vec3 randDir = new Vec3(
                         mc.level.random.nextDouble() - 0.5D,
                         mc.level.random.nextDouble() - 0.5D,
                         mc.level.random.nextDouble() - 0.5D);
                 if (randDir.lengthSqr() < 1.0E-6D) continue;
-                randDir = randDir.normalize().scale(0.4D + mc.level.random.nextDouble() * 0.7D);
+                randDir = randDir.normalize().scale(0.45D + mc.level.random.nextDouble() * 0.85D);
                 Vec3 toArc = fromArc.add(randDir);
-                int lifetime = 14 + mc.level.random.nextInt(8);
+                int lifetime = 7 + mc.level.random.nextInt(5);
                 if (s.ehv) {
                     RailgunArcRenderer.spawnImpactSpark(fromArc, toArc, lifetime);
                 } else {
