@@ -410,13 +410,21 @@ public final class InteractiveMultiblockPreview {
         });
     }
 
+    private Component modeTooltip(Mode value) {
+        return tr(switch (value) {
+            case FULL -> "tooltip.mode.full";
+            case UP_TO -> "tooltip.mode.up_to";
+            case SINGLE -> "tooltip.mode.single";
+        });
+    }
+
     public List<Component> getTooltip(double x, double y) {
         if (reset.contains(x, y)) return List.of(tr("tooltip.reset"));
         if (rotate.contains(x, y)) return List.of(tr("tooltip.auto"));
         if (shell.contains(x, y)) return List.of(tr("tooltip.shell"));
         if (plan.contains(x, y)) return List.of(tr("tooltip.plan"));
         if (help.contains(x, y)) {
-            return List.of(recipe.title(), tr("controls"), tr("tooltip.layer"), tr("tooltip.locate"), tr("tooltip.grid"));
+            return List.of(tr("controls"), tr("tooltip.layer"), tr("tooltip.locate"), tr("tooltip.grid"));
         }
         if (y < view.y() && x < rail.right()) {
             Rect badge = isolateBadge(Minecraft.getInstance().font);
@@ -430,7 +438,7 @@ public final class InteractiveMultiblockPreview {
         }
         for (Mode value : Mode.values()) {
             if (modeTab(value).contains(x, y)) {
-                return List.of(modeLabel(value), tr("tooltip.layer_mode"));
+                return List.of(modeTooltip(value));
             }
         }
         if (view.contains(x, y)) {
