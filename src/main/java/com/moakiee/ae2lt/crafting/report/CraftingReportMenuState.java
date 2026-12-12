@@ -10,8 +10,6 @@ public interface CraftingReportMenuState {
 
     MissingSeedSync ae2lt$getMissingSeeds();
 
-    /** Server only: encodes a diagnosed loop candidate, uploads it and replans once it is live. */
     void ae2lt$encodeUnencodedLoop(net.minecraft.server.level.ServerPlayer player,
-            appeng.api.stacks.AEKey what, int candidate,
-            int executionSeedMultiplier, int storedTaskMultiplier);
+            com.moakiee.ae2lt.network.tianshu.EncodeUnencodedLoopPacket request);
 }

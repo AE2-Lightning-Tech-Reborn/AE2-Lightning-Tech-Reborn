@@ -1,4 +1,12 @@
 {
+  "gui.ae2lt.unencoded_loop.open": "未エンコードのループを確認",
+  "gui.ae2lt.unencoded_loop.give": "受取",
+  "gui.ae2lt.unencoded_loop.give.tooltip": "空のパターンを1枚使い、ループパターンを受け取ります。満杯なら足元にドロップします。天枢は不要です。",
+  "gui.ae2lt.unencoded_loop.refill": "補充付き",
+  "gui.ae2lt.unencoded_loop.refill.tooltip": "空のパターンを1枚使い、天枢にアップロードしてこのループの種をMEから補充し、再計算します。",
+  "ae2lt.unencoded_loop.encode.delivered": "ループパターンを作成しました",
+  "gui.ae2lt.unencoded_loop.encode": "転送",
+  "gui.ae2lt.unencoded_loop.encode.tooltip": "空のパターンを1枚使い、天枢にアップロードして再計算します。",
   "itemGroup.ae2lt": "AE2 ライトニングテック",
   "ae2lt.controller.unformed": "未形成",
   "ae2lt.controller.warning": "注意",
