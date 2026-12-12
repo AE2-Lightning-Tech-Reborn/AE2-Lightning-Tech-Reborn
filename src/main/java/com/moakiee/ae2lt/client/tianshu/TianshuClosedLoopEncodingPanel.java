@@ -306,10 +306,6 @@ final class TianshuClosedLoopEncodingPanel implements ICompositeWidget {
                         "ae2lt.tianshu.closed_loop.refill.storage_blocked_hint")
                         .withStyle(ChatFormatting.GRAY));
             }
-            if (menu.seedRefillSync.problems().stream().anyMatch(entry -> entry.returnBlocked() > 0)) {
-                lines.add(Component.translatable("ae2lt.tianshu.closed_loop.refill.return_blocked_hint")
-                        .withStyle(ChatFormatting.GRAY));
-            }
         }
         if (menu.uploadState == 0
                 && menu.seedRefillSync.problems().stream().anyMatch(entry -> entry.returnBlocked() > 0)) {
@@ -328,22 +324,9 @@ final class TianshuClosedLoopEncodingPanel implements ICompositeWidget {
                     ? "ae2lt.tianshu.terminal.upload.success"
                     : "ae2lt.tianshu.terminal.upload.failed");
         }
-        return switch (menu.seedRefillSync.state()) {
-            case SeedRefillSync.STATE_COMPLETE ->
-                Component.translatable("ae2lt.tianshu.closed_loop.refill.status.complete");
-            case SeedRefillSync.STATE_NETWORK_MISSING ->
-                Component.translatable("ae2lt.tianshu.closed_loop.refill.status.network_missing");
-            case SeedRefillSync.STATE_STORAGE_BLOCKED ->
-                Component.translatable("ae2lt.tianshu.closed_loop.refill.status.storage_blocked");
-            case SeedRefillSync.STATE_MIXED ->
-                Component.translatable("ae2lt.tianshu.closed_loop.refill.status.mixed");
-            case SeedRefillSync.STATE_RETURN_BLOCKED ->
-                Component.translatable("ae2lt.tianshu.closed_loop.refill.status.return_blocked");
-            case SeedRefillSync.STATE_UNAVAILABLE ->
-                Component.translatable("ae2lt.tianshu.closed_loop.refill.status.unavailable");
-            default -> Component.translatable("ae2lt.tianshu.closed_loop.status."
-                    + menu.closedLoopDraftStatus.name().toLowerCase(Locale.ROOT));
-        };
+        if (menu.seedRefillSync.state() != SeedRefillSync.STATE_NONE) return menu.seedRefillSync.statusText();
+        return Component.translatable("ae2lt.tianshu.closed_loop.status."
+                + menu.closedLoopDraftStatus.name().toLowerCase(Locale.ROOT));
     }
 
     private int statusColor() {

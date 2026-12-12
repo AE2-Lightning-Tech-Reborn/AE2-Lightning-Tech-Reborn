@@ -7,9 +7,28 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 
-/** Outcome of the last manual closed-loop seed refill, shown in the terminal status area. */
+/** Closed-loop seed refill outcome shared by the terminal and crafting report. */
 public record SeedRefillSync(int state, List<Entry> problems) implements PacketWritable {
+    public Component statusText() {
+        return switch (state) {
+            case STATE_COMPLETE ->
+                Component.translatable("ae2lt.tianshu.closed_loop.refill.status.complete");
+            case STATE_NETWORK_MISSING ->
+                Component.translatable("ae2lt.tianshu.closed_loop.refill.status.network_missing");
+            case STATE_STORAGE_BLOCKED ->
+                Component.translatable("ae2lt.tianshu.closed_loop.refill.status.storage_blocked");
+            case STATE_MIXED ->
+                Component.translatable("ae2lt.tianshu.closed_loop.refill.status.mixed");
+            case STATE_RETURN_BLOCKED ->
+                Component.translatable("ae2lt.tianshu.closed_loop.refill.status.return_blocked");
+            case STATE_UNAVAILABLE ->
+                Component.translatable("ae2lt.tianshu.closed_loop.refill.status.unavailable");
+            default -> Component.empty();
+        };
+    }
+
     public static final int STATE_NONE = 0;
     public static final int STATE_COMPLETE = 1;
     public static final int STATE_NETWORK_MISSING = 2;

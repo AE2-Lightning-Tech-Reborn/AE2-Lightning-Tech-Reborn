@@ -11,13 +11,17 @@ import com.moakiee.thunderbolt.core.crafting.planner.Sat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Server-authoritative implementation of the manual "refill seeds" actions. */
+/** Reconciles the whole seed store or tops up a single uploaded pattern. */
 public final class TianshuSeedRefillService {
     public static RefillResult refillAll(TianshuSupercomputerPortBlockEntity target) {
         if (target == null) return RefillResult.UNAVAILABLE;
         var repository = target.getClosedLoopPatternRepository();
         if (repository == null) return RefillResult.UNAVAILABLE;
-        return refill(target, requirements(repository.patterns()));
+        return refill(target, requirements(repository.patterns()), true);
+    }
+
+    public static RefillResult refillPattern(TianshuSupercomputerPortBlockEntity target, ClosedLoopPatternPayload payload) {
+        return refill(target, requirements(payload), false);
     }
 
     static Map<AEKey, Long> requirements(Iterable<ClosedLoopPatternPayload> patterns) {
@@ -45,7 +49,7 @@ public final class TianshuSeedRefillService {
     }
 
     private static RefillResult refill(
-            TianshuSupercomputerPortBlockEntity target, Map<AEKey, Long> required) {
+            TianshuSupercomputerPortBlockEntity target, Map<AEKey, Long> required, boolean returnExcess) {
         var grid = target.getGrid();
         if (!target.isFormed() || grid == null
                 || !target.getFunctionProfile().supportsClosedLoopSeeds()) {
@@ -65,25 +69,27 @@ public final class TianshuSeedRefillService {
             }
             @Override public Component getDescription() { return controller.getBlockState().getBlock().getName(); }
         };
-        return reconcile(required, seeds, grid.getStorageService().getInventory(), target.getActionSource());
+        return reconcile(required, seeds, grid.getStorageService().getInventory(), target.getActionSource(), returnExcess);
     }
 
     /** Reconcile only seeds physically in storage; running CPUs hold their loans separately. */
     static RefillResult reconcile(Map<AEKey, Long> required, MEStorage seeds,
-                                  MEStorage network, IActionSource source) {
+                                  MEStorage network, IActionSource source, boolean returnExcess) {
         var moved = new LinkedHashMap<AEKey, Long>();
         var returned = new LinkedHashMap<AEKey, Long>();
         var networkMissing = new LinkedHashMap<AEKey, Long>();
         var storageBlocked = new LinkedHashMap<AEKey, Long>();
         var returnBlocked = new LinkedHashMap<AEKey, Long>();
         // Return obsolete/excess keys first so they cannot occupy the cells needed by new seeds.
-        for (var entry : seeds.getAvailableStacks()) {
-            long excess = Math.max(0L, entry.getLongValue()
-                    - required.getOrDefault(entry.getKey(), 0L));
-            if (excess <= 0) continue;
-            long accepted = move(seeds, network, entry.getKey(), excess, source);
-            if (accepted > 0) returned.put(entry.getKey(), accepted);
-            if (accepted < excess) returnBlocked.put(entry.getKey(), excess - accepted);
+        if (returnExcess) {
+            for (var entry : seeds.getAvailableStacks()) {
+                long excess = Math.max(0L, entry.getLongValue()
+                        - required.getOrDefault(entry.getKey(), 0L));
+                if (excess <= 0) continue;
+                long accepted = move(seeds, network, entry.getKey(), excess, source);
+                if (accepted > 0) returned.put(entry.getKey(), accepted);
+                if (accepted < excess) returnBlocked.put(entry.getKey(), excess - accepted);
+            }
         }
         for (var entry : required.entrySet()) {
             long current = seeds.extract(entry.getKey(), Long.MAX_VALUE, Actionable.SIMULATE, source);
