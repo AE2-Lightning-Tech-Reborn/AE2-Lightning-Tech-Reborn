@@ -553,7 +553,7 @@ public final class TianshuJdbHarness {
         }
     }
 
-    private static void buildComplete(ServerLevel level, BlockPos controllerPos, Direction direction) {
+    static void buildComplete(ServerLevel level, BlockPos controllerPos, Direction direction) {
         int coolingIndex = 0;
         int peripheralIndex = 0;
         for (int x = 0; x < TianshuMultiblockTemplate.SIZE; x++) {
@@ -626,7 +626,7 @@ public final class TianshuJdbHarness {
         throw new IllegalArgumentException("no peripheral index " + index);
     }
 
-    private static BlockPos coolingPosition(BlockPos controllerPos, Direction direction, int index) {
+    static BlockPos coolingPosition(BlockPos controllerPos, Direction direction, int index) {
         int found = 0;
         for (int x = 0; x < TianshuMultiblockTemplate.SIZE; x++) for (int y = 0; y < TianshuMultiblockTemplate.SIZE; y++)
             for (int z = 0; z < TianshuMultiblockTemplate.SIZE; z++) {

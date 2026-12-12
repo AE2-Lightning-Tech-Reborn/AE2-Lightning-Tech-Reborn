@@ -14,7 +14,11 @@ import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEItems;
 import appeng.core.definitions.AEParts;
 import appeng.menu.SlotSemantics;
+import com.moakiee.ae2lt.blockentity.TianshuSeedStorageBlockEntity;
+import com.moakiee.ae2lt.crafting.report.UnencodedLoopEncoder;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuPatternUploadRouting;
+import com.moakiee.ae2lt.network.tianshu.EncodeUnencodedLoopPacket;
+import com.moakiee.ae2lt.network.tianshu.EncodeUnencodedLoopPacket.Action;
 import com.moakiee.ae2lt.integration.ae2wtlib.TianshuWTMenuHost;
 import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
 import com.moakiee.ae2lt.menu.TianshuWirelessPatternEncodingTermMenu;
@@ -254,13 +258,21 @@ public final class TianshuPatternUploadGameTests {
     }
 
     @net.minecraft.gametest.framework.GameTest(templateNamespace = "ae2lt", template = "workstation_test", timeoutTicks = 200, batch = "closed_loop_upload_undo")
-    public static void closedLoopUploadUndo(GameTestHelper helper) throws Exception {
+    public static void closedLoopUploadUndo(GameTestHelper helper) {
+        closedLoopUpload(helper, false);
+    }
+
+    @net.minecraft.gametest.framework.GameTest(templateNamespace = "ae2lt", template = "workstation_test",
+            timeoutTicks = 200, batch = "closed_loop_report")
+    public static void closedLoopReportActions(GameTestHelper helper) {
+        closedLoopUpload(helper, true);
+    }
+
+    private static void closedLoopUpload(GameTestHelper helper, boolean report) {
         var level = helper.getLevel();
         var pos = helper.absolutePos(new BlockPos(3, 2, 3));
         var direction = Direction.NORTH;
-        var build = TianshuJdbHarness.class.getDeclaredMethod("buildComplete", net.minecraft.server.level.ServerLevel.class, BlockPos.class, Direction.class);
-        build.setAccessible(true);
-        build.invoke(null, level, pos, direction);
+        TianshuJdbHarness.buildComplete(level, pos, direction);
         var controller = (com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity) level.getBlockEntity(pos);
         controller.initializeIdentityFromItem(ItemStack.EMPTY);
         controller.scanNow();
@@ -274,6 +286,14 @@ public final class TianshuPatternUploadGameTests {
         var terminal = PartHelper.setPart(level, cable, Direction.SOUTH, player, ModItems.TIANSHU_PATTERN_ENCODING_TERMINAL.get());
         level.setBlockAndUpdate(cable.below(), AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState());
         player.setPos(cable.getX() + .5, cable.getY() + 1, cable.getZ() + .5);
+        if (report) {
+            level.setBlockAndUpdate(cable.west(), AEBlocks.DRIVE.block().defaultBlockState());
+            ((DriveBlockEntity) level.getBlockEntity(cable.west())).getInternalInventory()
+                    .setItemDirect(0, AEItems.ITEM_CELL_1K.stack());
+            var seeds = (TianshuSeedStorageBlockEntity) level.getBlockEntity(
+                    TianshuJdbHarness.coolingPosition(pos, direction, 1));
+            seeds.getCellInventory().setItemDirect(0, AEItems.ITEM_CELL_1K.stack());
+        }
         helper.runAfterDelay(2, () -> appeng.api.networking.GridHelper.createConnection(port.getMainNode().getNode(), terminal.getActionableNode()));
         helper.runAfterDelay(50, () -> {
             var seed = AEItemKey.of(Items.DIAMOND);
@@ -288,7 +308,39 @@ public final class TianshuPatternUploadGameTests {
                     java.util.List.of(new appeng.api.stacks.GenericStack(seed, 1)),
                     java.util.List.of(new appeng.api.stacks.GenericStack(raw, 1)),
                     java.util.List.of(new appeng.api.stacks.GenericStack(output, 1)), 1, 1, true);
-            var pattern = ((com.moakiee.ae2lt.item.ClosedLoopPatternItem) ModItems.CLOSED_LOOP_PATTERN.get()).createStack(payload, level.registryAccess());
+            if (report) {
+                var grid = terminal.getActionableNode().getGrid();
+                var storage = grid.getStorageService().getInventory();
+                var source = IActionSource.ofPlayer(player);
+                var blank = AEItemKey.of(AEItems.BLANK_PATTERN);
+                check(helper, storage.insert(blank, 3, Actionable.MODULATE, source) == 3, "supply report blanks");
+                check(helper, storage.insert(seed, 10, Actionable.MODULATE, source) == 10, "supply report seeds");
+                check(helper, port.insertReusableSeed(seed, 1, Actionable.MODULATE) == 1, "existing seed");
+                check(helper, port.insertReusableSeed(raw, 2, Actionable.MODULATE) == 2, "other pattern seeds");
+                var repository = port.getClosedLoopPatternRepository();
+                var give = new EncodeUnencodedLoopPacket(41, output, 1, 0, 2, 3, Action.GIVE);
+                check(helper, !UnencodedLoopEncoder.encode(player, grid, null, give)
+                        && storage.extract(blank, 3, Actionable.SIMULATE, source) == 3, "stale request consumes nothing");
+                check(helper, !UnencodedLoopEncoder.encode(player, grid, payload, give)
+                        && repository.size() == 0, "taking the item does not upload or replan");
+                var received = ModItems.CLOSED_LOOP_PATTERN.get().readPayload(player.getInventory().getItem(0), level);
+                check(helper, received.isPresent() && received.get().executionSeedMultiplier() == 2
+                        && received.get().storedTaskMultiplier() == 3, "received pattern retains both multipliers");
+                var upload = new EncodeUnencodedLoopPacket(41, output, 1, 0, 1, 1, Action.UPLOAD);
+                check(helper, UnencodedLoopEncoder.encode(player, grid, payload, upload) && repository.size() == 1
+                        && controller.extractReusableSeed(seed, 10, Actionable.SIMULATE) == 1, "upload leaves seeds alone");
+                var refill = new EncodeUnencodedLoopPacket(41, output, 1, 0, 2, 3, Action.UPLOAD_AND_REFILL);
+                check(helper, UnencodedLoopEncoder.encode(player, grid, payload, refill) && repository.size() == 2,
+                        "upload and refill stores a second pattern");
+                check(helper, controller.extractReusableSeed(seed, 10, Actionable.SIMULATE) == 6
+                        && controller.extractReusableSeed(raw, 10, Actionable.SIMULATE) == 2
+                        && storage.extract(seed, 10, Actionable.SIMULATE, source) == 5,
+                        "only the five missing seeds move to Tianshu");
+                check(helper, storage.extract(blank, 1, Actionable.SIMULATE, source) == 0, "one blank per action");
+                helper.succeed();
+                return;
+            }
+            var pattern = ModItems.CLOSED_LOOP_PATTERN.get().createStack(payload, level.registryAccess());
             var menu = new TianshuPatternEncodingTermMenu(41, player.getInventory(), terminal);
             player.containerMenu = menu;
             var source = terminal.getLogic().getEncodedPatternInv();

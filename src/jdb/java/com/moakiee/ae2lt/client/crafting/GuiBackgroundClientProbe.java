@@ -14,6 +14,7 @@ import javax.imageio.ImageIO;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
+import appeng.client.gui.me.crafting.CraftConfirmScreen;
 import appeng.client.gui.style.StyleManager;
 import appeng.menu.locator.MenuLocator;
 import appeng.menu.me.crafting.CraftConfirmMenu;
@@ -28,6 +29,7 @@ import com.moakiee.ae2lt.client.tianshu.TianshuPatternEncodingTermScreen;
 import com.moakiee.ae2lt.client.tianshu.TianshuGlobalReserveScreen;
 import com.moakiee.ae2lt.client.tianshu.TianshuMaintenanceRuleScreen;
 import com.moakiee.ae2lt.client.tianshu.TianshuSupercomputerControllerScreen;
+import com.moakiee.ae2lt.client.widgets.ItemIconButton;
 import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
 import com.moakiee.ae2lt.crafting.report.UnencodedLoopSync;
 import com.moakiee.ae2lt.logic.management.DeviceLocation;
@@ -51,6 +53,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.core.BlockPos;
@@ -179,11 +182,28 @@ public final class GuiBackgroundClientProbe extends Screen {
         var loop = new UnencodedLoopSync.Loop(List.of(seed), List.of(), List.of(output),
                 List.of(new UnencodedLoopSync.Member(1, List.of(seed), List.of(seed, output))));
         var entry = new UnencodedLoopSync.Entry(gold, 1, List.of(loop));
-        var parent = new AE2LtCraftConfirmScreen(new CraftConfirmMenu(6, inv, part), inv,
-                Component.empty(), StyleManager.loadStyleDoc("/screens/ae2lt_craft_confirm.json"));
-        parent.init(minecraft, width, height);
-        drawScreen(g, "loop", new UnencodedLoopScreen(parent,
-                new UnencodedLoopSync(List.of(entry), List.of(), List.of()), entry));
+        var confirmation = new CraftConfirmMenu(6, inv, part) {
+            UnencodedLoopSync loops = UnencodedLoopSync.none();
+
+            public UnencodedLoopSync ae2lt$getUnencodedLoops() { return loops; }
+        };
+        var nativeScreen = new CraftConfirmScreen(confirmation, inv, Component.empty(),
+                StyleManager.loadStyleDoc("/screens/craft_confirm.json"));
+        drawScreen(g, "native-empty", nativeScreen);
+        var open = nativeScreen.children().stream().filter(ItemIconButton.class::isInstance)
+                .map(ItemIconButton.class::cast).findFirst().orElseThrow();
+        if (open.visible) throw new AssertionError("Unexpected loop shortcut");
+        confirmation.loops = new UnencodedLoopSync(List.of(entry));
+        clear(g);
+        nativeScreen.render(g, -1, -1, 0);
+        capture(g, "native-loop");
+        if (!open.visible || !open.active) throw new AssertionError("Missing loop shortcut");
+        open.onPress();
+        if (!(minecraft.screen instanceof AE2LtCraftConfirmScreen parent)) {
+            throw new AssertionError("Loop shortcut did not open the report");
+        }
+        checkLoopActions(g, parent, entry, false);
+        checkLoopActions(g, parent, entry, true);
 
         var exact = ReservedStockMatchMode.EXACT;
         var idle = InventoryMaintenanceStatus.IDLE;
@@ -208,6 +228,25 @@ public final class GuiBackgroundClientProbe extends Screen {
                 new MaintenanceEditorData.TopologyEntry(iron, 0, true, 20, 2, exact, 0, exact),
                 new MaintenanceEditorData.TopologyEntry(gold, 1, true, 20, 2, exact, 0, exact)), List.of());
         drawScreen(g, "rule", new TianshuMaintenanceRuleScreen<>(term, data));
+    }
+
+    private void checkLoopActions(GuiGraphics g, AE2LtCraftConfirmScreen parent,
+            UnencodedLoopSync.Entry entry, boolean canUpload) throws Exception {
+        var target = new UnencodedLoopSync.TianshuTarget(BlockPos.ZERO, "minecraft:overworld", true, true);
+        var sync = new UnencodedLoopSync(List.of(entry), canUpload ? List.of(target) : List.of(), List.of());
+        var screen = new UnencodedLoopScreen(parent, sync, entry);
+        drawScreen(g, canUpload ? "loop-upload" : "loop", screen);
+        for (var id : List.of("give", "encode", "refill")) {
+            var label = Component.translatable("gui.ae2lt.unencoded_loop." + id);
+            var button = screen.children().stream().filter(Button.class::isInstance)
+                    .map(Button.class::cast).filter(b -> label.equals(b.getMessage())).findFirst().orElseThrow();
+            if (button.getX() + button.getWidth() > screen.getGuiLeft() + 308 || font.width(label) > button.getWidth()) {
+                throw new AssertionError("Loop action exceeds the footer: " + id);
+            }
+            if (!button.visible || button.active != (canUpload || id.equals("give"))) {
+                throw new AssertionError("Incorrect loop action state: " + id);
+            }
+        }
     }
 
     private void clear(GuiGraphics g) {
