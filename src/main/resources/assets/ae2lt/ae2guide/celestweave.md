@@ -54,6 +54,8 @@ Each piece starts with a **10,000,000 FE** internal buffer and accepts 1 Energy 
 
 ## Modules by Piece
 
+Each armor piece accepts any number of compatible modules. Individual module limits still apply, and you can choose only one module from each mutually exclusive group.
+
 | Piece | Available Modules |
 |-------|-------------------|
 | **Celestweave Oculus** (Helmet) | **Night Vision Module**, **Water Breathing Module**, **Saturation Module** (periodically restores hunger and saturation) |
