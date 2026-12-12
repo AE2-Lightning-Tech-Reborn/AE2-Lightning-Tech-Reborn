@@ -125,11 +125,13 @@ public final class RailgunClientFx {
         // 6. Sound
         if (p.soundEnabled()) {
             var sound = isMax ? ModSounds.RAILGUN_FIRE_MAX.get() : ModSounds.RAILGUN_FIRE_CHARGED.get();
+            float fireVol = isMax ? 1.15f : (tier <= 1 ? 0.85f : 1.00f);
+            float firePitch = isMax ? 1.00f : (tier <= 1 ? 1.06f : 0.98f);
             mc.level.playLocalSound(plasmaOrigin.x, plasmaOrigin.y, plasmaOrigin.z, sound, SoundSource.PLAYERS,
-                    isMax ? 1.7f : 0.9f + 0.15f * tier, 1.0f, false);
+                    fireVol, firePitch, false);
             if (isMax) {
                 mc.level.playLocalSound(hit.x, hit.y, hit.z, ModSounds.RAILGUN_FIRE_IMPACT.get(),
-                        SoundSource.PLAYERS, 1.4f, 0.7f, false);
+                        SoundSource.PLAYERS, 0.90f, 0.96f, false);
             }
         }
     }

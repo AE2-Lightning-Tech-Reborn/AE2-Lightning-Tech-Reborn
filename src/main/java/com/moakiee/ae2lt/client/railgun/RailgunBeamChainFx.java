@@ -65,9 +65,10 @@ public final class RailgunBeamChainFx {
         Vec3 first = p.firstHit();
         mc.level.addParticle(ParticleTypes.FLASH, first.x, first.y, first.z, 0, 0, 0);
         if (p.soundEnabled()) {
+            float chainPitch = 0.95F + mc.level.random.nextFloat() * 0.14F;
             mc.level.playLocalSound(first.x, first.y, first.z,
                     ModSounds.RAILGUN_BEAM_CHAIN.get(), SoundSource.PLAYERS,
-                    0.35F, 1.6F, false);
+                    0.42F, chainPitch, false);
         }
     }
 }
