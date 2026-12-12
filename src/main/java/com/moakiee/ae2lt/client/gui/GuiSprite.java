@@ -25,6 +25,11 @@ public enum GuiSprite {
     HUB_BUTTON_NORMAL("hub/button_normal"),
     HUB_ROW_HOVER("hub/row_hover"),
     HUB_ROW_SELECTED("hub/row_selected"),
+    LOOP_CANVAS("loop/canvas"),
+    LOOP_CHILD("loop/child"),
+    LOOP_GROUP("loop/group"),
+    LOOP_HOVER("loop/hover"),
+    LOOP_LEGEND("loop/legend"),
     NETWORK_LOCATE_HOVER("network/locate_hover"),
     NETWORK_LOCATE_NORMAL("network/locate_normal"),
     NETWORK_LOCATE_SELECTED("network/locate_selected"),
@@ -32,7 +37,10 @@ public enum GuiSprite {
     NETWORK_ROW_HOVER("network/row_hover"),
     NETWORK_ROW_NORMAL("network/row_normal"),
     NETWORK_ROW_SELECTED("network/row_selected"),
-    NETWORK_ROW_SELECTED_HOVER("network/row_selected_hover");
+    NETWORK_ROW_SELECTED_HOVER("network/row_selected_hover"),
+    TIANSHU_ROW_EVEN("tianshu/row_even"),
+    TIANSHU_ROW_HOVER("tianshu/row_hover"),
+    TIANSHU_ROW_ODD("tianshu/row_odd");
 
     private final ResourceLocation texture;
 
