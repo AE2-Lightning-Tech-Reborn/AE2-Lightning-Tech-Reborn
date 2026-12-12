@@ -16,7 +16,7 @@
       "align": "LEFT"
     },
     "candidate": {
-      "position": { "left": 160, "top": 196 },
+      "position": { "left": 133, "top": 196 },
       "align": "CENTER"
     }
   },
@@ -24,10 +24,12 @@
     "scrollbar": { "left": 314, "top": 27, "height": 160 },
     "executionMultiplier": { "left": 238, "top": 8, "width": 26, "height": 12 },
     "storedMultiplier": { "left": 282, "top": 8, "width": 26, "height": 12 },
-    "back": { "left": 8, "top": 190, "width": 38, "height": 20 },
-    "fit": { "left": 49, "top": 190, "width": 52, "height": 20 },
-    "previousCandidate": { "left": 107, "top": 190, "width": 16, "height": 20 },
-    "nextCandidate": { "left": 197, "top": 190, "width": 16, "height": 20 },
-    "encode": { "left": 231, "top": 190, "width": 70, "height": 20 }
+    "back": { "left": 8, "top": 190, "width": 34, "height": 20 },
+    "fit": { "left": 44, "top": 190, "width": 46, "height": 20 },
+    "previousCandidate": { "left": 93, "top": 190, "width": 16, "height": 20 },
+    "nextCandidate": { "left": 157, "top": 190, "width": 16, "height": 20 },
+    "give": { "left": 177, "top": 190, "width": 43, "height": 20 },
+    "encode": { "left": 222, "top": 190, "width": 46, "height": 20 },
+    "refill": { "left": 270, "top": 190, "width": 54, "height": 20 }
   }
 }
