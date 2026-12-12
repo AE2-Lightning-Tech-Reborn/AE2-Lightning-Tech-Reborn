@@ -5,6 +5,7 @@ import static com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockPr
 import java.util.List;
 import java.util.Optional;
 
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipe.Cell;
 
 import appeng.client.gui.Icon;
@@ -252,14 +253,9 @@ public final class InteractiveMultiblockPreview {
         Font font = Minecraft.getInstance().font;
         Cell hovered = pick(x, y);
         Block material = panel.materialAt(x, y);
-        frame.fill(g, PANEL);
-        g.renderOutline(0, 0, frame.w(), frame.h(), EDGE);
-        g.fill(1, 1, frame.w() - 1, 2, LIGHT);
-        g.fill(1, 1, 2, frame.h() - 1, LIGHT);
-        g.fill(2, frame.h() - 2, frame.w() - 1, frame.h() - 1, SHADOW);
-        g.fill(frame.w() - 2, 2, frame.w() - 1, frame.h() - 1, SHADOW);
+        frame.draw(g, GuiSprite.MULTIBLOCK_FRAME);
         drawHeader(g, font, x, y);
-        view.inset(g, SURFACE);
+        view.draw(g, GuiSprite.MULTIBLOCK_VIEW);
         enableLocalScissor(g, view.x() + 1, view.y() + 1, view.right() - 1, view.bottom() - 1);
         try {
             if (blueprint) {
@@ -280,16 +276,14 @@ public final class InteractiveMultiblockPreview {
         Rect rightTag = isolateBadge(font);
         if (rightTag != null) {
             boolean hover = rightTag.contains(mouseX, mouseY);
-            rightTag.fill(g, hover ? LIGHT : 0xFFEDF4FF);
-            g.renderOutline(rightTag.x(), rightTag.y(), rightTag.w(), rightTag.h(), ACCENT);
-            g.fill(rightTag.x() + 1, rightTag.y() + 1, rightTag.x() + 3, rightTag.bottom() - 1, ACCENT);
+            rightTag.draw(g, hover ? GuiSprite.MULTIBLOCK_TAG_HOVER : GuiSprite.MULTIBLOCK_TAG);
             int closeX = rightTag.right() - font.width("×") - 3;
             drawFit(g, font, panel.name(isolate), rightTag.x() + 5, rightTag.y() + 2, closeX - rightTag.x() - 7, ACCENT);
             g.drawString(font, "×", closeX, rightTag.y() + 2, hover ? INK : MUTED, false);
         } else {
             String size = recipe.sizeX() + "×" + recipe.sizeY() + "×" + recipe.sizeZ();
             rightTag = rightBadge(font, size, rail.right(), PAD + 2, 12);
-            rightTag.badge(g, font, size, BADGE_BG, BADGE_EDGE, MUTED);
+            rightTag.badge(g, font, size, MUTED);
         }
         int titleX = PAD + 20;
         drawFit(g, font, recipe.title().getString(), titleX, PAD + 4, rightTag.x() - titleX - 4, INK);
@@ -317,7 +311,7 @@ public final class InteractiveMultiblockPreview {
                 : -1;
         int hoverRow = hoverCol >= 0 ? (int) Math.floor((mouseY - gridY) / tile) : -1;
 
-        g.fill(gridX - 1, gridY - 1, gridX + gridW + 1, gridY + gridH + 1, 0xFFB5B9C9);
+        GuiSprite.MULTIBLOCK_GRID.draw(g, gridX - 1, gridY - 1, gridW + 2, gridH + 2);
         boolean showCoords = tile >= 10;
         for (int col = 0; col < recipe.sizeX(); col++) {
             int x = gridX + col * tile;
@@ -331,7 +325,7 @@ public final class InteractiveMultiblockPreview {
                     new Rect(gridX - 13, y, 9, tile - 1).label(g, font, String.valueOf(row + 1),
                             row == hoverRow ? ACCENT : MUTED);
                 }
-                g.fill(x, y, x + tile - 1, y + tile - 1, 0xFFDCE0EA);
+                GuiSprite.MULTIBLOCK_EMPTY.draw(g, x, y, tile - 1, tile - 1);
             }
         }
         int markerX = recipe.controller().getX() == 0 ? gridX - 3 : gridX + gridW + 1;
@@ -342,7 +336,8 @@ public final class InteractiveMultiblockPreview {
             int x = gridX + c.localPos().getX() * tile;
             int y = gridY + c.localPos().getZ() * tile;
             boolean focus = c == selected || c == hovered || material != null && c.state().is(material);
-            g.fill(x, y, x + tile - 1, y + tile - 1, focus ? SELECTED : 0xFFF5F6FB);
+            var cell = focus ? GuiSprite.MULTIBLOCK_SELECTED : GuiSprite.MULTIBLOCK_TILE;
+            cell.draw(g, x, y, tile - 1, tile - 1);
             if (c.state().isAir()) {
                 new Rect(x, y, tile - 1, tile - 1).label(g, font, "+", ACCENT);
             } else {
@@ -361,15 +356,15 @@ public final class InteractiveMultiblockPreview {
     }
 
     private void drawLayers(GuiGraphics g, Font font, double x, double y, Cell hovered, Block material) {
-        rail.inset(g, SURFACE);
+        rail.draw(g, GuiSprite.MULTIBLOCK_RAIL);
         boolean compactRail = railInner.h() / recipe.sizeY() < 9;
         for (int i = 0; i < recipe.sizeY(); i++) {
             var row = layerRow(i);
             boolean included = mode.includes(i, layer);
             boolean current = mode != Mode.FULL && layer == i;
             boolean hoveredRow = row.contains(x, y) || hovered != null && hovered.localPos().getY() == i;
-            int background = current ? SELECTED : hoveredRow ? HOVER : included ? SURFACE : LAYER_HIDDEN;
-            row.fill(g, background);
+            row.draw(g, current ? GuiSprite.MULTIBLOCK_SELECTED : hoveredRow ? GuiSprite.MULTIBLOCK_HOVER
+                    : included ? GuiSprite.MULTIBLOCK_ROW : GuiSprite.MULTIBLOCK_HIDDEN);
             int innerBottom = i > 0 ? row.bottom() - 1 : row.bottom();
             if (i > 0) {
                 g.fill(row.x(), row.bottom() - 1, row.right(), row.bottom(), DIVIDER);
@@ -389,7 +384,7 @@ public final class InteractiveMultiblockPreview {
         }
         down.button(g, PixelIcon.MINUS, false, down.contains(x, y), layer > 0);
         up.button(g, PixelIcon.PLUS, false, up.contains(x, y), layer < recipe.sizeY() - 1);
-        layerLabel.inset(g, SURFACE);
+        layerLabel.draw(g, GuiSprite.MULTIBLOCK_LAYER);
         layerLabel.label(g, font, (layer + 1) + "/" + recipe.sizeY(), mode == Mode.FULL ? MUTED : INK);
     }
 

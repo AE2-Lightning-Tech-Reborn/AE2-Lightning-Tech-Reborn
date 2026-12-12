@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.client.tianshu;
 
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
 
 import appeng.client.gui.Icon;
@@ -63,8 +64,7 @@ public abstract class TianshuMaintenanceTermScreen<M extends MEStorageMenu & Tia
     public final void drawEmbeddedBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         drawBG(graphics, leftPos, topPos, mouseX, mouseY, partialTick);
         // The native terminal bottom also contains player inventory decoration. Only its work area is embedded.
-        graphics.fill(leftPos + 7, topPos + imageHeight - 96, leftPos + 172,
-                topPos + imageHeight, 0xFFC8CAD2);
+        GuiSprite.TIANSHU_MAINTENANCE_FOOTER.draw(graphics, leftPos + 7, topPos + imageHeight - 96, 165, 96);
         widgets.drawBackgroundLayer(graphics,
                 new net.minecraft.client.renderer.Rect2i(leftPos, topPos, imageWidth, imageHeight),
                 new appeng.client.Point(mouseX - leftPos, mouseY - topPos));

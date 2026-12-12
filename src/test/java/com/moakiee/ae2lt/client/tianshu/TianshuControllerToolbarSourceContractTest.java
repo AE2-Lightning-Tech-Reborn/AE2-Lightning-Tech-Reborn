@@ -21,8 +21,11 @@ class TianshuControllerToolbarSourceContractTest {
         assertTrue(buildButton >= 0);
         assertTrue(selectionButton > buildButton);
         assertTrue(screen.contains("TianshuControllerActionPacket.Action.AUTO_BUILD"));
-        assertTrue(screen.contains("build.setPosition(x, y)"));
-        assertTrue(screen.contains("selection.setPosition(x, y + 22)"));
+        assertTrue(screen.contains("TianshuControllerActionPacket.Action.OPEN_ALGORITHM_SELECTION"));
+        int buildSlot = screen.indexOf("addToSideBar(build)");
+        int selectionSlot = screen.indexOf("addToSideBar(selection)");
+        assertTrue(buildSlot > buildButton && buildSlot < selectionButton);
+        assertTrue(selectionSlot > selectionButton);
         assertTrue(packet.contains("case AUTO_BUILD -> controller.autoBuild(player)"));
     }
 }

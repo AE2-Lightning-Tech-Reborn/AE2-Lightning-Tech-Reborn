@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipe.Cell;
 
 import appeng.client.gui.Icon;
@@ -206,7 +207,7 @@ final class MultiblockPartsPanel {
     }
 
     void draw(GuiGraphics g, Font font, double x, double y, Cell hovered, Block isolate, Mode mode, boolean hidden) {
-        area.inset(g, SURFACE);
+        area.draw(g, GuiSprite.MULTIBLOCK_PARTS);
         if (selected == null) {
             drawListHeader(g, font, mode, hidden);
         } else {
@@ -221,12 +222,12 @@ final class MultiblockPartsPanel {
             }
             if (maxScroll() > 0 && capacity > 0) {
                 Rect track = track();
-                track.fill(g, 0xFFD2D5E2);
+                track.draw(g, GuiSprite.MULTIBLOCK_TRACK);
                 int totalItems = selected == null ? rows.size() : rules.size();
                 int length = Math.max(10, track.h() * capacity / totalItems);
                 int top = track.y() + (track.h() - length) * scroll / maxScroll();
-                int thumbColor = track.contains(x, y) ? ACTIVE : 0xFF8C90A6;
-                g.fill(track.x() + 1, top, track.right() - 1, top + length, thumbColor);
+                var thumb = track.contains(x, y) ? GuiSprite.MULTIBLOCK_THUMB_HOVER : GuiSprite.MULTIBLOCK_THUMB;
+                thumb.draw(g, track.x() + 1, top, track.w() - 2, length);
             }
         } finally {
             g.disableScissor();
@@ -242,7 +243,7 @@ final class MultiblockPartsPanel {
         Icon.VIEW_MODE_STORED.getBlitter().dest(header.x(), header.y()).blit(g);
         String count = tr("count", total).getString();
         Rect countBadge = rightBadge(font, count, header.right(), header.y() + 2, 12);
-        countBadge.badge(g, font, count, BADGE_BG, BADGE_EDGE, ACTIVE);
+        countBadge.badge(g, font, count, ACTIVE);
         int titleX = header.x() + 18;
         drawFit(g, font, tr(caption).getString(), titleX, header.y() + 4, countBadge.x() - titleX - 4, INK);
     }
@@ -258,8 +259,8 @@ final class MultiblockPartsPanel {
             Rect row = row(i);
             boolean isolated = entry.block() == isolate;
             boolean active = isolated || hovered != null && hovered.state().is(entry.block());
-            int bg = active ? SELECTED : row.contains(x, y) ? HOVER : i % 2 == 0 ? SURFACE : SURFACE_ALT;
-            row.fill(g, bg);
+            row.draw(g, active ? GuiSprite.MULTIBLOCK_SELECTED : row.contains(x, y) ? GuiSprite.MULTIBLOCK_HOVER
+                    : i % 2 == 0 ? GuiSprite.MULTIBLOCK_ROW : GuiSprite.MULTIBLOCK_ALTERNATE);
             if (active) {
                 g.fill(row.x(), row.y(), row.x() + 2, row.bottom() - 1, ACCENT);
             }
@@ -284,8 +285,7 @@ final class MultiblockPartsPanel {
         int backW = Math.min(detailsX - header.x() - 4, 18 + font.width(backLabel) + 5);
         Rect backRect = new Rect(header.x(), header.y(), Math.max(20, backW), header.h());
         boolean hoverBack = header.contains(x, y);
-        backRect.fill(g, hoverBack ? LIGHT : BADGE_BG);
-        g.renderOutline(backRect.x(), backRect.y(), backRect.w(), backRect.h(), hoverBack ? ACCENT : BADGE_EDGE);
+        backRect.draw(g, hoverBack ? GuiSprite.MULTIBLOCK_BADGE_HOVER : GuiSprite.MULTIBLOCK_BADGE);
         Icon.BACK.getBlitter().dest(backRect.x() + 1, backRect.y()).blit(g);
         drawFit(g, font, backLabel, backRect.x() + 17, backRect.y() + 4, backRect.w() - 20, ACCENT);
         g.drawString(font, details, detailsX, header.y() + 4, MUTED, false);
@@ -294,13 +294,13 @@ final class MultiblockPartsPanel {
     private void drawDetailsBody(GuiGraphics g, Font font) {
         int padX = body.x() + 5;
         int topY = body.y();
-        g.fill(body.x(), topY, body.right(), topY + DETAIL_CARD_H, SURFACE_HEADER);
+        GuiSprite.MULTIBLOCK_HEADER.draw(g, body.x(), topY, body.w(), DETAIL_CARD_H);
         g.fill(body.x(), topY + DETAIL_CARD_H, body.right(), topY + DETAIL_CARD_H + 1, DIVIDER);
 
         Block block = selected.state().getBlock();
         Rect mainSlot = slot(-1);
         if (selected.state().isAir()) {
-            mainSlot.inset(g, PANEL);
+            mainSlot.draw(g, GuiSprite.MULTIBLOCK_SLOT);
             mainSlot.label(g, font, "+", ACCENT);
         } else {
             slots.drawSelectedBlockSlot(g, block, mainSlot.x(), mainSlot.y());
@@ -322,7 +322,7 @@ final class MultiblockPartsPanel {
         if (allowsAir()) {
             Rect air = slot(alternatives.size());
             if (air.bottom() <= body.bottom()) {
-                air.inset(g, PANEL);
+                air.draw(g, GuiSprite.MULTIBLOCK_SLOT);
                 air.label(g, font, "+", ACCENT);
             }
         }
