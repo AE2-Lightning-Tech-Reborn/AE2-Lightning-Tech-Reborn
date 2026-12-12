@@ -22,6 +22,16 @@ import net.minecraft.world.level.block.Blocks;
 
 /** Rows retain their recipe slot indices when filtering a layer or hiding the shell. */
 final class MultiblockPartsPanel {
+    private static final int LIST_PAD_Y = 2;
+    private static final int SCROLLBAR_W = 5;
+    private static final int SCROLLBAR_GAP = 1;
+    private static final int DETAIL_CARD_H = 37;
+    private static final int DETAIL_ALT_COLS = 5;
+    private static final int DETAIL_ALT_Y = 52;
+    private static final int DETAIL_ALT_STRIDE_X = 23;
+    private static final int DETAIL_ALT_STRIDE_Y = 20;
+    private static final int RULE_LINE_H = 10;
+
     private record Row(int slot, Block block, int count) {}
 
     private final MultiblockStructureRecipe recipe;
@@ -53,12 +63,12 @@ final class MultiblockPartsPanel {
             alternatives = cell.alternatives().stream()
                     .filter(block -> block != Blocks.AIR && !cell.state().is(block))
                     .limit(slots.alternativeSlotCount()).toList();
-            rules.clear();
-            for (Component rule : cell.rules()) {
-                rules.addAll(Minecraft.getInstance().font.split(rule, body.w() - 14));
+            step = RULE_LINE_H;
+            capacity = Math.max(0, (body.bottom() - LIST_PAD_Y - rulesTop()) / step);
+            rebuildRules(cell, body.w() - 10);
+            if (capacity > 0 && rules.size() > capacity) {
+                rebuildRules(cell, body.w() - 10 - SCROLLBAR_W - SCROLLBAR_GAP);
             }
-            step = 11;
-            capacity = (body.bottom() - rulesTop()) / step;
             return;
         }
         total = 0;
@@ -74,8 +84,84 @@ final class MultiblockPartsPanel {
                 total += count;
             }
         }
-        step = Mth.clamp(body.h() / Math.max(1, rows.size()), 18, 24);
-        capacity = body.h() / step;
+        int usableH = body.h() - LIST_PAD_Y * 2;
+        step = rows.size() * 22 <= usableH ? 22 : 21;
+        capacity = Math.max(1, usableH / step);
+    }
+
+    private void rebuildRules(Cell cell, int maxWidth) {
+        rules.clear();
+        Font font = Minecraft.getInstance().font;
+        int width = Math.max(24, maxWidth);
+        for (int i = 0; i < cell.rules().size(); i++) {
+            if (i > 0) {
+                rules.add(FormattedCharSequence.EMPTY);
+            }
+            Component rule = cell.rules().get(i);
+            String text = rule.getString();
+            if (containsCjk(text)) {
+                wrapCjk(font, text, rule.getStyle(), width, rules);
+            } else {
+                rules.addAll(font.split(rule, width));
+            }
+        }
+    }
+
+    private static boolean containsCjk(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c >= 0x4E00 && c <= 0x9FFF) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void wrapCjk(
+            Font font,
+            String text,
+            net.minecraft.network.chat.Style style,
+            int maxWidth,
+            List<FormattedCharSequence> out) {
+        int start = 0;
+        int len = text.length();
+        while (start < len) {
+            while (start < len && text.charAt(start) == ' ') {
+                start++;
+            }
+            if (start >= len) {
+                break;
+            }
+            String remaining = text.substring(start);
+            String slice = font.plainSubstrByWidth(remaining, maxWidth);
+            if (slice.isEmpty()) {
+                slice = remaining.substring(0, 1);
+            }
+            int end = start + slice.length();
+            // Avoid starting the next line with closing/separating punctuation or splitting an ASCII token mid-word.
+            if (end < len && isAsciiWord(text.charAt(end - 1)) && isAsciiWord(text.charAt(end))) {
+                int cut = end - 1;
+                while (cut > start && isAsciiWord(text.charAt(cut - 1))) {
+                    cut--;
+                }
+                if (cut > start) {
+                    end = cut;
+                }
+            } else if (end < len && isLineStartForbidden(text.charAt(end)) && end - start > 2) {
+                end--;
+            }
+            String line = text.substring(start, end).stripTrailing();
+            out.add(FormattedCharSequence.forward(line, style));
+            start = end;
+        }
+    }
+
+    private static boolean isAsciiWord(char c) {
+        return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+    }
+
+    private static boolean isLineStartForbidden(char c) {
+        return "，。；、：！？）】》.,;:!?)".indexOf(c) >= 0;
     }
 
     String name(Block block) {
@@ -88,20 +174,22 @@ final class MultiblockPartsPanel {
     }
 
     private Rect row(int index) {
-        int count = Math.min(rows.size(), capacity);
-        int height = Math.min(body.h(), count * 24);
-        int top = body.y() + (index - scroll) * height / count;
-        int bottom = body.y() + (index - scroll + 1) * height / count;
-        return new Rect(body.x(), top, body.w() - (maxScroll() > 0 ? 6 : 0), bottom - top);
+        int top = body.y() + LIST_PAD_Y + (index - scroll) * step;
+        int width = body.w() - (maxScroll() > 0 ? SCROLLBAR_W + SCROLLBAR_GAP + 1 : 0);
+        return new Rect(body.x(), top, width, step);
     }
 
     private Rect slot(int index) {
         if (selected == null) {
             var row = row(index);
-            return new Rect(row.x() + 2, row.y() + (row.h() - 18) / 2, 18, 18);
+            return new Rect(row.x() + 3, row.y() + (row.h() - 1 - 18) / 2, 18, 18);
         }
-        return index < 0 ? new Rect(body.x() + 4, body.y() + 4, 18, 18)
-                : new Rect(body.x() + 4 + index % 5 * 22, body.y() + 59 + index / 5 * 20, 18, 18);
+        return index < 0 ? new Rect(body.x() + 5, body.y() + 4, 18, 18)
+                : new Rect(
+                        body.x() + 5 + (index % DETAIL_ALT_COLS) * DETAIL_ALT_STRIDE_X,
+                        body.y() + DETAIL_ALT_Y + (index / DETAIL_ALT_COLS) * DETAIL_ALT_STRIDE_Y,
+                        18,
+                        18);
     }
 
     private boolean allowsAir() {
@@ -110,81 +198,143 @@ final class MultiblockPartsPanel {
 
     private int rulesTop() {
         int slotCount = alternatives.size() + (allowsAir() ? 1 : 0);
-        return body.y() + 63 + (slotCount + 4) / 5 * 20;
+        if (slotCount == 0) {
+            return body.y() + 53;
+        }
+        int rowCount = (slotCount + DETAIL_ALT_COLS - 1) / DETAIL_ALT_COLS;
+        return body.y() + DETAIL_ALT_Y + rowCount * DETAIL_ALT_STRIDE_Y + 4;
     }
 
     void draw(GuiGraphics g, Font font, double x, double y, Cell hovered, Block isolate, Mode mode, boolean hidden) {
         area.inset(g, SURFACE);
         if (selected == null) {
-            String caption = hidden ? "interior" : switch (mode) {
-                case FULL -> "materials";
-                case UP_TO -> "cumulative";
-                case SINGLE -> "layer_materials";
-            };
-            Icon.VIEW_MODE_STORED.getBlitter().dest(header.x() + 1, header.y()).blit(g);
-            g.drawString(font, tr(caption), header.x() + 21, header.y() + 4, INK, false);
-            String count = tr("count", total).getString();
-            g.drawString(font, count, header.right() - 4 - font.width(count), header.y() + 4, ACTIVE, false);
-            if (rows.isEmpty()) {
-                body.label(g, font, tr("empty").getString(), MUTED);
-            }
-            for (int i = scroll; i < Math.min(rows.size(), scroll + capacity); i++) {
-                Row entry = rows.get(i);
-                Rect row = row(i);
-                boolean active = entry.block() == isolate || hovered != null && hovered.state().is(entry.block());
-                int bg = row.contains(x, y) || active ? SELECTED : i % 2 == 0 ? SURFACE : 0xFFD8DAE5;
-                row.fill(g, bg);
-                if (active) g.fill(row.x(), row.y(), row.x() + 2, row.bottom(), ACTIVE);
-                Rect icon = slot(i);
-                slots.drawMaterialSlot(g, entry.slot(), icon.x(), icon.y());
-                String qty = tr("count", entry.count()).getString();
-                int right = row.right() - 4 - font.width(qty);
-                int textY = icon.y() + 5;
-                drawFit(g, font, name(entry.block()), row.x() + 24, textY, right - row.x() - 26, INK);
-                g.drawString(font, qty, right, textY, ACTIVE, false);
-            }
+            drawListHeader(g, font, mode, hidden);
         } else {
-            drawDetails(g, font);
+            drawDetailsHeader(g, font, x, y);
         }
-        if (maxScroll() > 0) {
-            Rect track = track();
-            track.fill(g, 0xFFB1B5CB);
-            int length = Math.max(8, track.h() * capacity / (capacity + maxScroll()));
-            int top = track.y() + (track.h() - length) * scroll / maxScroll();
-            g.fill(track.x() + 1, top, track.right() - 1, top + length, ACTIVE);
+        enableLocalScissor(g, body.x(), body.y(), body.right(), body.bottom());
+        try {
+            if (selected == null) {
+                drawListBody(g, font, x, y, hovered, isolate);
+            } else {
+                drawDetailsBody(g, font);
+            }
+            if (maxScroll() > 0 && capacity > 0) {
+                Rect track = track();
+                track.fill(g, 0xFFD2D5E2);
+                int totalItems = selected == null ? rows.size() : rules.size();
+                int length = Math.max(10, track.h() * capacity / totalItems);
+                int top = track.y() + (track.h() - length) * scroll / maxScroll();
+                int thumbColor = track.contains(x, y) ? ACTIVE : 0xFF8C90A6;
+                g.fill(track.x() + 1, top, track.right() - 1, top + length, thumbColor);
+            }
+        } finally {
+            g.disableScissor();
         }
     }
 
-    private void drawDetails(GuiGraphics g, Font font) {
-        int x = body.x() + 4;
-        int y = body.y();
-        Icon.BACK.getBlitter().dest(header.x() + 1, header.y()).blit(g);
-        g.drawString(font, tr("materials"), header.x() + 21, header.y() + 4, ACCENT, false);
-        String details = tr("details").getString();
-        g.drawString(font, details, header.right() - 4 - font.width(details), header.y() + 4, INK, false);
-        Block block = selected.state().getBlock();
-        if (selected.state().isAir()) {
-            slot(-1).label(g, font, "+", ACTIVE);
-        } else {
-            slots.drawSelectedBlockSlot(g, block, slot(-1).x(), slot(-1).y());
+    private void drawListHeader(GuiGraphics g, Font font, Mode mode, boolean hidden) {
+        String caption = hidden ? "interior" : switch (mode) {
+            case FULL -> "materials";
+            case UP_TO -> "cumulative";
+            case SINGLE -> "layer_materials";
+        };
+        Icon.VIEW_MODE_STORED.getBlitter().dest(header.x(), header.y()).blit(g);
+        String count = tr("count", total).getString();
+        Rect countBadge = rightBadge(font, count, header.right(), header.y() + 2, 12);
+        countBadge.badge(g, font, count, BADGE_BG, BADGE_EDGE, ACTIVE);
+        int titleX = header.x() + 18;
+        drawFit(g, font, tr(caption).getString(), titleX, header.y() + 4, countBadge.x() - titleX - 4, INK);
+    }
+
+    private void drawListBody(GuiGraphics g, Font font, double x, double y, Cell hovered, Block isolate) {
+        if (rows.isEmpty()) {
+            body.label(g, font, tr("empty").getString(), MUTED);
+            return;
         }
-        drawFit(g, font, selected.state().isAir() ? tr("air").getString() : name(block), x + 22, y + 4, body.w() - 29, INK);
-        drawFit(g, font, selected.role().getString(), x + 22, y + 15, body.w() - 29, MUTED);
-        g.drawString(font, position(selected), x, y + 29, ACTIVE, false);
-        g.fill(x, y + 41, body.right() - 4, y + 42, 0xFFAFB6D2);
+        int end = Math.min(rows.size(), scroll + capacity);
+        for (int i = scroll; i < end; i++) {
+            Row entry = rows.get(i);
+            Rect row = row(i);
+            boolean isolated = entry.block() == isolate;
+            boolean active = isolated || hovered != null && hovered.state().is(entry.block());
+            int bg = active ? SELECTED : row.contains(x, y) ? HOVER : i % 2 == 0 ? SURFACE : SURFACE_ALT;
+            row.fill(g, bg);
+            if (active) {
+                g.fill(row.x(), row.y(), row.x() + 2, row.bottom() - 1, ACCENT);
+            }
+            if (i < end - 1) {
+                g.fill(row.x() + 2, row.bottom() - 1, row.right() - 2, row.bottom(), DIVIDER);
+            }
+            Rect icon = slot(i);
+            slots.drawMaterialSlot(g, entry.slot(), icon.x(), icon.y());
+            String qty = tr("count", entry.count()).getString();
+            int qtyX = row.right() - 4 - font.width(qty);
+            int textY = icon.y() + 5;
+            drawFit(g, font, name(entry.block()), row.x() + 24, textY, qtyX - (row.x() + 24) - 4,
+                    isolated ? ACCENT : INK);
+            g.drawString(font, qty, qtyX, textY, isolated ? ACCENT : ACTIVE, false);
+        }
+    }
+
+    private void drawDetailsHeader(GuiGraphics g, Font font, double x, double y) {
+        String backLabel = tr("materials").getString();
+        String details = tr("details").getString();
+        int detailsX = header.right() - font.width(details) - 1;
+        int backW = Math.min(detailsX - header.x() - 4, 18 + font.width(backLabel) + 5);
+        Rect backRect = new Rect(header.x(), header.y(), Math.max(20, backW), header.h());
+        boolean hoverBack = header.contains(x, y);
+        backRect.fill(g, hoverBack ? LIGHT : BADGE_BG);
+        g.renderOutline(backRect.x(), backRect.y(), backRect.w(), backRect.h(), hoverBack ? ACCENT : BADGE_EDGE);
+        Icon.BACK.getBlitter().dest(backRect.x() + 1, backRect.y()).blit(g);
+        drawFit(g, font, backLabel, backRect.x() + 17, backRect.y() + 4, backRect.w() - 20, ACCENT);
+        g.drawString(font, details, detailsX, header.y() + 4, MUTED, false);
+    }
+
+    private void drawDetailsBody(GuiGraphics g, Font font) {
+        int padX = body.x() + 5;
+        int topY = body.y();
+        g.fill(body.x(), topY, body.right(), topY + DETAIL_CARD_H, SURFACE_HEADER);
+        g.fill(body.x(), topY + DETAIL_CARD_H, body.right(), topY + DETAIL_CARD_H + 1, DIVIDER);
+
+        Block block = selected.state().getBlock();
+        Rect mainSlot = slot(-1);
+        if (selected.state().isAir()) {
+            mainSlot.inset(g, PANEL);
+            mainSlot.label(g, font, "+", ACCENT);
+        } else {
+            slots.drawSelectedBlockSlot(g, block, mainSlot.x(), mainSlot.y());
+        }
+        int textX = mainSlot.right() + 4;
+        int textW = body.right() - 5 - textX;
+        drawFit(g, font, selected.state().isAir() ? tr("air").getString() : name(block), textX, topY + 4, textW, INK);
+        drawFit(g, font, selected.role().getString(), textX, topY + 14, textW, MUTED);
+        drawFit(g, font, position(selected).getString(), padX, topY + 26, body.w() - 10, ACCENT);
+
         boolean fixed = alternatives.isEmpty() && !allowsAir();
-        g.drawString(font, tr(fixed ? "fixed" : "replacements"), x, y + 46, INK, false);
+        g.drawString(font, tr(fixed ? "fixed" : "replacements"), padX, topY + 41, fixed ? MUTED : INK, false);
         for (int i = 0; i < alternatives.size(); i++) {
             var rect = slot(i);
-            slots.drawAlternativeSlot(g, i, alternatives.get(i), rect.x(), rect.y());
+            if (rect.bottom() <= body.bottom()) {
+                slots.drawAlternativeSlot(g, i, alternatives.get(i), rect.x(), rect.y());
+            }
         }
         if (allowsAir()) {
             Rect air = slot(alternatives.size());
-            air.inset(g, PANEL);
-            air.label(g, font, "-", MUTED);
+            if (air.bottom() <= body.bottom()) {
+                air.inset(g, PANEL);
+                air.label(g, font, "+", ACCENT);
+            }
+        }
+        if (capacity <= 0) {
+            return;
+        }
+        int ruleY = rulesTop();
+        if (!fixed && !rules.isEmpty()) {
+            g.fill(padX, ruleY - 3, body.right() - 5, ruleY - 2, DIVIDER);
         }
         for (int i = scroll; i < Math.min(rules.size(), scroll + capacity); i++) {
-            g.drawString(font, rules.get(i), x, rulesTop() + (i - scroll) * step, MUTED, false);
+            g.drawString(font, rules.get(i), padX, ruleY + (i - scroll) * step, MUTED, false);
         }
     }
 
@@ -207,6 +357,9 @@ final class MultiblockPartsPanel {
     }
 
     Optional<SlotReference> slotAt(double x, double y) {
+        if (!body.contains(x, y)) {
+            return Optional.empty();
+        }
         if (selected == null) {
             int index = rowAt(x, y);
             if (index >= 0 && slot(index).contains(x, y)) {
@@ -217,16 +370,26 @@ final class MultiblockPartsPanel {
                 return Optional.of(new SlotReference(SlotKind.SELECTED, 0));
             }
             for (int i = 0; i < alternatives.size(); i++) {
-                if (slot(i).contains(x, y)) return Optional.of(new SlotReference(SlotKind.ALTERNATIVE, i));
+                Rect rect = slot(i);
+                if (rect.bottom() <= body.bottom() && rect.contains(x, y)) {
+                    return Optional.of(new SlotReference(SlotKind.ALTERNATIVE, i));
+                }
             }
         }
         return Optional.empty();
     }
 
     List<Component> tooltip(double x, double y) {
+        if (!body.contains(x, y)) {
+            return List.of();
+        }
         if (selected != null) {
-            if (allowsAir() && slot(alternatives.size()).contains(x, y)) return List.of(tr("air"));
-            if (body.contains(x, y) && y < body.y() + 40) return List.of(selected.role(), position(selected));
+            Rect air = allowsAir() ? slot(alternatives.size()) : null;
+            if (air != null && air.bottom() <= body.bottom() && air.contains(x, y)) return List.of(tr("air"));
+            if (y < body.y() + DETAIL_CARD_H) {
+                Component title = selected.state().isAir() ? tr("air") : selected.state().getBlock().getName();
+                return List.of(title, selected.role().copy().withStyle(ChatFormatting.AQUA), position(selected));
+            }
         } else {
             int index = rowAt(x, y);
             if (index >= 0 && !slot(index).contains(x, y)) {
@@ -239,18 +402,18 @@ final class MultiblockPartsPanel {
     }
 
     private int maxScroll() {
-        return Math.max(0, (selected == null ? rows.size() : rules.size()) - capacity);
+        return capacity <= 0 ? 0 : Math.max(0, (selected == null ? rows.size() : rules.size()) - capacity);
     }
 
     private Rect track() {
-        int start = selected == null ? body.y() : rulesTop();
-        return new Rect(body.right() - 6, start, 6, body.bottom() - start);
+        int start = selected == null ? body.y() + LIST_PAD_Y : rulesTop();
+        return new Rect(body.right() - SCROLLBAR_W - 1, start, SCROLLBAR_W, Math.max(8, body.bottom() - LIST_PAD_Y - start));
     }
 
     boolean scrollTo(double x, double y) {
         Rect track = track();
         if (maxScroll() == 0 || !track.contains(x, y)) return false;
-        scroll = (int) Math.round((y - track.y()) * maxScroll() / track.h());
+        scroll = Mth.clamp((int) Math.round((y - track.y()) * maxScroll() / track.h()), 0, maxScroll());
         return true;
     }
 

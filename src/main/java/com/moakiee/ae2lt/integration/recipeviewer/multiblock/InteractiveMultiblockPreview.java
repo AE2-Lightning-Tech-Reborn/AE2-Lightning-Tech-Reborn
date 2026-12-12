@@ -25,6 +25,22 @@ public final class InteractiveMultiblockPreview {
     public static final int DEFAULT_HEIGHT = 184;
     public static final int MAX_ALTERNATIVE_SLOTS = 7;
 
+    private static final int PAD = 4;
+    private static final int HEADER_H = 16;
+    private static final int HEADER_GAP = 4;
+    private static final int BAR_H = 20;
+    private static final int BAR_GAP = 4;
+    private static final int COL_GAP = 4;
+    private static final int RAIL_GAP = 2;
+    private static final int RAIL_W = 19;
+    private static final int TOOL_W = 22;
+    private static final int TOOL_GAP = 3;
+    private static final int STEP_BTN_W = 16;
+    private static final int STEP_GAP = 1;
+    private static final int LAYER_LABEL_W = 34;
+    private static final int MODE_GAP = 1;
+    private static final int GROUP_GAP = 3;
+
     enum Mode {
         FULL, UP_TO, SINGLE;
 
@@ -37,10 +53,75 @@ public final class InteractiveMultiblockPreview {
         }
     }
 
+    record Layout(
+            Rect frame,
+            Rect view,
+            Rect rail,
+            Rect railInner,
+            Rect panel,
+            Rect modeFull,
+            Rect modeUpTo,
+            Rect modeSingle,
+            Rect down,
+            Rect layerLabel,
+            Rect up,
+            Rect reset,
+            Rect rotate,
+            Rect shell,
+            Rect plan,
+            Rect help) {
+        static Layout compute(int width, int height) {
+            Rect frame = new Rect(0, 0, width, height);
+            int bodyY = PAD + HEADER_H + HEADER_GAP;
+            int barY = height - PAD - BAR_H;
+            int bodyH = barY - BAR_GAP - bodyY;
+
+            int panelW = 5 * TOOL_W + 4 * TOOL_GAP;
+            int panelX = width - PAD - panelW;
+            Rect panel = new Rect(panelX, bodyY, panelW, bodyH);
+
+            int leftRight = panelX - COL_GAP;
+            Rect rail = new Rect(leftRight - RAIL_W, bodyY, RAIL_W, bodyH);
+            Rect railInner = new Rect(rail.x() + 1, rail.y() + 1, rail.w() - 2, rail.h() - 2);
+            Rect view = new Rect(PAD, bodyY, rail.x() - RAIL_GAP - PAD, bodyH);
+
+            Rect up = new Rect(leftRight - STEP_BTN_W, barY, STEP_BTN_W, BAR_H);
+            Rect layerLabel = new Rect(up.x() - STEP_GAP - LAYER_LABEL_W, barY, LAYER_LABEL_W, BAR_H);
+            Rect down = new Rect(layerLabel.x() - STEP_GAP - STEP_BTN_W, barY, STEP_BTN_W, BAR_H);
+
+            int modeSpan = down.x() - GROUP_GAP - PAD;
+            int tabW = (modeSpan - 2 * MODE_GAP) / 3;
+            int remainder = modeSpan - 2 * MODE_GAP - 3 * tabW;
+            Rect modeFull = new Rect(PAD, barY, tabW, BAR_H);
+            Rect modeUpTo = new Rect(modeFull.right() + MODE_GAP, barY, tabW, BAR_H);
+            Rect modeSingle = new Rect(modeUpTo.right() + MODE_GAP, barY, tabW + remainder, BAR_H);
+
+            Rect reset = new Rect(panelX, barY, TOOL_W, BAR_H);
+            Rect rotate = new Rect(reset.right() + TOOL_GAP, barY, TOOL_W, BAR_H);
+            Rect shell = new Rect(rotate.right() + TOOL_GAP, barY, TOOL_W, BAR_H);
+            Rect plan = new Rect(shell.right() + TOOL_GAP, barY, TOOL_W, BAR_H);
+            Rect help = new Rect(plan.right() + TOOL_GAP, barY, TOOL_W, BAR_H);
+
+            return new Layout(frame, view, rail, railInner, panel,
+                    modeFull, modeUpTo, modeSingle, down, layerLabel, up,
+                    reset, rotate, shell, plan, help);
+        }
+
+        Rect modeTab(Mode value) {
+            return switch (value) {
+                case FULL -> modeFull;
+                case UP_TO -> modeUpTo;
+                case SINGLE -> modeSingle;
+            };
+        }
+    }
+
     private final MultiblockStructureRecipe recipe;
+    private final Layout layout;
     private final Rect frame;
     private final Rect view;
     private final Rect rail;
+    private final Rect railInner;
     private final Rect layerLabel;
     private final Rect down;
     private final Rect up;
@@ -55,6 +136,8 @@ public final class InteractiveMultiblockPreview {
     private final int tile;
     private final int gridX;
     private final int gridY;
+    private final int gridW;
+    private final int gridH;
 
     private List<Cell> visible;
     private Cell selected;
@@ -68,26 +151,31 @@ public final class InteractiveMultiblockPreview {
 
     public InteractiveMultiblockPreview(MultiblockStructureRecipe recipe, int width, int height, SlotDelegate slots) {
         this.recipe = recipe;
-        frame = new Rect(0, 0, width, height);
-        view = new Rect(4, 23, width - 150, height - 50);
-        rail = new Rect(view.right() + 2, view.y(), 18, view.h());
-        int barY = view.bottom() + 3;
-        up = new Rect(rail.right() - 18, barY, 18, 20);
-        int gap = 2;
-        int labelWidth = 37;
-        layerLabel = new Rect(up.x() - gap - labelWidth, barY, labelWidth, up.h());
-        down = new Rect(layerLabel.x() - gap - up.w(), barY, up.w(), up.h());
-        reset = new Rect(rail.right() + 4, barY, 22, 20);
-        rotate = new Rect(reset.x() + 24, barY, 22, 20);
-        shell = new Rect(rotate.x() + 24, barY, 22, 20);
-        plan = new Rect(shell.x() + 24, barY, 22, 20);
-        help = new Rect(plan.x() + 24, barY, 22, 20);
+        this.layout = Layout.compute(width, height);
+        frame = layout.frame();
+        view = layout.view();
+        rail = layout.rail();
+        railInner = layout.railInner();
+        up = layout.up();
+        layerLabel = layout.layerLabel();
+        down = layout.down();
+        reset = layout.reset();
+        rotate = layout.rotate();
+        shell = layout.shell();
+        plan = layout.plan();
+        help = layout.help();
         controller = recipe.cells().stream().filter(c -> c.localPos().equals(recipe.controller())).findFirst().orElseThrow();
         camera = new MultiblockCamera(recipe, view);
-        panel = new MultiblockPartsPanel(recipe, slots, new Rect(reset.x(), view.y(), help.right() - reset.x(), view.h()));
-        tile = Math.min((view.w() - 22) / recipe.sizeX(), (view.h() - 19) / recipe.sizeZ());
-        gridX = view.x() + (view.w() - tile * recipe.sizeX()) / 2 + 3;
-        gridY = view.y() + (view.h() - tile * recipe.sizeZ()) / 2 + 5;
+        panel = new MultiblockPartsPanel(recipe, slots, layout.panel());
+        int planPadX = view.h() < 96 ? 16 : 22;
+        int planPadY = view.h() < 96 ? 14 : 20;
+        tile = Math.max(4, Math.min((view.w() - planPadX) / recipe.sizeX(), (view.h() - planPadY) / recipe.sizeZ()));
+        gridW = tile * recipe.sizeX() - 1;
+        gridH = tile * recipe.sizeZ() - 1;
+        int labelMarginX = tile >= 10 ? 10 : 8;
+        int labelMarginY = tile >= 10 ? 10 : 8;
+        gridX = view.x() + Math.max(labelMarginX + 2, (view.w() - (gridW + labelMarginX)) / 2 + labelMarginX);
+        gridY = view.y() + Math.max(labelMarginY + 1, (view.h() - (gridH + labelMarginY)) / 2 + labelMarginY);
         layer = recipe.sizeY() / 2;
         refresh();
     }
@@ -112,14 +200,13 @@ public final class InteractiveMultiblockPreview {
     }
 
     private Rect modeTab(Mode value) {
-        int stride = (down.x() - view.x()) / 3;
-        return new Rect(view.x() + value.ordinal() * stride, down.y(), stride - 2, 20);
+        return layout.modeTab(value);
     }
 
     private Rect layerRow(int index) {
-        int y = rail.y() + rail.h() * (recipe.sizeY() - index - 1) / recipe.sizeY();
-        int bottom = rail.y() + rail.h() * (recipe.sizeY() - index) / recipe.sizeY();
-        return new Rect(rail.x(), y, rail.w(), bottom - y);
+        int y = railInner.y() + railInner.h() * (recipe.sizeY() - index - 1) / recipe.sizeY();
+        int bottom = railInner.y() + railInner.h() * (recipe.sizeY() - index) / recipe.sizeY();
+        return new Rect(railInner.x(), y, railInner.w(), bottom - y);
     }
 
     private int layerAt(double x, double y) {
@@ -131,12 +218,25 @@ public final class InteractiveMultiblockPreview {
         return -1;
     }
 
+    private Rect isolateBadge(Font font) {
+        if (isolate == null) {
+            return null;
+        }
+        String text = panel.name(isolate);
+        int maxWidth = Math.max(32, rail.right() - (PAD + 20) - 44);
+        int width = Math.min(maxWidth, font.width(text) + font.width("×") + 12);
+        return new Rect(rail.right() - width, PAD + 2, width, 12);
+    }
+
     private Cell pick(double x, double y) {
         if (!view.contains(x, y)) {
             return null;
         }
         if (!blueprint) {
             return camera.pick(visible, midY(), isolate, x, y);
+        }
+        if (x < gridX || x >= gridX + gridW || y < gridY || y >= gridY + gridH) {
+            return null;
         }
         int col = (int) Math.floor((x - gridX) / tile);
         int row = (int) Math.floor((y - gridY) / tile);
@@ -155,14 +255,17 @@ public final class InteractiveMultiblockPreview {
         frame.fill(g, PANEL);
         g.renderOutline(0, 0, frame.w(), frame.h(), EDGE);
         g.fill(1, 1, frame.w() - 1, 2, LIGHT);
-        drawHeader(g, font);
+        g.fill(1, 1, 2, frame.h() - 1, LIGHT);
+        g.fill(2, frame.h() - 2, frame.w() - 1, frame.h() - 1, SHADOW);
+        g.fill(frame.w() - 2, 2, frame.w() - 1, frame.h() - 1, SHADOW);
+        drawHeader(g, font, x, y);
         view.inset(g, SURFACE);
         enableLocalScissor(g, view.x() + 1, view.y() + 1, view.right() - 1, view.bottom() - 1);
         try {
             if (blueprint) {
-                drawPlan(g, font, hovered, material);
+                drawPlan(g, font, x, y, hovered, material);
             } else {
-                drawModel(g, font, hovered, material);
+                drawModel(g, hovered, material);
             }
         } finally {
             g.disableScissor();
@@ -172,12 +275,27 @@ public final class InteractiveMultiblockPreview {
         drawTools(g, x, y);
     }
 
-    private void drawHeader(GuiGraphics g, Font font) {
-        g.renderItem(controller.state().getBlock().asItem().getDefaultInstance(), 5, 4);
-        String size = recipe.sizeX() + " × " + recipe.sizeY() + " × " + recipe.sizeZ();
-        int sizeX = rail.right() - font.width(size) - 1;
-        drawFit(g, font, recipe.title().getString(), 25, 8, sizeX - 29, INK);
-        g.drawString(font, size, sizeX, 8, MUTED, false);
+    private void drawHeader(GuiGraphics g, Font font, double mouseX, double mouseY) {
+        g.renderItem(controller.state().getBlock().asItem().getDefaultInstance(), PAD + 1, PAD);
+        Rect rightTag = isolateBadge(font);
+        if (rightTag != null) {
+            boolean hover = rightTag.contains(mouseX, mouseY);
+            rightTag.fill(g, hover ? LIGHT : 0xFFEDF4FF);
+            g.renderOutline(rightTag.x(), rightTag.y(), rightTag.w(), rightTag.h(), ACCENT);
+            g.fill(rightTag.x() + 1, rightTag.y() + 1, rightTag.x() + 3, rightTag.bottom() - 1, ACCENT);
+            int closeX = rightTag.right() - font.width("×") - 3;
+            drawFit(g, font, panel.name(isolate), rightTag.x() + 5, rightTag.y() + 2, closeX - rightTag.x() - 7, ACCENT);
+            g.drawString(font, "×", closeX, rightTag.y() + 2, hover ? INK : MUTED, false);
+        } else {
+            String size = recipe.sizeX() + "×" + recipe.sizeY() + "×" + recipe.sizeZ();
+            rightTag = rightBadge(font, size, rail.right(), PAD + 2, 12);
+            rightTag.badge(g, font, size, BADGE_BG, BADGE_EDGE, MUTED);
+        }
+        int titleX = PAD + 20;
+        drawFit(g, font, recipe.title().getString(), titleX, PAD + 4, rightTag.x() - titleX - 4, INK);
+        int sepX = rail.right() + 1;
+        g.fill(sepX, PAD + 1, sepX + 1, PAD + HEADER_H - 1, SHADOW);
+        g.fill(sepX + 1, PAD + 1, sepX + 2, PAD + HEADER_H - 1, LIGHT);
     }
 
     private void drawTools(GuiGraphics g, double x, double y) {
@@ -189,42 +307,44 @@ public final class InteractiveMultiblockPreview {
         Icon.HELP.getBlitter().dest(help.x() + 3, help.y() + 1).blit(g);
     }
 
-    private void drawModel(GuiGraphics g, Font font, Cell hovered, Block material) {
+    private void drawModel(GuiGraphics g, Cell hovered, Block material) {
         camera.draw(g, visible, midY(), isolate, material, hovered != null ? hovered : selected);
-        if (isolate != null) {
-            String text = panel.name(isolate);
-            var pose = g.pose();
-            pose.pushPose();
-            pose.translate(0, 0, 160);
-            g.fill(view.x() + 5, view.y() + 5, view.x() + 13 + font.width(text), view.y() + 18, LIGHT);
-            g.drawString(font, text, view.x() + 9, view.y() + 8, ACCENT, false);
-            pose.popPose();
-        }
     }
 
-    private void drawPlan(GuiGraphics g, Font font, Cell hovered, Block material) {
+    private void drawPlan(GuiGraphics g, Font font, double mouseX, double mouseY, Cell hovered, Block material) {
+        int hoverCol = mouseX >= gridX && mouseX < gridX + gridW && mouseY >= gridY && mouseY < gridY + gridH
+                ? (int) Math.floor((mouseX - gridX) / tile)
+                : -1;
+        int hoverRow = hoverCol >= 0 ? (int) Math.floor((mouseY - gridY) / tile) : -1;
+
+        g.fill(gridX - 1, gridY - 1, gridX + gridW + 1, gridY + gridH + 1, 0xFFB5B9C9);
+        boolean showCoords = tile >= 10;
         for (int col = 0; col < recipe.sizeX(); col++) {
             int x = gridX + col * tile;
-            new Rect(x, gridY - 11, tile, 10).label(g, font, String.valueOf(col + 1), ACCENT);
+            if (showCoords) {
+                new Rect(x, gridY - 11, tile - 1, 9).label(g, font, String.valueOf(col + 1),
+                        col == hoverCol ? ACCENT : MUTED);
+            }
             for (int row = 0; row < recipe.sizeZ(); row++) {
                 int y = gridY + row * tile;
-                if (col == 0) {
-                    new Rect(x - 10, y, 9, tile).label(g, font, String.valueOf(row + 1), ACCENT);
+                if (col == 0 && showCoords) {
+                    new Rect(gridX - 13, y, 9, tile - 1).label(g, font, String.valueOf(row + 1),
+                            row == hoverRow ? ACCENT : MUTED);
                 }
-                g.fill(x, y, x + tile - 1, y + tile - 1, 0xFFD2D5E0);
+                g.fill(x, y, x + tile - 1, y + tile - 1, 0xFFDCE0EA);
             }
         }
-        int marker = recipe.controller().getX() == 0 ? gridX - 2 : gridX + recipe.sizeX() * tile;
+        int markerX = recipe.controller().getX() == 0 ? gridX - 3 : gridX + gridW + 1;
         int markerY = gridY + recipe.controller().getZ() * tile;
-        g.fill(marker, markerY, marker + 1, markerY + tile - 1, 0xFFBD6812);
+        g.fill(markerX, markerY, markerX + 2, markerY + tile - 1, CONTROLLER_MARK);
         for (Cell c : visible) {
             if (isolate != null && !c.state().is(isolate)) continue;
             int x = gridX + c.localPos().getX() * tile;
             int y = gridY + c.localPos().getZ() * tile;
             boolean focus = c == selected || c == hovered || material != null && c.state().is(material);
-            g.fill(x, y, x + tile - 1, y + tile - 1, focus ? SELECTED : 0xFFF5F5FA);
+            g.fill(x, y, x + tile - 1, y + tile - 1, focus ? SELECTED : 0xFFF5F6FB);
             if (c.state().isAir()) {
-                new Rect(x, y, tile, tile).label(g, font, "+", ACCENT);
+                new Rect(x, y, tile - 1, tile - 1).label(g, font, "+", ACCENT);
             } else {
                 var pose = g.pose();
                 pose.pushPose();
@@ -235,23 +355,32 @@ public final class InteractiveMultiblockPreview {
                 pose.popPose();
             }
             if (focus || c == controller) {
-                g.renderOutline(x, y, tile - 1, tile - 1, focus ? ACCENT : 0xFFBD6812);
+                g.renderOutline(x, y, tile - 1, tile - 1, focus ? ACCENT : CONTROLLER_MARK);
             }
         }
     }
 
     private void drawLayers(GuiGraphics g, Font font, double x, double y, Cell hovered, Block material) {
+        rail.inset(g, SURFACE);
+        boolean compactRail = railInner.h() / recipe.sizeY() < 9;
         for (int i = 0; i < recipe.sizeY(); i++) {
             var row = layerRow(i);
+            boolean included = mode.includes(i, layer);
             boolean current = mode != Mode.FULL && layer == i;
-            boolean focus = current || hovered != null && hovered.localPos().getY() == i;
-            int background = mode.includes(i, layer) ? SURFACE : 0xFFB8BACA;
-            row.fill(g, focus ? SELECTED : row.contains(x, y) ? LIGHT : background);
-            g.fill(row.x(), row.bottom() - 1, row.right(), row.bottom(), 0xFFABADBF);
-            row.label(g, font, String.valueOf(i + 1), INK);
+            boolean hoveredRow = row.contains(x, y) || hovered != null && hovered.localPos().getY() == i;
+            int background = current ? SELECTED : hoveredRow ? HOVER : included ? SURFACE : LAYER_HIDDEN;
+            row.fill(g, background);
+            int innerBottom = i > 0 ? row.bottom() - 1 : row.bottom();
+            if (i > 0) {
+                g.fill(row.x(), row.bottom() - 1, row.right(), row.bottom(), DIVIDER);
+            }
             Block match = material != null ? material : isolate;
             if (current || match != null && containsMaterial(i, match)) {
-                g.fill(row.x(), row.y(), row.x() + 2, row.bottom() - 1, ACCENT);
+                g.fill(row.x(), row.y(), row.x() + 2, innerBottom, ACCENT);
+            }
+            if (!compactRail) {
+                new Rect(row.x() + 2, row.y(), row.w() - 2, innerBottom - row.y())
+                        .label(g, font, String.valueOf(i + 1), current ? ACCENT : included ? INK : MUTED);
             }
         }
         for (Mode value : Mode.values()) {
@@ -261,7 +390,7 @@ public final class InteractiveMultiblockPreview {
         down.button(g, PixelIcon.MINUS, false, down.contains(x, y), layer > 0);
         up.button(g, PixelIcon.PLUS, false, up.contains(x, y), layer < recipe.sizeY() - 1);
         layerLabel.inset(g, SURFACE);
-        layerLabel.label(g, font, (layer + 1) + "/" + recipe.sizeY(), INK);
+        layerLabel.label(g, font, (layer + 1) + "/" + recipe.sizeY(), mode == Mode.FULL ? MUTED : INK);
     }
 
     private boolean containsMaterial(int layer, Block block) {
@@ -289,8 +418,14 @@ public final class InteractiveMultiblockPreview {
         if (help.contains(x, y)) {
             return List.of(recipe.title(), tr("controls"), tr("tooltip.layer"), tr("tooltip.locate"), tr("tooltip.grid"));
         }
-        if (y < view.y() && x < rail.right()) return List.of(recipe.title());
-        if (down.contains(x, y) || up.contains(x, y) || layerLabel.contains(x, y)) {
+        if (y < view.y() && x < rail.right()) {
+            Rect badge = isolateBadge(Minecraft.getInstance().font);
+            if (badge != null && badge.contains(x, y)) {
+                return List.of(isolate.getName(), tr("tooltip.locate").withStyle(ChatFormatting.GRAY));
+            }
+            return List.of(recipe.title());
+        }
+        if (rail.contains(x, y) || down.contains(x, y) || up.contains(x, y) || layerLabel.contains(x, y)) {
             return List.of(tr("tooltip.layer"));
         }
         for (Mode value : Mode.values()) {
@@ -328,7 +463,10 @@ public final class InteractiveMultiblockPreview {
         if (button != 0 || getSlotUnderMouse(x, y).isPresent()) return false;
         if (simulate) return frame.contains(x, y);
 
-        if (reset.contains(x, y)) {
+        Rect badge = isolateBadge(Minecraft.getInstance().font);
+        if (badge != null && badge.contains(x, y)) {
+            isolate = null;
+        } else if (reset.contains(x, y)) {
             camera.reset();
             autoRotate = hideShell = blueprint = false;
             mode = Mode.FULL;
@@ -439,8 +577,12 @@ public final class InteractiveMultiblockPreview {
     }
 
     static void drawFit(GuiGraphics g, Font font, String value, int x, int y, int width, int color) {
+        if (width <= 0) {
+            return;
+        }
         if (font.width(value) > width) {
-            value = font.plainSubstrByWidth(value, width - font.width("...")) + "...";
+            int ellipsis = font.width("...");
+            value = width <= ellipsis ? "" : font.plainSubstrByWidth(value, width - ellipsis) + "...";
         }
         g.drawString(font, value, x, y, color, false);
     }

@@ -13,7 +13,9 @@ import org.joml.Matrix4f;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import com.moakiee.ae2lt.integration.recipeviewer.multiblock.InteractiveMultiblockPreview.Layout;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.InteractiveMultiblockPreview.Mode;
+import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockPreviewControls.Rect;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipe.Cell;
 
 import net.minecraft.SharedConstants;
@@ -62,6 +64,38 @@ class MultiblockPreviewTest {
         var inverse = new Matrix4f().rotateX(0.5F).rotateY(0.75F).translate(-0.5F, -0.5F, -0.5F).invert();
         assertNull(MultiblockCamera.nearest(cells, null, inverse, 0.68F, 0.7F));
         assertEquals(cells.getFirst(), MultiblockCamera.nearest(cells, null, inverse, 0, 0));
+    }
+
+    @Test
+    void layoutKeepsRegionsAlignedAndDisjointAcrossHeights() {
+        for (int height : new int[] { InteractiveMultiblockPreview.DEFAULT_HEIGHT, 240, 300 }) {
+            Layout layout = Layout.compute(InteractiveMultiblockPreview.DEFAULT_WIDTH, height);
+            assertEquals(layout.view().y(), layout.rail().y());
+            assertEquals(layout.view().y(), layout.panel().y());
+            assertEquals(layout.view().bottom(), layout.rail().bottom());
+            assertEquals(layout.view().bottom(), layout.panel().bottom());
+
+            assertEquals(layout.view().x(), layout.modeFull().x());
+            assertEquals(layout.rail().right(), layout.up().right());
+            assertEquals(layout.panel().x(), layout.reset().x());
+            assertEquals(layout.panel().right(), layout.help().right());
+            assertEquals(layout.frame().w() - layout.view().x(), layout.panel().right());
+            assertEquals(layout.frame().h() - layout.view().x(), layout.help().bottom());
+
+            List<Rect> bottomRow = List.of(
+                    layout.modeFull(), layout.modeUpTo(), layout.modeSingle(),
+                    layout.down(), layout.layerLabel(), layout.up(),
+                    layout.reset(), layout.rotate(), layout.shell(), layout.plan(), layout.help());
+            for (int i = 0; i < bottomRow.size(); i++) {
+                Rect current = bottomRow.get(i);
+                assertTrue(current.w() > 0 && current.h() > 0);
+                assertTrue(current.y() > layout.view().bottom());
+                if (i > 0) {
+                    assertTrue(bottomRow.get(i - 1).right() < current.x(),
+                            "Controls should stay separated without overlapping at index " + i);
+                }
+            }
+        }
     }
 
     private static Cell cell(Block block, int z) {

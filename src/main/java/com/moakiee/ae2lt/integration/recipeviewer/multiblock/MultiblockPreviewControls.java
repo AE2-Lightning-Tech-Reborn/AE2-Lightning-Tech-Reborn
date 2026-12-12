@@ -9,16 +9,25 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
 final class MultiblockPreviewControls {
-    static final int INK = 0xFF303048;
-    static final int MUTED = 0xFF53566F;
-    static final int LIGHT = 0xFFF2F3FF;
-    static final int ACCENT = 0xFF31669E;
-    static final int ACTIVE = 0xFF424F83;
-    static final int EDGE = 0xFF7E8196;
+    static final int INK = 0xFF2D3047;
+    static final int MUTED = 0xFF5A5E78;
+    static final int LIGHT = 0xFFF4F5FF;
+    static final int SHADOW = 0xFFA4A8BA;
+    static final int ACCENT = 0xFF2B6CB0;
+    static final int ACTIVE = 0xFF3E4C80;
+    static final int EDGE = 0xFF7B7F94;
+    static final int DIVIDER = 0xFFC5C8D6;
     static final int PANEL = 0xFFC9CBD7;
 
-    static final int SURFACE = 0xFFE4E5EC;
-    static final int SELECTED = 0xFFA1D2FC;
+    static final int SURFACE = 0xFFE7E9F0;
+    static final int SURFACE_ALT = 0xFFDFE2EC;
+    static final int SURFACE_HEADER = 0xFFF0F1F7;
+    static final int BADGE_BG = 0xFFD7D9E4;
+    static final int BADGE_EDGE = 0xFF9EA2B6;
+    static final int SELECTED = 0xFFA4D4FC;
+    static final int HOVER = 0xFFCDE6FD;
+    static final int LAYER_HIDDEN = 0xFFC4C7D5;
+    static final int CONTROLLER_MARK = 0xFFD47412;
 
     record Rect(int x, int y, int w, int h) {
         int right() {
@@ -38,7 +47,7 @@ final class MultiblockPreviewControls {
         }
 
         void label(GuiGraphics g, Font font, String text, int color) {
-            g.drawString(font, text, x + (w - font.width(text)) / 2, y + (h - 8) / 2, color, false);
+            g.drawString(font, text, x + (w - font.width(text)) / 2, y + (h - 7) / 2, color, false);
         }
 
         void inset(GuiGraphics g, int fill) {
@@ -47,9 +56,20 @@ final class MultiblockPreviewControls {
             g.fill(x + 1, y + 1, right() - 1, bottom() - 1, fill);
         }
 
+        void badge(GuiGraphics g, Font font, String text, int fill, int border, int textColor) {
+            fill(g, fill);
+            g.renderOutline(x, y, w, h, border);
+            g.drawString(font, text, x + (w - font.width(text)) / 2, y + (h - 7) / 2, textColor, false);
+        }
+
         void tab(GuiGraphics g, Font font, Component text, boolean active, boolean hover) {
             background(g, active, hover);
-            label(g, font, text.getString(), INK);
+            // AE2 toolbar button face spans y+1..y+17 (1px top bevel, 3px bottom lip).
+            String label = text.getString();
+            g.drawString(font, label, x + (w - font.width(label)) / 2, y + 5, active ? ACCENT : INK, false);
+            if (active) {
+                g.fill(x + 3, bottom() - 3, right() - 3, bottom() - 2, ACCENT);
+            }
         }
 
         void background(GuiGraphics g, boolean active, boolean hover) {
@@ -63,8 +83,8 @@ final class MultiblockPreviewControls {
 
         void button(GuiGraphics g, PixelIcon icon, boolean active, boolean hover, boolean enabled) {
             background(g, active, enabled && hover);
-            int color = !enabled ? EDGE : active ? ACTIVE : INK;
-            int left = x + w / 2 - 4;
+            int color = !enabled ? EDGE : active ? ACCENT : INK;
+            int left = x + (w - 9) / 2;
             int top = y + 5;
             for (int row = 0; row < icon.pixels.length; row++) {
                 String line = icon.pixels[row];
@@ -77,7 +97,15 @@ final class MultiblockPreviewControls {
                     i = line.indexOf('#', end);
                 }
             }
+            if (active && enabled) {
+                g.fill(x + 3, bottom() - 3, right() - 3, bottom() - 2, ACCENT);
+            }
         }
+    }
+
+    static Rect rightBadge(Font font, String text, int rightX, int topY, int height) {
+        int width = font.width(text) + 6;
+        return new Rect(rightX - width, topY, width, height);
     }
 
     /** GuiGraphics scissor coordinates are absolute and do not follow PoseStack translations. */
@@ -99,25 +127,25 @@ final class MultiblockPreviewControls {
 
     enum PixelIcon {
         RESET_VIEW(
-                "...####..",
-                "..#....#.",
-                ".#......#",
-                ".#......#",
+                "...###...",
+                "..#...#..",
+                ".#.....#.",
                 "###.....#",
                 ".#......#",
-                ".......#.",
+                "........#",
+                ".#.....#.",
                 "..#...#..",
                 "...###..."),
         PLAY(
+                ".........",
                 "..#......",
                 "..##.....",
                 "..###....",
                 "..####...",
-                "..#####..",
-                "..####...",
                 "..###....",
                 "..##.....",
-                "..#......"),
+                "..#......",
+                "........."),
         PAUSE(
                 ".........",
                 "..##.##..",
@@ -129,35 +157,35 @@ final class MultiblockPreviewControls {
                 "..##.##..",
                 "........."),
         SHELL(
-                "...###...",
-                ".##...##.",
-                "#.#....#.",
-                "#..#...#.",
+                "..#####..",
+                ".#...#.#.",
+                "#####..#.",
                 "#...#..#.",
-                "#....#.#.",
-                ".##...##.",
-                "...###...",
+                "#...#..#.",
+                "#...#..#.",
+                "#...#.#..",
+                "#####....",
                 "........."),
         SHELL_HIDDEN(
-                "...###..#",
-                ".##...###",
-                "#.#...##.",
-                "#..#.##..",
+                "..#####.#",
+                ".#...##..",
+                "#####.#..",
                 "#...##.#.",
                 "#..##..#.",
-                ".###..##.",
-                ".####....",
+                "#.###..#.",
+                ".##.#.#..",
+                "#####....",
                 "#........"),
         PLAN(
-                "#########",
-                "#..#.#..#",
-                "#..#.#..#",
-                "#########",
-                "#..#.#..#",
-                "#########",
-                "#..#.#..#",
-                "#..#.#..#",
-                "#########"),
+                ".........",
+                ".#######.",
+                ".#.#.#.#.",
+                ".#######.",
+                ".#.#.#.#.",
+                ".#######.",
+                ".#.#.#.#.",
+                ".#######.",
+                "........."),
         MINUS(
                 ".........",
                 ".........",
@@ -170,13 +198,13 @@ final class MultiblockPreviewControls {
                 "........."),
         PLUS(
                 ".........",
-                "....#....",
+                ".........",
                 "....#....",
                 "....#....",
                 "..#####..",
                 "....#....",
                 "....#....",
-                "....#....",
+                ".........",
                 ".........");
 
         private final String[] pixels;
