@@ -1,166 +1,115 @@
 package com.moakiee.ae2lt.logic.provider;
 
 import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 
 import org.jetbrains.annotations.Nullable;
 
-/**
- * Provider-wide output-return sweep with a bounded idle backoff.
- *
- * <p>Targets in one round are spread over the current interval. A completely
- * idle round doubles {@code 20 -> 40 -> 80 -> 128}; dispatch activity or a
- * readable matching output immediately restores the 20-tick interval.</p>
- */
+import it.unimi.dsi.fastutil.longs.LongHeapIndirectPriorityQueue;
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+
+/** One mutable deadline per machine face. Only topology changes allocate queue entries. */
 final class ProviderReturnSweep {
     static final int ACTIVE_INTERVAL = 20;
     static final int MAX_INTERVAL = 128;
 
-    private final DueTaskQueue<ProviderTarget> due = new DueTaskQueue<>();
     private List<? extends ProviderTarget> sourceSnapshot;
     private List<ProviderTarget> targets = List.of();
-    private Set<ProviderTarget> targetSet = Set.of();
-    private final Set<ProviderTarget> remaining = new HashSet<>();
-    private int interval = ACTIVE_INTERVAL;
-    private boolean roundActive;
+    private Object2IntOpenHashMap<ProviderTarget> indices = new Object2IntOpenHashMap<>();
+    private long[] deadlines = new long[0];
+    private int[] intervals = new int[0];
+    private LongHeapIndirectPriorityQueue due = new LongHeapIndirectPriorityQueue(deadlines);
 
-    /** The caller must replace the list when its contents change. */
-    void synchronize(
-            List<? extends ProviderTarget> currentTargets,
-            long gameTick) {
-        // Wireless callers publish immutable topology snapshots. Repeated tick and
-        // next-deadline queries must not copy/hash every unchanged endpoint.
+    /** Wireless snapshots are immutable. Preserve deadlines across additions and removals. */
+    void synchronize(List<? extends ProviderTarget> currentTargets, long gameTick) {
         if (currentTargets == sourceSnapshot) return;
-        var distinctSet = new LinkedHashSet<ProviderTarget>();
-        distinctSet.addAll(currentTargets);
-        var distinct = List.copyOf(distinctSet);
         sourceSnapshot = currentTargets;
-        if (distinct.equals(targets)) {
-            return;
+        if (currentTargets.equals(targets)) return;
+
+        var nextIndices = new Object2IntOpenHashMap<ProviderTarget>(currentTargets.size());
+        var nextTargets = new ArrayList<ProviderTarget>(currentTargets.size());
+        for (var target : currentTargets) {
+            if (nextIndices.putIfAbsent(target, nextTargets.size() + 1) == 0) {
+                nextTargets.add(target);
+            }
         }
 
-        targets = distinct;
-        targetSet = Set.copyOf(distinct);
-        interval = ACTIVE_INTERVAL;
-        roundActive = false;
-        startRound(gameTick);
+        int size = nextTargets.size();
+        var nextDeadlines = new long[size];
+        var nextIntervals = new int[size];
+        for (int i = 0; i < size; i++) {
+            int old = index(nextTargets.get(i));
+            if (old >= 0) {
+                nextDeadlines[i] = deadlines[old];
+                nextIntervals[i] = intervals[old];
+            } else {
+                nextDeadlines[i] = gameTick + ((long) (i + 1) * ACTIVE_INTERVAL - 1) / size;
+                nextIntervals[i] = ACTIVE_INTERVAL;
+            }
+        }
+        targets = nextTargets;
+        indices = nextIndices;
+        deadlines = nextDeadlines;
+        intervals = nextIntervals;
+        due = new LongHeapIndirectPriorityQueue(deadlines);
+        for (int i = 0; i < size; i++) due.enqueue(i);
+    }
+
+    boolean initialized() {
+        return sourceSnapshot != null;
+    }
+
+    private int index(ProviderTarget target) {
+        return indices.getInt(target) - 1;
     }
 
     @Nullable
-    ProviderTarget pollDue(long gameTick) {
-        return due.pollDue(gameTick);
+    ProviderTarget pollDue(long tick) {
+        return !due.isEmpty() && deadlines[due.first()] <= tick ? targets.get(due.dequeue()) : null;
     }
 
-    void recordPeriodic(
-            ProviderTarget target,
-            long gameTick,
-            OutputReturnResult result) {
-        if (!targetSet.contains(target) || !remaining.remove(target)) {
-            return;
-        }
-        if (result.keepsSweepActive()) {
-            activate(gameTick);
-        }
-        finishRoundIfComplete(gameTick);
+    void recordScan(ProviderTarget target, long tick, OutputReturnResult result, boolean fast) {
+        int i = index(target);
+        if (i < 0) return;
+
+        // An extra check before a rejected input cannot postpone an existing poll.
+        if (deadlines[i] > tick && !result.keepsSweepActive()) return;
+        int delay = switch (result) {
+            case EXTRACTED -> fast ? 2 : 4;
+            case BLOCKED -> Math.max(4, Math.min(ACTIVE_INTERVAL, intervals[i] * 2));
+            case EMPTY, UNAVAILABLE -> intervals[i] < ACTIVE_INTERVAL
+                    ? Math.min(ACTIVE_INTERVAL, intervals[i] * 2)
+                    : Math.min(MAX_INTERVAL, intervals[i] * 2);
+        };
+        schedule(i, tick, delay);
     }
 
-    /**
-     * Counts a demand-driven pre-dispatch scan as activity and, when possible,
-     * as this round's visit for the same target.
-     */
-    void recordDispatch(ProviderTarget target, long gameTick) {
-        boolean wasIdle = interval != ACTIVE_INTERVAL;
-        interval = ACTIVE_INTERVAL;
-        roundActive = true;
+    void recordDispatch(ProviderTarget target, long tick, boolean fast) {
+        int i = index(target);
+        // The AE2 grid may tick before the machine. Leave the next tick
+        // to pre-dispatch collection, or an empty periodic scan would consume
+        // its claim before the machine produces and halve single-slot throughput.
+        if (i >= 0) schedule(i, tick, fast ? 2 : 4);
+    }
 
-        if (targetSet.contains(target) && remaining.remove(target)) {
-            due.remove(target);
-        }
-        if (remaining.isEmpty()) {
-            completeRound(gameTick);
-        } else if (wasIdle) {
-            // Accelerate only the unfinished part of the current round. Keeping
-            // its cursor/remaining set prevents repeated dispatch from starving
-            // targets near the end of a sweep.
-            scheduleRemaining(gameTick);
+    private void schedule(int index, long tick, int interval) {
+        intervals[index] = interval;
+        long next = tick + interval;
+        if (!due.contains(index)) {
+            deadlines[index] = next;
+            due.enqueue(index);
+        } else if (deadlines[index] != next) {
+            deadlines[index] = next;
+            due.changed(index);
         }
     }
 
     long nextDueTick() {
-        return due.nextDueTick();
-    }
-
-    int interval() {
-        return interval;
+        return due.isEmpty() ? Long.MAX_VALUE : deadlines[due.first()];
     }
 
     void clear() {
-        due.clear();
+        synchronize(List.of(), 0L);
         sourceSnapshot = null;
-        targets = List.of();
-        targetSet = Set.of();
-        remaining.clear();
-        interval = ACTIVE_INTERVAL;
-        roundActive = false;
-    }
-
-    private void activate(long gameTick) {
-        if (interval == ACTIVE_INTERVAL) {
-            roundActive = true;
-            return;
-        }
-        interval = ACTIVE_INTERVAL;
-        roundActive = true;
-        scheduleRemaining(gameTick);
-    }
-
-    private void finishRoundIfComplete(long gameTick) {
-        if (remaining.isEmpty()) {
-            completeRound(gameTick);
-        }
-    }
-
-    private void completeRound(long gameTick) {
-        interval = roundActive
-                ? ACTIVE_INTERVAL
-                : Math.min(MAX_INTERVAL, interval * 2);
-        roundActive = false;
-        startRound(gameTick + 1L);
-    }
-
-    private void startRound(long firstTick) {
-        due.clear();
-        remaining.clear();
-        remaining.addAll(targets);
-        schedule(targets, firstTick);
-    }
-
-    private void scheduleRemaining(long firstTick) {
-        due.clear();
-        var orderedRemaining = new ArrayList<ProviderTarget>(remaining.size());
-        for (var target : targets) {
-            if (remaining.contains(target)) {
-                orderedRemaining.add(target);
-            }
-        }
-        schedule(orderedRemaining, firstTick);
-    }
-
-    private void schedule(List<ProviderTarget> scheduled, long firstTick) {
-        int size = scheduled.size();
-        if (size == 0) {
-            return;
-        }
-        for (int i = 0; i < size; i++) {
-            // End the round at interval - 1 instead of placing a one-target
-            // round at offset zero. This keeps one idle target at the actual
-            // 20/40/80/128-tick cadence while still distributing 1024 targets
-            // as 51-52 visits per tick over a 20-tick round.
-            long offset = ((long) (i + 1) * interval - 1L) / size;
-            due.schedule(scheduled.get(i), firstTick + offset);
-        }
     }
 }

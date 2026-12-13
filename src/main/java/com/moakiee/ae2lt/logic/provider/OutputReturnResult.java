@@ -17,7 +17,7 @@ public enum OutputReturnResult {
         this.active = active;
     }
 
-    /** Whether periodic polling should remain at the active 20-tick interval. */
+    /** Whether the face needs another check at an active polling interval. */
     boolean keepsSweepActive() {
         return active;
     }

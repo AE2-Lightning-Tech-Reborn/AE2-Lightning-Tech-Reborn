@@ -15,15 +15,22 @@ class AdaptiveHistoryExceptionalSaveSourceContractTest {
                 Path.of("src/main/java/com/moakiee/ae2lt/logic/provider/OverloadedPatternProviderLogic.java"),
                 StandardCharsets.UTF_8);
 
-        int normal = source.indexOf("private ProviderTarget.BatchDispatchResult dispatchNormalBatchRamp");
-        int wireless = source.indexOf("private ProviderTarget.BatchStepResult dispatchWirelessBatchStep");
-        int save = source.indexOf("saveAdaptiveBatchStateIfDirty(context.target());", normal);
-        int wirelessSave = source.indexOf("saveAdaptiveBatchStateIfDirty(context.target());", wireless);
+        assertFinallyCalls(source, "private ProviderTarget.BatchDispatchResult dispatchNormalBatchRamp(",
+                "recordAdaptiveBatchStateDirty(target);");
+        assertFinallyCalls(source, "private ProviderTarget.BatchStepResult dispatchWirelessBatchStep(",
+                "recordAdaptiveBatchStateDirty(target);");
+        assertFinallyCalls(source, "private long pushNormalBatch(", "flushPendingAdaptiveBatchSave();");
+        assertFinallyCalls(source, "private long pushWirelessBatch(", "flushPendingAdaptiveBatchSave();");
+    }
 
-        assertTrue(normal >= 0 && wireless > normal && save > normal && wirelessSave > wireless);
-        assertTrue(source.indexOf("try {", normal) < save);
-        assertTrue(source.indexOf("finally {", normal) < save);
-        assertTrue(source.indexOf("try {", wireless) < wirelessSave);
-        assertTrue(source.indexOf("finally {", wireless) < wirelessSave);
+    private static void assertFinallyCalls(String source, String method, String call) {
+        int start = source.indexOf(method);
+        assertTrue(start >= 0, method);
+        int end = source.indexOf("\n    }", start);
+        var body = source.substring(start, end);
+        int attempt = body.indexOf("try {");
+        int cleanup = body.indexOf("finally {", attempt);
+        assertTrue(attempt >= 0 && cleanup > attempt, method);
+        assertTrue(body.indexOf(call, cleanup) > cleanup, method + " must run " + call);
     }
 }

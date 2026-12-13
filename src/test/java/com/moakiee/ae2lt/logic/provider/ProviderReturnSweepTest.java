@@ -3,11 +3,14 @@ package com.moakiee.ae2lt.logic.provider;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -31,7 +34,7 @@ class ProviderReturnSweepTest {
         }
         assertEquals(0, reads.get());
         assertSame(entries.get(0), sweep.pollDue(9));
-        sweep.recordPeriodic(entries.get(0), 9, OutputReturnResult.EMPTY);
+        sweep.recordScan(entries.get(0), 9, OutputReturnResult.EMPTY, false);
         sweep.synchronize(List.copyOf(entries), 10);
         assertEquals(19L, sweep.nextDueTick(), "equivalent snapshots preserve progress");
         sweep.clear();
@@ -49,8 +52,7 @@ class ProviderReturnSweepTest {
         int[] expected = {40, 80, 128, 128};
         for (int interval : expected) {
             assertSame(target, sweep.pollDue(tick));
-            sweep.recordPeriodic(target, tick, OutputReturnResult.EMPTY);
-            assertEquals(interval, sweep.interval());
+            sweep.recordScan(target, tick, OutputReturnResult.EMPTY, false);
             long nextTick = sweep.nextDueTick();
             assertEquals(interval, nextTick - tick);
             tick = nextTick;
@@ -58,62 +60,111 @@ class ProviderReturnSweepTest {
     }
 
     @Test
-    void outputOrDispatchRestoresActiveInterval() {
-        var sweep = new ProviderReturnSweep();
-        var first = target(0);
-        var second = target(1);
-        sweep.synchronize(List.of(first, second), 0L);
-
-        assertSame(first, sweep.pollDue(9L));
-        sweep.recordPeriodic(first, 9L, OutputReturnResult.EMPTY);
-        assertSame(second, sweep.pollDue(19L));
-        sweep.recordPeriodic(second, 19L, OutputReturnResult.EMPTY);
-        assertEquals(40, sweep.interval());
-
-        long dueTick = sweep.nextDueTick();
-        var due = sweep.pollDue(dueTick);
-        sweep.recordPeriodic(due, dueTick, OutputReturnResult.EXTRACTED);
-        assertEquals(20, sweep.interval());
-
-        sweep.recordDispatch(first, dueTick + 1L);
-        assertEquals(20, sweep.interval());
+    void dispatchWakesOnlyTheMachineWithPendingOutput() {
+        for (boolean fast : new boolean[]{false, true}) {
+            var hot = target(0);
+            var cold = target(1);
+            var sweep = new ProviderReturnSweep();
+            sweep.synchronize(List.of(hot, cold), 0);
+            sweep.recordScan(sweep.pollDue(9), 9, OutputReturnResult.EMPTY, fast);
+            sweep.recordScan(sweep.pollDue(19), 19, OutputReturnResult.EMPTY, fast);
+            sweep.recordDispatch(hot, 25, fast);
+            int next = fast ? 27 : 29;
+            assertEquals(next, sweep.nextDueTick());
+            assertSame(hot, sweep.pollDue(next));
+            sweep.recordScan(hot, next, OutputReturnResult.EXTRACTED, fast);
+            assertEquals(next + (fast ? 2 : 4), sweep.nextDueTick());
+            sweep.synchronize(List.of(cold), next + 1);
+            assertEquals(59, sweep.nextDueTick(), "the cold target keeps its original deadline");
+            assertSame(cold, sweep.pollDue(59));
+        }
     }
 
     @Test
-    void dispatchAcceleratesUnfinishedIdleRoundWithoutRestartingIt() {
-        var sweep = new ProviderReturnSweep();
-        var first = target(0);
-        var second = target(1);
-        sweep.synchronize(List.of(first, second), 0L);
-
-        sweep.recordPeriodic(
-                sweep.pollDue(9L), 9L, OutputReturnResult.EMPTY);
-        sweep.recordPeriodic(
-                sweep.pollDue(19L), 19L, OutputReturnResult.EMPTY);
-        assertEquals(40, sweep.interval());
-
-        sweep.recordDispatch(first, 25L);
-
-        assertEquals(20, sweep.interval());
-        assertNull(sweep.pollDue(43L));
-        assertSame(second, sweep.pollDue(44L));
-        sweep.recordPeriodic(second, 44L, OutputReturnResult.EMPTY);
-        assertEquals(20, sweep.interval());
-    }
-
-    @Test
-    void blockedOutputKeepsProviderAtActiveInterval() {
+    void blockedOutputRetriesWithinTwentyTicksAndRecovers() {
         var sweep = new ProviderReturnSweep();
         var target = target(0);
-        sweep.synchronize(List.of(target), 0L);
+        sweep.synchronize(List.of(target), 0);
+        sweep.recordDispatch(target, 0, true);
+        long tick = 2;
+        for (int i = 0; i < 8; i++) {
+            assertSame(target, sweep.pollDue(tick));
+            sweep.recordScan(target, tick, OutputReturnResult.BLOCKED, true);
+            long next = sweep.nextDueTick();
+            assertTrue(next > tick && next <= tick + 20);
+            tick = next;
+        }
+        assertSame(target, sweep.pollDue(tick));
+        sweep.recordScan(target, tick, OutputReturnResult.EXTRACTED, true);
+        assertEquals(tick + 2, sweep.nextDueTick());
+    }
 
-        long dueTick = sweep.nextDueTick();
-        sweep.recordPeriodic(
-                sweep.pollDue(dueTick),
-                dueTick,
-                OutputReturnResult.BLOCKED);
+    @Test
+    void oneBusyMachineCannotKeepAnotherThousandMachinesHot() {
+        var targets = new ArrayList<ProviderTarget>();
+        for (int i = 0; i < 1024; i++) targets.add(target(i));
+        var sweep = new ProviderReturnSweep();
+        sweep.synchronize(targets, 0);
+        long[] last = new long[targets.size()];
+        int checks = 0;
+        for (int tick = 0; tick < 1536; tick++) {
+            var hot = targets.get(0);
+            sweep.recordScan(hot, tick, OutputReturnResult.EMPTY, true);
+            sweep.recordDispatch(hot, tick, true);
+            for (int i = 0; i < 64; i++) {
+                var due = sweep.pollDue(tick);
+                if (due == null) break;
+                int index = due.pos().getX();
+                assertTrue(index > 0 && tick - last[index] <= 128);
+                last[index] = tick;
+                if (tick >= 512) checks++;
+                sweep.recordScan(due, tick, OutputReturnResult.EMPTY, true);
+            }
+        }
+        assertEquals(1023 * 8, checks);
+    }
 
-        assertEquals(20, sweep.interval());
+    @ParameterizedTest
+    @CsvSource({"64,2,4", "256,5,7", "1024,17,19"})
+    void simultaneousFinishesRespectTheLastPollDeadline(int count, int fastLimit, int normalLimit) {
+        var targets = new ArrayList<ProviderTarget>();
+        for (int i = 0; i < count; i++) targets.add(target(i));
+        for (boolean fast : new boolean[]{false, true}) {
+            var sweep = new ProviderReturnSweep();
+            sweep.synchronize(targets, 0);
+            targets.forEach(target -> sweep.recordDispatch(target, 0, fast));
+            var seen = new java.util.HashSet<ProviderTarget>();
+            int deadline = fast ? fastLimit : normalLimit;
+            for (int tick = 1; tick <= deadline; tick++) {
+                for (int i = 0; i < 64; i++) {
+                    var due = sweep.pollDue(tick);
+                    if (due == null) break;
+                    assertTrue(seen.add(due), "rechecked a face before all pending outputs were served");
+                    sweep.recordScan(due, tick, OutputReturnResult.EXTRACTED, fast);
+                }
+                assertEquals(Math.max(0, Math.min(count, (tick - (fast ? 2 : 4) + 1) * 64)), seen.size());
+            }
+            assertEquals(count, seen.size());
+        }
+    }
+
+    @Test
+    void unloadedFaceDoesNotDelayOtherMachinesAndCanBeRebound() {
+        var first = target(0);
+        var other = target(1);
+        var sweep = new ProviderReturnSweep();
+        sweep.synchronize(List.of(first, other), 0);
+        sweep.recordScan(sweep.pollDue(9), 9, OutputReturnResult.UNAVAILABLE, false);
+        sweep.synchronize(List.of(other), 10);
+        assertEquals(19, sweep.nextDueTick());
+        var rebound = target(0);
+        sweep.synchronize(List.of(other, rebound), 12);
+        sweep.recordDispatch(rebound, 12, true);
+        assertSame(rebound, sweep.pollDue(14));
+        sweep.recordScan(rebound, 14, OutputReturnResult.EMPTY, true);
+        assertSame(rebound, sweep.pollDue(18));
+        sweep.recordScan(rebound, 18, OutputReturnResult.EMPTY, true);
+        assertSame(other, sweep.pollDue(19));
     }
 
     @Test
@@ -132,9 +183,9 @@ class ProviderReturnSweepTest {
             while ((due = sweep.pollDue(tick)) != null) {
                 thisTick++;
                 total++;
-                sweep.recordPeriodic(due, tick, OutputReturnResult.EMPTY);
+                sweep.recordScan(due, tick, OutputReturnResult.EMPTY, false);
             }
-            org.junit.jupiter.api.Assertions.assertTrue(
+            assertTrue(
                     thisTick == 51 || thisTick == 52);
         }
         assertEquals(1_024, total);

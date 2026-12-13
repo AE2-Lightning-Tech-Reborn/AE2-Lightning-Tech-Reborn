@@ -18,6 +18,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.common.util.LazyOptional;
+import net.minecraftforge.items.IItemHandler;
 
 import appeng.api.behaviors.ExternalStorageStrategy;
 import appeng.api.behaviors.GenericInternalInventory;
@@ -25,6 +28,7 @@ import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.implementations.blockentities.ICraftingMachine;
 import appeng.api.networking.security.IActionSource;
+import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.GenericStack;
@@ -32,6 +36,8 @@ import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import appeng.capabilities.Capabilities;
 import appeng.helpers.patternprovider.PatternProviderTarget;
+import appeng.me.storage.CompositeStorage;
+import appeng.me.storage.ExternalStorageFacade;
 import appeng.parts.automation.StackWorldBehaviors;
 
 import com.google.common.util.concurrent.Runnables;
@@ -52,138 +58,435 @@ import com.moakiee.ae2lt.integration.industrialforegoing.IndustrialForegoingOutp
  * </ol>
  * <p>
  * Registered as the lowest-priority (last) adapter in {@link MachineAdapterRegistry}.
- * Stateless singleton — all world context is passed through method parameters.
+ * Cached target faces are scoped to the current block entity and its live capabilities.
  */
 final class AE2NativeMachineAdapter implements MachineAdapter {
 
     static final AE2NativeMachineAdapter INSTANCE = new AE2NativeMachineAdapter();
 
-    /**
-     * How many ticks a cached wrapper (facade) set stays valid before
-     * being rebuilt from the strategy's {@code BlockCapabilityCache}.
-     * The wrapper holds a handler reference captured at creation time;
-     * periodic refresh ensures we pick up handler replacements that
-     * don't trigger a block-entity swap (rare, but some mods do this).
-     */
-    private static final int WRAPPER_REFRESH_TICKS = 20;
-
     /** Applied Mekanistics chemical key type; compared by id so appmek stays optional. */
     private static final ResourceLocation MEKANISM_CHEMICAL_KEY_TYPE =
             new ResourceLocation("appmek", "chemical");
 
-    private final Map<TargetFaceKey, StorageCacheEntry> storageCache = new HashMap<>();
-
-    /** Ticks an ICraftingMachine probe stays cached. The probe (getBlockEntity +
-     *  capability/instanceof) used to run on every single push; cache it per target. */
-    private static final int MACHINE_CACHE_TTL_TICKS = 20;
-    private final Map<TargetFaceKey, MachineCacheEntry> machineCache = new HashMap<>();
+    private final Map<TargetFaceKey, TargetFaceCacheEntry> targetCache = new HashMap<>();
 
     /** Sweep interval for dropping cache entries whose block entity is gone. */
     private static final int SWEEP_INTERVAL_TICKS = 600;
     /** Negative init so the first call sweeps immediately without long overflow. */
     private long lastSweepTick = -SWEEP_INTERVAL_TICKS;
 
+    @Nullable
+    private static Boolean mekanismLoaded;
+    @Nullable
+    private static Boolean industrialForegoingLoaded;
+
     private AE2NativeMachineAdapter() {}
 
     private record TargetFaceKey(ResourceKey<Level> dimension, long posLong, Direction face) {}
 
-    /**
-     * Per-target cache entry.  Caches both the {@link ExternalStorageStrategy}
-     * map (stable, holds internal {@code BlockCapabilityCache}) and the
-     * MEStorage wrappers (facades) derived from them.
-     * <p>
-     * Wrappers are lazily created and kept alive until either:
-     * <ul>
-     *   <li>the block entity at the target is replaced, or</li>
-     *   <li>{@link #WRAPPER_REFRESH_TICKS} have elapsed (staleness guard).</li>
-     * </ul>
-     */
-    private static final class StorageCacheEntry {
-        private final WeakReference<BlockEntity> blockEntityRef;
-        private final Map<AEKeyType, ExternalStorageStrategy> strategies;
-        private final Direction face;
-        private Map<AEKeyType, MEStorage> wrappers;
-        private long wrapperCreatedTick;
-        private boolean adapted;
+    /** Pre-extracted one-copy external inputs, scaled on the stack per target visit. */
+    record PlannedInputs(AEKey[] keys, long[] amounts) {
+        static final PlannedInputs EMPTY = new PlannedInputs(new AEKey[0], new long[0]);
 
-        StorageCacheEntry(BlockEntity be, Map<AEKeyType, ExternalStorageStrategy> strategies,
-                          Direction face) {
+        boolean isEmpty() {
+            return keys.length == 0;
+        }
+    }
+
+    @Nullable
+    static PlannedInputs planOneCopy(IPatternDetails pattern, KeyCounter[] oneCopyTemplate) {
+        if (!pattern.supportsPushInputsToExternalInventory()) {
+            return null;
+        }
+        var keys = new ArrayList<AEKey>(oneCopyTemplate.length);
+        var amounts = new ArrayList<Long>(oneCopyTemplate.length);
+        pattern.pushInputsToExternalInventory(oneCopyTemplate, (what, amount) -> {
+            if (amount > 0L) {
+                keys.add(what);
+                amounts.add(amount);
+            }
+        });
+        if (keys.isEmpty()) {
+            return PlannedInputs.EMPTY;
+        }
+        var keyArray = keys.toArray(new AEKey[0]);
+        var amountArray = new long[amounts.size()];
+        for (int i = 0; i < amountArray.length; i++) {
+            amountArray[i] = amounts.get(i);
+        }
+        return new PlannedInputs(keyArray, amountArray);
+    }
+
+    private static boolean isMekanismLoaded() {
+        var cached = mekanismLoaded;
+        if (cached != null) {
+            return cached;
+        }
+        var modList = net.minecraftforge.fml.ModList.get();
+        if (modList == null) {
+            return false;
+        }
+        boolean loaded = modList.isLoaded("mekanism");
+        mekanismLoaded = loaded;
+        return loaded;
+    }
+
+    private static boolean isIndustrialForegoingLoaded() {
+        var cached = industrialForegoingLoaded;
+        if (cached != null) {
+            return cached;
+        }
+        var modList = net.minecraftforge.fml.ModList.get();
+        if (modList == null) {
+            return false;
+        }
+        boolean loaded = modList.isLoaded("industrialforegoing") && modList.isLoaded("titanium");
+        industrialForegoingLoaded = loaded;
+        return loaded;
+    }
+
+    /**
+     * Unified per-target-face cache entry. Shares one {@link ExternalStorageStrategy}
+     * map (and its internal AE2 {@code BlockApiCache}s) across pattern
+     * dispatch and output return, and caches {@link ICraftingMachine}, native
+     * {@link MEStorage}, {@link PatternProviderTarget}, and external wrappers on
+     * staggered {@link ProviderCacheRefresh} slots.
+     */
+    static final class TargetFaceCacheEntry {
+        private final WeakReference<BlockEntity> blockEntityRef;
+        private final BlockPos pos;
+        private final Direction face;
+
+        @Nullable
+        private LazyOptional<ICraftingMachine> machineCapability;
+        @Nullable
+        private LazyOptional<MEStorage> storageCapability;
+        @Nullable
+        private LazyOptional<IItemHandler> itemCapability;
+        @Nullable
+        private LazyOptional<?> fluidCapability;
+        private long machineRefreshTick = Long.MIN_VALUE;
+
+        @Nullable
+        private MEStorage directStorage;
+        @Nullable
+        private List<MEStorage> directStorageList;
+        private long directStorageRefreshTick = Long.MIN_VALUE;
+
+        @Nullable
+        private Map<AEKeyType, ExternalStorageStrategy> strategies;
+        private boolean strategiesResolved;
+
+        @Nullable
+        private List<MEStorage> externalWrappers;
+        private boolean externalAdapted;
+        private long externalRefreshTick = Long.MIN_VALUE;
+
+        @Nullable
+        private PatternProviderTarget patternTarget;
+        @Nullable
+        private IActionSource patternTargetSource;
+        private long patternTargetRefreshTick = Long.MIN_VALUE;
+
+        TargetFaceCacheEntry(BlockEntity be, BlockPos pos, Direction face) {
             this.blockEntityRef = new WeakReference<>(be);
-            this.strategies = strategies;
+            this.pos = pos.immutable();
             this.face = face;
         }
 
         boolean isValid(BlockEntity currentBE) {
-            return blockEntityRef.get() == currentBE;
+            // Forge can invalidate a side without replacing the block entity.
+            return blockEntityRef.get() == currentBE
+                    && (machineCapability == null || machineCapability.isPresent())
+                    && (storageCapability == null || storageCapability.isPresent())
+                    && (itemCapability == null || itemCapability.isPresent())
+                    && (fluidCapability == null || fluidCapability.isPresent());
         }
 
-        /**
-         * Return the cached wrapper map, rebuilding if stale.
-         * The map is never empty when non-null.
-         */
         @Nullable
-        Map<AEKeyType, MEStorage> getWrappers(long gameTick, boolean machineAdaptationEnabled) {
-            if (wrappers == null || adapted != machineAdaptationEnabled
-                    || gameTick - wrapperCreatedTick >= WRAPPER_REFRESH_TICKS) {
-                rebuildWrappers(gameTick, machineAdaptationEnabled);
+        ICraftingMachine craftingMachine(long now) {
+            long reuseUntil = ProviderCacheRefresh.reuseUntilOrRefreshNow(pos, now, machineRefreshTick);
+            if (reuseUntil != 0L) {
+                machineRefreshTick = reuseUntil;
+            } else {
+                var be = blockEntityRef.get();
+                if (be == null) return null;
+                var capability = be.getCapability(Capabilities.CRAFTING_MACHINE, face);
+                machineCapability = capability.isPresent() ? capability : null;
+                machineRefreshTick = ProviderCacheRefresh.next(pos, now);
             }
-            return wrappers;
+            return machineCapability == null ? null : machineCapability.orElse(null);
         }
 
-        private void rebuildWrappers(long gameTick, boolean machineAdaptationEnabled) {
-            adapted = machineAdaptationEnabled;
-            var map = new IdentityHashMap<AEKeyType, MEStorage>(strategies.size());
-            for (var entry : strategies.entrySet()) {
+        @Nullable
+        MEStorage directStorage(BlockEntity be, long now) {
+            long reuseUntil = ProviderCacheRefresh.reuseUntilOrRefreshNow(pos, now, directStorageRefreshTick);
+            if (reuseUntil != 0L) {
+                directStorageRefreshTick = reuseUntil;
+                return directStorage;
+            }
+            return refreshDirectStorage(be, now);
+        }
+
+        @Nullable
+        private MEStorage refreshDirectStorage(BlockEntity be, long now) {
+            var capability = be.getCapability(Capabilities.STORAGE, face);
+            storageCapability = capability.isPresent() ? capability : null;
+            var resolved = capability.orElse(null);
+            if (resolved != directStorage) {
+                directStorage = resolved;
+                directStorageList = resolved != null ? List.of(resolved) : null;
+            }
+            directStorageRefreshTick = ProviderCacheRefresh.next(pos, now);
+            return directStorage;
+        }
+
+        @Nullable
+        List<MEStorage> directStorageList(BlockEntity be, long now) {
+            directStorage(be, now);
+            return directStorageList;
+        }
+
+        private void trackExternalCapability(BlockEntity be, AEKeyType type) {
+            if (type == AEKeyType.items()) {
+                var capability = be.getCapability(ForgeCapabilities.ITEM_HANDLER, face);
+                itemCapability = capability.isPresent() ? capability : null;
+            } else if (type == AEKeyType.fluids()) {
+                var capability = be.getCapability(ForgeCapabilities.FLUID_HANDLER, face);
+                fluidCapability = capability.isPresent() ? capability : null;
+            }
+        }
+
+        private Map<AEKeyType, ExternalStorageStrategy> strategies(ServerLevel level) {
+            if (!strategiesResolved) {
+                strategies = StackWorldBehaviors.createExternalStorageStrategies(level, pos, face);
+                strategiesResolved = true;
+            }
+            return strategies;
+        }
+
+        @Nullable
+        PatternProviderTarget patternTarget(
+                ServerLevel level, BlockEntity be, IActionSource source, long now) {
+            if (patternTarget != null && patternTargetSource == source) {
+                long reuseUntil = ProviderCacheRefresh.reuseUntilOrRefreshNow(
+                        pos, now, patternTargetRefreshTick);
+                if (reuseUntil != 0L) {
+                    patternTargetRefreshTick = reuseUntil;
+                    return patternTarget;
+                }
+            }
+            var direct = patternTarget == null
+                    ? refreshDirectStorage(be, now)
+                    : directStorage(be, now);
+            if (direct != null) {
+                patternTarget = new DirectPatternProviderTarget(direct, source);
+                patternTargetSource = source;
+                patternTargetRefreshTick = ProviderCacheRefresh.next(pos, now);
+                return patternTarget;
+            }
+
+            var resolvedStrategies = strategies(level);
+            AEKeyType firstType = null;
+            MEStorage firstWrapper = null;
+            IdentityHashMap<AEKeyType, MEStorage> multi = null;
+            for (var entry : resolvedStrategies.entrySet()) {
                 var wrapper = entry.getValue().createWrapper(false, Runnables.doNothing());
-                var blockEntity = blockEntityRef.get();
-                if (machineAdaptationEnabled && wrapper != null && blockEntity != null
-                        && net.minecraftforge.fml.ModList.get() != null
-                        && net.minecraftforge.fml.ModList.get().isLoaded("mekanism")) {
-                    if (entry.getKey() == AEKeyType.items()) {
+                if (wrapper == null) {
+                    continue;
+                }
+                trackExternalCapability(be, entry.getKey());
+                if (firstWrapper == null) {
+                    firstType = entry.getKey();
+                    firstWrapper = wrapper;
+                } else {
+                    if (multi == null) {
+                        multi = new IdentityHashMap<>(resolvedStrategies.size());
+                        multi.put(firstType, firstWrapper);
+                    }
+                    multi.put(entry.getKey(), wrapper);
+                }
+            }
+            if (firstWrapper == null) {
+                patternTarget = null;
+                patternTargetSource = null;
+                patternTargetRefreshTick = Long.MIN_VALUE;
+                return null;
+            }
+            patternTarget = multi != null
+                    ? new DirectPatternProviderTarget(new CompositeStorage(multi), source)
+                    : new SingleTypePatternProviderTarget(firstType, firstWrapper, source);
+            patternTargetSource = source;
+            patternTargetRefreshTick = ProviderCacheRefresh.next(pos, now);
+            return patternTarget;
+        }
+
+        List<MEStorage> externalWrappers(
+                ServerLevel level, BlockEntity be, long now, boolean machineAdaptationEnabled) {
+            if (externalWrappers != null && !externalWrappers.isEmpty()
+                    && externalAdapted == machineAdaptationEnabled) {
+                long reuseUntil = ProviderCacheRefresh.reuseUntilOrRefreshNow(
+                        pos, now, externalRefreshTick);
+                if (reuseUntil != 0L) {
+                    externalRefreshTick = reuseUntil;
+                    return externalWrappers;
+                }
+            }
+            rebuildExternalWrappers(level, be, now, machineAdaptationEnabled);
+            return externalWrappers;
+        }
+
+        private void rebuildExternalWrappers(
+                ServerLevel level, BlockEntity blockEntity, long gameTick, boolean machineAdaptationEnabled) {
+            externalAdapted = machineAdaptationEnabled;
+            var resolvedStrategies = strategies(level);
+            if (resolvedStrategies.isEmpty()) {
+                externalWrappers = List.of();
+                externalRefreshTick = ProviderCacheRefresh.next(pos, gameTick);
+                return;
+            }
+            boolean checkMekanism = machineAdaptationEnabled && isMekanismLoaded();
+            boolean checkIf = machineAdaptationEnabled && isIndustrialForegoingLoaded();
+            MEStorage single = null;
+            ArrayList<MEStorage> multi = null;
+            for (var entry : resolvedStrategies.entrySet()) {
+                var originalWrapper = entry.getValue().createWrapper(false, Runnables.doNothing());
+                var wrapper = originalWrapper;
+                if (wrapper == null) {
+                    continue;
+                }
+                var keyType = entry.getKey();
+                trackExternalCapability(blockEntity, keyType);
+                if (checkMekanism) {
+                    if (keyType == AEKeyType.items()) {
                         wrapper = MekanismOutputItemHandler.restrict(blockEntity, face, wrapper);
-                    } else if (entry.getKey() == AEKeyType.fluids()) {
+                    } else if (keyType == AEKeyType.fluids()) {
                         wrapper = MekanismOutputFluidHandler.restrict(blockEntity, face, wrapper);
-                    } else if (MEKANISM_CHEMICAL_KEY_TYPE.equals(entry.getKey().getId())) {
+                    } else if (MEKANISM_CHEMICAL_KEY_TYPE.equals(keyType.getId())) {
                         // Mekanism registers secondary/extra chemical tanks (purification,
                         // injection, compressing, infusing) as OUTPUT too; keep them in.
                         wrapper = MekanismOutputChemicalStorage.restrict(blockEntity, face, wrapper);
                     }
                 }
-                if (machineAdaptationEnabled && wrapper != null
-                        && (entry.getKey() == AEKeyType.fluids() || entry.getKey() == AEKeyType.items())
-                        && blockEntity != null
-                        && net.minecraftforge.fml.ModList.get() != null
-                        && net.minecraftforge.fml.ModList.get().isLoaded("industrialforegoing")
-                        && net.minecraftforge.fml.ModList.get().isLoaded("titanium")) {
-                    wrapper = entry.getKey() == AEKeyType.items()
+                if (checkIf && wrapper != null
+                        && (keyType == AEKeyType.fluids() || keyType == AEKeyType.items())) {
+                    wrapper = keyType == AEKeyType.items()
                             ? IndustrialForegoingOutputItemHandler.restrict(blockEntity, face, wrapper)
                             : IndustrialForegoingOutputFluidHandler.restrict(blockEntity, face, wrapper);
                 }
+                if (wrapper != null && wrapper == originalWrapper
+                        && keyType == AEKeyType.items()
+                        && wrapper instanceof ExternalStorageFacade facade) {
+                    var handler = itemCapability == null ? null : itemCapability.orElse(null);
+                    if (handler != null) {
+                        wrapper = new ItemHandlerExtractionStorage(handler, facade);
+                    }
+                }
                 if (wrapper != null) {
-                    map.put(entry.getKey(), wrapper);
+                    if (single == null && multi == null) {
+                        single = wrapper;
+                    } else {
+                        if (multi == null) {
+                            multi = new ArrayList<>(resolvedStrategies.size());
+                            multi.add(single);
+                            single = null;
+                        }
+                        multi.add(wrapper);
+                    }
                 }
             }
-            wrappers = map.isEmpty() ? null : map;
-            wrapperCreatedTick = gameTick;
+            if (multi != null) {
+                externalWrappers = List.copyOf(multi);
+            } else if (single != null) {
+                externalWrappers = List.of(single);
+            } else {
+                externalWrappers = List.of();
+            }
+            externalRefreshTick = ProviderCacheRefresh.next(pos, gameTick);
         }
     }
 
-    /** Caches the ICraftingMachine adaptation (null = probed, not a crafting machine)
-     *  for a target, keyed by block-entity identity with a short TTL. */
-    private static final class MachineCacheEntry {
-        private final WeakReference<BlockEntity> beRef;
-        @Nullable
-        private final ICraftingMachine machine;
-        private final long createdTick;
-
-        MachineCacheEntry(BlockEntity be, @Nullable ICraftingMachine machine, long tick) {
-            this.beRef = new WeakReference<>(be);
-            this.machine = machine;
-            this.createdTick = tick;
+    /**
+     * Wraps an unrestricted item {@link ExternalStorageFacade} alongside its
+     * backing {@link IItemHandler} so single-item strict probes can check slot
+     * presence without allocating a {@link KeyCounter} on empty/non-matching slots.
+     */
+    private record ItemHandlerExtractionStorage(
+            IItemHandler handler, ExternalStorageFacade delegate) implements MEStorage {
+        boolean containsExact(AEItemKey exact) {
+            int slots = handler.getSlots();
+            for (int i = 0; i < slots; i++) {
+                var stack = handler.getStackInSlot(i);
+                if (!stack.isEmpty() && exact.matches(stack)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
-        boolean isValid(BlockEntity currentBE, long now) {
-            return beRef.get() == currentBE && now - createdTick < MACHINE_CACHE_TTL_TICKS;
+        @Override
+        public long insert(AEKey what, long amount, Actionable mode, IActionSource source) {
+            return delegate.insert(what, amount, mode, source);
+        }
+
+        @Override
+        public long extract(AEKey what, long amount, Actionable mode, IActionSource source) {
+            return delegate.extract(what, amount, mode, source);
+        }
+
+        @Override
+        public void getAvailableStacks(KeyCounter out) {
+            delegate.getAvailableStacks(out);
+        }
+
+        @Override
+        public net.minecraft.network.chat.Component getDescription() {
+            return delegate.getDescription();
+        }
+    }
+
+    private record DirectPatternProviderTarget(
+            MEStorage storage, IActionSource source) implements PatternProviderTarget {
+        @Override
+        public long insert(AEKey what, long amount, Actionable type) {
+            return storage.insert(what, amount, type, source);
+        }
+
+        @Override
+        public boolean containsPatternInput(Set<AEKey> patternInputs) {
+            if (storage instanceof ExternalStorageFacade facade) {
+                return facade.containsAnyFuzzy(patternInputs);
+            }
+            for (var stack : storage.getAvailableStacks()) {
+                if (patternInputs.contains(stack.getKey().dropSecondary())) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    private record SingleTypePatternProviderTarget(
+            AEKeyType keyType, MEStorage storage, IActionSource source) implements PatternProviderTarget {
+        @Override
+        public long insert(AEKey what, long amount, Actionable type) {
+            if (what.getType() != keyType) {
+                return 0L;
+            }
+            return storage.insert(what, amount, type, source);
+        }
+
+        @Override
+        public boolean containsPatternInput(Set<AEKey> patternInputs) {
+            if (storage instanceof ExternalStorageFacade facade) {
+                return facade.containsAnyFuzzy(patternInputs);
+            }
+            for (var stack : storage.getAvailableStacks()) {
+                if (patternInputs.contains(stack.getKey().dropSecondary())) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 
@@ -199,7 +502,8 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
     @Override
     public boolean canAccept(ServerLevel level, BlockPos pos, Direction face,
                              IPatternDetails pattern) {
-        var machine = ICraftingMachine.of(level.getBlockEntity(pos), face);
+        var be = level.isLoaded(pos) ? level.getBlockEntity(pos) : null;
+        var machine = resolveCraftingMachine(level, pos, face, be, level.getGameTime());
         if (machine != null && machine.acceptsPlans()) {
             return true;
         }
@@ -213,7 +517,21 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
             Direction face,
             IPatternDetails pattern,
             @Nullable PatternProviderTarget cachedTarget) {
-        var machine = ICraftingMachine.of(level.getBlockEntity(pos), face);
+        var be = level.isLoaded(pos) ? level.getBlockEntity(pos) : null;
+        var machine = resolveCraftingMachine(level, pos, face, be, level.getGameTime());
+        if (machine != null && machine.acceptsPlans()) {
+            return true;
+        }
+        return cachedTarget != null
+                && pattern.supportsPushInputsToExternalInventory();
+    }
+
+    boolean canAccept(
+            ServerLevel level,
+            TargetFaceCacheEntry entry,
+            IPatternDetails pattern,
+            @Nullable PatternProviderTarget cachedTarget) {
+        var machine = entry.craftingMachine(level.getGameTime());
         if (machine != null && machine.acceptsPlans()) {
             return true;
         }
@@ -224,16 +542,30 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
     @Override
     public boolean supportsBatch(
             ServerLevel level, BlockPos pos, Direction face, IPatternDetails pattern) {
-        return ICraftingMachine.of(level.getBlockEntity(pos), face) == null;
+        var be = level.isLoaded(pos) ? level.getBlockEntity(pos) : null;
+        return resolveCraftingMachine(level, pos, face, be, level.getGameTime()) == null;
+    }
+
+    boolean supportsBatch(ServerLevel level, TargetFaceCacheEntry entry) {
+        return entry.craftingMachine(level.getGameTime()) == null;
     }
 
     @Override
     public boolean hasUnboundedInputCapacity(
             ServerLevel level, BlockPos pos, Direction face, KeyCounter[] inputs) {
         if (!level.isLoaded(pos)) return false;
-        var blockEntity = level.getBlockEntity(pos);
-        if (blockEntity == null || ICraftingMachine.of(blockEntity, face) != null) return false;
-        var storage = blockEntity.getCapability(Capabilities.STORAGE, face).orElse(null);
+        var be = level.getBlockEntity(pos);
+        if (be == null) return false;
+        var entry = resolveEntry(level, pos, face, be, level.getGameTime());
+        return hasUnboundedInputCapacity(level, be, entry, inputs);
+    }
+
+    boolean hasUnboundedInputCapacity(
+            ServerLevel level, BlockEntity be, TargetFaceCacheEntry entry, KeyCounter[] inputs) {
+        long now = level.getGameTime();
+        if (entry.craftingMachine(now) != null) return false;
+        var storage = entry.directStorage(be, now);
+        if (storage == null) return false;
         return hasUnboundedInputCapacity(storage, inputs);
     }
 
@@ -296,9 +628,45 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
         long now = level.getGameTime();
         sweepStaleEntries(now);
         var be = level.getBlockEntity(pos);
+        var entry = be != null ? resolveEntry(level, pos, face, be, now) : null;
+        return pushCopies(
+                level,
+                pos,
+                face,
+                be,
+                entry,
+                pattern,
+                inputs,
+                null,
+                maxCopies,
+                inputAcceptance,
+                blocking,
+                patternInputs,
+                source,
+                cachedTarget,
+                now);
+    }
 
+    PushResult pushCopies(
+            ServerLevel level,
+            BlockPos pos,
+            Direction face,
+            @Nullable BlockEntity be,
+            @Nullable TargetFaceCacheEntry entry,
+            IPatternDetails pattern,
+            KeyCounter[] inputs,
+            @Nullable PlannedInputs plannedOneCopy,
+            int maxCopies,
+            PatternInputAcceptance inputAcceptance,
+            boolean blocking,
+            Set<AEKey> patternInputs,
+            IActionSource source,
+            @Nullable PatternProviderTarget cachedTarget,
+            long now) {
         // 1. ICraftingMachine path — all-or-nothing
-        var machine = (be != null) ? resolveCraftingMachine(level, pos, face, be, now) : null;
+        var machine = entry != null
+                ? entry.craftingMachine(now)
+                : (be != null ? resolveCraftingMachine(level, pos, face, be, now) : null);
         if (machine != null && machine.acceptsPlans()) {
             if (machine.pushPattern(pattern, inputs, face)) {
                 return new PushResult(1, List.of());
@@ -315,6 +683,8 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
         final PatternProviderTarget target;
         if (cachedTarget != null) {
             target = cachedTarget;
+        } else if (entry != null && be != null) {
+            target = entry.patternTarget(level, be, source, now);
         } else {
             target = PatternProviderTarget.get(level, pos, be, face, source);
         }
@@ -326,6 +696,10 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
             return PushResult.REJECTED;
         }
 
+        if (plannedOneCopy != null) {
+            return pushPlannedCopies(target, plannedOneCopy, maxCopies, inputAcceptance);
+        }
+
         var plannedInputs = planScaledInputs(pattern, inputs, maxCopies);
         if (plannedInputs == null || plannedInputs.isEmpty()) {
             return PushResult.REJECTED;
@@ -333,6 +707,78 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
 
         return pushPlannedInputs(
                 target, plannedInputs, maxCopies, inputAcceptance);
+    }
+
+    static PushResult pushPlannedCopies(
+            PatternProviderTarget target,
+            PlannedInputs baseInputs,
+            int maxCopies,
+            PatternInputAcceptance inputAcceptance) {
+        if (maxCopies <= 0 || baseInputs.isEmpty()) {
+            return PushResult.REJECTED;
+        }
+        var keys = baseInputs.keys();
+        var amounts = baseInputs.amounts();
+        int count = keys.length;
+        long copies = maxCopies;
+
+        // Validate scaling and simulate acceptance without allocating per-target lists.
+        for (int i = 0; i < count; i++) {
+            final long scaled;
+            try {
+                scaled = Math.multiplyExact(amounts[i], copies);
+            } catch (ArithmeticException ignored) {
+                return PushResult.REJECTED;
+            }
+            long simulated = target.insert(keys[i], scaled, Actionable.SIMULATE);
+            boolean accepted = inputAcceptance == PatternInputAcceptance.VANILLA_SINGLE_COPY
+                    ? simulated > 0L
+                    : scaled > 0L && simulated >= scaled;
+            if (!accepted) {
+                return PushResult.REJECTED;
+            }
+        }
+
+        if (inputAcceptance == PatternInputAcceptance.VANILLA_SINGLE_COPY) {
+            if (maxCopies != 1) {
+                throw new IllegalArgumentException(
+                        "Vanilla provider dispatch must contain exactly one copy");
+            }
+            ArrayList<GenericStack> overflow = null;
+            for (int i = 0; i < count; i++) {
+                long amount = amounts[i];
+                long inserted = target.insert(keys[i], amount, Actionable.MODULATE);
+                if (inserted < amount) {
+                    if (overflow == null) {
+                        overflow = new ArrayList<>(count - i);
+                    }
+                    overflow.add(new GenericStack(keys[i], amount - inserted));
+                }
+            }
+            return new PushResult(1, overflow != null ? overflow : List.of());
+        }
+
+        boolean insertedAny = false;
+        for (int i = 0; i < count; i++) {
+            long scaled = amounts[i] * copies;
+            long inserted = target.insert(keys[i], scaled, Actionable.MODULATE);
+            if (inserted > 0L) {
+                insertedAny = true;
+            }
+            if (inserted < scaled) {
+                if (!insertedAny) {
+                    return PushResult.REJECTED;
+                }
+                var overflow = new ArrayList<GenericStack>(count - i);
+                overflow.add(new GenericStack(keys[i], scaled - inserted));
+                for (int remaining = i + 1; remaining < count; remaining++) {
+                    overflow.add(new GenericStack(keys[remaining], amounts[remaining] * copies));
+                }
+                return new PushResult(maxCopies, overflow);
+            }
+        }
+
+        return insertedAny ? new PushResult(maxCopies, List.of()) : PushResult.REJECTED;
     }
 
     static PushResult pushPlannedInputs(
@@ -361,7 +807,6 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
             return new PushResult(1, overflow);
         }
 
-        var overflow = new ArrayList<GenericStack>();
         boolean insertedAny = false;
         for (int i = 0; i < plannedInputs.size(); i++) {
             var input = plannedInputs.get(i);
@@ -375,15 +820,16 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
                     // candidate batch instead of parking it in overflow.
                     return PushResult.REJECTED;
                 }
+                var overflow = new ArrayList<GenericStack>(plannedInputs.size() - i);
                 overflow.add(new GenericStack(input.what(), input.amount() - inserted));
                 for (int remaining = i + 1; remaining < plannedInputs.size(); remaining++) {
                     overflow.add(plannedInputs.get(remaining));
                 }
-                break;
+                return new PushResult(maxCopies, overflow);
             }
         }
 
-        return insertedAny ? new PushResult(maxCopies, overflow) : PushResult.REJECTED;
+        return insertedAny ? new PushResult(maxCopies, List.of()) : PushResult.REJECTED;
     }
 
     // ---- extractOutputs ---------------------------------------------------------
@@ -404,70 +850,99 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
             ServerLevel level, BlockPos pos, Direction face,
             AllowedOutputFilter allowedOutputs, IActionSource source, OutputSink sink,
             boolean machineAdaptationEnabled) {
+        long now = level.getGameTime();
+        var be = level.getBlockEntity(pos);
+        if (be == null) {
+            targetCache.remove(new TargetFaceKey(level.dimension(), pos.asLong(), face));
+            return OutputReturnResult.UNAVAILABLE;
+        }
+        var entry = resolveEntry(level, pos, face, be, now);
+        return extractOutputs(level, be, entry, allowedOutputs, source, sink, machineAdaptationEnabled, now);
+    }
+
+    OutputReturnResult extractOutputs(
+            ServerLevel level,
+            BlockEntity be,
+            TargetFaceCacheEntry entry,
+            AllowedOutputFilter allowedOutputs,
+            IActionSource source,
+            OutputSink sink,
+            boolean machineAdaptationEnabled,
+            long now) {
         // Match PatternProviderTarget's resolution order: a native MEStorage
         // capability is the authoritative target. Only adapt platform item/fluid
         // capabilities when no native storage exists. Scanning both could extract
         // the same logical inventory twice when a block exposes both views.
-        var directStorage = resolveDirectStorage(level, pos, face);
-        var storages = preferredExtractionStorages(
-                directStorage,
-                () -> resolveExternalStorages(level, pos, face, machineAdaptationEnabled));
-        return extractOutputsFromStorages(
-                storages, allowedOutputs, source, sink);
+        var directList = entry.directStorageList(be, now);
+        var storages = preferredExtractionStorages(directList,
+                () -> entry.externalWrappers(level, be, now, machineAdaptationEnabled));
+        return extractOutputsFromStorages(storages, allowedOutputs, source, sink, directList == null);
     }
 
     static OutputReturnResult extractOutputsFromStorages(
             List<MEStorage> storages,
             AllowedOutputFilter allowedOutputs,
             IActionSource source,
-            OutputSink sink) {
+            OutputSink sink,
+            boolean external) {
         if (storages.isEmpty()) return OutputReturnResult.UNAVAILABLE;
 
         boolean extractedAny = false;
         boolean matchingOutputBlocked = false;
-
+        var exact = external ? allowedOutputs.singleStrictItem() : null;
         for (var storage : storages) {
-            // Use a fresh counter: reset() retains old keys and makes repeated scans grow unboundedly.
+            // Keep the adapted, sided facade. Native ME storage can expose a
+            // narrower listing than its extract operation permits.
+            if (exact != null && storage instanceof ItemHandlerExtractionStorage itemStorage) {
+                if (!itemStorage.containsExact(exact)) {
+                    continue;
+                }
+                long available = itemStorage.extract(exact, Integer.MAX_VALUE, Actionable.SIMULATE, source);
+                if (available > 0 && returnKey(itemStorage, exact, available, source, sink)) {
+                    extractedAny = true;
+                } else {
+                    matchingOutputBlocked = true;
+                }
+                continue;
+            }
+            if (exact != null && storage instanceof ExternalStorageFacade facade
+                    && facade.getKeyType() == AEKeyType.items()) {
+                long available = storage.extract(exact, Integer.MAX_VALUE, Actionable.SIMULATE, source);
+                if (available > 0) {
+                    if (returnKey(storage, exact, available, source, sink)) extractedAny = true;
+                    else matchingOutputBlocked = true;
+                    continue;
+                }
+                // An unavailable visible output must still be reported as BLOCKED.
+            }
+            // Reusing a reset counter retains every previously seen key.
             var scanBuffer = new KeyCounter();
             storage.getAvailableStacks(scanBuffer);
-
             for (var entry : scanBuffer) {
                 var key = entry.getKey();
                 long amount = entry.getLongValue();
                 if (amount <= 0 || !allowedOutputs.matches(key)) continue;
-
-                // Cap before extracting: an uncapped extract-then-store used to
-                // void items whenever power or sink capacity ran out mid-transfer.
-                long cap = sink.maxAccept(key, amount);
-                if (cap <= 0) {
-                    matchingOutputBlocked = true;
-                    continue;
-                }
-
-                long taken = storage.extract(key, Math.min(cap, amount), Actionable.MODULATE, source);
-                if (taken <= 0) {
-                    matchingOutputBlocked = true;
-                    continue;
-                }
-                extractedAny = true;
-
-                long leftover = taken - sink.accept(key, taken);
-                if (leftover > 0) {
-                    // Sink state changed between maxAccept and accept; try the
-                    // machine first, then force the rest on the sink — never void.
-                    leftover -= storage.insert(key, leftover, Actionable.MODULATE, source);
-                    if (leftover > 0) {
-                        sink.acceptOverflow(key, leftover);
-                    }
-                }
+                if (returnKey(storage, key, amount, source, sink)) extractedAny = true;
+                else matchingOutputBlocked = true;
             }
         }
-        if (extractedAny) {
-            return OutputReturnResult.EXTRACTED;
+        if (extractedAny) return OutputReturnResult.EXTRACTED;
+        return matchingOutputBlocked ? OutputReturnResult.BLOCKED : OutputReturnResult.EMPTY;
+    }
+
+    private static boolean returnKey(MEStorage storage, AEKey key, long available,
+            IActionSource source, OutputSink sink) {
+        long cap = sink.maxAccept(key, available);
+        if (cap <= 0) return false;
+        long taken = storage.extract(key, Math.min(cap, available), Actionable.MODULATE, source);
+        if (taken <= 0) return false;
+        // If capacity changed, restore the excess or retain it for the next grid tick.
+        long leftover = taken - sink.accept(key, taken);
+        if (leftover > 0) {
+            leftover -= storage.insert(key, leftover, Actionable.MODULATE, source);
+            if (leftover > 0) sink.acceptOverflow(key, leftover);
         }
-        return matchingOutputBlocked
-                ? OutputReturnResult.BLOCKED
-                : OutputReturnResult.EMPTY;
+        return true;
     }
 
     /**
@@ -476,46 +951,35 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
      * not also resolve or scan their item/fluid capability facades.
      */
     static List<MEStorage> preferredExtractionStorages(
-            @Nullable MEStorage directStorage,
+            @Nullable List<MEStorage> directStorage,
             Supplier<List<MEStorage>> externalStorageFallback) {
         return directStorage != null
-                ? List.of(directStorage)
+                ? directStorage
                 : externalStorageFallback.get();
-    }
-
-    @Nullable
-    private static MEStorage resolveDirectStorage(
-            ServerLevel level, BlockPos pos, Direction face) {
-        var blockEntity = level.getBlockEntity(pos);
-        if (blockEntity == null) {
-            return null;
-        }
-        return blockEntity.getCapability(Capabilities.STORAGE, face).orElse(null);
-    }
-
-    private List<MEStorage> resolveExternalStorages(
-            ServerLevel level, BlockPos pos, Direction face, boolean machineAdaptationEnabled) {
-        var cached = resolveCache(level, pos, face);
-        if (cached == null) {
-            return List.of();
-        }
-        var wrappers = cached.getWrappers(level.getGameTime(), machineAdaptationEnabled);
-        return wrappers == null ? List.of() : List.copyOf(wrappers.values());
     }
 
     // ---- helpers ----------------------------------------------------------------
 
-    @Nullable
-    private ICraftingMachine resolveCraftingMachine(ServerLevel level, BlockPos pos,
-                                                    Direction face, BlockEntity be, long now) {
+    TargetFaceCacheEntry resolveEntry(
+            ServerLevel level, BlockPos pos, Direction face, BlockEntity be, long now) {
+        sweepStaleEntries(now);
         var key = new TargetFaceKey(level.dimension(), pos.asLong(), face);
-        var cached = machineCache.get(key);
-        if (cached != null && cached.isValid(be, now)) {
-            return cached.machine;
+        var cached = targetCache.get(key);
+        if (cached != null && cached.isValid(be)) {
+            return cached;
         }
-        var machine = ICraftingMachine.of(be, face);
-        machineCache.put(key, new MachineCacheEntry(be, machine, now));
-        return machine;
+        var created = new TargetFaceCacheEntry(be, pos, face);
+        targetCache.put(key, created);
+        return created;
+    }
+
+    @Nullable
+    private ICraftingMachine resolveCraftingMachine(
+            ServerLevel level, BlockPos pos, Direction face, @Nullable BlockEntity be, long now) {
+        if (be == null) {
+            return null;
+        }
+        return resolveEntry(level, pos, face, be, now).craftingMachine(now);
     }
 
     @Nullable
@@ -525,7 +989,7 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
             return null;
         }
 
-        var planned = new ArrayList<GenericStack>();
+        var planned = new ArrayList<GenericStack>(inputHolder.length);
         try {
             pattern.pushInputsToExternalInventory(inputHolder, (what, amount) -> {
                 long scaled = Math.multiplyExact(amount, (long) copies);
@@ -559,37 +1023,6 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
     }
 
     /**
-     * Look up or create the cache entry for the target position.
-     * Strategy objects are created once per (pos, face) and reused
-     * until the block entity at that position is replaced.
-     */
-    @Nullable
-    private StorageCacheEntry resolveCache(ServerLevel level, BlockPos pos, Direction face) {
-        sweepStaleEntries(level.getGameTime());
-
-        var cacheKey = new TargetFaceKey(level.dimension(), pos.asLong(), face);
-        BlockEntity blockEntity = level.getBlockEntity(pos);
-        if (blockEntity == null) {
-            storageCache.remove(cacheKey);
-            return null;
-        }
-
-        var cached = storageCache.get(cacheKey);
-
-        if (cached == null || !cached.isValid(blockEntity)) {
-            var strategies = StackWorldBehaviors.createExternalStorageStrategies(level, pos, face);
-            if (strategies.isEmpty()) {
-                storageCache.remove(cacheKey);
-                return null;
-            }
-            cached = new StorageCacheEntry(blockEntity, strategies, face);
-            storageCache.put(cacheKey, cached);
-        }
-
-        return cached;
-    }
-
-    /**
      * Periodically drop cache entries whose target block entity was removed
      * or unloaded; otherwise stale strategies (and their capability caches)
      * for dismantled machines would be retained forever.
@@ -598,12 +1031,8 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
         // gameTick may move backwards (singleton outlives world reloads); sweep immediately then.
         if (gameTick >= lastSweepTick && gameTick - lastSweepTick < SWEEP_INTERVAL_TICKS) return;
         lastSweepTick = gameTick;
-        storageCache.values().removeIf(entry -> {
+        targetCache.values().removeIf(entry -> {
             var be = entry.blockEntityRef.get();
-            return be == null || be.isRemoved();
-        });
-        machineCache.values().removeIf(entry -> {
-            var be = entry.beRef.get();
             return be == null || be.isRemoved();
         });
     }

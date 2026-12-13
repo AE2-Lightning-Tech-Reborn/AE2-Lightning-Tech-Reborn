@@ -1,0 +1,34 @@
+// ./gradlew --no-configuration-cache -I scripts/provider-scheduling-test.init.gradle runGameTestServer
+allprojects {
+    afterEvaluate {
+        def returnBench = providers.gradleProperty('providerReturnBench').getOrElse('false').toBoolean()
+        sourceSets.jdb.java.setIncludes(returnBench
+                ? ['com/moakiee/ae2lt/debug/ProviderReturnBenchGameTests.java']
+                : ['com/moakiee/ae2lt/debug/ProviderSchedulingGameTests.java',
+                   'com/moakiee/ae2lt/logic/provider/ProviderOutputRecoveryGameTests.java'])
+        configurations.runtimeOnly.dependencies.removeIf { dep ->
+            !(dep.group == null || dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics',
+                    'top.theillusivec4.curios'])
+        }
+        minecraft.runs.gameTestServer {
+            mods { ae2lt { source sourceSets.jdb } }
+            property 'forge.logging.console.level', 'info'
+            workingDirectory project.layout.buildDirectory.dir('provider-scheduling-gametest').get().asFile
+            property 'forge.enabledGameTestNamespaces', 'ae2lt_io'
+            property 'ae2lt.provider.acceptance', providers.gradleProperty('providerAcceptance').getOrElse('false')
+            property 'ae2lt.provider.groups', providers.gradleProperty('providerGroups').getOrElse('1')
+            property 'ae2lt.provider.targets', providers.gradleProperty('providerTargets').getOrElse('64')
+            property 'ae2lt.provider.filtered', providers.gradleProperty('providerFiltered').getOrElse('true')
+            property 'ae2lt.provider.fast', providers.gradleProperty('providerFast').getOrElse('true')
+        }
+        tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+            doLast {
+                def log = project.file('build/provider-scheduling-gametest/logs/latest.log')
+                def expected = returnBench ? 1 : 4
+                if (!log.isFile() || !log.text.contains("All ${expected} required tests passed")) {
+                    throw new GradleException("Expected ${expected} provider tests to run and pass")
+                }
+            }
+        }
+    }
+}

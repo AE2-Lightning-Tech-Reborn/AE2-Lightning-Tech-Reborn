@@ -486,10 +486,12 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 tasks.named('test', Test).configure {
+    systemProperty 'ae2lt.provider.acceptance', providers.gradleProperty('providerAcceptance').getOrElse('false')
     useJUnitPlatform { excludeTags 'adaptive-batch-stress' }
 }
 
 tasks.register('adaptiveBatchStress', Test) {
+    systemProperty 'ae2lt.provider.acceptance', providers.gradleProperty('providerAcceptance').getOrElse('false')
     description = 'Runs the executable 512-target adaptive batch acceptance models.'
     group = 'verification'
     testClassesDirs = sourceSets.test.output.classesDirs

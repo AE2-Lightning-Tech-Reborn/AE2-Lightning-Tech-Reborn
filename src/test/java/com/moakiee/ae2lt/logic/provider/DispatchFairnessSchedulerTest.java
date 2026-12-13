@@ -38,6 +38,28 @@ class DispatchFairnessSchedulerTest {
     }
 
     @Test
+    void deferredRampNeverExceedsFirstDeliveryAndEndsOnRebinding() {
+        var scheduler = new DispatchFairnessScheduler<String, String>();
+        try (var pass = scheduler.beginPass(PATTERN, FOUR_TARGETS, 1, 0)) {
+            var first = pass.poll();
+            pass.raiseRampAllowance(first, 64);
+            pass.successAndCover(first, 64, 1);
+            pass.deferRamp();
+        }
+        try (var pass = scheduler.beginPass(PATTERN, FOUR_TARGETS, 1, 1)) {
+            var next = pass.poll();
+            assertEquals(64, pass.rampShare(192, 4));
+            assertEquals(64, pass.raiseRampAllowance(next, 256));
+            pass.successAndCover(next, 16, 1);
+        }
+        try (var pass = scheduler.beginPass(PATTERN, FOUR_TARGETS, 2, 2)) {
+            var next = pass.poll();
+            assertEquals(48, pass.rampShare(192, 4));
+            assertEquals(pass.allowance(next), pass.raiseRampAllowance(next, 64));
+        }
+    }
+
+    @Test
     void onePassNeverLeasesTheSameMachineTwice() {
         var scheduler = new DispatchFairnessScheduler<String, String>();
 

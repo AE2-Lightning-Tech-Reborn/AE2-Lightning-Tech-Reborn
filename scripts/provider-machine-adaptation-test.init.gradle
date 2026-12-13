@@ -1,0 +1,27 @@
+allprojects {
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes(['**/ProviderChemicalReturnGameTests.java', '**/ProviderReturnFilterGameTests.java'])
+        configurations.runtimeOnly.dependencies.removeIf { dep ->
+            !(dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics', 'mekanism'])
+        }
+        def mappedJar = providers.gradleProperty('providerAppMekJar').orNull
+        def appMek = mappedJar ? files(mappedJar) : fg.deobf('maven.modrinth:applied-mekanistics:1.4.3')
+        dependencies.add('jdbImplementation', appMek)
+        dependencies.add('runtimeOnly', appMek)
+        minecraft.runs.gameTestServer {
+            workingDirectory project.file('build/provider-machine-adaptation-gametest')
+            property 'forge.enabledGameTestNamespaces', 'ae2lt_provider_chemical,ae2lt_io'
+            property 'forge.logging.console.level', 'info'
+            mods { ae2lt { source sourceSets.jdb } }
+            jvmArgs '-Xms256m', '-Xmx1536m', '-XX:ActiveProcessorCount=4'
+        }
+        tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+            doLast {
+                def log = project.file('build/provider-machine-adaptation-gametest/logs/latest.log')
+                if (!log.isFile() || !log.text.contains('All 13 required tests passed')) {
+                    throw new GradleException('Expected all 13 provider chemical and filtered return tests to run and pass')
+                }
+            }
+        }
+    }
+}

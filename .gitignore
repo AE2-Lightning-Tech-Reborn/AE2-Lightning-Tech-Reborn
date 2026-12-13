@@ -37,6 +37,9 @@ docs/
 !docs/
 docs/*
 !docs/forge-1.20.1-alpha-20261009.md
+!docs/provider-scheduling/
+docs/provider-scheduling/*
+!docs/provider-scheduling/*.md
 .claude/
 CLAUDE.local.md
 else/

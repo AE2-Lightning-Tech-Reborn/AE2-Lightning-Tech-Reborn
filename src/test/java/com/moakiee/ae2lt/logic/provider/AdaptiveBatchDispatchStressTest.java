@@ -10,7 +10,8 @@ import java.util.SplittableRandom;
 import java.util.TreeMap;
 
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -23,7 +24,7 @@ import appeng.api.stacks.GenericStack;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.WirelessConnection;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.WirelessDispatchMode;
 
-/** Executable form of docs/adaptive-batch-dispatch-stress-model.md. */
+/** Executable form of docs/provider-scheduling/stress-model.md. */
 @Tag("adaptive-batch-stress")
 class AdaptiveBatchDispatchStressTest {
     @org.junit.jupiter.api.BeforeAll
@@ -31,6 +32,7 @@ class AdaptiveBatchDispatchStressTest {
         com.moakiee.ae2lt.testing.MinecraftTestBootstrap.bootstrap();
     }
 
+    private static final boolean ACCEPTANCE = Boolean.getBoolean("ae2lt.provider.acceptance");
     private static final int TARGETS = 512;
     private static final int DIAGNOSTIC_WINDOW_TICKS = 20;
     private static final int ACCEPTANCE_WINDOW_TICKS = 100;
@@ -59,40 +61,42 @@ class AdaptiveBatchDispatchStressTest {
                     new RcStage(512, 5),
                     new RcStage(1_024, 2)));
 
-    @Test
-    void convergesAndStaysWithinLimitsFor200Ticks() {
-        assertModels(200);
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void convergesAndStaysWithinLimitsFor200Ticks(boolean fast) {
+        assertModels(200, fast);
     }
 
-    @Test
-    void doesNotRegressAcross5000Ticks() {
-        assertModels(5_000);
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void doesNotRegressAcross5000Ticks(boolean fast) {
+        assertModels(5_000, fast);
     }
 
-    @Test
-    void fixedModelsRemainFairAcrossHundredTickWindows() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void fixedModelsRemainFairAcrossHundredTickWindows(boolean fast) {
         var failures = new ArrayList<String>();
         for (var model : MODELS) {
             if (model.random || model.reconfiguring()) {
                 continue;
             }
             int ticks = Math.max(5_000, model.startupTicks + 100);
-            checkFairness(model, simulate(model, ticks), failures);
+            checkFairness(model, simulate(model, ticks, fast), failures);
         }
         assertTrue(failures.isEmpty(), () -> String.join("\n", failures));
     }
 
-    @Test
-    void finiteJobsRemainEvenAcrossAllTargets() {
-        assertFiniteDistribution(512L, 1);
-        assertFiniteDistribution(2_048L, 4);
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void finiteJobsRemainEvenAcrossAllTargets(boolean fast) {
+        assertFiniteDistribution(512L, 1, fast);
+        assertFiniteDistribution(2_048L, 4, fast);
     }
 
-    @Test
-    void relearnsWithinTenProcessingTimesAfterDispatchStateIsCleared() {
-        // TODO(scheduler-reset-calls): D recovers 100% throughput, but uses 660% of
-        // the ideal physical-call lower bound (budget 400%). Accepted for this
-        // branch rollout; retain the failing cost assertion for follow-up.
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void relearnsWithinTenProcessingTimesAfterDispatchStateIsCleared(boolean fast) {
         var failures = new ArrayList<String>();
         var summaries = new ArrayList<String>();
         for (var model : MODELS) {
@@ -106,7 +110,7 @@ class AdaptiveBatchDispatchStressTest {
             var result = simulate(
                     model,
                     windowStart + ACCEPTANCE_WINDOW_TICKS,
-                    resetTick);
+                    resetTick, fast);
 
             long theoretical = sum(
                     result.theoreticalAt,
@@ -149,20 +153,21 @@ class AdaptiveBatchDispatchStressTest {
             }
         }
 
-        var report = "adaptive batch reset recovery\n"
+        var report = (fast ? "FAST " : "NORMAL ") + "adaptive batch reset recovery\n"
                 + String.join("\n", summaries);
         System.out.println(report);
         assertTrue(failures.isEmpty(), () -> report + "\n"
                 + String.join("\n", failures));
     }
 
-    @Test
-    void reconfiguringMachinesKeepEightyPercentThroughputAndBoundedDispatch() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void reconfiguringMachinesKeepThroughputAndBoundedDispatch(boolean fast) {
         // Abrupt rate changes must recover within the original throughput and
         // physical-call budgets; keep the per-target checks as well as the totals.
         int ticks = RECONFIGURING_MODEL.stageTicks
                 * RECONFIGURING_MODEL.stages.size();
-        var result = simulate(RECONFIGURING_MODEL, ticks);
+        var result = simulate(RECONFIGURING_MODEL, ticks, fast);
         var failures = new ArrayList<String>();
         var summaries = new ArrayList<String>();
 
@@ -173,7 +178,14 @@ class AdaptiveBatchDispatchStressTest {
             int firstWindow = switchTick + RC_RECOVERY_TICKS;
             int stageEnd = switchTick + RECONFIGURING_MODEL.stageTicks;
             var stage = RECONFIGURING_MODEL.stages.get(stageIndex);
-            int minimumThroughputPercent = stageIndex == 0 ? 95 : 80;
+            int minimumThroughputPercent = stageIndex == 0 || fast ? 95 : 80;
+            if (ACCEPTANCE && stageIndex > 0) {
+                var previous = RECONFIGURING_MODEL.stages.get(stageIndex - 1);
+                if (stage.processingLimit * previous.period > previous.processingLimit * stage.period) {
+                    checkUpgradeWindows(result, switchTick + (fast ? 5 : 10) * stage.period,
+                            stageEnd, fast ? 99 : 95, stageIndex, failures, summaries);
+                }
+            }
             double minimumThroughput = Double.POSITIVE_INFINITY;
             double maximumDispatch = 0.0;
             int maximumDispatchStart = firstWindow;
@@ -197,7 +209,6 @@ class AdaptiveBatchDispatchStressTest {
                     maximumDispatchStart = start;
                 }
 
-                // Abrupt reconfiguration is allowed 80% throughput; steady models remain at 95%.
                 if (!atLeastPercent(processed, theoretical, minimumThroughputPercent)) {
                     recordFailure(failures, "RC stage " + stageIndex
                             + " window [" + start + "," + end
@@ -252,15 +263,35 @@ class AdaptiveBatchDispatchStressTest {
                             maximumDispatchStart));
         }
 
-        var report = "adaptive batch reconfiguration\n"
+        var report = (fast ? "FAST " : "NORMAL ") + "adaptive batch reconfiguration\n"
                 + String.join("\n", summaries);
         System.out.println(report);
         assertTrue(failures.isEmpty(), () -> report + "\n"
                 + String.join("\n", failures));
     }
 
+    // The recovery deadline applies only to production. Keep the original
+    // 100-tick allowance for settling physical probe costs after a rate change.
+    private static void checkUpgradeWindows(SimulationResult result, int first, int end,
+            int percentRequired, int stage, List<String> failures, List<String> summaries) {
+        double worst = 1.0;
+        int worstStart = first;
+        for (int start = first; start + ACCEPTANCE_WINDOW_TICKS <= end; start++) {
+            int until = start + ACCEPTANCE_WINDOW_TICKS;
+            double throughput = ratio(sum(result.processedAt, start, until), sum(result.theoreticalAt, start, until));
+            if (throughput < worst) {
+                worst = throughput;
+                worstStart = start;
+            }
+        }
+        String detail = "upgrade RC" + stage + " first=" + first + " worstStart=" + worstStart
+                + " throughput(min100)=" + percent(worst) + " required=" + percentRequired + "%";
+        summaries.add(detail);
+        if (worst < percentRequired / 100.0) recordFailure(failures, detail);
+    }
+
     private static void assertFiniteDistribution(
-            long requestedCopies, int expectedPerTarget) {
+            long requestedCopies, int expectedPerTarget, boolean fast) {
         var dispatch = new ProviderWirelessDispatch();
         var pattern = new ExplosiveEqualityPattern();
         var model = Model.fillFallback("finite", 576, 20, 9);
@@ -282,7 +313,7 @@ class AdaptiveBatchDispatchStressTest {
             dispatch.prepare(
                     connections,
                     tick,
-                    false);
+                    fast);
             int currentTick = tick;
             int[] pushesThisTick = {0};
             remaining = dispatch.dispatchBatch(
@@ -290,7 +321,7 @@ class AdaptiveBatchDispatchStressTest {
                     pattern,
                     remaining,
                     tick,
-                    false,
+                    fast,
                     (connection, allowance, exploratoryAttempt,
                             preserveBatchHistoryOnRejection) -> {
                         int target = connection.pos().getX();
@@ -331,32 +362,32 @@ class AdaptiveBatchDispatchStressTest {
                 "safe 1,1,2 ramp must not revisit only a target subset");
     }
 
-    private static void assertModels(int ticks) {
+    private static void assertModels(int ticks, boolean fast) {
         var failures = new ArrayList<String>();
         var summaries = new ArrayList<String>();
         for (var model : MODELS) {
             int modelTicks = Math.max(
                     ticks,
                     model.startupTicks + ACCEPTANCE_WINDOW_TICKS);
-            var result = simulate(model, modelTicks);
-            var evaluation = evaluate(model, result);
+            var result = simulate(model, modelTicks, fast);
+            var evaluation = evaluate(model, result, fast);
             summaries.add(evaluation.summary());
             failures.addAll(evaluation.failures());
         }
 
-        var report = "adaptive batch stress, ticks=" + ticks + '\n'
+        var report = (fast ? "FAST " : "NORMAL ") + "adaptive batch stress, ticks=" + ticks + '\n'
                 + String.join("\n", summaries);
         System.out.println(report);
         assertTrue(failures.isEmpty(), () -> report + "\n"
                 + String.join("\n", failures));
     }
 
-    private static SimulationResult simulate(Model model, int ticks) {
-        return simulate(model, ticks, -1);
+    private static SimulationResult simulate(Model model, int ticks, boolean fast) {
+        return simulate(model, ticks, -1, fast);
     }
 
     private static SimulationResult simulate(
-            Model model, int ticks, int resetTick) {
+            Model model, int ticks, int resetTick, boolean fast) {
         var dispatch = new ProviderWirelessDispatch();
         var pattern = new ExplosiveEqualityPattern();
         var connections = new ArrayList<WirelessConnection>(TARGETS);
@@ -399,14 +430,14 @@ class AdaptiveBatchDispatchStressTest {
             dispatch.prepare(
                     connections,
                     tick,
-                    false);
+                    fast);
             int currentTick = tick;
             dispatch.dispatchBatch(
                     WirelessDispatchMode.EVEN_DISTRIBUTION,
                     pattern,
                     PENDING_COPIES,
                     tick,
-                    false,
+                    fast,
                     (connection, allowance, exploratoryAttempt,
                             preserveBatchHistoryOnRejection) -> {
                         var machine = machines.get(connection);
@@ -478,7 +509,7 @@ class AdaptiveBatchDispatchStressTest {
                                 : WirelessPushOutcome.SOFT_FAIL);
     }
 
-    private static Evaluation evaluate(Model model, SimulationResult result) {
+    private static Evaluation evaluate(Model model, SimulationResult result, boolean fast) {
         var failures = new ArrayList<String>();
         double minimumTickThroughput = Double.POSITIVE_INFINITY;
         double minimumDiagnosticWindowThroughput = Double.POSITIVE_INFINITY;
@@ -571,6 +602,23 @@ class AdaptiveBatchDispatchStressTest {
             }
         }
 
+        if (ACCEPTANCE) {
+            double threshold = model.random ? (fast ? 0.97 : 0.85) : (fast ? 0.999 : 0.99);
+            if (minimumAcceptanceWindowThroughput < threshold) {
+                recordFailure(failures, model.id + " min100=" + percent(minimumAcceptanceWindowThroughput)
+                        + " required=" + percent(threshold));
+            }
+        } else if (fast && model.random && minimumAcceptanceWindowThroughput < 0.95) {
+            recordFailure(failures, "fast irregular refill throughput below 95%");
+        }
+        if (model.id.equals("B")) {
+            if (maximumWindowDispatch > 2.5) {
+                recordFailure(failures, "regular half-capacity refill exceeded 250% physical calls");
+            }
+            if (totalFailures * 8 > (long) TARGETS * result.ticks) {
+                recordFailure(failures, "repeated empty probes on regular half-capacity refills");
+            }
+        }
         var targetWindow = checkPerTargetWindows(model, result, failures);
         var fairnessWindow = checkFairness(model, result, failures);
 

@@ -111,12 +111,10 @@ The return mode determines how processed output is recovered from remote machine
 | AUTO | Actively pulls output back from the remote machines |
 | EJECT | Remote machines push output into the virtual output slot; the provider accepts it passively |
 
-Before AUTO dispatches new work to a target, the provider pulls completed output
-from that target once for the current server tick. This keeps a full machine
-output slot from blocking the next dispatch. A provider-wide safety sweep checks
-all linked targets over 20 ticks. Completely idle sweeps back off to 40, 80 and
-finally 128 ticks; dispatch activity or matching output restores the 20-tick
-interval. EJECT remains purely passive.
+AUTO collects finished outputs before sending inputs. It checks each target face
+at most once per tick. After a successful dispatch or extraction, the next check
+is due in 2 ticks for fast wireless mode or 4 ticks otherwise. Idle intervals
+grow to 20, 40, 80 and 128 ticks. Each provider polls up to 64 due faces per tick.
 
 ## Speed Tier
 
@@ -125,8 +123,10 @@ interval. EJECT remains purely passive.
 | Normal | Standard cooldown (5 ~ 80 ticks) |
 | Fast (Probe) | Adaptive cooldown; uses a probe mechanic to detect readiness early (1 ~ 40 ticks) |
 
-Speed tier affects dispatch retry/probing only. AUTO output return uses the
-provider-wide sweep described above.
+Normal mode reduces unnecessary checks on steady production lines. With even
+distribution and adaptive doubling, fast mode probes more often to keep up with
+changing processing speeds. As the server approaches its tick time limit,
+providers share a time budget for wireless batches.
 
 ## ME Power Cost
 

@@ -1,0 +1,17 @@
+// ./gradlew -I scripts/runtime-cost-audit.init.gradle runProviderCostAudit
+allprojects {
+    afterEvaluate {
+        sourceSets.create('runtimeCostAudit') {
+            java.srcDir 'scripts/benchmarks'
+            java.include '**/ProviderCostAudit.java'
+            compileClasspath += sourceSets.test.output + sourceSets.test.compileClasspath
+            runtimeClasspath = output + sourceSets.test.runtimeClasspath
+        }
+        tasks.register('runProviderCostAudit', JavaExec) {
+            group = 'verification'
+            classpath = sourceSets.runtimeCostAudit.runtimeClasspath
+            mainClass = 'com.moakiee.ae2lt.logic.provider.ProviderCostAudit'
+            javaLauncher = javaToolchains.launcherFor(java.toolchain)
+        }
+    }
+}

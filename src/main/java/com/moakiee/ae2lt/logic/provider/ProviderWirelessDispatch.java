@@ -35,6 +35,8 @@ final class ProviderWirelessDispatch {
     private static final int WHEEL_SIZE = 1 << WHEEL_BITS;
     private static final int WHEEL_MASK = WHEEL_SIZE - 1;
 
+    private final ProviderDispatchBudget budget = new ProviderDispatchBudget();
+
     private final WirelessOverflowQueue overflow = new WirelessOverflowQueue();
     private final Predicate<WirelessConnection> blocked = overflow::contains;
     private final Map<WirelessConnection, ConnectionState> states = new HashMap<>();
@@ -44,6 +46,8 @@ final class ProviderWirelessDispatch {
             DispatchFairnessScheduler.forCanonicalPatterns();
     private final WirelessBatchCadence<WirelessConnection> batchCadence =
             new WirelessBatchCadence<>();
+    private final Map<IPatternDetails, GroupProbeState> groupProbes =
+            CanonicalPatternMaps.create();
     private final Map<WirelessConnection, Map<IPatternDetails, Penalty>> penalties =
             new HashMap<>();
     private final DueTaskQueue<TargetPatternKey<WirelessConnection>> penaltyExpirations =
@@ -73,6 +77,10 @@ final class ProviderWirelessDispatch {
         for (int i = 0; i < wheel.length; i++) {
             wheel[i] = new ArrayList<>();
         }
+    }
+
+    ProviderDispatchBudget budget() {
+        return budget;
     }
 
     WirelessOverflowQueue overflow() {
@@ -192,6 +200,7 @@ final class ProviderWirelessDispatch {
         penalties.clear();
         penaltyExpirations.clear();
         batchCadence.clear();
+        groupProbes.clear();
         fairness.clear();
         // Pattern scheduling state can be rebuilt independently from the target's
         // physical batch proof. Retaining the proven chunk avoids making every
@@ -271,7 +280,10 @@ final class ProviderWirelessDispatch {
             SingleAttempt attempt,
             Predicate<WirelessConnection> alive,
             Consumer<WirelessConnection> targetRemoved) {
-        if (mode == WirelessDispatchMode.EVEN_DISTRIBUTION) touchPattern(pattern, gameTick);
+        if (mode == WirelessDispatchMode.EVEN_DISTRIBUTION) {
+            return dispatchFairSingleCopy(pattern, gameTick, fastMode, targetAttempts,
+                    attempt, alive, targetRemoved);
+        }
         var readyQueue = ready;
         int scanBudget = Math.min(targetAttempts, readyQueue.size());
         while (scanBudget-- > 0 && !readyQueue.isEmpty()) {
@@ -280,12 +292,6 @@ final class ProviderWirelessDispatch {
                 readyQueue.removeHead();
                 continue;
             }
-            if (mode == WirelessDispatchMode.EVEN_DISTRIBUTION
-                    && retryAfter(connection, pattern, gameTick) > gameTick) {
-                readyQueue.rotateHeadToTail();
-                continue;
-            }
-
             var state = existingState(connection);
             if (state == null || !state.ready) {
                 readyQueue.removeHead();
@@ -299,17 +305,9 @@ final class ProviderWirelessDispatch {
 
             switch (outcome) {
                 case SUCCESS -> {
-                    if (mode == WirelessDispatchMode.EVEN_DISTRIBUTION) {
-                        recordSuccess(connection, pattern, gameTick, true);
-                    }
                     recordPushSuccess(state, probing, gameTick);
                     if (blocked.test(connection)) {
-                        if (mode == WirelessDispatchMode.EVEN_DISTRIBUTION) {
-                            pauseTarget(connection);
-                        }
                         readyQueue.removeHead();
-                    } else if (mode == WirelessDispatchMode.EVEN_DISTRIBUTION) {
-                        readyQueue.rotateHeadToTail();
                     }
                     return true;
                 }
@@ -318,25 +316,91 @@ final class ProviderWirelessDispatch {
                     if (!alive.test(connection)) {
                         removeTarget(connection);
                         targetRemoved.accept(connection);
-                    } else if (mode == WirelessDispatchMode.EVEN_DISTRIBUTION) {
-                        readyQueue.offer(connection);
+                    } else {
+                        recordPushFailure(state, probing, gameTick);
+                        scheduleAfterFailure(connection, state, fastMode);
                     }
                 }
                 case SOFT_FAIL -> {
-                    if (mode == WirelessDispatchMode.SINGLE_TARGET) {
-                        readyQueue.removeHead();
-                        recordPushFailure(state, probing, gameTick);
-                        scheduleAfterFailure(
-                                connection, state, fastMode);
-                    } else {
-                        long due = recordRejection(
-                                connection, pattern, gameTick, fastMode);
-                        excludeUntil(pattern, connection, due, gameTick);
-                        readyQueue.rotateHeadToTail();
-                    }
+                    readyQueue.removeHead();
+                    recordPushFailure(state, probing, gameTick);
+                    scheduleAfterFailure(connection, state, fastMode);
                 }
                 case GLOBAL_ABORT -> {
                     return false;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean dispatchFairSingleCopy(
+            IPatternDetails pattern,
+            long gameTick,
+            boolean fastMode,
+            int targetAttempts,
+            SingleAttempt attempt,
+            Predicate<WirelessConnection> alive,
+            Consumer<WirelessConnection> targetRemoved) {
+        // A provider-wide cursor can pin interleaved recipes to different
+        // machines forever. Account for each recipe's successful copies just
+        // as the batch path does, without imposing a batch refill delay.
+        try (var pass = beginFairPass(pattern, gameTick)) {
+            int budget = Math.min(targetAttempts, pass.activeTargetsAtStart());
+            while (budget-- > 0) {
+                var connection = pass.poll();
+                if (connection == null) break;
+                if (blocked.test(connection)) {
+                    pauseTarget(connection);
+                    continue;
+                }
+                long due = retryAfter(connection, pattern, gameTick);
+                if (due > gameTick) {
+                    pass.cooldown(connection, due);
+                    continue;
+                }
+                var state = existingState(connection);
+                if (state == null) {
+                    pass.remove(connection);
+                    continue;
+                }
+                if (!state.ready) {
+                    pass.cooldown(connection, Math.max(gameTick + 1L, state.cooldownUntil));
+                    continue;
+                }
+
+                boolean probing = isProbing(state, gameTick);
+                var outcome = attempt.push(connection);
+                if (outcome.consumesTargetAttempt()) state.probeArmed = false;
+                switch (outcome) {
+                    case SUCCESS -> {
+                        pass.success(connection, 1L);
+                        recordSuccess(connection, pattern, gameTick, true);
+                        recordPushSuccess(state, probing, gameTick);
+                        if (blocked.test(connection)) {
+                            pauseTarget(connection);
+                            ready.remove(connection);
+                        } else {
+                            long nextPoll = retryAfter(connection, pattern, gameTick);
+                            if (nextPoll > gameTick) pass.cooldown(connection, nextPoll);
+                        }
+                        return true;
+                    }
+                    case HARD_FAIL -> {
+                        if (!alive.test(connection)) {
+                            pass.remove(connection);
+                            removeTarget(connection);
+                            targetRemoved.accept(connection);
+                        } else {
+                            pass.cooldown(connection,
+                                    recordRejection(connection, pattern, gameTick, fastMode));
+                        }
+                    }
+                    case SOFT_FAIL -> pass.cooldown(connection,
+                            recordRejection(connection, pattern, gameTick, fastMode));
+                    case GLOBAL_ABORT -> {
+                        return false;
+                    }
                 }
             }
         }
@@ -352,7 +416,7 @@ final class ProviderWirelessDispatch {
             Consumer<WirelessConnection> targetRemoved) {
         var readyQueue = ready;
         long remaining = maxCopies;
-        int attemptBudget = Math.min(1, readyQueue.size());
+        int attemptBudget = !readyQueue.isEmpty() && budget.allowVisit() ? 1 : 0;
         for (int attempts = 0;
              attempts < attemptBudget && remaining > 0L && !readyQueue.isEmpty();
              attempts++) {
@@ -387,6 +451,9 @@ final class ProviderWirelessDispatch {
                     if (!alive.test(connection)) {
                         removeTarget(connection);
                         targetRemoved.accept(connection);
+                    } else {
+                        recordPushFailure(state, probing, gameTick);
+                        scheduleAfterFailure(connection, state, fastMode);
                     }
                 }
                 case SOFT_FAIL -> {
@@ -425,16 +492,105 @@ final class ProviderWirelessDispatch {
             Predicate<WirelessConnection> unboundedInputs) {
         long remaining = maxCopies;
         try (var pass = beginFairPass(pattern, gameTick)) {
-            int attemptBudget = pass.activeTargetsAtStart();
             boolean grouped = machineParallelism > 1;
+            boolean groupSentinelEnabled = !grouped && validReference.size() >= 4;
+            GroupProbeState groupProbe = groupSentinelEnabled
+                    ? groupProbes.computeIfAbsent(pattern, ignored -> new GroupProbeState())
+                    : null;
+
+            long nonSpeedupMinResumeTick = Long.MIN_VALUE;
+            if (groupSentinelEnabled
+                    && pass.activeTargetsNow() == 0
+                    && remaining > 0L
+                    && !budget.limited()
+                    && gameTick >= groupProbe.suppressSentinelUntil
+                    && (groupProbe.lastSentinelTick == Long.MIN_VALUE
+                            || gameTick - groupProbe.lastSentinelTick >= (fastMode ? 2L : 4L))) {
+                groupProbe.lastSentinelTick = gameTick;
+                var sentinel = pickSleepingSentinel(pass, pattern, groupProbe, null, gameTick);
+                if (sentinel != null && budget.allowVisit()) {
+                    long originalCooldown = pass.sleepingUntil(sentinel);
+                    boolean sentinelWasBulk = batchCadence.isBulkSleeping(sentinel, pattern);
+                    var outcome = probeSleepingSentinel(
+                            pass, pattern, sentinel, remaining, gameTick, fastMode,
+                            originalCooldown, attempt, alive, targetRemoved, unboundedInputs);
+                    remaining = outcome.remaining;
+                    if (outcome.globalAbort) {
+                        return remaining;
+                    }
+                    if ((outcome.speedupDetected || (outcome.accepted && !sentinelWasBulk))
+                            && remaining > 0L
+                            && (groupProbe.lastCohortWakeTick == Long.MIN_VALUE
+                                    || gameTick - groupProbe.lastCohortWakeTick >= 10L)) {
+                        var confirm = pickSleepingSentinel(pass, pattern, groupProbe, sentinel, gameTick);
+                        if (confirm != null && budget.allowVisit()) {
+                            long confirmCooldown = pass.sleepingUntil(confirm);
+                            var confirmOutcome = probeSleepingSentinel(
+                                    pass, pattern, confirm, remaining, gameTick, fastMode,
+                                    confirmCooldown, attempt, alive, targetRemoved, unboundedInputs);
+                            remaining = confirmOutcome.remaining;
+                            if (confirmOutcome.globalAbort) {
+                                return remaining;
+                            }
+                            if (outcome.speedupDetected && confirmOutcome.speedupDetected) {
+                                batchCadence.resetPatternForGroupSpeedup(
+                                        pattern, gameTick, sentinel, confirm);
+                                for (var peer : validReference) {
+                                    ((ProviderTarget) peer)
+                                            .reopenReservoirTailAudit(pattern, gameTick);
+                                }
+                                pass.wakeAllSleepingForUpgrade(
+                                        Math.max(outcome.ownedCopies, confirmOutcome.ownedCopies));
+                                groupProbe.lastCohortWakeTick = gameTick;
+                                groupProbe.suppressSentinelUntil = Long.MIN_VALUE;
+                            } else if (!sentinelWasBulk
+                                    && confirmOutcome.accepted
+                                    && originalCooldown == confirmCooldown
+                                    && pass.allSleepingMatchCooldown(originalCooldown)) {
+                                // Synchronized non-bulk peers became ready ahead of their
+                                // sleep deadline: wake the cohort together without resetting
+                                // cadence and align their resume tick with sentinel/confirm.
+                                nonSpeedupMinResumeTick = originalCooldown + 1L;
+                                pass.wakeAllSleepingForCohortReady(
+                                        Math.max(outcome.ownedCopies, confirmOutcome.ownedCopies));
+                                groupProbe.lastCohortWakeTick = gameTick;
+                                groupProbe.suppressSentinelUntil = Long.MIN_VALUE;
+                            } else if (originalCooldown > gameTick) {
+                                groupProbe.suppressSentinelUntil = originalCooldown;
+                            }
+                        }
+                    } else if (outcome.accepted && originalCooldown > gameTick) {
+                        groupProbe.suppressSentinelUntil = originalCooldown;
+                    }
+                }
+            }
+
+            int attemptBudget = pass.activeTargetsNow();
             int targetLimit = grouped
                     ? groupedTargetCount(maxCopies, machineParallelism, attemptBudget)
                     : attemptBudget;
             int successfulTargets = 0;
+            int singleChunkAuditsRemaining = groupSentinelEnabled
+                    && !budget.limited()
+                    && (fastMode
+                            || groupProbe.lastSingleChunkAuditTick == Long.MIN_VALUE
+                            || gameTick - groupProbe.lastSingleChunkAuditTick >= 2L)
+                    ? 1 : 0;
+            int auditPool = groupProbe != null ? Math.max(1, groupProbe.lastAuditCandidates) : 1;
+            int auditMod = auditPool > 1 ? auditPool - 1 : 1;
+            int auditTargetOrdinal = singleChunkAuditsRemaining > 0 && attemptBudget > 0
+                    ? Math.floorMod(groupProbe.auditCursor++, auditMod)
+                    : -1;
+            boolean auditConfirmImmediate = false;
+            int activeAuditSeen = 0;
             for (int attempts = 0;
                  attempts < attemptBudget && remaining > 0L
                         && successfulTargets < targetLimit;
                  attempts++) {
+                if (!budget.allowVisit()) {
+                    if (!grouped) pass.deferRamp();
+                    break;
+                }
                 var connection = pass.poll();
                 if (connection == null) {
                     break;
@@ -486,9 +642,7 @@ final class ProviderWirelessDispatch {
                                 ? pass.raiseAllowance(connection, groupedShare)
                                 : pass.allowance(connection));
                 int targetsLeft = attemptBudget - attempts;
-                long equalShareLimit = targetsLeft <= 0
-                        ? 0L
-                        : remaining / targetsLeft;
+                long equalShareLimit = grouped ? remaining / targetsLeft : pass.rampShare(remaining, targetsLeft);
                 long rampAllowance = declaredUnbounded ? equalShareLimit : ((ProviderTarget) connection)
                         .batchStepRampAllowance(
                                 pattern, equalShareLimit, gameTick);
@@ -500,15 +654,32 @@ final class ProviderWirelessDispatch {
                         && rampAllowance <= equalShareLimit) {
                     share = Math.min(
                             remaining,
-                            pass.raiseAllowance(
+                            pass.raiseRampAllowance(
                                     connection, rampAllowance));
                 }
+                boolean singleChunkAudited = false;
+                int singleChunkCap = 0;
                 if (!declaredUnbounded && !bulkRefill && batchCadence.usesSingleChunkRefill(connection, pattern)
                         && (!exploratoryAttempt || !reopenReservoirTail)) {
                     int candidate = ((ProviderTarget) connection)
                             .batchStepProvenChunk(
                                     pattern, remaining, gameTick);
-                    share = Math.min(share, candidate);
+                    boolean isAuditCandidate = batchCadence.isLongSingleChunkAuditCandidate(connection, pattern);
+                    boolean auditThisTarget = singleChunkAuditsRemaining > 0
+                            && isAuditCandidate
+                            && (auditConfirmImmediate || activeAuditSeen == auditTargetOrdinal);
+                    if (isAuditCandidate) {
+                        activeAuditSeen++;
+                    }
+                    if (auditThisTarget) {
+                        singleChunkAuditsRemaining--;
+                        auditConfirmImmediate = false;
+                        singleChunkAudited = true;
+                        singleChunkCap = candidate;
+                        groupProbe.lastSingleChunkAuditTick = gameTick;
+                    } else {
+                        share = Math.min(share, candidate);
+                    }
                 }
                 if (grouped) {
                     share = Math.min(share, groupedShare);
@@ -543,14 +714,27 @@ final class ProviderWirelessDispatch {
                     if (!grouped || result.ownedCopies >= groupedShare) {
                         successfulTargets++;
                     }
+                    boolean callerLimited = result.requestLimited;
+                    // When an active single-chunk audit rejects its 2nd chunk, it proved
+                    // the machine is still draining 1 chunk — keep the exact same cadence
+                    // sample flag as its non-audited peers so it stays in phase.
+                    boolean effectiveFullChunk = result.acceptedFullChunk
+                            || (singleChunkAudited && result.ownedCopies == singleChunkCap);
                     int coverageTicks = declaredUnbounded ? 1 : batchCadence.recordSuccess(
                             connection,
                             pattern,
                             gameTick,
                             result.ownedCopies,
-                            result.acceptedFullChunk,
+                            effectiveFullChunk,
                             result.baselineStatus,
-                            result.requestLimited);
+                            callerLimited,
+                            fastMode && !budget.limited(),
+                            groupSentinelEnabled,
+                            pass.idleGap(connection));
+                    if (nonSpeedupMinResumeTick > gameTick + coverageTicks) {
+                        coverageTicks = (int) Math.min(
+                                Integer.MAX_VALUE, nonSpeedupMinResumeTick - gameTick);
+                    }
                     pass.successAndCover(
                             connection, result.ownedCopies, coverageTicks);
                     recordSuccess(connection, pattern, gameTick, false);
@@ -562,6 +746,27 @@ final class ProviderWirelessDispatch {
                     }
                     if (result.outcome == WirelessPushOutcome.GLOBAL_ABORT) {
                         return remaining;
+                    }
+                    if (groupSentinelEnabled
+                            && batchCadence.consumeSpeedupDetected(connection, pattern)
+                            && (groupProbe.lastCohortWakeTick == Long.MIN_VALUE
+                                    || gameTick - groupProbe.lastCohortWakeTick >= 10L)) {
+                        if (groupProbe.recordSpeedupConfirmation(gameTick, connection)) {
+                            batchCadence.resetPatternForGroupSpeedup(
+                                    pattern, gameTick, groupProbe.lastAuditConfirmTarget, connection);
+                            for (var peer : validReference) {
+                                ((ProviderTarget) peer)
+                                        .reopenReservoirTailAudit(pattern, gameTick);
+                            }
+                            int woken = pass.wakeAllSleeping();
+                            attemptBudget += woken;
+                            targetLimit += woken;
+                            groupProbe.lastCohortWakeTick = gameTick;
+                        } else if (singleChunkAudited) {
+                            // Confirm immediately on one more peer in the same tick.
+                            singleChunkAuditsRemaining++;
+                            auditConfirmImmediate = true;
+                        }
                     }
                     continue;
                 }
@@ -596,8 +801,184 @@ final class ProviderWirelessDispatch {
                     }
                 }
             }
+            if (groupProbe != null && activeAuditSeen > 0) {
+                groupProbe.lastAuditCandidates = activeAuditSeen;
+            }
         }
         return remaining;
+    }
+
+    @Nullable
+    private WirelessConnection pickSleepingSentinel(
+            DispatchFairnessScheduler<WirelessConnection, IPatternDetails>.Pass pass,
+            IPatternDetails pattern,
+            GroupProbeState groupProbe,
+            @Nullable WirelessConnection exclude,
+            long gameTick) {
+        int size = validReference.size();
+        if (size == 0) {
+            return null;
+        }
+        int scan = Math.min(8, size);
+        for (int i = 0; i < scan; i++) {
+            int idx = Math.floorMod(groupProbe.cursor++, size);
+            var candidate = validReference.get(idx);
+            if (candidate == exclude || blocked.test(candidate)) {
+                continue;
+            }
+            var state = existingState(candidate);
+            if (state == null || !state.ready) {
+                continue;
+            }
+            boolean reservoirTarget = ((ProviderTarget) candidate)
+                    .hasReservoirBatchState(pattern, gameTick);
+            if (pass.isSentinelEligible(candidate)
+                    && batchCadence.isLongSleepSentinelCandidate(
+                            candidate, pattern, gameTick, reservoirTarget)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private SentinelProbeOutcome probeSleepingSentinel(
+            DispatchFairnessScheduler<WirelessConnection, IPatternDetails>.Pass pass,
+            IPatternDetails pattern,
+            WirelessConnection connection,
+            long remaining,
+            long gameTick,
+            boolean fastMode,
+            long originalCooldown,
+            BatchAttempt attempt,
+            Predicate<WirelessConnection> alive,
+            Consumer<WirelessConnection> targetRemoved,
+            Predicate<WirelessConnection> unboundedInputs) {
+        boolean declaredUnbounded = unboundedInputs.test(connection);
+        if (declaredUnbounded) {
+            return new SentinelProbeOutcome(remaining, 0L, false, false, false);
+        }
+        if (retryAfter(connection, pattern, gameTick) > gameTick) {
+            return new SentinelProbeOutcome(remaining, 0L, false, false, false);
+        }
+        var state = existingState(connection);
+        if (state == null || !state.ready || !pass.leaseSentinel(connection)) {
+            return new SentinelProbeOutcome(remaining, 0L, false, false, false);
+        }
+        var providerTarget = (ProviderTarget) connection;
+        int reservoirCapacity = providerTarget.reservoirRefillCapacity(pattern, gameTick);
+        boolean segmentedSentinel = reservoirCapacity > 0;
+        long share = Math.min(remaining, pass.allowance(connection));
+        int targets = Math.max(1, validReference.size());
+        long equalShareLimit = Math.max(1L, remaining / targets);
+        long rampAllowance = providerTarget
+                .batchStepRampAllowance(pattern, equalShareLimit, gameTick);
+        if (segmentedSentinel && reservoirCapacity > rampAllowance) {
+            rampAllowance = Math.min(equalShareLimit, reservoirCapacity);
+        }
+        if (rampAllowance > share && rampAllowance <= equalShareLimit) {
+            share = Math.min(remaining, pass.raiseAllowance(connection, rampAllowance));
+        }
+        if (share <= 0L) {
+            pass.restoreSentinelCooldown(connection);
+            return new SentinelProbeOutcome(remaining, 0L, false, false, false);
+        }
+        boolean probing = isProbing(state, gameTick);
+        providerTarget.preferSegmentedReservoirRefill(
+                pattern, segmentedSentinel && share >= reservoirCapacity);
+        BatchAttemptResult result;
+        try {
+            result = attempt.push(connection, share, true, true);
+        } finally {
+            providerTarget.preferSegmentedReservoirRefill(pattern, false);
+        }
+        if (result.outcome.consumesTargetAttempt()) {
+            state.probeArmed = false;
+        }
+        if (result.ownedCopies > 0L) {
+            int coverageTicks = batchCadence.recordSuccess(
+                    connection,
+                    pattern,
+                    gameTick,
+                    result.ownedCopies,
+                    result.acceptedFullChunk,
+                    result.baselineStatus,
+                    result.requestLimited,
+                    fastMode && !budget.limited(),
+                    true,
+                    0L);
+            boolean speedup = batchCadence.consumeSpeedupDetected(connection, pattern);
+            if (speedup) {
+                pass.successAndCover(connection, result.ownedCopies, coverageTicks);
+            } else {
+                long resumeAt = originalCooldown > gameTick
+                        ? Math.max(originalCooldown + 1L, gameTick + coverageTicks)
+                        : gameTick + coverageTicks;
+                pass.successAndCooldownWithoutWindowBias(
+                        connection, result.ownedCopies, resumeAt);
+            }
+            recordSuccess(connection, pattern, gameTick, false);
+            long nextRemaining = remaining - result.ownedCopies;
+            recordPushSuccess(state, probing, gameTick);
+            if (blocked.test(connection)) {
+                pauseTarget(connection);
+                ready.remove(connection);
+            }
+            return new SentinelProbeOutcome(
+                    nextRemaining,
+                    result.ownedCopies,
+                    true,
+                    speedup,
+                    result.outcome == WirelessPushOutcome.GLOBAL_ABORT);
+        }
+        if (result.outcome == WirelessPushOutcome.HARD_FAIL && !alive.test(connection)) {
+            pass.remove(connection);
+            removeTarget(connection);
+            targetRemoved.accept(connection);
+        } else {
+            // A rejected sentinel probe must not disturb the sleeping target's
+            // learned backoff, phase, or fairness window.
+            pass.restoreSentinelCooldown(connection);
+        }
+        return new SentinelProbeOutcome(
+                remaining,
+                0L,
+                false,
+                false,
+                result.outcome == WirelessPushOutcome.GLOBAL_ABORT);
+    }
+
+    private record SentinelProbeOutcome(
+            long remaining, long ownedCopies, boolean accepted,
+            boolean speedupDetected, boolean globalAbort) {
+    }
+
+    private static final class GroupProbeState {
+        private int cursor;
+        private int auditCursor;
+        private int lastAuditCandidates = 1;
+        private long lastSentinelTick = Long.MIN_VALUE;
+        private long suppressSentinelUntil = Long.MIN_VALUE;
+        private long lastSingleChunkAuditTick = Long.MIN_VALUE;
+        private long lastCohortWakeTick = Long.MIN_VALUE;
+        private long pendingSpeedupTick = Long.MIN_VALUE;
+        @Nullable
+        private WirelessConnection pendingSpeedupTarget;
+        @Nullable
+        private WirelessConnection lastAuditConfirmTarget;
+
+        private boolean recordSpeedupConfirmation(long gameTick, WirelessConnection target) {
+            if (pendingSpeedupTick != Long.MIN_VALUE
+                    && gameTick - pendingSpeedupTick <= 2L
+                    && pendingSpeedupTarget != target) {
+                lastAuditConfirmTarget = pendingSpeedupTarget;
+                pendingSpeedupTick = Long.MIN_VALUE;
+                pendingSpeedupTarget = null;
+                return true;
+            }
+            pendingSpeedupTick = gameTick;
+            pendingSpeedupTarget = target;
+            return false;
+        }
     }
 
     private int recordBatchFailure(
@@ -762,6 +1143,7 @@ final class ProviderWirelessDispatch {
                 continue;
             }
             patternActivity.removeFirstLong();
+            groupProbes.remove(pattern);
             historyRemoved = true;
             for (var target : states.keySet()) {
                 batchCadence.removePattern(target, pattern);
@@ -961,8 +1343,7 @@ final class ProviderWirelessDispatch {
                     cooldown = COOLDOWN_MAX;
                 } else {
                     cooldown = (searchLow + searchHigh) / 2;
-                    cooldown = Math.max(
-                            COOLDOWN_MIN, Math.min(COOLDOWN_MAX, cooldown));
+                    cooldown = Math.max(COOLDOWN_MIN, Math.min(COOLDOWN_MAX, cooldown));
                 }
             }
             cooldownUntil = gameTick + cooldown;
