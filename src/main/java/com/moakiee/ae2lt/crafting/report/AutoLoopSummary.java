@@ -5,6 +5,8 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.menu.guisync.PacketWritable;
 import com.moakiee.ae2lt.logic.tianshu.loop.Ae2ClosedLoopPatternDetails;
+import com.moakiee.thunderbolt.ae2.crafting.ExactPlanReports;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -41,20 +43,39 @@ public record AutoLoopSummary(int limit, boolean smart, List<Entry> loops) imple
         var loops = new ArrayList<Entry>();
         int limit = 0;
         boolean smart = false;
-        for (var entry : plan.patternTimes().entrySet()) {
-            if (entry.getKey() instanceof Ae2ClosedLoopPatternDetails loop && loop.automatic()) {
-                smart = loop.smartSeeds();
-                limit = loop.closedLoopPayload().executionSeedMultiplier();
-                if (loops.size() < MAX_LOOPS) {
-                    loops.add(new Entry(
-                            preview(loop.getOutputs()),
-                            Math.max(0L, entry.getValue()),
-                            preview(loop.closedLoopPayload().seeds()),
-                            preview(loop.memberOutputs())));
+        if (!plan.patternTimes().isEmpty()) {
+            for (var entry : plan.patternTimes().entrySet()) {
+                if (entry.getKey() instanceof Ae2ClosedLoopPatternDetails loop && loop.automatic()) {
+                    smart = loop.smartSeeds();
+                    limit = loop.closedLoopPayload().executionSeedMultiplier();
+                    if (loops.size() < MAX_LOOPS) {
+                        loops.add(toEntry(loop, Math.max(0L, entry.getValue())));
+                    }
+                }
+            }
+        } else {
+            var exactFirings = ExactPlanReports.firings(plan);
+            for (var entry : exactFirings.entrySet()) {
+                if (entry.getKey() instanceof Ae2ClosedLoopPatternDetails loop && loop.automatic()) {
+                    smart = loop.smartSeeds();
+                    limit = loop.closedLoopPayload().executionSeedMultiplier();
+                    if (loops.size() < MAX_LOOPS) {
+                        long cycles = entry.getValue().max(BigInteger.ZERO)
+                                .min(BigInteger.valueOf(Long.MAX_VALUE)).longValue();
+                        loops.add(toEntry(loop, cycles));
+                    }
                 }
             }
         }
         return limit == 0 || loops.isEmpty() ? NONE : new AutoLoopSummary(limit, smart, List.copyOf(loops));
+    }
+
+    private static Entry toEntry(Ae2ClosedLoopPatternDetails loop, long cycles) {
+        return new Entry(
+                preview(loop.getOutputs()),
+                cycles,
+                preview(loop.closedLoopPayload().seeds()),
+                preview(loop.memberOutputs()));
     }
 
     public boolean isEmpty() {

@@ -299,6 +299,26 @@ class AutoLoopPlanningTest {
     }
 
     @Test
+    void leafShortageOnAcyclicRecipeSkipsLoopDiscoveryWork() {
+        var plank = AEItemKey.of(Items.OAK_PLANKS);
+        var stick = AEItemKey.of(Items.STICK);
+        var log = AEItemKey.of(Items.OAK_LOG);
+        catalog = Map.of(
+                plank, pattern(Items.PAPER, plank, 4, new GenericStack(log, 1)),
+                stick, pattern(Items.BOOK, stick, 4, new GenericStack(plank, 2)));
+        var stock = new KeyCounter();
+        var smart = new AutoLoopPlanning.Host(UUID.randomUUID(), new AutoLoopSettings(true, 64, true), Map.of());
+        try (var session = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(stock, stick, 16), fallback(smart), context)) {
+            var attempt = session.attempt(16, false, context);
+            assertNull(attempt.plan());
+            assertNotNull(attempt.simulationFallback());
+            assertEquals(2, attempt.simulationFallback().missingItems().get(log));
+            assertSame(AutoLoopSummary.NONE, AutoLoopSummary.of(attempt.simulationFallback()));
+        }
+    }
+
+    @Test
     void multipleLoopsReportSeparateCyclesOutputsAndRoundTrip() throws Exception {
         var seed1 = fixture.seed();
         var emerald = AEItemKey.of(Items.EMERALD);
@@ -390,6 +410,31 @@ class AutoLoopPlanningTest {
             for (var key : List.of(emerald, quartz, shard, seed1, magma, glowstone, seed2)) {
                 assertEquals(0, preview.missingItems().get(key));
             }
+        }
+
+        // Oversized exact preview (2E nether stars): should contract both loops cleanly without missing intermediates.
+        long huge = 2_000_000_000_000_000_000L;
+        try (var session = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(stock, star, huge), fallback(smart), context)) {
+            var attempt = session.attempt(huge, false, context);
+            var preview = attempt.plan() != null ? attempt.plan() : attempt.simulationFallback();
+            assertNotNull(preview);
+            assertTrue(preview.simulation());
+            var report = com.moakiee.thunderbolt.ae2.crafting.ExactPlanReports.get(preview);
+            assertNotNull(report);
+            var summary = AutoLoopSummary.of(preview);
+            assertEquals(2, summary.loops().size());
+            assertEquals(huge, summary.find(seed1).cycles());
+            assertEquals(2L * huge, summary.find(seed2).cycles());
+            for (var key : List.of(emerald, quartz, shard, seed1, magma, glowstone, seed2)) {
+                assertEquals(0, preview.missingItems().get(key), "unexpected missing intermediate " + key);
+            }
+            assertEquals(java.math.BigInteger.ONE, report.entries().get(seed1).stored());
+            assertEquals(java.math.BigInteger.ONE, report.entries().get(seed2).stored());
+            assertEquals(java.math.BigInteger.valueOf(huge).subtract(java.math.BigInteger.valueOf(64)),
+                    report.entries().get(gold).missing());
+            assertEquals(java.math.BigInteger.valueOf(2L * huge).subtract(java.math.BigInteger.valueOf(64)),
+                    report.entries().get(coal).missing());
         }
     }
 

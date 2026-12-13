@@ -41,6 +41,64 @@ public final class ClosedLoopDiscoveryService {
                 requestedOutput));
     }
 
+    record EncodedCandidate(ClosedLoopPatternPayload payload, List<IPatternDetails> decodedMembers) {}
+
+    static List<EncodedCandidate> encodeCandidatesWithMembers(
+            Level level, AEKey requestedOutput, List<ResolvedCandidate> candidates) {
+        var result = new ArrayList<EncodedCandidate>();
+        var signatures = new HashSet<String>();
+        for (var resolved : candidates) {
+            var storedMembers = new ArrayList<ClosedLoopMemberPattern>(resolved.members().size());
+            var decodedMembers = new ArrayList<IPatternDetails>(resolved.members().size());
+            boolean valid = true;
+            for (int i = 0; i < resolved.members().size(); i++) {
+                var definition = resolved.members().get(i).getDefinition();
+                if (definition == null) {
+                    valid = false;
+                    break;
+                }
+                var definitionStack = definition.toStack();
+                if (definitionStack.getItem() instanceof ClosedLoopPatternItem item
+                        && item.readExecutionMember(definitionStack) >= 0) {
+                    valid = false;
+                    break;
+                }
+                var decoded = PatternDetailsHelper.decodePattern(definition, level);
+                if (decoded == null) {
+                    valid = false;
+                    break;
+                }
+                decodedMembers.add(decoded);
+                storedMembers.add(new ClosedLoopMemberPattern(
+                        SourcePatternSnapshot.fromItemStack(
+                                definitionStack, level.registryAccess()),
+                        resolved.coefficients()[i]));
+            }
+            if (!valid || storedMembers.size() > ClosedLoopPatternAnalyzer.MAX_MEMBERS) continue;
+            String signature = storedMembers.stream()
+                    .map(member -> member.pattern().toTag() + "x" + member.copiesPerCycle())
+                    .sorted().reduce("", (a, b) -> a + "|" + b);
+            if (!signatures.add(signature)) continue;
+            var analysis = resolved.analysis();
+            var declaredOutputs = new ArrayList<GenericStack>(
+                    Math.min(ClosedLoopPatternPayload.MAX_NET_OUTPUTS, analysis.netOutputs().size()));
+            for (var output : analysis.netOutputs()) {
+                if (output.what().equals(requestedOutput)) {
+                    declaredOutputs.add(output);
+                    break;
+                }
+            }
+            for (var output : analysis.netOutputs()) {
+                if (declaredOutputs.size() >= ClosedLoopPatternPayload.MAX_NET_OUTPUTS) break;
+                if (!output.what().equals(requestedOutput)) declaredOutputs.add(output);
+            }
+            result.add(new EncodedCandidate(new ClosedLoopPatternPayload(
+                    storedMembers, analysis.seeds(), analysis.externalInputs(),
+                    declaredOutputs, 1, 1, true), List.copyOf(decodedMembers)));
+        }
+        return result;
+    }
+
     static DiscoveryResult encodeCandidates(Level level, AEKey requestedOutput, List<ResolvedCandidate> candidates) {
         var result = new ArrayList<ClosedLoopDiscoveryCandidate>();
         var signatures = new HashSet<String>();

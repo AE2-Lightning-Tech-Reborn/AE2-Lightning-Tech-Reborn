@@ -9,18 +9,22 @@ import com.moakiee.ae2lt.item.ClosedLoopPatternItem;
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalHost;
 import com.moakiee.ae2lt.registry.ModItems;
+import com.moakiee.thunderbolt.ae2.crafting.ExactPlanReports;
 import com.moakiee.thunderbolt.api.crafting.PlanningRequest;
 import com.moakiee.thunderbolt.core.crafting.algorithm.menu.AutoLoopSettings;
 import com.moakiee.thunderbolt.core.crafting.loop.ClosedLoopPatternDetails;
 import com.moakiee.thunderbolt.core.crafting.planner.CraftGraph;
 import com.moakiee.thunderbolt.core.crafting.planner.PlanningCancellation;
 import com.moakiee.thunderbolt.core.crafting.planner.V2LoopFallback;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.world.level.Level;
 
@@ -93,21 +97,37 @@ public final class AutoLoopPlanning {
 
     static List<V2LoopFallback.Alternative> discover(
             Level level, List<Host> hosts, CraftGraph<AEKey> graph, CraftingPlan incomplete, ClosedLoopPatternItem item) {
-        var roots = new LinkedHashSet<AEKey>();
-        roots.add(incomplete.finalOutput().what());
+        // Pure leaf shortages never came from an uncontracted cycle; avoid DFS on acyclic trees.
+        boolean hasCraftableMissing = false;
         for (var missing : incomplete.missingItems()) {
-            if (!graph.patternsFor(missing.getKey()).isEmpty()) roots.add(missing.getKey());
-            if (roots.size() >= MAX_ROOTS) break;
+            if (!graph.patternsFor(missing.getKey()).isEmpty()) {
+                hasCraftableMissing = true;
+                break;
+            }
+        }
+        if (!hasCraftableMissing) return List.of();
+
+        var finalOutput = incomplete.finalOutput().what();
+        var queued = new LinkedHashSet<AEKey>();
+        queued.add(finalOutput);
+        for (var missing : incomplete.missingItems()) {
+            if (!graph.patternsFor(missing.getKey()).isEmpty()) queued.add(missing.getKey());
+            if (queued.size() >= MAX_ROOTS) break;
         }
         // A cut can report the seed instead of the intermediate that has a net gain.
         for (var pattern : incomplete.patternTimes().keySet()) {
-            if (roots.size() >= MAX_ROOTS) break;
-            roots.add(pattern.getPrimaryOutput().what());
+            if (queued.size() >= MAX_ROOTS) break;
+            queued.add(pattern.getPrimaryOutput().what());
         }
+        var queue = new ArrayDeque<AEKey>(queued);
+        var coveredCycleKeys = new HashSet<AEKey>();
+        var encodedRoots = new HashSet<AEKey>();
         var budget = new SearchBudget();
-        var payloads = new ArrayList<ClosedLoopPatternPayload>();
-        for (var root : roots) {
+        var prepared = new ArrayList<ClosedLoopDiscoveryService.EncodedCandidate>();
+        while (!queue.isEmpty() && prepared.size() < MAX_RECIPES) {
             PlanningCancellation.check();
+            var root = queue.poll();
+            if (encodedRoots.contains(root) || coveredCycleKeys.contains(root)) continue;
             List<ClosedLoopDiscoveryService.ResolvedCandidate> candidates;
             try {
                 candidates = find(graph, root, budget);
@@ -117,28 +137,55 @@ public final class AutoLoopPlanning {
             if (candidates.isEmpty()) continue;
             candidates = candidates.stream().filter(candidate -> !hasAcyclicTail(candidate, level)).toList();
             if (candidates.isEmpty()) continue;
-            var encoded = ClosedLoopDiscoveryService.encodeCandidates(level, root,
-                    candidates.subList(0, Math.min(candidates.size(), MAX_RECIPES - payloads.size())));
-            for (var candidate : encoded.candidates()) {
-                payloads.add(candidate.payload());
-                if (payloads.size() >= MAX_RECIPES) break;
+            var toEncode = new ArrayList<ClosedLoopDiscoveryService.ResolvedCandidate>();
+            for (var candidate : candidates) {
+                var memberSet = Set.copyOf(candidate.members());
+                var cycleOutputs = new LinkedHashSet<AEKey>();
+                for (var member : candidate.members()) {
+                    cycleOutputs.add(member.getPrimaryOutput().what());
+                }
+                var demanded = new LinkedHashSet<AEKey>();
+                for (var key : cycleOutputs) {
+                    if (isExternallyDemanded(key, finalOutput, graph, memberSet)) {
+                        demanded.add(key);
+                    }
+                }
+                if (demanded.isEmpty() || demanded.contains(root)) {
+                    toEncode.add(candidate);
+                }
+                for (var key : cycleOutputs) {
+                    if (demanded.contains(key)) {
+                        if (!key.equals(root) && !encodedRoots.contains(key)) {
+                            coveredCycleKeys.remove(key);
+                            if (queued.add(key)) queue.addFirst(key);
+                        }
+                    } else {
+                        coveredCycleKeys.add(key);
+                    }
+                }
             }
-            if (payloads.size() >= MAX_RECIPES) break;
+            if (toEncode.isEmpty()) continue;
+            encodedRoots.add(root);
+            var encoded = ClosedLoopDiscoveryService.encodeCandidatesWithMembers(level, root,
+                    toEncode.subList(0, Math.min(toEncode.size(), MAX_RECIPES - prepared.size())));
+            for (var candidate : encoded) {
+                prepared.add(candidate);
+                if (prepared.size() >= MAX_RECIPES) break;
+            }
         }
-        if (payloads.isEmpty()) return List.of();
+        if (prepared.isEmpty()) return List.of();
         var alternatives = new ArrayList<V2LoopFallback.Alternative>();
         for (var host : hosts) {
             var recipes = new LinkedHashMap<AEKey, List<IPatternDetails>>();
-            for (var base : payloads) {
+            for (var encoded : prepared) {
                 PlanningCancellation.check();
-                var payload = base.withExecutionSeedMultiplier(host.settings().smart() ? 1 : host.settings().multiplier());
-                var decoded = ClosedLoopPatternDecoder.decodePayload(payload, level);
-                if (!decoded.valid()) continue;
+                var payload = encoded.payload().withExecutionSeedMultiplier(
+                        host.settings().smart() ? 1 : host.settings().multiplier());
                 var definition = AEItemKey.of(item.createStack(payload, level.registryAccess()));
                 if (definition == null) continue;
                 try {
                     var loop = new Ae2ClosedLoopPatternDetails(definition, payload, level, host.id(),
-                            ignored -> host.seeds(), decoded.members(), host.settings());
+                            ignored -> host.seeds(), encoded.decodedMembers(), host.settings());
                     recipes.computeIfAbsent(loop.getPrimaryOutput().what(), ignored -> new ArrayList<>()).add(loop);
                 } catch (IllegalArgumentException invalidRouting) {
                     // Ambiguous seed flows cannot be dispatched by the ledger.
@@ -149,6 +196,21 @@ public final class AutoLoopPlanning {
             }
         }
         return alternatives;
+    }
+
+    private static boolean isExternallyDemanded(
+            AEKey key, AEKey finalOutput, CraftGraph<AEKey> graph, Set<IPatternDetails> cycleMembers) {
+        if (key.equals(finalOutput)) return true;
+        var base = key.dropSecondary();
+        for (var outputKey : graph.outputKeys()) {
+            for (var route : graph.patternsFor(outputKey)) {
+                if (route.source() instanceof IPatternDetails source && cycleMembers.contains(source)) continue;
+                for (var input : route.inputs()) {
+                    if (input.key().equals(key) || input.key().dropSecondary().equals(base)) return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean hasAcyclicTail(ClosedLoopDiscoveryService.ResolvedCandidate candidate, Level level) {
@@ -173,8 +235,10 @@ public final class AutoLoopPlanning {
     }
 
     private static boolean accepts(CraftingPlan plan, UUID id) {
+        var patterns = plan.patternTimes().isEmpty()
+                ? ExactPlanReports.firings(plan).keySet() : plan.patternTimes().keySet();
         boolean automatic = false;
-        for (var pattern : plan.patternTimes().keySet()) {
+        for (var pattern : patterns) {
             if (pattern instanceof Ae2ClosedLoopPatternDetails loop) {
                 if (!loop.ownedBy(id)) return false;
                 automatic |= loop.automatic();
