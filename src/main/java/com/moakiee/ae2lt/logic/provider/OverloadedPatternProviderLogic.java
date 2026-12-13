@@ -492,6 +492,18 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
                         PatternInputAcceptance.COMPLETE_BATCH);
     }
 
+    private static final java.util.concurrent.atomic.AtomicLong ADAPTIVE_BATCH_TOGGLE_EPOCH =
+            new java.util.concurrent.atomic.AtomicLong();
+
+    /** Monotonically incremented whenever any overloaded provider toggles its adaptive batch switch. */
+    public static long adaptiveBatchToggleEpoch() {
+        return ADAPTIVE_BATCH_TOGGLE_EPOCH.get();
+    }
+
+    public static void notifyAdaptiveBatchToggled() {
+        ADAPTIVE_BATCH_TOGGLE_EPOCH.incrementAndGet();
+    }
+
     private boolean canUseAdaptiveBatch(IPatternDetails details) {
         return overloadedHost.isAdaptiveBatchEnabled()
                 && details != null

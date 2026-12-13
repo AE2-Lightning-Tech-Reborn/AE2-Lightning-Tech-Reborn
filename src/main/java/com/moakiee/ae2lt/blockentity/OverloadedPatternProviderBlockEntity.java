@@ -412,6 +412,7 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
             return;
         }
         this.adaptiveBatchEnabled = adaptiveBatchEnabled;
+        com.moakiee.ae2lt.logic.provider.OverloadedPatternProviderLogic.notifyAdaptiveBatchToggled();
         notifyLogicStateChanged();
         saveChanges();
         markForClientUpdate();

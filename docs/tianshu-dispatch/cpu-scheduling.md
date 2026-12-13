@@ -156,3 +156,21 @@ TimeWheelCraftingCpuPool.tickCraftingLogicGuarded
 2. **多虚拟 CPU（32~64 并发）且多数阻塞在慢速机器**（验证退避 + Discovery 探测收敛）。
 3. **复杂合成树（500+ 子任务）含共享原料与停泊任务**（验证 $O(1)$ `pollDueTask` 与抑制回灌惊群）。
 4. **闭环自动合成 + 过载模糊输出回归测试**（验证零功能回归）。
+
+---
+
+## 落地状态与实现取舍（Phase 2 已完成）
+
+- **已落地文件**：
+  - `ProductiveDispatchScheduler.java`：新增 `runAdaptive(total, baseQuantum, maxQuantum, candidates, worker)`（单活跃候选直接吃满剩余预算，多活跃候选按 `clamp(remaining / activeCount, 32, 512)` 公平分配）；保留旧 4 参数 `run(...)` 以保持既有固定 quantum 单测契约。
+  - `TimeWheelCraftingCpuPool.java`：切换至 `ProductiveDispatchScheduler.runAdaptive`（`32..512`），消除每 tick 冗余 `List.copyOf(activeCpus.values())`，并预留 `adapterEpoch` / `bumpAdapterEpoch()` 供 Phase 3 开关热切换使用。
+  - `Ae2LtTimeWheelCraftingCpuLogic.java`：
+    1. 拆离 `beginPhysicalSchedulingTick(now)` 与 `dispatchPhysicalQuantum(...)`，每 tick 仅执行一次前置交付维护与 `prepareScheduler`，并将 `beginStatusChangeBatch`/`endStatusChangeBatch` 合并到整个物理 tick 末尾；
+    2. `TaskProgress` 内联 `queueSlot` 实现 $O(1)$ 惰性 `unscheduleTask`，普通订单 `pollDueTask` 降至 $O(1)$ + `preferredTask` 直取，含 `IPrioritizedCraftingTask` 订单使用当前槽懒迁移 `PriorityQueue` 降至 $O(\log B)$；
+    3. 新增 `suppressingRollbackWake` 作用域，包裹 `pushBulkForTask` / `pushFastPathForTask` / `pushOnePattern` 的提取回滚与 `reinject`，彻底消除回灌误唤醒，同时保留 `materialReadiness` 与 `inputAllocator` 实时同步；新增 `ordinaryBulkCap`（初始 64）平滑预取窗口；
+    4. `pushBulkForTask` 将能量 `MODULATE` 扣减、记账与产物注册合并至 `finally` 一次完成（确保正常/截断/中途抛异常下能量与库存 100% 守恒）；
+    5. 新增 `busyBackoffTicks`（`1 -> 2 -> 4 -> 8`）有界指数退避、`tasksByOutputPrimary` 产物回流早唤醒，以及 Discovery 阶段（`maxOps == 1`）`probeBudget` 收敛至 `[64, 256]`；
+    6. 新增跨 tick `nonBatchTasks` 缓存，同时绑定 `CraftingProviderRevision`、池级 `adapterEpoch` 与 `OverloadedPatternProviderLogic.adaptiveBatchToggleEpoch()`（在 `OverloadedPatternProviderBlockEntity.setAdaptiveBatchEnabled` 递增，零热路径开销感知过载供应器动态切换）；`CraftingDispatch` 改为按需惰性激活。
+  - `TimeWheelInputExtractor.java`：`bulkExtract` 新增 `buildScaledInputs` 开关（普通与快路径传 `false` 跳过冗余 `scaledInputs` 构造）；`BulkResult` 预展扁平数组 `flatSingle*` / `flatScalable*` / `flatShared*`，`cloneSingleCopy`、`reinject`、`markDispatched` 消除两层 `KeyCounter` 迭代。
+  - 测试：`ProductiveDispatchSchedulerTest` 新增 3 条 `runAdaptive` 用例；新增 `TimeWheelSchedulerOptimizationTest` 验证 1→2→4→8 退避、产物回流早唤醒、回灌抑制 vs 真实到货唤醒、优先任务顺序与惰性取消、`adapterEpoch` 缓存失效。
+- **实测对照**：详见 [benchmarks.md](benchmarks.md#phase-2-天枢-cpu-调度性能优化实测对照)。
