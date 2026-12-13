@@ -683,6 +683,7 @@ dependencies {
 }
 
 tasks.named('test', Test) {
+    systemProperty 'ae2lt.provider.acceptance', providers.gradleProperty('providerAcceptance').getOrElse('false')
     useJUnitPlatform {
         excludeTags 'adaptive-batch-stress'
     }
@@ -690,6 +691,7 @@ tasks.named('test', Test) {
 
 tasks.register('adaptiveBatchStress', Test) {
     description = 'Runs the executable 512-target adaptive batch acceptance models.'
+    systemProperty 'ae2lt.provider.acceptance', providers.gradleProperty('providerAcceptance').getOrElse('false')
     group = 'verification'
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath

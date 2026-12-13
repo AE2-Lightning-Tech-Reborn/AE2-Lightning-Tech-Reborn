@@ -39,11 +39,12 @@ One tool manages wireless face connections for Overloaded Pattern Providers, Ove
 * **Normal vs. Wireless**: Normal mode pushes to adjacent targets; Wireless mode dispatches to bound target faces. One execution of a pattern goes to a single target; for machines requiring distinct faces per ingredient, use directional patterns or a compatible layout.
 * **Blocking & Distribution**: Standard blocking checks whether the target already contains relevant inputs; same-pattern blocking compares against the last accepted pattern. Distribution strategies control multi-target selection order.
 * **Adaptive Scaling**: Probes compatible targets and patterns to push larger batches based on active demand and available target space.
+* **Wireless speed** controls how often the provider probes machines. Normal mode reduces unnecessary checks on steady production lines. With even distribution and adaptive scaling, fast mode probes more frequently to keep up with changing processing speeds. When the server approaches its tick time target, providers share a time budget for wireless batches.
 
 ## Output Return & Input Filtering
 
 * **Return Modes**: Choose disabled, active auto-return, or passive acceptance of machine auto-exports.
-* **Active Return Timing**: Adjacent and wireless targets share one backoff poller—starting at **20 ticks** when active and backing off to **40 → 80 → 128 ticks** while idle. Any new dispatch or returned output resets the interval to **20 ticks**, and AUTO mode also sweeps completed outputs before dispatching new ingredients.
+* **Active return timing** checks each target face independently. AUTO collects finished outputs before sending inputs and scans each face at most once per tick. After a successful dispatch it schedules a check in 2 ticks for fast wireless mode or 4 ticks otherwise. Idle intervals grow to 20, 40, 80 and 128 ticks. Large groups of simultaneous checks are spread over multiple ticks.
 * **Input Filtering**: When enabled, active extraction and passive acceptance only admit items matching outputs declared by loaded patterns (respecting Overload Pattern match rules). Disabling it allows undeclared byproducts and other extractable contents from the target face.
 
 <OptionalSection modId="mekanism">

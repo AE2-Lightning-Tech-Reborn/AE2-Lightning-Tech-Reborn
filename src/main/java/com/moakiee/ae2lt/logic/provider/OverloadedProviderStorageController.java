@@ -2,8 +2,11 @@ package com.moakiee.ae2lt.logic.provider;
 
 import com.moakiee.ae2lt.logic.persistence.PatternStorageSavedData;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.function.Consumer;
 
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -21,10 +24,12 @@ import appeng.helpers.patternprovider.PatternProviderReturnInventory;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity;
 import com.moakiee.ae2lt.mixin.PatternProviderLogicAccessor;
 
-/** Large-provider SavedData lifecycle and lossless capacity-shrink recovery. */
+/** Provider SavedData, inventory salvage and pending machine outputs. */
 final class OverloadedProviderStorageController {
     private static final String TAG_RESTORE_OVERFLOW =
             "ae2lt:restore_overflow";
+    private static final String TAG_RETURN_OVERFLOW = "ae2lt:return_overflow";
+    private final ArrayDeque<GenericStack> pendingOutputs = new ArrayDeque<>();
     private final OverloadedPatternProviderBlockEntity host;
     private final PatternProviderLogicAccessor logic;
     private final int totalCapacity;
@@ -41,19 +46,46 @@ final class OverloadedProviderStorageController {
     }
 
     boolean hasPendingRestore() {
-        return !pendingRestore.isEmpty();
+        return !pendingRestore.isEmpty() || !pendingOutputs.isEmpty();
+    }
+
+    // Only output recovery can satisfy a crafting lock. Inventory salvage
+    // shares the NBT codec but must never count as a returned craft.
+    void retainOutput(AEKey key, long amount) {
+        if (amount > 0) pendingOutputs.addLast(new GenericStack(key, amount));
+    }
+
+    void drainOutputs(NetworkInserter inserter, Consumer<GenericStack> returned, Runnable saveChanges) {
+        int count = Math.min(9, pendingOutputs.size());
+        for (int i = 0; i < count; i++) {
+            var stack = pendingOutputs.getFirst();
+            long left = inserter.insert(stack.what(), stack.amount());
+            pendingOutputs.removeFirst();
+            if (left > 0) {
+                pendingOutputs.addLast(left == stack.amount() ? stack : new GenericStack(stack.what(), left));
+            }
+            if (left < stack.amount()) {
+                returned.accept(new GenericStack(stack.what(), stack.amount() - left));
+                saveChanges.run();
+            }
+        }
     }
 
     void writeToNBT(
             CompoundTag tag, HolderLookup.Provider registries) {
-        if (pendingRestore.isEmpty()) {
+        writeStacks(tag, registries, TAG_RESTORE_OVERFLOW, pendingRestore);
+        writeStacks(tag, registries, TAG_RETURN_OVERFLOW, pendingOutputs);
+    }
+
+    private static void writeStacks(CompoundTag tag, HolderLookup.Provider registries,
+            String name, Collection<GenericStack> stacks) {
+        if (stacks.isEmpty()) {
+            tag.remove(name);
             return;
         }
         var list = new ListTag();
-        for (var stack : pendingRestore) {
-            list.add(GenericStack.writeTag(registries, stack));
-        }
-        tag.put(TAG_RESTORE_OVERFLOW, list);
+        for (var stack : stacks) list.add(GenericStack.writeTag(registries, stack));
+        tag.put(name, list);
     }
 
     void readFromNBT(
@@ -62,12 +94,21 @@ final class OverloadedProviderStorageController {
             PatternProviderReturnInventory returnInventory) {
         needsSavedDataLoad = totalCapacity > 36
                 && !hasPatternInventoryContents();
+        readPendingOutputs(tag, registries);
         pendingRestore.clear();
         salvageTruncatedNbtSlots(tag, registries, returnInventory);
         if (tag.contains(TAG_RESTORE_OVERFLOW, Tag.TAG_LIST)) {
             pendingRestore.addAll(readGenericStackList(
                     registries,
                     tag.getList(TAG_RESTORE_OVERFLOW, Tag.TAG_COMPOUND)));
+        }
+    }
+
+    void readPendingOutputs(CompoundTag tag, HolderLookup.Provider registries) {
+        pendingOutputs.clear();
+        if (tag.contains(TAG_RETURN_OVERFLOW, Tag.TAG_LIST)) {
+            pendingOutputs.addAll(readGenericStackList(registries,
+                    tag.getList(TAG_RETURN_OVERFLOW, Tag.TAG_COMPOUND)));
         }
     }
 
@@ -99,6 +140,9 @@ final class OverloadedProviderStorageController {
     }
 
     void addDrops(List<ItemStack> drops) {
+        for (var stack : pendingOutputs) {
+            stack.what().addDrops(stack.amount(), drops, host.getLevel(), host.getBlockPos());
+        }
         for (var stack : pendingRestore) {
             stack.what().addDrops(
                     stack.amount(), drops, host.getLevel(), host.getBlockPos());
@@ -109,6 +153,7 @@ final class OverloadedProviderStorageController {
     }
 
     void clear() {
+        pendingOutputs.clear();
         if (totalCapacity > 36) {
             removeSavedData();
         }

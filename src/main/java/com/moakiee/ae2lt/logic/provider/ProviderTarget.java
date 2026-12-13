@@ -37,7 +37,6 @@ import com.moakiee.thunderbolt.CoreConfig;
  * cooldowns, probes, penalties and fairness remains outside this class.</p>
  */
 public class ProviderTarget extends TargetAddress {
-    private static final int STORAGE_TARGET_CACHE_TTL = 20;
     private static final int BATCH_HISTORY_TTL = 100;
 
     private final ProviderTargetRuntime runtime =
@@ -56,6 +55,13 @@ public class ProviderTarget extends TargetAddress {
 
     @Nullable
     public final BlockEntity resolveBlockEntity(ServerLevel level) {
+        long gameTick = level.getGameTime();
+        if (runtime.blockEntityTick == gameTick && runtime.blockEntityRef != null) {
+            var cached = runtime.blockEntityRef.get();
+            if (cached != null && !cached.isRemoved() && cached.getLevel() == level) {
+                return cached;
+            }
+        }
         if (!dimension().equals(level.dimension()) || !level.isLoaded(pos())) {
             invalidatePhysicalState();
             return null;
@@ -75,6 +81,7 @@ public class ProviderTarget extends TargetAddress {
             invalidatePhysicalState();
             runtime.blockEntityRef = new WeakReference<>(current);
         }
+        runtime.blockEntityTick = gameTick;
         return current;
     }
 
@@ -89,6 +96,19 @@ public class ProviderTarget extends TargetAddress {
             runtime.adapterResolved = true;
         }
         return runtime.adapter;
+    }
+
+    private AE2NativeMachineAdapter.TargetFaceCacheEntry resolveNativeEntry(
+            ServerLevel level, Direction face, BlockEntity blockEntity) {
+        int faceIndex = face.get3DDataValue();
+        var cached = runtime.nativeEntries[faceIndex];
+        if (cached != null && cached.isValid(blockEntity)) {
+            return cached;
+        }
+        var resolved = AE2NativeMachineAdapter.INSTANCE.resolveEntry(
+                level, pos(), face, blockEntity, level.getGameTime());
+        runtime.nativeEntries[faceIndex] = resolved;
+        return resolved;
     }
 
     @Nullable
@@ -108,6 +128,11 @@ public class ProviderTarget extends TargetAddress {
             return null;
         }
         long gameTick = level.getGameTime();
+        var adapter = resolveAdapter(level);
+        if (adapter == AE2NativeMachineAdapter.INSTANCE) {
+            return resolveNativeEntry(level, face, blockEntity)
+                    .patternTarget(level, blockEntity, source, gameTick);
+        }
         int faceIndex = face.get3DDataValue();
         var cached = runtime.storageTargets[faceIndex];
         if (cached != null && cached.isValid(blockEntity, gameTick)) {
@@ -124,9 +149,9 @@ public class ProviderTarget extends TargetAddress {
         return resolved;
     }
 
-    private boolean isBlocked(
+    public final boolean isBlocked(
             ServerLevel level,
-            @Nullable PatternProviderTarget target,
+            IActionSource source,
             IPatternDetails pattern,
             boolean craftingLocked,
             boolean blockingEnabled,
@@ -148,6 +173,7 @@ public class ProviderTarget extends TargetAddress {
                         runtime.lastSuccessfulPattern, pattern)) {
             return false;
         }
+        var target = resolveStorageTarget(level, source);
         if (target == null) {
             return false;
         }
@@ -167,28 +193,25 @@ public class ProviderTarget extends TargetAddress {
         return blocked;
     }
 
-    public final boolean isBlocked(
-            ServerLevel level,
-            IActionSource source,
-            IPatternDetails pattern,
-            boolean craftingLocked,
-            boolean blockingEnabled,
-            boolean samePatternMode,
-            Set<AEKey> patternInputs) {
-        return isBlocked(
-                level,
-                resolveStorageTarget(level, source),
-                pattern,
-                craftingLocked,
-                blockingEnabled,
-                samePatternMode,
-                patternInputs);
-    }
-
     public final boolean canAccept(
             ServerLevel level, IPatternDetails pattern) {
         var resolvedAdapter = resolveAdapter(level);
-        return resolvedAdapter != null && resolvedAdapter.canAccept(
+        if (resolvedAdapter == null) {
+            return false;
+        }
+        if (resolvedAdapter == AE2NativeMachineAdapter.INSTANCE) {
+            var blockEntity = resolveBlockEntity(level);
+            if (blockEntity == null) {
+                return false;
+            }
+            var entry = resolveNativeEntry(level, boundFace(), blockEntity);
+            var machine = entry.craftingMachine(level, level.getGameTime());
+            if (machine != null && machine.acceptsPlans()) {
+                return true;
+            }
+            return pattern.supportsPushInputsToExternalInventory();
+        }
+        return resolvedAdapter.canAccept(
                 level, pos(), boundFace(), pattern);
     }
 
@@ -197,7 +220,19 @@ public class ProviderTarget extends TargetAddress {
             IPatternDetails pattern,
             IActionSource source) {
         var resolvedAdapter = resolveAdapter(level);
-        return resolvedAdapter != null && resolvedAdapter.canAccept(
+        if (resolvedAdapter == null) {
+            return false;
+        }
+        if (resolvedAdapter == AE2NativeMachineAdapter.INSTANCE) {
+            var blockEntity = resolveBlockEntity(level);
+            if (blockEntity == null) {
+                return false;
+            }
+            var entry = resolveNativeEntry(level, boundFace(), blockEntity);
+            var storageTarget = entry.patternTarget(level, blockEntity, source, level.getGameTime());
+            return AE2NativeMachineAdapter.INSTANCE.canAccept(level, entry, pattern, storageTarget);
+        }
+        return resolvedAdapter.canAccept(
                 level,
                 pos(),
                 boundFace(),
@@ -208,13 +243,31 @@ public class ProviderTarget extends TargetAddress {
     public final boolean supportsBatch(
             ServerLevel level, IPatternDetails pattern) {
         var resolvedAdapter = resolveAdapter(level);
-        return resolvedAdapter != null && resolvedAdapter.supportsBatch(
+        if (resolvedAdapter == null) {
+            return false;
+        }
+        if (resolvedAdapter == AE2NativeMachineAdapter.INSTANCE) {
+            var blockEntity = resolveBlockEntity(level);
+            return blockEntity != null
+                    && AE2NativeMachineAdapter.INSTANCE.supportsBatch(
+                            level, resolveNativeEntry(level, boundFace(), blockEntity));
+        }
+        return resolvedAdapter.supportsBatch(
                 level, pos(), boundFace(), pattern);
     }
 
     public final boolean hasUnboundedInputCapacity(ServerLevel level, KeyCounter[] inputs) {
         var adapter = resolveAdapter(level);
-        return adapter != null && adapter.hasUnboundedInputCapacity(level, pos(), boundFace(), inputs);
+        if (adapter == null) {
+            return false;
+        }
+        if (adapter == AE2NativeMachineAdapter.INSTANCE) {
+            var blockEntity = resolveBlockEntity(level);
+            return blockEntity != null
+                    && AE2NativeMachineAdapter.INSTANCE.hasUnboundedInputCapacity(
+                            level, blockEntity, resolveNativeEntry(level, boundFace(), blockEntity), inputs);
+        }
+        return adapter.hasUnboundedInputCapacity(level, pos(), boundFace(), inputs);
     }
 
     /**
@@ -262,9 +315,47 @@ public class ProviderTarget extends TargetAddress {
             PatternInputAcceptance inputAcceptance,
             Set<AEKey> patternInputs,
             IActionSource source) {
+        return pushCopies(
+                level, pattern, inputs, null, copies, inputAcceptance, patternInputs, source);
+    }
+
+    final PushResult pushCopies(
+            ServerLevel level,
+            IPatternDetails pattern,
+            KeyCounter[] inputs,
+            @Nullable AE2NativeMachineAdapter.PlannedInputs plannedOneCopy,
+            int copies,
+            PatternInputAcceptance inputAcceptance,
+            Set<AEKey> patternInputs,
+            IActionSource source) {
         var resolvedAdapter = resolveAdapter(level);
         if (resolvedAdapter == null) {
             return PushResult.REJECTED;
+        }
+        if (resolvedAdapter == AE2NativeMachineAdapter.INSTANCE) {
+            var blockEntity = resolveBlockEntity(level);
+            if (blockEntity == null) {
+                return PushResult.REJECTED;
+            }
+            long now = level.getGameTime();
+            var entry = resolveNativeEntry(level, boundFace(), blockEntity);
+            var cachedTarget = entry.patternTarget(level, blockEntity, source, now);
+            return AE2NativeMachineAdapter.INSTANCE.pushCopies(
+                    level,
+                    pos(),
+                    boundFace(),
+                    blockEntity,
+                    entry,
+                    pattern,
+                    inputs,
+                    plannedOneCopy,
+                    copies,
+                    inputAcceptance,
+                    false,
+                    patternInputs,
+                    source,
+                    cachedTarget,
+                    now);
         }
         return resolvedAdapter.pushCopies(
                 level,
@@ -537,7 +628,9 @@ public class ProviderTarget extends TargetAddress {
 
         var state = runtime.batchSteps.computeIfAbsent(
                 pattern, ignored -> new BatchStepState());
-        var previousState = state.snapshot();
+        // A new attempt tick alone changes the persisted snapshot. Compare
+        // all fields only on a repeat call during the same tick.
+        var previousState = state.lastAttemptTick == gameTick ? state.snapshot() : null;
         state.expireIfIdle(
                 gameTick, preserveBatchHistoryOnRejection);
         state.lastAttemptTick = gameTick;
@@ -566,7 +659,7 @@ public class ProviderTarget extends TargetAddress {
                     preserveBatchHistoryOnRejection,
                     pushChunk);
         }
-        if (!previousState.equals(state.snapshot())) {
+        if (previousState == null || !previousState.equals(state.snapshot())) {
             runtime.batchHistoryDirty = true;
         }
         return result;
@@ -1091,16 +1184,27 @@ public class ProviderTarget extends TargetAddress {
             ServerLevel level, AllowedOutputFilter allowedOutputs, IActionSource source,
             MachineAdapter.OutputSink sink, boolean machineAdaptationEnabled) {
         var resolvedAdapter = resolveAdapter(level);
-        return resolvedAdapter == null
-                ? OutputReturnResult.UNAVAILABLE
-                : resolvedAdapter.extractOutputs(
-                        level,
-                        pos(),
-                        boundFace(),
-                        allowedOutputs,
-                        source,
-                        sink,
-                        machineAdaptationEnabled);
+        if (resolvedAdapter == null) {
+            return OutputReturnResult.UNAVAILABLE;
+        }
+        if (resolvedAdapter == AE2NativeMachineAdapter.INSTANCE) {
+            var blockEntity = resolveBlockEntity(level);
+            if (blockEntity == null) {
+                return OutputReturnResult.UNAVAILABLE;
+            }
+            long now = level.getGameTime();
+            var entry = resolveNativeEntry(level, boundFace(), blockEntity);
+            return AE2NativeMachineAdapter.INSTANCE.extractOutputs(
+                    level, blockEntity, entry, allowedOutputs, source, sink, machineAdaptationEnabled, now);
+        }
+        return resolvedAdapter.extractOutputs(
+                level,
+                pos(),
+                boundFace(),
+                allowedOutputs,
+                source,
+                sink,
+                machineAdaptationEnabled);
     }
 
     /**
@@ -1242,9 +1346,11 @@ public class ProviderTarget extends TargetAddress {
 
     private void invalidateResolvedPhysicalCaches() {
         runtime.blockEntityRef = null;
+        runtime.blockEntityTick = Long.MIN_VALUE;
         runtime.adapter = null;
         runtime.adapterResolved = false;
         Arrays.fill(runtime.storageTargets, null);
+        Arrays.fill(runtime.nativeEntries, null);
         runtime.blockedThisTick.clear();
         runtime.blockedGameTick = Long.MIN_VALUE;
         runtime.lastOutputReturnScanTick = Long.MIN_VALUE;
@@ -1257,11 +1363,14 @@ public class ProviderTarget extends TargetAddress {
     private static final class ProviderTargetRuntime {
         @Nullable
         private WeakReference<BlockEntity> blockEntityRef;
+        private long blockEntityTick = Long.MIN_VALUE;
         @Nullable
         private MachineAdapter adapter;
         private boolean adapterResolved;
         private final CachedStorageTarget[] storageTargets =
                 new CachedStorageTarget[Direction.values().length];
+        private final AE2NativeMachineAdapter.TargetFaceCacheEntry[] nativeEntries =
+                new AE2NativeMachineAdapter.TargetFaceCacheEntry[Direction.values().length];
         private final Set<PatternProviderTarget> blockedThisTick =
                 Collections.newSetFromMap(new IdentityHashMap<>());
         private long blockedGameTick = Long.MIN_VALUE;
@@ -1418,9 +1527,15 @@ public class ProviderTarget extends TargetAddress {
             backingOff = false;
         }
 
+        private int reservoirTailSearchResolution() {
+            long total = 2L * Math.max(1, provenChunk) + reservoirTailLower;
+            return Math.max(1, (int) Math.min(Integer.MAX_VALUE, total >> 7));
+        }
+
         private boolean isReservoirTailSearching() {
             return reservoirMode
-                    && reservoirTailUpperExclusive - reservoirTailLower > 1;
+                    && reservoirTailUpperExclusive - reservoirTailLower
+                            > reservoirTailSearchResolution();
         }
 
         private int reservoirTailCandidate(long gameTick) {
@@ -1428,7 +1543,7 @@ public class ProviderTarget extends TargetAddress {
                 return reservoirTailLower;
             }
             int gap = reservoirTailUpperExclusive - reservoirTailLower;
-            if (gap <= 1) {
+            if (gap <= reservoirTailSearchResolution()) {
                 if (reservoirTailSuppressed) {
                     return 0;
                 }
@@ -1498,7 +1613,7 @@ public class ProviderTarget extends TargetAddress {
     private static final class CachedStorageTarget {
         private final WeakReference<BlockEntity> blockEntity;
         private final PatternProviderTarget target;
-        private final long createdTick;
+        private long refreshTick;
 
         private CachedStorageTarget(
                 BlockEntity blockEntity,
@@ -1506,12 +1621,20 @@ public class ProviderTarget extends TargetAddress {
                 long createdTick) {
             this.blockEntity = new WeakReference<>(blockEntity);
             this.target = target;
-            this.createdTick = createdTick;
+            this.refreshTick = ProviderCacheRefresh.next(blockEntity.getBlockPos(), createdTick);
         }
 
         private boolean isValid(BlockEntity current, long gameTick) {
-            return blockEntity.get() == current
-                    && gameTick - createdTick < STORAGE_TARGET_CACHE_TTL;
+            if (blockEntity.get() != current) {
+                return false;
+            }
+            long reuseUntil = ProviderCacheRefresh.reuseUntilOrRefreshNow(
+                    current.getBlockPos(), gameTick, refreshTick);
+            if (reuseUntil != 0L) {
+                refreshTick = reuseUntil;
+                return true;
+            }
+            return false;
         }
     }
 }

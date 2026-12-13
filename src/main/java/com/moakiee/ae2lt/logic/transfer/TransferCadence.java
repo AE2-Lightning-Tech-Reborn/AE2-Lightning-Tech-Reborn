@@ -118,10 +118,49 @@ public final class TransferCadence {
         return delay;
     }
 
+    /**
+     * Re-anchors timing after an unpolled idle gap (order gap, CPU starvation,
+     * or budget deferral) so elapsed idle time is never mislearned as a slower
+     * machine cycle. Preserves the learned capacity estimate.
+     */
+    public int reanchorAfterGap(long tick, long amount, long gapTicks) {
+        if (amount <= 0) throw new IllegalArgumentException("A successful transfer must move something");
+        expireIfIdle(tick);
+        capacityEstimate = Math.max(capacityEstimate, amount);
+        if (gapTicks >= fullInterval) {
+            fullInterval = 1;
+            rapidSamples = 4;
+        } else {
+            rapidSamples = Math.max(rapidSamples, 2);
+        }
+        lastSuccessTick = tick;
+        lastActivityTick = tick;
+        lastAmount = amount;
+        rejectedElapsed = 0;
+        fasterCandidate = 0;
+        nextInterval = probeDelay(fullInterval, rapidSamples > 0);
+        nextExploratory = nextInterval < fullInterval;
+        return nextInterval;
+    }
+
+    /** Resets timing after a confirmed machine/group speedup while keeping capacity. */
+    public void resetForSpeedup(long tick) {
+        lastSuccessTick = Long.MIN_VALUE;
+        lastActivityTick = tick;
+        fullInterval = 1;
+        nextInterval = 1;
+        fasterCandidate = 0;
+        rapidSamples = 4;
+        rejectedElapsed = 0;
+        nextExploratory = false;
+    }
+
     public boolean isEarlyProbe() { return nextExploratory; }
     public boolean wasBlocked() { return rejectedElapsed > 0; }
     public boolean hasSuccess() { return lastSuccessTick != Long.MIN_VALUE; }
     public long estimatedCapacity() { return capacityEstimate; }
+    public int fullInterval() { return fullInterval; }
+    public long lastSuccessTick() { return lastSuccessTick; }
 
     public boolean expireIfIdle(long tick) {
         if (lastActivityTick != Long.MIN_VALUE

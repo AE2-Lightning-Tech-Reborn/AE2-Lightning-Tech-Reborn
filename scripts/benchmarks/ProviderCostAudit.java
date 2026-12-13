@@ -28,8 +28,42 @@ public class ProviderCostAudit {
             long ns=System.nanoTime()-start, bytes=bean.getThreadAllocatedBytes(Thread.currentThread().threadId())-before;
             System.out.printf("return-snapshot round=%d targets=1024 calls=10000 ns/call=%d bytes/call=%.1f due=%d%n",round,ns/10000,bytes/10000.0,sweep.nextDueTick());
         }
+        measureActiveSweep(snapshot, 1);
+        measureActiveSweep(snapshot, snapshot.size());
         measureDispatch();
     }
+    private static void measureActiveSweep(List<WirelessConnection> targets, int active) {
+        var bean = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        long thread = Thread.currentThread().threadId();
+        var sweep = new ProviderReturnSweep();
+        sweep.synchronize(targets, 0);
+        for (int round = 0; round < 3; round++) {
+            long scans = 0;
+            long before = bean.getThreadAllocatedBytes(thread);
+            long start = System.nanoTime();
+            for (int tick = round * 3072; tick < (round + 1) * 3072; tick++) {
+                for (int i = 0; i < active; i++) {
+                    var target = targets.get(i);
+                    if (target.claimOutputReturnScan(tick)) {
+                        sweep.recordScan(target, tick, OutputReturnResult.EMPTY, true);
+                    }
+                    sweep.recordDispatch(target, tick, true);
+                }
+                for (int i = 0; i < 64; i++) {
+                    var target = sweep.pollDue(tick);
+                    if (target == null) break;
+                    scans++;
+                    sweep.recordScan(target, tick, OutputReturnResult.EMPTY, true);
+                }
+            }
+            long elapsed = System.nanoTime() - start;
+            long bytes = bean.getThreadAllocatedBytes(thread) - before;
+            System.out.printf("return-sweep round=%d active=%d scans/tick=%.2f ns/tick=%d bytes/tick=%.2f%n",
+                    round, active, scans / 3072.0, elapsed / 3072, bytes / 3072.0);
+            if (round > 0) assertEquals((targets.size() - active) * 24L, scans);
+        }
+    }
+
     private static void measureDispatch() {
         var platformBean = ManagementFactory.getThreadMXBean();
         var bean = platformBean instanceof com.sun.management.ThreadMXBean supported ? supported : null;
