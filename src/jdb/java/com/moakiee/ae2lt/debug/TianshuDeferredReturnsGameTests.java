@@ -15,6 +15,7 @@ import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.networking.IGrid;
+import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.networking.security.IActionSource;
@@ -28,8 +29,10 @@ import appeng.api.storage.MEStorage;
 import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
 import appeng.crafting.CraftingPlan;
 import appeng.me.service.CraftingService;
+import appeng.menu.me.crafting.CraftingStatusMenu;
 import com.moakiee.ae2lt.blockentity.MatrixControllerBlockEntity;
 import com.moakiee.ae2lt.crafting.runtime.api.DeferredCraftingProvider;
+import com.moakiee.ae2lt.crafting.timewheel.SeedRecoveryMenuState;
 import com.moakiee.ae2lt.crafting.matrix.core.CraftingCoreHost;
 import com.moakiee.ae2lt.crafting.matrix.core.CraftingCoreRegistry;
 import com.moakiee.ae2lt.crafting.matrix.core.MolecularCopyAssembler;
@@ -411,6 +414,11 @@ public final class TianshuDeferredReturnsGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void recoveryFollowsSelectedCpuInStatusMenu(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.MENU);
+    }
+
+    @GameTest(template = "empty")
     public static void secondCancellationReturnsHeldItemsToNetwork(GameTestHelper helper) {
         runCancellation(helper, CancelAt.FORCE_HELD);
     }
@@ -719,7 +727,7 @@ public final class TianshuDeferredReturnsGameTests {
     }
 
     private enum CancelAt {
-        IN_FLIGHT, RETURNED, RECYCLING, CYCLE_END, RELOAD, LINK, PARALLEL, NETWORK, FORCE, FORCE_HELD, SPLIT, FULL_DRIVE
+        IN_FLIGHT, RETURNED, RECYCLING, CYCLE_END, RELOAD, LINK, PARALLEL, NETWORK, FORCE, FORCE_HELD, MENU, SPLIT, FULL_DRIVE
     }
 
     private static void runCancellation(GameTestHelper helper, CancelAt stage) {
@@ -759,7 +767,9 @@ public final class TianshuDeferredReturnsGameTests {
                 if (stage == CancelAt.CYCLE_END) run.flush();
             }
         }
-        if (stage == CancelAt.LINK) {
+        if (stage == CancelAt.MENU) {
+            cancelViaStatusMenu(helper, run.cpu());
+        } else if (stage == CancelAt.LINK) {
             logic.getLastLink().cancel();
             run.tick();
         } else {
@@ -771,7 +781,9 @@ public final class TianshuDeferredReturnsGameTests {
             logic.readFromNBT(saved, level.registryAccess());
             helper.assertTrue(run.cpu().getDisplayedOutput() == null, "cancelled order stays hidden");
         }
-        if (stage != CancelAt.CYCLE_END) helper.assertTrue(logic.isSoftCancelling(), "recovery active");
+        if (stage != CancelAt.CYCLE_END && stage != CancelAt.MENU) {
+            helper.assertTrue(logic.isSoftCancelling(), "recovery active");
+        }
         if (stage == CancelAt.SPLIT) {
             helper.assertTrue(logic.insert(target, 1, Actionable.MODULATE) == 1, "first unit returned");
             run.pending().remove(target, 1);
@@ -789,8 +801,8 @@ public final class TianshuDeferredReturnsGameTests {
             logic.readFromNBT(saved, level.registryAccess());
             drive.remainingCapacity = 1;
         }
-        boolean forced = stage == CancelAt.FORCE || stage == CancelAt.FORCE_HELD;
-        if (forced) {
+        boolean forced = stage == CancelAt.FORCE || stage == CancelAt.FORCE_HELD || stage == CancelAt.MENU;
+        if (forced && stage != CancelAt.MENU) {
             if (stage == CancelAt.FORCE_HELD) {
                 run.flush();
             } else {
@@ -1069,6 +1081,60 @@ public final class TianshuDeferredReturnsGameTests {
         runStorageStatusMenuTest(helper, true);
     }
 
+    private static void cancelViaStatusMenu(GameTestHelper helper, TimeWheelCraftingCPU cpu) {
+        var packets = new ArrayList<appeng.core.network.ClientboundPacket>();
+        var player = recordingPlayer(helper, packets);
+        class Monitor extends CraftingStatusMenu {
+            Monitor() {
+                super(27, player.getInventory(), null);
+                setValidMenu(true);
+            }
+            void select(ICraftingCPU selected) {
+                setCPU(selected);
+                cpuList = new CraftingCpuList(List.of(new CraftingCpuListEntry(getSelectedCpuSerial(),
+                        1024, 1, null, CpuSelectionMode.ANY, null, 0, 0)));
+            }
+        }
+        var menu = new Monitor();
+        var receiver = new Monitor();
+        var state = (SeedRecoveryMenuState) receiver;
+        var other = new net.pedroksl.advanced_ae.common.cluster.AdvCraftingCPU(null, UUID.randomUUID(), 1024) {
+            int cancellations;
+            @Override public void cancelJob() { cancellations++; }
+            @Override public CpuSelectionMode getSelectionMode() { return CpuSelectionMode.ANY; }
+        };
+        try {
+            menu.select(cpu);
+            menu.cancelCrafting();
+            menu.broadcastChanges();
+            syncMenuFields(packets, receiver, helper.getLevel());
+            helper.assertTrue(state.ae2lt$isRecoveringSeeds(), "first cancel synchronizes recovery");
+
+            packets.clear();
+            menu.select(other);
+            menu.broadcastChanges();
+            syncMenuFields(packets, receiver, helper.getLevel());
+            helper.assertTrue(!state.ae2lt$isRecoveringSeeds(), "other CPU clears recovery");
+            menu.cancelCrafting();
+            helper.assertTrue(other.cancellations == 1 && cpu.getCraftingLogic().isSoftCancelling(),
+                    "cancelling the other CPU leaves recovery running");
+
+            packets.clear();
+            menu.select(cpu);
+            menu.broadcastChanges();
+            syncMenuFields(packets, receiver, helper.getLevel());
+            helper.assertTrue(state.ae2lt$isRecoveringSeeds(), "reselecting the CPU restores recovery");
+            packets.clear();
+            menu.cancelCrafting();
+            menu.broadcastChanges();
+            syncMenuFields(packets, receiver, helper.getLevel());
+            helper.assertTrue(!state.ae2lt$isRecoveringSeeds() && !cpu.isBusy() && other.cancellations == 1,
+                    "second cancel only ends the selected recovery");
+        } finally {
+            menu.removed(player);
+        }
+    }
+
     private static void runStorageStatusMenuTest(GameTestHelper helper, boolean processing) throws Exception {
         var fixture = new Fixture(helper.getLevel(), true);
         if (processing) fixture.submitProcessingJob(helper.getLevel());
@@ -1080,18 +1146,7 @@ public final class TianshuDeferredReturnsGameTests {
                 "completed production keeps the CPU visible until all output is stored");
 
         var packets = new java.util.ArrayList<appeng.core.network.ClientboundPacket>();
-        var player = net.neoforged.neoforge.common.util.FakePlayerFactory.get(helper.getLevel(),
-                new com.mojang.authlib.GameProfile(UUID.randomUUID(), "StorageStatus"));
-        new net.minecraft.server.network.ServerGamePacketListenerImpl(helper.getLevel().getServer(),
-                new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND),
-                player, net.minecraft.server.network.CommonListenerCookie.createInitial(player.getGameProfile(), false)) {
-            @Override public void send(net.minecraft.network.protocol.Packet<?> packet) {
-                if (packet instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket custom
-                        && custom.payload() instanceof appeng.core.network.ClientboundPacket payload) {
-                    packets.add(payload);
-                }
-            }
-        };
+        var player = recordingPlayer(helper, packets);
         var menu = new StatusMenu(player.getInventory());
         var receivingMenu = new StatusMenu(player.getInventory());
         menu.select(fixture.cpu);
@@ -1172,8 +1227,25 @@ public final class TianshuDeferredReturnsGameTests {
         }
     }
 
+    private static net.minecraft.server.level.ServerPlayer recordingPlayer(GameTestHelper helper,
+            List<appeng.core.network.ClientboundPacket> packets) {
+        var player = net.neoforged.neoforge.common.util.FakePlayerFactory.get(helper.getLevel(),
+                new com.mojang.authlib.GameProfile(UUID.randomUUID(), "StorageStatus"));
+        new net.minecraft.server.network.ServerGamePacketListenerImpl(helper.getLevel().getServer(),
+                new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND),
+                player, net.minecraft.server.network.CommonListenerCookie.createInitial(player.getGameProfile(), false)) {
+            @Override public void send(net.minecraft.network.protocol.Packet<?> packet) {
+                if (packet instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket custom
+                        && custom.payload() instanceof appeng.core.network.ClientboundPacket payload) {
+                    packets.add(payload);
+                }
+            }
+        };
+        return player;
+    }
+
     private static void syncMenuFields(List<appeng.core.network.ClientboundPacket> packets,
-                                       StatusMenu menu, ServerLevel level) {
+                                       appeng.menu.AEBaseMenu menu, ServerLevel level) {
         var packet = packets.stream().filter(appeng.core.network.clientbound.GuiDataSyncPacket.class::isInstance)
                 .map(appeng.core.network.clientbound.GuiDataSyncPacket.class::cast).findFirst().orElseThrow();
         var buffer = new net.minecraft.network.RegistryFriendlyByteBuf(
