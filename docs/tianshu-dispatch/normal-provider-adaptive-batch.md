@@ -130,9 +130,9 @@ provider (已由 Thunderbolt 排除 IBatchCraftingProvider 原生实现)
   - 复用现有图标 `TextureToggleButton.ButtonType.ADAPTIVE_BATCH`（`adaptive_batch_off` / `adaptive_batch_on`）；
   - 点击发送 `sendAction(TianshuControllerActionPacket.Action.TOGGLE_ADAPTIVE_BATCH_NORMAL_PROVIDERS)`；
   - 在 `containerTick()` 中同步 `adaptiveBatchButton.setState(menu.isAdaptiveBatchNormalProvidersEnabled())`；
-  - 开关态 Tooltip 清晰交代范围与边界：
-    - 开：`普通供应器自适应倍增：开` + 灰字说明“仅对此天枢 CPU 推送的普通样板供应器生效；过载样板供应器仍由自身开关独立控制；锁合成/阻挡模式下自动退回单份”。
-    - 关：`普通供应器自适应倍增：关` + 灰字说明“普通样板供应器按原版每次发送一份”。
+  - 开关态 Tooltip 清晰交代范围与边界（带实验性标记，通过 `setTooltip(Tooltip.create(...))` 渲染并自动换行）：
+    - 开：`普通供应器自适应倍增（实验性）：开` + 灰字说明“仅本天枢生效；不影响过载供应器；阻挡或锁合成时退回单份。”
+    - 关：`普通供应器自适应倍增（实验性）：关` + 灰字说明“按原版每次推送一份。”
 
 ---
 

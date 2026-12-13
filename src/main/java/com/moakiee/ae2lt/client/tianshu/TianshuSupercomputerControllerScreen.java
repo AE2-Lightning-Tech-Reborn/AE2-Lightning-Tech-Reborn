@@ -34,6 +34,9 @@ public class TianshuSupercomputerControllerScreen
     private static final EnumMap<CpuMainCoreTier, Long> STORAGE_LIMITS = new EnumMap<>(CpuMainCoreTier.class);
 
     private TextureToggleButton adaptiveBatchButton;
+    private boolean displayedAdaptiveBatch;
+    private Tooltip adaptiveBatchTooltipOn;
+    private Tooltip adaptiveBatchTooltipOff;
 
     public TianshuSupercomputerControllerScreen(
             TianshuSupercomputerControllerMenu menu, Inventory inventory, Component title) {
@@ -56,18 +59,21 @@ public class TianshuSupercomputerControllerScreen
                 "ae2lt.tianshu.gui.algorithm_selection")));
         addToSideBar(selection);
 
+        adaptiveBatchTooltipOn = Tooltip.create(
+                Component.translatable("ae2lt.tianshu.gui.adaptive_batch.on")
+                        .append("\n")
+                        .append(Component.translatable("ae2lt.tianshu.gui.adaptive_batch.on.desc")
+                                .withStyle(ChatFormatting.GRAY)));
+        adaptiveBatchTooltipOff = Tooltip.create(
+                Component.translatable("ae2lt.tianshu.gui.adaptive_batch.off")
+                        .append("\n")
+                        .append(Component.translatable("ae2lt.tianshu.gui.adaptive_batch.off.desc")
+                                .withStyle(ChatFormatting.GRAY)));
         adaptiveBatchButton = new TextureToggleButton(
                 TextureToggleButton.ButtonType.ADAPTIVE_BATCH,
                 state -> sendAction(TianshuControllerActionPacket.Action.TOGGLE_ADAPTIVE_BATCH_NORMAL_PROVIDERS));
-        adaptiveBatchButton.setTooltipOn(List.of(
-                Component.translatable("ae2lt.tianshu.gui.adaptive_batch.on"),
-                Component.translatable("ae2lt.tianshu.gui.adaptive_batch.on.desc")
-                        .withStyle(ChatFormatting.GRAY)));
-        adaptiveBatchButton.setTooltipOff(List.of(
-                Component.translatable("ae2lt.tianshu.gui.adaptive_batch.off"),
-                Component.translatable("ae2lt.tianshu.gui.adaptive_batch.off.desc")
-                        .withStyle(ChatFormatting.GRAY)));
-        adaptiveBatchButton.setState(menu.isAdaptiveBatchNormalProvidersEnabled());
+        displayedAdaptiveBatch = menu.isAdaptiveBatchNormalProvidersEnabled();
+        applyAdaptiveBatchButtonState(displayedAdaptiveBatch);
         addToSideBar(adaptiveBatchButton);
 
         var cpuPriorityLabel = Component.translatable("ae2lt.tianshu.gui.cpu_priority");
@@ -87,11 +93,20 @@ public class TianshuSupercomputerControllerScreen
                 new TianshuControllerActionPacket(menu.token(), menu.getBlockPos(), action));
     }
 
+    private void applyAdaptiveBatchButtonState(boolean enabled) {
+        adaptiveBatchButton.setState(enabled);
+        adaptiveBatchButton.setTooltip(enabled ? adaptiveBatchTooltipOn : adaptiveBatchTooltipOff);
+    }
+
     @Override
     protected void containerTick() {
         super.containerTick();
         if (adaptiveBatchButton != null) {
-            adaptiveBatchButton.setState(menu.isAdaptiveBatchNormalProvidersEnabled());
+            boolean enabled = menu.isAdaptiveBatchNormalProvidersEnabled();
+            if (enabled != displayedAdaptiveBatch) {
+                displayedAdaptiveBatch = enabled;
+                applyAdaptiveBatchButtonState(enabled);
+            }
         }
     }
 
