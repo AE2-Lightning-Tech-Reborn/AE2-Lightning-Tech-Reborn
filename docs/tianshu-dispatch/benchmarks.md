@@ -132,3 +132,18 @@
 | **L4 S2 ON** (`bgMs=40`) | `bytesMean` / `meanDelta` (`stepMean`) / `over50` | `618,993 B/t` · `0.416 ms` · `2` | `616,755 B/t` · `0.429 ms` (`stepMean=0.369 ms`) · **`1`** | **-0.36%** | 边际递减（天枢净耗时仅 `~0.06 ms`；`topSlow` 证实尖刺全在短预热 `t69/t71/t73`） |
 
 > **关键热点拆解结论**：`stepMean` 实测证明 S1 ON 与 S2 ON 绝大部分 `meanDelta` 与稳态堆分配已下沉至测试夹具 `stepExternalMachines`（清空 864 格 Barrel + ME 回插）以及 AE2 `ExternalStorageFacade` / 原版 `Barrel` `IItemHandler` 边界。改动本身简洁且补齐了批量路径回灌防惊群，予以保留并计入**边际递减第 1 轮**。
+
+### Round 3（保留 · 显著有效）：`bulkExtract` 单槽零 `HashMap` 快路径与 `pushBulkForTask` 去包装遍历
+
+- **目标热点**：`TimeWheelInputExtractor.bulkExtract` 每次提取均创建 `mutableQuotas`、`scalableDemand`、`additionalExtracted` 三个 `HashMap` 及多余 `KeyCounter[]`；`pushBulkForTask` 经 `providersForSinglePush` 每次创建匿名 `Iterable`/`Iterator` 与 `ResolvedProvider` 包装。
+- **改动**：
+  - `TimeWheelInputExtractor.java`：空配额时 `mutableQuotas` 返回 `Map.of()`；单槽单原料无共享无配额场景直接走零 `HashMap` 快路径，复用 `resolved.inputs` 与静态空 `EMPTY_SINGLE_SHARED`。
+  - `Ae2LtTimeWheelCraftingCpuLogic.java`：`pushBulkForTask` 内联 `dispatchSchedule.candidates` 迭代与 `nextFreeRawProvider`，零包装分配。
+- **实测对照**：
+
+| 场景 | 指标 | Round 2 | Round 3 | 变化 | 结论 |
+|---|---|---:|---:|---|---|
+| **L1/L2 S2** (48 并发) | `ns/tick` · `bytes/tick` | `515,583 ns` · `607,241 B/t` | **`316,813 ns`** · **`568,346 B/t`** | **-38.6%** · **-6.41%** | **显著有效保留** |
+| **L1/L2 S3** (512 任务) | `bytes/tick` | `170,286 B/t` | **`124,411 B/t`** | **-26.9%** | **显著有效保留** |
+| **L4 S2 ON** (`bgMs=40`) | `meanDelta` / `p99Delta` / `bytesMean` | `0.429 ms` / `8.241 ms` / `616,755 B/t` | **`0.391 ms`** / **`4.306 ms`** / **`614,092 B/t`** | **`p99Delta` 达标 `violations=[]`** | **有效保留** |
+| **L4 S1 ON** (`bgMs=10`) | `meanDelta` / `bytesMean` | `0.805 ms` / `1,112,011 B/t` | `0.807 ms` / `1,110,845 B/t` | 稳态已触达外部边界 | 零退化 |

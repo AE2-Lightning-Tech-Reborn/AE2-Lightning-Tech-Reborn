@@ -1148,9 +1148,12 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         }
         // Skip the (SIMULATE + MODULATE) extraction entirely if nothing can accept a push right
         // now. Busy providers back off smoothly (1 -> 2 -> 4 -> 8) and wake early on output return.
-        var providers = providersForSinglePush(
-                craftingService, details, dispatchSchedule).iterator();
-        var firstProvider = nextFreeProvider(providers);
+        var providerPattern = CraftingPatternDelegates.forProviderLookup(details);
+        var skipped = batchedByTask.get(details);
+        var rawProviders = dispatchSchedule
+                .candidates(craftingService, providerPattern, providerPattern)
+                .iterator();
+        var firstProvider = nextFreeRawProvider(rawProviders, skipped);
         if (firstProvider == null) {
             return new BulkPush(0, nextBusyBackoff(task));
         }
@@ -1185,27 +1188,24 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         }
 
         int dispatched = 0;
-        boolean freeProviderRejected = false;
         boolean outputsAccounted = false;
         try {
-            var resolvedProvider = firstProvider;
-            while (resolvedProvider != null && dispatched < affordable) {
-                var provider = resolvedProvider.provider();
+            var provider = firstProvider;
+            while (provider != null && dispatched < affordable) {
                 while (dispatched < affordable && !provider.isBusy()) {
                     if (pending == null) {
                         pending = TimeWheelInputExtractor.cloneSingleCopy(result);
                     }
-                    if (!tryPushPattern(resolvedProvider, pending, dispatchSchedule)) {
+                    if (!tryPushPattern(provider, providerPattern, pending, dispatchSchedule)) {
                         // A rejecting provider must not consume the container, so the clone stays
                         // valid and is reused for the next provider instead of re-cloning.
-                        freeProviderRejected = true;
                         break;
                     }
                     pending = null; // ownership transferred to the provider
                     dispatched++;
-                    integrations.dispatched(resolvedProvider.pattern(), provider, 1L);
+                    integrations.dispatched(providerPattern, provider, 1L);
                 }
-                resolvedProvider = nextFreeProvider(providers);
+                provider = nextFreeRawProvider(rawProviders, skipped);
             }
         } finally {
             if (dispatched > 0) {
@@ -1411,11 +1411,16 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     }
 
     @Nullable
-    private ResolvedProvider nextFreeProvider(Iterator<ResolvedProvider> providers) {
-        while (providers.hasNext()) {
-            var resolved = providers.next();
-            if (!resolved.provider().isBusy()) {
-                return resolved;
+    private ICraftingProvider nextFreeRawProvider(
+            Iterator<ICraftingProvider> raw,
+            @Nullable IdentityHashMap<ICraftingProvider, Boolean> skipped) {
+        while (raw.hasNext()) {
+            var candidate = raw.next();
+            if (candidate.isBusy() || !integrations.isAvailable(candidate)) {
+                continue;
+            }
+            if (skipped == null || !skipped.containsKey(candidate)) {
+                return candidate;
             }
         }
         return null;
@@ -1425,23 +1430,30 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             ResolvedProvider resolvedProvider,
             KeyCounter[] inputs,
             TickProviderDispatchSchedule dispatchSchedule) {
-        var provider = resolvedProvider.provider();
+        return tryPushPattern(resolvedProvider.provider(), resolvedProvider.pattern(), inputs, dispatchSchedule);
+    }
+
+    private boolean tryPushPattern(
+            ICraftingProvider provider,
+            IPatternDetails pattern,
+            KeyCounter[] inputs,
+            TickProviderDispatchSchedule dispatchSchedule) {
         try {
             var returns = provider instanceof DeferredCraftingProvider ? deferredOutputSink() : null;
             boolean accepted = returns != null
-                    ? ((DeferredCraftingProvider) provider).pushPattern(resolvedProvider.pattern(), inputs, returns)
-                    : provider.pushPattern(resolvedProvider.pattern(), inputs);
+                    ? ((DeferredCraftingProvider) provider).pushPattern(pattern, inputs, returns)
+                    : provider.pushPattern(pattern, inputs);
             if (!accepted) {
-                dispatchSchedule.recordFailure(resolvedProvider.pattern(), provider);
+                dispatchSchedule.recordFailure(pattern, provider);
                 return false;
             }
         } catch (Throwable t) {
             AELog.warn("[ae2lt] ICraftingProvider %s threw during pushPattern; blocking this pattern for the current tick. %s",
                     provider, t);
-            dispatchSchedule.recordFailure(resolvedProvider.pattern(), provider);
+            dispatchSchedule.recordFailure(pattern, provider);
             return false;
         }
-        dispatchSchedule.recordSuccess(resolvedProvider.pattern(), provider);
+        dispatchSchedule.recordSuccess(pattern, provider);
         return true;
     }
 

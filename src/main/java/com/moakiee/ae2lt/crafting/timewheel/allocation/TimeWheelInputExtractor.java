@@ -29,6 +29,8 @@ import com.moakiee.ae2lt.crafting.timewheel.allocation.CraftingInputAllocation.C
 /** LT-local extraction and accounting, adapted from Thunderbolt's batch helper. The only native
  * result conversion is at the scoped batch-dispatch boundary; single/bulk LT paths stay local. */
 public final class TimeWheelInputExtractor {
+    private static final KeyCounter EMPTY_KEY_COUNTER = new KeyCounter();
+    private static final KeyCounter[] EMPTY_SINGLE_SHARED = new KeyCounter[] {EMPTY_KEY_COUNTER};
     private static final NativeBatchConstructors NATIVE_BATCH = nativeBatchConstructors();
 
     private TimeWheelInputExtractor() {
@@ -123,6 +125,60 @@ public final class TimeWheelInputExtractor {
         if (resolved == null) return null;
 
         int slots = resolved.inputs.length;
+        // Fast path: single-slot, non-shared, unrestricted quota/choices (covers dominant processing patterns).
+        if (slots == 1 && !allowSharedInputs && choices == null && quotas.isEmpty()) {
+            AEKey singleKey = null;
+            long singleAmount = 0L;
+            int entryCount = 0;
+            for (var entry : resolved.inputs[0]) {
+                if (entry.getLongValue() > 0L) {
+                    singleKey = entry.getKey();
+                    singleAmount = entry.getLongValue();
+                    entryCount++;
+                    if (entryCount > 1) break;
+                }
+            }
+            if (entryCount == 1 && singleKey != null) {
+                long available = guardedInventory.extract(singleKey, Long.MAX_VALUE, Actionable.SIMULATE);
+                long additionalCopies = Math.min(maxCraft - 1, available / singleAmount);
+                if (capacityLimiter != null) {
+                    long limitedCopies;
+                    try {
+                        limitedCopies = Math.min(additionalCopies + 1,
+                                capacityLimiter.limit(resolved.inputs, additionalCopies + 1));
+                    } catch (RuntimeException | Error failure) {
+                        CraftingCpuHelper.reinjectPatternInputs(guardedInventory, resolved.inputs);
+                        throw failure;
+                    }
+                    if (limitedCopies <= 0) {
+                        CraftingCpuHelper.reinjectPatternInputs(guardedInventory, resolved.inputs);
+                        return null;
+                    }
+                    additionalCopies = limitedCopies - 1;
+                }
+                if (additionalCopies > 0) {
+                    long needed = saturatingMultiply(singleAmount, additionalCopies);
+                    long extracted = guardedInventory.extract(singleKey, needed, Actionable.MODULATE);
+                    if (extracted < needed) {
+                        if (extracted > 0) {
+                            guardedInventory.insert(singleKey, extracted, Actionable.MODULATE);
+                        }
+                        CraftingCpuHelper.reinjectPatternInputs(guardedInventory, resolved.inputs);
+                        return null;
+                    }
+                }
+                long actualCopies = additionalCopies + 1;
+                KeyCounter[] scaled = null;
+                if (buildScaledInputs) {
+                    var sc = new KeyCounter();
+                    sc.add(singleKey, saturatingMultiply(singleAmount, actualCopies));
+                    scaled = new KeyCounter[] {sc};
+                }
+                return new BulkResult(
+                        scaled, 1, actualCopies, resolved.inputs, EMPTY_SINGLE_SHARED, resolved.remainders);
+            }
+        }
+
         var scalablePerCopy = new KeyCounter[slots];
         var sharedPerBatch = new KeyCounter[slots];
         var scalableDemand = new HashMap<AEKey, Long>(slots * 2);
@@ -342,8 +398,12 @@ public final class TimeWheelInputExtractor {
     }
 
     private static Map<Integer, Map<AEKey, Long>> mutableQuotas(CraftingInputAllocation allocation) {
-        var result = new HashMap<Integer, Map<AEKey, Long>>();
-        allocation.slotAllowances().forEach((slot, amounts) -> result.put(slot, new HashMap<>(amounts)));
+        var allowances = allocation.slotAllowances();
+        if (allowances.isEmpty()) {
+            return Map.of();
+        }
+        var result = new HashMap<Integer, Map<AEKey, Long>>(allowances.size() * 2);
+        allowances.forEach((slot, amounts) -> result.put(slot, new HashMap<>(amounts)));
         return result;
     }
 
