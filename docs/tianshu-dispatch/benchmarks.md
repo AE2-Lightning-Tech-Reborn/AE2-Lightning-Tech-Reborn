@@ -147,3 +147,18 @@
 | **L1/L2 S3** (512 任务) | `bytes/tick` | `170,286 B/t` | **`124,411 B/t`** | **-26.9%** | **显著有效保留** |
 | **L4 S2 ON** (`bgMs=40`) | `meanDelta` / `p99Delta` / `bytesMean` | `0.429 ms` / `8.241 ms` / `616,755 B/t` | **`0.391 ms`** / **`4.306 ms`** / **`614,092 B/t`** | **`p99Delta` 达标 `violations=[]`** | **有效保留** |
 | **L4 S1 ON** (`bgMs=10`) | `meanDelta` / `bytesMean` | `0.805 ms` / `1,112,011 B/t` | `0.807 ms` / `1,110,845 B/t` | 稳态已触达外部边界 | 零退化 |
+
+### Round 4（保留 · 显著有效）：单目标单原料原生融合推送（6 次重复解析 → 1 次，零 lambda）
+
+- **目标热点**：`NormalProviderAdaptiveBatchEngine.pushBatch` 单方向路径对同一 `ProviderTarget` 连续执行 6 次重复解析（`canAccept` / `supportsBatch` / `hasUnboundedInputCapacity` / `resolveAdapter` / `batchCopyLimit` / `pushCopies`）且每目标分配 2 个捕获 lambda。
+- **改动**：
+  - `ProviderTarget.java`：新增 `tryPushSingleInputNativeFused(...)`，单次解析 `BlockEntity`、`TargetFaceCacheEntry`、`craftingMachine`、`patternTarget`、`batchCopyLimit` 与 `unbounded` 并直调 `AE2NativeMachineAdapter.pushPlannedCopies`（全有或全无型目标返回 `null` 平滑回落通用折半路径）。
+  - `NormalProviderAdaptiveBatchEngine.java`：单活跃方向 + 单原料优先走 `tryPushSingleInputNativeFused`，零捕获 lambda。
+  - `TianshuDedicatedServerBenchmark.java`：增加 `submitOrderNanos` 拆解，证实冷启动 `coldTick=101.08 ms` 中 `88.24 ms` 为首次订单提交触发的 Mixin 类加载，天枢真实首拍调度仅 `2.16 ms`。
+- **L4 短窗实测对照**（`control=200, warmup=60, sample=200`）：
+
+| 场景 | 指标 | Round 3 | Round 4 | 变化 | 结论 |
+|---|---|---:|---:|---|---|
+| **S1 ON** (`bgMs=10`, 32 台, `55,296/t`) | `meanDelta` / `workMax` / `bytesMean` | `0.807 ms` / `23.49 ms` / `1,110,845 B/t` | **`0.746 ms`** / **`18.48 ms`** / **`1,105,760 B/t`** | **-7.6%** / **-21.3%** / -0.46% | **显著有效保留** |
+| **S2 ON** (`bgMs=40`, 48 并发) | `meanDelta` / `p99Delta` / `over50` / `bytesMean` | `0.391 ms` / `4.306 ms` / `2` / `614,092 B/t` | **`0.278 ms`** / **`0.614 ms`** / **`0`** / **`596,906 B/t`** | **-28.9%** / **-85.7%** / **0 超时** / -2.80% | **显著有效保留** |
+| **L1 全量回归** (`logic.provider.*` + `crafting.timewheel.*`) | 严格验收 | 全绿 | **全绿** | 零回归 | 通过 |

@@ -251,13 +251,39 @@ public final class NormalProviderAdaptiveBatchEngine {
             if (activeSides.size() == 1) {
                 var singleDir = activeSides.iterator().next();
                 var target = state.normalDispatch.target(serverLevel, providerPos, singleDir);
+                var plannedOneCopy = AE2NativeMachineAdapter.planOneCopy(pattern, oneCopyTemplate);
+                if (plannedOneCopy != null && plannedOneCopy.keys().length == 1) {
+                    var fused = target.tryPushSingleInputNativeFused(
+                            serverLevel, pattern, oneCopyTemplate, plannedOneCopy, maxCraft,
+                            state.actionSource, gameTick);
+                    if (fused != null) {
+                        long owned = Math.min(maxCraft, Math.max(0, fused.acceptedCopies()));
+                        if (owned <= 0L) {
+                            if (fused.partialUnderOneCopy() && accessor.getSendList().isEmpty()) {
+                                return logic.pushPattern(pattern, oneCopyTemplate) ? maxCraft - 1L : maxCraft;
+                            }
+                            return maxCraft;
+                        }
+                        if (!fused.overflow().isEmpty()) {
+                            for (var stack : fused.overflow()) {
+                                accessor.invokeAddToSendList(stack.what(), stack.amount());
+                            }
+                        }
+                        accessor.invokeOnPushPatternSuccess(pattern);
+                        accessor.setSendDirection(target.boundFace().getOpposite());
+                        if (!accessor.getSendList().isEmpty()) {
+                            accessor.invokeSendStacksOut();
+                        }
+                        alertGridTick(accessor);
+                        return maxCraft - owned;
+                    }
+                }
                 if (!target.canAccept(serverLevel, pattern, state.actionSource)) {
                     return maxCraft;
                 }
                 if (!target.supportsBatch(serverLevel, pattern)) {
                     return logic.pushPattern(pattern, oneCopyTemplate) ? maxCraft - 1L : maxCraft;
                 }
-                var plannedOneCopy = AE2NativeMachineAdapter.planOneCopy(pattern, oneCopyTemplate);
                 if (plannedOneCopy == null || plannedOneCopy.isEmpty()) {
                     return logic.pushPattern(pattern, oneCopyTemplate) ? maxCraft - 1L : maxCraft;
                 }

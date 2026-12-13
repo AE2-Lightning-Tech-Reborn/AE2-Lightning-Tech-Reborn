@@ -398,6 +398,59 @@ public class ProviderTarget extends TargetAddress {
                 resolveStorageTarget(level, source));
     }
 
+    /**
+     * Fused single-target push for native AE2 external-inventory targets with a single-input
+     * pattern. Resolves {@link BlockEntity}, {@link AE2NativeMachineAdapter.TargetFaceCacheEntry},
+     * {@code craftingMachine}, {@code patternTarget}, and {@code batchCopyLimit} exactly once
+     * without allocating per-call lambdas. Returns {@code null} when the target needs the general
+     * multi-adapter / multi-input / crafting-machine path.
+     */
+    @Nullable
+    final PushResult tryPushSingleInputNativeFused(
+            ServerLevel level,
+            IPatternDetails pattern,
+            KeyCounter[] oneCopyTemplate,
+            AE2NativeMachineAdapter.PlannedInputs plannedOneCopy,
+            long maxCopies,
+            IActionSource source,
+            long now) {
+        if (maxCopies <= 0L || plannedOneCopy.keys().length != 1) {
+            return null;
+        }
+        var blockEntity = resolveBlockEntity(level);
+        if (blockEntity == null) {
+            return PushResult.REJECTED;
+        }
+        var adapter = resolveAdapter(level);
+        if (adapter != AE2NativeMachineAdapter.INSTANCE) {
+            return null;
+        }
+        var entry = resolveNativeEntry(level, boundFace(), blockEntity);
+        if (entry.craftingMachine(level, now) != null) {
+            return null;
+        }
+        var storageTarget = entry.patternTarget(level, blockEntity, source, now);
+        if (storageTarget == null) {
+            return PushResult.REJECTED;
+        }
+        long copyLimit = batchCopyLimit(level);
+        long capped = Math.min(maxCopies, copyLimit);
+        boolean unbounded = AE2NativeMachineAdapter.INSTANCE.hasUnboundedInputCapacity(
+                level, blockEntity, entry, oneCopyTemplate);
+        int requested = (int) Math.min(capped, unbounded ? Integer.MAX_VALUE : SINGLE_INPUT_DIRECT_CAP);
+        var result = AE2NativeMachineAdapter.pushPlannedCopies(
+                storageTarget,
+                plannedOneCopy,
+                requested,
+                PatternInputAcceptance.COMPLETE_BATCH,
+                !unbounded);
+        // All-or-nothing container (maxFitHint < 0 with 0 accepted): fall back to general halving loop.
+        if (result.acceptedCopies() <= 0 && result.maxFitHint() < 0 && requested > 1) {
+            return null;
+        }
+        return result;
+    }
+
     public final void markPatternDispatched(
             ServerLevel level, IPatternDetails pattern) {
         if (resolveBlockEntity(level) != null) {

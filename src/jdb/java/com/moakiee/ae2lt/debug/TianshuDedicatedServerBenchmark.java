@@ -171,7 +171,9 @@ public final class TianshuDedicatedServerBenchmark {
 
         if (wTick < totalWork) {
             if (wTick == 0) {
+                long subStart = System.nanoTime();
                 submitScenarioOrders(s);
+                s.submitOrderNanos = System.nanoTime() - subStart;
                 s.prevAllocBytes = s.bean.getThreadAllocatedBytes(s.threadId);
                 s.gcStart = gcSnapshot();
             }
@@ -436,7 +438,7 @@ public final class TianshuDedicatedServerBenchmark {
                         + "bgMean=%.3f bgP99=%.3f controlTps=%.2f "
                         + "workMean=%.3f workP95=%.3f workP99=%.3f workMax=%.3f "
                         + "meanDelta=%.3f(lim=%.1f) p99Delta=%.3f(lim=%.1f) stepMean=%.3f "
-                        + "over50=%d over100=%d coldTick=%.3f coldDelta=%.3f warmupMean=%.3f warmupMax=%.3f "
+                        + "over50=%d over100=%d coldTick=%.3f(submit=%.2f) coldDelta=%.3f warmupMean=%.3f warmupMax=%.3f "
                         + "minTps1200=%.2f windowsBelow20=%d/%d longestDropWin=%d "
                         + "warmupDone=%d steadyFast=%d steadyBlocked=%d activeJobs=%d sendList=%d "
                         + "bytesMean=%.0f gcCount=%d gcPauseMs=%d topSlow=[%s] violations=%s%n",
@@ -444,7 +446,7 @@ public final class TianshuDedicatedServerBenchmark {
                 bgMean, bgP99, controlTps,
                 workMean, workP95, workP99, workMax,
                 meanDelta, meanLimit, p99Delta, p99Limit, stepMean,
-                over50, over100, coldTick, coldDelta, warmupMean, warmupMax,
+                over50, over100, coldTick, s.submitOrderNanos / 1e6, coldDelta, warmupMean, warmupMax,
                 minWindowTps, windowsBelow20, totalWindows, longestDrop,
                 s.warmupCompleted, s.steadyFastCompleted, s.steadyBlockedCompleted, activeJobsEnd, sendListTotal,
                 bytesMean, gcCount, gcPauseMs, topSlow, violations);
@@ -485,6 +487,7 @@ public final class TianshuDedicatedServerBenchmark {
         final long[] steadyAlloc = new long[SAMPLE_TICKS];
         long controlStartWall;
         long controlEndWall;
+        long submitOrderNanos;
         long prevAllocBytes;
         long[] gcStart = {0L, 0L};
         long warmupCompleted;
