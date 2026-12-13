@@ -10,6 +10,7 @@ import com.moakiee.thunderbolt.api.crafting.PlanningAttemptContext;
 import com.moakiee.thunderbolt.api.crafting.PlanningDiagnosticSnapshot;
 import com.moakiee.thunderbolt.core.crafting.algorithm.menu.AutoLoopSettings;
 import com.moakiee.thunderbolt.core.crafting.plan.LoopCraftingPlan;
+import com.moakiee.thunderbolt.core.crafting.planner.PlanningMetadataStore;
 import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.crafting.PatternDetailsHelper;
@@ -364,17 +365,82 @@ public final class TianshuDeferredReturnsGameTests {
         runAutomaticProcessingLoop(helper, true);
     }
 
+    @GameTest(template = "empty")
+    public static void cancelLoopWithFirstReturnInFlight(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.IN_FLIGHT);
+    }
+
+    @GameTest(template = "empty")
+    public static void cancelLoopAfterFirstReturn(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.RETURNED);
+    }
+
+    @GameTest(template = "empty")
+    public static void cancelLoopWithSeedAlreadyInFlight(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.RECYCLING);
+    }
+
+    @GameTest(template = "empty")
+    public static void cancelLoopAfterCompleteCycle(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.CYCLE_END);
+    }
+
+    @GameTest(template = "empty")
+    public static void cancelledLoopRestoresSeedAfterReload(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.RELOAD);
+    }
+
+    @GameTest(template = "empty")
+    public static void cancelledLinkRecoversMultipleSeedSteps(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.LINK);
+    }
+
+    @GameTest(template = "empty")
+    public static void cancelLoopWithTwoSeedLoans(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.PARALLEL);
+    }
+
+    @GameTest(template = "empty")
+    public static void cancelLoopWithNetworkSeed(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.NETWORK);
+    }
+
+    @GameTest(template = "empty")
+    public static void secondCancellationReleasesCpuBeforeLateReturn(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.FORCE);
+    }
+
+    @GameTest(template = "empty")
+    public static void secondCancellationReturnsHeldItemsToNetwork(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.FORCE_HELD);
+    }
+
+    @GameTest(template = "empty")
+    public static void cancellingLoopWaitsForSplitReturns(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.SPLIT);
+    }
+
+    @GameTest(template = "empty")
+    public static void cancellingLoopRetriesFullSeedDriveAfterReload(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.FULL_DRIVE);
+    }
+
     @GameTest(template = "empty", timeoutTicks = 160)
     public static void automaticChainedLoopsDispatchAndRecoverMidJob(GameTestHelper helper) {
-        runChainedLoops(helper, false);
+        runChainedLoops(helper, false, false);
     }
 
     @GameTest(template = "empty", timeoutTicks = 160)
     public static void automaticLoopsWithOrdinaryConversionRecoverMidJob(GameTestHelper helper) {
-        runChainedLoops(helper, true);
+        runChainedLoops(helper, true, false);
     }
 
-    private static void runChainedLoops(GameTestHelper helper, boolean convert) {
+    @GameTest(template = "empty")
+    public static void cancellationOnlyClosesTheStartedLoop(GameTestHelper helper) {
+        runChainedLoops(helper, true, true);
+    }
+
+    private static void runChainedLoops(GameTestHelper helper, boolean convert, boolean cancel) {
         var level = helper.getLevel();
         var seedA = AEItemKey.of(Items.PRISMARINE_CRYSTALS);
         var midA = AEItemKey.of(Items.EMERALD);
@@ -407,6 +473,24 @@ public final class TianshuDeferredReturnsGameTests {
         initial.add(seedA, 1);
         initial.add(seedB, 1);
         initial.add(fuelA, 10);
+
+        if (cancel) {
+            var run = submitAutomaticLoop(helper, catalog, patterns, initial, new Disk(), seedB, 20);
+            run.tick();
+            helper.assertTrue(run.pending().get(midA) == 2, "only upstream loop started");
+            run.cpu().cancelJob();
+            run.flush();
+            run.tick();
+            helper.assertTrue(run.pending().get(seedA) == 3, "one upstream recovery");
+            run.flush();
+            run.tick();
+            helper.assertTrue(!run.cpu().isBusy() && run.pending().isEmpty(), "no new cycle or conversion");
+            var items = run.disk().items;
+            helper.assertTrue(items.get(seedA) == 3 && items.get(fuelA) == 9, "one upstream batch spent");
+            helper.assertTrue(items.get(seedB) == 1 && items.get(plate) == 0, "downstream loop untouched");
+            helper.succeed();
+            return;
+        }
 
         runAutomaticLoopJob(helper, catalog, patterns, initial, seedB, 20, disk -> {
             helper.assertTrue(disk.items.get(plate) == 0, "no stranded conversion output");
@@ -512,6 +596,43 @@ public final class TianshuDeferredReturnsGameTests {
             AEKey target,
             long amount,
             java.util.function.Consumer<Disk> verify) {
+        var run = submitAutomaticLoop(helper, catalog, patterns, initialStock, new Disk(), target, amount);
+        var logic = run.cpu().getCraftingLogic();
+        var saved = new CompoundTag();
+        helper.onEachTick(() -> {
+            if (!run.pending().isEmpty() && saved.isEmpty()) {
+                logic.writeToNBT(saved, helper.getLevel().registryAccess());
+                logic.readFromNBT(saved, helper.getLevel().registryAccess());
+                helper.assertTrue(logic.hasJob(), "restored while in flight");
+            }
+            run.flush();
+            run.tick();
+            if (!logic.hasJob()) {
+                helper.assertTrue(!saved.isEmpty(), "exercised NBT save/reload mid-job");
+                verify.accept(run.disk());
+                helper.succeed();
+            }
+        });
+    }
+
+    private record LoopRun(TimeWheelCraftingCPU cpu, Disk disk, KeyCounter pending,
+                           IEnergyService energy, CraftingService service) {
+        void tick() {
+            cpu.getCraftingLogic().tickCraftingLogic(energy, service, 32, Long.MAX_VALUE);
+        }
+
+        void flush() {
+            for (var entry : pending) {
+                long accepted = cpu.getCraftingLogic().insert(entry.getKey(), entry.getLongValue(), Actionable.MODULATE);
+                disk.items.add(entry.getKey(), entry.getLongValue() - accepted);
+            }
+            pending.clear();
+        }
+    }
+
+    private static LoopRun submitAutomaticLoop(
+            GameTestHelper helper, Map<? extends AEKey, List<IPatternDetails>> catalog,
+            List<IPatternDetails> patterns, KeyCounter initialStock, Disk drive, AEKey target, long amount) {
         var level = helper.getLevel();
         var disk = new Disk();
         for (var entry : initialStock) disk.items.add(entry.getKey(), entry.getLongValue());
@@ -550,6 +671,19 @@ public final class TianshuDeferredReturnsGameTests {
             @Override public boolean isCpuActive() { return true; }
             @Override public IGrid getGrid() { return grid; }
             @Override public void markCpuDirty() {}
+            @Override public KeyCounter reusableSeedSnapshot() { return drive.items; }
+            @Override public long extractReusableSeed(AEKey key, long count, Actionable mode) {
+                return drive.extract(key, count, mode, IActionSource.empty());
+            }
+            @Override public KeyCounter extractReusableSeedVariants(AEKey key, long count,
+                    java.util.function.Predicate<AEKey> accepts, Actionable mode) {
+                var extracted = new KeyCounter();
+                if (accepts.test(key)) extracted.add(key, extractReusableSeed(key, count, mode));
+                return extracted;
+            }
+            @Override public long insertReusableSeed(AEKey key, long count, Actionable mode) {
+                return drive.insert(key, count, mode, IActionSource.empty());
+            }
         };
         controller.setLevel(level);
         var port = new TianshuSupercomputerPortBlockEntity(BlockPos.ZERO.above(),
@@ -575,29 +709,109 @@ public final class TianshuDeferredReturnsGameTests {
         try (var session = engine.createSession(request, engine.capture(grid, request), context)) {
             var attempt = session.attempt(amount, false, context);
             helper.assertTrue(attempt.plan() != null, "automatic plan " + attempt.simulationFallback());
-            var plan = (LoopCraftingPlan) LoopCraftingPlan.wrapIfNeeded(attempt.plan());
+            session.finish(attempt.plan(), context);
+            var plan = (LoopCraftingPlan) LoopCraftingPlan.wrapIfNeeded(
+                    attempt.plan(), PlanningMetadataStore.take(attempt.plan()));
             var result = logic.trySubmitJob(grid, plan, IActionSource.empty(), null);
             helper.assertTrue(result.successful(), "submit automatic loop " + result);
         }
-        var saved = new CompoundTag();
-        helper.onEachTick(() -> {
-            if (!pending.isEmpty() && saved.isEmpty()) {
-                logic.writeToNBT(saved, level.registryAccess());
-                logic.readFromNBT(saved, level.registryAccess());
-                helper.assertTrue(logic.hasJob(), "restored while in flight");
+        return new LoopRun(cpu, disk, pending, energy, service);
+    }
+
+    private enum CancelAt {
+        IN_FLIGHT, RETURNED, RECYCLING, CYCLE_END, RELOAD, LINK, PARALLEL, NETWORK, FORCE, FORCE_HELD, SPLIT, FULL_DRIVE
+    }
+
+    private static void runCancellation(GameTestHelper helper, CancelAt stage) {
+        var level = helper.getLevel();
+        var seed = AEItemKey.of(Items.IRON_INGOT);
+        var target = AEItemKey.of(Items.GOLD_INGOT);
+        var middle = AEItemKey.of(Items.COPPER_INGOT);
+        var make = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(seed, 2)), List.of(new GenericStack(target, 3))), level);
+        var recycle = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(stage == CancelAt.LINK ? middle : target, 2)),
+                List.of(new GenericStack(seed, 2))), level);
+        var catalog = new HashMap<AEKey, List<IPatternDetails>>();
+        catalog.put(target, List.of(make));
+        catalog.put(seed, List.of(recycle));
+        if (stage == CancelAt.LINK) {
+            catalog.put(middle, List.of(PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                    List.of(new GenericStack(target, 1)), List.of(new GenericStack(middle, 1))), level)));
+        }
+        int sets = stage == CancelAt.PARALLEL ? 2 : 1;
+        int reserve = stage == CancelAt.PARALLEL ? 2 : 0;
+        var drive = new Disk();
+        var stock = new KeyCounter();
+        (stage == CancelAt.NETWORK ? stock : drive.items).add(seed, 2L * sets + reserve);
+        var run = submitAutomaticLoop(helper, catalog, catalog.values().stream().flatMap(List::stream).toList(),
+                stock, drive, target, 10);
+        var logic = run.cpu().getCraftingLogic();
+        helper.assertTrue(drive.items.get(seed) == reserve, "only smart reserve remains");
+        run.disk().beforeExtract = () -> helper.fail("recovery extracted extra stock from ME");
+        run.tick();
+        helper.assertTrue(run.pending().get(target) == 3L * sets, "first batch dispatched");
+        if (stage == CancelAt.RETURNED || stage == CancelAt.RECYCLING || stage == CancelAt.CYCLE_END) {
+            run.flush();
+            if (stage != CancelAt.RETURNED) {
+                run.tick();
+                helper.assertTrue(run.pending().get(seed) == 2, "recycling already dispatched");
+                if (stage == CancelAt.CYCLE_END) run.flush();
             }
-            for (var entry : pending) {
-                long accepted = logic.insert(entry.getKey(), entry.getLongValue(), Actionable.MODULATE);
-                disk.items.add(entry.getKey(), entry.getLongValue() - accepted);
+        }
+        if (stage == CancelAt.LINK) {
+            logic.getLastLink().cancel();
+            run.tick();
+        } else {
+            run.cpu().cancelJob();
+        }
+        if (stage == CancelAt.RELOAD) {
+            var saved = new CompoundTag();
+            logic.writeToNBT(saved, level.registryAccess());
+            logic.readFromNBT(saved, level.registryAccess());
+            helper.assertTrue(run.cpu().getDisplayedOutput() == null, "cancelled order stays hidden");
+        }
+        if (stage != CancelAt.CYCLE_END) helper.assertTrue(logic.isSoftCancelling(), "recovery active");
+        if (stage == CancelAt.SPLIT) {
+            helper.assertTrue(logic.insert(target, 1, Actionable.MODULATE) == 1, "first unit returned");
+            run.pending().remove(target, 1);
+            run.tick();
+            helper.assertTrue(run.pending().get(seed) == 0 && logic.isSoftCancelling(), "incomplete batch waits");
+        }
+        if (stage == CancelAt.FULL_DRIVE) {
+            drive.remainingCapacity = 1;
+            run.flush();
+            run.tick();
+            run.flush();
+            helper.assertTrue(drive.items.get(seed) == 1 && logic.isSoftCancelling(), "one seed awaiting space");
+            var saved = new CompoundTag();
+            logic.writeToNBT(saved, level.registryAccess());
+            logic.readFromNBT(saved, level.registryAccess());
+            drive.remainingCapacity = 1;
+        }
+        boolean forced = stage == CancelAt.FORCE || stage == CancelAt.FORCE_HELD;
+        if (forced) {
+            if (stage == CancelAt.FORCE_HELD) {
+                run.flush();
+            } else {
+                for (int tick = 0; tick < 20; tick++) run.tick();
             }
-            pending.clear();
-            logic.tickCraftingLogic(energy, service, 32, Long.MAX_VALUE);
-            if (!logic.hasJob()) {
-                helper.assertTrue(!saved.isEmpty(), "exercised NBT save/reload mid-job");
-                verify.accept(disk);
-                helper.succeed();
-            }
-        });
+            helper.assertTrue(logic.isSoftCancelling(), "wait for late return");
+            run.cpu().cancelJob();
+            helper.assertTrue(!run.cpu().isBusy(), "second cancel immediately releases CPU");
+        }
+        for (int step = 0; step < 5; step++) {
+            run.flush();
+            run.tick();
+            helper.assertTrue(run.pending().get(target) == 0, "no new production after cancellation");
+        }
+        helper.assertTrue(!run.cpu().isBusy(), "recovery completed");
+        helper.assertTrue(drive.items.get(seed) == (stage == CancelAt.NETWORK || forced ? 0 : 2L * sets + reserve),
+                "drive seed balance " + drive.items.get(seed));
+        helper.assertTrue(run.disk().items.get(seed) == (stage == CancelAt.NETWORK ? 2 : 0), "ME seed balance");
+        helper.assertTrue(run.disk().items.get(target) == (forced ? 3 : sets), "surplus in ME");
+        helper.assertTrue(run.disk().items.get(middle) == 0, "no stranded intermediate");
+        helper.succeed();
     }
 
     private static void runAutomaticProcessingLoop(GameTestHelper helper, boolean orderSeed) {
@@ -1230,6 +1444,7 @@ public final class TianshuDeferredReturnsGameTests {
         final KeyCounter items = new KeyCounter();
         boolean blocked;
         Runnable beforeInsert = () -> {};
+        Runnable beforeExtract = () -> {};
         long remainingCapacity = Long.MAX_VALUE;
         @Override public long insert(AEKey key, long amount, Actionable mode, IActionSource source) {
             if (blocked) return 0;
@@ -1242,6 +1457,7 @@ public final class TianshuDeferredReturnsGameTests {
             return accepted;
         }
         @Override public long extract(AEKey key, long amount, Actionable mode, IActionSource source) {
+            if (mode == Actionable.MODULATE) beforeExtract.run();
             long taken = Math.min(amount, items.get(key));
             if (mode == Actionable.MODULATE) items.remove(key, taken);
             return taken;

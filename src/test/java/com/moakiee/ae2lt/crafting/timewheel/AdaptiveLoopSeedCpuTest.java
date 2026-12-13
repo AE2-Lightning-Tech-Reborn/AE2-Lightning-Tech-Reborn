@@ -94,6 +94,17 @@ class AdaptiveLoopSeedCpuTest {
     }
 
     @Test
+    void cancellationDoesNotWaitForUncraftedBootstrapSeeds() throws Exception {
+        try (var run = new Run(16, true)) {
+            assertEquals(8, run.inventory.extract(POWDER, 8, Actionable.MODULATE));
+            run.logic.cancel();
+            assertFalse(run.logic.hasJob());
+            assertEquals(16, run.hostSeed);
+            assertEquals(0, run.quota());
+        }
+    }
+
+    @Test
     void saveDistinguishesZeroLoansFromLegacyReturnPolicy() throws Exception {
         for (long spare : new long[] {0, 16}) {
             try (var run = new Run(spare, true)) {
