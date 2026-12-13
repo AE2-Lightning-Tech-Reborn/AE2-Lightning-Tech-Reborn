@@ -242,11 +242,65 @@ public final class NormalProviderAdaptiveBatchEngine {
             if (activeSides == null || activeSides.isEmpty()) {
                 return maxCraft;
             }
+
+            var providerPos = be.getBlockPos();
+            var patternHandle = CraftingPatternDelegates.forProviderLookup(pattern);
+            long gameTick = serverLevel.getGameTime();
+
+            // Zero-collection fast path for the dominant single-active-side case (directional providers).
+            if (activeSides.size() == 1) {
+                var singleDir = activeSides.iterator().next();
+                var target = state.normalDispatch.target(serverLevel, providerPos, singleDir);
+                if (!target.canAccept(serverLevel, pattern, state.actionSource)) {
+                    return maxCraft;
+                }
+                if (!target.supportsBatch(serverLevel, pattern)) {
+                    return logic.pushPattern(pattern, oneCopyTemplate) ? maxCraft - 1L : maxCraft;
+                }
+                var plannedOneCopy = AE2NativeMachineAdapter.planOneCopy(pattern, oneCopyTemplate);
+                if (plannedOneCopy == null || plannedOneCopy.isEmpty()) {
+                    return logic.pushPattern(pattern, oneCopyTemplate) ? maxCraft - 1L : maxCraft;
+                }
+                boolean unbounded = target.hasUnboundedInputCapacity(serverLevel, oneCopyTemplate);
+                boolean singleInputDirect = !unbounded
+                        && plannedOneCopy.keys().length == 1
+                        && target.resolveAdapter(serverLevel) == AE2NativeMachineAdapter.INSTANCE;
+                long targetMaxCraft = Math.min(maxCraft, target.batchCopyLimit(serverLevel));
+                var ramp = target.pushPattern(
+                        patternHandle,
+                        targetMaxCraft,
+                        gameTick,
+                        true,
+                        unbounded,
+                        singleInputDirect,
+                        () -> !accessor.getSendList().isEmpty(),
+                        copies -> pushNormalChunk(
+                                serverLevel,
+                                target,
+                                pattern,
+                                oneCopyTemplate,
+                                plannedOneCopy,
+                                copies,
+                                singleInputDirect));
+                if (ramp.ownedCopies() <= 0L) {
+                    if (ramp.partialUnderOneCopy() && accessor.getSendList().isEmpty()) {
+                        return logic.pushPattern(pattern, oneCopyTemplate) ? maxCraft - 1L : maxCraft;
+                    }
+                    return maxCraft;
+                }
+                accessor.invokeOnPushPatternSuccess(pattern);
+                accessor.setSendDirection(target.boundFace().getOpposite());
+                if (!accessor.getSendList().isEmpty()) {
+                    accessor.invokeSendStacksOut();
+                }
+                alertGridTick(accessor);
+                return maxCraft - Math.min(maxCraft, ramp.ownedCopies());
+            }
+
             var sideList = new ArrayList<Direction>(activeSides.size());
             sideList.addAll(activeSides);
 
             var orderedDirections = state.normalDispatch.dispatchOrder(sideList);
-            var providerPos = be.getBlockPos();
             var targets = new ArrayList<ProviderTarget>(orderedDirections.size());
             boolean anyBatchTarget = false;
             for (int i = 0, size = orderedDirections.size(); i < size; i++) {
@@ -274,8 +328,6 @@ public final class NormalProviderAdaptiveBatchEngine {
                 return logic.pushPattern(pattern, oneCopyTemplate) ? maxCraft - 1L : maxCraft;
             }
 
-            var patternHandle = CraftingPatternDelegates.forProviderLookup(pattern);
-            long gameTick = serverLevel.getGameTime();
             boolean[] sawPartialUnderOneCopy = {false};
 
             long remaining = state.normalDispatch.dispatchBatch(

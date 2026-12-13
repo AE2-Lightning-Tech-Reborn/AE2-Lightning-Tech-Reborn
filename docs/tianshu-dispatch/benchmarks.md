@@ -100,3 +100,18 @@
 | **GC 次数 / 停顿** | `69 / 211 ms` | `75 / 219 ms` | **`1 / 7 ms`** | **GC 停顿 -96.7%** |
 | **`meanDelta` / `p99Delta`** | `0.282 ms` / `2.596 ms` | `0.313 ms` / `5.137 ms` | **`0.665 ms` / `1.226 ms`** | **`p99Delta` -52.8%**，3.38× 吞吐下 `meanDelta` 仅 0.67 ms |
 | **`coldTick` / `Can't keep up`** | `88.17 ms` / 有告警 | `90.63 ms` / 有告警 | **`42.61 ms`** / **0 告警** | **冷启动 -51.7%** |
+
+### Round 1（保留）：普通供应器批量外围零分配优化
+
+- **目标热点**：32/48 台普通供应器每次 `pushBatch` 均重复构造 `BlockPos.relative`、`EnumMap.compute` lambda、`ArrayList<Direction>`、`dispatchOrder`、`List.copyOf` 及 `planOneCopy` 中的 `ArrayList<Long>` 装箱。
+- **改动**：
+  - `ProviderNormalDispatch.java`：替换为 6 元定长数组 `targetsByDir[dir.ordinal()]` + 原始坐标比对，零 `BlockPos`/lambda 分配，单方向 `dispatchOrder` 零拷贝。
+  - `AE2NativeMachineAdapter.java`：`planOneCopy` 使用原始 `AEKey[] / long[]` 收集器消除 `ArrayList<Long>` 装箱。
+  - `NormalProviderAdaptiveBatchEngine.java`：增加单活跃方向（`activeSides.size() == 1`）零集合直通快路径。
+- **L4 短窗实测对照**（`control=200, warmup=60, sample=200`）：
+
+| 场景 | 指标 | Round 0 | Round 1 | 变化 | 结论 |
+|---|---|---:|---:|---|---|
+| **S1 ON** (`bgMs=10`, 32 台, `55,296/t`) | `bytesMean` | `1,205,406 B/t` | **`1,112,068 B/t`** | **-7.74%** | **有效保留** |
+| **S2 ON** (`bgMs=40`, 40 阻塞+8 高速) | `bytesMean` / `p99Delta` / `over50` | `640,580 B/t` · `9.155 ms` · `3` | **`618,993 B/t`** · **`7.351 ms`** · **`2`** | **-3.37%** · **-19.7%** | **有效保留** |
+| **L1 全量回归** (`logic.provider.*` + `crafting.timewheel.*`) | 严格验收 | 全绿 | **全绿** | 零回归 | 通过 |

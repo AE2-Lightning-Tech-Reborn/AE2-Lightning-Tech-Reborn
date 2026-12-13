@@ -98,23 +98,47 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
         if (!pattern.supportsPushInputsToExternalInventory()) {
             return null;
         }
-        var keys = new ArrayList<AEKey>(oneCopyTemplate.length);
-        var amounts = new ArrayList<Long>(oneCopyTemplate.length);
-        pattern.pushInputsToExternalInventory(oneCopyTemplate, (what, amount) -> {
-            if (amount > 0L) {
-                keys.add(what);
-                amounts.add(amount);
+        var collector = new PlannedInputsCollector(Math.max(1, oneCopyTemplate.length));
+        pattern.pushInputsToExternalInventory(oneCopyTemplate, collector);
+        return collector.build();
+    }
+
+    private static final class PlannedInputsCollector implements IPatternDetails.PatternInputSink {
+        private AEKey[] keys;
+        private long[] amounts;
+        private int size;
+
+        private PlannedInputsCollector(int initialCapacity) {
+            this.keys = new AEKey[initialCapacity];
+            this.amounts = new long[initialCapacity];
+        }
+
+        @Override
+        public void pushInput(AEKey what, long amount) {
+            if (amount <= 0L) {
+                return;
             }
-        });
-        if (keys.isEmpty()) {
-            return PlannedInputs.EMPTY;
+            if (size == keys.length) {
+                int nextCap = Math.max(2, keys.length * 2);
+                keys = java.util.Arrays.copyOf(keys, nextCap);
+                amounts = java.util.Arrays.copyOf(amounts, nextCap);
+            }
+            keys[size] = what;
+            amounts[size] = amount;
+            size++;
         }
-        var keyArray = keys.toArray(new AEKey[0]);
-        var amountArray = new long[amounts.size()];
-        for (int i = 0; i < amountArray.length; i++) {
-            amountArray[i] = amounts.get(i);
+
+        private PlannedInputs build() {
+            if (size == 0) {
+                return PlannedInputs.EMPTY;
+            }
+            if (size == keys.length) {
+                return new PlannedInputs(keys, amounts);
+            }
+            return new PlannedInputs(
+                    java.util.Arrays.copyOf(keys, size),
+                    java.util.Arrays.copyOf(amounts, size));
         }
-        return new PlannedInputs(keyArray, amountArray);
     }
 
     private static boolean isMekanismLoaded() {
