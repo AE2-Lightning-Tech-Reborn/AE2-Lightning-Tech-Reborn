@@ -766,12 +766,20 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
             PatternInputAcceptance inputAcceptance) {
         boolean batchSupported = target.supportsBatch(level, pattern);
         boolean unbounded = target.hasUnboundedInputCapacity(level, oneCopyTemplate);
+        boolean singleInputDirect = batchSupported
+                && !unbounded
+                && inputAcceptance == PatternInputAcceptance.COMPLETE_BATCH
+                && plannedOneCopy != null
+                && plannedOneCopy.keys().length == 1
+                && target.resolveAdapter(level) == AE2NativeMachineAdapter.INSTANCE;
         long targetMaxCraft = Math.min(maxCraft, target.batchCopyLimit(level));
         var result = target.pushPattern(
                 patternHandle,
                 targetMaxCraft,
+                level.getGameTime(),
                 batchSupported,
                 unbounded,
+                singleInputDirect,
                 () -> isTargetBlocked(target, level, patternHandle),
                 copies -> pushBatchChunk(
                         level,
@@ -782,6 +790,7 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
                         plannedOneCopy,
                         copies,
                         unbounded,
+                        singleInputDirect,
                         oneCopyCost,
                         inputAcceptance));
         recordAdaptiveBatchStateDirty(target);
@@ -817,6 +826,7 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
                         plannedOneCopy,
                         copies,
                         unbounded,
+                        false,
                         oneCopyCost,
                         PatternInputAcceptance.COMPLETE_BATCH));
         recordAdaptiveBatchStateDirty(target);
@@ -845,6 +855,7 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
             @Nullable AE2NativeMachineAdapter.PlannedInputs plannedOneCopy,
             int copies,
             boolean unbounded,
+            boolean allowSingleInputPartialFit,
             double oneCopyCost,
             PatternInputAcceptance inputAcceptance) {
         if (copies <= 0) {
@@ -852,7 +863,7 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         }
 
         var grid = gridNode.getGrid();
-        if (unbounded) {
+        if (unbounded || allowSingleInputPartialFit) {
             copies = PowerCostUtil.maxAffordableCopies(grid, oneCopyCost, copies);
             if (copies <= 0) return ProviderTarget.BatchChunk.GLOBAL_ABORT;
         }
@@ -865,11 +876,13 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         var result = target.pushCopies(
                 level, pattern, oneCopyTemplate, plannedOneCopy, copies,
                 inputAcceptance,
+                allowSingleInputPartialFit,
                 ((PatternProviderLogicAccessor) this).getPatternInputs(),
                 wirelessSource);
         long ownedCopies = Math.min(copies, Math.max(0, result.acceptedCopies()));
         if (ownedCopies <= 0L) {
-            return ProviderTarget.BatchChunk.REJECTED;
+            return ProviderTarget.BatchChunk.rejected(
+                    result.maxFitHint(), result.partialUnderOneCopy());
         }
 
         PowerCostUtil.consumeRaw(grid, oneCopyCost * ownedCopies);
@@ -891,10 +904,8 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
 
         recordSuccessfulBatchChunk(level, target, pattern, patternHandle);
 
-        return new ProviderTarget.BatchChunk(
-                ownedCopies,
-                ownedCopies == copies && result.overflow().isEmpty(),
-                false);
+        return ProviderTarget.BatchChunk.fromPushResult(
+                copies, result, allowSingleInputPartialFit);
     }
 
     private void recordSuccessfulBatchChunk(

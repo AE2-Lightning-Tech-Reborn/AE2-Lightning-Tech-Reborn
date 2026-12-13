@@ -13,6 +13,7 @@
 | [天枢普通样板供应器自适应倍增](normal-provider-adaptive-batch.md) | 仅限天枢 CPU 的局部组合适配器、天枢控制器左上角开关（UI/Menu/Packet/NBT）、过载供应器独立控制、兼容边界与验收用例 | [TianshuSupercomputerControllerBlockEntity.java](../../src/main/java/com/moakiee/ae2lt/blockentity/TianshuSupercomputerControllerBlockEntity.java) · [TianshuSupercomputerControllerScreen.java](../../src/main/java/com/moakiee/ae2lt/client/tianshu/TianshuSupercomputerControllerScreen.java) · [TianshuControllerActionPacket.java](../../src/main/java/com/moakiee/ae2lt/network/TianshuControllerActionPacket.java) |
 | [自适应倍增探测算法升级](adaptive-probing.md) | 透出 `SIMULATE` 精确容量提示 `maxFitHint`、单原料配方一步直达、普通模式满载不抹历史 + 触顶抑制、无线模式水库尾巴加速收敛 | [AE2NativeMachineAdapter.java](../../src/main/java/com/moakiee/ae2lt/logic/provider/AE2NativeMachineAdapter.java) · [ProviderTarget.java](../../src/main/java/com/moakiee/ae2lt/logic/provider/ProviderTarget.java) · [OverloadedPatternProviderLogic.java](../../src/main/java/com/moakiee/ae2lt/logic/provider/OverloadedPatternProviderLogic.java) |
 | [验收标准与服务器压测指南](acceptance-and-stress.md) | 正确性一票否决、五档 20 TPS 整服时间预算、S1–S4 核心压测场景门槛、已落地的四层测试入口与改造前实测基线 | [TimeWheelDispatchStressBenchmarkTest.java](../../src/test/java/com/moakiee/ae2lt/crafting/timewheel/TimeWheelDispatchStressBenchmarkTest.java) · [ProviderTargetProbingTest.java](../../src/test/java/com/moakiee/ae2lt/logic/provider/ProviderTargetProbingTest.java) · [TianshuDedicatedServerBenchmark.java](../../src/jdb/java/com/moakiee/ae2lt/debug/TianshuDedicatedServerBenchmark.java) |
+| [阶段实测与迭代基准日志](benchmarks.md) | 各阶段及阶段四持续优化的基线对照、命令、有效收益与回退实验记录 | — |
 
 ## 已敲定的产品与架构决策
 
@@ -26,9 +27,8 @@
 
 三部分解耦，建议按依赖关系分 3 个独立阶段开发与验证：
 
-1. **Phase 1 — 探测底层升级（[adaptive-probing.md](adaptive-probing.md)）**
-   - 先落 `AE2NativeMachineAdapter` 的 `maxFitHint` + 单原料直达快路径，以及 `ProviderTarget.pushPattern` 的满载保护与触顶抑制。
-   - **交接检查点**：现有 `ProviderSchedulingGameTests` 与 `AdaptiveBatchDispatchStressTest` 全绿，且普通模式满载 `SIMULATE` 次数显著下降、不再把 `rememberedChunk` 打回 `1`。
+1. **Phase 1 — 探测底层升级（[adaptive-probing.md](adaptive-probing.md)）** — **已完成**
+   - 已落地 `maxFitHint` + 1 份满载鉴别 + `partialUnderOneCopy` 透出、单原料一步直达、普通模式满载保历史 + 触顶抑制 + 溢出强降回 `1` 并冷却扩探、无线模式满载保护与水库尾巴加速；`ProviderTargetProbingTest`（`-Dae2lt.tianshu.acceptance=true`）、`logic.provider.*` 与 `adaptiveBatchStress`（`-PproviderAcceptance=true`）全绿，详见 [benchmarks.md](benchmarks.md#phase-1-探测底层升级实测对照)。
 2. **Phase 2 — 天枢 CPU 调度性能优化（[cpu-scheduling.md](cpu-scheduling.md)）**
    - 落池级自适应 quantum、拆离每 tick 一次性维护、$O(1)$ `pollDueTask`/`unscheduleTask`、`reinject` 误唤醒抑制、`pushBulkForTask` 批量扣电与有界退避。
    - 预留池级 `adapterEpoch`，供 Phase 3 开关热切换时失效跨 tick `nonBatchTasks` 缓存。

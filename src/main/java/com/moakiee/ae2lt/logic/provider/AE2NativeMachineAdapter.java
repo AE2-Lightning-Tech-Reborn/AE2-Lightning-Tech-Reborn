@@ -655,6 +655,42 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
             IActionSource source,
             @Nullable PatternProviderTarget cachedTarget,
             long now) {
+        return pushCopies(
+                level,
+                pos,
+                face,
+                be,
+                entry,
+                pattern,
+                inputs,
+                plannedOneCopy,
+                maxCopies,
+                inputAcceptance,
+                false,
+                blocking,
+                patternInputs,
+                source,
+                cachedTarget,
+                now);
+    }
+
+    PushResult pushCopies(
+            ServerLevel level,
+            BlockPos pos,
+            Direction face,
+            @Nullable BlockEntity be,
+            @Nullable TargetFaceCacheEntry entry,
+            IPatternDetails pattern,
+            KeyCounter[] inputs,
+            @Nullable PlannedInputs plannedOneCopy,
+            int maxCopies,
+            PatternInputAcceptance inputAcceptance,
+            boolean allowSingleInputPartialFit,
+            boolean blocking,
+            Set<AEKey> patternInputs,
+            IActionSource source,
+            @Nullable PatternProviderTarget cachedTarget,
+            long now) {
         // 1. ICraftingMachine path — all-or-nothing
         var machine = entry != null
                 ? entry.craftingMachine(level, now)
@@ -689,7 +725,8 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
         }
 
         if (plannedOneCopy != null) {
-            return pushPlannedCopies(target, plannedOneCopy, maxCopies, inputAcceptance);
+            return pushPlannedCopies(
+                    target, plannedOneCopy, maxCopies, inputAcceptance, allowSingleInputPartialFit);
         }
 
         var plannedInputs = planScaledInputs(pattern, inputs, maxCopies);
@@ -706,6 +743,15 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
             PlannedInputs baseInputs,
             int maxCopies,
             PatternInputAcceptance inputAcceptance) {
+        return pushPlannedCopies(target, baseInputs, maxCopies, inputAcceptance, false);
+    }
+
+    static PushResult pushPlannedCopies(
+            PatternProviderTarget target,
+            PlannedInputs baseInputs,
+            int maxCopies,
+            PatternInputAcceptance inputAcceptance,
+            boolean allowSingleInputPartialFit) {
         if (maxCopies <= 0 || baseInputs.isEmpty()) {
             return PushResult.REJECTED;
         }
@@ -714,21 +760,54 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
         int count = keys.length;
         long copies = maxCopies;
 
+        if (allowSingleInputPartialFit
+                && count == 1
+                && inputAcceptance == PatternInputAcceptance.COMPLETE_BATCH) {
+            return pushSingleInputDirect(target, keys[0], amounts[0], copies);
+        }
+
         // Validate scaling and simulate acceptance without allocating per-target lists.
         for (int i = 0; i < count; i++) {
             final long scaled;
             try {
                 scaled = Math.multiplyExact(amounts[i], copies);
             } catch (ArithmeticException ignored) {
-                return PushResult.REJECTED;
+                long safeCopies = amounts[i] > 0L ? Long.MAX_VALUE / amounts[i] : 0L;
+                int hint = safeCopies > 0L && safeCopies < copies
+                        ? (int) Math.min(Integer.MAX_VALUE, safeCopies)
+                        : PushResult.UNKNOWN_HINT;
+                return PushResult.rejectedWithHint(hint);
             }
             long simulated = target.insert(keys[i], scaled, Actionable.SIMULATE);
-            boolean accepted = inputAcceptance == PatternInputAcceptance.VANILLA_SINGLE_COPY
-                    ? simulated > 0L
-                    : scaled > 0L && simulated >= scaled;
-            if (!accepted) {
-                return PushResult.REJECTED;
+            if (inputAcceptance == PatternInputAcceptance.VANILLA_SINGLE_COPY) {
+                if (simulated <= 0L) {
+                    return PushResult.FULL;
+                }
+                continue;
             }
+            if (scaled > 0L && simulated >= scaled) {
+                continue;
+            }
+            if (simulated > 0L) {
+                long fit = amounts[i] > 0L ? simulated / amounts[i] : 0L;
+                if (fit <= 0L) {
+                    return PushResult.PARTIAL_UNDER_ONE_COPY;
+                }
+                int hint = (int) Math.min(fit, copies - 1L);
+                return PushResult.rejectedWithHint(hint);
+            }
+            if (copies <= 1L) {
+                return PushResult.FULL;
+            }
+            // Discriminate a truly full target from an all-or-nothing container in 1 SIMULATE.
+            long singleSim = target.insert(keys[i], amounts[i], Actionable.SIMULATE);
+            if (singleSim <= 0L) {
+                return PushResult.FULL;
+            }
+            if (singleSim < amounts[i]) {
+                return PushResult.PARTIAL_UNDER_ONE_COPY;
+            }
+            return PushResult.REJECTED;
         }
 
         if (inputAcceptance == PatternInputAcceptance.VANILLA_SINGLE_COPY) {
@@ -771,6 +850,51 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
         }
 
         return insertedAny ? new PushResult(maxCopies, List.of()) : PushResult.REJECTED;
+    }
+
+    private static PushResult pushSingleInputDirect(
+            PatternProviderTarget target,
+            AEKey key,
+            long amountPerCopy,
+            long maxCopies) {
+        if (amountPerCopy <= 0L || maxCopies <= 0L) {
+            return PushResult.REJECTED;
+        }
+        long safeMaxCopies = Math.min(maxCopies, Long.MAX_VALUE / amountPerCopy);
+        if (safeMaxCopies <= 0L) {
+            return PushResult.REJECTED;
+        }
+        long requestedAmount = amountPerCopy * safeMaxCopies;
+        long simulated = target.insert(key, requestedAmount, Actionable.SIMULATE);
+        if (simulated <= 0L) {
+            if (safeMaxCopies <= 1L) {
+                return PushResult.FULL;
+            }
+            long singleSim = target.insert(key, amountPerCopy, Actionable.SIMULATE);
+            if (singleSim <= 0L) {
+                return PushResult.FULL;
+            }
+            if (singleSim < amountPerCopy) {
+                return PushResult.PARTIAL_UNDER_ONE_COPY;
+            }
+            return PushResult.REJECTED;
+        }
+        long fitCopies = Math.min(safeMaxCopies, simulated / amountPerCopy);
+        if (fitCopies <= 0L) {
+            return PushResult.PARTIAL_UNDER_ONE_COPY;
+        }
+        int commitCopies = (int) Math.min(fitCopies, Integer.MAX_VALUE);
+        long commitAmount = amountPerCopy * commitCopies;
+        long inserted = target.insert(key, commitAmount, Actionable.MODULATE);
+        if (inserted <= 0L) {
+            return PushResult.REJECTED;
+        }
+        if (inserted < commitAmount) {
+            return new PushResult(
+                    commitCopies,
+                    List.of(new GenericStack(key, commitAmount - inserted)));
+        }
+        return new PushResult(commitCopies, List.of());
     }
 
     static PushResult pushPlannedInputs(

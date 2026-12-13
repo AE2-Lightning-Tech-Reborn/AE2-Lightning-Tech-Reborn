@@ -38,6 +38,10 @@ import com.moakiee.thunderbolt.CoreConfig;
  */
 public class ProviderTarget extends TargetAddress {
     private static final int BATCH_HISTORY_TTL = 100;
+    private static final int NORMAL_GROWTH_REPROBE_INTERVAL = 60;
+    private static final int NORMAL_OVERFLOW_REPROBE_COOLDOWN = 60;
+    private static final int SINGLE_INPUT_DIRECT_CAP = 65_536;
+    private static final int MAX_HINT_JUMPS_PER_CALL = 2;
 
     private final ProviderTargetRuntime runtime =
             new ProviderTargetRuntime();
@@ -328,6 +332,28 @@ public class ProviderTarget extends TargetAddress {
             PatternInputAcceptance inputAcceptance,
             Set<AEKey> patternInputs,
             IActionSource source) {
+        return pushCopies(
+                level,
+                pattern,
+                inputs,
+                plannedOneCopy,
+                copies,
+                inputAcceptance,
+                false,
+                patternInputs,
+                source);
+    }
+
+    final PushResult pushCopies(
+            ServerLevel level,
+            IPatternDetails pattern,
+            KeyCounter[] inputs,
+            @Nullable AE2NativeMachineAdapter.PlannedInputs plannedOneCopy,
+            int copies,
+            PatternInputAcceptance inputAcceptance,
+            boolean allowSingleInputPartialFit,
+            Set<AEKey> patternInputs,
+            IActionSource source) {
         var resolvedAdapter = resolveAdapter(level);
         if (resolvedAdapter == null) {
             return PushResult.REJECTED;
@@ -351,6 +377,7 @@ public class ProviderTarget extends TargetAddress {
                     plannedOneCopy,
                     copies,
                     inputAcceptance,
+                    allowSingleInputPartialFit,
                     false,
                     patternInputs,
                     source,
@@ -428,6 +455,26 @@ public class ProviderTarget extends TargetAddress {
             boolean unboundedInputs,
             BooleanSupplier blocked,
             IntFunction<BatchChunk> pushChunk) {
+        return pushPattern(
+                pattern,
+                maxCopies,
+                Long.MIN_VALUE,
+                batchSupported,
+                unboundedInputs,
+                false,
+                blocked,
+                pushChunk);
+    }
+
+    public final BatchDispatchResult pushPattern(
+            IPatternDetails pattern,
+            long maxCopies,
+            long gameTick,
+            boolean batchSupported,
+            boolean unboundedInputs,
+            boolean singleInputDirect,
+            BooleanSupplier blocked,
+            IntFunction<BatchChunk> pushChunk) {
         if (maxCopies <= 0L) {
             return BatchDispatchResult.EMPTY;
         }
@@ -437,20 +484,90 @@ public class ProviderTarget extends TargetAddress {
             }
             var single = pushChunk.apply(1);
             return new BatchDispatchResult(
-                    single.ownedCopies(), single.globalAbort());
+                    single.ownedCopies(), single.globalAbort(), single.partialUnderOneCopy());
         }
 
         if (unboundedInputs) {
-            if (blocked.getAsBoolean()) return BatchDispatchResult.EMPTY;
+            if (blocked.getAsBoolean()) {
+                return BatchDispatchResult.EMPTY;
+            }
             var chunk = pushChunk.apply((int) Math.min(maxCopies, Integer.MAX_VALUE));
-            return new BatchDispatchResult(chunk.ownedCopies(), chunk.globalAbort());
+            return new BatchDispatchResult(
+                    chunk.ownedCopies(), chunk.globalAbort(), chunk.partialUnderOneCopy());
         }
 
-        int rememberedChunk = runtime.batchChunks.getOrDefault(pattern, 1);
-        int nextChunk = rememberedChunk;
+        var state = runtime.normalBatches.computeIfAbsent(
+                pattern, ignored -> new NormalBatchState());
+        long now = gameTick != Long.MIN_VALUE ? gameTick : ++state.syntheticCallClock;
+
+        int fallbackStartChunk = 0;
+        if (singleInputDirect) {
+            long directOwned = 0L;
+            boolean fallbackAllOrNothing = false;
+            while (directOwned < maxCopies) {
+                if (blocked.getAsBoolean()) {
+                    return new BatchDispatchResult(directOwned, false, false);
+                }
+                long remaining = maxCopies - directOwned;
+                int cappedCopies = (int) Math.min(remaining, SINGLE_INPUT_DIRECT_CAP);
+                var chunk = pushChunk.apply(cappedCopies);
+                if (chunk.globalAbort()) {
+                    return new BatchDispatchResult(directOwned, true, false);
+                }
+                if (chunk.ownedCopies() <= 0L) {
+                    int hint = chunk.maxFitHint();
+                    if (hint == 0) {
+                        return new BatchDispatchResult(
+                                directOwned,
+                                false,
+                                directOwned == 0L && chunk.partialUnderOneCopy());
+                    }
+                    if (hint > 0 && hint < cappedCopies) {
+                        var retry = pushChunk.apply(hint);
+                        if (retry.globalAbort()) {
+                            return new BatchDispatchResult(directOwned, true, false);
+                        }
+                        if (retry.ownedCopies() > 0L) {
+                            directOwned += retry.ownedCopies();
+                            if (!retry.fullyInserted()) {
+                                clampNormalStateAfterOverflow(pattern, state, now);
+                            }
+                        }
+                        return new BatchDispatchResult(
+                                directOwned,
+                                false,
+                                directOwned == 0L && retry.partialUnderOneCopy());
+                    }
+                    if (cappedCopies > 1 && directOwned == 0L) {
+                        fallbackAllOrNothing = true;
+                        fallbackStartChunk = Math.max(1, cappedCopies / 2);
+                        break;
+                    }
+                    return new BatchDispatchResult(directOwned, false, false);
+                }
+                directOwned += chunk.ownedCopies();
+                if (!chunk.fullyInserted()) {
+                    clampNormalStateAfterOverflow(pattern, state, now);
+                    return new BatchDispatchResult(directOwned, false, false);
+                }
+                if (chunk.ownedCopies() < cappedCopies) {
+                    return new BatchDispatchResult(directOwned, false, false);
+                }
+            }
+            if (!fallbackAllOrNothing) {
+                return new BatchDispatchResult(directOwned, false, false);
+            }
+        }
+
+        int rememberedChunk = state.rememberedChunk;
+        int nextChunk = fallbackStartChunk > 0 ? fallbackStartChunk : rememberedChunk;
+        boolean growthSuppressed = fallbackStartChunk == 0 && state.isGrowthSuppressed(now);
         long ownedCopies = 0L;
         boolean fullChunkAccepted = false;
-        boolean backingOff = false;
+        boolean backingOff = fallbackStartChunk > 0;
+        boolean hintJumping = false;
+        int hintJumps = 0;
+
         while (ownedCopies < maxCopies) {
             if (blocked.getAsBoolean()) {
                 break;
@@ -463,9 +580,31 @@ public class ProviderTarget extends TargetAddress {
             boolean requestLimited = chunkCopies < nextChunk;
             var chunk = pushChunk.apply(chunkCopies);
             if (chunk.globalAbort()) {
-                return new BatchDispatchResult(ownedCopies, true);
+                return new BatchDispatchResult(ownedCopies, true, false);
             }
             if (chunk.ownedCopies() <= 0L) {
+                int hint = chunk.maxFitHint();
+                if (hint == 0) {
+                    if (fullChunkAccepted) {
+                        if (!backingOff && ownedCopies > state.rememberedChunk) {
+                            rememberBatchChunk(
+                                    pattern, (int) Math.min(ownedCopies, Integer.MAX_VALUE));
+                            state.clearGrowthCap();
+                        } else {
+                            state.capGrowth(now, NORMAL_GROWTH_REPROBE_INTERVAL);
+                        }
+                    }
+                    return new BatchDispatchResult(
+                            ownedCopies,
+                            false,
+                            ownedCopies == 0L && chunk.partialUnderOneCopy());
+                }
+                if (hint > 0 && hint < chunkCopies && hintJumps < MAX_HINT_JUMPS_PER_CALL) {
+                    hintJumps++;
+                    nextChunk = hint;
+                    hintJumping = true;
+                    continue;
+                }
                 if (!fullChunkAccepted) {
                     if (chunkCopies <= 1) {
                         rememberBatchChunk(pattern, 1);
@@ -474,6 +613,7 @@ public class ProviderTarget extends TargetAddress {
                     nextChunk = Math.max(1, chunkCopies / 2);
                     rememberBatchChunk(pattern, nextChunk);
                     backingOff = true;
+                    hintJumping = false;
                     continue;
                 }
                 break;
@@ -482,18 +622,32 @@ public class ProviderTarget extends TargetAddress {
             ownedCopies += chunk.ownedCopies();
             if (chunk.ownedCopies() != chunkCopies
                     || !chunk.fullyInserted()) {
-                if (!fullChunkAccepted) {
-                    rememberBatchChunk(
-                            pattern, Math.max(1, chunkCopies / 2));
-                }
+                clampNormalStateAfterOverflow(pattern, state, now);
                 break;
             }
 
             fullChunkAccepted = true;
+            if (hintJumping) {
+                if (ownedCopies > state.rememberedChunk) {
+                    rememberBatchChunk(
+                            pattern, (int) Math.min(ownedCopies, Integer.MAX_VALUE));
+                    state.clearGrowthCap();
+                } else if (ownedCopies == chunkCopies) {
+                    rememberBatchChunk(pattern, chunkCopies);
+                    state.clearGrowthCap();
+                }
+                break;
+            }
             if (!requestLimited) {
-                rememberBatchChunk(pattern, chunkCopies);
+                if (chunkCopies > state.rememberedChunk || backingOff) {
+                    rememberBatchChunk(pattern, chunkCopies);
+                    state.clearGrowthCap();
+                }
             }
             if (backingOff) {
+                break;
+            }
+            if (growthSuppressed && !requestLimited && chunkCopies == state.rememberedChunk) {
                 break;
             }
             if (chunkCopies == Integer.MAX_VALUE) {
@@ -501,14 +655,23 @@ public class ProviderTarget extends TargetAddress {
             }
             nextChunk = (int) Math.min(ownedCopies, Integer.MAX_VALUE);
         }
-        return new BatchDispatchResult(ownedCopies, false);
+        return new BatchDispatchResult(ownedCopies, false, false);
+    }
+
+    private void clampNormalStateAfterOverflow(
+            IPatternDetails pattern, NormalBatchState state, long now) {
+        rememberBatchChunk(pattern, 1);
+        state.capGrowth(now, NORMAL_OVERFLOW_REPROBE_COOLDOWN);
     }
 
     private void rememberBatchChunk(
             IPatternDetails pattern, int chunkCopies) {
         int sanitized = Math.max(1, chunkCopies);
-        var previous = runtime.batchChunks.put(pattern, sanitized);
-        if (previous == null || previous != sanitized) {
+        var state = runtime.normalBatches.computeIfAbsent(
+                pattern, ignored -> new NormalBatchState());
+        if (!state.persisted || state.rememberedChunk != sanitized) {
+            state.rememberedChunk = sanitized;
+            state.persisted = true;
             runtime.batchHistoryDirty = true;
         }
     }
@@ -765,7 +928,9 @@ public class ProviderTarget extends TargetAddress {
                         : BaselineStatus.NONE;
                 if (!preserveBatchHistoryOnRejection) {
                     if (baselineSuccesses == 0) {
-                        state.reject(attemptedChunk, requestLimited);
+                        if (chunk.maxFitHint() != 0) {
+                            state.reject(attemptedChunk, requestLimited);
+                        }
                     } else if (baselineSuccesses >= 2) {
                         state.growthCapped = true;
                         state.nextChunk = Math.max(1, state.provenChunk);
@@ -914,7 +1079,8 @@ public class ProviderTarget extends TargetAddress {
                     ownedCopies += chunk.ownedCopies();
                     state.lastSuccessfulTick = gameTick;
                 } else if (baselineIndex == 0
-                        && !preserveBatchHistoryOnRejection) {
+                        && !preserveBatchHistoryOnRejection
+                        && chunk.maxFitHint() != 0) {
                     state.backOffReservoirBaseline(baseline);
                 }
                 return new BatchStepResult(
@@ -991,7 +1157,7 @@ public class ProviderTarget extends TargetAddress {
                 state.acceptReservoirTail(tail, gameTick);
             } else if (chunk.ownedCopies() <= 0L) {
                 state.rejectReservoirTail(
-                        tail, gameTick, searchingTail);
+                        tail, chunk.maxFitHint(), gameTick, searchingTail);
             }
         }
         if (chunk.ownedCopies() > 0L) {
@@ -1106,9 +1272,13 @@ public class ProviderTarget extends TargetAddress {
     }
 
     public record BatchDispatchResult(
-            long ownedCopies, boolean globalAbort) {
+            long ownedCopies, boolean globalAbort, boolean partialUnderOneCopy) {
         private static final BatchDispatchResult EMPTY =
-                new BatchDispatchResult(0L, false);
+                new BatchDispatchResult(0L, false, false);
+
+        public BatchDispatchResult(long ownedCopies, boolean globalAbort) {
+            this(ownedCopies, globalAbort, false);
+        }
     }
 
     public record BatchStepResult(
@@ -1161,11 +1331,49 @@ public class ProviderTarget extends TargetAddress {
     }
 
     public record BatchChunk(
-            long ownedCopies, boolean fullyInserted, boolean globalAbort) {
+            long ownedCopies,
+            boolean fullyInserted,
+            boolean globalAbort,
+            int maxFitHint,
+            boolean partialUnderOneCopy) {
+        public static final int UNKNOWN_HINT = PushResult.UNKNOWN_HINT;
         public static final BatchChunk REJECTED =
-                new BatchChunk(0L, false, false);
+                new BatchChunk(0L, false, false, UNKNOWN_HINT, false);
+        public static final BatchChunk FULL =
+                new BatchChunk(0L, false, false, 0, false);
+        public static final BatchChunk PARTIAL_UNDER_ONE_COPY =
+                new BatchChunk(0L, false, false, 0, true);
         public static final BatchChunk GLOBAL_ABORT =
-                new BatchChunk(0L, false, true);
+                new BatchChunk(0L, false, true, UNKNOWN_HINT, false);
+
+        public BatchChunk(long ownedCopies, boolean fullyInserted, boolean globalAbort) {
+            this(ownedCopies, fullyInserted, globalAbort, UNKNOWN_HINT, false);
+        }
+
+        public static BatchChunk rejected(int maxFitHint, boolean partialUnderOneCopy) {
+            if (partialUnderOneCopy) {
+                return PARTIAL_UNDER_ONE_COPY;
+            }
+            if (maxFitHint == 0) {
+                return FULL;
+            }
+            if (maxFitHint < 0) {
+                return REJECTED;
+            }
+            return new BatchChunk(0L, false, false, maxFitHint, false);
+        }
+
+        public static BatchChunk fromPushResult(
+                int requestedCopies, PushResult result, boolean allowPartialFit) {
+            long ownedCopies = Math.min(requestedCopies, Math.max(0, result.acceptedCopies()));
+            if (ownedCopies <= 0L) {
+                return rejected(result.maxFitHint(), result.partialUnderOneCopy());
+            }
+            boolean fullyInserted = allowPartialFit
+                    ? result.overflow().isEmpty()
+                    : ownedCopies == requestedCopies && result.overflow().isEmpty();
+            return new BatchChunk(ownedCopies, fullyInserted, false, UNKNOWN_HINT, false);
+        }
     }
 
     public final boolean isAlive(ServerLevel level) {
@@ -1239,24 +1447,24 @@ public class ProviderTarget extends TargetAddress {
     }
 
     final void clearBatchHistory() {
-        if (!runtime.batchChunks.isEmpty()
+        if (!runtime.normalBatches.isEmpty()
                 || !runtime.batchSteps.isEmpty()) {
             runtime.batchHistoryDirty = true;
         }
-        runtime.batchChunks.clear();
+        runtime.normalBatches.clear();
         runtime.batchSteps.clear();
         startBatches.clear();
     }
 
     final void clearBatchHistory(IPatternDetails pattern) {
-        boolean removed = runtime.batchChunks.remove(pattern) != null;
+        boolean removed = runtime.normalBatches.remove(pattern) != null;
         removed |= runtime.batchSteps.remove(pattern) != null;
         runtime.batchHistoryDirty |= removed;
         startBatches.remove(pattern);
     }
 
     final void forEachBatchHistoryPattern(java.util.function.Consumer<IPatternDetails> consumer) {
-        runtime.batchChunks.keySet().forEach(consumer);
+        runtime.normalBatches.keySet().forEach(consumer);
         runtime.batchSteps.keySet().forEach(consumer);
     }
 
@@ -1264,9 +1472,11 @@ public class ProviderTarget extends TargetAddress {
             adaptiveBatchSnapshots() {
         var result = new IdentityHashMap<
                 IPatternDetails, AdaptiveBatchSnapshot>();
-        runtime.batchChunks.forEach((pattern, chunk) -> result.put(
-                pattern,
-                new AdaptiveBatchSnapshot(chunk, null)));
+        runtime.normalBatches.forEach((pattern, state) -> {
+            if (state.persisted) {
+                result.put(pattern, new AdaptiveBatchSnapshot(state.rememberedChunk, null));
+            }
+        });
         runtime.batchSteps.forEach((pattern, state) -> result.merge(
                 pattern,
                 new AdaptiveBatchSnapshot(0, state.snapshot()),
@@ -1284,8 +1494,10 @@ public class ProviderTarget extends TargetAddress {
             return;
         }
         if (snapshot.rememberedChunk() > 0) {
-            runtime.batchChunks.put(
-                    pattern, snapshot.rememberedChunk());
+            var state = new NormalBatchState();
+            state.rememberedChunk = snapshot.rememberedChunk();
+            state.persisted = true;
+            runtime.normalBatches.put(pattern, state);
         }
         if (snapshot.step() != null) {
             runtime.batchSteps.put(
@@ -1375,7 +1587,7 @@ public class ProviderTarget extends TargetAddress {
                 Collections.newSetFromMap(new IdentityHashMap<>());
         private long blockedGameTick = Long.MIN_VALUE;
         private long lastOutputReturnScanTick = Long.MIN_VALUE;
-        private final IdentityHashMap<IPatternDetails, Integer> batchChunks =
+        private final IdentityHashMap<IPatternDetails, NormalBatchState> normalBatches =
                 new IdentityHashMap<>();
         private final IdentityHashMap<IPatternDetails, BatchStepState> batchSteps =
                 new IdentityHashMap<>();
@@ -1390,6 +1602,34 @@ public class ProviderTarget extends TargetAddress {
         private WirelessOverflowQueue.Bucket wirelessOverflow;
     }
 
+    private static final class NormalBatchState {
+        private int rememberedChunk = 1;
+        private boolean persisted;
+        private boolean growthCapped;
+        private long lastGrowthCapTick = Long.MIN_VALUE;
+        private long nextGrowthProbeTick = Long.MIN_VALUE;
+        private long syntheticCallClock;
+
+        private boolean isGrowthSuppressed(long now) {
+            return growthCapped
+                    && lastGrowthCapTick != Long.MIN_VALUE
+                    && now >= lastGrowthCapTick
+                    && now < nextGrowthProbeTick;
+        }
+
+        private void capGrowth(long now, int cooldownTicks) {
+            growthCapped = true;
+            lastGrowthCapTick = now;
+            nextGrowthProbeTick = now + cooldownTicks;
+        }
+
+        private void clearGrowthCap() {
+            growthCapped = false;
+            lastGrowthCapTick = Long.MIN_VALUE;
+            nextGrowthProbeTick = Long.MIN_VALUE;
+        }
+    }
+
     private static final class BatchStepState {
         private int nextChunk = 1;
         private int provenChunk;
@@ -1401,6 +1641,7 @@ public class ProviderTarget extends TargetAddress {
         private boolean preferSegmentedReservoirRefill;
         private int reservoirTailLower;
         private int reservoirTailUpperExclusive;
+        private int reservoirTailHint;
         private boolean reservoirTailSuppressed;
         private long lastReservoirTailAttemptTick = Long.MIN_VALUE;
         private long lastSuccessfulTick = Long.MIN_VALUE;
@@ -1504,6 +1745,7 @@ public class ProviderTarget extends TargetAddress {
             reservoirMode = true;
             reservoirTailLower = 0;
             reservoirTailUpperExclusive = rejectedGrowthChunk;
+            reservoirTailHint = 0;
             reservoirTailSuppressed = false;
             lastReservoirTailAttemptTick = Long.MIN_VALUE;
         }
@@ -1512,6 +1754,7 @@ public class ProviderTarget extends TargetAddress {
             reservoirMode = false;
             reservoirTailLower = 0;
             reservoirTailUpperExclusive = 0;
+            reservoirTailHint = 0;
             reservoirTailSuppressed = false;
             lastReservoirTailAttemptTick = Long.MIN_VALUE;
         }
@@ -1544,10 +1787,15 @@ public class ProviderTarget extends TargetAddress {
             }
             int gap = reservoirTailUpperExclusive - reservoirTailLower;
             if (gap <= reservoirTailSearchResolution()) {
+                reservoirTailHint = 0;
                 if (reservoirTailSuppressed) {
                     return 0;
                 }
                 return reservoirTailLower;
+            }
+            if (reservoirTailHint > reservoirTailLower
+                    && reservoirTailHint < reservoirTailUpperExclusive) {
+                return reservoirTailHint;
             }
             return reservoirTailLower + gap / 2;
         }
@@ -1555,6 +1803,7 @@ public class ProviderTarget extends TargetAddress {
         private void acceptReservoirTail(int acceptedTail, long gameTick) {
             reservoirTailLower = Math.max(
                     reservoirTailLower, acceptedTail);
+            reservoirTailHint = 0;
             reservoirTailSuppressed = false;
             lastReservoirTailAttemptTick = gameTick;
             long transactionCopies = 2L * Math.max(1, provenChunk)
@@ -1572,12 +1821,20 @@ public class ProviderTarget extends TargetAddress {
         }
 
         private void rejectReservoirTail(
-                int rejectedTail, long gameTick, boolean searching) {
+                int rejectedTail, int maxFitHint, long gameTick, boolean searching) {
             if (searching) {
-                reservoirTailUpperExclusive = Math.min(
-                        reservoirTailUpperExclusive, rejectedTail);
+                if (maxFitHint > 0 && maxFitHint < rejectedTail) {
+                    reservoirTailUpperExclusive = Math.min(
+                            reservoirTailUpperExclusive, maxFitHint + 1);
+                    reservoirTailHint = maxFitHint > reservoirTailLower ? maxFitHint : 0;
+                } else {
+                    reservoirTailUpperExclusive = Math.min(
+                            reservoirTailUpperExclusive, rejectedTail);
+                    reservoirTailHint = 0;
+                }
             } else {
                 reservoirTailSuppressed = true;
+                reservoirTailHint = 0;
             }
             lastReservoirTailAttemptTick = gameTick;
         }

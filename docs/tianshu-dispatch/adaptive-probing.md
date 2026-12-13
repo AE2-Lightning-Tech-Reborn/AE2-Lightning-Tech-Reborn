@@ -112,3 +112,18 @@
    - 触顶抑制：验证稳态持续喂料时跳过末尾必败探测，且容器动态扩容后在 `GROWTH_REPROBE_INTERVAL` 内恢复扩探。
 2. **既有回归压测**：
    - 运行 `AdaptiveBatchDispatchStressTest`（`-PproviderAcceptance=true`）与 `ProviderSchedulingGameTests`，确认过载供应器无线与普通模式所有既有验收指标不退化。
+
+---
+
+## 落地状态与实现取舍（Phase 1 已完成）
+
+- **已落地文件**：
+  - `PushResult.java`：新增 `maxFitHint`（`-1` 未知 / `0` 满载 / `> 0` 容量提示）与 `partialUnderOneCopy`（区分 `0 < simulated < amount[i]` 与全满 `simulated == 0`），保留双参数构造器向后兼容。
+  - `AE2NativeMachineAdapter.java`：`pushPlannedCopies` 新增 `maxFitHint` 计算、1 份满载鉴别（`simulated == 0 && copies > 1` 仅追加 1 次单份 `SIMULATE` 识别全有或全无型容器）、`partialUnderOneCopy` 透出，以及单原料一步直达快路径 `pushSingleInputDirect`。
+  - `ProviderTarget.java`：普通模式替换为 `NormalBatchState`（满载 `maxFitHint == 0` 保留历史不折半、单原料直达 + 全有或全无降级、`maxFitHint` 精准跳跃、稳态触顶抑制 `NORMAL_GROWTH_REPROBE_INTERVAL = 60` tick、部分溢出强降 `rememberedChunk = 1` + `NORMAL_OVERFLOW_REPROBE_COOLDOWN = 60` tick）；无线模式在 `pushSameTickRamp` / `pushReservoirRamp` 消费 `maxFitHint == 0` 避免误退避，并在水库尾巴搜索消费 `maxFitHint` 收紧上界与跳转。
+  - `OverloadedPatternProviderLogic.java`：普通模式接入 `singleInputDirect` 与 `PowerCostUtil.maxAffordableCopies` 能量钳位，普通/无线模式统一经 `BatchChunk.fromPushResult` 透传容量提示。
+- **相对初稿的明确取舍**：
+  - **无线 `BATCH_HISTORY_TTL` 保持 `100` tick**：既有持久化过期测试 `ProviderTargetTest.expiredBatchQueriesMarkPersistenceDirtyWithoutRepeatedChanges` 强约束了 100 tick 过期契约，保留该值确保既有无线测试与持久化语义零破坏。
+  - **溢出策略演进**：`ProviderTargetTest` 中原有两条假定溢出后保留/折半 `rememberedChunk` 的断言已按强降止血底线同步更新为强降回 `1` 并冷却扩探。
+  - **测试基建**：`build.gradle` 的 `test` 任务已补充透传 `-Dae2lt.tianshu.acceptance`（及 `-PtianshuAcceptance`）至测试 JVM。
+- **实测对照**：详见 [benchmarks.md](benchmarks.md#phase-1-探测底层升级实测对照)。

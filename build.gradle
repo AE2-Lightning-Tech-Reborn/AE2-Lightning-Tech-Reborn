@@ -686,6 +686,10 @@ dependencies {
 
 tasks.named('test', Test) {
     systemProperty 'ae2lt.provider.acceptance', providers.gradleProperty('providerAcceptance').getOrElse('false')
+    systemProperty 'ae2lt.tianshu.acceptance',
+            providers.systemProperty('ae2lt.tianshu.acceptance')
+                    .orElse(providers.gradleProperty('tianshuAcceptance'))
+                    .getOrElse('false')
     useJUnitPlatform {
         excludeTags 'adaptive-batch-stress'
     }

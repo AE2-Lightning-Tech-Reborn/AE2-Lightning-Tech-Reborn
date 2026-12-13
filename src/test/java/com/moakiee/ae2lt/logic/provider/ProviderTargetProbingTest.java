@@ -132,17 +132,15 @@ class ProviderTargetProbingTest {
         var sharedSlot = new SingleSharedSlotTarget(64L);
         long[] overflowTotal = {0L};
 
-        var result = target.pushPattern(pattern, 64L, true, () -> false, copies -> {
-            var push = AE2NativeMachineAdapter.pushPlannedCopies(
-                    sharedSlot, planned, copies, PatternInputAcceptance.COMPLETE_BATCH);
-            for (var stack : push.overflow()) {
-                overflowTotal[0] += stack.amount();
-            }
-            return new ProviderTarget.BatchChunk(
-                    push.acceptedCopies(),
-                    push.acceptedCopies() == copies && push.overflow().isEmpty(),
-                    false);
-        });
+        var result = target.pushPattern(
+                pattern, 64L, 10L, true, false, false, () -> false, copies -> {
+                    var push = AE2NativeMachineAdapter.pushPlannedCopies(
+                            sharedSlot, planned, copies, PatternInputAcceptance.COMPLETE_BATCH);
+                    for (var stack : push.overflow()) {
+                        overflowTotal[0] += stack.amount();
+                    }
+                    return ProviderTarget.BatchChunk.fromPushResult(copies, push, false);
+                });
 
         int rememberedAfterOverflow = rememberedChunk(target, pattern);
         assertTrue(result.ownedCopies() >= 1L);
@@ -171,13 +169,103 @@ class ProviderTargetProbingTest {
         assertEquals(0L, result.ownedCopies());
         assertEquals(0, tinySlot.modulateCalls, "atomic COMPLETE_BATCH must not mutate tiny buffer");
         assertEquals(0L, tinySlot.inserted(IRON));
+        assertTrue(result.partialUnderOneCopy(),
+                "0 < sim < amount0 must surface partialUnderOneCopy for vanilla single-copy fallback");
         System.out.printf(Locale.ROOT,
-                "probing-tiny-buffer accepted=%d simulateCalls=%d modulateCalls=%d%n",
-                result.ownedCopies(), tinySlot.simulateCalls, tinySlot.modulateCalls);
+                "probing-tiny-buffer accepted=%d simulateCalls=%d modulateCalls=%d partialUnderOne=%s%n",
+                result.ownedCopies(), tinySlot.simulateCalls, tinySlot.modulateCalls,
+                result.partialUnderOneCopy());
         if (ACCEPTANCE) {
             assertEquals(1, tinySlot.simulateCalls,
                     "0 < sim < amount0 proves 1 copy cannot fit atomically in a single SIMULATE");
         }
+    }
+
+    @Test
+    void multiInputNonPowerOfTwoJumpsDirectlyViaHintAndAdaptsToCapacityExpansion() {
+        var target = new ProviderTarget(Level.OVERWORLD, new BlockPos(8, 64, 1), Direction.NORTH);
+        var pattern = patternOf(new GenericStack(IRON, 1), new GenericStack(GOLD, 1));
+        var planned = plannedOf(pattern);
+        var storage = new CountingCapacityTarget(Map.of(IRON, 100L, GOLD, 100L));
+
+        // Tick 0: ramp 1+1+2+4+8+16+32=64, probe 64 -> hint 36 -> jump 36 -> 100 total.
+        var first = pushOnce(target, pattern, planned, 500L, 0L, storage);
+        assertEquals(100L, first.ownedCopies());
+        assertEquals(100, rememberedChunk(target, pattern));
+
+        // Tick 1: starts at 100 -> single shot 100, trailing probe hits full -> caps growth.
+        storage.resetCapacity(Map.of(IRON, 100L, GOLD, 100L));
+        storage.resetCounters();
+        var second = pushOnce(target, pattern, planned, 500L, 1L, storage);
+        assertEquals(100L, second.ownedCopies());
+
+        // Tick 2..59: capped, should take only 2 SIMULATE calls (1 per input) for 100 copies.
+        storage.resetCapacity(Map.of(IRON, 100L, GOLD, 100L));
+        storage.resetCounters();
+        var steady = pushOnce(target, pattern, planned, 500L, 10L, storage);
+        assertEquals(100L, steady.ownedCopies());
+        assertEquals(2, storage.simulateCalls, "steady non-pow2 target should hit 100 in 2 SIMULATEs");
+
+        // Tick 61 (after GROWTH_REPROBE_INTERVAL=60): target expanded to 200 -> re-probes and adapts.
+        storage.resetCapacity(Map.of(IRON, 200L, GOLD, 200L));
+        var expanded = pushOnce(target, pattern, planned, 500L, 61L, storage);
+        assertEquals(200L, expanded.ownedCopies());
+        assertEquals(200, rememberedChunk(target, pattern));
+    }
+
+    @Test
+    void wirelessFullTargetPreservesProvenChunkAndHintAcceleratesReservoirTail() {
+        var target = new ProviderTarget(Level.OVERWORLD, new BlockPos(9, 64, 1), Direction.NORTH);
+        var pattern = patternOf(new GenericStack(IRON, 1), new GenericStack(GOLD, 1));
+        var planned = plannedOf(pattern);
+        var storage = new CountingCapacityTarget(Map.of(IRON, 16L, GOLD, 16L));
+
+        // Learn baseline provenChunk = 8 at tick 0.
+        var t0 = target.pushPatternStep(pattern, 16L, 0L, true, () -> false, copies -> {
+            var push = AE2NativeMachineAdapter.pushPlannedCopies(
+                    storage, planned, copies, PatternInputAcceptance.COMPLETE_BATCH);
+            return ProviderTarget.BatchChunk.fromPushResult(copies, push, false);
+        });
+        assertEquals(16L, t0.ownedCopies());
+
+        // Tick 1: target completely full (0 remaining). maxFitHint == 0 must preserve provenChunk = 8.
+        storage.resetCapacity(Map.of(IRON, 0L, GOLD, 0L));
+        storage.resetCounters();
+        var t1 = target.pushPatternStep(pattern, 100L, 1L, true, () -> false, copies -> {
+            var push = AE2NativeMachineAdapter.pushPlannedCopies(
+                    storage, planned, copies, PatternInputAcceptance.COMPLETE_BATCH);
+            return ProviderTarget.BatchChunk.fromPushResult(copies, push, false);
+        });
+        assertEquals(0L, t1.ownedCopies());
+        assertEquals(2, storage.simulateCalls);
+        assertEquals(8, target.batchStepProvenChunk(pattern, 100L, 1L));
+
+        // Tick 2: capacity = 21 (8 + 8 + tail 5). 16 is rejected -> enters reservoir search [0, 16).
+        storage.resetCapacity(Map.of(IRON, 21L, GOLD, 21L));
+        var t2 = target.pushPatternStep(pattern, 100L, 2L, true, () -> false, copies -> {
+            var push = AE2NativeMachineAdapter.pushPlannedCopies(
+                    storage, planned, copies, PatternInputAcceptance.COMPLETE_BATCH);
+            return ProviderTarget.BatchChunk.fromPushResult(copies, push, false);
+        });
+        assertEquals(16L, t2.ownedCopies());
+
+        // Tick 3: reservoir tries tail midpoint 8 -> rejected with hint=5 -> narrows directly to 5!
+        storage.resetCapacity(Map.of(IRON, 21L, GOLD, 21L));
+        var t3 = target.pushPatternStep(pattern, 100L, 3L, true, () -> false, copies -> {
+            var push = AE2NativeMachineAdapter.pushPlannedCopies(
+                    storage, planned, copies, PatternInputAcceptance.COMPLETE_BATCH);
+            return ProviderTarget.BatchChunk.fromPushResult(copies, push, false);
+        });
+        assertEquals(16L, t3.ownedCopies());
+
+        // Tick 4: next candidate jumps straight to hint=5 -> fills exact 21 in 1 step!
+        storage.resetCapacity(Map.of(IRON, 21L, GOLD, 21L));
+        var t4 = target.pushPatternStep(pattern, 100L, 4L, true, () -> false, copies -> {
+            var push = AE2NativeMachineAdapter.pushPlannedCopies(
+                    storage, planned, copies, PatternInputAcceptance.COMPLETE_BATCH);
+            return ProviderTarget.BatchChunk.fromPushResult(copies, push, false);
+        });
+        assertEquals(21L, t4.ownedCopies());
     }
 
     @Test
@@ -217,7 +305,7 @@ class ProviderTargetProbingTest {
         for (int tick = 0; tick < ticks; tick++) {
             storage.resetCapacity(Map.of(IRON, 64L, GOLD, 64L));
             int simBefore = storage.simulateCalls;
-            var res = pushOnce(target, pattern, planned, 512L, storage);
+            var res = pushOnce(target, pattern, planned, 512L, tick, storage);
             totalAccepted += res.ownedCopies();
             int simDelta = storage.simulateCalls - simBefore;
             // Ideal steady-state for 2 inputs is 2 SIMULATE calls when capped at 64.
@@ -244,14 +332,28 @@ class ProviderTargetProbingTest {
             AE2NativeMachineAdapter.PlannedInputs planned,
             long maxCopies,
             PatternProviderTarget storage) {
-        return target.pushPattern(pattern, maxCopies, true, () -> false, copies -> {
-            var push = AE2NativeMachineAdapter.pushPlannedCopies(
-                    storage, planned, copies, PatternInputAcceptance.COMPLETE_BATCH);
-            return new ProviderTarget.BatchChunk(
-                    push.acceptedCopies(),
-                    push.acceptedCopies() == copies && push.overflow().isEmpty(),
-                    false);
-        });
+        return pushOnce(target, pattern, planned, maxCopies, Long.MIN_VALUE, storage);
+    }
+
+    private static ProviderTarget.BatchDispatchResult pushOnce(
+            ProviderTarget target,
+            IPatternDetails pattern,
+            AE2NativeMachineAdapter.PlannedInputs planned,
+            long maxCopies,
+            long gameTick,
+            PatternProviderTarget storage) {
+        boolean singleInputDirect = planned.keys().length == 1;
+        return target.pushPattern(
+                pattern, maxCopies, gameTick, true, false, singleInputDirect, () -> false, copies -> {
+                    var push = AE2NativeMachineAdapter.pushPlannedCopies(
+                            storage,
+                            planned,
+                            copies,
+                            PatternInputAcceptance.COMPLETE_BATCH,
+                            singleInputDirect);
+                    return ProviderTarget.BatchChunk.fromPushResult(
+                            copies, push, singleInputDirect);
+                });
     }
 
     private static int rememberedChunk(ProviderTarget target, IPatternDetails pattern) {
