@@ -81,3 +81,25 @@ $source = Join-Path $baseline 'src/main/java/com/moakiee/ae2lt/blockentity/Overl
 | `export-continuous-256x27` | GC 时间占比 / 容量 TPS | 0.298% / 20.0 | **0.172% / 20.0** | -42.5% / 持平 |
 
 回归验证：接口单测 114/114（含严格短窗口）、I/O GameTest 70/70、严格调度 GameTest 33/33 全部通过。
+
+### Round 2：跨目标批量原生木桶导出、`RunningNetworkFeFallbackMixin` 无装箱早退与无限盘摘要去重
+
+主要改动：
+- `RunningNetworkFeFallbackMixin.ae2lt$supplementRunningGrid`：当 AE 供电已满足请求（`amount <= original`）时直接早退，消除每次 `extractAEPower` 的 `ThreadLocal` 查询与 `Double.valueOf` 装箱。
+- `InfiniteStorageCellItem.writeSummary`：摘要未变化时跳过冗余 `DataComponent` 写入。
+- `OverloadedInterfaceBlockEntity.flushBatchedBarrelExports`：`FAST` 模式且配置为唯一有界物品键时，以 27-bit 槽位掩码规划跨目标无冲突需求（全满木桶单次预扫早退），按精确逐项 `PowerCostUtil.cost` 合并单次 AE 能量检查/扣费（缺电自动回退逐桶逻辑），按键合并 `me.extract`（256× → 1×），并拆分为短小辅助方法保障预热期即完成 C2 编译。
+
+5 轮独立 JVM 正式对照结果（`--warmup 200 --samples 1200 --max-io-p99-ms 12`，对照基线 `d850eda1`，三项均 `PASS / MEASURABLE_IMPROVEMENT`）：
+
+| Profile | 指标 | 基线中位数（`d850eda1`） | Round 1 中位数 | Round 2 中位数 | 相对基线变化 |
+|---|---|---:|---:|---:|---:|
+| `export-empty-1024` | 整 tick 均值 / P99（ms） | 0.470 / 1.812 | 0.342 / 0.863 | **0.335 / 0.824** | -28.7% / -54.5% |
+| `export-empty-1024` | 无线 I/O 均值 / P99（ms） | 0.0937 / 1.331 | 0.0006 / 0.0042 | **0.0006 / 0.0040** | -99.3% / -99.7% |
+| `export-mismatch-1024` | 整 tick 均值 / P99（ms） | 0.446 / 1.554 | 0.393 / 1.030 | **0.393 / 0.980** | -12.0% / -36.9% |
+| `export-mismatch-1024` | 无线 I/O 均值 / P99（ms） | 0.0982 / 1.016 | 0.0461 / 0.413 | **0.0456 / 0.418** | -53.6% / -58.8% |
+| `export-continuous-256x27` | 整 tick 均值 / P95 / P99（ms） | 13.397 / 15.782 / 19.862 | 6.198 / 7.484 / 11.940 | **4.538 / 5.876 / 8.509** | -66.1% / -62.8% / -57.2% |
+| `export-continuous-256x27` | 对照差值均值 / P99（ms） | 12.938 / 16.660 | 5.735 / 8.826 | **4.148 / 7.143** | -67.9% / -57.1% |
+| `export-continuous-256x27` | 无线 I/O 均值 / P99（ms） | 9.270 / 13.522 | 2.418 / 3.613 | **0.980 / 2.027** | -89.4% / -85.0% |
+| `export-continuous-256x27` | GC 时间占比 / 容量 TPS | 0.305% / 20.0 | 0.172% / 20.0 | **0.140% / 20.0** | -54.1% / 持平 |
+
+回归验证：接口单测 114/114（含严格短窗口）、I/O GameTest 70/70（1.592 min）、严格调度 GameTest 33/33 全部通过。
