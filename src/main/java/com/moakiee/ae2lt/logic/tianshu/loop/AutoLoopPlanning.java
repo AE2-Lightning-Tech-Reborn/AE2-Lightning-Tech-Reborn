@@ -2,6 +2,7 @@ package com.moakiee.ae2lt.logic.tianshu.loop;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IGrid;
+import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.crafting.CraftingPlan;
@@ -20,6 +21,7 @@ import com.moakiee.thunderbolt.core.crafting.planner.V2LoopFallback;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -223,6 +225,7 @@ public final class AutoLoopPlanning {
             queued.add(pattern.getPrimaryOutput().what());
         }
         var roots = new SearchRoots(queued);
+        Map<Object, List<Object>> consumers = null;
         var prepared = new ArrayList<ClosedLoopDiscoveryService.EncodedCandidate>();
         while (prepared.size() < MAX_RECIPES) {
             PlanningCancellation.check();
@@ -260,10 +263,12 @@ public final class AutoLoopPlanning {
                 }
                 var demanded = new LinkedHashSet<AEKey>();
                 for (var key : cycleOutputs) {
-                    if (externalDependencies.contains(key)
-                            || isExternallyDemanded(key, finalOutput, graph, memberSet)) {
+                    if (key.equals(finalOutput) || externalDependencies.contains(key)) {
                         demanded.add(key);
+                        continue;
                     }
+                    if (consumers == null) consumers = indexConsumers(graph);
+                    if (isExternallyDemanded(key, consumers, memberSet)) demanded.add(key);
                 }
                 if (demanded.isEmpty() || demanded.contains(root)) {
                     toEncode.add(candidate);
@@ -308,17 +313,28 @@ public final class AutoLoopPlanning {
         return alternatives;
     }
 
-    private static boolean isExternallyDemanded(
-            AEKey key, AEKey finalOutput, CraftGraph<AEKey> graph, Set<IPatternDetails> cycleMembers) {
-        if (key.equals(finalOutput)) return true;
-        var base = key.dropSecondary();
+    private static Object consumerKey(AEKey key) {
+        return key instanceof AEItemKey || key instanceof AEFluidKey ? key.getPrimaryKey() : key.dropSecondary();
+    }
+
+    private static Map<Object, List<Object>> indexConsumers(CraftGraph<AEKey> graph) {
+        var consumers = new HashMap<Object, List<Object>>();
         for (var outputKey : graph.outputKeys()) {
+            PlanningCancellation.check();
             for (var route : graph.patternsFor(outputKey)) {
-                if (route.source() instanceof IPatternDetails source && cycleMembers.contains(source)) continue;
                 for (var input : route.inputs()) {
-                    if (input.key().equals(key) || input.key().dropSecondary().equals(base)) return true;
+                    consumers.computeIfAbsent(consumerKey(input.key()), ignored -> new ArrayList<>(1))
+                            .add(route.source());
                 }
             }
+        }
+        return consumers;
+    }
+
+    private static boolean isExternallyDemanded(
+            AEKey key, Map<Object, List<Object>> consumers, Set<IPatternDetails> cycleMembers) {
+        for (var source : consumers.getOrDefault(consumerKey(key), List.of())) {
+            if (!(source instanceof IPatternDetails pattern) || !cycleMembers.contains(pattern)) return true;
         }
         return false;
     }

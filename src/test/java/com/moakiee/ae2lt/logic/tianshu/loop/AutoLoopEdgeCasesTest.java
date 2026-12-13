@@ -33,6 +33,7 @@ import com.moakiee.thunderbolt.core.crafting.planner.CraftPattern;
 import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine;
 import com.moakiee.thunderbolt.core.crafting.planner.V2LoopFallback;
 import io.netty.buffer.Unpooled;
+import java.lang.management.ManagementFactory;
 import java.lang.reflect.Proxy;
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -53,6 +54,7 @@ import net.minecraft.world.level.material.Fluids;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 class AutoLoopEdgeCasesTest {
     private ClosedLoopAdaptiveSeedPatternTest.Fixture fixture;
@@ -130,6 +132,78 @@ class AutoLoopEdgeCasesTest {
 
     private static IPatternDetails singleOut(Item def, AEKey out, long count, GenericStack... inputs) {
         return pattern(def, List.of(new GenericStack(out, count)), inputs);
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "AE2LT_LOOP_BENCHMARK", matches = "true")
+    void benchmarkLoopDiscovery() {
+        var allocations = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        allocations.setThreadAllocatedMemoryEnabled(true);
+        for (int size : new int[] {32, 1000, 10000}) {
+            for (int loops : new int[] {1, 8}) {
+                measureDiscovery(size, loops, false, allocations);
+                if (size == 10000) measureDiscovery(size, loops, true, allocations);
+            }
+        }
+    }
+
+    private void measureDiscovery(int size, int loops, boolean chain, com.sun.management.ThreadMXBean allocations) {
+        var items = List.of(Items.IRON_INGOT, Items.GOLD_INGOT, Items.EMERALD, Items.DIAMOND,
+                Items.BLAZE_POWDER, Items.MAGMA_CREAM, Items.QUARTZ, Items.AMETHYST_SHARD,
+                Items.FLINT, Items.FEATHER, Items.CLAY_BALL, Items.STICK,
+                Items.GLOWSTONE_DUST, Items.SLIME_BALL, Items.COPPER_INGOT, Items.LAPIS_LAZULI);
+        var target = AEItemKey.of(Items.NETHER_STAR);
+        AEKey bridge = AEItemKey.of(Items.BRICK);
+        var builder = CraftGraph.<AEKey>builder();
+        var inputs = new ArrayList<CraftInput<AEKey>>();
+        var missing = new KeyCounter();
+        catalog = new HashMap<>();
+        for (int index = 0; index < loops; index++) {
+            var seed = AEItemKey.of(items.get(index * 2));
+            var mid = AEItemKey.of(items.get(index * 2 + 1));
+            var forward = singleOut(mid.getItem(), mid, 2, new GenericStack(seed, 1));
+            var reverse = singleOut(seed.getItem(), seed, 3, new GenericStack(mid, 2));
+            catalog.put(mid, List.of(forward));
+            catalog.put(seed, List.of(reverse));
+            builder.pattern(new CraftPattern<>(mid, 2, List.of(CraftInput.of(seed, 1)), forward));
+            builder.pattern(new CraftPattern<>(seed, 3, List.of(CraftInput.of(mid, 2)), reverse));
+            inputs.add(CraftInput.of(seed, 1));
+            missing.add(seed, 1);
+        }
+        inputs.add(CraftInput.of(bridge, 1));
+        builder.pattern(target, 1, inputs);
+        var fuel = AEItemKey.of(Items.COAL);
+        for (int index = 0; index < size - 2 * loops - 1; index++) {
+            var variant = new ItemStack(Items.PAPER);
+            variant.set(DataComponents.CUSTOM_NAME, Component.literal("input-" + index));
+            var next = AEItemKey.of(variant);
+            builder.pattern(bridge, 1, List.of(CraftInput.of(next, 1), CraftInput.of(fuel, 1)));
+            if (chain) bridge = next;
+        }
+        var graph = builder.build();
+        var preview = new CraftingPlan(new GenericStack(target, 100), 100, true, false,
+                new KeyCounter(), new KeyCounter(), missing, Map.of());
+        var discovery = fallback(smartHost(Map.of()));
+        int batch = size == 32 ? 20 : size == 1000 ? 6 : 2;
+        var times = new long[31];
+        var bytes = new long[times.length];
+        for (int sample = -20; sample < times.length; sample++) {
+            long before = allocations.getCurrentThreadAllocatedBytes();
+            long start = System.nanoTime();
+            for (int iteration = 0; iteration < batch; iteration++) {
+                var recipes = discovery.discover(graph, preview).getFirst().recipes();
+                assertEquals(loops, recipes.size());
+                for (var key : missing) assertTrue(recipes.containsKey(key.getKey()));
+            }
+            if (sample >= 0) {
+                times[sample] = (System.nanoTime() - start) / batch;
+                bytes[sample] = (allocations.getCurrentThreadAllocatedBytes() - before) / batch;
+            }
+        }
+        Arrays.sort(times);
+        Arrays.sort(bytes);
+        System.out.printf("loop-discovery routes=%d loops=%d chain=%b medianNs=%d p95Ns=%d bytes=%d%n",
+                size, loops, chain, times[15], times[29], bytes[15]);
     }
 
     @Test
