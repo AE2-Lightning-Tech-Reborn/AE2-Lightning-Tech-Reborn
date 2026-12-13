@@ -115,3 +115,20 @@
 | **S1 ON** (`bgMs=10`, 32 台, `55,296/t`) | `bytesMean` | `1,205,406 B/t` | **`1,112,068 B/t`** | **-7.74%** | **有效保留** |
 | **S2 ON** (`bgMs=40`, 40 阻塞+8 高速) | `bytesMean` / `p99Delta` / `over50` | `640,580 B/t` · `9.155 ms` · `3` | **`618,993 B/t`** · **`7.351 ms`** · **`2`** | **-3.37%** · **-19.7%** | **有效保留** |
 | **L1 全量回归** (`logic.provider.*` + `crafting.timewheel.*`) | 严格验收 | 全绿 | **全绿** | 零回归 | 通过 |
+
+### Round 2（保留 · 首次边际递减信号 #1）：空槽虚拟 CPU 短路、复用 `ScheduledCpu` 与批量回灌抑制
+
+- **目标热点**：S2 48 并发虚拟 CPU 每 tick 构造 48 个 `ScheduledCpu` + `ArrayList`，约 87.5% 处于未来槽休眠的阻塞虚拟 CPU 仍进入批处理开关与预算初始化，且 `runBatchForTask` 满载提取/回灌未包 `suppressingRollbackWake`。
+- **改动**：
+  - `TimeWheelCraftingCpuPool.java`：`ScheduledCpu` 内联至 `PoolEntry` 并复用 `scheduledCpusScratch`。
+  - `Ae2LtTimeWheelCraftingCpuLogic.java`：`beginPhysicalSchedulingTick` 推进时间轮后若当前槽为空直接短路返回 `false`；`runBatchForTask` 期间开启 `suppressingRollbackWake` 防回灌惊群。
+  - `TianshuDedicatedServerBenchmark.java`：新增 `stepMean` 与 `topSlow` 最慢 3 tick 拆解日志。
+- **L1/L2 & L4 短窗实测对照**（`control=200, warmup=60, sample=200`）：
+
+| 场景 | 指标 | Round 1 | Round 2 | 变化 | 结论 |
+|---|---|---:|---:|---|---|
+| **L1/L2 S2** (48 并发) | `bytes/tick` | `609,467 B/t` | `607,241 B/t` | **-0.37%** | 边际递减（< 5%） |
+| **L4 S1 ON** (`bgMs=10`) | `bytesMean` / `meanDelta` (`stepMean`) | `1,112,068 B/t` · `0.750 ms` | `1,112,011 B/t` · `0.805 ms` (`stepMean=0.813 ms`) | **-0.01%** | 边际递减（天枢净耗时已 `< 0.1 ms`） |
+| **L4 S2 ON** (`bgMs=40`) | `bytesMean` / `meanDelta` (`stepMean`) / `over50` | `618,993 B/t` · `0.416 ms` · `2` | `616,755 B/t` · `0.429 ms` (`stepMean=0.369 ms`) · **`1`** | **-0.36%** | 边际递减（天枢净耗时仅 `~0.06 ms`；`topSlow` 证实尖刺全在短预热 `t69/t71/t73`） |
+
+> **关键热点拆解结论**：`stepMean` 实测证明 S1 ON 与 S2 ON 绝大部分 `meanDelta` 与稳态堆分配已下沉至测试夹具 `stepExternalMachines`（清空 864 格 Barrel + ME 回插）以及 AE2 `ExternalStorageFacade` / 原版 `Barrel` `IItemHandler` 边界。改动本身简洁且补齐了批量路径回灌防惊群，予以保留并计入**边际递减第 1 轮**。

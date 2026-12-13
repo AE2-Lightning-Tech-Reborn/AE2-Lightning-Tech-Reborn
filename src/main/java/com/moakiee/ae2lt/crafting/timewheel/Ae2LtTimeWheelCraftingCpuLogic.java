@@ -535,6 +535,9 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             physicalMaintenanceTick = now;
             if (job != activeJob || activeJob.tasks.isEmpty()) return false;
             prepareScheduler(activeJob, now);
+            if (!hasDueTasksAtCursor(activeJob)) {
+                return false;
+            }
             openPhysicalStatusChangeBatch();
             return true;
         }
@@ -584,9 +587,19 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         }
 
         prepareScheduler(activeJob, now);
-        openPhysicalStatusChangeBatch();
         physicalMaintenanceTick = now;
+        if (!hasDueTasksAtCursor(activeJob)) {
+            return false;
+        }
+        openPhysicalStatusChangeBatch();
         return true;
+    }
+
+    private boolean hasDueTasksAtCursor(TimeWheelJob activeJob) {
+        if (!taskWheel[wheelCursor].isEmpty()) {
+            return true;
+        }
+        return activeJob.hasPrioritizedTasks && !duePriorityHeapDirty && !duePriorityHeap.isEmpty();
     }
 
     private void openPhysicalStatusChangeBatch() {
@@ -965,6 +978,8 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         var tianshuAdapter = localAdapter instanceof TianshuNormalProviderBatchAdapter adapter ? adapter : null;
         var previousFilter = tianshuAdapter != null
                 ? tianshuAdapter.setAvailabilityFilter(integrations::isAvailable) : null;
+        boolean previousSuppress = suppressingRollbackWake;
+        suppressingRollbackWake = true;
         final BatchExecutor.BatchRunResult result;
         try {
             result = TimeWheelBatchInputAllocation.withAllocator(
@@ -987,6 +1002,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                             dispatchSchedule,
                             localAdapter));
         } finally {
+            suppressingRollbackWake = previousSuppress;
             if (tianshuAdapter != null) {
                 tianshuAdapter.setAvailabilityFilter(previousFilter);
             }

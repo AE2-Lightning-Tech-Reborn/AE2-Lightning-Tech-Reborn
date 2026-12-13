@@ -179,7 +179,11 @@ public final class TianshuDedicatedServerBenchmark {
                 s.prevAllocBytes = s.bean.getThreadAllocatedBytes(s.threadId);
                 s.gcStart = gcSnapshot();
             }
+            long stepStart = System.nanoTime();
             stepExternalMachines(s, wTick);
+            if (wTick >= WARMUP_TICKS) {
+                s.steadyStepNanos[wTick - WARMUP_TICKS] = System.nanoTime() - stepStart;
+            }
             return;
         }
 
@@ -414,23 +418,36 @@ public final class TianshuDedicatedServerBenchmark {
         if (over100 > 0) violations.add("over100=" + over100);
         if (s.steadyFastCompleted <= 0L) violations.add("noFastProgress");
 
+        var topSlow = new StringBuilder();
+        var topIdx = new Integer[SAMPLE_TICKS];
+        for (int i = 0; i < SAMPLE_TICKS; i++) topIdx[i] = i;
+        Arrays.sort(topIdx, (a, b) -> Long.compare(s.steadyTimes[b], s.steadyTimes[a]));
+        for (int i = 0; i < Math.min(3, SAMPLE_TICKS); i++) {
+            int idx = topIdx[i];
+            if (i > 0) topSlow.append(',');
+            topSlow.append(String.format(Locale.ROOT, "t%d=%.2fms(step=%.2fms,alloc=%dKB)",
+                    WARMUP_TICKS + idx, s.steadyTimes[idx] / 1e6, s.steadyStepNanos[idx] / 1e6,
+                    s.steadyAlloc[idx] / 1024L));
+        }
+        double stepMean = Arrays.stream(s.steadyStepNanos).average().orElse(0.0) / 1e6;
+
         System.out.printf(Locale.ROOT,
                 "TIANSHU_DEDICATED_BENCH scenario=%s normalBatch=%s(pool=%s) tier=%s bgTarget=%.1f providers=%d "
                         + "bgMean=%.3f bgP99=%.3f controlTps=%.2f "
                         + "workMean=%.3f workP95=%.3f workP99=%.3f workMax=%.3f "
-                        + "meanDelta=%.3f(lim=%.1f) p99Delta=%.3f(lim=%.1f) "
+                        + "meanDelta=%.3f(lim=%.1f) p99Delta=%.3f(lim=%.1f) stepMean=%.3f "
                         + "over50=%d over100=%d coldTick=%.3f coldDelta=%.3f warmupMean=%.3f warmupMax=%.3f "
                         + "minTps1200=%.2f windowsBelow20=%d/%d longestDropWin=%d "
                         + "warmupDone=%d steadyFast=%d steadyBlocked=%d activeJobs=%d sendList=%d "
-                        + "bytesMean=%.0f gcCount=%d gcPauseMs=%d violations=%s%n",
+                        + "bytesMean=%.0f gcCount=%d gcPauseMs=%d topSlow=[%s] violations=%s%n",
                 SCENARIO, NORMAL_BATCH, poolBatchEnabled, tier, BG_MS, s.providers.size(),
                 bgMean, bgP99, controlTps,
                 workMean, workP95, workP99, workMax,
-                meanDelta, meanLimit, p99Delta, p99Limit,
+                meanDelta, meanLimit, p99Delta, p99Limit, stepMean,
                 over50, over100, coldTick, coldDelta, warmupMean, warmupMax,
                 minWindowTps, windowsBelow20, totalWindows, longestDrop,
                 s.warmupCompleted, s.steadyFastCompleted, s.steadyBlockedCompleted, activeJobsEnd, sendListTotal,
-                bytesMean, gcCount, gcPauseMs, violations);
+                bytesMean, gcCount, gcPauseMs, topSlow, violations);
 
         server.halt(false);
     }
@@ -463,6 +480,7 @@ public final class TianshuDedicatedServerBenchmark {
         final long[] controlTimes = new long[CONTROL_TICKS];
         final long[] warmupTimes = new long[WARMUP_TICKS];
         final long[] steadyTimes = new long[SAMPLE_TICKS];
+        final long[] steadyStepNanos = new long[SAMPLE_TICKS];
         final long[] steadyWallNanos = new long[SAMPLE_TICKS + 1];
         final long[] steadyAlloc = new long[SAMPLE_TICKS];
         long controlStartWall;

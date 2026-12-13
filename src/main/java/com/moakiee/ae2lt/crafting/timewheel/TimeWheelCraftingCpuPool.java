@@ -73,6 +73,7 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
     private final CraftingExecutionState execution = new CraftingExecutionState();
     private final CraftingTickBudget tickBudget = new CraftingTickBudget();
     private final TickProviderDispatchSchedule dispatchSchedule = new TickProviderDispatchSchedule();
+    private final ArrayList<ScheduledCpu> scheduledCpusScratch = new ArrayList<>();
 
     public TimeWheelCraftingCpuPool(TimeWheelCraftingCpuPoolHost host,
                                     long totalStorage,
@@ -205,11 +206,13 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         tickBudget.begin(now, successfulDispatchBudget, Long.MAX_VALUE);
         dispatchSchedule.beginTick(now);
 
-        var scheduledCpus = new ArrayList<ScheduledCpu>(activeCpus.size());
+        var scheduledCpus = this.scheduledCpusScratch;
+        scheduledCpus.clear();
+        long perCpuCopyCap = unboundedBatch ? Long.MAX_VALUE : maxCopiesPerTick;
         for (var entry : activeCpus.values()) {
-            scheduledCpus.add(new ScheduledCpu(
-                    entry,
-                    unboundedBatch ? Long.MAX_VALUE : maxCopiesPerTick));
+            var scheduled = entry.scheduled;
+            scheduled.remainingCopies = perCpuCopyCap;
+            scheduledCpus.add(scheduled);
         }
 
         long currentAdapterEpoch = this.adapterEpoch;
@@ -241,6 +244,7 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
             for (int i = 0, size = scheduledCpus.size(); i < size; i++) {
                 scheduledCpus.get(i).entry.cpu().getCraftingLogic().finishPhysicalSchedulingTick();
             }
+            scheduledCpus.clear();
         }
         rotateSchedulingOrder();
         removeDrainedCpus();
@@ -618,7 +622,30 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         return left >= Long.MAX_VALUE - right ? Long.MAX_VALUE : left + right;
     }
 
-    private record PoolEntry(UUID id, long reservedBytes, TimeWheelCraftingCPU cpu) {
+    private static final class PoolEntry {
+        private final UUID id;
+        private final long reservedBytes;
+        private final TimeWheelCraftingCPU cpu;
+        private final ScheduledCpu scheduled;
+
+        private PoolEntry(UUID id, long reservedBytes, TimeWheelCraftingCPU cpu) {
+            this.id = id;
+            this.reservedBytes = reservedBytes;
+            this.cpu = cpu;
+            this.scheduled = new ScheduledCpu(this, Long.MAX_VALUE);
+        }
+
+        private UUID id() {
+            return id;
+        }
+
+        private long reservedBytes() {
+            return reservedBytes;
+        }
+
+        private TimeWheelCraftingCPU cpu() {
+            return cpu;
+        }
     }
 
     private static final class ScheduledCpu {
