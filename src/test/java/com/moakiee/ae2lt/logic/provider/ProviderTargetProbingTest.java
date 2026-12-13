@@ -123,6 +123,10 @@ class ProviderTargetProbingTest {
         var target = new ProviderTarget(Level.OVERWORLD, new BlockPos(4, 64, 1), Direction.NORTH);
         var pattern = patternOf(new GenericStack(IRON, 1), new GenericStack(GOLD, 1));
         var planned = plannedOf(pattern);
+        // First warm rememberedChunk up to 64 on an open target, then switch to a single shared slot.
+        var open = new CountingCapacityTarget(Map.of(IRON, 256L, GOLD, 256L));
+        assertEquals(256L, pushOnce(target, pattern, planned, 256L, open).ownedCopies());
+
         // One shared 64-item slot: both IRON and GOLD independently simulate 64, but once IRON takes
         // the slot, GOLD overflows.
         var sharedSlot = new SingleSharedSlotTarget(64L);
@@ -140,13 +144,40 @@ class ProviderTargetProbingTest {
                     false);
         });
 
+        int rememberedAfterOverflow = rememberedChunk(target, pattern);
         assertTrue(result.ownedCopies() >= 1L);
         assertEquals(result.ownedCopies(), sharedSlot.insertedIron);
         assertEquals(result.ownedCopies(), sharedSlot.insertedGold + overflowTotal[0],
                 "every committed GOLD unit must either enter the target or be captured in overflow");
         System.out.printf(Locale.ROOT,
-                "probing-shared-slot ownedCopies=%d insertedIron=%d insertedGold=%d overflowGold=%d%n",
-                result.ownedCopies(), sharedSlot.insertedIron, sharedSlot.insertedGold, overflowTotal[0]);
+                "probing-shared-slot ownedCopies=%d insertedIron=%d insertedGold=%d overflowGold=%d rememberedAfterOverflow=%d%n",
+                result.ownedCopies(), sharedSlot.insertedIron, sharedSlot.insertedGold,
+                overflowTotal[0], rememberedAfterOverflow);
+        if (ACCEPTANCE) {
+            assertEquals(1, rememberedAfterOverflow,
+                    "partial overflow must clamp rememberedChunk straight back to 1 instead of halving");
+        }
+    }
+
+    @Test
+    void tinyBufferSmallerThanOneCopyRejectsAtomicallyWithoutModulating() {
+        var target = new ProviderTarget(Level.OVERWORLD, new BlockPos(7, 64, 1), Direction.NORTH);
+        // One copy requires 128 iron, but the machine's single input slot holds at most 64 at once.
+        var pattern = patternOf(new GenericStack(IRON, 128));
+        var planned = plannedOf(pattern);
+        var tinySlot = new CountingCapacityTarget(Map.of(IRON, 64L));
+
+        var result = pushOnce(target, pattern, planned, 10L, tinySlot);
+        assertEquals(0L, result.ownedCopies());
+        assertEquals(0, tinySlot.modulateCalls, "atomic COMPLETE_BATCH must not mutate tiny buffer");
+        assertEquals(0L, tinySlot.inserted(IRON));
+        System.out.printf(Locale.ROOT,
+                "probing-tiny-buffer accepted=%d simulateCalls=%d modulateCalls=%d%n",
+                result.ownedCopies(), tinySlot.simulateCalls, tinySlot.modulateCalls);
+        if (ACCEPTANCE) {
+            assertEquals(1, tinySlot.simulateCalls,
+                    "0 < sim < amount0 proves 1 copy cannot fit atomically in a single SIMULATE");
+        }
     }
 
     @Test

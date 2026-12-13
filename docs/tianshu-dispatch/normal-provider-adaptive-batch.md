@@ -63,9 +63,10 @@ provider (已由 Thunderbolt 排除 IBatchCraftingProvider 原生实现)
    - `sendList` 非空、网格节点未激活、`isBusy()`、或 `getCraftingLockedReason() != LockCraftingMode.NONE` 时：`getBatchCapacity` 返回 `0L`。
    - **锁合成模式（`LockCraftingMode`）**：`logic.getConfigManager().getSetting(Settings.LOCK_CRAFTING_MODE) != LockCraftingMode.NONE` 时禁用多份倍增（退回原版单推，保留“发 1 份即上锁等解锁”的原语义）。
    - **阻挡模式（`BlockingMode`）**：`logic.isBlocking()` 为 `true` 时默认禁用多份倍增（退回原版单推），避免改变玩家用阻挡模式控单份的预期。
-4. **单份小容量机器兜底兼容**：
+4. **单份小容量机器兜底兼容与多原料溢出止血**：
    - 自适应批量使用 `PatternInputAcceptance.COMPLETE_BATCH`（全原料 `SIMULATE >= scaled` 才插入，杜绝污染 `sendList`）。
-   - 若某特殊小缓冲区机器连 1 份都无法一次性 `COMPLETE_BATCH` 塞入、依赖原版 `sendList` 边塞边喂：当 `Endpoint.pushBatch` 无法以 `COMPLETE_BATCH` 容纳哪怕 1 份时，需要保证**不阻断**后续 `pushBulkForTask` / `pushOnePattern` 走原版 `pushPattern` 兜底（注意 `BatchExecutor` 对 `pushBatch` 返回 `maxCraft` 会调用 `dispatchSchedule.recordFailure`；因此对 `copies == 1` 且因容量不足被 `COMPLETE_BATCH` 拒绝时，可考虑仅在该单份边界回退一次 `logic.pushPattern(pattern, oneCopyTemplate)` 或由 `Endpoint` 在确认目标非满但单份无法原子塞入时交回原版单推）。
+   - **极小缓冲区单份必退原版**：若目标非满但连 1 份都无法一次性 `COMPLETE_BATCH` 塞入（典型如单份配方需 128 个圆石而机器单格上限 64，表现为 `0 < simulated < amounts[i]`），`Endpoint.pushBatch` 不得仅返回 `maxCraft` 让 `BatchExecutor` 拉黑该供应器，而应**直接委托一次原版 `logic.pushPattern(pattern, oneCopyTemplate)`（`VANILLA_SINGLE_COPY`）**，成功则返回 `maxCraft - 1`，确保原本原版能靠 `sendList` 慢喂跑通的配方 100% 不卡单。
+   - **多原料溢出止血**：不在热路径额外枚举 `IItemHandler` 槽位；若因共享空格或模组容器 `SIMULATE` 偏差触发 `overflow`，由底层 `ProviderTarget` 立即强降 `rememberedChunk = 1` 并冷却扩探（详见 [adaptive-probing.md](adaptive-probing.md)）。
 
 ### 三、自适应倍增执行与状态生命周期
 

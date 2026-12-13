@@ -66,14 +66,18 @@
    - `chunk.maxFitHint() == 0`：目标确认已满，**直接 `break` 退出，绝不折半、绝不修改 `rememberedChunk`**。
    - `chunk.maxFitHint() > 0 && chunk.maxFitHint() < chunkCopies`：下一步直接设 `nextChunk = chunk.maxFitHint()`（不再傻等 `chunkCopies / 2` 猜多轮），且只在单次调用内最多跟进 1~2 次提示跳跃，防止异常容器导致死循环。
    - `chunk.maxFitHint() < 0`（全有或全无型目标）：保留原有 `chunkCopies / 2` 折半逻辑。
-2. **补齐触顶抑制（`cappedUntilTick`）**：
+2. **补齐触顶抑制（`cappedUntilTick`）与溢出强降止血**：
    - 为普通模式每个 `(target, pattern)` 维护轻量结构 `NormalBatchState`（替代裸 `Integer`）：
      - `int rememberedChunk = 1`
      - `boolean growthCapped`
      - `long nextGrowthProbeTick`
    - 当某次调用中已成功推完 `rememberedChunk`、后续扩探被拒（或经 `hint` 恰好塞满且剩余已无法再接）时，置 `growthCapped = true` 并设置 `nextGrowthProbeTick = gameTick + GROWTH_REPROBE_INTERVAL`（建议 `60` tick）。
    - 在 `growthCapped && gameTick < nextGrowthProbeTick` 期间：推完 `rememberedChunk`（或 `hint` 补满）后直接结束本次调用，**不再每次末尾白撞一次注定失败的 `SIMULATE`**；到达 `nextGrowthProbeTick` 后自动允许再向上探一次，及时感知机器升级/容器扩容。
-3. **历史记忆持久化兼容性**：
+   - **溢出强降止血（零热路径开销）**：若多原料推送在 `MODULATE` 阶段发生部分溢出（`!chunk.fullyInserted()` / `!overflow.isEmpty()`，典型原因包括无过滤容器多原料争抢最后一个空格或模组容器 `SIMULATE` 与 `MODULATE` 行为不一致），**不按 `chunkCopies / 2` 软回退，而是立刻将 `rememberedChunk` 强降为 `1`、置 `growthCapped = true` 并冷却 `OVERFLOW_REPROBE_COOLDOWN`（建议 `60` tick）**，避免下一 tick 继续把大块塞爆 `sendList`。明确**不在常规热路径额外枚举 `IItemHandler` 槽位**，仅在真实发生溢出时做零成本惩罚止血。
+3. **区分“真满载”与“非满但装不下整 1 份”**：
+   - 在 `AE2NativeMachineAdapter.pushPlannedCopies` 中，若第 `i` 个原料满足 `0 < simulated < amounts[i]`（即 `fit == 0` 且 `simulated > 0`），说明目标并非全满，而是剩余空间不足以原子塞入整 1 份（例如单份需求 128 个物品但机器单格上限 64）。
+   - 结果通过明确标记（如 `partialUnderOneCopy = true` 或区分 `hint == 0` 的细分状态）透出给上层，供天枢普通供应器适配器决定是否退回一次原版 `VANILLA_SINGLE_COPY` 兜底，避免原本原版能靠 `sendList` 慢喂的配方在开启倍增后卡单。
+4. **历史记忆持久化兼容性**：
    - `AdaptiveBatchSnapshot` 继续兼容原有 `rememberedChunk` 字段；`growthCapped` 与 `nextGrowthProbeTick` 为纯运行期加速状态，无需改动现有存档格式。
 
 ### 四、无线模式探测微调（`ProviderTarget.pushPatternStep`）
@@ -90,7 +94,8 @@
 
 ## 安全边界与注意事项
 
-- **多原料共享空格保护**：单原料直达快路径**严格限定 `baseInputs.keys().length == 1`**；多原料配方（`count >= 2`）继续受 `rememberedChunk` / 渐进倍增与 `COMPLETE_BATCH` 约束，避免一次性把远超剩余格数的多原料塞爆 `sendList`。
+- **多原料共享空格保护**：单原料直达快路径**严格限定 `baseInputs.keys().length == 1`**；多原料配方（`count >= 2`）继续受 `rememberedChunk` / 渐进倍增与 `COMPLETE_BATCH` 约束；平时不枚举底层 `IItemHandler` 槽位，一旦发生 `overflow` 则立即强降 `rememberedChunk = 1` 并冷却扩探，防止反复塞爆 `sendList`。
+- **极小缓冲区单份兜底**：`0 < simulated < amounts[i]` 必须与“目标全满（`simulated == 0`）”区分透出，确保依赖原版 `sendList` 慢喂的超大单份配方不会因 `COMPLETE_BATCH` 卡单。
 - **全有或全无型模组容器**：凡是 `simulated == 0` 且 `copies > 1` 的情况，必须经 1 份 `SIMULATE` 鉴别，确保这类容器不会误判为“已满”，仍能平滑退化到折半探测找到真实容量。
 - **单次调用探测上限**：为防止异常第三方 `IItemHandler` 每次返回前后矛盾的 `simulated` 造成循环，`pushPattern` 中 `hint` 跳跃应严格要求 `nextChunk < chunkCopies`（单调递减），确保单次调用必然在有限步内终止。
 - **电网能量一致性**：单原料直达快路径在 `MODULATE` 前必须按最终 `fit` 校核电网能量（`PowerCostUtil.maxAffordableCopies`），不超额扣电。
