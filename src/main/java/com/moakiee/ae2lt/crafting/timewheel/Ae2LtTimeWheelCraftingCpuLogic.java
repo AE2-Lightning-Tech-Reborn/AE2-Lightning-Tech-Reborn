@@ -509,7 +509,11 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         }
         if (activeJob.remainingAmount <= 0) {
             finishSuccessfulIfReady(activeJob);
-            return TickUsage.EMPTY;
+            // A closed-loop job can deliver its final output before the last recycling members
+            // finish regenerating and returning the startup seed; keep dispatching until tasks empty.
+            if (this.job != activeJob || !activeJob.closedLoopJob || activeJob.tasks.isEmpty()) {
+                return TickUsage.EMPTY;
+            }
         }
 
         if (activeJob.suspended) {

@@ -17,6 +17,7 @@ import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.networking.storage.IStorageService;
+import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
@@ -56,6 +57,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -68,6 +70,7 @@ import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -357,6 +360,229 @@ public final class TianshuDeferredReturnsGameTests {
     @GameTest(template = "empty", timeoutTicks = 120)
     public static void automaticLoopDeliversOneMoreThanItsNetworkSeed(GameTestHelper helper) {
         runAutomaticProcessingLoop(helper, true);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 160)
+    public static void automaticChainedLoopsDispatchAndRecoverMidJob(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var seedA = AEItemKey.of(Items.PRISMARINE_CRYSTALS);
+        var midA = AEItemKey.of(Items.EMERALD);
+        var fuelA = AEItemKey.of(Items.COAL);
+        var seedB = AEItemKey.of(Items.BLAZE_POWDER);
+        var midB = AEItemKey.of(Items.MAGMA_CREAM);
+
+        var makeA = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(seedA, 1), new GenericStack(fuelA, 1)),
+                List.of(new GenericStack(midA, 2))), level);
+        var recoverA = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(midA, 2)),
+                List.of(new GenericStack(seedA, 3))), level);
+        var makeB = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(seedB, 1), new GenericStack(seedA, 1)),
+                List.of(new GenericStack(midB, 2))), level);
+        var recoverB = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(midB, 2)),
+                List.of(new GenericStack(seedB, 3))), level);
+
+        var catalog = Map.of(
+                midA, List.of(makeA),
+                seedA, List.of(recoverA),
+                midB, List.of(makeB),
+                seedB, List.of(recoverB));
+        var initial = new KeyCounter();
+        initial.add(seedA, 1);
+        initial.add(seedB, 1);
+        initial.add(fuelA, 10);
+
+        runAutomaticLoopJob(helper, catalog, List.of(makeA, recoverA, makeB, recoverB), initial, seedB, 20, disk -> {
+            helper.assertTrue(disk.items.get(seedB) == 21, "seedB delivered + restored: " + disk.items.get(seedB));
+            helper.assertTrue(disk.items.get(seedA) == 1, "seedA restored: " + disk.items.get(seedA));
+            helper.assertTrue(disk.items.get(fuelA) == 5, "exact 5 fuelA spent: " + disk.items.get(fuelA));
+            helper.assertTrue(disk.items.get(midA) == 0 && disk.items.get(midB) == 0, "no stranded intermediates");
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 160)
+    public static void automaticByproductLoopDispatchesAndRecoversMidJob(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var seed = AEItemKey.of(Items.PRISMARINE_CRYSTALS);
+        var target = AEItemKey.of(Items.DIAMOND);
+        var mid = AEItemKey.of(Items.EMERALD);
+        var fuel = AEItemKey.of(Items.COAL);
+
+        var make = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(seed, 1), new GenericStack(fuel, 1)),
+                List.of(new GenericStack(target, 1), new GenericStack(mid, 2))), level);
+        var recycle = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(mid, 2)),
+                List.of(new GenericStack(seed, 2))), level);
+
+        var catalog = Map.of(target, List.of(make), seed, List.of(recycle));
+        var initial = new KeyCounter();
+        initial.add(seed, 1);
+        initial.add(fuel, 10);
+
+        runAutomaticLoopJob(helper, catalog, List.of(make, recycle), initial, target, 5, disk -> {
+            helper.assertTrue(disk.items.get(target) == 5, "5 diamonds delivered: " + disk.items.get(target));
+            helper.assertTrue(disk.items.get(seed) == 6, "1 startup + 5 net seeds: " + disk.items.get(seed));
+            helper.assertTrue(disk.items.get(fuel) == 5, "exact 5 fuel spent: " + disk.items.get(fuel));
+            helper.assertTrue(disk.items.get(mid) == 0, "no stranded mid byproduct: " + disk.items.get(mid));
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 160)
+    public static void automaticFluidLoopDispatchesAndRecoversMidJob(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var water = AEFluidKey.of(Fluids.WATER);
+        var lava = AEFluidKey.of(Fluids.LAVA);
+        var fuel = AEItemKey.of(Items.COAL);
+
+        var heat = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(water, 1000), new GenericStack(fuel, 1)),
+                List.of(new GenericStack(lava, 2000))), level);
+        var cool = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(lava, 1000)),
+                List.of(new GenericStack(water, 1000))), level);
+
+        var catalog = Map.of(lava, List.of(heat), water, List.of(cool));
+        var initial = new KeyCounter();
+        initial.add(water, 1000);
+        initial.add(fuel, 10);
+
+        runAutomaticLoopJob(helper, catalog, List.of(heat, cool), initial, lava, 5000, disk -> {
+            helper.assertTrue(disk.items.get(lava) == 5000, "5000mB lava delivered: " + disk.items.get(lava));
+            helper.assertTrue(disk.items.get(water) == 1000, "1000mB water seed restored: " + disk.items.get(water));
+            helper.assertTrue(disk.items.get(fuel) == 5, "exact 5 coal spent: " + disk.items.get(fuel));
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 160)
+    public static void automaticComponentVariantLoopDispatchesAndRecoversMidJob(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var namedSeedStack = new ItemStack(Items.PRISMARINE_CRYSTALS);
+        namedSeedStack.set(DataComponents.CUSTOM_NAME, Component.literal("Charged Crystal"));
+        var namedMidStack = new ItemStack(Items.EMERALD);
+        namedMidStack.set(DataComponents.CUSTOM_NAME, Component.literal("Charged Shard"));
+        var namedSeed = AEItemKey.of(namedSeedStack);
+        var namedMid = AEItemKey.of(namedMidStack);
+        var plainSeed = AEItemKey.of(Items.PRISMARINE_CRYSTALS);
+        var fuel = AEItemKey.of(Items.COAL);
+
+        var charge = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(namedSeed, 1), new GenericStack(fuel, 1)),
+                List.of(new GenericStack(namedMid, 2))), level);
+        var recover = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(namedMid, 2)),
+                List.of(new GenericStack(namedSeed, 3))), level);
+
+        var catalog = Map.of(namedMid, List.of(charge), namedSeed, List.of(recover));
+        var initial = new KeyCounter();
+        initial.add(namedSeed, 1);
+        initial.add(plainSeed, 10);
+        initial.add(fuel, 10);
+
+        runAutomaticLoopJob(helper, catalog, List.of(charge, recover), initial, namedSeed, 6, disk -> {
+            helper.assertTrue(disk.items.get(namedSeed) == 7, "1 seed + 6 crafted: " + disk.items.get(namedSeed));
+            helper.assertTrue(disk.items.get(plainSeed) == 10, "plain distractor untouched: " + disk.items.get(plainSeed));
+            helper.assertTrue(disk.items.get(fuel) == 7, "exact 3 fuel spent: " + disk.items.get(fuel));
+            helper.assertTrue(disk.items.get(namedMid) == 0, "no stranded namedMid: " + disk.items.get(namedMid));
+        });
+    }
+
+    private static void runAutomaticLoopJob(
+            GameTestHelper helper,
+            Map<? extends AEKey, List<IPatternDetails>> catalog,
+            List<IPatternDetails> patterns,
+            KeyCounter initialStock,
+            AEKey target,
+            long amount,
+            java.util.function.Consumer<Disk> verify) {
+        var level = helper.getLevel();
+        var disk = new Disk();
+        for (var entry : initialStock) disk.items.add(entry.getKey(), entry.getLongValue());
+        var network = new appeng.me.storage.NetworkStorage();
+        network.mount(0, disk);
+        var storage = proxy(IStorageService.class, Map.of("getInventory", network, "getCachedInventory", disk.items));
+        var values = new HashMap<String, Object>();
+        values.put("getStorageService", storage);
+        var grid = proxy(IGrid.class, values);
+        var energy = (IEnergyService) Proxy.newProxyInstance(IEnergyService.class.getClassLoader(),
+                new Class<?>[]{IEnergyService.class}, (p, method, args) ->
+                        method.getName().equals("extractAEPower") ? args[0] : defaultValue(method.getReturnType()));
+        values.put("getEnergyService", energy);
+        var pending = new KeyCounter();
+        var provider = new ICraftingProvider() {
+            @Override public List<IPatternDetails> getAvailablePatterns() { return patterns; }
+            @Override public boolean isBusy() { return false; }
+            @Override public boolean pushPattern(IPatternDetails details, KeyCounter[] inputs) {
+                for (var out : details.getOutputs()) {
+                    pending.add(out.what(), out.amount());
+                }
+                return true;
+            }
+        };
+        var service = new CraftingService(grid, storage, energy) {
+            @Override public java.util.Collection<IPatternDetails> getCraftingFor(AEKey key) {
+                return catalog.getOrDefault(key, List.of());
+            }
+            @Override public Iterable<ICraftingProvider> getProviders(IPatternDetails details) {
+                return provider.getAvailablePatterns().contains(details) ? List.of(provider) : List.of();
+            }
+        };
+        values.put("getCraftingService", service);
+        var controller = new TianshuSupercomputerControllerBlockEntity(BlockPos.ZERO,
+                ModBlocks.TIANSHU_SUPERCOMPUTER_CONTROLLER.get().defaultBlockState()) {
+            @Override public boolean isCpuActive() { return true; }
+            @Override public IGrid getGrid() { return grid; }
+            @Override public void markCpuDirty() {}
+        };
+        controller.setLevel(level);
+        var port = new TianshuSupercomputerPortBlockEntity(BlockPos.ZERO.above(),
+                ModBlocks.TIANSHU_SUPERCOMPUTER_PORT.get().defaultBlockState()) {
+            @Override public boolean isLinkActive() { return true; }
+            @Override public TianshuSupercomputerControllerBlockEntity getController() { return controller; }
+            @Override public BlockPos getControllerPos() { return BlockPos.ZERO; }
+        };
+        port.setLevel(level);
+        values.put("getActiveMachines", Set.of(port));
+        port.setAutoLoopSettings(new AutoLoopSettings(true, 64, true));
+
+        var request = new PlanningRequest(level, service, new NetworkCraftingSimulationState(storage, null),
+                target, amount, null, null);
+        var context = new PlanningAttemptContext() {
+            public long deadlineNanos() { return Long.MAX_VALUE; }
+            public void checkpoint() {}
+            public void report(PlanningDiagnosticSnapshot snapshot) {}
+        };
+        var engine = ThunderboltV2PlanningEngine.INSTANCE;
+        var cpu = new TimeWheelCraftingCPU(controller, Long.MAX_VALUE, 31, Long.MAX_VALUE, false);
+        var logic = cpu.getCraftingLogic();
+        try (var session = engine.createSession(request, engine.capture(grid, request), context)) {
+            var attempt = session.attempt(amount, false, context);
+            helper.assertTrue(attempt.plan() != null, "automatic plan " + attempt.simulationFallback());
+            var plan = (LoopCraftingPlan) LoopCraftingPlan.wrapIfNeeded(attempt.plan());
+            var result = logic.trySubmitJob(grid, plan, IActionSource.empty(), null);
+            helper.assertTrue(result.successful(), "submit automatic loop " + result);
+        }
+        var saved = new CompoundTag();
+        helper.onEachTick(() -> {
+            if (!pending.isEmpty() && saved.isEmpty()) {
+                logic.writeToNBT(saved, level.registryAccess());
+                logic.readFromNBT(saved, level.registryAccess());
+                helper.assertTrue(logic.hasJob(), "restored while in flight");
+            }
+            for (var entry : pending) {
+                long accepted = logic.insert(entry.getKey(), entry.getLongValue(), Actionable.MODULATE);
+                disk.items.add(entry.getKey(), entry.getLongValue() - accepted);
+            }
+            pending.clear();
+            logic.tickCraftingLogic(energy, service, 32, Long.MAX_VALUE);
+            if (!logic.hasJob()) {
+                helper.assertTrue(!saved.isEmpty(), "exercised NBT save/reload mid-job");
+                verify.accept(disk);
+                helper.succeed();
+            }
+        });
     }
 
     private static void runAutomaticProcessingLoop(GameTestHelper helper, boolean orderSeed) {

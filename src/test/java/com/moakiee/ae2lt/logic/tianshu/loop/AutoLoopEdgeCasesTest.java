@@ -8,6 +8,7 @@ import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.networking.crafting.CalculationStrategy;
 import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.networking.storage.IStorageService;
+import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
@@ -31,11 +32,14 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.material.Fluids;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -608,6 +612,125 @@ class AutoLoopEdgeCasesTest {
                 request(noSeeds, star, 4, CalculationStrategy.REPORT_MISSING_ITEMS),
                 fallback(host1, host2), context)) {
             assertNull(s.attempt(4, false, context).plan(), "must not pool private seeds across hosts");
+        }
+    }
+
+    /** Edge case 11: Fluid auto-loop planning, shortage report, and AutoLoopSummary packet round-trip. */
+    @Test
+    void fluidLoopPlansShortageAndRoundTripsSummary() throws Exception {
+        var water = AEFluidKey.of(Fluids.WATER);
+        var lava = AEFluidKey.of(Fluids.LAVA);
+        var coal = AEItemKey.of(Items.COAL);
+
+        // 1000mB water + 1 coal -> 2000mB lava; 1000mB lava -> 1000mB water (net +1000mB lava, seed 1000mB water)
+        catalog = Map.of(
+                lava, List.of(singleOut(Items.PAPER, lava, 2000, new GenericStack(water, 1000), new GenericStack(coal, 1))),
+                water, List.of(singleOut(Items.BOOK, water, 1000, new GenericStack(lava, 1000))));
+
+        var stock = new KeyCounter();
+        stock.add(water, 1000);
+        stock.add(coal, 5);
+
+        try (var s = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(stock, lava, 5000, CalculationStrategy.REPORT_MISSING_ITEMS),
+                fallback(smartHost(Map.of())), context)) {
+            var plan = s.attempt(5000, false, context).plan();
+            assertNotNull(plan);
+            assertEquals(1000, plan.usedItems().get(water));
+            assertEquals(5, plan.usedItems().get(coal));
+            var summary = AutoLoopSummary.of(plan);
+            assertEquals(1, summary.loops().size());
+            assertEquals(5, summary.cycles());
+            assertEquals(List.of(new GenericStack(water, 1000)), summary.find(lava).seeds());
+            roundTripSummary(summary);
+        }
+
+        // Shortage: 10000mB lava needs 10 coal -> missing 5 coal, 0 missing fluids
+        try (var s = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(stock, lava, 10000, CalculationStrategy.REPORT_MISSING_ITEMS),
+                fallback(smartHost(Map.of())), context)) {
+            var attempt = s.attempt(10000, false, context);
+            assertNull(attempt.plan());
+            var preview = attempt.simulationFallback();
+            assertNotNull(preview);
+            assertEquals(5, preview.missingItems().get(coal),
+                    () -> "missing=" + preview.missingItems() + " used=" + preview.usedItems() + " tasks=" + preview.patternTimes());
+            assertEquals(0, preview.missingItems().get(water));
+            assertEquals(0, preview.missingItems().get(lava));
+            assertEquals(10, AutoLoopSummary.of(preview).cycles());
+        }
+    }
+
+    /** Edge case 12: Component-patched item loop preserves components and ignores plain item distractor. */
+    @Test
+    void componentPatchedItemLoopPreservesExactComponentsAndIgnoresPlainDistractor() throws Exception {
+        var namedSeedStack = new ItemStack(Items.PRISMARINE_CRYSTALS);
+        namedSeedStack.set(DataComponents.CUSTOM_NAME, Component.literal("Charged Crystal"));
+        var namedMidStack = new ItemStack(Items.EMERALD);
+        namedMidStack.set(DataComponents.CUSTOM_NAME, Component.literal("Charged Shard"));
+        var namedSeed = AEItemKey.of(namedSeedStack);
+        var namedMid = AEItemKey.of(namedMidStack);
+        var plainSeed = AEItemKey.of(Items.PRISMARINE_CRYSTALS);
+        var coal = AEItemKey.of(Items.COAL);
+
+        catalog = Map.of(
+                namedMid, List.of(singleOut(Items.PAPER, namedMid, 2, new GenericStack(namedSeed, 1), new GenericStack(coal, 1))),
+                namedSeed, List.of(singleOut(Items.BOOK, namedSeed, 3, new GenericStack(namedMid, 2))));
+
+        // Only plainSeed (no namedSeed): MUST fail and report missing namedSeed, NOT consume plainSeed!
+        var plainOnly = new KeyCounter();
+        plainOnly.add(plainSeed, 10);
+        plainOnly.add(coal, 10);
+        try (var s = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(plainOnly, namedSeed, 6, CalculationStrategy.REPORT_MISSING_ITEMS),
+                fallback(smartHost(Map.of())), context)) {
+            var attempt = s.attempt(6, false, context);
+            assertNull(attempt.plan());
+            assertEquals(1, attempt.simulationFallback().missingItems().get(namedSeed));
+            assertEquals(0, attempt.simulationFallback().usedItems().get(plainSeed));
+        }
+
+        // With 1 namedSeed + 10 plainSeed distractor: succeeds using namedSeed only, round-trips components in summary.
+        var withNamed = new KeyCounter();
+        withNamed.add(namedSeed, 1);
+        withNamed.add(plainSeed, 10);
+        withNamed.add(coal, 10);
+        try (var s = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(withNamed, namedSeed, 6, CalculationStrategy.REPORT_MISSING_ITEMS),
+                fallback(smartHost(Map.of())), context)) {
+            var plan = s.attempt(6, false, context).plan();
+            assertNotNull(plan);
+            assertEquals(1, plan.usedItems().get(namedSeed));
+            assertEquals(0, plan.usedItems().get(plainSeed));
+            assertEquals(3, plan.usedItems().get(coal));
+            var summary = AutoLoopSummary.of(plan);
+            assertEquals(List.of(new GenericStack(namedSeed, 1)), summary.find(namedSeed).seeds());
+            roundTripSummary(summary);
+        }
+    }
+
+    private void roundTripSummary(AutoLoopSummary summary) throws Exception {
+        var itemReg = net.minecraft.core.registries.BuiltInRegistries.ITEM;
+        var fluidReg = net.minecraft.core.registries.BuiltInRegistries.FLUID;
+        var compReg = net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE;
+        var sync = Class.forName("net.neoforged.neoforge.registries.BaseMappedRegistry").getDeclaredField("sync");
+        sync.setAccessible(true);
+        boolean prevItem = sync.getBoolean(itemReg);
+        boolean prevFluid = sync.getBoolean(fluidReg);
+        boolean prevComp = sync.getBoolean(compReg);
+        var buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), fixture.level().registryAccess());
+        try {
+            sync.setBoolean(itemReg, true);
+            sync.setBoolean(fluidReg, true);
+            sync.setBoolean(compReg, true);
+            summary.writeToPacket(buf);
+            assertEquals(summary, new AutoLoopSummary(buf));
+            assertEquals(0, buf.readableBytes());
+        } finally {
+            sync.setBoolean(itemReg, prevItem);
+            sync.setBoolean(fluidReg, prevFluid);
+            sync.setBoolean(compReg, prevComp);
+            buf.release();
         }
     }
 }
