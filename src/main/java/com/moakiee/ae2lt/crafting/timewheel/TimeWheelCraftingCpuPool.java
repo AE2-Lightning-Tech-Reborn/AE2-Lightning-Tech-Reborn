@@ -144,6 +144,12 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         return adapter;
     }
 
+    @Nullable
+    public com.moakiee.ae2lt.logic.provider.NormalProviderAdaptiveBatchEngine normalProviderBatchEngine() {
+        var adapter = (TianshuNormalProviderBatchAdapter) localBatchAdapter();
+        return adapter != null ? adapter.engine() : null;
+    }
+
     public void reconfigure(long totalStorage,
                             int sharedCoProcessors,
                             long maxCopiesPerTick,

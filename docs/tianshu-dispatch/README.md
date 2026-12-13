@@ -31,14 +31,13 @@
    - 已落地 `maxFitHint` + 1 份满载鉴别 + `partialUnderOneCopy` 透出、单原料一步直达、普通模式满载保历史 + 触顶抑制 + 溢出强降回 `1` 并冷却扩探、无线模式满载保护与水库尾巴加速；`ProviderTargetProbingTest`（`-Dae2lt.tianshu.acceptance=true`）、`logic.provider.*` 与 `adaptiveBatchStress`（`-PproviderAcceptance=true`）全绿，详见 [benchmarks.md](benchmarks.md#phase-1-探测底层升级实测对照)。
 2. **Phase 2 — 天枢 CPU 调度性能优化（[cpu-scheduling.md](cpu-scheduling.md)）** — **已完成**
    - 已落地池级自适应 quantum（单候选直通 + 多候选 `32..512`）、每 tick 一次性维护拆分、$O(1)$ `pollDueTask` / 惰性 `unscheduleTask`、抑制 `reinject` 回灌误唤醒 + 平滑预取窗口、`pushBulkForTask` 批量扣电与按需扁平提取、满载有界退避（`1->2->4->8`）+ 产物回流早唤醒、跨 tick 非批量缓存（绑定 `providerRevision + adapterEpoch + overloadedToggleEpoch`）与 `CraftingDispatch` 惰性激活；402 项 `crafting.timewheel.*` 与 `-Dae2lt.tianshu.acceptance=true` 全部通过（S3 `436.71 -> 0.20 ms/t`、误唤醒 `3,932,160 -> 0`、S1 `17.45 -> 2.44 ms/t`、扣电 `100,000 -> 22`、S2 空探 `5,000 -> 600`），详见 [benchmarks.md](benchmarks.md#phase-2-天枢-cpu-调度性能优化实测对照)。
-3. **Phase 3 — 天枢普通供应器自适应倍增与控制器开关（[normal-provider-adaptive-batch.md](normal-provider-adaptive-batch.md)）** — **已完成**
-   - 已落地 `NormalProviderAdaptiveBatchEngine` + 天枢局部组合适配器 `TianshuNormalProviderBatchAdapter`（不进全局注册表、全局适配器优先、原版供应器不重复扣电、极小缓冲区单份退回原版、多原料溢出强降止血）、控制器左上角 `SideButtonBar` 开关（NBT/Menu/Packet/Screen + 中英文本地化）；L1（417 项含 `TianshuNormalProviderBatchFilterTest`）与 L3 真实世界 `TianshuDispatchOptimizationGameTests`（6/6）全绿，详见 [benchmarks.md](benchmarks.md#phase-3-普通供应器自适应倍增与左上角开关实测验收)。
+3. **Phase 3 — 天枢普通供应器自适应倍增与控制器开关（[normal-provider-adaptive-batch.md](normal-provider-adaptive-batch.md)）** — **已完成（含 `BigCraftingService` 同步）**
+   - 已落地 `NormalProviderAdaptiveBatchEngine` + 天枢局部组合适配器 `TianshuNormalProviderBatchAdapter`（不进全局注册表、全局适配器优先、原版供应器不重复扣电、极小缓冲区单份退回原版、多原料溢出强降止血）、控制器左上角 `SideButtonBar` 开关（NBT/Menu/Packet/Screen + 中英文本地化），并已同步接入多维主核 `BigCraftingService` / `BigProviderDispatcher`（共享同一控制器 `NormalProviderAdaptiveBatchEngine`，热切换即时生效）；L1（`crafting.timewheel.*` + `ProviderTargetProbingTest`）与 L3 真实世界 `TianshuDispatchOptimizationGameTests`（7/7）+ `bigint-gametest`（24/24）全绿，详见 [benchmarks.md](benchmarks.md#phase-3-普通供应器自适应倍增与左上角开关实测验收)。
 4. **Phase 4 — 数据驱动持续深挖与 20 TPS 五档终验（[benchmarks.md](benchmarks.md#phase-4-数据驱动持续深挖与迭代日志)）** — **已完成（触达边际效应）**
    - Round 0：修复 `sawBatchProvider()` 跨 tick 缓存误判（L4 S1 吞吐 `3.38×`、分配 `-98.4%`、GC `-96.7%`）；
    - Round 1~4：落地普通供应器单方向零分配快路径 + `planOneCopy` 零装箱、空槽虚拟 CPU 短路 + 复用 `ScheduledCpu` + 批量回灌抑制、`bulkExtract` 单槽零 `HashMap` 快路径 + `pushBulkForTask` 去包装遍历、以及单目标单原料原生融合推送（S2 `meanDelta -28.9%` / `p99Delta -85.7%`）；
    - Round 5~6：连续两轮热点实验呈现边际递减并按纪律回退；完整 20 TPS 限速专用服五档背景负载（`10 / 30 / 40 / 47 / 55 ms`，1,200t 滑动 TPS 窗口）全部 **`violations=[]`**（空闲/正常/繁忙/临界均稳守 `20.00 TPS`，`over100 == 0`，天枢稳态净耗时 `< 0.05~0.10 ms/t`）。
 
-## 实施前可二次确认的细节
+## 保留的配置边界
 
-- **阻挡模式默认策略**：文档默认“原版 `BlockingMode` 开启时禁用多份倍增，退回单份推送”，以防改变玩家用阻挡模式控单份的习惯；若后续希望放开，可作为独立配置项扩展。
-- **多维主核 `BigCraftingService`**：一期优先覆盖时间轮 `TimeWheelCraftingCpuPool`；若希望大整数精确订单在同一控制器下行为完全一致，Phase 3 可顺带让 `BigProviderDispatcher.resolve` 在开关开启时复用同一套 `TianshuNormalProviderBatchResolver`。
+- **阻挡模式默认策略**：原版 `BlockingMode` 开启时禁用多份倍增并退回单份推送，以维持玩家用阻挡模式控单份的预期；若后续希望放开，可作为独立配置项扩展。

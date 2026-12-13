@@ -621,6 +621,144 @@ public final class TianshuDispatchOptimizationGameTests {
         });
     }
 
+    /**
+     * Verifies that Multidimensional {@code BigCraftingService} follows the same Tianshu controller
+     * top-left adaptive-batch switch: single-op batched fills when ON, seamless hot-toggle OFF/ON
+     * mid-order, and exact output/escrow conservation on completion.
+     */
+    @GameTest(template = "workstation_test", timeoutTicks = 240)
+    public static void bigCraftingServiceSyncsWithTianshuToggleAndSurvivesHotSwitch(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var origin = helper.absolutePos(new BlockPos(1, 2, 1));
+        var cpu = buildTianshu(level, origin, true);
+        var backbone = origin.offset(4, 0, 10);
+
+        level.setBlockAndUpdate(backbone, AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState());
+        var drivePos = backbone.east();
+        level.setBlockAndUpdate(drivePos, AEBlocks.DRIVE.block().defaultBlockState());
+        var drive = (DriveBlockEntity) level.getBlockEntity(drivePos);
+        drive.getInternalInventory().setItemDirect(0, new ItemStack(ModItems.INFINITE_STORAGE_CELL.get()));
+
+        var normal = placeNormalProviderWithBarrel(level, backbone.offset(0, 0, 2), Items.COBBLESTONE, Items.STONE);
+
+        // Toggle ON before submitting the exact BigInteger order.
+        cpu.controller.setAdaptiveBatchNormalProvidersEnabled(true);
+
+        helper.runAfterDelay(5, () -> {
+            cpu.controller.scanNow();
+            var hubNode = drive.getMainNode().getNode();
+            GridHelper.createConnection(hubNode, cpu.port.getMainNode().getNode());
+            GridHelper.createConnection(hubNode, normal.provider.getMainNode().getNode());
+        });
+
+        helper.runAfterDelay(40, () -> {
+            helper.assertTrue(cpu.controller.isFormed(), "multidimensional Tianshu must form");
+            helper.assertTrue(cpu.controller.bigCrafting().available(), "BigCraftingService must be available");
+            helper.assertTrue(cpu.controller.getTimeWheelCraftingCpuPool().normalProviderBatchEngine() != null,
+                    "controller toggle ON must expose shared normalProviderBatchEngine");
+
+            var grid = cpu.controller.getGrid();
+            helper.assertTrue(grid != null, "Tianshu must be connected to AE2 grid");
+            var storage = grid.getStorageService().getInventory();
+            storage.insert(AEItemKey.of(Items.COBBLESTONE), 5_000L, Actionable.MODULATE, IActionSource.empty());
+
+            var plan = cpu.controller.bigCrafting()
+                    .preview(AEItemKey.of(Items.STONE), java.math.BigInteger.valueOf(5_000L), IActionSource.empty())
+                    .join();
+            helper.assertTrue(plan != null && plan.executable(), "BigCrafting preview must be executable");
+            helper.assertTrue(
+                    cpu.controller.bigCrafting().submit(
+                            AEItemKey.of(Items.STONE), java.math.BigInteger.valueOf(5_000L), plan, IActionSource.empty()),
+                    "BigCraftingService submit must succeed");
+        });
+
+        // 1 tick after submit (ON): full 27-slot barrel (1,728) filled in <= 4 ops (1 batched push + full check).
+        helper.runAfterDelay(41, () -> {
+            int inBarrel = countItem(normal.barrel, Items.COBBLESTONE);
+            int opsOn = bigCraftingOpsThisTick(cpu.controller, level.getGameTime());
+            helper.assertTrue(inBarrel == 1_728,
+                    "BigCrafting with toggle ON should fill full 27-slot barrel (1,728), got " + inBarrel);
+            helper.assertTrue(opsOn > 0 && opsOn <= 4,
+                    "BigCrafting with toggle ON should fill 1,728 copies via batched push (<= 4 ops), got ops=" + opsOn);
+            // Hot-toggle OFF mid-order and process barrel -> ME return.
+            cpu.controller.setAdaptiveBatchNormalProvidersEnabled(false);
+            helper.assertTrue(cpu.controller.getTimeWheelCraftingCpuPool().normalProviderBatchEngine() == null,
+                    "hot-toggle OFF must immediately clear normalProviderBatchEngine");
+            drainAndReturn(cpu.controller, normal.barrel, Items.COBBLESTONE, Items.STONE);
+        });
+
+        // 1 tick after hot-toggle OFF: still fills 1,728 (multidimensional budget=16,384),
+        // but must revert to >= 1,728 individual single-copy pushPattern operations!
+        helper.runAfterDelay(42, () -> {
+            int inBarrel = countItem(normal.barrel, Items.COBBLESTONE);
+            int opsOff = bigCraftingOpsThisTick(cpu.controller, level.getGameTime());
+            var job = cpu.controller.bigCrafting().job();
+            helper.assertTrue(job == null || !job.dispatchFailed, "BigCrafting must not fail after hot-toggle OFF");
+            helper.assertTrue(inBarrel == 1_728,
+                    "BigCrafting with toggle OFF should still fill 1,728 via single-copy ops, got " + inBarrel);
+            helper.assertTrue(opsOff >= 1_728,
+                    "hot-toggle OFF must revert BigCrafting to single-copy push (>= 1,728 ops), got ops=" + opsOff);
+            // Hot-toggle back ON and drain barrel for final 1,544 copies.
+            cpu.controller.setAdaptiveBatchNormalProvidersEnabled(true);
+            drainAndReturn(cpu.controller, normal.barrel, Items.COBBLESTONE, Items.STONE);
+        });
+
+        // 1 tick after hot-toggle back ON: remaining 1,544 copies delivered in <= 4 batched ops!
+        helper.runAfterDelay(43, () -> {
+            int inBarrel = countItem(normal.barrel, Items.COBBLESTONE);
+            int opsBackOn = bigCraftingOpsThisTick(cpu.controller, level.getGameTime());
+            helper.assertTrue(inBarrel == 1_544,
+                    "BigCrafting after hot-toggle back ON should deliver remaining 1,544 copies, got " + inBarrel);
+            helper.assertTrue(opsBackOn > 0 && opsBackOn <= 4,
+                    "hot-toggle back ON must resume batched push (<= 4 ops), got ops=" + opsBackOn);
+            drainAndReturn(cpu.controller, normal.barrel, Items.COBBLESTONE, Items.STONE);
+        });
+
+        helper.runAfterDelay(65, () -> {
+            var storage = cpu.controller.getGrid().getStorageService().getInventory();
+            long stones = storage.extract(AEItemKey.of(Items.STONE), Long.MAX_VALUE, Actionable.SIMULATE, IActionSource.empty());
+            long cobbles = storage.extract(AEItemKey.of(Items.COBBLESTONE), Long.MAX_VALUE, Actionable.SIMULATE, IActionSource.empty());
+            helper.assertTrue(!cpu.controller.bigCrafting().busy(),
+                    "BigCrafting order should finish cleanly, status=" + cpu.controller.bigCrafting().status());
+            helper.assertTrue(stones == 5_000L && cobbles == 0L,
+                    "BigCrafting must conserve exact 5,000 outputs with 0 leftover cobble, got stone="
+                            + stones + " cobble=" + cobbles);
+            helper.succeed();
+        });
+    }
+
+    private static int bigCraftingOpsThisTick(TianshuSupercomputerControllerBlockEntity controller, long gameTime) {
+        try {
+            var field = controller.bigCrafting().getClass().getDeclaredField("budget");
+            field.setAccessible(true);
+            var budget = (com.moakiee.ae2lt.crafting.runtime.CraftingTickBudget) field.get(controller.bigCrafting());
+            return budget.usedOperations(gameTime);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Failed to inspect BigCraftingService tick budget", e);
+        }
+    }
+
+    private static void drainAndReturn(
+            TianshuSupercomputerControllerBlockEntity controller,
+            Container barrel,
+            Item inputItem,
+            Item outputItem) {
+        var grid = controller.getGrid();
+        if (grid == null) return;
+        int moved = 0;
+        for (int i = 0; i < barrel.getContainerSize(); i++) {
+            var stack = barrel.getItem(i);
+            if (!stack.isEmpty() && stack.is(inputItem)) {
+                moved += stack.getCount();
+                barrel.setItem(i, ItemStack.EMPTY);
+            }
+        }
+        if (moved > 0) {
+            grid.getStorageService().getInventory().insert(
+                    AEItemKey.of(outputItem), moved, Actionable.MODULATE, IActionSource.empty());
+        }
+    }
+
     private record TianshuFixture(
             TianshuSupercomputerControllerBlockEntity controller,
             TianshuSupercomputerPortBlockEntity port) {}

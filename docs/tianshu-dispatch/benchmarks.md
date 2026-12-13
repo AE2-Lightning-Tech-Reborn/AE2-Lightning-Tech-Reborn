@@ -65,9 +65,10 @@
 ```powershell
 .\gradlew.bat test "-Dae2lt.tianshu.acceptance=true" --tests "com.moakiee.ae2lt.crafting.timewheel.*" --tests "com.moakiee.ae2lt.logic.provider.ProviderTargetProbingTest" --info
 .\gradlew.bat --no-configuration-cache -I scripts/tianshu-dispatch-test.init.gradle runGameTestServer
+.\gradlew.bat --no-configuration-cache -I scripts/bigint-gametest.init.gradle runGameTestServer
 ```
 
-### 实测结果（L1 417 项 + L3 6 项真实世界 GameTest）
+### 实测结果（L1 单元测试 + L3 7 项天枢 GameTest + 24 项 BigInteger GameTest）
 
 | 测项 | 层次 | 验证内容与实测表现 | 结果 |
 |---|---|---|---|
@@ -78,7 +79,9 @@
 | `safetyBoundariesFallbackToSingleCopy` | L3 | `BlockingMode == YES` 严格推 `1` 份停等；`LockCraftingMode == LOCK_UNTIL_RESULT` 严格推 `1` 份上锁；分子装配室合成样板正常走单份产出全部 `16` 块木板 | **通过** |
 | `tinyBufferFallbackAndMultiInputOverflowClamp` | L3 | 单份 128 圆石进 64 格单槽箱退回原版 `sendList` 慢喂全部 `256` 交付无卡单；双原料共享单槽溢出后铁/金提交量严格相等零丢失 | **通过** |
 | `hotToggleAndNbtPersistenceRoundTrip` | L3 | NBT 保存/重载保留 `AdaptiveBatchNormalProviders=true` 并同步 `cpuPool`；订单运行中连续热切 OFF→ON→OFF→ON，次 tick 吞吐立即从 `<=128/t` 跃升至 `256/t`，全部 `1,600` 份零丢失完成 | **通过** |
-| **总耗时（L3 6 项真实世界）** | L3 | `All 6 required tests passed :)`（`3.520 s`） | **6/6 通过** |
+| `bigCraftingServiceSyncsWithTianshuToggleAndSurvivesHotSwitch` | L3 | 多维主核 `BigCraftingService` 提交 5,000 份大整数订单：开关 ON 时 `<= 4` 次操作单拍填满 1,728 格木桶；热关 OFF 后次 tick 即时回退至 `>= 1,728` 次单推操作；再热开 ON 后剩余 1,544 份以 `<= 4` 次操作完成，终态严格守恒 5,000 石头 / 0 残留圆石 | **通过** |
+| `BigMixedProviderGameTests.tianshuAdaptiveBatchEngineAppliesOnlyWhenPassedAndRespectsSafetyBoundaries` | L3 | `BigProviderDispatcher` 不传引擎仅单推 `1` 份、传入天枢引擎单次调用批量推满 `864` 份（27 格木桶 2 铁→3 金）；`BlockingMode=YES`、`LockCraftingMode=LOCK_UNTIL_RESULT`、关闭倍增的过载供应器均守住 `1` 份；高优全局 `BatchProviderAdapters` 优先拦截 | **通过** |
+| **总耗时（L3 真实世界汇总）** | L3 | `tianshu-dispatch-test`：`All 7 required tests passed :)`（`2.146 s`）；`bigint-gametest`：`All 24 required tests passed :)`（`4.834 s`） | **7/7 + 24/24 通过** |
 
 ---
 
@@ -222,7 +225,7 @@
 | **L2 S3 512 任务共享原料停泊** | `436.71 ms/t` · `193.92 MB/t` · `3,932,160` 误唤醒 | **`0.20~0.30 ms/t`** · **`0.12 MB/t`** · **`0` 误唤醒** | 耗时 **>1,400× 加速** · 分配 **-99.94%** · **0 误唤醒** |
 | **L4 20 TPS 专用服 S1（空闲 10 ms，32 台）** | `14.40 TPS` · `76.0 MB/t` · `16,384/t` *(OFF)* | **`20.00 TPS`** · **`1.09 MB/t`** · **`55,296/t`** *(ON)* | **吞吐 3.38×** · 分配 **-98.6%** · **满 20.00 TPS** |
 | **L4 20 TPS 专用服五档（10/30/40/47/55 ms）** | 未通过 / 待测 | **五档全绿 (`violations=[]`)，`over100=0`** | 天枢稳态净耗时 `< 0.05~0.10 ms/t` |
-| **L3 真实世界 GameTest（隔离/安全/热切换/NBT）** | 待建 | **`TianshuDispatchOptimizationGameTests` 6/6 全绿** | 全部硬约束与两条防卡单底线实测通过 |
+| **L3 真实世界 GameTest（隔离/安全/热切换/NBT/BigCrafting）** | 待建 | **`TianshuDispatchOptimizationGameTests` 7/7 + `bigint-gametest` 24/24 全绿** | 时间轮与 `BigCraftingService` 全部硬约束与热切换实测通过 |
 
 ### 被回退的实验汇总与剩余边界结论
 - **Round 5（已回退）**：`NormalProviderAdaptiveBatchEngine` 同 tick `planOneCopy` 1-slot 引用缓存——S1 `bytesMean` 仅 `-1.24%`、S2 多样板 miss 反增 `+1.5%`，收益低于阈值且增加引用状态复杂度，已回退。

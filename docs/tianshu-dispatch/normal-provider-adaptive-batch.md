@@ -88,11 +88,13 @@ provider (已由 Thunderbolt 排除 IBatchCraftingProvider 原生实现)
 - **与 `TimeWheelJobIntegrations` 的一致性**：
   - 在 `TianshuCompositeBatchProviderAdapter` 判定前检查 `integrations.isAvailable(provider)`，避免把策略禁用的供应器纳入天枢批量派发。
 
-### 四、与 `BigCraftingService`（多维主核大整数订单）的关系
+### 四、与 `BigCraftingService`（多维主核大整数订单）的同步
 
-`TianshuSupercomputerControllerBlockEntity` 同时持有 `cpuPool`（时间轮）和 `bigCrafting`（大整数订单）：
-- **一期**：接入 `TimeWheelCraftingCpuPool` / `Ae2LtTimeWheelCraftingCpuLogic`，覆盖常规与闭环订单。
-- **可选同步**：`BigProviderDispatcher.resolve` 同属天枢控制器独占路径，可在开关开启时复用同一套 `TianshuNormalProviderBatchResolver` 作为兜底，保持同一控制器在普通单与大整数单下行为一致。
+`TianshuSupercomputerControllerBlockEntity` 同时持有 `cpuPool`（时间轮）和 `bigCrafting`（大整数精确订单），二者现已完全同步受控于同一控制器左上角开关：
+- `TimeWheelCraftingCpuPool.normalProviderBatchEngine()` 在开关开启时返回当前控制器的 `NormalProviderAdaptiveBatchEngine` 实例，关闭时返回 `null`。
+- `BigCraftingService.dispatchStreaming(...)` 每次派发时读取该引擎并传入 `BigProviderDispatcher.dispatch(...)`：
+  - 解析优先级保持：`UselessBigIntegerCompat` / `NeoEcoBigIntegerCompat` → 原生 `IBatchCraftingProvider`（含过载样板供应器）→ Thunderbolt 全局 `BatchProviderAdapters.entries()` → `NormalProviderAdaptiveBatchEngine` 兜底。
+  - `BigProviderDispatcher.adapters` 仅缓存全局 `BatchProviderResolver`，不缓存天枢兜底引擎，控制器开关热切换在下一 tick 即时生效。
 
 ---
 
@@ -166,9 +168,10 @@ provider (已由 Thunderbolt 排除 IBatchCraftingProvider 原生实现)
   - `src/main/java/com/moakiee/ae2lt/crafting/timewheel/TianshuNormalProviderBatchAdapter.java`：天枢局部组合适配器（绝不注册进全局 `BatchProviderAdapters`），按“原生 `IBatchCraftingProvider` → 全局 `BatchProviderAdapters.entries()` → `NormalProviderAdaptiveBatchEngine`”顺序解析，并注入 `integrations::isAvailable` 过滤器。
   - `TimeWheelCraftingCpuPool.java` & `Ae2LtTimeWheelCraftingCpuLogic.java`：池级持有 `normalProviderAdaptiveBatchEnabled`（默认 `false`）与惰性局部适配器，开关关闭传 `null` 零开销，切换时递增 `adapterEpoch` 立即失效跨 tick `nonBatchTasks` 缓存。
   - `TianshuSupercomputerControllerBlockEntity.java` / `TianshuSupercomputerControllerMenu.java` / `TianshuControllerActionPacket.java` / `TianshuSupercomputerControllerScreen.java` / `zh_cn.json` / `en_us.json`：落地控制器 NBT `AdaptiveBatchNormalProviders` 持久化、Menu `DataSlot` 同步、`TOGGLE_ADAPTIVE_BATCH_NORMAL_PROVIDERS` 网络包、控制器 GUI 左上角 `SideButtonBar` 按钮（复用 `TextureToggleButton.ButtonType.ADAPTIVE_BATCH`）与中英文双态 Tooltip。
+  - `BigCraftingService.java` / `BigProviderDispatcher.java`：多维主核大整数订单同步读取 `TimeWheelCraftingCpuPool.normalProviderBatchEngine()` 作为普通供应器兜底适配，不入 `adapters` 缓存，热切换即时生效，并保留原生 `IBatchCraftingProvider` / `NeoEcoBigIntegerCompat` / `UselessBigIntegerCompat` / 全局 `BatchProviderAdapters` 的更高优先级。
   - 兼容修复：`AdvancedAECompat.isLoaded()` 补充 `ModList.get() == null` 防御，避免无 FML 单测触发 NPE。
 - **关键实现核实**：
-  - 原版 `PatternProviderLogic.pushPattern` 不额外扣除供应器侧传输 AE，能量由 CPU 侧 Thunderbolt `BatchExecutor` 按实际 `accepted` 统一扣除，因此 `NormalProviderAdaptiveBatchEngine` 绝不重复调用 `PowerCostUtil.consumeRaw`，保证能量 100% 守恒。
+  - 原版 `PatternProviderLogic.pushPattern` 不额外扣除供应器侧传输 AE，能量由 CPU 侧 Thunderbolt `BatchExecutor`（时间轮）或 `BigProviderDispatcher`（大整数订单）按实际 `accepted` 统一扣除，因此 `NormalProviderAdaptiveBatchEngine` 绝不重复调用 `PowerCostUtil.consumeRaw`，保证能量 100% 守恒。
 - **验证覆盖**：
   - L1 单元测试：`TianshuNormalProviderBatchFilterTest`（7 项全绿）
-  - L3 真实世界 GameTest：`TianshuDispatchOptimizationGameTests` + `scripts/tianshu-dispatch-test.init.gradle`（6 项全绿，详见 [benchmarks.md](benchmarks.md#phase-3-普通供应器自适应倍增与左上角开关实测验收)）。
+  - L3 真实世界 GameTest：`TianshuDispatchOptimizationGameTests`（7 项全绿，含 `bigCraftingServiceSyncsWithTianshuToggleAndSurvivesHotSwitch`）与 `bigint-gametest`（24 项全绿，含 `BigMixedProviderGameTests.tianshuAdaptiveBatchEngineAppliesOnlyWhenPassedAndRespectsSafetyBoundaries`），详见 [benchmarks.md](benchmarks.md#phase-3-普通供应器自适应倍增与左上角开关实测验收)。

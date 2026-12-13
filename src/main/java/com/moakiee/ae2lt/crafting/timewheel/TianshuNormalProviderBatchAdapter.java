@@ -51,6 +51,10 @@ public final class TianshuNormalProviderBatchAdapter implements BatchProviderAda
         this.engine = engine;
     }
 
+    NormalProviderAdaptiveBatchEngine engine() {
+        return engine;
+    }
+
     /** Sets the per-job availability filter (e.g. {@code integrations::isAvailable}) for the active call. */
     @Nullable
     Predicate<ICraftingProvider> setAvailabilityFilter(@Nullable Predicate<ICraftingProvider> filter) {
