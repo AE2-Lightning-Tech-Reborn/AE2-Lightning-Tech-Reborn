@@ -60,6 +60,44 @@ import com.mojang.serialization.MapCodec;
 class TimeWheelSchedulerOptimizationTest {
 
     @Test
+    void backoffFindsEveryPhaseOfAnEightTickOpeningWithoutReturns() throws Exception {
+        withAe2TestRuntime(() -> {
+            var host = hostFor(emptyLevel());
+            var pool = new TimeWheelCraftingCpuPool(host, Long.MAX_VALUE, 64, Long.MAX_VALUE, true);
+            var providers = new HashMap<IPatternDetails, List<ICraftingProvider>>();
+            var base = TickHandler.instance().getCurrentTick();
+            var accepted = new int[8];
+            for (int phase = 0; phase < accepted.length; phase++) {
+                int opening = phase;
+                var input = new TestKey("pulse_in_" + phase);
+                var output = new TestKey("pulse_out_" + phase);
+                var pattern = simplePattern(input, 1, output, 1);
+                attachJob(pool, host, 64, output, 1L, Map.of(pattern, 1L), Map.of(input, 1L));
+                providers.put(pattern, List.of(new ICraftingProvider() {
+                    @Override public List<IPatternDetails> getAvailablePatterns() { return List.of(pattern); }
+                    @Override public boolean isBusy() { return false; }
+                    @Override
+                    public boolean pushPattern(IPatternDetails details, KeyCounter[] inputs) {
+                        long elapsed = TickHandler.instance().getCurrentTick() - base;
+                        if (elapsed < 24 || elapsed % 8 != opening) return false;
+                        accepted[opening]++;
+                        return true;
+                    }
+                }));
+            }
+            var energy = infiniteEnergy();
+            var service = craftingService(providers, energy);
+            for (int tick = 1; tick <= 192; tick++) {
+                setCurrentTick(base + tick);
+                pool.tickCraftingLogic(energy, service);
+            }
+            for (int phase = 0; phase < accepted.length; phase++) {
+                assertEquals(1, accepted[phase], "missed opening at tick % 8 == " + phase);
+            }
+        });
+    }
+
+    @Test
     void boundedBusyBackoffFollows1248AndResetsImmediatelyOnOutputReturn() throws Exception {
         withAe2TestRuntime(() -> {
             var level = emptyLevel();

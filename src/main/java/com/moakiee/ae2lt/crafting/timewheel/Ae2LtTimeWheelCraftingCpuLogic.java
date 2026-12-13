@@ -3549,12 +3549,17 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         int current = task.busyBackoffTicks & 0xFF;
         int next = current <= 0 ? 1 : Math.min(MAX_BUSY_BACKOFF_TICKS, current << 1);
         task.busyBackoffTicks = (byte) next;
+        if (next == MAX_BUSY_BACKOFF_TICKS) {
+            int phaseShift = Integer.bitCount(task.cappedRetries++ >>> 1) & 1;
+            return next - phaseShift;
+        }
         return next;
     }
 
     private static void resetBusyBackoff(@Nullable TaskProgress task) {
         if (task != null) {
             task.busyBackoffTicks = 0;
+            task.cappedRetries = 0;
         }
     }
 
@@ -3572,7 +3577,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             if (task == null || task.value <= 0 || task.busyBackoffTicks <= 0) {
                 continue;
             }
-            task.busyBackoffTicks = 0;
+            resetBusyBackoff(task);
             if (task.queueSlot >= 0 && task.queueSlot != wheelCursor) {
                 unscheduleTask(details);
                 scheduleTask(details, 0);
@@ -3857,6 +3862,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         private int queueSlot = -1;
         private int ordinaryBulkCap = INITIAL_ORDINARY_BULK_CAP;
         private byte busyBackoffTicks;
+        private int cappedRetries;
     }
 
     private record WaitingExtract(long extracted, boolean removedKey) {

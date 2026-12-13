@@ -143,11 +143,13 @@ class TimeWheelDispatchStressBenchmarkTest {
             var providersByPattern = new HashMap<IPatternDetails, List<ICraftingProvider>>();
             var blockedProbes = new long[] {0L};
             var blockedAccepted = new long[] {0L};
+            var blockedProgress = new boolean[blockedJobs];
             var fastAccepted = new long[] {0L};
             var fastCapThisTick = new int[fastJobs];
             var blockedAllowThisTick = new boolean[] {false};
 
             for (int i = 0; i < blockedJobs; i++) {
+                int jobIndex = i;
                 var in = new TestKey("s2_blk_in_" + i);
                 var out = new TestKey("s2_blk_out_" + i);
                 var pattern = simplePattern(in, 1, out, 1);
@@ -163,6 +165,7 @@ class TimeWheelDispatchStressBenchmarkTest {
                         if (blockedAllowThisTick[0] && !acceptedThisOpenTick) {
                             acceptedThisOpenTick = true;
                             blockedAccepted[0]++;
+                            blockedProgress[jobIndex] = true;
                             return true;
                         }
                         if (!blockedAllowThisTick[0]) acceptedThisOpenTick = false;
@@ -223,6 +226,9 @@ class TimeWheelDispatchStressBenchmarkTest {
             long expectedFast = (long) fastJobs * fastPerTickCap * measureTicks;
             assertEquals(expectedFast, fastAccepted[0],
                     "40 blocked virtual CPUs must not starve or reduce fast peers' throughput");
+            for (int jobIndex = 0; jobIndex < blockedJobs; jobIndex++) {
+                assertTrue(blockedProgress[jobIndex], "slow machine never received inputs: " + jobIndex);
+            }
 
             System.out.printf(Locale.ROOT,
                     "tianshu-bench scenario=S2 ticks=%d fast=%d/%d blockedAccepted=%d blockedProbes=%d ns/tick=%d bytes/tick=%d%n",

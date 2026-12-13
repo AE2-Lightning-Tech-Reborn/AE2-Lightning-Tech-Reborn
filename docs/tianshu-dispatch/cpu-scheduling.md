@@ -116,7 +116,7 @@ TimeWheelCraftingCpuPool.tickCraftingLogicGuarded
 2. **保证零吞吐损失的重置与早唤醒规则**：
    - **任意成功立刻清零**：只要该任务在任一路径成功推送 $\ge 1$ 份，`busyBackoffTicks = 0`。
    - **产物回流早唤醒**：作业初始化时构建 `outputPrimary -> Set<IPatternDetails>` 索引。当 `insert()` 收到产物 `what` 并实际扣减 `waitingFor` 时，将产出该 key 且 `busyBackoffTicks > 0` 的任务清零退避并拉回当前槽。
-   - **低延迟兜底**：退避上限封顶 8 tick（0.4s）。
+   - **周期性接收窗口**。首次退避按 `1 → 2 → 4 → 8` 增长。到达上限后，每两次重试为一组，按组号二进制中 1 的个数奇偶选择 8 或 7 tick。这样可以错开只在固定相位接收的机器。成功推送或产物回流时同时重置退避和组号。
 3. **Discovery 阶段 Probe 预算收敛**：
    - Discovery 阶段（`maxOps == 1`）将 `probeBudget` 收敛为 `Math.min(Math.max(dueCount, 64), 256)`，避免数十个全阻塞大单在 Discovery 阶段每 tick 合计空探数万次。
 
@@ -126,7 +126,7 @@ TimeWheelCraftingCpuPool.tickCraftingLogicGuarded
 
 1. **绑定 `providerRevision` 与本地开关代际的跨 Tick `nonBatchTasks` 缓存**：
    - 记录 `cachedProviderRevision`（来自 `CraftingProviderRevision.thunderbolt$getCraftingProviderRevision()`）与 `cachedPoolAdapterEpoch`（来自天枢控制器切换自适应倍增开关时自增的代际号）。
-   - 仅当 `providerRevision` 变化、`adapterEpoch` 变化、或作业切换时清空 `nonBatchTasks`。
+   - 供应器修订号、控制器开关代际、过载供应器开关代际变化或作业切换时清空 `nonBatchTasks`。启用普通供应器倍增后，当次未找到批量端点只记到当前 tick，下一 tick 重新判断阻挡模式、锁合成模式和调度策略。
    - **兼容兜底**：若某任务候选供应器集合中存在 `OverloadedPatternProviderLogic`（其 `adaptiveBatchEnabled` 支持单方块动态切换），该任务不进跨 tick 缓存，或由 `OverloadedPatternProviderBlockEntity.setAdaptiveBatchEnabled` 触发修订通知。
 2. **惰性激活 `CraftingDispatch`**：
    - 仅在遇到 `DeferredCraftingProvider` 或 `runBatchForTask` 实际访问 `deferredOutputSink()` 时激活延迟输出缓冲，避免普通循环每轮分配 `CraftingDispatch` 与捕获 lambda。
@@ -170,7 +170,7 @@ TimeWheelCraftingCpuPool.tickCraftingLogicGuarded
     3. 新增 `suppressingRollbackWake` 作用域，包裹 `pushBulkForTask` / `pushFastPathForTask` / `pushOnePattern` 的提取回滚与 `reinject`，彻底消除回灌误唤醒，同时保留 `materialReadiness` 与 `inputAllocator` 实时同步；新增 `ordinaryBulkCap`（初始 64）平滑预取窗口；
     4. `pushBulkForTask` 将能量 `MODULATE` 扣减、记账与产物注册合并至 `finally` 一次完成（确保正常/截断/中途抛异常下能量与库存 100% 守恒）；
     5. 新增 `busyBackoffTicks`（`1 -> 2 -> 4 -> 8`）有界指数退避、`tasksByOutputPrimary` 产物回流早唤醒，以及 Discovery 阶段（`maxOps == 1`）`probeBudget` 收敛至 `[64, 256]`；
-    6. 新增跨 tick `nonBatchTasks` 缓存，同时绑定 `CraftingProviderRevision`、池级 `adapterEpoch` 与 `OverloadedPatternProviderLogic.adaptiveBatchToggleEpoch()`（在 `OverloadedPatternProviderBlockEntity.setAdaptiveBatchEnabled` 递增，零热路径开销感知过载供应器动态切换）；**严格按 `BatchRunResult.sawBatchProvider()` 拆分**：仅当 `!result.sawBatchProvider()` 时写入跨 tick `nonBatchTasks`，而当 `result.sawBatchProvider() && !result.shouldRetryBatchThisTick()`（本 tick 批量供应器已推满/暂忙）时仅写入每 tick 局部 `batchExhaustedThisTick`，避免次 tick 退回单份推送；`CraftingDispatch` 改为按需惰性激活。
+    6. `nonBatchTasks` 只跨 tick 缓存稳定的非批量判定。批量供应器已推满、暂忙或普通供应器适配条件暂不满足时，通过 `batchExhaustedThisTick` 避免本 tick 重复扫描。`CraftingDispatch` 按需激活。
   - `TimeWheelInputExtractor.java`：`bulkExtract` 新增 `buildScaledInputs` 开关（普通与快路径传 `false` 跳过冗余 `scaledInputs` 构造）；`BulkResult` 预展扁平数组 `flatSingle*` / `flatScalable*` / `flatShared*`，`cloneSingleCopy`、`reinject`、`markDispatched` 消除两层 `KeyCounter` 迭代。
   - 测试：`ProductiveDispatchSchedulerTest` 新增 3 条 `runAdaptive` 用例；新增 `TimeWheelSchedulerOptimizationTest` 验证 1→2→4→8 退避、产物回流早唤醒、回灌抑制 vs 真实到货唤醒、优先任务顺序与惰性取消、`adapterEpoch` 缓存失效。
 - **实测对照**：详见 [benchmarks.md](benchmarks.md#phase-2-天枢-cpu-调度性能优化实测对照)。
