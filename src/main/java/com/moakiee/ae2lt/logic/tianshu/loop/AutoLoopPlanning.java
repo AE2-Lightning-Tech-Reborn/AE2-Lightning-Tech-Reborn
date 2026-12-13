@@ -49,6 +49,42 @@ public final class AutoLoopPlanning {
 
     record Host(UUID id, AutoLoopSettings settings, Map<AEKey, Long> seeds) {}
 
+    /** Only roots actually searched are final. A later external demand can revive a skipped member. */
+    static final class SearchRoots {
+        private final ArrayDeque<AEKey> pending;
+        private final Set<AEKey> scheduled;
+        private final Set<AEKey> covered = new HashSet<>();
+        private final Set<AEKey> required = new HashSet<>();
+
+        SearchRoots(Set<AEKey> initial) {
+            pending = new ArrayDeque<>(initial);
+            scheduled = new HashSet<>(initial);
+        }
+
+        void cover(AEKey key) {
+            if (!required.contains(key)) covered.add(key);
+        }
+
+        void require(AEKey key) {
+            required.add(key);
+            covered.remove(key);
+            if (scheduled.add(key)) pending.addFirst(key);
+        }
+
+        void follow(AEKey key) {
+            if (!covered.contains(key) && scheduled.add(key)) pending.addLast(key);
+        }
+
+        AEKey next() {
+            while (!pending.isEmpty()) {
+                var key = pending.removeFirst();
+                if (!covered.contains(key)) return key;
+                scheduled.remove(key);
+            }
+            return null;
+        }
+    }
+
     private AutoLoopPlanning() {}
 
     public static V2LoopFallback capture(IGrid grid, PlanningRequest request) {
@@ -115,53 +151,64 @@ public final class AutoLoopPlanning {
                         .filter(key -> key.dropSecondary().equals(template.dropSecondary())).toList(), root, budget);
     }
 
+    /** Keep ordinary conversions in the execution graph while searching their inputs for upstream loops. */
+    private static void followConversions(CraftGraph<AEKey> graph,
+            Map<AEKey, List<IPatternDetails>> byproductProducers, AEKey root, SearchRoots roots, SearchBudget budget) {
+        for (var route : graph.patternsFor(root)) {
+            if (route.source() instanceof ClosedLoopPatternDetails) continue;
+            for (var input : route.inputs()) {
+                budget.run();
+                if (!graph.patternsFor(input.key()).isEmpty() || byproductProducers.containsKey(input.key())) {
+                    roots.follow(input.key());
+                }
+            }
+        }
+        for (var producer : byproductProducers.getOrDefault(root, List.of())) {
+            budget.run();
+            if (!(producer instanceof ClosedLoopPatternDetails)) roots.follow(producer.getPrimaryOutput().what());
+        }
+    }
+
     static List<V2LoopFallback.Alternative> discover(
             Level level, List<Host> hosts, CraftGraph<AEKey> graph, CraftingPlan incomplete, ClosedLoopPatternItem item) {
         var byproductProducers = indexByproductProducers(graph);
-        // Pure leaf shortages never came from an uncontracted cycle; avoid DFS on acyclic trees.
+        var finalOutput = incomplete.finalOutput().what();
+        var queued = new LinkedHashSet<AEKey>();
+        queued.add(finalOutput);
         boolean hasCraftableMissing = false;
         for (var missing : incomplete.missingItems()) {
             if (!graph.patternsFor(missing.getKey()).isEmpty()
                     || byproductProducers.containsKey(missing.getKey())) {
                 hasCraftableMissing = true;
-                break;
-            }
-        }
-        if (!hasCraftableMissing) return List.of();
-
-        var finalOutput = incomplete.finalOutput().what();
-        var queued = new LinkedHashSet<AEKey>();
-        queued.add(finalOutput);
-        for (var missing : incomplete.missingItems()) {
-            if (!graph.patternsFor(missing.getKey()).isEmpty()
-                    || byproductProducers.containsKey(missing.getKey())) {
                 queued.add(missing.getKey());
             }
             if (queued.size() >= MAX_ROOTS) break;
         }
+        // A pure leaf shortage does not require walking the recipe tree.
+        if (!hasCraftableMissing) return List.of();
         // A cut can report the seed instead of the intermediate that has a net gain.
-        for (var pattern : incomplete.patternTimes().keySet()) {
+        for (var pattern : ExactPlanReports.patterns(incomplete)) {
             if (queued.size() >= MAX_ROOTS) break;
             queued.add(pattern.getPrimaryOutput().what());
         }
-        var queue = new ArrayDeque<AEKey>(queued);
-        var coveredCycleKeys = new HashSet<AEKey>();
-        var encodedRoots = new HashSet<AEKey>();
+        var roots = new SearchRoots(queued);
         var budget = new SearchBudget();
         var prepared = new ArrayList<ClosedLoopDiscoveryService.EncodedCandidate>();
-        while (!queue.isEmpty() && prepared.size() < MAX_RECIPES) {
+        while (prepared.size() < MAX_RECIPES) {
             PlanningCancellation.check();
-            var root = queue.poll();
-            if (encodedRoots.contains(root) || coveredCycleKeys.contains(root)) continue;
+            var root = roots.next();
+            if (root == null) break;
             List<ClosedLoopDiscoveryService.ResolvedCandidate> candidates;
             try {
-                candidates = find(graph, byproductProducers, root, budget);
+                candidates = find(graph, byproductProducers, root, budget).stream()
+                        .filter(candidate -> !hasAcyclicTail(candidate, level)).toList();
+                if (candidates.isEmpty()) {
+                    followConversions(graph, byproductProducers, root, roots, budget);
+                    continue;
+                }
             } catch (SearchLimit exhausted) {
                 break;
             }
-            if (candidates.isEmpty()) continue;
-            candidates = candidates.stream().filter(candidate -> !hasAcyclicTail(candidate, level)).toList();
-            if (candidates.isEmpty()) continue;
             var toEncode = new ArrayList<ClosedLoopDiscoveryService.ResolvedCandidate>();
             var externalDependencies = new LinkedHashSet<AEKey>();
             for (var candidate : candidates) {
@@ -192,24 +239,12 @@ public final class AutoLoopPlanning {
                     toEncode.add(candidate);
                 }
                 for (var key : cycleOutputs) {
-                    if (demanded.contains(key)) {
-                        if (!key.equals(root) && !encodedRoots.contains(key)) {
-                            coveredCycleKeys.remove(key);
-                            if (queued.add(key)) queue.addFirst(key);
-                        }
-                    } else {
-                        coveredCycleKeys.add(key);
-                    }
+                    if (demanded.contains(key)) roots.require(key);
+                    else roots.cover(key);
                 }
             }
-            for (var extKey : externalDependencies) {
-                if (!extKey.equals(root) && !encodedRoots.contains(extKey)) {
-                    coveredCycleKeys.remove(extKey);
-                    if (queued.add(extKey)) queue.addFirst(extKey);
-                }
-            }
+            externalDependencies.forEach(roots::require);
             if (toEncode.isEmpty()) continue;
-            encodedRoots.add(root);
             var encoded = ClosedLoopDiscoveryService.encodeCandidatesWithMembers(level, root,
                     toEncode.subList(0, Math.min(toEncode.size(), MAX_RECIPES - prepared.size())));
             for (var candidate : encoded) {
@@ -279,10 +314,8 @@ public final class AutoLoopPlanning {
     }
 
     private static boolean accepts(CraftingPlan plan, UUID id) {
-        var patterns = plan.patternTimes().isEmpty()
-                ? ExactPlanReports.firings(plan).keySet() : plan.patternTimes().keySet();
         boolean automatic = false;
-        for (var pattern : patterns) {
+        for (var pattern : ExactPlanReports.patterns(plan)) {
             if (pattern instanceof Ae2ClosedLoopPatternDetails loop) {
                 if (!loop.ownedBy(id)) return false;
                 automatic |= loop.automatic();

@@ -48,6 +48,7 @@ import com.moakiee.ae2lt.logic.craft.MatrixCraftingEnergy;
 import com.moakiee.ae2lt.logic.craft.MatrixCraftingUnit;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -364,6 +365,15 @@ public final class TianshuDeferredReturnsGameTests {
 
     @GameTest(template = "empty", timeoutTicks = 160)
     public static void automaticChainedLoopsDispatchAndRecoverMidJob(GameTestHelper helper) {
+        runChainedLoops(helper, false);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 160)
+    public static void automaticLoopsWithOrdinaryConversionRecoverMidJob(GameTestHelper helper) {
+        runChainedLoops(helper, true);
+    }
+
+    private static void runChainedLoops(GameTestHelper helper, boolean convert) {
         var level = helper.getLevel();
         var seedA = AEItemKey.of(Items.PRISMARINE_CRYSTALS);
         var midA = AEItemKey.of(Items.EMERALD);
@@ -377,24 +387,28 @@ public final class TianshuDeferredReturnsGameTests {
         var recoverA = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
                 List.of(new GenericStack(midA, 2)),
                 List.of(new GenericStack(seedA, 3))), level);
+        var plate = AEItemKey.of(Items.DIAMOND);
         var makeB = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
-                List.of(new GenericStack(seedB, 1), new GenericStack(seedA, 1)),
+                List.of(new GenericStack(seedB, 1), new GenericStack(convert ? plate : seedA, 1)),
                 List.of(new GenericStack(midB, 2))), level);
         var recoverB = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
                 List.of(new GenericStack(midB, 2)),
                 List.of(new GenericStack(seedB, 3))), level);
 
-        var catalog = Map.of(
-                midA, List.of(makeA),
-                seedA, List.of(recoverA),
-                midB, List.of(makeB),
-                seedB, List.of(recoverB));
+        var patterns = new ArrayList<>(List.of(makeA, recoverA, makeB, recoverB));
+        if (convert) {
+            patterns.add(PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                    List.of(new GenericStack(seedA, 1)), List.of(new GenericStack(plate, 1))), level));
+        }
+        var catalog = new HashMap<AEKey, List<IPatternDetails>>();
+        for (var pattern : patterns) catalog.put(pattern.getPrimaryOutput().what(), List.of(pattern));
         var initial = new KeyCounter();
         initial.add(seedA, 1);
         initial.add(seedB, 1);
         initial.add(fuelA, 10);
 
-        runAutomaticLoopJob(helper, catalog, List.of(makeA, recoverA, makeB, recoverB), initial, seedB, 20, disk -> {
+        runAutomaticLoopJob(helper, catalog, patterns, initial, seedB, 20, disk -> {
+            helper.assertTrue(disk.items.get(plate) == 0, "no stranded conversion output");
             helper.assertTrue(disk.items.get(seedB) == 21, "seedB delivered + restored: " + disk.items.get(seedB));
             helper.assertTrue(disk.items.get(seedA) == 1, "seedA restored: " + disk.items.get(seedA));
             helper.assertTrue(disk.items.get(fuelA) == 5, "exact 5 fuelA spent: " + disk.items.get(fuelA));

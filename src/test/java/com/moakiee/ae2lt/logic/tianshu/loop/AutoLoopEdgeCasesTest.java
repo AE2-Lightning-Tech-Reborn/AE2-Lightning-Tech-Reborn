@@ -13,6 +13,7 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
+import appeng.crafting.CraftingPlan;
 import appeng.crafting.inv.NetworkCraftingSimulationState;
 import com.moakiee.ae2lt.crafting.report.AutoLoopSummary;
 import com.moakiee.ae2lt.crafting.report.MissingSeedSync;
@@ -22,6 +23,9 @@ import com.moakiee.thunderbolt.api.crafting.PlanningAttemptContext;
 import com.moakiee.thunderbolt.api.crafting.PlanningDiagnosticSnapshot;
 import com.moakiee.thunderbolt.api.crafting.PlanningRequest;
 import com.moakiee.thunderbolt.core.crafting.algorithm.menu.AutoLoopSettings;
+import com.moakiee.thunderbolt.core.crafting.planner.CraftGraph;
+import com.moakiee.thunderbolt.core.crafting.planner.CraftInput;
+import com.moakiee.thunderbolt.core.crafting.planner.CraftPattern;
 import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine;
 import com.moakiee.thunderbolt.core.crafting.planner.V2LoopFallback;
 import io.netty.buffer.Unpooled;
@@ -29,8 +33,10 @@ import java.lang.reflect.Proxy;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -122,9 +128,54 @@ class AutoLoopEdgeCasesTest {
         return pattern(def, List.of(new GenericStack(out, count)), inputs);
     }
 
-    /** Edge case 1: Loop A's net output feeds Loop B as an external fuel input. */
+    @Test
+    void skippedCycleMemberCanBecomeAnExternalRootExactlyOnce() {
+        var key = AEItemKey.of(Items.IRON_INGOT);
+        var roots = new AutoLoopPlanning.SearchRoots(Set.of(key));
+        roots.cover(key);
+        assertNull(roots.next());
+        roots.require(key);
+        roots.cover(key);
+        roots.require(key);
+        assertEquals(key, roots.next());
+        roots.follow(key);
+        roots.require(key);
+        assertNull(roots.next());
+    }
+
+    @Test
+    void exactFiringCanSupplyAnOtherwiseUnlistedDiscoveryRoot() {
+        var cut = AEItemKey.of(Items.QUARTZ);
+        var seed = AEItemKey.of(Items.GOLD_INGOT);
+        var recipe = singleOut(Items.PAPER, seed, 2, new GenericStack(seed, 1));
+        catalog = Map.of(seed, List.of(recipe));
+        var graph = CraftGraph.<AEKey>builder()
+                .pattern(cut, 1, List.of(CraftInput.of(AEItemKey.of(Items.COAL), 1)))
+                .pattern(new CraftPattern<>(seed, 2, List.of(CraftInput.of(seed, 1)), recipe)).build();
+        var missing = new KeyCounter();
+        missing.add(cut, 1);
+        var preview = new CraftingPlan(new GenericStack(cut, Long.MAX_VALUE), Long.MAX_VALUE, true, false,
+                new KeyCounter(), new KeyCounter(), missing, Map.of());
+        var discovery = fallback(smartHost(Map.of()));
+        assertTrue(discovery.discover(graph, preview).isEmpty());
+        ExactPlanReports.attachFirings(preview, Map.of(recipe, BigInteger.TEN));
+        assertTrue(discovery.discover(graph, preview).getFirst().recipes().containsKey(seed));
+    }
+
     @Test
     void chainedLoopsWhereLoopAFeedsLoopBFuel() {
+        checkChainedLoops(0, false);
+    }
+
+    @Test
+    void followsOrdinaryRecipesBetweenLoopsWithNetworkOrPrivateSeeds() {
+        for (int steps : new int[] {1, 2}) {
+            checkChainedLoops(steps, false);
+            checkChainedLoops(steps, true);
+        }
+    }
+
+    private void checkChainedLoops(int steps, boolean privateSeeds) {
         var seedA = AEItemKey.of(Items.PRISMARINE_CRYSTALS);
         var midA = AEItemKey.of(Items.EMERALD);
         var fuelA = AEItemKey.of(Items.COAL);
@@ -133,21 +184,27 @@ class AutoLoopEdgeCasesTest {
         var midB = AEItemKey.of(Items.MAGMA_CREAM);
 
         // Loop A: 1 seedA + 1 fuelA -> 2 midA; 2 midA -> 3 seedA (net +2 seedA per cycle, cost 1 fuelA)
-        // Loop B: 1 seedB + 1 seedA -> 2 midB; 2 midB -> 3 seedB (net +2 seedB per cycle, cost 1 seedA)
-        catalog = Map.of(
-                midA, List.of(singleOut(Items.PAPER, midA, 2, new GenericStack(seedA, 1), new GenericStack(fuelA, 1))),
-                seedA, List.of(singleOut(Items.BOOK, seedA, 3, new GenericStack(midA, 2))),
-                midB, List.of(singleOut(Items.FEATHER, midB, 2, new GenericStack(seedB, 1), new GenericStack(seedA, 1))),
-                seedB, List.of(singleOut(Items.FLINT, seedB, 3, new GenericStack(midB, 2))));
+        var plate = AEItemKey.of(Items.DIAMOND);
+        var gear = AEItemKey.of(Items.QUARTZ);
+        AEKey fuelB = steps == 0 ? seedA : steps == 1 ? plate : gear;
+        catalog = new HashMap<>();
+        catalog.put(midA, List.of(singleOut(Items.PAPER, midA, 2, new GenericStack(seedA, 1), new GenericStack(fuelA, 1))));
+        catalog.put(seedA, List.of(singleOut(Items.BOOK, seedA, 3, new GenericStack(midA, 2))));
+        if (steps > 0) catalog.put(plate, List.of(singleOut(Items.BRICK, plate, 1, new GenericStack(seedA, 1))));
+        if (steps > 1) catalog.put(gear, List.of(singleOut(Items.STICK, gear, 1, new GenericStack(plate, 1))));
+        catalog.put(midB, List.of(singleOut(Items.FEATHER, midB, 2, new GenericStack(seedB, 1), new GenericStack(fuelB, 1))));
+        catalog.put(seedB, List.of(singleOut(Items.FLINT, seedB, 3, new GenericStack(midB, 2))));
 
         var stock = new KeyCounter();
-        stock.add(seedA, 1);
-        stock.add(seedB, 1);
+        if (!privateSeeds) {
+            stock.add(seedA, 1);
+            stock.add(seedB, 1);
+        }
         stock.add(fuelA, 10);
 
         try (var session = ThunderboltV2PlanningEngine.INSTANCE.createSession(
                 request(stock, seedB, 20, CalculationStrategy.REPORT_MISSING_ITEMS),
-                fallback(smartHost(Map.of())), context)) {
+                fallback(smartHost(privateSeeds ? Map.of(seedA, 1L, seedB, 1L) : Map.of())), context)) {
             var attempt = session.attempt(20, false, context);
             assertNotNull(attempt.plan(), () -> "chained loops failed: " + attempt.simulationFallback());
             var plan = attempt.plan();
