@@ -165,9 +165,8 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
         }
         if (result != null && ae2lt$serverMenu) {
             ae2lt$autoLoop = AutoLoopSummary.of(result);
-            ae2lt$diagnosis = ae2lt$autoLoop.limit() > 0
-                    ? UnencodedLoopDiagnostics.Diagnosis.EMPTY : UnencodedLoopDiagnostics.diagnose(
-                            getGrid(), ((CraftConfirmMenu) (Object) this).getPlayer().level(), result);
+            ae2lt$diagnosis = UnencodedLoopDiagnostics.diagnose(
+                    getGrid(), ((CraftConfirmMenu) (Object) this).getPlayer().level(), result);
             ae2lt$unencodedLoops = ae2lt$diagnosis.sync();
             if (ae2lt$shouldShowReport()) ae2lt$missingSeeds = MissingSeedSync.diagnose(result);
         }

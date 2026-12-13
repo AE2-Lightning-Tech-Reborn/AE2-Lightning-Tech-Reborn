@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.crafting.IPatternDetailsDecoder;
 import appeng.api.crafting.PatternDetailsHelper;
+import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.CalculationStrategy;
 import appeng.api.networking.crafting.ICraftingService;
 import appeng.api.networking.storage.IStorageService;
@@ -17,6 +18,7 @@ import appeng.crafting.CraftingPlan;
 import appeng.crafting.inv.NetworkCraftingSimulationState;
 import com.moakiee.ae2lt.crafting.report.AutoLoopSummary;
 import com.moakiee.ae2lt.crafting.report.MissingSeedSync;
+import com.moakiee.ae2lt.crafting.report.UnencodedLoopDiagnostics;
 import com.moakiee.ae2lt.item.ClosedLoopPatternItem;
 import com.moakiee.thunderbolt.ae2.crafting.ExactPlanReports;
 import com.moakiee.thunderbolt.api.crafting.PlanningAttemptContext;
@@ -193,6 +195,35 @@ class AutoLoopEdgeCasesTest {
                 var selected = fits.attempt(100, false, context).plan().patternTimes().keySet().iterator().next();
                 assertTrue(((Ae2ClosedLoopPatternDetails) selected).ownedBy(first.id()));
             }
+        }
+    }
+
+    @Test
+    void mixedReportOffersEncodingOnlyForUnresolvedLoop() {
+        var seed = AEItemKey.of(Items.GOLD_INGOT);
+        var other = AEItemKey.of(Items.IRON_INGOT);
+        catalog = Map.of(seed, List.of(singleOut(Items.PAPER, seed, 3, new GenericStack(seed, 2))),
+                other, List.of(singleOut(Items.BOOK, other, 2, new GenericStack(other, 1))));
+        var request = request(new KeyCounter(), seed, 100, CalculationStrategy.REPORT_MISSING_ITEMS);
+        var storage = (IStorageService) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[] {IStorageService.class}, (proxy, method, args) -> new KeyCounter());
+        var grid = (IGrid) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {IGrid.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getCraftingService" -> request.craftingService();
+                    case "getStorageService" -> storage;
+                    case "getActiveMachines" -> Set.of();
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        try (var session = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request, fallback(smartHost(Map.of())), context)) {
+            var preview = session.attempt(100, false, context).simulationFallback();
+            assertTrue(MissingSeedSync.diagnose(preview).contains(seed));
+            preview.missingItems().add(other, 1);
+            var diagnosis = UnencodedLoopDiagnostics.diagnose(grid, fixture.level(), preview);
+            assertNull(diagnosis.sync().find(seed));
+            var entry = diagnosis.sync().find(other);
+            assertNotNull(entry);
+            assertNotNull(diagnosis.resolve(other, entry.revision(), 0));
         }
     }
 
@@ -594,7 +625,47 @@ class AutoLoopEdgeCasesTest {
         }
     }
 
-    /** Edge case 9: Fuel-free growing loop on 2E huge order + AutoLoopSummary > MAX_ROWS serialization cap. */
+    @Test
+    void exactPreviewPrefersStockedHostAndMarksUnfundedSeeds() {
+        var seed = AEItemKey.of(Items.GOLD_INGOT);
+        catalog = Map.of(seed, List.of(singleOut(Items.PAPER, seed, 3, new GenericStack(seed, 2))));
+        long amount = 5_000_000_000_000_000_000L;
+        for (long available : new long[] {0, 1, 2}) {
+            var first = smartHost(Map.of());
+            var second = smartHost(Map.of(seed, available));
+            try (var session = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                    request(new KeyCounter(), seed, amount, CalculationStrategy.REPORT_MISSING_ITEMS),
+                    fallback(first, second), context)) {
+                var preview = session.attempt(amount, false, context).plan();
+                assertNotNull(ExactPlanReports.get(preview));
+                assertTrue(preview.patternTimes().isEmpty());
+                assertEquals(2 - available, preview.missingItems().get(seed));
+                assertEquals(available < 2, MissingSeedSync.diagnose(preview).contains(seed));
+                var loop = (Ae2ClosedLoopPatternDetails) ExactPlanReports.firings(preview).keySet().iterator().next();
+                assertTrue(loop.ownedBy(available == 0 ? first.id() : second.id()));
+            }
+        }
+    }
+
+    @Test
+    void exactPreviewDoesNotCraftStartupIronFromTheLoopsOwnGold() {
+        var iron = AEItemKey.of(Items.IRON_INGOT);
+        var gold = AEItemKey.of(Items.GOLD_INGOT);
+        catalog = Map.of(
+                gold, List.of(singleOut(Items.PAPER, gold, 3, new GenericStack(iron, 2))),
+                iron, List.of(singleOut(Items.BOOK, iron, 1, new GenericStack(gold, 1))));
+        long amount = 5_000_000_000_000_000_000L;
+        try (var session = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(new KeyCounter(), gold, amount, CalculationStrategy.REPORT_MISSING_ITEMS),
+                fallback(smartHost(Map.of())), context)) {
+            var preview = session.attempt(amount, false, context).plan();
+            assertEquals(2, preview.missingItems().get(iron));
+            assertEquals(0, preview.missingItems().get(gold));
+            assertTrue(MissingSeedSync.diagnose(preview).contains(iron));
+        }
+    }
+
+    /** Edge case 9: Fuel-free growing loop on 5E huge order + AutoLoopSummary > MAX_ROWS serialization cap. */
     @Test
     void fuelFreeLoopOnHugeOrderAndSummaryOverMaxRowsRoundTrip() throws Exception {
         var iron = AEItemKey.of(Items.IRON_INGOT);

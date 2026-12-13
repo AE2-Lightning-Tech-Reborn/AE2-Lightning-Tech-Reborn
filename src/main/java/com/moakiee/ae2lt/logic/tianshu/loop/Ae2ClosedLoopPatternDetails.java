@@ -241,6 +241,11 @@ public final class Ae2ClosedLoopPatternDetails
         return Collections.unmodifiableMap(result);
     }
 
+    @Override
+    public List<IPatternDetails> memberPatterns() {
+        return rawMembers;
+    }
+
     public List<GenericStack> memberOutputs() {
         var result = new ArrayList<GenericStack>();
         for (int i = 0; i < rawMembers.size(); i++) {
