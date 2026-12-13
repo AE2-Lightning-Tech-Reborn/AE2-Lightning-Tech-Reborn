@@ -64,6 +64,65 @@ public final class InterfaceEnergyRoutingGameTests {
     @GameTest(templateNamespace = "ae2lt_machine_recharge", template = "empty", timeoutTicks = 150)
     public static void wirelessEnergyChannelRecovery(GameTestHelper helper) { checkChannelRecovery(helper, true); }
 
+    @GameTest(templateNamespace = "ae2lt_machine_recharge", template = "empty", timeoutTicks = 240)
+    public static void directedEnergyCacheInvalidatesOnRotateReplaceCardAndCapChange(GameTestHelper helper) {
+        var host = (OverloadedInterfaceBlockEntity) setup(helper, false, false, false);
+        var westPos = HOST.west();
+        helper.setBlock(westPos, Blocks.BARREL);
+        var westSink = new EnergyStorage(20_000_000);
+        SINKS.put(helper.getBlockEntity(westPos), westSink);
+        var eastSink = SINKS.get(helper.getBlockEntity(ADJACENT));
+
+        helper.runAfterDelay(60, () -> {
+            helper.assertTrue(eastSink.getEnergyStored() > 0 && westSink.getEnergyStored() == 0,
+                    "initial directed supply should only feed east");
+            // 1. Rotate direction EAST -> WEST: old target must stop receiving and new target must receive.
+            host.getLevel().setBlockAndUpdate(host.getBlockPos(),
+                    host.getBlockState().setValue(appeng.block.crafting.PatternProviderBlock.PUSH_DIRECTION,
+                            appeng.block.crafting.PushDirection.fromDirection(Direction.WEST)));
+            helper.assertTrue(host.getTargetDirection() == Direction.WEST,
+                    "expected rotated direction WEST, got " + host.getTargetDirection());
+            eastSink.extractEnergy(Integer.MAX_VALUE, false);
+            helper.runAfterDelay(20, () -> {
+                helper.assertTrue(eastSink.getEnergyStored() == 0 && westSink.getEnergyStored() > 0,
+                        "rotated directed supply failed: east=" + eastSink.getEnergyStored()
+                                + " west=" + westSink.getEnergyStored());
+                // 2. Replace target block entity at WEST.
+                helper.setBlock(westPos, Blocks.AIR);
+                helper.setBlock(westPos, Blocks.BARREL);
+                var replacedSink = new EnergyStorage(20_000_000);
+                SINKS.put(helper.getBlockEntity(westPos), replacedSink);
+                helper.runAfterDelay(20, () -> {
+                    helper.assertTrue(replacedSink.getEnergyStored() > 0, "replaced target did not receive FE");
+                    // 3. Invalidate capability in-place (swap sink without replacing BE).
+                    var swappedSink = new EnergyStorage(20_000_000);
+                    SINKS.put(helper.getBlockEntity(westPos), swappedSink);
+                    helper.getLevel().invalidateCapabilities(helper.absolutePos(westPos));
+                    helper.runAfterDelay(20, () -> {
+                        helper.assertTrue(swappedSink.getEnergyStored() > 0,
+                                "in-place capability invalidation did not refresh directed energy cache");
+                        // 4. Remove induction card -> must stop supplying; reinstall -> must resume.
+                        var removedCard = host.getInterfaceLogic().getUpgrades().getStackInSlot(0).copy();
+                        host.getInterfaceLogic().getUpgrades().setItemDirect(0, ItemStack.EMPTY);
+                        host.invalidateInductionCardCache();
+                        swappedSink.extractEnergy(Integer.MAX_VALUE, false);
+                        helper.runAfterDelay(20, () -> {
+                            helper.assertTrue(swappedSink.getEnergyStored() == 0,
+                                    "removing induction card still supplied FE=" + swappedSink.getEnergyStored());
+                            host.getInterfaceLogic().getUpgrades().setItemDirect(0, removedCard);
+                            host.invalidateInductionCardCache();
+                            helper.runAfterDelay(20, () -> {
+                                helper.assertTrue(swappedSink.getEnergyStored() > 0,
+                                        "reinstalling induction card did not resume directed supply");
+                                helper.succeed();
+                            });
+                        });
+                    });
+                });
+            });
+        });
+    }
+
     private static void checkChannelRecovery(GameTestHelper helper, boolean wireless) {
         var host = setup(helper, wireless, wireless, false);
         var sink = SINKS.get(helper.getBlockEntity(wireless ? REMOTE : ADJACENT));

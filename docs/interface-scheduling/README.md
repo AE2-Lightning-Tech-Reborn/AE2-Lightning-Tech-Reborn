@@ -36,7 +36,7 @@
 |---|---|---|
 | 1. 导入和导出短窗口 | [OverloadedInterfaceBlockEntity](../../src/main/java/com/moakiee/ae2lt/blockentity/OverloadedInterfaceBlockEntity.java) 的 `CooldownTracker.onFail`（`ExportTransferState.rejected` 共用） | **已完成**：4 组单测与两档无线时间轮 GameTest 均 `missed=[]`（20/20），持续恢复 28/15 tick（≤80/20），冷轮询增幅 ~1% 不超预算 |
 | 2. 定向缺频道供电 | 同一文件的 `tickEnergyTransfer`、`tickNormalEnergy`，对照[无线分配器](../../src/main/java/com/moakiee/ae2lt/logic/energy/WirelessEnergyDistributor.java) 补充 `isActive()` | **已完成**：定向与无线均满足 `inactiveFe=0`，恢复频道后重新供电，未绑定的相邻目标不获电 |
-| 3. 冷连接与热路径成本 | `refreshIOWheel`、`pollIOWheel`、`ConnectionState.resolveWrappers`、导出配置检查与定向供电能力缓存 | 待优化：5 轮独立 JVM 对照验收，覆盖空配置、类型不匹配和连续生产 |
+| 3. 冷连接与热路径成本 | `refreshIOWheel`、`pollIOWheel`、`ConnectionState.resolveWrappers`、导出配置检查、原生木桶单次 `setChanged()` 合并与定向供电能力缓存 | **Round 1 已完成**：空配置/类型不匹配/连续导出三项 5 轮正式对照全部 `MEASURABLE_IMPROVEMENT`（I/O P99 分别降 99.7% / 60.9% / 73.3%），定向供电缓存已补转向/替换/移卡/失效回归；继续深挖至边际效应 |
 
 ## 每次修改后的回归
 

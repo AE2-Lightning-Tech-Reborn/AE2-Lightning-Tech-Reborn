@@ -54,4 +54,30 @@ $source = Join-Path $baseline 'src/main/java/com/moakiee/ae2lt/blockentity/Overl
   -OutputDirectory build/reports/interface-fairness-27 -Runs 5 -Keys 27
 ```
 
-历史对照见 [I/O 简化记录](../io-simplification-20261015.md) 和[无线测试移植记录](../wireless-io-alpha3-test-port.md)。下一轮评估优化收益时用同一夹具重新采集两版数据。
+历史对照见 [I/O 简化记录](../io-simplification-20261015.md) 和[无线测试移植记录](../wireless-io-alpha3-test-port.md)。
+
+## 2026-12-14 Part 3 优化实测（5 轮独立 JVM 对照基线 `d850eda1`）
+
+### Round 1：冷连接过滤、时间轮去分配、原生木桶批量 `setChanged()` 与定向供电缓存
+
+主要改动：
+- `OverloadedInterfaceLogic` 配置变更回调实时失效 `exportConfigCache`，消除每 tick 36 槽 hash 重算；空导出配置时 `hasGridItemIoWork` 早退并降入 `IDLE`。
+- 导出类型按配置过滤（`export-mismatch` 零时间轮条目）；`ConnectionState.resolveWrappers` 按需构建目标 `AEKeyType` 的 wrapper、复用 `IdentityHashMap`，且热路径在 BE 有效且未过期时跳过 `level.getBlockEntity`。
+- 以 `ConnectionState` 内 `IdentityHashMap` 替代全局 `ioEntries` Map，消除每 tick `IoEntryKey` 分配；`resolveTargetLevel` 同维直返并消除热循环内 lambda 分配。
+- 通过 `BarrelBlockEntityAccessor` 对严格匹配的原生 `BarrelBlockEntity` + `InvWrapper`（`lootTable == null`）执行直接 `NonNullList` 读写并合并为每木桶每 tick 单次 `setChanged()`。
+- `tickNormalEnergy` 复用带 `ICapabilityInvalidationListener` 的定向供电缓存，并在 `InterfaceEnergyRoutingGameTests` 新增转向、替换、移卡与能力失效回归（33/33 严格通过）。
+
+5 轮独立 JVM 正式对照结果（`--warmup 200 --samples 1200 --max-io-p99-ms 12`，三项均 `PASS / MEASURABLE_IMPROVEMENT`）：
+
+| Profile | 指标 | 基线中位数（`d850eda1`） | Round 1 中位数 | 变化 |
+|---|---|---:|---:|---:|
+| `export-empty-1024` | 整 tick 均值 / P99（ms） | 0.457 / 1.851 | **0.342 / 0.863** | -25.0% / -53.4% |
+| `export-empty-1024` | 无线 I/O 均值 / P99（ms） | 0.0929 / 1.319 | **0.0006 / 0.0042** | -99.3% / -99.7% |
+| `export-mismatch-1024` | 整 tick 均值 / P99（ms） | 0.482 / 1.598 | **0.393 / 1.030** | -18.5% / -35.6% |
+| `export-mismatch-1024` | 无线 I/O 均值 / P99（ms） | 0.1009 / 1.056 | **0.0461 / 0.413** | -54.3% / -60.9% |
+| `export-continuous-256x27` | 整 tick 均值 / P95 / P99（ms） | 13.039 / 15.646 / 19.732 | **6.198 / 7.484 / 11.940** | -52.5% / -52.2% / -39.5% |
+| `export-continuous-256x27` | 对照差值均值 / P99（ms） | 12.641 / 16.690 | **5.735 / 8.826** | -54.6% / -47.1% |
+| `export-continuous-256x27` | 无线 I/O 均值 / P99（ms） | 9.094 / 13.537 | **2.418 / 3.613** | -73.4% / -73.3% |
+| `export-continuous-256x27` | GC 时间占比 / 容量 TPS | 0.298% / 20.0 | **0.172% / 20.0** | -42.5% / 持平 |
+
+回归验证：接口单测 114/114（含严格短窗口）、I/O GameTest 70/70、严格调度 GameTest 33/33 全部通过。
