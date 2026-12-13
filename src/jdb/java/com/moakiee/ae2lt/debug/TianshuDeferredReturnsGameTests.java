@@ -704,7 +704,16 @@ public final class TianshuDeferredReturnsGameTests {
         values.put("getActiveMachines", Set.of(port));
         port.setAutoLoopSettings(new AutoLoopSettings(true, 64, true));
 
-        var request = new PlanningRequest(level, service, new NetworkCraftingSimulationState(storage, null),
+        var plan = planAutomaticLoop(helper, grid, target, amount);
+        var cpu = new TimeWheelCraftingCPU(controller, Long.MAX_VALUE, 31, Long.MAX_VALUE, false);
+        var result = cpu.getCraftingLogic().trySubmitJob(grid, plan, IActionSource.empty(), null);
+        helper.assertTrue(result.successful(), "submit automatic loop " + result);
+        return new LoopRun(cpu, disk, pending, energy, service);
+    }
+
+    static LoopCraftingPlan planAutomaticLoop(GameTestHelper helper, IGrid grid, AEKey target, long amount) {
+        var request = new PlanningRequest(helper.getLevel(), grid.getCraftingService(),
+                new NetworkCraftingSimulationState(grid.getStorageService(), null),
                 target, amount, null, null);
         var context = new PlanningAttemptContext() {
             public long deadlineNanos() { return Long.MAX_VALUE; }
@@ -712,18 +721,13 @@ public final class TianshuDeferredReturnsGameTests {
             public void report(PlanningDiagnosticSnapshot snapshot) {}
         };
         var engine = ThunderboltV2PlanningEngine.INSTANCE;
-        var cpu = new TimeWheelCraftingCPU(controller, Long.MAX_VALUE, 31, Long.MAX_VALUE, false);
-        var logic = cpu.getCraftingLogic();
         try (var session = engine.createSession(request, engine.capture(grid, request), context)) {
             var attempt = session.attempt(amount, false, context);
             helper.assertTrue(attempt.plan() != null, "automatic plan " + attempt.simulationFallback());
             session.finish(attempt.plan(), context);
-            var plan = (LoopCraftingPlan) LoopCraftingPlan.wrapIfNeeded(
+            return (LoopCraftingPlan) LoopCraftingPlan.wrapIfNeeded(
                     attempt.plan(), PlanningMetadataStore.take(attempt.plan()));
-            var result = logic.trySubmitJob(grid, plan, IActionSource.empty(), null);
-            helper.assertTrue(result.successful(), "submit automatic loop " + result);
         }
-        return new LoopRun(cpu, disk, pending, energy, service);
     }
 
     private enum CancelAt {

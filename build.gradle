@@ -457,7 +457,9 @@ if (providers.gradleProperty('ae2ltGlobalBatchTestsOnly').getOrElse('false').toB
                                    'com/moakiee/ae2lt/debug/TianshuDeferredReturnsGameTests.java'])
 }
 if (providers.gradleProperty('ae2ltDeferredReturnsTestsOnly').getOrElse('false').toBoolean()) {
-    sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/debug/TianshuDeferredReturnsGameTests.java'])
+    sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/debug/TianshuDeferredReturnsGameTests.java',
+                                    'com/moakiee/ae2lt/debug/TianshuLoopOutageGameTests.java',
+                                    'com/moakiee/ae2lt/debug/TianshuJdbHarness.java'])
 }
 if (providers.gradleProperty('ae2ltProtectionGameTestsOnly').getOrElse('false').toBoolean()) {
     sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/debug/ArmorProtectionGameTests.java'])
