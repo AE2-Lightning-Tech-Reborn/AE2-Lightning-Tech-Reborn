@@ -47,7 +47,11 @@ public final class AutoLoopPlanning {
         }
     }
 
-    record Host(UUID id, AutoLoopSettings settings, Map<AEKey, Long> seeds) {}
+    record Host(UUID id, AutoLoopSettings settings, Map<AEKey, Long> seeds, long availableBytes) {
+        Host(UUID id, AutoLoopSettings settings, Map<AEKey, Long> seeds) {
+            this(id, settings, seeds, Long.MAX_VALUE);
+        }
+    }
 
     /** Only roots actually searched are final. A later external demand can revive a skipped member. */
     static final class SearchRoots {
@@ -89,10 +93,12 @@ public final class AutoLoopPlanning {
 
     public static V2LoopFallback capture(IGrid grid, PlanningRequest request) {
         var hosts = new ArrayList<Host>();
+        var source = request.requester() == null ? null : request.requester().getActionSource();
         var controllers = TianshuTerminalHost.availableTianshu(grid).stream()
                 .map(port -> port.getController())
                 .filter(controller -> controller != null && controller.isCpuActive()
-                        && controller.allowsAutoLoop())
+                        && controller.allowsAutoLoop()
+                        && (source == null || controller.getTimeWheelCraftingCpuPool().canBeAutoSelectedFor(source)))
                 .distinct()
                 .sorted(Comparator.comparingInt(TianshuSupercomputerControllerBlockEntity::getPriority).reversed())
                 .limit(MAX_HOSTS).toList();
@@ -102,7 +108,7 @@ public final class AutoLoopPlanning {
                 if (seed.getLongValue() > 0) stock.put(seed.getKey(), seed.getLongValue());
             }
             hosts.add(new Host(controller.getTianshuId(), controller.autoLoopSettings(),
-                    Map.copyOf(stock)));
+                    Map.copyOf(stock), controller.getTimeWheelCraftingCpuPool().getAvailableStorage()));
         }
         if (hosts.isEmpty()) return null;
         var level = request.level();
@@ -271,7 +277,8 @@ public final class AutoLoopPlanning {
                 }
             }
             if (!recipes.isEmpty()) {
-                alternatives.add(new V2LoopFallback.Alternative(recipes, plan -> accepts(plan, host.id())));
+                alternatives.add(new V2LoopFallback.Alternative(
+                        recipes, plan -> accepts(plan, host.id()), host.availableBytes()));
             }
         }
         return alternatives;

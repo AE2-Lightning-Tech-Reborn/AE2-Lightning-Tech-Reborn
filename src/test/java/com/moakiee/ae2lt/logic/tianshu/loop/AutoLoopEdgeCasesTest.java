@@ -163,6 +163,40 @@ class AutoLoopEdgeCasesTest {
     }
 
     @Test
+    void cpuCapacityBreaksHostTiesForFullOrdersAndCraftLessProbes() {
+        var seed = AEItemKey.of(Items.GOLD_INGOT);
+        catalog = Map.of(seed, List.of(singleOut(Items.PAPER, seed, 3, new GenericStack(seed, 2))));
+        var first = smartHost(Map.of(seed, 2L));
+        var second = smartHost(Map.of(seed, 2L));
+        var constrained = new AutoLoopPlanning.Host(first.id(), first.settings(), first.seeds(), 1L);
+        for (var strategy : List.of(CalculationStrategy.REPORT_MISSING_ITEMS, CalculationStrategy.CRAFT_LESS)) {
+            try (var session = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                    request(new KeyCounter(), seed, 100, strategy), fallback(constrained, second), context)) {
+                for (long amount : new long[] {100, 50}) {
+                    var plan = session.attempt(amount, false, context).plan();
+                    assertTrue(plan.bytes() > constrained.availableBytes());
+                    var loop = (Ae2ClosedLoopPatternDetails) plan.patternTimes().keySet().iterator().next();
+                    assertTrue(loop.ownedBy(second.id()));
+                }
+            }
+        }
+        try (var session = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(new KeyCounter(), seed, 100, CalculationStrategy.REPORT_MISSING_ITEMS),
+                fallback(constrained), context)) {
+            var plan = session.attempt(100, false, context).plan();
+            assertTrue(plan.missingItems().isEmpty());
+            assertTrue(plan.bytes() > constrained.availableBytes());
+            var exactFit = new AutoLoopPlanning.Host(first.id(), first.settings(), first.seeds(), plan.bytes());
+            try (var fits = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                    request(new KeyCounter(), seed, 100, CalculationStrategy.REPORT_MISSING_ITEMS),
+                    fallback(exactFit, second), context)) {
+                var selected = fits.attempt(100, false, context).plan().patternTimes().keySet().iterator().next();
+                assertTrue(((Ae2ClosedLoopPatternDetails) selected).ownedBy(first.id()));
+            }
+        }
+    }
+
+    @Test
     void chainedLoopsWhereLoopAFeedsLoopBFuel() {
         checkChainedLoops(0, false);
     }

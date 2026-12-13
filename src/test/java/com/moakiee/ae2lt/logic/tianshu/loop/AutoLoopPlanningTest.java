@@ -181,6 +181,26 @@ class AutoLoopPlanningTest {
     }
 
     @Test
+    void differentManualLimitsDoNotTriggerAnotherSolveOfTheSameShortage() {
+        var other = new AutoLoopPlanning.Host(UUID.randomUUID(),
+                new AutoLoopSettings(true, 2), Map.of(fixture.seed(), 8L));
+        var discovery = fallback(host(8), other);
+        var checked = new AtomicInteger();
+        V2LoopFallback counting = (graph, incomplete) -> discovery.discover(graph, incomplete).stream()
+                .map(host -> new V2LoopFallback.Alternative(host.recipes(), plan -> {
+                    checked.incrementAndGet();
+                    return host.accepts().test(plan);
+                }, host.availableBytes())).toList();
+        try (var session = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(0, 999, fixture.raw()), counting, context)) {
+            var preview = session.attempt(8000, false, context).simulationFallback();
+            assertEquals(1, preview.missingItems().get(fixture.fuel()));
+            assertEquals(64, AutoLoopSummary.of(preview).limit());
+            assertEquals(2, checked.get());
+        }
+    }
+
+    @Test
     void smartModeDoesNotUseSavedManualLimitForStartup() {
         var smart = new AutoLoopPlanning.Host(UUID.randomUUID(), new AutoLoopSettings(true, 12345, true), Map.of());
         var request = request(8, 1000, fixture.raw());

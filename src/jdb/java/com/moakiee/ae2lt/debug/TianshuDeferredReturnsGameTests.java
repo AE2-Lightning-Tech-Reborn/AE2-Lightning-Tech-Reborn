@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.debug;
 
 import appeng.api.config.Actionable;
+import appeng.api.config.CpuSelectionMode;
 import appeng.crafting.inv.NetworkCraftingSimulationState;
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
@@ -656,10 +657,32 @@ public final class TianshuDeferredReturnsGameTests {
         values.put("getActiveMachines", Set.of(port));
         int amount = orderSeed ? 1 : 10;
         var request = new PlanningRequest(level, service, new NetworkCraftingSimulationState(storage, null),
-                orderSeed ? seed : target, amount, null, null);
+                orderSeed ? seed : target, amount, null, IActionSource::empty);
         var engine = ThunderboltV2PlanningEngine.INSTANCE;
         helper.assertTrue(engine.capture(grid, request) == null, "disabled by default");
         port.setAutoLoopSettings(new AutoLoopSettings(true, 64, true));
+        controller.getTimeWheelCraftingCpuPool().reconfigure(4096, 31, Long.MAX_VALUE, false);
+        var preferred = new TianshuSupercomputerControllerBlockEntity(BlockPos.ZERO.east(),
+                ModBlocks.TIANSHU_SUPERCOMPUTER_CONTROLLER.get().defaultBlockState()) {
+            @Override public boolean isCpuActive() { return true; }
+            @Override public IGrid getGrid() { return grid; }
+            @Override public void markCpuDirty() {}
+            @Override public int getPriority() { return 100; }
+            @Override public CpuSelectionMode getSelectionMode() {
+                return orderSeed ? CpuSelectionMode.PLAYER_ONLY : CpuSelectionMode.ANY;
+            }
+        };
+        preferred.setLevel(level);
+        preferred.getTimeWheelCraftingCpuPool().reconfigure(orderSeed ? 4096 : 1, 31, Long.MAX_VALUE, false);
+        var preferredPort = new TianshuSupercomputerPortBlockEntity(BlockPos.ZERO.east().above(),
+                ModBlocks.TIANSHU_SUPERCOMPUTER_PORT.get().defaultBlockState()) {
+            @Override public boolean isLinkActive() { return true; }
+            @Override public TianshuSupercomputerControllerBlockEntity getController() { return preferred; }
+            @Override public BlockPos getControllerPos() { return preferred.getBlockPos(); }
+        };
+        preferredPort.setLevel(level);
+        preferredPort.setAutoLoopSettings(new AutoLoopSettings(true, 64, true));
+        values.put("getActiveMachines", Set.of(port, preferredPort));
         var context = new PlanningAttemptContext() {
             public long deadlineNanos() { return Long.MAX_VALUE; }
             public void checkpoint() {}
@@ -671,6 +694,8 @@ public final class TianshuDeferredReturnsGameTests {
             var attempt = session.attempt(amount, false, context);
             helper.assertTrue(attempt.plan() != null, "automatic plan " + attempt.simulationFallback());
             var plan = (LoopCraftingPlan) LoopCraftingPlan.wrapIfNeeded(attempt.plan());
+            helper.assertTrue(plan.canRunOn(controller) && !plan.canRunOn(preferred),
+                    orderSeed ? "machine request skips player-only host" : "skip host with one byte free");
             port.setAutoLoopSettings(AutoLoopSettings.DEFAULT);
             helper.assertTrue(!plan.canRunOn(controller), "stale preview rejected");
             port.setAutoLoopSettings(new AutoLoopSettings(true, 64));
