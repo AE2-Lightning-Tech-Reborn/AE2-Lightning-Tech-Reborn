@@ -1,40 +1,86 @@
 package com.moakiee.ae2lt.crafting.report;
 
 import appeng.api.networking.crafting.ICraftingPlan;
+import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.menu.guisync.PacketWritable;
 import com.moakiee.ae2lt.logic.tianshu.loop.Ae2ClosedLoopPatternDetails;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import org.jetbrains.annotations.Nullable;
 
-/** Shows the configured cap. Optional seed sets are borrowed only at submission. */
-public record AutoLoopSummary(int limit, boolean smart, long cycles, List<GenericStack> seeds, List<GenericStack> members)
-        implements PacketWritable {
-    public static final AutoLoopSummary NONE = new AutoLoopSummary(0, false, 0, List.of(), List.of());
+/** Shows the configured cap and each automatic loop used by the plan. */
+public record AutoLoopSummary(int limit, boolean smart, List<Entry> loops) implements PacketWritable {
+    public static final AutoLoopSummary NONE = new AutoLoopSummary(0, false, List.of());
+    public static final int MAX_LOOPS = 16;
     public static final int MAX_ROWS = 6;
 
+    public record Entry(
+            List<GenericStack> outputs,
+            long cycles,
+            List<GenericStack> seeds,
+            List<GenericStack> members) {
+        public @Nullable AEKey primaryOutput() {
+            return outputs.isEmpty() ? null : outputs.getFirst().what();
+        }
+
+        public boolean produces(AEKey what) {
+            for (var stack : outputs) {
+                if (stack.what().equals(what)) return true;
+            }
+            return false;
+        }
+    }
+
     public AutoLoopSummary(RegistryFriendlyByteBuf data) {
-        this(data.readVarInt(), data.readBoolean(), data.readVarLong(), read(data), read(data));
+        this(data.readVarInt(), data.readBoolean(), readLoops(data));
     }
 
     public static AutoLoopSummary of(ICraftingPlan plan) {
-        var seeds = new ArrayList<GenericStack>();
-        var members = new ArrayList<GenericStack>();
+        var loops = new ArrayList<Entry>();
         int limit = 0;
         boolean smart = false;
-        long cycles = 0;
         for (var entry : plan.patternTimes().entrySet()) {
             if (entry.getKey() instanceof Ae2ClosedLoopPatternDetails loop && loop.automatic()) {
-                // Different loops have independent cycle counts.
-                cycles = limit == 0 ? entry.getValue() : 0;
                 smart = loop.smartSeeds();
                 limit = loop.closedLoopPayload().executionSeedMultiplier();
-                seeds.addAll(loop.closedLoopPayload().seeds());
-                members.addAll(loop.memberOutputs());
+                if (loops.size() < MAX_LOOPS) {
+                    loops.add(new Entry(
+                            preview(loop.getOutputs()),
+                            Math.max(0L, entry.getValue()),
+                            preview(loop.closedLoopPayload().seeds()),
+                            preview(loop.memberOutputs())));
+                }
             }
         }
-        return limit == 0 ? NONE : new AutoLoopSummary(limit, smart, cycles, preview(seeds), preview(members));
+        return limit == 0 || loops.isEmpty() ? NONE : new AutoLoopSummary(limit, smart, List.copyOf(loops));
+    }
+
+    public boolean isEmpty() {
+        return limit == 0 || loops.isEmpty();
+    }
+
+    public @Nullable Entry find(AEKey what) {
+        if (what == null || loops.isEmpty()) return null;
+        for (var entry : loops) {
+            if (entry.produces(what)) return entry;
+        }
+        return null;
+    }
+
+    public long cycles() {
+        return loops.size() == 1 ? loops.getFirst().cycles() : 0L;
+    }
+
+    public List<GenericStack> seeds() {
+        return loops.size() == 1 ? loops.getFirst().seeds()
+                : preview(loops.stream().flatMap(entry -> entry.seeds().stream()).toList());
+    }
+
+    public List<GenericStack> members() {
+        return loops.size() == 1 ? loops.getFirst().members()
+                : preview(loops.stream().flatMap(entry -> entry.members().stream()).toList());
     }
 
     private static List<GenericStack> preview(List<GenericStack> stacks) {
@@ -45,9 +91,23 @@ public record AutoLoopSummary(int limit, boolean smart, long cycles, List<Generi
     public void writeToPacket(RegistryFriendlyByteBuf data) {
         data.writeVarInt(limit);
         data.writeBoolean(smart);
-        data.writeVarLong(cycles);
-        write(data, seeds);
-        write(data, members);
+        data.writeVarInt(loops.size());
+        for (var entry : loops) {
+            write(data, entry.outputs());
+            data.writeVarLong(entry.cycles());
+            write(data, entry.seeds());
+            write(data, entry.members());
+        }
+    }
+
+    private static List<Entry> readLoops(RegistryFriendlyByteBuf data) {
+        int size = data.readVarInt();
+        if (size < 0 || size > MAX_LOOPS) throw new IllegalArgumentException("Invalid auto loop count");
+        var result = new ArrayList<Entry>(size);
+        for (int i = 0; i < size; i++) {
+            result.add(new Entry(read(data), data.readVarLong(), read(data), read(data)));
+        }
+        return List.copyOf(result);
     }
 
     private static void write(RegistryFriendlyByteBuf data, List<GenericStack> stacks) {

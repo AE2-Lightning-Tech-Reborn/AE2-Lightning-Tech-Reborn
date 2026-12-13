@@ -77,6 +77,10 @@ class AutoLoopPlanningTest {
     }
 
     private PlanningRequest request(KeyCounter stocks) {
+        return request(stocks, fixture.seed(), 8000);
+    }
+
+    private PlanningRequest request(KeyCounter stocks, AEKey target, long requested) {
         var storage = (IStorageService) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[] {IStorageService.class}, (proxy, method, args) -> stocks);
         var service = (ICraftingService) Proxy.newProxyInstance(getClass().getClassLoader(),
@@ -88,7 +92,7 @@ class AutoLoopPlanningTest {
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         return new PlanningRequest(fixture.level(), service, new NetworkCraftingSimulationState(storage, null),
-                fixture.seed(), 8000, null, null);
+                target, requested, null, null);
     }
 
     private V2LoopFallback fallback(AutoLoopPlanning.Host... hosts) {
@@ -290,6 +294,101 @@ class AutoLoopPlanningTest {
                     assertNotNull(session.attempt(118, false, context).plan());
                     assertNull(session.attempt(119, false, context).plan());
                 }
+            }
+        }
+    }
+
+    @Test
+    void multipleLoopsReportSeparateCyclesOutputsAndRoundTrip() throws Exception {
+        var seed1 = fixture.seed();
+        var emerald = AEItemKey.of(Items.EMERALD);
+        var quartz = AEItemKey.of(Items.QUARTZ);
+        var shard = AEItemKey.of(Items.AMETHYST_SHARD);
+        var gold = AEItemKey.of(Items.GOLD_INGOT);
+        var iron = AEItemKey.of(Items.IRON_INGOT);
+        var lapis = AEItemKey.of(Items.LAPIS_LAZULI);
+        var redstone = AEItemKey.of(Items.REDSTONE);
+
+        var seed2 = AEItemKey.of(Items.BLAZE_POWDER);
+        var magma = AEItemKey.of(Items.MAGMA_CREAM);
+        var glowstone = AEItemKey.of(Items.GLOWSTONE_DUST);
+        var coal = AEItemKey.of(Items.COAL);
+        var copper = AEItemKey.of(Items.COPPER_INGOT);
+        var gunpowder = AEItemKey.of(Items.GUNPOWDER);
+        var star = AEItemKey.of(Items.NETHER_STAR);
+
+        catalog = Map.of(
+                emerald, pattern(Items.PAPER, emerald, 2, new GenericStack(seed1, 1), new GenericStack(gold, 1)),
+                quartz, pattern(Items.BOOK, quartz, 2, new GenericStack(emerald, 1), new GenericStack(iron, 1)),
+                shard, pattern(Items.STICK, shard, 1, new GenericStack(quartz, 1), new GenericStack(lapis, 1)),
+                seed1, pattern(Items.LEATHER, seed1, 3, new GenericStack(shard, 4), new GenericStack(redstone, 1)),
+                magma, pattern(Items.FEATHER, magma, 2, new GenericStack(seed2, 1), new GenericStack(coal, 1)),
+                glowstone, pattern(Items.FLINT, glowstone, 2, new GenericStack(magma, 1), new GenericStack(copper, 1)),
+                seed2, pattern(Items.CLAY_BALL, seed2, 3, new GenericStack(glowstone, 4), new GenericStack(gunpowder, 1)),
+                star, pattern(Items.BRICK, star, 1, new GenericStack(seed1, 2), new GenericStack(seed2, 4)));
+
+        var stock = new KeyCounter();
+        stock.add(seed1, 1);
+        stock.add(gold, 64);
+        stock.add(iron, 128);
+        stock.add(lapis, 256);
+        stock.add(redstone, 64);
+        stock.add(seed2, 1);
+        stock.add(coal, 64);
+        stock.add(copper, 128);
+        stock.add(gunpowder, 64);
+        var smart = new AutoLoopPlanning.Host(UUID.randomUUID(), new AutoLoopSettings(true, 64, true), Map.of());
+
+        try (var session = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(stock, star, 4), fallback(smart), context)) {
+            var plan = session.attempt(4, false, context).plan();
+            assertNotNull(plan);
+            var summary = AutoLoopSummary.of(plan);
+            assertEquals(2, summary.loops().size(), () -> "loops=" + summary.loops() + ", tasks=" + plan.patternTimes());
+            assertEquals(0, summary.cycles());
+            assertNull(summary.find(star));
+            var loop1 = summary.find(seed1);
+            var loop2 = summary.find(seed2);
+            assertNotNull(loop1);
+            assertNotNull(loop2);
+            assertEquals(4, loop1.cycles());
+            assertEquals(8, loop2.cycles());
+            assertEquals(List.of(new GenericStack(seed1, 1)), loop1.seeds());
+            assertEquals(List.of(new GenericStack(seed2, 1)), loop2.seeds());
+            assertEquals(4, loop1.members().size());
+            assertEquals(3, loop2.members().size());
+
+            var items = net.minecraft.core.registries.BuiltInRegistries.ITEM;
+            var sync = Class.forName("net.neoforged.neoforge.registries.BaseMappedRegistry")
+                    .getDeclaredField("sync");
+            sync.setAccessible(true);
+            boolean previous = sync.getBoolean(items);
+            var buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), fixture.level().registryAccess());
+            try {
+                sync.setBoolean(items, true);
+                summary.writeToPacket(buf);
+                assertEquals(summary, new AutoLoopSummary(buf));
+                assertEquals(0, buf.readableBytes());
+            } finally {
+                sync.setBoolean(items, previous);
+                buf.release();
+            }
+        }
+
+        try (var session = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(stock, star, 100), fallback(smart), context)) {
+            var attempt = session.attempt(100, false, context);
+            assertNull(attempt.plan());
+            var preview = attempt.simulationFallback();
+            assertNotNull(preview);
+            var summary = AutoLoopSummary.of(preview);
+            assertEquals(2, summary.loops().size());
+            assertEquals(100, summary.find(seed1).cycles());
+            assertEquals(200, summary.find(seed2).cycles());
+            assertEquals(36, preview.missingItems().get(gold));
+            assertEquals(136, preview.missingItems().get(coal));
+            for (var key : List.of(emerald, quartz, shard, seed1, magma, glowstone, seed2)) {
+                assertEquals(0, preview.missingItems().get(key));
             }
         }
     }

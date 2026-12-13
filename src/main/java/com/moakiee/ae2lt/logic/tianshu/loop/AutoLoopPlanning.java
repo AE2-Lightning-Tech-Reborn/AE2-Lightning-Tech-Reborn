@@ -115,6 +115,8 @@ public final class AutoLoopPlanning {
                 break;
             }
             if (candidates.isEmpty()) continue;
+            candidates = candidates.stream().filter(candidate -> !hasAcyclicTail(candidate, level)).toList();
+            if (candidates.isEmpty()) continue;
             var encoded = ClosedLoopDiscoveryService.encodeCandidates(level, root,
                     candidates.subList(0, Math.min(candidates.size(), MAX_RECIPES - payloads.size())));
             for (var candidate : encoded.candidates()) {
@@ -147,6 +149,27 @@ public final class AutoLoopPlanning {
             }
         }
         return alternatives;
+    }
+
+    private static boolean hasAcyclicTail(ClosedLoopDiscoveryService.ResolvedCandidate candidate, Level level) {
+        var members = candidate.members();
+        for (var member : members) {
+            boolean feedsCycle = false;
+            outer:
+            for (var output : member.getOutputs()) {
+                var key = output.what();
+                for (var consumer : members) {
+                    for (var input : consumer.getInputs()) {
+                        if (input.isValid(key, level)) {
+                            feedsCycle = true;
+                            break outer;
+                        }
+                    }
+                }
+            }
+            if (!feedsCycle) return true;
+        }
+        return false;
     }
 
     private static boolean accepts(CraftingPlan plan, UUID id) {

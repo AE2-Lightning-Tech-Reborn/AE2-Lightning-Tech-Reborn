@@ -18,9 +18,11 @@ import appeng.client.gui.me.crafting.AbstractTableRenderer;
 import appeng.core.localization.GuiText;
 import appeng.menu.me.crafting.CraftingPlanSummaryEntry;
 
+import com.moakiee.ae2lt.crafting.report.AutoLoopSummary;
 import com.moakiee.ae2lt.crafting.report.MissingSeedSync;
 import com.moakiee.ae2lt.crafting.report.UnencodedLoopSync;
 import com.moakiee.thunderbolt.ae2.crafting.ExactPlanPresentation;
+import org.jetbrains.annotations.Nullable;
 
 /** AE2 plan cells fitted to the resizable AE2LT report texture. */
 final class AE2LtCraftConfirmTableRenderer
@@ -29,15 +31,20 @@ final class AE2LtCraftConfirmTableRenderer
     private static final int LOOP_TINT = 0x33FFAA00;
     private static final int SEED_TEXT = 0x6A3FB5;
     private static final int SEED_TINT = 0x339966FF;
+    private static final int AUTO_LOOP_TEXT = 0x0B7A75;
+    private static final int AUTO_LOOP_TINT = 0x2622C7D6;
 
     private final Supplier<UnencodedLoopSync> unencodedLoops;
     private final Supplier<MissingSeedSync> missingSeeds;
+    private final Supplier<AutoLoopSummary> autoLoops;
 
     AE2LtCraftConfirmTableRenderer(AEBaseScreen<?> screen, int rows,
-            Supplier<UnencodedLoopSync> unencodedLoops, Supplier<MissingSeedSync> missingSeeds) {
+            Supplier<UnencodedLoopSync> unencodedLoops, Supplier<MissingSeedSync> missingSeeds,
+            Supplier<AutoLoopSummary> autoLoops) {
         super(screen, 9, 27, rows);
         this.unencodedLoops = unencodedLoops;
         this.missingSeeds = missingSeeds;
+        this.autoLoops = autoLoops;
     }
 
     private boolean missingSeed(CraftingPlanSummaryEntry entry) {
@@ -46,6 +53,10 @@ final class AE2LtCraftConfirmTableRenderer
 
     UnencodedLoopSync.Entry unencodedLoop(CraftingPlanSummaryEntry entry) {
         return entry.getMissingAmount() > 0 ? unencodedLoops.get().find(entry.getWhat()) : null;
+    }
+
+    private @Nullable AutoLoopSummary.Entry autoLoop(CraftingPlanSummaryEntry entry) {
+        return entry.getCraftAmount() > 0 ? autoLoops.get().find(entry.getWhat()) : null;
     }
 
     @Override
@@ -60,6 +71,10 @@ final class AE2LtCraftConfirmTableRenderer
             lines = new ArrayList<>(lines);
             lines.add(Component.translatable("gui.ae2lt.crafting_report.missing_seed.short")
                     .withColor(SEED_TEXT));
+        } else if (autoLoop(entry) != null) {
+            lines = new ArrayList<>(lines);
+            lines.add(Component.translatable("gui.ae2lt.crafting_report.auto_loop.short")
+                    .withColor(AUTO_LOOP_TEXT));
         }
         return lines;
     }
@@ -99,7 +114,24 @@ final class AE2LtCraftConfirmTableRenderer
                     .withStyle(ChatFormatting.LIGHT_PURPLE));
             lines.add(Component.translatable("gui.ae2lt.crafting_report.missing_seed.hint")
                     .withStyle(ChatFormatting.DARK_GRAY));
+            return lines;
         }
+        var auto = autoLoop(entry);
+        if (auto != null) {
+            return autoLoopTooltip(lines, autoLoops.get(), auto);
+        }
+        return lines;
+    }
+
+    private static List<Component> autoLoopTooltip(
+            List<Component> baseLines, AutoLoopSummary summary, AutoLoopSummary.Entry auto) {
+        var lines = new ArrayList<Component>(baseLines);
+        int itemLines = lines.size();
+        lines.add(Component.translatable("gui.ae2lt.auto_loop.toggle").withStyle(ChatFormatting.AQUA));
+        lines.add(AE2LtCraftConfirmScreen.loopModeLine(summary, auto.cycles()));
+        AE2LtCraftConfirmScreen.appendLoopRows(lines, "gui.ae2lt.auto_loop.seeds", auto.seeds(), true);
+        AE2LtCraftConfirmScreen.appendLoopRows(lines, "gui.ae2lt.auto_loop.members", auto.members(), false);
+        lines.add(itemLines, rule(lines, 180));
         return lines;
     }
 
@@ -165,11 +197,12 @@ final class AE2LtCraftConfirmTableRenderer
 
     @Override
     protected int getEntryBackgroundColor(CraftingPlanSummaryEntry entry) {
-        // Amber ("encode this loop") and violet ("refill seeds") separate fixable loop shortages from
-        // genuinely absent materials. They are drawn under the text, since an overlay would wash out
-        // the marker line.
+        // Amber ("encode this loop"), violet ("refill seeds") and teal ("auto-loop") separate loop
+        // states from genuinely absent materials. They are drawn under the text, since an overlay
+        // would wash out the marker line.
         if (unencodedLoop(entry) != null) return LOOP_TINT;
-        return missingSeed(entry) ? SEED_TINT : 0;
+        if (missingSeed(entry)) return SEED_TINT;
+        return entry.getMissingAmount() == 0 && autoLoop(entry) != null ? AUTO_LOOP_TINT : 0;
     }
 
     @Override

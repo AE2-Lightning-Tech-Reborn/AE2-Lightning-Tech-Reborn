@@ -87,7 +87,8 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
         };
         visibleRows = Math.min(maxRows, preferredRows);
         imageHeight = HEADER_HEIGHT + visibleRows * ROW_HEIGHT + FOOTER_HEIGHT;
-        table = new AE2LtCraftConfirmTableRenderer(this, visibleRows, this::unencodedLoops, this::missingSeeds);
+        table = new AE2LtCraftConfirmTableRenderer(
+                this, visibleRows, this::unencodedLoops, this::missingSeeds, this::autoLoopSummary);
         scrollbar.setHeight(visibleRows * ROW_HEIGHT);
         super.init();
     }
@@ -126,9 +127,9 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
         start.setTooltip(canForce ? Tooltip.create(Component.translatable(forceStart
                 ? "gui.ae2lt.crafting_report.force_start.tooltip"
                 : "gui.ae2lt.crafting_report.force_start.hint")) : null);
-        if (plan != null && summary.limit() > 0) {
+        if (plan != null && !summary.isEmpty()) {
             start.setMessage(Component.translatable("gui.ae2lt.auto_loop.start"));
-            if (summary != lastSummary) {
+            if (!summary.equals(lastSummary)) {
                 lastSummary = summary;
                 loopTooltip = createLoopTooltip(summary);
             }
@@ -182,15 +183,34 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
     private static Tooltip createLoopTooltip(AutoLoopSummary summary) {
         var lines = new ArrayList<Component>();
         lines.add(Component.translatable("gui.ae2lt.auto_loop.toggle").withStyle(ChatFormatting.AQUA));
-        var mode = summary.smart() ? Component.translatable("gui.ae2lt.auto_loop.smart_title")
-                : Component.translatable("gui.ae2lt.auto_loop.title", summary.limit());
-        if (summary.cycles() > 0) {
-            mode.append("  ·  ").append(Component.translatable("gui.ae2lt.auto_loop.cycles",
-                    ReadableNumberConverter.format(summary.cycles(), 4)).withStyle(ChatFormatting.WHITE));
+        if (summary.loops().size() == 1) {
+            var entry = summary.loops().getFirst();
+            lines.add(loopModeLine(summary, entry.cycles()));
+            appendLoopRows(lines, "gui.ae2lt.auto_loop.seeds", entry.seeds(), true);
+            appendLoopRows(lines, "gui.ae2lt.auto_loop.members", entry.members(), false);
+        } else {
+            var mode = loopModeBase(summary);
+            mode.append("  ·  ").append(Component.translatable("gui.ae2lt.auto_loop.count",
+                    summary.loops().size()).withStyle(ChatFormatting.WHITE));
+            lines.add(mode);
+            lines.add(Component.translatable("gui.ae2lt.auto_loop.list").withStyle(ChatFormatting.YELLOW));
+            for (int i = 0; i < Math.min(summary.loops().size(), AutoLoopSummary.MAX_ROWS); i++) {
+                var entry = summary.loops().get(i);
+                var row = Component.literal("  ")
+                        .append(Component.translatable("gui.ae2lt.auto_loop.cycle_count",
+                                ReadableNumberConverter.format(entry.cycles(), 4)).withStyle(ChatFormatting.GREEN));
+                var primary = entry.primaryOutput();
+                if (primary != null) {
+                    row.append(Component.literal(" · ").withStyle(ChatFormatting.DARK_GRAY))
+                            .append(primary.getDisplayName().copy().withStyle(ChatFormatting.WHITE));
+                }
+                lines.add(row);
+            }
+            if (summary.loops().size() > AutoLoopSummary.MAX_ROWS) {
+                lines.add(Component.literal("  …").withStyle(ChatFormatting.GRAY));
+            }
+            lines.add(Component.translatable("gui.ae2lt.auto_loop.hover_cells").withStyle(ChatFormatting.GRAY));
         }
-        lines.add(mode.withStyle(ChatFormatting.GRAY));
-        appendLoopRows(lines, "gui.ae2lt.auto_loop.seeds", summary.seeds(), true);
-        appendLoopRows(lines, "gui.ae2lt.auto_loop.members", summary.members(), false);
         lines.add(Component.translatable("gui.ae2lt.auto_loop.reminder").withStyle(ChatFormatting.GOLD));
         var rule = AE2LtCraftConfirmTableRenderer.rule(lines, 160);
         lines.add(lines.size() - 1, rule);
@@ -203,7 +223,22 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
         return Tooltip.create(hint);
     }
 
-    private static void appendLoopRows(List<Component> lines, String label, List<GenericStack> stacks, boolean seeds) {
+    static Component loopModeLine(AutoLoopSummary summary, long cycles) {
+        var mode = loopModeBase(summary);
+        if (cycles > 0) {
+            mode.append("  ·  ").append(Component.translatable("gui.ae2lt.auto_loop.cycles",
+                    ReadableNumberConverter.format(cycles, 4)).withStyle(ChatFormatting.WHITE));
+        }
+        return mode;
+    }
+
+    private static net.minecraft.network.chat.MutableComponent loopModeBase(AutoLoopSummary summary) {
+        return (summary.smart() ? Component.translatable("gui.ae2lt.auto_loop.smart_title")
+                : Component.translatable("gui.ae2lt.auto_loop.title", summary.limit()))
+                .withStyle(ChatFormatting.GRAY);
+    }
+
+    static void appendLoopRows(List<Component> lines, String label, List<GenericStack> stacks, boolean seeds) {
         if (stacks.isEmpty()) return;
         lines.add(Component.translatable(label).withStyle(ChatFormatting.YELLOW));
         for (int i = 0; i < Math.min(stacks.size(), AutoLoopSummary.MAX_ROWS); i++) {
