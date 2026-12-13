@@ -118,6 +118,50 @@
    - **调用与内存**：`providerPushCalls`, `targetSimulateCalls`, `allocBytesPerTick`（`ThreadMXBean`）、`gcCount`, `gcPauseMs`；
    - **守恒校验**：结束时断言 `ME库存 + CPU库存 + 机器库存 == 初始总投入 + 理论总产出`（任何偏差直接 `System.exit(1)` 判失败）。
 
+## 5. 已落地的测试入口、运行命令与改造前基线实测
+
+以下测试与 20 TPS 专用服压测夹具已随本分支提交，默认模式下断言正确性/资源守恒并输出结构化指标；优化落地后传 `-Dae2lt.tianshu.acceptance=true` 即可开启严格验收门槛。
+
+### 已落地文件
+
+| 层级 | 文件 | 覆盖范围 |
+|---|---|---|
+| L1 探测基线与验收 | [ProviderTargetProbingTest.java](../../src/test/java/com/moakiee/ae2lt/logic/provider/ProviderTargetProbingTest.java) | 满载折半风暴与历史留存、非 2 的幂次单原料（21 份槽 / 100 份罐）、多原料共享单槽溢出守恒、全有或全无容器、稳态 64 份末尾探测统计 |
+| L1/L2 调度压力与分配 | [TimeWheelDispatchStressBenchmarkTest.java](../../src/test/java/com/moakiee/ae2lt/crafting/timewheel/TimeWheelDispatchStressBenchmarkTest.java) | S1 高算力单大单（100,000 份）、S2 48 并发虚拟 CPU（40 阻塞 + 8 高速）、S3 512 任务共享原料回灌惊群、中途抛异常的能量与库存守恒 |
+| L4 20 TPS 专用服压测 | [TianshuDedicatedServerBenchmark.java](../../src/jdb/java/com/moakiee/ae2lt/debug/TianshuDedicatedServerBenchmark.java) · [tianshu-dedicated-server-bench.init.gradle](../../scripts/tianshu-dedicated-server-bench.init.gradle) | 真实 7×7×7 成型天枢多方块 + `OverloadedController` + 原版 `PatternProviderBlockEntity` 阵列 + `Barrel` 目标，五档背景负载（10/30/40/47/55 ms）+ 1,200 tick 滑动 TPS + `ThreadMXBean` 堆分配 + GC 停顿统计 |
+
+### 运行命令
+
+```powershell
+# 1. 运行探测与调度压力基线测试（默认通过并打印基线指标）
+.\gradlew.bat test --tests "com.moakiee.ae2lt.logic.provider.ProviderTargetProbingTest" --tests "com.moakiee.ae2lt.crafting.timewheel.TimeWheelDispatchStressBenchmarkTest" --info
+
+# 2. Phase 1/2 优化落地后，开启严格验收门槛
+.\gradlew.bat test -Dae2lt.tianshu.acceptance=true --tests "com.moakiee.ae2lt.logic.provider.ProviderTargetProbingTest" --tests "com.moakiee.ae2lt.crafting.timewheel.TimeWheelDispatchStressBenchmarkTest" --info
+
+# 3. 校验专用服压测夹具编译
+.\gradlew.bat compileJdbJava
+
+# 4. 运行 20 TPS 限速专用服压测（示例：S1 空闲档 10 ms / S2 繁忙档 40 ms）
+.\gradlew.bat --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S1 -PtianshuBgMs=10 -PtianshuProviders=32 runServer
+.\gradlew.bat --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S2 -PtianshuBgMs=40 -PtianshuBlockedJobs=40 -PtianshuFastJobs=8 runServer
+```
+
+### 改造前基线实测（2026-12-13，基线 `f85f6d79`）
+
+在当前未优化代码上实测上述 L1/L2 套件，记录对比基线如下（专用服 L4 实测留待优化前后成对 5 轮交替采样）：
+
+| 测项 | 实测基线结果 | 暴露的瓶颈与目标方向 |
+|---|---|---|
+| **S1**（100,000 份，16,384/t） | `ticks=7`，**`17.45 ms/tick`**，**`19.70 MB/tick`**，`energyModulates=100,000` | 逐份扣电、逐份 `cloneSingleCopy`、`quantum=32` 切片与冗余 `scaledInputs` |
+| **S2**（48 并发：40 阻塞 + 8 高速，120t） | `fast=61,440/61,440`，`blockedAccepted=200`，**`blockedProbes=5,000`**，**`2.14 ms/tick`**，`1.09 MB/tick` | 满载固定 1-tick 轮询，探测/成功比达 25× |
+| **S3**（128 忙到期 + 384 共享原料停泊，20t） | **`436.71 ms/tick`**，**`193.92 MB/tick`**，**`spuriousParkedReevals=3,932,160`** | **`reinject` 触发惊群误唤醒** + `unscheduleTask` 全 64 槽扫描 + `pollDueTask` 双遍历 |
+| **Probing 满载目标**（容量 64，当前 0） | **`simulateCalls=8`**，`modulateCalls=0`，**`rememberedAfterFull=1`** | 满载同 tick 折半 8 次并将已学 `64` 清回 `1` |
+| **Probing 非 2 的幂次单原料**（21 份槽 / 100 份罐） | 首访 `16/21`（6 次 `SIMULATE`）、`64/100`（8 次 `SIMULATE`） | 丢弃 `SIMULATE` 精确容量，单原料未一步填满 |
+| **Probing 稳态 64 份**（80t） | `totalSim=410`，**`extraSteadySim=225`** | 普通模式缺少触顶抑制，稳态每 tick 末尾多撞 3 次失败探测 |
+
+---
+
 #### 最终验收执行纪律（防噪声误判）
 - **5 对独立 JVM 交替对照**：每个重点场景（至少 S1 关/开、S2、S3）在相同硬件与相同 JVM 参数下，交替启动“基线 JVM / 候选 JVM”各 5 轮（共 10 进程），每轮稳态采样 $\ge 5,000$ tick。
 - **五档背景分档**：以实测 `bgMean` ($B$) 分档，跨档两轮禁止横向比较。
