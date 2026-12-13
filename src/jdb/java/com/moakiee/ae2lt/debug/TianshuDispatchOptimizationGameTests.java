@@ -45,6 +45,7 @@ import com.moakiee.ae2lt.block.TianshuSupercomputerControllerBlock;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity;
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
+import com.moakiee.ae2lt.logic.provider.NormalProviderAdaptiveBatchEngine;
 import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockScanner;
 import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockTemplate;
 import com.moakiee.ae2lt.mixin.PatternProviderLogicAccessor;
@@ -64,6 +65,81 @@ import com.moakiee.thunderbolt.api.crafting.batch.IBatchCraftingProvider;
 @GameTestHolder("ae2lt")
 @PrefixGameTestTemplate(false)
 public final class TianshuDispatchOptimizationGameTests {
+
+    @GameTest(template = "workstation_test", timeoutTicks = 100)
+    public static void cachedEndpointRejectsReplacedPatternUntilRestored(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var pos = helper.absolutePos(new BlockPos(3, 3, 3));
+        level.setBlockAndUpdate(pos.above(), AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState());
+        var fixture = placeNormalProviderWithBarrel(level, pos, Items.IRON_INGOT, Items.GOLD_INGOT);
+        helper.runAfterDelay(40, () -> {
+            var logic = fixture.provider.getLogic();
+            var original = logic.getPatternInv().getStackInSlot(0).copy();
+            var pattern = logic.getAvailablePatterns().getFirst();
+            var engine = new NormalProviderAdaptiveBatchEngine();
+            var endpoint = engine.adapt(logic, pattern);
+            helper.assertTrue(endpoint != null && endpoint.getBatchCapacity(pattern) >= 8, "provider ready");
+            var other = new NormalProviderAdaptiveBatchEngine().adapt(logic, pattern);
+            helper.assertTrue(other != null && other != endpoint && engine.adapt(logic, pattern) == endpoint,
+                    "each controller must retain its own endpoint for the same provider");
+            var input = new KeyCounter();
+            input.add(AEItemKey.of(Items.IRON_INGOT), 1);
+            var template = new KeyCounter[] {input};
+            logic.getPatternInv().setItemDirect(0, PatternDetailsHelper.encodeProcessingPattern(
+                    List.of(new GenericStack(AEItemKey.of(Items.IRON_INGOT), 1)),
+                    List.of(new GenericStack(AEItemKey.of(Items.DIAMOND), 1))));
+            logic.updatePatterns();
+            long remaining = endpoint.pushBatch(pattern, template, 8);
+            helper.assertTrue(remaining == 8 && fixture.barrel.isEmpty(),
+                    "replaced pattern must not transfer inputs, accepted=" + (8 - remaining));
+            helper.assertTrue(endpoint.getBatchCapacity(pattern) == 0, "stale pattern must report zero capacity");
+            logic.getPatternInv().setItemDirect(0, original);
+            logic.updatePatterns();
+            helper.assertTrue(endpoint.pushBatch(pattern, template, 8) == 0
+                    && countItem(fixture.barrel, Items.IRON_INGOT) == 8, "restored equivalent pattern must work");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "workstation_test", timeoutTicks = 100)
+    public static void disablingBlockingModeRestoresBatchingForRunningOrder(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var origin = helper.absolutePos(new BlockPos(1, 2, 1));
+        var tianshu = buildTianshu(level, origin, false);
+        tianshu.controller.setAdaptiveBatchNormalProvidersEnabled(true);
+        var backbone = origin.offset(4, 0, 10);
+        level.setBlockAndUpdate(backbone, AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState());
+        level.setBlockAndUpdate(backbone.east(), AEBlocks.DRIVE.block().defaultBlockState());
+        var drive = (DriveBlockEntity) level.getBlockEntity(backbone.east());
+        drive.getInternalInventory().setItemDirect(0, new ItemStack(ModItems.INFINITE_STORAGE_CELL.get()));
+        var fixture = placeNormalProviderWithBarrel(level, backbone.south(2), Items.IRON_INGOT, Items.GOLD_INGOT);
+        var logic = fixture.provider.getLogic();
+        logic.getConfigManager().putSetting(Settings.BLOCKING_MODE, YesNo.YES);
+        helper.runAfterDelay(5, () -> {
+            tianshu.controller.scanNow();
+            var hub = drive.getMainNode().getNode();
+            GridHelper.createConnection(hub, tianshu.port.getMainNode().getNode());
+            GridHelper.createConnection(hub, fixture.provider.getMainNode().getNode());
+        });
+        helper.runAfterDelay(40, () -> {
+            var grid = drive.getMainNode().getGrid();
+            grid.getStorageService().getInventory().insert(
+                    AEItemKey.of(Items.IRON_INGOT), 512, Actionable.MODULATE, IActionSource.empty());
+            var plan = planOf(logic.getAvailablePatterns().getFirst(), Items.IRON_INGOT, 1, Items.GOLD_INGOT, 1, 512);
+            helper.assertTrue(tianshu.controller.getTimeWheelCraftingCpuPool()
+                    .submitJob(grid, plan, IActionSource.empty(), null).successful(), "submit blocked order");
+        });
+        helper.runAfterDelay(41, () -> {
+            helper.assertTrue(countItem(fixture.barrel, Items.IRON_INGOT) == 1, "blocking must limit first push");
+            logic.getConfigManager().putSetting(Settings.BLOCKING_MODE, YesNo.NO);
+        });
+        helper.runAfterDelay(42, () -> {
+            int received = countItem(fixture.barrel, Items.IRON_INGOT) - 1;
+            helper.assertTrue(received == tianshu.controller.getCoreProfile().maxCopiesPerTick(),
+                    "disabling blocking must restore batching for the same order, received=" + received);
+            helper.succeed();
+        });
+    }
 
     @GameTest(template = "workstation_test", timeoutTicks = 240)
     public static void dualTianshuAndVanillaCpuIsolation(GameTestHelper helper) {

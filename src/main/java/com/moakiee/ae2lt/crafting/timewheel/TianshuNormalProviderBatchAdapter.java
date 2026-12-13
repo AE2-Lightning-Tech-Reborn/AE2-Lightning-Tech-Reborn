@@ -55,6 +55,14 @@ public final class TianshuNormalProviderBatchAdapter implements BatchProviderAda
         return engine;
     }
 
+    void beginTick(long tick) {
+        if (cacheTick != tick) {
+            globalResolverCache.clear();
+            startedThisTick.clear();
+            cacheTick = tick;
+        }
+    }
+
     /** Sets the per-job availability filter (e.g. {@code integrations::isAvailable}) for the active call. */
     @Nullable
     Predicate<ICraftingProvider> setAvailabilityFilter(@Nullable Predicate<ICraftingProvider> filter) {
@@ -90,11 +98,7 @@ public final class TianshuNormalProviderBatchAdapter implements BatchProviderAda
         if (filter != null && !filter.test(provider)) {
             return null;
         }
-        if (cacheTick != tick) {
-            globalResolverCache.clear();
-            startedThisTick.clear();
-            cacheTick = tick;
-        }
+        beginTick(tick);
 
         // Native batch providers (e.g. OverloadedPatternProviderLogic) always own their own switch.
         if (provider instanceof IBatchCraftingProvider nativeBatch) {
@@ -132,10 +136,6 @@ public final class TianshuNormalProviderBatchAdapter implements BatchProviderAda
         }
 
         // 2. Fallback to Tianshu-scoped vanilla PatternProviderLogic adaptive batching.
-        var adapted = engine.adapt(provider, details);
-        if (adapted != null && startedThisTick.add(adapted)) {
-            adapted.beginDispatchTick(tick);
-        }
-        return adapted;
+        return engine.adapt(provider, details);
     }
 }

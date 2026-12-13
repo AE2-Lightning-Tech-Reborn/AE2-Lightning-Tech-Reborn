@@ -1018,9 +1018,9 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             recordLoopPatternDispatch(
                     details, result.dispatchedCopies(), sharedSeedBatch);
         }
-        if (!result.sawBatchProvider()) {
+        if (!result.sawBatchProvider() && tianshuAdapter == null) {
             nonBatchTasks.add(details);
-        } else if (!result.shouldRetryBatchThisTick()) {
+        } else if (!result.sawBatchProvider() || !result.shouldRetryBatchThisTick()) {
             batchExhaustedThisTick.add(details);
         }
         return result;

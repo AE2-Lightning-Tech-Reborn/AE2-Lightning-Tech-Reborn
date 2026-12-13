@@ -2,7 +2,6 @@ package com.moakiee.ae2lt.logic.provider;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -36,8 +35,13 @@ import com.moakiee.thunderbolt.core.crafting.support.CraftingPatternDelegates;
  * to 1, and {@code partialUnderOneCopy} single-copy vanilla fallback).</p>
  */
 public final class NormalProviderAdaptiveBatchEngine {
-    private final Map<PatternProviderLogic, NormalProviderAdaptiveState> states =
-            WeakIdentityMaps.weakKeys();
+    public interface EndpointHost {
+        IBatchCraftingProvider ae2lt$batchEndpoint(NormalProviderAdaptiveBatchEngine engine);
+    }
+
+    public static IBatchCraftingProvider createEndpoint(PatternProviderLogic logic) {
+        return new NormalProviderBatchEndpoint(new NormalProviderAdaptiveState(logic));
+    }
 
     /**
      * Checks whether {@code provider} is an exact vanilla {@link PatternProviderLogic} eligible
@@ -52,7 +56,8 @@ public final class NormalProviderAdaptiveBatchEngine {
             return false;
         }
         return provider.getClass() == PatternProviderLogic.class
-                && provider instanceof PatternProviderLogicAccessor;
+                && provider instanceof PatternProviderLogicAccessor
+                && provider instanceof EndpointHost;
     }
 
     /**
@@ -113,21 +118,16 @@ public final class NormalProviderAdaptiveBatchEngine {
         if (be == null || !(be.getLevel() instanceof ServerLevel)) {
             return null;
         }
-        var state = states.computeIfAbsent(logic, NormalProviderAdaptiveState::new);
-        return state.endpoint;
-    }
-
-    /** Package/test inspection helper for verifying weak-map state retention. */
-    int trackedProviderCount() {
-        return states.size();
+        return ((EndpointHost) logic).ae2lt$batchEndpoint(this);
     }
 
     private static boolean isReadyForBatch(
-            PatternProviderLogic logic, PatternProviderLogicAccessor accessor) {
+            PatternProviderLogic logic, PatternProviderLogicAccessor accessor, IPatternDetails pattern) {
         return accessor.getMainNode().isActive()
                 && accessor.getSendList().isEmpty()
                 && !logic.isBusy()
-                && allowsAdaptiveBatchSettings(logic);
+                && allowsAdaptiveBatchSettings(logic)
+                && accessor.getPatterns().contains(CraftingPatternDelegates.forProviderLookup(pattern));
     }
 
     private static void alertGridTick(PatternProviderLogicAccessor accessor) {
@@ -144,7 +144,6 @@ public final class NormalProviderAdaptiveBatchEngine {
         private final PatternProviderLogicAccessor accessor;
         private final ProviderNormalDispatch normalDispatch = new ProviderNormalDispatch();
         private final IActionSource actionSource;
-        private final NormalProviderBatchEndpoint endpoint;
         private int lastPatternsSize = -1;
         private int lastPatternsFingerprint;
 
@@ -160,7 +159,6 @@ public final class NormalProviderAdaptiveBatchEngine {
             } else {
                 this.actionSource = IActionSource.empty();
             }
-            this.endpoint = new NormalProviderBatchEndpoint(this);
         }
 
         private void detectPatternChanges() {
@@ -209,7 +207,7 @@ public final class NormalProviderAdaptiveBatchEngine {
 
         @Override
         public long getBatchCapacity(IPatternDetails details) {
-            if (!isEligiblePattern(details) || !isReadyForBatch(state.logic, state.accessor)) {
+            if (!isEligiblePattern(details) || !isReadyForBatch(state.logic, state.accessor, details)) {
                 return 0L;
             }
             return Long.MAX_VALUE;
@@ -223,7 +221,7 @@ public final class NormalProviderAdaptiveBatchEngine {
             }
             var logic = state.logic;
             var accessor = state.accessor;
-            if (!isEligiblePattern(pattern) || !isReadyForBatch(logic, accessor)) {
+            if (!isEligiblePattern(pattern) || !isReadyForBatch(logic, accessor, pattern)) {
                 return maxCraft;
             }
 

@@ -151,14 +151,7 @@ final class BigProviderDispatcher {
             }
             if (result != null) return result;
         }
-        if (normalProviderBatch != null) {
-            var adapted = normalProviderBatch.adapt(provider, details);
-            if (adapted != null) {
-                if (started.add(adapted)) adapted.beginDispatchTick(tick);
-                return adapted;
-            }
-        }
-        return null;
+        return normalProviderBatch == null ? null : normalProviderBatch.adapt(provider, details);
     }
 
     private static double power(Map<AEKey, BigInteger> inputs) {

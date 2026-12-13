@@ -211,6 +211,9 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         long now = TickHandler.instance().getCurrentTick();
         tickBudget.begin(now, successfulDispatchBudget, Long.MAX_VALUE);
         dispatchSchedule.beginTick(now);
+        if (normalProviderBatchAdapter != null) {
+            normalProviderBatchAdapter.beginTick(now);
+        }
 
         var scheduledCpus = this.scheduledCpusScratch;
         scheduledCpus.clear();
