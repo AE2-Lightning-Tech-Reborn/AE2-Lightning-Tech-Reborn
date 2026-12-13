@@ -695,6 +695,7 @@ dependencies {
 
 tasks.named('test', Test) {
     systemProperty 'ae2lt.interface.acceptance', interfaceAcceptance
+    systemProperty 'ae2lt.provider.windowAcceptance', providers.gradleProperty('providerWindowAcceptance').getOrElse('false')
     systemProperty 'ae2lt.provider.acceptance', providers.gradleProperty('providerAcceptance').getOrElse('false')
     systemProperty 'ae2lt.tianshu.acceptance',
             providers.systemProperty('ae2lt.tianshu.acceptance')

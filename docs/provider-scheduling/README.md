@@ -2,6 +2,18 @@
 
 适用普通版与扩展版过载样板供应器。验收环境为 Minecraft 1.21.1、NeoForge 21.1.220、Java 21。
 
+## 下一轮先修无线推送短窗口漏探
+
+2026-12-14 在 `20122e9f` 的调度逻辑上复现。目标持续拒收 500 tick 后，每 20 tick 开放 1 tick。逐台和均分的单份、批量、普通、快速共 8 组各只能命中 1～2 个相位。先用第一条命令复现，再用后两条检查持续开放、分配公平性与 512 目标压力模型。
+
+```powershell
+.\gradlew.bat --offline test --rerun '-PproviderWindowAcceptance=true' --tests '*wirelessFindsPeriodicWindow'
+.\gradlew.bat --offline test --rerun '-PproviderAcceptance=true' --tests 'com.moakiee.ae2lt.logic.provider.*'
+.\gradlew.bat --offline adaptiveBatchStress --rerun '-PproviderAcceptance=true'
+```
+
+从 [ProviderWirelessDispatch](../../src/main/java/com/moakiee/ae2lt/logic/provider/ProviderWirelessDispatch.java) 的 `ConnectionState.onPushFail`、`recordRejection` 和 `dispatchFairBatch` 分别检查拒收后的下次探测时间。先试有界错峰，目标为 8 组各覆盖 20/20 相位，保留持续开放 40 tick 内恢复和既有调用预算。详见[各模式实测与验收方法](periodic-window.md)。
+
 ## 文档索引
 
 | 文档 | 内容 | 关联代码 |
