@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.blockentity;
 
+import com.moakiee.thunderbolt.core.crafting.algorithm.menu.AutoLoopSettings;
 import com.moakiee.ae2lt.logic.world.PlayerWorldActions;
 
 import com.moakiee.ae2lt.block.TianshuSupercomputerControllerBlock;
@@ -145,6 +146,7 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
     private Set<AEItemKey> publishedClosedLoopPatternDefinitions = Set.of();
     private final CraftingProviderChangeTracker closedLoopDependencyChanges =
             new CraftingProviderChangeTracker();
+    private AutoLoopSettings autoLoopSettings = AutoLoopSettings.DEFAULT;
     private final DefaultCraftingAlgorithmProviderState algorithmProvider =
             new DefaultCraftingAlgorithmProviderState(
                     ThunderboltV2PlanningEngine.ID, BigCraftingPlanningPolicy.selectablePrivateEngines(),
@@ -241,6 +243,22 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
         fastPlanningEnabled = !fastPlanningEnabled;
         cpuPool.setFastPlanningEnabled(fastPlanningEnabled);
         setChanged();
+    }
+
+    public AutoLoopSettings autoLoopSettings() {
+        return autoLoopSettings;
+    }
+
+    public void setAutoLoopSettings(AutoLoopSettings settings) {
+        if (!autoLoopSettings.equals(settings)) {
+            autoLoopSettings = settings;
+            setChanged();
+        }
+    }
+
+    public boolean allowsAutoLoop() {
+        return autoLoopSettings.enabled()
+                && ThunderboltV2PlanningEngine.ID.equals(algorithmProvider.getSelectedAlgorithm());
     }
 
     public ConfigurableCraftingAlgorithmProvider getCraftingAlgorithmProvider() {
@@ -1052,7 +1070,7 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
         return Map.copyOf(variants);
     }
 
-    private boolean membersAreAvailable(List<IPatternDetails> members) {
+    public boolean membersAreAvailable(List<IPatternDetails> members) {
         var grid = getGrid();
         if (grid == null) return false;
         var crafting = (CraftingService) grid.getCraftingService();
@@ -1328,6 +1346,7 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
         tag.putInt(TAG_CPU_PRIORITY, cpuPriority);
         var algorithmProviderTag = new CompoundTag();
         algorithmProvider.writeToNBT(algorithmProviderTag);
+        autoLoopSettings.save(algorithmProviderTag);
         tag.put(TAG_ALGORITHM_PROVIDER, algorithmProviderTag);
         if (coreProfile.mainCore() != null) {
             tag.putString(TAG_MAIN_CORE, coreProfile.mainCore().name());
@@ -1355,6 +1374,7 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
                 || tag.getBoolean(TAG_FAST_PLANNING);
         cpuPriority = tag.getInt(TAG_CPU_PRIORITY);
         cpuPool.setFastPlanningEnabled(fastPlanningEnabled);
+        autoLoopSettings = AutoLoopSettings.load(tag.getCompound(TAG_ALGORITHM_PROVIDER));
         if (tag.contains(TAG_ALGORITHM_PROVIDER, Tag.TAG_COMPOUND)) {
             algorithmProvider.readFromNBT(tag.getCompound(TAG_ALGORITHM_PROVIDER));
         }

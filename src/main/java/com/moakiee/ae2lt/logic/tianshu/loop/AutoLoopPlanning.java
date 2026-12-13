@@ -1,0 +1,161 @@
+package com.moakiee.ae2lt.logic.tianshu.loop;
+
+import appeng.api.crafting.IPatternDetails;
+import appeng.api.networking.IGrid;
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
+import appeng.crafting.CraftingPlan;
+import com.moakiee.ae2lt.item.ClosedLoopPatternItem;
+import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
+import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalHost;
+import com.moakiee.ae2lt.registry.ModItems;
+import com.moakiee.thunderbolt.api.crafting.PlanningRequest;
+import com.moakiee.thunderbolt.core.crafting.loop.ClosedLoopPatternDetails;
+import com.moakiee.thunderbolt.core.crafting.planner.CraftGraph;
+import com.moakiee.thunderbolt.core.crafting.planner.PlanningCancellation;
+import com.moakiee.thunderbolt.core.crafting.planner.V2LoopFallback;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import net.minecraft.world.level.Level;
+
+/** Uses the exported V2 catalog. Only the grid thread reads controllers and seed drives. */
+public final class AutoLoopPlanning {
+    private static final int MAX_ROOTS = 16;
+    private static final int MAX_RECIPES = 16;
+    private static final int MAX_HOSTS = 8;
+    private static final int MAX_LOOKUPS = 32768;
+
+    private static final class SearchLimit extends RuntimeException {}
+
+    private static final class SearchBudget implements Runnable {
+        private int remaining = MAX_LOOKUPS;
+
+        @Override
+        public void run() {
+            PlanningCancellation.check();
+            if (--remaining < 0) throw new SearchLimit();
+        }
+    }
+
+    record Host(UUID id, int multiplier, Map<AEKey, Long> seeds) {}
+
+    private AutoLoopPlanning() {}
+
+    public static V2LoopFallback capture(IGrid grid, PlanningRequest request) {
+        var hosts = new ArrayList<Host>();
+        var controllers = TianshuTerminalHost.availableTianshu(grid).stream()
+                .map(port -> port.getController())
+                .filter(controller -> controller != null && controller.isCpuActive()
+                        && controller.allowsAutoLoop())
+                .distinct()
+                .sorted(Comparator.comparingInt(TianshuSupercomputerControllerBlockEntity::getPriority).reversed())
+                .limit(MAX_HOSTS).toList();
+        for (var controller : controllers) {
+            var stock = new LinkedHashMap<AEKey, Long>();
+            for (var seed : controller.reusableSeedSnapshot()) {
+                if (seed.getLongValue() > 0) stock.put(seed.getKey(), seed.getLongValue());
+            }
+            hosts.add(new Host(controller.getTianshuId(), controller.autoLoopSettings().multiplier(),
+                    Map.copyOf(stock)));
+        }
+        if (hosts.isEmpty()) return null;
+        var level = request.level();
+        var item = (ClosedLoopPatternItem) ModItems.CLOSED_LOOP_PATTERN.get();
+        return (graph, incomplete) -> discover(level, hosts, graph, incomplete, item);
+    }
+
+    private static List<IPatternDetails> patterns(CraftGraph<AEKey> graph, AEKey key) {
+        PlanningCancellation.check();
+        var result = new LinkedHashSet<IPatternDetails>();
+        for (var route : graph.patternsFor(key)) {
+            if (route.source() instanceof IPatternDetails pattern) result.add(pattern);
+        }
+        return List.copyOf(result);
+    }
+
+    private static List<ClosedLoopDiscoveryService.ResolvedCandidate> find(
+            CraftGraph<AEKey> graph, AEKey root, SearchBudget budget) {
+        var recipes = patterns(graph, root);
+        if (recipes.isEmpty() || recipes.stream().anyMatch(ClosedLoopPatternDetails.class::isInstance)) {
+            return List.of();
+        }
+        return ClosedLoopDiscoveryService.resolveCandidates(
+                key -> patterns(graph, key),
+                template -> graph.outputKeys().stream()
+                        .filter(key -> key.dropSecondary().equals(template.dropSecondary())).toList(), root, budget);
+    }
+
+    static List<V2LoopFallback.Alternative> discover(
+            Level level, List<Host> hosts, CraftGraph<AEKey> graph, CraftingPlan incomplete, ClosedLoopPatternItem item) {
+        var roots = new LinkedHashSet<AEKey>();
+        roots.add(incomplete.finalOutput().what());
+        for (var missing : incomplete.missingItems()) {
+            if (!graph.patternsFor(missing.getKey()).isEmpty()) roots.add(missing.getKey());
+            if (roots.size() >= MAX_ROOTS) break;
+        }
+        // A cut can report the seed instead of the intermediate that has a net gain.
+        for (var pattern : incomplete.patternTimes().keySet()) {
+            if (roots.size() >= MAX_ROOTS) break;
+            roots.add(pattern.getPrimaryOutput().what());
+        }
+        var budget = new SearchBudget();
+        var payloads = new ArrayList<ClosedLoopPatternPayload>();
+        for (var root : roots) {
+            PlanningCancellation.check();
+            List<ClosedLoopDiscoveryService.ResolvedCandidate> candidates;
+            try {
+                candidates = find(graph, root, budget);
+            } catch (SearchLimit exhausted) {
+                break;
+            }
+            if (candidates.isEmpty()) continue;
+            var encoded = ClosedLoopDiscoveryService.encodeCandidates(level, root,
+                    candidates.subList(0, Math.min(candidates.size(), MAX_RECIPES - payloads.size())));
+            for (var candidate : encoded.candidates()) {
+                payloads.add(candidate.payload());
+                if (payloads.size() >= MAX_RECIPES) break;
+            }
+            if (payloads.size() >= MAX_RECIPES) break;
+        }
+        if (payloads.isEmpty()) return List.of();
+        var alternatives = new ArrayList<V2LoopFallback.Alternative>();
+        for (var host : hosts) {
+            var recipes = new LinkedHashMap<AEKey, List<IPatternDetails>>();
+            for (var base : payloads) {
+                PlanningCancellation.check();
+                var payload = base.withExecutionSeedMultiplier(host.multiplier());
+                var decoded = ClosedLoopPatternDecoder.decodePayload(payload, level);
+                if (!decoded.valid()) continue;
+                var definition = AEItemKey.of(item.createStack(payload, level.registryAccess()));
+                if (definition == null) continue;
+                try {
+                    var loop = new Ae2ClosedLoopPatternDetails(definition, payload, level, host.id(),
+                            ignored -> host.seeds(), decoded.members(), true);
+                    recipes.computeIfAbsent(loop.getPrimaryOutput().what(), ignored -> new ArrayList<>()).add(loop);
+                } catch (IllegalArgumentException invalidRouting) {
+                    // Ambiguous seed flows cannot be dispatched by the ledger.
+                }
+            }
+            if (!recipes.isEmpty()) {
+                alternatives.add(new V2LoopFallback.Alternative(recipes, plan -> accepts(plan, host.id())));
+            }
+        }
+        return alternatives;
+    }
+
+    private static boolean accepts(CraftingPlan plan, UUID id) {
+        boolean automatic = false;
+        for (var pattern : plan.patternTimes().keySet()) {
+            if (pattern instanceof Ae2ClosedLoopPatternDetails loop) {
+                if (!loop.ownedBy(id)) return false;
+                automatic |= loop.automatic();
+            }
+        }
+        return automatic;
+    }
+}

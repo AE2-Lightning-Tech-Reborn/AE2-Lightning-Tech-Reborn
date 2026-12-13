@@ -1,4 +1,8 @@
 {
+  "gui.ae2lt.auto_loop.start": "Auto-loop",
+  "gui.ae2lt.auto_loop.title": "Auto-loop (experimental) · Up to %s×",
+  "gui.ae2lt.auto_loop.seeds": "Starting seeds",
+  "gui.ae2lt.auto_loop.members": "Pattern runs per cycle",
   "ae2lt.wireless_coverage.bound": "Wireless device linked to this ME network",
   "ae2lt.controller.unformed": "Fault",
   "ae2lt.controller.warning": "Warn",
@@ -1303,7 +1307,7 @@
   "gui.ae2lt.crafting_report.unencoded_loop.open": "Right-click for details",
   "gui.ae2lt.crafting_report.missing_seed.short": "Missing loop seed",
   "gui.ae2lt.crafting_report.missing_seed.title": "Not enough seeds for a closed-loop pattern",
-  "gui.ae2lt.crafting_report.missing_seed.hint": "Use \"Refill Seeds\" in the Tianshu Pattern Encoding Terminal",
+  "gui.ae2lt.crafting_report.missing_seed.hint": "Add seeds to ME storage or the Tianshu seed drive.",
   "gui.ae2lt.unencoded_loop.title": "Loop: %s",
   "gui.ae2lt.unencoded_loop.amount": "Per cycle: %s",
   "gui.ae2lt.unencoded_loop.role.return": "Return",

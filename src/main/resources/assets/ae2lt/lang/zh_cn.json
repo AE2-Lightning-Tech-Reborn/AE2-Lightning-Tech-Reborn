@@ -1,4 +1,8 @@
 {
+  "gui.ae2lt.auto_loop.start": "自动闭环",
+  "gui.ae2lt.auto_loop.title": "自动闭环（实验性） · 上限 %s 倍",
+  "gui.ae2lt.auto_loop.seeds": "启动种子",
+  "gui.ae2lt.auto_loop.members": "每轮样板次数",
   "ae2lt.wireless_coverage.bound": "无线设备已绑定到此 ME 网络",
   "ae2lt.controller.unformed": "未成形",
   "ae2lt.controller.warning": "提示",
@@ -1303,7 +1307,7 @@
   "gui.ae2lt.crafting_report.unencoded_loop.open": "右键查看详情",
   "gui.ae2lt.crafting_report.missing_seed.short": "缺闭环种子",
   "gui.ae2lt.crafting_report.missing_seed.title": "闭环样板的种子不足",
-  "gui.ae2lt.crafting_report.missing_seed.hint": "在天枢样板编码终端点击「补种」补入闭环种子仓",
+  "gui.ae2lt.crafting_report.missing_seed.hint": "请向 ME 网络或天枢种子仓补充种子",
   "gui.ae2lt.unencoded_loop.title": "循环构成：%s",
   "gui.ae2lt.unencoded_loop.amount": "每轮数量：%s",
   "gui.ae2lt.unencoded_loop.role.return": "回流",

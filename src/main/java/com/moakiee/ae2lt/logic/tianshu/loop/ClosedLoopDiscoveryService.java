@@ -34,15 +34,18 @@ public final class ClosedLoopDiscoveryService {
         if (crafting == null || level == null || requestedOutput == null) {
             return new DiscoveryResult(List.of(), false);
         }
+        return encodeCandidates(level, requestedOutput, resolveCandidates(
+                crafting::getCraftingFor,
+                template -> crafting.getCraftables(candidate -> candidate != null
+                        && template.dropSecondary().equals(candidate.dropSecondary())),
+                requestedOutput));
+    }
+
+    static DiscoveryResult encodeCandidates(Level level, AEKey requestedOutput, List<ResolvedCandidate> candidates) {
         var result = new ArrayList<ClosedLoopDiscoveryCandidate>();
         var signatures = new HashSet<String>();
         boolean rejectedUndecodablePattern = false;
-        for (var resolved : resolveCandidates(
-                crafting::getCraftingFor,
-                template -> crafting.getCraftables(
-                        candidate -> candidate != null
-                                && template.dropSecondary().equals(candidate.dropSecondary())),
-                requestedOutput)) {
+        for (var resolved : candidates) {
             var storedMembers = new ArrayList<ClosedLoopMemberPattern>(resolved.members().size());
             boolean valid = true;
             for (int i = 0; i < resolved.members().size(); i++) {
@@ -118,12 +121,21 @@ public final class ClosedLoopDiscoveryService {
             Function<AEKey, ? extends Iterable<IPatternDetails>> patternsFor,
             Function<AEKey, ? extends Iterable<AEKey>> fuzzyCraftablesFor,
             AEKey requestedOutput) {
+        return resolveCandidates(patternsFor, fuzzyCraftablesFor, requestedOutput, () -> {});
+    }
+
+    static List<ResolvedCandidate> resolveCandidates(
+            Function<AEKey, ? extends Iterable<IPatternDetails>> patternsFor,
+            Function<AEKey, ? extends Iterable<AEKey>> fuzzyCraftablesFor,
+            AEKey requestedOutput, Runnable checkpoint) {
         if (patternsFor == null || fuzzyCraftablesFor == null || requestedOutput == null) {
             return List.of();
         }
         var patternCache = new HashMap<AEKey, List<IPatternDetails>>();
-        Function<AEKey, Iterable<IPatternDetails>> cachedPatternsFor = key ->
-                patternCache.computeIfAbsent(key, ignored -> copyPatterns(patternsFor.apply(key)));
+        Function<AEKey, Iterable<IPatternDetails>> cachedPatternsFor = key -> {
+            checkpoint.run();
+            return patternCache.computeIfAbsent(key, ignored -> copyPatterns(patternsFor.apply(key)));
+        };
         var fuzzyCache = new HashMap<AEKey, List<AEKey>>();
         Function<AEKey, Iterable<AEKey>> cachedFuzzyCraftablesFor = template ->
                 fuzzyCache.computeIfAbsent(template.dropSecondary(), ignored ->

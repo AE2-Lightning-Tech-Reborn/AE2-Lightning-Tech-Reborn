@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.blockentity;
 
+import com.moakiee.thunderbolt.core.crafting.algorithm.menu.AutoLoopSettings;
 import com.moakiee.ae2lt.block.TianshuSupercomputerPortBlock;
 import com.moakiee.ae2lt.registry.ModBlockEntities;
 import com.moakiee.ae2lt.registry.ModBlocks;
@@ -64,7 +65,7 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public class TianshuSupercomputerPortBlockEntity extends AENetworkedBlockEntity
         implements TimeWheelCraftingCpuPoolProvider, ICraftingProvider, ICraftingRequester,
-        CraftingAlgorithmProviderMenuHost {
+        CraftingAlgorithmProviderMenuHost, AutoLoopSettings.Host {
     private static final double LINK_IDLE_POWER = 8.0D;
     private static final String TAG_CONTROLLER_POS = "ControllerPos";
     private static final String TAG_FORMED = "Formed";
@@ -153,6 +154,20 @@ public class TianshuSupercomputerPortBlockEntity extends AENetworkedBlockEntity
         var controller = getController();
         if (controller != null) {
             controller.getCraftingAlgorithmProvider().setSelection(selection);
+        }
+    }
+
+    @Override
+    public AutoLoopSettings autoLoopSettings() {
+        var controller = getController();
+        return controller == null ? AutoLoopSettings.DEFAULT : controller.autoLoopSettings();
+    }
+
+    @Override
+    public void setAutoLoopSettings(AutoLoopSettings settings) {
+        var controller = getController();
+        if (controller != null && ThunderboltV2PlanningEngine.ID.equals(getSelectedAlgorithm())) {
+            controller.setAutoLoopSettings(settings);
         }
     }
 

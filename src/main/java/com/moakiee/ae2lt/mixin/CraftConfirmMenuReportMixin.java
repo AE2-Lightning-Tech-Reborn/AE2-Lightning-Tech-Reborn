@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.mixin;
 
+import com.moakiee.ae2lt.crafting.report.AutoLoopSummary;
 import java.util.concurrent.Future;
 
 import org.spongepowered.asm.mixin.Mixin;
@@ -109,12 +110,17 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
     private UnencodedLoopSync ae2lt$unencodedLoops;
 
     @Unique
+    @GuiSync(30_104)
+    private AutoLoopSummary ae2lt$autoLoop;
+
+    @Unique
     @GuiSync(30_103)
     private MissingSeedSync ae2lt$missingSeeds;
 
     @Inject(method = "<init>", at = @At("RETURN"))
     private void ae2lt$initializeReportTimer(
             int id, Inventory inventory, ISubMenuHost host, CallbackInfo ci) {
+        ae2lt$autoLoop = AutoLoopSummary.NONE;
         ae2lt$unencodedLoops = UnencodedLoopSync.none();
         ae2lt$missingSeeds = MissingSeedSync.none();
         // Some callers install a pre-started Future through setJob rather than planJob.
@@ -125,6 +131,7 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
     @Inject(method = {"planJob", "data_energistics$planJob"}, at = @At("HEAD"))
     private void ae2lt$resetReportDiagnostics(
             CallbackInfoReturnable<Boolean> cir) {
+        ae2lt$autoLoop = AutoLoopSummary.NONE;
         ae2lt$showReport = false;
         ae2lt$diagnosis = UnencodedLoopDiagnostics.Diagnosis.EMPTY;
         ae2lt$replanDelay = 0;
@@ -157,11 +164,18 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
             }
         }
         if (result != null && ae2lt$serverMenu) {
-            ae2lt$diagnosis = UnencodedLoopDiagnostics.diagnose(
-                    getGrid(), ((CraftConfirmMenu) (Object) this).getPlayer().level(), result);
+            ae2lt$autoLoop = AutoLoopSummary.of(result);
+            ae2lt$diagnosis = ae2lt$autoLoop.limit() > 0
+                    ? UnencodedLoopDiagnostics.Diagnosis.EMPTY : UnencodedLoopDiagnostics.diagnose(
+                            getGrid(), ((CraftConfirmMenu) (Object) this).getPlayer().level(), result);
             ae2lt$unencodedLoops = ae2lt$diagnosis.sync();
             if (ae2lt$shouldShowReport()) ae2lt$missingSeeds = MissingSeedSync.diagnose(result);
         }
+    }
+
+    @Override
+    public AutoLoopSummary ae2lt$getAutoLoop() {
+        return ae2lt$autoLoop;
     }
 
     @Override

@@ -45,6 +45,8 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
+import com.moakiee.ae2lt.logic.tianshu.loop.Ae2ClosedLoopPatternDetails;
+import com.moakiee.thunderbolt.api.crafting.cpu.ExtendedCraftingCpuClusterHost;
 import appeng.core.AELog;
 import appeng.core.network.ClientboundPacket;
 import appeng.core.network.clientbound.CraftingJobStatusPacket;
@@ -104,6 +106,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     private static final String TAG_DIRECT_OUTPUTS = "deferredDeliveryRemainders";
     private static final String TAG_JOB = "job";
     private static final String TAG_OVERLOAD_STATE = "ae2ltOverloadState";
+    private static final String TAG_AUTO_LOOP_LOANS = "autoLoopHostLoans";
     private static final String TAG_SEED_RETURN_QUOTA = "reusableSeedReturnQuota";
     private static final String TAG_SEED_RETURN_QUOTA_FINALIZED = "reusableSeedReturnQuotaFinalized";
     private static final String TAG_RETAINED_FINAL_OUTPUTS = "retainedLoopFinalOutputs";
@@ -161,6 +164,8 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     private final Map<IPatternDetails, Double> patternPowerCache = new IdentityHashMap<>();
     private final TickProviderDispatchSchedule standaloneDispatchSchedule = new TickProviderDispatchSchedule();
     private final KeyCounter seedReturnQuota = new KeyCounter();
+    // Null preserves the original return policy for encoded jobs and old saves.
+    private @Nullable KeyCounter autoLoopHostLoans;
     private final KeyCounter retainedFinalOutputs = new KeyCounter();
     private final KeyCounter pendingRequesterOutputs = new KeyCounter();
     @Nullable
@@ -214,6 +219,10 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         }
 
         var loopPlan = forced.original() instanceof LoopCraftingPlan loop ? loop : null;
+        boolean automatic = loopPlan != null && loopPlan.patternTimes().keySet().stream()
+                .anyMatch(pattern -> pattern instanceof Ae2ClosedLoopPatternDetails loop && loop.automatic());
+        if (automatic && (loopPlan.simulation() || !(cpu.getHost() instanceof ExtendedCraftingCpuClusterHost host)
+                || !loopPlan.canRunOn(host))) return CraftingSubmitResult.INCOMPLETE_PLAN;
         var seedRequirements = loopPlan != null
                 ? copyToCounter(loopPlan.totalReusableSeeds()) : new KeyCounter();
         var hostSeedAllocations = loopPlan != null
@@ -309,6 +318,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             return CraftingSubmitResult.missingIngredient(missingIngredient);
         }
 
+        autoLoopHostLoans = automatic ? hostSeeds : null;
         borrowOptionalLoopSeeds(forced.original(), candidateJob, seedRequirements);
         this.job = candidateJob;
         seedReturnQuota.clear();
@@ -384,6 +394,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         for (var seed : loans.borrowed()) {
             inventory.insert(seed.getKey(), seed.getLongValue(), Actionable.MODULATE);
             seedRequirements.add(seed.getKey(), seed.getLongValue());
+            if (autoLoopHostLoans != null) autoLoopHostLoans.add(seed.getKey(), seed.getLongValue());
         }
     }
 
@@ -1569,6 +1580,13 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             if (inventory.extract(seed.getKey(), Long.MAX_VALUE, Actionable.SIMULATE)
                     < seed.getLongValue()) return false;
         }
+        // Wait for all physical returns, then let storeItems send ME and crafted seeds back to ME.
+        if (autoLoopHostLoans != null) {
+            for (var seed : seedReturnQuota) {
+                seed.setValue(Math.min(seed.getLongValue(), autoLoopHostLoans.get(seed.getKey())));
+            }
+            seedReturnQuota.removeZeros();
+        }
         var returnedSeeds = new ArrayList<GenericStack>();
         for (var seed : seedReturnQuota) {
             returnedSeeds.add(new GenericStack(seed.getKey(), seed.getLongValue()));
@@ -1634,6 +1652,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 success ? CraftingJobStatusPacket.Status.FINISHED : CraftingJobStatusPacket.Status.CANCELLED);
 
         this.job = null;
+        autoLoopHostLoans = null;
         seedReturnQuotaFinalized = false;
         retainedFinalOutputs.clear();
         pendingRequesterOutputs.clear();
@@ -2254,6 +2273,8 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         retainedFinalOutputs.clear();
         pendingRequesterOutputs.clear();
         pendingRequesterOutputWarning.reset();
+        autoLoopHostLoans = data.contains(TAG_AUTO_LOOP_LOANS, Tag.TAG_LIST)
+                ? readCounter(data.getList(TAG_AUTO_LOOP_LOANS, Tag.TAG_COMPOUND), registries) : null;
         seedReturnQuotaFinalized = data.getBoolean(TAG_SEED_RETURN_QUOTA_FINALIZED);
         clearLoopSeedState();
         if (data.contains(TAG_SEED_RETURN_QUOTA, Tag.TAG_LIST)) {
@@ -2316,6 +2337,11 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             data.put(TAG_SEED_RETURN_QUOTA, seeds);
         } else {
             data.remove(TAG_SEED_RETURN_QUOTA);
+        }
+        if (autoLoopHostLoans != null) {
+            data.put(TAG_AUTO_LOOP_LOANS, writeCounter(autoLoopHostLoans, registries));
+        } else {
+            data.remove(TAG_AUTO_LOOP_LOANS);
         }
         if (seedReturnQuotaFinalized) {
             data.putBoolean(TAG_SEED_RETURN_QUOTA_FINALIZED, true);

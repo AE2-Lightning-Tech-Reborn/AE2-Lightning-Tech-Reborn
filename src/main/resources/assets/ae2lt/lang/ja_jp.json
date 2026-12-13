@@ -1,4 +1,8 @@
 {
+  "gui.ae2lt.auto_loop.start": "自動循環",
+  "gui.ae2lt.auto_loop.title": "自動循環（実験的） · 最大 %s 倍",
+  "gui.ae2lt.auto_loop.seeds": "起動用シード",
+  "gui.ae2lt.auto_loop.members": "1周の実行回数",
   "gui.ae2lt.unencoded_loop.open": "未エンコードのループを確認",
   "gui.ae2lt.unencoded_loop.give": "受取",
   "gui.ae2lt.unencoded_loop.give.tooltip": "空のパターンを1枚使い、ループパターンを受け取ります。満杯なら足元にドロップします。天枢は不要です。",

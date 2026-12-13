@@ -1,7 +1,11 @@
 package com.moakiee.ae2lt.client.crafting;
 
+import com.moakiee.ae2lt.crafting.report.AutoLoopSummary;
 import java.text.NumberFormat;
 import java.util.Locale;
+import java.util.List;
+import appeng.api.stacks.GenericStack;
+import net.minecraft.network.chat.MutableComponent;
 
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
@@ -108,7 +112,8 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
         boolean bigMode = menu instanceof com.moakiee.thunderbolt.api.crafting.CraftingRequestMenu big && big.thunderbolt$isExactRequest();
         Component bigFailure = bigMode ? ((com.moakiee.thunderbolt.api.crafting.CraftingRequestMenu)menu).thunderbolt$getRequestError() : Component.empty();
         boolean startable = CraftingReportStartState.normallyStartable(plan, bigMode);
-        boolean canForce = CraftingReportStartState.forceCandidate(plan, bigMode)
+        var summary = autoLoopSummary();
+        boolean canForce = summary.limit() == 0 && CraftingReportStartState.forceCandidate(plan, bigMode)
                 && EaepForceCraftingAccess.isAvailable(menu);
         boolean forceStart = canForce && hasShiftDown();
         start.active = !menu.hasNoCPU() && (startable || forceStart);
@@ -117,6 +122,14 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
         start.setTooltip(canForce ? Tooltip.create(Component.translatable(forceStart
                 ? "gui.ae2lt.crafting_report.force_start.tooltip"
                 : "gui.ae2lt.crafting_report.force_start.hint")) : null);
+        if (plan != null && summary.limit() > 0) {
+            start.setMessage(Component.translatable("gui.ae2lt.auto_loop.start"));
+            var hint = Component.translatable("gui.ae2lt.auto_loop.title", summary.limit());
+            appendLoopRows(hint, "gui.ae2lt.auto_loop.seeds", summary.seeds());
+            appendLoopRows(hint, "gui.ae2lt.auto_loop.members", summary.members());
+            hint.append("\n").append(Component.translatable("gui.thunderbolt.auto_loop.warning"));
+            start.setTooltip(Tooltip.create(hint));
+        }
         selectCpu.active = startable || forceStart;
         selectCpu.setMessage(getNextCpuButtonLabel());
         bookmarkMissing.active = JeiBookmarkAccess.isAvailable() && MissingMaterialBookmarks.hasMissing(plan);
@@ -157,6 +170,20 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
     }
 
 
+    private AutoLoopSummary autoLoopSummary() {
+        return menu instanceof CraftingReportMenuState state ? state.ae2lt$getAutoLoop() : AutoLoopSummary.NONE;
+    }
+
+    private static void appendLoopRows(MutableComponent hint, String label,
+            List<GenericStack> stacks) {
+        int limit = AutoLoopSummary.MAX_ROWS;
+        hint.append("\n").append(Component.translatable(label));
+        for (var stack : stacks.stream().limit(limit).toList()) {
+            hint.append("\n  ").append(stack.what().getDisplayName()).append(" × " + stack.amount());
+        }
+        if (stacks.size() > limit) hint.append("\n  …");
+    }
+
     private UnencodedLoopSync unencodedLoops() {
         return menu instanceof CraftingReportMenuState state
                 ? state.ae2lt$getUnencodedLoops() : UnencodedLoopSync.none();
@@ -177,7 +204,8 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
     public void startJob() {
         var plan = menu.getPlan();
         boolean bigMode = menu instanceof com.moakiee.thunderbolt.api.crafting.CraftingRequestMenu big && big.thunderbolt$isExactRequest();
-        boolean forceStart = hasShiftDown() && CraftingReportStartState.forceCandidate(plan, bigMode)
+        boolean forceStart = autoLoopSummary().limit() == 0 && hasShiftDown()
+                && CraftingReportStartState.forceCandidate(plan, bigMode)
                 && EaepForceCraftingAccess.isAvailable(menu);
         if (menu.hasNoCPU() || (!CraftingReportStartState.normallyStartable(plan, bigMode) && !forceStart)) {
             return;

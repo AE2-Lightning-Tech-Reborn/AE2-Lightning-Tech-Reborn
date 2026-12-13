@@ -1,6 +1,15 @@
 package com.moakiee.ae2lt.debug;
 
 import appeng.api.config.Actionable;
+import appeng.crafting.inv.NetworkCraftingSimulationState;
+import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
+import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
+import com.moakiee.thunderbolt.api.crafting.PlanningRequest;
+import com.moakiee.thunderbolt.api.crafting.PlanningAttemptContext;
+import com.moakiee.thunderbolt.api.crafting.PlanningDiagnosticSnapshot;
+import com.moakiee.thunderbolt.core.crafting.algorithm.menu.AutoLoopSettings;
+import com.moakiee.thunderbolt.core.crafting.plan.LoopCraftingPlan;
+import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.networking.IGrid;
@@ -338,6 +347,107 @@ public final class TianshuDeferredReturnsGameTests {
             com.moakiee.thunderbolt.api.crafting.batch.BatchProviderAdapters.unregister(id);
         }
         helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void automaticLoopPlansAndDispatchesOrdinaryProcessingPatterns(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var seed = AEItemKey.of(Items.IRON_INGOT);
+        var target = AEItemKey.of(Items.GOLD_INGOT);
+        var make = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(seed, 2)), List.of(new GenericStack(target, 3))), level);
+        var recycle = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(target, 1)), List.of(new GenericStack(seed, 1))), level);
+        var catalog = Map.of(target, List.of(make), seed, List.of(recycle));
+        var disk = new Disk();
+        disk.items.add(seed, 2);
+        var network = new appeng.me.storage.NetworkStorage();
+        network.mount(0, disk);
+        var storage = proxy(IStorageService.class, Map.of("getInventory", network, "getCachedInventory", disk.items));
+        var values = new HashMap<String, Object>();
+        values.put("getStorageService", storage);
+        var grid = proxy(IGrid.class, values);
+        var energy = (IEnergyService) Proxy.newProxyInstance(IEnergyService.class.getClassLoader(),
+                new Class<?>[]{IEnergyService.class}, (p, method, args) ->
+                        method.getName().equals("extractAEPower") ? args[0] : defaultValue(method.getReturnType()));
+        values.put("getEnergyService", energy);
+        var pending = new KeyCounter();
+        var provider = new ICraftingProvider() {
+            @Override public List<IPatternDetails> getAvailablePatterns() { return List.of(make, recycle); }
+            @Override public boolean isBusy() { return false; }
+            @Override public boolean pushPattern(IPatternDetails details, KeyCounter[] inputs) {
+                var output = details.getPrimaryOutput();
+                pending.add(output.what(), output.amount());
+                return true;
+            }
+        };
+        var service = new CraftingService(grid, storage, energy) {
+            @Override public java.util.Collection<IPatternDetails> getCraftingFor(AEKey key) {
+                return catalog.getOrDefault(key, List.of());
+            }
+            @Override public Iterable<ICraftingProvider> getProviders(IPatternDetails details) {
+                return provider.getAvailablePatterns().contains(details) ? List.of(provider) : List.of();
+            }
+        };
+        values.put("getCraftingService", service);
+        var controller = new TianshuSupercomputerControllerBlockEntity(BlockPos.ZERO,
+                ModBlocks.TIANSHU_SUPERCOMPUTER_CONTROLLER.get().defaultBlockState()) {
+            @Override public boolean isCpuActive() { return true; }
+            @Override public IGrid getGrid() { return grid; }
+            @Override public void markCpuDirty() {}
+        };
+        controller.setLevel(level);
+        var port = new TianshuSupercomputerPortBlockEntity(BlockPos.ZERO.above(),
+                ModBlocks.TIANSHU_SUPERCOMPUTER_PORT.get().defaultBlockState()) {
+            @Override public boolean isLinkActive() { return true; }
+            @Override public TianshuSupercomputerControllerBlockEntity getController() { return controller; }
+            @Override public BlockPos getControllerPos() { return BlockPos.ZERO; }
+        };
+        port.setLevel(level);
+        values.put("getActiveMachines", Set.of(port));
+        var request = new PlanningRequest(level, service, new NetworkCraftingSimulationState(storage, null),
+                target, 10, null, null);
+        var engine = ThunderboltV2PlanningEngine.INSTANCE;
+        helper.assertTrue(engine.capture(grid, request) == null, "disabled by default");
+        port.setAutoLoopSettings(new AutoLoopSettings(true, 64));
+        var context = new PlanningAttemptContext() {
+            public long deadlineNanos() { return Long.MAX_VALUE; }
+            public void checkpoint() {}
+            public void report(PlanningDiagnosticSnapshot snapshot) {}
+        };
+        var cpu = new TimeWheelCraftingCPU(controller, Long.MAX_VALUE, 31, Long.MAX_VALUE, false);
+        var logic = cpu.getCraftingLogic();
+        try (var session = engine.createSession(request, engine.capture(grid, request), context)) {
+            var attempt = session.attempt(10, false, context);
+            helper.assertTrue(attempt.plan() != null, "automatic plan " + attempt.simulationFallback());
+            var plan = (LoopCraftingPlan) LoopCraftingPlan.wrapIfNeeded(attempt.plan());
+            port.setAutoLoopSettings(AutoLoopSettings.DEFAULT);
+            helper.assertTrue(!plan.canRunOn(controller), "stale preview rejected");
+            port.setAutoLoopSettings(new AutoLoopSettings(true, 64));
+            helper.assertTrue(plan.canRunOn(controller), "matching host accepts both members");
+            var result = logic.trySubmitJob(grid, plan, IActionSource.empty(), null);
+            helper.assertTrue(result.successful(), "submit automatic processing loop " + result);
+        }
+        var saved = new CompoundTag();
+        helper.onEachTick(() -> {
+            if (!pending.isEmpty() && saved.isEmpty()) {
+                logic.writeToNBT(saved, level.registryAccess());
+                logic.readFromNBT(saved, level.registryAccess());
+                helper.assertTrue(logic.hasJob(), "restored while first processing return is in flight");
+            }
+            for (var entry : pending) {
+                long accepted = logic.insert(entry.getKey(), entry.getLongValue(), Actionable.MODULATE);
+                disk.items.add(entry.getKey(), entry.getLongValue() - accepted);
+            }
+            pending.clear();
+            logic.tickCraftingLogic(energy, service, 32, Long.MAX_VALUE);
+            if (!logic.hasJob()) {
+                helper.assertTrue(!saved.isEmpty(), "exercised the saved execution members");
+                helper.assertTrue(disk.items.get(target) == 10, "net order delivered");
+                helper.assertTrue(disk.items.get(seed) == 2, "ME startup stock restored without a seed drive");
+                helper.succeed();
+            }
+        });
     }
 
     @GameTest(template = "empty")
