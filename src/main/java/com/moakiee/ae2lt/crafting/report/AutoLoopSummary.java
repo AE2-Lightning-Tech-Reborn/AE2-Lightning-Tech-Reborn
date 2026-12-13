@@ -5,6 +5,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.menu.guisync.PacketWritable;
 import com.moakiee.ae2lt.logic.tianshu.loop.Ae2ClosedLoopPatternDetails;
+import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternPayload;
 import com.moakiee.thunderbolt.ae2.crafting.ExactPlanReports;
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -17,6 +18,7 @@ public record AutoLoopSummary(int limit, boolean smart, List<Entry> loops) imple
     public static final AutoLoopSummary NONE = new AutoLoopSummary(0, false, List.of());
     public static final int MAX_LOOPS = 16;
     public static final int MAX_ROWS = 6;
+    private static final int PREVIEW_LIMIT = MAX_ROWS + 1;
 
     public record Entry(
             List<GenericStack> outputs,
@@ -71,8 +73,9 @@ public record AutoLoopSummary(int limit, boolean smart, List<Entry> loops) imple
     }
 
     private static Entry toEntry(Ae2ClosedLoopPatternDetails loop, long cycles) {
+        // The report matches each cell against the complete list of net outputs.
         return new Entry(
-                preview(loop.getOutputs()),
+                loop.getOutputs(),
                 cycles,
                 preview(loop.closedLoopPayload().seeds()),
                 preview(loop.memberOutputs()));
@@ -105,7 +108,7 @@ public record AutoLoopSummary(int limit, boolean smart, List<Entry> loops) imple
     }
 
     private static List<GenericStack> preview(List<GenericStack> stacks) {
-        return stacks.stream().limit(MAX_ROWS + 1).toList();
+        return stacks.stream().limit(PREVIEW_LIMIT).toList();
     }
 
     @Override
@@ -126,7 +129,8 @@ public record AutoLoopSummary(int limit, boolean smart, List<Entry> loops) imple
         if (size < 0 || size > MAX_LOOPS) throw new IllegalArgumentException("Invalid auto loop count");
         var result = new ArrayList<Entry>(size);
         for (int i = 0; i < size; i++) {
-            result.add(new Entry(read(data), data.readVarLong(), read(data), read(data)));
+            result.add(new Entry(read(data, ClosedLoopPatternPayload.MAX_NET_OUTPUTS), data.readVarLong(),
+                    read(data, PREVIEW_LIMIT), read(data, PREVIEW_LIMIT)));
         }
         return List.copyOf(result);
     }
@@ -136,9 +140,9 @@ public record AutoLoopSummary(int limit, boolean smart, List<Entry> loops) imple
         for (var stack : stacks) GenericStack.writeBuffer(stack, data);
     }
 
-    private static List<GenericStack> read(RegistryFriendlyByteBuf data) {
+    private static List<GenericStack> read(RegistryFriendlyByteBuf data, int maxSize) {
         int size = data.readVarInt();
-        if (size < 0 || size > MAX_ROWS + 1) throw new IllegalArgumentException("Invalid loop preview size");
+        if (size < 0 || size > maxSize) throw new IllegalArgumentException("Invalid loop stack count");
         var result = new ArrayList<GenericStack>(size);
         for (int i = 0; i < size; i++) {
             var stack = GenericStack.readBuffer(data);

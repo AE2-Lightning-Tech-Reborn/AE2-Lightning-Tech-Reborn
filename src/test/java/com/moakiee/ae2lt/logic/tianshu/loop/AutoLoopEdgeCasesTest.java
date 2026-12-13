@@ -55,6 +55,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class AutoLoopEdgeCasesTest {
     private ClosedLoopAdaptiveSeedPatternTest.Fixture fixture;
@@ -648,17 +650,21 @@ class AutoLoopEdgeCasesTest {
     }
 
     /** Edge case 7: Multi-output growing loop (primary output + growing seed byproduct). */
-    @Test
-    void multiOutputLoopDiscoveredWhenPrimaryProducesGrowingSeedByproduct() {
+    @ParameterizedTest
+    @ValueSource(ints = {2, 7, 8, 9})
+    void multiOutputLoopDiscoveredWhenPrimaryProducesGrowingSeedByproduct(int outputCount) throws Exception {
         var seed = AEItemKey.of(Items.PRISMARINE_CRYSTALS);
         var target = AEItemKey.of(Items.DIAMOND);
         var mid = AEItemKey.of(Items.EMERALD);
         var fuel = AEItemKey.of(Items.COAL);
 
-        // 1 seed + 1 fuel -> 1 diamond (primary) + 2 mid (byproduct); 2 mid -> 2 seed (net: +1 diamond, +1 seed)
-        var make = pattern(Items.PAPER,
-                List.of(new GenericStack(target, 1), new GenericStack(mid, 2)),
-                new GenericStack(seed, 1), new GenericStack(fuel, 1));
+        // Recycling the intermediate produces one additional net output, the surplus seed.
+        var products = List.of(Items.DIAMOND, Items.IRON_INGOT, Items.COPPER_INGOT, Items.GOLD_INGOT,
+                Items.REDSTONE, Items.AMETHYST_SHARD, Items.QUARTZ, Items.GLOWSTONE_DUST).subList(0, outputCount - 1);
+        var outputs = new ArrayList<GenericStack>();
+        for (var product : products) outputs.add(new GenericStack(AEItemKey.of(product), 1));
+        outputs.add(new GenericStack(mid, 2));
+        var make = pattern(Items.PAPER, outputs, new GenericStack(seed, 1), new GenericStack(fuel, 1));
         var recycle = singleOut(Items.BOOK, seed, 2, new GenericStack(mid, 2));
         catalog = Map.of(target, List.of(make), seed, List.of(recycle));
 
@@ -671,10 +677,14 @@ class AutoLoopEdgeCasesTest {
                 fallback(smartHost(Map.of())), context)) {
             var attempt = s.attempt(5, false, context);
             assertNotNull(attempt.plan(), () -> "byproduct loop failed: " + attempt.simulationFallback());
-            var summary = AutoLoopSummary.of(attempt.plan());
+            var summary = roundTrip(AutoLoopSummary.of(attempt.plan()));
             assertEquals(1, summary.loops().size());
-            assertNotNull(summary.find(target));
-            assertNotNull(summary.find(seed));
+            var entry = summary.loops().getFirst();
+            assertEquals(outputCount, entry.outputs().size());
+            assertEquals(target, entry.primaryOutput());
+            for (var product : products) assertSame(entry, summary.find(AEItemKey.of(product)));
+            assertSame(entry, summary.find(seed));
+            assertNull(summary.find(mid));
             assertEquals(5, summary.cycles());
             assertEquals(5, attempt.plan().usedItems().get(fuel));
         }
@@ -803,7 +813,10 @@ class AutoLoopEdgeCasesTest {
         var summary = new AutoLoopSummary(64, true, entries);
         assertEquals(0L, summary.cycles());
         assertEquals(8, summary.loops().size());
+        roundTrip(summary);
+    }
 
+    private AutoLoopSummary roundTrip(AutoLoopSummary summary) throws Exception {
         var reg = net.minecraft.core.registries.BuiltInRegistries.ITEM;
         var sync = Class.forName("net.neoforged.neoforge.registries.BaseMappedRegistry").getDeclaredField("sync");
         sync.setAccessible(true);
@@ -812,8 +825,10 @@ class AutoLoopEdgeCasesTest {
         try {
             sync.setBoolean(reg, true);
             summary.writeToPacket(buf);
-            assertEquals(summary, new AutoLoopSummary(buf));
+            var decoded = new AutoLoopSummary(buf);
+            assertEquals(summary, decoded);
             assertEquals(0, buf.readableBytes());
+            return decoded;
         } finally {
             sync.setBoolean(reg, previous);
             buf.release();
