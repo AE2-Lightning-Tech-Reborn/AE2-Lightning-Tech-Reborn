@@ -5,6 +5,7 @@ import appeng.api.networking.IGrid;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.crafting.CraftingPlan;
+import com.moakiee.ae2lt.crafting.report.CraftingReportDiagnostics;
 import com.moakiee.ae2lt.item.ClosedLoopPatternItem;
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalHost;
@@ -33,12 +34,16 @@ public final class AutoLoopPlanning {
     private static final int MAX_ROOTS = 16;
     private static final int MAX_RECIPES = 16;
     private static final int MAX_HOSTS = 8;
-    private static final int MAX_LOOKUPS = 32768;
+    static final int MAX_LOOKUPS = 32768;
 
     private static final class SearchLimit extends RuntimeException {}
 
     private static final class SearchBudget implements Runnable {
-        private int remaining = MAX_LOOKUPS;
+        private int remaining;
+
+        SearchBudget(int limit) {
+            remaining = limit;
+        }
 
         @Override
         public void run() {
@@ -113,7 +118,26 @@ public final class AutoLoopPlanning {
         if (hosts.isEmpty()) return null;
         var level = request.level();
         var item = (ClosedLoopPatternItem) ModItems.CLOSED_LOOP_PATTERN.get();
-        return (graph, incomplete) -> discover(level, hosts, graph, incomplete, item);
+        return fallback(level, hosts, item, MAX_LOOKUPS);
+    }
+
+    static V2LoopFallback fallback(Level level, List<Host> hosts, ClosedLoopPatternItem item, int maxLookups) {
+        return new V2LoopFallback() {
+            private boolean exhausted;
+
+            @Override
+            public List<Alternative> discover(CraftGraph<AEKey> graph, CraftingPlan incomplete) {
+                var budget = new SearchBudget(maxLookups);
+                var alternatives = AutoLoopPlanning.discover(level, hosts, graph, incomplete, item, budget);
+                exhausted = budget.remaining < 0;
+                return alternatives;
+            }
+
+            @Override
+            public void onMissingPlan(CraftingPlan plan) {
+                if (exhausted) CraftingReportDiagnostics.markLoopSearchLimit(plan);
+            }
+        };
     }
 
     private static Map<AEKey, List<IPatternDetails>> indexByproductProducers(CraftGraph<AEKey> graph) {
@@ -175,8 +199,9 @@ public final class AutoLoopPlanning {
         }
     }
 
-    static List<V2LoopFallback.Alternative> discover(
-            Level level, List<Host> hosts, CraftGraph<AEKey> graph, CraftingPlan incomplete, ClosedLoopPatternItem item) {
+    private static List<V2LoopFallback.Alternative> discover(
+            Level level, List<Host> hosts, CraftGraph<AEKey> graph, CraftingPlan incomplete,
+            ClosedLoopPatternItem item, SearchBudget budget) {
         var byproductProducers = indexByproductProducers(graph);
         var finalOutput = incomplete.finalOutput().what();
         var queued = new LinkedHashSet<AEKey>();
@@ -198,7 +223,6 @@ public final class AutoLoopPlanning {
             queued.add(pattern.getPrimaryOutput().what());
         }
         var roots = new SearchRoots(queued);
-        var budget = new SearchBudget();
         var prepared = new ArrayList<ClosedLoopDiscoveryService.EncodedCandidate>();
         while (prepared.size() < MAX_RECIPES) {
             PlanningCancellation.check();

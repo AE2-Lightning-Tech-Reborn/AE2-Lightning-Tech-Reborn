@@ -146,7 +146,11 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
             cpuDetails = Component.translatable(
                     "gui.ae2lt.crafting_report.submit_error", errorResult.errorCode().name());
         } else if (plan != null) {
-            if (exact != null && !bigMode) {
+            if (plan.isSimulation() && !bigMode && menu instanceof CraftingReportMenuState state
+                    && state.ae2lt$reachedLoopSearchLimit()) {
+                cpuDetails = Component.translatable(exact == null
+                        ? "gui.ae2lt.auto_loop.search_limit" : "gui.ae2lt.auto_loop.search_limit_preview");
+            } else if (exact != null && !bigMode) {
                 cpuDetails = Component.translatable("gui.ae2lt.crafting_report.exact_preview");
             } else if (plan.isSimulation() && summary.limit() > 0) {
                 cpuDetails = Component.translatable("gui.ae2lt.auto_loop.missing");

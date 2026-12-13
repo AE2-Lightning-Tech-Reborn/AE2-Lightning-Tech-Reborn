@@ -19,6 +19,8 @@
   "gui.ae2lt.auto_loop.hover_cells": "詳細は各ループ産物のセルで確認。",
   "gui.ae2lt.auto_loop.reminder": "シードを確保し、産物を戻してください。",
   "gui.ae2lt.auto_loop.missing": "自動循環を検出。材料が不足しています。",
+  "gui.ae2lt.auto_loop.search_limit": "自動循環の探索上限です。手動で符号化してください",
+  "gui.ae2lt.auto_loop.search_limit_preview": "プレビューのみ：自動循環の探索上限です",
   "gui.ae2lt.auto_loop.seeds": "起動用シード",
   "gui.ae2lt.auto_loop.members": "1周の実行回数",
   "gui.ae2lt.crafting_report.auto_loop.short": "自動循環",

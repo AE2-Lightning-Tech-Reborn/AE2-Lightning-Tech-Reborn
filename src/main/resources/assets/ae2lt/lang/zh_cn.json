@@ -19,6 +19,8 @@
   "gui.ae2lt.auto_loop.hover_cells": "悬停循环产物格查看各环明细。",
   "gui.ae2lt.auto_loop.reminder": "请预留种子，确保产物回流。",
   "gui.ae2lt.auto_loop.missing": "已识别自动闭环，材料不足",
+  "gui.ae2lt.auto_loop.search_limit": "自动闭环搜索已达上限，建议手动编码闭环样板",
+  "gui.ae2lt.auto_loop.search_limit_preview": "仅预览：自动闭环搜索已达上限",
   "gui.ae2lt.auto_loop.seeds": "启动种子",
   "gui.ae2lt.auto_loop.members": "每轮样板次数",
   "gui.ae2lt.crafting_report.auto_loop.short": "自动闭环",

@@ -114,6 +114,10 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
     private AutoLoopSummary ae2lt$autoLoop;
 
     @Unique
+    @GuiSync(30_105)
+    private boolean ae2lt$loopSearchLimit;
+
+    @Unique
     @GuiSync(30_103)
     private MissingSeedSync ae2lt$missingSeeds;
 
@@ -131,6 +135,7 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
     @Inject(method = {"planJob", "data_energistics$planJob"}, at = @At("HEAD"))
     private void ae2lt$resetReportDiagnostics(
             CallbackInfoReturnable<Boolean> cir) {
+        ae2lt$loopSearchLimit = false;
         ae2lt$autoLoop = AutoLoopSummary.NONE;
         ae2lt$showReport = false;
         ae2lt$diagnosis = UnencodedLoopDiagnostics.Diagnosis.EMPTY;
@@ -164,12 +169,18 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
             }
         }
         if (result != null && ae2lt$serverMenu) {
+            ae2lt$loopSearchLimit = CraftingReportDiagnostics.reachedLoopSearchLimit(result);
             ae2lt$autoLoop = AutoLoopSummary.of(result);
             ae2lt$diagnosis = UnencodedLoopDiagnostics.diagnose(
                     getGrid(), ((CraftConfirmMenu) (Object) this).getPlayer().level(), result);
             ae2lt$unencodedLoops = ae2lt$diagnosis.sync();
             if (ae2lt$shouldShowReport()) ae2lt$missingSeeds = MissingSeedSync.diagnose(result);
         }
+    }
+
+    @Override
+    public boolean ae2lt$reachedLoopSearchLimit() {
+        return ae2lt$loopSearchLimit;
     }
 
     @Override

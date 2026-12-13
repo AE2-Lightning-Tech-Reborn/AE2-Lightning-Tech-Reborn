@@ -19,6 +19,8 @@
   "gui.ae2lt.auto_loop.hover_cells": "Hover loop outputs for details.",
   "gui.ae2lt.auto_loop.reminder": "Reserve seeds and return all outputs.",
   "gui.ae2lt.auto_loop.missing": "Auto-loop found. Missing materials.",
+  "gui.ae2lt.auto_loop.search_limit": "Auto-loop limit reached. Encode manually.",
+  "gui.ae2lt.auto_loop.search_limit_preview": "Preview only: Auto-loop search limit reached.",
   "gui.ae2lt.auto_loop.seeds": "Starting seeds",
   "gui.ae2lt.auto_loop.members": "Pattern runs per cycle",
   "gui.ae2lt.crafting_report.auto_loop.short": "Auto-loop",

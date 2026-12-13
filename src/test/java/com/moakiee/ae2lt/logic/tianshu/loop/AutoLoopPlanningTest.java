@@ -96,10 +96,11 @@ class AutoLoopPlanningTest {
     }
 
     private V2LoopFallback fallback(AutoLoopPlanning.Host... hosts) {
+        var fallback = AutoLoopPlanning.fallback(fixture.level(), List.of(hosts),
+                (ClosedLoopPatternItem) fixture.macro().getDefinition().getItem(), AutoLoopPlanning.MAX_LOOKUPS);
         return (graph, incomplete) -> {
             discoveries.incrementAndGet();
-            return AutoLoopPlanning.discover(fixture.level(), List.of(hosts), graph, incomplete,
-                    (ClosedLoopPatternItem) fixture.macro().getDefinition().getItem());
+            return fallback.discover(graph, incomplete);
         };
     }
 

@@ -17,6 +17,7 @@ import appeng.api.stacks.KeyCounter;
 import appeng.crafting.CraftingPlan;
 import appeng.crafting.inv.NetworkCraftingSimulationState;
 import com.moakiee.ae2lt.crafting.report.AutoLoopSummary;
+import com.moakiee.ae2lt.crafting.report.CraftingReportDiagnostics;
 import com.moakiee.ae2lt.crafting.report.MissingSeedSync;
 import com.moakiee.ae2lt.crafting.report.UnencodedLoopDiagnostics;
 import com.moakiee.ae2lt.item.ClosedLoopPatternItem;
@@ -25,6 +26,7 @@ import com.moakiee.thunderbolt.api.crafting.PlanningAttemptContext;
 import com.moakiee.thunderbolt.api.crafting.PlanningDiagnosticSnapshot;
 import com.moakiee.thunderbolt.api.crafting.PlanningRequest;
 import com.moakiee.thunderbolt.core.crafting.algorithm.menu.AutoLoopSettings;
+import com.moakiee.thunderbolt.core.crafting.plan.LoopCraftingPlan;
 import com.moakiee.thunderbolt.core.crafting.planner.CraftGraph;
 import com.moakiee.thunderbolt.core.crafting.planner.CraftInput;
 import com.moakiee.thunderbolt.core.crafting.planner.CraftPattern;
@@ -103,8 +105,8 @@ class AutoLoopEdgeCasesTest {
     }
 
     private V2LoopFallback fallback(AutoLoopPlanning.Host... hosts) {
-        return (graph, incomplete) -> AutoLoopPlanning.discover(fixture.level(), List.of(hosts), graph, incomplete,
-                (ClosedLoopPatternItem) fixture.macro().getDefinition().getItem());
+        return AutoLoopPlanning.fallback(fixture.level(), List.of(hosts),
+                (ClosedLoopPatternItem) fixture.macro().getDefinition().getItem(), AutoLoopPlanning.MAX_LOOKUPS);
     }
 
     private static AutoLoopPlanning.Host smartHost(Map<AEKey, Long> privateSeeds) {
@@ -128,6 +130,25 @@ class AutoLoopEdgeCasesTest {
 
     private static IPatternDetails singleOut(Item def, AEKey out, long count, GenericStack... inputs) {
         return pattern(def, List.of(new GenericStack(out, count)), inputs);
+    }
+
+    @Test
+    void onlyFinalShortagesAfterExhaustedSearchShowTheLimit() {
+        var seed = AEItemKey.of(Items.GOLD_INGOT);
+        catalog = Map.of(seed, List.of(singleOut(Items.PAPER, seed, 3, new GenericStack(seed, 2))));
+        var host = smartHost(Map.of());
+        for (int limit : new int[] {0, AutoLoopPlanning.MAX_LOOKUPS}) {
+            var discovery = AutoLoopPlanning.fallback(fixture.level(), List.of(host),
+                    (ClosedLoopPatternItem) fixture.macro().getDefinition().getItem(), limit);
+            try (var session = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                    request(new KeyCounter(), seed, 100, CalculationStrategy.REPORT_MISSING_ITEMS), discovery, context)) {
+                var preview = session.attempt(100, false, context).simulationFallback();
+                assertNotNull(preview);
+                assertFalse(CraftingReportDiagnostics.reachedLoopSearchLimit(preview));
+                var result = LoopCraftingPlan.wrapIfNeeded(session.finish(preview, context));
+                assertEquals(limit == 0, CraftingReportDiagnostics.reachedLoopSearchLimit(result));
+            }
+        }
     }
 
     @Test
