@@ -156,3 +156,19 @@ provider (已由 Thunderbolt 排除 IBatchCraftingProvider 原生实现)
 3. **全局适配器优先级**：开启天枢开关时，MMCR / ExtendedAE Plus / Useless / NeoEco 等全局已适配供应器仍优先命中其专用适配器。
 4. **安全边界**：分子装配室（`ICraftingMachine`）、开启 `LockCraftingMode`、开启 `BlockingMode` 的原版供应器均自动退回单份；目标箱子容量不足时原子 `SIMULATE` 干净拒绝，不污染 `sendList`；极小缓冲区单份兜底不卡单。
 5. **UI / 持久化 / 运行中热切换**：点击控制器左上角开关状态同步正确、重进存档保留 NBT，订单运行中反复切换开关下一 tick 生效且不丢料、不卡单。
+
+---
+
+## 落地状态与实现取舍（Phase 3 已完成）
+
+- **已落地文件**：
+  - `src/main/java/com/moakiee/ae2lt/logic/provider/NormalProviderAdaptiveBatchEngine.java`：封装普通 `PatternProviderLogic` 的严格资格过滤（精确类 `PatternProviderLogic.class`、排除 `OverloadedPatternProviderLogic`、阻挡/锁合成模式直接返回 `null` 退回单推、非外部库存/方向性/过载专属/`ExecuteLoopPattern` 跳过）、`WeakIdentityMaps.weakKeys()` 弱引用状态与样板变更指纹检测、复用 Phase 1 `ProviderTarget` 探测（单原料直达 / `maxFitHint` / 触顶抑制 / 多原料溢出强降回 `1`），并落实极小缓冲区单份必退原版 `logic.pushPattern` 兜底。
+  - `src/main/java/com/moakiee/ae2lt/crafting/timewheel/TianshuNormalProviderBatchAdapter.java`：天枢局部组合适配器（绝不注册进全局 `BatchProviderAdapters`），按“原生 `IBatchCraftingProvider` → 全局 `BatchProviderAdapters.entries()` → `NormalProviderAdaptiveBatchEngine`”顺序解析，并注入 `integrations::isAvailable` 过滤器。
+  - `TimeWheelCraftingCpuPool.java` & `Ae2LtTimeWheelCraftingCpuLogic.java`：池级持有 `normalProviderAdaptiveBatchEnabled`（默认 `false`）与惰性局部适配器，开关关闭传 `null` 零开销，切换时递增 `adapterEpoch` 立即失效跨 tick `nonBatchTasks` 缓存。
+  - `TianshuSupercomputerControllerBlockEntity.java` / `TianshuSupercomputerControllerMenu.java` / `TianshuControllerActionPacket.java` / `TianshuSupercomputerControllerScreen.java` / `zh_cn.json` / `en_us.json`：落地控制器 NBT `AdaptiveBatchNormalProviders` 持久化、Menu `DataSlot` 同步、`TOGGLE_ADAPTIVE_BATCH_NORMAL_PROVIDERS` 网络包、控制器 GUI 左上角 `SideButtonBar` 按钮（复用 `TextureToggleButton.ButtonType.ADAPTIVE_BATCH`）与中英文双态 Tooltip。
+  - 兼容修复：`AdvancedAECompat.isLoaded()` 补充 `ModList.get() == null` 防御，避免无 FML 单测触发 NPE。
+- **关键实现核实**：
+  - 原版 `PatternProviderLogic.pushPattern` 不额外扣除供应器侧传输 AE，能量由 CPU 侧 Thunderbolt `BatchExecutor` 按实际 `accepted` 统一扣除，因此 `NormalProviderAdaptiveBatchEngine` 绝不重复调用 `PowerCostUtil.consumeRaw`，保证能量 100% 守恒。
+- **验证覆盖**：
+  - L1 单元测试：`TianshuNormalProviderBatchFilterTest`（7 项全绿）
+  - L3 真实世界 GameTest：`TianshuDispatchOptimizationGameTests` + `scripts/tianshu-dispatch-test.init.gradle`（6 项全绿，详见 [benchmarks.md](benchmarks.md#phase-3-普通供应器自适应倍增与左上角开关实测验收)）。

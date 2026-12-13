@@ -56,6 +56,7 @@ public final class TianshuDedicatedServerBenchmark {
     private static final boolean ENABLED = Boolean.getBoolean("ae2lt.tianshu.dedicatedBench");
     private static final String SCENARIO = System.getProperty("ae2lt.tianshu.scenario", "S1")
             .toUpperCase(Locale.ROOT);
+    private static final boolean NORMAL_BATCH = Boolean.getBoolean("ae2lt.tianshu.normalBatch");
     private static final double BG_MS = Double.parseDouble(System.getProperty("ae2lt.tianshu.bgMs", "10.0"));
     private static final int PROVIDERS = Integer.getInteger("ae2lt.tianshu.providers", 32);
     private static final int BLOCKED_JOBS = Integer.getInteger("ae2lt.tianshu.blockedJobs", 40);
@@ -98,9 +99,9 @@ public final class TianshuDedicatedServerBenchmark {
         }
         state = setupWorld(level, origin);
         System.out.printf(Locale.ROOT,
-                "TIANSHU_DEDICATED_BENCH_START scenario=%s bgMs=%.1f providers=%d blockedJobs=%d fastJobs=%d "
+                "TIANSHU_DEDICATED_BENCH_START scenario=%s normalBatch=%s bgMs=%.1f providers=%d blockedJobs=%d fastJobs=%d "
                         + "setup=%d control=%d warmup=%d sample=%d%n",
-                SCENARIO, BG_MS, state.providers.size(), BLOCKED_JOBS, FAST_JOBS,
+                SCENARIO, NORMAL_BATCH, BG_MS, state.providers.size(), BLOCKED_JOBS, FAST_JOBS,
                 SETUP_TICKS, CONTROL_TICKS, WARMUP_TICKS, SAMPLE_TICKS);
     }
 
@@ -266,6 +267,7 @@ public final class TianshuDedicatedServerBenchmark {
         }
 
         var controller = (TianshuSupercomputerControllerBlockEntity) level.getBlockEntity(cpuPos);
+        controller.setAdaptiveBatchNormalProvidersEnabled(NORMAL_BATCH);
         return new State(controller, providers, (long) (BG_MS * 1_000_000.0));
     }
 
@@ -403,14 +405,14 @@ public final class TianshuDedicatedServerBenchmark {
         if (s.steadyFastCompleted <= 0L) violations.add("noFastProgress");
 
         System.out.printf(Locale.ROOT,
-                "TIANSHU_DEDICATED_BENCH scenario=%s tier=%s bgTarget=%.1f providers=%d "
+                "TIANSHU_DEDICATED_BENCH scenario=%s normalBatch=%s tier=%s bgTarget=%.1f providers=%d "
                         + "bgMean=%.3f bgP99=%.3f controlTps=%.2f "
                         + "workMean=%.3f workP95=%.3f workP99=%.3f workMax=%.3f "
                         + "meanDelta=%.3f(lim=%.1f) p99Delta=%.3f(lim=%.1f) "
                         + "over50=%d over100=%d coldTick=%.3f coldDelta=%.3f warmupMax=%.3f "
                         + "minTps1200=%.2f windowsBelow20=%d/%d longestDropWin=%d "
                         + "steadyFast=%d steadyBlocked=%d bytesMean=%.0f gcCount=%d gcPauseMs=%d violations=%s%n",
-                SCENARIO, tier, BG_MS, s.providers.size(),
+                SCENARIO, NORMAL_BATCH, tier, BG_MS, s.providers.size(),
                 bgMean, bgP99, controlTps,
                 workMean, workP95, workP99, workMax,
                 meanDelta, meanLimit, p99Delta, p99Limit,

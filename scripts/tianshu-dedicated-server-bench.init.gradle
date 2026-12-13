@@ -30,6 +30,7 @@ enable-query=false
             gameDirectory = serverDir
             systemProperty 'ae2lt.tianshu.dedicatedBench', 'true'
             systemProperty 'ae2lt.tianshu.scenario', providers.gradleProperty('tianshuScenario').getOrElse('S1')
+            systemProperty 'ae2lt.tianshu.normalBatch', providers.gradleProperty('tianshuNormalBatch').getOrElse('false')
             systemProperty 'ae2lt.tianshu.bgMs', providers.gradleProperty('tianshuBgMs').getOrElse('10.0')
             systemProperty 'ae2lt.tianshu.providers', providers.gradleProperty('tianshuProviders').getOrElse('32')
             systemProperty 'ae2lt.tianshu.blockedJobs', providers.gradleProperty('tianshuBlockedJobs').getOrElse('40')

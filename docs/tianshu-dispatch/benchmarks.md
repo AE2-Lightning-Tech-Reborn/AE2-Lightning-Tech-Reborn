@@ -56,3 +56,26 @@
 | **`crafting.timewheel.*` 全量单测** | 395 项 | **402 项全绿**（含新增自适应 quantum / 退避早唤醒 / 优先队列 / 缓存失效测试） | 零回归 | 全绿 | 通过 |
 
 > **注（S2 同步步长现象记录）**：S2 合成压测夹具中 `blockedAllowThisTick = (t % 25 == 0)` 仅开放单个 tick，40 个阻塞任务自 tick 1 同步退避至最大步长 8（探测于 tick `16, 24, 32, ...`）恰好与 25 的倍数错位 1 tick，因此单测里 `blockedAccepted = 0`；真实世界机器空槽为持续状态且配合产物回流早唤醒，将在 Phase 3 GameTest 与 Phase 4 20 TPS 专用服中实测端到端吞吐。
+
+---
+
+## Phase 3 普通供应器自适应倍增与左上角开关实测验收
+
+### 验证命令
+```powershell
+.\gradlew.bat test "-Dae2lt.tianshu.acceptance=true" --tests "com.moakiee.ae2lt.crafting.timewheel.*" --tests "com.moakiee.ae2lt.logic.provider.ProviderTargetProbingTest" --info
+.\gradlew.bat --no-configuration-cache -I scripts/tianshu-dispatch-test.init.gradle runGameTestServer
+```
+
+### 实测结果（L1 417 项 + L3 6 项真实世界 GameTest）
+
+| 测项 | 层次 | 验证内容与实测表现 | 结果 |
+|---|---|---|---|
+| `TianshuNormalProviderBatchFilterTest`（7 项） | L1 | 池默认关闭/`localBatchAdapter()==null`/切换递增 `adapterEpoch`；全局适配器绝对优先；原生 `IBatchCraftingProvider` 绕过兜底；未知重写 `pushPattern` 子类与 `OverloadedPatternProviderLogic` 均被拒绝；非外部库存样板拒绝；全局注册表绝不含天枢适配器 | **7/7 通过** |
+| `dualTianshuAndVanillaCpuIsolation` | L3 | 同网双天枢（A 开、B 关）+ 原版 AE2 CPU（1k 存储）：1 tick 内天枢 A 批量推进 `256`（满 `copyCap`）、天枢 B 严格单份 `<= 128`（`dispatchCap`）、原版 CPU 严格单份 `<= 4` | **通过** |
+| `overloadedProviderIndependentControl` | L3 | 天枢开 + 过载供应器关 → 单份 `<= 128/t`；天枢关 + 过载供应器开 → 批量 `256/t`，互不覆盖 | **通过** |
+| `globalAdapterPriorityPreservedInRealWorld` | L3 | 注册临时高优全局适配器，天枢开关开启时全局适配器命中，兜底桶收到 `0` | **通过** |
+| `safetyBoundariesFallbackToSingleCopy` | L3 | `BlockingMode == YES` 严格推 `1` 份停等；`LockCraftingMode == LOCK_UNTIL_RESULT` 严格推 `1` 份上锁；分子装配室合成样板正常走单份产出全部 `16` 块木板 | **通过** |
+| `tinyBufferFallbackAndMultiInputOverflowClamp` | L3 | 单份 128 圆石进 64 格单槽箱退回原版 `sendList` 慢喂全部 `256` 交付无卡单；双原料共享单槽溢出后铁/金提交量严格相等零丢失 | **通过** |
+| `hotToggleAndNbtPersistenceRoundTrip` | L3 | NBT 保存/重载保留 `AdaptiveBatchNormalProviders=true` 并同步 `cpuPool`；订单运行中连续热切 OFF→ON→OFF→ON，次 tick 吞吐立即从 `<=128/t` 跃升至 `256/t`，全部 `1,600` 份零丢失完成 | **通过** |
+| **总耗时（L3 6 项真实世界）** | L3 | `All 6 required tests passed :)`（`3.520 s`） | **6/6 通过** |

@@ -60,6 +60,7 @@ import appeng.crafting.inv.ListCraftingInventory;
 import appeng.hooks.ticking.TickHandler;
 import appeng.me.service.CraftingService;
 
+import com.moakiee.thunderbolt.api.crafting.batch.BatchProviderAdapter;
 import com.moakiee.thunderbolt.core.crafting.batch.BatchExecutor;
 import com.moakiee.thunderbolt.core.crafting.batch.BatchCpuAccounting;
 import com.moakiee.thunderbolt.api.crafting.batch.BatchTaskHandle;
@@ -465,6 +466,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 maxCopies,
                 dispatchSchedule,
                 TickHandler.instance().getCurrentTick(),
+                null,
                 0L);
     }
 
@@ -474,11 +476,19 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                                 long maxCopies,
                                 TickProviderDispatchSchedule dispatchSchedule,
                                 long now,
+                                @Nullable BatchProviderAdapter localAdapter,
                                 long adapterEpoch) {
         if (!execution.tryEnter()) return TickUsage.EMPTY;
         try {
             return dispatchPhysicalQuantum(
-                    energyService, craftingService, maxOps, maxCopies, dispatchSchedule, now, adapterEpoch);
+                    energyService,
+                    craftingService,
+                    maxOps,
+                    maxCopies,
+                    dispatchSchedule,
+                    now,
+                    localAdapter,
+                    adapterEpoch);
         } finally {
             execution.leave();
         }
@@ -589,6 +599,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                                               int maxOps, long maxCopies,
                                               TickProviderDispatchSchedule dispatchSchedule,
                                               long now,
+                                              @Nullable BatchProviderAdapter localAdapter,
                                               long adapterEpoch) {
         if (!beginPhysicalSchedulingTick(now)) {
             return TickUsage.EMPTY;
@@ -626,6 +637,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 level,
                 dispatchSchedule,
                 now,
+                localAdapter,
                 adapterEpoch);
     }
 
@@ -643,6 +655,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                     level,
                     standaloneDispatchSchedule,
                     now,
+                    null,
                     0L).successfulDispatches();
         } finally {
             execution.leave();
@@ -657,6 +670,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                                               Level level,
                                               TickProviderDispatchSchedule dispatchSchedule,
                                               long now,
+                                              @Nullable BatchProviderAdapter localAdapter,
                                               long adapterEpoch) {
         var activeJob = this.job;
         if (activeJob == null || maxOps <= 0 || requestedCopyLimit <= 0L) {
@@ -735,6 +749,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                             craftingService,
                             energyService,
                             dispatchSchedule,
+                            localAdapter,
                             adapterEpoch);
                     if (batchResult.consumedCpuOps() > 0) {
                         resetBusyBackoff(task);
@@ -907,6 +922,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                                                          CraftingService craftingService,
                                                          IEnergyService energyService,
                                                          TickProviderDispatchSchedule dispatchSchedule,
+                                                         @Nullable BatchProviderAdapter localAdapter,
                                                          long adapterEpoch) {
         var activeJob = this.job;
         if (activeJob == null) {
@@ -942,24 +958,35 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             return BatchExecutor.BatchRunResult.EMPTY;
         }
 
-        var result = TimeWheelBatchInputAllocation.withAllocator(
-                details, inventory, activeJob.inputAllocator, () -> BatchExecutor.runBatchOnly(
-                remainingOps,
-                BatchCpuAccounting.Mode.SUCCESSFUL_DISPATCH,
-                craftingService,
-                energyService,
-                scratchBatchJobView.bind(activeJob, details),
-                inventory,
-                batchedByTask,
-                () -> {
-                    cpu.markDirty();
-                    postPatternOutputsChange(details);
-                },
-                reservedSeedStock(details),
-                1,
-                remainingCopies,
-                cpu.hasUnboundedBatch(),
-                dispatchSchedule));
+        var tianshuAdapter = localAdapter instanceof TianshuNormalProviderBatchAdapter adapter ? adapter : null;
+        var previousFilter = tianshuAdapter != null
+                ? tianshuAdapter.setAvailabilityFilter(integrations::isAvailable) : null;
+        final BatchExecutor.BatchRunResult result;
+        try {
+            result = TimeWheelBatchInputAllocation.withAllocator(
+                    details, inventory, activeJob.inputAllocator, () -> BatchExecutor.runBatchOnly(
+                            remainingOps,
+                            BatchCpuAccounting.Mode.SUCCESSFUL_DISPATCH,
+                            craftingService,
+                            energyService,
+                            scratchBatchJobView.bind(activeJob, details),
+                            inventory,
+                            batchedByTask,
+                            () -> {
+                                cpu.markDirty();
+                                postPatternOutputsChange(details);
+                            },
+                            reservedSeedStock(details),
+                            1,
+                            remainingCopies,
+                            cpu.hasUnboundedBatch(),
+                            dispatchSchedule,
+                            localAdapter));
+        } finally {
+            if (tianshuAdapter != null) {
+                tianshuAdapter.setAvailabilityFilter(previousFilter);
+            }
+        }
         if (result.dispatchedCopies() > 0) {
             // T is a per-virtual-CPU tick budget, not a per-call width. Let the time wheel revisit
             // the task while its private T and the physical CPU's shared successful-dispatch

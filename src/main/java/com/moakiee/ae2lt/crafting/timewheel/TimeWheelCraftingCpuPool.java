@@ -38,6 +38,7 @@ import appeng.hooks.ticking.TickHandler;
 
 import com.moakiee.ae2lt.crafting.runtime.CraftingExecutionState;
 import com.moakiee.ae2lt.crafting.runtime.CraftingTickBudget;
+import com.moakiee.thunderbolt.api.crafting.batch.BatchProviderAdapter;
 import com.moakiee.thunderbolt.core.crafting.batch.TickProviderDispatchSchedule;
 import com.moakiee.thunderbolt.core.crafting.plan.LoopCraftingPlan;
 import com.moakiee.thunderbolt.api.crafting.cpu.ExtendedCraftingCpuCluster;
@@ -65,6 +66,9 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
     private boolean fastPlanningEnabled = true;
     private long remainingStorage;
     private boolean cpuListChanged;
+    private boolean normalProviderAdaptiveBatchEnabled;
+    @Nullable
+    private TianshuNormalProviderBatchAdapter normalProviderBatchAdapter;
     private long adapterEpoch;
     private final CraftingExecutionState execution = new CraftingExecutionState();
     private final CraftingTickBudget tickBudget = new CraftingTickBudget();
@@ -113,6 +117,30 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
 
     public void bumpAdapterEpoch() {
         adapterEpoch++;
+    }
+
+    public boolean isNormalProviderAdaptiveBatchEnabled() {
+        return normalProviderAdaptiveBatchEnabled;
+    }
+
+    public void setNormalProviderAdaptiveBatchEnabled(boolean enabled) {
+        if (this.normalProviderAdaptiveBatchEnabled != enabled) {
+            this.normalProviderAdaptiveBatchEnabled = enabled;
+            bumpAdapterEpoch();
+        }
+    }
+
+    @Nullable
+    public BatchProviderAdapter localBatchAdapter() {
+        if (!normalProviderAdaptiveBatchEnabled) {
+            return null;
+        }
+        var adapter = normalProviderBatchAdapter;
+        if (adapter == null) {
+            adapter = new TianshuNormalProviderBatchAdapter();
+            normalProviderBatchAdapter = adapter;
+        }
+        return adapter;
     }
 
     public void reconfigure(long totalStorage,
@@ -185,6 +213,7 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         }
 
         long currentAdapterEpoch = this.adapterEpoch;
+        var currentLocalAdapter = localBatchAdapter();
         try {
             ProductiveDispatchScheduler.runAdaptive(
                     tickBudget.remainingOperations(),
@@ -194,7 +223,13 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
                     (scheduled, allowance) -> {
                         if (scheduled.remainingCopies <= 0L) return 0;
                         var usage = tickScheduledCpu(
-                                scheduled, allowance, energyService, craftingService, now, currentAdapterEpoch);
+                                scheduled,
+                                allowance,
+                                energyService,
+                                craftingService,
+                                now,
+                                currentLocalAdapter,
+                                currentAdapterEpoch);
                         latestChange[0] = Math.max(
                                 latestChange[0],
                                 scheduled.entry.cpu().getCraftingLogic().getWaitingKeysModifiedOnTick());
@@ -220,6 +255,7 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
             IEnergyService energyService,
             CraftingService craftingService,
             long now,
+            @Nullable BatchProviderAdapter localAdapter,
             long currentAdapterEpoch) {
         var logic = scheduled.entry.cpu().getCraftingLogic();
         int before = logic.successfulDispatchesInTick(now);
@@ -231,6 +267,7 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
                     scheduled.remainingCopies,
                     dispatchSchedule,
                     now,
+                    localAdapter,
                     currentAdapterEpoch);
             if (scheduled.remainingCopies != Long.MAX_VALUE) {
                 scheduled.remainingCopies = Math.max(

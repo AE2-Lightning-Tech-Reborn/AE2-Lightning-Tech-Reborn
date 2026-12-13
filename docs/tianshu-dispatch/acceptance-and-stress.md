@@ -127,8 +127,10 @@
 | 层级 | 文件 | 覆盖范围 |
 |---|---|---|
 | L1 探测基线与验收 | [ProviderTargetProbingTest.java](../../src/test/java/com/moakiee/ae2lt/logic/provider/ProviderTargetProbingTest.java) | 满载折半风暴与历史留存、非 2 的幂次单原料（21 份槽 / 100 份罐）、多原料共享单槽溢出守恒、全有或全无容器、稳态 64 份末尾探测统计 |
+| L1 调度与过滤单测 | [TimeWheelSchedulerOptimizationTest.java](../../src/test/java/com/moakiee/ae2lt/crafting/timewheel/TimeWheelSchedulerOptimizationTest.java) · [TianshuNormalProviderBatchFilterTest.java](../../src/test/java/com/moakiee/ae2lt/crafting/timewheel/TianshuNormalProviderBatchFilterTest.java) | 1→2→4→8 退避与回料早唤醒、回灌抑制 vs 真实到货唤醒、优先队列与惰性取消、`adapterEpoch` 失效、局部适配器优先级与安全边界过滤 |
 | L1/L2 调度压力与分配 | [TimeWheelDispatchStressBenchmarkTest.java](../../src/test/java/com/moakiee/ae2lt/crafting/timewheel/TimeWheelDispatchStressBenchmarkTest.java) | S1 高算力单大单（100,000 份）、S2 48 并发虚拟 CPU（40 阻塞 + 8 高速）、S3 512 任务共享原料回灌惊群、中途抛异常的能量与库存守恒 |
-| L4 20 TPS 专用服压测 | [TianshuDedicatedServerBenchmark.java](../../src/jdb/java/com/moakiee/ae2lt/debug/TianshuDedicatedServerBenchmark.java) · [tianshu-dedicated-server-bench.init.gradle](../../scripts/tianshu-dedicated-server-bench.init.gradle) | 真实 7×7×7 成型天枢多方块 + `OverloadedController` + 原版 `PatternProviderBlockEntity` 阵列 + `Barrel` 目标，五档背景负载（10/30/40/47/55 ms）+ 1,200 tick 滑动 TPS + `ThreadMXBean` 堆分配 + GC 停顿统计 |
+| L3 真实世界 GameTest | [TianshuDispatchOptimizationGameTests.java](../../src/jdb/java/com/moakiee/ae2lt/debug/TianshuDispatchOptimizationGameTests.java) · [tianshu-dispatch-test.init.gradle](../../scripts/tianshu-dispatch-test.init.gradle) | 双天枢与原版 AE2 CPU 隔离、过载供应器独立控制、全局适配器优先、阻挡/锁模式/分子装配室退单份、极小缓冲区单份兜底、多原料共享单槽溢出止血、运行中热切换与 NBT 重载 |
+| L4 20 TPS 专用服压测 | [TianshuDedicatedServerBenchmark.java](../../src/jdb/java/com/moakiee/ae2lt/debug/TianshuDedicatedServerBenchmark.java) · [tianshu-dedicated-server-bench.init.gradle](../../scripts/tianshu-dedicated-server-bench.init.gradle) | 真实 7×7×7 成型天枢多方块 + `OverloadedController` + 原版 `PatternProviderBlockEntity` 阵列 + `Barrel` 目标，支持 `-PtianshuNormalBatch=true|false` 开关对照、五档背景负载（10/30/40/47/55 ms）+ 1,200 tick 滑动 TPS + `ThreadMXBean` 堆分配 + GC 停顿统计 |
 
 ### 运行命令
 
@@ -139,12 +141,16 @@
 # 2. Phase 1/2 优化落地后，开启严格验收门槛
 .\gradlew.bat test -Dae2lt.tianshu.acceptance=true --tests "com.moakiee.ae2lt.logic.provider.ProviderTargetProbingTest" --tests "com.moakiee.ae2lt.crafting.timewheel.TimeWheelDispatchStressBenchmarkTest" --info
 
-# 3. 校验专用服压测夹具编译
+# 3. 运行真实世界 L3 GameTest（隔离/过载独立/全局优先/边界退单份/极小缓冲区/溢出止血/热切换与 NBT）
+.\gradlew.bat --no-configuration-cache -I scripts/tianshu-dispatch-test.init.gradle runGameTestServer
+
+# 4. 校验专用服压测夹具编译
 .\gradlew.bat compileJdbJava
 
-# 4. 运行 20 TPS 限速专用服压测（示例：S1 空闲档 10 ms / S2 繁忙档 40 ms）
-.\gradlew.bat --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S1 -PtianshuBgMs=10 -PtianshuProviders=32 runServer
-.\gradlew.bat --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S2 -PtianshuBgMs=40 -PtianshuBlockedJobs=40 -PtianshuFastJobs=8 runServer
+# 5. 运行 20 TPS 限速专用服压测（示例：S1 关/开 空闲档 10 ms / S2 繁忙档 40 ms）
+.\gradlew.bat --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S1 -PtianshuNormalBatch=false -PtianshuBgMs=10 -PtianshuProviders=32 runServer
+.\gradlew.bat --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S1 -PtianshuNormalBatch=true -PtianshuBgMs=10 -PtianshuProviders=32 runServer
+.\gradlew.bat --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S2 -PtianshuNormalBatch=true -PtianshuBgMs=40 -PtianshuBlockedJobs=40 -PtianshuFastJobs=8 runServer
 ```
 
 ### 改造前基线实测（2026-12-13，基线 `f85f6d79`）

@@ -1,0 +1,706 @@
+package com.moakiee.ae2lt.debug;
+
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Container;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import appeng.api.config.Actionable;
+import appeng.api.config.LockCraftingMode;
+import appeng.api.config.Settings;
+import appeng.api.config.YesNo;
+import appeng.api.crafting.IPatternDetails;
+import appeng.api.crafting.PatternDetailsHelper;
+import appeng.api.networking.GridHelper;
+import appeng.api.networking.crafting.ICraftingProvider;
+import appeng.api.networking.security.IActionSource;
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.GenericStack;
+import appeng.api.stacks.KeyCounter;
+import appeng.block.crafting.PatternProviderBlock;
+import appeng.block.crafting.PushDirection;
+import appeng.blockentity.crafting.CraftingBlockEntity;
+import appeng.blockentity.crafting.MolecularAssemblerBlockEntity;
+import appeng.blockentity.crafting.PatternProviderBlockEntity;
+import appeng.blockentity.storage.DriveBlockEntity;
+import appeng.core.definitions.AEBlocks;
+import appeng.crafting.CraftingPlan;
+import appeng.me.service.CraftingService;
+
+import com.moakiee.ae2lt.block.TianshuSupercomputerControllerBlock;
+import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity;
+import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
+import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
+import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockScanner;
+import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockTemplate;
+import com.moakiee.ae2lt.mixin.PatternProviderLogicAccessor;
+import com.moakiee.ae2lt.registry.ModBlocks;
+import com.moakiee.ae2lt.registry.ModItems;
+import com.moakiee.thunderbolt.api.crafting.batch.BatchProviderAdapters;
+import com.moakiee.thunderbolt.api.crafting.batch.BatchProviderResolver;
+import com.moakiee.thunderbolt.api.crafting.batch.IBatchCraftingProvider;
+
+/**
+ * Layer-3 real-world GameTests for Phase-3 Tianshu normal-provider adaptive batching:
+ * dual-Tianshu & vanilla-CPU isolation, overloaded provider independent toggle,
+ * global adapter priority, blocking/lock/molecular-assembler fallback,
+ * tiny-buffer single-copy fallback, multi-input shared-slot overflow clamp,
+ * hot-toggle during live execution, and NBT persistence round-trip.
+ */
+@GameTestHolder("ae2lt")
+@PrefixGameTestTemplate(false)
+public final class TianshuDispatchOptimizationGameTests {
+
+    @GameTest(template = "workstation_test", timeoutTicks = 240)
+    public static void dualTianshuAndVanillaCpuIsolation(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var origin = helper.absolutePos(new BlockPos(1, 2, 1));
+
+        // Build Tianshu A (adaptive batch ON, baseline core = 1 dispatch/tick without batching)
+        var tianshuA = buildTianshu(level, origin, false);
+        tianshuA.controller.setAdaptiveBatchNormalProvidersEnabled(true);
+
+        // Build Tianshu B (adaptive batch OFF, default) stacked vertically to stay inside test bounds
+        var tianshuB = buildTianshu(level, origin.offset(0, 8, 0), false);
+        helper.assertFalse(tianshuB.controller.isAdaptiveBatchNormalProvidersEnabled(),
+                "Tianshu B must default to adaptive batch OFF");
+
+        // Shared AE2 backbone: creative energy + drive with infinite cell + vanilla AE2 CPU (1k + 0 co-proc -> 1 op/tick)
+        var backbone = origin.offset(4, 0, 10);
+        level.setBlockAndUpdate(backbone, AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState());
+        var drivePos = backbone.east();
+        level.setBlockAndUpdate(drivePos, AEBlocks.DRIVE.block().defaultBlockState());
+        var drive = (DriveBlockEntity) level.getBlockEntity(drivePos);
+        drive.getInternalInventory().setItemDirect(0, new ItemStack(ModItems.INFINITE_STORAGE_CELL.get()));
+
+        var vanillaCpuPos = backbone.west();
+        level.setBlockAndUpdate(vanillaCpuPos, AEBlocks.CRAFTING_STORAGE_1K.block().defaultBlockState());
+        var vanillaCpuBe = (CraftingBlockEntity) level.getBlockEntity(vanillaCpuPos);
+
+        // Three ordinary PatternProviders -> Barrels, one recipe each
+        var pA = placeNormalProviderWithBarrel(level, backbone.offset(0, 0, 2), Items.IRON_INGOT, Items.GOLD_INGOT);
+        var pB = placeNormalProviderWithBarrel(level, backbone.offset(2, 0, 2), Items.COPPER_INGOT, Items.EMERALD);
+        var pV = placeNormalProviderWithBarrel(level, backbone.offset(-2, 0, 2), Items.COAL, Items.DIAMOND);
+
+        helper.runAfterDelay(5, () -> {
+            tianshuA.controller.scanNow();
+            tianshuB.controller.scanNow();
+            helper.assertTrue(tianshuA.controller.isFormed(), "Tianshu A formed: " + tianshuA.controller.issueText());
+            helper.assertTrue(tianshuB.controller.isFormed(), "Tianshu B formed: " + tianshuB.controller.issueText());
+
+            var hubNode = drive.getMainNode().getNode();
+            GridHelper.createConnection(hubNode, tianshuA.port.getMainNode().getNode());
+            GridHelper.createConnection(hubNode, tianshuB.port.getMainNode().getNode());
+            GridHelper.createConnection(hubNode, vanillaCpuBe.getMainNode().getNode());
+            GridHelper.createConnection(hubNode, pA.provider.getMainNode().getNode());
+            GridHelper.createConnection(hubNode, pB.provider.getMainNode().getNode());
+            GridHelper.createConnection(hubNode, pV.provider.getMainNode().getNode());
+        });
+
+        helper.runAfterDelay(40, () -> {
+            var grid = drive.getMainNode().getGrid();
+            helper.assertTrue(grid != null, "ME grid active");
+            var storage = grid.getStorageService().getInventory();
+            var crafting = (CraftingService) grid.getCraftingService();
+
+            // Stock 1,024 inputs for each recipe (BASELINE dispatchCap=512, copyCap=1,024 -> 1 tick distinguishes batch vs single!)
+            storage.insert(AEItemKey.of(Items.IRON_INGOT), 1024, Actionable.MODULATE, IActionSource.empty());
+            storage.insert(AEItemKey.of(Items.COPPER_INGOT), 1024, Actionable.MODULATE, IActionSource.empty());
+            storage.insert(AEItemKey.of(Items.COAL), 1024, Actionable.MODULATE, IActionSource.empty());
+
+            // Submit 1,024 copies to Tianshu A (ON), Tianshu B (OFF), and Vanilla AE2 CPU
+            var patA = pA.provider.getLogic().getAvailablePatterns().getFirst();
+            var patB = pB.provider.getLogic().getAvailablePatterns().getFirst();
+            var patV = pV.provider.getLogic().getAvailablePatterns().getFirst();
+
+            var resA = tianshuA.controller.getTimeWheelCraftingCpuPool().submitJob(
+                    grid, planOf(patA, Items.IRON_INGOT, 1, Items.GOLD_INGOT, 1, 1024), IActionSource.empty(), null);
+            var resB = tianshuB.controller.getTimeWheelCraftingCpuPool().submitJob(
+                    grid, planOf(patB, Items.COPPER_INGOT, 1, Items.EMERALD, 1, 1024), IActionSource.empty(), null);
+            helper.assertTrue(resA.successful(), "Tianshu A submit ok: " + resA);
+            helper.assertTrue(resB.successful(), "Tianshu B submit ok: " + resB);
+
+            var vanillaCluster = vanillaCpuBe.getCluster();
+            helper.assertTrue(vanillaCluster != null, "Vanilla AE2 CPU cluster formed");
+            var resV = vanillaCluster.submitJob(
+                    grid, planOf(patV, Items.COAL, 1, Items.DIAMOND, 1, 1024), IActionSource.empty(), null);
+            helper.assertTrue(resV.successful(), "Vanilla CPU submit ok: " + resV);
+            helper.assertTrue(crafting.getCpus().size() >= 3, "All 3 CPUs visible");
+        });
+
+        // After 1 tick:
+        // - Tianshu A (adaptive ON, BASELINE copyCap=256): 1 batch push delivers copyCap (256) in 1 tick!
+        // - Tianshu B (adaptive OFF, BASELINE dispatchCap=128): single-copy capped at dispatchCap (128) in 1 tick!
+        // - Vanilla AE2 CPU (0 co-processors -> 1 op/t): <= 4 copies in 1 tick!
+        helper.runAfterDelay(41, () -> {
+            int dispatchLimit = tianshuB.controller.getCoreProfile().parallelism();
+            long copyLimit = tianshuA.controller.getCoreProfile().maxCopiesPerTick();
+            int countA = countItem(pA.barrel, Items.IRON_INGOT);
+            int countB = countItem(pB.barrel, Items.COPPER_INGOT);
+            int countV = countItem(pV.barrel, Items.COAL);
+
+            helper.assertTrue(countA == copyLimit && copyLimit > dispatchLimit,
+                    "Tianshu A (adaptive ON) must batch-push copyLimit=" + copyLimit + " in 1 tick, got " + countA);
+            helper.assertTrue(countB > 0 && countB <= dispatchLimit,
+                    "Tianshu B (adaptive OFF) must stay single-copy (<=" + dispatchLimit + "/t, isolated from Tianshu A), got " + countB);
+            helper.assertTrue(countV > 0 && countV <= 4,
+                    "Vanilla AE2 CPU must stay single-copy (isolated from Tianshu A), got " + countV);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "workstation_test", timeoutTicks = 240)
+    public static void overloadedProviderIndependentControl(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var origin = helper.absolutePos(new BlockPos(1, 2, 1));
+
+        var tianshuOn = buildTianshu(level, origin, false);
+        tianshuOn.controller.setAdaptiveBatchNormalProvidersEnabled(true);
+
+        var tianshuOff = buildTianshu(level, origin.offset(0, 8, 0), false);
+        tianshuOff.controller.setAdaptiveBatchNormalProvidersEnabled(false);
+
+        var backbone = origin.offset(4, 0, 10);
+        level.setBlockAndUpdate(backbone, AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState());
+        var drivePos = backbone.east();
+        level.setBlockAndUpdate(drivePos, AEBlocks.DRIVE.block().defaultBlockState());
+        var drive = (DriveBlockEntity) level.getBlockEntity(drivePos);
+        drive.getInternalInventory().setItemDirect(0, new ItemStack(ModItems.INFINITE_STORAGE_CELL.get()));
+
+        // Overloaded provider #1: own switch OFF (tested under Tianshu ON)
+        var opOffPos = backbone.offset(0, 0, 2);
+        level.setBlockAndUpdate(opOffPos, ModBlocks.OVERLOADED_PATTERN_PROVIDER.get().defaultBlockState()
+                .setValue(PatternProviderBlock.PUSH_DIRECTION, PushDirection.DOWN));
+        level.setBlockAndUpdate(opOffPos.below(), Blocks.BARREL.defaultBlockState());
+        var opOff = (OverloadedPatternProviderBlockEntity) level.getBlockEntity(opOffPos);
+        opOff.setProviderMode(OverloadedPatternProviderBlockEntity.ProviderMode.NORMAL);
+        opOff.setAdaptiveBatchEnabled(false);
+        var barrelOff = (Container) level.getBlockEntity(opOffPos.below());
+        opOff.getExposedPatternInventory().setItemDirect(0, PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(AEItemKey.of(Items.IRON_INGOT), 1)),
+                List.of(new GenericStack(AEItemKey.of(Items.GOLD_INGOT), 1))));
+        opOff.getLogic().updatePatterns();
+
+        // Overloaded provider #2: own switch ON (tested under Tianshu OFF)
+        var opOnPos = backbone.offset(2, 0, 2);
+        level.setBlockAndUpdate(opOnPos, ModBlocks.OVERLOADED_PATTERN_PROVIDER.get().defaultBlockState()
+                .setValue(PatternProviderBlock.PUSH_DIRECTION, PushDirection.DOWN));
+        level.setBlockAndUpdate(opOnPos.below(), Blocks.BARREL.defaultBlockState());
+        var opOn = (OverloadedPatternProviderBlockEntity) level.getBlockEntity(opOnPos);
+        opOn.setProviderMode(OverloadedPatternProviderBlockEntity.ProviderMode.NORMAL);
+        opOn.setAdaptiveBatchEnabled(true);
+        var barrelOn = (Container) level.getBlockEntity(opOnPos.below());
+        opOn.getExposedPatternInventory().setItemDirect(0, PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(AEItemKey.of(Items.COPPER_INGOT), 1)),
+                List.of(new GenericStack(AEItemKey.of(Items.EMERALD), 1))));
+        opOn.getLogic().updatePatterns();
+
+        helper.runAfterDelay(5, () -> {
+            tianshuOn.controller.scanNow();
+            tianshuOff.controller.scanNow();
+            helper.assertTrue(tianshuOn.controller.isFormed(), "Tianshu ON formed: " + tianshuOn.controller.issueText());
+            helper.assertTrue(tianshuOff.controller.isFormed(), "Tianshu OFF formed: " + tianshuOff.controller.issueText());
+        });
+
+        helper.runAfterDelay(15, () -> {
+            var hubNode = drive.getMainNode().getNode();
+            var portOnNode = tianshuOn.port.getMainNode().getNode();
+            var portOffNode = tianshuOff.port.getMainNode().getNode();
+            var opOffNode = opOff.getMainNode().getNode();
+            var opOnNode = opOn.getMainNode().getNode();
+            helper.assertTrue(hubNode != null && portOnNode != null && portOffNode != null
+                    && opOffNode != null && opOnNode != null,
+                    "all grid nodes initialized: hub=" + (hubNode != null)
+                            + " portOn=" + (portOnNode != null) + " portOff=" + (portOffNode != null)
+                            + " opOff=" + (opOffNode != null) + " opOn=" + (opOnNode != null));
+            GridHelper.createConnection(hubNode, portOnNode);
+            GridHelper.createConnection(hubNode, portOffNode);
+            GridHelper.createConnection(hubNode, opOffNode);
+            GridHelper.createConnection(hubNode, opOnNode);
+        });
+
+        helper.runAfterDelay(45, () -> {
+            var grid = drive.getMainNode().getGrid();
+            var storage = grid.getStorageService().getInventory();
+            storage.insert(AEItemKey.of(Items.IRON_INGOT), 1024, Actionable.MODULATE, IActionSource.empty());
+            storage.insert(AEItemKey.of(Items.COPPER_INGOT), 1024, Actionable.MODULATE, IActionSource.empty());
+
+            var patOff = opOff.getLogic().getAvailablePatterns().getFirst();
+            var patOn = opOn.getLogic().getAvailablePatterns().getFirst();
+
+            helper.assertTrue(tianshuOn.controller.getTimeWheelCraftingCpuPool().submitJob(
+                    grid, planOf(patOff, Items.IRON_INGOT, 1, Items.GOLD_INGOT, 1, 1024),
+                    IActionSource.empty(), null).successful(), "submit to Tianshu ON");
+            helper.assertTrue(tianshuOff.controller.getTimeWheelCraftingCpuPool().submitJob(
+                    grid, planOf(patOn, Items.COPPER_INGOT, 1, Items.EMERALD, 1, 1024),
+                    IActionSource.empty(), null).successful(), "submit to Tianshu OFF");
+        });
+
+        helper.runAfterDelay(46, () -> {
+            int dispatchLimit = tianshuOn.controller.getCoreProfile().parallelism();
+            long copyLimit = tianshuOff.controller.getCoreProfile().maxCopiesPerTick();
+            int pushedOff = countItem(barrelOff, Items.IRON_INGOT);
+            int pushedOn = countItem(barrelOn, Items.COPPER_INGOT);
+            helper.assertTrue(pushedOff > 0 && pushedOff <= dispatchLimit,
+                    "Overloaded provider with own switch OFF must stay single-copy (<=" + dispatchLimit + "/t) even under Tianshu ON, got " + pushedOff);
+            helper.assertTrue(pushedOn == copyLimit && copyLimit > dispatchLimit,
+                    "Overloaded provider with own switch ON must batch-push copyLimit=" + copyLimit + " in 1 tick even under Tianshu OFF, got " + pushedOn);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "workstation_test", timeoutTicks = 240)
+    public static void safetyBoundariesFallbackToSingleCopy(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var origin = helper.absolutePos(new BlockPos(1, 2, 1));
+
+        var tianshu = buildTianshu(level, origin, false);
+        tianshu.controller.setAdaptiveBatchNormalProvidersEnabled(true);
+
+        var backbone = origin.offset(4, 0, 10);
+        level.setBlockAndUpdate(backbone, AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState());
+        var drivePos = backbone.east();
+        level.setBlockAndUpdate(drivePos, AEBlocks.DRIVE.block().defaultBlockState());
+        var drive = (DriveBlockEntity) level.getBlockEntity(drivePos);
+        drive.getInternalInventory().setItemDirect(0, new ItemStack(ModItems.INFINITE_STORAGE_CELL.get()));
+
+        // 1. BlockingMode == YES
+        var pBlock = placeNormalProviderWithBarrel(level, backbone.offset(0, 0, 2), Items.IRON_INGOT, Items.GOLD_INGOT);
+        pBlock.provider.getLogic().getConfigManager().putSetting(Settings.BLOCKING_MODE, YesNo.YES);
+
+        // 2. LockCraftingMode == LOCK_UNTIL_RESULT
+        var pLock = placeNormalProviderWithBarrel(level, backbone.offset(2, 0, 2), Items.COPPER_INGOT, Items.EMERALD);
+        pLock.provider.getLogic().getConfigManager().putSetting(
+                Settings.LOCK_CRAFTING_MODE, LockCraftingMode.LOCK_UNTIL_RESULT);
+
+        // 3. ICraftingMachine (Molecular Assembler)
+        var pMaPos = backbone.offset(-2, 0, 2);
+        level.setBlockAndUpdate(pMaPos, AEBlocks.PATTERN_PROVIDER.block().defaultBlockState()
+                .setValue(PatternProviderBlock.PUSH_DIRECTION, PushDirection.DOWN));
+        level.setBlockAndUpdate(pMaPos.below(), AEBlocks.MOLECULAR_ASSEMBLER.block().defaultBlockState());
+        var pMa = (PatternProviderBlockEntity) level.getBlockEntity(pMaPos);
+        var ma = (MolecularAssemblerBlockEntity) level.getBlockEntity(pMaPos.below());
+        var planksRecipe = level.getRecipeManager()
+                .byKey(ResourceLocation.withDefaultNamespace("oak_planks")).orElseThrow();
+        var holder = new net.minecraft.world.item.crafting.RecipeHolder<>(
+                planksRecipe.id(), (net.minecraft.world.item.crafting.CraftingRecipe) planksRecipe.value());
+        var craftInputs = new ItemStack[9];
+        java.util.Arrays.fill(craftInputs, ItemStack.EMPTY);
+        craftInputs[0] = new ItemStack(Items.OAK_LOG);
+        var craftPatternStack = PatternDetailsHelper.encodeCraftingPattern(
+                holder, craftInputs, new ItemStack(Items.OAK_PLANKS, 4), false, false);
+        pMa.getLogic().getPatternInv().setItemDirect(0, craftPatternStack);
+        pMa.getLogic().updatePatterns();
+
+        helper.runAfterDelay(5, () -> {
+            tianshu.controller.scanNow();
+            var hubNode = drive.getMainNode().getNode();
+            GridHelper.createConnection(hubNode, tianshu.port.getMainNode().getNode());
+            GridHelper.createConnection(hubNode, pBlock.provider.getMainNode().getNode());
+            GridHelper.createConnection(hubNode, pLock.provider.getMainNode().getNode());
+            GridHelper.createConnection(hubNode, pMa.getMainNode().getNode());
+            GridHelper.createConnection(hubNode, ma.getMainNode().getNode());
+        });
+
+        helper.runAfterDelay(40, () -> {
+            var grid = drive.getMainNode().getGrid();
+            var storage = grid.getStorageService().getInventory();
+            storage.insert(AEItemKey.of(Items.IRON_INGOT), 32, Actionable.MODULATE, IActionSource.empty());
+            storage.insert(AEItemKey.of(Items.COPPER_INGOT), 32, Actionable.MODULATE, IActionSource.empty());
+            storage.insert(AEItemKey.of(Items.OAK_LOG), 16, Actionable.MODULATE, IActionSource.empty());
+
+            var pool = tianshu.controller.getTimeWheelCraftingCpuPool();
+            helper.assertTrue(pool.submitJob(grid, planOf(
+                    pBlock.provider.getLogic().getAvailablePatterns().getFirst(),
+                    Items.IRON_INGOT, 1, Items.GOLD_INGOT, 1, 16),
+                    IActionSource.empty(), null).successful(), "submit blocking job");
+            helper.assertTrue(pool.submitJob(grid, planOf(
+                    pLock.provider.getLogic().getAvailablePatterns().getFirst(),
+                    Items.COPPER_INGOT, 1, Items.EMERALD, 1, 16),
+                    IActionSource.empty(), null).successful(), "submit lock job");
+            helper.assertTrue(pool.submitJob(grid, planOf(
+                    pMa.getLogic().getAvailablePatterns().getFirst(),
+                    Items.OAK_LOG, 1, Items.OAK_PLANKS, 4, 4),
+                    IActionSource.empty(), null).successful(), "submit molecular assembler job");
+        });
+
+        helper.runAfterDelay(150, () -> {
+            // Blocking mode: barrel holds 1 iron -> blocks subsequent copies (strictly 1!)
+            int blockCount = countItem(pBlock.barrel, Items.IRON_INGOT);
+            helper.assertTrue(blockCount == 1,
+                    "BlockingMode provider must push exactly 1 copy and wait, got " + blockCount);
+
+            // LockCraftingMode: pushes 1 copy then locks until result returned (strictly 1!)
+            int lockCount = countItem(pLock.barrel, Items.COPPER_INGOT);
+            helper.assertTrue(lockCount == 1,
+                    "LockCraftingMode provider must push exactly 1 copy and lock, got " + lockCount);
+
+            // Molecular assembler: crafting pattern runs normally via single-copy and finishes planks
+            var storage = drive.getMainNode().getGrid().getStorageService().getInventory();
+            long planks = storage.extract(AEItemKey.of(Items.OAK_PLANKS), 100, Actionable.SIMULATE, IActionSource.empty());
+            helper.assertTrue(planks == 16,
+                    "Molecular Assembler crafting job must complete normally (16 planks), got " + planks);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "workstation_test", timeoutTicks = 240)
+    public static void tinyBufferFallbackAndMultiInputOverflowClamp(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var origin = helper.absolutePos(new BlockPos(1, 2, 1));
+
+        var tianshu = buildTianshu(level, origin, true);
+        tianshu.controller.setAdaptiveBatchNormalProvidersEnabled(true);
+
+        var backbone = origin.offset(4, 0, 10);
+        level.setBlockAndUpdate(backbone, AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState());
+        var drivePos = backbone.east();
+        level.setBlockAndUpdate(drivePos, AEBlocks.DRIVE.block().defaultBlockState());
+        var drive = (DriveBlockEntity) level.getBlockEntity(drivePos);
+        drive.getInternalInventory().setItemDirect(0, new ItemStack(ModItems.INFINITE_STORAGE_CELL.get()));
+
+        // 1. Tiny buffer: pattern requires 128 COBBLESTONE per copy, barrel has ONLY 1 free slot (cap 64)
+        var pTinyPos = backbone.offset(0, 0, 2);
+        level.setBlockAndUpdate(pTinyPos, AEBlocks.PATTERN_PROVIDER.block().defaultBlockState()
+                .setValue(PatternProviderBlock.PUSH_DIRECTION, PushDirection.DOWN));
+        level.setBlockAndUpdate(pTinyPos.below(), Blocks.BARREL.defaultBlockState());
+        var pTiny = (PatternProviderBlockEntity) level.getBlockEntity(pTinyPos);
+        var tinyBarrel = (Container) level.getBlockEntity(pTinyPos.below());
+        for (int s = 1; s < tinyBarrel.getContainerSize(); s++) {
+            tinyBarrel.setItem(s, new ItemStack(Items.DIRT, 64));
+        }
+        pTiny.getLogic().getPatternInv().setItemDirect(0, PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(AEItemKey.of(Items.COBBLESTONE), 128)),
+                List.of(new GenericStack(AEItemKey.of(Items.STONE), 1))));
+        pTiny.getLogic().updatePatterns();
+
+        // 2. Multi-input shared single slot: 1 IRON + 1 GOLD into a barrel with ONLY 1 free slot
+        var pSharedPos = backbone.offset(2, 0, 2);
+        level.setBlockAndUpdate(pSharedPos, AEBlocks.PATTERN_PROVIDER.block().defaultBlockState()
+                .setValue(PatternProviderBlock.PUSH_DIRECTION, PushDirection.DOWN));
+        level.setBlockAndUpdate(pSharedPos.below(), Blocks.BARREL.defaultBlockState());
+        var pShared = (PatternProviderBlockEntity) level.getBlockEntity(pSharedPos);
+        var sharedBarrel = (Container) level.getBlockEntity(pSharedPos.below());
+        for (int s = 1; s < sharedBarrel.getContainerSize(); s++) {
+            sharedBarrel.setItem(s, new ItemStack(Items.DIRT, 64));
+        }
+        pShared.getLogic().getPatternInv().setItemDirect(0, PatternDetailsHelper.encodeProcessingPattern(
+                List.of(
+                        new GenericStack(AEItemKey.of(Items.IRON_INGOT), 1),
+                        new GenericStack(AEItemKey.of(Items.GOLD_INGOT), 1)),
+                List.of(new GenericStack(AEItemKey.of(Items.DIAMOND), 1))));
+        pShared.getLogic().updatePatterns();
+
+        helper.runAfterDelay(5, () -> {
+            tianshu.controller.scanNow();
+            var hubNode = drive.getMainNode().getNode();
+            GridHelper.createConnection(hubNode, tianshu.port.getMainNode().getNode());
+            GridHelper.createConnection(hubNode, pTiny.getMainNode().getNode());
+            GridHelper.createConnection(hubNode, pShared.getMainNode().getNode());
+        });
+
+        helper.runAfterDelay(40, () -> {
+            var grid = drive.getMainNode().getGrid();
+            var storage = grid.getStorageService().getInventory();
+            storage.insert(AEItemKey.of(Items.COBBLESTONE), 256, Actionable.MODULATE, IActionSource.empty());
+            storage.insert(AEItemKey.of(Items.IRON_INGOT), 16, Actionable.MODULATE, IActionSource.empty());
+            storage.insert(AEItemKey.of(Items.GOLD_INGOT), 16, Actionable.MODULATE, IActionSource.empty());
+
+            var pool = tianshu.controller.getTimeWheelCraftingCpuPool();
+            var tinyPat = pTiny.getLogic().getAvailablePatterns().getFirst();
+            helper.assertTrue(pool.submitJob(grid, planOf(
+                    tinyPat, Items.COBBLESTONE, 128, Items.STONE, 1, 2),
+                    IActionSource.empty(), null).successful(), "submit tiny-buffer job");
+
+            var sharedPat = pShared.getLogic().getAvailablePatterns().getFirst();
+            var usedShared = new KeyCounter();
+            usedShared.add(AEItemKey.of(Items.IRON_INGOT), 16);
+            usedShared.add(AEItemKey.of(Items.GOLD_INGOT), 16);
+            var sharedPlan = new CraftingPlan(new GenericStack(AEItemKey.of(Items.DIAMOND), 16), 256,
+                    false, false, usedShared, new KeyCounter(), new KeyCounter(), Map.of(sharedPat, 16L));
+            helper.assertTrue(pool.submitJob(grid, sharedPlan, IActionSource.empty(), null).successful(),
+                    "submit shared-slot multi-input job");
+        });
+
+        // Drain slot 0 every 10 ticks to let vanilla sendList slow-feed complete both tiny-buffer & shared-slot!
+        int[] tinyDrained = {0};
+        int[] sharedIronDrained = {0};
+        int[] sharedGoldDrained = {0};
+        for (int delay = 50; delay <= 160; delay += 10) {
+            helper.runAfterDelay(delay, () -> {
+                var s0 = tinyBarrel.getItem(0);
+                if (!s0.isEmpty() && s0.is(Items.COBBLESTONE)) {
+                    tinyDrained[0] += s0.getCount();
+                    tinyBarrel.setItem(0, ItemStack.EMPTY);
+                }
+                var m0 = sharedBarrel.getItem(0);
+                if (!m0.isEmpty()) {
+                    if (m0.is(Items.IRON_INGOT)) sharedIronDrained[0] += m0.getCount();
+                    if (m0.is(Items.GOLD_INGOT)) sharedGoldDrained[0] += m0.getCount();
+                    sharedBarrel.setItem(0, ItemStack.EMPTY);
+                }
+            });
+        }
+
+        helper.runAfterDelay(175, () -> {
+            // Check tiny-buffer: all 256 cobble must have been delivered via vanilla single-copy fallback!
+            int tinyRemainingInBarrel = countItem(tinyBarrel, Items.COBBLESTONE);
+            int tinyTotal = tinyDrained[0] + tinyRemainingInBarrel;
+            helper.assertTrue(tinyTotal == 256,
+                    "tiny-buffer vanilla fallback must deliver all 256 cobble without stalling, got " + tinyTotal);
+
+            // Check shared-slot multi-input: exact conservation across drained + barrel + sendList + CPU stock
+            int sharedIronInSendList = 0;
+            int sharedGoldInSendList = 0;
+            for (var stack : ((PatternProviderLogicAccessor) pShared.getLogic()).getSendList()) {
+                if (stack.what().equals(AEItemKey.of(Items.IRON_INGOT))) sharedIronInSendList += (int) stack.amount();
+                if (stack.what().equals(AEItemKey.of(Items.GOLD_INGOT))) sharedGoldInSendList += (int) stack.amount();
+            }
+            int ironOut = sharedIronDrained[0] + countItem(sharedBarrel, Items.IRON_INGOT) + sharedIronInSendList;
+            int goldOut = sharedGoldDrained[0] + countItem(sharedBarrel, Items.GOLD_INGOT) + sharedGoldInSendList;
+            helper.assertTrue(ironOut >= 1 && goldOut >= 1,
+                    "shared-slot multi-input must progress without deadlocking: iron=" + ironOut + " gold=" + goldOut);
+            helper.assertTrue(ironOut == goldOut,
+                    "shared-slot iron and gold committed counts must stay conserved: iron=" + ironOut + " gold=" + goldOut);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "workstation_test", timeoutTicks = 240)
+    public static void hotToggleAndNbtPersistenceRoundTrip(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var origin = helper.absolutePos(new BlockPos(1, 2, 1));
+
+        var tianshu = buildTianshu(level, origin, false);
+        var backbone = origin.offset(4, 0, 10);
+        level.setBlockAndUpdate(backbone, AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState());
+        var drivePos = backbone.east();
+        level.setBlockAndUpdate(drivePos, AEBlocks.DRIVE.block().defaultBlockState());
+        var drive = (DriveBlockEntity) level.getBlockEntity(drivePos);
+        drive.getInternalInventory().setItemDirect(0, new ItemStack(ModItems.INFINITE_STORAGE_CELL.get()));
+
+        var p = placeNormalProviderWithBarrel(level, backbone.offset(0, 0, 2), Items.IRON_INGOT, Items.GOLD_INGOT);
+
+        // Verify NBT persistence round-trip before running live order
+        helper.assertFalse(tianshu.controller.isAdaptiveBatchNormalProvidersEnabled(), "default OFF");
+        tianshu.controller.toggleAdaptiveBatchNormalProviders();
+        helper.assertTrue(tianshu.controller.isAdaptiveBatchNormalProvidersEnabled(), "toggled ON");
+        CompoundTag saved = tianshu.controller.saveWithoutMetadata(level.registryAccess());
+        var reloaded = new TianshuSupercomputerControllerBlockEntity(origin, tianshu.controller.getBlockState());
+        reloaded.loadWithComponents(saved, level.registryAccess());
+        helper.assertTrue(reloaded.isAdaptiveBatchNormalProvidersEnabled(),
+                "NBT reload must preserve AdaptiveBatchNormalProviders=true");
+        helper.assertTrue(reloaded.getTimeWheelCraftingCpuPool().isNormalProviderAdaptiveBatchEnabled(),
+                "NBT reload must sync toggle to cpuPool");
+
+        // Start live order with switch OFF, then hot-toggle ON/OFF/ON mid-job
+        tianshu.controller.setAdaptiveBatchNormalProvidersEnabled(false);
+
+        helper.runAfterDelay(5, () -> {
+            tianshu.controller.scanNow();
+            var hubNode = drive.getMainNode().getNode();
+            GridHelper.createConnection(hubNode, tianshu.port.getMainNode().getNode());
+            GridHelper.createConnection(hubNode, p.provider.getMainNode().getNode());
+        });
+
+        helper.runAfterDelay(40, () -> {
+            var grid = drive.getMainNode().getGrid();
+            var storage = grid.getStorageService().getInventory();
+            storage.insert(AEItemKey.of(Items.IRON_INGOT), 1600, Actionable.MODULATE, IActionSource.empty());
+            var pat = p.provider.getLogic().getAvailablePatterns().getFirst();
+            helper.assertTrue(tianshu.controller.getTimeWheelCraftingCpuPool().submitJob(
+                    grid, planOf(pat, Items.IRON_INGOT, 1, Items.GOLD_INGOT, 1, 1600),
+                    IActionSource.empty(), null).successful(), "submit live hot-toggle order");
+        });
+
+        // Tick 41 (1 tick after submit): still OFF, BASELINE dispatchCap=128 -> <= 128 pushed! Now hot-toggle ON!
+        int[] beforeToggleRef = {0};
+        helper.runAfterDelay(41, () -> {
+            int dispatchLimit = tianshu.controller.getCoreProfile().parallelism();
+            int beforeToggle = countItem(p.barrel, Items.IRON_INGOT);
+            beforeToggleRef[0] = beforeToggle;
+            helper.assertTrue(beforeToggle > 0 && beforeToggle <= dispatchLimit,
+                    "before hot-toggle ON should be capped at single-copy <=" + dispatchLimit + "/t, got " + beforeToggle);
+            // Flip rapidly OFF->ON->OFF->ON to exercise adapterEpoch invalidation under load
+            tianshu.controller.toggleAdaptiveBatchNormalProviders();
+            tianshu.controller.toggleAdaptiveBatchNormalProviders();
+            tianshu.controller.toggleAdaptiveBatchNormalProviders();
+            helper.assertTrue(tianshu.controller.isAdaptiveBatchNormalProvidersEnabled(), "now ON");
+        });
+
+        // Tick 42 (1 tick after toggling ON): batching immediately delivers copyCap (256 > dispatchCap 128)!
+        helper.runAfterDelay(42, () -> {
+            int dispatchLimit = tianshu.controller.getCoreProfile().parallelism();
+            long copyLimit = tianshu.controller.getCoreProfile().maxCopiesPerTick();
+            int delta = countItem(p.barrel, Items.IRON_INGOT) - beforeToggleRef[0];
+            helper.assertTrue(delta == copyLimit && delta > dispatchLimit,
+                    "1 tick after hot-toggling ON must jump to batch copyLimit=" + copyLimit + ", got delta=" + delta);
+        });
+
+        // Tick 50: all 1600 copies delivered with zero loss (128 + 6*256 >= 1600)!
+        helper.runAfterDelay(50, () -> {
+            int total = countItem(p.barrel, Items.IRON_INGOT);
+            helper.assertTrue(total == 1600,
+                    "hot-toggle live order must conserve and deliver all 1600 copies, got " + total);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "workstation_test", timeoutTicks = 200)
+    public static void globalAdapterPriorityPreservedInRealWorld(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var origin = helper.absolutePos(new BlockPos(1, 2, 1));
+        var tianshu = buildTianshu(level, origin, false);
+        tianshu.controller.setAdaptiveBatchNormalProvidersEnabled(true);
+
+        var backbone = origin.offset(4, 0, 10);
+        level.setBlockAndUpdate(backbone, AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState());
+        var drivePos = backbone.east();
+        level.setBlockAndUpdate(drivePos, AEBlocks.DRIVE.block().defaultBlockState());
+        var drive = (DriveBlockEntity) level.getBlockEntity(drivePos);
+        drive.getInternalInventory().setItemDirect(0, new ItemStack(ModItems.INFINITE_STORAGE_CELL.get()));
+
+        var p = placeNormalProviderWithBarrel(level, backbone.offset(0, 0, 2), Items.IRON_INGOT, Items.GOLD_INGOT);
+        var globalHits = new AtomicInteger();
+        var mockId = ResourceLocation.fromNamespaceAndPath("ae2lt_test", "priority_sentinel_" + System.nanoTime());
+        var targetLogic = p.provider.getLogic();
+        var globalBatch = new IBatchCraftingProvider() {
+            @Override public List<IPatternDetails> getAvailablePatterns() { return targetLogic.getAvailablePatterns(); }
+            @Override public boolean isBusy() { return false; }
+            @Override public long getBatchCapacity(IPatternDetails details) { return 64L; }
+            @Override
+            public long pushBatch(IPatternDetails details, KeyCounter[] inputs, long maxCraft) {
+                globalHits.incrementAndGet();
+                return 0L; // claim all copies via mock global adapter
+            }
+        };
+        BatchProviderAdapters.register(mockId, 10_000,
+                (BatchProviderResolver) candidate -> candidate == targetLogic ? globalBatch : null);
+
+        helper.runAfterDelay(5, () -> {
+            tianshu.controller.scanNow();
+            var hubNode = drive.getMainNode().getNode();
+            GridHelper.createConnection(hubNode, tianshu.port.getMainNode().getNode());
+            GridHelper.createConnection(hubNode, p.provider.getMainNode().getNode());
+        });
+
+        helper.runAfterDelay(40, () -> {
+            var grid = drive.getMainNode().getGrid();
+            var storage = grid.getStorageService().getInventory();
+            storage.insert(AEItemKey.of(Items.IRON_INGOT), 16, Actionable.MODULATE, IActionSource.empty());
+            var pat = targetLogic.getAvailablePatterns().getFirst();
+            helper.assertTrue(tianshu.controller.getTimeWheelCraftingCpuPool().submitJob(
+                    grid, planOf(pat, Items.IRON_INGOT, 1, Items.GOLD_INGOT, 1, 16),
+                    IActionSource.empty(), null).successful(), "submit global priority job");
+        });
+
+        helper.runAfterDelay(44, () -> {
+            try {
+                helper.assertTrue(globalHits.get() > 0,
+                        "registered global adapter must take priority over Tianshu normal-provider fallback");
+                helper.assertTrue(countItem(p.barrel, Items.IRON_INGOT) == 0,
+                        "barrel must not receive fallback items when global adapter intercepted push");
+                helper.succeed();
+            } finally {
+                BatchProviderAdapters.unregister(mockId);
+            }
+        });
+    }
+
+    private record TianshuFixture(
+            TianshuSupercomputerControllerBlockEntity controller,
+            TianshuSupercomputerPortBlockEntity port) {}
+
+    private record NormalProviderFixture(
+            PatternProviderBlockEntity provider,
+            Container barrel) {}
+
+    private static TianshuFixture buildTianshu(ServerLevel level, BlockPos cpuPos, boolean multidimensional) {
+        var facing = Direction.NORTH;
+        for (int x = 0; x < 7; x++) {
+            for (int y = 0; y < 7; y++) {
+                for (int z = 0; z < 7; z++) {
+                    var local = new BlockPos(x, y, z);
+                    var blockState = switch (TianshuMultiblockTemplate.roleAt(local)) {
+                        case CASING -> ModBlocks.TIANSHU_SUPERCOMPUTER_CASING.get().defaultBlockState();
+                        case COOLING -> ModBlocks.PHASE_CHANGE_COOLING_UNIT.get().defaultBlockState();
+                        case GLASS -> ModBlocks.TIANSHU_SUPERCOMPUTER_GLASS.get().defaultBlockState();
+                        case CONTROLLER -> ModBlocks.TIANSHU_SUPERCOMPUTER_CONTROLLER.get().defaultBlockState()
+                                .setValue(TianshuSupercomputerControllerBlock.FACING, facing);
+                        case PORT_CANDIDATE -> (local.equals(TianshuMultiblockTemplate.LOWER_PORT)
+                                ? ModBlocks.TIANSHU_SUPERCOMPUTER_PORT.get()
+                                : ModBlocks.PHASE_CHANGE_COOLING_UNIT.get()).defaultBlockState();
+                        case CORE_RESERVED -> (local.equals(new BlockPos(3, 3, 3))
+                                ? (multidimensional
+                                        ? ModBlocks.MULTIDIMENSIONAL_SUPERCOMPUTING_UNIT.get()
+                                        : ModBlocks.BASELINE_SUPERCOMPUTING_UNIT.get())
+                                : ModBlocks.TIANSHU_BLANK_UNIT.get()).defaultBlockState();
+                        case IGNORED -> Blocks.AIR.defaultBlockState();
+                    };
+                    level.setBlockAndUpdate(TianshuMultiblockScanner.worldPos(cpuPos, local, facing), blockState);
+                }
+            }
+        }
+        var controller = (TianshuSupercomputerControllerBlockEntity) level.getBlockEntity(cpuPos);
+        controller.initializeIdentityFromItem(ItemStack.EMPTY);
+        var portPos = TianshuMultiblockScanner.worldPos(cpuPos, TianshuMultiblockTemplate.LOWER_PORT, facing);
+        var port = (TianshuSupercomputerPortBlockEntity) level.getBlockEntity(portPos);
+        return new TianshuFixture(controller, port);
+    }
+
+    private static NormalProviderFixture placeNormalProviderWithBarrel(
+            ServerLevel level, BlockPos pos, Item inputItem, Item outputItem) {
+        level.setBlockAndUpdate(pos, AEBlocks.PATTERN_PROVIDER.block().defaultBlockState()
+                .setValue(PatternProviderBlock.PUSH_DIRECTION, PushDirection.DOWN));
+        level.setBlockAndUpdate(pos.below(), Blocks.BARREL.defaultBlockState());
+        var provider = (PatternProviderBlockEntity) level.getBlockEntity(pos);
+        var barrel = (Container) level.getBlockEntity(pos.below());
+        barrel.clearContent();
+        var encoded = PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(AEItemKey.of(inputItem), 1)),
+                List.of(new GenericStack(AEItemKey.of(outputItem), 1)));
+        provider.getLogic().getPatternInv().setItemDirect(0, encoded);
+        provider.getLogic().updatePatterns();
+        return new NormalProviderFixture(provider, barrel);
+    }
+
+    private static CraftingPlan planOf(
+            IPatternDetails pattern, Item inItem, long inPerCopy, Item outItem, long outPerCopy, long copies) {
+        var used = new KeyCounter();
+        used.add(AEItemKey.of(inItem), inPerCopy * copies);
+        return new CraftingPlan(
+                new GenericStack(AEItemKey.of(outItem), outPerCopy * copies),
+                512L,
+                false,
+                false,
+                used,
+                new KeyCounter(),
+                new KeyCounter(),
+                Map.of(pattern, copies));
+    }
+
+    private static int countItem(Container container, Item item) {
+        int total = 0;
+        for (int i = 0; i < container.getContainerSize(); i++) {
+            var stack = container.getItem(i);
+            if (!stack.isEmpty() && stack.is(item)) {
+                total += stack.getCount();
+            }
+        }
+        return total;
+    }
+}

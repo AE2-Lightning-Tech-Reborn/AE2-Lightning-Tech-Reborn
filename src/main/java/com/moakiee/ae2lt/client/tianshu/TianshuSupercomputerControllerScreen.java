@@ -33,6 +33,8 @@ public class TianshuSupercomputerControllerScreen
 
     private static final EnumMap<CpuMainCoreTier, Long> STORAGE_LIMITS = new EnumMap<>(CpuMainCoreTier.class);
 
+    private TextureToggleButton adaptiveBatchButton;
+
     public TianshuSupercomputerControllerScreen(
             TianshuSupercomputerControllerMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, "tianshu_supercomputer_controller", 22);
@@ -54,6 +56,20 @@ public class TianshuSupercomputerControllerScreen
                 "ae2lt.tianshu.gui.algorithm_selection")));
         addToSideBar(selection);
 
+        adaptiveBatchButton = new TextureToggleButton(
+                TextureToggleButton.ButtonType.ADAPTIVE_BATCH,
+                state -> sendAction(TianshuControllerActionPacket.Action.TOGGLE_ADAPTIVE_BATCH_NORMAL_PROVIDERS));
+        adaptiveBatchButton.setTooltipOn(List.of(
+                Component.translatable("ae2lt.tianshu.gui.adaptive_batch.on"),
+                Component.translatable("ae2lt.tianshu.gui.adaptive_batch.on.desc")
+                        .withStyle(ChatFormatting.GRAY)));
+        adaptiveBatchButton.setTooltipOff(List.of(
+                Component.translatable("ae2lt.tianshu.gui.adaptive_batch.off"),
+                Component.translatable("ae2lt.tianshu.gui.adaptive_batch.off.desc")
+                        .withStyle(ChatFormatting.GRAY)));
+        adaptiveBatchButton.setState(menu.isAdaptiveBatchNormalProvidersEnabled());
+        addToSideBar(adaptiveBatchButton);
+
         var cpuPriorityLabel = Component.translatable("ae2lt.tianshu.gui.cpu_priority");
         var priority = new TabButton(
                 Icon.PRIORITY,
@@ -69,6 +85,14 @@ public class TianshuSupercomputerControllerScreen
     private void sendAction(TianshuControllerActionPacket.Action action) {
         PacketDistributor.sendToServer(
                 new TianshuControllerActionPacket(menu.token(), menu.getBlockPos(), action));
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        if (adaptiveBatchButton != null) {
+            adaptiveBatchButton.setState(menu.isAdaptiveBatchNormalProvidersEnabled());
+        }
     }
 
     @Override
