@@ -203,6 +203,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
      */
     static final class CooldownTracker {
         private static final int ACTIVE_LEARNING_TICKS = 100;
+        private static final int FAST_COLD_STAGGER_EVERY = 5;
         private IOSpeedMode mode = IOSpeedMode.NORMAL;
         private long cooldownUntil = -1;
         private long lastSuccess = Long.MIN_VALUE;
@@ -210,6 +211,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         private int latestGap = 1;
         private int predictedGap = 1;
         private int idleDelay = 1;
+        private int coldProbes;
         private boolean emptySinceSuccess;
 
         long cooldownUntil() { return cooldownUntil; }
@@ -219,6 +221,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
             cooldownUntil = -1;
             lastSuccess = Long.MIN_VALUE;
             previousGap = latestGap = predictedGap = idleDelay = 1;
+            coldProbes = 0;
             emptySinceSuccess = false;
         }
 
@@ -235,6 +238,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
             lastSuccess = now;
             emptySinceSuccess = false;
             idleDelay = 1;
+            coldProbes = 0;
             // A drained output may immediately refill, regardless of the estimate.
             cooldownUntil = now + 1;
         }
@@ -247,10 +251,23 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
                 cooldownUntil = now + Math.max(1, predictedGap - (int) elapsed);
             } else {
                 // Cold inventories retain bounded polling without reacting to unrelated
-                // block-entity dirty marks. FAST may wait up to 20 ticks for new output.
+                // block-entity dirty marks. Once at the cap, stagger by 1 tick so
+                // 20-tick periodic windows do not phase-lock on a single remainder.
                 int maximum = mode == IOSpeedMode.FAST ? FAST_CD_MAX : NORMAL_CD_MAX;
-                idleDelay = Math.min(maximum, idleDelay + Math.max(1, maximum / 10));
-                cooldownUntil = now + idleDelay;
+                int delay;
+                if (idleDelay < maximum) {
+                    idleDelay = Math.min(maximum, idleDelay + Math.max(1, maximum / 10));
+                    delay = idleDelay;
+                } else {
+                    int staggerEvery = mode == IOSpeedMode.FAST ? FAST_COLD_STAGGER_EVERY : 1;
+                    if (++coldProbes >= staggerEvery) {
+                        coldProbes = 0;
+                        delay = maximum - 1;
+                    } else {
+                        delay = maximum;
+                    }
+                }
+                cooldownUntil = now + delay;
             }
         }
 
@@ -2419,14 +2436,17 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     private void tickEnergyTransfer(ServerLevel sl) {
         if (!hasInductionCard()) return;
         var feKey = AppFluxHelper.FE_KEY; if (feKey == null) return;
-        var grid = getMainNode().getGrid(); if (grid == null) return;
+        var mainNode = getMainNode();
+        if (!mainNode.isActive() || mainNode.getGrid() == null) return;
         if (interfaceMode == InterfaceMode.WIRELESS) tickWirelessEnergy(sl);
         else if (getTargetDirection() != null)            tickNormalEnergy(sl);
     }
 
     private void tickNormalEnergy(ServerLevel sl) {
         if (!AppFluxBridge.canUseEnergyHandler()) return;
-        var grid = getMainNode().getGrid(); if (grid == null) return;
+        var mainNode = getMainNode();
+        var grid = mainNode.getGrid();
+        if (!mainNode.isActive() || grid == null) return;
         // This path only runs for an explicit direction. The automatic
         // same-grid check in AppFlux would otherwise veto the player's choice.
         var capCache = AppFluxBridge.createCapCache(sl, getBlockPos(), () -> null);
