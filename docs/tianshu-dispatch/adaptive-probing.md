@@ -1,0 +1,109 @@
+# 自适应倍增探测算法升级设计
+
+## 背景与目标
+
+当前 AE2LT 在 `ProviderTarget` 中存在两套自适应批量探测实现：
+- **普通相邻模式**（`ProviderTarget.pushPattern`，[ProviderTarget.java:424-505](../../src/main/java/com/moakiee/ae2lt/logic/provider/ProviderTarget.java)）：仅记录单个 `rememberedChunk`，无锁顶、无满载保护。
+- **无线模式**（`ProviderTarget.pushPatternStep`，[ProviderTarget.java:601-1012](../../src/main/java/com/moakiee/ae2lt/logic/provider/ProviderTarget.java) + `WirelessBatchCadence`）：具备 `provenChunk`、锁顶、水库模式（`H, H, tail`）与节拍器。
+
+随着天枢 CPU 普通样板供应器自适应倍增接入普通模式路径（[normal-provider-adaptive-batch.md](normal-provider-adaptive-batch.md)），普通模式探测的高频 `SIMULATE` 浪费与历史抹杀问题会被放大。本文档设计一套低风险的探测升级方案，同时惠及过载样板供应器普通模式、天枢普通供应器倍增，以及无线模式的尾巴收敛速度。
+
+---
+
+## 现有探测的 5 个核心痛点
+
+1. **丢弃了 `SIMULATE` 已算出的精确容量**：`AE2NativeMachineAdapter.pushPlannedCopies` 调用 `target.insert(keys[i], scaled, Actionable.SIMULATE)` 已经得到精确可接收数量 `simulated`，却在 `simulated < scaled` 时直接丢弃并返回 `PushResult.REJECTED`，迫使上层盲目用 `copies / 2` 或多 tick 二分去猜。
+2. **普通模式满载产生“折半风暴”并抹杀历史记忆**：`rememberedChunk = 64` 时，只要某 tick 目标机器正好满载，`pushPattern` 会在同 tick 内连续执行 `64 -> 32 -> 16 -> 8 -> 4 -> 2 -> 1` 共 7 次全原料 `SIMULATE`，最后还调用 `rememberBatchChunk(pattern, 1)` 将学到的 `64` 清回 `1`，下一 tick 被迫从 `1` 重新爬坡。
+3. **普通模式无触顶抑制，稳态必多撞一次失败探测**：`pushPattern` 推完 `rememberedChunk` 后，只要 `ownedCopies < maxCopies` 就会再试一次 `nextChunk = ownedCopies` 直到撞墙才 `break`；面对非 2 的幂次容量（如单槽 64 / 每份 3 个 = 21 份）还会出现 `16 -> 剩余 5 -> 下 tick 16 失败折半到 8` 的长期锯齿震荡。
+4. **单原料与多原料未区分**：单原料配方不存在“多原料独立 `SIMULATE` 争抢同一个空格”的问题，却被迫走同一套盲猜探测。
+5. **`BATCH_HISTORY_TTL = 100` tick（5 秒）偏短**：慢速配方（100~400 tick）或间歇下单容易反复过期清零并触发 `batchHistoryDirty` 写盘。
+
+---
+
+## 升级方案设计
+
+### 一、透出 `SIMULATE` 容量提示 `maxFitHint`
+
+涉及类：`PushResult`、`AE2NativeMachineAdapter`、`ProviderTarget`、`OverloadedPatternProviderLogic`
+
+1. **扩展结果类型**：
+   - 在 `PushResult` 与 `ProviderTarget.BatchChunk` 增加 `int maxFitHint`（约定：`-1` 表示无容量提示 / 未知；`0` 表示已确认当前连 1 份都装不下；`> 0` 表示本次探测证明目标当前至多能装 `maxFitHint` 份，且严格 `< requestedCopies`）。
+2. **`AE2NativeMachineAdapter.pushPlannedCopies` 计算 `maxFitHint`**：
+   - 校验阶段遍历原料 `i = 0 .. count - 1`：
+     - `long simulated = target.insert(keys[i], scaled, Actionable.SIMULATE);`
+     - 若 `simulated >= scaled`，继续下一原料。
+     - 若 `0 < simulated < scaled`：
+       - 计算 `long fit = simulated / amounts[i]`；
+       - 若 `fit == 0`（例如目标仅剩 2 格空位，但 1 份需 3 个），说明当前物理剩余空间已不足 1 份，直接返回 `PushResult.rejectedWithHint(0)`。
+       - 若 `fit > 0`，记录下界提示 `hint = Math.min(hint, fit)`；**可选择继续或直接早停返回 `PushResult.rejectedWithHint((int) fit)`**（直接早停只需再试一次 `fit`，省去后续原料的多余 `SIMULATE`）。
+     - 若 `simulated == 0`：
+       - 存在两种可能：① 目标真的已满（占 99% 情况）；② 目标是“全有或全无型”容器，仅因 `copies` 太大返回 `0`，实际能接小份数。
+       - **1 份快速鉴别**：当 `copies > 1` 时，仅对该失败原料 `keys[i]` 追加一次 `target.insert(keys[i], amounts[i], Actionable.SIMULATE)`：
+         - 若 `< amounts[i]`：**100% 证明当前连 1 份都放不下**，返回 `PushResult.rejectedWithHint(0)`！
+         - 若 `>= amounts[i]`：确认为全有或全无型目标，返回 `PushResult.REJECTED`（`hint = -1`），交回上层走折半回退。
+   - 效果：容量 64 的机器满载时，从 **7 次全原料 `SIMULATE`** 直接降为 **2 次单原料 `SIMULATE`**，且明确告诉上层“是满载，不是缩容”。
+
+### 二、单原料配方一步直达快路径（`baseInputs.keys().length == 1`）
+
+涉及类：`AE2NativeMachineAdapter`、`ProviderTarget`
+
+- **适用条件**：`inputAcceptance == PatternInputAcceptance.COMPLETE_BATCH`、`baseInputs.keys().length == 1`、目标 `supportsBatch == true`、非 `ICraftingMachine`、非受阻挡状态。
+- **执行流程**：
+  1. 计算安全上界 `long cappedCopies = Math.min(maxCopies, Math.min(targetCopyLimit, Long.MAX_VALUE / Math.max(1L, amount0)))`（同时受电网可支付份数约束 `PowerCostUtil.maxAffordableCopies`，若单次 `SIMULATE` 需防极端模组容器溢出，可对非 `unbounded` 目标设温和上界如 `Math.min(cappedCopies, 65_536)` 或保留多轮循环）。
+  2. 执行 1 次 `long sim = target.insert(key0, amount0 * cappedCopies, Actionable.SIMULATE)`。
+  3. 计算 `long fit = sim / amount0`：
+     - `fit > 0`：直接执行 1 次 `MODULATE(key0, amount0 * fit)`，单步精确填满（非 2 的幂次容量如 21、100、1728 均 1 步精准命中，0 失败探测、0 锯齿震荡）。
+     - `fit == 0 && sim == 0 && cappedCopies > 1`：用 1 份 `SIMULATE` 鉴别是否为“全有或全无型”容器；若是则退回常规折半探测，否则直接确认已满返回 `0`。
+- **安全边界**：因为只有 1 种输入 key，不存在“多原料共享同一空格导致先插 A 占满、后插 B 进 `sendList`”的风险；若 `MODULATE` 意外少于 `SIMULATE`（极罕见竞态），现有溢出逻辑仍照常把差额写入 `overflow` / `sendList`，绝不丢料。
+
+### 三、多原料普通模式探测升级（`ProviderTarget.pushPattern`）
+
+涉及类：`ProviderTarget`
+
+在保留多原料渐进探测（防止多原料同时看中同一空格把大批量塞进 `overflow`）的前提下，升级 `pushPattern` 的状态转移：
+
+1. **利用 `maxFitHint` 短路与精准跳跃**：
+   - `chunk.maxFitHint() == 0`：目标确认已满，**直接 `break` 退出，绝不折半、绝不修改 `rememberedChunk`**。
+   - `chunk.maxFitHint() > 0 && chunk.maxFitHint() < chunkCopies`：下一步直接设 `nextChunk = chunk.maxFitHint()`（不再傻等 `chunkCopies / 2` 猜多轮），且只在单次调用内最多跟进 1~2 次提示跳跃，防止异常容器导致死循环。
+   - `chunk.maxFitHint() < 0`（全有或全无型目标）：保留原有 `chunkCopies / 2` 折半逻辑。
+2. **补齐触顶抑制（`cappedUntilTick`）**：
+   - 为普通模式每个 `(target, pattern)` 维护轻量结构 `NormalBatchState`（替代裸 `Integer`）：
+     - `int rememberedChunk = 1`
+     - `boolean growthCapped`
+     - `long nextGrowthProbeTick`
+   - 当某次调用中已成功推完 `rememberedChunk`、后续扩探被拒（或经 `hint` 恰好塞满且剩余已无法再接）时，置 `growthCapped = true` 并设置 `nextGrowthProbeTick = gameTick + GROWTH_REPROBE_INTERVAL`（建议 `60` tick）。
+   - 在 `growthCapped && gameTick < nextGrowthProbeTick` 期间：推完 `rememberedChunk`（或 `hint` 补满）后直接结束本次调用，**不再每次末尾白撞一次注定失败的 `SIMULATE`**；到达 `nextGrowthProbeTick` 后自动允许再向上探一次，及时感知机器升级/容器扩容。
+3. **历史记忆持久化兼容性**：
+   - `AdaptiveBatchSnapshot` 继续兼容原有 `rememberedChunk` 字段；`growthCapped` 与 `nextGrowthProbeTick` 为纯运行期加速状态，无需改动现有存档格式。
+
+### 四、无线模式探测微调（`ProviderTarget.pushPatternStep`）
+
+无线模式现有状态机（`provenChunk` + `reservoirMode` + `WirelessBatchCadence`）已很成熟，保持主结构不动，仅做两处低风险增强：
+
+1. **消费 `maxFitHint` 加速水库尾巴收敛**：
+   - 在 `pushSameTickRamp` 首块 `H` 被拒且 `chunk.maxFitHint() == 0` 时，确认为机器真满而非容量缩水，不进入 `backingOff` 折半（仅通知节拍器失败退避）。
+   - 在 `pushReservoirRamp` 探索 `tail` 失败时，若 `0 < chunk.maxFitHint() < attemptedTail`，直接用 `maxFitHint` 收紧 `reservoirTailUpperExclusive = Math.min(upper, hint + 1)` 并将下次候选跳向 `hint`，把跨多 tick 的二分收敛压缩到 1~2 次。
+2. **放宽空闲过期时间**：
+   - 评估将 `BATCH_HISTORY_TTL` 从 `100` tick 放宽到 `400~600` tick（20~30 秒），减少慢速机器刚学完容量就过期重置与反复标记 `batchHistoryDirty` 的开销（需回归验证既有 `ProviderSchedulingGameTests` 中依赖 TTL 过期的测试用例是否写死 100 tick，若有则按配置/常数对齐测试）。
+
+---
+
+## 安全边界与注意事项
+
+- **多原料共享空格保护**：单原料直达快路径**严格限定 `baseInputs.keys().length == 1`**；多原料配方（`count >= 2`）继续受 `rememberedChunk` / 渐进倍增与 `COMPLETE_BATCH` 约束，避免一次性把远超剩余格数的多原料塞爆 `sendList`。
+- **全有或全无型模组容器**：凡是 `simulated == 0` 且 `copies > 1` 的情况，必须经 1 份 `SIMULATE` 鉴别，确保这类容器不会误判为“已满”，仍能平滑退化到折半探测找到真实容量。
+- **单次调用探测上限**：为防止异常第三方 `IItemHandler` 每次返回前后矛盾的 `simulated` 造成循环，`pushPattern` 中 `hint` 跳跃应严格要求 `nextChunk < chunkCopies`（单调递减），确保单次调用必然在有限步内终止。
+- **电网能量一致性**：单原料直达快路径在 `MODULATE` 前必须按最终 `fit` 校核电网能量（`PowerCostUtil.maxAffordableCopies`），不超额扣电。
+
+---
+
+## 验证计划
+
+1. **单元测试（`ProviderTarget` / `AE2NativeMachineAdapter`）**：
+   - 满载目标（容量 64，当前剩余 0）：验证普通模式单次访问仅触发 2 次 `SIMULATE`，且 `rememberedChunk` 仍保持 `64`（不被清回 `1`）。
+   - 非 2 的幂次容量（单槽 64、每份需 3 个 → 上限 21 份；以及容量 100 份）：验证单原料 1 步命中 `21` / `100`，多原料经 `maxFitHint` 1 次回跳即命中且无锯齿震荡。
+   - 全有或全无型模拟容器（`copies > 16` 时 `SIMULATE` 返回 `0`，`copies <= 16` 返回全额）：验证 1 份鉴别能正确识别并折半收敛到 `16`。
+   - 多原料共享 1 个空格的普通箱子：验证不走单原料快路径，不产生大规模 `sendList` 溢出。
+   - 触顶抑制：验证稳态持续喂料时跳过末尾必败探测，且容器动态扩容后在 `GROWTH_REPROBE_INTERVAL` 内恢复扩探。
+2. **既有回归压测**：
+   - 运行 `AdaptiveBatchDispatchStressTest`（`-PproviderAcceptance=true`）与 `ProviderSchedulingGameTests`，确认过载供应器无线与普通模式所有既有验收指标不退化。
