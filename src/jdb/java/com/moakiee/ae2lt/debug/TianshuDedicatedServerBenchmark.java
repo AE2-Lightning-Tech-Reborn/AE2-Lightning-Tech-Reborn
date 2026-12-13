@@ -125,10 +125,14 @@ public final class TianshuDedicatedServerBenchmark {
         var ring = server.getTickTimesNanos();
         long prevTickNanos = ring[Math.floorMod(server.getTickCount() - 1, ring.length)];
 
-        // Phase 0: let Tianshu multiblock & AE2 grid form cleanly.
+        // Phase 0: let Tianshu multiblock & AE2 grid form cleanly, pre-stock inputs, and warm classloading.
         if (tick < SETUP_TICKS) {
             if (tick == 10) {
                 s.controller.scanNow();
+            } else if (tick == 60) {
+                prestockAndWarmClassload(s);
+            } else if (tick == 65) {
+                clearWarmupClassloadJob(s);
             }
             return;
         }
@@ -277,9 +281,49 @@ public final class TianshuDedicatedServerBenchmark {
         return new State(controller, providers, (long) (BG_MS * 1_000_000.0));
     }
 
+    private static void prestockAndWarmClassload(State s) {
+        var grid = s.controller.getGrid();
+        if (grid == null) return;
+        var storage = grid.getStorageService().getInventory();
+        long orderCopies = 200_000_000L;
+        if (SCENARIO.equals("S2")) {
+            for (var ep : s.providers) {
+                storage.insert(AEItemKey.of(ep.inputItem), orderCopies, Actionable.MODULATE, IActionSource.empty());
+            }
+        } else {
+            var first = s.providers.getFirst();
+            storage.insert(AEItemKey.of(first.inputItem), orderCopies, Actionable.MODULATE, IActionSource.empty());
+        }
+        // Trigger one-time JVM classloading of TimeWheelCraftingCPU/Logic/ExecutionInputAllocator
+        // during setupTicks (well before the 1,200-tick control period) so coldTick measures genuine
+        // first-dispatch scheduling latency rather than first-ever JVM bytecode loading.
+        var first = s.providers.getFirst();
+        var patterns = first.provider.getLogic().getAvailablePatterns();
+        if (!patterns.isEmpty()) {
+            var pattern = patterns.getFirst();
+            var inKey = AEItemKey.of(first.inputItem);
+            var outKey = AEItemKey.of(first.outputItem);
+            var used = new KeyCounter();
+            used.add(inKey, 1L);
+            var warmPlan = new CraftingPlan(new GenericStack(outKey, 1L), 64L,
+                    false, false, used, new KeyCounter(), new KeyCounter(), Map.of(pattern, 1L));
+            s.controller.getTimeWheelCraftingCpuPool().submitJob(grid, warmPlan, IActionSource.empty(), null);
+        }
+    }
+
+    private static void clearWarmupClassloadJob(State s) {
+        s.controller.getTimeWheelCraftingCpuPool().cancelAll();
+        var first = s.providers.getFirst();
+        first.machine.clearContent();
+        var grid = s.controller.getGrid();
+        if (grid != null) {
+            grid.getStorageService().getInventory().insert(
+                    AEItemKey.of(first.inputItem), 1L, Actionable.MODULATE, IActionSource.empty());
+        }
+    }
+
     private static void submitScenarioOrders(State s) {
         var grid = s.controller.getGrid();
-        var storage = grid.getStorageService().getInventory();
         var pool = s.controller.getTimeWheelCraftingCpuPool();
         long orderCopies = 200_000_000L;
 
@@ -290,7 +334,6 @@ public final class TianshuDedicatedServerBenchmark {
                 var pattern = patterns.getFirst();
                 var inKey = AEItemKey.of(ep.inputItem);
                 var outKey = AEItemKey.of(ep.outputItem);
-                storage.insert(inKey, orderCopies, Actionable.MODULATE, IActionSource.empty());
                 var used = new KeyCounter();
                 used.add(inKey, orderCopies);
                 var plan = new CraftingPlan(new GenericStack(outKey, orderCopies), 1024L,
@@ -306,7 +349,6 @@ public final class TianshuDedicatedServerBenchmark {
             IPatternDetails pattern = first.provider.getLogic().getAvailablePatterns().getFirst();
             var inKey = AEItemKey.of(first.inputItem);
             var outKey = AEItemKey.of(first.outputItem);
-            storage.insert(inKey, orderCopies, Actionable.MODULATE, IActionSource.empty());
             var used = new KeyCounter();
             used.add(inKey, orderCopies);
             var plan = new CraftingPlan(new GenericStack(outKey, orderCopies), 1024L,

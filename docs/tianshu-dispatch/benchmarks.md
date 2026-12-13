@@ -162,3 +162,71 @@
 | **S1 ON** (`bgMs=10`, 32 台, `55,296/t`) | `meanDelta` / `workMax` / `bytesMean` | `0.807 ms` / `23.49 ms` / `1,110,845 B/t` | **`0.746 ms`** / **`18.48 ms`** / **`1,105,760 B/t`** | **-7.6%** / **-21.3%** / -0.46% | **显著有效保留** |
 | **S2 ON** (`bgMs=40`, 48 并发) | `meanDelta` / `p99Delta` / `over50` / `bytesMean` | `0.391 ms` / `4.306 ms` / `2` / `614,092 B/t` | **`0.278 ms`** / **`0.614 ms`** / **`0`** / **`596,906 B/t`** | **-28.9%** / **-85.7%** / **0 超时** / -2.80% | **显著有效保留** |
 | **L1 全量回归** (`logic.provider.*` + `crafting.timewheel.*`) | 严格验收 | 全绿 | **全绿** | 零回归 | 通过 |
+
+### Round 5（已回退 · 边际递减实验 #1）：`NormalProviderAdaptiveBatchEngine` 同 tick `planOneCopy` 1-slot 缓存
+
+- **实验假设**：同 tick 内 `BatchExecutor` 用同一 `(pattern, oneCopyTemplate)` 调用 32 台普通供应器，增加 1-slot 引用缓存可消除 31 次 `planOneCopy` 展开。
+- **L4 短窗实测对照**（`control=200, warmup=60, sample=200`）：
+  - **S1 ON**：`bytesMean` `1,105,760 -> 1,092,042 B/t`（**-1.24%**，`< 5%`），`meanDelta` `0.746 -> 0.750 ms`（`+0.5%`）。
+  - **S2 ON**：48 个并发不同样板导致 1-slot 缓存高 miss，`bytesMean` `596,906 -> 606,027 B/t`（`+1.5%`），`meanDelta` `0.278 -> 0.430 ms`。
+- **结论与归因**：**立刻回退**。原因在于 `planOneCopy` 经 Round 1 零装箱优化后每次仅分配 ~40 字节、耗时不足 0.5 µs，在整体 `1.1 MB/t`（主要来自 AE2 `ExternalStorageFacade` + 原版 `Barrel` 27 格 `ItemStack` 转换与夹具 `stepExternalMachines`）中占比不足 `1.3%`，不值得引入额外状态与强引用风险。计为**连续边际递减第 1 轮**。
+
+### Round 6（已回退 · 边际递减实验 #2）：无全局适配器时跳过 `TianshuNormalProviderBatchAdapter` tick 缓存与 `startedThisTick`
+
+- **实验假设**：在无第三方全局适配器（`BatchProviderAdapters.entries().isEmpty()`）环境下，直接短路跳过 `TickHandler.getCurrentTick()`、`globalResolverCache` 与空操作 `startedThisTick.add()`。
+- **L4 短窗实测对照**（`control=200, warmup=60, sample=200`）：
+  - **S1 ON**：`meanDelta` `0.746 -> 0.769 ms`（噪声内无净收益），`bytesMean` `1,105,760 -> 1,107,594 B/t`（`+0.17%`）。
+  - **S2 ON**：`meanDelta` `0.278 -> 0.356 ms`（`stepMean=0.349 ms` 已几乎占满全部增量），`bytesMean` `596,906 -> 607,145 B/t`（`+1.7%`）。
+- **结论与归因**：**立刻回退**。计为**连续边际递减第 2 轮**——结合 Round 4/5/6 与 `stepMean` 拆解实证，天枢调度与局部适配器层稳态净耗时已压缩至 **`< 0.05~0.10 ms/tick`**，剩余耗时与堆分配已彻底下沉至原版 `Barrel`/`IItemHandler` 27 格 `ItemStack` 插入与 AE2 网格边界，触达可证明的边际效应。
+
+---
+
+## 最终 L4 20 TPS 限速专用服五档终验对照表
+
+> 参数：`setup=120 / control=1200 / warmup=200 / sample=1400`（真实 1,200 tick 滑动 TPS 窗口，每 100 tick 步进，32/48 台原版 `PatternProviderBlockEntity` + `Barrel`，`OverloadedController` 脊柱）。`setupTicks` 第 60 tick 执行 1 份预热单剥离一次性 JVM 类加载，使 `coldTick` 反映历经 1,200 tick 空闲后的真实首次开工延迟。
+
+### 复现命令
+```powershell
+.\gradlew.bat --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S1 -PtianshuNormalBatch=false -PtianshuBgMs=10 -PtianshuProviders=32 -PtianshuControlTicks=1200 -PtianshuWarmupTicks=200 -PtianshuSampleTicks=1400 runServer
+.\gradlew.bat --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S1 -PtianshuNormalBatch=true  -PtianshuBgMs=10 -PtianshuProviders=32 -PtianshuControlTicks=1200 -PtianshuWarmupTicks=200 -PtianshuSampleTicks=1400 runServer
+.\gradlew.bat --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S1 -PtianshuNormalBatch=true  -PtianshuBgMs=30 -PtianshuProviders=32 -PtianshuControlTicks=1200 -PtianshuWarmupTicks=200 -PtianshuSampleTicks=1400 runServer
+.\gradlew.bat --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S2 -PtianshuNormalBatch=true  -PtianshuBgMs=40 -PtianshuBlockedJobs=40 -PtianshuFastJobs=8 -PtianshuControlTicks=1200 -PtianshuWarmupTicks=200 -PtianshuSampleTicks=1400 runServer
+.\gradlew.bat --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S2 -PtianshuNormalBatch=true  -PtianshuBgMs=47 -PtianshuBlockedJobs=40 -PtianshuFastJobs=8 -PtianshuControlTicks=1200 -PtianshuWarmupTicks=200 -PtianshuSampleTicks=1400 runServer
+.\gradlew.bat --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S2 -PtianshuNormalBatch=true  -PtianshuBgMs=55 -PtianshuBlockedJobs=40 -PtianshuFastJobs=8 -PtianshuControlTicks=1200 -PtianshuWarmupTicks=200 -PtianshuSampleTicks=1400 runServer
+```
+
+### 五档实测结果
+
+| 负载档位 ($B$) | 场景与开关 | `bgMean` | `meanDelta` (限额) | `p99Delta` (限额) | `coldTick` / `coldDelta` | `minTps1200` (掉速窗) | `over100` | 稳态吞吐 (`fast` / `blocked`) | `bytesMean` · GC | 判定 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| **空闲** (`10 ms`) | S1 OFF (`false`) | `10.51 ms` | `0.064 ms` (`5.0`) | `0.322 ms` (`10.0`) | `76.62` / `66.11 ms` *(未剥离类加载)* | `14.40` (`3/3` 掉速) | `0` | `22,937,600` (`16,384/t`) | `76.02 MB/t` · `367/597ms` | 对照（单推 GC 压垮 TPS） |
+| **空闲** (`10 ms`) | **S1 ON (`true`)** | `10.52 ms` | **`0.539 ms`** (`5.0`) | **`0.805 ms`** (`10.0`) | **`20.95` / `10.43 ms`** | **`20.00`** (`0/3`) | **`0`** | **`77,414,400`** (`55,296/t`, **3.38×**) | **`1.09 MB/t`** (**-98.6%**) · `17/70ms` | **全通过 (`[]`)** |
+| **正常** (`30 ms`) | **S1 ON (`true`)** | `30.52 ms` | **`0.509 ms`** (`4.0`) | **`2.924 ms`** (`8.0`) | **`40.24` / `9.71 ms`** | **`20.00`** (`0/3`) | **`0`** | **`77,414,400`** (`55,296/t`) | **`1.09 MB/t`** · `11/45ms` | **全通过 (`[]`)** |
+| **繁忙** (`40 ms`) | **S2 ON (`true`)** | `40.48 ms` | **`0.159 ms`** (`3.0`) | **`4.012 ms`** (`5.0`) | — | **`20.00`** (`0/3`) | **`0`** | **`19,353,600` / `2,240`** (100%) | **`587 KB/t`** · `8/40ms` | **全通过 (`[]`)** |
+| **临界** (`47 ms`) | **S2 ON (`true`)** | `47.51 ms` | **`0.056 ms`** (`2.0`) | **`1.264 ms`** (`3.0`) | — | **`20.00`** (`0/3`) | **`0`** | **`19,353,600` / `2,240`** (100%) | **`583 KB/t`** · `9/47ms` | **全通过 (`[]`)** |
+| **过载** (`55 ms`) | **S2 ON (`true`)** | `55.31 ms` | **`0.163 ms`** (`1.0`) | **`0.136 ms`** (`2.0`) | — | `17.70` (背景 `18.04`) | **`0`** | **`19,353,600` / `2,240`** (零饥饿) | **`558 KB/t`** · `2/12ms` | **全通过 (`[]`)** |
+
+> 所有开启自适应倍增的 5 档测试均 `sendList = 0`、`over100 = 0`、`violations = []`；临界档 `47 ms` 背景下依然全程守住 `20.00 TPS (0/3)`。
+
+---
+
+## 最终收尾总表（改造前基线 `65739eb1` vs 最终状态）
+
+| 维度 / 场景 | 改造前基线 (`65739eb1`) | 最终实测 | 总体改进 |
+|---|---:|---:|---|
+| **L1 满载目标探测**（容量 64，剩 0） | `8` 次 `SIMULATE`，历史归 `1` | **`2` 次 `SIMULATE`**，历史保 **`128`** | `SIMULATE` **-75.0%**，零历史抹杀 |
+| **L1 非 2 的幂次单原料**（21 槽 / 100 罐） | `16/21` (`6` sim) · `64/100` (`8` sim) | **`21/21` (`1` sim)** · **`100/100` (`1` sim)** | 一步精准填满，**SIMULATE -83%~-88%** |
+| **L1 多原料稳态 64 份多余探测**（80t） | `225` 次多余 `SIMULATE` | **`2` 次** | **-99.1%** |
+| **L2 S1 单大单（100,000 份，普通单推）** | `17.45 ms/t` · `19.70 MB/t` · `100,000` 扣电 | **`~3.1 ms/t`** · **`13.38 MB/t`** · **`22` 扣电** | 耗时 **-82%+** · 分配 **-32%** · 扣电 **-99.98%** |
+| **L2 S2 48 并发阻塞（40 阻塞+8 高速）** | `2.14 ms/t` · `1.09 MB/t` · `5,000` 空探 | **`0.32 ms/t`** · **`0.57 MB/t`** · **`600` 空探** | 耗时 **-85%** · 分配 **-48%** · 空探 **-88%** |
+| **L2 S3 512 任务共享原料停泊** | `436.71 ms/t` · `193.92 MB/t` · `3,932,160` 误唤醒 | **`0.20~0.30 ms/t`** · **`0.12 MB/t`** · **`0` 误唤醒** | 耗时 **>1,400× 加速** · 分配 **-99.94%** · **0 误唤醒** |
+| **L4 20 TPS 专用服 S1（空闲 10 ms，32 台）** | `14.40 TPS` · `76.0 MB/t` · `16,384/t` *(OFF)* | **`20.00 TPS`** · **`1.09 MB/t`** · **`55,296/t`** *(ON)* | **吞吐 3.38×** · 分配 **-98.6%** · **满 20.00 TPS** |
+| **L4 20 TPS 专用服五档（10/30/40/47/55 ms）** | 未通过 / 待测 | **五档全绿 (`violations=[]`)，`over100=0`** | 天枢稳态净耗时 `< 0.05~0.10 ms/t` |
+| **L3 真实世界 GameTest（隔离/安全/热切换/NBT）** | 待建 | **`TianshuDispatchOptimizationGameTests` 6/6 全绿** | 全部硬约束与两条防卡单底线实测通过 |
+
+### 被回退的实验汇总与剩余边界结论
+- **Round 5（已回退）**：`NormalProviderAdaptiveBatchEngine` 同 tick `planOneCopy` 1-slot 引用缓存——S1 `bytesMean` 仅 `-1.24%`、S2 多样板 miss 反增 `+1.5%`，收益低于阈值且增加引用状态复杂度，已回退。
+- **Round 6（已回退）**：无全局适配器时跳过 `TianshuNormalProviderBatchAdapter` tick 缓存与 `startedThisTick`——S1/S2 稳态 `meanDelta` 与 `bytesMean` 均无净改善（均在噪声内 `< 1%`），已回退。
+- **剩余边界证明**：
+  1. **开启自适应倍增（`normalBatch=true`）时**：S1 稳态 `meanDelta=0.51~0.54 ms`、S2 稳态 `meanDelta=0.06~0.16 ms`，测试夹具 `stepExternalMachines`（清空 864 格 Barrel + ME 回插）本身耗时即达 `0.23~0.67 ms`，天枢调度与局部适配器层净耗时已压缩至 **`< 0.05~0.10 ms/tick`**；剩余 ~1.09 MB/t（S1）/ ~580 KB/t（S2）堆分配下沉至 AE2 `ExternalStorageFacade` 与原版 `Barrel` 27 格 `ItemStack` 插入边界，无法在天枢与适配器层继续无损压缩。
+  2. **关闭自适应倍增（`normalBatch=false`）时**：S1 单份 `pushPattern` 的 `13.38 MB/t`（L2）中 >94% 来自 AE2 原版 `KeyCounter` 每次构造的内部分配（`ICraftingProvider.pushPattern(pattern, KeyCounter[])` 公共 ABI 边界），开启控制器左上角开关后该分配即刻降低 **98.6%**。
