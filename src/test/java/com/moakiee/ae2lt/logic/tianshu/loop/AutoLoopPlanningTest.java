@@ -111,16 +111,16 @@ class AutoLoopPlanningTest {
             assertNull(disabled.attempt(8000, false, context).plan());
         }
         try (var enabled = engine.createSession(request, fallback(host(0)), context)) {
-            for (int amount : new int[] {8000, 80}) {
+            for (int amount : new int[] {1, 7, 8, 9, 80, 8000}) {
                 var attempt = enabled.attempt(amount, false, context);
                 assertNotNull(attempt.plan(), () -> "fallback=" + attempt.simulationFallback());
                 var plan = attempt.plan();
                 assertEquals(8, plan.usedItems().get(fixture.seed()));
-                assertEquals(amount / 8, plan.usedItems().get(fixture.fuel()));
+                assertEquals((amount + 7) / 8, plan.usedItems().get(fixture.fuel()));
                 assertEquals(1, plan.patternTimes().size());
                 var loop = assertInstanceOf(Ae2ClosedLoopPatternDetails.class, plan.patternTimes().keySet().iterator().next());
                 assertTrue(loop.automatic());
-                assertEquals(amount / 8, plan.patternTimes().get(loop));
+                assertEquals((amount + 7) / 8, plan.patternTimes().get(loop));
                 assertEquals(64, AutoLoopSummary.of(plan).limit());
                 assertEquals(8, AutoLoopSummary.of(plan).seeds().getFirst().amount());
                 assertEquals(1, AutoLoopSummary.of(plan).members().getFirst().amount());
@@ -129,6 +129,33 @@ class AutoLoopPlanningTest {
         }
         try (var another = engine.createSession(request, null, context)) {
             assertNull(another.attempt(8000, false, context).plan());
+        }
+    }
+
+    @Test
+    void smallOrdersUsePrivateSeedsFirstAndAlwaysCraftTheFullAmount() {
+        for (int privateSeeds : new int[] {0, 3, 8}) {
+            var request = request(16, 2, fixture.raw());
+            try (var session = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                    request, fallback(host(privateSeeds)), context)) {
+                for (int amount : new int[] {1, 8, 9, 16}) {
+                    var plan = session.attempt(amount, false, context).plan();
+                    assertNotNull(plan, "privateSeeds=" + privateSeeds + ", amount=" + amount);
+                    assertEquals(8 - privateSeeds, plan.usedItems().get(fixture.seed()));
+                    assertEquals((amount + 7) / 8, plan.usedItems().get(fixture.fuel()));
+                }
+                assertNull(session.attempt(17, false, context).plan());
+            }
+        }
+    }
+
+    @Test
+    void partialSeedCannotSatisfyASmallOrder() {
+        try (var session = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(5, 1, fixture.raw()), fallback(host(2)), context)) {
+            var attempt = session.attempt(1, false, context);
+            assertNull(attempt.plan());
+            assertEquals(1, attempt.simulationFallback().missingItems().get(fixture.seed()));
         }
     }
 
@@ -221,17 +248,67 @@ class AutoLoopPlanningTest {
         }
     }
 
+    @Test
+    void thousandItemShortageUsesFiveHundredNetCyclesAndNoMissingIntermediates() {
+        var seed = fixture.seed();
+        var emerald = AEItemKey.of(Items.EMERALD);
+        var quartz = AEItemKey.of(Items.QUARTZ);
+        var shard = AEItemKey.of(Items.AMETHYST_SHARD);
+        var gold = AEItemKey.of(Items.GOLD_INGOT);
+        var iron = AEItemKey.of(Items.IRON_INGOT);
+        var lapis = AEItemKey.of(Items.LAPIS_LAZULI);
+        var redstone = AEItemKey.of(Items.REDSTONE);
+        catalog = Map.of(
+                emerald, pattern(Items.PAPER, emerald, 2, new GenericStack(seed, 1), new GenericStack(gold, 1)),
+                quartz, pattern(Items.BOOK, quartz, 2, new GenericStack(emerald, 1), new GenericStack(iron, 1)),
+                shard, pattern(Items.STICK, shard, 1, new GenericStack(quartz, 1), new GenericStack(lapis, 1)),
+                seed, pattern(Items.LEATHER, seed, 3, new GenericStack(shard, 4), new GenericStack(redstone, 1)));
+        for (int available : new int[] {59, 500}) {
+            var stock = new KeyCounter();
+            stock.add(seed, 11);
+            stock.add(gold, available);
+            stock.add(iron, 2L * available);
+            stock.add(lapis, 4L * available);
+            stock.add(redstone, available);
+            var smart = new AutoLoopPlanning.Host(UUID.randomUUID(), new AutoLoopSettings(true, 64, true), Map.of());
+            try (var session = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                    request(stock), fallback(smart), context)) {
+                var attempt = session.attempt(1000, false, context);
+                var plan = available == 500 ? attempt.plan() : attempt.simulationFallback();
+                assertNotNull(plan);
+                assertEquals(available < 500, plan.simulation());
+                assertEquals(500, AutoLoopSummary.of(plan).cycles());
+                assertEquals(1, plan.usedItems().get(seed));
+                assertEquals(1, plan.patternTimes().size());
+                assertEquals(500 - available, plan.missingItems().get(gold));
+                assertEquals(2 * (500 - available), plan.missingItems().get(iron));
+                assertEquals(4 * (500 - available), plan.missingItems().get(lapis));
+                assertEquals(500 - available, plan.missingItems().get(redstone));
+                for (var key : List.of(emerald, quartz, shard, seed)) assertEquals(0, plan.missingItems().get(key));
+                if (available == 59) {
+                    assertNull(attempt.plan());
+                    assertNotNull(session.attempt(118, false, context).plan());
+                    assertNull(session.attempt(119, false, context).plan());
+                }
+            }
+        }
+    }
+
     private IPatternDetails pattern(net.minecraft.world.item.Item item, AEKey in, long cost, AEKey out, long count) {
+        return pattern(item, out, count, new GenericStack(in, cost));
+    }
+
+    private IPatternDetails pattern(net.minecraft.world.item.Item item, AEKey out, long count, GenericStack... inputs) {
         return new IPatternDetails() {
             @Override public AEItemKey getDefinition() { return AEItemKey.of(item); }
             @Override public List<GenericStack> getOutputs() { return List.of(new GenericStack(out, count)); }
             @Override public IInput[] getInputs() {
-                return new IInput[] { new IInput() {
-                    public GenericStack[] getPossibleInputs() { return new GenericStack[] { new GenericStack(in, cost) }; }
+                return java.util.Arrays.stream(inputs).map(input -> new IInput() {
+                    public GenericStack[] getPossibleInputs() { return new GenericStack[] { input }; }
                     public long getMultiplier() { return 1; }
-                    public boolean isValid(AEKey key, Level level) { return in.equals(key); }
+                    public boolean isValid(AEKey key, Level level) { return input.what().equals(key); }
                     public AEKey getRemainingKey(AEKey key) { return null; }
-                } };
+                }).toArray(IInput[]::new);
             }
         };
     }

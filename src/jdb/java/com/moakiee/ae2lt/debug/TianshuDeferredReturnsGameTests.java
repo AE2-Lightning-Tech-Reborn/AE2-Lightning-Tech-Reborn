@@ -351,6 +351,15 @@ public final class TianshuDeferredReturnsGameTests {
 
     @GameTest(template = "empty", timeoutTicks = 120)
     public static void automaticLoopPlansAndDispatchesOrdinaryProcessingPatterns(GameTestHelper helper) {
+        runAutomaticProcessingLoop(helper, false);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void automaticLoopDeliversOneMoreThanItsNetworkSeed(GameTestHelper helper) {
+        runAutomaticProcessingLoop(helper, true);
+    }
+
+    private static void runAutomaticProcessingLoop(GameTestHelper helper, boolean orderSeed) {
         var level = helper.getLevel();
         var seed = AEItemKey.of(Items.IRON_INGOT);
         var target = AEItemKey.of(Items.GOLD_INGOT);
@@ -405,8 +414,9 @@ public final class TianshuDeferredReturnsGameTests {
         };
         port.setLevel(level);
         values.put("getActiveMachines", Set.of(port));
+        int amount = orderSeed ? 1 : 10;
         var request = new PlanningRequest(level, service, new NetworkCraftingSimulationState(storage, null),
-                target, 10, null, null);
+                orderSeed ? seed : target, amount, null, null);
         var engine = ThunderboltV2PlanningEngine.INSTANCE;
         helper.assertTrue(engine.capture(grid, request) == null, "disabled by default");
         port.setAutoLoopSettings(new AutoLoopSettings(true, 64, true));
@@ -418,7 +428,7 @@ public final class TianshuDeferredReturnsGameTests {
         var cpu = new TimeWheelCraftingCPU(controller, Long.MAX_VALUE, 31, Long.MAX_VALUE, false);
         var logic = cpu.getCraftingLogic();
         try (var session = engine.createSession(request, engine.capture(grid, request), context)) {
-            var attempt = session.attempt(10, false, context);
+            var attempt = session.attempt(amount, false, context);
             helper.assertTrue(attempt.plan() != null, "automatic plan " + attempt.simulationFallback());
             var plan = (LoopCraftingPlan) LoopCraftingPlan.wrapIfNeeded(attempt.plan());
             port.setAutoLoopSettings(AutoLoopSettings.DEFAULT);
@@ -450,8 +460,9 @@ public final class TianshuDeferredReturnsGameTests {
             logic.tickCraftingLogic(energy, service, 32, Long.MAX_VALUE);
             if (!logic.hasJob()) {
                 helper.assertTrue(!saved.isEmpty(), "exercised the saved execution members");
-                helper.assertTrue(disk.items.get(target) == 10, "net order delivered");
-                helper.assertTrue(disk.items.get(seed) == 2, "ME startup stock restored without a seed drive");
+                helper.assertTrue(disk.items.get(target) == (orderSeed ? 0 : amount), "net order delivered");
+                helper.assertTrue(disk.items.get(seed) == (orderSeed ? 3 : 2),
+                        "ME retains the startup seeds plus any ordered gain");
                 helper.succeed();
             }
         });

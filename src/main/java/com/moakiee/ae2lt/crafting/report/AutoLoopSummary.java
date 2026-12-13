@@ -9,13 +9,13 @@ import java.util.List;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 
 /** Shows the configured cap. Optional seed sets are borrowed only at submission. */
-public record AutoLoopSummary(int limit, boolean smart, List<GenericStack> seeds, List<GenericStack> members)
+public record AutoLoopSummary(int limit, boolean smart, long cycles, List<GenericStack> seeds, List<GenericStack> members)
         implements PacketWritable {
-    public static final AutoLoopSummary NONE = new AutoLoopSummary(0, false, List.of(), List.of());
+    public static final AutoLoopSummary NONE = new AutoLoopSummary(0, false, 0, List.of(), List.of());
     public static final int MAX_ROWS = 6;
 
     public AutoLoopSummary(RegistryFriendlyByteBuf data) {
-        this(data.readVarInt(), data.readBoolean(), read(data), read(data));
+        this(data.readVarInt(), data.readBoolean(), data.readVarLong(), read(data), read(data));
     }
 
     public static AutoLoopSummary of(ICraftingPlan plan) {
@@ -23,15 +23,18 @@ public record AutoLoopSummary(int limit, boolean smart, List<GenericStack> seeds
         var members = new ArrayList<GenericStack>();
         int limit = 0;
         boolean smart = false;
-        for (var pattern : plan.patternTimes().keySet()) {
-            if (pattern instanceof Ae2ClosedLoopPatternDetails loop && loop.automatic()) {
+        long cycles = 0;
+        for (var entry : plan.patternTimes().entrySet()) {
+            if (entry.getKey() instanceof Ae2ClosedLoopPatternDetails loop && loop.automatic()) {
+                // Different loops have independent cycle counts.
+                cycles = limit == 0 ? entry.getValue() : 0;
                 smart = loop.smartSeeds();
                 limit = loop.closedLoopPayload().executionSeedMultiplier();
                 seeds.addAll(loop.closedLoopPayload().seeds());
                 members.addAll(loop.memberOutputs());
             }
         }
-        return limit == 0 ? NONE : new AutoLoopSummary(limit, smart, preview(seeds), preview(members));
+        return limit == 0 ? NONE : new AutoLoopSummary(limit, smart, cycles, preview(seeds), preview(members));
     }
 
     private static List<GenericStack> preview(List<GenericStack> stacks) {
@@ -42,6 +45,7 @@ public record AutoLoopSummary(int limit, boolean smart, List<GenericStack> seeds
     public void writeToPacket(RegistryFriendlyByteBuf data) {
         data.writeVarInt(limit);
         data.writeBoolean(smart);
+        data.writeVarLong(cycles);
         write(data, seeds);
         write(data, members);
     }

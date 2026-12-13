@@ -117,18 +117,18 @@ final class AE2LtCraftConfirmTableRenderer
         int detailEnd = lines.size();
         lines.add(Component.translatable("gui.ae2lt.crafting_report.unencoded_loop.open")
                 .withStyle(ChatFormatting.GREEN));
-        var rule = rule(lines);
+        var rule = rule(lines, Integer.MAX_VALUE);
         lines.add(detailEnd, rule);
         lines.add(itemLines, rule);
         return lines;
     }
 
     /** Struck-through spaces as wide as the tooltip, the usual way to draw a divider in a text tooltip. */
-    private static Component rule(List<Component> lines) {
+    static Component rule(List<Component> lines, int maxWidth) {
         var font = Minecraft.getInstance().font;
         int width = 0;
         for (var line : lines) width = Math.max(width, font.width(line));
-        int spaces = Math.max(1, Math.round(width / (float) Math.max(1, font.width(" "))));
+        int spaces = Math.max(1, Math.round(Math.min(width, maxWidth) / (float) Math.max(1, font.width(" "))));
         return Component.literal(" ".repeat(spaces))
                 .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.STRIKETHROUGH);
     }
