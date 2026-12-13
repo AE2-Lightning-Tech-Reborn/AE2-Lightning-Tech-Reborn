@@ -260,9 +260,6 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         }
         rotateSchedulingOrder();
         removeDrainedCpus();
-        if (activeCpus.isEmpty() && normalProviderBatchAdapter != null) {
-            normalProviderBatchAdapter.clearTickCaches();
-        }
         var bigService = com.moakiee.ae2lt.crafting.big.BigCraftingMenus.service(this);
         if (bigService != null) latestChange[0] = Math.max(latestChange[0], bigService.waitingChangedAt());
         return latestChange[0];
@@ -406,6 +403,7 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         if (!result.successful()) {
             if (!cpu.hasPersistentState()) {
                 activeCpus.remove(id);
+                clearIdleAdapterCaches();
                 recalculateRemainingStorage();
             } else {
                 cpuListChanged = true;
@@ -481,8 +479,7 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
     }
 
     public void readFromNBT(CompoundTag tag, HolderLookup.Provider registries) {
-        activeCpus.clear();
-        remainingStorage = totalStorage;
+        resetCpuPool();
         cpuListChanged = false;
 
         var cpuList = tag.getList(TAG_CPUS, Tag.TAG_COMPOUND);
@@ -532,9 +529,14 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         for (var entry : activeCpus.values()) {
             entry.cpu().clearRemovedContent();
         }
-        activeCpus.clear();
-        remainingStorage = totalStorage;
+        resetCpuPool();
         cpuListChanged = true;
+    }
+
+    private void resetCpuPool() {
+        activeCpus.clear();
+        clearIdleAdapterCaches();
+        remainingStorage = totalStorage;
     }
 
     public void invalidate(Level level, BlockPos pos, List<ItemStack> drops) {
@@ -611,10 +613,17 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
             iterator.remove();
             changed = true;
         }
+        clearIdleAdapterCaches();
         if (changed) {
             recalculateRemainingStorage();
             cpuListChanged = true;
             host.markCpuDirty();
+        }
+    }
+
+    private void clearIdleAdapterCaches() {
+        if (activeCpus.isEmpty() && normalProviderBatchAdapter != null) {
+            normalProviderBatchAdapter.clearTickCaches();
         }
     }
 

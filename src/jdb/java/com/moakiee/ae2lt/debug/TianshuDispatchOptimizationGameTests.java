@@ -48,6 +48,7 @@ import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
 import com.moakiee.ae2lt.logic.provider.NormalProviderAdaptiveBatchEngine;
 import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockScanner;
 import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockTemplate;
+import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopExpandedPatternDetails;
 import com.moakiee.ae2lt.mixin.PatternProviderLogicAccessor;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModItems;
@@ -434,6 +435,43 @@ public final class TianshuDispatchOptimizationGameTests {
         });
     }
 
+    @GameTest(template = "workstation_test", timeoutTicks = 100)
+    public static void closedLoopWrapperFallsBackToOneCopyInTinyBuffer(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var pos = helper.absolutePos(new BlockPos(3, 3, 3));
+        level.setBlockAndUpdate(pos.above(), AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState());
+        var fixture = placeTinyBufferProvider(level, pos);
+        var logic = fixture.provider.getLogic();
+        var accessor = (PatternProviderLogicAccessor) logic;
+        var cobble = AEItemKey.of(Items.COBBLESTONE);
+        helper.runAfterDelay(40, () -> {
+            var pattern = logic.getAvailablePatterns().getFirst();
+            var wrapped = ClosedLoopExpandedPatternDetails.wrap(
+                    pattern, Map.of(cobble, 128L), false, pattern.getDefinition());
+            helper.assertTrue(!logic.getAvailablePatterns().contains(wrapped),
+                    "only the unwrapped pattern should be registered");
+            var endpoint = new NormalProviderAdaptiveBatchEngine().adapt(logic, wrapped);
+            helper.assertTrue(endpoint != null && endpoint.getBatchCapacity(wrapped) >= 2,
+                    "the registered delegate must allow batch admission");
+            var input = new KeyCounter();
+            input.add(cobble, 128);
+            var template = new KeyCounter[] {input};
+            helper.assertTrue(endpoint.pushBatch(wrapped, template, 2) == 1,
+                    "vanilla fallback must accept exactly one copy using the delegate");
+            helper.assertTrue(endpoint.pushBatch(wrapped, template, 1) == 1,
+                    "pending inputs must prevent accepting the second copy");
+            helper.assertTrue(input.get(cobble) == 128 && countItem(fixture.barrel, Items.COBBLESTONE) == 64
+                    && accessor.getSendList().equals(List.of(new GenericStack(cobble, 64))),
+                    "one copy must split 64/64 between barrel and send list without changing the template");
+            fixture.barrel.setItem(0, ItemStack.EMPTY);
+        });
+        helper.runAfterDelay(70, () -> {
+            helper.assertTrue(accessor.getSendList().isEmpty() && countItem(fixture.barrel, Items.COBBLESTONE) == 64,
+                    "the provider must deliver the remaining 64 cobblestone after the slot is freed");
+            helper.succeed();
+        });
+    }
+
     @GameTest(template = "workstation_test", timeoutTicks = 240)
     public static void tinyBufferFallbackAndMultiInputOverflowClamp(GameTestHelper helper) {
         var level = helper.getLevel();
@@ -450,19 +488,9 @@ public final class TianshuDispatchOptimizationGameTests {
         drive.getInternalInventory().setItemDirect(0, new ItemStack(ModItems.INFINITE_STORAGE_CELL.get()));
 
         // 1. Tiny buffer: pattern requires 128 COBBLESTONE per copy, barrel has ONLY 1 free slot (cap 64)
-        var pTinyPos = backbone.offset(0, 0, 2);
-        level.setBlockAndUpdate(pTinyPos, AEBlocks.PATTERN_PROVIDER.block().defaultBlockState()
-                .setValue(PatternProviderBlock.PUSH_DIRECTION, PushDirection.DOWN));
-        level.setBlockAndUpdate(pTinyPos.below(), Blocks.BARREL.defaultBlockState());
-        var pTiny = (PatternProviderBlockEntity) level.getBlockEntity(pTinyPos);
-        var tinyBarrel = (Container) level.getBlockEntity(pTinyPos.below());
-        for (int s = 1; s < tinyBarrel.getContainerSize(); s++) {
-            tinyBarrel.setItem(s, new ItemStack(Items.DIRT, 64));
-        }
-        pTiny.getLogic().getPatternInv().setItemDirect(0, PatternDetailsHelper.encodeProcessingPattern(
-                List.of(new GenericStack(AEItemKey.of(Items.COBBLESTONE), 128)),
-                List.of(new GenericStack(AEItemKey.of(Items.STONE), 1))));
-        pTiny.getLogic().updatePatterns();
+        var tiny = placeTinyBufferProvider(level, backbone.offset(0, 0, 2));
+        var pTiny = tiny.provider;
+        var tinyBarrel = tiny.barrel;
 
         // 2. Multi-input shared single slot: 1 IRON + 1 GOLD into a barrel with ONLY 1 free slot
         var pSharedPos = backbone.offset(2, 0, 2);
@@ -878,6 +906,19 @@ public final class TianshuDispatchOptimizationGameTests {
 
     private static NormalProviderFixture placeNormalProviderWithBarrel(
             ServerLevel level, BlockPos pos, Item inputItem, Item outputItem) {
+        return placeNormalProviderWithBarrel(level, pos, inputItem, 1, outputItem);
+    }
+
+    private static NormalProviderFixture placeTinyBufferProvider(ServerLevel level, BlockPos pos) {
+        var fixture = placeNormalProviderWithBarrel(level, pos, Items.COBBLESTONE, 128, Items.STONE);
+        for (int slot = 1; slot < fixture.barrel.getContainerSize(); slot++) {
+            fixture.barrel.setItem(slot, new ItemStack(Items.DIRT, 64));
+        }
+        return fixture;
+    }
+
+    private static NormalProviderFixture placeNormalProviderWithBarrel(
+            ServerLevel level, BlockPos pos, Item inputItem, long inputAmount, Item outputItem) {
         level.setBlockAndUpdate(pos, AEBlocks.PATTERN_PROVIDER.block().defaultBlockState()
                 .setValue(PatternProviderBlock.PUSH_DIRECTION, PushDirection.DOWN));
         level.setBlockAndUpdate(pos.below(), Blocks.BARREL.defaultBlockState());
@@ -885,7 +926,7 @@ public final class TianshuDispatchOptimizationGameTests {
         var barrel = (Container) level.getBlockEntity(pos.below());
         barrel.clearContent();
         var encoded = PatternDetailsHelper.encodeProcessingPattern(
-                List.of(new GenericStack(AEItemKey.of(inputItem), 1)),
+                List.of(new GenericStack(AEItemKey.of(inputItem), inputAmount)),
                 List.of(new GenericStack(AEItemKey.of(outputItem), 1)));
         provider.getLogic().getPatternInv().setItemDirect(0, encoded);
         provider.getLogic().updatePatterns();

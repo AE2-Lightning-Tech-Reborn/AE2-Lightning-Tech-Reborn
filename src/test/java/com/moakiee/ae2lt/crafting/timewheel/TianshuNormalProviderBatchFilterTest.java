@@ -11,16 +11,18 @@ import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Consumer;
 
 import org.junit.jupiter.api.Test;
 
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.level.Level;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEItemKey;
-import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.helpers.patternprovider.PatternProviderLogic;
@@ -67,7 +69,7 @@ class TianshuNormalProviderBatchFilterTest {
         var adapter = new TianshuNormalProviderBatchAdapter();
         var provider = dummyProvider();
         var pattern = processingPattern(true);
-        var globalEndpoint = dummyBatchProvider();
+        var globalEndpoint = new DummyBatchProvider();
 
         var globalEntry = new BatchProviderAdapters.Entry(
                 ResourceLocation.fromNamespaceAndPath("ae2lt_test", "mock_global"),
@@ -83,7 +85,7 @@ class TianshuNormalProviderBatchFilterTest {
     @Test
     void nativeBatchProviderAlwaysBypassesFallbackAndKeepsOwnInstance() {
         var adapter = new TianshuNormalProviderBatchAdapter();
-        var nativeBatch = dummyBatchProvider();
+        var nativeBatch = new DummyBatchProvider();
         var pattern = processingPattern(true);
 
         var resolved = adapter.adaptWithGlobalEntries(
@@ -97,7 +99,7 @@ class TianshuNormalProviderBatchFilterTest {
         var adapter = new TianshuNormalProviderBatchAdapter();
         var provider = dummyProvider();
         var pattern = processingPattern(true);
-        var globalEndpoint = dummyBatchProvider();
+        var globalEndpoint = new DummyBatchProvider();
         var globalEntry = new BatchProviderAdapters.Entry(
                 ResourceLocation.fromNamespaceAndPath("ae2lt_test", "mock_global"),
                 100,
@@ -147,15 +149,52 @@ class TianshuNormalProviderBatchFilterTest {
 
     @Test
     void disablingAdaptiveBatchClearsAdapterTickCaches() {
+        assertTickCachesCleared(pool -> {
+            pool.setNormalProviderAdaptiveBatchEnabled(false);
+            pool.setNormalProviderAdaptiveBatchEnabled(true);
+        });
+    }
+
+    @Test
+    void cancellingAllClearsIdleAdapterTickCaches() {
+        assertTickCachesCleared(TimeWheelCraftingCpuPool::cancelAll);
+    }
+
+    @Test
+    void releasingContentsClearsIdleAdapterTickCaches() {
+        assertTickCachesCleared(TimeWheelCraftingCpuPool::tryReleaseContents);
+    }
+
+    @Test
+    void removingControllerClearsAdapterTickCaches() {
+        assertTickCachesCleared(TimeWheelCraftingCpuPool::clearRemovedContent);
+    }
+
+    @Test
+    void reloadingPoolClearsAdapterTickCaches() {
+        assertTickCachesCleared(pool -> pool.readFromNBT(new CompoundTag(), null));
+    }
+
+    private static void assertTickCachesCleared(Consumer<TimeWheelCraftingCpuPool> reset) {
         var host = proxy(TimeWheelCraftingCpuPoolHost.class, Map.of("isCpuActive", true));
         var pool = new TimeWheelCraftingCpuPool(host, 1024L, 16, 64L, false);
+        var entry = new CompoundTag();
+        entry.putUUID("id", UUID.randomUUID());
+        entry.putLong("reservedBytes", 512L);
+        entry.put("state", new CompoundTag());
+        var cpus = new ListTag();
+        cpus.add(entry);
+        var saved = new CompoundTag();
+        saved.put("cpus", cpus);
+        pool.readFromNBT(saved, null);
+        assertEquals(1, pool.getActiveCpus().size());
         pool.setNormalProviderAdaptiveBatchEnabled(true);
         var adapter = (TianshuNormalProviderBatchAdapter) pool.localBatchAdapter();
         assertNotNull(adapter);
 
         var provider = dummyProvider();
         var pattern = processingPattern(true);
-        var globalEndpoint = dummyBatchProvider();
+        var globalEndpoint = new DummyBatchProvider();
         int[] resolveCalls = {0};
         var globalEntry = new BatchProviderAdapters.Entry(
                 ResourceLocation.fromNamespaceAndPath("ae2lt_test", "cache_clear_check"),
@@ -168,11 +207,12 @@ class TianshuNormalProviderBatchFilterTest {
         assertSame(globalEndpoint, adapter.adaptWithGlobalEntries(provider, pattern, null, List.of(globalEntry), 42L));
         assertSame(globalEndpoint, adapter.adaptWithGlobalEntries(provider, pattern, null, List.of(globalEntry), 42L));
         assertEquals(1, resolveCalls[0], "resolver result must be cached within the same tick");
+        assertEquals(1, globalEndpoint.dispatchStarts);
 
-        pool.setNormalProviderAdaptiveBatchEnabled(false);
-        pool.setNormalProviderAdaptiveBatchEnabled(true);
+        reset.accept(pool);
         assertSame(globalEndpoint, adapter.adaptWithGlobalEntries(provider, pattern, null, List.of(globalEntry), 42L));
-        assertEquals(2, resolveCalls[0], "disabling toggle must clear retained per-tick resolver cache");
+        assertEquals(2, resolveCalls[0], "the provider must be resolved again after reset");
+        assertEquals(2, globalEndpoint.dispatchStarts, "the endpoint must be initialized again after reset");
     }
 
     @Test
@@ -202,12 +242,13 @@ class TianshuNormalProviderBatchFilterTest {
         };
     }
 
-    private static IBatchCraftingProvider dummyBatchProvider() {
-        return new IBatchCraftingProvider() {
-            @Override public List<IPatternDetails> getAvailablePatterns() { return List.of(); }
-            @Override public boolean isBusy() { return false; }
-            @Override public long pushBatch(IPatternDetails details, KeyCounter[] inputs, long maxCraft) { return maxCraft; }
-        };
+    private static final class DummyBatchProvider implements IBatchCraftingProvider {
+        private int dispatchStarts;
+
+        @Override public void beginDispatchTick(long tick) { dispatchStarts++; }
+        @Override public List<IPatternDetails> getAvailablePatterns() { return List.of(); }
+        @Override public boolean isBusy() { return false; }
+        @Override public long pushBatch(IPatternDetails details, KeyCounter[] inputs, long maxCraft) { return maxCraft; }
     }
 
     private static IPatternDetails processingPattern(boolean external) {

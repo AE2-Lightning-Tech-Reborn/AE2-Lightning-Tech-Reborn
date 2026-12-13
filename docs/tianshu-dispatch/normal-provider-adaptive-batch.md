@@ -174,5 +174,5 @@ provider (已由 Thunderbolt 排除 IBatchCraftingProvider 原生实现)
 - **关键实现核实**：
   - 原版 `PatternProviderLogic.pushPattern` 不额外扣除供应器侧传输 AE，能量由 CPU 侧 Thunderbolt `BatchExecutor`（时间轮）或 `BigProviderDispatcher`（大整数订单）按实际 `accepted` 统一扣除，因此 `NormalProviderAdaptiveBatchEngine` 绝不重复调用 `PowerCostUtil.consumeRaw`，保证能量 100% 守恒。
 - **验证覆盖**：
-  - L1 单元测试：`TianshuNormalProviderBatchFilterTest`（8 项全绿）
-  - L3 真实世界 GameTest 覆盖天枢调度 9 项和大整数订单 24 项，包含运行中解除阻挡、替换和恢复样板、同一供应器的控制器间端点隔离。
+  - `TianshuNormalProviderBatchFilterTest` 的 12 项单元测试全部通过。关闭倍增、取消或释放后 CPU 池排空、移除控制器及重载 NBT 时，立即清除当前 tick 的供应器解析结果和已初始化端点记录。
+  - 天枢调度 10 项和大整数订单 24 项 GameTest 全部通过，覆盖运行中解除阻挡、替换和恢复样板、控制器间端点隔离，以及闭环包装样板在极小缓冲区按原始样板单份推送。
