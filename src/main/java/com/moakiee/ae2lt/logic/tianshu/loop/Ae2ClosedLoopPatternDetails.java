@@ -16,6 +16,7 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 import appeng.api.crafting.IPatternDetails;
 import com.moakiee.thunderbolt.api.crafting.cpu.ExtendedCraftingCpuClusterHost;
+import com.moakiee.thunderbolt.core.crafting.algorithm.menu.AutoLoopSettings;
 import com.moakiee.thunderbolt.core.crafting.loop.PatternFiringExpander;
 import com.moakiee.ae2lt.crafting.runtime.ExecuteLoopPattern;
 import com.moakiee.thunderbolt.core.crafting.support.CraftingPatternDelegates;
@@ -35,7 +36,7 @@ public final class Ae2ClosedLoopPatternDetails
     private final IInput[] inputs;
     private final List<ExpandedMember> members;
     private final UUID owningTianshuId;
-    private final boolean automatic;
+    private final @Nullable AutoLoopSettings autoSettings;
     private final List<IPatternDetails> rawMembers;
     private final UUID seedGroupId;
     private final Map<AEKey, Long> availableSeedSnapshot;
@@ -85,14 +86,14 @@ public final class Ae2ClosedLoopPatternDetails
             UUID owningTianshuId,
             Function<ReusableSeedPattern, Map<AEKey, Long>> availableSeedSnapshotFactory,
             List<IPatternDetails> decodedMemberDetails) {
-        this(definition, payload, level, owningTianshuId, availableSeedSnapshotFactory, decodedMemberDetails, false);
+        this(definition, payload, level, owningTianshuId, availableSeedSnapshotFactory, decodedMemberDetails, null);
     }
 
     Ae2ClosedLoopPatternDetails(
             AEItemKey definition, ClosedLoopPatternPayload payload, Level level, UUID owningTianshuId,
             Function<ReusableSeedPattern, Map<AEKey, Long>> availableSeedSnapshotFactory,
-            List<IPatternDetails> decodedMemberDetails, boolean automatic) {
-        this.automatic = automatic;
+            List<IPatternDetails> decodedMemberDetails, @Nullable AutoLoopSettings autoSettings) {
+        this.autoSettings = autoSettings;
         this.definition = Objects.requireNonNull(definition, "definition");
         this.payload = Objects.requireNonNull(payload, "payload");
         this.owningTianshuId = owningTianshuId;
@@ -250,7 +251,11 @@ public final class Ae2ClosedLoopPatternDetails
     }
 
     public boolean automatic() {
-        return automatic;
+        return autoSettings != null;
+    }
+
+    public boolean smartSeeds() {
+        return autoSettings != null && autoSettings.smart();
     }
 
     boolean ownedBy(UUID id) {
@@ -262,9 +267,9 @@ public final class Ae2ClosedLoopPatternDetails
         return owningTianshuId != null
                 && host instanceof TianshuCraftingCpuHost tianshu
                 && owningTianshuId.equals(tianshu.getTianshuId())
-                && (!automatic || host instanceof TianshuSupercomputerControllerBlockEntity controller
+                && (!automatic() || host instanceof TianshuSupercomputerControllerBlockEntity controller
                         && controller.allowsAutoLoop()
-                        && controller.autoLoopSettings().multiplier() == payload.executionSeedMultiplier()
+                        && controller.autoLoopSettings().equals(autoSettings)
                         && controller.membersAreAvailable(rawMembers));
     }
 

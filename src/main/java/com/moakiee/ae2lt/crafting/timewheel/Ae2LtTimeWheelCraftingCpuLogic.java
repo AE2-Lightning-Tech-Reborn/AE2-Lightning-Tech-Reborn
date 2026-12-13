@@ -353,15 +353,16 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     private void borrowOptionalLoopSeeds(
             ICraftingPlan plan, TimeWheelJob candidateJob, KeyCounter seedRequirements) {
         var requests = new LinkedHashMap<UUID, AdaptiveLoopSeedLoans.Request>();
-        for (var details : plan.patternTimes().keySet()) {
-            var source = ExecutionTaskInputs.unbound(details);
-            if (source instanceof com.moakiee.ae2lt.logic.tianshu.loop.Ae2ClosedLoopPatternDetails loop
-                    && loop.closedLoopPayload().executionSeedMultiplier() > 1) {
-                requests.putIfAbsent(loop.reusableSeedGroupId(), new AdaptiveLoopSeedLoans.Request(
-                        loop.reusableSeedGroupId(), loop.hasSingleSeedInputPerMember(),
-                        loop.totalReusableSeedRequirements(),
-                        loop.closedLoopPayload().executionSeedMultiplier()));
-            }
+        for (var entry : plan.patternTimes().entrySet()) {
+            if (!(ExecutionTaskInputs.unbound(entry.getKey()) instanceof Ae2ClosedLoopPatternDetails loop)) continue;
+            int limit = loop.smartSeeds()
+                    ? AdaptiveLoopSeedLoans.smartLimit(entry.getValue(), cpu.getSuccessfulDispatchesPerTick(),
+                            cpu.getMaxCopiesPerTick())
+                    : loop.closedLoopPayload().executionSeedMultiplier();
+            if (limit <= 1) continue;
+            requests.putIfAbsent(loop.reusableSeedGroupId(), new AdaptiveLoopSeedLoans.Request(
+                    loop.reusableSeedGroupId(), loop.hasSingleSeedInputPerMember(),
+                    loop.totalReusableSeedRequirements(), limit, loop.smartSeeds()));
         }
         if (requests.isEmpty()) return;
         var ordered = new ArrayList<>(requests.values());

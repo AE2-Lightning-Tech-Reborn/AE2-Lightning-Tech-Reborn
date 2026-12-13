@@ -409,7 +409,7 @@ public final class TianshuDeferredReturnsGameTests {
                 target, 10, null, null);
         var engine = ThunderboltV2PlanningEngine.INSTANCE;
         helper.assertTrue(engine.capture(grid, request) == null, "disabled by default");
-        port.setAutoLoopSettings(new AutoLoopSettings(true, 64));
+        port.setAutoLoopSettings(new AutoLoopSettings(true, 64, true));
         var context = new PlanningAttemptContext() {
             public long deadlineNanos() { return Long.MAX_VALUE; }
             public void checkpoint() {}
@@ -424,6 +424,8 @@ public final class TianshuDeferredReturnsGameTests {
             port.setAutoLoopSettings(AutoLoopSettings.DEFAULT);
             helper.assertTrue(!plan.canRunOn(controller), "stale preview rejected");
             port.setAutoLoopSettings(new AutoLoopSettings(true, 64));
+            helper.assertTrue(!plan.canRunOn(controller), "switching modes invalidates an old preview");
+            port.setAutoLoopSettings(new AutoLoopSettings(true, 64, true));
             helper.assertTrue(plan.canRunOn(controller), "matching host accepts both members");
             disk.items.remove(seed, 1);
             var stale = logic.trySubmitJob(grid, plan, IActionSource.empty(), null);

@@ -124,7 +124,8 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
                 : "gui.ae2lt.crafting_report.force_start.hint")) : null);
         if (plan != null && summary.limit() > 0) {
             start.setMessage(Component.translatable("gui.ae2lt.auto_loop.start"));
-            var hint = Component.translatable("gui.ae2lt.auto_loop.title", summary.limit());
+            var hint = summary.smart() ? Component.translatable("gui.ae2lt.auto_loop.smart_title")
+                    : Component.translatable("gui.ae2lt.auto_loop.title", summary.limit());
             appendLoopRows(hint, "gui.ae2lt.auto_loop.seeds", summary.seeds());
             appendLoopRows(hint, "gui.ae2lt.auto_loop.members", summary.members());
             hint.append("\n").append(Component.translatable("gui.ae2lt.auto_loop.warning"));

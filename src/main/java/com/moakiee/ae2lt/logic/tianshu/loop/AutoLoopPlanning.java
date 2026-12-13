@@ -10,6 +10,7 @@ import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalHost;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.thunderbolt.api.crafting.PlanningRequest;
+import com.moakiee.thunderbolt.core.crafting.algorithm.menu.AutoLoopSettings;
 import com.moakiee.thunderbolt.core.crafting.loop.ClosedLoopPatternDetails;
 import com.moakiee.thunderbolt.core.crafting.planner.CraftGraph;
 import com.moakiee.thunderbolt.core.crafting.planner.PlanningCancellation;
@@ -42,7 +43,7 @@ public final class AutoLoopPlanning {
         }
     }
 
-    record Host(UUID id, int multiplier, Map<AEKey, Long> seeds) {}
+    record Host(UUID id, AutoLoopSettings settings, Map<AEKey, Long> seeds) {}
 
     private AutoLoopPlanning() {}
 
@@ -60,7 +61,7 @@ public final class AutoLoopPlanning {
             for (var seed : controller.reusableSeedSnapshot()) {
                 if (seed.getLongValue() > 0) stock.put(seed.getKey(), seed.getLongValue());
             }
-            hosts.add(new Host(controller.getTianshuId(), controller.autoLoopSettings().multiplier(),
+            hosts.add(new Host(controller.getTianshuId(), controller.autoLoopSettings(),
                     Map.copyOf(stock)));
         }
         if (hosts.isEmpty()) return null;
@@ -128,14 +129,14 @@ public final class AutoLoopPlanning {
             var recipes = new LinkedHashMap<AEKey, List<IPatternDetails>>();
             for (var base : payloads) {
                 PlanningCancellation.check();
-                var payload = base.withExecutionSeedMultiplier(host.multiplier());
+                var payload = base.withExecutionSeedMultiplier(host.settings().smart() ? 1 : host.settings().multiplier());
                 var decoded = ClosedLoopPatternDecoder.decodePayload(payload, level);
                 if (!decoded.valid()) continue;
                 var definition = AEItemKey.of(item.createStack(payload, level.registryAccess()));
                 if (definition == null) continue;
                 try {
                     var loop = new Ae2ClosedLoopPatternDetails(definition, payload, level, host.id(),
-                            ignored -> host.seeds(), decoded.members(), true);
+                            ignored -> host.seeds(), decoded.members(), host.settings());
                     recipes.computeIfAbsent(loop.getPrimaryOutput().what(), ignored -> new ArrayList<>()).add(loop);
                 } catch (IllegalArgumentException invalidRouting) {
                     // Ambiguous seed flows cannot be dispatched by the ledger.

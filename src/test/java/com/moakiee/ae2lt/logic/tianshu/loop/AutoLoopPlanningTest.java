@@ -20,6 +20,7 @@ import com.moakiee.ae2lt.item.ClosedLoopPatternItem;
 import com.moakiee.thunderbolt.api.crafting.PlanningAttemptContext;
 import com.moakiee.thunderbolt.api.crafting.PlanningDiagnosticSnapshot;
 import com.moakiee.thunderbolt.api.crafting.PlanningRequest;
+import com.moakiee.thunderbolt.core.crafting.algorithm.menu.AutoLoopSettings;
 import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine;
 import com.moakiee.thunderbolt.core.crafting.planner.V2LoopFallback;
 import java.lang.reflect.Proxy;
@@ -99,7 +100,7 @@ class AutoLoopPlanningTest {
     }
 
     private AutoLoopPlanning.Host host(long seeds) {
-        return new AutoLoopPlanning.Host(UUID.randomUUID(), 64, Map.of(fixture.seed(), seeds));
+        return new AutoLoopPlanning.Host(UUID.randomUUID(), new AutoLoopSettings(true, 64), Map.of(fixture.seed(), seeds));
     }
 
     @Test
@@ -145,6 +146,19 @@ class AutoLoopPlanningTest {
             var loop = assertInstanceOf(Ae2ClosedLoopPatternDetails.class, plan.patternTimes().keySet().iterator().next());
             assertTrue(loop.ownedBy(good.id()));
             assertEquals(0, plan.usedItems().get(fixture.seed()));
+        }
+    }
+
+    @Test
+    void smartModeDoesNotUseSavedManualLimitForStartup() {
+        var smart = new AutoLoopPlanning.Host(UUID.randomUUID(), new AutoLoopSettings(true, 12345, true), Map.of());
+        var request = request(8, 1000, fixture.raw());
+        try (var session = ThunderboltV2PlanningEngine.INSTANCE.createSession(request, fallback(smart), context)) {
+            var plan = session.attempt(8000, false, context).plan();
+            assertNotNull(plan);
+            assertTrue(AutoLoopSummary.of(plan).smart());
+            assertEquals(8, plan.usedItems().get(fixture.seed()));
+            assertTrue(((Ae2ClosedLoopPatternDetails) plan.patternTimes().keySet().iterator().next()).smartSeeds());
         }
     }
 
