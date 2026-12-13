@@ -182,6 +182,25 @@ public final class ClosedLoopDiscoveryService {
         return resolveCandidates(patternsFor, fuzzyCraftablesFor, requestedOutput, () -> {});
     }
 
+    static List<ResolvedCandidate> resolveDirectCandidates(
+            Function<AEKey, ? extends Iterable<IPatternDetails>> patternsFor,
+            Function<AEKey, ? extends Iterable<AEKey>> fuzzyCraftablesFor,
+            AEKey requestedOutput, Runnable checkpoint) {
+        if (patternsFor == null || fuzzyCraftablesFor == null || requestedOutput == null) {
+            return List.of();
+        }
+        var patternCache = new HashMap<AEKey, List<IPatternDetails>>();
+        Function<AEKey, Iterable<IPatternDetails>> cachedPatternsFor = key -> {
+            checkpoint.run();
+            return patternCache.computeIfAbsent(key, ignored -> copyPatterns(patternsFor.apply(key)));
+        };
+        var fuzzyCache = new HashMap<AEKey, List<AEKey>>();
+        Function<AEKey, Iterable<AEKey>> cachedFuzzyCraftablesFor = template ->
+                fuzzyCache.computeIfAbsent(template.dropSecondary(), ignored ->
+                        copyKeys(fuzzyCraftablesFor.apply(template)));
+        return resolveDirectCandidates(cachedPatternsFor, cachedFuzzyCraftablesFor, requestedOutput);
+    }
+
     static List<ResolvedCandidate> resolveCandidates(
             Function<AEKey, ? extends Iterable<IPatternDetails>> patternsFor,
             Function<AEKey, ? extends Iterable<AEKey>> fuzzyCraftablesFor,

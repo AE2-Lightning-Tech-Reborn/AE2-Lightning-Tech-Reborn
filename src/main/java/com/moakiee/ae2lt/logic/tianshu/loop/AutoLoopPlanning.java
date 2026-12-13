@@ -74,33 +74,55 @@ public final class AutoLoopPlanning {
         return (graph, incomplete) -> discover(level, hosts, graph, incomplete, item);
     }
 
-    private static List<IPatternDetails> patterns(CraftGraph<AEKey> graph, AEKey key) {
+    private static Map<AEKey, List<IPatternDetails>> indexByproductProducers(CraftGraph<AEKey> graph) {
+        if (!graph.hasByproducts()) return Map.of();
+        var map = new LinkedHashMap<AEKey, List<IPatternDetails>>();
+        for (var outputKey : graph.outputKeys()) {
+            PlanningCancellation.check();
+            for (var route : graph.patternsFor(outputKey)) {
+                if (!(route.source() instanceof IPatternDetails pattern)) continue;
+                for (var byproduct : route.byproducts()) {
+                    var list = map.computeIfAbsent(byproduct.key(), ignored -> new ArrayList<>());
+                    if (!list.contains(pattern)) list.add(pattern);
+                }
+            }
+        }
+        return map;
+    }
+
+    private static List<IPatternDetails> patterns(
+            CraftGraph<AEKey> graph, Map<AEKey, List<IPatternDetails>> byproductProducers, AEKey key) {
         PlanningCancellation.check();
         var result = new LinkedHashSet<IPatternDetails>();
         for (var route : graph.patternsFor(key)) {
             if (route.source() instanceof IPatternDetails pattern) result.add(pattern);
         }
+        var extra = byproductProducers.get(key);
+        if (extra != null) result.addAll(extra);
         return List.copyOf(result);
     }
 
     private static List<ClosedLoopDiscoveryService.ResolvedCandidate> find(
-            CraftGraph<AEKey> graph, AEKey root, SearchBudget budget) {
-        var recipes = patterns(graph, root);
+            CraftGraph<AEKey> graph, Map<AEKey, List<IPatternDetails>> byproductProducers,
+            AEKey root, SearchBudget budget) {
+        var recipes = patterns(graph, byproductProducers, root);
         if (recipes.isEmpty() || recipes.stream().anyMatch(ClosedLoopPatternDetails.class::isInstance)) {
             return List.of();
         }
-        return ClosedLoopDiscoveryService.resolveCandidates(
-                key -> patterns(graph, key),
+        return ClosedLoopDiscoveryService.resolveDirectCandidates(
+                key -> patterns(graph, byproductProducers, key),
                 template -> graph.outputKeys().stream()
                         .filter(key -> key.dropSecondary().equals(template.dropSecondary())).toList(), root, budget);
     }
 
     static List<V2LoopFallback.Alternative> discover(
             Level level, List<Host> hosts, CraftGraph<AEKey> graph, CraftingPlan incomplete, ClosedLoopPatternItem item) {
+        var byproductProducers = indexByproductProducers(graph);
         // Pure leaf shortages never came from an uncontracted cycle; avoid DFS on acyclic trees.
         boolean hasCraftableMissing = false;
         for (var missing : incomplete.missingItems()) {
-            if (!graph.patternsFor(missing.getKey()).isEmpty()) {
+            if (!graph.patternsFor(missing.getKey()).isEmpty()
+                    || byproductProducers.containsKey(missing.getKey())) {
                 hasCraftableMissing = true;
                 break;
             }
@@ -111,7 +133,10 @@ public final class AutoLoopPlanning {
         var queued = new LinkedHashSet<AEKey>();
         queued.add(finalOutput);
         for (var missing : incomplete.missingItems()) {
-            if (!graph.patternsFor(missing.getKey()).isEmpty()) queued.add(missing.getKey());
+            if (!graph.patternsFor(missing.getKey()).isEmpty()
+                    || byproductProducers.containsKey(missing.getKey())) {
+                queued.add(missing.getKey());
+            }
             if (queued.size() >= MAX_ROOTS) break;
         }
         // A cut can report the seed instead of the intermediate that has a net gain.
@@ -130,7 +155,7 @@ public final class AutoLoopPlanning {
             if (encodedRoots.contains(root) || coveredCycleKeys.contains(root)) continue;
             List<ClosedLoopDiscoveryService.ResolvedCandidate> candidates;
             try {
-                candidates = find(graph, root, budget);
+                candidates = find(graph, byproductProducers, root, budget);
             } catch (SearchLimit exhausted) {
                 break;
             }
@@ -138,15 +163,28 @@ public final class AutoLoopPlanning {
             candidates = candidates.stream().filter(candidate -> !hasAcyclicTail(candidate, level)).toList();
             if (candidates.isEmpty()) continue;
             var toEncode = new ArrayList<ClosedLoopDiscoveryService.ResolvedCandidate>();
+            var externalDependencies = new LinkedHashSet<AEKey>();
+            for (var candidate : candidates) {
+                for (var external : candidate.analysis().externalInputs()) {
+                    if (external != null && external.what() != null && external.amount() > 0
+                            && (!graph.patternsFor(external.what()).isEmpty()
+                                    || byproductProducers.containsKey(external.what()))) {
+                        externalDependencies.add(external.what());
+                    }
+                }
+            }
             for (var candidate : candidates) {
                 var memberSet = Set.copyOf(candidate.members());
                 var cycleOutputs = new LinkedHashSet<AEKey>();
                 for (var member : candidate.members()) {
-                    cycleOutputs.add(member.getPrimaryOutput().what());
+                    for (var out : member.getOutputs()) {
+                        cycleOutputs.add(out.what());
+                    }
                 }
                 var demanded = new LinkedHashSet<AEKey>();
                 for (var key : cycleOutputs) {
-                    if (isExternallyDemanded(key, finalOutput, graph, memberSet)) {
+                    if (externalDependencies.contains(key)
+                            || isExternallyDemanded(key, finalOutput, graph, memberSet)) {
                         demanded.add(key);
                     }
                 }
@@ -162,6 +200,12 @@ public final class AutoLoopPlanning {
                     } else {
                         coveredCycleKeys.add(key);
                     }
+                }
+            }
+            for (var extKey : externalDependencies) {
+                if (!extKey.equals(root) && !encodedRoots.contains(extKey)) {
+                    coveredCycleKeys.remove(extKey);
+                    if (queued.add(extKey)) queue.addFirst(extKey);
                 }
             }
             if (toEncode.isEmpty()) continue;

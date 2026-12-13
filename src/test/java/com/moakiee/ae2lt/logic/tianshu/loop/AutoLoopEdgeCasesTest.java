@@ -1,0 +1,613 @@
+package com.moakiee.ae2lt.logic.tianshu.loop;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import appeng.api.crafting.IPatternDetails;
+import appeng.api.crafting.IPatternDetailsDecoder;
+import appeng.api.crafting.PatternDetailsHelper;
+import appeng.api.networking.crafting.CalculationStrategy;
+import appeng.api.networking.crafting.ICraftingService;
+import appeng.api.networking.storage.IStorageService;
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.GenericStack;
+import appeng.api.stacks.KeyCounter;
+import appeng.crafting.inv.NetworkCraftingSimulationState;
+import com.moakiee.ae2lt.crafting.report.AutoLoopSummary;
+import com.moakiee.ae2lt.crafting.report.MissingSeedSync;
+import com.moakiee.ae2lt.item.ClosedLoopPatternItem;
+import com.moakiee.thunderbolt.ae2.crafting.ExactPlanReports;
+import com.moakiee.thunderbolt.api.crafting.PlanningAttemptContext;
+import com.moakiee.thunderbolt.api.crafting.PlanningDiagnosticSnapshot;
+import com.moakiee.thunderbolt.api.crafting.PlanningRequest;
+import com.moakiee.thunderbolt.core.crafting.algorithm.menu.AutoLoopSettings;
+import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine;
+import com.moakiee.thunderbolt.core.crafting.planner.V2LoopFallback;
+import io.netty.buffer.Unpooled;
+import java.lang.reflect.Proxy;
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class AutoLoopEdgeCasesTest {
+    private ClosedLoopAdaptiveSeedPatternTest.Fixture fixture;
+    private IPatternDetailsDecoder decoder;
+    private Map<AEKey, List<IPatternDetails>> catalog;
+    private final PlanningAttemptContext context = new PlanningAttemptContext() {
+        public long deadlineNanos() { return Long.MAX_VALUE; }
+        public void checkpoint() {}
+        public void report(PlanningDiagnosticSnapshot snapshot) {}
+    };
+
+    @BeforeEach
+    void setup() throws Exception {
+        fixture = ClosedLoopAdaptiveSeedPatternTest.fixture(64);
+        catalog = Map.of();
+        decoder = new IPatternDetailsDecoder() {
+            public boolean isEncodedPattern(ItemStack stack) {
+                return catalog.values().stream().flatMap(List::stream)
+                        .anyMatch(pattern -> stack.is(pattern.getDefinition().getItem()));
+            }
+            public IPatternDetails decodePattern(AEItemKey key, Level level) {
+                return catalog.values().stream().flatMap(List::stream)
+                        .filter(pattern -> key.equals(pattern.getDefinition()))
+                        .findFirst().orElse(null);
+            }
+        };
+        PatternDetailsHelper.registerDecoder(decoder);
+    }
+
+    @AfterEach
+    void restore() throws Exception {
+        var field = PatternDetailsHelper.class.getDeclaredField("DECODERS");
+        field.setAccessible(true);
+        ((List<?>) field.get(null)).remove(decoder);
+    }
+
+    private PlanningRequest request(KeyCounter stocks, AEKey target, long amount, CalculationStrategy strategy) {
+        var storage = (IStorageService) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[] {IStorageService.class}, (proxy, method, args) -> stocks);
+        var service = (ICraftingService) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[] {ICraftingService.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getCraftingFor" -> catalog.getOrDefault(args[0], List.of());
+                    case "getCraftables" -> catalog.keySet();
+                    case "canEmitFor" -> false;
+                    case "getFuzzyCraftable" -> null;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        return new PlanningRequest(fixture.level(), service, new NetworkCraftingSimulationState(storage, null),
+                target, amount, strategy, null);
+    }
+
+    private V2LoopFallback fallback(AutoLoopPlanning.Host... hosts) {
+        return (graph, incomplete) -> AutoLoopPlanning.discover(fixture.level(), List.of(hosts), graph, incomplete,
+                (ClosedLoopPatternItem) fixture.macro().getDefinition().getItem());
+    }
+
+    private static AutoLoopPlanning.Host smartHost(Map<AEKey, Long> privateSeeds) {
+        return new AutoLoopPlanning.Host(UUID.randomUUID(), new AutoLoopSettings(true, 64, true), privateSeeds);
+    }
+
+    private static IPatternDetails pattern(Item def, List<GenericStack> outputs, GenericStack... inputs) {
+        return new IPatternDetails() {
+            @Override public AEItemKey getDefinition() { return AEItemKey.of(def); }
+            @Override public List<GenericStack> getOutputs() { return outputs; }
+            @Override public IInput[] getInputs() {
+                return Arrays.stream(inputs).map(input -> new IInput() {
+                    public GenericStack[] getPossibleInputs() { return new GenericStack[] { input }; }
+                    public long getMultiplier() { return 1; }
+                    public boolean isValid(AEKey key, Level level) { return input.what().equals(key); }
+                    public AEKey getRemainingKey(AEKey key) { return null; }
+                }).toArray(IInput[]::new);
+            }
+        };
+    }
+
+    private static IPatternDetails singleOut(Item def, AEKey out, long count, GenericStack... inputs) {
+        return pattern(def, List.of(new GenericStack(out, count)), inputs);
+    }
+
+    /** Edge case 1: Loop A's net output feeds Loop B as an external fuel input. */
+    @Test
+    void chainedLoopsWhereLoopAFeedsLoopBFuel() {
+        var seedA = AEItemKey.of(Items.PRISMARINE_CRYSTALS);
+        var midA = AEItemKey.of(Items.EMERALD);
+        var fuelA = AEItemKey.of(Items.COAL);
+
+        var seedB = AEItemKey.of(Items.BLAZE_POWDER);
+        var midB = AEItemKey.of(Items.MAGMA_CREAM);
+
+        // Loop A: 1 seedA + 1 fuelA -> 2 midA; 2 midA -> 3 seedA (net +2 seedA per cycle, cost 1 fuelA)
+        // Loop B: 1 seedB + 1 seedA -> 2 midB; 2 midB -> 3 seedB (net +2 seedB per cycle, cost 1 seedA)
+        catalog = Map.of(
+                midA, List.of(singleOut(Items.PAPER, midA, 2, new GenericStack(seedA, 1), new GenericStack(fuelA, 1))),
+                seedA, List.of(singleOut(Items.BOOK, seedA, 3, new GenericStack(midA, 2))),
+                midB, List.of(singleOut(Items.FEATHER, midB, 2, new GenericStack(seedB, 1), new GenericStack(seedA, 1))),
+                seedB, List.of(singleOut(Items.FLINT, seedB, 3, new GenericStack(midB, 2))));
+
+        var stock = new KeyCounter();
+        stock.add(seedA, 1);
+        stock.add(seedB, 1);
+        stock.add(fuelA, 10);
+
+        try (var session = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(stock, seedB, 20, CalculationStrategy.REPORT_MISSING_ITEMS),
+                fallback(smartHost(Map.of())), context)) {
+            var attempt = session.attempt(20, false, context);
+            assertNotNull(attempt.plan(), () -> "chained loops failed: " + attempt.simulationFallback());
+            var plan = attempt.plan();
+            var summary = AutoLoopSummary.of(plan);
+            assertEquals(2, summary.loops().size(), () -> "loops=" + summary.loops());
+            assertEquals(10, summary.find(seedB).cycles());
+            assertEquals(5, summary.find(seedA).cycles());
+            assertEquals(5, plan.usedItems().get(fuelA));
+        }
+    }
+
+    /** Edge case 2: Two independent loops share the exact same startup seed item. */
+    @Test
+    void twoLoopsSharingSameStartupSeedNeedTwoDistinctSeedSets() {
+        var sharedSeed = AEItemKey.of(Items.AMETHYST_SHARD);
+        var fuelA = AEItemKey.of(Items.GOLD_INGOT);
+        var fuelB = AEItemKey.of(Items.IRON_INGOT);
+        var outA = AEItemKey.of(Items.EMERALD);
+        var outB = AEItemKey.of(Items.DIAMOND);
+        var combo = AEItemKey.of(Items.NETHER_STAR);
+
+        // Loop A: 1 sharedSeed + 1 fuelA -> 2 outA; 1 outA -> 1 sharedSeed (net 1 outA, seed 1 sharedSeed)
+        // Loop B: 1 sharedSeed + 1 fuelB -> 2 outB; 1 outB -> 1 sharedSeed (net 1 outB, seed 1 sharedSeed)
+        catalog = Map.of(
+                outA, List.of(singleOut(Items.PAPER, outA, 2, new GenericStack(sharedSeed, 1), new GenericStack(fuelA, 1))),
+                outB, List.of(singleOut(Items.BOOK, outB, 2, new GenericStack(sharedSeed, 1), new GenericStack(fuelB, 1))),
+                sharedSeed, List.of(
+                        singleOut(Items.STICK, sharedSeed, 1, new GenericStack(outA, 1)),
+                        singleOut(Items.LEATHER, sharedSeed, 1, new GenericStack(outB, 1))),
+                combo, List.of(singleOut(Items.BRICK, combo, 1, new GenericStack(outA, 2), new GenericStack(outB, 2))));
+
+        // With 2 shared seeds: must succeed cleanly (note: V2 may consume spare sharedSeed or cross-recycle to save fuel)
+        var stock2 = new KeyCounter();
+        stock2.add(sharedSeed, 2);
+        stock2.add(fuelA, 10);
+        stock2.add(fuelB, 10);
+        try (var session = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(stock2, combo, 3, CalculationStrategy.REPORT_MISSING_ITEMS),
+                fallback(smartHost(Map.of())), context)) {
+            var attempt = session.attempt(3, false, context);
+            assertNotNull(attempt.plan(), () -> "2 shared seeds failed: " + attempt.simulationFallback());
+            // Each outA needs >= 0.5 fuelA (3 fuelA for 6 outA), each outB needs >= 0.5 fuelB,
+            // and 12 total outputs minus at most 2 consumed seeds requires >= 10 total fuel.
+            assertTrue(attempt.plan().usedItems().get(fuelA) >= 3);
+            assertTrue(attempt.plan().usedItems().get(fuelB) >= 3);
+            assertTrue(attempt.plan().usedItems().get(fuelA) + attempt.plan().usedItems().get(fuelB) >= 10);
+        }
+
+        // With only 1 shared seed: if both loops run concurrently with independent seedGroupIds,
+        // either one loop bootstraps the second seed (costing +1 extra fuel) OR it reports 1 missing seed;
+        // it must NEVER pretend 1 seed can simultaneously fund two independent groups without bootstrapping.
+        var stock1 = new KeyCounter();
+        stock1.add(sharedSeed, 1);
+        stock1.add(fuelA, 10);
+        stock1.add(fuelB, 10);
+        try (var session = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(stock1, combo, 3, CalculationStrategy.REPORT_MISSING_ITEMS),
+                fallback(smartHost(Map.of())), context)) {
+            var attempt = session.attempt(3, false, context);
+            if (attempt.plan() != null) {
+                assertEquals(1, attempt.plan().usedItems().get(sharedSeed));
+                // Must have bootstrapped at least 1 extra seed to satisfy both seed groups
+                long totalFuel = attempt.plan().usedItems().get(fuelA) + attempt.plan().usedItems().get(fuelB);
+                assertTrue(totalFuel >= 12, "totalFuel=" + totalFuel);
+            } else {
+                assertNotNull(attempt.simulationFallback());
+                assertTrue(attempt.simulationFallback().missingItems().get(sharedSeed) > 0);
+            }
+        }
+    }
+
+    /** Edge case 3: Two loops compete for the same external fuel under tight stock & CRAFT_LESS. */
+    @Test
+    void twoLoopsCompetingForSharedFuelRespectExactCapAndCraftLess() {
+        var seedA = AEItemKey.of(Items.PRISMARINE_CRYSTALS);
+        var midA = AEItemKey.of(Items.EMERALD);
+        var seedB = AEItemKey.of(Items.BLAZE_POWDER);
+        var midB = AEItemKey.of(Items.MAGMA_CREAM);
+        var sharedFuel = AEItemKey.of(Items.GOLD_INGOT);
+        var combo = AEItemKey.of(Items.NETHER_STAR);
+
+        // Loop A: net +2 seedA, cost 1 gold; Loop B: net +2 seedB, cost 1 gold
+        // combo: 2 seedA + 2 seedB -> 1 combo (2 gold per combo)
+        catalog = Map.of(
+                midA, List.of(singleOut(Items.PAPER, midA, 2, new GenericStack(seedA, 1), new GenericStack(sharedFuel, 1))),
+                seedA, List.of(singleOut(Items.BOOK, seedA, 3, new GenericStack(midA, 2))),
+                midB, List.of(singleOut(Items.FEATHER, midB, 2, new GenericStack(seedB, 1), new GenericStack(sharedFuel, 1))),
+                seedB, List.of(singleOut(Items.FLINT, seedB, 3, new GenericStack(midB, 2))),
+                combo, List.of(singleOut(Items.BRICK, combo, 1, new GenericStack(seedA, 2), new GenericStack(seedB, 2))));
+
+        var stock = new KeyCounter();
+        stock.add(seedA, 1);
+        stock.add(seedB, 1);
+        stock.add(sharedFuel, 10);
+
+        // 5 combo = 10 gold (exact cap): succeeds
+        try (var s = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(stock, combo, 5, CalculationStrategy.REPORT_MISSING_ITEMS),
+                fallback(smartHost(Map.of())), context)) {
+            var plan = s.attempt(5, false, context).plan();
+            assertNotNull(plan);
+            assertEquals(10, plan.usedItems().get(sharedFuel));
+        }
+
+        // 6 combo = 12 gold: fails with exact 2 missing gold and 0 missing intermediates
+        try (var s = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(stock, combo, 6, CalculationStrategy.REPORT_MISSING_ITEMS),
+                fallback(smartHost(Map.of())), context)) {
+            var attempt = s.attempt(6, false, context);
+            assertNull(attempt.plan());
+            var preview = attempt.simulationFallback();
+            assertNotNull(preview);
+            assertEquals(2, preview.missingItems().get(sharedFuel));
+            assertEquals(0, preview.missingItems().get(midA));
+            assertEquals(0, preview.missingItems().get(midB));
+            assertEquals(2, AutoLoopSummary.of(preview).loops().size());
+        }
+
+        // CRAFT_LESS for 20 combo: binary search must find exact max craftable = 5
+        try (var s = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(stock, combo, 20, CalculationStrategy.CRAFT_LESS),
+                fallback(smartHost(Map.of())), context)) {
+            assertNull(s.attempt(20, false, context).plan());
+            long crafted = 0L;
+            for (long bit = Long.highestOneBit(20L); bit > 0L; bit /= 2L) {
+                long amt = crafted + bit;
+                if (amt < 20L && s.attempt(amt, false, context).plan() != null) crafted = amt;
+            }
+            assertEquals(5L, crafted);
+        }
+    }
+
+    /** Edge case 4: Existing intermediate stock can be consumed without spending loop fuel. */
+    @Test
+    void existingIntermediateStockReducesLoopCycles() {
+        var seed = AEItemKey.of(Items.PRISMARINE_CRYSTALS);
+        var emerald = AEItemKey.of(Items.EMERALD);
+        var gold = AEItemKey.of(Items.GOLD_INGOT);
+        var iron = AEItemKey.of(Items.IRON_INGOT);
+
+        // 1 seed + 1 gold -> 2 emerald; 2 emerald + 1 iron -> 3 seed (net +2 seed, cost 1 gold + 1 iron)
+        catalog = Map.of(
+                emerald, List.of(singleOut(Items.PAPER, emerald, 2, new GenericStack(seed, 1), new GenericStack(gold, 1))),
+                seed, List.of(singleOut(Items.BOOK, seed, 3, new GenericStack(emerald, 2), new GenericStack(iron, 1))));
+
+        // Stock: 1 seed, 2 emerald, 0 gold, 1 iron -> crafting 3 seed needs ONLY raw (2 emerald + 1 iron -> 3 seed)!
+        var stock = new KeyCounter();
+        stock.add(seed, 1);
+        stock.add(emerald, 2);
+        stock.add(iron, 1);
+        try (var s = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(stock, seed, 3, CalculationStrategy.REPORT_MISSING_ITEMS),
+                fallback(smartHost(Map.of())), context)) {
+            var plan = s.attempt(3, false, context).plan();
+            assertNotNull(plan);
+            assertEquals(2, plan.usedItems().get(emerald));
+            assertEquals(1, plan.usedItems().get(iron));
+            assertEquals(0, plan.usedItems().get(gold));
+            assertSame(AutoLoopSummary.NONE, AutoLoopSummary.of(plan));
+        }
+
+        // Stock: 1 seed, 2 emerald, 1 gold, 2 iron -> ordering 5 seed: 3 from existing 2 emerald + 2 from 1 loop cycle!
+        var stockMix = new KeyCounter();
+        stockMix.add(seed, 1);
+        stockMix.add(emerald, 2);
+        stockMix.add(gold, 1);
+        stockMix.add(iron, 2);
+        try (var s = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(stockMix, seed, 5, CalculationStrategy.REPORT_MISSING_ITEMS),
+                fallback(smartHost(Map.of())), context)) {
+            var attempt = s.attempt(5, false, context);
+            assertNotNull(attempt.plan(), () -> "mixed intermediate+loop failed: " + attempt.simulationFallback());
+            assertEquals(2, attempt.plan().usedItems().get(emerald));
+            assertEquals(1, attempt.plan().usedItems().get(gold));
+            assertEquals(2, attempt.plan().usedItems().get(iron));
+        }
+    }
+
+    /** Edge case 5: Non-target loop output has surplus stock — reserve 1 seed before consuming ordinary stock. */
+    @Test
+    void surplusLoopOutputInStockReservesStartupSeedForDownstreamOrder() {
+        var seed = AEItemKey.of(Items.PRISMARINE_CRYSTALS);
+        var mid = AEItemKey.of(Items.EMERALD);
+        var fuel = AEItemKey.of(Items.GOLD_INGOT);
+        var star = AEItemKey.of(Items.NETHER_STAR);
+
+        // Loop: net +2 seed, cost 1 fuel; star: 2 seed -> 1 star
+        catalog = Map.of(
+                mid, List.of(singleOut(Items.PAPER, mid, 2, new GenericStack(seed, 1), new GenericStack(fuel, 1))),
+                seed, List.of(singleOut(Items.BOOK, seed, 3, new GenericStack(mid, 2))),
+                star, List.of(singleOut(Items.BRICK, star, 1, new GenericStack(seed, 2))));
+
+        // Stock: 10 seed, 0 fuel -> 5 star (10 seed) uses pure ordinary stock without any loop!
+        var stock10NoFuel = new KeyCounter();
+        stock10NoFuel.add(seed, 10);
+        try (var s = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(stock10NoFuel, star, 5, CalculationStrategy.REPORT_MISSING_ITEMS),
+                fallback(smartHost(Map.of())), context)) {
+            var plan = s.attempt(5, false, context).plan();
+            assertNotNull(plan);
+            assertSame(AutoLoopSummary.NONE, AutoLoopSummary.of(plan));
+            assertEquals(10, plan.usedItems().get(seed));
+        }
+
+        // Stock: 10 seed, 1 fuel -> 6 star needs 12 seed.
+        // Because 1 seed must stay reserved as the returned startup seed, only 9 ordinary seeds remain,
+        // so 1 cycle (+2) yields 9 + 2 = 11 < 12; 1 fuel MUST NOT be enough!
+        var stock10Fuel1 = new KeyCounter();
+        stock10Fuel1.add(seed, 10);
+        stock10Fuel1.add(fuel, 1);
+        try (var s = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(stock10Fuel1, star, 6, CalculationStrategy.REPORT_MISSING_ITEMS),
+                fallback(smartHost(Map.of())), context)) {
+            var attempt = s.attempt(6, false, context);
+            assertNull(attempt.plan(), "10 seed + 1 fuel must not satisfy 12 seed while returning 1 seed");
+        }
+
+        // Stock: 10 seed, 2 fuel -> 2 cycles (+4) + 8 ordinary = 12 seed, 1 seed returned -> succeeds!
+        var stock10Fuel2 = new KeyCounter();
+        stock10Fuel2.add(seed, 10);
+        stock10Fuel2.add(fuel, 2);
+        try (var s = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(stock10Fuel2, star, 6, CalculationStrategy.REPORT_MISSING_ITEMS),
+                fallback(smartHost(Map.of())), context)) {
+            var plan = s.attempt(6, false, context).plan();
+            assertNotNull(plan);
+            assertEquals(2, AutoLoopSummary.of(plan).cycles());
+        }
+    }
+
+    /** Edge case 6: Manual encoded closed loop + automatic loop coexisting in one order. */
+    @Test
+    void manualClosedLoopAndAutoLoopCoexistOnSameHostAndRejectCrossHost() {
+        var hostA = UUID.randomUUID();
+        var hostB = UUID.randomUUID();
+
+        var seed1 = fixture.seed();
+        var fuel1 = fixture.fuel();
+        var manualLoop = new Ae2ClosedLoopPatternDetails(
+                fixture.macro().getDefinition(),
+                fixture.macro().closedLoopPayload(),
+                fixture.level(), hostA, ignored -> Map.of(seed1, 8L), List.of(fixture.raw()));
+
+        var seed2 = AEItemKey.of(Items.BLAZE_POWDER);
+        var mid2 = AEItemKey.of(Items.MAGMA_CREAM);
+        var fuel2 = AEItemKey.of(Items.COAL);
+        var star = AEItemKey.of(Items.NETHER_STAR);
+
+        catalog = Map.of(
+                seed1, List.of(manualLoop),
+                mid2, List.of(singleOut(Items.FEATHER, mid2, 2, new GenericStack(seed2, 1), new GenericStack(fuel2, 1))),
+                seed2, List.of(singleOut(Items.FLINT, seed2, 3, new GenericStack(mid2, 2))),
+                star, List.of(singleOut(Items.BRICK, star, 1, new GenericStack(seed1, 8), new GenericStack(seed2, 2))));
+
+        var stock = new KeyCounter();
+        stock.add(fuel1, 10);
+        stock.add(seed2, 1);
+        stock.add(fuel2, 10);
+
+        // Same host A enables auto-loop: succeeds, and AutoLoopSummary lists ONLY Loop 2 (automatic)
+        var autoHostA = new AutoLoopPlanning.Host(hostA, new AutoLoopSettings(true, 64, true), Map.of(seed1, 8L));
+        try (var s = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(stock, star, 3, CalculationStrategy.REPORT_MISSING_ITEMS),
+                fallback(autoHostA), context)) {
+            var plan = s.attempt(3, false, context).plan();
+            assertNotNull(plan);
+            var summary = AutoLoopSummary.of(plan);
+            assertEquals(1, summary.loops().size());
+            assertNotNull(summary.find(seed2));
+            assertNull(summary.find(seed1));
+            assertEquals(3, summary.find(seed2).cycles());
+        }
+
+        // Only host B enables auto-loop while manual loop belongs to host A: must not mix hosts
+        var autoHostB = new AutoLoopPlanning.Host(hostB, new AutoLoopSettings(true, 64, true), Map.of());
+        try (var s = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(stock, star, 3, CalculationStrategy.REPORT_MISSING_ITEMS),
+                fallback(autoHostB), context)) {
+            assertNull(s.attempt(3, false, context).plan());
+        }
+    }
+
+    /** Edge case 7: Multi-output growing loop (primary output + growing seed byproduct). */
+    @Test
+    void multiOutputLoopDiscoveredWhenPrimaryProducesGrowingSeedByproduct() {
+        var seed = AEItemKey.of(Items.PRISMARINE_CRYSTALS);
+        var target = AEItemKey.of(Items.DIAMOND);
+        var mid = AEItemKey.of(Items.EMERALD);
+        var fuel = AEItemKey.of(Items.COAL);
+
+        // 1 seed + 1 fuel -> 1 diamond (primary) + 2 mid (byproduct); 2 mid -> 2 seed (net: +1 diamond, +1 seed)
+        var make = pattern(Items.PAPER,
+                List.of(new GenericStack(target, 1), new GenericStack(mid, 2)),
+                new GenericStack(seed, 1), new GenericStack(fuel, 1));
+        var recycle = singleOut(Items.BOOK, seed, 2, new GenericStack(mid, 2));
+        catalog = Map.of(target, List.of(make), seed, List.of(recycle));
+
+        var stock = new KeyCounter();
+        stock.add(seed, 1);
+        stock.add(fuel, 10);
+
+        try (var s = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(stock, target, 5, CalculationStrategy.REPORT_MISSING_ITEMS),
+                fallback(smartHost(Map.of())), context)) {
+            var attempt = s.attempt(5, false, context);
+            assertNotNull(attempt.plan(), () -> "byproduct loop failed: " + attempt.simulationFallback());
+            var summary = AutoLoopSummary.of(attempt.plan());
+            assertEquals(1, summary.loops().size());
+            assertNotNull(summary.find(target));
+            assertNotNull(summary.find(seed));
+            assertEquals(5, summary.cycles());
+            assertEquals(5, attempt.plan().usedItems().get(fuel));
+        }
+    }
+
+    /** Edge case 8: One of two loops is missing its startup seed — report 1 missing seed, not whole order. */
+    @Test
+    void oneOfTwoLoopsMissingSeedReportsSingleStartupSetAndMissingSeedSync() {
+        var seed1 = AEItemKey.of(Items.PRISMARINE_CRYSTALS);
+        var mid1 = AEItemKey.of(Items.EMERALD);
+        var fuel1 = AEItemKey.of(Items.GOLD_INGOT);
+        var seed2 = AEItemKey.of(Items.BLAZE_POWDER);
+        var mid2 = AEItemKey.of(Items.MAGMA_CREAM);
+        var fuel2 = AEItemKey.of(Items.COAL);
+        var star = AEItemKey.of(Items.NETHER_STAR);
+
+        catalog = Map.of(
+                mid1, List.of(singleOut(Items.PAPER, mid1, 2, new GenericStack(seed1, 1), new GenericStack(fuel1, 1))),
+                seed1, List.of(singleOut(Items.BOOK, seed1, 3, new GenericStack(mid1, 2))),
+                mid2, List.of(singleOut(Items.FEATHER, mid2, 2, new GenericStack(seed2, 1), new GenericStack(fuel2, 1))),
+                seed2, List.of(singleOut(Items.FLINT, seed2, 3, new GenericStack(mid2, 2))),
+                star, List.of(singleOut(Items.BRICK, star, 1, new GenericStack(seed1, 2), new GenericStack(seed2, 4))));
+
+        var stock = new KeyCounter();
+        stock.add(seed1, 1);
+        stock.add(fuel1, 500);
+        // seed2 = 0!
+        stock.add(fuel2, 500);
+
+        try (var s = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(stock, star, 100, CalculationStrategy.REPORT_MISSING_ITEMS),
+                fallback(smartHost(Map.of())), context)) {
+            var attempt = s.attempt(100, false, context);
+            assertNull(attempt.plan());
+            var preview = attempt.simulationFallback();
+            assertNotNull(preview);
+            assertEquals(1, preview.missingItems().get(seed2), () -> "missing=" + preview.missingItems());
+            assertEquals(0, preview.missingItems().get(seed1));
+            assertEquals(0, preview.missingItems().get(mid1));
+            assertEquals(0, preview.missingItems().get(mid2));
+            assertTrue(MissingSeedSync.diagnose(preview).contains(seed2));
+            assertFalse(MissingSeedSync.diagnose(preview).contains(seed1));
+        }
+    }
+
+    /** Edge case 9: Fuel-free growing loop on 2E huge order + AutoLoopSummary > MAX_ROWS serialization cap. */
+    @Test
+    void fuelFreeLoopOnHugeOrderAndSummaryOverMaxRowsRoundTrip() throws Exception {
+        var iron = AEItemKey.of(Items.IRON_INGOT);
+        var gold = AEItemKey.of(Items.GOLD_INGOT);
+        catalog = Map.of(
+                gold, List.of(singleOut(Items.PAPER, gold, 3, new GenericStack(iron, 2))),
+                iron, List.of(singleOut(Items.BOOK, iron, 1, new GenericStack(gold, 1))));
+        var stock = new KeyCounter();
+        stock.add(iron, 2);
+
+        // 5E exceeds Sat.SAT (~4.61E) and triggers ExactPlanPreview even for a 2-member fuel-free loop.
+        long huge = 5_000_000_000_000_000_000L;
+        try (var s = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(stock, gold, huge, CalculationStrategy.REPORT_MISSING_ITEMS),
+                fallback(smartHost(Map.of())), context)) {
+            var attempt = s.attempt(huge, false, context);
+            var preview = attempt.plan() != null ? attempt.plan() : attempt.simulationFallback();
+            assertNotNull(preview);
+            assertTrue(preview.simulation());
+            var report = ExactPlanReports.get(preview);
+            assertNotNull(report);
+            assertTrue(preview.missingItems().isEmpty(), () -> "unexpected missing: " + preview.missingItems());
+            assertEquals(BigInteger.TWO, report.entries().get(iron).stored());
+            var summary = AutoLoopSummary.of(preview);
+            assertEquals(1, summary.loops().size());
+            assertEquals(huge, summary.find(gold).cycles());
+        }
+
+        // AutoLoopSummary with 8 entries (> MAX_ROWS=6) and 7 seeds/members (> MAX_ROWS) round-trips cleanly.
+        var entries = new ArrayList<AutoLoopSummary.Entry>();
+        var items = List.of(Items.IRON_INGOT, Items.GOLD_INGOT, Items.COPPER_INGOT, Items.DIAMOND,
+                Items.EMERALD, Items.QUARTZ, Items.AMETHYST_SHARD, Items.NETHER_STAR);
+        var sevenStacks = items.subList(0, AutoLoopSummary.MAX_ROWS + 1).stream()
+                .map(item -> new GenericStack(AEItemKey.of(item), 3)).toList();
+        for (int i = 0; i < 8; i++) {
+            entries.add(new AutoLoopSummary.Entry(
+                    List.of(new GenericStack(AEItemKey.of(items.get(i)), 2)),
+                    100L + i, sevenStacks, sevenStacks));
+        }
+        var summary = new AutoLoopSummary(64, true, entries);
+        assertEquals(0L, summary.cycles());
+        assertEquals(8, summary.loops().size());
+
+        var reg = net.minecraft.core.registries.BuiltInRegistries.ITEM;
+        var sync = Class.forName("net.neoforged.neoforge.registries.BaseMappedRegistry").getDeclaredField("sync");
+        sync.setAccessible(true);
+        boolean previous = sync.getBoolean(reg);
+        var buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), fixture.level().registryAccess());
+        try {
+            sync.setBoolean(reg, true);
+            summary.writeToPacket(buf);
+            assertEquals(summary, new AutoLoopSummary(buf));
+            assertEquals(0, buf.readableBytes());
+        } finally {
+            sync.setBoolean(reg, previous);
+            buf.release();
+        }
+    }
+
+    /** Edge case 10: Two hosts failover with split private seeds across two loops. */
+    @Test
+    void twoHostFailoverWithSplitPrivateSeedsAcrossTwoLoops() {
+        var seed1 = AEItemKey.of(Items.PRISMARINE_CRYSTALS);
+        var mid1 = AEItemKey.of(Items.EMERALD);
+        var fuel1 = AEItemKey.of(Items.GOLD_INGOT);
+        var seed2 = AEItemKey.of(Items.BLAZE_POWDER);
+        var mid2 = AEItemKey.of(Items.MAGMA_CREAM);
+        var fuel2 = AEItemKey.of(Items.COAL);
+        var star = AEItemKey.of(Items.NETHER_STAR);
+
+        catalog = Map.of(
+                mid1, List.of(singleOut(Items.PAPER, mid1, 2, new GenericStack(seed1, 1), new GenericStack(fuel1, 1))),
+                seed1, List.of(singleOut(Items.BOOK, seed1, 3, new GenericStack(mid1, 2))),
+                mid2, List.of(singleOut(Items.FEATHER, mid2, 2, new GenericStack(seed2, 1), new GenericStack(fuel2, 1))),
+                seed2, List.of(singleOut(Items.FLINT, seed2, 3, new GenericStack(mid2, 2))),
+                star, List.of(singleOut(Items.BRICK, star, 1, new GenericStack(seed1, 2), new GenericStack(seed2, 2))));
+
+        // ME has seed1 + fuels; Host 1 has only private seed1 (no seed2); Host 2 has private seed2.
+        var stock = new KeyCounter();
+        stock.add(seed1, 1);
+        stock.add(fuel1, 20);
+        stock.add(fuel2, 20);
+        var host1 = smartHost(Map.of(seed1, 1L));
+        var host2 = smartHost(Map.of(seed2, 1L));
+
+        try (var s = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(stock, star, 4, CalculationStrategy.REPORT_MISSING_ITEMS),
+                fallback(host1, host2), context)) {
+            var plan = s.attempt(4, false, context).plan();
+            assertNotNull(plan);
+            for (var pattern : plan.patternTimes().keySet()) {
+                if (pattern instanceof Ae2ClosedLoopPatternDetails loop) {
+                    assertTrue(loop.ownedBy(host2.id()), "expected host2 ownership");
+                }
+            }
+            // ME supplied seed1, Host 2 supplied private seed2
+            assertEquals(1, plan.usedItems().get(seed1));
+            assertEquals(0, plan.usedItems().get(seed2));
+        }
+
+        // If ME has NO seeds at all, Host 1 (seed1) + Host 2 (seed2) must NOT pool across hosts!
+        var noSeeds = new KeyCounter();
+        noSeeds.add(fuel1, 20);
+        noSeeds.add(fuel2, 20);
+        try (var s = ThunderboltV2PlanningEngine.INSTANCE.createSession(
+                request(noSeeds, star, 4, CalculationStrategy.REPORT_MISSING_ITEMS),
+                fallback(host1, host2), context)) {
+            assertNull(s.attempt(4, false, context).plan(), "must not pool private seeds across hosts");
+        }
+    }
+}
