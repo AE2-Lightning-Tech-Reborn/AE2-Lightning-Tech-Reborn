@@ -8,8 +8,13 @@ allprojects {
         }
         def serverDir = project.layout.buildDirectory.dir('tianshu-dedicated-server-bench').get().asFile
         tasks.matching { it.name == 'prepareServerRun' }.configureEach {
+            outputs.upToDateWhen { false }
             doLast {
                 serverDir.mkdirs()
+                def worldDir = new File(serverDir, 'world')
+                if (worldDir.exists()) {
+                    worldDir.deleteDir()
+                }
                 new File(serverDir, 'eula.txt').text = 'eula=true\n'
                 new File(serverDir, 'server.properties').text = '''\
 level-type=minecraft\\:flat

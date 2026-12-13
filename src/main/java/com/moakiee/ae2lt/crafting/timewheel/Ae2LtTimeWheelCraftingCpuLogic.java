@@ -169,6 +169,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     private final Set<AEKey> batchedStatusChanges = new HashSet<>();
     private final List<AEKey> statusChangeScratch = new ArrayList<>();
     private final Set<IPatternDetails> nonBatchTasks = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<IPatternDetails> batchExhaustedThisTick = Collections.newSetFromMap(new IdentityHashMap<>());
     private long cachedProviderRevision = Long.MIN_VALUE;
     private long cachedPoolAdapterEpoch = Long.MIN_VALUE;
     private long cachedOverloadedToggleEpoch = Long.MIN_VALUE;
@@ -509,6 +510,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         if (now != batchTick) {
             batchTick = now;
             batchedByTask.clear();
+            batchExhaustedThisTick.clear();
             if (cachedProviderRevision == Long.MIN_VALUE) {
                 nonBatchTasks.clear();
             }
@@ -911,6 +913,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
 
     private void invalidateNonBatchCache() {
         nonBatchTasks.clear();
+        batchExhaustedThisTick.clear();
         cachedProviderRevision = Long.MIN_VALUE;
         cachedPoolAdapterEpoch = Long.MIN_VALUE;
         cachedOverloadedToggleEpoch = Long.MIN_VALUE;
@@ -937,6 +940,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 || adapterEpoch != cachedPoolAdapterEpoch
                 || currentOverloadedEpoch != cachedOverloadedToggleEpoch) {
             nonBatchTasks.clear();
+            batchExhaustedThisTick.clear();
             cachedProviderRevision = currentRevision;
             cachedPoolAdapterEpoch = adapterEpoch;
             cachedOverloadedToggleEpoch = currentOverloadedEpoch;
@@ -954,7 +958,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             nonBatchTasks.add(details);
             return BatchExecutor.BatchRunResult.EMPTY;
         }
-        if (nonBatchTasks.contains(details)) {
+        if (nonBatchTasks.contains(details) || batchExhaustedThisTick.contains(details)) {
             return BatchExecutor.BatchRunResult.EMPTY;
         }
 
@@ -998,8 +1002,10 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             recordLoopPatternDispatch(
                     details, result.dispatchedCopies(), sharedSeedBatch);
         }
-        if (!result.shouldRetryBatchThisTick()) {
+        if (!result.sawBatchProvider()) {
             nonBatchTasks.add(details);
+        } else if (!result.shouldRetryBatchThisTick()) {
+            batchExhaustedThisTick.add(details);
         }
         return result;
     }

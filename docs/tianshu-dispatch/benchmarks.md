@@ -79,3 +79,24 @@
 | `tinyBufferFallbackAndMultiInputOverflowClamp` | L3 | 单份 128 圆石进 64 格单槽箱退回原版 `sendList` 慢喂全部 `256` 交付无卡单；双原料共享单槽溢出后铁/金提交量严格相等零丢失 | **通过** |
 | `hotToggleAndNbtPersistenceRoundTrip` | L3 | NBT 保存/重载保留 `AdaptiveBatchNormalProviders=true` 并同步 `cpuPool`；订单运行中连续热切 OFF→ON→OFF→ON，次 tick 吞吐立即从 `<=128/t` 跃升至 `256/t`，全部 `1,600` 份零丢失完成 | **通过** |
 | **总耗时（L3 6 项真实世界）** | L3 | `All 6 required tests passed :)`（`3.520 s`） | **6/6 通过** |
+
+---
+
+## Phase 4 数据驱动持续深挖与迭代日志
+
+### Round 0（L4 摸底定位重大缺陷修复）：按 `sawBatchProvider()` 拆分跨 Tick 缓存
+
+- **发现过程**：首次 L4 20 TPS 专用服 S1 摸底中，`normalBatch=true` 首 tick 满载推进 `55,296` 份（32 箱 × 1,728），第 2 tick 起却跌回 `16,384` 份/t 且每 tick 分配 `75.1 MB`。定位原因是 `BatchExecutor.runBatchOnly` 在所有批量供应器本 tick 填满后返回 `shouldRetryBatchThisTick() == false`（本 tick 勿再重试），被误写入跨 tick `nonBatchTasks` 缓存导致次 tick 永久跳过批量路径。
+- **修复内容**：
+  - `Ae2LtTimeWheelCraftingCpuLogic` 拆分为跨 tick `nonBatchTasks`（仅 `!result.sawBatchProvider()` 写入）与每 tick 局部 `batchExhaustedThisTick`（`result.sawBatchProvider() && !result.shouldRetryBatchThisTick()` 写入，每 tick 清零）。
+  - 补充 `TimeWheelSchedulerOptimizationTest.fullBatchProviderIsOnlySkippedForCurrentTickNotCachedAsNonBatchAcrossTicks` 防回归单测。
+  - 修复 `TianshuDedicatedServerBenchmark` 订单量（`2M -> 200M`，避免在 200t 预热期提前跑完导致 `steadyFast == 0`）及 `prepareServerRun` 强制清理测试 `world`（`outputs.upToDateWhen { false }`）。
+- **L4 短窗实测对照**（`S1, bgMs=10, providers=32, control=200, warmup=60, sample=200`）：
+
+| 指标 | S1 `normalBatch=false` | S1 `normalBatch=true`（修复前） | S1 `normalBatch=true`（修复后） | 收益 |
+|---|---:|---:|---:|---|
+| **稳态吞吐 (`steadyFast` / 200t)** | `3,276,800` (`16,384/t`) | `3,276,800` (`16,384/t`) | **`11,059,200`** (**`55,296/t`**) | **3.38× 吞吐** |
+| **每 tick 堆分配 (`bytesMean`)** | `76,038,157 B/t` (`72.5 MB/t`) | `75,123,674 B/t` (`71.6 MB/t`) | **`1,205,406 B/t`** (**`1.15 MB/t`**) | **-98.4%（单份 -213×）** |
+| **GC 次数 / 停顿** | `69 / 211 ms` | `75 / 219 ms` | **`1 / 7 ms`** | **GC 停顿 -96.7%** |
+| **`meanDelta` / `p99Delta`** | `0.282 ms` / `2.596 ms` | `0.313 ms` / `5.137 ms` | **`0.665 ms` / `1.226 ms`** | **`p99Delta` -52.8%**，3.38× 吞吐下 `meanDelta` 仅 0.67 ms |
+| **`coldTick` / `Can't keep up`** | `88.17 ms` / 有告警 | `90.63 ms` / 有告警 | **`42.61 ms`** / **0 告警** | **冷启动 -51.7%** |

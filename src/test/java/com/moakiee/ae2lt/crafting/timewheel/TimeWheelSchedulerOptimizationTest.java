@@ -270,6 +270,59 @@ class TimeWheelSchedulerOptimizationTest {
         });
     }
 
+    @Test
+    void fullBatchProviderIsOnlySkippedForCurrentTickNotCachedAsNonBatchAcrossTicks() throws Exception {
+        withAe2TestRuntime(() -> {
+            var level = emptyLevel();
+            var host = hostFor(level);
+            var pool = new TimeWheelCraftingCpuPool(host, Long.MAX_VALUE, 128, Long.MAX_VALUE, true);
+
+            var in = new TestKey("bt_in");
+            var out = new TestKey("bt_out");
+            var pattern = simplePattern(in, 1, out, 1);
+            var cpu = attachJob(pool, host, 128, out, 1_000L, Map.of(pattern, 1_000L), Map.of(in, 1_000L));
+            var logic = cpu.getCraftingLogic();
+
+            int[] batchCalls = {0};
+            long[] batchAccepted = {0L};
+            boolean[] acceptThisTick = {true};
+            var batchProvider = new com.moakiee.thunderbolt.api.crafting.batch.IBatchCraftingProvider() {
+                @Override public List<IPatternDetails> getAvailablePatterns() { return List.of(pattern); }
+                @Override public boolean isBusy() { return false; }
+                @Override public long getBatchCapacity(IPatternDetails details) { return 200L; }
+                @Override
+                public long pushBatch(IPatternDetails details, KeyCounter[] inputs, long maxCraft) {
+                    batchCalls[0]++;
+                    if (!acceptThisTick[0]) {
+                        return maxCraft;
+                    }
+                    acceptThisTick[0] = false;
+                    long take = Math.min(200L, maxCraft);
+                    batchAccepted[0] += take;
+                    return maxCraft - take;
+                }
+            };
+            var energy = infiniteEnergy();
+            var service = craftingService(Map.of(pattern, List.of(batchProvider)), energy);
+
+            // Simulate revision-tracked service by keeping cachedProviderRevision == 0 across 3 ticks.
+            long base = TickHandler.instance().getCurrentTick();
+            for (int t = 1; t <= 3; t++) {
+                acceptThisTick[0] = true;
+                setCurrentTick(base + t);
+                pool.tickCraftingLogic(energy, service);
+            }
+
+            @SuppressWarnings("unchecked")
+            var nonBatch = (Set<IPatternDetails>) field(logic.getClass(), "nonBatchTasks").get(logic);
+            assertFalse(nonBatch.contains(pattern),
+                    "pattern with a real batch provider must never be placed in cross-tick nonBatchTasks");
+            assertEquals(600L, batchAccepted[0],
+                    "all 3 ticks must continue using pushBatch instead of degrading to single-copy");
+            assertTrue(batchCalls[0] >= 3);
+        });
+    }
+
     private static TimeWheelCraftingCPU attachJob(
             TimeWheelCraftingCpuPool pool,
             TimeWheelCraftingCpuPoolHost host,

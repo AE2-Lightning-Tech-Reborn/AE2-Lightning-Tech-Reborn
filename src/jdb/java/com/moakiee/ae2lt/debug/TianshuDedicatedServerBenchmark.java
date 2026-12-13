@@ -275,7 +275,7 @@ public final class TianshuDedicatedServerBenchmark {
         var grid = s.controller.getGrid();
         var storage = grid.getStorageService().getInventory();
         var pool = s.controller.getTimeWheelCraftingCpuPool();
-        long orderCopies = 2_000_000L;
+        long orderCopies = 200_000_000L;
 
         if (SCENARIO.equals("S2")) {
             for (var ep : s.providers) {
@@ -335,6 +335,8 @@ public final class TianshuDedicatedServerBenchmark {
                 if (wTick >= WARMUP_TICKS) {
                     if (ep.slowBlocked) s.steadyBlockedCompleted += converted;
                     else s.steadyFastCompleted += converted;
+                } else {
+                    s.warmupCompleted += converted;
                 }
             }
         }
@@ -360,8 +362,16 @@ public final class TianshuDedicatedServerBenchmark {
         double p99Delta = workP99 - bgP99;
         double coldTick = s.warmupTimes[0] / 1e6;
         double coldDelta = coldTick - bgMean;
+        double warmupMean = Arrays.stream(s.warmupTimes).average().orElse(0.0) / 1e6;
         double warmupMax = Arrays.stream(s.warmupTimes).max().orElse(0L) / 1e6;
         double bytesMean = Arrays.stream(s.steadyAlloc).average().orElse(0.0);
+        int sendListTotal = 0;
+        for (var ep : s.providers) {
+            sendListTotal += ((com.moakiee.ae2lt.mixin.PatternProviderLogicAccessor) ep.provider.getLogic())
+                    .getSendList().size();
+        }
+        boolean poolBatchEnabled = s.controller.getTimeWheelCraftingCpuPool().isNormalProviderAdaptiveBatchEnabled();
+        int activeJobsEnd = s.controller.getTimeWheelCraftingCpuPool().getActiveCpus().size();
 
         var gcEnd = gcSnapshot();
         long gcCount = gcEnd[0] - s.gcStart[0];
@@ -405,20 +415,22 @@ public final class TianshuDedicatedServerBenchmark {
         if (s.steadyFastCompleted <= 0L) violations.add("noFastProgress");
 
         System.out.printf(Locale.ROOT,
-                "TIANSHU_DEDICATED_BENCH scenario=%s normalBatch=%s tier=%s bgTarget=%.1f providers=%d "
+                "TIANSHU_DEDICATED_BENCH scenario=%s normalBatch=%s(pool=%s) tier=%s bgTarget=%.1f providers=%d "
                         + "bgMean=%.3f bgP99=%.3f controlTps=%.2f "
                         + "workMean=%.3f workP95=%.3f workP99=%.3f workMax=%.3f "
                         + "meanDelta=%.3f(lim=%.1f) p99Delta=%.3f(lim=%.1f) "
-                        + "over50=%d over100=%d coldTick=%.3f coldDelta=%.3f warmupMax=%.3f "
+                        + "over50=%d over100=%d coldTick=%.3f coldDelta=%.3f warmupMean=%.3f warmupMax=%.3f "
                         + "minTps1200=%.2f windowsBelow20=%d/%d longestDropWin=%d "
-                        + "steadyFast=%d steadyBlocked=%d bytesMean=%.0f gcCount=%d gcPauseMs=%d violations=%s%n",
-                SCENARIO, NORMAL_BATCH, tier, BG_MS, s.providers.size(),
+                        + "warmupDone=%d steadyFast=%d steadyBlocked=%d activeJobs=%d sendList=%d "
+                        + "bytesMean=%.0f gcCount=%d gcPauseMs=%d violations=%s%n",
+                SCENARIO, NORMAL_BATCH, poolBatchEnabled, tier, BG_MS, s.providers.size(),
                 bgMean, bgP99, controlTps,
                 workMean, workP95, workP99, workMax,
                 meanDelta, meanLimit, p99Delta, p99Limit,
-                over50, over100, coldTick, coldDelta, warmupMax,
+                over50, over100, coldTick, coldDelta, warmupMean, warmupMax,
                 minWindowTps, windowsBelow20, totalWindows, longestDrop,
-                s.steadyFastCompleted, s.steadyBlockedCompleted, bytesMean, gcCount, gcPauseMs, violations);
+                s.warmupCompleted, s.steadyFastCompleted, s.steadyBlockedCompleted, activeJobsEnd, sendListTotal,
+                bytesMean, gcCount, gcPauseMs, violations);
 
         server.halt(false);
     }
@@ -457,6 +469,7 @@ public final class TianshuDedicatedServerBenchmark {
         long controlEndWall;
         long prevAllocBytes;
         long[] gcStart = {0L, 0L};
+        long warmupCompleted;
         long steadyFastCompleted;
         long steadyBlockedCompleted;
         int tick;
