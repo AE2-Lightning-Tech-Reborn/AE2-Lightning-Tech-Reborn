@@ -119,6 +119,38 @@ class ProviderTargetProbingTest {
     }
 
     @Test
+    void singleInputDirectKeepsOwnershipWhenActualInsertionFallsShort() {
+        var planned = plannedOf(patternOf(new GenericStack(IRON, 3)));
+        var storage = new PatternProviderTarget() {
+            @Override
+            public long insert(AEKey key, long amount, Actionable mode) {
+                assertEquals(IRON, key);
+                assertEquals(mode == Actionable.SIMULATE ? 300L : 63L, amount);
+                return mode == Actionable.SIMULATE ? 64L : 17L;
+            }
+
+            @Override public boolean containsPatternInput(Set<AEKey> inputs) { return false; }
+        };
+        var result = AE2NativeMachineAdapter.pushPlannedCopies(
+                storage, planned, 100, PatternInputAcceptance.COMPLETE_BATCH, true);
+        assertEquals(21, result.acceptedCopies());
+        assertEquals(List.of(new GenericStack(IRON, 46)), result.overflow());
+    }
+
+    @Test
+    void singleInputDirectLimitsCopyCountBeforeLongOverflow() {
+        long perCopy = Long.MAX_VALUE / 3;
+        var storage = new CountingCapacityTarget(Map.of(IRON, Long.MAX_VALUE));
+        var result = AE2NativeMachineAdapter.pushPlannedCopies(storage,
+                plannedOf(patternOf(new GenericStack(IRON, perCopy))), Integer.MAX_VALUE,
+                PatternInputAcceptance.COMPLETE_BATCH, true);
+        assertEquals(3, result.acceptedCopies());
+        assertEquals(3 * perCopy, storage.inserted(IRON));
+        assertTrue(result.overflow().isEmpty());
+        assertEquals(1, storage.modulateCalls);
+    }
+
+    @Test
     void multiInputSharedSlotDoesNotLoseItemsWhenSecondInputOverflows() {
         var target = new ProviderTarget(Level.OVERWORLD, new BlockPos(4, 64, 1), Direction.NORTH);
         var pattern = patternOf(new GenericStack(IRON, 1), new GenericStack(GOLD, 1));
