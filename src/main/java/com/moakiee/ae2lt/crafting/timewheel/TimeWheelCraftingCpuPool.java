@@ -127,6 +127,9 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
     public void setNormalProviderAdaptiveBatchEnabled(boolean enabled) {
         if (this.normalProviderAdaptiveBatchEnabled != enabled) {
             this.normalProviderAdaptiveBatchEnabled = enabled;
+            if (!enabled && normalProviderBatchAdapter != null) {
+                normalProviderBatchAdapter.clearTickCaches();
+            }
             bumpAdapterEpoch();
         }
     }
@@ -257,6 +260,9 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         }
         rotateSchedulingOrder();
         removeDrainedCpus();
+        if (activeCpus.isEmpty() && normalProviderBatchAdapter != null) {
+            normalProviderBatchAdapter.clearTickCaches();
+        }
         var bigService = com.moakiee.ae2lt.crafting.big.BigCraftingMenus.service(this);
         if (bigService != null) latestChange[0] = Math.max(latestChange[0], bigService.waitingChangedAt());
         return latestChange[0];

@@ -63,6 +63,12 @@ public final class TianshuNormalProviderBatchAdapter implements BatchProviderAda
         }
     }
 
+    void clearTickCaches() {
+        globalResolverCache.clear();
+        startedThisTick.clear();
+        cacheTick = Long.MIN_VALUE;
+    }
+
     /** Sets the per-job availability filter (e.g. {@code integrations::isAvailable}) for the active call. */
     @Nullable
     Predicate<ICraftingProvider> setAvailabilityFilter(@Nullable Predicate<ICraftingProvider> filter) {

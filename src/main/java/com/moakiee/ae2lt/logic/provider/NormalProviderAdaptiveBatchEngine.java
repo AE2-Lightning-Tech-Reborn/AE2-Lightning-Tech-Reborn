@@ -258,7 +258,7 @@ public final class NormalProviderAdaptiveBatchEngine {
                         long owned = Math.min(maxCraft, Math.max(0, fused.acceptedCopies()));
                         if (owned <= 0L) {
                             if (fused.partialUnderOneCopy() && accessor.getSendList().isEmpty()) {
-                                return logic.pushPattern(pattern, oneCopyTemplate) ? maxCraft - 1L : maxCraft;
+                                return logic.pushPattern(patternHandle, oneCopyTemplate) ? maxCraft - 1L : maxCraft;
                             }
                             return maxCraft;
                         }
@@ -267,7 +267,7 @@ public final class NormalProviderAdaptiveBatchEngine {
                                 accessor.invokeAddToSendList(stack.what(), stack.amount());
                             }
                         }
-                        accessor.invokeOnPushPatternSuccess(pattern);
+                        accessor.invokeOnPushPatternSuccess(patternHandle);
                         accessor.setSendDirection(target.boundFace().getOpposite());
                         if (!accessor.getSendList().isEmpty()) {
                             accessor.invokeSendStacksOut();
@@ -280,10 +280,10 @@ public final class NormalProviderAdaptiveBatchEngine {
                     return maxCraft;
                 }
                 if (!target.supportsBatch(serverLevel, pattern)) {
-                    return logic.pushPattern(pattern, oneCopyTemplate) ? maxCraft - 1L : maxCraft;
+                    return logic.pushPattern(patternHandle, oneCopyTemplate) ? maxCraft - 1L : maxCraft;
                 }
                 if (plannedOneCopy == null || plannedOneCopy.isEmpty()) {
-                    return logic.pushPattern(pattern, oneCopyTemplate) ? maxCraft - 1L : maxCraft;
+                    return logic.pushPattern(patternHandle, oneCopyTemplate) ? maxCraft - 1L : maxCraft;
                 }
                 boolean unbounded = target.hasUnboundedInputCapacity(serverLevel, oneCopyTemplate);
                 boolean singleInputDirect = !unbounded
@@ -308,11 +308,11 @@ public final class NormalProviderAdaptiveBatchEngine {
                                 singleInputDirect));
                 if (ramp.ownedCopies() <= 0L) {
                     if (ramp.partialUnderOneCopy() && accessor.getSendList().isEmpty()) {
-                        return logic.pushPattern(pattern, oneCopyTemplate) ? maxCraft - 1L : maxCraft;
+                        return logic.pushPattern(patternHandle, oneCopyTemplate) ? maxCraft - 1L : maxCraft;
                     }
                     return maxCraft;
                 }
-                accessor.invokeOnPushPatternSuccess(pattern);
+                accessor.invokeOnPushPatternSuccess(patternHandle);
                 accessor.setSendDirection(target.boundFace().getOpposite());
                 if (!accessor.getSendList().isEmpty()) {
                     accessor.invokeSendStacksOut();
@@ -344,12 +344,12 @@ public final class NormalProviderAdaptiveBatchEngine {
             // Dedicated crafting machines (ICraftingMachine such as Molecular Assembler) must stay
             // strictly on vanilla single-copy pushPattern semantics.
             if (!anyBatchTarget) {
-                return logic.pushPattern(pattern, oneCopyTemplate) ? maxCraft - 1L : maxCraft;
+                return logic.pushPattern(patternHandle, oneCopyTemplate) ? maxCraft - 1L : maxCraft;
             }
 
             var plannedOneCopy = AE2NativeMachineAdapter.planOneCopy(pattern, oneCopyTemplate);
             if (plannedOneCopy == null || plannedOneCopy.isEmpty()) {
-                return logic.pushPattern(pattern, oneCopyTemplate) ? maxCraft - 1L : maxCraft;
+                return logic.pushPattern(patternHandle, oneCopyTemplate) ? maxCraft - 1L : maxCraft;
             }
 
             boolean[] sawPartialUnderOneCopy = {false};
@@ -390,7 +390,7 @@ public final class NormalProviderAdaptiveBatchEngine {
                                     0L, ramp.globalAbort(), false);
                         }
 
-                        accessor.invokeOnPushPatternSuccess(pattern);
+                        accessor.invokeOnPushPatternSuccess(patternHandle);
                         accessor.setSendDirection(target.boundFace().getOpposite());
                         if (!accessor.getSendList().isEmpty()) {
                             accessor.invokeSendStacksOut();
@@ -409,7 +409,7 @@ public final class NormalProviderAdaptiveBatchEngine {
             if (remaining == maxCraft
                     && sawPartialUnderOneCopy[0]
                     && accessor.getSendList().isEmpty()) {
-                return logic.pushPattern(pattern, oneCopyTemplate) ? maxCraft - 1L : maxCraft;
+                return logic.pushPattern(patternHandle, oneCopyTemplate) ? maxCraft - 1L : maxCraft;
             }
 
             return remaining;

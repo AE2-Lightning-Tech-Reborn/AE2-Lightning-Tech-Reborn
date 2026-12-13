@@ -146,6 +146,36 @@ class TianshuNormalProviderBatchFilterTest {
     }
 
     @Test
+    void disablingAdaptiveBatchClearsAdapterTickCaches() {
+        var host = proxy(TimeWheelCraftingCpuPoolHost.class, Map.of("isCpuActive", true));
+        var pool = new TimeWheelCraftingCpuPool(host, 1024L, 16, 64L, false);
+        pool.setNormalProviderAdaptiveBatchEnabled(true);
+        var adapter = (TianshuNormalProviderBatchAdapter) pool.localBatchAdapter();
+        assertNotNull(adapter);
+
+        var provider = dummyProvider();
+        var pattern = processingPattern(true);
+        var globalEndpoint = dummyBatchProvider();
+        int[] resolveCalls = {0};
+        var globalEntry = new BatchProviderAdapters.Entry(
+                ResourceLocation.fromNamespaceAndPath("ae2lt_test", "cache_clear_check"),
+                100,
+                (BatchProviderResolver) p -> {
+                    resolveCalls[0]++;
+                    return p == provider ? globalEndpoint : null;
+                });
+
+        assertSame(globalEndpoint, adapter.adaptWithGlobalEntries(provider, pattern, null, List.of(globalEntry), 42L));
+        assertSame(globalEndpoint, adapter.adaptWithGlobalEntries(provider, pattern, null, List.of(globalEntry), 42L));
+        assertEquals(1, resolveCalls[0], "resolver result must be cached within the same tick");
+
+        pool.setNormalProviderAdaptiveBatchEnabled(false);
+        pool.setNormalProviderAdaptiveBatchEnabled(true);
+        assertSame(globalEndpoint, adapter.adaptWithGlobalEntries(provider, pattern, null, List.of(globalEntry), 42L));
+        assertEquals(2, resolveCalls[0], "disabling toggle must clear retained per-tick resolver cache");
+    }
+
+    @Test
     void globalBatchProviderRegistryDoesNotContainTianshuNormalAdapter() {
         for (var entry : BatchProviderAdapters.entries()) {
             assertFalse(entry.adapter() instanceof TianshuNormalProviderBatchAdapter,
