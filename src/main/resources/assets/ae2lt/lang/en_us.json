@@ -1,4 +1,11 @@
 {
+  "gui.ae2lt.auto_loop.toggle": "Auto-loop (experimental)",
+  "gui.ae2lt.auto_loop.hint": "Plan loops with ordinary patterns.",
+  "gui.ae2lt.auto_loop.limit": "Max seed sets",
+  "gui.ae2lt.auto_loop.limit_hint": "Maximum seed sets borrowed per job.",
+  "gui.ae2lt.auto_loop.confirm": "Enable experimental auto-loop?",
+  "gui.ae2lt.auto_loop.warning": "Other jobs may use ME seeds before startup.\nMissing returns can stall crafting.\nUse the Tianshu seed drive to reserve seeds.",
+  "gui.ae2lt.auto_loop.accept": "Accept and enable",
   "gui.ae2lt.auto_loop.start": "Auto-loop",
   "gui.ae2lt.auto_loop.title": "Auto-loop (experimental) · Up to %s×",
   "gui.ae2lt.auto_loop.seeds": "Starting seeds",

@@ -425,6 +425,11 @@ public final class TianshuDeferredReturnsGameTests {
             helper.assertTrue(!plan.canRunOn(controller), "stale preview rejected");
             port.setAutoLoopSettings(new AutoLoopSettings(true, 64));
             helper.assertTrue(plan.canRunOn(controller), "matching host accepts both members");
+            disk.items.remove(seed, 1);
+            var stale = logic.trySubmitJob(grid, plan, IActionSource.empty(), null);
+            helper.assertTrue(!stale.successful() && !logic.hasJob(), "another request spent one seed after preview");
+            helper.assertTrue(disk.items.get(seed) == 1, "failed submission leaves remaining seed in ME");
+            disk.items.add(seed, 1);
             var result = logic.trySubmitJob(grid, plan, IActionSource.empty(), null);
             helper.assertTrue(result.successful(), "submit automatic processing loop " + result);
         }

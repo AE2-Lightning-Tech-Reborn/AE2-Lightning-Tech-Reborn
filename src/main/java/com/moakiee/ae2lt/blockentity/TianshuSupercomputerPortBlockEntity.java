@@ -158,6 +158,11 @@ public class TianshuSupercomputerPortBlockEntity extends AENetworkedBlockEntity
     }
 
     @Override
+    public String autoLoopTranslationPrefix() {
+        return "gui.ae2lt.auto_loop.";
+    }
+
+    @Override
     public AutoLoopSettings autoLoopSettings() {
         var controller = getController();
         return controller == null ? AutoLoopSettings.DEFAULT : controller.autoLoopSettings();

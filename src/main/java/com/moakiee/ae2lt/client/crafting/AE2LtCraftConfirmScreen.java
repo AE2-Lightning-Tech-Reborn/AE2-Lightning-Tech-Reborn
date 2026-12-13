@@ -127,7 +127,7 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
             var hint = Component.translatable("gui.ae2lt.auto_loop.title", summary.limit());
             appendLoopRows(hint, "gui.ae2lt.auto_loop.seeds", summary.seeds());
             appendLoopRows(hint, "gui.ae2lt.auto_loop.members", summary.members());
-            hint.append("\n").append(Component.translatable("gui.thunderbolt.auto_loop.warning"));
+            hint.append("\n").append(Component.translatable("gui.ae2lt.auto_loop.warning"));
             start.setTooltip(Tooltip.create(hint));
         }
         selectCpu.active = startable || forceStart;

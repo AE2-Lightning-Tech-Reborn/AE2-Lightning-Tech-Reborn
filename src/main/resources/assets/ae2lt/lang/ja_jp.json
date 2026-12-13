@@ -1,4 +1,11 @@
 {
+  "gui.ae2lt.auto_loop.toggle": "自動循環（実験的）",
+  "gui.ae2lt.auto_loop.hint": "通常のパターンで循環を計画します。",
+  "gui.ae2lt.auto_loop.limit": "最大シード倍率",
+  "gui.ae2lt.auto_loop.limit_hint": "タスクごとに借りられるシードの上限。",
+  "gui.ae2lt.auto_loop.confirm": "自動循環（実験的）を有効にしますか？",
+  "gui.ae2lt.auto_loop.warning": "開始前に他のタスクがシードを使う場合があります。\n戻りが不足すると処理が止まります。\n専用のシード倉庫を推奨します。",
+  "gui.ae2lt.auto_loop.accept": "リスクを承知で有効化",
   "gui.ae2lt.auto_loop.start": "自動循環",
   "gui.ae2lt.auto_loop.title": "自動循環（実験的） · 最大 %s 倍",
   "gui.ae2lt.auto_loop.seeds": "起動用シード",
