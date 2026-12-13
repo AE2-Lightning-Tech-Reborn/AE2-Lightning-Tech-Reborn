@@ -6,6 +6,7 @@ import appeng.api.storage.StorageCells;
 import appeng.blockentity.misc.InterfaceBlockEntity;
 import appeng.blockentity.storage.DriveBlockEntity;
 import appeng.core.definitions.AEBlocks;
+import appeng.me.GridNode;
 import com.moakiee.ae2lt.blockentity.OverloadedInterfaceBlockEntity;
 import com.moakiee.ae2lt.logic.energy.AppFluxHelper;
 import com.moakiee.ae2lt.registry.ModBlocks;
@@ -57,7 +58,43 @@ public final class InterfaceEnergyRoutingGameTests {
     @GameTest(templateNamespace = "ae2lt_machine_recharge", template = "empty", timeoutTicks = 150)
     public static void nativeAeInterfaceStillFeedsAdjacent(GameTestHelper h) { verify(h, false, false, true); }
 
-    private static void verify(GameTestHelper h, boolean wireless, boolean bound, boolean nativeAe) {
+    @GameTest(templateNamespace = "ae2lt_machine_recharge", template = "empty", timeoutTicks = 150)
+    public static void directedEnergyChannelRecovery(GameTestHelper helper) { checkChannelRecovery(helper, false); }
+
+    @GameTest(templateNamespace = "ae2lt_machine_recharge", template = "empty", timeoutTicks = 150)
+    public static void wirelessEnergyChannelRecovery(GameTestHelper helper) { checkChannelRecovery(helper, true); }
+
+    private static void checkChannelRecovery(GameTestHelper helper, boolean wireless) {
+        var host = setup(helper, wireless, wireless, false);
+        var sink = SINKS.get(helper.getBlockEntity(wireless ? REMOTE : ADJACENT));
+        helper.runAfterDelay(80, () -> {
+            var node = (GridNode) host.getMainNode().getNode();
+            helper.assertTrue(node != null && node.isActive() && sink.getEnergyStored() > 0, "initial supply missing");
+            int channels = node.getUsedChannels();
+            node.setAdHocChannels(0);
+            node.finalizeChannels();
+            helper.assertTrue(!node.meetsChannelRequirements() && !node.isActive(), "channel still present");
+            sink.extractEnergy(Integer.MAX_VALUE, false);
+            helper.runAfterDelay(10, () -> {
+                helper.assertTrue(node.isPowered() && node.hasGridBooted() && !node.meetsChannelRequirements(),
+                        "expected powered grid with only the interface channel withdrawn");
+                int inactiveFe = sink.extractEnergy(Integer.MAX_VALUE, false);
+                node.setAdHocChannels(channels);
+                node.finalizeChannels();
+                helper.runAfterDelay(40, () -> {
+                    helper.assertTrue(node.isActive() && sink.getEnergyStored() > 0, "supply did not resume");
+                    String result = "Interface channel recovery wireless=" + wireless + " inactiveFe=" + inactiveFe;
+                    org.slf4j.LoggerFactory.getLogger("ae2lt-interface-energy").info(result);
+                    if (wireless || Boolean.getBoolean("ae2lt.interface.acceptance")) {
+                        helper.assertTrue(inactiveFe == 0, result);
+                    }
+                    helper.succeed();
+                });
+            });
+        });
+    }
+
+    private static InterfaceBlockEntity setup(GameTestHelper h, boolean wireless, boolean bound, boolean nativeAe) {
         h.assertTrue(AppFluxHelper.isAvailable(), "Applied Flux is required");
         h.setBlock(ADJACENT, Blocks.BARREL);
         h.setBlock(REMOTE, Blocks.BARREL);
@@ -84,6 +121,11 @@ public final class InterfaceEnergyRoutingGameTests {
         storage.persist();
         DriveBlockEntity drive = h.getBlockEntity(HOST.below().west());
         drive.getInternalInventory().setItemDirect(0, cell);
+        return host;
+    }
+
+    private static void verify(GameTestHelper h, boolean wireless, boolean bound, boolean nativeAe) {
+        setup(h, wireless, bound, nativeAe);
         h.runAfterDelay(100, () -> {
             var near = h.getLevel().getCapability(Capabilities.EnergyStorage.BLOCK, h.absolutePos(ADJACENT), Direction.WEST);
             var far = h.getLevel().getCapability(Capabilities.EnergyStorage.BLOCK, h.absolutePos(REMOTE), Direction.NORTH);

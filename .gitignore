@@ -26,6 +26,9 @@ docs/*
 !docs/provider-scheduling/
 docs/provider-scheduling/*
 !docs/provider-scheduling/*.md
+!docs/interface-scheduling/
+docs/interface-scheduling/*
+!docs/interface-scheduling/*.md
 !docs/tianshu-dispatch/
 docs/tianshu-dispatch/*
 !docs/tianshu-dispatch/*.md

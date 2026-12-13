@@ -109,6 +109,9 @@ configurations {
     jdbRuntimeOnly.extendsFrom runtimeOnly
 }
 
+def interfaceSchedulingOnly = providers.gradleProperty('ae2ltInterfaceSchedulingGameTestsOnly').getOrElse('false').toBoolean()
+def interfaceAcceptance = providers.gradleProperty('interfaceAcceptance').getOrElse('false')
+
 neoForge {
     // Specify the version of NeoForge to use.
     version = project.neo_version
@@ -182,7 +185,9 @@ neoForge {
         interfaceIoGameTestServer {
             type = "gameTestServer"
             gameDirectory = project.file('run-gametest/interface-io')
-            systemProperty 'neoforge.enabledGameTestNamespaces', "${mod_id},ae2lt_interface_input"
+            systemProperty 'neoforge.enabledGameTestNamespaces', interfaceSchedulingOnly
+                    ? "${mod_id},ae2lt_machine_recharge" : "${mod_id},ae2lt_interface_input"
+            systemProperty 'ae2lt.interface.acceptance', interfaceAcceptance
         }
 
         recipeSyncGameTestServer {
@@ -424,7 +429,11 @@ if (providers.gradleProperty('ae2ltUploadAliasProbeOnly').getOrElse('false').toB
 if (providers.gradleProperty('ae2ltAddonApiTestsOnly').getOrElse('false').toBoolean()) {
     sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/debug/AddonApiGameTests.java'])
 }
-if (providers.gradleProperty('ae2ltInterfaceIoGameTestsOnly').getOrElse('false').toBoolean()) {
+if (interfaceSchedulingOnly) {
+    sourceSets.jdb.java.setIncludes(['**/blockentity/WirelessInterfaceGameTests.java',
+                                   '**/blockentity/WirelessWindowGameTests.java',
+                                   '**/debug/InterfaceEnergyRoutingGameTests.java'])
+} else if (providers.gradleProperty('ae2ltInterfaceIoGameTestsOnly').getOrElse('false').toBoolean()) {
     sourceSets.jdb.java.setIncludes(['**/blockentity/*Interface*GameTests.java',
                                    '**/blockentity/ManualItemExportReceiptGameTests.java'])
 }
@@ -685,6 +694,7 @@ dependencies {
 }
 
 tasks.named('test', Test) {
+    systemProperty 'ae2lt.interface.acceptance', interfaceAcceptance
     systemProperty 'ae2lt.provider.acceptance', providers.gradleProperty('providerAcceptance').getOrElse('false')
     systemProperty 'ae2lt.tianshu.acceptance',
             providers.systemProperty('ae2lt.tianshu.acceptance')
