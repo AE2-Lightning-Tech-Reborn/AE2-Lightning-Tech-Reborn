@@ -1,0 +1,55 @@
+{
+  "type": "ae2lt:lightning_assembly",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": {
+        "item": "ae2lt:large_overload_casing"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:overloaded_pattern_provider"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:matter_warping_matrix_pattern_storage_t2"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:overload_processor"
+      },
+      "count": 64
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:overload_singularity"
+      },
+      "count": 16
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:dense_topological_lattice"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:ultimate_overload_core"
+      },
+      "count": 2
+    }
+  ],
+  "result": {
+    "id": "ae2lt:large_overload_pattern_hatch",
+    "count": 1
+  },
+  "totalEnergy": 32000000,
+  "lightningCost": 256,
+  "lightningTier": "extreme_high_voltage"
+}

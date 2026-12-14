@@ -24,6 +24,15 @@ item_ids:
 
 This fixed **3 × 3 × 3** factory executes processing recipes synchronously. The central processing core sets one operation budget shared by every hatch. A processing pattern that represents four source recipes uses four operations and pays four recipe costs.
 
+## Acquisition & Progression
+
+All factory blocks and process cores are endgame industrial assemblies rather than crafting-table recipes:
+
+* **Casings & Constraint Frames** are manufactured in the **Overload Processing Factory** from Overload Machine Frames, Tianshu/Matrix structural components, Topological Lattices, and Firmament Alloy.
+* **Controller, Hatches, Processing Cores (T1–T4) & Process Cores** are assembled in the **Lightning Assembly Chamber** using Extreme High Voltage Lightning.
+* **T1 → T4 Core Escalation:** T1 consolidates Overload Processing Factories, Lightning Collapse Matrices, Entangled Topological Lattices, and Firmament materials; T2 integrates Tianshu & Matter Warping Matrix Quantum Main Cores; T3–T4 demand Overload Main Cores, Hyperdimensional Topological Lattices, Firmament Superconducting Wire, and Floating Matter.
+* **Process Cores** condense 16 source machines of the corresponding family into a single unlock module (optional-mod cores load automatically when their mod is installed). Once an **Assembly Process Core** is installed, a T1–T3 factory can synchronously accelerate higher-tier core assembly itself.
+
 ## Construction
 
 Place the Controller in the center of the front face. The factory extends one block to each side, one above and below, and two blocks behind it. Place the processing core one block directly behind the Controller. The complete rear face contains the nine hatch positions.

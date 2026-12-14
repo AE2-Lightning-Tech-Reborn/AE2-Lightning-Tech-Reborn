@@ -1,0 +1,49 @@
+{
+  "type": "ae2lt:lightning_assembly",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": {
+        "item": "ae2lt:crystal_catalyzer"
+      },
+      "count": 16
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:perfect_electro_chime_crystal"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:lightning_collapse_matrix"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:entangled_topological_lattice"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:overload_crystal_block"
+      },
+      "count": 128
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:firmament_essence"
+      },
+      "count": 16
+    }
+  ],
+  "result": {
+    "id": "ae2lt:large_factory_catalyzer_process_core",
+    "count": 1
+  },
+  "totalEnergy": 64000000,
+  "lightningCost": 512,
+  "lightningTier": "extreme_high_voltage"
+}
