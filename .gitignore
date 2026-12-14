@@ -26,6 +26,9 @@ docs/*
 !docs/provider-scheduling/
 docs/provider-scheduling/*
 !docs/provider-scheduling/*.md
+!docs/tianshu-dispatch/
+docs/tianshu-dispatch/*
+!docs/tianshu-dispatch/*.md
 
 # Bundled source mirrors / references
 Source Code/

@@ -98,6 +98,7 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
     private static final String TAG_SEED_STORAGES = "SeedStorages";
     private static final String TAG_MACHINE_ID = "MachineId";
     private static final String TAG_FAST_PLANNING = "FastPlanning";
+    private static final String TAG_ADAPTIVE_BATCH_NORMAL_PROVIDERS = "AdaptiveBatchNormalProviders";
     private static final String TAG_CPU_PRIORITY = "CpuPriority";
     private static final String TAG_ALGORITHM_PROVIDER = "CraftingAlgorithmProvider";
     private static final String TAG_CPU_POOL = "CpuPool";
@@ -129,6 +130,7 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
     private long nextChunkCheckTick;
     private List<TianshuMultiblockScanIssue> lastIssues = List.of();
     private boolean fastPlanningEnabled = true;
+    private boolean adaptiveBatchNormalProviders;
     private int cpuPriority;
     private List<TianshuAutoBuildPlan.Placement> autoBuildPlacements = List.of();
     private UUID autoBuildPlayerId;
@@ -243,6 +245,22 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
         fastPlanningEnabled = !fastPlanningEnabled;
         cpuPool.setFastPlanningEnabled(fastPlanningEnabled);
         setChanged();
+    }
+
+    public boolean isAdaptiveBatchNormalProvidersEnabled() {
+        return adaptiveBatchNormalProviders;
+    }
+
+    public void setAdaptiveBatchNormalProvidersEnabled(boolean enabled) {
+        if (adaptiveBatchNormalProviders != enabled) {
+            adaptiveBatchNormalProviders = enabled;
+            cpuPool.setNormalProviderAdaptiveBatchEnabled(enabled);
+            setChanged();
+        }
+    }
+
+    public void toggleAdaptiveBatchNormalProviders() {
+        setAdaptiveBatchNormalProvidersEnabled(!adaptiveBatchNormalProviders);
     }
 
     public AutoLoopSettings autoLoopSettings() {
@@ -771,6 +789,7 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
             applyPendingProfile();
         }
         cpuPool.setFastPlanningEnabled(fastPlanningEnabled);
+        cpuPool.setNormalProviderAdaptiveBatchEnabled(adaptiveBatchNormalProviders);
     }
 
     private void applyPendingProfile() {
@@ -785,6 +804,7 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
             pendingMaxCopiesPerTick = -1L;
             pendingUnboundedBatch = false;
         }
+        cpuPool.setNormalProviderAdaptiveBatchEnabled(adaptiveBatchNormalProviders);
     }
 
     private void reconfigureCpuPool(CpuInternalCoreProfile profile) {
@@ -1343,6 +1363,7 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
         if (maxPos != null) tag.putLong(TAG_MAX_POS, maxPos.asLong());
         tag.putInt(TAG_MEMBER_COUNT, memberCount);
         tag.putBoolean(TAG_FAST_PLANNING, fastPlanningEnabled);
+        tag.putBoolean(TAG_ADAPTIVE_BATCH_NORMAL_PROVIDERS, adaptiveBatchNormalProviders);
         tag.putInt(TAG_CPU_PRIORITY, cpuPriority);
         var algorithmProviderTag = new CompoundTag();
         algorithmProvider.writeToNBT(algorithmProviderTag);
@@ -1372,8 +1393,10 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
         memberCount = tag.getInt(TAG_MEMBER_COUNT);
         fastPlanningEnabled = !tag.contains(TAG_FAST_PLANNING, Tag.TAG_BYTE)
                 || tag.getBoolean(TAG_FAST_PLANNING);
+        adaptiveBatchNormalProviders = tag.getBoolean(TAG_ADAPTIVE_BATCH_NORMAL_PROVIDERS);
         cpuPriority = tag.getInt(TAG_CPU_PRIORITY);
         cpuPool.setFastPlanningEnabled(fastPlanningEnabled);
+        cpuPool.setNormalProviderAdaptiveBatchEnabled(adaptiveBatchNormalProviders);
         autoLoopSettings = AutoLoopSettings.load(tag.getCompound(TAG_ALGORITHM_PROVIDER));
         if (tag.contains(TAG_ALGORITHM_PROVIDER, Tag.TAG_COMPOUND)) {
             algorithmProvider.readFromNBT(tag.getCompound(TAG_ALGORITHM_PROVIDER));

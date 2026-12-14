@@ -38,6 +38,7 @@ import appeng.hooks.ticking.TickHandler;
 
 import com.moakiee.ae2lt.crafting.runtime.CraftingExecutionState;
 import com.moakiee.ae2lt.crafting.runtime.CraftingTickBudget;
+import com.moakiee.thunderbolt.api.crafting.batch.BatchProviderAdapter;
 import com.moakiee.thunderbolt.core.crafting.batch.TickProviderDispatchSchedule;
 import com.moakiee.thunderbolt.core.crafting.plan.LoopCraftingPlan;
 import com.moakiee.thunderbolt.api.crafting.cpu.ExtendedCraftingCpuCluster;
@@ -46,7 +47,8 @@ import com.moakiee.thunderbolt.api.crafting.cpu.ExtendedCraftingCpuCluster;
  * Shared-capacity time-wheel CPU that creates one virtual CPU per crafting job.
  */
 public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluster {
-    private static final int PRODUCTIVE_DISPATCH_QUANTUM = 32;
+    private static final int PRODUCTIVE_DISPATCH_BASE_QUANTUM = 32;
+    private static final int PRODUCTIVE_DISPATCH_MAX_QUANTUM = 512;
     private static final int DATA_VERSION = 1;
     private static final String TAG_VERSION = "version";
     private static final String TAG_CPUS = "cpus";
@@ -64,9 +66,14 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
     private boolean fastPlanningEnabled = true;
     private long remainingStorage;
     private boolean cpuListChanged;
+    private boolean normalProviderAdaptiveBatchEnabled;
+    @Nullable
+    private TianshuNormalProviderBatchAdapter normalProviderBatchAdapter;
+    private long adapterEpoch;
     private final CraftingExecutionState execution = new CraftingExecutionState();
     private final CraftingTickBudget tickBudget = new CraftingTickBudget();
     private final TickProviderDispatchSchedule dispatchSchedule = new TickProviderDispatchSchedule();
+    private final ArrayList<ScheduledCpu> scheduledCpusScratch = new ArrayList<>();
 
     public TimeWheelCraftingCpuPool(TimeWheelCraftingCpuPoolHost host,
                                     long totalStorage,
@@ -103,6 +110,47 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
 
     public void setFastPlanningEnabled(boolean enabled) {
         fastPlanningEnabled = enabled;
+    }
+
+    public long adapterEpoch() {
+        return adapterEpoch;
+    }
+
+    public void bumpAdapterEpoch() {
+        adapterEpoch++;
+    }
+
+    public boolean isNormalProviderAdaptiveBatchEnabled() {
+        return normalProviderAdaptiveBatchEnabled;
+    }
+
+    public void setNormalProviderAdaptiveBatchEnabled(boolean enabled) {
+        if (this.normalProviderAdaptiveBatchEnabled != enabled) {
+            this.normalProviderAdaptiveBatchEnabled = enabled;
+            if (!enabled && normalProviderBatchAdapter != null) {
+                normalProviderBatchAdapter.clearTickCaches();
+            }
+            bumpAdapterEpoch();
+        }
+    }
+
+    @Nullable
+    public BatchProviderAdapter localBatchAdapter() {
+        if (!normalProviderAdaptiveBatchEnabled) {
+            return null;
+        }
+        var adapter = normalProviderBatchAdapter;
+        if (adapter == null) {
+            adapter = new TianshuNormalProviderBatchAdapter();
+            normalProviderBatchAdapter = adapter;
+        }
+        return adapter;
+    }
+
+    @Nullable
+    public com.moakiee.ae2lt.logic.provider.NormalProviderAdaptiveBatchEngine normalProviderBatchEngine() {
+        var adapter = (TianshuNormalProviderBatchAdapter) localBatchAdapter();
+        return adapter != null ? adapter.engine() : null;
     }
 
     public void reconfigure(long totalStorage,
@@ -166,23 +214,37 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         long now = TickHandler.instance().getCurrentTick();
         tickBudget.begin(now, successfulDispatchBudget, Long.MAX_VALUE);
         dispatchSchedule.beginTick(now);
-
-        var scheduledCpus = new ArrayList<ScheduledCpu>(activeCpus.size());
-        for (var entry : List.copyOf(activeCpus.values())) {
-            scheduledCpus.add(new ScheduledCpu(
-                    entry,
-                    unboundedBatch ? Long.MAX_VALUE : maxCopiesPerTick));
+        if (normalProviderBatchAdapter != null) {
+            normalProviderBatchAdapter.beginTick(now);
         }
 
+        var scheduledCpus = this.scheduledCpusScratch;
+        scheduledCpus.clear();
+        long perCpuCopyCap = unboundedBatch ? Long.MAX_VALUE : maxCopiesPerTick;
+        for (var entry : activeCpus.values()) {
+            var scheduled = entry.scheduled;
+            scheduled.remainingCopies = perCpuCopyCap;
+            scheduledCpus.add(scheduled);
+        }
+
+        long currentAdapterEpoch = this.adapterEpoch;
+        var currentLocalAdapter = localBatchAdapter();
         try {
-            ProductiveDispatchScheduler.run(
+            ProductiveDispatchScheduler.runAdaptive(
                     tickBudget.remainingOperations(),
-                    PRODUCTIVE_DISPATCH_QUANTUM,
+                    PRODUCTIVE_DISPATCH_BASE_QUANTUM,
+                    PRODUCTIVE_DISPATCH_MAX_QUANTUM,
                     scheduledCpus,
                     (scheduled, allowance) -> {
                         if (scheduled.remainingCopies <= 0L) return 0;
                         var usage = tickScheduledCpu(
-                                scheduled, allowance, energyService, craftingService);
+                                scheduled,
+                                allowance,
+                                energyService,
+                                craftingService,
+                                now,
+                                currentLocalAdapter,
+                                currentAdapterEpoch);
                         latestChange[0] = Math.max(
                                 latestChange[0],
                                 scheduled.entry.cpu().getCraftingLogic().getWaitingKeysModifiedOnTick());
@@ -191,9 +253,10 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         } finally {
             // ProductiveDispatchScheduler may revisit one virtual CPU several times in this
             // physical tick. Only roll its still-due tasks forward after every visit is done.
-            for (var scheduled : scheduledCpus) {
-                scheduled.entry.cpu().getCraftingLogic().finishPhysicalSchedulingTick();
+            for (int i = 0, size = scheduledCpus.size(); i < size; i++) {
+                scheduledCpus.get(i).entry.cpu().getCraftingLogic().finishPhysicalSchedulingTick();
             }
+            scheduledCpus.clear();
         }
         rotateSchedulingOrder();
         removeDrainedCpus();
@@ -206,9 +269,11 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
             ScheduledCpu scheduled,
             int dispatchBudget,
             IEnergyService energyService,
-            CraftingService craftingService) {
+            CraftingService craftingService,
+            long now,
+            @Nullable BatchProviderAdapter localAdapter,
+            long currentAdapterEpoch) {
         var logic = scheduled.entry.cpu().getCraftingLogic();
-        long now = TickHandler.instance().getCurrentTick();
         int before = logic.successfulDispatchesInTick(now);
         try {
             var usage = logic.tickCraftingLogic(
@@ -216,7 +281,10 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
                     craftingService,
                     dispatchBudget,
                     scheduled.remainingCopies,
-                    dispatchSchedule);
+                    dispatchSchedule,
+                    now,
+                    localAdapter,
+                    currentAdapterEpoch);
             if (scheduled.remainingCopies != Long.MAX_VALUE) {
                 scheduled.remainingCopies = Math.max(
                         0L,
@@ -335,6 +403,7 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         if (!result.successful()) {
             if (!cpu.hasPersistentState()) {
                 activeCpus.remove(id);
+                clearIdleAdapterCaches();
                 recalculateRemainingStorage();
             } else {
                 cpuListChanged = true;
@@ -410,8 +479,7 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
     }
 
     public void readFromNBT(CompoundTag tag, HolderLookup.Provider registries) {
-        activeCpus.clear();
-        remainingStorage = totalStorage;
+        resetCpuPool();
         cpuListChanged = false;
 
         var cpuList = tag.getList(TAG_CPUS, Tag.TAG_COMPOUND);
@@ -461,9 +529,14 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         for (var entry : activeCpus.values()) {
             entry.cpu().clearRemovedContent();
         }
-        activeCpus.clear();
-        remainingStorage = totalStorage;
+        resetCpuPool();
         cpuListChanged = true;
+    }
+
+    private void resetCpuPool() {
+        activeCpus.clear();
+        clearIdleAdapterCaches();
+        remainingStorage = totalStorage;
     }
 
     public void invalidate(Level level, BlockPos pos, List<ItemStack> drops) {
@@ -540,10 +613,17 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
             iterator.remove();
             changed = true;
         }
+        clearIdleAdapterCaches();
         if (changed) {
             recalculateRemainingStorage();
             cpuListChanged = true;
             host.markCpuDirty();
+        }
+    }
+
+    private void clearIdleAdapterCaches() {
+        if (activeCpus.isEmpty() && normalProviderBatchAdapter != null) {
+            normalProviderBatchAdapter.clearTickCaches();
         }
     }
 
@@ -566,7 +646,30 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         return left >= Long.MAX_VALUE - right ? Long.MAX_VALUE : left + right;
     }
 
-    private record PoolEntry(UUID id, long reservedBytes, TimeWheelCraftingCPU cpu) {
+    private static final class PoolEntry {
+        private final UUID id;
+        private final long reservedBytes;
+        private final TimeWheelCraftingCPU cpu;
+        private final ScheduledCpu scheduled;
+
+        private PoolEntry(UUID id, long reservedBytes, TimeWheelCraftingCPU cpu) {
+            this.id = id;
+            this.reservedBytes = reservedBytes;
+            this.cpu = cpu;
+            this.scheduled = new ScheduledCpu(this, Long.MAX_VALUE);
+        }
+
+        private UUID id() {
+            return id;
+        }
+
+        private long reservedBytes() {
+            return reservedBytes;
+        }
+
+        private TimeWheelCraftingCPU cpu() {
+            return cpu;
+        }
     }
 
     private static final class ScheduledCpu {
