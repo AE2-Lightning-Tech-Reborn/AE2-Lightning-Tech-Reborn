@@ -1,7 +1,12 @@
 package com.moakiee.ae2lt.client.machine;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.InteractiveMultiblockPreview;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipe;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -11,60 +16,202 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 
-/** Standalone adapter for the same preview used by EMI and JEI. */
+/** Standalone adapter for the same multiblock guide used by EMI and JEI. */
 public final class LargeFactoryPreviewScreen extends Screen implements InteractiveMultiblockPreview.SlotDelegate {
     private final Screen parent;
     private final MultiblockStructureRecipe recipe;
+    private final BlockPos controller;
+    private final Direction facing;
     private final InteractiveMultiblockPreview preview;
-    private int left, top;
+    private int left;
+    private int top;
+    private boolean pendingSelection;
+    private Block selectedSlotBlock;
+    private final Block[] alternativeSlotBlocks = new Block[InteractiveMultiblockPreview.MAX_ALTERNATIVE_SLOTS];
 
-    public LargeFactoryPreviewScreen(Screen parent, MultiblockStructureRecipe recipe, BlockPos controller, Direction facing) {
+    public LargeFactoryPreviewScreen(
+            Screen parent,
+            MultiblockStructureRecipe recipe,
+            BlockPos controller,
+            Direction facing) {
         super(recipe.title());
         this.parent = parent;
         this.recipe = recipe;
-        preview = new InteractiveMultiblockPreview(recipe, InteractiveMultiblockPreview.DEFAULT_WIDTH,
-                InteractiveMultiblockPreview.DEFAULT_HEIGHT, this);
+        this.controller = controller.immutable();
+        this.facing = facing;
+        this.preview = new InteractiveMultiblockPreview(
+                recipe,
+                InteractiveMultiblockPreview.DEFAULT_WIDTH,
+                InteractiveMultiblockPreview.DEFAULT_HEIGHT,
+                this,
+                this::toggleWorldProjection);
     }
 
-    @Override protected void init() {
+    private void toggleWorldProjection() {
+        LargeFactoryProjection.toggle(recipe, controller, facing);
+        var mc = Minecraft.getInstance();
+        if (mc.player != null) {
+            mc.player.closeContainer();
+        } else {
+            onClose();
+        }
+    }
+
+    @Override
+    protected void init() {
         left = (width - InteractiveMultiblockPreview.DEFAULT_WIDTH) / 2;
         top = (height - InteractiveMultiblockPreview.DEFAULT_HEIGHT - 24) / 2;
-        addRenderableWidget(Button.builder(Component.translatable("gui.back"), ignored -> onClose())
-                .bounds(left + 77, top + InteractiveMultiblockPreview.DEFAULT_HEIGHT + 4, 146, 20).build());
+        int buttonY = top + InteractiveMultiblockPreview.DEFAULT_HEIGHT + 4;
+        addRenderableWidget(Button.builder(
+                        Component.translatable("ae2lt.large_factory.projection_button"),
+                        ignored -> toggleWorldProjection())
+                .bounds(left + 20, buttonY, 126, 20)
+                .build());
+        addRenderableWidget(Button.builder(
+                        Component.translatable("gui.back"),
+                        ignored -> onClose())
+                .bounds(left + 154, buttonY, 126, 20)
+                .build());
     }
 
-    @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
+        selectedSlotBlock = null;
+        Arrays.fill(alternativeSlotBlocks, null);
         graphics.pose().pushPose();
         graphics.pose().translate(left, top, 0);
         preview.drawWidget(graphics, mouseX - left, mouseY - top);
         graphics.pose().popPose();
         var tooltip = preview.getTooltip(mouseX - left, mouseY - top);
-        if (!tooltip.isEmpty()) graphics.renderComponentTooltip(font, tooltip, mouseX, mouseY);
+        if (!tooltip.isEmpty()) {
+            graphics.renderComponentTooltip(font, tooltip, mouseX, mouseY);
+        } else {
+            renderSlotTooltip(graphics, mouseX, mouseY);
+        }
     }
 
-    @Override public boolean mouseClicked(double x, double y, int button) {
-        return preview.handleMouseClick(x - left, y - top, button, false) || super.mouseClicked(x, y, button);
+    private void renderSlotTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
+        var slot = preview.getSlotUnderMouse(mouseX - left, mouseY - top).orElse(null);
+        if (slot == null) {
+            return;
+        }
+        switch (slot.kind()) {
+            case MATERIAL -> {
+                if (slot.index() >= 0 && slot.index() < recipe.materials().size()) {
+                    var material = recipe.materials().get(slot.index());
+                    var stack = new ItemStack(material.block());
+                    List<Component> lines = new ArrayList<>(Screen.getTooltipFromItem(minecraft, stack));
+                    lines.add(Component.translatable("jei.ae2lt.multiblock.total", material.count()));
+                    if (!material.note().getString().isEmpty()) {
+                        lines.add(material.note());
+                    }
+                    graphics.renderTooltip(font, lines, stack.getTooltipImage(), mouseX, mouseY);
+                }
+            }
+            case SELECTED -> {
+                if (selectedSlotBlock != null) {
+                    graphics.renderTooltip(font, new ItemStack(selectedSlotBlock), mouseX, mouseY);
+                }
+            }
+            case ALTERNATIVE -> {
+                if (slot.index() >= 0 && slot.index() < alternativeSlotBlocks.length
+                        && alternativeSlotBlocks[slot.index()] != null) {
+                    graphics.renderTooltip(font, new ItemStack(alternativeSlotBlocks[slot.index()]), mouseX, mouseY);
+                }
+            }
+        }
     }
-    @Override public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
-        return preview.handleMouseDragged(x - left, y - top, button, dx, dy) || super.mouseDragged(x, y, button, dx, dy);
+
+    @Override
+    public boolean mouseClicked(double x, double y, int button) {
+        double localX = x - left;
+        double localY = y - top;
+        boolean handled = preview.handleMouseClick(localX, localY, button, true);
+        pendingSelection = button == 0 && preview.inViewport(localX, localY);
+        if (pendingSelection) {
+            return handled;
+        }
+        if (handled) {
+            return preview.handleMouseClick(localX, localY, button, false);
+        }
+        return super.mouseClicked(x, y, button);
     }
-    @Override public boolean mouseScrolled(double x, double y, double dx, double dy) {
-        return preview.handleMouseScrolled(x - left, y - top, dx, dy) || super.mouseScrolled(x, y, dx, dy);
+
+    @Override
+    public boolean mouseReleased(double x, double y, int button) {
+        if (button == 0 && pendingSelection) {
+            pendingSelection = false;
+            double localX = x - left;
+            double localY = y - top;
+            if (preview.inViewport(localX, localY)) {
+                return preview.handleMouseClick(localX, localY, 0, false);
+            }
+            return true;
+        }
+        return super.mouseReleased(x, y, button);
     }
-    @Override public void tick() { preview.tick(); }
-    @Override public void onClose() { minecraft.setScreen(parent); }
-    @Override public boolean isPauseScreen() { return false; }
-    @Override public int materialSlotCount() { return recipe.materials().size(); }
-    @Override public int alternativeSlotCount() { return InteractiveMultiblockPreview.MAX_ALTERNATIVE_SLOTS; }
-    @Override public void drawMaterialSlot(GuiGraphics graphics, int index, int x, int y) {
-        var material = recipe.materials().get(index);
-        drawSlot(graphics, material.block(), x, y);
+
+    @Override
+    public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        return preview.handleMouseDragged(x - left, y - top, button, dx, dy)
+                || super.mouseDragged(x, y, button, dx, dy);
     }
-    @Override public void drawSelectedBlockSlot(GuiGraphics graphics, Block block, int x, int y) { drawSlot(graphics, block, x, y); }
-    @Override public void drawAlternativeSlot(GuiGraphics graphics, int index, Block block, int x, int y) { drawSlot(graphics, block, x, y); }
+
+    @Override
+    public boolean mouseScrolled(double x, double y, double dx, double dy) {
+        return preview.handleMouseScrolled(x - left, y - top, dx, dy)
+                || super.mouseScrolled(x, y, dx, dy);
+    }
+
+    @Override
+    public void tick() {
+        preview.tick();
+    }
+
+    @Override
+    public void onClose() {
+        if (minecraft != null) {
+            minecraft.setScreen(parent);
+        }
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
+    @Override
+    public int materialSlotCount() {
+        return recipe.materials().size();
+    }
+
+    @Override
+    public int alternativeSlotCount() {
+        return InteractiveMultiblockPreview.MAX_ALTERNATIVE_SLOTS;
+    }
+
+    @Override
+    public void drawMaterialSlot(GuiGraphics graphics, int index, int x, int y) {
+        drawSlot(graphics, recipe.materials().get(index).block(), x, y);
+    }
+
+    @Override
+    public void drawSelectedBlockSlot(GuiGraphics graphics, Block block, int x, int y) {
+        selectedSlotBlock = block;
+        drawSlot(graphics, block, x, y);
+    }
+
+    @Override
+    public void drawAlternativeSlot(GuiGraphics graphics, int index, Block block, int x, int y) {
+        if (index >= 0 && index < alternativeSlotBlocks.length) {
+            alternativeSlotBlocks[index] = block;
+        }
+        drawSlot(graphics, block, x, y);
+    }
+
     private void drawSlot(GuiGraphics graphics, Block block, int x, int y) {
-        graphics.fill(x - 1, y - 1, x + 17, y + 17, 0xFF555555);
-        graphics.renderItem(new ItemStack(block), x, y);
+        GuiSprite.MULTIBLOCK_SLOT.draw(graphics, x, y, 18, 18);
+        graphics.renderItem(new ItemStack(block), x + 1, y + 1);
     }
 }

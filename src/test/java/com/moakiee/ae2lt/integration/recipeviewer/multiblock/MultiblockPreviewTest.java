@@ -98,8 +98,58 @@ class MultiblockPreviewTest {
         }
     }
 
+    @Test
+    void largeFactoryCameraFacesNorthControllerAndHandlesCompact3x3x3Bounds() {
+        var cells = List.of(
+                cell(Blocks.IRON_BLOCK, 1, 1, 0),
+                cell(Blocks.GOLD_BLOCK, 1, 1, 1),
+                cell(Blocks.STONE, 1, 1, 2));
+        var factory = MultiblockStructureRecipe.create(
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("ae2lt", "large_overload_factory"),
+                Component.literal("Large Factory"),
+                3, 3, 3,
+                new BlockPos(1, 1, 0),
+                cells,
+                List.of(
+                        MultiblockStructureRecipe.MaterialSpec.of(Blocks.IRON_BLOCK),
+                        MultiblockStructureRecipe.MaterialSpec.of(Blocks.GOLD_BLOCK),
+                        MultiblockStructureRecipe.MaterialSpec.of(Blocks.STONE)));
+
+        // Controller at Z=0 faces North (-Z), so defaultYaw must rotate -Z toward the viewer (+Z).
+        float yaw = MultiblockCamera.defaultYaw(factory);
+        double rotatedFrontZ = -Math.cos(Math.toRadians(yaw));
+        assertTrue(rotatedFrontZ > 0.5, "North controller must face viewer at defaultYaw=" + yaw);
+
+        // Matrix (X=6) and Tianshu (X=0) keep their exact original default yaw values.
+        var tianshu = MultiblockStructureRecipe.create(
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("ae2lt", "tianshu"),
+                Component.literal("Tianshu"), 7, 7, 7, new BlockPos(0, 3, 3),
+                List.of(cell(Blocks.IRON_BLOCK, 0, 3, 3)),
+                List.of(MultiblockStructureRecipe.MaterialSpec.of(Blocks.IRON_BLOCK)));
+        var matrix = MultiblockStructureRecipe.create(
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("ae2lt", "matrix"),
+                Component.literal("Matrix"), 7, 7, 7, new BlockPos(6, 3, 3),
+                List.of(cell(Blocks.IRON_BLOCK, 6, 3, 3)),
+                List.of(MultiblockStructureRecipe.MaterialSpec.of(Blocks.IRON_BLOCK)));
+        assertEquals(42F, MultiblockCamera.defaultYaw(tianshu));
+        assertEquals(-42F, MultiblockCamera.defaultYaw(matrix));
+
+        // Compact 3-layer bounds: layers 0, 1, 2 are all reachable and layer 1 includes the center & controller.
+        assertTrue(Mode.SINGLE.includes(0, 0));
+        assertTrue(Mode.SINGLE.includes(1, 1));
+        assertTrue(Mode.SINGLE.includes(2, 2));
+        assertFalse(Mode.SINGLE.includes(2, 1));
+        assertTrue(Mode.UP_TO.includes(0, 1));
+        assertTrue(Mode.UP_TO.includes(1, 1));
+        assertFalse(Mode.UP_TO.includes(2, 1));
+    }
+
     private static Cell cell(Block block, int z) {
-        return new Cell(new BlockPos(0, 0, z), block.defaultBlockState(), Component.empty(), List.of(block),
+        return cell(block, 0, 0, z);
+    }
+
+    private static Cell cell(Block block, int x, int y, int z) {
+        return new Cell(new BlockPos(x, y, z), block.defaultBlockState(), Component.empty(), List.of(block),
                 List.of(), false);
     }
 }

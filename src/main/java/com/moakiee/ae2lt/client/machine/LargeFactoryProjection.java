@@ -13,9 +13,9 @@ import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.phys.BlockHitResult;
 import net.neoforged.api.distmarker.Dist;
@@ -60,11 +60,17 @@ public final class LargeFactoryProjection {
         var client = Minecraft.getInstance();
         if (client.level == null || client.player == null) return;
         if (active()) { clear(); return; }
-        if (!(client.hitResult instanceof BlockHitResult hit)) return;
-        var state = client.level.getBlockState(hit.getBlockPos());
-        boolean controller = LargeFactoryRegistration.component(state) == LargeFactoryComponent.CONTROLLER;
-        toggle(value, controller ? hit.getBlockPos() : hit.getBlockPos().relative(hit.getDirection()),
-                controller ? state.getValue(LargeFactoryControllerBlock.FACING) : client.player.getDirection().getOpposite());
+        if (client.hitResult instanceof BlockHitResult hit
+                && hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
+            var state = client.level.getBlockState(hit.getBlockPos());
+            boolean controller = LargeFactoryRegistration.component(state) == LargeFactoryComponent.CONTROLLER;
+            toggle(value, controller ? hit.getBlockPos() : hit.getBlockPos().relative(hit.getDirection()),
+                    controller ? state.getValue(LargeFactoryControllerBlock.FACING) : client.player.getDirection().getOpposite());
+        } else {
+            var facing = client.player.getDirection();
+            var anchorPos = client.player.blockPosition().relative(facing, 4).above();
+            toggle(value, anchorPos, facing.getOpposite());
+        }
         client.player.closeContainer();
     }
 
@@ -80,7 +86,7 @@ public final class LargeFactoryProjection {
         var pose = event.getPoseStack();
         var camera = event.getCamera().getPosition();
         var buffers = client.renderBuffers().bufferSource();
-        var type = RenderType.entityTranslucent(TextureAtlas.LOCATION_BLOCKS);
+        var type = RenderType.entityTranslucent(InventoryMenu.BLOCK_ATLAS);
         var rotation = switch (facing) {
             case EAST -> Rotation.CLOCKWISE_90;
             case SOUTH -> Rotation.CLOCKWISE_180;
@@ -99,7 +105,7 @@ public final class LargeFactoryProjection {
                 try {
                     pose.translate(pos.getX(), pos.getY(), pos.getZ());
                     if (actual.isAir()) {
-                        client.getBlockRenderer().renderSingleBlock(cell.state().rotate(rotation), pose,
+                        client.getBlockRenderer().renderSingleBlock(cell.state().rotate(level, pos, rotation), pose,
                                 ignored -> new GhostVertexConsumer(buffers.getBuffer(type)),
                                 LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, type);
                     } else {

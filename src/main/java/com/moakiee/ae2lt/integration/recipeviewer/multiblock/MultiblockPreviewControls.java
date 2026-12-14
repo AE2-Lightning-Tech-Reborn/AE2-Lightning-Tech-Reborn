@@ -70,6 +70,17 @@ final class MultiblockPreviewControls {
             int color = !enabled ? EDGE : active ? ACCENT : INK;
             int left = x + (w - 9) / 2;
             int top = y + 5;
+            drawIconAt(g, icon, left, top, color);
+            if (active && enabled) {
+                g.fill(x + 3, bottom() - 3, right() - 3, bottom() - 2, ACCENT);
+            }
+        }
+
+        void drawIcon(GuiGraphics g, PixelIcon icon, int color) {
+            drawIconAt(g, icon, x, y, color);
+        }
+
+        private static void drawIconAt(GuiGraphics g, PixelIcon icon, int left, int top, int color) {
             for (int row = 0; row < icon.pixels.length; row++) {
                 String line = icon.pixels[row];
                 for (int i = line.indexOf('#'); i >= 0; ) {
@@ -80,9 +91,6 @@ final class MultiblockPreviewControls {
                     g.fill(left + i, top + row, left + end, top + row + 1, color);
                     i = line.indexOf('#', end);
                 }
-            }
-            if (active && enabled) {
-                g.fill(x + 3, bottom() - 3, right() - 3, bottom() - 2, ACCENT);
             }
         }
     }
@@ -189,7 +197,17 @@ final class MultiblockPreviewControls {
                 "....#....",
                 "....#....",
                 ".........",
-                ".........");
+                "........."),
+        PROJECTION(
+                ".##...##.",
+                ".#.....#.",
+                "...###...",
+                "..#.#.#..",
+                "..#...#..",
+                "..#.#.#..",
+                "...###...",
+                ".#.....#.",
+                ".##...##.");
 
         private final String[] pixels;
 

@@ -13,9 +13,15 @@
 - 界面使用 AE2 原生菜单、生成背景、状态面板、槽位和工具栏。控制器直接显示状态、核心、处理额度、FE 储量、供电策略与结构提示；仓室每页 36 槽，显示条目／待返还数，并提供分页、模式、供电与恢复胶囊操作。右上角 AE2 问号／错误图标保留完整状态提示。样板槽复用 AE2 `RestrictedInputSlot.PROVIDER_PATTERN`，显示对应产物，存取的仍是真实样板。结构预览、重新扫描和背包搭建仅位于控制器；建造调用实际方块放置流程并遵守权限／取消事件。
 - 12 种结构部件、8 种工艺核心、恢复胶囊、合成／掉落／模型、中英文文本及游戏内指南均已接入。可选模组工艺核心的合成配方带对应加载条件。
 
-## 当前整机模型
+## 当前整机模型与近期迁移更新（`feat/large-overload-factory-v2`）
 
-成型整机使用交付的开机／停机模型，分别配套 `big_factory_on.png` 和 `big_factory.png`。保留原始几何、UV、四向定位和开关状态切换；贴图只有全透明与不透明像素，统一使用 `cutout`。这套素材未包含旧版的宽屏动画或独立发光层。未成型控制器和物品外观不变。
+- **成型整机与独立材质**（`6ea5caa8`）：全部 12 种结构方块（控制器四面/外壳/约束框架/T1–T4 核心/5 种功能仓）及 8 种工艺核心、恢复胶囊均改为独立贴图；整机开机／停机模型分别使用 `big_factory_on.png`（57 面，含独立满亮自发光层）和 `big_factory.png`（49 面），修复几何、UV 与四向定位，保留 `cutout` 渲染与开关状态切换。
+- **加工条目管理与行为修复**（`660bb7ef`）：加工仓界面新增条目视图切换按钮，可逐项启停样板或水晶催化虚拟条目；修复 `CrystalHarvestRecipes` 重载缓存未联动失效、空输入/输出配方过滤、能源尘处理及苍穹模式外部 FE 容量应为 0 等问题。
+- **新版多方块交互预览适配**：
+  - 复用 `develop` 的新版 `InteractiveMultiblockPreview` / `MultiblockCamera` / `MultiblockPartsPanel` / `MultiblockPreviewControls`，针对 3×3×3 且控制器位于北面（`Z = 0`）的大型工厂适配默认正面视角（`defaultYaw = 142°`，保持天枢 `42°` 与矩阵 `-42°` 不变）、平面图单格上限（`tile <= 30`）及控制器顶边橙线标记，普通路线与苍穹专用路线零退化。
+  - 在预览标题栏右上角提供世界投影图标按钮（仅支持投影的大型工厂结构显示），EMI/JEI 通过准星目标或玩家前方锚点切换投影；`LargeFactoryPreviewScreen` 锚定当前控制器坐标并增加底部「世界投影」按钮、与 EMI 一致的视口拖拽防误选机制及槽位物品悬停提示。
+  - 清理 `LargeFactoryProjection` 中 `TextureAtlas.LOCATION_BLOCKS` 与 `BlockState.rotate(Rotation)` 两处弃用 API 调用，并补齐 `en_us` / `zh_cn` / `ja_jp` 的预览与大型工厂本地化词条。
+  - 核对 GuideME 装配结构 `ae2guide/assets/assemblies/large_overload_factory.snbt`（3×3×3，12 框架、4 固定外壳、正面控制器、中心 T1 核心、背面 5 种功能仓 + 4 外壳），与 `LargeFactoryStructure` 一致。
 
 ## 整机模型、主机贴图与界面（2026-11-15 历史记录）
 
