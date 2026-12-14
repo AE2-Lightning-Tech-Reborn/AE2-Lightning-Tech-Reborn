@@ -131,6 +131,13 @@ public final class TransferCadence {
             fullInterval = 1;
             rapidSamples = 4;
         } else {
+            if (lastSuccessTick != Long.MIN_VALUE) {
+                long elapsed = Math.max(1L, tick - lastSuccessTick);
+                int upperBound = estimateFullInterval(capacityEstimate, elapsed, amount);
+                if (upperBound < fullInterval) {
+                    fullInterval = upperBound;
+                }
+            }
             rapidSamples = Math.max(rapidSamples, 2);
         }
         lastSuccessTick = tick;

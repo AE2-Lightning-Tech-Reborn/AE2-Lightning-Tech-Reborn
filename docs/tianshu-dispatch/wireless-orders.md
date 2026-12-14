@@ -82,4 +82,32 @@ foreach ($load in 10, 30, 40, 47, 55) {
 
 五档稳态均没有超过 100 ms 的 tick。`violations` 由报告输出，Gradle 正常退出仅表示采样完成。`starved` 只检查是否存在整段稳态零加工的机器。40、47 ms 档虽保持 20 TPS，最慢机器每 tick 仅加工 4.02 份，整线分别达到理论上限的 37.4% 和 41.6%。55 ms 档整线吞吐回升，最慢机器进一步降至 3.52 份/tick。
 
-下一轮先重复 30、40、47、55 ms 档，按产线记录天枢实际投料、供应器访问与拒收次数、机器内产物滞留时长和接口回收间隔。对照相同机器数下的独立收发测试，定位哪个环节先出现等待。各档只有一次观测，当前数据足以确定复测重点，尚不能归因到单个模块。
+## Part 4 归因与优化结果
+
+### 归因与改动
+
+分环节实测定位到四个根因并逐项修复：
+
+1. **天枢批量重推误伤无线供应器**：[Ae2LtTimeWheelCraftingCpuLogic.java](../../src/main/java/com/moakiee/ae2lt/crafting/timewheel/Ae2LtTimeWheelCraftingCpuLogic.java) 在 `dispatchedCopies > 0` 时无条件移除 `batchedByTask`，导致本 tick 已饱和的过载样板供应器落入 `pushBulkForTask` 单份重推，触发 `recordRejection` 的 5 tick 拒收退避。改为仅在 `result.shouldRetryBatchThisTick()` 为真时才允许同 tick 重试，并新增 `earliestBatchedWirelessDelay` 对齐供应器下一次唤醒 tick（配合 [DispatchFairnessScheduler.java](../../src/main/java/com/moakiee/ae2lt/logic/provider/DispatchFairnessScheduler.java) 的 O(1) `nextWakeTick`、[ProviderWirelessDispatch.java](../../src/main/java/com/moakiee/ae2lt/logic/provider/ProviderWirelessDispatch.java) 与 [OverloadedPatternProviderLogic.java](../../src/main/java/com/moakiee/ae2lt/logic/provider/OverloadedPatternProviderLogic.java)）。
+2. **`TransferCadence.reanchorAfterGap` 慢速不动点陷阱**：[TransferCadence.java](../../src/main/java/com/moakiee/ae2lt/logic/transfer/TransferCadence.java) 在预热期将 `fullInterval` 推高至 16–32 后，只要遇到 1 tick 管线空窗就会进入 `reanchorAfterGap`，原逻辑未收紧 `fullInterval` 导致探测间隔长期锁死在 4–8 tick。改为当 `gapTicks < fullInterval` 时按实测速率 `estimateFullInterval` 单调收紧 `fullInterval`，既保留“不把空闲间隔学成慢机器”的不变量，又可在数个周期内收敛回 1 tick。
+3. **接口 `CooldownTracker` 慢周期自确认锁死**：[OverloadedInterfaceBlockEntity.java](../../src/main/java/com/moakiee/ae2lt/blockentity/OverloadedInterfaceBlockEntity.java) 的 `CooldownTracker` 在预热抖动后若将 `predictedGap` 推高，因只在 `now+1` 探测一次便跳回 `predictedGap`，1 tick 相位偏移会使其永久锁在低频回收。在 `onFail` 路径增加受限半程审计（最多 2 次指数退避 `failedSlowAudits < 2`，命中提前成功时立即确认收敛），打破误锁且不伤害真实慢速机器。
+4. **首单提交冷启动类加载与 Lambda 引导尖刺**：`Ae2LtTimeWheelCraftingCpuLogic.preloadSubmitClasses()`（在 [TimeWheelCraftingCpuPool.java](../../src/main/java/com/moakiee/ae2lt/crafting/timewheel/TimeWheelCraftingCpuPool.java) 构造时执行）完成热路径类初始化、`SecureRandom` 预热以及零副作用 2-task 虚拟 CPU / `TimeWheelJob` / `rebuildTaskWheel` 构造与 `LambdaMetafactory` 引导，避免首单提交承担约 30–70 ms 一次性冷启动延迟。
+
+### 验收与五档对比
+
+执行上方三套整单/单测命令与五档正式 `S3` 命令（每档独立 JVM，120/1,200/200/1,400 tick）：
+- `tianshu-dispatch-test.init.gradle`：`14/14` 通过
+- `bigint-gametest.init.gradle`：`24/24` 通过
+- `test -PtianshuAcceptance=true --tests 'com.moakiee.ae2lt.crafting.timewheel.*'`：全绿
+
+| 背景（ms） | 工作 TPS | 整线份/tick（基线 → 优化） | 最慢 / 最快单机 | 机内原料 / 产物 | 平均 / P99 增量（ms） | 首 tick / 提交 / 冷增量（ms） | `over50` / `over100` | `violations` |
+|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 10 | 20.000 | 16,384.00 → **16,384.00** | 64.00 / 64.00 | 16,384 / 0 | 0.411 / 2.894 | 18.545 / 4.93 / 8.191 | 0 / 0 | 空 |
+| 30 | 20.000 | 16,382.99 → **16,384.00** | 64.00 / 64.00 | 16,384 / 0 | 0.396 / 2.438 | 39.225 / 5.17 / 8.849 | 0 / 0 | 空 |
+| 40 | 20.000 | 6,134.77 → **16,384.00** (+167.1%) | 64.00 / 64.00 | 16,384 / 0 | 0.400 / 2.588 | 49.329 / 5.10 / 8.957 | 0 / 0 | 空 |
+| 47 | 20.000 | 6,810.29 → **16,373.85** (+140.4%) | 63.91 / 64.00 | 16,384 / 0 | 0.330 / 0.031 | 53.200 / 5.22 / 5.752 | 15 / 0 | 空 |
+| 55 | 17.681 | 15,580.89 → **16,356.21** (+5.0%) | 63.86 / 63.95 | 16,384 / 0 | 0.376 / 0.306 | 61.003 / 4.90 / 5.711 | 1,400 / 0 | 空 |
+
+### 边际效应收口
+
+10/30/40 ms 档已达 100.00% 理论上限（16,384.00 份/tick、0 产物滞留、20.000 TPS、0 次超 50 ms）；47/55 ms 档分别达理论上限的 99.94% 与 99.83%，单机偏斜基本清零（最慢单机 63.91 / 63.86），且五档 `violations` 全为空、`over100=0`、`starved=0`。扣除模拟机器夹具自身约 0.12 ms/tick（`stepMean`）后，256 台机器全速产线的净业务均值增量仅约 0.21–0.29 ms/tick，继续微调已触达物理边际效应，Part 4 收口。

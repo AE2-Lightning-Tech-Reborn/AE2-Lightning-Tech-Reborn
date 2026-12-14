@@ -215,6 +215,9 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         private int predictedGap = 1;
         private int idleDelay = 1;
         private int coldProbes;
+        private int stableSlowCycles;
+        private int failedSlowAudits;
+        private boolean auditedThisCycle;
         private boolean emptySinceSuccess;
 
         long cooldownUntil() { return cooldownUntil; }
@@ -225,6 +228,9 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
             lastSuccess = Long.MIN_VALUE;
             previousGap = latestGap = predictedGap = idleDelay = 1;
             coldProbes = 0;
+            stableSlowCycles = 0;
+            failedSlowAudits = 0;
+            auditedThisCycle = false;
             emptySinceSuccess = false;
         }
 
@@ -233,6 +239,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
             long elapsed = lastSuccess == Long.MIN_VALUE ? 0 : now - lastSuccess;
             int gap = emptySinceSuccess && elapsed > 0 && elapsed < ACTIVE_LEARNING_TICKS
                     ? (int) elapsed : 1;
+            int oldPredicted = predictedGap;
             predictedGap = gap == 1 ? 1
                     : Math.max(Math.min(previousGap, latestGap),
                             Math.min(Math.max(previousGap, latestGap), gap));
@@ -242,6 +249,23 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
             emptySinceSuccess = false;
             idleDelay = 1;
             coldProbes = 0;
+            if (predictedGap >= 4 && predictedGap == oldPredicted) {
+                if (gap < predictedGap) {
+                    // Halfway audit succeeded early: audit immediately on the next cycle so
+                    // the 3-sample median and upstream provider cadence both halve together.
+                    stableSlowCycles = 2;
+                    failedSlowAudits = 0;
+                } else {
+                    if (auditedThisCycle && failedSlowAudits < 8) {
+                        failedSlowAudits++;
+                    }
+                    stableSlowCycles++;
+                }
+            } else {
+                stableSlowCycles = 0;
+                failedSlowAudits = 0;
+            }
+            auditedThisCycle = false;
             // A drained output may immediately refill, regardless of the estimate.
             cooldownUntil = now + 1;
         }
@@ -251,7 +275,17 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
             emptySinceSuccess = true;
             long elapsed = lastSuccess == Long.MIN_VALUE ? ACTIVE_LEARNING_TICKS : now - lastSuccess;
             if (elapsed >= 0 && elapsed < ACTIVE_LEARNING_TICKS) {
-                cooldownUntil = now + Math.max(1, predictedGap - (int) elapsed);
+                int remaining = predictedGap - (int) elapsed;
+                if (!auditedThisCycle && predictedGap >= 4 && remaining >= 3 && failedSlowAudits < 2) {
+                    int auditInterval = 2 << failedSlowAudits;
+                    if (stableSlowCycles >= auditInterval) {
+                        auditedThisCycle = true;
+                        stableSlowCycles = 0;
+                        cooldownUntil = now + Math.max(1, remaining / 2);
+                        return;
+                    }
+                }
+                cooldownUntil = now + Math.max(1, remaining);
             } else {
                 // Cold inventories retain bounded polling without reacting to unrelated
                 // block-entity dirty marks. Once at the cap, stagger by 1 tick so

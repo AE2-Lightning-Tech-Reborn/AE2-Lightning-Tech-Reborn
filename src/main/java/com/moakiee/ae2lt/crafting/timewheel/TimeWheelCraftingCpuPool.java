@@ -92,6 +92,7 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         this.maxCopiesPerTick = Math.max(1L, maxCopiesPerTick);
         this.unboundedBatch = unboundedBatch;
         this.remainingStorage = totalStorage;
+        Ae2LtTimeWheelCraftingCpuLogic.preloadSubmitClasses();
     }
 
     public TimeWheelCraftingCpuPoolHost getHost() {

@@ -104,6 +104,10 @@ final class ProviderWirelessDispatch {
                 pattern, validReference, topologyVersion, gameTick);
     }
 
+    long nextFairWakeTick(IPatternDetails pattern, long gameTick) {
+        return fairness.nextWakeTick(pattern, gameTick);
+    }
+
     long retryAfter(
             WirelessConnection target,
             IPatternDetails pattern,
