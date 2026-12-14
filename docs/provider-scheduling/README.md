@@ -2,6 +2,21 @@
 
 适用普通版与扩展版过载样板供应器。验收环境为 Minecraft 1.21.1、NeoForge 21.1.220、Java 21。
 
+## 2026-12-14 无线推送短窗口修复结论
+
+基线 `20122e9f` 下，目标持续拒收 500 tick 后每 20 tick 开放 1 tick 时，逐台和均分的单份、批量、普通、快速共 8 组各只能命中 1～2 个相位。现已在 [ProviderWirelessDispatch](../../src/main/java/com/moakiee/ae2lt/logic/provider/ProviderWirelessDispatch.java) 与 [WirelessBatchCadence](../../src/main/java/com/moakiee/ae2lt/logic/provider/WirelessBatchCadence.java) 中对冷态退避上限加入有界错峰：
+- 逐台模式 `ConnectionState.onPushFail`：达上限 40 tick 时改用 39 tick（`gcd(39, 20) = 1`）。
+- 均分单份 `recordRejection`：普通档达 40 tick 用 39 tick；快速档达 10 tick 每 4 次插入一次 9 tick（空探增幅 2.56%）。
+- 均分批量 `batchRetryAfter`：仅对无成功记录（`!hasSuccess`）的纯冷目标在退避达 40+ tick 时钳至 39 tick，不干扰活跃慢机与 Model E 的 `MAX_COVERAGE_TICKS = 100` 批量学习与调用预算。
+
+三条严格验收全部通过：`wirelessFindsPeriodicWindow`（`-PproviderWindowAcceptance=true`）8/8 全命中 20/20 相位且持续开放 1–30 tick 恢复（≤40 tick），`com.moakiee.ae2lt.logic.provider.*`（`-PproviderAcceptance=true`）227/227 通过，`adaptiveBatchStress`（`-PproviderAcceptance=true`）12/12 通过。详见[各模式实测与验收方法](periodic-window.md)。
+
+```powershell
+.\gradlew.bat --offline test --rerun '-PproviderWindowAcceptance=true' --tests '*wirelessFindsPeriodicWindow'
+.\gradlew.bat --offline test --rerun '-PproviderAcceptance=true' --tests 'com.moakiee.ae2lt.logic.provider.*'
+.\gradlew.bat --offline adaptiveBatchStress --rerun '-PproviderAcceptance=true'
+```
+
 ## 文档索引
 
 | 文档 | 内容 | 关联代码 |

@@ -170,6 +170,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     private final List<AEKey> statusChangeScratch = new ArrayList<>();
     private final Set<IPatternDetails> nonBatchTasks = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<IPatternDetails> batchExhaustedThisTick = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<IPatternDetails> batchSucceededThisTick = Collections.newSetFromMap(new IdentityHashMap<>());
     private long cachedProviderRevision = Long.MIN_VALUE;
     private long cachedPoolAdapterEpoch = Long.MIN_VALUE;
     private long cachedOverloadedToggleEpoch = Long.MIN_VALUE;
@@ -214,6 +215,150 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     private boolean cantStoreItems;
     private boolean batchingStatusChanges;
     private boolean seedReturnQuotaFinalized;
+
+    private static volatile boolean submitClassesPreloaded;
+
+    static void preloadSubmitClasses() {
+        if (submitClassesPreloaded) {
+            return;
+        }
+        submitClassesPreloaded = true;
+        // Trigger one-time class loading when the CPU pool is created so the first
+        // submitted crafting order does not absorb cold JVM class-loading latency.
+        Class<?>[] classes = {
+                TimeWheelCraftingCPU.class,
+                TimeWheelJob.class,
+                TaskProgress.class,
+                JobContext.class,
+                TimeWheelPlan.class,
+                UsedItemsOverridePlan.class,
+                SingleTaskBatchJobView.class,
+                PrioritizedEntry.class,
+                AdaptiveLoopSeedLoans.class,
+                ExecutionInputAllocator.class,
+                ExecutionTaskInputs.class,
+                CraftingMaterialReadiness.class,
+                CraftingTaskPriorities.class,
+                SharedBatchSeedConsumerState.class,
+                LoopSeedLedgerBook.class,
+                TimeWheelJobIntegrations.class,
+                TimeWheelTaskWakeIndex.class,
+                PendingRequesterOutputWarning.class,
+                TimeWheelBatchInputAllocation.class,
+                TimeWheelInputExtractor.class,
+                BatchExecutor.class,
+                BatchCpuAccounting.class,
+                CraftingPatternDelegates.class,
+                TimeWheelCraftingApi.class,
+                com.moakiee.ae2lt.crafting.big.BigCraftingMenus.class,
+                com.moakiee.ae2lt.crafting.big.BigCraftingPlan.class,
+                ListCraftingInventory.class,
+                ElapsedTimeTracker.class,
+                appeng.crafting.CraftingPlan.class,
+                CraftingJobStatusPacket.class,
+                CraftingCpuHelper.class,
+                CraftingLink.class,
+                CraftingSubmitResult.class,
+                EaepForcedCraftingPlanAccess.class
+        };
+        for (var clazz : classes) {
+            try {
+                Class.forName(clazz.getName(), true, clazz.getClassLoader());
+            } catch (Throwable ignored) {
+            }
+        }
+        for (var name : new String[] {
+                "com.moakiee.ae2lt.crafting.timewheel.allocation.PositiveKeyIndex",
+                "com.moakiee.ae2lt.crafting.timewheel.allocation.BucketAllocationSearch",
+                "com.moakiee.ae2lt.crafting.timewheel.allocation.InputCapacityBucket",
+                "com.moakiee.ae2lt.crafting.timewheel.allocation.FlexibleInputChoice",
+                "com.moakiee.ae2lt.logic.provider.ProviderWirelessDispatch",
+                "com.moakiee.ae2lt.logic.provider.DispatchFairnessScheduler",
+                "com.moakiee.ae2lt.logic.provider.WirelessBatchCadence",
+                "com.moakiee.ae2lt.logic.transfer.TransferCadence"
+        }) {
+            try {
+                Class.forName(name, true, Ae2LtTimeWheelCraftingCpuLogic.class.getClassLoader());
+            } catch (Throwable ignored) {
+            }
+        }
+        // Warm SecureRandom and one-time constructor / LambdaMetafactory bootstrap paths with a
+        // zero-side-effect throwaway CPU & 2-task job so first real submission does not spike a tick.
+        try {
+            var warmupId = UUID.randomUUID();
+            var warmupCpu = new TimeWheelCraftingCPU(null, 1L, 0, 1L, false);
+            var warmupLogic = warmupCpu.getCraftingLogic();
+            var warmupLink = new CraftingLink(
+                    CraftingCpuHelper.generateLinkData(warmupId, true, false), warmupCpu);
+            var warmupKey = AEItemKey.of(net.minecraft.world.item.Items.STONE);
+            if (warmupKey != null) {
+                var p1 = new WarmupPattern(warmupKey, 1L);
+                var p2 = new WarmupPattern(warmupKey, 2L);
+                var used = new KeyCounter();
+                used.add(warmupKey, 1L);
+                var warmupPlan = new appeng.crafting.CraftingPlan(
+                        new GenericStack(warmupKey, 1L), 1L, false, false,
+                        used, new KeyCounter(), new KeyCounter(), Map.of(p1, 1L, p2, 1L));
+                EaepForcedCraftingPlanAccess.read(warmupPlan);
+                warmupLogic.inventory.insert(warmupKey, 1L, Actionable.MODULATE);
+                var warmupJob = new TimeWheelJob(warmupPlan, warmupLogic::postChange, warmupLink, null);
+                warmupLogic.loopSeedLedgers.initialize(warmupJob.loopPatterns());
+                warmupLogic.borrowOptionalLoopSeeds(warmupPlan, warmupJob, new KeyCounter());
+                warmupLogic.job = warmupJob;
+                warmupLogic.rebuildTaskWheel();
+                warmupLogic.job = null;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static final class WarmupPattern implements IPatternDetails {
+        private final AEItemKey key;
+        private final IInput[] inputs;
+        private final List<GenericStack> outputs;
+
+        private WarmupPattern(AEItemKey key, long inputMultiplier) {
+            this.key = key;
+            var stack = new GenericStack[] { new GenericStack(key, 1L) };
+            this.outputs = List.of(stack[0]);
+            this.inputs = new IInput[] { new IInput() {
+                @Override
+                public GenericStack[] getPossibleInputs() {
+                    return stack;
+                }
+
+                @Override
+                public long getMultiplier() {
+                    return inputMultiplier;
+                }
+
+                @Override
+                public boolean isValid(AEKey input, Level level) {
+                    return key.equals(input);
+                }
+
+                @Override
+                public @Nullable AEKey getRemainingKey(AEKey template) {
+                    return null;
+                }
+            } };
+        }
+
+        @Override
+        public AEItemKey getDefinition() {
+            return key;
+        }
+
+        @Override
+        public IInput[] getInputs() {
+            return inputs;
+        }
+
+        @Override
+        public List<GenericStack> getOutputs() {
+            return outputs;
+        }
+    }
 
     public Ae2LtTimeWheelCraftingCpuLogic(TimeWheelCraftingCPU cpu) {
         this.cpu = cpu;
@@ -511,6 +656,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             batchTick = now;
             batchedByTask.clear();
             batchExhaustedThisTick.clear();
+            batchSucceededThisTick.clear();
             if (cachedProviderRevision == Long.MIN_VALUE) {
                 nonBatchTasks.clear();
             }
@@ -954,6 +1100,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 || currentOverloadedEpoch != cachedOverloadedToggleEpoch) {
             nonBatchTasks.clear();
             batchExhaustedThisTick.clear();
+            batchSucceededThisTick.clear();
             cachedProviderRevision = currentRevision;
             cachedPoolAdapterEpoch = adapterEpoch;
             cachedOverloadedToggleEpoch = currentOverloadedEpoch;
@@ -1011,7 +1158,10 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             // T is a per-virtual-CPU tick budget, not a per-call width. Let the time wheel revisit
             // the task while its private T and the physical CPU's shared successful-dispatch
             // budget remain. Reusable seeds naturally stop until their concrete key returns.
-            batchedByTask.remove(details);
+            batchSucceededThisTick.add(details);
+            if (result.shouldRetryBatchThisTick()) {
+                batchedByTask.remove(details);
+            }
             boolean sharedSeedBatch = (details instanceof ExecuteLoopPattern loop
                             ? loop.delegate() : details)
                     instanceof com.moakiee.thunderbolt.core.crafting.batch.SharedBatchInputPattern;
@@ -1155,6 +1305,20 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 .iterator();
         var firstProvider = nextFreeRawProvider(rawProviders, skipped);
         if (firstProvider == null) {
+            int providerDelay = earliestBatchedWirelessDelay(
+                    dispatchSchedule.candidates(craftingService, providerPattern, providerPattern),
+                    providerPattern);
+            if (providerDelay > 0) {
+                int delay = Math.min(MAX_BUSY_BACKOFF_TICKS, providerDelay);
+                if (batchSucceededThisTick.contains(details)) {
+                    return new BulkPush(0, delay);
+                }
+                resetBusyBackoff(task);
+                return new BulkPush(0, delay);
+            }
+            if (batchSucceededThisTick.contains(details)) {
+                return new BulkPush(0, 1);
+            }
             return new BulkPush(0, nextBusyBackoff(task));
         }
 
@@ -3543,6 +3707,21 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 ? nextBusyBackoff(task)
                 : retryDelayTicks(outcome);
         rescheduleIfStillPending(activeJob, details, delay);
+    }
+
+    private static int earliestBatchedWirelessDelay(
+            Iterable<ICraftingProvider> candidates,
+            IPatternDetails providerPattern) {
+        int earliest = Integer.MAX_VALUE;
+        for (var provider : candidates) {
+            if (provider instanceof com.moakiee.ae2lt.logic.provider.OverloadedPatternProviderLogic logic) {
+                int delay = logic.nextScheduledWirelessDelayTicks(providerPattern);
+                if (delay > 0 && delay < earliest) {
+                    earliest = delay;
+                }
+            }
+        }
+        return earliest == Integer.MAX_VALUE ? -1 : earliest;
     }
 
     private static int nextBusyBackoff(TaskProgress task) {

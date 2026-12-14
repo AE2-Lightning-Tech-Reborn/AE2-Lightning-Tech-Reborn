@@ -170,6 +170,30 @@ final class DispatchFairnessScheduler<T, P> {
         return patternState.activeCount;
     }
 
+    long nextWakeTick(P pattern, long gameTick) {
+        var state = patterns.get(pattern);
+        if (state == null) {
+            return Long.MIN_VALUE;
+        }
+        if (state.activeCount > 0) {
+            return gameTick + 1L;
+        }
+        while (!state.cooldowns.isEmpty()) {
+            var entry = state.cooldowns.peek();
+            var target = entry.targetState;
+            if (target.removed
+                    || target.cooldownVersion != entry.cooldownVersion
+                    || pausedTargets.contains(target.target)) {
+                var stale = state.cooldowns.poll();
+                stale.targetState = null;
+                state.freeCooldowns.addLast(stale);
+                continue;
+            }
+            return Math.max(gameTick + 1L, entry.retryAfter);
+        }
+        return Long.MIN_VALUE;
+    }
+
     private PatternState<T> stateFor(P pattern, long gameTick) {
         var state = patterns.computeIfAbsent(pattern, ignored -> new PatternState<>());
         advanceWindow(state, gameTick);

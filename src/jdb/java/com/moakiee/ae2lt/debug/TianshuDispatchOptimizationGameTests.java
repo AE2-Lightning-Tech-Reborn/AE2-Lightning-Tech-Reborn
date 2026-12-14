@@ -28,6 +28,7 @@ import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.networking.GridHelper;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.security.IActionSource;
+import appeng.api.storage.cells.ICellWorkbenchItem;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
@@ -42,7 +43,9 @@ import appeng.crafting.CraftingPlan;
 import appeng.me.service.CraftingService;
 
 import com.moakiee.ae2lt.block.TianshuSupercomputerControllerBlock;
+import com.moakiee.ae2lt.blockentity.OverloadedInterfaceBlockEntity;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity;
+import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.WirelessDispatchMode;
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
 import com.moakiee.ae2lt.logic.provider.NormalProviderAdaptiveBatchEngine;
@@ -236,6 +239,139 @@ public final class TianshuDispatchOptimizationGameTests {
                     "Tianshu B (adaptive OFF) must stay single-copy (<=" + dispatchLimit + "/t, isolated from Tianshu A), got " + countB);
             helper.assertTrue(countV > 0 && countV <= 4,
                     "Vanilla AE2 CPU must stay single-copy (isolated from Tianshu A), got " + countV);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "workstation_test", batch = "tianshu_wireless_orders", timeoutTicks = 260)
+    public static void singleTargetWirelessOrderReturnsThroughInterface(GameTestHelper helper) {
+        wirelessOrder(helper, WirelessDispatchMode.SINGLE_TARGET, false);
+    }
+
+    @GameTest(template = "workstation_test", batch = "tianshu_wireless_orders", timeoutTicks = 260)
+    public static void evenWirelessOrderReturnsThroughInterface(GameTestHelper helper) {
+        wirelessOrder(helper, WirelessDispatchMode.EVEN_DISTRIBUTION, false);
+    }
+
+    @GameTest(template = "workstation_test", batch = "tianshu_wireless_orders", timeoutTicks = 260)
+    public static void fastSingleTargetWirelessOrderReturnsThroughInterface(GameTestHelper helper) {
+        wirelessOrder(helper, WirelessDispatchMode.SINGLE_TARGET, true);
+    }
+
+    @GameTest(template = "workstation_test", batch = "tianshu_wireless_orders", timeoutTicks = 260)
+    public static void fastEvenWirelessOrderReturnsThroughInterface(GameTestHelper helper) {
+        wirelessOrder(helper, WirelessDispatchMode.EVEN_DISTRIBUTION, true);
+    }
+
+    private static void wirelessOrder(GameTestHelper helper, WirelessDispatchMode mode, boolean fast) {
+        var level = helper.getLevel();
+        var origin = helper.absolutePos(new BlockPos(1, 2, 1));
+        var cpu = buildTianshu(level, origin, false);
+        var hub = origin.offset(4, 0, 10);
+        level.setBlockAndUpdate(hub, AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState());
+        level.setBlockAndUpdate(hub.east(), AEBlocks.DRIVE.block().defaultBlockState());
+        var drive = (DriveBlockEntity) level.getBlockEntity(hub.east());
+        drive.getInternalInventory().setItemDirect(0, new ItemStack(ModItems.INFINITE_STORAGE_CELL.get()));
+        var providerPos = hub.south(2);
+        var interfacePos = providerPos.east(2);
+        level.setBlockAndUpdate(providerPos, ModBlocks.OVERLOADED_PATTERN_PROVIDER.get().defaultBlockState());
+        level.setBlockAndUpdate(interfacePos, ModBlocks.OVERLOADED_INTERFACE.get().defaultBlockState());
+        var provider = (OverloadedPatternProviderBlockEntity) level.getBlockEntity(providerPos);
+        var collector = (OverloadedInterfaceBlockEntity) level.getBlockEntity(interfacePos);
+        provider.setProviderMode(OverloadedPatternProviderBlockEntity.ProviderMode.WIRELESS);
+        provider.setWirelessDispatchMode(mode);
+        provider.setWirelessSpeedMode(fast ? OverloadedPatternProviderBlockEntity.WirelessSpeedMode.FAST
+                : OverloadedPatternProviderBlockEntity.WirelessSpeedMode.NORMAL);
+        provider.setReturnMode(OverloadedPatternProviderBlockEntity.ReturnMode.OFF);
+        provider.setAdaptiveBatchEnabled(true);
+        var input = AEItemKey.of(Items.IRON_INGOT);
+        var output = AEItemKey.of(Items.GOLD_INGOT);
+        provider.getExposedPatternInventory().setItemDirect(0, PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(input, 1)), List.of(new GenericStack(output, 1))));
+        provider.getLogic().updatePatterns();
+        collector.setInterfaceMode(OverloadedInterfaceBlockEntity.InterfaceMode.WIRELESS);
+        collector.setIOSpeedMode(fast ? OverloadedInterfaceBlockEntity.IOSpeedMode.FAST
+                : OverloadedInterfaceBlockEntity.IOSpeedMode.NORMAL);
+        collector.setExportMode(OverloadedInterfaceBlockEntity.ExportMode.OFF);
+        collector.setImportMode(OverloadedInterfaceBlockEntity.ImportMode.AUTO);
+        var filter = new ItemStack(ModItems.OVERLOADED_FILTER_COMPONENT.get());
+        var config = ((ICellWorkbenchItem) filter.getItem()).getConfigInventory(filter);
+        config.setStack(0, new GenericStack(output, 1));
+        collector.getFilterInv().setItemDirect(0, filter);
+        var machines = new Container[2];
+        for (int index = 0; index < machines.length; index++) {
+            var pos = providerPos.east(index * 2).below(2);
+            level.setBlockAndUpdate(pos, Blocks.BARREL.defaultBlockState());
+            machines[index] = (Container) level.getBlockEntity(pos);
+            helper.assertTrue(provider.addOrUpdateConnection(level.dimension(), pos, Direction.UP), "provider binding");
+            helper.assertTrue(collector.addOrUpdateConnection(new OverloadedInterfaceBlockEntity.WirelessConnection(
+                    level.dimension(), pos, Direction.DOWN)), "collector binding");
+        }
+        helper.runAfterDelay(5, () -> cpu.controller.scanNow());
+        helper.runAfterDelay(15, () -> {
+            var node = drive.getMainNode().getNode();
+            GridHelper.createConnection(node, cpu.port.getMainNode().getNode());
+            GridHelper.createConnection(node, provider.getMainNode().getNode());
+            GridHelper.createConnection(node, collector.getMainNode().getNode());
+        });
+        int copies = 2049;
+        var pool = cpu.controller.getTimeWheelCraftingCpuPool();
+        helper.runAfterDelay(45, () -> {
+            var grid = drive.getMainNode().getGrid();
+            helper.assertTrue(collector.getMainNode().isActive() && provider.getMainNode().isActive(), "inactive I/O");
+            helper.assertTrue(grid.getStorageService().getInventory().insert(input, copies, Actionable.MODULATE,
+                    IActionSource.empty()) == copies, "seed input");
+            var pattern = provider.getLogic().getAvailablePatterns().getFirst();
+            helper.assertTrue(pool.submitJob(grid, planOf(pattern, Items.IRON_INGOT, 1, Items.GOLD_INGOT, 1, copies),
+                    IActionSource.empty(), null).successful(), "wireless job rejected");
+        });
+        int[] delivered = new int[machines.length];
+        int[] largestBatch = {0};
+        helper.onEachTick(() -> {
+            long tick = helper.getTick();
+            if (tick < 46 || tick >= 100) return;
+            int delta = 0;
+            for (int index = 0; index < machines.length; index++) {
+                int count = countItem(machines[index], Items.IRON_INGOT);
+                helper.assertTrue(count >= delivered[index], "collector removed an input");
+                delta += count - delivered[index];
+                delivered[index] = count;
+            }
+            helper.assertTrue(delta <= cpu.controller.getCoreProfile().maxCopiesPerTick(), "copy budget exceeded");
+            largestBatch[0] = Math.max(largestBatch[0], delta);
+            if (tick == 46) {
+                helper.assertTrue(delta > 0 && delta < copies, "expected running order at toggle");
+                cpu.controller.setAdaptiveBatchNormalProvidersEnabled(true);
+            }
+        });
+        helper.runAfterDelay(100, () -> {
+            int total = 0;
+            for (var machine : machines) {
+                int count = countItem(machine, Items.IRON_INGOT);
+                helper.assertTrue(count > 0, "wireless machine received no inputs");
+                total += count;
+                for (int slot = 0; slot < machine.getContainerSize(); slot++) {
+                    var stack = machine.getItem(slot);
+                    if (!stack.isEmpty()) machine.setItem(slot, output.toStack(stack.getCount()));
+                }
+            }
+            org.slf4j.LoggerFactory.getLogger("ae2lt-wireless-order").info(
+                    "Wireless order {} fast={} delivered={}+{} peak={}", mode, fast, delivered[0], delivered[1], largestBatch[0]);
+            if (mode == WirelessDispatchMode.EVEN_DISTRIBUTION) {
+                helper.assertTrue(Math.abs(delivered[0] - delivered[1]) <= 1, "uneven split between identical machines");
+            }
+            helper.assertTrue(largestBatch[0] > cpu.controller.getCoreProfile().parallelism(), "single-copy fallback");
+            helper.assertTrue(total == copies && pool.getRequestedAmount(output) == copies,
+                    "delivered=" + total + " waiting=" + pool.getRequestedAmount(output));
+        });
+        helper.runAfterDelay(230, () -> {
+            var storage = drive.getMainNode().getGrid().getStorageService().getInventory();
+            long received = storage.extract(output, Long.MAX_VALUE, Actionable.SIMULATE, IActionSource.empty());
+            helper.assertTrue(received == copies && storage.extract(input, Long.MAX_VALUE, Actionable.SIMULATE,
+                    IActionSource.empty()) == 0, "returned=" + received);
+            for (var machine : machines) helper.assertTrue(machine.isEmpty(), "uncollected machine output");
+            helper.assertTrue(pool.getRequestedAmount(output) == 0 && pool.getActiveCpus().isEmpty(),
+                    "wireless order still active after return");
             helper.succeed();
         });
     }

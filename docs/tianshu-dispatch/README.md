@@ -4,6 +4,7 @@
 
 - **基线分支**：`experiment/auto-closed-loop`（Minecraft 1.21.1 / NeoForge 21.1.220 / Java 21 / Thunderbolt `2.0.4-experimental`）
 - **关联现状文档**：过载供应器现有调度与压测基线见 [docs/provider-scheduling/README.md](../provider-scheduling/README.md)；天枢输入分配器见 [docs/timewheel-input-allocation.zh-CN.md](../timewheel-input-allocation.zh-CN.md)。
+- [天枢无线产线联调](wireless-orders.md)覆盖四组整单回收和五档专用服负载，记录逐机吞吐、回收积压和冷启动耗时。
 
 ## 文档索引
 

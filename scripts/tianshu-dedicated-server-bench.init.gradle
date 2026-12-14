@@ -6,13 +6,15 @@ allprojects {
             !(dep.group == null || dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics',
                     'top.theillusivec4.curios', 'de.mari_023'])
         }
-        def serverDir = project.layout.buildDirectory.dir('tianshu-dedicated-server-bench').get().asFile
+        def wireless = providers.gradleProperty('tianshuScenario').getOrElse('S1').equalsIgnoreCase('S3')
+        def serverDir = project.layout.buildDirectory.dir(wireless
+                ? "tianshu-wireless-bench/${UUID.randomUUID()}" : 'tianshu-dedicated-server-bench').get().asFile
         tasks.matching { it.name == 'prepareServerRun' }.configureEach {
             outputs.upToDateWhen { false }
             doLast {
                 serverDir.mkdirs()
                 def worldDir = new File(serverDir, 'world')
-                if (worldDir.exists()) {
+                if (!wireless && worldDir.exists()) {
                     worldDir.deleteDir()
                 }
                 new File(serverDir, 'eula.txt').text = 'eula=true\n'
@@ -26,6 +28,7 @@ spawn-animals=false
 spawn-npcs=false
 max-tick-time=-1
 server-port=25598
+server-ip=127.0.0.1
 enable-rcon=false
 enable-query=false
 '''
@@ -38,6 +41,7 @@ enable-query=false
             systemProperty 'ae2lt.tianshu.normalBatch', providers.gradleProperty('tianshuNormalBatch').getOrElse('false')
             systemProperty 'ae2lt.tianshu.bgMs', providers.gradleProperty('tianshuBgMs').getOrElse('10.0')
             systemProperty 'ae2lt.tianshu.providers', providers.gradleProperty('tianshuProviders').getOrElse('32')
+            systemProperty 'ae2lt.tianshu.targets', providers.gradleProperty('tianshuTargets').getOrElse('64')
             systemProperty 'ae2lt.tianshu.blockedJobs', providers.gradleProperty('tianshuBlockedJobs').getOrElse('40')
             systemProperty 'ae2lt.tianshu.fastJobs', providers.gradleProperty('tianshuFastJobs').getOrElse('8')
             systemProperty 'ae2lt.tianshu.setupTicks', providers.gradleProperty('tianshuSetupTicks').getOrElse('120')

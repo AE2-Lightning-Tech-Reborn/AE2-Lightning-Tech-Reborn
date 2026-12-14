@@ -692,6 +692,31 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
                 });
     }
 
+    /**
+     * Returns the relative ticks until the earliest sleeping wireless target for {@code pattern}
+     * becomes ready, or {@code -1} when not in wireless even-distribution mode or unknown.
+     */
+    public int nextScheduledWirelessDelayTicks(IPatternDetails pattern) {
+        if (overloadedHost.getProviderMode() != OverloadedPatternProviderBlockEntity.ProviderMode.WIRELESS
+                || overloadedHost.getWirelessDispatchMode() != WirelessDispatchMode.EVEN_DISTRIBUTION) {
+            return -1;
+        }
+        var level = overloadedHost.getLevel();
+        if (!(level instanceof ServerLevel providerLevel)) {
+            return -1;
+        }
+        var patternHandle = patternCatalog.resolve(pattern);
+        if (patternHandle == null) {
+            return -1;
+        }
+        long now = providerLevel.getGameTime();
+        long wakeTick = wirelessDispatch.nextFairWakeTick(patternHandle, now);
+        if (wakeTick == Long.MIN_VALUE) {
+            return -1;
+        }
+        return (int) Math.clamp(wakeTick - now, 1L, Integer.MAX_VALUE);
+    }
+
     private ProviderWirelessDispatch.BatchAttemptResult tryPushBatchToConnection(
             IPatternDetails pattern,
             IPatternDetails patternHandle,

@@ -7,6 +7,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import net.minecraft.core.BlockPos;
@@ -15,9 +16,42 @@ import net.minecraft.world.level.Level;
 
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.WirelessConnection;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.WirelessDispatchMode;
+import com.moakiee.ae2lt.logic.transfer.PeriodicWindow;
 
 class ProviderSchedulingTest {
     private static final boolean ACCEPTANCE = Boolean.getBoolean("ae2lt.provider.acceptance");
+
+    @ParameterizedTest
+    @CsvSource({"SINGLE_TARGET,false,false", "SINGLE_TARGET,false,true",
+            "SINGLE_TARGET,true,false", "SINGLE_TARGET,true,true",
+            "EVEN_DISTRIBUTION,false,false", "EVEN_DISTRIBUTION,false,true",
+            "EVEN_DISTRIBUTION,true,false", "EVEN_DISTRIBUTION,true,true"})
+    void wirelessFindsPeriodicWindow(WirelessDispatchMode mode, boolean fast, boolean batch) {
+        boolean strict = Boolean.getBoolean("ae2lt.provider.windowAcceptance");
+        PeriodicWindow.verify(mode + " fast=" + fast + " batch=" + batch, 40, strict, phase -> {
+            var dispatch = new ProviderWirelessDispatch();
+            var pattern = new ProviderSchedulerRetentionTest.Pattern();
+            var machines = targets(1);
+            for (int tick = 0; tick < PeriodicWindow.END; tick++) {
+                dispatch.prepare(machines, tick, fast);
+                boolean open = PeriodicWindow.open(tick, phase);
+                var outcome = open ? WirelessPushOutcome.SUCCESS : WirelessPushOutcome.SOFT_FAIL;
+                if (batch) {
+                    long remaining = dispatch.dispatchBatch(mode, pattern, 64, tick, fast,
+                            (target, allowance, exploratory, preserve) -> new ProviderWirelessDispatch.BatchAttemptResult(
+                                    open ? allowance : 0, Math.toIntExact(allowance), open, false,
+                                    ProviderTarget.BaselineStatus.NONE, outcome),
+                            ignored -> true, ignored -> fail());
+                    assertTrue(remaining >= 0 && remaining <= 64);
+                    if (remaining < 64) return tick;
+                } else if (dispatch.dispatchSingleCopy(mode, pattern, tick, fast, 1,
+                        ignored -> outcome, ignored -> true, ignored -> fail())) {
+                    return tick;
+                }
+            }
+            return -1;
+        });
+    }
 
     @Test
     void maintenanceIsStaggeredAlongEachAxisAndKeepsItsPeriod() {

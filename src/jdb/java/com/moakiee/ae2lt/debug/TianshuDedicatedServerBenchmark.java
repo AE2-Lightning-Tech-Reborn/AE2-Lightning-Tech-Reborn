@@ -27,6 +27,7 @@ import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.networking.security.IActionSource;
+import appeng.api.storage.cells.ICellWorkbenchItem;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
@@ -38,6 +39,8 @@ import appeng.core.definitions.AEBlocks;
 import appeng.crafting.CraftingPlan;
 
 import com.moakiee.ae2lt.block.TianshuSupercomputerControllerBlock;
+import com.moakiee.ae2lt.blockentity.OverloadedInterfaceBlockEntity;
+import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity;
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
 import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockScanner;
 import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockTemplate;
@@ -59,6 +62,8 @@ public final class TianshuDedicatedServerBenchmark {
     private static final boolean NORMAL_BATCH = Boolean.getBoolean("ae2lt.tianshu.normalBatch");
     private static final double BG_MS = Double.parseDouble(System.getProperty("ae2lt.tianshu.bgMs", "10.0"));
     private static final int PROVIDERS = Integer.getInteger("ae2lt.tianshu.providers", 32);
+    private static final boolean WIRELESS = SCENARIO.equals("S3");
+    private static final int TARGETS = Integer.getInteger("ae2lt.tianshu.targets", 64);
     private static final int BLOCKED_JOBS = Integer.getInteger("ae2lt.tianshu.blockedJobs", 40);
     private static final int FAST_JOBS = Integer.getInteger("ae2lt.tianshu.fastJobs", 8);
     private static final int SETUP_TICKS = Integer.getInteger("ae2lt.tianshu.setupTicks", 120);
@@ -238,6 +243,10 @@ public final class TianshuDedicatedServerBenchmark {
         var drive = (DriveBlockEntity) level.getBlockEntity(drivePos);
         drive.getInternalInventory().setItemDirect(0, new ItemStack(ModItems.INFINITE_STORAGE_CELL.get()));
 
+        var controller = (TianshuSupercomputerControllerBlockEntity) level.getBlockEntity(cpuPos);
+        controller.setAdaptiveBatchNormalProvidersEnabled(NORMAL_BATCH);
+        if (WIRELESS) return setupWireless(level, ctrlBase, controller);
+
         int targetProviders = SCENARIO.equals("S2")
                 ? Math.min(56, Math.max(BLOCKED_JOBS + FAST_JOBS, 16))
                 : Math.min(56, Math.max(1, PROVIDERS));
@@ -276,9 +285,56 @@ public final class TianshuDedicatedServerBenchmark {
             }
         }
 
-        var controller = (TianshuSupercomputerControllerBlockEntity) level.getBlockEntity(cpuPos);
-        controller.setAdaptiveBatchNormalProvidersEnabled(NORMAL_BATCH);
         return new State(controller, providers, (long) (BG_MS * 1_000_000.0));
+    }
+
+    private static State setupWireless(ServerLevel level, BlockPos base, TianshuSupercomputerControllerBlockEntity controller) {
+        if (PROVIDERS < 1 || PROVIDERS > 7 || TARGETS < 1 || TARGETS > 1024 || PROVIDERS * TARGETS > 4096
+                || SAMPLE_TICKS < TPS_WINDOW || CONTROL_TICKS < 100 || WARMUP_TICKS < 1 || SETUP_TICKS < 70) {
+            throw new IllegalArgumentException("Invalid S3 topology or measurement duration");
+        }
+        var state = new State(controller, new ArrayList<>(), (long) (BG_MS * 1_000_000.0));
+        for (int line = 0; line < PROVIDERS; line++) {
+            var pos = base.offset(line - 3, 0, 1);
+            level.setBlockAndUpdate(pos, ModBlocks.OVERLOADED_PATTERN_PROVIDER.get().defaultBlockState());
+            level.setBlockAndUpdate(pos.south(), ModBlocks.OVERLOADED_INTERFACE.get().defaultBlockState());
+            var provider = (OverloadedPatternProviderBlockEntity) level.getBlockEntity(pos);
+            var collector = (OverloadedInterfaceBlockEntity) level.getBlockEntity(pos.south());
+            provider.setProviderMode(OverloadedPatternProviderBlockEntity.ProviderMode.WIRELESS);
+            provider.setWirelessDispatchMode(OverloadedPatternProviderBlockEntity.WirelessDispatchMode.EVEN_DISTRIBUTION);
+            provider.setWirelessSpeedMode(OverloadedPatternProviderBlockEntity.WirelessSpeedMode.FAST);
+            provider.setAdaptiveBatchEnabled(true);
+            provider.setReturnMode(OverloadedPatternProviderBlockEntity.ReturnMode.OFF);
+            var input = AEItemKey.of(RECIPE_POOL[line * 2]);
+            var output = AEItemKey.of(RECIPE_POOL[line * 2 + 1]);
+            provider.getExposedPatternInventory().setItemDirect(0, PatternDetailsHelper.encodeProcessingPattern(
+                    List.of(new GenericStack(input, 1)), List.of(new GenericStack(output, 1))));
+            provider.getLogic().updatePatterns();
+            collector.setInterfaceMode(OverloadedInterfaceBlockEntity.InterfaceMode.WIRELESS);
+            collector.setIOSpeedMode(OverloadedInterfaceBlockEntity.IOSpeedMode.FAST);
+            collector.setExportMode(OverloadedInterfaceBlockEntity.ExportMode.OFF);
+            collector.setImportMode(OverloadedInterfaceBlockEntity.ImportMode.AUTO);
+            var filter = new ItemStack(ModItems.OVERLOADED_FILTER_COMPONENT.get());
+            ((ICellWorkbenchItem) filter.getItem()).getConfigInventory(filter).setStack(0, new GenericStack(output, 1));
+            collector.getFilterInv().setItemDirect(0, filter);
+            var machines = new Container[TARGETS];
+            for (int index = 0; index < TARGETS; index++) {
+                int ordinal = line * TARGETS + index;
+                var target = new BlockPos(ordinal % 64 - 16, 88, ordinal / 64 - 16);
+                level.setBlockAndUpdate(target, Blocks.BARREL.defaultBlockState());
+                var machine = (Container) level.getBlockEntity(target);
+                for (int slot = 1; slot < machine.getContainerSize(); slot++) {
+                    machine.setItem(slot, new ItemStack(Items.DIRT, 64));
+                }
+                machines[index] = machine;
+                if (!provider.addOrUpdateConnection(level.dimension(), target, Direction.UP)
+                        || !collector.addOrUpdateConnection(new OverloadedInterfaceBlockEntity.WirelessConnection(
+                        level.dimension(), target, Direction.DOWN))) throw new IllegalStateException("Wireless binding failed");
+            }
+            state.providers.add(new ProviderEndpoint(provider, machines[0], input.getItem(), output.getItem(), false));
+            state.lines.add(new WirelessLine(collector, input, output, machines, new long[TARGETS]));
+        }
+        return state;
     }
 
     private static void prestockAndWarmClassload(State s) {
@@ -286,7 +342,7 @@ public final class TianshuDedicatedServerBenchmark {
         if (grid == null) return;
         var storage = grid.getStorageService().getInventory();
         long orderCopies = 200_000_000L;
-        if (SCENARIO.equals("S2")) {
+        if (WIRELESS || SCENARIO.equals("S2")) {
             for (var ep : s.providers) {
                 storage.insert(AEItemKey.of(ep.inputItem), orderCopies, Actionable.MODULATE, IActionSource.empty());
             }
@@ -294,6 +350,7 @@ public final class TianshuDedicatedServerBenchmark {
             var first = s.providers.getFirst();
             storage.insert(AEItemKey.of(first.inputItem), orderCopies, Actionable.MODULATE, IActionSource.empty());
         }
+        if (WIRELESS) return;
         // Trigger one-time JVM classloading of TimeWheelCraftingCPU/Logic/ExecutionInputAllocator
         // during setupTicks (well before the 1,200-tick control period) so coldTick measures genuine
         // first-dispatch scheduling latency rather than first-ever JVM bytecode loading.
@@ -312,6 +369,7 @@ public final class TianshuDedicatedServerBenchmark {
     }
 
     private static void clearWarmupClassloadJob(State s) {
+        if (WIRELESS) return;
         s.controller.getTimeWheelCraftingCpuPool().cancelAll();
         var first = s.providers.getFirst();
         first.machine.clearContent();
@@ -327,9 +385,12 @@ public final class TianshuDedicatedServerBenchmark {
         var pool = s.controller.getTimeWheelCraftingCpuPool();
         long orderCopies = 200_000_000L;
 
-        if (SCENARIO.equals("S2")) {
+        if (WIRELESS || SCENARIO.equals("S2")) {
             for (var ep : s.providers) {
                 var patterns = ep.provider.getLogic().getAvailablePatterns();
+                if (WIRELESS && (patterns.size() != 1 || !ep.provider.getMainNode().isActive())) {
+                    throw new IllegalStateException("Wireless provider not ready");
+                }
                 if (patterns.isEmpty()) continue;
                 var pattern = patterns.getFirst();
                 var inKey = AEItemKey.of(ep.inputItem);
@@ -340,7 +401,7 @@ public final class TianshuDedicatedServerBenchmark {
                         false, false, used, new KeyCounter(), new KeyCounter(), Map.of(pattern, orderCopies));
                 var res = pool.submitJob(grid, plan, IActionSource.empty(), null);
                 if (!res.successful()) {
-                    throw new IllegalStateException("Failed to submit S2 job: " + res);
+                    throw new IllegalStateException("Failed to submit " + SCENARIO + " job: " + res);
                 }
             }
         } else {
@@ -361,6 +422,23 @@ public final class TianshuDedicatedServerBenchmark {
     }
 
     private static void stepExternalMachines(State s, int wTick) {
+        if (WIRELESS) {
+            for (var line : s.lines) {
+                if (!line.collector.getMainNode().isActive()) throw new IllegalStateException("Inactive interface");
+                for (int index = 0; index < line.machines.length; index++) {
+                    var machine = line.machines[index];
+                    var stack = machine.getItem(0);
+                    if (!line.input.matches(stack)) continue;
+                    int count = stack.getCount();
+                    machine.setItem(0, line.output.toStack(count));
+                    if (wTick >= WARMUP_TICKS) {
+                        line.processed[index] += count;
+                        s.steadyFastCompleted += count;
+                    } else s.warmupCompleted += count;
+                }
+            }
+            return;
+        }
         var storage = s.controller.getGrid().getStorageService().getInventory();
         for (var ep : s.providers) {
             if (ep.slowBlocked && wTick % 25 != 0) {
@@ -461,6 +539,31 @@ public final class TianshuDedicatedServerBenchmark {
         if (bgMean < 35 && coldDelta > 15.0) violations.add("coldDelta");
         if (over100 > 0) violations.add("over100=" + over100);
         if (s.steadyFastCompleted <= 0L) violations.add("noFastProgress");
+        if (WIRELESS) {
+            var stats = s.lines.stream().flatMapToLong(line -> Arrays.stream(line.processed)).summaryStatistics();
+            var pool = s.controller.getTimeWheelCraftingCpuPool();
+            long waiting = 0;
+            long input = 0;
+            long output = 0;
+            for (var line : s.lines) {
+                waiting += pool.getRequestedAmount(line.output);
+                for (var machine : line.machines) {
+                    var stack = machine.getItem(0);
+                    if (line.input.matches(stack)) input += stack.getCount();
+                    if (line.output.matches(stack)) output += stack.getCount();
+                }
+            }
+            long pending = waiting - input;
+            long completed = s.warmupCompleted + s.steadyFastCompleted;
+            if (stats.getMin() == 0) violations.add("starved");
+            if (pending < output || pending > completed || activeJobsEnd != PROVIDERS) violations.add("accounting");
+            double tps = Math.min(20.0, SAMPLE_TICKS * 1e9 / (s.steadyWallNanos[SAMPLE_TICKS] - s.steadyWallNanos[0]));
+            System.out.printf(Locale.ROOT, "TIANSHU_WIRELESS targets=%d tps=%.3f perTick=%.2f minTarget=%.2f "
+                            + "maxTarget=%.2f completed=%d returned=%d pending=%d input=%d output=%d%n",
+                    stats.getCount(), tps, (double) s.steadyFastCompleted / SAMPLE_TICKS,
+                    (double) stats.getMin() / SAMPLE_TICKS, (double) stats.getMax() / SAMPLE_TICKS,
+                    completed, completed - pending, pending, input, output);
+        }
 
         var topSlow = new StringBuilder();
         var topIdx = new Integer[SAMPLE_TICKS];
@@ -508,6 +611,9 @@ public final class TianshuDedicatedServerBenchmark {
         return new long[] {count, timeMs};
     }
 
+    private record WirelessLine(OverloadedInterfaceBlockEntity collector, AEItemKey input, AEItemKey output,
+                                Container[] machines, long[] processed) {}
+
     private record ProviderEndpoint(
             PatternProviderBlockEntity provider,
             Container machine,
@@ -518,6 +624,7 @@ public final class TianshuDedicatedServerBenchmark {
     private static final class State {
         final TianshuSupercomputerControllerBlockEntity controller;
         final List<ProviderEndpoint> providers;
+        final List<WirelessLine> lines = new ArrayList<>();
         final long bgNanos;
         final com.sun.management.ThreadMXBean bean;
         final long threadId;
