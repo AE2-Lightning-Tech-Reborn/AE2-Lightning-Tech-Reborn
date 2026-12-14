@@ -18,6 +18,14 @@ item_ids:
   - ae2lt:large_overload_process_core_hatch
   - ae2lt:large_overload_energy_hatch
   - ae2lt:large_factory_recovery_capsule
+  - ae2lt:large_factory_simulation_process_core
+  - ae2lt:large_factory_assembly_process_core
+  - ae2lt:large_factory_catalyzer_process_core
+  - ae2lt:large_factory_integrated_workstation_process_core
+  - ae2lt:large_factory_crystal_aggregator_process_core
+  - ae2lt:large_factory_crystal_pulverizer_process_core
+  - ae2lt:large_factory_circuit_etcher_process_core
+  - ae2lt:large_factory_crystal_assembler_process_core
 ---
 
 # Large Overload Processing Factory
@@ -60,7 +68,7 @@ The Controller's **Preview** opens the same interactive structure page as EMI an
 
 * **Pattern Hatch:** 36 encoded processing patterns.
 * **Expanded Pattern Hatch:** 144 patterns over four pages. All pages remain available to crafting CPUs.
-* **Crystal Hatch:** 36 resident catalyst slots. Inserting a catalyst exposes its crystal or dust recipes as virtual processing patterns. Their real fluid inputs remain required; the resident catalyst is not consumed.
+* **Crystal Hatch:** 36 resident catalyst slots. Inserting a catalyst exposes its crystal or dust recipes as virtual processing patterns. Their real fluid inputs remain required; the resident catalyst is not consumed. Processing hatches also provide an entries view toggle to enable or disable individual pattern or virtual catalyst entries.
 * **Process Core Hatch:** 36 slots. Process cores unlock recipe families; duplicates do not increase throughput.
 * **Energy Hatch:** optional FE input. Multiple energy hatches share the central core's FE buffer. Input is limited by available buffer space, with no factory-wide FE-per-tick cap.
 

@@ -18,6 +18,14 @@ item_ids:
   - ae2lt:large_overload_process_core_hatch
   - ae2lt:large_overload_energy_hatch
   - ae2lt:large_factory_recovery_capsule
+  - ae2lt:large_factory_simulation_process_core
+  - ae2lt:large_factory_assembly_process_core
+  - ae2lt:large_factory_catalyzer_process_core
+  - ae2lt:large_factory_integrated_workstation_process_core
+  - ae2lt:large_factory_crystal_aggregator_process_core
+  - ae2lt:large_factory_crystal_pulverizer_process_core
+  - ae2lt:large_factory_circuit_etcher_process_core
+  - ae2lt:large_factory_crystal_assembler_process_core
 ---
 
 # 大型过载处理工厂
@@ -60,7 +68,7 @@ item_ids:
 
 * **样板仓：**36 个编码加工样板槽。
 * **扩展样板仓：**144 槽，分四页；所有页都参与 CPU 样板发布。
-* **水晶仓：**36 个常驻催化材料槽。放入催化材料后，自动发布对应水晶／粉末配方的虚拟加工样板。真实流体仍是样板输入，常驻材料不消耗。
+* **水晶仓：**36 个常驻催化材料槽。放入催化材料后，自动发布对应水晶／粉末配方的虚拟加工样板。真实流体仍是样板输入，常驻材料不消耗。各加工仓均提供条目视图切换按钮，可按条单独启停样板或虚拟催化条目。
 * **工艺核心仓：**36 槽。工艺核心解锁配方类别，重复放入不增加吞吐。
 * **能源仓：**可选 FE 输入。多个能源仓共享处理核心的 FE 缓冲；输入仅受缓冲剩余空间限制，没有整机每 tick FE 输入配额。
 
