@@ -1,13 +1,26 @@
 package com.moakiee.ae2lt.debug;
 
 import appeng.api.config.Actionable;
+import appeng.api.config.CpuSelectionMode;
+import appeng.crafting.inv.NetworkCraftingSimulationState;
+import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
+import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
+import com.moakiee.thunderbolt.api.crafting.PlanningRequest;
+import com.moakiee.thunderbolt.api.crafting.PlanningAttemptContext;
+import com.moakiee.thunderbolt.api.crafting.PlanningDiagnosticSnapshot;
+import com.moakiee.thunderbolt.core.crafting.algorithm.menu.AutoLoopSettings;
+import com.moakiee.thunderbolt.core.crafting.plan.LoopCraftingPlan;
+import com.moakiee.thunderbolt.core.crafting.planner.PlanningMetadataStore;
+import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.networking.IGrid;
+import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.networking.storage.IStorageService;
+import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
@@ -16,8 +29,10 @@ import appeng.api.storage.MEStorage;
 import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
 import appeng.crafting.CraftingPlan;
 import appeng.me.service.CraftingService;
+import appeng.menu.me.crafting.CraftingStatusMenu;
 import com.moakiee.ae2lt.blockentity.MatrixControllerBlockEntity;
 import com.moakiee.ae2lt.crafting.runtime.api.DeferredCraftingProvider;
+import com.moakiee.ae2lt.crafting.timewheel.SeedRecoveryMenuState;
 import com.moakiee.ae2lt.crafting.matrix.core.CraftingCoreHost;
 import com.moakiee.ae2lt.crafting.matrix.core.CraftingCoreRegistry;
 import com.moakiee.ae2lt.crafting.matrix.core.MolecularCopyAssembler;
@@ -38,6 +53,7 @@ import com.moakiee.ae2lt.logic.craft.MatrixCraftingEnergy;
 import com.moakiee.ae2lt.logic.craft.MatrixCraftingUnit;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -47,6 +63,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -59,6 +76,7 @@ import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -340,6 +358,611 @@ public final class TianshuDeferredReturnsGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void automaticLoopPlansAndDispatchesOrdinaryProcessingPatterns(GameTestHelper helper) {
+        runAutomaticProcessingLoop(helper, false);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void automaticLoopDeliversOneMoreThanItsNetworkSeed(GameTestHelper helper) {
+        runAutomaticProcessingLoop(helper, true);
+    }
+
+    @GameTest(template = "empty")
+    public static void cancelLoopWithFirstReturnInFlight(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.IN_FLIGHT);
+    }
+
+    @GameTest(template = "empty")
+    public static void cancelLoopAfterFirstReturn(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.RETURNED);
+    }
+
+    @GameTest(template = "empty")
+    public static void cancelLoopWithSeedAlreadyInFlight(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.RECYCLING);
+    }
+
+    @GameTest(template = "empty")
+    public static void cancelLoopAfterCompleteCycle(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.CYCLE_END);
+    }
+
+    @GameTest(template = "empty")
+    public static void cancelledLoopRestoresSeedAfterReload(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.RELOAD);
+    }
+
+    @GameTest(template = "empty")
+    public static void cancelledLinkRecoversMultipleSeedSteps(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.LINK);
+    }
+
+    @GameTest(template = "empty")
+    public static void cancelLoopWithTwoSeedLoans(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.PARALLEL);
+    }
+
+    @GameTest(template = "empty")
+    public static void cancelLoopWithNetworkSeed(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.NETWORK);
+    }
+
+    @GameTest(template = "empty")
+    public static void secondCancellationReleasesCpuBeforeLateReturn(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.FORCE);
+    }
+
+    @GameTest(template = "empty")
+    public static void recoveryFollowsSelectedCpuInStatusMenu(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.MENU);
+    }
+
+    @GameTest(template = "empty")
+    public static void secondCancellationReturnsHeldItemsToNetwork(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.FORCE_HELD);
+    }
+
+    @GameTest(template = "empty")
+    public static void cancellingLoopWaitsForSplitReturns(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.SPLIT);
+    }
+
+    @GameTest(template = "empty")
+    public static void cancellingLoopRetriesFullSeedDriveAfterReload(GameTestHelper helper) {
+        runCancellation(helper, CancelAt.FULL_DRIVE);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 160)
+    public static void automaticChainedLoopsDispatchAndRecoverMidJob(GameTestHelper helper) {
+        runChainedLoops(helper, false, false);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 160)
+    public static void automaticLoopsWithOrdinaryConversionRecoverMidJob(GameTestHelper helper) {
+        runChainedLoops(helper, true, false);
+    }
+
+    @GameTest(template = "empty")
+    public static void cancellationOnlyClosesTheStartedLoop(GameTestHelper helper) {
+        runChainedLoops(helper, true, true);
+    }
+
+    private static void runChainedLoops(GameTestHelper helper, boolean convert, boolean cancel) {
+        var level = helper.getLevel();
+        var seedA = AEItemKey.of(Items.PRISMARINE_CRYSTALS);
+        var midA = AEItemKey.of(Items.EMERALD);
+        var fuelA = AEItemKey.of(Items.COAL);
+        var seedB = AEItemKey.of(Items.BLAZE_POWDER);
+        var midB = AEItemKey.of(Items.MAGMA_CREAM);
+
+        var makeA = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(seedA, 1), new GenericStack(fuelA, 1)),
+                List.of(new GenericStack(midA, 2))), level);
+        var recoverA = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(midA, 2)),
+                List.of(new GenericStack(seedA, 3))), level);
+        var plate = AEItemKey.of(Items.DIAMOND);
+        var makeB = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(seedB, 1), new GenericStack(convert ? plate : seedA, 1)),
+                List.of(new GenericStack(midB, 2))), level);
+        var recoverB = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(midB, 2)),
+                List.of(new GenericStack(seedB, 3))), level);
+
+        var patterns = new ArrayList<>(List.of(makeA, recoverA, makeB, recoverB));
+        if (convert) {
+            patterns.add(PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                    List.of(new GenericStack(seedA, 1)), List.of(new GenericStack(plate, 1))), level));
+        }
+        var catalog = new HashMap<AEKey, List<IPatternDetails>>();
+        for (var pattern : patterns) catalog.put(pattern.getPrimaryOutput().what(), List.of(pattern));
+        var initial = new KeyCounter();
+        initial.add(seedA, 1);
+        initial.add(seedB, 1);
+        initial.add(fuelA, 10);
+
+        if (cancel) {
+            var run = submitAutomaticLoop(helper, catalog, patterns, initial, new Disk(), seedB, 20);
+            run.tick();
+            helper.assertTrue(run.pending().get(midA) == 2, "only upstream loop started");
+            run.cpu().cancelJob();
+            run.flush();
+            run.tick();
+            helper.assertTrue(run.pending().get(seedA) == 3, "one upstream recovery");
+            run.flush();
+            run.tick();
+            helper.assertTrue(!run.cpu().isBusy() && run.pending().isEmpty(), "no new cycle or conversion");
+            var items = run.disk().items;
+            helper.assertTrue(items.get(seedA) == 3 && items.get(fuelA) == 9, "one upstream batch spent");
+            helper.assertTrue(items.get(seedB) == 1 && items.get(plate) == 0, "downstream loop untouched");
+            helper.succeed();
+            return;
+        }
+
+        runAutomaticLoopJob(helper, catalog, patterns, initial, seedB, 20, disk -> {
+            helper.assertTrue(disk.items.get(plate) == 0, "no stranded conversion output");
+            helper.assertTrue(disk.items.get(seedB) == 21, "seedB delivered + restored: " + disk.items.get(seedB));
+            helper.assertTrue(disk.items.get(seedA) == 1, "seedA restored: " + disk.items.get(seedA));
+            helper.assertTrue(disk.items.get(fuelA) == 5, "exact 5 fuelA spent: " + disk.items.get(fuelA));
+            helper.assertTrue(disk.items.get(midA) == 0 && disk.items.get(midB) == 0, "no stranded intermediates");
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 160)
+    public static void automaticByproductLoopDispatchesAndRecoversMidJob(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var seed = AEItemKey.of(Items.PRISMARINE_CRYSTALS);
+        var target = AEItemKey.of(Items.DIAMOND);
+        var mid = AEItemKey.of(Items.EMERALD);
+        var fuel = AEItemKey.of(Items.COAL);
+
+        var make = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(seed, 1), new GenericStack(fuel, 1)),
+                List.of(new GenericStack(target, 1), new GenericStack(mid, 2))), level);
+        var recycle = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(mid, 2)),
+                List.of(new GenericStack(seed, 2))), level);
+
+        var catalog = Map.of(target, List.of(make), seed, List.of(recycle));
+        var initial = new KeyCounter();
+        initial.add(seed, 1);
+        initial.add(fuel, 10);
+
+        runAutomaticLoopJob(helper, catalog, List.of(make, recycle), initial, target, 5, disk -> {
+            helper.assertTrue(disk.items.get(target) == 5, "5 diamonds delivered: " + disk.items.get(target));
+            helper.assertTrue(disk.items.get(seed) == 6, "1 startup + 5 net seeds: " + disk.items.get(seed));
+            helper.assertTrue(disk.items.get(fuel) == 5, "exact 5 fuel spent: " + disk.items.get(fuel));
+            helper.assertTrue(disk.items.get(mid) == 0, "no stranded mid byproduct: " + disk.items.get(mid));
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 160)
+    public static void automaticFluidLoopDispatchesAndRecoversMidJob(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var water = AEFluidKey.of(Fluids.WATER);
+        var lava = AEFluidKey.of(Fluids.LAVA);
+        var fuel = AEItemKey.of(Items.COAL);
+
+        var heat = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(water, 1000), new GenericStack(fuel, 1)),
+                List.of(new GenericStack(lava, 2000))), level);
+        var cool = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(lava, 1000)),
+                List.of(new GenericStack(water, 1000))), level);
+
+        var catalog = Map.of(lava, List.of(heat), water, List.of(cool));
+        var initial = new KeyCounter();
+        initial.add(water, 1000);
+        initial.add(fuel, 10);
+
+        runAutomaticLoopJob(helper, catalog, List.of(heat, cool), initial, lava, 5000, disk -> {
+            helper.assertTrue(disk.items.get(lava) == 5000, "5000mB lava delivered: " + disk.items.get(lava));
+            helper.assertTrue(disk.items.get(water) == 1000, "1000mB water seed restored: " + disk.items.get(water));
+            helper.assertTrue(disk.items.get(fuel) == 5, "exact 5 coal spent: " + disk.items.get(fuel));
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 160)
+    public static void automaticComponentVariantLoopDispatchesAndRecoversMidJob(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var namedSeedStack = new ItemStack(Items.PRISMARINE_CRYSTALS);
+        namedSeedStack.set(DataComponents.CUSTOM_NAME, Component.literal("Charged Crystal"));
+        var namedMidStack = new ItemStack(Items.EMERALD);
+        namedMidStack.set(DataComponents.CUSTOM_NAME, Component.literal("Charged Shard"));
+        var namedSeed = AEItemKey.of(namedSeedStack);
+        var namedMid = AEItemKey.of(namedMidStack);
+        var plainSeed = AEItemKey.of(Items.PRISMARINE_CRYSTALS);
+        var fuel = AEItemKey.of(Items.COAL);
+
+        var charge = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(namedSeed, 1), new GenericStack(fuel, 1)),
+                List.of(new GenericStack(namedMid, 2))), level);
+        var recover = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(namedMid, 2)),
+                List.of(new GenericStack(namedSeed, 3))), level);
+
+        var catalog = Map.of(namedMid, List.of(charge), namedSeed, List.of(recover));
+        var initial = new KeyCounter();
+        initial.add(namedSeed, 1);
+        initial.add(plainSeed, 10);
+        initial.add(fuel, 10);
+
+        runAutomaticLoopJob(helper, catalog, List.of(charge, recover), initial, namedSeed, 6, disk -> {
+            helper.assertTrue(disk.items.get(namedSeed) == 7, "1 seed + 6 crafted: " + disk.items.get(namedSeed));
+            helper.assertTrue(disk.items.get(plainSeed) == 10, "plain distractor untouched: " + disk.items.get(plainSeed));
+            helper.assertTrue(disk.items.get(fuel) == 7, "exact 3 fuel spent: " + disk.items.get(fuel));
+            helper.assertTrue(disk.items.get(namedMid) == 0, "no stranded namedMid: " + disk.items.get(namedMid));
+        });
+    }
+
+    private static void runAutomaticLoopJob(
+            GameTestHelper helper,
+            Map<? extends AEKey, List<IPatternDetails>> catalog,
+            List<IPatternDetails> patterns,
+            KeyCounter initialStock,
+            AEKey target,
+            long amount,
+            java.util.function.Consumer<Disk> verify) {
+        var run = submitAutomaticLoop(helper, catalog, patterns, initialStock, new Disk(), target, amount);
+        var logic = run.cpu().getCraftingLogic();
+        var saved = new CompoundTag();
+        helper.onEachTick(() -> {
+            if (!run.pending().isEmpty() && saved.isEmpty()) {
+                logic.writeToNBT(saved, helper.getLevel().registryAccess());
+                logic.readFromNBT(saved, helper.getLevel().registryAccess());
+                helper.assertTrue(logic.hasJob(), "restored while in flight");
+            }
+            run.flush();
+            run.tick();
+            if (!logic.hasJob()) {
+                helper.assertTrue(!saved.isEmpty(), "exercised NBT save/reload mid-job");
+                verify.accept(run.disk());
+                helper.succeed();
+            }
+        });
+    }
+
+    private record LoopRun(TimeWheelCraftingCPU cpu, Disk disk, KeyCounter pending,
+                           IEnergyService energy, CraftingService service) {
+        void tick() {
+            cpu.getCraftingLogic().tickCraftingLogic(energy, service, 32, Long.MAX_VALUE);
+        }
+
+        void flush() {
+            for (var entry : pending) {
+                long accepted = cpu.getCraftingLogic().insert(entry.getKey(), entry.getLongValue(), Actionable.MODULATE);
+                disk.items.add(entry.getKey(), entry.getLongValue() - accepted);
+            }
+            pending.clear();
+        }
+    }
+
+    private static LoopRun submitAutomaticLoop(
+            GameTestHelper helper, Map<? extends AEKey, List<IPatternDetails>> catalog,
+            List<IPatternDetails> patterns, KeyCounter initialStock, Disk drive, AEKey target, long amount) {
+        var level = helper.getLevel();
+        var disk = new Disk();
+        for (var entry : initialStock) disk.items.add(entry.getKey(), entry.getLongValue());
+        var network = new appeng.me.storage.NetworkStorage();
+        network.mount(0, disk);
+        var storage = proxy(IStorageService.class, Map.of("getInventory", network, "getCachedInventory", disk.items));
+        var values = new HashMap<String, Object>();
+        values.put("getStorageService", storage);
+        var grid = proxy(IGrid.class, values);
+        var energy = (IEnergyService) Proxy.newProxyInstance(IEnergyService.class.getClassLoader(),
+                new Class<?>[]{IEnergyService.class}, (p, method, args) ->
+                        method.getName().equals("extractAEPower") ? args[0] : defaultValue(method.getReturnType()));
+        values.put("getEnergyService", energy);
+        var pending = new KeyCounter();
+        var provider = new ICraftingProvider() {
+            @Override public List<IPatternDetails> getAvailablePatterns() { return patterns; }
+            @Override public boolean isBusy() { return false; }
+            @Override public boolean pushPattern(IPatternDetails details, KeyCounter[] inputs) {
+                for (var out : details.getOutputs()) {
+                    pending.add(out.what(), out.amount());
+                }
+                return true;
+            }
+        };
+        var service = new CraftingService(grid, storage, energy) {
+            @Override public java.util.Collection<IPatternDetails> getCraftingFor(AEKey key) {
+                return catalog.getOrDefault(key, List.of());
+            }
+            @Override public Iterable<ICraftingProvider> getProviders(IPatternDetails details) {
+                return provider.getAvailablePatterns().contains(details) ? List.of(provider) : List.of();
+            }
+        };
+        values.put("getCraftingService", service);
+        var controller = new TianshuSupercomputerControllerBlockEntity(BlockPos.ZERO,
+                ModBlocks.TIANSHU_SUPERCOMPUTER_CONTROLLER.get().defaultBlockState()) {
+            @Override public boolean isCpuActive() { return true; }
+            @Override public IGrid getGrid() { return grid; }
+            @Override public void markCpuDirty() {}
+            @Override public KeyCounter reusableSeedSnapshot() { return drive.items; }
+            @Override public long extractReusableSeed(AEKey key, long count, Actionable mode) {
+                return drive.extract(key, count, mode, IActionSource.empty());
+            }
+            @Override public KeyCounter extractReusableSeedVariants(AEKey key, long count,
+                    java.util.function.Predicate<AEKey> accepts, Actionable mode) {
+                var extracted = new KeyCounter();
+                if (accepts.test(key)) extracted.add(key, extractReusableSeed(key, count, mode));
+                return extracted;
+            }
+            @Override public long insertReusableSeed(AEKey key, long count, Actionable mode) {
+                return drive.insert(key, count, mode, IActionSource.empty());
+            }
+        };
+        controller.setLevel(level);
+        var port = new TianshuSupercomputerPortBlockEntity(BlockPos.ZERO.above(),
+                ModBlocks.TIANSHU_SUPERCOMPUTER_PORT.get().defaultBlockState()) {
+            @Override public boolean isLinkActive() { return true; }
+            @Override public TianshuSupercomputerControllerBlockEntity getController() { return controller; }
+            @Override public BlockPos getControllerPos() { return BlockPos.ZERO; }
+        };
+        port.setLevel(level);
+        values.put("getActiveMachines", Set.of(port));
+        port.setAutoLoopSettings(new AutoLoopSettings(true, 64, true));
+
+        var plan = planAutomaticLoop(helper, grid, target, amount);
+        var cpu = new TimeWheelCraftingCPU(controller, Long.MAX_VALUE, 31, Long.MAX_VALUE, false);
+        var result = cpu.getCraftingLogic().trySubmitJob(grid, plan, IActionSource.empty(), null);
+        helper.assertTrue(result.successful(), "submit automatic loop " + result);
+        return new LoopRun(cpu, disk, pending, energy, service);
+    }
+
+    static LoopCraftingPlan planAutomaticLoop(GameTestHelper helper, IGrid grid, AEKey target, long amount) {
+        var request = new PlanningRequest(helper.getLevel(), grid.getCraftingService(),
+                new NetworkCraftingSimulationState(grid.getStorageService(), null),
+                target, amount, null, null);
+        var context = new PlanningAttemptContext() {
+            public long deadlineNanos() { return Long.MAX_VALUE; }
+            public void checkpoint() {}
+            public void report(PlanningDiagnosticSnapshot snapshot) {}
+        };
+        var engine = ThunderboltV2PlanningEngine.INSTANCE;
+        try (var session = engine.createSession(request, engine.capture(grid, request), context)) {
+            var attempt = session.attempt(amount, false, context);
+            helper.assertTrue(attempt.plan() != null, "automatic plan " + attempt.simulationFallback());
+            session.finish(attempt.plan(), context);
+            return (LoopCraftingPlan) LoopCraftingPlan.wrapIfNeeded(
+                    attempt.plan(), PlanningMetadataStore.take(attempt.plan()));
+        }
+    }
+
+    private enum CancelAt {
+        IN_FLIGHT, RETURNED, RECYCLING, CYCLE_END, RELOAD, LINK, PARALLEL, NETWORK, FORCE, FORCE_HELD, MENU, SPLIT, FULL_DRIVE
+    }
+
+    private static void runCancellation(GameTestHelper helper, CancelAt stage) {
+        var level = helper.getLevel();
+        var seed = AEItemKey.of(Items.IRON_INGOT);
+        var target = AEItemKey.of(Items.GOLD_INGOT);
+        var middle = AEItemKey.of(Items.COPPER_INGOT);
+        var make = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(seed, 2)), List.of(new GenericStack(target, 3))), level);
+        var recycle = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(stage == CancelAt.LINK ? middle : target, 2)),
+                List.of(new GenericStack(seed, 2))), level);
+        var catalog = new HashMap<AEKey, List<IPatternDetails>>();
+        catalog.put(target, List.of(make));
+        catalog.put(seed, List.of(recycle));
+        if (stage == CancelAt.LINK) {
+            catalog.put(middle, List.of(PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                    List.of(new GenericStack(target, 1)), List.of(new GenericStack(middle, 1))), level)));
+        }
+        int sets = stage == CancelAt.PARALLEL ? 2 : 1;
+        int reserve = stage == CancelAt.PARALLEL ? 2 : 0;
+        var drive = new Disk();
+        var stock = new KeyCounter();
+        (stage == CancelAt.NETWORK ? stock : drive.items).add(seed, 2L * sets + reserve);
+        var run = submitAutomaticLoop(helper, catalog, catalog.values().stream().flatMap(List::stream).toList(),
+                stock, drive, target, 10);
+        var logic = run.cpu().getCraftingLogic();
+        helper.assertTrue(drive.items.get(seed) == reserve, "only smart reserve remains");
+        run.disk().beforeExtract = () -> helper.fail("recovery extracted extra stock from ME");
+        run.tick();
+        helper.assertTrue(run.pending().get(target) == 3L * sets, "first batch dispatched");
+        if (stage == CancelAt.RETURNED || stage == CancelAt.RECYCLING || stage == CancelAt.CYCLE_END) {
+            run.flush();
+            if (stage != CancelAt.RETURNED) {
+                run.tick();
+                helper.assertTrue(run.pending().get(seed) == 2, "recycling already dispatched");
+                if (stage == CancelAt.CYCLE_END) run.flush();
+            }
+        }
+        if (stage == CancelAt.MENU) {
+            cancelViaStatusMenu(helper, run.cpu());
+        } else if (stage == CancelAt.LINK) {
+            logic.getLastLink().cancel();
+            run.tick();
+        } else {
+            run.cpu().cancelJob();
+        }
+        if (stage == CancelAt.RELOAD) {
+            var saved = new CompoundTag();
+            logic.writeToNBT(saved, level.registryAccess());
+            logic.readFromNBT(saved, level.registryAccess());
+            helper.assertTrue(run.cpu().getDisplayedOutput() == null, "cancelled order stays hidden");
+        }
+        if (stage != CancelAt.CYCLE_END && stage != CancelAt.MENU) {
+            helper.assertTrue(logic.isSoftCancelling(), "recovery active");
+        }
+        if (stage == CancelAt.SPLIT) {
+            helper.assertTrue(logic.insert(target, 1, Actionable.MODULATE) == 1, "first unit returned");
+            run.pending().remove(target, 1);
+            run.tick();
+            helper.assertTrue(run.pending().get(seed) == 0 && logic.isSoftCancelling(), "incomplete batch waits");
+        }
+        if (stage == CancelAt.FULL_DRIVE) {
+            drive.remainingCapacity = 1;
+            run.flush();
+            run.tick();
+            run.flush();
+            helper.assertTrue(drive.items.get(seed) == 1 && logic.isSoftCancelling(), "one seed awaiting space");
+            var saved = new CompoundTag();
+            logic.writeToNBT(saved, level.registryAccess());
+            logic.readFromNBT(saved, level.registryAccess());
+            drive.remainingCapacity = 1;
+        }
+        boolean forced = stage == CancelAt.FORCE || stage == CancelAt.FORCE_HELD || stage == CancelAt.MENU;
+        if (forced && stage != CancelAt.MENU) {
+            if (stage == CancelAt.FORCE_HELD) {
+                run.flush();
+            } else {
+                for (int tick = 0; tick < 20; tick++) run.tick();
+            }
+            helper.assertTrue(logic.isSoftCancelling(), "wait for late return");
+            run.cpu().cancelJob();
+            helper.assertTrue(!run.cpu().isBusy(), "second cancel immediately releases CPU");
+        }
+        for (int step = 0; step < 5; step++) {
+            run.flush();
+            run.tick();
+            helper.assertTrue(run.pending().get(target) == 0, "no new production after cancellation");
+        }
+        helper.assertTrue(!run.cpu().isBusy(), "recovery completed");
+        helper.assertTrue(drive.items.get(seed) == (stage == CancelAt.NETWORK || forced ? 0 : 2L * sets + reserve),
+                "drive seed balance " + drive.items.get(seed));
+        helper.assertTrue(run.disk().items.get(seed) == (stage == CancelAt.NETWORK ? 2 : 0), "ME seed balance");
+        helper.assertTrue(run.disk().items.get(target) == (forced ? 3 : sets), "surplus in ME");
+        helper.assertTrue(run.disk().items.get(middle) == 0, "no stranded intermediate");
+        helper.succeed();
+    }
+
+    private static void runAutomaticProcessingLoop(GameTestHelper helper, boolean orderSeed) {
+        var level = helper.getLevel();
+        var seed = AEItemKey.of(Items.IRON_INGOT);
+        var target = AEItemKey.of(Items.GOLD_INGOT);
+        var make = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(seed, 2)), List.of(new GenericStack(target, 3))), level);
+        var recycle = PatternDetailsHelper.decodePattern(PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(target, 1)), List.of(new GenericStack(seed, 1))), level);
+        var catalog = Map.of(target, List.of(make), seed, List.of(recycle));
+        var disk = new Disk();
+        disk.items.add(seed, 2);
+        var network = new appeng.me.storage.NetworkStorage();
+        network.mount(0, disk);
+        var storage = proxy(IStorageService.class, Map.of("getInventory", network, "getCachedInventory", disk.items));
+        var values = new HashMap<String, Object>();
+        values.put("getStorageService", storage);
+        var grid = proxy(IGrid.class, values);
+        var energy = (IEnergyService) Proxy.newProxyInstance(IEnergyService.class.getClassLoader(),
+                new Class<?>[]{IEnergyService.class}, (p, method, args) ->
+                        method.getName().equals("extractAEPower") ? args[0] : defaultValue(method.getReturnType()));
+        values.put("getEnergyService", energy);
+        var pending = new KeyCounter();
+        var provider = new ICraftingProvider() {
+            @Override public List<IPatternDetails> getAvailablePatterns() { return List.of(make, recycle); }
+            @Override public boolean isBusy() { return false; }
+            @Override public boolean pushPattern(IPatternDetails details, KeyCounter[] inputs) {
+                var output = details.getPrimaryOutput();
+                pending.add(output.what(), output.amount());
+                return true;
+            }
+        };
+        var service = new CraftingService(grid, storage, energy) {
+            @Override public java.util.Collection<IPatternDetails> getCraftingFor(AEKey key) {
+                return catalog.getOrDefault(key, List.of());
+            }
+            @Override public Iterable<ICraftingProvider> getProviders(IPatternDetails details) {
+                return provider.getAvailablePatterns().contains(details) ? List.of(provider) : List.of();
+            }
+        };
+        values.put("getCraftingService", service);
+        var controller = new TianshuSupercomputerControllerBlockEntity(BlockPos.ZERO,
+                ModBlocks.TIANSHU_SUPERCOMPUTER_CONTROLLER.get().defaultBlockState()) {
+            @Override public boolean isCpuActive() { return true; }
+            @Override public IGrid getGrid() { return grid; }
+            @Override public void markCpuDirty() {}
+        };
+        controller.setLevel(level);
+        var port = new TianshuSupercomputerPortBlockEntity(BlockPos.ZERO.above(),
+                ModBlocks.TIANSHU_SUPERCOMPUTER_PORT.get().defaultBlockState()) {
+            @Override public boolean isLinkActive() { return true; }
+            @Override public TianshuSupercomputerControllerBlockEntity getController() { return controller; }
+            @Override public BlockPos getControllerPos() { return BlockPos.ZERO; }
+        };
+        port.setLevel(level);
+        values.put("getActiveMachines", Set.of(port));
+        int amount = orderSeed ? 1 : 10;
+        var request = new PlanningRequest(level, service, new NetworkCraftingSimulationState(storage, null),
+                orderSeed ? seed : target, amount, null, IActionSource::empty);
+        var engine = ThunderboltV2PlanningEngine.INSTANCE;
+        helper.assertTrue(engine.capture(grid, request) == null, "disabled by default");
+        port.setAutoLoopSettings(new AutoLoopSettings(true, 64, true));
+        controller.getTimeWheelCraftingCpuPool().reconfigure(4096, 31, Long.MAX_VALUE, false);
+        var preferred = new TianshuSupercomputerControllerBlockEntity(BlockPos.ZERO.east(),
+                ModBlocks.TIANSHU_SUPERCOMPUTER_CONTROLLER.get().defaultBlockState()) {
+            @Override public boolean isCpuActive() { return true; }
+            @Override public IGrid getGrid() { return grid; }
+            @Override public void markCpuDirty() {}
+            @Override public int getPriority() { return 100; }
+            @Override public CpuSelectionMode getSelectionMode() {
+                return orderSeed ? CpuSelectionMode.PLAYER_ONLY : CpuSelectionMode.ANY;
+            }
+        };
+        preferred.setLevel(level);
+        preferred.getTimeWheelCraftingCpuPool().reconfigure(orderSeed ? 4096 : 1, 31, Long.MAX_VALUE, false);
+        var preferredPort = new TianshuSupercomputerPortBlockEntity(BlockPos.ZERO.east().above(),
+                ModBlocks.TIANSHU_SUPERCOMPUTER_PORT.get().defaultBlockState()) {
+            @Override public boolean isLinkActive() { return true; }
+            @Override public TianshuSupercomputerControllerBlockEntity getController() { return preferred; }
+            @Override public BlockPos getControllerPos() { return preferred.getBlockPos(); }
+        };
+        preferredPort.setLevel(level);
+        preferredPort.setAutoLoopSettings(new AutoLoopSettings(true, 64, true));
+        values.put("getActiveMachines", Set.of(port, preferredPort));
+        var context = new PlanningAttemptContext() {
+            public long deadlineNanos() { return Long.MAX_VALUE; }
+            public void checkpoint() {}
+            public void report(PlanningDiagnosticSnapshot snapshot) {}
+        };
+        var cpu = new TimeWheelCraftingCPU(controller, Long.MAX_VALUE, 31, Long.MAX_VALUE, false);
+        var logic = cpu.getCraftingLogic();
+        try (var session = engine.createSession(request, engine.capture(grid, request), context)) {
+            var attempt = session.attempt(amount, false, context);
+            helper.assertTrue(attempt.plan() != null, "automatic plan " + attempt.simulationFallback());
+            var plan = (LoopCraftingPlan) LoopCraftingPlan.wrapIfNeeded(attempt.plan());
+            helper.assertTrue(plan.canRunOn(controller) && !plan.canRunOn(preferred),
+                    orderSeed ? "machine request skips player-only host" : "skip host with one byte free");
+            port.setAutoLoopSettings(AutoLoopSettings.DEFAULT);
+            helper.assertTrue(!plan.canRunOn(controller), "stale preview rejected");
+            port.setAutoLoopSettings(new AutoLoopSettings(true, 64));
+            helper.assertTrue(!plan.canRunOn(controller), "switching modes invalidates an old preview");
+            port.setAutoLoopSettings(new AutoLoopSettings(true, 64, true));
+            helper.assertTrue(plan.canRunOn(controller), "matching host accepts both members");
+            disk.items.remove(seed, 1);
+            var stale = logic.trySubmitJob(grid, plan, IActionSource.empty(), null);
+            helper.assertTrue(!stale.successful() && !logic.hasJob(), "another request spent one seed after preview");
+            helper.assertTrue(disk.items.get(seed) == 1, "failed submission leaves remaining seed in ME");
+            disk.items.add(seed, 1);
+            var result = logic.trySubmitJob(grid, plan, IActionSource.empty(), null);
+            helper.assertTrue(result.successful(), "submit automatic processing loop " + result);
+        }
+        var saved = new CompoundTag();
+        helper.onEachTick(() -> {
+            if (!pending.isEmpty() && saved.isEmpty()) {
+                logic.writeToNBT(saved, level.registryAccess());
+                logic.readFromNBT(saved, level.registryAccess());
+                helper.assertTrue(logic.hasJob(), "restored while first processing return is in flight");
+            }
+            for (var entry : pending) {
+                long accepted = logic.insert(entry.getKey(), entry.getLongValue(), Actionable.MODULATE);
+                disk.items.add(entry.getKey(), entry.getLongValue() - accepted);
+            }
+            pending.clear();
+            logic.tickCraftingLogic(energy, service, 32, Long.MAX_VALUE);
+            if (!logic.hasJob()) {
+                helper.assertTrue(!saved.isEmpty(), "exercised the saved execution members");
+                helper.assertTrue(disk.items.get(target) == (orderSeed ? 0 : amount), "net order delivered");
+                helper.assertTrue(disk.items.get(seed) == (orderSeed ? 3 : 2),
+                        "ME retains the startup seeds plus any ordered gain");
+                helper.succeed();
+            }
+        });
+    }
+
     @GameTest(template = "empty")
     public static void sharedClosedLoopSeedReturnsBetweenBatchesInSameTick(GameTestHelper helper) throws Exception {
         runSeedTest(helper, false, 2);
@@ -462,6 +1085,60 @@ public final class TianshuDeferredReturnsGameTests {
         runStorageStatusMenuTest(helper, true);
     }
 
+    private static void cancelViaStatusMenu(GameTestHelper helper, TimeWheelCraftingCPU cpu) {
+        var packets = new ArrayList<appeng.core.network.ClientboundPacket>();
+        var player = recordingPlayer(helper, packets);
+        class Monitor extends CraftingStatusMenu {
+            Monitor() {
+                super(27, player.getInventory(), null);
+                setValidMenu(true);
+            }
+            void select(ICraftingCPU selected) {
+                setCPU(selected);
+                cpuList = new CraftingCpuList(List.of(new CraftingCpuListEntry(getSelectedCpuSerial(),
+                        1024, 1, null, CpuSelectionMode.ANY, null, 0, 0)));
+            }
+        }
+        var menu = new Monitor();
+        var receiver = new Monitor();
+        var state = (SeedRecoveryMenuState) receiver;
+        var other = new net.pedroksl.advanced_ae.common.cluster.AdvCraftingCPU(null, UUID.randomUUID(), 1024) {
+            int cancellations;
+            @Override public void cancelJob() { cancellations++; }
+            @Override public CpuSelectionMode getSelectionMode() { return CpuSelectionMode.ANY; }
+        };
+        try {
+            menu.select(cpu);
+            menu.cancelCrafting();
+            menu.broadcastChanges();
+            syncMenuFields(packets, receiver, helper.getLevel());
+            helper.assertTrue(state.ae2lt$isRecoveringSeeds(), "first cancel synchronizes recovery");
+
+            packets.clear();
+            menu.select(other);
+            menu.broadcastChanges();
+            syncMenuFields(packets, receiver, helper.getLevel());
+            helper.assertTrue(!state.ae2lt$isRecoveringSeeds(), "other CPU clears recovery");
+            menu.cancelCrafting();
+            helper.assertTrue(other.cancellations == 1 && cpu.getCraftingLogic().isSoftCancelling(),
+                    "cancelling the other CPU leaves recovery running");
+
+            packets.clear();
+            menu.select(cpu);
+            menu.broadcastChanges();
+            syncMenuFields(packets, receiver, helper.getLevel());
+            helper.assertTrue(state.ae2lt$isRecoveringSeeds(), "reselecting the CPU restores recovery");
+            packets.clear();
+            menu.cancelCrafting();
+            menu.broadcastChanges();
+            syncMenuFields(packets, receiver, helper.getLevel());
+            helper.assertTrue(!state.ae2lt$isRecoveringSeeds() && !cpu.isBusy() && other.cancellations == 1,
+                    "second cancel only ends the selected recovery");
+        } finally {
+            menu.removed(player);
+        }
+    }
+
     private static void runStorageStatusMenuTest(GameTestHelper helper, boolean processing) throws Exception {
         var fixture = new Fixture(helper.getLevel(), true);
         if (processing) fixture.submitProcessingJob(helper.getLevel());
@@ -473,18 +1150,7 @@ public final class TianshuDeferredReturnsGameTests {
                 "completed production keeps the CPU visible until all output is stored");
 
         var packets = new java.util.ArrayList<appeng.core.network.ClientboundPacket>();
-        var player = net.neoforged.neoforge.common.util.FakePlayerFactory.get(helper.getLevel(),
-                new com.mojang.authlib.GameProfile(UUID.randomUUID(), "StorageStatus"));
-        new net.minecraft.server.network.ServerGamePacketListenerImpl(helper.getLevel().getServer(),
-                new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND),
-                player, net.minecraft.server.network.CommonListenerCookie.createInitial(player.getGameProfile(), false)) {
-            @Override public void send(net.minecraft.network.protocol.Packet<?> packet) {
-                if (packet instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket custom
-                        && custom.payload() instanceof appeng.core.network.ClientboundPacket payload) {
-                    packets.add(payload);
-                }
-            }
-        };
+        var player = recordingPlayer(helper, packets);
         var menu = new StatusMenu(player.getInventory());
         var receivingMenu = new StatusMenu(player.getInventory());
         menu.select(fixture.cpu);
@@ -565,8 +1231,25 @@ public final class TianshuDeferredReturnsGameTests {
         }
     }
 
+    private static net.minecraft.server.level.ServerPlayer recordingPlayer(GameTestHelper helper,
+            List<appeng.core.network.ClientboundPacket> packets) {
+        var player = net.neoforged.neoforge.common.util.FakePlayerFactory.get(helper.getLevel(),
+                new com.mojang.authlib.GameProfile(UUID.randomUUID(), "StorageStatus"));
+        new net.minecraft.server.network.ServerGamePacketListenerImpl(helper.getLevel().getServer(),
+                new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND),
+                player, net.minecraft.server.network.CommonListenerCookie.createInitial(player.getGameProfile(), false)) {
+            @Override public void send(net.minecraft.network.protocol.Packet<?> packet) {
+                if (packet instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket custom
+                        && custom.payload() instanceof appeng.core.network.ClientboundPacket payload) {
+                    packets.add(payload);
+                }
+            }
+        };
+        return player;
+    }
+
     private static void syncMenuFields(List<appeng.core.network.ClientboundPacket> packets,
-                                       StatusMenu menu, ServerLevel level) {
+                                       appeng.menu.AEBaseMenu menu, ServerLevel level) {
         var packet = packets.stream().filter(appeng.core.network.clientbound.GuiDataSyncPacket.class::isInstance)
                 .map(appeng.core.network.clientbound.GuiDataSyncPacket.class::cast).findFirst().orElseThrow();
         var buffer = new net.minecraft.network.RegistryFriendlyByteBuf(
@@ -837,6 +1520,7 @@ public final class TianshuDeferredReturnsGameTests {
         final KeyCounter items = new KeyCounter();
         boolean blocked;
         Runnable beforeInsert = () -> {};
+        Runnable beforeExtract = () -> {};
         long remainingCapacity = Long.MAX_VALUE;
         @Override public long insert(AEKey key, long amount, Actionable mode, IActionSource source) {
             if (blocked) return 0;
@@ -849,6 +1533,7 @@ public final class TianshuDeferredReturnsGameTests {
             return accepted;
         }
         @Override public long extract(AEKey key, long amount, Actionable mode, IActionSource source) {
+            if (mode == Actionable.MODULATE) beforeExtract.run();
             long taken = Math.min(amount, items.get(key));
             if (mode == Actionable.MODULATE) items.remove(key, taken);
             return taken;

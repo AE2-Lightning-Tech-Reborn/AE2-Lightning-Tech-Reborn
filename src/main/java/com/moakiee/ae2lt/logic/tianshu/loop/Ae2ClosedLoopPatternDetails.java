@@ -16,6 +16,7 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 import appeng.api.crafting.IPatternDetails;
 import com.moakiee.thunderbolt.api.crafting.cpu.ExtendedCraftingCpuClusterHost;
+import com.moakiee.thunderbolt.core.crafting.algorithm.menu.AutoLoopSettings;
 import com.moakiee.thunderbolt.core.crafting.loop.PatternFiringExpander;
 import com.moakiee.ae2lt.crafting.runtime.ExecuteLoopPattern;
 import com.moakiee.thunderbolt.core.crafting.support.CraftingPatternDelegates;
@@ -24,6 +25,7 @@ import com.moakiee.thunderbolt.core.crafting.planner.Sat;
 import com.moakiee.thunderbolt.core.crafting.loop.CraftingCpuRestrictedPattern;
 import com.moakiee.thunderbolt.core.crafting.loop.ReusableSeedPattern;
 import com.moakiee.ae2lt.logic.tianshu.TianshuCraftingCpuHost;
+import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
 import java.util.UUID;
 
 public final class Ae2ClosedLoopPatternDetails
@@ -34,6 +36,8 @@ public final class Ae2ClosedLoopPatternDetails
     private final IInput[] inputs;
     private final List<ExpandedMember> members;
     private final UUID owningTianshuId;
+    private final @Nullable AutoLoopSettings autoSettings;
+    private final List<IPatternDetails> rawMembers;
     private final UUID seedGroupId;
     private final Map<AEKey, Long> availableSeedSnapshot;
     private final Set<AEKey> cycleKeys;
@@ -82,6 +86,14 @@ public final class Ae2ClosedLoopPatternDetails
             UUID owningTianshuId,
             Function<ReusableSeedPattern, Map<AEKey, Long>> availableSeedSnapshotFactory,
             List<IPatternDetails> decodedMemberDetails) {
+        this(definition, payload, level, owningTianshuId, availableSeedSnapshotFactory, decodedMemberDetails, null);
+    }
+
+    Ae2ClosedLoopPatternDetails(
+            AEItemKey definition, ClosedLoopPatternPayload payload, Level level, UUID owningTianshuId,
+            Function<ReusableSeedPattern, Map<AEKey, Long>> availableSeedSnapshotFactory,
+            List<IPatternDetails> decodedMemberDetails, @Nullable AutoLoopSettings autoSettings) {
+        this.autoSettings = autoSettings;
         this.definition = Objects.requireNonNull(definition, "definition");
         this.payload = Objects.requireNonNull(payload, "payload");
         this.owningTianshuId = owningTianshuId;
@@ -102,7 +114,7 @@ public final class Ae2ClosedLoopPatternDetails
         }
         for (var input : payload.externalInputs()) inputs[slot++] = new ExactInput(input, false);
 
-        var rawMembers = List.copyOf(decodedMemberDetails);
+        rawMembers = List.copyOf(decodedMemberDetails);
         if (rawMembers.size() != payload.memberPatterns().size()) {
             throw new IllegalArgumentException("decoded closed-loop member count does not match payload");
         }
@@ -230,10 +242,40 @@ public final class Ae2ClosedLoopPatternDetails
     }
 
     @Override
+    public List<IPatternDetails> memberPatterns() {
+        return rawMembers;
+    }
+
+    public List<GenericStack> memberOutputs() {
+        var result = new ArrayList<GenericStack>();
+        for (int i = 0; i < rawMembers.size(); i++) {
+            result.add(new GenericStack(rawMembers.get(i).getPrimaryOutput().what(),
+                    payload.memberPatterns().get(i).copiesPerCycle()));
+        }
+        return List.copyOf(result);
+    }
+
+    public boolean automatic() {
+        return autoSettings != null;
+    }
+
+    public boolean smartSeeds() {
+        return autoSettings != null && autoSettings.smart();
+    }
+
+    boolean ownedBy(UUID id) {
+        return id.equals(owningTianshuId);
+    }
+
+    @Override
     public boolean acceptsCraftingCpu(ExtendedCraftingCpuClusterHost host) {
         return owningTianshuId != null
                 && host instanceof TianshuCraftingCpuHost tianshu
-                && owningTianshuId.equals(tianshu.getTianshuId());
+                && owningTianshuId.equals(tianshu.getTianshuId())
+                && (!automatic() || host instanceof TianshuSupercomputerControllerBlockEntity controller
+                        && controller.allowsAutoLoop()
+                        && controller.autoLoopSettings().equals(autoSettings)
+                        && controller.membersAreAvailable(rawMembers));
     }
 
     @Override

@@ -1,17 +1,22 @@
 package com.moakiee.ae2lt.client.crafting;
 
 import java.text.NumberFormat;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
+import appeng.api.stacks.AmountFormat;
+import appeng.api.stacks.GenericStack;
 import appeng.api.config.Settings;
 import appeng.api.config.TerminalStyle;
 import appeng.client.gui.StackWithBounds;
@@ -26,6 +31,7 @@ import appeng.util.ReadableNumberConverter;
 
 import com.moakiee.thunderbolt.ae2.crafting.ExactAmountFormatter;
 import com.moakiee.thunderbolt.ae2.crafting.ExactPlanReports;
+import com.moakiee.ae2lt.crafting.report.AutoLoopSummary;
 import com.moakiee.ae2lt.crafting.report.MissingMaterialBookmarks;
 import com.moakiee.ae2lt.crafting.report.MissingSeedSync;
 import com.moakiee.ae2lt.crafting.report.CraftingReportMenuState;
@@ -49,6 +55,8 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
     private final Button bookmarkMissing;
     private final Scrollbar scrollbar;
     private int visibleRows = 7;
+    private AutoLoopSummary lastSummary;
+    private Tooltip loopTooltip;
 
     public AE2LtCraftConfirmScreen(
             CraftConfirmMenu menu, Inventory playerInventory, Component title, ScreenStyle style) {
@@ -79,7 +87,8 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
         };
         visibleRows = Math.min(maxRows, preferredRows);
         imageHeight = HEADER_HEIGHT + visibleRows * ROW_HEIGHT + FOOTER_HEIGHT;
-        table = new AE2LtCraftConfirmTableRenderer(this, visibleRows, this::unencodedLoops, this::missingSeeds);
+        table = new AE2LtCraftConfirmTableRenderer(
+                this, visibleRows, this::unencodedLoops, this::missingSeeds, this::autoLoopSummary);
         scrollbar.setHeight(visibleRows * ROW_HEIGHT);
         super.init();
     }
@@ -108,7 +117,8 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
         boolean bigMode = menu instanceof com.moakiee.thunderbolt.api.crafting.CraftingRequestMenu big && big.thunderbolt$isExactRequest();
         Component bigFailure = bigMode ? ((com.moakiee.thunderbolt.api.crafting.CraftingRequestMenu)menu).thunderbolt$getRequestError() : Component.empty();
         boolean startable = CraftingReportStartState.normallyStartable(plan, bigMode);
-        boolean canForce = CraftingReportStartState.forceCandidate(plan, bigMode)
+        var summary = autoLoopSummary();
+        boolean canForce = summary.limit() == 0 && CraftingReportStartState.forceCandidate(plan, bigMode)
                 && EaepForceCraftingAccess.isAvailable(menu);
         boolean forceStart = canForce && hasShiftDown();
         start.active = !menu.hasNoCPU() && (startable || forceStart);
@@ -117,6 +127,14 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
         start.setTooltip(canForce ? Tooltip.create(Component.translatable(forceStart
                 ? "gui.ae2lt.crafting_report.force_start.tooltip"
                 : "gui.ae2lt.crafting_report.force_start.hint")) : null);
+        if (plan != null && !summary.isEmpty()) {
+            start.setMessage(Component.translatable("gui.ae2lt.auto_loop.start"));
+            if (!summary.equals(lastSummary)) {
+                lastSummary = summary;
+                loopTooltip = createLoopTooltip(summary);
+            }
+            start.setTooltip(loopTooltip);
+        }
         selectCpu.active = startable || forceStart;
         selectCpu.setMessage(getNextCpuButtonLabel());
         bookmarkMissing.active = JeiBookmarkAccess.isAvailable() && MissingMaterialBookmarks.hasMissing(plan);
@@ -128,8 +146,14 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
             cpuDetails = Component.translatable(
                     "gui.ae2lt.crafting_report.submit_error", errorResult.errorCode().name());
         } else if (plan != null) {
-            if (exact != null && !bigMode) {
+            if (plan.isSimulation() && !bigMode && menu instanceof CraftingReportMenuState state
+                    && state.ae2lt$reachedLoopSearchLimit()) {
+                cpuDetails = Component.translatable(exact == null
+                        ? "gui.ae2lt.auto_loop.search_limit" : "gui.ae2lt.auto_loop.search_limit_preview");
+            } else if (exact != null && !bigMode) {
                 cpuDetails = Component.translatable("gui.ae2lt.crafting_report.exact_preview");
+            } else if (plan.isSimulation() && summary.limit() > 0) {
+                cpuDetails = Component.translatable("gui.ae2lt.auto_loop.missing");
             } else if (plan.isSimulation() && !unencodedLoops().isEmpty()) {
                 cpuDetails = Component.translatable("gui.ae2lt.crafting_report.unencoded_loop.status");
             } else if (plan.isSimulation()) {
@@ -156,6 +180,81 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
         scrollbar.setCurrentScroll(scroll);
     }
 
+    private AutoLoopSummary autoLoopSummary() {
+        return menu instanceof CraftingReportMenuState state ? state.ae2lt$getAutoLoop() : AutoLoopSummary.NONE;
+    }
+
+    private static Tooltip createLoopTooltip(AutoLoopSummary summary) {
+        var lines = new ArrayList<Component>();
+        lines.add(Component.translatable("gui.ae2lt.auto_loop.toggle").withStyle(ChatFormatting.AQUA));
+        if (summary.loops().size() == 1) {
+            var entry = summary.loops().getFirst();
+            lines.add(loopModeLine(summary, entry.cycles()));
+            appendLoopRows(lines, "gui.ae2lt.auto_loop.seeds", entry.seeds(), true);
+            appendLoopRows(lines, "gui.ae2lt.auto_loop.members", entry.members(), false);
+        } else {
+            var mode = loopModeBase(summary);
+            mode.append("  ·  ").append(Component.translatable("gui.ae2lt.auto_loop.count",
+                    summary.loops().size()).withStyle(ChatFormatting.WHITE));
+            lines.add(mode);
+            lines.add(Component.translatable("gui.ae2lt.auto_loop.list").withStyle(ChatFormatting.YELLOW));
+            for (int i = 0; i < Math.min(summary.loops().size(), AutoLoopSummary.MAX_ROWS); i++) {
+                var entry = summary.loops().get(i);
+                var row = Component.literal("  ")
+                        .append(Component.translatable("gui.ae2lt.auto_loop.cycle_count",
+                                ReadableNumberConverter.format(entry.cycles(), 4)).withStyle(ChatFormatting.GREEN));
+                var primary = entry.primaryOutput();
+                if (primary != null) {
+                    row.append(Component.literal(" · ").withStyle(ChatFormatting.DARK_GRAY))
+                            .append(primary.getDisplayName().copy().withStyle(ChatFormatting.WHITE));
+                }
+                lines.add(row);
+            }
+            if (summary.loops().size() > AutoLoopSummary.MAX_ROWS) {
+                lines.add(Component.literal("  …").withStyle(ChatFormatting.GRAY));
+            }
+            lines.add(Component.translatable("gui.ae2lt.auto_loop.hover_cells").withStyle(ChatFormatting.GRAY));
+        }
+        lines.add(Component.translatable("gui.ae2lt.auto_loop.reminder").withStyle(ChatFormatting.GOLD));
+        var rule = AE2LtCraftConfirmTableRenderer.rule(lines, 160);
+        lines.add(lines.size() - 1, rule);
+        lines.add(2, rule);
+        var hint = Component.empty();
+        for (int i = 0; i < lines.size(); i++) {
+            if (i > 0) hint.append("\n");
+            hint.append(lines.get(i));
+        }
+        return Tooltip.create(hint);
+    }
+
+    static Component loopModeLine(AutoLoopSummary summary, long cycles) {
+        var mode = loopModeBase(summary);
+        if (cycles > 0) {
+            mode.append("  ·  ").append(Component.translatable("gui.ae2lt.auto_loop.cycles",
+                    ReadableNumberConverter.format(cycles, 4)).withStyle(ChatFormatting.WHITE));
+        }
+        return mode;
+    }
+
+    private static net.minecraft.network.chat.MutableComponent loopModeBase(AutoLoopSummary summary) {
+        return (summary.smart() ? Component.translatable("gui.ae2lt.auto_loop.smart_title")
+                : Component.translatable("gui.ae2lt.auto_loop.title", summary.limit()))
+                .withStyle(ChatFormatting.GRAY);
+    }
+
+    static void appendLoopRows(List<Component> lines, String label, List<GenericStack> stacks, boolean seeds) {
+        if (stacks.isEmpty()) return;
+        lines.add(Component.translatable(label).withStyle(ChatFormatting.YELLOW));
+        for (int i = 0; i < Math.min(stacks.size(), AutoLoopSummary.MAX_ROWS); i++) {
+            var stack = stacks.get(i);
+            var count = seeds ? stack.what().formatAmount(stack.amount(), AmountFormat.FULL)
+                    : Long.toString(stack.amount());
+            lines.add(Component.literal("  " + count).withStyle(ChatFormatting.GREEN)
+                    .append(Component.literal(" × ").withStyle(ChatFormatting.DARK_GRAY))
+                    .append(stack.what().getDisplayName().copy().withStyle(ChatFormatting.WHITE)));
+        }
+        if (stacks.size() > AutoLoopSummary.MAX_ROWS) lines.add(Component.literal("  …"));
+    }
 
     private UnencodedLoopSync unencodedLoops() {
         return menu instanceof CraftingReportMenuState state
@@ -177,7 +276,8 @@ public final class AE2LtCraftConfirmScreen extends CraftConfirmScreen {
     public void startJob() {
         var plan = menu.getPlan();
         boolean bigMode = menu instanceof com.moakiee.thunderbolt.api.crafting.CraftingRequestMenu big && big.thunderbolt$isExactRequest();
-        boolean forceStart = hasShiftDown() && CraftingReportStartState.forceCandidate(plan, bigMode)
+        boolean forceStart = autoLoopSummary().limit() == 0 && hasShiftDown()
+                && CraftingReportStartState.forceCandidate(plan, bigMode)
                 && EaepForceCraftingAccess.isAvailable(menu);
         if (menu.hasNoCPU() || (!CraftingReportStartState.normallyStartable(plan, bigMode) && !forceStart)) {
             return;

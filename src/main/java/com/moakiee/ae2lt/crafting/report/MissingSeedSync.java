@@ -12,6 +12,7 @@ import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.stacks.AEKey;
 import appeng.menu.guisync.PacketWritable;
 
+import com.moakiee.thunderbolt.ae2.crafting.ExactPlanReports;
 import com.moakiee.thunderbolt.core.crafting.loop.ReusableSeedPattern;
 
 /**
@@ -43,7 +44,7 @@ public record MissingSeedSync(List<AEKey> keys) implements PacketWritable {
     public static MissingSeedSync diagnose(@Nullable ICraftingPlan plan) {
         if (plan == null || plan.missingItems().isEmpty()) return NONE;
         var loops = new ArrayList<ReusableSeedPattern>();
-        for (var pattern : plan.patternTimes().keySet()) {
+        for (var pattern : ExactPlanReports.patterns(plan)) {
             if (pattern instanceof ReusableSeedPattern loop) loops.add(loop);
         }
         if (loops.isEmpty()) return NONE;
