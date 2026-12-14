@@ -1067,6 +1067,17 @@ public final class LargeFactoryGameTests {
                 h.assertTrue(f.expanded.inventory().getStackInSlot(0).getCount() == 1, "previous page remains protected after navigation");
                 menu.quickMoveStack(player, 108);
                 h.assertTrue(f.expanded.inventory().getStackInSlot(108).isEmpty(), "visible fourth page allows shift-extraction");
+                h.assertTrue(menu.clickMenuButton(player, LargeFactoryMenu.ENTRIES_VIEW) && menu.entriesView(),
+                        "entries view toggles on the server");
+                player.getInventory().setItem(9, pattern.copy());
+                menu.quickMoveStack(player, menu.getSlots(appeng.menu.SlotSemantics.PLAYER_INVENTORY).getFirst().index);
+                h.assertTrue(player.getInventory().getItem(9).getCount() == 1 && f.expanded.inventory().getStackInSlot(108).isEmpty(),
+                        "entries view blocks server shift-insert into hidden slots");
+                menu.quickMoveStack(player, 142);
+                h.assertTrue(f.expanded.inventory().getStackInSlot(142).getCount() == 1,
+                        "entries view blocks server shift-extract from hidden slots");
+                h.assertTrue(menu.clickMenuButton(player, LargeFactoryMenu.ENTRIES_VIEW) && !menu.entriesView(),
+                        "entries view toggles back off cleanly");
                 menu.setPage(99);
                 h.assertTrue(menu.page() == 3, "page is bounded");
             } catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }

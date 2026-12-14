@@ -1,0 +1,84 @@
+package com.moakiee.ae2lt.machine.largeoverload;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+
+final class LargeFactoryWorkBudgetTest {
+    @Test
+    void idleLoadedFactoriesDoNotThrottleSingleActiveFactory() {
+        var meter = new LargeFactoryWorkBudget.Meter();
+        List<UUID> ids = new ArrayList<>();
+        for (int i = 0; i < 100; i++) {
+            UUID id = UUID.randomUUID();
+            ids.add(id);
+            meter.register(id);
+        }
+
+        UUID busy = ids.get(73);
+        for (int i = 0; i < LargeFactoryWorkBudget.FACTORY_LIMIT[LargeFactoryWorkBudget.Work.DISPATCH.ordinal()]; i++) {
+            assertTrue(meter.take(10, busy, LargeFactoryWorkBudget.Work.DISPATCH), "grant #" + i);
+        }
+        assertFalse(meter.take(10, busy, LargeFactoryWorkBudget.Work.DISPATCH), "per-factory hard cap still applies");
+        assertEquals(64, meter.used[LargeFactoryWorkBudget.Work.DISPATCH.ordinal()]);
+    }
+
+    @Test
+    void concurrentActiveFactoriesSplitServerLimitFairly() {
+        var meter = new LargeFactoryWorkBudget.Meter();
+        List<UUID> ids = new ArrayList<>();
+        for (int i = 0; i < 16; i++) {
+            UUID id = UUID.randomUUID();
+            ids.add(id);
+            meter.register(id);
+        }
+
+        // Warm tick 1 so all 16 factories are recorded as active contenders.
+        for (UUID id : ids) {
+            assertTrue(meter.take(1, id, LargeFactoryWorkBudget.Work.DISPATCH));
+        }
+
+        // Tick 2: 512 / 16 = 32 fair share each, totaling exactly 512.
+        for (UUID id : ids) {
+            int granted = 0;
+            while (meter.take(2, id, LargeFactoryWorkBudget.Work.DISPATCH)) {
+                granted++;
+            }
+            assertEquals(32, granted, "each of 16 active factories receives equal share");
+        }
+        assertEquals(512, meter.used[LargeFactoryWorkBudget.Work.DISPATCH.ordinal()]);
+    }
+
+    @Test
+    void overloadedActiveFactoriesEnforceGlobalCapAndRotateAcrossTicks() {
+        var meter = new LargeFactoryWorkBudget.Meter();
+        List<UUID> ids = new ArrayList<>();
+        for (int i = 0; i < 24; i++) {
+            UUID id = UUID.randomUUID();
+            ids.add(id);
+            meter.register(id);
+        }
+
+        // SCAN server limit is 16.
+        Set<UUID> servedAcrossTicks = new HashSet<>();
+        for (long tick = 1; tick <= 4; tick++) {
+            int granted = 0;
+            for (UUID id : ids) {
+                if (meter.take(tick, id, LargeFactoryWorkBudget.Work.SCAN)) {
+                    granted++;
+                    servedAcrossTicks.add(id);
+                }
+            }
+            assertTrue(granted <= 16, "global SCAN cap never exceeded: " + granted);
+        }
+        assertTrue(servedAcrossTicks.size() >= 16);
+    }
+}

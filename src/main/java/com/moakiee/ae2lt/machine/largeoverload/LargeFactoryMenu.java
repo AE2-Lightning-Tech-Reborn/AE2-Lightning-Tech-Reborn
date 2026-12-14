@@ -30,7 +30,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public final class LargeFactoryMenu extends AEBaseMenu {
     public static final MenuType<LargeFactoryMenu> TYPE = IMenuTypeExtension.create(LargeFactoryMenu::clientCreate);
     public static final int MODE = 0, POWER = 1, PREVIEW = 2, SCAN = 3, PAGE_PREVIOUS = 4, PAGE_NEXT = 5,
-            ENTRIES_PREVIOUS = 6, ENTRIES_NEXT = 7, RECOVER = 8, BUILD = 9, TOGGLE_ENTRY = 1000;
+            ENTRIES_PREVIOUS = 6, ENTRIES_NEXT = 7, RECOVER = 8, BUILD = 9, ENTRIES_VIEW = 10, TOGGLE_ENTRY = 1000;
     private final BlockEntity host;
     private final BlockPos position;
     private final Inventory playerInventory;
@@ -97,6 +97,11 @@ public final class LargeFactoryMenu extends AEBaseMenu {
         if (!stillValid(player)) return false;
         var controller = controller();
         if (id == PAGE_PREVIOUS || id == PAGE_NEXT) { setPage(page + (id == PAGE_NEXT ? 1 : -1)); return true; }
+        if (id == ENTRIES_VIEW) {
+            if (!component.isPatternHatch() && component != LargeFactoryComponent.CRYSTAL_HATCH) return false;
+            entriesView = !entriesView;
+            return true;
+        }
         if (host == null) return false;
         if (id == MODE && host instanceof LargeFactoryHatchBlockEntity hatch) hatch.togglePassive();
         else if (id == BUILD && controller != null && player instanceof ServerPlayer server) controller.startBuild(server);

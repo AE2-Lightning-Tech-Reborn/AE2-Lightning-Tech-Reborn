@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.machine.largeoverload;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -11,64 +12,142 @@ import net.minecraft.server.level.ServerLevel;
 /** Counts work before entering recipe or external-network calls, across dimensions and hatches. */
 public final class LargeFactoryWorkBudget {
     public enum Work { DISPATCH, MATCH, NETWORK, SCAN, BUILD, PATTERN }
-    private static final int[] SERVER_LIMIT = {512, 512, 4096, 16, 1024, 128};
-    private static final int[] FACTORY_LIMIT = {64, 64, 256, 1, 16, 4};
+    private static final int WORK_COUNT = Work.values().length;
+    static final int[] SERVER_LIMIT = {512, 512, 4096, 16, 1024, 128};
+    static final int[] FACTORY_LIMIT = {64, 64, 256, 1, 16, 4};
     private static final Map<MinecraftServer, Meter> METERS = new WeakHashMap<>();
-    private static final class Meter {
+    private static MinecraftServer lastServer;
+    private static Meter lastMeter;
+
+    static final class FactorySlot {
+        final int[] used = new int[WORK_COUNT];
+        long tick = Long.MIN_VALUE;
+        int orderIndex = -1;
+
+        void resetIfNeeded(long currentTick) {
+            if (tick != currentTick) {
+                tick = currentTick;
+                Arrays.fill(used, 0);
+            }
+        }
+    }
+
+    static final class Meter {
         final Map<UUID, Integer> loaded = new LinkedHashMap<>();
-        final Map<UUID, int[]> machines = new HashMap<>();
-        final Map<UUID, Integer> order = new HashMap<>();
-        final int[] used = new int[Work.values().length];
+        final Map<UUID, FactorySlot> slots = new HashMap<>();
+        final int[] used = new int[WORK_COUNT];
+        final int[] activeThisTick = new int[WORK_COUNT];
+        final int[] activeLastTick = new int[WORK_COUNT];
         boolean orderDirty;
         long tick = Long.MIN_VALUE;
         long denied;
+
+        void register(UUID id) {
+            loaded.merge(id, 1, Integer::sum);
+            slots.computeIfAbsent(id, ignored -> new FactorySlot());
+            orderDirty = true;
+        }
+
+        void unregister(UUID id) {
+            Integer remaining = loaded.computeIfPresent(id, (key, count) -> count <= 1 ? null : count - 1);
+            if (remaining == null) {
+                slots.remove(id);
+            }
+            orderDirty = true;
+        }
+
+        boolean take(long currentTick, UUID id, Work work) {
+            if (tick != currentTick) {
+                if (currentTick == tick + 1) {
+                    System.arraycopy(activeThisTick, 0, activeLastTick, 0, WORK_COUNT);
+                } else {
+                    Arrays.fill(activeLastTick, 0);
+                }
+                tick = currentTick;
+                Arrays.fill(used, 0);
+                Arrays.fill(activeThisTick, 0);
+            }
+            if (orderDirty) {
+                int index = 0;
+                for (var machine : loaded.keySet()) {
+                    var slot = slots.computeIfAbsent(machine, ignored -> new FactorySlot());
+                    slot.orderIndex = index++;
+                }
+                orderDirty = false;
+            }
+            int kind = work.ordinal();
+            if (used[kind] >= SERVER_LIMIT[kind]) {
+                denied++;
+                return false;
+            }
+            var slot = slots.computeIfAbsent(id, ignored -> new FactorySlot());
+            slot.resetIfNeeded(currentTick);
+            boolean firstForKind = slot.used[kind] == 0;
+            int projectedActive = activeThisTick[kind] + (firstForKind ? 1 : 0);
+            int contenders = Math.max(activeLastTick[kind], projectedActive);
+            // Rotate eligibility only when active contenders exceed the global per-tick limit,
+            // so idle loaded factories never throttle a smaller set of active factories.
+            if (activeLastTick[kind] > SERVER_LIMIT[kind] && slot.orderIndex >= 0) {
+                int count = loaded.size();
+                if (count > SERVER_LIMIT[kind]) {
+                    int start = (int) (Math.floorMod(currentTick, count) * (long) SERVER_LIMIT[kind] % count);
+                    if (Math.floorMod(slot.orderIndex - start, count) >= SERVER_LIMIT[kind]) {
+                        denied++;
+                        return false;
+                    }
+                }
+            }
+            int share = contenders <= 1
+                    ? FACTORY_LIMIT[kind]
+                    : Math.min(FACTORY_LIMIT[kind], Math.max(1, SERVER_LIMIT[kind] / contenders));
+            if (slot.used[kind] >= share) {
+                denied++;
+                return false;
+            }
+            if (firstForKind) {
+                activeThisTick[kind] = projectedActive;
+            }
+            slot.used[kind]++;
+            used[kind]++;
+            return true;
+        }
     }
+
     private LargeFactoryWorkBudget() { }
+
     public static void register(ServerLevel level, UUID id) {
-        var meter = meter(level); meter.loaded.merge(id, 1, Integer::sum); meter.orderDirty = true;
+        meter(level).register(id);
     }
+
     public static void unregister(ServerLevel level, UUID id) {
-        var meter = meter(level); meter.loaded.computeIfPresent(id, (key, count) -> count <= 1 ? null : count - 1); meter.orderDirty = true;
+        meter(level).unregister(id);
     }
-    private static Meter meter(ServerLevel level) { return METERS.computeIfAbsent(level.getServer(), ignored -> new Meter()); }
+
+    private static Meter meter(ServerLevel level) {
+        var server = level.getServer();
+        if (server == lastServer && lastMeter != null) {
+            return lastMeter;
+        }
+        var meter = METERS.computeIfAbsent(server, ignored -> new Meter());
+        lastServer = server;
+        lastMeter = meter;
+        return meter;
+    }
+
     public static boolean take(LargeFactoryHatchBlockEntity hatch, Work work) {
         if (!(hatch.getLevel() instanceof ServerLevel level)) return false;
         var controller = hatch.controller();
         UUID id = controller == null ? hatch.accountId() : controller.machineId();
-        boolean accepted = take(level, id, work);
+        boolean accepted = meter(level).take(level.getServer().getTickCount(), id, work);
         if (!accepted) { hatch.status("work_budget"); if (controller != null) controller.wakeNextTick(); }
         return accepted;
     }
+
     public static boolean take(LargeFactoryControllerBlockEntity controller, Work work) {
-        return controller.getLevel() instanceof ServerLevel level && take(level, controller.machineId(), work);
+        return controller.getLevel() instanceof ServerLevel level
+                && meter(level).take(level.getServer().getTickCount(), controller.machineId(), work);
     }
-    private static boolean take(ServerLevel level, UUID id, Work work) {
-        var meter = meter(level);
-        long tick = level.getServer().getTickCount();
-        if (meter.tick != tick) {
-            meter.tick = tick; meter.machines.clear(); java.util.Arrays.fill(meter.used, 0);
-        }
-        if (meter.orderDirty) {
-            meter.order.clear();
-            int index = 0;
-            for (var machine : meter.loaded.keySet()) meter.order.put(machine, index++);
-            meter.orderDirty = false;
-        }
-        int kind = work.ordinal();
-        int count = meter.loaded.size();
-        // When there are more loaded factories than grants, rotate eligibility instead of starving later tickers.
-        if (count > SERVER_LIMIT[kind] && meter.order.containsKey(id)) {
-            int start = (int) (Math.floorMod(tick, count) * SERVER_LIMIT[kind] % count);
-            if (Math.floorMod(meter.order.get(id) - start, count) >= SERVER_LIMIT[kind]) { meter.denied++; return false; }
-        }
-        int share = Math.min(FACTORY_LIMIT[kind], Math.max(1, SERVER_LIMIT[kind] / Math.max(1, meter.loaded.size())));
-        var used = meter.machines.computeIfAbsent(id, ignored -> new int[Work.values().length]);
-        if (used[kind] >= share || meter.used[kind] >= SERVER_LIMIT[kind]) {
-            meter.denied++; return false;
-        }
-        used[kind]++; meter.used[kind]++;
-        return true;
-    }
+
     public static int[] snapshot(ServerLevel level) { return meter(level).used.clone(); }
     public static long denied(ServerLevel level) { return meter(level).denied; }
 }

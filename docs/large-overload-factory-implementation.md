@@ -41,6 +41,12 @@
 | 处理核心 T4 | 闪电装配室 | T3 核心×4、天枢/矩阵过载主核心各×4、超维晶格×16、坍缩矩阵×256、完美电鸣水晶×64、超导线×512、苍穹合金锭×1024、浮空物质×128 | 640M | 65,536 |
 | 8 种工艺核心 | 闪电装配室 | 对应源机器×16 + 坍缩矩阵×4(装配×8) + 纠缠晶格×2(×4) + 终极核心×8(×16) + 苍穹与过载高阶料；5 种联动核心保留 `neoforge:mod_loaded` | 64M–96M | 512–1,024 |
 
+- **深度测试与实机核验修复**：
+  - 修复 `LargeFactoryWorkBudget` 将全局上限除以「全部已加载工厂数（含空闲工厂）」导致的误限流缺陷（此前在多批次共加载 ≥ 65 台工厂时，单台工作工厂即使全服预算充裕也被压到 7 次/tick，导致 `eachEnergyAndProductionMutationDirtiesOnlyAuthoritativeResourceData` 失败）：改为按各工作类型上一 tick／本 tick 的实际活跃竞争工厂数分配公平份额，并仅在活跃竞争数超过全局上限时启用轮转；补充 `LargeFactoryWorkBudgetTest`。
+  - 修复 `LargeFactoryMenu` / `LargeFactoryScreen` 条目视图（`entriesView`）仅在客户端切换导致服务端槽位仍可被 Shift 点击写入的同步缺陷：新增 `ENTRIES_VIEW` 服务端按钮同步并在 `ae2MenuShiftClickCannotReadOrMergeIntoHiddenPages` 补入服务端回归断言。
+  - 更新隔离客户端探针 `LargeFactoryClientProbe` 以适配新版预览标题栏投影按钮坐标、支持空目录自动创建平坦创造测试存档，并校验全部 12 种结构方块与 9 种物品（8 工艺核心 + 恢复胶囊）独立贴图及四朝向 × 两态整机烘焙模型。
+  - 验证结果：全量 JUnit 全部通过，39/39 大型工厂服务器 GameTest 全部通过（含 69/69 闪电装配真实 `RecipeManager` 配方适配），隔离客户端 `factory-client-result.txt` 为 PASS，并逐张核查昼夜正反面自发光、12 方块材质陈列、控制器/扩展仓 720p Scale 3/条目视图 UI、新版 3D 预览、世界投影与红框错位提示及 EMI 结构页截图。
+
 ## 整机模型、主机贴图与界面（2026-11-15 历史记录）
 
 正式资源位于 `assets/ae2lt/{models,textures}/block/large_overload_factory/`，以 `design/large_overload_factory/redesign_2026-11-15/` 的确认稿为准。三面独立凹入玻璃、齐平窗框、顶部内陷槽、实体线缆、左右加宽散热片和背面线缆接口均保留。

@@ -60,7 +60,7 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
         modeButton.setTooltipOn(List.of(text("passive"), text("passive_hint")));
         modeButton.setTooltipOff(List.of(text("active"), text("active_hint")));
         if (processingHatch()) addToLeftToolbar(modeButton);
-        entriesButton = new ToggleButton(Icon.BACK, Icon.VIEW_MODE_ALL, ignored -> menu.setEntriesView(!menu.entriesView()));
+        entriesButton = new ToggleButton(Icon.BACK, Icon.VIEW_MODE_ALL, ignored -> send(LargeFactoryMenu.ENTRIES_VIEW));
         entriesButton.setMessage(text("entries"));
         entriesButton.setTooltipOn(List.of(Component.translatable("gui.back")));
         entriesButton.setTooltipOff(List.of(text("entries")));
@@ -102,6 +102,7 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
         }
         if (action == LargeFactoryMenu.PAGE_NEXT) menu.setPage(menu.page() + 1);
         if (action == LargeFactoryMenu.PAGE_PREVIOUS) menu.setPage(menu.page() - 1);
+        if (action == LargeFactoryMenu.ENTRIES_VIEW) menu.setEntriesView(!menu.entriesView());
         minecraft.gameMode.handleInventoryButtonClick(menu.containerId, action);
     }
     @Override protected void init() {
