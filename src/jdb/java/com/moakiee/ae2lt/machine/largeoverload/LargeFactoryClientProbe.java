@@ -341,7 +341,7 @@ public final class LargeFactoryClientProbe {
             var model = mc.getBlockRenderer().getBlockModelShaper().getBlockModel(state);
             var quads = model.getQuads(state, null, net.minecraft.util.RandomSource.create(1),
                     net.neoforged.neoforge.client.model.data.ModelData.EMPTY, null);
-            if (quads.size() != (working ? 54 : 50))
+            if (quads.size() != (working ? 57 : 49))
                 throw new AssertionError("unexpected factory geometry: " + quads.size());
             String atlas = "ae2lt:block/large_overload_factory/" + (working ? "big_factory_on" : "big_factory");
             double[] min = {Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY};

@@ -2,9 +2,9 @@
   "parent": "minecraft:block/orientable_with_bottom",
   "textures": {
     "front": "ae2lt:block/large_overload_factory/controller_front",
-    "side": "ae2lt:block/generics/back",
-    "top": "ae2lt:block/generics/top",
-    "bottom": "ae2lt:block/generics/bottom",
-    "particle": "ae2lt:block/generics/back"
+    "side": "ae2lt:block/large_overload_factory/controller_side",
+    "top": "ae2lt:block/large_overload_factory/controller_top",
+    "bottom": "ae2lt:block/large_overload_factory/controller_bottom",
+    "particle": "ae2lt:block/large_overload_factory/controller_side"
   }
 }

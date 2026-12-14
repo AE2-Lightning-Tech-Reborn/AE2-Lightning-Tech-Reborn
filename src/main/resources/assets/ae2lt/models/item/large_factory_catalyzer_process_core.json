@@ -1,7 +1,6 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "ae2lt:item/lightning_collapse_matrix",
-    "layer1": "ae2:item/calculation_processor"
+    "layer0": "ae2lt:item/large_overload_factory/catalyzer_process_core"
   }
 }
