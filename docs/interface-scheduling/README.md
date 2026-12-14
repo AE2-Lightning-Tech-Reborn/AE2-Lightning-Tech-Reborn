@@ -36,7 +36,7 @@
 |---|---|---|
 | 1. 导入和导出短窗口 | [OverloadedInterfaceBlockEntity](../../src/main/java/com/moakiee/ae2lt/blockentity/OverloadedInterfaceBlockEntity.java) 的 `CooldownTracker.onFail`（`ExportTransferState.rejected` 共用） | **已完成**：4 组单测与两档无线时间轮 GameTest 均 `missed=[]`（20/20），持续恢复 28/15 tick（≤80/20），冷轮询增幅 ~1% 不超预算 |
 | 2. 定向缺频道供电 | 同一文件的 `tickEnergyTransfer`、`tickNormalEnergy`，对照[无线分配器](../../src/main/java/com/moakiee/ae2lt/logic/energy/WirelessEnergyDistributor.java) 补充 `isActive()` | **已完成**：定向与无线均满足 `inactiveFe=0`，恢复频道后重新供电，未绑定的相邻目标不获电 |
-| 3. 冷连接与热路径成本 | `refreshIOWheel`、`pollIOWheel`、`ConnectionState.resolveWrappers`、导出配置检查、原生木桶单次 `setChanged()`、批量收发、规范化槽键与定向供电缓存 | **Round 1–4 已完成**：`export-empty-1024` I/O P99 降 99.7%，`export-mismatch-1024` 降 58.8%，`export-continuous-256x27` I/O 均值降至 0.980 ms（-89.4%），`1024x27` 导入 I/O 均值降至 2.675 ms（-90.8%，P99 3.915 ms）；开展边际效应验证 |
+| 3. 冷连接与热路径成本 | `refreshIOWheel`、`pollIOWheel`、`ConnectionState.resolveWrappers`、导出配置检查、原生木桶单次 `setChanged()`、批量收发、规范化槽键与定向供电缓存 | **已完成（触达边际效应）**：Round 1–4 经 5 轮独立 JVM 正式对照保留；`export-empty-1024` I/O P99 降 99.7%，`export-mismatch-1024` 降 58.8%，`export-continuous-256x27` I/O 均值降至 0.980 ms（-89.4%，P99 2.027 ms），`1024x27` 导入 I/O 均值降至 2.675 ms（-90.8%，P99 3.915 ms）；Round 5–6 连续两轮深挖无净正收益已回退 |
 
 ## 每次修改后的回归
 

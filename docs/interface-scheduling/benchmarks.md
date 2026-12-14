@@ -138,3 +138,9 @@ $source = Join-Path $baseline 'src/main/java/com/moakiee/ae2lt/blockentity/Overl
 | `1024x27` | 整 tick 均值 / P99（ms） | 42.557 / 58.407 | 17.373 / 25.867 | **15.605 / 23.205** | -10.2% / -63.3%（均值） |
 | `1024x27` | 无线 I/O 均值 / P99（ms） | 29.029 / 39.091 | 3.398 / 4.745 | **2.675 / 3.915** | **-21.3%** / **-90.8%**（均值） |
 | `1024x27` | GC 占比 | 1.100% | 0.427% | **0.383%** | -10.3% / -65.2% |
+
+### 回退实验与边际效应收口边界（Round 5–6）
+
+- **Round 5（已回退）**：在 `ConnectionState` 上接入 NeoForge `ICapabilityInvalidationListener`，未失效时跳过 20-tick 分片中的 `getBlockEntity` 与 `createWrapper`。`export-mismatch-1024` 快筛 I/O 均值 `0.054–0.059 ms`、P99 `0.484–0.540 ms`，较 Round 2（`0.0456 ms` / `0.418 ms`）无正收益——剩余开销已由每 20 tick 一次的 `getOrRefreshValidConnections` 校验主导。
+- **Round 6（已回退）**：将 `scanDirectBarrelSlots` 每桶单次 AE 能量检查/扣费进一步合并至整 tick 预算。`1024x27` 快筛相对基线占比（10.75%）未优于 Round 4（9.21%），且空闲对照因提前能量探测增加 `ioP99` 毛刺（`0.901 → 2.376 ms`）。
+- **边际效应边界**：连续两轮对主要剩余热点的深挖均无净正收益，确认收口。当前剩余开销主要由原版物理与外部契约下限决定：`export-continuous-256x27` 剩余 `0.980 ms`（256 次原生木桶比较器 `setChanged()` + 6,912 次 `ItemStack` 构建 + 27 次 ME 提取），`1024x27` 剩余 `2.675 ms`（1,024 次原生木桶 `setChanged()` + 27,648 次槽位遍历），`export-empty-1024` 已压至 `0.0006 ms`。
