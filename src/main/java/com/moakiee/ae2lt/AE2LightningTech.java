@@ -241,6 +241,12 @@ public class AE2LightningTech {
                         output.accept(ModBlocks.MATTER_WARPING_MATRIX_PATTERN_STORAGE_T3);
                         output.accept(ModItems.MATTER_WARPING_MATRIX_PATTERN_STORAGE_UPGRADE);
 
+                        // 大型过载处理工厂
+                        com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRegistration.PARTS.values()
+                                .forEach(b -> output.accept(b.get()));
+                        com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRegistration.PROCESS_CORES.values()
+                                .forEach(i -> output.accept(i.get()));
+
                         // 基础材料与中间产物
                         output.accept(ModItems.OVERLOAD_CRYSTAL);
                         output.accept(ModItems.OVERLOAD_CRYSTAL_DUST);
@@ -353,6 +359,7 @@ public class AE2LightningTech {
         ModFumos.register();
         LegacyRegistryAliases.register();
         ModBlocks.BLOCKS.register(modEventBus);
+        com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRegistration.register(modEventBus);
         ModBlockEntities.BLOCK_ENTITY_TYPES.register(modEventBus);
         ModEntities.ENTITY_TYPES.register(modEventBus);
         CelestweaveArmorMaterials.ARMOR_MATERIALS.register(modEventBus);

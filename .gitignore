@@ -89,6 +89,8 @@ CLAUDE.local.md
 !docs/overload-factory-borrowed-recipes.md
 run-overload-factory-gametest/
 run-overload-factory-client/
+run-large-factory-gametest/
+run-large-factory-client/
 run-wireless-gametest/
 run-cell-workbench-gametest/
 
@@ -97,3 +99,4 @@ run-cell-workbench-gametest/
 !docs/tianshu-pattern-migration.md
 !docs/tianshu-omniversal-tab-crash-2026-11-07.md
 !docs/pigmee-tech-extraction.zh-CN.md
+!docs/large-overload-factory-implementation.md

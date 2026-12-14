@@ -11,7 +11,7 @@ item_ids:
 
 <ItemImage id="ae2lt:overload_processing_factory" scale="2" float="left" />
 
-**过载处理工厂**是本模组的主力批量加工设备，支持物品与流体同时输入/输出，并通过多枚闪电坍缩矩阵提供高并行吞吐。
+**过载处理工厂**是本模组的主力批量加工设备，支持物品与流体同时输入/输出，并通过多枚闪电坍缩矩阵提供高并行吞吐。带有独立 ME 加工仓室的多方块版本见[大型过载处理工厂](large-overload-factory.md)。
 
 ## 槽位与缓存
 

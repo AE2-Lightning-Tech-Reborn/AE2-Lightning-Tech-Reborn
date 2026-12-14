@@ -11,9 +11,11 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -23,6 +25,8 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 import com.moakiee.ae2lt.blockentity.FirmamentConversionCoreBlockEntity;
 import com.moakiee.ae2lt.registry.ModBlockEntities;
@@ -32,12 +36,39 @@ public class FirmamentConversionCoreBlock extends Block implements EntityBlock {
 
     public FirmamentConversionCoreBlock(BlockBehaviour.Properties properties) {
         super(properties);
-        registerDefaultState(stateDefinition.any().setValue(ADVANCED, false));
+        registerDefaultState(stateDefinition.any()
+                .setValue(ADVANCED, false)
+                .setValue(MultiblockStateProperties.FORMED, false));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(ADVANCED);
+        builder.add(ADVANCED, MultiblockStateProperties.FORMED);
+    }
+
+    @Override
+    protected RenderShape getRenderShape(BlockState state) {
+        return state.getValue(MultiblockStateProperties.FORMED) ? RenderShape.INVISIBLE : RenderShape.MODEL;
+    }
+
+    @Override
+    protected VoxelShape getOcclusionShape(BlockState state, BlockGetter level, BlockPos pos) {
+        return state.getValue(MultiblockStateProperties.FORMED) ? Shapes.empty() : super.getOcclusionShape(state, level, pos);
+    }
+
+    @Override
+    protected boolean propagatesSkylightDown(BlockState state, BlockGetter level, BlockPos pos) {
+        return state.getValue(MultiblockStateProperties.FORMED) || super.propagatesSkylightDown(state, level, pos);
+    }
+
+    @Override
+    protected int getLightBlock(BlockState state, BlockGetter level, BlockPos pos) {
+        return state.getValue(MultiblockStateProperties.FORMED) ? 0 : super.getLightBlock(state, level, pos);
+    }
+
+    @Override
+    protected float getShadeBrightness(BlockState state, BlockGetter level, BlockPos pos) {
+        return state.getValue(MultiblockStateProperties.FORMED) ? 1.0F : super.getShadeBrightness(state, level, pos);
     }
 
     @Override
@@ -47,6 +78,9 @@ public class FirmamentConversionCoreBlock extends Block implements EntityBlock {
             BlockPos pos,
             Player player,
             BlockHitResult hitResult) {
+        if (state.getValue(MultiblockStateProperties.FORMED)) {
+            return com.moakiee.ae2lt.machine.largeoverload.LargeFactoryMenu.openController(level, pos, player);
+        }
         if (!(level.getBlockEntity(pos) instanceof FirmamentConversionCoreBlockEntity be)) {
             return InteractionResult.PASS;
         }
@@ -66,6 +100,9 @@ public class FirmamentConversionCoreBlock extends Block implements EntityBlock {
             Player player,
             InteractionHand hand,
             BlockHitResult hit) {
+        if (state.getValue(MultiblockStateProperties.FORMED)) {
+            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        }
         if (stack.isEmpty() || !(level.getBlockEntity(pos) instanceof FirmamentConversionCoreBlockEntity be)) {
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }

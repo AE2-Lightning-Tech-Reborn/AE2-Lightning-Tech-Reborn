@@ -9,6 +9,7 @@
     "OverloadAlloyAnvilFallingMixin",
     "OverloadAlloyAnvilMenuMixin",
     "ServerLevelMixin",
+    "LargeFactoryChunkChangeMixin",
     "WirelessTerminalCoverageMixin",
     "WirelessEnergyTargetRemovalMixin",
     "WirelessEnergyMachineTickMixin",
