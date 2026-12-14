@@ -36,7 +36,7 @@
 ## 收发、背压和补货
 
 - **主动导入**。`hasAutoImportWork` 检查精确过滤计划。排除已经配置为供给的资源。精确过滤可按类型取键，模糊或反向过滤保留动态判断。物品槽路径读取实际抽取量，其他存储走包装器。接管后进入持久缓冲。
-- **导出**。`runExport` 按目标和类型取得 [InterfaceExportPlan](../../src/main/java/com/moakiee/ae2lt/blockentity/InterfaceExportPlan.java)。存在无限物品配置且有多个不同键时，重复键共用轮转顺序，组内保留槽序。共享输入槽依据消耗进度让位。实际写入少于从 ME 提取的数量时，差额进入主动缓冲。快速档唯一有界物品键的原生木桶导出通过 `flushBatchedBarrelExports` 跨目标合并 ME 提取、按精确能量单次扣费并每桶每 tick 仅触发一次 `setChanged()`；原生木桶导入亦通过 `scanDirectBarrelSlots` 单桶合并扣费与 `setChanged()`。
+- **导出**。`runExport` 按目标和类型取得 [InterfaceExportPlan](../../src/main/java/com/moakiee/ae2lt/blockentity/InterfaceExportPlan.java)。存在无限物品配置且有多个不同键时，重复键共用轮转顺序，组内保留槽序。共享输入槽依据消耗进度让位。实际写入少于从 ME 提取的数量时，差额进入主动缓冲。快速档有限单组物品直走 `IItemHandler`（`InvWrapper`）的 `exportItemKey`，不绕过外部容器的 `IItemHandler` 契约。
 - **主动缓冲**。常规提交间隔 5 tick，初始切片 16,384 个键。有进展且存在未访问尾部时可连续提交，无拒收的续片可扩大。按资源类型累计，完整一轮拒收才锁定该类型 20 tick，有进展即可提前解除。检查吞吐时同时跟踪网络、目标和缓冲总量。
 - **被动输入**。[BufferedInterfaceInput](../../src/main/java/com/moakiee/ae2lt/logic/interfaces/BufferedInterfaceInput.java) 最多容纳 1,024 个键，每种类型共享 `36 × 1024 × 每字节数量` 的空间。模拟不占空间，实际接管时扣能一次，按位置错开 5 tick 周期，每轮最多 128 个键。世界存档保存两种缓冲，拆机物品携带被动缓冲，内存卡复制配置。
 - **合成补货**。[OverloadedInterfaceCrafting](../../src/main/java/com/moakiee/ae2lt/logic/interfaces/OverloadedInterfaceCrafting.java) 合并同键需求，扣除网络库存与在途数量。覆盖量为零时，取有限目标总量与无限槽启动量 `1024 × 每字节数量` 的较大值。失败重试间隔为 100 tick。

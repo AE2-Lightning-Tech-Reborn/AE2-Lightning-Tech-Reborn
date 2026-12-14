@@ -162,7 +162,6 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     private boolean importBufferFlushLimited;
     private int importBufferRemainingKeys;
     private boolean exportConfigCacheValid;
-    private boolean exportItemBatchEligible;
 
     // ── WirelessConnection ───────────────────────────────────────────────
 
@@ -941,35 +940,6 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     private int ioScheduleGeneration = 1;
     private boolean ioWheelDirty = true;
     private final DirectedEnergyCache directedEnergyCache = new DirectedEnergyCache();
-    private final List<BatchedBarrelExport> batchedBarrelExports = new ArrayList<>();
-    private final long[] batchKeyDemand = new long[SLOT_COUNT];
-    private final long[] batchKeyExtracted = new long[SLOT_COUNT];
-    private final boolean[] batchKeyNeedsStockCheck = new boolean[SLOT_COUNT];
-    private final boolean[] batchKeyHasStock = new boolean[SLOT_COUNT];
-    private int[] batchWant = new int[0];
-    private int[] batchSlot = new int[0];
-    private final int[] importBatchSlot = new int[32];
-    private final AEItemKey[] importBatchKey = new AEItemKey[32];
-    private final int[] importBatchCount = new int[32];
-    private final int[] importBatchTake = new int[32];
-    private final int[] importBatchCap = new int[32];
-
-    private static final class BatchedBarrelExport {
-        IoScheduledEntry entry;
-        MEStorage wrapper;
-        BarrelBlockEntity barrel;
-        net.minecraft.core.NonNullList<ItemStack> items;
-        int maxStack;
-        InterfaceExportPlan plan;
-
-        void reset() {
-            entry = null;
-            wrapper = null;
-            barrel = null;
-            items = null;
-            plan = null;
-        }
-    }
 
     // ── Instance fields ──────────────────────────────────────────────────
 
@@ -1441,7 +1411,6 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         exactImportPlan = null;
         exportConfigCache.clear();
         exportConfigCacheValid = false;
-        exportItemBatchEligible = false;
         exportBlacklistCache = Set.of();
         exportBlacklistTick = -1;
         alertGridTicker();
@@ -1687,14 +1656,6 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
 
         java.util.function.Predicate<AEKeyType> neededFilter =
                 type -> isKeyTypeNeeded(type, activeImport, activeExport);
-        List<ExportConfigEntry> batchableItemEntries = null;
-        if (activeExport && ioSpeedMode == IOSpeedMode.FAST) {
-            refreshExportConfigCache();
-            if (exportItemBatchEligible) {
-                batchableItemEntries = exportConfigCache.get(AEKeyType.items());
-            }
-        }
-        int batchedCount = 0;
         for (var entry : dueIoEntries) {
             if (!isEntryStillValid(entry)) continue;
 
@@ -1720,313 +1681,12 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
 
             if (entry.direction == IoDirection.IMPORT) {
                 runExtract(entry.state, entry.keyType, wrapper, source, now, IMPORT_TRANSFER_LIMIT);
-                rescheduleEntry(entry, now);
-            } else if (batchableItemEntries != null && entry.keyType == AEKeyType.items()
-                    && wrapper instanceof ExternalStorageFacade) {
-                var handler = entry.state.resolveItemHandler();
-                var target = entry.state.storageBERef != null ? entry.state.storageBERef.get() : null;
-                var directBarrel = handler != null ? asDirectVanillaBarrel(target, handler) : null;
-                if (directBarrel != null) {
-                    var items = ((com.moakiee.ae2lt.mixin.BarrelBlockEntityAccessor) directBarrel).ae2lt$getItems();
-                    if (items.size() <= 32) {
-                        BatchedBarrelExport slotObj;
-                        if (batchedCount < batchedBarrelExports.size()) {
-                            slotObj = batchedBarrelExports.get(batchedCount);
-                        } else {
-                            slotObj = new BatchedBarrelExport();
-                            batchedBarrelExports.add(slotObj);
-                        }
-                        slotObj.entry = entry;
-                        slotObj.wrapper = wrapper;
-                        slotObj.barrel = directBarrel;
-                        slotObj.items = items;
-                        slotObj.maxStack = directBarrel.getMaxStackSize();
-                        slotObj.plan = entry.state.exportPlan(AEKeyType.items(), batchableItemEntries);
-                        batchedCount++;
-                        continue;
-                    }
-                }
-                runExport(entry.state, entry.keyType, wrapper, meStorage, source, now);
-                rescheduleEntry(entry, now);
             } else {
                 runExport(entry.state, entry.keyType, wrapper, meStorage, source, now);
-                rescheduleEntry(entry, now);
             }
-        }
-        if (batchedCount == 1) {
-            var single = batchedBarrelExports.get(0);
-            runExport(single.entry.state, single.entry.keyType, single.wrapper, meStorage, source, now);
-            rescheduleEntry(single.entry, now);
-            single.reset();
-        } else if (batchedCount > 1) {
-            flushBatchedBarrelExports(batchedCount, batchableItemEntries, grid, meStorage, source, now);
+            rescheduleEntry(entry, now);
         }
         dueIoEntries.clear();
-    }
-
-    private void flushBatchedBarrelExports(int count, List<ExportConfigEntry> entries,
-                                           appeng.api.networking.IGrid grid, MEStorage me,
-                                           IActionSource src, long now) {
-        int keyCount = entries.size();
-        int totalCells = count * keyCount;
-        if (batchWant.length < totalCells) {
-            batchWant = new int[totalCells];
-            batchSlot = new int[totalCells];
-        }
-        java.util.Arrays.fill(batchKeyDemand, 0, keyCount, 0L);
-        java.util.Arrays.fill(batchKeyExtracted, 0, keyCount, 0L);
-        java.util.Arrays.fill(batchKeyNeedsStockCheck, 0, keyCount, false);
-        java.util.Arrays.fill(batchKeyHasStock, 0, keyCount, false);
-
-        double totalAeCost = 0.0;
-        for (int b = 0; b < count; b++) {
-            totalAeCost += planBatchedBarrel(batchedBarrelExports.get(b), entries, b * keyCount, now);
-        }
-
-        // Preserve exact sequential cutoff order under scarce AE power.
-        if (totalAeCost > 0.0 && !PowerCostUtil.canAfford(grid, totalAeCost)) {
-            for (int b = 0; b < count; b++) {
-                var target = batchedBarrelExports.get(b);
-                runExport(target.entry.state, target.entry.keyType, target.wrapper, me, src, now);
-                rescheduleEntry(target.entry, now);
-                target.reset();
-            }
-            return;
-        }
-
-        for (int k = 0; k < keyCount; k++) {
-            var key = entries.get(k).key();
-            long demand = batchKeyDemand[k];
-            if (demand > 0L) {
-                long extracted = me.extract(key, demand, Actionable.MODULATE, src);
-                batchKeyExtracted[k] = extracted;
-                if (batchKeyNeedsStockCheck[k]) {
-                    batchKeyHasStock[k] = extracted >= demand
-                            ? me.extract(key, 1, Actionable.SIMULATE, src) > 0
-                            : extracted > 0;
-                }
-            } else if (batchKeyNeedsStockCheck[k]) {
-                batchKeyHasStock[k] = me.extract(key, entries.get(k).maxAmount(), Actionable.SIMULATE, src) > 0;
-            }
-        }
-
-        double actualAeCost = 0.0;
-        for (int b = 0; b < count; b++) {
-            actualAeCost += applyBatchedBarrel(batchedBarrelExports.get(b), entries, b * keyCount, now);
-        }
-        if (actualAeCost > 0.0) {
-            PowerCostUtil.consumeRaw(grid, actualAeCost);
-        }
-        for (int k = 0; k < keyCount; k++) {
-            long leftover = batchKeyExtracted[k];
-            if (leftover > 0L) {
-                addToImportBuffer(entries.get(k).key(), leftover);
-                saveImportBufferChanges(now);
-            }
-        }
-    }
-
-    private double planBatchedBarrel(BatchedBarrelExport target, List<ExportConfigEntry> entries,
-                                     int base, long now) {
-        var items = target.items;
-        int slots = items.size();
-        int barrelMaxStack = target.maxStack;
-        var transfers = target.plan.transfers();
-        int keyCount = entries.size();
-
-        int fullSlotMask = 0;
-        boolean hasAnyRoom = false;
-        for (int slot = 0; slot < slots; slot++) {
-            var stack = items.get(slot);
-            if (stack.isEmpty()) {
-                hasAnyRoom = true;
-            } else if (stack.getCount() < Math.min(barrelMaxStack, stack.getMaxStackSize())) {
-                hasAnyRoom = true;
-            } else {
-                fullSlotMask |= (1 << slot);
-            }
-        }
-        if (!hasAnyRoom) {
-            for (int k = 0; k < keyCount; k++) {
-                if (now < transfers[k].untilTick) {
-                    batchWant[base + k] = 0;
-                } else {
-                    batchWant[base + k] = -1;
-                    batchKeyNeedsStockCheck[k] = true;
-                }
-                batchSlot[base + k] = -1;
-            }
-            return 0.0;
-        }
-
-        double aeCost = 0.0;
-        int unavailableMask = fullSlotMask;
-        for (int k = 0; k < keyCount; k++) {
-            var transfer = transfers[k];
-            if (now < transfer.untilTick) {
-                batchWant[base + k] = 0;
-                batchSlot[base + k] = -1;
-                continue;
-            }
-            var entry = entries.get(k);
-            var itemKey = (AEItemKey) entry.key();
-            int requested = (int) entry.maxAmount();
-            var requestedStack = itemKey.getReadOnlyStack();
-            int baseLimit = Math.min(requestedStack.getMaxStackSize(), barrelMaxStack);
-            int preferred = transfer.preferredSlot;
-            if (preferred < 0 || preferred >= slots) preferred = -1;
-
-            if (preferred >= 0 && (unavailableMask & (1 << preferred)) == 0) {
-                var prefStack = items.get(preferred);
-                if (prefStack.isEmpty()) {
-                    int take = Math.min(requested, Math.max(0, baseLimit));
-                    if (take > 0) {
-                        unavailableMask |= (1 << preferred);
-                        batchWant[base + k] = take;
-                        batchSlot[base + k] = preferred;
-                        batchKeyDemand[k] += take;
-                        aeCost += PowerCostUtil.cost(itemKey, take);
-                        continue;
-                    }
-                } else if (ItemStack.isSameItemSameComponents(requestedStack, prefStack)) {
-                    int limit = Math.min(baseLimit, prefStack.getMaxStackSize());
-                    int room = Math.max(0, limit - prefStack.getCount());
-                    if (room >= requested) {
-                        batchWant[base + k] = requested;
-                        batchSlot[base + k] = preferred;
-                        batchKeyDemand[k] += requested;
-                        aeCost += PowerCostUtil.cost(itemKey, requested);
-                        continue;
-                    }
-                }
-            }
-
-            int accepted = 0;
-            int singleSlot = -1;
-            int tempEmptyMask = 0;
-            if (preferred >= 0 && (unavailableMask & (1 << preferred)) == 0) {
-                var stack = items.get(preferred);
-                if (stack.isEmpty()) {
-                    int room = Math.min(requested, Math.max(0, baseLimit));
-                    if (room > 0) {
-                        accepted = room;
-                        singleSlot = preferred;
-                        tempEmptyMask |= (1 << preferred);
-                    }
-                } else if (ItemStack.isSameItemSameComponents(requestedStack, stack)) {
-                    int limit = Math.min(baseLimit, stack.getMaxStackSize());
-                    int room = Math.min(requested, Math.max(0, limit - stack.getCount()));
-                    if (room > 0) {
-                        accepted = room;
-                        singleSlot = preferred;
-                    }
-                }
-            }
-            for (int slot = 0; slot < slots && accepted < requested; slot++) {
-                if (slot == preferred || ((unavailableMask | tempEmptyMask) & (1 << slot)) != 0) continue;
-                var stack = items.get(slot);
-                if (stack.isEmpty()) {
-                    int room = Math.min(requested - accepted, Math.max(0, baseLimit));
-                    if (room > 0) {
-                        singleSlot = accepted == 0 ? slot : -1;
-                        if (accepted == 0) transfer.preferredSlot = slot;
-                        accepted += room;
-                        tempEmptyMask |= (1 << slot);
-                    }
-                } else if (ItemStack.isSameItemSameComponents(requestedStack, stack)) {
-                    int limit = Math.min(baseLimit, stack.getMaxStackSize());
-                    int room = Math.min(requested - accepted, Math.max(0, limit - stack.getCount()));
-                    if (room > 0) {
-                        singleSlot = accepted == 0 ? slot : -1;
-                        if (accepted == 0) transfer.preferredSlot = slot;
-                        accepted += room;
-                    }
-                }
-            }
-            if (accepted > 0) {
-                unavailableMask |= tempEmptyMask;
-                batchWant[base + k] = accepted;
-                batchSlot[base + k] = singleSlot;
-                batchKeyDemand[k] += accepted;
-                aeCost += PowerCostUtil.cost(itemKey, accepted);
-            } else {
-                batchWant[base + k] = -1;
-                batchSlot[base + k] = -1;
-                batchKeyNeedsStockCheck[k] = true;
-            }
-        }
-        return aeCost;
-    }
-
-    private double applyBatchedBarrel(BatchedBarrelExport target, List<ExportConfigEntry> entries,
-                                      int base, long now) {
-        var items = target.items;
-        int barrelMaxStack = target.maxStack;
-        var transfers = target.plan.transfers();
-        int keyCount = entries.size();
-        long next = Long.MAX_VALUE;
-        boolean barrelDirty = false;
-        double actualAeCost = 0.0;
-        try {
-            for (int k = 0; k < keyCount; k++) {
-                var transfer = transfers[k];
-                int want = batchWant[base + k];
-                if (want > 0) {
-                    long avail = batchKeyExtracted[k];
-                    if (avail <= 0L) {
-                        transfer.unavailable(now, ioSpeedMode);
-                    } else {
-                        var entry = entries.get(k);
-                        var itemKey = (AEItemKey) entry.key();
-                        int give = (int) Math.min(want, avail);
-                        batchKeyExtracted[k] = avail - give;
-                        int fastSlot = batchSlot[base + k];
-                        int inserted;
-                        if (fastSlot >= 0) {
-                            var existing = items.get(fastSlot);
-                            if (existing.isEmpty()) {
-                                items.set(fastSlot, itemKey.toStack(give));
-                            } else {
-                                existing.grow(give);
-                            }
-                            inserted = give;
-                            transfer.preferredSlot = fastSlot;
-                        } else {
-                            inserted = (int) insertIntoDirectBarrel(transfer, items, barrelMaxStack, itemKey, give);
-                        }
-                        if (inserted > 0) {
-                            actualAeCost += PowerCostUtil.cost(itemKey, inserted);
-                            boolean requestLimited = want >= entry.maxAmount() || give < want || inserted < give;
-                            transfer.accepted(now, inserted, requestLimited, ioSpeedMode, -1);
-                            barrelDirty = true;
-                        } else {
-                            transfer.rejected(now, ioSpeedMode);
-                        }
-                        int overflow = give - inserted;
-                        if (overflow > 0) {
-                            addToImportBuffer(itemKey, overflow);
-                            saveImportBufferChanges(now);
-                        }
-                    }
-                } else if (want == -1) {
-                    if (batchKeyHasStock[k]) {
-                        transfer.rejected(now, ioSpeedMode, -1);
-                    } else {
-                        transfer.unavailable(now, ioSpeedMode);
-                    }
-                }
-                next = Math.min(next, transfer.untilTick);
-            }
-        } finally {
-            if (barrelDirty) {
-                target.barrel.setChanged();
-            }
-            var cd = target.entry.state.cdFor(AEKeyType.items(), IoDirection.EXPORT);
-            cd.cooldownUntil = Math.max(now + 1, next);
-            rescheduleEntry(target.entry, now);
-            target.reset();
-        }
-        return actualAeCost;
     }
 
     private void refreshIOWheel(ServerLevel sl, List<WirelessConnection> valid,
@@ -2145,12 +1805,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         if (handler != null) {
             // NORMAL observes each occupied output slot in the existing drain
             // pass. Empty unrelated slots are never counted as output capacity.
-            var target = state.storageBERef != null ? state.storageBERef.get() : null;
-            var directBarrel = asDirectVanillaBarrel(target, handler);
-            moved = directBarrel != null
-                    ? scanDirectBarrelSlots(directBarrel, state.importSlotKeys, transferLimit, cd, now)
-                    : scanItemHandlerSlots(handler, state.importSlotKeys, transferLimit, cd, now);
-            return moved;
+            return scanItemHandlerSlots(handler, state.importSlotKeys, transferLimit, cd, now);
         } else if (exactFilterKeys != null) {
             moved = extractExactImportKeys(keyType, wrapper, src, transferLimit, exactFilterKeys);
         } else {
@@ -2247,163 +1902,6 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         return plan == null || plan.allowsType(keyType);
     }
 
-    @Nullable
-    private static BarrelBlockEntity asDirectVanillaBarrel(@Nullable BlockEntity target, IItemHandler handler) {
-        if (target != null
-                && target.getClass() == BarrelBlockEntity.class
-                && handler.getClass() == net.neoforged.neoforge.items.wrapper.InvWrapper.class
-                && ((net.neoforged.neoforge.items.wrapper.InvWrapper) handler).getInv() == target
-                && target instanceof com.moakiee.ae2lt.mixin.BarrelBlockEntityAccessor) {
-            var barrel = (BarrelBlockEntity) target;
-            if (barrel.getLootTable() == null) {
-                return barrel;
-            }
-        }
-        return null;
-    }
-
-    /** Batched single-setChanged drain for exact vanilla BarrelBlockEntity + InvWrapper targets. */
-    private long scanDirectBarrelSlots(BarrelBlockEntity barrel, ImportSlotKeyCache cache, long transferLimit,
-                                       CooldownTracker cd, long now) {
-        var items = ((com.moakiee.ae2lt.mixin.BarrelBlockEntityAccessor) barrel).ae2lt$getItems();
-        int slots = items.size();
-        int barrelMaxStack = barrel.getMaxStackSize();
-        long budget = transferLimit;
-        long moved = 0;
-        cache.prepareSlots(slots);
-        boolean batching = ioSpeedMode == IOSpeedMode.NORMAL;
-        if (batching) cache.prepareBudgets(slots);
-        int nextDrain = NORMAL_CD_MAX;
-        var grid = getMainNode().getGrid();
-        var blacklist = getExportBlacklist();
-        boolean hasBlacklist = !blacklist.isEmpty();
-        boolean hasFilter = importFilterKeys != null;
-
-        if (slots <= 32) {
-            int eligible = 0;
-            long plannedBudget = budget;
-            double totalAeCost = 0.0;
-            for (int slot = 0; slot < slots && plannedBudget > 0; slot++) {
-                var stack = items.get(slot);
-                if (stack.isEmpty()) {
-                    if (batching) cache.forgetDrain(slot);
-                    continue;
-                }
-                var key = cache.keyForSlot(slot, stack, plainItemKeyCache);
-                if (key == null || (hasBlacklist && blacklist.contains(key))
-                        || (hasFilter && !importFilterMatcher.test(key))) {
-                    if (batching) cache.forgetDrain(slot);
-                    continue;
-                }
-                int count = stack.getCount();
-                int request = (int) Math.min(count, plannedBudget);
-                importBatchSlot[eligible] = slot;
-                importBatchKey[eligible] = key;
-                importBatchCount[eligible] = count;
-                importBatchTake[eligible] = request;
-                importBatchCap[eligible] = batching ? Math.min(barrelMaxStack, stack.getMaxStackSize()) : 0;
-                totalAeCost += PowerCostUtil.cost(key, request);
-                plannedBudget -= request;
-                eligible++;
-            }
-            if (eligible == 0) {
-                cd.onFail(now, ioSpeedMode);
-                return 0;
-            }
-            if (totalAeCost <= 0.0 || PowerCostUtil.canAfford(grid, totalAeCost)) {
-                boolean barrelDirty = false;
-                try {
-                    for (int i = 0; i < eligible; i++) {
-                        int slot = importBatchSlot[i];
-                        var key = importBatchKey[i];
-                        int count = importBatchCount[i];
-                        int take = importBatchTake[i];
-                        if (take >= count) {
-                            items.set(slot, ItemStack.EMPTY);
-                        } else {
-                            items.get(slot).shrink(take);
-                        }
-                        addToImportBuffer(key, take);
-                        barrelDirty = true;
-                        if (batching) {
-                            nextDrain = Math.min(nextDrain,
-                                    cache.drained(slot, now, count, take, importBatchCap[i]));
-                        }
-                        moved += take;
-                        budget -= take;
-                        importBatchKey[i] = null;
-                    }
-                    if (totalAeCost > 0.0) {
-                        PowerCostUtil.consumeRaw(grid, totalAeCost);
-                    }
-                } finally {
-                    if (barrelDirty) {
-                        barrel.setChanged();
-                    }
-                }
-                if (moved > 0) {
-                    saveImportBufferChanges(now);
-                    cd.onSuccess(now, ioSpeedMode);
-                    if (batching && budget > 0) cd.cooldownUntil = now + nextDrain;
-                } else {
-                    cd.onFail(now, ioSpeedMode);
-                }
-                return moved;
-            }
-            java.util.Arrays.fill(importBatchKey, 0, eligible, null);
-        }
-
-        var energyAccess = passEnergyAccess;
-        boolean barrelDirty = false;
-        try {
-            for (int slot = 0; slot < slots && budget > 0; slot++) {
-                var stack = items.get(slot);
-                if (stack.isEmpty()) {
-                    if (batching) cache.forgetDrain(slot);
-                    continue;
-                }
-                var key = cache.keyForSlot(slot, stack, plainItemKeyCache);
-                if (key == null || (hasBlacklist && blacklist.contains(key))
-                        || (hasFilter && !importFilterMatcher.test(key))) {
-                    if (batching) cache.forgetDrain(slot);
-                    continue;
-                }
-                int count = stack.getCount();
-                int capacity = batching ? Math.min(barrelMaxStack, stack.getMaxStackSize()) : 0;
-                long request = Math.min(count, budget);
-                long affordable = energyAccess.maxAffordable(grid, key, request);
-                long extracted = 0;
-                if (affordable > 0) {
-                    int take = (int) Math.min(count, affordable);
-                    if (take >= count) {
-                        items.set(slot, ItemStack.EMPTY);
-                    } else {
-                        stack.shrink(take);
-                    }
-                    addToImportBuffer(key, take);
-                    energyAccess.consume(grid, key, take);
-                    extracted = take;
-                    barrelDirty = true;
-                }
-                if (batching) nextDrain = Math.min(nextDrain, cache.drained(slot, now, count, extracted, capacity));
-                moved += extracted;
-                budget -= extracted;
-            }
-        } finally {
-            if (barrelDirty) {
-                barrel.setChanged();
-            }
-        }
-        if (moved > 0) {
-            saveImportBufferChanges(now);
-            cd.onSuccess(now, ioSpeedMode);
-            if (batching && budget > 0) cd.cooldownUntil = now + nextDrain;
-        } else {
-            cd.onFail(now, ioSpeedMode);
-        }
-        return moved;
-    }
-
     /** Walk each live item slot once instead of rescanning all slots per key. */
     private long scanItemHandlerSlots(IItemHandler handler, ImportSlotKeyCache cache, long transferLimit,
                                      CooldownTracker cd, long now) {
@@ -2415,14 +1913,18 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         var energyAccess = passEnergyAccess;
         if (batching) cache.prepareBudgets(slots);
         int nextDrain = NORMAL_CD_MAX;
+        var blacklist = getExportBlacklist();
+        boolean hasBlacklist = !blacklist.isEmpty();
+        boolean hasFilter = importFilterKeys != null;
         for (int slot = 0; slot < slots && budget > 0; slot++) {
             var stack = handler.getStackInSlot(slot);
             if (stack.isEmpty()) {
                 if (batching) cache.forgetDrain(slot);
                 continue;
             }
-            var key = cache.keyForSlot(slot, stack);
-            if (key == null || !isImportAllowed(key)) {
+            var key = cache.keyForSlot(slot, stack, plainItemKeyCache);
+            if (key == null || (hasBlacklist && blacklist.contains(key))
+                    || (hasFilter && !importFilterMatcher.test(key))) {
                 if (batching) cache.forgetDrain(slot);
                 continue;
             }
@@ -2515,10 +2017,6 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         var entries = exportEntriesForType(keyType);
         KeyCounter stock = null;
         IItemHandler directItemHandler = null;
-        BarrelBlockEntity directBarrel = null;
-        net.minecraft.core.NonNullList<ItemStack> directBarrelItems = null;
-        int directBarrelMaxStack = 0;
-        boolean barrelDirty = false;
         IItemHandler itemHandler = null;
         long moved = 0;
         long next = Long.MAX_VALUE;
@@ -2538,11 +2036,6 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
                             && handler.getClass() == net.neoforged.neoforge.items.wrapper.InvWrapper.class
                             && ((net.neoforged.neoforge.items.wrapper.InvWrapper) handler).getInv() == target) {
                         directItemHandler = handler;
-                        directBarrel = asDirectVanillaBarrel(target, handler);
-                        if (directBarrel != null) {
-                            directBarrelItems = ((com.moakiee.ae2lt.mixin.BarrelBlockEntityAccessor) directBarrel).ae2lt$getItems();
-                            directBarrelMaxStack = directBarrel.getMaxStackSize();
-                        }
                     }
                     if (ioSpeedMode == IOSpeedMode.NORMAL
                             && (state.exportStockTick == Long.MIN_VALUE || now < state.exportStockTick
@@ -2561,27 +2054,18 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
                 if (plan.shouldYield(index)) {
                     transfer.untilTick = now + 1;
                 } else if (now >= transfer.untilTick) {
-                    long inserted;
-                    if (directBarrelItems != null && entry.key() instanceof AEItemKey itemKey
-                            && entry.maxAmount() <= itemKey.getMaxStackSize()) {
-                        inserted = exportDirectBarrelKey(transfer, entry, directBarrelItems, directBarrelMaxStack,
-                                me, src, energyAccess, now, stock != null ? stock.get(entry.key()) : -1);
-                        if (inserted > 0) barrelDirty = true;
-                    } else if (directItemHandler != null && entry.key() instanceof AEItemKey itemKey
-                            && entry.maxAmount() <= itemKey.getMaxStackSize()) {
-                        inserted = exportItemKey(transfer, entry, directItemHandler, me, src, energyAccess, now,
-                                stock != null ? stock.get(entry.key()) : -1);
-                    } else {
-                        inserted = exportKey(transfer, entry, wrapper, me, src, energyAccess, now,
-                                stock != null ? stock.get(entry.key()) : -1);
-                    }
+                    long inserted = directItemHandler != null && entry.key() instanceof AEItemKey itemKey
+                            && entry.maxAmount() <= itemKey.getMaxStackSize()
+                            ? exportItemKey(transfer, entry, directItemHandler, me, src, energyAccess, now,
+                                    stock != null ? stock.get(entry.key()) : -1)
+                            : exportKey(transfer, entry, wrapper, me, src, energyAccess, now,
+                                    stock != null ? stock.get(entry.key()) : -1);
                     moved += inserted;
                     if (inserted > 0) plan.transferred(index, itemHandler, inserted, now);
                 }
                 next = Math.min(next, transfer.untilTick);
             }
         } finally {
-            if (barrelDirty) directBarrel.setChanged();
             if (stock != null) scanBuffer.release(stock);
         }
         var cd = state.cdFor(keyType, IoDirection.EXPORT);
@@ -2591,136 +2075,6 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
             cd.cooldownUntil = Math.max(now + 1, next);
         }
         return moved;
-    }
-
-    private long exportDirectBarrelKey(ExportTransferState transfer, ExportConfigEntry entry,
-                                       net.minecraft.core.NonNullList<ItemStack> items, int barrelMaxStack,
-                                       MEStorage me, IActionSource src,
-                                       PowerCostUtil.EnergyAccess energyAccess, long now, long stockBefore) {
-        var key = entry.key();
-        long requested = entry.maxAmount();
-        long target = Math.min(requested, Integer.MAX_VALUE);
-        if (target <= 0 || !(key instanceof AEItemKey itemKey)) {
-            transfer.unavailable(now, ioSpeedMode);
-            return 0;
-        }
-
-        long canAccept = simulateDirectBarrelInsertion(transfer, items, barrelMaxStack, itemKey, (int) target);
-        if (canAccept <= 0) {
-            if (me.extract(key, requested, Actionable.SIMULATE, src) <= 0) {
-                transfer.unavailable(now, ioSpeedMode);
-            } else {
-                transfer.rejected(now, ioSpeedMode, stockBefore);
-            }
-            return 0;
-        }
-
-        var grid = getMainNode().getGrid();
-        long affordable = energyAccess.maxAffordable(grid, key, canAccept);
-        if (affordable <= 0) {
-            transfer.unavailable(now, ioSpeedMode);
-            return 0;
-        }
-
-        long extracted = me.extract(key, affordable, Actionable.MODULATE, src);
-        if (extracted <= 0) {
-            transfer.unavailable(now, ioSpeedMode);
-            return 0;
-        }
-
-        long inserted = insertIntoDirectBarrel(transfer, items, barrelMaxStack, itemKey, (int) extracted);
-        if (inserted > 0) {
-            energyAccess.consume(grid, key, inserted);
-            boolean requestLimited = canAccept >= requested || affordable < canAccept || extracted < affordable
-                    || inserted < extracted;
-            transfer.accepted(now, inserted, requestLimited, ioSpeedMode, stockBefore);
-        } else {
-            transfer.rejected(now, ioSpeedMode);
-        }
-
-        long overflow = extracted - inserted;
-        if (overflow > 0) {
-            addToImportBuffer(key, overflow);
-            saveImportBufferChanges(now);
-        }
-        return inserted;
-    }
-
-    private static long simulateDirectBarrelInsertion(ExportTransferState transfer,
-                                                      net.minecraft.core.NonNullList<ItemStack> items,
-                                                      int barrelMaxStack, AEItemKey key, int amount) {
-        if (amount <= 0) return 0;
-        var requestedStack = key.getReadOnlyStack();
-        int baseLimit = Math.min(requestedStack.getMaxStackSize(), barrelMaxStack);
-        int slots = items.size();
-        int preferred = transfer.preferredSlot;
-        if (preferred < 0 || preferred >= slots) preferred = -1;
-        long accepted = 0;
-        if (preferred >= 0) {
-            accepted = directBarrelSlotRoom(items.get(preferred), requestedStack, baseLimit, amount);
-            if (accepted >= amount) return amount;
-        }
-        for (int slot = 0; slot < slots && accepted < amount; slot++) {
-            if (slot == preferred) continue;
-            long room = directBarrelSlotRoom(items.get(slot), requestedStack, baseLimit, amount - accepted);
-            if (room > 0) {
-                if (accepted == 0) transfer.preferredSlot = slot;
-                accepted += room;
-            }
-        }
-        return accepted;
-    }
-
-    private static long directBarrelSlotRoom(ItemStack stack, ItemStack requestedStack, int baseLimit, long requested) {
-        if (stack.isEmpty()) return Math.min(requested, Math.max(0, baseLimit));
-        if (!ItemStack.isSameItemSameComponents(requestedStack, stack)) return 0;
-        int limit = Math.min(baseLimit, stack.getMaxStackSize());
-        return Math.min(requested, Math.max(0, limit - stack.getCount()));
-    }
-
-    private static long insertIntoDirectBarrel(ExportTransferState transfer,
-                                               net.minecraft.core.NonNullList<ItemStack> items,
-                                               int barrelMaxStack, AEItemKey key, int amount) {
-        if (amount <= 0) return 0;
-        var requestedStack = key.getReadOnlyStack();
-        int baseLimit = Math.min(requestedStack.getMaxStackSize(), barrelMaxStack);
-        int slots = items.size();
-        int preferred = transfer.preferredSlot;
-        if (preferred < 0 || preferred >= slots) preferred = -1;
-        int remaining = amount;
-        if (preferred >= 0) {
-            int added = insertIntoDirectBarrelSlot(items, preferred, key, requestedStack, baseLimit, remaining);
-            remaining -= added;
-            if (remaining <= 0) return amount;
-        }
-        for (int slot = 0; slot < slots && remaining > 0; slot++) {
-            if (slot == preferred) continue;
-            int added = insertIntoDirectBarrelSlot(items, slot, key, requestedStack, baseLimit, remaining);
-            if (added > 0) {
-                transfer.preferredSlot = slot;
-                remaining -= added;
-            }
-        }
-        return amount - remaining;
-    }
-
-    private static int insertIntoDirectBarrelSlot(net.minecraft.core.NonNullList<ItemStack> items, int slot,
-                                                  AEItemKey key, ItemStack requestedStack,
-                                                  int baseLimit, int remaining) {
-        var existing = items.get(slot);
-        if (existing.isEmpty()) {
-            int take = Math.min(remaining, Math.max(0, baseLimit));
-            if (take <= 0) return 0;
-            items.set(slot, key.toStack(take));
-            return take;
-        }
-        if (!ItemStack.isSameItemSameComponents(requestedStack, existing)) return 0;
-        int limit = Math.min(baseLimit, existing.getMaxStackSize());
-        int room = Math.max(0, limit - existing.getCount());
-        int take = Math.min(remaining, room);
-        if (take <= 0) return 0;
-        existing.grow(take);
-        return take;
     }
 
     private long exportItemKey(ExportTransferState transfer, ExportConfigEntry entry,
@@ -2969,24 +2323,6 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
                     .add(new ExportConfigEntry(key, maxAmount));
         }
         exportConfigCache.replaceAll((ignored, entries) -> List.copyOf(entries));
-        var itemEntries = exportConfigCache.get(AEKeyType.items());
-        boolean batchEligible = itemEntries != null && !itemEntries.isEmpty();
-        if (batchEligible) {
-            Set<AEKey> seen = itemEntries.size() > 1 ? new HashSet<>(itemEntries.size() * 2) : null;
-            for (var entry : itemEntries) {
-                if (!(entry.key() instanceof AEItemKey itemKey)
-                        || entry.maxAmount() <= 0
-                        || entry.maxAmount() > itemKey.getMaxStackSize()) {
-                    batchEligible = false;
-                    break;
-                }
-                if (seen != null && !seen.add(itemKey)) {
-                    batchEligible = false;
-                    break;
-                }
-            }
-        }
-        exportItemBatchEligible = batchEligible;
     }
 
     // ── Persistent import buffer ─────────────────────────────────────────

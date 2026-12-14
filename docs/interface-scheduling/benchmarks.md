@@ -17,9 +17,9 @@
 
 **持续生产与恢复**：相邻单目标与无线 1,024 目标导入/导出四种模式切换稳态阻塞均为 0，满槽阶段吞吐 100% 且逐键守恒（200 tick 首目标转移次数：普通档导入/导出 1,809、无线导出 1,782，快速档均为 5,400）；冷启动最长分别等 12 / 13 tick，热恢复最多等 1 tick 且阻塞为 0；1,024 目标稀疏热点切换两阶段各实收 197 批（共 25,216 个石头）。
 
-## 5 轮独立 JVM 性能对照总表
+## 5 轮独立 JVM 性能对照（历史记录）
 
-测试参数：`--runs 5 --warmup 200 --samples 1200 --max-io-p99-ms 12`，对比优化前基线（`d850eda1`）与最终优化版（含冷连接配置过滤、时间轮去分配、原生木桶批量收发与单次 `setChanged()`、`RunningNetworkFeFallbackMixin` 无装箱早退、无限盘摘要去重、`Object2LongLinkedOpenHashMap` 导入缓冲、以及接口级普通物品键规范化缓存），全部场景判定 `MEASURABLE_IMPROVEMENT`：
+测试参数：`--runs 5 --warmup 200 --samples 1200 --max-io-p99-ms 12`，对比优化前基线（`d850eda1`）。注：`export-continuous-256x27`、`import-buffered-normal-1024x27` 与 `1024x27` 为含已移除的 `BarrelBlockEntityAccessor` 原版木桶直写路径时的历史实测；`export-empty-1024` 与 `export-mismatch-1024` 不依赖木桶直写。当前版本保留冷连接配置过滤、时间轮去分配、定向供电缓存、`RunningNetworkFeFallbackMixin` 无装箱早退、无限盘摘要去重、`Object2LongLinkedOpenHashMap` 导入缓冲与通用 `plainItemKeyCache`，移除了绕过 `InvWrapper` 的木桶直写以保障 Mod 兼容性：
 
 | Profile | 指标 | 基线中位数 | 最终中位数 | 变化 |
 |---|---|---:|---:|---:|
@@ -59,8 +59,8 @@ $source = Join-Path $baseline 'src/main/java/com/moakiee/ae2lt/blockentity/Overl
 
 [对照脚本](../../scripts/run-wireless-export-benchmark.py) 每轮交替两个版本的启动顺序，五轮后自动调用 `checkWirelessIoBenchmarkRegression`。可按改动范围追加 `import-buffered-normal-1024x27`、`1024x27`、`import-period60-1024x27`、`high-cardinality-reject`、`equal-load-*`、`export-continuous-64x27/1024x1/1024x27` 等 profile。历史对照见 [I/O 简化记录](../io-simplification-20261015.md) 和[无线测试移植记录](../wireless-io-alpha3-test-port.md)。
 
-## 已验证未采纳的实验与收口边界
+## 已验证未采纳或已移除的实验
 
+- **`BarrelBlockEntityAccessor` 原版木桶直写绕过（已移除）**：直接读写 `BarrelBlockEntity.items` 以合并 `setChanged()` 虽可显著压低木桶基准耗时，但会跳过 `InvWrapper` 与 `Container.setItem/removeItem/canPlaceItem`，对 Mixin 拦截原版木桶的优化/审计/堆叠 Mod 存在隐性语义风险，已移除并统一回归标准 `IItemHandler` 路径。
 - **冷连接能力失效监听器跳查（已回退）**：在 `ConnectionState` 上接入 NeoForge `ICapabilityInvalidationListener` 以跳过 20-tick 分片中的 `getBlockEntity` 与 `createWrapper`，`export-mismatch-1024` I/O 均值 `0.054–0.059 ms`、P99 `0.484–0.540 ms` 反而略劣于当前版本，剩余开销已由 20-tick 一次的 `getOrRefreshValidConnections` 校验主导。
 - **整 tick 导入能量预检合并（已回退）**：将 `scanDirectBarrelSlots` 单桶扣费合并至整 tick 预算后，`1024x27` 无净收益且空闲对照 `ioP99` 毛刺上升（`0.901 → 2.376 ms`）。
-- **收口边界**：剩余开销主要由原版物理与外部契约下限决定（`export-continuous-256x27` 剩余 `0.980 ms` 对应 256 次原生木桶比较器 `setChanged()` + 6,912 次 `ItemStack` 构建 + 27 次 ME 提取；`1024x27` 剩余 `2.675 ms` 对应 1,024 次 `setChanged()` + 27,648 次槽位遍历；`export-empty-1024` 已压至 `0.0006 ms`）。

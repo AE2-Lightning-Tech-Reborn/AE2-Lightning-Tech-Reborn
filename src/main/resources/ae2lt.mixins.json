@@ -66,8 +66,7 @@
     "TianshuStonecutterMenuMixin",
     "RemoteDeviceMenuOpenerMixin",
     "RemoteDeviceMenuValidityMixin",
-    "RemoteDevicePacketGuardMixin",
-    "BarrelBlockEntityAccessor"
+    "RemoteDevicePacketGuardMixin"
   ],
   "client": [
     "client.EncodingHelperAccessor",
