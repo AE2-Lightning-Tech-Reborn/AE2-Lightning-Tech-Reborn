@@ -400,8 +400,9 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         var controller = availableController();
         if (controller == null) return 0;
         var entry = find(details);
-        return entry == null || controller() != controller ? 0
-                : controller.budget().remainingOperations(level.getGameTime()) / Math.max(1, entry.operations);
+        if (entry == null || controller() != controller) return 0;
+        long opsPerCopy = entry.operations > 0 ? entry.operations : Math.max(1, minimumOperations(entry));
+        return controller.budget().remainingOperations(level.getGameTime()) / opsPerCopy;
     }
     @Override public long pushBatch(IPatternDetails details, KeyCounter[] template, long requested) {
         return pushBatchWithReturns(details, template, requested, null);
@@ -499,14 +500,14 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
             long tick = level.getGameTime();
             if (!returnObserving || nextReturnTick > 0 && tick > nextReturnTick) returnSchedule.beginObservation(tick);
             returnObserving = true;
-            int result = transferAccount(account, grid);
+            int result = transferAccount(account, grid, true);
             if (!account.empty()) nextReturnTick = tick + (result == 0 ? 1
                     : result == 2 ? returnSchedule.success(tick) : returnSchedule.failure(tick, 100));
             else { returnSchedule.success(level.getGameTime()); nextReturnTick = 0; returnObserving = false; }
         } finally { processing(false); }
     }
     /** 0 unavailable/budgeted out; 1 actual blocked receipt; 2 actual progress. */
-    private int transferAccount(LargeFactoryLedger.Account account, IGrid grid) {
+    private int transferAccount(LargeFactoryLedger.Account account, IGrid grid, boolean updateHatchStatus) {
         var storage = grid.getStorageService().getInventory();
         boolean attempted = false, progressed = false;
         for (var entry : List.copyOf(account.resources.entrySet())) {
@@ -527,9 +528,12 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
             attempted = true;
             double before = account.energyCreditAE;
             account.energyCreditAE = grid.getEnergyService().injectPower(before, Actionable.MODULATE);
+            if (account.energyCreditAE < 1e-6) account.energyCreditAE = 0;
             if (account.energyCreditAE < before) { ledgerChanged(); progressed = true; }
         }
-        status = account.empty() ? "ready" : "return_blocked";
+        if (updateHatchStatus) {
+            status = account.empty() ? "ready" : "return_blocked";
+        }
         return progressed ? 2 : attempted ? 1 : 0;
     }
     public boolean recoverParcel(UUID id) {
@@ -540,7 +544,7 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         if (parcel == null || grid == null) return false;
         // An explicit capsule use authorizes transferring its resources to this network.
         processing = true;
-        try { transferAccount(parcel, grid); ledger.discardEmptyParcel(parcel); }
+        try { transferAccount(parcel, grid, false); ledger.discardEmptyParcel(parcel); }
         finally { processing(false); }
         return parcel.empty();
     }

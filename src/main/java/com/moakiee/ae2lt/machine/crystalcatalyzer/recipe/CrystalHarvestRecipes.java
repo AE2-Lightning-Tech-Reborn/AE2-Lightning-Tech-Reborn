@@ -32,5 +32,6 @@ public final class CrystalHarvestRecipes {
                 harvest.resolveHarvest(level);
             }
         }
+        com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRecipes.invalidate();
     }
 }

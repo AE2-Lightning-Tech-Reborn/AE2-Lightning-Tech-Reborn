@@ -36,7 +36,10 @@ public final class LargeFactoryConfig {
         long configured = OPERATIONS.get(tier(core)).get();
         return configured == 0 ? LargeFactoryOperationBudget.UNLIMITED : configured;
     }
-    public static long capacity(LargeFactoryComponent core) { return CAPACITY.get(tier(core)).get(); }
+    public static long capacity(LargeFactoryComponent core) {
+        if (core == LargeFactoryComponent.FIRMAMENT_CORE) return 0;
+        return CAPACITY.get(tier(core)).get();
+    }
     public static long energy(LargeFactoryRecipe recipe) {
         return recipe.process() == LargeFactoryRecipeAccess.Process.FIRMAMENT ? 0
                 : Math.multiplyExact(recipe.energy(), energyMultiplier.get());

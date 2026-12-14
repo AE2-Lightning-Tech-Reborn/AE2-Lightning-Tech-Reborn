@@ -150,6 +150,7 @@ public final class LargeFactoryExecutor {
                 account.resources.clear();
                 account.resources.putAll(after);
                 account.energyCreditAE -= neededAE;
+                if (account.energyCreditAE < 1e-6) account.energyCreditAE = 0;
                 account.commitSequence = nextCommit;
                 account.lastRecipe = entry.bound().id().toString();
                 account.lastOperations = quote.operations();

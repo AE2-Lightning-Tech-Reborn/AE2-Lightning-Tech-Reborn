@@ -25,7 +25,10 @@ public final class LargeFactoryAuxBlockEntity extends BlockEntity {
         @Override public int getEnergyStored() { var c = controller(); return c == null ? 0 : (int) Math.min(Integer.MAX_VALUE, c.energyStored()); }
         @Override public int getMaxEnergyStored() { var c = controller(); return c == null ? 0 : (int) Math.min(Integer.MAX_VALUE, c.energyCapacity()); }
         @Override public boolean canExtract() { return false; }
-        @Override public boolean canReceive() { return controller() != null; }
+        @Override public boolean canReceive() {
+            var c = controller();
+            return c != null && c.core() != LargeFactoryComponent.FIRMAMENT_CORE;
+        }
     };
     public LargeFactoryAuxBlockEntity(BlockPos pos, BlockState state) {
         super(LargeFactoryRegistration.AUX.get(), pos, state);

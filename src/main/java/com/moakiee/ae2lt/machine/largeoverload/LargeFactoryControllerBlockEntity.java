@@ -33,7 +33,6 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
     private LargeFactoryLedger ledger;
     private LargeFactoryLedger.Account cachedEnergyAccount;
     private boolean allowNetworkEnergy = true;
-    private boolean preview;
     private long lastOperationTick = Long.MIN_VALUE;
     private boolean executing;
     private int passiveCursor;
@@ -96,6 +95,12 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
         capabilityVersion++;
         status = "unformed";
         if (previous != null) {
+            for (var member : previous.formation().hatches()) {
+                if (level != null && level.isLoaded(member.position())
+                        && level.getBlockEntity(member.position()) instanceof LargeFactoryAuxBlockEntity aux) {
+                    aux.bind(null, null);
+                }
+            }
             for (var member : previous.formation().members()) setFormedVisual(member.position(), false);
         }
         setFormedVisual(worldPosition, false);
@@ -137,7 +142,6 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
             nextScan = tick + 1;
             scan();
         }
-        if (preview && tick % 20 == 0) LargeFactoryPreview.show(this);
         if (!formed()) return;
         boolean working = lastOperationTick != Long.MIN_VALUE && tick - lastOperationTick < WORKING_VISUAL_TICKS;
         updateWorkingVisual(working);
@@ -292,7 +296,9 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
         // Exhausting this tick's resource/operation quota must not discard the completion wake.
         if (lastOperationTick == level.getGameTime()) completionWake = true;
     }
-    public void startBuild(net.minecraft.server.level.ServerPlayer player) { builder.start(player); }
+    public void startBuild(net.minecraft.server.level.ServerPlayer player) {
+        if (!formed()) builder.start(player);
+    }
     public int[] missing() { return missing.clone(); }
     public String status() { return builder.active() ? "building" : status; }
     public LargeFactoryStructure.ScanResult lastScan() { return lastScan; }
@@ -302,7 +308,6 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
         for (var hatch : hatches) if (hatch.passive()) count++;
         return Math.max(1, count);
     }
-    public void togglePreview() { preview = !preview; if (preview) LargeFactoryPreview.show(this); }
 
     @Override protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);

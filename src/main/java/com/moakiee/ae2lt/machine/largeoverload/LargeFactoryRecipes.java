@@ -47,7 +47,14 @@ public final class LargeFactoryRecipes {
 
     @SubscribeEvent
     public static void tagsUpdated(TagsUpdatedEvent event) {
-        if (event.getUpdateCause() == TagsUpdatedEvent.UpdateCause.SERVER_DATA_LOAD) { CACHE.clear(); generation++; }
+        if (event.getUpdateCause() == TagsUpdatedEvent.UpdateCause.SERVER_DATA_LOAD) {
+            invalidate();
+        }
+    }
+
+    public static void invalidate() {
+        CACHE.clear();
+        generation++;
     }
 
     public static Snapshot get(RecipeManager manager) {
@@ -157,6 +164,9 @@ public final class LargeFactoryRecipes {
                 outputs = outputs(List.of((ItemStack) call(r, "result")), FluidStack.EMPTY);
                 energy = aeEnergyToFE(((Number) call(r, "energyCost")).longValue(), false);
             }
+        }
+        if (inputs.isEmpty() || outputs.isEmpty()) {
+            return null;
         }
         return new LargeFactoryRecipe(holder.id(), process, inputs, outputs, energy, lightning, catalyst);
     }

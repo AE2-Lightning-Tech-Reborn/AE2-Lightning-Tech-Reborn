@@ -38,6 +38,7 @@ public final class LargeFactoryMenu extends AEBaseMenu {
     private final int machineSlots;
     private int page;
     private int entryPage;
+    private boolean entriesView;
     private long nextSync;
     private LargeFactorySnapshot sent;
     public LargeFactorySnapshot snapshot = LargeFactorySnapshot.EMPTY;
@@ -49,7 +50,7 @@ public final class LargeFactoryMenu extends AEBaseMenu {
         machineSlots = items.getSlots();
         var wrapped = new PlatformInventoryWrapper(items);
         for (int slot = 0; slot < machineSlots; slot++) addSlot(component.isPatternHatch()
-                        ? new PagedPatternSlot(wrapped, slot) : new AppEngSlot(wrapped, slot),
+                        ? new PagedPatternSlot(wrapped, slot) : new HatchSlot(wrapped, slot),
                 component.isPatternHatch() ? SlotSemantics.ENCODED_PATTERN : SlotSemantics.CONFIG);
         createPlayerInventorySlots(inventory);
     }
@@ -86,6 +87,8 @@ public final class LargeFactoryMenu extends AEBaseMenu {
     public int pages() { return Math.max(1, (machineSlots + 35) / 36); }
     public int machineSlots() { return machineSlots; }
     public void setPage(int page) { this.page = Math.clamp(page, 0, pages() - 1); }
+    public boolean entriesView() { return entriesView; }
+    public void setEntriesView(boolean entriesView) { this.entriesView = entriesView; }
     private LargeFactoryControllerBlockEntity controller() {
         return host instanceof LargeFactoryControllerBlockEntity c ? c : host instanceof LargeFactoryHatchBlockEntity h ? h.controller()
                 : host instanceof LargeFactoryAuxBlockEntity a ? a.controller() : null;
@@ -98,9 +101,11 @@ public final class LargeFactoryMenu extends AEBaseMenu {
         if (id == MODE && host instanceof LargeFactoryHatchBlockEntity hatch) hatch.togglePassive();
         else if (id == BUILD && controller != null && player instanceof ServerPlayer server) controller.startBuild(server);
         else if (id == POWER && controller != null) controller.toggleNetworkEnergy();
-        else if (id == PREVIEW && controller != null) controller.togglePreview();
         else if (id == SCAN && controller != null) controller.requestScan();
-        else if (id == ENTRIES_PREVIOUS || id == ENTRIES_NEXT) entryPage = Math.clamp(entryPage + (id == ENTRIES_NEXT ? 1 : -1), 0, 42);
+        else if ((id == ENTRIES_PREVIOUS || id == ENTRIES_NEXT) && host instanceof LargeFactoryHatchBlockEntity hatch) {
+            int maxPage = Math.max(0, (hatch.entries().size() - 1) / 6);
+            entryPage = Math.clamp(entryPage + (id == ENTRIES_NEXT ? 1 : -1), 0, maxPage);
+        }
         else if (id >= TOGGLE_ENTRY && host instanceof LargeFactoryHatchBlockEntity hatch) {
             int index = id - TOGGLE_ENTRY;
             if (index / 6 != entryPage) return false;
@@ -149,12 +154,13 @@ public final class LargeFactoryMenu extends AEBaseMenu {
         String status = controller == null ? "unformed" : controller.status();
         if (formed && hatch != null) status = !hatch.getMainNode().isActive() ? "network_offline"
                 : hatch.status().equals("unformed") ? "ready" : hatch.status();
+        int pendingCount = account == null ? 0 : account.resources.size() + (account.energyCreditAE > 0 ? 1 : 0);
         snapshot = new LargeFactorySnapshot(status,
                 formed, hatch != null && hatch.passive(), controller == null || controller.allowNetworkEnergy(),
                 formed ? controller.core().name().toLowerCase(java.util.Locale.ROOT) : "",
                 controller == null ? 0 : controller.energyStored(), controller == null ? 0 : controller.energyCapacity(),
                 formed ? controller.budget().remainingOperations(host.getLevel().getGameTime()) : 0,
-                formed ? LargeFactoryConfig.operations(controller.core()) : 0, account == null ? 0 : account.resources.size(),
+                formed ? LargeFactoryConfig.operations(controller.core()) : 0, pendingCount,
                 entries.size(), entryPage, List.copyOf(rows), List.copyOf(issues));
         if (!snapshot.equals(sent)) PacketDistributor.sendToPlayer(player, new LargeFactoryStatusPacket(containerId, snapshot));
         sent = snapshot; nextSync = player.server.getTickCount() + 4;
@@ -165,7 +171,15 @@ public final class LargeFactoryMenu extends AEBaseMenu {
             super(PlacableItemType.PROVIDER_PATTERN, items, index);
             this.index = index;
         }
-        @Override public boolean isActive() { return super.isActive() && index / 36 == page; }
+        @Override public boolean isActive() { return super.isActive() && !entriesView && index / 36 == page; }
+        @Override public boolean mayPickup(Player player) { return isActive() && super.mayPickup(player); }
+        @Override public boolean mayPlace(ItemStack stack) { return isActive() && super.mayPlace(stack); }
+    }
+    private final class HatchSlot extends AppEngSlot {
+        HatchSlot(InternalInventory items, int index) {
+            super(items, index);
+        }
+        @Override public boolean isActive() { return super.isActive() && !entriesView; }
         @Override public boolean mayPickup(Player player) { return isActive() && super.mayPickup(player); }
         @Override public boolean mayPlace(ItemStack stack) { return isActive() && super.mayPlace(stack); }
     }
