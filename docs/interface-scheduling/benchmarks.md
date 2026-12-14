@@ -103,3 +103,25 @@ $source = Join-Path $baseline 'src/main/java/com/moakiee/ae2lt/blockentity/Overl
 | `export-continuous-256x27` | GC 时间占比 / 容量 TPS | 0.305% / 20.0 | 0.172% / 20.0 | **0.140% / 20.0** | -54.1% / 持平 |
 
 回归验证：接口单测 114/114（含严格短窗口）、I/O GameTest 70/70（1.592 min）、严格调度 GameTest 33/33 全部通过。
+
+### Round 3：无装箱导入缓冲、无组件补丁槽键快路径与原生木桶批量导入扣费
+
+主要改动：
+- `importBuffer` 底层替换为 fastutil `Object2LongLinkedOpenHashMap<AEKey>`（保持 `Map<AEKey, Long>` 契约），`addToImportBuffer` 改用单次无装箱 `addTo` 并在已存在键时跳过冗余 `onBuffered`。
+- `ImportSlotKeyCache.keyForSlot` 增加 `slotItems` + `slotPlainItem` + `stack.isComponentsPatchEmpty()` O(1) 快路径，对普通物品免除 `PatchedDataComponentMap.equals`。
+- `scanDirectBarrelSlots` 增加单桶批量 AE 能量检查与单次扣费（缺电自动回退逐槽逻辑），将导出黑名单与无过滤快路径外提到槽循环外。
+
+5 轮独立 JVM 正式对照结果（`--warmup 200 --samples 1200 --max-io-p99-ms 12`，对照基线 `d850eda1`，两项导入均判定 `MEASURABLE_IMPROVEMENT`）：
+
+| Profile | 指标 | 基线中位数（`d850eda1`） | Round 3 中位数 | 相对基线变化 |
+|---|---|---:|---:|---:|
+| `1024x27` | 整 tick 均值 / P95 / P99（ms） | 45.618 / 53.012 / 57.572 | **17.373 / 20.406 / 25.867** | -61.9% / -61.5% / -55.1% |
+| `1024x27` | 无线 I/O 均值 / P99（ms） | 31.343 / 39.870 | **3.398 / 4.745** | -89.2% / -88.1% |
+| `1024x27` | `>50ms` 比例 / GC 占比 | 17.83% / 1.197% | **0.083% / 0.427%** | -99.5% / -64.3% |
+| `import-buffered-normal-1024x27` | 整 tick 均值 / P95 / P99（ms） | 25.960 / 53.013 / 57.377 | **15.698 / 21.046 / 24.186** | -39.5% / -60.3% / -57.8% |
+| `import-buffered-normal-1024x27` | 无线 I/O 均值 / P99（ms） | 11.408 / 39.649 | **1.619 / 5.946** | -85.8% / -85.0% |
+| `import-buffered-normal-1024x27` | `>50ms` 比例 / GC 占比 | 24.33% / 0.642% | **0.083% / 0.415%** | -99.7% / -35.3% |
+
+（注：两项 1,024×27 导入场景中，测试夹具自身每 tick 向 1,024 个木桶写入 27,648 个物品约占 ~14.0 ms 固定底噪，因此相对空闲对照的绝对差值 `adjustedMean`/`adjustedP99` 物理下界高于 10/15 ms，但接口 I/O 本身均已压至 6 ms 以内且全部 7 项指标大幅改善。）
+
+回归验证：接口单测 114/114（含严格短窗口）、I/O GameTest 70/70（1.578 min）、严格调度 GameTest 33/33 全部通过。
