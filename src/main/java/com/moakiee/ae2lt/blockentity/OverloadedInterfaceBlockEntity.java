@@ -147,6 +147,8 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
 
     private final ImportScanBuffer scanBuffer = new ImportScanBuffer();
     private final PowerCostUtil.EnergyAccess passEnergyAccess = new PowerCostUtil.EnergyAccess();
+    private final it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap<net.minecraft.world.item.Item, AEItemKey> plainItemKeyCache =
+            new it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap<>();
     /** Persistent ownership buffer for imported stacks and export overflow. */
     private final it.unimi.dsi.fastutil.objects.Object2LongLinkedOpenHashMap<AEKey> importBuffer =
             new it.unimi.dsi.fastutil.objects.Object2LongLinkedOpenHashMap<>();
@@ -349,8 +351,18 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
 
         @Nullable
         AEItemKey keyForSlot(int slot, ItemStack stack) {
+            return keyForSlot(slot, stack, null);
+        }
+
+        @Nullable
+        AEItemKey keyForSlot(
+                int slot,
+                ItemStack stack,
+                @Nullable it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap<net.minecraft.world.item.Item, AEItemKey> plainKeyPool) {
             if (stack.isEmpty()) return null;
-            if (slotKeys == null || slot >= slotKeys.length) return AEItemKey.of(stack);
+            if (slotKeys == null || slot >= slotKeys.length) {
+                return resolveItemKey(stack, plainKeyPool);
+            }
             if (slotPlainItem[slot] && stack.getItem() == slotItems[slot] && stack.isComponentsPatchEmpty()) {
                 return slotKeys[slot];
             }
@@ -359,7 +371,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
             // the key's immutable snapshot, never the live stack's identity.
             if (key == null || !key.matches(stack)) {
                 forgetDrain(slot);
-                key = AEItemKey.of(stack);
+                key = resolveItemKey(stack, plainKeyPool);
                 slotKeys[slot] = key;
                 slotItems[slot] = stack.getItem();
                 slotPlainItem[slot] = key != null
@@ -367,6 +379,26 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
                         && key.getReadOnlyStack().isComponentsPatchEmpty();
             }
             return key;
+        }
+
+        @Nullable
+        private static AEItemKey resolveItemKey(
+                ItemStack stack,
+                @Nullable it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap<net.minecraft.world.item.Item, AEItemKey> plainKeyPool) {
+            if (plainKeyPool != null && stack.isComponentsPatchEmpty()) {
+                var item = stack.getItem();
+                var canonical = plainKeyPool.get(item);
+                if (canonical != null) {
+                    return canonical;
+                }
+                canonical = AEItemKey.of(stack);
+                if (canonical != null && canonical.getReadOnlyStack().isComponentsPatchEmpty()
+                        && plainKeyPool.size() < 4096) {
+                    plainKeyPool.put(item, canonical);
+                }
+                return canonical;
+            }
+            return AEItemKey.of(stack);
         }
 
         void clear() {
@@ -2223,7 +2255,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
                     if (batching) cache.forgetDrain(slot);
                     continue;
                 }
-                var key = cache.keyForSlot(slot, stack);
+                var key = cache.keyForSlot(slot, stack, plainItemKeyCache);
                 if (key == null || (hasBlacklist && blacklist.contains(key))
                         || (hasFilter && !importFilterMatcher.test(key))) {
                     if (batching) cache.forgetDrain(slot);
@@ -2296,7 +2328,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
                     if (batching) cache.forgetDrain(slot);
                     continue;
                 }
-                var key = cache.keyForSlot(slot, stack);
+                var key = cache.keyForSlot(slot, stack, plainItemKeyCache);
                 if (key == null || (hasBlacklist && blacklist.contains(key))
                         || (hasFilter && !importFilterMatcher.test(key))) {
                     if (batching) cache.forgetDrain(slot);

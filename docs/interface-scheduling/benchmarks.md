@@ -125,3 +125,16 @@ $source = Join-Path $baseline 'src/main/java/com/moakiee/ae2lt/blockentity/Overl
 （注：两项 1,024×27 导入场景中，测试夹具自身每 tick 向 1,024 个木桶写入 27,648 个物品约占 ~14.0 ms 固定底噪，因此相对空闲对照的绝对差值 `adjustedMean`/`adjustedP99` 物理下界高于 10/15 ms，但接口 I/O 本身均已压至 6 ms 以内且全部 7 项指标大幅改善。）
 
 回归验证：接口单测 114/114（含严格短窗口）、I/O GameTest 70/70（1.578 min）、严格调度 GameTest 33/33 全部通过。
+
+### Round 4：接口级普通物品键规范化缓存（消除 1,024 目标 `AEItemKey.equals`）
+
+主要改动：
+- 在 `OverloadedInterfaceBlockEntity` 新增 `plainItemKeyCache`（`Reference2ObjectOpenHashMap<Item, AEItemKey>`，上限 4,096），`ImportSlotKeyCache.keyForSlot` 对无组件补丁的普通物品复用同一 canonical `AEItemKey` 实例，使 `importBuffer.addTo` 命中指针相等 O(1) 快路径，免除 27,648 次/tick 的 `AEItemKey.equals` → `PatchedDataComponentMap.equals`。
+
+5 轮独立 JVM 正式对照结果（`1024x27`，对照基线 `d850eda1`，`MEASURABLE_IMPROVEMENT`）：
+
+| Profile | 指标 | 基线中位数 | Round 3 中位数 | Round 4 中位数 | 相对 Round 3 / 基线变化 |
+|---|---|---:|---:|---:|---:|
+| `1024x27` | 整 tick 均值 / P99（ms） | 42.557 / 58.407 | 17.373 / 25.867 | **15.605 / 23.205** | -10.2% / -63.3%（均值） |
+| `1024x27` | 无线 I/O 均值 / P99（ms） | 29.029 / 39.091 | 3.398 / 4.745 | **2.675 / 3.915** | **-21.3%** / **-90.8%**（均值） |
+| `1024x27` | GC 占比 | 1.100% | 0.427% | **0.383%** | -10.3% / -65.2% |
