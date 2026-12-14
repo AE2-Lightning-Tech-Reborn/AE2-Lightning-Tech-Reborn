@@ -50,6 +50,20 @@ public record LargeFactoryLightningCost(long highVoltage, long extremeHighVoltag
         }
     }
 
+    /** Zero-allocation exact EHV payment part for already-verified affordable operations. */
+    long planExtreme(long sourceOperations, long availableExtreme) {
+        return Math.min(Math.multiplyExact(extremeHighVoltage, sourceOperations), availableExtreme);
+    }
+
+    /** Zero-allocation exact HV payment part (including 4:1 EHV shortfall compensation); returns -1 if unaffordable. */
+    long planHigh(long sourceOperations, long availableHigh, long useExtreme) {
+        long high = Math.multiplyExact(highVoltage, sourceOperations);
+        long extreme = Math.multiplyExact(extremeHighVoltage, sourceOperations);
+        long compensate = Math.multiplyExact(extreme - useExtreme, HIGH_PER_EXTREME);
+        long useHigh = Math.addExact(high, compensate);
+        return useHigh <= availableHigh ? useHigh : -1L;
+    }
+
     /** Solve h*n + 4*max(e*n - availableExtreme, 0) <= availableHigh directly. */
     public long maxPayableOperations(long requested, long availableHigh, long availableExtreme) {
         if (requested < 0 || availableHigh < 0 || availableExtreme < 0) {

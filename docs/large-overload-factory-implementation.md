@@ -47,6 +47,53 @@
   - 更新隔离客户端探针 `LargeFactoryClientProbe` 以适配新版预览标题栏投影按钮坐标、支持空目录自动创建平坦创造测试存档，并校验全部 12 种结构方块与 9 种物品（8 工艺核心 + 恢复胶囊）独立贴图及四朝向 × 两态整机烘焙模型。
   - 验证结果：全量 JUnit 全部通过，39/39 大型工厂服务器 GameTest 全部通过（含 69/69 闪电装配真实 `RecipeManager` 配方适配），隔离客户端 `factory-client-result.txt` 为 PASS，并逐张核查昼夜正反面自发光、12 方块材质陈列、控制器/扩展仓 720p Scale 3/条目视图 UI、新版 3D 预览、世界投影与红框错位提示及 EMI 结构页截图。
 
+## MSPT / TPS 深度性能优化与边际效应收口（`feat/large-overload-factory-v2`）
+
+以 `582e9a29` 为基线（新增 `idle_formed` 阶段与 `ThreadMXBean` 精确分配统计），围绕整服 MSPT、20 TPS 稳定性与单 tick 分配压力实施三轮优化；未削弱资源归属守恒、实际扣费回执、防刷/溢出检查与结构失效门禁：
+
+- **Round 1（冷启动、世界索引、空闲态与被动调度）**：
+  - `LargeFactoryRecipes` 增加单元素 `(lastManager, lastSnapshot)` 快路径及 `isCurrent(...)` 零集合校验，并将 `convert` 的配方类型映射改为预建 `IdentityHashMap<RecipeType<?>, Process>`，减少冷启动与每 tick 目录判定分配。
+  - `LargeFactoryWorld` 将区块候选索引由 `Map<ChunkPos, Set>` 改为原始 `Long2ObjectOpenHashMap<Set>`（消除方块变更时的 `ChunkPos` 分配），`endTick` 改为仅调度待唤醒的 `pendingEndTick` 集合并复用 `endTickScratch`，空闲态完全零 `endTick` 开销。
+  - `LargeFactoryControllerBlockEntity` / `LargeFactoryHatchBlockEntity` 缓存 `passiveHatches`、通过 `hasRetained()` 跳过空账户的 `flushRetained()`、在无被动仓时完全跳过被动调度与 `endTick` 唤醒，并在全厂连续资源短缺（`missing_lightning` / `missing_energy` / `work_budget` / `return_blocked`）时提前止步。
+- **Round 2（主动热路径零分配快路径）**：
+  - `LargeFactoryHatchBlockEntity.Entry` 预缓存单输出键量、已绑定单输入键量与 `boundIdString()`（消除每次提交调用 `ResourceLocation.toString()` 的字符串分配）；仓室可用量提示由 `HashMap<AEKey, Long>` 改为 FastUtil `Object2LongOpenHashMap<AEKey>`（消除 `Long` 装箱）。
+  - `LargeFactoryOperationBudget` 增加基本类型 `tryReserveExact` / `commitPrimitive` / `releasePrimitive`，`LargeFactoryLightningCost` 增加基本类型 `planExtreme` / `planHigh`（均补充直接单测，保留原公共 API 与全部不变量）。
+  - `LargeFactoryHatchBlockEntity.pushBatchWork` 与 `LargeFactoryExecutor.executeActiveCore` 为已绑定单输入/单输出主动派发提供零 `Map.of` / `Quote` / `Optional` / `Payment` / `Reservation` / `scale()` 快路径，仍完整保留 ME 模拟后重验、先实扣再提交、账本先标脏后回传与拒收留存。
+- **Round 3（被动与回流分配清理）**：
+  - `LargeFactoryPassive` 合并重复 `readyController()` 检查、批量提取改为就地乘法（省去 `LargeFactoryAmounts.scale` 中间 Map）、失败退出前检查 `hasRetained()`；`LargeFactoryExecutor` 单键被动提交免去 `LinkedHashMap` 与双份 `scale()` 分配；`transferAccount` 单键回流免去 `List.copyOf` 分配。
+- **渲染端核查**：成型态与未成型态均采用静态烘焙区块模型，无自定义 `BlockEntityRenderer`；`LargeFactoryProjection.render` 在未开启世界投影时首行 O(1) 短路返回，无每帧渲染负担。
+
+### 前后基准对照（同环境：16 台工厂 = 8 T1 + 8 T4 无限，2,304 样板，32,768 无关网络键；基线 2 轮均值 → 最终 3 轮均值）
+
+**原生自动调度（`LargeFactoryNativeTimingTests`，96 tick 预热 + 64 tick 采样）**：
+
+| 场景 | 档位 | 单台均值：前 → 后（μs） | P99：前 → 后（μs） | 服务端线程分配/tick：前 → 后（B） |
+| --- | --- | ---: | ---: | ---: |
+| `cold_formation` | T1 / T4 | 504.80 → 360.08 (-28.7%) / 235.53 → 324.36 | 2496.3 → 3605.3 / 905.6 → 5163.9 | 928,856 → 684,209 (**-26.3%**) |
+| `cold_pattern_publication` | T1 / T4 | 16.00 → 13.71 (**-14.3%**) / 11.80 → 11.39 | 196.4 → 129.2 (**-34.2%**) / 174.0 → 120.6 (**-30.7%**) | 137,332 → 145,555 |
+| `idle_formed` | T1 / T4 | 1.08 → **0.68 (-36.4%)** / 0.99 → **0.62 (-37.8%)** | 3.25 → **1.97 (-39.5%)** / 3.45 → **1.63 (-52.7%)** | 62,470 → 56,496 (**-9.6%**) |
+| `missing_inputs` | T1 / T4 | 1.84 → **1.45 (-21.3%)** / 1.16 → **0.97 (-16.5%)** | 19.65 → 23.43 / 10.30 → 20.73 | 56,085 → 51,490 (**-8.2%**) |
+| `missing_fe` | T1 / T4 | 1.56 → **0.94 (-39.6%)** / 1.54 → **1.06 (-31.2%)** | 33.20 → **13.53 (-59.2%)** / 40.55 → 34.10 (-15.9%) | 48,104 → 46,121 (**-4.1%**) |
+| `full_output` | T1 / T4 | 1.14 → **0.86 (-24.9%)** / 0.94 → **0.67 (-28.2%)** | 6.80 → 6.47 / 4.40 → 3.53 (-19.7%) | 52,143 → 50,752 (**-2.7%**) |
+| `continuous_completions` | T1 / T4 | 18.06 → 24.75 / 0.72 → 1.16（冷 JVM 抖动，见下注） | 66.30 → 96.87 / 7.80 → 12.20 | 82,339 → 74,051 (**-10.1%**) |
+| `recovered` | T1 / T4 | 15.10 → 17.25 / 1.03 → 1.14 | 66.05 → 63.60 / 14.15 → 19.07 | 56,744 → 53,085 (**-6.4%**) |
+
+> 注：全量测试末尾充分预热后的 `LargeFactoryPerformanceTests`（16 台 × 64 次调用/tick）中，`continuous_completions` 增量 MSPT 由 `0.623 ms → 0.544 ms`（**-12.7%**，64 次调用 `38.63 → 33.62 μs`）；`NativeTimingTests` 在刚启动的冷 JVM 上首先运行，受 C2 并行编译抢占影响存在跨轮时钟波动，因此以确定性的每 tick 分配量（`continuous_completions` 稳定降 **-10.1%**）与多轮均值联合判定。
+
+**主动时间轮 CPU（`LargeFactoryActiveTimingTests`，96 tick 预热 + 64 tick 采样）**：
+
+| 场景 | 档位 | 工厂整 tick 均值：前 → 后（μs） | 工厂 P99：前 → 后（μs） | 供应器回调均值：前 → 后（μs） | 每任务分配：前 → 后（B/job） |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `one_batch_per_tick` | T1 / T4 | 13.83 → 15.55 / 12.90 → 13.01 | 52.90 → 61.27 / 48.70 → 58.37 | 12.33 → 14.29 / 11.82 → 12.20 | 14,197 → **13,085 (-7.8%)** |
+| `two_stage_0t_chain` | T1 / T4 | 26.47 → **15.70 (-40.7%)** / 18.97 → **12.89 (-32.0%)** | 79.70 → **43.43 (-45.5%)** / 64.95 → **42.77 (-34.2%)** | 12.43 → **7.30 (-41.3%)** / 8.93 → **6.07 (-32.0%)** | 39,815 → **37,660 (-5.4%)**（GC 15→0 ms） |
+| `32_small_jobs_per_tick` | T1 / T4 | 77.36 → **55.82 (-27.8%)** / 76.47 → **56.60 (-26.0%)** | 206.10 → **105.10 (-49.0%)** / 214.95 → **117.43 (-45.4%)** | 2.36 → **1.71 (-27.5%)** / 2.35 → **1.74 (-25.7%)** | 10,437 → **10,032 (-3.9%)** |
+
+### 边际效应收口边界
+
+- **空闲与受阻态已接近物理下限**：16 台满配工厂（2,304 样板、32,768 网络键）在空闲、缺料、缺电、输出阻塞状态下总耗时仅 **`0.010–0.023 ms/tick`**（不足 20 TPS 50 ms 预算的 0.05%），进一步微调已无整服 MSPT 意义。
+- **高频主动热路径的剩余瓶颈已完全转移至外部框架**：`32_small_jobs_per_tick` 单次供应器回调已压至 **`1.71–1.74 μs`**，工厂总耗时（`55.8–56.6 μs`）仅占整次 `TimeWheelCraftingCPU` 执行（`425–427 μs`）的 **~13%**；剩余 **~87%** 的时间与 `~10 KiB/job` 分配均位于 Thunderbolt 时间轮、AE2 `CraftingService` 与 `MEStorage` 外部提取/插入链路内。
+- **Round 2 → Round 3 已进入边际收敛区**：Round 3 在被动分配上再降 9.0%，但在高频主动 `B/job` 仅微降 0.3%（`10,066 → 10,032 B/job`），单次时钟差已低于 JVM 抖动下限。继续压榨（如跳过 ME 调用后的二次结构/权限校验、取消回传前账本落盘或跨 tick 缓存 ME 余额）将触碰资源守恒与防刷红线或显著增加维护复杂度，故在此正式收口。
+
 ## 整机模型、主机贴图与界面（2026-11-15 历史记录）
 
 正式资源位于 `assets/ae2lt/{models,textures}/block/large_overload_factory/`，以 `design/large_overload_factory/redesign_2026-11-15/` 的确认稿为准。三面独立凹入玻璃、齐平窗框、顶部内陷槽、实体线缆、左右加宽散热片和背面线缆接口均保留。

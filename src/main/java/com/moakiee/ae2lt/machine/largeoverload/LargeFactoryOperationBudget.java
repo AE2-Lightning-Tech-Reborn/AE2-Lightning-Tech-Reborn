@@ -54,6 +54,35 @@ public final class LargeFactoryOperationBudget {
         return new Reservation(currentTick, copies, sourceOperationsPerCopy, operations);
     }
 
+    /** Zero-allocation primitive reservation for the synchronous active hot path. */
+    long tryReserveExact(long currentTick, long requiredCopies, long sourceOperationsPerCopy) {
+        if (requiredCopies < 0 || sourceOperationsPerCopy <= 0) {
+            throw new IllegalArgumentException("Invalid factory pattern multiplicity");
+        }
+        long copies = Math.min(requiredCopies, remainingOperations(currentTick) / sourceOperationsPerCopy);
+        if (copies != requiredCopies) return -1L;
+        long operations = Math.multiplyExact(copies, sourceOperationsPerCopy);
+        reserved = Math.addExact(reserved, operations);
+        openReservations = Math.incrementExact(openReservations);
+        return operations;
+    }
+
+    void commitPrimitive(long reservationTick, long reservedOperations, long completedOperations) {
+        if (reservationTick != tick || openReservations <= 0) throw new IllegalStateException("Closed or stale reservation");
+        if (completedOperations < 0 || completedOperations > reservedOperations) {
+            throw new IllegalArgumentException("Completion exceeds reserved pattern copies");
+        }
+        used = completedOperations > Long.MAX_VALUE - used ? Long.MAX_VALUE : used + completedOperations;
+        reserved -= reservedOperations;
+        openReservations--;
+    }
+
+    void releasePrimitive(long reservationTick, long reservedOperations) {
+        if (reservationTick != tick || openReservations <= 0) throw new IllegalStateException("Stale factory reservation");
+        reserved -= reservedOperations;
+        openReservations--;
+    }
+
     public final class Reservation implements AutoCloseable {
         private final long reservationTick;
         private final long copies;

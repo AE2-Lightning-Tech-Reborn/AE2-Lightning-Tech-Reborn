@@ -15,11 +15,10 @@ public final class LargeFactoryPassive {
         if (hatch.cachedMissing(entry)) { hatch.status("missing_inputs"); return false; }
         var account = hatch.account();
         if (account == null || !account.resources.isEmpty()) return false;
-        var controller = hatch.controller();
+        var controller = hatch.readyController();
         if (controller == null) return false;
         long remaining = controller.budget().remainingOperations(hatch.getLevel().getGameTime());
         if (remaining == 0 || hatch.minimumOperations(entry) > remaining) return false;
-        if (!hatch.ready()) return false;
         var grid = hatch.getMainNode().getGrid();
         var origin = hatch.origin(grid);
         if (origin == null) return false;
@@ -47,7 +46,7 @@ public final class LargeFactoryPassive {
             long ownedCopies = 0;
             if (!entry.hasBoundSignature(sample)) {
                 hatch.processing(true);
-                try { if (!extract(hatch, sample, grid)) return false; }
+                try { if (!extract(hatch, sample, 1L, grid)) return false; }
                 finally { hatch.processing(false); }
                 // Only a first real receipt may initialize a new binding/signature.
                 if (hatch.controller() != controller || hatch.getMainNode().getGrid() != grid || hatch.bindRecipe(entry, sample) == null) return false;
@@ -66,7 +65,7 @@ public final class LargeFactoryPassive {
             if (copies <= 0) return false;
             if (copies > ownedCopies) {
                 hatch.processing(true);
-                try { if (!extract(hatch, LargeFactoryAmounts.scale(sample, copies - ownedCopies), grid)) return false; }
+                try { if (!extract(hatch, sample, copies - ownedCopies, grid)) return false; }
                 finally { hatch.processing(false); }
             }
             long accepted = LargeFactoryExecutor.executePrepared(hatch, entry, sample, quote.limitCopies(copies));
@@ -76,16 +75,17 @@ public final class LargeFactoryPassive {
             return false;
         } finally {
             // Rejected samples/partial extractions stay owned until actual reinsertion succeeds.
-            hatch.flushRetained();
+            if (hatch.hasRetained()) hatch.flushRetained();
         }
     }
-    private static boolean extract(LargeFactoryHatchBlockEntity hatch, Map<AEKey, Long> requested, appeng.api.networking.IGrid grid) {
+    private static boolean extract(LargeFactoryHatchBlockEntity hatch, Map<AEKey, Long> requested, long copies, appeng.api.networking.IGrid grid) {
         for (var entry : requested.entrySet()) {
             if (!hatch.ready() || hatch.getMainNode().getGrid() != grid) return false;
-            long actual = hatch.extract(grid, entry.getKey(), entry.getValue(), Actionable.MODULATE);
-            if (actual < 0 || actual > entry.getValue()) throw new IllegalStateException("Invalid passive input receipt");
+            long wanted = copies == 1L ? entry.getValue() : Math.multiplyExact(entry.getValue(), copies);
+            long actual = hatch.extract(grid, entry.getKey(), wanted, Actionable.MODULATE);
+            if (actual < 0 || actual > wanted) throw new IllegalStateException("Invalid passive input receipt");
             if (actual > 0) { LargeFactoryAmounts.add(hatch.account().resources, entry.getKey(), actual); hatch.ledgerChanged(); }
-            if (actual != entry.getValue()) return false;
+            if (actual != wanted) return false;
         }
         return true;
     }

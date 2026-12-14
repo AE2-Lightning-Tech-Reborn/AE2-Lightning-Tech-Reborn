@@ -3,10 +3,12 @@ package com.moakiee.ae2lt.machine.largeoverload;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
+import net.minecraft.world.item.crafting.RecipeType;
 
 import appeng.api.config.PowerUnit;
 import appeng.api.stacks.AEFluidKey;
@@ -38,6 +40,8 @@ import static com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRecipeAccess.P
 @EventBusSubscriber(modid = "ae2lt")
 public final class LargeFactoryRecipes {
     private static final Map<RecipeManager, Snapshot> CACHE = new WeakHashMap<>();
+    private static RecipeManager lastManager;
+    private static Snapshot lastSnapshot;
     private static long generation;
     public record Snapshot(Collection<RecipeHolder<?>> sources, long generation, double aeToFE, double nativeMultiplier,
             List<LargeFactoryRecipe> recipes, Map<AEKey, List<LargeFactoryRecipe>> byOutput, List<LargeFactoryRecipe> catalysts) {
@@ -54,15 +58,29 @@ public final class LargeFactoryRecipes {
 
     public static void invalidate() {
         CACHE.clear();
+        lastManager = null;
+        lastSnapshot = null;
         generation++;
     }
 
+    public static boolean isCurrent(RecipeManager manager, long expectedGeneration) {
+        var cached = manager == lastManager ? lastSnapshot : CACHE.get(manager);
+        if (cached == null || cached.generation() != expectedGeneration) return false;
+        return cached.sources() == manager.getRecipes()
+                && cached.aeToFE() == PowerUnit.AE.convertTo(PowerUnit.FE, 1)
+                && cached.nativeMultiplier() == appeng.api.config.PowerMultiplier.CONFIG.multiplier;
+    }
+
     public static Snapshot get(RecipeManager manager) {
-        var old = CACHE.get(manager);
+        var old = manager == lastManager ? lastSnapshot : CACHE.get(manager);
         double aeToFE = PowerUnit.AE.convertTo(PowerUnit.FE, 1);
         double nativeMultiplier = appeng.api.config.PowerMultiplier.CONFIG.multiplier;
         if (old != null && old.sources() == manager.getRecipes() && old.aeToFE() == aeToFE
-                && old.nativeMultiplier() == nativeMultiplier) return old;
+                && old.nativeMultiplier() == nativeMultiplier) {
+            lastManager = manager;
+            lastSnapshot = old;
+            return old;
+        }
         var result = new ArrayList<LargeFactoryRecipe>();
         for (var holder : OverloadProcessingRecipeCatalog.recipes(manager)) {
             var r = holder.value();
@@ -80,9 +98,17 @@ public final class LargeFactoryRecipes {
             result.add(new LargeFactoryRecipe(holder.id(), process, inputs, outputs, r.totalEnergy(),
                     LargeFactoryLightningCost.ordinary(r.lightningTier(), r.lightningCost()), null));
         }
+        var processByType = new IdentityHashMap<RecipeType<?>, LargeFactoryRecipeAccess.Process>();
+        for (var process : LargeFactoryRecipeAccess.Process.values()) {
+            if (process.base()) continue;
+            var type = BuiltInRegistries.RECIPE_TYPE.get(process.type());
+            if (type != null) processByType.put(type, process);
+        }
         for (var holder : manager.getRecipes()) {
+            var process = processByType.get(holder.value().getType());
+            if (process == null) continue;
             try {
-                var view = convert(holder);
+                var view = convert(holder, process);
                 if (view != null) result.add(view);
             } catch (ReflectiveOperationException | IllegalArgumentException | ArithmeticException failure) {
                 LogUtils.getLogger().warn("Large overload factory skipped unsupported recipe {}: {}", holder.id(), failure.toString());
@@ -96,15 +122,14 @@ public final class LargeFactoryRecipes {
         var snapshot = new Snapshot(manager.getRecipes(), ++generation, aeToFE, nativeMultiplier, List.copyOf(result), Map.copyOf(byOutput),
                 result.stream().filter(r -> r.catalyst() != null).toList());
         CACHE.put(manager, snapshot);
+        lastManager = manager;
+        lastSnapshot = snapshot;
         return snapshot;
     }
 
-    private static LargeFactoryRecipe convert(RecipeHolder<?> holder) throws ReflectiveOperationException {
+    private static LargeFactoryRecipe convert(RecipeHolder<?> holder, LargeFactoryRecipeAccess.Process process) throws ReflectiveOperationException {
         var r = holder.value();
         var inputs = new ArrayList<LargeFactoryRecipe.Requirement>();
-        var process = java.util.Arrays.stream(LargeFactoryRecipeAccess.Process.values())
-                .filter(p -> p.type().equals(BuiltInRegistries.RECIPE_TYPE.getKey(r.getType()))).findFirst().orElse(null);
-        if (process == null || process.base()) return null;
         Map<AEKey, Long> outputs;
         long energy;
         var lightning = LargeFactoryLightningCost.ordinary(LightningKey.Tier.HIGH_VOLTAGE, 0);

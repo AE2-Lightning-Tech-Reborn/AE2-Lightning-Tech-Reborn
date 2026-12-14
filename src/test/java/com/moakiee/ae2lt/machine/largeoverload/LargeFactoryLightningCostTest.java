@@ -86,6 +86,9 @@ class LargeFactoryLightningCostTest {
                 var plan = cost.plan(count, availableHv, availableEhv).orElseThrow();
                 assertEquals(requiredHv.longValueExact(), plan.highVoltage());
                 assertEquals(useEhv.longValueExact(), plan.extremeHighVoltage());
+                long primExtreme = cost.planExtreme(count, availableEhv);
+                assertEquals(plan.extremeHighVoltage(), primExtreme);
+                assertEquals(plan.highVoltage(), cost.planHigh(count, availableHv, primExtreme));
             }
         }
     }

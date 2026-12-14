@@ -36,8 +36,15 @@ public final class LargeFactoryActiveTimingTests {
         final Map<Long, Integer> drivenTicks = new HashMap<>();
         final com.google.gson.JsonArray results = new com.google.gson.JsonArray();
         final IPatternDetails[] first = new IPatternDetails[16], second = new IPatternDetails[16];
+        final Map<Sample, Long> allocBytes = new HashMap<>();
         long calls, enumerations, gc;
         int phase, tick;
+        static final com.sun.management.ThreadMXBean THREAD_ALLOC =
+                java.lang.management.ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean tm
+                        && tm.isThreadAllocatedMemorySupported() ? tm : null;
+        static long allocatedBytes() {
+            return THREAD_ALLOC == null ? -1L : THREAD_ALLOC.getCurrentThreadAllocatedBytes();
+        }
         Run(GameTestHelper h) {
             this.h = h;
             for (int z = 0; z < 4; z++) for (int x = 0; x < 4; x++) {
@@ -107,7 +114,7 @@ public final class LargeFactoryActiveTimingTests {
         }
         long inputs(int index) { return phase == 2 ? 1 : index < 8 ? phase == 1 ? 341 : 1024 : 1_048_576; }
         void reset() {
-            tick = 0; factoryTimes.clear(); cpuTimes.clear(); submitTimes.clear(); activeCalls.clear(); drivenTicks.clear(); plans.clear();
+            tick = 0; factoryTimes.clear(); cpuTimes.clear(); submitTimes.clear(); activeCalls.clear(); drivenTicks.clear(); plans.clear(); allocBytes.clear();
             calls = factories.stream().mapToLong(f -> f.store.calls).sum(); enumerations = factories.stream().mapToLong(f -> f.store.enumerations).sum();
             gc = gc();
             for (int i = 0; i < 16; i++) {
@@ -135,20 +142,23 @@ public final class LargeFactoryActiveTimingTests {
                 long inputBefore = f.store.get(STONE), lightningBefore = f.store.get(LightningKey.HIGH_VOLTAGE);
                 AEKey output = phase == 1 ? EMERALD : DIAMOND;
                 long outputBefore = f.store.get(output);
-                long cpuNanos = 0, submitNanos = 0;
+                long cpuNanos = 0, submitNanos = 0, execAlloc = 0;
                 int requests = phase == 2 ? 32 : 1;
                 for (int request = 0; request < requests; request++) {
                     long started = System.nanoTime();
                     var submitted = cpu.getCraftingLogic().trySubmitJob(grid, plans.get(i), IActionSource.empty(), null);
                     long afterSubmit = System.nanoTime();
                     h.assertTrue(submitted.successful(), "real CPU accepted precomputed plan: " + submitted);
+                    long a0 = allocatedBytes();
                     long tickStart = System.nanoTime();
                     cpu.getCraftingLogic().tickCraftingLogic(grid.getEnergyService(), (CraftingService) grid.getCraftingService(), 32, Long.MAX_VALUE);
                     long afterTick = System.nanoTime();
+                    long a1 = allocatedBytes();
+                    if (a0 >= 0 && a1 >= a0) execAlloc += (a1 - a0);
                     submitNanos += afterSubmit - started; cpuNanos += afterTick - tickStart;
                     h.assertTrue(!cpu.getCraftingLogic().hasJob() && !cpu.isBusy(), "same-tick active batch completes: " + phase + " / " + i + " / " + f.expanded.status());
                 }
-                var sample = new Sample(now(), i); cpuTimes.put(sample, cpuNanos); submitTimes.put(sample, submitNanos);
+                var sample = new Sample(now(), i); cpuTimes.put(sample, cpuNanos); submitTimes.put(sample, submitNanos); allocBytes.put(sample, execAlloc);
                 long amount = inputs(i) * requests;
                 h.assertTrue(inputBefore - f.store.get(STONE) == amount && lightningBefore - f.store.get(LightningKey.HIGH_VOLTAGE) == amount * (phase == 1 ? 3 : 1), "exact active input and lightning receipts");
                 h.assertTrue(f.store.get(output) - outputBefore == amount * (phase == 1 ? 6 : 2) && f.expanded.account().empty(), "exact active products, no retained duplicates");
@@ -177,6 +187,13 @@ public final class LargeFactoryActiveTimingTests {
                 result.add("cpu_execution_tick_including_factory", stats(cpu)); result.add("cpu_submission", stats(submit));
                 var all = factoryTimes.entrySet().stream().filter(e -> e.getKey().factory() / 8 == group && drivenTicks.containsKey(e.getKey().tick())).mapToLong(Map.Entry::getValue);
                 result.addProperty("including_initial_binding_max_us", all.max().orElseThrow() / 1000.0);
+                var allocs = allocBytes.entrySet().stream().filter(e -> warm.test(e.getKey())).mapToLong(Map.Entry::getValue).toArray();
+                if (allocs.length > 0) {
+                    double meanAllocPerTick = Arrays.stream(allocs).average().orElse(0);
+                    int jobs = phase == 2 ? 32 : 1;
+                    result.addProperty("exec_alloc_bytes_per_factory_tick", meanAllocPerTick);
+                    result.addProperty("exec_alloc_bytes_per_job", meanAllocPerTick / jobs);
+                }
                 result.addProperty("all_factories_phase_storage_calls", factories.stream().mapToLong(f -> f.store.calls).sum() - calls);
                 result.addProperty("full_inventory_enumerations", 0); result.addProperty("process_gc_ms", gc() - gc);
                 results.add(result);

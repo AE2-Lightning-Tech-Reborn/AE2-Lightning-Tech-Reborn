@@ -77,7 +77,8 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
             .weakKeys().weakValues().concurrencyLevel(1).makeMap();
     private LargeFactoryLedger ledger;
     private LargeFactoryLedger.Account cachedAccount;
-    private final Map<AEKey, Long> availability = new java.util.HashMap<>();
+    private final it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap<AEKey> availability = new it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap<>();
+    { availability.defaultReturnValue(-1L); }
     private IGrid availabilityGrid;
     private long availabilityTick = Long.MIN_VALUE;
     private final com.moakiee.ae2lt.logic.transfer.TransferPollSchedule returnSchedule = new com.moakiee.ae2lt.logic.transfer.TransferPollSchedule();
@@ -98,10 +99,15 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         public final int slot;
         public final ResourceLocation virtualRecipe;
         public final Map<AEKey, Long> outputs;
+        final AEKey singleOutputKey;
+        final long singleOutputAmount;
         final List<List<GenericStack>> inputOptions;
         final Map<AEKey, Long> exactInputs;
         private LargeFactoryRecipe bound;
+        private String boundIdString;
         private Map<AEKey, Long> signature;
+        private AEKey boundSingleInputKey;
+        private long boundSingleInputAmount;
         private long operations;
         private long minimumOperations = -1;
         private LargeFactoryRecipeAccess.Process knownProcess;
@@ -111,6 +117,14 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         Entry(IPatternDetails pattern, int slot, ResourceLocation virtualRecipe) {
             this.pattern = pattern; this.slot = slot; this.virtualRecipe = virtualRecipe;
             this.outputs = LargeFactoryAmounts.of(pattern.getOutputs());
+            if (this.outputs.size() == 1) {
+                var only = this.outputs.entrySet().iterator().next();
+                this.singleOutputKey = only.getKey();
+                this.singleOutputAmount = only.getValue();
+            } else {
+                this.singleOutputKey = null;
+                this.singleOutputAmount = 0;
+            }
             var options = new ArrayList<List<GenericStack>>();
             var exact = new LinkedHashMap<AEKey, Long>();
             boolean disjoint = true;
@@ -132,6 +146,36 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         public LargeFactoryRecipe bound() { return bound; }
         public long operations() { return operations; }
         boolean hasBoundSignature(Map<AEKey, Long> actual) { return bound != null && actual.equals(signature); }
+        boolean matchesBoundSingleInput(AEKey key, long amount) {
+            return bound != null && boundSingleInputKey != null && boundSingleInputAmount == amount && boundSingleInputKey.equals(key);
+        }
+        String boundIdString() {
+            return boundIdString != null ? boundIdString : bound.id().toString();
+        }
+        void clearBinding() {
+            bound = null;
+            boundIdString = null;
+            operations = 0;
+            signature = null;
+            boundSingleInputKey = null;
+            boundSingleInputAmount = 0;
+        }
+        void setBinding(LargeFactoryRecipe recipe, long ops, Map<AEKey, Long> sig) {
+            bound = recipe;
+            boundIdString = recipe.id().toString();
+            knownProcess = recipe.process();
+            operations = ops;
+            signature = sig;
+            if (sig.size() == 1) {
+                var only = sig.entrySet().iterator().next();
+                boundSingleInputKey = only.getKey();
+                boundSingleInputAmount = only.getValue();
+            } else {
+                boundSingleInputKey = null;
+                boundSingleInputAmount = 0;
+            }
+            status = "bound";
+        }
     }
 
     public LargeFactoryHatchBlockEntity(BlockPos pos, BlockState state) {
@@ -162,7 +206,13 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
     public UUID accountId() { return accountId; }
     public String status() { return status; }
     void status(String status) { this.status = status; }
-    public void togglePassive() { passive = !passive; publishPatterns(); saveChanges(); }
+    public void togglePassive() {
+        passive = !passive;
+        publishPatterns();
+        var controller = controller();
+        if (controller != null) controller.passiveModesChanged();
+        saveChanges();
+    }
 
     public void bind(BlockPos controller, UUID id) {
         boolean next = controller != null && id != null;
@@ -222,10 +272,18 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         var hatch = this;
         if (hatch.linked && hatch.controller() == null) hatch.bind(null, null);
         hatch.refreshPatterns();
-        hatch.flushRetained();
+        if (hatch.hasRetained()) hatch.flushRetained();
+    }
+    boolean hasRetained() {
+        return !resourcesReleased && (cachedAccount == null || !cachedAccount.empty());
     }
     private void refreshPatterns() {
         if (refreshingPatterns) return;
+        if (!dirtyPatterns && buildingEntries == null && accessGeneration != Long.MIN_VALUE
+                && level != null && !level.isClientSide
+                && LargeFactoryRecipes.isCurrent(level.getRecipeManager(), catalogGeneration)) {
+            return;
+        }
         refreshingPatterns = true;
         try { refreshPatternWork(); } finally { refreshingPatterns = false; }
     }
@@ -243,7 +301,7 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
             accessGeneration = controller == null ? -1 : controller.capabilityVersion();
             if (!inventoryChanged && sameCatalog && !crystal() && buildingEntries == null) {
                 for (var entry : entries) {
-                    entry.bound = null; entry.operations = 0; entry.signature = null; entry.searchCursor = 0; entry.minimumOperations = -1;
+                    entry.clearBinding(); entry.searchCursor = 0; entry.minimumOperations = -1;
                     if (!sameCatalog) entry.knownProcess = null;
                     entry.status = controller != null && entry.knownProcess != null && !controller.access().allows(entry.knownProcess)
                             ? "process_locked" : "unbound";
@@ -352,13 +410,21 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         }
         return entry;
     }
+    LargeFactoryRecipe verifyBoundEntry(Entry entry, LargeFactoryControllerBlockEntity controller) {
+        if (controller == null || entry.bound == null || !enabled(entry) || !containsEntryUnrefreshed(entry)) return null;
+        return controller.access().allows(entry.bound.process()) && hasCatalyst(entry.bound) ? entry.bound : null;
+    }
     LargeFactoryRecipe bindRecipe(Entry entry, Map<AEKey, Long> actual) {
         return bindRecipe(entry, actual, controller());
     }
     LargeFactoryRecipe bindRecipe(Entry entry, Map<AEKey, Long> actual, LargeFactoryControllerBlockEntity controller) {
         if (controller == null || !enabled(entry) || !containsEntry(entry)) return null;
         if (entry.bound != null && actual.equals(entry.signature) && controller.access().allows(entry.bound.process()) && hasCatalyst(entry.bound)) return entry.bound;
-        if (!actual.equals(entry.signature)) { entry.signature = Map.copyOf(actual); entry.searchCursor = 0; entry.bound = null; entry.operations = 0; }
+        if (!actual.equals(entry.signature)) {
+            entry.clearBinding();
+            entry.signature = Map.copyOf(actual);
+            entry.searchCursor = 0;
+        }
         var candidates = LargeFactoryRecipes.get(level.getRecipeManager()).candidates(entry.pattern.getPrimaryOutput().what());
         while (entry.searchCursor < candidates.size()) {
             if (!LargeFactoryWorkBudget.take(this, LargeFactoryWorkBudget.Work.MATCH)) { entry.status = "binding_pending"; controller.wakeNextTick(); return null; }
@@ -367,12 +433,17 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
                     || (entry.virtualRecipe != null && !entry.virtualRecipe.equals(recipe.id()))) continue;
             long operations = recipe.match(actual, entry.outputs);
             if (operations <= 0) continue;
-            entry.bound = recipe; entry.knownProcess = recipe.process(); entry.operations = operations; entry.signature = Map.copyOf(actual); entry.status = "bound";
+            entry.setBinding(recipe, operations, Map.copyOf(actual));
             return recipe;
         }
-        entry.bound = null; entry.operations = 0; entry.status = "recipe_mismatch";
+        entry.clearBinding(); entry.status = "recipe_mismatch";
         status = "recipe_mismatch";
         return null;
+    }
+    private boolean containsEntryUnrefreshed(Entry entry) {
+        var current = entries;
+        int index = entry.catalogIndex;
+        return index >= 0 && index < current.size() && current.get(index) == entry;
     }
     private boolean containsEntry(Entry entry) {
         var current = entries();
@@ -416,12 +487,40 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         finally { LargeFactoryTiming.end(this, "active", start); }
     }
     private long pushBatchWork(IPatternDetails details, KeyCounter[] template, long requested, OutputSink returns) {
-        if (requested <= 0 || isBusy()) return requested;
+        if (requested <= 0) return requested;
+        var controller = availableController();
+        if (controller == null) return requested;
         var entry = find(details);
-        if (entry == null) return requested;
+        if (entry == null || controller() != controller) return requested;
+        AEKey singleKey = null;
+        long singleAmount = 0;
+        boolean multiKey = false;
+        for (var counter : template) {
+            if (counter.isEmpty()) continue;
+            for (var e : counter) {
+                long amount = e.getLongValue();
+                if (amount < 0) return requested;
+                if (amount == 0) continue;
+                var key = e.getKey();
+                if (singleKey == null) {
+                    singleKey = key;
+                    singleAmount = amount;
+                } else if (singleKey.equals(key)) {
+                    try { singleAmount = Math.addExact(singleAmount, amount); }
+                    catch (ArithmeticException overflow) { return requested; }
+                } else {
+                    multiKey = true;
+                    break;
+                }
+            }
+            if (multiKey) break;
+        }
+        if (!multiKey && singleKey != null && entry.matchesBoundSingleInput(singleKey, singleAmount)) {
+            return requested - LargeFactoryExecutor.executeActiveSingleInput(this, controller, entry, singleAmount, requested, returns);
+        }
         Map<AEKey, Long> actual;
         try { actual = LargeFactoryAmounts.flatten(template); } catch (IllegalArgumentException | ArithmeticException invalid) { return requested; }
-        return requested - LargeFactoryExecutor.execute(this, entry, actual, requested, returns, false);
+        return requested - LargeFactoryExecutor.executeActive(this, controller, entry, actual, requested, returns);
     }
     @Override public boolean pushPattern(IPatternDetails details, KeyCounter[] inputs) { return pushBatchWithReturns(details, inputs, 1, null) == 0; }
     @Override public boolean pushPattern(IPatternDetails details, KeyCounter[] inputs, OutputSink returns) { return pushBatchWithReturns(details, inputs, 1, returns) == 0; }
@@ -438,8 +537,8 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         if (availabilityTick != tick || availabilityGrid != grid) {
             availabilityTick = tick; availabilityGrid = grid; availability.clear();
         }
-        var hint = availability.get(key);
-        if (mode == Actionable.SIMULATE && hint != null) return Math.min(amount, hint);
+        long hint = availability.getLong(key);
+        if (mode == Actionable.SIMULATE && hint >= 0) return Math.min(amount, hint);
         if (!LargeFactoryWorkBudget.take(this, LargeFactoryWorkBudget.Work.NETWORK)) return 0;
         long actual = grid.getStorageService().getInventory().extract(key, mode == Actionable.SIMULATE ? Long.MAX_VALUE : amount, mode, actionSource);
         if (actual < 0 || mode == Actionable.MODULATE && actual > amount) throw new IllegalStateException("Invalid ME extraction receipt");
@@ -448,15 +547,15 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
             return Math.min(amount, actual);
         }
         // Hints only price a batch; actual receipts remain authoritative, including partial failures.
-        if (actual < amount || hint == null) availability.remove(key);
+        if (actual < amount || hint < 0) availability.removeLong(key);
         else availability.put(key, Math.max(0, hint - actual));
         return actual;
     }
     boolean cachedMissing(Entry entry) {
         if (entry.exactInputs == null || availabilityTick != level.getGameTime() || availabilityGrid != getMainNode().getGrid()) return false;
         for (var input : entry.exactInputs.entrySet()) {
-            var available = availability.get(input.getKey());
-            if (available != null && available < input.getValue()) return true;
+            long available = availability.getLong(input.getKey());
+            if (available >= 0 && available < input.getValue()) return true;
         }
         return false;
     }
@@ -510,17 +609,35 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
     private int transferAccount(LargeFactoryLedger.Account account, IGrid grid, boolean updateHatchStatus) {
         var storage = grid.getStorageService().getInventory();
         boolean attempted = false, progressed = false;
-        for (var entry : List.copyOf(account.resources.entrySet())) {
-            if (getMainNode().getGrid() != grid) break;
-            if (!LargeFactoryWorkBudget.take(this, LargeFactoryWorkBudget.Work.NETWORK)) break;
-            attempted = true;
-            long inserted = storage.insert(entry.getKey(), entry.getValue(), Actionable.MODULATE, actionSource);
-            if (inserted < 0 || inserted > entry.getValue()) throw new IllegalStateException("Invalid ME insertion receipt");
-            if (inserted > 0) {
-                if (inserted == entry.getValue()) account.resources.remove(entry.getKey());
-                else account.resources.put(entry.getKey(), entry.getValue() - inserted);
-                availability.remove(entry.getKey());
-                ledgerChanged(); progressed = true;
+        int resourceCount = account.resources.size();
+        if (resourceCount == 1) {
+            var only = account.resources.entrySet().iterator().next();
+            AEKey key = only.getKey();
+            long value = only.getValue();
+            if (getMainNode().getGrid() == grid && LargeFactoryWorkBudget.take(this, LargeFactoryWorkBudget.Work.NETWORK)) {
+                attempted = true;
+                long inserted = storage.insert(key, value, Actionable.MODULATE, actionSource);
+                if (inserted < 0 || inserted > value) throw new IllegalStateException("Invalid ME insertion receipt");
+                if (inserted > 0) {
+                    if (inserted == value) account.resources.remove(key);
+                    else account.resources.put(key, value - inserted);
+                    availability.removeLong(key);
+                    ledgerChanged(); progressed = true;
+                }
+            }
+        } else if (resourceCount > 1) {
+            for (var entry : List.copyOf(account.resources.entrySet())) {
+                if (getMainNode().getGrid() != grid) break;
+                if (!LargeFactoryWorkBudget.take(this, LargeFactoryWorkBudget.Work.NETWORK)) break;
+                attempted = true;
+                long inserted = storage.insert(entry.getKey(), entry.getValue(), Actionable.MODULATE, actionSource);
+                if (inserted < 0 || inserted > entry.getValue()) throw new IllegalStateException("Invalid ME insertion receipt");
+                if (inserted > 0) {
+                    if (inserted == entry.getValue()) account.resources.remove(entry.getKey());
+                    else account.resources.put(entry.getKey(), entry.getValue() - inserted);
+                    availability.removeLong(entry.getKey());
+                    ledgerChanged(); progressed = true;
+                }
             }
         }
         if (getMainNode().getGrid() == grid && account.energyCreditAE > 0

@@ -26,6 +26,7 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
     private LargeFactoryRecipeAccess access;
     private LargeFactoryOperationBudget budget;
     private List<LargeFactoryHatchBlockEntity> hatches = List.of();
+    private List<LargeFactoryHatchBlockEntity> passiveHatches = List.of();
     private boolean scanRequested = true;
     private LargeFactoryStructure.Cursor scanCursor;
     private long nextScan;
@@ -92,6 +93,7 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
         binding = null;
         for (var hatch : hatches) hatch.bind(null, null);
         hatches = List.of();
+        passiveHatches = List.of();
         capabilityVersion++;
         status = "unformed";
         if (previous != null) {
@@ -147,11 +149,16 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
         updateWorkingVisual(working);
         if (!working && status.equals("working")) status = "ready";
         if (!executing) budget.reconfigure(tick, LargeFactoryConfig.operations(core));
-        for (var hatch : hatches) hatch.flushRetained();
-        if ((completionWake || tick >= nextPassiveWake) && !executing) {
+        for (int i = 0, size = hatches.size(); i < size; i++) {
+            var hatch = hatches.get(i);
+            if (hatch.hasRetained()) hatch.flushRetained();
+        }
+        if (!passiveHatches.isEmpty() && (completionWake || tick >= nextPassiveWake) && !executing) {
             completionWake = false;
             nextPassiveWake = tick + 100;
             runPassive();
+        } else if (passiveHatches.isEmpty()) {
+            completionWake = false;
         }
     }
     private void scan() {
@@ -193,6 +200,7 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
             } else if (be instanceof LargeFactoryAuxBlockEntity aux) aux.bind(worldPosition, machineId);
         }
         hatches = List.copyOf(newHatches);
+        refreshPassiveHatches();
         permissionsChanged();
         nextPassiveWake = level.getGameTime() + Math.floorMod(worldPosition.hashCode(), 100);
         status = "ready";
@@ -214,7 +222,7 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
         access = new LargeFactoryRecipeAccess(core, unlocked);
         capabilityVersion++;
         hatches.forEach(LargeFactoryHatchBlockEntity::accessChanged);
-        completionWake = true;
+        if (!passiveHatches.isEmpty()) wakeNextTick();
         setChanged();
     }
     public LargeFactoryRecipeAccess access() { return access; }
@@ -266,35 +274,68 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
         return true;
     }
     public void leaveExecution() { executing = false; }
-    public void wakeNextTick() { completionWake = true; }
+    public void wakeNextTick() {
+        if (passiveHatches.isEmpty()) return;
+        completionWake = true;
+        if (level != null && !level.isClientSide) LargeFactoryWorld.get(level).scheduleEndTick(this);
+    }
     public void completed() {
         lastOperationTick = level.getGameTime();
-        completionWake = true;
+        if (!passiveHatches.isEmpty()) wakeNextTick();
         status = "working";
     }
-    private void runPassive() {
-        if (hatches.isEmpty()) return;
-        // Round-robin hatches, then one bounded entry per visit. No completion callback recurses.
-        if (passiveWorkTick != level.getGameTime()) { passiveWorkTick = level.getGameTime(); passiveVisits = 0; }
-        int visits = Math.min(64 - passiveVisits, hatches.size() * 4);
-        boolean progressed = false;
-        for (int i = 0; i < visits && budget.remainingOperations(level.getGameTime()) > 0; i++) {
-            passiveVisits++;
-            var hatch = hatches.get(Math.floorMod(passiveCursor++, hatches.size()));
-            progressed |= hatch.passiveStep();
+    void passiveModesChanged() {
+        refreshPassiveHatches();
+        if (!passiveHatches.isEmpty()) wakeNextTick();
+    }
+    private void refreshPassiveHatches() {
+        if (hatches.isEmpty()) { passiveHatches = List.of(); return; }
+        ArrayList<LargeFactoryHatchBlockEntity> active = null;
+        for (int i = 0, size = hatches.size(); i < size; i++) {
+            var hatch = hatches.get(i);
+            if (hatch.passive()) {
+                if (active == null) active = new ArrayList<>(size);
+                active.add(hatch);
+            }
         }
-        if (progressed) completionWake = true;
+        passiveHatches = active == null ? List.of() : List.copyOf(active);
+    }
+    private void runPassive() {
+        int count = passiveHatches.size();
+        if (count == 0) return;
+        // Round-robin only passive hatches, stopping early on whole-factory shortages.
+        long tick = level.getGameTime();
+        if (passiveWorkTick != tick) { passiveWorkTick = tick; passiveVisits = 0; }
+        int visits = Math.min(64 - passiveVisits, count * 4);
+        boolean progressed = false;
+        int consecutiveShortages = 0;
+        for (int i = 0; i < visits && budget.remainingOperations(tick) > 0; i++) {
+            passiveVisits++;
+            var hatch = passiveHatches.get(Math.floorMod(passiveCursor++, count));
+            if (hatch.passiveStep()) {
+                progressed = true;
+                consecutiveShortages = 0;
+            } else {
+                String hatchStatus = hatch.status();
+                if ("missing_lightning".equals(hatchStatus) || "missing_energy".equals(hatchStatus)
+                        || "work_budget".equals(hatchStatus) || "return_blocked".equals(hatchStatus)) {
+                    if (++consecutiveShortages >= count) break;
+                }
+            }
+        }
+        if (progressed) wakeNextTick();
     }
     public void endTick() {
         long start = LargeFactoryTiming.begin();
         try { endTickWork(); } finally { LargeFactoryTiming.end(this, "completion", start); }
     }
     private void endTickWork() {
-        if (!formed() || executing || !completionWake || passiveWorkTick == level.getGameTime() && passiveVisits >= 64) return;
+        if (!formed() || executing || !completionWake || passiveHatches.isEmpty()
+                || passiveWorkTick == level.getGameTime() && passiveVisits >= 64) return;
         completionWake = false;
         runPassive();
         // Exhausting this tick's resource/operation quota must not discard the completion wake.
-        if (lastOperationTick == level.getGameTime()) completionWake = true;
+        if (lastOperationTick == level.getGameTime() && !passiveHatches.isEmpty()) completionWake = true;
     }
     public void startBuild(net.minecraft.server.level.ServerPlayer player) {
         if (!formed()) builder.start(player);
@@ -304,9 +345,7 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
     public LargeFactoryStructure.ScanResult lastScan() { return lastScan; }
     public List<LargeFactoryHatchBlockEntity> hatches() { return hatches; }
     int passiveHatchCount() {
-        int count = 0;
-        for (var hatch : hatches) if (hatch.passive()) count++;
-        return Math.max(1, count);
+        return Math.max(1, passiveHatches.size());
     }
 
     @Override protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
@@ -328,6 +367,6 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
         capabilityVersion = Math.max(0, tag.getLong("CapabilityVersion"));
         energyReleased = false;
         allowNetworkEnergy = !tag.getBoolean("ExternalOnly");
-        binding = null; scanRequested = true; scanCursor = null; hatches = List.of();
+        binding = null; scanRequested = true; scanCursor = null; hatches = List.of(); passiveHatches = List.of();
     }
 }

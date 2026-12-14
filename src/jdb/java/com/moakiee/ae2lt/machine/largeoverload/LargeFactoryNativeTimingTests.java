@@ -26,10 +26,16 @@ public final class LargeFactoryNativeTimingTests {
         final Map<Sample, Long> samples = new HashMap<>();
         final Map<String, Long> sections = new TreeMap<>();
         final com.google.gson.JsonArray results = new com.google.gson.JsonArray();
-        final String[] stages = {"missing_inputs", "continuous_completions", "missing_lightning", "missing_fe", "full_output", "recovered"};
+        final String[] stages = {"idle_formed", "missing_inputs", "continuous_completions", "missing_lightning", "missing_fe", "full_output", "recovered"};
         String phase = "cold_formation";
-        long since, calls, enumerations, products, gc;
+        long since, calls, enumerations, products, gc, allocBefore;
         int stage = -1;
+        static final com.sun.management.ThreadMXBean THREAD_ALLOC =
+                java.lang.management.ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean tm
+                        && tm.isThreadAllocatedMemorySupported() ? tm : null;
+        static long allocatedBytes() {
+            return THREAD_ALLOC == null ? -1L : THREAD_ALLOC.getCurrentThreadAllocatedBytes();
+        }
         Run(GameTestHelper h) {
             this.h = h;
             for (int z = 0; z < 4; z++) for (int x = 0; x < 4; x++) {
@@ -57,6 +63,7 @@ public final class LargeFactoryNativeTimingTests {
             enumerations = factories.stream().mapToLong(f -> f.store.enumerations).sum();
             products = factories.stream().mapToLong(f -> f.store.get(LargeFactoryGameTests.DIAMOND)).sum();
             gc = gc();
+            allocBefore = allocatedBytes();
         }
         static long gc() { return java.lang.management.ManagementFactory.getGarbageCollectorMXBeans().stream().mapToLong(b -> Math.max(0, b.getCollectionTime())).sum(); }
         void poll() {
@@ -82,7 +89,6 @@ public final class LargeFactoryNativeTimingTests {
                     report(0);
                     for (var f : factories) {
                         h.assertTrue(f.expanded.entries().size() == 144, "all indexed patterns remain available");
-                        f.expanded.togglePassive();
                     }
                     next();
                 }
@@ -100,12 +106,17 @@ public final class LargeFactoryNativeTimingTests {
         }
         void next() {
             phase = stages[++stage];
+            if (phase.equals("missing_inputs")) {
+                for (var f : factories) {
+                    if (!f.expanded.passive()) f.expanded.togglePassive();
+                }
+            }
             for (var f : factories) {
                 f.store.accept = !phase.equals("full_output");
-                f.store.put(LargeFactoryGameTests.STONE, phase.equals("missing_inputs") ? 0 : 100_000_000_000L);
+                f.store.put(LargeFactoryGameTests.STONE, phase.equals("missing_inputs") || phase.equals("idle_formed") ? 0 : 100_000_000_000L);
                 f.store.put(LightningKey.HIGH_VOLTAGE, phase.equals("missing_lightning") ? 0 : 100_000_000_000L);
                 if (f.controller.allowNetworkEnergy() == phase.equals("missing_fe")) f.controller.toggleNetworkEnergy();
-                f.controller.wakeNextTick();
+                if (!phase.equals("idle_formed")) f.controller.wakeNextTick();
             }
             reset();
         }
@@ -133,6 +144,12 @@ public final class LargeFactoryNativeTimingTests {
                 result.addProperty("including_transition_max_us", all.getLast() / 1000.0);
                 result.addProperty("all_factories_phase_storage_calls", factories.stream().mapToLong(f -> f.store.calls).sum() - calls);
                 result.addProperty("all_factories_phase_produced_items", output); result.addProperty("full_inventory_enumerations", enumerated);
+                long phaseTicks = Math.max(1, now() - since);
+                long allocAfter = allocatedBytes();
+                if (allocBefore >= 0 && allocAfter >= allocBefore) {
+                    result.addProperty("server_thread_alloc_bytes_per_tick", (allocAfter - allocBefore) / (double) phaseTicks);
+                }
+                result.addProperty("group_mspt_mean_ms", warm.stream().mapToLong(Long::longValue).average().orElseThrow() * 8.0 / 1_000_000.0);
                 result.addProperty("process_gc_ms", gc() - gc); result.add("all_factories_sections_ns", new com.google.gson.Gson().toJsonTree(sections));
                 results.add(result);
             }

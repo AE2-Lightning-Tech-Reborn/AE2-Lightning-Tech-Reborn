@@ -133,4 +133,24 @@ class LargeFactoryOperationBudgetTest {
         assertThrows(IllegalArgumentException.class, () -> budget.reserve(1, -1, 1));
         assertThrows(IllegalArgumentException.class, () -> budget.reserve(1, 1, 0));
     }
+
+    @Test
+    void primitiveReservationMatchesReservationInvariants() {
+        var budget = new LargeFactoryOperationBudget(100);
+        assertEquals(-1L, budget.tryReserveExact(1, 26, 4));
+        assertEquals(100, budget.remainingOperations(1));
+
+        long reserved = budget.tryReserveExact(1, 20, 4);
+        assertEquals(80, reserved);
+        assertEquals(20, budget.remainingOperations(1));
+        assertThrows(IllegalStateException.class, () -> budget.reconfigure(1, 50));
+        budget.releasePrimitive(1, reserved);
+        assertEquals(100, budget.remainingOperations(1));
+
+        long reserved2 = budget.tryReserveExact(1, 15, 4);
+        assertEquals(60, reserved2);
+        budget.commitPrimitive(1, reserved2, 60);
+        assertEquals(40, budget.remainingOperations(1));
+        assertEquals(100, budget.remainingOperations(2));
+    }
 }
