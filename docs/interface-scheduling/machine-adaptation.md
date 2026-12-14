@@ -38,6 +38,6 @@
 
 FE 使用独立供电路径，主动收发跳过 FE 类型。相邻自动使用 Applied Flux 相邻供电，扳手定向由 `tickNormalEnergy` 解析指定面，无线由 [WirelessEnergyDistributor](../../src/main/java/com/moakiee/ae2lt/logic/energy/WirelessEnergyDistributor.java) 处理绑定目标。
 
-`tickEnergyTransfer` 检查感应卡、FE 键和网格引用。无线分配器还检查 `mainNode.isActive()`。缺频道时网格仍可供电，定向路径应在解析和发送前核对活动状态。[频道恢复测试](../../src/jdb/java/com/moakiee/ae2lt/debug/InterfaceEnergyRoutingGameTests.java) 分别检查撤销频道和恢复后的接收量。
+`tickEnergyTransfer` 与 `tickNormalEnergy` 均在解析和发送前校验感应卡、FE 键、网格引用与 `mainNode.isActive()`，确保缺频道时定向与无线路径均停止供电，恢复频道后重新供电。[频道恢复测试](../../src/jdb/java/com/moakiee/ae2lt/debug/InterfaceEnergyRoutingGameTests.java) 覆盖撤销频道、恢复频道以及定向供电缓存的转向、机器替换、移卡和能力失效回归。
 
-定向路径当前每次创建能力缓存。若改为复用，需覆盖转向、机器替换、移卡和能力失效，检查旧目标停止获电，新目标按当前面重新解析。各能源路径的接入背景见[无线能源实现](../wireless-energy-implementation.zh-CN.md)。
+定向路径复用带 `ICapabilityInvalidationListener` 的能力缓存，并在转向、目标变更或能力失效时重新解析。各能源路径的接入背景见[无线能源实现](../wireless-energy-implementation.zh-CN.md)。

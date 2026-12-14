@@ -18,16 +18,16 @@
 
 ## 到期任务与缓存
 
-无线 `refreshIOWheel` 按 20 tick 分片刷新目标，`pollIOWheel` 处理 128 槽时间轮。调度项按目标面、资源类型和方向区分。到期后重新确认连接和包装器，执行 `runExtract` 或 `runExport`，再按截止时间入轮。网络背压时导入项进入 `importBackpressureWaiters`，解锁后回到到期列表。相邻路径直接检查截止时间。
+无线 `refreshIOWheel` 按 20 tick 分片刷新目标，`pollIOWheel` 处理 128 槽时间轮。调度项按连接内置 `IdentityHashMap` 区分资源类型和方向（空导出配置早退，导出仅注册配置命中的资源类型）。到期后重新确认连接和包装器，执行 `runExtract` 或 `runExport`，再按截止时间入轮。网络背压时导入项进入 `importBackpressureWaiters`，解锁后回到到期列表。相邻路径直接检查截止时间。
 
-缓存的物品键只用于识别资源，每次转移读取实时库存。槽位键和流速预算最多缓存 4,096 槽。`ImportScanBuffer` 在重入时使用独立计数器，避免内层扫描清空外层快照。替换机器、改变能力或配置时检查包装器和计划是否更新。
+缓存的物品键只用于识别资源，每次转移读取实时库存。槽位键和流速预算最多缓存 4,096 槽；无组件补丁的普通物品通过接口级 `plainItemKeyCache` 复用规范化 `AEItemKey`，配合 `Object2LongLinkedOpenHashMap` 导入缓冲实现 O(1) 无装箱累加。`ImportScanBuffer` 在重入时使用独立计数器，避免内层扫描清空外层快照。替换机器、改变能力或配置时检查包装器和计划是否更新。
 
 ## 轮询与批量预测
 
 | 观察结果 | 后续行为 |
 |---|---|
 | 连续转移成功 | `CooldownTracker.onSuccess` 安排下一 tick。普通档可用 `StockBudget` 重新计算批量间隔 |
-| 成功后观察到空仓或满仓 | 100 tick 活跃学习期内，按最近三个有效间隔的中位数预测下一次检查，单次停顿不会直接成为长期周期 |
+| 成功后观察到空仓或满仓 | 100 tick 活跃学习期内，按最近三个有效间隔的中位数预测下一次检查，单次停顿不会直接成为长期周期；`onFail` 附带受限半程审计（最多 2 次指数退避，提前命中即收敛），避免预热抖动导致慢周期自确认锁死 |
 | 长期空仓或拒收 | `onFail` 从 1 tick 起增加，普通档每次加 8、上限 80，快速档每次加 2、上限 20。达到上限后采用有界错峰：普通档按 79 tick 步进，快速档每 5 次冷探测插入一次 19 tick，在 ~1% 空探增幅内遍历全部 mod 20 相位 |
 | ME 缺货或电力不足 | 导出 `unavailable` 清除容量和流速预测。断供时长不能作为目标消耗速度的样本 |
 
@@ -36,7 +36,7 @@
 ## 收发、背压和补货
 
 - **主动导入**。`hasAutoImportWork` 检查精确过滤计划。排除已经配置为供给的资源。精确过滤可按类型取键，模糊或反向过滤保留动态判断。物品槽路径读取实际抽取量，其他存储走包装器。接管后进入持久缓冲。
-- **导出**。`runExport` 按目标和类型取得 [InterfaceExportPlan](../../src/main/java/com/moakiee/ae2lt/blockentity/InterfaceExportPlan.java)。存在无限物品配置且有多个不同键时，重复键共用轮转顺序，组内保留槽序。共享输入槽依据消耗进度让位。实际写入少于从 ME 提取的数量时，差额进入主动缓冲。快速档的有限单组直写只对匹配的原版木桶和包装器启用。
+- **导出**。`runExport` 按目标和类型取得 [InterfaceExportPlan](../../src/main/java/com/moakiee/ae2lt/blockentity/InterfaceExportPlan.java)。存在无限物品配置且有多个不同键时，重复键共用轮转顺序，组内保留槽序。共享输入槽依据消耗进度让位。实际写入少于从 ME 提取的数量时，差额进入主动缓冲。快速档唯一有界物品键的原生木桶导出通过 `flushBatchedBarrelExports` 跨目标合并 ME 提取、按精确能量单次扣费并每桶每 tick 仅触发一次 `setChanged()`；原生木桶导入亦通过 `scanDirectBarrelSlots` 单桶合并扣费与 `setChanged()`。
 - **主动缓冲**。常规提交间隔 5 tick，初始切片 16,384 个键。有进展且存在未访问尾部时可连续提交，无拒收的续片可扩大。按资源类型累计，完整一轮拒收才锁定该类型 20 tick，有进展即可提前解除。检查吞吐时同时跟踪网络、目标和缓冲总量。
 - **被动输入**。[BufferedInterfaceInput](../../src/main/java/com/moakiee/ae2lt/logic/interfaces/BufferedInterfaceInput.java) 最多容纳 1,024 个键，每种类型共享 `36 × 1024 × 每字节数量` 的空间。模拟不占空间，实际接管时扣能一次，按位置错开 5 tick 周期，每轮最多 128 个键。世界存档保存两种缓冲，拆机物品携带被动缓冲，内存卡复制配置。
 - **合成补货**。[OverloadedInterfaceCrafting](../../src/main/java/com/moakiee/ae2lt/logic/interfaces/OverloadedInterfaceCrafting.java) 合并同键需求，扣除网络库存与在途数量。覆盖量为零时，取有限目标总量与无限槽启动量 `1024 × 每字节数量` 的较大值。失败重试间隔为 100 tick。
