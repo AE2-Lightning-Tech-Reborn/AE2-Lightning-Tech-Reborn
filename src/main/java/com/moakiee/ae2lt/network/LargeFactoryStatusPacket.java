@@ -18,7 +18,7 @@ public record LargeFactoryStatusPacket(int token, LargeFactorySnapshot snapshot)
         buf.writeBoolean(s.passive()); buf.writeBoolean(s.networkEnergy()); buf.writeUtf(s.core(), 64);
         buf.writeVarLong(s.storedEnergy()); buf.writeVarLong(s.energyCapacity());
         buf.writeVarLong(s.remainingOperations()); buf.writeVarLong(s.operationsPerTick());
-        buf.writeVarInt(s.pendingTypes()); buf.writeVarInt(s.entryCount()); buf.writeVarInt(s.entryPage());
+        buf.writeVarInt(s.pendingTypes()); buf.writeVarInt(s.entryCount()); buf.writeVarInt(s.entryPage()); buf.writeVarInt(s.unlockedProcesses());
         buf.writeVarInt(s.rows().size());
         for (var row : s.rows()) {
             buf.writeVarInt(row.index()); buf.writeInt(row.slot()); GenericStack.STREAM_CODEC.encode(buf, row.output());
@@ -33,7 +33,7 @@ public record LargeFactoryStatusPacket(int token, LargeFactorySnapshot snapshot)
         boolean formed = buf.readBoolean(), passive = buf.readBoolean(), network = buf.readBoolean();
         String core = buf.readUtf(64);
         long energy = buf.readVarLong(), capacity = buf.readVarLong(), remaining = buf.readVarLong(), perTick = buf.readVarLong();
-        int pending = buf.readVarInt(), entries = buf.readVarInt(), page = buf.readVarInt();
+        int pending = buf.readVarInt(), entries = buf.readVarInt(), page = buf.readVarInt(), unlockedProcesses = buf.readVarInt();
         int rows = buf.readVarInt();
         if (rows < 0 || rows > 6) throw new IllegalArgumentException("Invalid factory row count");
         var rowList = new ArrayList<LargeFactorySnapshot.Row>();
@@ -45,7 +45,7 @@ public record LargeFactoryStatusPacket(int token, LargeFactorySnapshot snapshot)
         var issueList = new ArrayList<LargeFactorySnapshot.Issue>();
         for (int i = 0; i < issues; i++) issueList.add(new LargeFactorySnapshot.Issue(buf.readUtf(128), buf.readBlockPos(), buf.readUtf(64)));
         return new LargeFactoryStatusPacket(token, new LargeFactorySnapshot(status, formed, passive, network, core,
-                energy, capacity, remaining, perTick, pending, entries, page, rowList, issueList));
+                energy, capacity, remaining, perTick, pending, entries, page, unlockedProcesses, rowList, issueList));
     }
     @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     public static void handle(LargeFactoryStatusPacket packet, IPayloadContext context) {

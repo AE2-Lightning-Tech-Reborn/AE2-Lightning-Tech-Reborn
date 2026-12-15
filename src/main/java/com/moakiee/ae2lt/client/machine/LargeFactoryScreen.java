@@ -238,7 +238,7 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
         if (menu.machineSlots() > 0) {
             Icon.S_MACHINE.getBlitter().dest(10, 108).blit(graphics);
             Component summary = menu.component == LargeFactoryComponent.PROCESS_CORE_HATCH
-                    ? Component.literal(installedProcessCores() + " / 8")
+                    ? Component.literal(installedProcessCores() + " / " + LargeFactoryRegistration.PROCESS_CORES.size())
                     : fit(text("entry_summary_compact", s.entryCount(), s.pendingTypes()), 82);
             int summaryW = font.width(summary);
             int statusMaxW = Math.max(40, 165 - 24 - summaryW - 6);
@@ -260,8 +260,11 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
                     28, 74, color, false);
             (s.networkEnergy() ? Icon.POWER_UNIT_AE : Icon.POWER_UNIT_RF).getBlitter().dest(10, 86).blit(graphics);
             graphics.drawString(font, fit(text(s.networkEnergy() ? "network_energy" : "external_only"), 116), 28, 90, color, false);
-            Icon.OVERLAY_ON.getBlitter().dest(10, 102).blit(graphics);
-            graphics.drawString(font, fit(structureHint(), 116), 28, 106, color, false);
+            var hint = structureHint();
+            if (hint != null) {
+                Icon.OVERLAY_ON.getBlitter().dest(10, 102).blit(graphics);
+                graphics.drawString(font, fit(hint, 116), 28, 106, color, false);
+            }
         }
     }
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
@@ -339,9 +342,17 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
         return font.width(text) <= width ? value : Component.literal(font.plainSubstrByWidth(text, width - font.width("…")) + "…");
     }
     private Component structureHint() {
-        if (menu.snapshot.formed() || menu.snapshot.issues().isEmpty()) return text("dimensions");
-        var issue = menu.snapshot.issues().stream().filter(i -> i.problem().startsWith("missing_"))
-                .findFirst().orElse(menu.snapshot.issues().getFirst());
+        var s = menu.snapshot;
+        if (s.formed()) {
+            return "firmament_core".equals(s.core())
+                    ? text("firmament_mode")
+                    : text("process_cores_summary", s.unlockedProcesses(), LargeFactoryRegistration.PROCESS_CORES.size());
+        }
+        if (s.issues().isEmpty()) {
+            return null;
+        }
+        var issue = s.issues().stream().filter(i -> i.problem().startsWith("missing_"))
+                .findFirst().orElse(s.issues().getFirst());
         return text("issue." + issue.problem()).copy().append(" "
                 + (issue.problem().startsWith("missing_") ? issue.expected() : issue.position().toShortString()));
     }

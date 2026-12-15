@@ -194,13 +194,14 @@ public final class LargeFactoryMenu extends AEBaseMenu {
                 : hatch.status().equals("unformed") ? "ready" : hatch.status();
         int pendingCount = account == null ? 0 : account.resources.size() + (account.energyCreditAE > 0 ? 1 : 0);
         var shownCore = controller == null ? null : controller.displayCore();
+        int unlockedProcesses = formed && controller.access() != null ? controller.access().unlocked().size() : 0;
         snapshot = new LargeFactorySnapshot(status,
                 formed, hatch != null && hatch.passive(), controller == null || controller.allowNetworkEnergy(),
                 shownCore == null ? "" : shownCore.name().toLowerCase(java.util.Locale.ROOT),
                 controller == null ? 0 : controller.energyStored(), controller == null ? 0 : controller.energyCapacity(),
                 formed && controller.budget() != null ? controller.budget().remainingOperations(host.getLevel().getGameTime()) : 0,
                 formed ? LargeFactoryConfig.operations(controller.core()) : 0, pendingCount,
-                entries.size(), entryPage, List.copyOf(rows), List.copyOf(issues));
+                entries.size(), entryPage, unlockedProcesses, List.copyOf(rows), List.copyOf(issues));
         if (!snapshot.equals(sent)) PacketDistributor.sendToPlayer(player, new LargeFactoryStatusPacket(containerId, snapshot));
         sent = snapshot; nextSync = player.server.getTickCount() + 4;
     }
