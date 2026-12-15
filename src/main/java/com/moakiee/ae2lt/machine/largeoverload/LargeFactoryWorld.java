@@ -122,8 +122,9 @@ public final class LargeFactoryWorld {
         var normalized = before;
         if (before.hasProperty(LargeFactoryPartBlock.FORMED))
             normalized = normalized.setValue(LargeFactoryPartBlock.FORMED, after.getValue(LargeFactoryPartBlock.FORMED));
-        if (before.hasProperty(LargeFactoryControllerBlock.WORKING))
-            normalized = normalized.setValue(LargeFactoryControllerBlock.WORKING, after.getValue(LargeFactoryControllerBlock.WORKING));
+        if (before.getBlock() instanceof LargeFactoryControllerBlock)
+            normalized = normalized.setValue(LargeFactoryControllerBlock.ONLINE, after.getValue(LargeFactoryControllerBlock.ONLINE))
+                    .setValue(LargeFactoryControllerBlock.WORKING, after.getValue(LargeFactoryControllerBlock.WORKING));
         // Facing and every non-visual property still close the execution gate.
         return normalized == after;
     }

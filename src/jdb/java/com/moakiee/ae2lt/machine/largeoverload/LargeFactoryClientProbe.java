@@ -33,6 +33,9 @@ public final class LargeFactoryClientProbe {
     private static volatile boolean retryPhase;
     private static int formationWaits;
     private static int patternWaits;
+    private static int displayWaits;
+    private static boolean displayMatched;
+    private enum Display { OFF, STANDBY, ON }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
         if (!Boolean.getBoolean("ae2lt.largeFactoryClientProbe") || done) return;
         var mc = Minecraft.getInstance(); mc.options.pauseOnLostFocus = false;
@@ -73,7 +76,7 @@ public final class LargeFactoryClientProbe {
         try {
             if (failure != null) throw new AssertionError(failure);
             if (retryPhase) { phase--; retryPhase = false; }
-            if (phase == 3 && Boolean.getBoolean("ae2lt.largeFactoryPreviewOnly")) phase = 15;
+            if (phase == 3 && Boolean.getBoolean("ae2lt.largeFactoryPreviewOnly")) phase = 26;
             switch (phase) {
                 case 0 -> {
                     mc.getWindow().setTitle("LARGE FACTORY QA - disposable world");
@@ -99,7 +102,7 @@ public final class LargeFactoryClientProbe {
                         level.setBlockAndUpdate(new BlockPos(x, 101, z), Blocks.SMOOTH_STONE.defaultBlockState());
                     for (int x = 9; x <= 11; x++) for (int z = -1; z <= 1; z++)
                         level.setBlockAndUpdate(new BlockPos(x, 101, z), Blocks.SMOOTH_STONE.defaultBlockState());
-                    level.setBlockAndUpdate(STANDALONE, LargeFactoryRegistration.block(LargeFactoryComponent.CONTROLLER).defaultBlockState());
+                    level.setBlockAndUpdate(STANDALONE, Blocks.AIR.defaultBlockState());
                     for (var cell : LargeFactoryStructure.cells()) {
                         var part = switch (cell.role()) {
                             case CONTROLLER -> LargeFactoryComponent.CONTROLLER;
@@ -192,27 +195,88 @@ public final class LargeFactoryClientProbe {
                 }
                 case 9 -> {
                     verifyBakedModels();
+                    if (!displayReady(Display.OFF)) return;
                     capture("factory-front-idle-day.png");
-                    server(() -> showWorld(false, true, false));
+                    server(() -> showWorld(false, false, true));
                 }
                 case 10 -> {
-                    assertWorking(); capture("factory-front-active-day.png");
-                    server(() -> showWorld(false, true, false));
+                    assertDisplay(Display.OFF); capture("factory-front-idle-night.png");
+                    server(() -> showWorld(true, false, true));
                 }
                 case 11 -> {
-                    assertWorking();
-                    server(() -> showWorld(false, true, true));
+                    assertDisplay(Display.OFF); capture("factory-rear-idle-night.png");
+                    server(() -> showWorld(true, false, false));
                 }
                 case 12 -> {
-                    assertWorking(); capture("factory-front-active-night.png");
-                    server(() -> showWorld(true, true, true));
+                    assertDisplay(Display.OFF); capture("factory-rear-idle-day.png");
+                    server(() -> {
+                        mc.getSingleplayerServer().overworld().setBlockAndUpdate(HATCH.south(),
+                                AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState());
+                        showWorld(false, false, false);
+                    });
                 }
                 case 13 -> {
-                    assertWorking(); capture("factory-rear-active-night.png");
-                    server(() -> showWorld(true, true, false));
+                    if (!displayReady(Display.STANDBY)) return;
+                    capture("factory-front-standby-day.png");
+                    server(() -> showWorld(false, false, true));
                 }
                 case 14 -> {
-                    assertWorking(); capture("factory-rear-active-day.png");
+                    assertDisplay(Display.STANDBY); capture("factory-front-standby-night.png");
+                    server(() -> showWorld(false, true, false));
+                }
+                case 15 -> {
+                    assertDisplay(Display.ON); capture("factory-front-active-day.png");
+                    server(() -> showWorld(false, true, false));
+                }
+                case 16 -> {
+                    assertDisplay(Display.ON); capture("factory-front-active-next.png");
+                    server(() -> showWorld(false, true, true));
+                }
+                case 17 -> {
+                    assertDisplay(Display.ON); capture("factory-front-active-night.png");
+                    server(() -> showWorld(true, true, true));
+                }
+                case 18 -> {
+                    assertDisplay(Display.ON); capture("factory-rear-active-night.png");
+                    server(() -> showWorld(true, true, false));
+                }
+                case 19 -> {
+                    assertDisplay(Display.ON); capture("factory-rear-active-day.png");
+                    server(() -> {
+                        keepWorking();
+                        camera(-1.0, 102.5, 1.5, CONTROLLER.south().getCenter());
+                    });
+                }
+                case 20 -> {
+                    assertDisplay(Display.ON); capture("factory-side-active-day.png");
+                    server(() -> {
+                        keepWorking();
+                        camera(4.5, 107.5, 0.5, CONTROLLER.south().getCenter());
+                    });
+                }
+                case 21 -> {
+                    assertDisplay(Display.ON); capture("factory-top-active-day.png");
+                    server(() -> {
+                        keepWorking();
+                        camera(3.6, 102.6, -0.85, CONTROLLER.getCenter().add(0, 0.25, 0.5));
+                    });
+                }
+                case 22 -> {
+                    assertDisplay(Display.ON); capture("factory-core-active-day.png");
+                    server(() -> showWorld(false, false, false));
+                }
+                case 23 -> {
+                    if (!displayReady(Display.STANDBY)) return;
+                    capture("factory-front-standby-return.png");
+                }
+                case 24 -> {
+                    assertDisplay(Display.STANDBY); capture("factory-front-standby-next.png");
+                    server(() -> mc.getSingleplayerServer().overworld().setBlockAndUpdate(HATCH.south(),
+                            Blocks.AIR.defaultBlockState()));
+                }
+                case 25 -> {
+                    if (!displayReady(Display.OFF)) return;
+                    capture("factory-front-disconnected.png");
                     mc.options.hideGui = false;
                     server(() -> {
                         var level = mc.getSingleplayerServer().overworld();
@@ -220,7 +284,7 @@ public final class LargeFactoryClientProbe {
                         open(CONTROLLER);
                     });
                 }
-                case 15 -> {
+                case 26 -> {
                     if (((LargeFactoryMenu) mc.player.containerMenu).snapshot.formed()) throw new AssertionError("unformed UI stale");
                     capture("factory-controller-missing-frame-scale3.png");
                     mc.player.closeContainer(); mc.options.hideGui = true;
@@ -243,15 +307,16 @@ public final class LargeFactoryClientProbe {
                         camera(17.0, 103.5, -5.2, new net.minecraft.world.phys.Vec3(17.0, 103.0, 0.5));
                     });
                 }
-                case 16 -> {
+                case 27 -> {
                     capture("factory-parts-showcase.png");
                     server(() -> {
                         var level = mc.getSingleplayerServer().overworld();
                         level.setDayTime(6000);
+                        level.setBlockAndUpdate(STANDALONE, LargeFactoryRegistration.block(LargeFactoryComponent.CONTROLLER).defaultBlockState());
                         camera(8.2, 103.2, -2.8, STANDALONE.getCenter());
                     });
                 }
-                case 17 -> {
+                case 28 -> {
                     capture("factory-controller-block.png");
                     mc.options.hideGui = false;
                     mc.options.guiScale().set(2); mc.resizeDisplay();
@@ -265,12 +330,12 @@ public final class LargeFactoryClientProbe {
                         open(STANDALONE);
                     });
                 }
-                case 18 -> {
+                case 29 -> {
                     assertScreen();
                     var action = LargeFactoryScreen.class.getDeclaredMethod("send", int.class);
                     action.setAccessible(true); action.invoke(mc.screen, LargeFactoryMenu.PREVIEW);
                 }
-                case 19 -> {
+                case 30 -> {
                     if (!(mc.screen instanceof com.moakiee.ae2lt.client.machine.LargeFactoryPreviewScreen))
                         throw new AssertionError("controller preview did not open the shared 3D preview");
                     capture("factory-interactive-preview.png");
@@ -279,7 +344,7 @@ public final class LargeFactoryClientProbe {
                     // Click the header world-projection icon button (x in [156..168), y in [6..18)).
                     mc.screen.mouseClicked(left + 162, top + 12, 0);
                 }
-                case 20 -> {
+                case 31 -> {
                     if (!com.moakiee.ae2lt.client.machine.LargeFactoryProjection.active() || mc.screen != null)
                         throw new AssertionError("projection button did not enable world rendering and close the preview");
                     capture("factory-world-projection.png");
@@ -289,7 +354,7 @@ public final class LargeFactoryClientProbe {
                         ((LargeFactoryControllerBlockEntity) player.serverLevel().getBlockEntity(STANDALONE)).startBuild(player);
                     });
                 }
-                case 21 -> server(() -> {
+                case 32 -> server(() -> {
                     var level = mc.getSingleplayerServer().overworld();
                     int frames = 0, casings = 0;
                     for (var cell : LargeFactoryStructure.cells()) {
@@ -304,7 +369,7 @@ public final class LargeFactoryClientProbe {
                     var wrong = LargeFactoryStructure.worldPosition(STANDALONE, new BlockPos(0, 1, 0), Direction.NORTH);
                     level.setBlockAndUpdate(wrong, Blocks.STONE.defaultBlockState());
                 });
-                case 22 -> {
+                case 33 -> {
                     capture("factory-projection-wrong-block.png");
                     if (net.neoforged.fml.ModList.get().isLoaded("emi")) {
                         EmiPreview.open();
@@ -319,11 +384,11 @@ public final class LargeFactoryClientProbe {
                         runtime.getRecipesGui().showRecipes(runtime.getRecipeManager().getRecipeCategory(type), recipes, List.of());
                     }
                 }
-                case 23 -> {
+                case 34 -> {
                     String viewer = net.neoforged.fml.ModList.get().isLoaded("emi") ? "emi" : "jei";
                     capture("factory-" + viewer + "-structure-page.png");
                     Files.writeString(mc.gameDirectory.toPath().resolve("factory-client-result.txt"),
-                            "PASS: controller shared interactive preview, entries view toggle, all 12 block + 9 item independent textures verified, world projection toggle and missing/wrong-block captures, creative shell build with no materials and preserved held item, two registered " + viewer + " factory previews and native recipe screen.\n");
+                            "PASS: display disconnect, standby, animation and idle timeout, controller shared interactive preview, entries view toggle, all 12 block + 9 item independent textures verified, world projection toggle and missing/wrong-block captures, creative shell build with no materials and preserved held item, two registered " + viewer + " factory previews and native recipe screen.\n");
                     done = true; mc.stop();
                 }
             }
@@ -356,18 +421,40 @@ public final class LargeFactoryClientProbe {
         if (!slot.isActive() || !PatternDetailsHelper.isEncodedPattern(slot.getItem()) || !slot.getDisplayStack().is(Items.DIAMOND))
             throw new AssertionError("pattern slot must keep its encoded stack and display its output: " + index);
     }
-    private static void assertWorking() {
+    private static Display display() {
         var state = Minecraft.getInstance().level.getBlockState(CONTROLLER);
-        if (!state.getValue(LargeFactoryPartBlock.FORMED) || !state.getValue(LargeFactoryControllerBlock.WORKING))
-            throw new AssertionError("working model state did not reach the client");
+        if (!state.getValue(LargeFactoryPartBlock.FORMED))
+            throw new AssertionError("display transition broke formation: " + state);
+        boolean online = state.getValue(LargeFactoryControllerBlock.ONLINE);
+        if (state.getValue(LargeFactoryControllerBlock.WORKING)) {
+            if (!online) throw new AssertionError("offline factory is animating");
+            return Display.ON;
+        }
+        return online ? Display.STANDBY : Display.OFF;
+    }
+    private static void assertDisplay(Display expected) {
+        var actual = display();
+        if (actual != expected) throw new AssertionError("expected " + expected + " display, got " + actual);
+    }
+    private static boolean displayReady(Display expected) {
+        // Allow the client to rebuild the chunk after receiving a new block state.
+        var actual = display();
+        boolean ready = displayMatched && actual == expected;
+        displayMatched = !ready && actual == expected;
+        if (ready) displayWaits = 0;
+        else if (++displayWaits > 10) throw new AssertionError("waiting for " + expected + ", got " + actual);
+        return ready;
     }
     private static void showWorld(boolean rear, boolean working, boolean night) {
         var mc = Minecraft.getInstance();
         var level = mc.getSingleplayerServer().overworld();
         level.setDayTime(night ? 18000 : 6000);
-        var controller = (LargeFactoryControllerBlockEntity) level.getBlockEntity(CONTROLLER);
-        if (working) controller.completed();
-        camera(0, 104.4, rear ? 8 : -5, new net.minecraft.world.phys.Vec3(4.5, 103.5, 1.5));
+        if (working) keepWorking();
+        camera(2.1, 103.25, rear ? 6.75 : -3.75, CONTROLLER.south().getCenter());
+    }
+    private static void keepWorking() {
+        var level = Minecraft.getInstance().getSingleplayerServer().overworld();
+        ((LargeFactoryControllerBlockEntity) level.getBlockEntity(CONTROLLER)).completed();
     }
     private static void camera(double x, double y, double z, net.minecraft.world.phys.Vec3 target) {
         var mc = Minecraft.getInstance();
@@ -388,31 +475,56 @@ public final class LargeFactoryClientProbe {
         }
         var stack = new net.minecraft.world.item.ItemStack(LargeFactoryRegistration.block(LargeFactoryComponent.CONTROLLER));
         results.put("controller_item", verifyControllerFaces(mc.getItemRenderer().getModel(stack, mc.level, mc.player, 0), null));
-        for (var facing : Direction.Plane.HORIZONTAL) for (boolean working : new boolean[]{false, true}) {
+        for (var facing : Direction.Plane.HORIZONTAL) for (var display : Display.values()) {
+            boolean working = display == Display.ON;
             var state = LargeFactoryRegistration.block(LargeFactoryComponent.CONTROLLER).defaultBlockState()
                     .setValue(LargeFactoryControllerBlock.FACING, facing)
                     .setValue(LargeFactoryPartBlock.FORMED, true)
+                    .setValue(LargeFactoryControllerBlock.ONLINE, display != Display.OFF)
                     .setValue(LargeFactoryControllerBlock.WORKING, working);
             var model = mc.getBlockRenderer().getBlockModelShaper().getBlockModel(state);
             var quads = model.getQuads(state, null, net.minecraft.util.RandomSource.create(1),
                     net.neoforged.neoforge.client.model.data.ModelData.EMPTY, null);
-            if (quads.size() != (working ? 57 : 49))
-                throw new AssertionError("unexpected factory geometry: " + quads.size());
-            String atlas = "ae2lt:block/large_overload_factory/" + (working ? "big_factory_on" : "big_factory");
+            String prefix = "ae2lt:block/large_overload_factory/";
+            String flux = prefix + (working ? "flux_active" : "flux_idle");
+            var counts = new java.util.TreeMap<String, Integer>();
+            var frames = new java.util.TreeMap<String, Long>();
+            int brightFaces = 0;
             double[] min = {Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY};
             double[] max = {Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY};
             for (var quad : quads) {
-                if (!quad.getSprite().contents().name().toString().equals(atlas))
-                    throw new AssertionError("unexpected factory atlas: " + quad.getSprite().contents().name());
+                var sprite = quad.getSprite().contents();
+                String name = sprite.name().toString();
+                counts.merge(name, 1, Integer::sum);
+                frames.computeIfAbsent(name, ignored -> sprite.getUniqueFrames().count());
+                boolean luminous = !quad.isShade();
+                if (luminous) {
+                    brightFaces++;
+                    if (!name.equals(flux) || display == Display.STANDBY && quad.getDirection() != facing)
+                        throw new AssertionError("unexpected luminous surface: " + name + " " + quad.getDirection());
+                }
+                if (quad.hasAmbientOcclusion() == luminous)
+                    throw new AssertionError("factory shading mismatch: " + name);
                 var vertices = quad.getVertices();
                 for (int vertex = 0; vertex < 4; vertex++) {
                     int offset = vertex * (vertices.length / 4);
+                    if (vertices[offset + 6] != (luminous ? net.minecraft.client.renderer.LightTexture.FULL_BRIGHT : 0))
+                        throw new AssertionError("factory lightmap mismatch: " + name + " " + vertices[offset + 6]);
                     for (int axis = 0; axis < 3; axis++) {
                         double v = Float.intBitsToFloat(vertices[offset + axis]);
                         min[axis] = Math.min(min[axis], v); max[axis] = Math.max(max[axis], v);
                     }
                 }
             }
+            int expectedBright = switch (display) {
+                case OFF -> 0;
+                case STANDBY -> 1;
+                case ON -> 221;
+            };
+            if (brightFaces != expectedBright) throw new AssertionError(display + " lit faces: " + brightFaces);
+            if (!counts.equals(java.util.Map.of(prefix + "chassis", 488, flux, 221, prefix + "glass", 3))
+                    || !frames.equals(java.util.Map.of(prefix + "chassis", 1L, flux, working ? 16L : 1L, prefix + "glass", 1L)))
+                throw new AssertionError("factory layer or animation mismatch: " + counts + " " + frames);
             var a = LargeFactoryStructure.worldPosition(BlockPos.ZERO, BlockPos.ZERO, facing);
             var b = LargeFactoryStructure.worldPosition(BlockPos.ZERO, LargeFactoryStructure.MAX_CORNER, facing);
             for (int axis = 0; axis < 3; axis++) {
@@ -421,8 +533,8 @@ public final class LargeFactoryClientProbe {
                         || Math.abs(max[axis] - Math.max(a.get(direction), b.get(direction)) - 1) > 0.0001)
                     throw new AssertionError("factory model origin/rotation mismatch: " + facing + " " + axis);
             }
-            results.put(facing.getName() + (working ? "_on" : "_off"),
-                    java.util.Map.of("quads", quads.size(), "atlas", atlas, "min", min, "max", max));
+            results.put(facing.getName() + "_" + display.name().toLowerCase(java.util.Locale.ROOT),
+                    java.util.Map.of("quads", counts, "frames", frames, "bright", brightFaces, "min", min, "max", max));
         }
         // Verify all 12 unformed factory blocks and 9 items (8 process cores + recovery capsule) resolve independent sprites.
         for (var component : LargeFactoryComponent.values()) {

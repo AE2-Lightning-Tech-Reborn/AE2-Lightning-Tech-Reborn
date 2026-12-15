@@ -35,6 +35,7 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
     private LargeFactoryLedger.Account cachedEnergyAccount;
     private boolean allowNetworkEnergy = true;
     private long lastOperationTick = Long.MIN_VALUE;
+    private long workingVisualUntil = Long.MIN_VALUE;
     private boolean executing;
     private int passiveCursor;
     private long nextPassiveWake;
@@ -150,6 +151,7 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
         for (var hatch : hatches) hatch.bind(null, null);
         hatches = List.of();
         passiveHatches = List.of();
+        workingVisualUntil = Long.MIN_VALUE;
         capabilityVersion++;
         status = "unformed";
         if (previous != null) {
@@ -169,8 +171,8 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
         if (!(state.getBlock() instanceof LargeFactoryRegistration.Part
                 || state.getBlock() instanceof com.moakiee.ae2lt.block.FirmamentConversionCoreBlock)) return;
         var next = state.setValue(LargeFactoryPartBlock.FORMED, formed);
-        if (!formed && next.hasProperty(LargeFactoryControllerBlock.WORKING))
-            next = next.setValue(LargeFactoryControllerBlock.WORKING, false);
+        if (!formed && next.getBlock() instanceof LargeFactoryControllerBlock)
+            next = next.setValue(LargeFactoryControllerBlock.ONLINE, false).setValue(LargeFactoryControllerBlock.WORKING, false);
         if (next != state) level.setBlock(pos, next, net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
     }
     private void clearUnclaimedVisuals() {
@@ -180,12 +182,17 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
             if (ownership.at(pos) == null) setFormedVisual(pos, false);
         }
     }
-    private void updateWorkingVisual(boolean working) {
+    private void updateDisplay(boolean online, long tick) {
+        if (!online) workingVisualUntil = Long.MIN_VALUE;
+        boolean working = tick < workingVisualUntil;
+        if (!working && status.equals("working")) status = "ready";
         var state = getBlockState();
-        if (level != null && !level.isClientSide && !isRemoved() && state.getValue(LargeFactoryPartBlock.FORMED)
-                && state.getValue(LargeFactoryControllerBlock.WORKING) != working) {
-            level.setBlock(worldPosition, state.setValue(LargeFactoryControllerBlock.WORKING, working),
-                    net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+        if (!isRemoved() && state.getValue(LargeFactoryPartBlock.FORMED)
+                && (state.getValue(LargeFactoryControllerBlock.ONLINE) != online
+                        || state.getValue(LargeFactoryControllerBlock.WORKING) != working)) {
+            var next = state.setValue(LargeFactoryControllerBlock.ONLINE, online)
+                    .setValue(LargeFactoryControllerBlock.WORKING, working);
+            level.setBlock(worldPosition, next, net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
         }
     }
     public void tick() {
@@ -201,14 +208,14 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
             scan();
         }
         if (!formed()) return;
-        boolean working = lastOperationTick != Long.MIN_VALUE && tick - lastOperationTick < WORKING_VISUAL_TICKS;
-        updateWorkingVisual(working);
-        if (!working && status.equals("working")) status = "ready";
         if (!executing) budget.reconfigure(tick, LargeFactoryConfig.operations(core));
+        boolean online = false;
         for (int i = 0, size = hatches.size(); i < size; i++) {
             var hatch = hatches.get(i);
+            if (!online && hatch.getMainNode().isActive()) online = true;
             if (hatch.hasRetained()) hatch.flushRetained();
         }
+        updateDisplay(online, tick);
         if (!passiveHatches.isEmpty() && (completionWake || tick >= nextPassiveWake) && !executing) {
             completionWake = false;
             nextPassiveWake = tick + 100;
@@ -346,6 +353,7 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
     }
     public void completed() {
         lastOperationTick = level.getGameTime();
+        workingVisualUntil = lastOperationTick + WORKING_VISUAL_TICKS;
         if (!passiveHatches.isEmpty()) wakeNextTick();
         status = "working";
     }

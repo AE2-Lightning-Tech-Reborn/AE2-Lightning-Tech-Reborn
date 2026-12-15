@@ -23,14 +23,15 @@ import net.minecraft.world.phys.BlockHitResult;
 
 public final class LargeFactoryControllerBlock extends LargeFactoryPartBlock implements EntityBlock {
     public static final DirectionProperty FACING = HorizontalDirectionalBlock.FACING;
+    public static final BooleanProperty ONLINE = BooleanProperty.create("online");
     public static final BooleanProperty WORKING = BooleanProperty.create("working");
     public LargeFactoryControllerBlock(Properties properties) {
         super(properties, LargeFactoryComponent.CONTROLLER);
-        registerDefaultState(defaultBlockState().setValue(FACING, Direction.NORTH).setValue(WORKING, false));
+        registerDefaultState(defaultBlockState().setValue(FACING, Direction.NORTH).setValue(ONLINE, false).setValue(WORKING, false));
     }
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         super.createBlockStateDefinition(builder);
-        builder.add(FACING, WORKING);
+        builder.add(FACING, ONLINE, WORKING);
     }
     @Override protected RenderShape getRenderShape(BlockState state) { return RenderShape.MODEL; }
     @Override public BlockState getStateForPlacement(BlockPlaceContext context) { return defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite()); }

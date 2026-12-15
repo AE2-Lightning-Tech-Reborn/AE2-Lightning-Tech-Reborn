@@ -15,7 +15,28 @@
 
 ## 当前整机模型与近期迁移更新（`feat/large-overload-factory-v2`）
 
-- **成型整机与独立材质**（`6ea5caa8`）：全部 12 种结构方块（控制器四面/外壳/约束框架/T1–T4 核心/5 种功能仓）及 8 种工艺核心、恢复胶囊均改为独立贴图；整机开机／停机模型分别使用 `big_factory_on.png`（57 面，含独立满亮自发光层）和 `big_factory.png`（49 面），修复几何、UV 与四向定位，保留 `cutout` 渲染与开关状态切换。
+### 成型整机（2026-12-15）
+
+灰白装甲围住正面和两侧的内凹观察窗。上下电极之间的悬浮晶核分为七层，中央一层向四面展开。各级处理核心共用这一外观。加工时晶面出现十字高光，左右电极与晶核之间闪动电弧。正面内嵌 34×12 像素横屏，左侧显示 LT 标识与进度条，右侧显示粉色波形。顶盖设有闪电标志和两条内嵌导管。背面上部为两组散热片和中央供能管，底排三个接口用于标示接入面。实际可安装仓室的位置仍覆盖背面九格。
+
+成型后，任一普通样板仓、扩展样板仓或水晶仓的 AE2 节点处于活动状态时，横屏常亮。控制器沿用加工仓的 `isActive()` 判定，节点需要供电和可用频道。仅接入 FE 能源仓不会点亮屏幕。
+
+模型和贴图分别位于 `assets/ae2lt/{models,textures}/block/large_overload_factory/`。12 种结构方块继续使用各自的单块贴图。
+
+| 图层 | 贴图 | 渲染方式 |
+| --- | --- | --- |
+| 装甲与机械结构 | `chassis.png` | 三态共用，`cutout` |
+| 三面观察窗 | `glass.png` | 三态共用，`translucent` |
+| 断网 | `flux_idle.png` | 屏幕熄灭，所有部件随环境光变化 |
+| 联网待机 | `flux_idle.png` | 仅横屏满亮，波形和进度条静止 |
+| 工作部件 | `flux_active.png` | `cutout`，方块光和天空光均为 15，关闭面着色和环境光遮蔽 |
+
+`factory_off.json` 和 `factory_on.json` 使用 `neoforge:composite` 静态烘焙。`factory_standby.json` 继承断网模型，通过 `visibility` 切换暗屏和常亮屏，同一时刻仅渲染一个屏幕面。装甲、玻璃、晶核和仪表共用每方块 16×16 的像素密度，盒体端点和 UV 边界均落在整像素上。局部坐标范围为 `[-16, -16, -16]` 至 `[32, 32, 32]`，以 `corner` 为原点先平移 `[0, 0, 1]` 再按控制器朝向旋转。工作时由 `flux_active.png.mcmeta` 驱动晶核、导管和仪表动画，每帧 2 tick，16 帧循环，关闭插值。连续 40 tick 无加工后，动画停止并恢复静态待机画面。控制器检测到最后一个加工仓离线时熄屏，重新联网后保持待机，直到下次加工。
+
+`LargeFactoryModelTest` 检查盒体边界、同向共面重叠、三态表面一致性和 UV 像素对齐。`runLargeFactoryClient -Pae2ltLargeFactoryTestsOnly=true` 在 `factory-model-validation.json` 中记录四向三态的烘焙边界、分层面数、满亮面数和帧数，并逐顶点检查光照。运行目录 `run-large-factory-client/screenshots/` 下的 `factory-{front,rear}-{idle,active}-{day,night}.png` 可用于对照断网与工作外观。`factory-front-standby-{day,night}.png` 展示联网待机，`factory-front-standby-{return,next}.png` 记录加工结束后连续两次采样，`factory-front-disconnected.png` 记录再次断网后的熄屏效果。另有工作态侧视、俯视与晶核近景。
+
+### 近期迁移更新
+
 - **加工条目管理与行为修复**（`660bb7ef`）：加工仓界面新增条目视图切换按钮，可逐项启停样板或水晶催化虚拟条目；修复 `CrystalHarvestRecipes` 重载缓存未联动失效、空输入/输出配方过滤、能源尘处理及苍穹模式外部 FE 容量应为 0 等问题。
 - **新版多方块交互预览适配**：
   - 复用 `develop` 的新版 `InteractiveMultiblockPreview` / `MultiblockCamera` / `MultiblockPartsPanel` / `MultiblockPreviewControls`，针对 3×3×3 且控制器位于北面（`Z = 0`）的大型工厂适配默认正面视角（`defaultYaw = 142°`，保持天枢 `42°` 与矩阵 `-42°` 不变）、平面图单格上限（`tile <= 30`）及控制器顶边橙线标记，普通路线与苍穹专用路线零退化。

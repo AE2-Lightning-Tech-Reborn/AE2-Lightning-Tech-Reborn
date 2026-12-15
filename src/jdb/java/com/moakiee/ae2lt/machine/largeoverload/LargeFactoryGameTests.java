@@ -141,6 +141,8 @@ public final class LargeFactoryGameTests {
             h.assertTrue(f.controller.owns(binding) && f.hatch.ready(), "lighting changes must keep the live execution binding");
             h.setBlock(f.pos(BlockPos.ZERO), Blocks.STONE);
             h.assertTrue(!f.controller.formed() && !f.hatch.ready(), "frame change must revoke execution synchronously");
+            h.assertTrue(!h.getBlockState(CONTROLLER).getValue(LargeFactoryControllerBlock.ONLINE)
+                    && !h.getBlockState(CONTROLLER).getValue(LargeFactoryControllerBlock.WORKING), "dismantling clears the display");
             h.assertTrue(staleEnergy.receiveEnergy(100, false) == 0, "stale FE handle must stop immediately");
             for (var cell : LargeFactoryStructure.cells()) {
                 var state = h.getBlockState(f.pos(cell.localPosition()));
@@ -148,6 +150,31 @@ public final class LargeFactoryGameTests {
                     h.assertTrue(!state.getValue(LargeFactoryPartBlock.FORMED), "dismantling restores standalone members immediately");
             }
             h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void displayFollowsAnyActiveProcessingHatch(GameTestHelper h) {
+        new Fixture(h, false, false).ready(f -> {
+            var binding = f.controller.membership(f.hatch.getBlockPos(), f.controller.machineId());
+            h.setBlock(f.pos(PATTERN).south(), Blocks.AIR);
+            h.setBlock(f.pos(EXPANDED).south(), Blocks.AIR);
+            h.startSequence().thenWaitUntil(() -> {
+                h.assertTrue(!f.hatch.ready() && !f.expanded.ready() && f.crystal.ready(), "only the crystal hatch is powered");
+                h.assertTrue(h.getBlockState(CONTROLLER).getValue(LargeFactoryControllerBlock.ONLINE)
+                        && !h.getBlockState(CONTROLLER).getValue(LargeFactoryControllerBlock.WORKING), "idle screen is lit");
+            }).thenExecute(f.controller::completed).thenWaitUntil(() -> {
+                h.assertTrue(h.getBlockState(CONTROLLER).getValue(LargeFactoryControllerBlock.WORKING), "display is animating");
+            }).thenExecute(() -> h.setBlock(f.pos(CRYSTAL).south(), Blocks.AIR)).thenWaitUntil(() -> {
+                h.assertTrue(!f.crystal.ready() && !h.getBlockState(CONTROLLER).getValue(LargeFactoryControllerBlock.ONLINE)
+                        && !h.getBlockState(CONTROLLER).getValue(LargeFactoryControllerBlock.WORKING), "last network disconnected");
+            }).thenExecute(() -> h.setBlock(f.pos(PATTERN).south(), AEBlocks.CREATIVE_ENERGY_CELL.block())).thenWaitUntil(() -> {
+                h.assertTrue(f.hatch.ready() && h.getBlockState(CONTROLLER).getValue(LargeFactoryControllerBlock.ONLINE),
+                        "reconnecting another hatch lights the display");
+            }).thenExecute(() -> {
+                h.assertTrue(!h.getBlockState(CONTROLLER).getValue(LargeFactoryControllerBlock.WORKING), "reconnect starts idle");
+                h.assertTrue(f.controller.owns(binding), "display changes preserve factory ownership");
+            }).thenSucceed();
         });
     }
 
@@ -174,8 +201,9 @@ public final class LargeFactoryGameTests {
                 h.assertTrue(f.controller.formed() && f.controller.getBlockState().getValue(LargeFactoryControllerBlock.WORKING),
                         "a real committed recipe switches the formed model on");
                 h.runAfterDelay(41, () -> {
-                    h.assertTrue(f.controller.formed() && !f.controller.getBlockState().getValue(LargeFactoryControllerBlock.WORKING),
-                            "idle timeout switches the animation off without losing formation");
+                    h.assertTrue(f.controller.formed() && f.controller.getBlockState().getValue(LargeFactoryControllerBlock.ONLINE)
+                                    && !f.controller.getBlockState().getValue(LargeFactoryControllerBlock.WORKING),
+                            "idle timeout stops the animation and keeps the connected display lit");
                     h.succeed();
                 });
             });
