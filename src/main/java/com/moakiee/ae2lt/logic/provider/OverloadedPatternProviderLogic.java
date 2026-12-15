@@ -45,8 +45,10 @@ import appeng.helpers.patternprovider.PatternProviderReturnInventory;
 import appeng.helpers.patternprovider.PatternProviderTarget;
 import appeng.me.helpers.MachineSource;
 import appeng.api.storage.AEKeySlotFilter;
+import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.filter.IAEItemFilter;
 
+import com.moakiee.ae2lt.blockentity.ExtendedPatternProviderCapacity;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.BlockingMode;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.ProviderMode;
@@ -75,13 +77,12 @@ import com.moakiee.ae2lt.api.lightning.batch.LightningBatchProvider;
 public class OverloadedPatternProviderLogic extends PatternProviderLogic
         implements IBatchCraftingProvider, LightningBatchProvider {
 
-    private final OverloadedReturnInventoryController returnInventory;
+    private OverloadedReturnInventoryController returnInventory;
 
     private final OverloadedPatternProviderBlockEntity overloadedHost;
     private final OverloadedEjectController ejectController;
     private final IManagedGridNode gridNode;
     private final IActionSource wirelessSource;
-    private final int totalCapacity;
     private final OverloadedProviderStorageController storage;
 
     /** Shared NORMAL-mode distributor (32-slot adaptive wheel + cap listeners). */
@@ -193,11 +194,26 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         this.ejectController = new OverloadedEjectController(host);
         this.gridNode = mainNode;
         this.wirelessSource = new MachineSource(mainNode::getNode);
-        this.totalCapacity = patternInventorySize;
         this.wirelessDistributor = new WirelessEnergyDistributor(new DistributorHost());
-        var accessor = (PatternProviderLogicAccessor) this;
         this.storage = new OverloadedProviderStorageController(
-                host, accessor, totalCapacity);
+                host, (PatternProviderLogicAccessor) this, patternInventorySize);
+        initializeInventories(patternInventorySize);
+        this.autoReturn = new OverloadedAutoReturnController(
+                new AutoReturnEnvironment());
+    }
+
+    /** Only the client mirror can change size. Server inventories keep their contents and storage. */
+    public boolean syncClientPatternPages(int pages) {
+        int capacity = ExtendedPatternProviderCapacity.slotsForPages(pages);
+        if (!isClientSide() || capacity == getTotalCapacity()) {
+            return false;
+        }
+        initializeInventories(capacity);
+        return true;
+    }
+
+    private void initializeInventories(int capacity) {
+        var accessor = (PatternProviderLogicAccessor) this;
         IAEItemFilter patternFilter = new IAEItemFilter() {
             @Override
             public boolean allowInsert(appeng.api.inventories.InternalInventory inv, int slot, ItemStack stack) {
@@ -205,13 +221,10 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
             }
         };
 
-        if (totalCapacity > 36) {
-            var largeInv = new appeng.util.inv.AppEngInternalInventory(this, totalCapacity);
-            largeInv.setFilter(patternFilter);
-            accessor.setPatternInventory(largeInv);
-        } else {
-            accessor.getPatternInventory().setFilter(patternFilter);
+        if (accessor.getPatternInventory().size() != capacity) {
+            accessor.setPatternInventory(new AppEngInternalInventory(this, capacity));
         }
+        accessor.getPatternInventory().setFilter(patternFilter);
 
         Runnable returnListener = () -> {
             gridNode.ifPresent((grid, node) ->
@@ -224,10 +237,8 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         };
 
         this.returnInventory = new OverloadedReturnInventoryController(
-                totalCapacity, returnListener, returnFilter);
+                capacity, returnListener, returnFilter);
         accessor.setReturnInv(returnInventory.full());
-        this.autoReturn = new OverloadedAutoReturnController(
-                new AutoReturnEnvironment());
     }
 
     protected OverloadedPatternProviderBlockEntity getOverloadedHost() {
@@ -1965,7 +1976,7 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
     }
 
     public int getTotalCapacity() {
-        return totalCapacity;
+        return getPatternInv().size();
     }
 
     @Nullable
@@ -2156,7 +2167,7 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         adaptiveBatchStatePersistence.read(
                 tag,
                 registries,
-                totalCapacity,
+                getTotalCapacity(),
                 OverloadedPatternProviderBlockEntity.MAX_WIRELESS_CONNECTIONS);
         inductionCardCacheDirty = true;
         lastEnergyTickGameTime = -1;
