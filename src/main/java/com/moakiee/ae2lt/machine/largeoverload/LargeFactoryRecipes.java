@@ -295,7 +295,7 @@ public final class LargeFactoryRecipes {
                         ? new LargeFactoryLightningCost(1, 0)
                         : new LargeFactoryLightningCost(definition.highVoltage(), definition.extremeHighVoltage()));
         return new LargeFactoryRecipe(
-                definition.id(), processId, inputs, outputs, energy, lightning, definition.catalyst());
+                definition.id(), processId, inputs, outputs, energy, lightning, null);
     }
 
     private static Object call(Object receiver, String name) throws ReflectiveOperationException {

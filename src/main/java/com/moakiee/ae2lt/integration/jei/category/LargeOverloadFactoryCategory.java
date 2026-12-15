@@ -9,6 +9,7 @@ import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRegistration;
 import com.moakiee.ae2lt.me.key.LightningKey;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
+import mezz.jei.api.gui.builder.ITooltipBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.helpers.IGuiHelper;
@@ -137,7 +138,7 @@ public final class LargeOverloadFactoryCategory implements IRecipeCategory<Large
             builder.addSlot(RecipeIngredientRole.CATALYST, CATALYST_SLOT_X, CATALYST_SLOT_Y)
                     .addItemStacks(recipe.catalysts())
                     .addRichTooltipCallback((view, tooltip) -> tooltip.add(
-                            Component.translatable("jei.ae2lt.crystal_catalyzer.catalyst_kept")
+                            Component.translatable("jei.ae2lt.large_overload_factory.crystal_hatch_catalyst")
                                     .withStyle(ChatFormatting.GRAY)));
         }
 
@@ -213,12 +214,63 @@ public final class LargeOverloadFactoryCategory implements IRecipeCategory<Large
         }
 
         var font = Minecraft.getInstance().font;
+        if (recipe.inputs().size() > MAX_VISIBLE_INPUTS) {
+            String badge = "+" + (recipe.inputs().size() - MAX_VISIBLE_INPUTS);
+            guiGraphics.drawString(font, badge, 66, 52, 0xFF2A5B84, false);
+        }
+        if (recipe.outputs().size() > MAX_VISIBLE_OUTPUTS) {
+            String badge = "+" + (recipe.outputs().size() - MAX_VISIBLE_OUTPUTS);
+            guiGraphics.drawString(font, badge, 142 - font.width(badge) / 2, 54, 0xFF2A5B84, false);
+        }
+
         Component energyText = Component.translatable(
                 "jei.ae2lt.overload_processing.energy", compactEnergy(recipe.energy()));
         guiGraphics.drawString(font, energyText, (WIDTH - font.width(energyText)) / 2, ENERGY_TEXT_Y, TEXT_COLOR, false);
 
         Component lightningText = lightningText(recipe);
         guiGraphics.drawString(font, lightningText, (WIDTH - font.width(lightningText)) / 2, LIGHTNING_TEXT_Y, TEXT_COLOR, false);
+    }
+
+    @Override
+    public void getTooltip(
+            ITooltipBuilder tooltip,
+            LargeFactoryDisplayRecipe recipe,
+            IRecipeSlotsView recipeSlotsView,
+            double mouseX,
+            double mouseY) {
+        if (recipe.inputs().size() > MAX_VISIBLE_INPUTS && mouseX >= 64 && mouseX <= 81 && mouseY >= 49 && mouseY <= 62) {
+            tooltip.add(Component.translatable("jei.ae2lt.large_overload_factory.extra_inputs",
+                    recipe.inputs().size() - MAX_VISIBLE_INPUTS).withStyle(ChatFormatting.AQUA));
+            for (int i = MAX_VISIBLE_INPUTS; i < recipe.inputs().size(); i++) {
+                tooltip.add(describeInput(recipe.inputs().get(i)));
+            }
+        } else if (recipe.outputs().size() > MAX_VISIBLE_OUTPUTS && mouseX >= 122 && mouseX <= 162 && mouseY >= 52 && mouseY <= 63) {
+            tooltip.add(Component.translatable("jei.ae2lt.large_overload_factory.extra_outputs",
+                    recipe.outputs().size() - MAX_VISIBLE_OUTPUTS).withStyle(ChatFormatting.AQUA));
+            for (int i = MAX_VISIBLE_OUTPUTS; i < recipe.outputs().size(); i++) {
+                tooltip.add(describeOutput(recipe.outputs().get(i)));
+            }
+        }
+    }
+
+    private static Component describeInput(LargeFactoryDisplayRecipe.DisplayInput input) {
+        if (input instanceof LargeFactoryDisplayRecipe.ItemInput item) {
+            return Component.literal("• ").append(item.stacks().getFirst().getHoverName())
+                    .append(" ×" + item.amount()).withStyle(ChatFormatting.GRAY);
+        }
+        var fluid = (LargeFactoryDisplayRecipe.FluidInput) input;
+        return Component.literal("• ").append(fluid.stacks().getFirst().getHoverName())
+                .append(" " + fluid.amount() + " mB").withStyle(ChatFormatting.GRAY);
+    }
+
+    private static Component describeOutput(LargeFactoryDisplayRecipe.DisplayOutput output) {
+        if (output instanceof LargeFactoryDisplayRecipe.ItemOutput item) {
+            return Component.literal("• ").append(item.stack().getHoverName())
+                    .append(" ×" + item.amount()).withStyle(ChatFormatting.GRAY);
+        }
+        var fluid = (LargeFactoryDisplayRecipe.FluidOutput) output;
+        return Component.literal("• ").append(fluid.stack().getHoverName())
+                .append(" " + fluid.amount() + " mB").withStyle(ChatFormatting.GRAY);
     }
 
     public static Component lightningText(LargeFactoryDisplayRecipe recipe) {

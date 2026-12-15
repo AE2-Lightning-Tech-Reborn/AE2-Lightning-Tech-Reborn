@@ -40,8 +40,6 @@ public final class LargeFactoryRecipeDefinition {
     private final long energy;
     private final long highVoltage;
     private final long extremeHighVoltage;
-    @Nullable
-    private final Predicate<ItemStack> catalyst;
 
     private LargeFactoryRecipeDefinition(
             ResourceLocation id,
@@ -49,15 +47,13 @@ public final class LargeFactoryRecipeDefinition {
             List<OutputEntry> outputs,
             long energy,
             long highVoltage,
-            long extremeHighVoltage,
-            @Nullable Predicate<ItemStack> catalyst) {
+            long extremeHighVoltage) {
         this.id = Objects.requireNonNull(id, "id");
         this.inputs = List.copyOf(inputs);
         this.outputs = List.copyOf(outputs);
         this.energy = energy;
         this.highVoltage = highVoltage;
         this.extremeHighVoltage = extremeHighVoltage;
-        this.catalyst = catalyst;
         if (this.inputs.isEmpty() || this.inputs.size() > 32) {
             throw new IllegalArgumentException("Recipe must have between 1 and 32 inputs: " + id);
         }
@@ -105,11 +101,6 @@ public final class LargeFactoryRecipeDefinition {
     /** Extreme high-voltage lightning cost per operation (supports 4 HV -> 1 EHV substitution). */
     public long extremeHighVoltage() {
         return extremeHighVoltage;
-    }
-
-    @Nullable
-    public Predicate<ItemStack> catalyst() {
-        return catalyst;
     }
 
     /**
@@ -255,8 +246,6 @@ public final class LargeFactoryRecipeDefinition {
         private long energy;
         private long highVoltage;
         private long extremeHighVoltage;
-        @Nullable
-        private Predicate<ItemStack> catalyst;
 
         private Builder(ResourceLocation id) {
             this.id = Objects.requireNonNull(id, "id");
@@ -459,22 +448,9 @@ public final class LargeFactoryRecipeDefinition {
             return lightning(LightningTier.fromSerializedName(tierName), amount);
         }
 
-        /** Optional catalyst predicate for catalyst-driven recipes. */
-        public Builder catalyst(@Nullable Predicate<ItemStack> catalyst) {
-            this.catalyst = catalyst;
-            return this;
-        }
-
-        /** Optional catalyst matched by item ID (KubeJS-friendly, resolved lazily). */
-        public Builder catalystItem(String itemId) {
-            ResourceLocation id = ResourceLocation.parse(Objects.requireNonNull(itemId, "itemId"));
-            this.catalyst = stack -> !stack.isEmpty() && id.equals(BuiltInRegistries.ITEM.getKey(stack.getItem()));
-            return this;
-        }
-
         public LargeFactoryRecipeDefinition build() {
             return new LargeFactoryRecipeDefinition(
-                    id, inputs, outputs, energy, highVoltage, extremeHighVoltage, catalyst);
+                    id, inputs, outputs, energy, highVoltage, extremeHighVoltage);
         }
     }
 }
