@@ -88,6 +88,7 @@ final class LargeFactoryRecipeContractTest {
             assertEquals(1, results.size(), name);
             assertEquals("ae2lt:" + name, results.get(0).getAsJsonObject().get("id").getAsString(), name);
             assertTrue(results.get(0).getAsJsonObject().get("count").getAsInt() >= 1, name);
+            validateConditions(name, recipe, null);
             validateMachineCostsAndInputs(name, recipe, OVERLOAD_PROCESSING_SLOT_LIMIT, null, declaredAe2ltIds);
         }
 
@@ -193,14 +194,17 @@ final class LargeFactoryRecipeContractTest {
     }
 
     private static void validateConditions(String name, JsonObject recipe, String requiredMod) {
-        if (requiredMod == null) {
-            assertFalse(recipe.has("neoforge:conditions"), name + " should not require optional mods");
-            return;
-        }
         assertTrue(recipe.has("neoforge:conditions"), name + " must declare neoforge:conditions");
         JsonArray conditions = recipe.getAsJsonArray("neoforge:conditions");
-        assertEquals(1, conditions.size(), name);
-        JsonObject cond = conditions.get(0).getAsJsonObject();
+        assertTrue(conditions.size() >= 1, name + " must contain neoforge:false");
+        JsonObject disabled = conditions.get(0).getAsJsonObject();
+        assertEquals("neoforge:false", disabled.get("type").getAsString(), name);
+        if (requiredMod == null) {
+            assertEquals(1, conditions.size(), name + " should not require optional mods");
+            return;
+        }
+        assertEquals(2, conditions.size(), name);
+        JsonObject cond = conditions.get(1).getAsJsonObject();
         assertEquals("neoforge:mod_loaded", cond.get("type").getAsString(), name);
         assertEquals(requiredMod, cond.get("modid").getAsString(), name);
     }

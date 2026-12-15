@@ -1,4 +1,9 @@
 {
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:false"
+    }
+  ],
   "type": "ae2lt:lightning_assembly",
   "priority": 0,
   "inputs": [
