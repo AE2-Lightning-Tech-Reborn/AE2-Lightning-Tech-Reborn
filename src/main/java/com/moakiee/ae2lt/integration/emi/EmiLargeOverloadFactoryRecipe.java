@@ -18,7 +18,7 @@ final class EmiLargeOverloadFactoryRecipe extends BasicEmiRecipe {
     private static final ResourceLocation TEXTURE = LargeOverloadFactoryCategory.TEXTURE;
     private static final int WIDTH = LargeOverloadFactoryCategory.WIDTH;
     private static final int HEIGHT = LargeOverloadFactoryCategory.HEIGHT;
-    private static final int INPUT_START_X = 8;
+    private static final int INPUT_START_X = 9;
     private static final int INPUT_START_Y = 6;
     private static final int SLOT_SPACING = 18;
     private static final int MAX_VISIBLE_INPUTS = 9;
@@ -66,20 +66,20 @@ final class EmiLargeOverloadFactoryRecipe extends BasicEmiRecipe {
 
         // Optional hanging frames and single/multi output frame.
         if (!catalystIngredient.isEmpty()) {
-            widgets.addTexture(TEXTURE, 72, 6, 22, 24, 176, 40);
+            widgets.addTexture(TEXTURE, 79, 6, 22, 24, 176, 40);
         }
         if (!requiredCoreStack.isEmpty()) {
-            widgets.addTexture(TEXTURE, 72, 34, 22, 24, 176, 14);
+            widgets.addTexture(TEXTURE, 79, 34, 22, 24, 176, 14);
         }
         boolean multi = displayOutputs.size() > 1;
         if (multi) {
-            widgets.addTexture(TEXTURE, 116, 12, 40, 40, 176, 92);
+            widgets.addTexture(TEXTURE, 122, 12, 40, 40, 176, 92);
         } else {
-            widgets.addTexture(TEXTURE, 124, 20, 24, 24, 176, 66);
+            widgets.addTexture(TEXTURE, 127, 20, 24, 24, 176, 66);
         }
 
         // Animated progress arrow fill.
-        widgets.addAnimatedTexture(TEXTURE, 68, 27, 36, 10, 176, 0, 2_000, true, false, false);
+        widgets.addAnimatedTexture(TEXTURE, 75, 27, 36, 10, 176, 0, 2_000, true, false, false);
 
         int visibleInputs = Math.min(MAX_VISIBLE_INPUTS, displayInputs.size());
         for (int i = 0; i < visibleInputs; i++) {
@@ -93,7 +93,7 @@ final class EmiLargeOverloadFactoryRecipe extends BasicEmiRecipe {
         }
 
         if (!catalystIngredient.isEmpty()) {
-            EmiRecipeWidgets.addSlot(widgets, catalystIngredient, 75, 9)
+            EmiRecipeWidgets.addSlot(widgets, catalystIngredient, 82, 9)
                     .drawBack(false)
                     .catalyst(true)
                     .appendTooltip(Component.translatable("jei.ae2lt.crystal_catalyzer.catalyst_kept")
@@ -104,7 +104,7 @@ final class EmiLargeOverloadFactoryRecipe extends BasicEmiRecipe {
             var hintKey = recipe.isFirmament()
                     ? "jei.ae2lt.large_overload_factory.firmament_core"
                     : "jei.ae2lt.large_overload_factory.core_required";
-            EmiRecipeWidgets.addSlot(widgets, requiredCoreStack, 75, 39)
+            EmiRecipeWidgets.addSlot(widgets, requiredCoreStack, 82, 39)
                     .drawBack(false)
                     .catalyst(true)
                     .appendTooltip(Component.translatable(hintKey).withStyle(ChatFormatting.AQUA));
@@ -112,7 +112,7 @@ final class EmiLargeOverloadFactoryRecipe extends BasicEmiRecipe {
 
         int visibleOutputs = Math.min(MAX_VISIBLE_OUTPUTS, displayOutputs.size());
         for (int i = 0; i < visibleOutputs; i++) {
-            int x = multi ? 119 + (i % 2) * SLOT_SPACING : 128;
+            int x = multi ? 125 + (i % 2) * SLOT_SPACING : 131;
             int y = multi ? 15 + (i / 2) * SLOT_SPACING : 24;
             if (recipe.outputs().get(i) instanceof LargeFactoryDisplayRecipe.ItemOutput) {
                 EmiRecipeWidgets.addLargeStackSlot(widgets, displayOutputs.get(i), x, y)

@@ -37,36 +37,36 @@ public final class LargeOverloadFactoryCategory implements IRecipeCategory<Large
 
     public static final int WIDTH = 168;
     public static final int HEIGHT = 96;
-    private static final int INPUT_START_X = 8;
+    private static final int INPUT_START_X = 9;
     private static final int INPUT_START_Y = 6;
     private static final int SLOT_SPACING = 18;
     private static final int MAX_VISIBLE_INPUTS = 9;
     private static final int MAX_VISIBLE_OUTPUTS = 4;
 
-    private static final int PROGRESS_X = 68;
+    private static final int PROGRESS_X = 75;
     private static final int PROGRESS_Y = 27;
     private static final int PROGRESS_W = 36;
     private static final int PROGRESS_H = 10;
     private static final long PROGRESS_CYCLE_MS = 2_000L;
 
-    private static final int CATALYST_FRAME_X = 72;
+    private static final int CATALYST_FRAME_X = 79;
     private static final int CATALYST_FRAME_Y = 6;
-    private static final int CATALYST_SLOT_X = 75;
+    private static final int CATALYST_SLOT_X = 82;
     private static final int CATALYST_SLOT_Y = 9;
 
-    private static final int CORE_FRAME_X = 72;
+    private static final int CORE_FRAME_X = 79;
     private static final int CORE_FRAME_Y = 34;
-    private static final int CORE_SLOT_X = 75;
+    private static final int CORE_SLOT_X = 82;
     private static final int CORE_SLOT_Y = 39;
 
-    private static final int SINGLE_OUTPUT_FRAME_X = 124;
+    private static final int SINGLE_OUTPUT_FRAME_X = 127;
     private static final int SINGLE_OUTPUT_FRAME_Y = 20;
-    private static final int SINGLE_OUTPUT_SLOT_X = 128;
+    private static final int SINGLE_OUTPUT_SLOT_X = 131;
     private static final int SINGLE_OUTPUT_SLOT_Y = 24;
 
-    private static final int MULTI_OUTPUT_FRAME_X = 116;
+    private static final int MULTI_OUTPUT_FRAME_X = 122;
     private static final int MULTI_OUTPUT_FRAME_Y = 12;
-    private static final int MULTI_OUTPUT_SLOT_X = 119;
+    private static final int MULTI_OUTPUT_SLOT_X = 125;
     private static final int MULTI_OUTPUT_SLOT_Y = 15;
 
     private static final int ENERGY_TEXT_Y = 68;
