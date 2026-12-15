@@ -79,7 +79,13 @@ public class FirmamentConversionCoreBlock extends Block implements EntityBlock {
             Player player,
             BlockHitResult hitResult) {
         if (state.getValue(MultiblockStateProperties.FORMED)) {
-            return com.moakiee.ae2lt.machine.largeoverload.LargeFactoryMenu.openController(level, pos, player);
+            if (level.isClientSide()) {
+                return com.moakiee.ae2lt.machine.largeoverload.LargeFactoryMenu.openController(level, pos, player);
+            }
+            if (level.getBlockEntity(pos) instanceof FirmamentConversionCoreBlockEntity owned && owned.isOwnedByLargeFactory()) {
+                return com.moakiee.ae2lt.machine.largeoverload.LargeFactoryMenu.openController(level, pos, player);
+            }
+            level.setBlock(pos, state.setValue(MultiblockStateProperties.FORMED, false), Block.UPDATE_CLIENTS);
         }
         if (!(level.getBlockEntity(pos) instanceof FirmamentConversionCoreBlockEntity be)) {
             return InteractionResult.PASS;
@@ -101,7 +107,13 @@ public class FirmamentConversionCoreBlock extends Block implements EntityBlock {
             InteractionHand hand,
             BlockHitResult hit) {
         if (state.getValue(MultiblockStateProperties.FORMED)) {
-            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+            if (level.isClientSide()) {
+                return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+            }
+            if (level.getBlockEntity(pos) instanceof FirmamentConversionCoreBlockEntity owned && owned.isOwnedByLargeFactory()) {
+                return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+            }
+            level.setBlock(pos, state.setValue(MultiblockStateProperties.FORMED, false), Block.UPDATE_CLIENTS);
         }
         if (stack.isEmpty() || !(level.getBlockEntity(pos) instanceof FirmamentConversionCoreBlockEntity be)) {
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
@@ -135,6 +147,11 @@ public class FirmamentConversionCoreBlock extends Block implements EntityBlock {
     @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
         super.onPlace(state, level, pos, oldState, movedByPiston);
+        if (!level.isClientSide() && !oldState.is(state.getBlock())
+                && state.getValue(MultiblockStateProperties.FORMED)
+                && !com.moakiee.ae2lt.machine.largeoverload.LargeFactoryWorld.isOwned(level, pos)) {
+            level.setBlock(pos, state.setValue(MultiblockStateProperties.FORMED, false), Block.UPDATE_CLIENTS);
+        }
         com.moakiee.ae2lt.machine.largeoverload.LargeFactoryWorld.notifyBlockStateChanged(level, pos, oldState, state);
     }
 

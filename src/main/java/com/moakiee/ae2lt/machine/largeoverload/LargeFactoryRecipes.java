@@ -7,6 +7,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.lang.ref.WeakReference;
 import java.util.WeakHashMap;
 import net.minecraft.world.item.crafting.RecipeType;
 
@@ -40,7 +41,7 @@ import static com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRecipeAccess.P
 @EventBusSubscriber(modid = "ae2lt")
 public final class LargeFactoryRecipes {
     private static final Map<RecipeManager, Snapshot> CACHE = new WeakHashMap<>();
-    private static RecipeManager lastManager;
+    private static WeakReference<RecipeManager> lastManager;
     private static Snapshot lastSnapshot;
     private static long generation;
     public record Snapshot(Collection<RecipeHolder<?>> sources, long generation, double aeToFE, double nativeMultiplier,
@@ -56,28 +57,43 @@ public final class LargeFactoryRecipes {
         }
     }
 
-    public static void invalidate() {
+    public static synchronized void invalidate() {
         CACHE.clear();
         lastManager = null;
         lastSnapshot = null;
         generation++;
     }
 
-    public static boolean isCurrent(RecipeManager manager, long expectedGeneration) {
-        var cached = manager == lastManager ? lastSnapshot : CACHE.get(manager);
+    public static synchronized boolean isCurrent(RecipeManager manager, long expectedGeneration) {
+        var cached = lookup(manager);
         if (cached == null || cached.generation() != expectedGeneration) return false;
         return cached.sources() == manager.getRecipes()
                 && cached.aeToFE() == PowerUnit.AE.convertTo(PowerUnit.FE, 1)
                 && cached.nativeMultiplier() == appeng.api.config.PowerMultiplier.CONFIG.multiplier;
     }
 
-    public static Snapshot get(RecipeManager manager) {
-        var old = manager == lastManager ? lastSnapshot : CACHE.get(manager);
+    private static Snapshot lookup(RecipeManager manager) {
+        var ref = lastManager;
+        if (ref != null) {
+            var current = ref.get();
+            if (current == manager) return lastSnapshot;
+            if (current == null) {
+                lastManager = null;
+                lastSnapshot = null;
+            }
+        }
+        return CACHE.get(manager);
+    }
+
+    public static synchronized Snapshot get(RecipeManager manager) {
+        var old = lookup(manager);
         double aeToFE = PowerUnit.AE.convertTo(PowerUnit.FE, 1);
         double nativeMultiplier = appeng.api.config.PowerMultiplier.CONFIG.multiplier;
         if (old != null && old.sources() == manager.getRecipes() && old.aeToFE() == aeToFE
                 && old.nativeMultiplier() == nativeMultiplier) {
-            lastManager = manager;
+            if (lastManager == null || lastManager.get() != manager) {
+                lastManager = new WeakReference<>(manager);
+            }
             lastSnapshot = old;
             return old;
         }
@@ -135,7 +151,7 @@ public final class LargeFactoryRecipes {
         var snapshot = new Snapshot(manager.getRecipes(), ++generation, aeToFE, nativeMultiplier, List.copyOf(result), Map.copyOf(byOutput),
                 result.stream().filter(r -> r.catalyst() != null).toList());
         CACHE.put(manager, snapshot);
-        lastManager = manager;
+        lastManager = new WeakReference<>(manager);
         lastSnapshot = snapshot;
         return snapshot;
     }

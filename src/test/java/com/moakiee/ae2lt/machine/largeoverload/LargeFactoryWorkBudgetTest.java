@@ -81,4 +81,28 @@ final class LargeFactoryWorkBudgetTest {
         }
         assertEquals(24, servedAcrossTicks.size(), "all 24 overloaded factories should be served across ticks");
     }
+
+    @Test
+    void unboundTransientIdsDoNotLeakAcrossTicksAndRespectOverloadedRotation() {
+        var meter = new LargeFactoryWorkBudget.Meter();
+        for (int tick = 1; tick <= 500; tick++) {
+            assertTrue(meter.take(tick, UUID.randomUUID(), LargeFactoryWorkBudget.Work.PATTERN));
+        }
+        assertTrue(meter.slots.isEmpty(), "unbound hatch IDs must never leak into permanent controller slots");
+        assertEquals(1, meter.transientSlots.size(), "transient slots must clear on every tick rollover");
+
+        for (int i = 0; i < 24; i++) {
+            UUID id = UUID.randomUUID();
+            meter.register(id);
+            meter.take(600, id, LargeFactoryWorkBudget.Work.SCAN);
+        }
+        int transientGranted = 0;
+        for (int i = 0; i < 32; i++) {
+            if (meter.take(601, UUID.randomUUID(), LargeFactoryWorkBudget.Work.SCAN)) {
+                transientGranted++;
+            }
+        }
+        assertTrue(transientGranted <= LargeFactoryWorkBudget.SERVER_LIMIT[LargeFactoryWorkBudget.Work.SCAN.ordinal()],
+                "unbound transient IDs must never exceed global cap during overload");
+    }
 }

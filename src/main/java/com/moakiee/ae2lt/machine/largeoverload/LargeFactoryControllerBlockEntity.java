@@ -45,18 +45,33 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
     private long capabilityVersion;
     private String status = "unformed";
 
+    private boolean chunkUnloading;
+
     public LargeFactoryControllerBlockEntity(BlockPos pos, BlockState state) {
         super(LargeFactoryRegistration.CONTROLLER.get(), pos, state);
     }
     @Override public void onLoad() {
         super.onLoad();
+        chunkUnloading = false;
         if (level != null && !level.isClientSide) { LargeFactoryWorld.get(level).add(this);
             LargeFactoryWorkBudget.register((net.minecraft.server.level.ServerLevel) level, machineId); }
         scanRequested = true;
     }
+    @Override public void onChunkUnloaded() {
+        chunkUnloading = true;
+        if (level != null && !level.isClientSide) {
+            var unloading = new net.minecraft.world.level.ChunkPos(worldPosition);
+            LargeFactoryWorld.removeIfPresent(level, this, unloading);
+            LargeFactoryWorkBudget.unregister((net.minecraft.server.level.ServerLevel) level, machineId);
+        }
+        super.onChunkUnloaded();
+    }
     @Override public void setRemoved() {
-        if (level != null && !level.isClientSide) { LargeFactoryWorld.get(level).remove(this);
-            LargeFactoryWorkBudget.unregister((net.minecraft.server.level.ServerLevel) level, machineId); }
+        if (level != null && !level.isClientSide) {
+            var unloading = chunkUnloading ? new net.minecraft.world.level.ChunkPos(worldPosition) : null;
+            LargeFactoryWorld.removeIfPresent(level, this, unloading);
+            LargeFactoryWorkBudget.unregister((net.minecraft.server.level.ServerLevel) level, machineId);
+        }
         super.setRemoved();
     }
     public UUID machineId() { return machineId; }
@@ -64,7 +79,8 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
         var previous = getBlockState();
         super.setBlockState(state);
         if (level != null && !level.isClientSide && previous.getValue(LargeFactoryControllerBlock.FACING) != state.getValue(LargeFactoryControllerBlock.FACING)) {
-            LargeFactoryWorld.get(level).remove(this);
+            builder.clear();
+            LargeFactoryWorld.removeIfPresent(level, this);
             LargeFactoryWorld.get(level).add(this);
             requestScan();
         }
@@ -147,8 +163,12 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
         }
     }
     public void suspend() {
+        suspend(null);
+    }
+    void suspend(@org.jetbrains.annotations.Nullable net.minecraft.world.level.ChunkPos unloadingChunk) {
         var previous = binding;
-        if (binding != null) LargeFactoryWorld.get(level).ownership.release(binding);
+        var runtime = LargeFactoryWorld.getIfPresent(level);
+        if (binding != null && runtime != null) runtime.ownership.release(binding);
         binding = null;
         for (var hatch : hatches) hatch.bind(null, null);
         hatches = List.of();
@@ -158,14 +178,40 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
         status = "unformed";
         if (previous != null) {
             for (var member : previous.formation().hatches()) {
-                if (level != null && level.isLoaded(member.position())
-                        && level.getBlockEntity(member.position()) instanceof LargeFactoryAuxBlockEntity aux) {
+                var pos = member.position();
+                if (level != null && !inChunk(pos, unloadingChunk) && level.isLoaded(pos)
+                        && level.getBlockEntity(pos) instanceof LargeFactoryAuxBlockEntity aux) {
                     aux.bind(null, null);
                 }
             }
-            for (var member : previous.formation().members()) setFormedVisual(member.position(), false);
+            for (var member : previous.formation().members()) {
+                clearOrDeferVisual(member.position(), unloadingChunk, runtime);
+            }
+            if (runtime != null) runtime.notifyReleasedCandidates(previous, this);
         }
-        setFormedVisual(worldPosition, false);
+        clearOrDeferVisual(worldPosition, unloadingChunk, runtime);
+    }
+    private static boolean inChunk(BlockPos pos, @org.jetbrains.annotations.Nullable net.minecraft.world.level.ChunkPos chunk) {
+        return chunk != null && (pos.getX() >> 4) == chunk.x && (pos.getZ() >> 4) == chunk.z;
+    }
+    private void clearOrDeferVisual(BlockPos pos, @org.jetbrains.annotations.Nullable net.minecraft.world.level.ChunkPos unloadingChunk,
+            @org.jetbrains.annotations.Nullable LargeFactoryWorld runtime) {
+        if (level == null || level.isClientSide) return;
+        if (inChunk(pos, unloadingChunk) || !level.isLoaded(pos)) {
+            if (runtime != null) runtime.deferVisualClear(pos);
+            return;
+        }
+        setFormedVisual(pos, false);
+    }
+    static void clearFormedVisual(net.minecraft.world.level.Level level, BlockPos pos) {
+        if (level == null || level.isClientSide || !level.isLoaded(pos)) return;
+        var state = level.getBlockState(pos);
+        if (!(state.getBlock() instanceof LargeFactoryRegistration.Part
+                || state.getBlock() instanceof com.moakiee.ae2lt.block.FirmamentConversionCoreBlock)) return;
+        var next = state.setValue(LargeFactoryPartBlock.FORMED, false);
+        if (next.getBlock() instanceof LargeFactoryControllerBlock)
+            next = next.setValue(LargeFactoryControllerBlock.ONLINE, false).setValue(LargeFactoryControllerBlock.WORKING, false);
+        if (next != state) level.setBlock(pos, next, net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
     }
     private void setFormedVisual(BlockPos pos, boolean formed) {
         if (level == null || level.isClientSide || !level.isLoaded(pos)) return;
@@ -178,7 +224,9 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
         if (next != state) level.setBlock(pos, next, net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
     }
     private void clearUnclaimedVisuals() {
-        var ownership = LargeFactoryWorld.get(level).ownership;
+        var runtime = LargeFactoryWorld.getIfPresent(level);
+        if (runtime == null) return;
+        var ownership = runtime.ownership;
         for (var cell : LargeFactoryStructure.cells()) {
             var pos = LargeFactoryStructure.worldPosition(worldPosition, cell.localPosition(), facing());
             if (ownership.at(pos) == null) setFormedVisual(pos, false);

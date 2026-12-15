@@ -37,6 +37,7 @@ public final class LargeFactoryWorkBudget {
     static final class Meter {
         final Map<UUID, Integer> loaded = new LinkedHashMap<>();
         final Map<UUID, FactorySlot> slots = new HashMap<>();
+        final Map<UUID, FactorySlot> transientSlots = new HashMap<>();
         final int[] used = new int[WORK_COUNT];
         final int[] activeThisTick = new int[WORK_COUNT];
         final int[] activeLastTick = new int[WORK_COUNT];
@@ -47,6 +48,7 @@ public final class LargeFactoryWorkBudget {
         void register(UUID id) {
             loaded.merge(id, 1, Integer::sum);
             slots.computeIfAbsent(id, ignored -> new FactorySlot());
+            transientSlots.remove(id);
             orderDirty = true;
         }
 
@@ -54,6 +56,7 @@ public final class LargeFactoryWorkBudget {
             Integer remaining = loaded.computeIfPresent(id, (key, count) -> count <= 1 ? null : count - 1);
             if (remaining == null) {
                 slots.remove(id);
+                transientSlots.remove(id);
             }
             orderDirty = true;
         }
@@ -68,6 +71,7 @@ public final class LargeFactoryWorkBudget {
                 tick = currentTick;
                 Arrays.fill(used, 0);
                 Arrays.fill(activeThisTick, 0);
+                transientSlots.clear();
             }
             if (orderDirty) {
                 int index = 0;
@@ -78,7 +82,10 @@ public final class LargeFactoryWorkBudget {
                 orderDirty = false;
             }
             int kind = work.ordinal();
-            var slot = slots.computeIfAbsent(id, ignored -> new FactorySlot());
+            var slot = slots.get(id);
+            if (slot == null) {
+                slot = transientSlots.computeIfAbsent(id, ignored -> new FactorySlot());
+            }
             slot.resetIfNeeded(currentTick);
             int bit = 1 << kind;
             if ((slot.seenMask & bit) == 0) {
@@ -92,11 +99,12 @@ public final class LargeFactoryWorkBudget {
             int contenders = Math.max(activeLastTick[kind], activeThisTick[kind]);
             // Rotate eligibility only when active contenders exceed the global per-tick limit,
             // so idle loaded factories never throttle a smaller set of active factories.
-            if (activeLastTick[kind] > SERVER_LIMIT[kind] && slot.orderIndex >= 0) {
+            if (activeLastTick[kind] > SERVER_LIMIT[kind]) {
                 int count = loaded.size();
                 if (count > SERVER_LIMIT[kind]) {
+                    int order = slot.orderIndex >= 0 ? slot.orderIndex : Math.floorMod(id.hashCode(), count);
                     int start = (int) (Math.floorMod(currentTick, count) * (long) SERVER_LIMIT[kind] % count);
-                    if (Math.floorMod(slot.orderIndex - start, count) >= SERVER_LIMIT[kind]) {
+                    if (Math.floorMod(order - start, count) >= SERVER_LIMIT[kind]) {
                         denied++;
                         return false;
                     }
@@ -122,7 +130,16 @@ public final class LargeFactoryWorkBudget {
     }
 
     public static void unregister(ServerLevel level, UUID id) {
-        meter(level).unregister(id);
+        var meter = meterIfPresent(level);
+        if (meter != null) meter.unregister(id);
+    }
+
+    private static Meter meterIfPresent(ServerLevel level) {
+        var server = level.getServer();
+        if (server == lastServer && lastMeter != null) {
+            return lastMeter;
+        }
+        return METERS.get(server);
     }
 
     private static Meter meter(ServerLevel level) {
@@ -151,6 +168,7 @@ public final class LargeFactoryWorkBudget {
     }
 
     public static void clearCache() {
+        METERS.clear();
         lastServer = null;
         lastMeter = null;
     }

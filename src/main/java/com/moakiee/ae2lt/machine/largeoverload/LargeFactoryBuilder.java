@@ -31,6 +31,11 @@ public final class LargeFactoryBuilder {
         pendingPlayer = player.getUUID();
     }
 
+    public void clear() {
+        pendingPlayer = null;
+        autoBuilder.clear();
+    }
+
     public boolean active() {
         return pendingPlayer != null || autoBuilder.active();
     }

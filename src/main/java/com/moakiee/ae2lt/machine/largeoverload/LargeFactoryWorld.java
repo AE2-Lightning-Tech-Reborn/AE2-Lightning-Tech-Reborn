@@ -1,9 +1,11 @@
 package com.moakiee.ae2lt.machine.largeoverload;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -17,6 +19,7 @@ import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import org.jetbrains.annotations.Nullable;
 
 /** Loaded factories only. Never loads a chunk and never scans candidate cubes on unrelated changes. */
 @EventBusSubscriber(modid = "ae2lt")
@@ -26,7 +29,10 @@ public final class LargeFactoryWorld {
     private static LargeFactoryWorld lastWorld;
     public final LargeFactoryStructureOwnership ownership = new LargeFactoryStructureOwnership();
     private final Map<BlockPos, LargeFactoryControllerBlockEntity> controllers = new HashMap<>();
+    private final Map<LargeFactoryControllerBlockEntity, long[]> controllerChunks = new IdentityHashMap<>();
     private final Long2ObjectOpenHashMap<Set<LargeFactoryControllerBlockEntity>> candidates = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectOpenHashMap<Set<BlockPos>> pendingVisualClears = new Long2ObjectOpenHashMap<>();
+    private final LongOpenHashSet chunksReadyToClear = new LongOpenHashSet();
     private final Set<LargeFactoryControllerBlockEntity> pendingEndTick = new HashSet<>();
     private final ArrayList<LargeFactoryControllerBlockEntity> endTickScratch = new ArrayList<>();
 
@@ -38,22 +44,42 @@ public final class LargeFactoryWorld {
         return world;
     }
 
-    private static LargeFactoryWorld getIfPresent(Level level) {
+    public static LargeFactoryWorld getIfPresent(Level level) {
+        if (level == null) return null;
         if (level == lastLevel) return lastWorld;
         var world = WORLDS.get(level);
         if (world != null) { lastLevel = level; lastWorld = world; }
         return world;
     }
 
+    public static boolean isOwned(Level level, BlockPos position) {
+        var runtime = getIfPresent(level);
+        return runtime != null && runtime.ownership.at(position) != null;
+    }
+
+    public static void removeIfPresent(Level level, LargeFactoryControllerBlockEntity controller) {
+        removeIfPresent(level, controller, null);
+    }
+
+    public static void removeIfPresent(Level level, LargeFactoryControllerBlockEntity controller, @Nullable ChunkPos unloadingChunk) {
+        var runtime = getIfPresent(level);
+        if (runtime != null) runtime.remove(controller, unloadingChunk);
+        else controller.suspend(unloadingChunk);
+    }
+
     public void add(LargeFactoryControllerBlockEntity controller) {
+        removeCandidateChunks(controller);
         controllers.put(controller.getBlockPos(), controller);
         var a = LargeFactoryStructure.worldPosition(controller.getBlockPos(), BlockPos.ZERO, controller.facing());
         var b = LargeFactoryStructure.worldPosition(controller.getBlockPos(), LargeFactoryStructure.MAX_CORNER, controller.facing());
         int minX = Math.min(a.getX(), b.getX()) >> 4, maxX = Math.max(a.getX(), b.getX()) >> 4;
         int minZ = Math.min(a.getZ(), b.getZ()) >> 4, maxZ = Math.max(a.getZ(), b.getZ()) >> 4;
+        long[] covered = new long[(maxX - minX + 1) * (maxZ - minZ + 1)];
+        int index = 0;
         for (int x = minX; x <= maxX; x++) {
             for (int z = minZ; z <= maxZ; z++) {
                 long key = ChunkPos.asLong(x, z);
+                covered[index++] = key;
                 var set = candidates.get(key);
                 if (set == null) {
                     set = new HashSet<>();
@@ -62,17 +88,54 @@ public final class LargeFactoryWorld {
                 set.add(controller);
             }
         }
+        controllerChunks.put(controller, covered);
     }
 
     public void remove(LargeFactoryControllerBlockEntity controller) {
+        remove(controller, null);
+    }
+
+    public void remove(LargeFactoryControllerBlockEntity controller, @Nullable ChunkPos unloadingChunk) {
         controllers.remove(controller.getBlockPos(), controller);
         pendingEndTick.remove(controller);
-        var it = candidates.long2ObjectEntrySet().fastIterator();
-        while (it.hasNext()) {
-            var set = it.next().getValue();
-            if (set.remove(controller) && set.isEmpty()) it.remove();
+        removeCandidateChunks(controller);
+        controller.suspend(unloadingChunk);
+    }
+
+    private void removeCandidateChunks(LargeFactoryControllerBlockEntity controller) {
+        long[] covered = controllerChunks.remove(controller);
+        if (covered == null) return;
+        for (long key : covered) {
+            var set = candidates.get(key);
+            if (set != null && set.remove(controller) && set.isEmpty()) {
+                candidates.remove(key);
+            }
         }
-        controller.suspend();
+    }
+
+    void deferVisualClear(BlockPos position) {
+        long chunkKey = ChunkPos.asLong(position.getX() >> 4, position.getZ() >> 4);
+        var set = pendingVisualClears.get(chunkKey);
+        if (set == null) {
+            set = new HashSet<>();
+            pendingVisualClears.put(chunkKey, set);
+        }
+        set.add(position.immutable());
+    }
+
+    void notifyReleasedCandidates(LargeFactoryStructureOwnership.Binding released,
+            @Nullable LargeFactoryControllerBlockEntity excluded) {
+        if (released == null || candidates.isEmpty()) return;
+        for (var member : released.formation().members()) {
+            var pos = member.position();
+            var set = candidates.get(ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4));
+            if (set == null) continue;
+            for (var controller : set) {
+                if (controller != excluded && !controller.formed() && controller.contains(pos)) {
+                    controller.requestScan();
+                }
+            }
+        }
     }
 
     void scheduleEndTick(LargeFactoryControllerBlockEntity controller) {
@@ -104,6 +167,7 @@ public final class LargeFactoryWorld {
         for (var binding : runtime.ownership.invalidateAt(position)) {
             var controller = runtime.controllers.get(binding.formation().controller());
             if (controller != null) controller.suspend();
+            runtime.notifyReleasedCandidates(binding, controller);
         }
         var set = runtime.candidates.get(ChunkPos.asLong(position.getX() >> 4, position.getZ() >> 4));
         if (set != null) {
@@ -146,13 +210,16 @@ public final class LargeFactoryWorld {
         var runtime = getIfPresent(level);
         if (runtime == null) return;
         var chunkPos = event.getChunk().getPos();
-        var set = runtime.candidates.get(chunkPos.toLong());
+        long chunkKey = chunkPos.toLong();
+        runtime.chunksReadyToClear.remove(chunkKey);
+        var set = runtime.candidates.get(chunkKey);
         if (set != null) {
             for (var controller : set) controller.requestScan();
         }
         for (var binding : runtime.ownership.invalidateChunk(chunkPos)) {
             var controller = runtime.controllers.get(binding.formation().controller());
-            if (controller != null) { controller.suspend(); controller.requestScan(); }
+            if (controller != null) { controller.suspend(chunkPos); controller.requestScan(); }
+            runtime.notifyReleasedCandidates(binding, controller);
         }
     }
 
@@ -160,8 +227,12 @@ public final class LargeFactoryWorld {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         var runtime = getIfPresent(level);
         if (runtime == null) return;
+        long chunkKey = event.getChunk().getPos().toLong();
+        if (runtime.pendingVisualClears.containsKey(chunkKey)) {
+            runtime.chunksReadyToClear.add(chunkKey);
+        }
         // Loading does not inspect block entities before the chunk is ready; controllers scan on their tick.
-        var set = runtime.candidates.get(event.getChunk().getPos().toLong());
+        var set = runtime.candidates.get(chunkKey);
         if (set != null) {
             for (var controller : set) controller.requestScan();
         }
@@ -171,7 +242,23 @@ public final class LargeFactoryWorld {
         var level = event.getLevel();
         if (level.isClientSide) return;
         var runtime = getIfPresent(level);
-        if (runtime == null || runtime.pendingEndTick.isEmpty()) return;
+        if (runtime == null) return;
+        if (!runtime.chunksReadyToClear.isEmpty()) {
+            long[] keys = runtime.chunksReadyToClear.toLongArray();
+            runtime.chunksReadyToClear.clear();
+            for (long key : keys) {
+                var positions = runtime.pendingVisualClears.remove(key);
+                if (positions == null) continue;
+                for (var pos : positions) {
+                    if (!level.isLoaded(pos)) {
+                        runtime.deferVisualClear(pos);
+                    } else if (runtime.ownership.at(pos) == null) {
+                        LargeFactoryControllerBlockEntity.clearFormedVisual(level, pos);
+                    }
+                }
+            }
+        }
+        if (runtime.pendingEndTick.isEmpty()) return;
         var scratch = runtime.endTickScratch;
         scratch.clear();
         scratch.addAll(runtime.pendingEndTick);
@@ -190,6 +277,10 @@ public final class LargeFactoryWorld {
     }
 
     @SubscribeEvent public static void serverStopped(ServerStoppedEvent event) {
+        for (var runtime : WORLDS.values()) runtime.ownership.invalidateAll();
+        WORLDS.clear();
+        lastLevel = null;
+        lastWorld = null;
         LargeFactoryWorkBudget.clearCache();
         LargeFactoryRecipes.invalidate();
     }

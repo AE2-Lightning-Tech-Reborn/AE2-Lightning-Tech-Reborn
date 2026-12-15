@@ -1415,4 +1415,85 @@ public final class LargeFactoryGameTests {
             }
         });
     }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void orphanedFormedVisualsSelfHealOnPlacementAndFirmamentInteraction(GameTestHelper h) {
+        var partPos = new BlockPos(2, 3, 2);
+        var frameFormed = LargeFactoryRegistration.block(LargeFactoryComponent.FRAME).defaultBlockState()
+                .setValue(LargeFactoryPartBlock.FORMED, true);
+        h.setBlock(partPos, frameFormed);
+        h.assertTrue(!h.getBlockState(partPos).getValue(LargeFactoryPartBlock.FORMED),
+                "unowned formed part placed into the world (e.g. piston move) must immediately clear FORMED");
+
+        // Simulate a stale FORMED=true loaded from disk on an unowned Firmament Core (bypassing onPlace).
+        var corePos = new BlockPos(4, 3, 2);
+        h.setBlock(corePos, ModBlocks.FIRMAMENT_CONVERSION_CORE.get());
+        var absCore = h.absolutePos(corePos);
+        h.getLevel().setBlock(absCore, h.getBlockState(corePos).setValue(com.moakiee.ae2lt.block.MultiblockStateProperties.FORMED, true),
+                net.minecraft.world.level.block.Block.UPDATE_KNOWN_SHAPE | net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+        h.assertTrue(h.getBlockState(corePos).getValue(com.moakiee.ae2lt.block.MultiblockStateProperties.FORMED), "stale FORMED fixture");
+
+        var player = net.neoforged.neoforge.common.util.FakePlayerFactory.get(h.getLevel(),
+                new com.mojang.authlib.GameProfile(UUID.randomUUID(), "FirmamentHealQA"));
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.STONE, 2));
+        var hit = new net.minecraft.world.phys.BlockHitResult(
+                net.minecraft.world.phys.Vec3.atCenterOf(absCore), Direction.UP, absCore, false);
+        h.getBlockState(corePos).useItemOn(player.getMainHandItem(), h.getLevel(), player,
+                net.minecraft.world.InteractionHand.MAIN_HAND, hit);
+        h.assertTrue(!h.getBlockState(corePos).getValue(com.moakiee.ae2lt.block.MultiblockStateProperties.FORMED),
+                "interacting with an unowned stale-FORMED firmament core must self-heal FORMED=false");
+        FirmamentConversionCoreBlockEntity be = h.getBlockEntity(corePos);
+        h.assertTrue(!be.getInventory().getStackInSlot(0).isEmpty(),
+                "self-healed firmament core must accept standalone item insertion");
+
+        // Verify deferred cross-chunk visual clear restores stale FORMED=true when ownership is absent.
+        var deferredPos = new BlockPos(6, 3, 2);
+        h.setBlock(deferredPos, LargeFactoryRegistration.block(LargeFactoryComponent.CASING));
+        var absDeferred = h.absolutePos(deferredPos);
+        h.getLevel().setBlock(absDeferred, h.getBlockState(deferredPos).setValue(LargeFactoryPartBlock.FORMED, true),
+                net.minecraft.world.level.block.Block.UPDATE_KNOWN_SHAPE | net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+        LargeFactoryWorld.get(h.getLevel()).deferVisualClear(absDeferred);
+        LargeFactoryWorld.loadChunk(new net.neoforged.neoforge.event.level.ChunkEvent.Load(
+                h.getLevel().getChunkAt(absDeferred), false));
+        h.runAfterDelay(2, () -> {
+            h.assertTrue(!h.getBlockState(deferredPos).getValue(LargeFactoryPartBlock.FORMED),
+                    "deferred cross-chunk clear must restore FORMED=false after chunk reload");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "wide", timeoutTicks = 300)
+    public static void overlappingFactoryAutomaticallyFormsWhenOwnerBreaksOutsideItsFootprint(GameTestHelper h) {
+        var first = new Fixture(h, false, false, BlockPos.ZERO);
+        first.ready(f1 -> {
+            // Build a second factory sharing f1's x=2 wall (offset +2 on X) so it starts in "overlap".
+            var secondOffset = new BlockPos(2, 0, 0);
+            for (var cell : LargeFactoryStructure.cells()) {
+                var local = cell.localPosition();
+                var targetPos = LargeFactoryStructure.worldPosition(CONTROLLER.offset(secondOffset), local, Direction.NORTH);
+                if (first.controller.contains(h.absolutePos(targetPos))) continue;
+                var part = switch (cell.role()) {
+                    case FRAME -> LargeFactoryComponent.FRAME;
+                    case CASING, HATCH -> LargeFactoryComponent.CASING;
+                    case CORE -> LargeFactoryComponent.CORE_T1;
+                    case CONTROLLER -> LargeFactoryComponent.CONTROLLER;
+                    case AIR -> LargeFactoryComponent.AIR;
+                };
+                if (local.equals(PATTERN)) part = LargeFactoryComponent.PATTERN_HATCH;
+                h.setBlock(targetPos, LargeFactoryRegistration.block(part));
+            }
+            LargeFactoryControllerBlockEntity secondController = h.getBlockEntity(CONTROLLER.offset(secondOffset));
+            h.startSequence().thenWaitUntil(() -> h.assertTrue("overlap".equals(secondController.status()),
+                            "second overlapping controller must initially fail with overlap: " + secondController.status()))
+                    .thenExecute(() -> {
+                        // Break f1's far-left frame at local (0, 0, 0), strictly OUTSIDE secondController's bounding box.
+                        var nonOverlappingPos = f1.pos(BlockPos.ZERO);
+                        h.assertTrue(!secondController.contains(h.absolutePos(nonOverlappingPos)),
+                                "broken block must lie outside second factory footprint");
+                        h.setBlock(nonOverlappingPos, Blocks.AIR);
+                    }).thenWaitUntil(() -> h.assertTrue(!f1.controller.formed() && secondController.formed(),
+                            "second controller must automatically rescan and form once first releases shared wall"))
+                    .thenSucceed();
+        });
+    }
 }

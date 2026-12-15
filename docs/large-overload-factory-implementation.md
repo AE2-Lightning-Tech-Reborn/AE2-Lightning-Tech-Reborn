@@ -100,6 +100,13 @@
   - **修复**：改为 `if (!actual.equals(entry.signature) || entry.bound != null)`，清空失效绑定并归零 `searchCursor` 后从头匹配；同时在仓室发生复制账户 ID 冲突（`account() == null`）时上报 `identity_conflict` 状态而非误显 `ready`。
 - **新增回归测试**：`LargeFactoryGameTests.concurrentAccessAndSlotChangeClearsStaleBindingAndRebindsFallback`（模拟工艺核心同 tick 撤除+改槽清绑校验，以及苍穹↔普通核心热切共享产物回退重绑）。
 
+### 批次 3：跨区块生命周期、活塞/孤立视觉态自愈与静态缓存/工作配额防泄漏
+- **根因 1（P0 — 跨区块卸载重入写块、孤立 `FORMED=true` 永久隐身与苍穹核心交互锁死）**：`LargeFactoryControllerBlockEntity` 未区分 `onChunkUnloaded()` 与真拆机 `setRemoved()`，区块卸载时 `suspend()` 直接对正在卸载的区块调用 `level.setBlock`，且跳过已卸载区块中的成员方块；当跨区块控制器被拆除后重加载另一侧区块，成员长期残留 `FORMED=true` 隐身，且 `FirmamentConversionCoreBlock` 仅凭 `FORMED` 拦截右键与塞料导致星舰苍穹核心永久无法交互；成型态无 BE 部件被活塞推走或以 `formed=true` 放置后同样永久隐身。此外相邻重叠工厂 B 处于 `overlap` 时，若先成型工厂 A 在 B 范围外解体，B 不会收到 `requestScan()`。
+  - **修复**：控制器区分 `onChunkUnloaded()` 与 `setRemoved()`，旋转朝向时立即清理旧 `builder`；`suspend(ChunkPos unloadingChunk)` 绝不对正在卸载或未加载的区块调用 `setBlock`，改为登记至 `LargeFactoryWorld.pendingVisualClears`，待对应区块重新加载后的 `LevelTickEvent.Post` 确认无归属再安全复位 `FORMED=false`；部件/仓室/苍穹核心 `onPlace` 对非视觉切换且无归属的 `FORMED=true` 立即复位，`FirmamentConversionCoreBlock` 交互改为以 `be.isOwnedByLargeFactory()` 为准并自愈残留 `FORMED`；`LargeFactoryWorld` 在归属释放时自动唤醒覆盖区块内等待中的相邻重叠控制器。
+- **根因 2（P0/P1 — 停服/卸载后强引用泄漏与 `LargeFactoryWorkBudget.slots` 无界增长）**：`setRemoved()`、`suspend()`、`clearUnclaimedVisuals()` 调用 `LargeFactoryWorld.get(level)` 和 `LargeFactoryWorkBudget.unregister(level, id)`（其内部调用 `meter(level)`），在 `LevelEvent.Unload` / `ServerStoppedEvent` 之后反向重新创建并强引用已卸载的 `Level` / `MinecraftServer`；未成型仓室使用 `accountId` 进入 `LargeFactoryWorkBudget.Meter.slots` 却永不注销，导致持续泄漏且跳过超载轮转；`LargeFactoryRecipes` 静态 `lastManager` 强引用与无同步访问 `WeakHashMap` 存在跨存档泄漏与多线程风险；`LargeFactoryWorld.remove` 全表扫描 `candidates` 在批量卸载时呈 O(N²)。
+  - **修复**：`LargeFactoryWorld` 改为记录每台控制器的候选区块键实现 O(1) 移除，所有卸载/拆除/只读路径改用 `getIfPresent` / `removeIfPresent`，停服时清空 `WORLDS`；`LargeFactoryWorkBudget.unregister` 改用 `meterIfPresent`，`clearCache()` 同步清空 `METERS`，未注册仓室迁入换 tick 自动清空的 `transientSlots` 并参与超载轮转；`LargeFactoryRecipes` 改为 `synchronized` + `WeakReference<RecipeManager>`。
+- **新增回归测试**：`LargeFactoryWorkBudgetTest.unboundTransientIdsDoNotLeakAcrossTicksAndRespectOverloadedRotation`；`LargeFactoryGameTests.orphanedFormedVisualsSelfHealOnPlacementAndFirmamentInteraction`、`overlappingFactoryAutomaticallyFormsWhenOwnerBreaksOutsideItsFootprint`。
+
 ## MSPT / TPS 深度性能优化与边际效应收口（`feat/large-overload-factory-v2`）
 
 以 `582e9a29` 为基线（新增 `idle_formed` 阶段与 `ThreadMXBean` 精确分配统计），围绕整服 MSPT、20 TPS 稳定性与单 tick 分配压力实施三轮优化；未削弱资源归属守恒、实际扣费回执、防刷/溢出检查与结构失效门禁：
