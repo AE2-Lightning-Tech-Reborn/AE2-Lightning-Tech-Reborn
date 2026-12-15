@@ -8,11 +8,11 @@
 
 Thunderbolt `BatchProviderResolutionCache.resolve(provider, details, jobView, localAdapter)` 在 `provider instanceof IBatchCraftingProvider` 时直接返回原生实现，因此 `OverloadedPatternProviderLogic`（含扩展版）与 `MatrixPatternStorageBlockEntity` 天然绕过局部适配器，由自身开关独立控制。
 
-当控制器开关关闭时，天枢向 `BatchExecutor.runBatchOnly` 传 `null`（零开销）；开启时传入 [TianshuNormalProviderBatchAdapter.java](../../src/main/java/com/moakiee/ae2lt/crafting/timewheel/TianshuNormalProviderBatchAdapter.java)（绝不注册进全局 `BatchProviderAdapters`），解析顺序为：
+当控制器开关关闭时，天枢向 `BatchExecutor.runBatchOnly` 传 `null`（零开销）；开启时传入 [TianshuNormalProviderBatchAdapter.java](../../../src/main/java/com/moakiee/ae2lt/crafting/timewheel/TianshuNormalProviderBatchAdapter.java)（绝不注册进全局 `BatchProviderAdapters`），解析顺序为：
 
 1. 校验 `TimeWheelJobIntegrations.isAvailable(provider)`；
 2. 按原优先级遍历 Thunderbolt 全局 `BatchProviderAdapters.entries()`（MMCR / ExtendedAE Plus / Useless / NeoEco 等保持原最高优先级与各自缓存语义）；
-3. 全局适配器均返回 `null` 时，交由 [NormalProviderAdaptiveBatchEngine.java](../../src/main/java/com/moakiee/ae2lt/logic/provider/NormalProviderAdaptiveBatchEngine.java) 兜底适配普通 `PatternProviderLogic`。
+3. 全局适配器均返回 `null` 时，交由 [NormalProviderAdaptiveBatchEngine.java](../../../src/main/java/com/moakiee/ae2lt/logic/provider/NormalProviderAdaptiveBatchEngine.java) 兜底适配普通 `PatternProviderLogic`。
 
 ## 二、资格判定与安全边界
 
@@ -35,8 +35,8 @@ Thunderbolt `BatchProviderResolutionCache.resolve(provider, details, jobView, lo
 
 ## 四、与 `BigCraftingService` 同步及控制器开关数据流
 
-- **大整数订单同步**：[BigCraftingService.java](../../src/main/java/com/moakiee/ae2lt/crafting/big/BigCraftingService.java) 每次派发读取 `TimeWheelCraftingCpuPool.normalProviderBatchEngine()` 传入 [BigProviderDispatcher.java](../../src/main/java/com/moakiee/ae2lt/crafting/big/BigProviderDispatcher.java)，解析顺序保持 `Useless/NeoEco BigInteger` → 原生 `IBatchCraftingProvider` → 全局 `BatchProviderAdapters` → 天枢普通供应器引擎；不入 `adapters` 缓存，运行中热切换次 tick 生效。
+- **大整数订单同步**：[BigCraftingService.java](../../../src/main/java/com/moakiee/ae2lt/crafting/big/BigCraftingService.java) 每次派发读取 `TimeWheelCraftingCpuPool.normalProviderBatchEngine()` 传入 [BigProviderDispatcher.java](../../../src/main/java/com/moakiee/ae2lt/crafting/big/BigProviderDispatcher.java)，解析顺序保持 `Useless/NeoEco BigInteger` → 原生 `IBatchCraftingProvider` → 全局 `BatchProviderAdapters` → 天枢普通供应器引擎；不入 `adapters` 缓存，运行中热切换次 tick 生效。
 - **数据流与 UI**：
-  - 实体（[TianshuSupercomputerControllerBlockEntity.java](../../src/main/java/com/moakiee/ae2lt/blockentity/TianshuSupercomputerControllerBlockEntity.java)）：`adaptiveBatchNormalProviders`（默认 `false`，NBT 键 `AdaptiveBatchNormalProviders`），切换时同步 `cpuPool` 并递增 `adapterEpoch` 立即失效跨 tick `nonBatchTasks`。
-  - 菜单与网络（[TianshuSupercomputerControllerMenu.java](../../src/main/java/com/moakiee/ae2lt/menu/TianshuSupercomputerControllerMenu.java)、[TianshuControllerActionPacket.java](../../src/main/java/com/moakiee/ae2lt/network/TianshuControllerActionPacket.java)）：通过 `DataSlot` 与 `TOGGLE_ADAPTIVE_BATCH_NORMAL_PROVIDERS` 同步，成型前后均可切换。
-  - 客户端界面（[TianshuSupercomputerControllerScreen.java](../../src/main/java/com/moakiee/ae2lt/client/tianshu/TianshuSupercomputerControllerScreen.java)）：左上角 `SideButtonBar` 复用 `TextureToggleButton.ButtonType.ADAPTIVE_BATCH` 图标，显示中英日双态实验性提示。
+  - 实体（[TianshuSupercomputerControllerBlockEntity.java](../../../src/main/java/com/moakiee/ae2lt/blockentity/TianshuSupercomputerControllerBlockEntity.java)）：`adaptiveBatchNormalProviders`（默认 `false`，NBT 键 `AdaptiveBatchNormalProviders`），切换时同步 `cpuPool` 并递增 `adapterEpoch` 立即失效跨 tick `nonBatchTasks`。
+  - 菜单与网络（[TianshuSupercomputerControllerMenu.java](../../../src/main/java/com/moakiee/ae2lt/menu/TianshuSupercomputerControllerMenu.java)、[TianshuControllerActionPacket.java](../../../src/main/java/com/moakiee/ae2lt/network/TianshuControllerActionPacket.java)）：通过 `DataSlot` 与 `TOGGLE_ADAPTIVE_BATCH_NORMAL_PROVIDERS` 同步，成型前后均可切换。
+  - 客户端界面（[TianshuSupercomputerControllerScreen.java](../../../src/main/java/com/moakiee/ae2lt/client/tianshu/TianshuSupercomputerControllerScreen.java)）：左上角 `SideButtonBar` 复用 `TextureToggleButton.ButtonType.ADAPTIVE_BATCH` 图标，显示中英日双态实验性提示。

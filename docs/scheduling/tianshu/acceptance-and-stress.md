@@ -1,6 +1,6 @@
 # 天枢 CPU 调度与自适应倍增验收标准与测试入口
 
-[返回总览](README.md) · [基准复现与结果](benchmarks.md) · [供应器验收标准](../provider-scheduling/acceptance.md)
+[返回总览](README.md) · [基准复现与结果](benchmarks.md) · [供应器验收标准](../provider/acceptance.md)
 
 适用环境：Minecraft 1.21.1 / NeoForge 21.1.220 / Java 21 / 目标 20 TPS。判定优先级：**正确性与隔离性 → 整服稳定性（TPS / MSPT）→ 吞吐与公平 → 延迟与冷启动 → 调用与内存分配**。
 
@@ -41,8 +41,8 @@
 
 | 层级 | 文件 | 覆盖范围 |
 |---|---|---|
-| L1 探测单测 | [ProviderTargetProbingTest.java](../../src/test/java/com/moakiee/ae2lt/logic/provider/ProviderTargetProbingTest.java) | 满载保历史、非 2 的幂次单原料一步直达、多原料溢出强降、极小缓冲区标记、全有或全无鉴别、无线满载与水库尾巴 |
-| L1 调度与过滤单测 | [ProductiveDispatchSchedulerTest.java](../../src/test/java/com/moakiee/ae2lt/crafting/timewheel/ProductiveDispatchSchedulerTest.java) · [TimeWheelSchedulerOptimizationTest.java](../../src/test/java/com/moakiee/ae2lt/crafting/timewheel/TimeWheelSchedulerOptimizationTest.java) · [TianshuNormalProviderBatchFilterTest.java](../../src/test/java/com/moakiee/ae2lt/crafting/timewheel/TianshuNormalProviderBatchFilterTest.java) | 自适应 quantum、退避与交错周期窗口、回料早唤醒、回灌抑制、优先队列与惰性取消、`adapterEpoch` 与跨 tick 缓存、局部适配器优先级与安全边界 |
-| L1/L2 压力与分配微基准 | [TimeWheelDispatchStressBenchmarkTest.java](../../src/test/java/com/moakiee/ae2lt/crafting/timewheel/TimeWheelDispatchStressBenchmarkTest.java) | S1 高算力大单、S2 48 并发阻塞与慢机窗口、S3 512 任务共享原料停泊、中途抛异常守恒 |
-| L3 真实世界 GameTest | [TianshuDispatchOptimizationGameTests.java](../../src/jdb/java/com/moakiee/ae2lt/debug/TianshuDispatchOptimizationGameTests.java) · [BigMixedProviderGameTests.java](../../src/jdb/java/com/moakiee/ae2lt/crafting/big/BigMixedProviderGameTests.java) · [tianshu-dispatch-test.init.gradle](../../scripts/tianshu-dispatch-test.init.gradle) | 隔离、独立控制、全局优先、安全边界退单份、闭环样板极小缓冲区回退、热切换与 NBT、`BigCraftingService` 同步、以及 4 组 `tianshu_wireless_orders` 无线整单交付 |
-| L4 20 TPS 专用服压测 | [TianshuDedicatedServerBenchmark.java](../../src/jdb/java/com/moakiee/ae2lt/debug/TianshuDedicatedServerBenchmark.java) · [tianshu-dedicated-server-bench.init.gradle](../../scripts/tianshu-dedicated-server-bench.init.gradle) | 真实 7×7×7 天枢多方块，支持 `S1`/`S2`（普通供应器）与 `S3`（4×64 无线产线）、五档背景负载、1,200 tick 滑动 TPS、`ThreadMXBean` 分配与 GC 统计 |
+| L1 探测单测 | [ProviderTargetProbingTest.java](../../../src/test/java/com/moakiee/ae2lt/logic/provider/ProviderTargetProbingTest.java) | 满载保历史、非 2 的幂次单原料一步直达、多原料溢出强降、极小缓冲区标记、全有或全无鉴别、无线满载与水库尾巴 |
+| L1 调度与过滤单测 | [ProductiveDispatchSchedulerTest.java](../../../src/test/java/com/moakiee/ae2lt/crafting/timewheel/ProductiveDispatchSchedulerTest.java) · [TimeWheelSchedulerOptimizationTest.java](../../../src/test/java/com/moakiee/ae2lt/crafting/timewheel/TimeWheelSchedulerOptimizationTest.java) · [TianshuNormalProviderBatchFilterTest.java](../../../src/test/java/com/moakiee/ae2lt/crafting/timewheel/TianshuNormalProviderBatchFilterTest.java) | 自适应 quantum、退避与交错周期窗口、回料早唤醒、回灌抑制、优先队列与惰性取消、`adapterEpoch` 与跨 tick 缓存、局部适配器优先级与安全边界 |
+| L1/L2 压力与分配微基准 | [TimeWheelDispatchStressBenchmarkTest.java](../../../src/test/java/com/moakiee/ae2lt/crafting/timewheel/TimeWheelDispatchStressBenchmarkTest.java) | S1 高算力大单、S2 48 并发阻塞与慢机窗口、S3 512 任务共享原料停泊、中途抛异常守恒 |
+| L3 真实世界 GameTest | [TianshuDispatchOptimizationGameTests.java](../../../src/jdb/java/com/moakiee/ae2lt/debug/TianshuDispatchOptimizationGameTests.java) · [BigMixedProviderGameTests.java](../../../src/jdb/java/com/moakiee/ae2lt/crafting/big/BigMixedProviderGameTests.java) · [tianshu-dispatch-test.init.gradle](../../../scripts/tianshu-dispatch-test.init.gradle) | 隔离、独立控制、全局优先、安全边界退单份、闭环样板极小缓冲区回退、热切换与 NBT、`BigCraftingService` 同步、以及 4 组 `tianshu_wireless_orders` 无线整单交付 |
+| L4 20 TPS 专用服压测 | [TianshuDedicatedServerBenchmark.java](../../../src/jdb/java/com/moakiee/ae2lt/debug/TianshuDedicatedServerBenchmark.java) · [tianshu-dedicated-server-bench.init.gradle](../../../scripts/tianshu-dedicated-server-bench.init.gradle) | 真实 7×7×7 天枢多方块，支持 `S1`/`S2`（普通供应器）与 `S3`（4×64 无线产线）、五档背景负载、1,200 tick 滑动 TPS、`ThreadMXBean` 分配与 GC 统计 |

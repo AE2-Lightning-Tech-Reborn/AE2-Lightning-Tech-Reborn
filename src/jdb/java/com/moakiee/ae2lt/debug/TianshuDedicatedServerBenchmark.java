@@ -52,7 +52,7 @@ import com.moakiee.ae2lt.registry.ModItems;
  * and ordinary {@code PatternProviderBlockEntity} dispatch under five background-load tiers.
  *
  * <p>Mirrors {@link ProviderDedicatedServerBenchmark} and implements Layer 4 of
- * {@code docs/tianshu-dispatch/acceptance-and-stress.md}.</p>
+ * {@code docs/scheduling/tianshu/acceptance-and-stress.md}.</p>
  */
 @EventBusSubscriber(modid = "ae2lt")
 public final class TianshuDedicatedServerBenchmark {

@@ -1,6 +1,6 @@
 # 无线均分与自适应批量的验收模型
 
-[优化入口](README.md) · [复现命令与实测结果](benchmarks.md) · [可执行断言](../../src/test/java/com/moakiee/ae2lt/logic/provider/AdaptiveBatchDispatchStressTest.java)
+[优化入口](README.md) · [复现命令与实测结果](benchmarks.md) · [可执行断言](../../../src/test/java/com/moakiee/ae2lt/logic/provider/AdaptiveBatchDispatchStressTest.java)
 
 ## 基础回归与整服验收
 
@@ -60,4 +60,4 @@ RC0 到 RC5 的“每次处理份数 / 间隔 tick”依次为 `10/10 → 2000/1
 - 批次证明和部分插入按[发配规则](dispatch.md)执行。多输入样板保持输入顺序，不能把不同原料、不同目标或不同 tick 的成功拼成一次增长证明。
 - 能量耗尽、区块卸载、全局中止、模糊输入和动态输出时，分别核对 CPU 剩余量、机器实收量及供应器接管的余量。无线 overflow 和相邻 sendList 排空前不得给同一受阻目标追加批次。
 - 保留阻挡、同样板放行、主产物锁和红石锁。规范化样板的身份映射不得依赖第三方不可靠的 `equals`。
-- [供应器场景测试](../../src/test/java/com/moakiee/ae2lt/logic/provider/ProviderSchedulingTest.java)另测 64 台同型机器错峰开机，其中 3 台停工 70 tick 后恢复，整组由 5 tick 提速至 1 tick。两档逐台核对完成量与库存守恒。
+- [供应器场景测试](../../../src/test/java/com/moakiee/ae2lt/logic/provider/ProviderSchedulingTest.java)另测 64 台同型机器错峰开机，其中 3 台停工 70 tick 后恢复，整组由 5 tick 提速至 1 tick。两档逐台核对完成量与库存守恒。

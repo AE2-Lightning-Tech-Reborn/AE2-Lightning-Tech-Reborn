@@ -61,8 +61,7 @@ Java 21 环境执行：
 单元回归另覆盖旧任务回传、回调内取消、相同产物的重复认领、内部队列关闭、
 计数溢出拒绝、矩阵缓冲隔离，以及吞吐/能量预算。
 
-以下为最初迁移时的验证记录，当前共用执行层及 BigInteger 依赖要求见
-[`bigint-experiment.md`](bigint-experiment.md)。
+以下为最初迁移时的验证记录。
 
 原迁移的 Reborn alpha 基线为 `538f9523`。验证使用 Reborn Thunderbolt 2.0.0 发布制品
 （SHA-256：`13430a9a6bbb189375b199d5c27d5568fc57975630ef149854d9645c9d4af7f8`）。

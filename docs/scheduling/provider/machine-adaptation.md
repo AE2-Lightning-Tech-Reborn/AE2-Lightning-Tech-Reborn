@@ -55,7 +55,7 @@ GameTest `adjacentReturnPreservesCompressorSecondaryChemical`、`wirelessReturnP
 
 ## 回收回归检查
 
-用[机器适配测试脚本](../../scripts/provider-machine-adaptation-test.init.gradle)运行[复现命令](benchmarks.md)。重点检查以下情况。
+用[机器适配测试脚本](../../../scripts/provider-machine-adaptation-test.init.gradle)运行[复现命令](benchmarks.md)。重点检查以下情况。
 
 - 相邻和无线两条路径分别切换过滤与机器适配。同 tick 两台供应器的开关不同时，缓存按各自配置生效。
 - 输入与产物同种、多个产物槽或同种罐、禁用侧面、切换组合 I/O 时，核对原料、辅助槽与产物数量。空闲检查可能已退避至 128 tick，切换后还需计入缓存入网时间。

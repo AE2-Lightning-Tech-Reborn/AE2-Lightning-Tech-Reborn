@@ -41,7 +41,7 @@ import com.moakiee.ae2lt.registry.ModBlocks;
 
 /**
  * 20 TPS rate-limited dedicated server benchmark for the five background-load tiers
- * defined in docs/provider-scheduling/acceptance.md.
+ * defined in docs/scheduling/provider/acceptance.md.
  */
 @EventBusSubscriber(modid = "ae2lt")
 public final class ProviderDedicatedServerBenchmark {

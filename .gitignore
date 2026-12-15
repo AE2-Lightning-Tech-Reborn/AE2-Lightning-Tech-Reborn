@@ -17,24 +17,28 @@ archive/
 docs/
 !docs/
 docs/*
-!docs/wireless-io-alpha3-test-port.md
-!docs/tianshu-deferred-matrix-returns.md
-!docs/addon-api-alpha.md
-!docs/alpha-vs-main-2026-10-05.md
-!docs/io-simplification-20261015.md
-!docs/io-simplification-20261015.json
-!docs/provider-scheduling/
-docs/provider-scheduling/*
-!docs/provider-scheduling/*.md
-!docs/interface-scheduling/
-docs/interface-scheduling/*
-!docs/interface-scheduling/*.md
-!docs/tianshu-dispatch/
-docs/tianshu-dispatch/*
-!docs/tianshu-dispatch/*.md
+!docs/API.md
+!docs/API_zh_CN.md
+!docs/pigmee-tech-extraction.zh-CN.md
+!docs/images/
+!docs/releases/
 !docs/api/
 docs/api/*
 !docs/api/*.md
+!docs/architecture/
+docs/architecture/*
+!docs/architecture/*.md
+!docs/scheduling/
+docs/scheduling/*
+!docs/scheduling/interface/
+docs/scheduling/interface/*
+!docs/scheduling/interface/*.md
+!docs/scheduling/provider/
+docs/scheduling/provider/*
+!docs/scheduling/provider/*.md
+!docs/scheduling/tianshu/
+docs/scheduling/tianshu/*
+!docs/scheduling/tianshu/*.md
 
 # Bundled source mirrors / references
 Source Code/
@@ -89,7 +93,6 @@ DevLog/
 CLAUDE.local.md
 /run-deferred-returns-gametest/
 
-!docs/overload-factory-borrowed-recipes.md
 run-overload-factory-gametest/
 run-overload-factory-client/
 run-large-factory-gametest/
@@ -99,8 +102,3 @@ run-cell-workbench-gametest/
 
 /run-pattern-migration-gametest/
 /run-pattern-migration-client/
-!docs/tianshu-pattern-migration.md
-!docs/tianshu-omniversal-tab-crash-2026-11-07.md
-!docs/pigmee-tech-extraction.zh-CN.md
-!docs/large-overload-factory-implementation.md
-!docs/shared-multiblock-preview-build.zh-CN.md

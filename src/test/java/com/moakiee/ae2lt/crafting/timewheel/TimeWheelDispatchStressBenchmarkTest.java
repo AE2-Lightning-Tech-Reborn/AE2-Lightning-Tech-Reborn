@@ -53,7 +53,7 @@ import com.mojang.serialization.MapCodec;
 
 /**
  * Repeatable JVM-level stress, heap-allocation, and correctness benchmark for Tianshu CPU
- * post-order scheduling (scenarios S1, S2, S3 from {@code docs/tianshu-dispatch/acceptance-and-stress.md}).
+ * post-order scheduling (scenarios S1, S2, S3 from {@code docs/scheduling/tianshu/acceptance-and-stress.md}).
  *
  * <p>Default test runs assert conservation and print baseline telemetry ({@code ns/tick},
  * {@code allocBytes/tick}, energy modulate counts, blocked probes, and reinject wake counts).

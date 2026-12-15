@@ -57,7 +57,7 @@ $source = Join-Path $baseline 'src/main/java/com/moakiee/ae2lt/blockentity/Overl
   -OutputDirectory build/reports/interface-fairness-27 -Runs 5 -Keys 27
 ```
 
-[对照脚本](../../scripts/run-wireless-export-benchmark.py) 每轮交替两个版本的启动顺序，五轮后自动调用 `checkWirelessIoBenchmarkRegression`。可按改动范围追加 `import-buffered-normal-1024x27`、`1024x27`、`import-period60-1024x27`、`high-cardinality-reject`、`equal-load-*`、`export-continuous-64x27/1024x1/1024x27` 等 profile。历史对照见 [I/O 简化记录](../io-simplification-20261015.md) 和[无线测试移植记录](../wireless-io-alpha3-test-port.md)。
+[对照脚本](../../../scripts/run-wireless-export-benchmark.py) 每轮交替两个版本的启动顺序，五轮后自动调用 `checkWirelessIoBenchmarkRegression`。可按改动范围追加 `import-buffered-normal-1024x27`、`1024x27`、`import-period60-1024x27`、`high-cardinality-reject`、`equal-load-*`、`export-continuous-64x27/1024x1/1024x27` 等 profile。
 
 ## 已验证未采纳或已移除的实验
 

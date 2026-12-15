@@ -6,9 +6,9 @@
 
 ## 一、池级自适应 Quantum 与每 Tick 维护拆分
 
-- **自适应 Quantum（[ProductiveDispatchScheduler.java](../../src/main/java/com/moakiee/ae2lt/crafting/timewheel/ProductiveDispatchScheduler.java)）**：`TimeWheelCraftingCpuPool` 使用 `runAdaptive(total, 32, 512, ...)`。Discovery 阶段每台活跃虚拟 CPU 仍先试探 1 次以防新作业饥饿；Round-Robin 阶段若仅 1 个活跃候选则一次性直通吃满剩余预算，多候选按 `clamp(remaining / activeCount, 32, 512)` 公平分配。
-- **零分配复用（[TimeWheelCraftingCpuPool.java](../../src/main/java/com/moakiee/ae2lt/crafting/timewheel/TimeWheelCraftingCpuPool.java)）**：`ScheduledCpu` 内联至 `PoolEntry` 并复用 `scheduledCpusScratch`，同时维护 `adapterEpoch` 供控制器开关热切换时失效任务缓存。
-- **每 Tick 维护拆分（[Ae2LtTimeWheelCraftingCpuLogic.java](../../src/main/java/com/moakiee/ae2lt/crafting/timewheel/Ae2LtTimeWheelCraftingCpuLogic.java)）**：
+- **自适应 Quantum（[ProductiveDispatchScheduler.java](../../../src/main/java/com/moakiee/ae2lt/crafting/timewheel/ProductiveDispatchScheduler.java)）**：`TimeWheelCraftingCpuPool` 使用 `runAdaptive(total, 32, 512, ...)`。Discovery 阶段每台活跃虚拟 CPU 仍先试探 1 次以防新作业饥饿；Round-Robin 阶段若仅 1 个活跃候选则一次性直通吃满剩余预算，多候选按 `clamp(remaining / activeCount, 32, 512)` 公平分配。
+- **零分配复用（[TimeWheelCraftingCpuPool.java](../../../src/main/java/com/moakiee/ae2lt/crafting/timewheel/TimeWheelCraftingCpuPool.java)）**：`ScheduledCpu` 内联至 `PoolEntry` 并复用 `scheduledCpusScratch`，同时维护 `adapterEpoch` 供控制器开关热切换时失效任务缓存。
+- **每 Tick 维护拆分（[Ae2LtTimeWheelCraftingCpuLogic.java](../../../src/main/java/com/moakiee/ae2lt/crafting/timewheel/Ae2LtTimeWheelCraftingCpuLogic.java)）**：
   - `beginPhysicalSchedulingTick(now)`：同一 tick 仅执行一次前置交付维护（`resolvePendingLoad` / `flush*` / `recoverTerminal`）与 `prepareScheduler()`；若当前时间轮槽为空直接短路返回 `false`。
   - `dispatchPhysicalQuantum(...)`：同 tick 多次回访直接进入 `executeCraftingBudgeted`。
   - `finishPhysicalSchedulingTick()`：tick 末尾统一执行 `carryOverDueTasks()` 与 `endStatusChangeBatch()`。
@@ -26,7 +26,7 @@
 ## 四、`pushBulkForTask` 与 `TimeWheelInputExtractor` 减负
 
 - **合并扣电与记账**：`pushBulkForTask` 循环内仅累计 `dispatched`，退出后的 `finally` 统一执行单次 `extractAEPower(powerOne * dispatched, MODULATE)` 与 `markDispatched`，在正常、能量截断与中途抛异常下保持能量和库存精确守恒。
-- **按需构造与零 HashMap 快路径（[TimeWheelInputExtractor.java](../../src/main/java/com/moakiee/ae2lt/crafting/timewheel/allocation/TimeWheelInputExtractor.java)）**：`bulkExtract` 按 `buildScaledInputs` 开关跳过非批量路径的 `scaledInputs` 分配；空配额返回 `Map.of()`，单槽单原料无共享场景走零 `HashMap` 快路径；`BulkResult` 预展扁平数组消除两层 `KeyCounter` 迭代；`pushBulkForTask` 内联候选供应器迭代消除包装分配。
+- **按需构造与零 HashMap 快路径（[TimeWheelInputExtractor.java](../../../src/main/java/com/moakiee/ae2lt/crafting/timewheel/allocation/TimeWheelInputExtractor.java)）**：`bulkExtract` 按 `buildScaledInputs` 开关跳过非批量路径的 `scaledInputs` 分配；空配额返回 `Map.of()`，单槽单原料无共享场景走零 `HashMap` 快路径；`BulkResult` 预展扁平数组消除两层 `KeyCounter` 迭代；`pushBulkForTask` 内联候选供应器迭代消除包装分配。
 
 ## 五、有界退避、交错窗口与回料早唤醒
 

@@ -24,7 +24,7 @@ import appeng.api.stacks.GenericStack;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.WirelessConnection;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.WirelessDispatchMode;
 
-/** Executable form of docs/provider-scheduling/stress-model.md. */
+/** Executable form of docs/scheduling/provider/stress-model.md. */
 @Tag("adaptive-batch-stress")
 class AdaptiveBatchDispatchStressTest {
     private static final boolean ACCEPTANCE = Boolean.getBoolean("ae2lt.provider.acceptance");

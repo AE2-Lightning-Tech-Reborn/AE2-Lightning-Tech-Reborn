@@ -25,9 +25,9 @@
 ```
 
 **夹具参数说明：**
-- 调度夹具（[ProviderSchedulingGameTests.java](../../src/jdb/java/com/moakiee/ae2lt/debug/ProviderSchedulingGameTests.java)）支持 `providerGroups ∈ {1, 4, 16, 64}`、`providerTargets ∈ [1, 1024]`（须整除组数）、`providerFast`（默认 `true`）、`providerFiltered`（默认 `true`）与 `providerAcceptance`（默认 `false`）。基础模式跑 200 预热 + 600 稳态 + 60 闲置 + 40 同 JVM 复工；严格模式增加 5,000 tick 停机背景对照并将稳态延长至 5,000 tick，输出 `PROVIDER_BENCH` 与 `PROVIDER_TIME`。
-- 独立回收对照（[ProviderReturnBenchGameTests.java](../../src/jdb/java/com/moakiee/ae2lt/debug/ProviderReturnBenchGameTests.java)）在独立 JVM 中用同一组 32 个 27 槽木桶依次测 `single_filtered`、`single_unfiltered`（26 空槽）和 `multi_byproduct_filler`（2 产物 + 19 槽未列杂物 + 2 台慢机），输出 `PROVIDER_RETURN_BENCH`。
-- 专用服夹具（[ProviderDedicatedServerBenchmark.java](../../src/jdb/java/com/moakiee/ae2lt/debug/ProviderDedicatedServerBenchmark.java)）在 20 TPS 限速服务器下以 `providerBgMs` 注入五档背景耗时，测 1,200 tick 滑动墙钟 TPS、净增量与单机公平性。
+- 调度夹具（[ProviderSchedulingGameTests.java](../../../src/jdb/java/com/moakiee/ae2lt/debug/ProviderSchedulingGameTests.java)）支持 `providerGroups ∈ {1, 4, 16, 64}`、`providerTargets ∈ [1, 1024]`（须整除组数）、`providerFast`（默认 `true`）、`providerFiltered`（默认 `true`）与 `providerAcceptance`（默认 `false`）。基础模式跑 200 预热 + 600 稳态 + 60 闲置 + 40 同 JVM 复工；严格模式增加 5,000 tick 停机背景对照并将稳态延长至 5,000 tick，输出 `PROVIDER_BENCH` 与 `PROVIDER_TIME`。
+- 独立回收对照（[ProviderReturnBenchGameTests.java](../../../src/jdb/java/com/moakiee/ae2lt/debug/ProviderReturnBenchGameTests.java)）在独立 JVM 中用同一组 32 个 27 槽木桶依次测 `single_filtered`、`single_unfiltered`（26 空槽）和 `multi_byproduct_filler`（2 产物 + 19 槽未列杂物 + 2 台慢机），输出 `PROVIDER_RETURN_BENCH`。
+- 专用服夹具（[ProviderDedicatedServerBenchmark.java](../../../src/jdb/java/com/moakiee/ae2lt/debug/ProviderDedicatedServerBenchmark.java)）在 20 TPS 限速服务器下以 `providerBgMs` 注入五档背景耗时，测 1,200 tick 滑动墙钟 TPS、净增量与单机公平性。
 
 ## 2026-12-13 终审验收结果
 
@@ -118,7 +118,7 @@
 
 ### 5. 无线推送周期短窗口验收（2026-12-14）
 
-[ProviderSchedulingTest.wirelessFindsPeriodicWindow](../../src/test/java/com/moakiee/ae2lt/logic/provider/ProviderSchedulingTest.java) 对单目标先持续拒收 500 tick，随后在 `[500, 10000)` 仅 `tick % 20 == phase` 开放（另测持续开放恢复），覆盖逐台/均分 × 普通/快速 × 单份/批量共 8 组：
+[ProviderSchedulingTest.wirelessFindsPeriodicWindow](../../../src/test/java/com/moakiee/ae2lt/logic/provider/ProviderSchedulingTest.java) 对单目标先持续拒收 500 tick，随后在 `[500, 10000)` 仅 `tick % 20 == phase` 开放（另测持续开放恢复），覆盖逐台/均分 × 普通/快速 × 单份/批量共 8 组：
 
 | 投料方式 | 速度 | 请求 | 基线持续等待 / 命中相位 | 修复后持续等待（tick） | 修复后命中相位 | 修复后最长相位等待（tick） |
 |---|---|---|---:|---:|---|---:|

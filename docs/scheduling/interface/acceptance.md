@@ -16,14 +16,14 @@
 
 | 场景 | 操作与通过条件 |
 |---|---|
-| [定向与无线供电](../../src/jdb/java/com/moakiee/ae2lt/debug/InterfaceEnergyRoutingGameTests.java) | 第 80 tick 确认接收端已获电，撤销接口频道并清空接收端。10 tick 后确认网格有电、已启动且接口缺频道，读出并清空 `inactiveFe`。恢复频道 40 tick 后必须重新供电。无线与定向（严格模式）均要求 `inactiveFe=0` |
+| [定向与无线供电](../../../src/jdb/java/com/moakiee/ae2lt/debug/InterfaceEnergyRoutingGameTests.java) | 第 80 tick 确认接收端已获电，撤销接口频道并清空接收端。10 tick 后确认网格有电、已启动且接口缺频道，读出并清空 `inactiveFe`。恢复频道 40 tick 后必须重新供电。无线与定向（严格模式）均要求 `inactiveFe=0` |
 | 1 热 1,023 冷 | `oneHotTargetKeepsUpAcrossColdFleetHandoff` 用快速档在 `[100,300)` 和 `[300,500)` 分别向首、尾目标每次补 64 个。每段仅首批允许冷启动等待，经过 21 tick 后不得阻塞。第 510 tick 所有目标和缓冲清空，ME 实收等于两段产量之和 |
-| [持续收发](../../src/jdb/java/com/moakiee/ae2lt/blockentity/WirelessInterfaceGameTests.java) | 相邻单目标、无线 1,024 目标分别执行导入与导出。普通 → 快速 → 普通切换后提高至每槽每 tick 64 个，检查阻塞、吞吐与逐键守恒。转移次数用来衡量批量效果 |
+| [持续收发](../../../src/jdb/java/com/moakiee/ae2lt/blockentity/WirelessInterfaceGameTests.java) | 相邻单目标、无线 1,024 目标分别执行导入与导出。普通 → 快速 → 普通切换后提高至每槽每 tick 64 个，检查阻塞、吞吐与逐键守恒。转移次数用来衡量批量效果 |
 | 网络背压 | 分开记录首次冷启动、已活跃机器的热恢复和完全拒收。逐键核对初始库存加外部产出等于 ME、机器和缓冲的剩余量加实际消耗。部分接收只结算接收量，停泊期间其他类型应继续工作 |
 
 ## 4. 无线 I/O 性能门槛
 
-[Gradle 的 `checkWirelessIoBenchmarkRegression`](../../build.gradle) 对同一 profile 比较两个版本，每版 5 对独立 JVM，每次至少 1,200 个完整样本。诊断报告、混用计时范围或不同 GC 统计窗口会被拒绝。
+[Gradle 的 `checkWirelessIoBenchmarkRegression`](../../../build.gradle) 对同一 profile 比较两个版本，每版 5 对独立 JVM，每次至少 1,200 个完整样本。诊断报告、混用计时范围或不同 GC 统计窗口会被拒绝。
 
 | 指标 | 候选版门槛 |
 |---|---|
