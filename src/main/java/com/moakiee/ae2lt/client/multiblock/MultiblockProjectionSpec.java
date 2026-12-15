@@ -13,23 +13,21 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
 
 /**
- * Projection metadata linking a {@code MultiblockStructureRecipe} to its real controller block,
- * horizontal orientation convention and default projection layer mode.
+ * Projection metadata linking a {@code MultiblockStructureRecipe} to its real controller block
+ * and horizontal orientation convention.
  */
 public record MultiblockProjectionSpec(
         ResourceLocation recipeId,
         Block controllerBlock,
         DirectionProperty facingProperty,
         Direction canonicalFacing,
-        boolean controllerFacesPlayer,
-        ProjectionLayerMode defaultLayerMode) {
+        boolean controllerFacesPlayer) {
 
     public MultiblockProjectionSpec {
         Objects.requireNonNull(recipeId, "recipeId");
         Objects.requireNonNull(controllerBlock, "controllerBlock");
         Objects.requireNonNull(facingProperty, "facingProperty");
         Objects.requireNonNull(canonicalFacing, "canonicalFacing");
-        Objects.requireNonNull(defaultLayerMode, "defaultLayerMode");
         if (canonicalFacing.getAxis() == Direction.Axis.Y) {
             throw new IllegalArgumentException("canonicalFacing must be horizontal: " + canonicalFacing);
         }

@@ -41,7 +41,10 @@ public class MatrixControllerScreen extends MultiblockControllerScreen<MatrixCon
         var build = new TextureToggleButton(
                 TextureToggleButton.ButtonType.QUICK_BUILD,
                 state -> sendAction(MatrixControllerActionPacket.Action.AUTO_BUILD));
-        build.setTooltip(Tooltip.create(Component.translatable("ae2lt.matrix.gui.build")));
+        build.setTooltip(Tooltip.create(Component.translatable("ae2lt.multiblock.gui.auto_build")
+                .append("\n")
+                .append(Component.translatable("ae2lt.multiblock.gui.auto_build_hint")
+                        .withStyle(ChatFormatting.GRAY))));
         addToSideBar(build);
 
         var preview = new TextureToggleButton(
@@ -49,6 +52,15 @@ public class MatrixControllerScreen extends MultiblockControllerScreen<MatrixCon
                 state -> openStructurePreview());
         preview.setTooltip(Tooltip.create(Component.translatable("ae2lt.multiblock.gui.preview")));
         addToSideBar(preview);
+
+        var scan = new TextureToggleButton(
+                TextureToggleButton.ButtonType.STRUCTURE_SCAN,
+                state -> sendAction(MatrixControllerActionPacket.Action.RESCAN));
+        scan.setTooltip(Tooltip.create(Component.translatable("ae2lt.multiblock.gui.scan")
+                .append("\n")
+                .append(Component.translatable("ae2lt.multiblock.gui.scan_hint")
+                        .withStyle(ChatFormatting.GRAY))));
+        addToSideBar(scan);
 
         var upgrade = new TextureToggleButton(
                 TextureToggleButton.ButtonType.PATTERN_STORAGE_UPGRADE,

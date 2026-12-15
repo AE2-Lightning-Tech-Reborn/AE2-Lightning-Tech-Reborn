@@ -38,6 +38,18 @@ public final class MultiblockIssueHighlighter {
     private MultiblockIssueHighlighter() {
     }
 
+    public static void highlightFromPacket(List<com.moakiee.ae2lt.network.MultiblockIssueHighlightPacket.Entry> entries) {
+        if (entries == null || entries.isEmpty()) {
+            clear();
+            return;
+        }
+        var boxes = new ArrayList<IssueBox>(entries.size());
+        for (var entry : entries) {
+            boxes.add(new IssueBox(entry.pos(), entry.missing()));
+        }
+        highlight(boxes);
+    }
+
     public static void highlight(List<IssueBox> boxes) {
         highlight(boxes, DEFAULT_DURATION_MS);
     }

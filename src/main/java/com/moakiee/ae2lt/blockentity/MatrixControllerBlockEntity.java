@@ -37,6 +37,8 @@ import com.moakiee.ae2lt.logic.persistence.ControllerMachineStateSavedData;
 import com.moakiee.ae2lt.logic.persistence.ControllerMachineStateSavedData.MachineType;
 import com.moakiee.ae2lt.logic.persistence.CompletePhysicalStorageSet;
 import com.moakiee.ae2lt.network.MatrixControllerActionPacket;
+import com.moakiee.ae2lt.network.MultiblockIssueHighlightPacket;
+import net.neoforged.neoforge.network.PacketDistributor;
 import com.moakiee.ae2lt.registry.ModBlockEntities;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModItems;
@@ -348,6 +350,66 @@ public class MatrixControllerBlockEntity extends BlockEntity
         switch (action) {
             case AUTO_BUILD -> autoBuild(player);
             case UPGRADE_PATTERN_STORAGE -> upgradePatternStorage(player);
+            case RESCAN -> diagnose(player);
+        }
+    }
+
+    public void diagnose(ServerPlayer player) {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        var attempt = scanCurrent();
+        if (attempt.chunksUnavailable()) {
+            suspendForUnloadedChunks();
+            PacketDistributor.sendToPlayer(player, new MultiblockIssueHighlightPacket(List.of()));
+            player.displayClientMessage(Component.translatable("ae2lt.matrix.issue.chunks_unloaded")
+                    .withStyle(ChatFormatting.YELLOW), false);
+            return;
+        }
+        if (attempt.formed()) {
+            form(attempt.result());
+            PacketDistributor.sendToPlayer(player, new MultiblockIssueHighlightPacket(List.of()));
+            player.displayClientMessage(Component.translatable("ae2lt.multiblock.scan.ok")
+                    .withStyle(ChatFormatting.GREEN), true);
+            return;
+        }
+        deform();
+        var orientation = getOrientation();
+        var highlights = new ArrayList<MultiblockIssueHighlightPacket.Entry>();
+        var positions = new ArrayList<BlockPos>();
+        for (var entry : MatrixMultiblockTemplate.entries()) {
+            var local = entry.localPos();
+            var worldPos = MatrixMultiblockScanner.worldPos(worldPosition, local, orientation);
+            if (!level.isLoaded(worldPos)) {
+                continue;
+            }
+            var component = MatrixMultiblockScanner.componentAt(level, worldPos);
+            if (!MatrixMultiblockScanner.accepts(entry.role(), component, local)) {
+                highlights.add(new MultiblockIssueHighlightPacket.Entry(
+                        worldPos, component == MatrixMultiblockComponent.AIR));
+                positions.add(worldPos);
+                if (highlights.size() >= MultiblockIssueHighlightPacket.MAX_ENTRIES) {
+                    break;
+                }
+            }
+        }
+        if (highlights.isEmpty() && attempt.issues().contains(MatrixMultiblockScanIssue.MISSING_PORT)) {
+            var defaultPort = MatrixMultiblockScanner.worldPos(worldPosition, new BlockPos(6, 5, 3), orientation);
+            highlights.add(new MultiblockIssueHighlightPacket.Entry(defaultPort, true));
+            positions.add(defaultPort);
+        }
+        PacketDistributor.sendToPlayer(player, new MultiblockIssueHighlightPacket(highlights));
+        var primary = attempt.issues().isEmpty()
+                ? Component.translatable("ae2lt.matrix.issue.unknown")
+                : Component.translatable("ae2lt.matrix.issue."
+                        + attempt.issues().getFirst().name().toLowerCase(java.util.Locale.ROOT));
+        if (positions.isEmpty()) {
+            player.displayClientMessage(Component.translatable("ae2lt.multiblock.scan.failed", primary)
+                    .withStyle(ChatFormatting.RED), false);
+        } else {
+            player.displayClientMessage(Component.translatable("ae2lt.multiblock.scan.failed_at",
+                            primary, MultiblockAutoBuildSupport.describePositions(positions))
+                    .withStyle(ChatFormatting.RED), false);
         }
     }
 

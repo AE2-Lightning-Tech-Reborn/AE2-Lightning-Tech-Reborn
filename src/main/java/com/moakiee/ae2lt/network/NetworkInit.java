@@ -36,6 +36,7 @@ public final class NetworkInit {
     public static void register(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar("5");
         registrar.playToClient(LargeFactoryStatusPacket.TYPE, LargeFactoryStatusPacket.STREAM_CODEC, LargeFactoryStatusPacket::handle);
+        registrar.playToClient(MultiblockIssueHighlightPacket.TYPE, MultiblockIssueHighlightPacket.STREAM_CODEC, MultiblockIssueHighlightPacket::handle);
         registrar.playToServer(ReturnToDeviceManagementPacket.TYPE, ReturnToDeviceManagementPacket.STREAM_CODEC, ReturnToDeviceManagementPacket::handle);
         registrar.playToServer(NetworkManagementRequestPacket.TYPE, NetworkManagementRequestPacket.STREAM_CODEC, NetworkManagementRequestPacket::handle);
         registrar.playToClient(NetworkManagementSyncPacket.TYPE, NetworkManagementSyncPacket.STREAM_CODEC, NetworkManagementSyncPacket::handle);

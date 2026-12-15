@@ -15,6 +15,7 @@ import com.moakiee.ae2lt.client.multiblock.MultiblockIssueHighlighter;
 import com.moakiee.ae2lt.client.multiblock.MultiblockPreviewScreen;
 import com.moakiee.ae2lt.client.widgets.PageButton;
 import com.moakiee.ae2lt.client.widgets.PageInput;
+import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryComponent;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryControllerBlock;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryMenu;
@@ -77,19 +78,30 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
         addToLeftToolbar(powerButton);
         if (processingHatch()) toolbar(Icon.ENTER, "recover", LargeFactoryMenu.RECOVER);
         if (menu.component == LargeFactoryComponent.CONTROLLER) {
-            toolbar(Icon.CRAFT_HAMMER, "build", LargeFactoryMenu.BUILD);
-            toolbar(Icon.OVERLAY_ON, "preview", LargeFactoryMenu.PREVIEW);
-            toolbar(Icon.SCHEDULING_DEFAULT, "scan", LargeFactoryMenu.SCAN);
+            var build = new TextureToggleButton(TextureToggleButton.ButtonType.QUICK_BUILD,
+                    ignored -> send(LargeFactoryMenu.BUILD));
+            build.setTooltipOff(List.of(
+                    Component.translatable("ae2lt.multiblock.gui.auto_build"),
+                    Component.translatable("ae2lt.multiblock.gui.auto_build_hint").withStyle(ChatFormatting.GRAY)));
+            addToLeftToolbar(build);
+
+            var preview = new TextureToggleButton(TextureToggleButton.ButtonType.STRUCTURE_PREVIEW,
+                    ignored -> send(LargeFactoryMenu.PREVIEW));
+            preview.setTooltipOff(List.of(Component.translatable("ae2lt.multiblock.gui.preview")));
+            addToLeftToolbar(preview);
+
+            var scan = new TextureToggleButton(TextureToggleButton.ButtonType.STRUCTURE_SCAN,
+                    ignored -> send(LargeFactoryMenu.SCAN));
+            scan.setTooltipOff(List.of(
+                    Component.translatable("ae2lt.multiblock.gui.scan"),
+                    Component.translatable("ae2lt.multiblock.gui.scan_hint").withStyle(ChatFormatting.GRAY)));
+            addToLeftToolbar(scan);
         }
     }
     private void toolbar(Icon icon, String label, int action) {
         var button = new IconButton(ignored -> send(action)) {
             @Override protected Icon getIcon() { return icon; }
-            @Override public List<Component> getTooltipMessage() {
-                if (action == LargeFactoryMenu.BUILD) return List.of(text(label), text("build_hint"));
-                if (action == LargeFactoryMenu.SCAN) return List.of(text(label), text("scan_hint"));
-                return List.of(text(label));
-            }
+            @Override public List<Component> getTooltipMessage() { return List.of(text(label)); }
         };
         button.setMessage(text(label));
         addToLeftToolbar(button);

@@ -7,7 +7,6 @@ import java.util.Optional;
 
 import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.client.multiblock.MultiblockWorldProjection;
-import com.moakiee.ae2lt.client.multiblock.ProjectionLayerMode;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipe.Cell;
 
 import appeng.client.gui.Icon;
@@ -181,10 +180,7 @@ public final class InteractiveMultiblockPreview {
         this.projectionAction = projectionAction != null
                 ? projectionAction
                 : (MultiblockWorldProjection.supports(recipe)
-                        ? () -> MultiblockWorldProjection.toggleFromCrosshair(
-                                recipe,
-                                hasExplicitLayerFilter() ? projectionMode() : null,
-                                layer)
+                        ? () -> MultiblockWorldProjection.toggleFromCrosshair(recipe)
                         : null);
         this.projectionButton = this.projectionAction != null
                 ? new Rect(rail.right() - 14, PAD + 2, 12, 12) : null;
@@ -628,22 +624,6 @@ public final class InteractiveMultiblockPreview {
             return true;
         }
         return panel.scroll(x, y, scrollY);
-    }
-
-    public int selectedLayer() {
-        return layer;
-    }
-
-    public boolean hasExplicitLayerFilter() {
-        return mode != Mode.FULL;
-    }
-
-    public ProjectionLayerMode projectionMode() {
-        return switch (mode) {
-            case FULL -> ProjectionLayerMode.AUTO_LAYER;
-            case UP_TO -> ProjectionLayerMode.UP_TO;
-            case SINGLE -> ProjectionLayerMode.SINGLE;
-        };
     }
 
     public void tick() {

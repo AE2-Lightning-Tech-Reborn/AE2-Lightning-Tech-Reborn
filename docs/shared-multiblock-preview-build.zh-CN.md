@@ -21,17 +21,18 @@
 
 - `MultiblockProjectionSpec` / `MultiblockProjectionRegistry`：将每个 `MultiblockStructureRecipe` 绑定到对应控制器方块、`FACING` 属性、模板基准朝向与放置朝向策略；后续新多方块只需追加注册即可接入。
 - `MultiblockWorldProjection`：
-  - 所有多方块默认采用 **自动逐层（`AUTO_LAYER`）**，仅渲染当前最低未完成层，搭完一层自动升至下一层，全部就绪后自动关闭；在预览界面切换为单层或累加层后开启投影则会跟随该层视图。
-  - 激活时按层预计算旋转后的世界坐标与 `BlockState`，渲染阶段零重复旋转计算。
+  - 直接投射整套多方块结构，已放置且合法的格自动隐藏，全部完成后自动关闭。
+  - 激活时一次性预计算旋转后的世界坐标与 `BlockState`，渲染阶段零重复旋转计算，虚影与错放红框分两遍提交避免批次冲突。
   - 区分必填缺失（青蓝虚影）、可选留空（如矩阵 `PATTERN_BAY` 合法留空不误报）、可选示例位（未放置任意同类方块前淡色提示）与错放方块（红色线框）。
   - JEI/EMI 准星触发时：瞄准对应控制器直接吸附其坐标与朝向；自由落点自动按 `controller.y` 向上抬升，确保最底层贴合地面且沿玩家视线向前展开。
-- `MultiblockIssueHighlighter`：抽离自原大型工厂诊断渲染，提供通用的穿墙脉冲线框高亮。
-- `MultiblockPreviewScreen`：通用独立预览弹窗，供 `MatrixControllerScreen`、`TianshuSupercomputerControllerScreen` 与 `LargeFactoryScreen` 左侧栏的「结构预览」按钮统一打开，底部提供「世界投影」「自动搭建」「返回」。
+- `MultiblockIssueHighlighter` 与 `MultiblockIssueHighlightPacket`：提供全模组通用的穿墙脉冲线框高亮，矩阵、天枢超算与大型过载处理工厂的「重检结构」按钮统一支持聊天诊断 + 12 秒世界内高亮。
+- `MultiblockPreviewScreen`：通用独立预览弹窗，底部提供「世界投影」「自动搭建」「返回」。
+- 三类控制器左侧栏统一前 3 个操作按钮顺序、像素图标与三语本地化文案：「自动搭建（`quick_build.png`）」「结构预览（`structure_preview.png`）」「重检结构（`structure_scan.png`）」。
 - 原 `LargeFactoryProjection` 与 `LargeFactoryPreviewScreen` 已移除。
 
 ## 自动化验证
 
-- 单元测试 `MultiblockSharedLogicTest`：覆盖三套 Scanner 四向坐标等价、自由投影贴地与前向展开、可选空气与示例位分类、自动逐层推进及搭建排序。
+- 单元测试 `MultiblockSharedLogicTest`：覆盖三套 Scanner 四向坐标等价、自由投影贴地与前向展开、可选空气与示例位分类及搭建排序。
 - 服务端测试 `runLargeFactoryGameTestServer`：39/39 通过（验证共享 `MultiblockAutoBuilder` 驱动下的生存/创造搭建、防破坏事件拦截与预算控制）。
-- 客户端实机探针 `SharedMultiblockClientProbe`（`runSharedMultiblockClient`）：串联验证矩阵、天枢超算与大型过载处理工厂的控制器预览按钮、通用预览弹窗、`AUTO_LAYER` 世界投影、逐层推进、错放红框、完工自动关闭与共享自动搭建。
+- 客户端实机探针 `SharedMultiblockClientProbe`（`runSharedMultiblockClient`）：串联验证矩阵、天枢超算与大型过载处理工厂的统一预览/搭建/重检按钮、通用预览弹窗、整套世界投影、错放红框、重检高亮与共享自动搭建。
 

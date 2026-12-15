@@ -58,10 +58,7 @@ public final class MultiblockPreviewScreen extends Screen implements Interactive
     }
 
     private void toggleWorldProjection() {
-        var mode = preview.hasExplicitLayerFilter()
-                ? preview.projectionMode()
-                : ProjectionLayerMode.AUTO_LAYER;
-        MultiblockWorldProjection.toggle(recipe, controller, facing, mode, preview.selectedLayer());
+        MultiblockWorldProjection.toggle(recipe, controller, facing);
         closeToWorld();
     }
 

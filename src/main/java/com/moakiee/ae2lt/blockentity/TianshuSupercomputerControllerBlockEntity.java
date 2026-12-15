@@ -11,9 +11,12 @@ import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockComponent;
 import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockScanResult;
 import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockScanner;
 import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockScanIssue;
+import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockTemplate;
 import com.moakiee.ae2lt.logic.tianshu.TianshuAutoBuildPlan;
 import com.moakiee.ae2lt.logic.multiblock.MultiblockAutoBuildSupport;
 import com.moakiee.ae2lt.logic.multiblock.MultiblockAutoBuilder;
+import com.moakiee.ae2lt.network.MultiblockIssueHighlightPacket;
+import net.neoforged.neoforge.network.PacketDistributor;
 import com.moakiee.ae2lt.logic.tianshu.CpuInternalCoreProfile;
 import com.moakiee.ae2lt.logic.tianshu.CpuMainCoreTier;
 import com.moakiee.ae2lt.logic.tianshu.TianshuFunctionProfile;
@@ -415,6 +418,90 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
             form(attempt.result());
         } else {
             deform();
+        }
+    }
+
+    public void diagnose(ServerPlayer player) {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        scanNow();
+        if (lastIssues.contains(TianshuMultiblockScanIssue.CHUNKS_UNLOADED)) {
+            PacketDistributor.sendToPlayer(player, new MultiblockIssueHighlightPacket(List.of()));
+            player.displayClientMessage(Component.translatable("ae2lt.tianshu.issue.chunks_unloaded")
+                    .withStyle(ChatFormatting.YELLOW), false);
+            return;
+        }
+        if (isFormed()) {
+            PacketDistributor.sendToPlayer(player, new MultiblockIssueHighlightPacket(List.of()));
+            player.displayClientMessage(Component.translatable("ae2lt.multiblock.scan.ok")
+                    .withStyle(ChatFormatting.GREEN), true);
+            return;
+        }
+        var orientation = getBlockState().getValue(TianshuSupercomputerControllerBlock.FACING);
+        var highlights = new java.util.ArrayList<MultiblockIssueHighlightPacket.Entry>();
+        var positions = new java.util.ArrayList<BlockPos>();
+        outer:
+        for (int y = 0; y < TianshuMultiblockTemplate.SIZE; y++) {
+            for (int x = 0; x < TianshuMultiblockTemplate.SIZE; x++) {
+                for (int z = 0; z < TianshuMultiblockTemplate.SIZE; z++) {
+                    var local = new BlockPos(x, y, z);
+                    var role = TianshuMultiblockTemplate.roleAt(local);
+                    if (role == com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockRole.IGNORED) {
+                        continue;
+                    }
+                    var worldPos = TianshuMultiblockScanner.worldPos(worldPosition, local, orientation);
+                    if (!level.isLoaded(worldPos)) {
+                        continue;
+                    }
+                    var component = TianshuMultiblockScanner.componentAt(level, worldPos);
+                    boolean valid = switch (role) {
+                        case CONTROLLER -> component == TianshuMultiblockComponent.CONTROLLER;
+                        case CASING -> component == TianshuMultiblockComponent.CASING;
+                        case COOLING -> component.fillsCoolingPosition();
+                        case GLASS -> component == TianshuMultiblockComponent.GLASS;
+                        case PORT_CANDIDATE -> component == TianshuMultiblockComponent.PORT
+                                || component.fillsCoolingPosition();
+                        case CORE_RESERVED -> local.equals(new BlockPos(3, 3, 3))
+                                ? (component == TianshuMultiblockComponent.MAIN_BASELINE
+                                        || component == TianshuMultiblockComponent.MAIN_QUANTUM
+                                        || component == TianshuMultiblockComponent.MAIN_OVERLOAD
+                                        || component == TianshuMultiblockComponent.MAIN_MULTIDIMENSIONAL)
+                                : (component == TianshuMultiblockComponent.BLANK_UNIT
+                                        || component == TianshuMultiblockComponent.STORAGE_UNIT
+                                        || component == TianshuMultiblockComponent.PARALLEL_UNIT
+                                        || component == TianshuMultiblockComponent.AMPLIFIER_UNIT);
+                        case IGNORED -> true;
+                    };
+                    if (!valid) {
+                        highlights.add(new MultiblockIssueHighlightPacket.Entry(
+                                worldPos, component == TianshuMultiblockComponent.AIR));
+                        positions.add(worldPos);
+                        if (highlights.size() >= MultiblockIssueHighlightPacket.MAX_ENTRIES) {
+                            break outer;
+                        }
+                    }
+                }
+            }
+        }
+        if (highlights.isEmpty() && lastIssues.contains(TianshuMultiblockScanIssue.MISSING_PORT)) {
+            var defaultPort = TianshuMultiblockScanner.worldPos(
+                    worldPosition, TianshuMultiblockTemplate.UPPER_PORT, orientation);
+            highlights.add(new MultiblockIssueHighlightPacket.Entry(defaultPort, true));
+            positions.add(defaultPort);
+        }
+        PacketDistributor.sendToPlayer(player, new MultiblockIssueHighlightPacket(highlights));
+        var primary = lastIssues.isEmpty()
+                ? Component.translatable("ae2lt.tianshu.issue.unknown")
+                : Component.translatable("ae2lt.tianshu.issue."
+                        + lastIssues.getFirst().name().toLowerCase(java.util.Locale.ROOT));
+        if (positions.isEmpty()) {
+            player.displayClientMessage(Component.translatable("ae2lt.multiblock.scan.failed", primary)
+                    .withStyle(ChatFormatting.RED), false);
+        } else {
+            player.displayClientMessage(Component.translatable("ae2lt.multiblock.scan.failed_at",
+                            primary, MultiblockAutoBuildSupport.describePositions(positions))
+                    .withStyle(ChatFormatting.RED), false);
         }
     }
 

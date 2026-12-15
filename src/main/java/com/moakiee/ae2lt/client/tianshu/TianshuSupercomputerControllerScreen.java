@@ -53,7 +53,10 @@ public class TianshuSupercomputerControllerScreen
         var build = new TextureToggleButton(
                 TextureToggleButton.ButtonType.QUICK_BUILD,
                 state -> sendAction(TianshuControllerActionPacket.Action.AUTO_BUILD));
-        build.setTooltip(Tooltip.create(Component.translatable("ae2lt.tianshu.gui.build")));
+        build.setTooltip(Tooltip.create(Component.translatable("ae2lt.multiblock.gui.auto_build")
+                .append("\n")
+                .append(Component.translatable("ae2lt.multiblock.gui.auto_build_hint")
+                        .withStyle(ChatFormatting.GRAY))));
         addToSideBar(build);
 
         var preview = new TextureToggleButton(
@@ -61,6 +64,15 @@ public class TianshuSupercomputerControllerScreen
                 state -> openStructurePreview());
         preview.setTooltip(Tooltip.create(Component.translatable("ae2lt.multiblock.gui.preview")));
         addToSideBar(preview);
+
+        var scan = new TextureToggleButton(
+                TextureToggleButton.ButtonType.STRUCTURE_SCAN,
+                state -> sendAction(TianshuControllerActionPacket.Action.RESCAN));
+        scan.setTooltip(Tooltip.create(Component.translatable("ae2lt.multiblock.gui.scan")
+                .append("\n")
+                .append(Component.translatable("ae2lt.multiblock.gui.scan_hint")
+                        .withStyle(ChatFormatting.GRAY))));
+        addToSideBar(scan);
 
         var selection = new TextureToggleButton(
                 TextureToggleButton.ButtonType.CPU_SELECTION,

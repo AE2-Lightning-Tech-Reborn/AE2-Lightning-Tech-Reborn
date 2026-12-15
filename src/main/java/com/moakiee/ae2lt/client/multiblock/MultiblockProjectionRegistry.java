@@ -57,30 +57,26 @@ public final class MultiblockProjectionRegistry {
                     ModBlocks.MATTER_WARPING_MATRIX_CONTROLLER.get(),
                     MatrixMultiblockDirectionalBlock.FACING,
                     Direction.EAST,
-                    false,
-                    ProjectionLayerMode.AUTO_LAYER));
+                    false));
             addBuiltin(map, new MultiblockProjectionSpec(
                     id("tianshu_supercomputer"),
                     ModBlocks.TIANSHU_SUPERCOMPUTER_CONTROLLER.get(),
                     TianshuSupercomputerControllerBlock.FACING,
                     Direction.WEST,
-                    false,
-                    ProjectionLayerMode.AUTO_LAYER));
+                    false));
             var factoryController = LargeFactoryRegistration.block(LargeFactoryComponent.CONTROLLER);
             addBuiltin(map, new MultiblockProjectionSpec(
                     id("large_overload_factory"),
                     factoryController,
                     LargeFactoryControllerBlock.FACING,
                     Direction.NORTH,
-                    true,
-                    ProjectionLayerMode.AUTO_LAYER));
+                    true));
             addBuiltin(map, new MultiblockProjectionSpec(
                     id("large_overload_factory_firmament"),
                     factoryController,
                     LargeFactoryControllerBlock.FACING,
                     Direction.NORTH,
-                    true,
-                    ProjectionLayerMode.AUTO_LAYER));
+                    true));
             builtins = Map.copyOf(map);
         }
         return builtins;

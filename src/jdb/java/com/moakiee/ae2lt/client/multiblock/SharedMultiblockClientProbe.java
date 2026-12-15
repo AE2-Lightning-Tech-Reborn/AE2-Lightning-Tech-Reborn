@@ -162,13 +162,10 @@ public final class SharedMultiblockClientProbe {
                     if (!MultiblockWorldProjection.active() || mc.screen != null) {
                         throw new AssertionError("Matrix projection did not activate or close screen");
                     }
-                    if (MultiblockWorldProjection.activeModeOrDefault(MultiblockStructureRecipes.matrix())
-                            != ProjectionLayerMode.AUTO_LAYER) {
-                        throw new AssertionError("Matrix projection should default to AUTO_LAYER");
-                    }
                     server(() -> {
                         var level = mc.getSingleplayerServer().overworld();
                         var player = mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());
+                        ((MatrixControllerBlockEntity) level.getBlockEntity(MATRIX)).diagnose(player);
                         player.teleportTo(level, -5.5, 106.5, -5.5, Set.of(), -45.0F, 32.0F);
                     });
                 }
@@ -227,13 +224,10 @@ public final class SharedMultiblockClientProbe {
                     if (!MultiblockWorldProjection.active() || mc.screen != null) {
                         throw new AssertionError("Tianshu projection did not activate or close screen");
                     }
-                    if (MultiblockWorldProjection.activeModeOrDefault(MultiblockStructureRecipes.tianshu())
-                            != ProjectionLayerMode.AUTO_LAYER) {
-                        throw new AssertionError("Tianshu projection should default to AUTO_LAYER");
-                    }
                     server(() -> {
                         var level = mc.getSingleplayerServer().overworld();
                         var player = mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());
+                        ((TianshuSupercomputerControllerBlockEntity) level.getBlockEntity(TIANSHU)).diagnose(player);
                         player.teleportTo(level, 35.5, 106.5, -5.5, Set.of(), 45.0F, 32.0F);
                     });
                 }
@@ -293,11 +287,7 @@ public final class SharedMultiblockClientProbe {
                     if (!MultiblockWorldProjection.active() || mc.screen != null) {
                         throw new AssertionError("Factory projection did not activate or close screen");
                     }
-                    if (MultiblockWorldProjection.activeModeOrDefault(MultiblockStructureRecipes.largeFactory(false))
-                            != ProjectionLayerMode.AUTO_LAYER) {
-                        throw new AssertionError("Factory projection should default to AUTO_LAYER");
-                    }
-                    capture("shared-factory-projection-layer0.png");
+                    capture("shared-factory-projection-full.png");
                     server(() -> {
                         var level = mc.getSingleplayerServer().overworld();
                         var player = mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());
@@ -351,7 +341,7 @@ public final class SharedMultiblockClientProbe {
                     }
                     Files.writeString(
                             mc.gameDirectory.toPath().resolve("shared-multiblock-client-result.txt"),
-                            "PASS: Matrix, Tianshu, and Large Factory controller preview buttons, shared MultiblockPreviewScreen, AUTO_LAYER world projection (with auto-advance & completion auto-clear), wrong-block outline, and shared MultiblockAutoBuilder verified.\n");
+                            "PASS: Matrix, Tianshu, and Large Factory unified preview/build/scan buttons, shared MultiblockPreviewScreen, full-structure world projection (with completion auto-clear), wrong-block outline, diagnostic highlight packet, and shared MultiblockAutoBuilder verified.\n");
                     done = true;
                     mc.stop();
                 }

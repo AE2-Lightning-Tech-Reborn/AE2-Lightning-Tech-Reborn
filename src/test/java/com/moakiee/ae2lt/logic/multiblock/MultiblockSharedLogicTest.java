@@ -8,7 +8,6 @@ import java.util.List;
 import com.moakiee.ae2lt.client.multiblock.MultiblockProjectionSpec;
 import com.moakiee.ae2lt.client.multiblock.MultiblockWorldProjection;
 import com.moakiee.ae2lt.client.multiblock.MultiblockWorldProjection.CellStatus;
-import com.moakiee.ae2lt.client.multiblock.ProjectionLayerMode;
 import com.moakiee.ae2lt.logic.craft.MatrixMultiblockScanner;
 import com.moakiee.ae2lt.logic.craft.MatrixMultiblockTemplate;
 import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockScanner;
@@ -65,16 +64,13 @@ class MultiblockSharedLogicTest {
         var base = new BlockPos(10, 64, 20);
         var matrixSpec = new MultiblockProjectionSpec(
                 ResourceLocation.fromNamespaceAndPath("ae2lt", "matrix_test"),
-                Blocks.IRON_BLOCK, HorizontalDirectionalBlock.FACING, Direction.EAST, false,
-                ProjectionLayerMode.AUTO_LAYER);
+                Blocks.IRON_BLOCK, HorizontalDirectionalBlock.FACING, Direction.EAST, false);
         var tianshuSpec = new MultiblockProjectionSpec(
                 ResourceLocation.fromNamespaceAndPath("ae2lt", "tianshu_test"),
-                Blocks.IRON_BLOCK, HorizontalDirectionalBlock.FACING, Direction.WEST, false,
-                ProjectionLayerMode.AUTO_LAYER);
+                Blocks.IRON_BLOCK, HorizontalDirectionalBlock.FACING, Direction.WEST, false);
         var factorySpec = new MultiblockProjectionSpec(
                 ResourceLocation.fromNamespaceAndPath("ae2lt", "factory_test"),
-                Blocks.IRON_BLOCK, HorizontalDirectionalBlock.FACING, Direction.NORTH, true,
-                ProjectionLayerMode.AUTO_LAYER);
+                Blocks.IRON_BLOCK, HorizontalDirectionalBlock.FACING, Direction.NORTH, true);
 
         for (Direction playerFacing : Direction.Plane.HORIZONTAL) {
             assertForwardAndFlush(matrixSpec, base, MatrixMultiblockTemplate.CONTROLLER_LOCAL,
@@ -128,11 +124,6 @@ class MultiblockSharedLogicTest {
                 MultiblockWorldProjection.classifyCell(Blocks.AIR, true, false, optionalPatternBay, false));
         assertEquals(CellStatus.SATISFIED,
                 MultiblockWorldProjection.classifyCell(Blocks.AIR, true, false, optionalPatternBay, true));
-
-        // Auto layer advances from lowest incomplete layer and returns -1 when all complete.
-        assertEquals(0, MultiblockWorldProjection.lowestIncompleteLayer(11, y -> y >= 0));
-        assertEquals(3, MultiblockWorldProjection.lowestIncompleteLayer(11, y -> y == 3 || y == 7));
-        assertEquals(-1, MultiblockWorldProjection.lowestIncompleteLayer(11, y -> false));
     }
 
     @Test
