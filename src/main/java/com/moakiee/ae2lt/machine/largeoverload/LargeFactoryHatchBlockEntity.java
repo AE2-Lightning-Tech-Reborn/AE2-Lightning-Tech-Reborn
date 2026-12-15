@@ -119,6 +119,9 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         Entry(IPatternDetails pattern, int slot, ResourceLocation virtualRecipe) {
             this.pattern = pattern; this.slot = slot; this.virtualRecipe = virtualRecipe;
             this.outputs = LargeFactoryAmounts.of(pattern.getOutputs());
+            if (this.outputs.isEmpty() || pattern.getPrimaryOutput() == null) {
+                throw new IllegalArgumentException("Pattern has no outputs");
+            }
             if (this.outputs.size() == 1) {
                 var only = this.outputs.entrySet().iterator().next();
                 this.singleOutputKey = only.getKey();
@@ -152,7 +155,10 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
             return bound != null && boundSingleInputKey != null && boundSingleInputAmount == amount && boundSingleInputKey.equals(key);
         }
         String boundIdString() {
-            return boundIdString != null ? boundIdString : bound.id().toString();
+            return boundIdString != null ? boundIdString : bound != null ? bound.id().toString() : "";
+        }
+        String boundIdString(LargeFactoryRecipe fallback) {
+            return boundIdString != null ? boundIdString : fallback.id().toString();
         }
         void clearBinding() {
             bound = null;
@@ -418,6 +424,15 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         if (controller == null || entry.bound == null || !enabled(entry) || !containsEntryUnrefreshed(entry)) return null;
         return controller.access().allows(entry.bound.process()) && hasCatalyst(entry.bound) ? entry.bound : null;
     }
+    boolean isExecutableEntry(Entry entry, LargeFactoryRecipe recipe, LargeFactoryControllerBlockEntity controller, boolean passiveMode) {
+        return controller != null && recipe != null && !patternIndexing()
+                && passive == passiveMode
+                && containsEntryUnrefreshed(entry)
+                && enabled(entry)
+                && entry.bound == recipe
+                && controller.access().allows(recipe.process())
+                && hasCatalyst(recipe);
+    }
     LargeFactoryRecipe bindRecipe(Entry entry, Map<AEKey, Long> actual) {
         return bindRecipe(entry, actual, controller());
     }
@@ -649,7 +664,11 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
                 && LargeFactoryWorkBudget.take(this, LargeFactoryWorkBudget.Work.NETWORK)) {
             attempted = true;
             double before = account.energyCreditAE;
-            account.energyCreditAE = grid.getEnergyService().injectPower(before, Actionable.MODULATE);
+            double remaining = grid.getEnergyService().injectPower(before, Actionable.MODULATE);
+            if (!Double.isFinite(remaining) || remaining < 0 || remaining > before + LargeFactoryExecutor.energyTolerance(before)) {
+                throw new IllegalStateException("Invalid ME energy injection receipt");
+            }
+            account.energyCreditAE = Math.min(before, remaining);
             if (account.energyCreditAE < 1e-6) account.energyCreditAE = 0;
             if (account.energyCreditAE < before) { ledgerChanged(); progressed = true; }
         }

@@ -80,6 +80,19 @@
 - **三语本地化精简与术语统一**：
   - 清理 `zh_cn` / `en_us` / `ja_jp` 中 6 个零引用废弃词条（`factory_status`、`pending`、`recover_count`、`previous`、`next`、`energy`），将中文「雷电模拟/装配工艺核心」统一为「闪电模拟/装配工艺核心」，移除样板仓／扩展样板仓名称的槽数后缀与「创造模式免费」等冗余文案，并将核心与速率显示统一为玩家向表述；同步补全 `large_overload_factory.snbt` 的 `palette` 定义并修复 GuideME 中 `firmament_conversion_core` 无绑定页面的死链。
 
+## 严重问题专项审计与修复（`feat/large-overload-factory-v2`）
+
+围绕刷物/吞物、苍穹隔离、多方块跨区块生命周期、网络供电缓存、权限与网络包安全、高并发性能/内存泄漏六个维度展开专项审计，按问题类别分批修复并补入回归测试：
+
+### 批次 1：执行事务防刷物、双精度能量精度与异常样板/配方容错
+- **根因 1（P0 — 回调撤销条目导致提交后 NPE 与刷物）**：`LargeFactoryExecutor.executeActiveCore` / `execute` 在 ME 提取闪电或能量触发外部回调后，未重新校验 `entry` 仍在线、启用、绑定未变更、未进入 `patternIndexing()` 且主/被动模式一致；且主动路径在提交点（已扣 FE、写入 `account.resources` 产物）之后才调用 `entry.boundIdString()`，被动路径在提交前调用 `hasCatalyst(entry.bound())`，若回调期间清除了绑定将抛出 `NullPointerException`——主动路径会导致产物已入账而 CPU 因异常未扣原料（刷物）并崩服。
+  - **修复**：新增 `LargeFactoryHatchBlockEntity.isExecutableEntry(...)` 在提交点前统一重验条目归属/启用/绑定/索引态/模式/权限/催化条件；提交前即安全捕获 `recipeId`（`Entry.boundIdString(recipe)`），被动路径改用本地 `recipe` 引用而非可为空的 `entry.bound()`。
+- **根因 2（P0 — T4 大批量及残留 AE 精度卡单 / 误判崩溃）**：残留 `account.energyCreditAE > 1e-6` 与大批量 `neededAE` 相减后在 IEEE-754 向偶舍入下可出现 `credit + (needed - credit) < needed` 导致 `payment_changed` 死循环；大批量 `shortfall` 的 `1 ULP` 可大于硬编码容差 `1e-7`，多能源元件累加舍入上浮会直接抛出 `Invalid ME energy receipt` 崩溃；`transferAccount` 回注能量时未校验 `injectPower` 非有限或越界回执。
+  - **修复**：`LargeFactoryExecutor.shortfallToReach` 在 `credit + shortfall < needed` 时做 ULP 向上补齐（不引入免费供电）；提取/回注容差改为 `energyTolerance(amount) = Math.max(1e-6, Math.ulp(amount) * 4.0)`，回注后钳位不超过 `before` 并校验有限性。
+- **根因 3（P1 — 空产物样板与损坏源配方崩服）**：`Entry` 构造未校验 `outputs` 非空与 `getPrimaryOutput() != null`，损坏样板在打开菜单同步或匹配时触发越界/NPE；`LargeFactoryRecipes.get` 遍历基础过载/反应室目录时缺少异常隔离与空流体备选检查，单条异常配方会导致全服目录构建崩服。
+  - **修复**：`Entry` 构造拒绝空产物或空主产物样板（由 `decodeSlot` 捕获为 `invalid_pattern`）；`LargeFactoryRecipes.get` 对基础与联动配方转换均加异常隔离并跳过空输入/空输出/无有效流体的坏配方。
+- **新增回归测试**：`LargeFactoryExecutorTest`（空产物拒绝、IEEE-754 半 ULP 补齐、T4 大额容差边界）；`LargeFactoryGameTests.callbackRevokingEntryDuringPaymentCannotCommitOrDupe`、`residualFractionalEnergyCreditCompletesWithoutRoundingStall`。
+
 ## MSPT / TPS 深度性能优化与边际效应收口（`feat/large-overload-factory-v2`）
 
 以 `582e9a29` 为基线（新增 `idle_formed` 阶段与 `ThreadMXBean` 精确分配统计），围绕整服 MSPT、20 TPS 稳定性与单 tick 分配压力实施三轮优化；未削弱资源归属守恒、实际扣费回执、防刷/溢出检查与结构失效门禁：

@@ -25,6 +25,21 @@ public final class LargeFactoryExecutor {
         }
     }
 
+    static double shortfallToReach(double credit, double needed) {
+        double shortfall = Math.max(0.0, needed - credit);
+        if (shortfall > 0.0 && credit + shortfall < needed) {
+            shortfall = Math.nextUp(shortfall);
+            if (credit + shortfall < needed) {
+                shortfall += Math.ulp(needed);
+            }
+        }
+        return shortfall;
+    }
+
+    static double energyTolerance(double amount) {
+        return Math.max(1e-6, Math.ulp(amount) * 4.0);
+    }
+
     public static Quote quote(LargeFactoryHatchBlockEntity hatch, LargeFactoryHatchBlockEntity.Entry entry,
             Map<AEKey, Long> inputs, long requested) {
         if (requested <= 0) return null;
@@ -179,6 +194,7 @@ public final class LargeFactoryExecutor {
             }
             long reservedOps = controller.budget().tryReserveExact(tick, copies, operationsPerCopy);
             if (reservedOps < 0) return 0;
+            String recipeId = entry.boundIdString(recipe);
             boolean committed = false;
             try {
                 account.origin = origin;
@@ -189,17 +205,18 @@ public final class LargeFactoryExecutor {
                     return 0;
                 }
                 double neededAE = PowerUnit.FE.convertTo(PowerUnit.AE, totalEnergy - externalEnergy);
-                double shortfall = Math.max(0, neededAE - account.energyCreditAE);
+                double shortfall = shortfallToReach(account.energyCreditAE, neededAE);
                 if (shortfall > 0 && controller.allowNetworkEnergy()) {
                     double actual = hatch.extractEnergy(grid, shortfall, Actionable.MODULATE);
-                    if (!Double.isFinite(actual) || actual < 0 || actual > shortfall + 0.0000001) {
+                    if (!Double.isFinite(actual) || actual < 0 || actual > shortfall + energyTolerance(shortfall)) {
                         throw new IllegalStateException("Invalid ME energy receipt");
                     }
                     account.energyCreditAE += actual;
                     hatch.ledgerChanged();
                 }
                 if (account.energyCreditAE < neededAE || !current(hatch, controller, grid, generation)
-                        || !hatch.hasCatalyst(recipe) || controller.energyStored() < externalEnergy) {
+                        || !hatch.isExecutableEntry(entry, recipe, controller, false)
+                        || controller.energyStored() < externalEnergy) {
                     hatch.status("payment_changed");
                     return 0;
                 }
@@ -214,7 +231,7 @@ public final class LargeFactoryExecutor {
                 account.energyCreditAE -= neededAE;
                 if (account.energyCreditAE < 1e-6) account.energyCreditAE = 0;
                 account.commitSequence = nextCommit;
-                account.lastRecipe = entry.boundIdString();
+                account.lastRecipe = recipeId;
                 account.lastOperations = operations;
                 account.lastEnergyFE = totalEnergy;
                 account.lastHigh = useHigh;
@@ -272,8 +289,10 @@ public final class LargeFactoryExecutor {
             var quote = prepared == null ? quote(hatch, entry, inputs, requested, controller, account, grid) : prepared;
             if (quote == null || !current(hatch, controller, grid, generation)) return 0;
             if (prepared != null && (quote.grid() != grid || quote.capabilityVersion() != generation
-                    || hatch.bindRecipe(entry, inputs) != quote.recipe()
+                    || hatch.bindRecipe(entry, inputs, controller) != quote.recipe()
                     || LargeFactoryConfig.energy(quote.recipe()) != quote.energy() / quote.operations())) return 0;
+            var recipe = quote.recipe();
+            String recipeId = entry.boundIdString(recipe);
             long nextCommit = Math.incrementExact(account.commitSequence);
             var origin = hatch.origin(grid);
             if (origin == null) return 0;
@@ -318,15 +337,16 @@ public final class LargeFactoryExecutor {
                     return 0;
                 }
                 double neededAE = PowerUnit.FE.convertTo(PowerUnit.AE, quote.energy() - quote.externalEnergy());
-                double shortfall = Math.max(0, neededAE - account.energyCreditAE);
+                double shortfall = shortfallToReach(account.energyCreditAE, neededAE);
                 if (shortfall > 0 && controller.allowNetworkEnergy()) {
                     double actual = hatch.extractEnergy(grid, shortfall, Actionable.MODULATE);
-                    if (!Double.isFinite(actual) || actual < 0 || actual > shortfall + 0.0000001) throw new IllegalStateException("Invalid ME energy receipt");
+                    if (!Double.isFinite(actual) || actual < 0 || actual > shortfall + energyTolerance(shortfall)) throw new IllegalStateException("Invalid ME energy receipt");
                     account.energyCreditAE += actual;
                     hatch.ledgerChanged();
                 }
                 if (account.energyCreditAE < neededAE || !current(hatch, controller, grid, generation)
-                        || !hatch.hasCatalyst(entry.bound()) || controller.energyStored() < quote.externalEnergy()) {
+                        || !hatch.isExecutableEntry(entry, recipe, controller, passive)
+                        || controller.energyStored() < quote.externalEnergy()) {
                     hatch.status("payment_changed");
                     return 0;
                 }
@@ -341,7 +361,7 @@ public final class LargeFactoryExecutor {
                 account.energyCreditAE -= neededAE;
                 if (account.energyCreditAE < 1e-6) account.energyCreditAE = 0;
                 account.commitSequence = nextCommit;
-                account.lastRecipe = entry.boundIdString();
+                account.lastRecipe = recipeId;
                 account.lastOperations = quote.operations();
                 account.lastEnergyFE = quote.energy();
                 account.lastHigh = quote.lightning().highVoltage();

@@ -83,20 +83,33 @@ public final class LargeFactoryRecipes {
         }
         var result = new ArrayList<LargeFactoryRecipe>();
         for (var holder : OverloadProcessingRecipeCatalog.recipes(manager)) {
-            var r = holder.value();
-            var inputs = new ArrayList<LargeFactoryRecipe.Requirement>();
-            r.itemInputs().forEach(i -> inputs.add(item(i.ingredient(), i.count())));
-            if (r.inputFluidAmount() > 0) {
-                var alternatives = r.fluidInputAlternatives();
-                inputs.add(new LargeFactoryRecipe.Requirement(k -> k instanceof AEFluidKey fluid
-                        && alternatives.stream().anyMatch(f -> fluid.equals(AEFluidKey.of(f))), r.inputFluidAmount()));
+            try {
+                var r = holder.value();
+                var inputs = new ArrayList<LargeFactoryRecipe.Requirement>();
+                r.itemInputs().forEach(i -> inputs.add(item(i.ingredient(), i.count())));
+                if (r.inputFluidAmount() > 0) {
+                    var alternatives = new ArrayList<AEFluidKey>();
+                    for (var fluidStack : r.fluidInputAlternatives()) {
+                        if (fluidStack != null && !fluidStack.isEmpty()) {
+                            var key = AEFluidKey.of(fluidStack);
+                            if (key != null) alternatives.add(key);
+                        }
+                    }
+                    if (alternatives.isEmpty()) continue;
+                    var acceptedFluids = List.copyOf(alternatives);
+                    inputs.add(new LargeFactoryRecipe.Requirement(k -> k instanceof AEFluidKey fluid
+                            && acceptedFluids.contains(fluid), r.inputFluidAmount()));
+                }
+                var outputs = outputs(r.itemResults(), r.fluidResult());
+                if (inputs.isEmpty() || outputs.isEmpty()) continue;
+                var original = manager.byKey(holder.id()).orElse(null);
+                var process = original != null && original.value() instanceof com.moakiee.ae2lt.machine.overloadfactory.recipe.OverloadProcessingRecipe
+                        ? OVERLOAD : REACTION;
+                result.add(new LargeFactoryRecipe(holder.id(), process, inputs, outputs, r.totalEnergy(),
+                        LargeFactoryLightningCost.ordinary(r.lightningTier(), r.lightningCost()), null));
+            } catch (RuntimeException failure) {
+                LogUtils.getLogger().warn("Large overload factory skipped unsupported recipe {}: {}", holder.id(), failure.toString());
             }
-            var outputs = outputs(r.itemResults(), r.fluidResult());
-            var original = manager.byKey(holder.id()).orElse(null);
-            var process = original != null && original.value() instanceof com.moakiee.ae2lt.machine.overloadfactory.recipe.OverloadProcessingRecipe
-                    ? OVERLOAD : REACTION;
-            result.add(new LargeFactoryRecipe(holder.id(), process, inputs, outputs, r.totalEnergy(),
-                    LargeFactoryLightningCost.ordinary(r.lightningTier(), r.lightningCost()), null));
         }
         var processByType = new IdentityHashMap<RecipeType<?>, LargeFactoryRecipeAccess.Process>();
         for (var process : LargeFactoryRecipeAccess.Process.values()) {
@@ -110,7 +123,7 @@ public final class LargeFactoryRecipes {
             try {
                 var view = convert(holder, process);
                 if (view != null) result.add(view);
-            } catch (ReflectiveOperationException | IllegalArgumentException | ArithmeticException failure) {
+            } catch (ReflectiveOperationException | RuntimeException failure) {
                 LogUtils.getLogger().warn("Large overload factory skipped unsupported recipe {}: {}", holder.id(), failure.toString());
             }
         }

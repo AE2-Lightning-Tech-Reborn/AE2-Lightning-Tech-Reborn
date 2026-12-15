@@ -1260,4 +1260,64 @@ public final class LargeFactoryGameTests {
             h.assertTrue(!copied.controller.formed() && !copied.controller.enterExecution(), "duplicate controller cannot reach even zero-FE commit paths");
         }).thenSucceed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void callbackRevokingEntryDuringPaymentCannotCommitOrDupe(GameTestHelper h) {
+        new Fixture(h, false, false).ready(f -> {
+            var entry = f.pattern(1);
+            f.store.put(LightningKey.HIGH_VOLTAGE, 10);
+            f.controller.receiveEnergy(1_000, false);
+            f.controller.toggleNetworkEnergy();
+            // Pre-bind so pushPattern enters the fast single-input active path as well.
+            h.assertTrue(f.hatch.bindRecipe(entry, Map.of(STONE, 1L)) != null, "initial binding");
+            // Case 1: ME extraction callback clears the entry binding (e.g. re-entrant catalog/reload invalidation).
+            f.store.callback = entry::clearBinding;
+            h.assertTrue(!f.hatch.pushPattern(entry.pattern, f.inputs(1)), "cleared binding during active payment must abort cleanly");
+            h.assertTrue(!f.hatch.account().resources.containsKey(DIAMOND) && f.hatch.account().commitSequence == 0,
+                    "aborted active payment must never create products or commit");
+            h.assertTrue(f.controller.energyStored() == 1_000 && f.controller.budget().remainingOperations(h.getLevel().getGameTime()) == 1024,
+                    "aborted active payment must not charge external FE or operation budget");
+            f.hatch.flushRetained();
+            h.assertTrue(f.store.get(LightningKey.HIGH_VOLTAGE) == 10 && f.hatch.account().empty(), "withdrawn lightning returns cleanly");
+
+            // Case 2: ME extraction callback mutates the pattern slot in place (sets dirtyPatterns without changing capabilityVersion).
+            h.assertTrue(f.hatch.bindRecipe(entry, Map.of(STONE, 1L)) != null, "rebind");
+            f.store.callback = () -> f.hatch.inventory().setItemDirect(0, ItemStack.EMPTY);
+            h.assertTrue(!f.hatch.pushPattern(entry.pattern, f.inputs(1)), "removed pattern during payment must abort cleanly");
+            h.assertTrue(!f.hatch.account().resources.containsKey(DIAMOND) && f.hatch.account().commitSequence == 0
+                    && f.controller.energyStored() == 1_000, "no products or FE consumed when pattern disappears mid-payment");
+            f.hatch.flushRetained();
+            h.assertTrue(f.store.get(LightningKey.HIGH_VOLTAGE) == 10 && f.hatch.account().empty(), "lightning returned after slot removal");
+
+            // Case 3: Passive path execute() when callback clears entry binding during lightning withdrawal must not NPE.
+            var passiveEntry = f.pattern(1);
+            f.hatch.togglePassive();
+            f.store.put(STONE, 1);
+            h.assertTrue(f.hatch.bindRecipe(passiveEntry, Map.of(STONE, 1L)) != null, "passive bind");
+            // First MODULATE extraction withdraws STONE; re-arm so the callback fires during lightning withdrawal inside execute().
+            f.store.callback = () -> f.store.callback = passiveEntry::clearBinding;
+            h.assertTrue(!f.hatch.passiveStep(), "cleared binding during passive payment must abort cleanly without NPE");
+            h.assertTrue(f.store.get(DIAMOND) == 0 && f.store.get(STONE) == 1
+                    && f.store.get(LightningKey.HIGH_VOLTAGE) == 10 && f.controller.energyStored() == 1_000
+                    && f.hatch.account().empty(), "passive abort returns both inputs and lightning cleanly");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void residualFractionalEnergyCreditCompletesWithoutRoundingStall(GameTestHelper h) {
+        var fixture = new Fixture(h, false, false);
+        h.setBlock(fixture.pos(LargeFactoryStructure.CORE), LargeFactoryRegistration.block(LargeFactoryComponent.CORE_T4));
+        fixture.ready(f -> {
+            var entry = f.pattern(1);
+            f.store.put(LightningKey.HIGH_VOLTAGE, 10);
+            // Set a sub-ULP-relative residual credit (> 1e-6) and run a real ME-powered execution.
+            f.hatch.account().energyCreditAE = Math.scalb(1.0, -13);
+            h.assertTrue(f.hatch.pushPattern(entry.pattern, f.inputs(1), out -> true),
+                    "residual fractional energy credit must not stall execution: " + f.hatch.status());
+            h.assertTrue(f.hatch.account().empty() && f.store.get(LightningKey.HIGH_VOLTAGE) == 9,
+                    "committed once with residual credit drained cleanly");
+            h.succeed();
+        });
+    }
 }
