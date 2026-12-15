@@ -32,7 +32,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.*;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.component.CustomData;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;

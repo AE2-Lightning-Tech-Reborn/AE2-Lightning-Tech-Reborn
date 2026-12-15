@@ -20,7 +20,6 @@ import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.networking.storage.IStorageService;
-import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
@@ -30,13 +29,8 @@ import appeng.crafting.inv.ListCraftingInventory;
 import appeng.hooks.ticking.TickHandler;
 import appeng.me.service.CraftingService;
 import com.moakiee.ae2lt.crafting.runtime.ExecuteLoopPattern;
-import com.moakiee.ae2lt.me.key.LightningKey;
 import com.moakiee.thunderbolt.api.crafting.batch.IBatchCraftingProvider;
-import com.moakiee.thunderbolt.core.crafting.batch.SharedBatchInputPattern;
-import com.moakiee.thunderbolt.core.crafting.loop.CraftingTaskPersistenceDefinition;
-import com.moakiee.thunderbolt.core.crafting.loop.ISeedPreservingCraftingTask;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.Test;
 
 /** Native loan sizing, task bookkeeping and CPU dispatch/return with a delayed provider. */

@@ -1,7 +1,6 @@
 package com.moakiee.ae2lt.network.tianshu;
 
 import com.moakiee.ae2lt.logic.tianshu.terminal.ClosedLoopResultPage;
-import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
 import com.moakiee.ae2lt.network.NetworkInit;
 import io.netty.handler.codec.DecoderException;
 import net.minecraft.network.RegistryFriendlyByteBuf;

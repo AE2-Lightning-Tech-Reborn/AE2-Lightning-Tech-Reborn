@@ -1,6 +1,5 @@
 package com.moakiee.ae2lt.client.frequency;
 
-import com.moakiee.ae2lt.network.ToggleFrequencyCardAutoConnectPacket;
 
 import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
 

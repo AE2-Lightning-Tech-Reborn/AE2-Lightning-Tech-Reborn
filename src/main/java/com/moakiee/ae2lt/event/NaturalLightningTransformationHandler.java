@@ -23,7 +23,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
-import org.joml.Vector3f;
 import org.slf4j.Logger;
 
 @EventBusSubscriber(modid = AE2LightningTech.MODID)

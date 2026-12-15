@@ -3,7 +3,6 @@ package com.moakiee.ae2lt.network.tianshu;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import com.moakiee.ae2lt.logic.tianshu.terminal.ClosedLoopResultPage;
-import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
 import com.moakiee.ae2lt.network.NetworkInit;
 import io.netty.handler.codec.DecoderException;
 import java.util.ArrayList;

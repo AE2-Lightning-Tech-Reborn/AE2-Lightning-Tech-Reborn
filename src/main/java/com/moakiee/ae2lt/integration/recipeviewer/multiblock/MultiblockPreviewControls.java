@@ -1,7 +1,5 @@
 package com.moakiee.ae2lt.integration.recipeviewer.multiblock;
 
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
 
 import com.moakiee.ae2lt.client.gui.GuiSprite;
 import appeng.util.Icon;

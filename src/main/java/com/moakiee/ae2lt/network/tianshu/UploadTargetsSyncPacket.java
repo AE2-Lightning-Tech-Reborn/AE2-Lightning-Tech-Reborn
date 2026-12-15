@@ -2,7 +2,6 @@ package com.moakiee.ae2lt.network.tianshu;
 
 import appeng.api.implementations.blockentities.PatternContainerGroup;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuUploadTargetData;
-import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
 import com.moakiee.ae2lt.network.NetworkInit;
 import java.util.ArrayList;
 import java.util.List;

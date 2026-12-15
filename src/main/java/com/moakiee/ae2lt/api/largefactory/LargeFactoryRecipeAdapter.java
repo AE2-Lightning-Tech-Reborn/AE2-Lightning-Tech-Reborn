@@ -2,7 +2,6 @@ package com.moakiee.ae2lt.api.largefactory;
 
 import org.jetbrains.annotations.Nullable;
 
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.world.item.crafting.AbstractCookingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;

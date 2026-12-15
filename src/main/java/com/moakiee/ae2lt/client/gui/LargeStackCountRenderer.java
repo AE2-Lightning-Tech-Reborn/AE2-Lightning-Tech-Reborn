@@ -2,10 +2,8 @@ package com.moakiee.ae2lt.client.gui;
 
 import java.util.List;
 
-import org.joml.Matrix4f;
 
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;

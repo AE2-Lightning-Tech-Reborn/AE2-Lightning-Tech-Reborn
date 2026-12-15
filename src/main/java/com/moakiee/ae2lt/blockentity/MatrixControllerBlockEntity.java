@@ -1,6 +1,5 @@
 package com.moakiee.ae2lt.blockentity;
 
-import com.moakiee.ae2lt.logic.world.PlayerWorldActions;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -64,7 +63,6 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;

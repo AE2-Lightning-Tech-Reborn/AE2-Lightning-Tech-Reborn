@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import appeng.api.stacks.KeyCounter;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Map;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;

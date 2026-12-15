@@ -22,7 +22,6 @@ import appeng.core.localization.GuiText;
 import appeng.core.definitions.AEBlocks;
 import appeng.core.network.serverbound.InventoryActionPacket;
 import appeng.helpers.InventoryAction;
-import com.mojang.math.Axis;
 import appeng.menu.SlotSemantic;
 import appeng.menu.SlotSemantics;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuWorkPage;

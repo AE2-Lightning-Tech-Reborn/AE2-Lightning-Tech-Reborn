@@ -12,7 +12,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import appeng.api.networking.IGrid;
-import appeng.api.stacks.AEKey;
 import net.minecraft.server.level.ServerPlayer;
 import com.moakiee.ae2lt.network.tianshu.EncodeUnencodedLoopPacket;
 import appeng.api.storage.ISubMenuHost;

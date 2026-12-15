@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.Screen;
 import net.neoforged.bus.api.IEventBus;
 
 /** Client state is bound to the actual open screen/menu, never just its reusable container id. */

@@ -3,7 +3,6 @@ package com.moakiee.ae2lt.client.multiblock;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.client.render.Ae2ltRenderTypes;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipe;
