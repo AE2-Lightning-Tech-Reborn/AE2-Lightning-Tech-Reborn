@@ -2,6 +2,11 @@ package com.moakiee.ae2lt.integration.emi;
 
 import java.util.List;
 
+import appeng.api.integrations.emi.EmiStackConverters;
+import appeng.api.stacks.AEFluidKey;
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.GenericStack;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.integration.jei.category.LargeOverloadFactoryCategory;
 import com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryDisplayRecipe;
@@ -192,23 +197,18 @@ final class EmiLargeOverloadFactoryRecipe extends BasicEmiRecipe {
     }
 
     private void addDisplayInputSlot(WidgetHolder widgets, int index, int x, int y) {
-        if (recipe.inputs().get(index) instanceof LargeFactoryDisplayRecipe.ItemInput) {
-            EmiRecipeWidgets.addLargeStackSlot(widgets, displayInputs.get(index), x, y).drawBack(false);
-        } else {
-            EmiRecipeWidgets.addSlot(widgets, displayInputs.get(index), x, y).drawBack(false);
-        }
+        var input = recipe.inputs().get(index);
+        EmiRecipeWidgets.addLargeStackSlot(
+                        widgets, displayInputs.get(index), x, y, input.keys().get(0), input.amount())
+                .drawBack(false);
     }
 
     private void addDisplayOutputSlot(WidgetHolder widgets, int index, int x, int y) {
-        if (recipe.outputs().get(index) instanceof LargeFactoryDisplayRecipe.ItemOutput) {
-            EmiRecipeWidgets.addLargeStackSlot(widgets, displayOutputs.get(index), x, y)
-                    .drawBack(false)
-                    .recipeContext(this);
-        } else {
-            EmiRecipeWidgets.addSlot(widgets, displayOutputs.get(index), x, y)
-                    .drawBack(false)
-                    .recipeContext(this);
-        }
+        var output = recipe.outputs().get(index);
+        EmiRecipeWidgets.addLargeStackSlot(
+                        widgets, displayOutputs.get(index), x, y, output.key(), output.amount())
+                .drawBack(false)
+                .recipeContext(this);
     }
 
     private static void drawAe2Panel(GuiGraphics graphics, int w, int h) {
@@ -241,30 +241,36 @@ final class EmiLargeOverloadFactoryRecipe extends BasicEmiRecipe {
     }
 
     private static EmiIngredient toInput(LargeFactoryDisplayRecipe.DisplayInput input) {
-        if (input instanceof LargeFactoryDisplayRecipe.ItemInput itemInput) {
-            if (itemInput.stacks().size() == 1) {
-                return EmiStack.of(itemInput.stacks().get(0)).setAmount(itemInput.amount());
-            }
-            return EmiIngredient.of(
-                    itemInput.stacks().stream().map(s -> EmiStack.of(s, 1)).toList(),
-                    itemInput.amount());
+        if (input.keys().size() == 1) {
+            return toEmiStack(input.keys().get(0), input.amount());
         }
-        var fluidInput = (LargeFactoryDisplayRecipe.FluidInput) input;
-        if (fluidInput.stacks().size() == 1) {
-            return EmiRecipeWidgets.fluid(fluidInput.stacks().get(0)).setAmount(fluidInput.amount());
-        }
-        return EmiIngredient.of(
-                fluidInput.stacks().stream()
-                        .map(f -> EmiStack.of(f.getFluid(), f.getTag(), 1))
-                        .toList(),
-                fluidInput.amount());
+        var stacks = input.keys().stream()
+                .map(key -> toEmiStack(key, 1))
+                .filter(stack -> !stack.isEmpty())
+                .toList();
+        return stacks.isEmpty() ? EmiStack.EMPTY : EmiIngredient.of(stacks, input.amount());
     }
 
     private static EmiStack toOutput(LargeFactoryDisplayRecipe.DisplayOutput output) {
-        if (output instanceof LargeFactoryDisplayRecipe.ItemOutput itemOutput) {
-            return EmiStack.of(itemOutput.stack()).setAmount(itemOutput.amount());
+        return toEmiStack(output.key(), output.amount());
+    }
+
+    static EmiStack toEmiStack(AEKey key, long amount) {
+        var generic = new GenericStack(key, amount);
+        for (var converter : EmiStackConverters.getConverters()) {
+            var converted = converter.toEmiStack(generic);
+            if (converted != null && !converted.isEmpty()) {
+                // Some addon converters (e.g. Applied Mekanistics) create a unit-sized stack;
+                // copy and apply the requested amount explicitly.
+                return converted.copy().setAmount(amount);
+            }
         }
-        var fluidOutput = (LargeFactoryDisplayRecipe.FluidOutput) output;
-        return EmiRecipeWidgets.fluid(fluidOutput.stack()).setAmount(fluidOutput.amount());
+        if (key instanceof AEItemKey itemKey) {
+            return EmiStack.of(itemKey.toStack(1)).setAmount(amount);
+        }
+        if (key instanceof AEFluidKey fluidKey) {
+            return EmiRecipeWidgets.fluid(fluidKey.toStack(1)).setAmount(amount);
+        }
+        return EmiStack.of(GenericStack.wrapInItemStack(key, amount)).setAmount(amount);
     }
 }

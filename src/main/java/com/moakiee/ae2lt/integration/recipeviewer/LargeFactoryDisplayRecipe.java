@@ -3,14 +3,14 @@ package com.moakiee.ae2lt.integration.recipeviewer;
 import java.util.List;
 import java.util.Objects;
 
+import appeng.api.stacks.AEKey;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryProcessRegistry;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.fluids.FluidStack;
 
 /**
  * Viewer-neutral display model for one executable Large Overload Processing Factory recipe,
- * shared by both JEI and EMI.
+ * unified on {@link AEKey} and shared by both JEI and EMI.
  */
 public record LargeFactoryDisplayRecipe(
         String idPath,
@@ -37,39 +37,17 @@ public record LargeFactoryDisplayRecipe(
         return LargeFactoryProcessRegistry.isFirmamentProcess(processId);
     }
 
-    public sealed interface DisplayInput permits ItemInput, FluidInput {
-        long amount();
-    }
-
-    public record ItemInput(List<ItemStack> stacks, long amount) implements DisplayInput {
-        public ItemInput {
-            stacks = List.copyOf(Objects.requireNonNull(stacks, "stacks"));
-            if (stacks.isEmpty() || amount <= 0) throw new IllegalArgumentException("Invalid display item input");
+    public record DisplayInput(List<AEKey> keys, long amount) {
+        public DisplayInput {
+            keys = List.copyOf(Objects.requireNonNull(keys, "keys"));
+            if (keys.isEmpty() || amount <= 0) throw new IllegalArgumentException("Invalid display input");
         }
     }
 
-    public record FluidInput(List<FluidStack> stacks, long amount) implements DisplayInput {
-        public FluidInput {
-            stacks = List.copyOf(Objects.requireNonNull(stacks, "stacks"));
-            if (stacks.isEmpty() || amount <= 0) throw new IllegalArgumentException("Invalid display fluid input");
-        }
-    }
-
-    public sealed interface DisplayOutput permits ItemOutput, FluidOutput {
-        long amount();
-    }
-
-    public record ItemOutput(ItemStack stack, long amount) implements DisplayOutput {
-        public ItemOutput {
-            stack = Objects.requireNonNull(stack, "stack").copy();
-            if (stack.isEmpty() || amount <= 0) throw new IllegalArgumentException("Invalid display item output");
-        }
-    }
-
-    public record FluidOutput(FluidStack stack, long amount) implements DisplayOutput {
-        public FluidOutput {
-            stack = Objects.requireNonNull(stack, "stack").copy();
-            if (stack.isEmpty() || amount <= 0) throw new IllegalArgumentException("Invalid display fluid output");
+    public record DisplayOutput(AEKey key, long amount) {
+        public DisplayOutput {
+            Objects.requireNonNull(key, "key");
+            if (amount <= 0) throw new IllegalArgumentException("Invalid display output");
         }
     }
 }

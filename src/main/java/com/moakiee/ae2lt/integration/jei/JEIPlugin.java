@@ -80,6 +80,7 @@ public class JEIPlugin implements IModPlugin {
     @Override
     public void registerCategories(IRecipeCategoryRegistration registration) {
         var guiHelper = registration.getJeiHelpers().getGuiHelper();
+        var ingredientManager = registration.getJeiHelpers().getIngredientManager();
         registration.addRecipeCategories(
                 new OverloadGrowthCategory(guiHelper),
                 new LightningAssemblyCategory(guiHelper),
@@ -90,7 +91,7 @@ public class JEIPlugin implements IModPlugin {
                 new TeslaCoilCategory(guiHelper),
                 new CrystalCatalyzerCategory(guiHelper),
                 new FirmamentConversionCategory(guiHelper),
-                new LargeOverloadFactoryCategory(guiHelper));
+                new LargeOverloadFactoryCategory(guiHelper, ingredientManager));
         // EMI has a native adapter for this highly interactive page. Avoid also feeding
         // the JEI version through EMI's JEI bridge when both viewers are installed.
         if (!isEmiLoaded()) {

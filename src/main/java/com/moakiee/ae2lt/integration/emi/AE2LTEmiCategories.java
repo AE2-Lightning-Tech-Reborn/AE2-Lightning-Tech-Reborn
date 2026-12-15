@@ -79,8 +79,12 @@ final class AE2LTEmiCategories {
                 });
         RecipeManagerByTypeAccess.byType(recipeManager, ModRecipeTypes.FIRMAMENT_CONVERSION_TYPE.get())
                 .forEach((id, recipe) -> registry.addRecipe(new EmiFirmamentConversionRecipe(id, recipe)));
-        LargeFactoryDisplayRecipes.collect(registry.getRecipeManager()).stream()
-                .map(EmiLargeOverloadFactoryRecipe::new).forEach(registry::addRecipe);
+        // Defer large-factory EMI recipe construction until all EmiPlugin#register calls have finished,
+        // so AE2 and addon EmiStackConverters (e.g. Applied Mekanistics chemicals) are registered first.
+        registry.addDeferredRecipes(consumer ->
+                LargeFactoryDisplayRecipes.collect(registry.getRecipeManager()).stream()
+                        .map(EmiLargeOverloadFactoryRecipe::new)
+                        .forEach(consumer));
     }
 
     private static EmiRecipeCategory category(String path, EmiRenderable icon) {

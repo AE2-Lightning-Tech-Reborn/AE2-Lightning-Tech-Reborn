@@ -1,31 +1,52 @@
 package com.moakiee.ae2lt.integration.jei.category;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.function.Function;
+
+import org.jetbrains.annotations.Nullable;
+
+import appeng.api.client.AEKeyRendering;
+import appeng.api.stacks.AEFluidKey;
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.AmountFormat;
+import appeng.api.stacks.GenericStack;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.client.gui.LargeStackCountRenderer;
-import com.moakiee.ae2lt.integration.jei.LargeStackJeiItemRenderer;
+import com.moakiee.ae2lt.integration.jei.compat.ae2jeiintegration.AE2JeiIntegrationCompat;
 import com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryDisplayRecipe;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryComponent;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRegistration;
 import com.moakiee.ae2lt.me.key.LightningKey;
 import mezz.jei.api.constants.VanillaTypes;
+import mezz.jei.api.forge.ForgeTypes;
+import mezz.jei.api.gui.builder.IIngredientAcceptor;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
+import mezz.jei.api.gui.builder.IRecipeSlotBuilder;
 import mezz.jei.api.gui.builder.ITooltipBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.helpers.IGuiHelper;
-import mezz.jei.api.forge.ForgeTypes;
+import mezz.jei.api.ingredients.IIngredientRenderer;
+import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
+import mezz.jei.api.runtime.IIngredientManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraftforge.fluids.FluidStack;
 
 /** Unified JEI recipe page for all recipes executable by the Large Overload Processing Factory. */
 public final class LargeOverloadFactoryCategory implements IRecipeCategory<LargeFactoryDisplayRecipe> {
@@ -75,10 +96,12 @@ public final class LargeOverloadFactoryCategory implements IRecipeCategory<Large
     private static final int TEXT_COLOR = 0xFF404040;
 
     private final IDrawable icon;
+    private final IIngredientManager ingredientManager;
 
-    public LargeOverloadFactoryCategory(IGuiHelper guiHelper) {
+    public LargeOverloadFactoryCategory(IGuiHelper guiHelper, IIngredientManager ingredientManager) {
         this.icon = guiHelper.createDrawableItemStack(
                 new ItemStack(LargeFactoryRegistration.block(LargeFactoryComponent.CONTROLLER)));
+        this.ingredientManager = ingredientManager;
     }
 
     @Override
@@ -115,22 +138,10 @@ public final class LargeOverloadFactoryCategory implements IRecipeCategory<Large
                 int x = INPUT_START_X + (i % 3) * SLOT_SPACING;
                 int y = INPUT_START_Y + (i / 3) * SLOT_SPACING;
                 var slot = builder.addSlot(RecipeIngredientRole.INPUT, x, y);
-                if (input instanceof LargeFactoryDisplayRecipe.ItemInput itemInput) {
-                    slot.setCustomRenderer(VanillaTypes.ITEM_STACK, LargeStackJeiItemRenderer.INSTANCE)
-                            .addItemStacks(itemInput.stacks())
-                            .addRichTooltipCallback((view, tooltip) ->
-                                    LargeStackCountRenderer.appendCountTooltip(tooltip, itemInput.amount()));
-                } else if (input instanceof LargeFactoryDisplayRecipe.FluidInput fluidInput) {
-                    slot.setFluidRenderer(Math.max(1, (int) Math.min(Integer.MAX_VALUE, fluidInput.amount())), false, 16, 16)
-                            .addIngredients(ForgeTypes.FLUID_STACK, fluidInput.stacks());
-                }
+                populateVisibleSlot(slot, input.keys(), input.amount());
             } else {
                 var hidden = builder.addInvisibleIngredients(RecipeIngredientRole.INPUT);
-                if (input instanceof LargeFactoryDisplayRecipe.ItemInput itemInput) {
-                    hidden.addItemStacks(itemInput.stacks());
-                } else if (input instanceof LargeFactoryDisplayRecipe.FluidInput fluidInput) {
-                    hidden.addIngredients(ForgeTypes.FLUID_STACK, fluidInput.stacks());
-                }
+                populateHiddenIngredients(hidden, input.keys(), input.amount());
             }
         }
 
@@ -160,23 +171,260 @@ public final class LargeOverloadFactoryCategory implements IRecipeCategory<Large
                 int x = multi ? MULTI_OUTPUT_SLOT_X + (i % 2) * SLOT_SPACING : SINGLE_OUTPUT_SLOT_X;
                 int y = multi ? MULTI_OUTPUT_SLOT_Y + (i / 2) * SLOT_SPACING : SINGLE_OUTPUT_SLOT_Y;
                 var slot = builder.addSlot(RecipeIngredientRole.OUTPUT, x, y);
-                if (output instanceof LargeFactoryDisplayRecipe.ItemOutput itemOutput) {
-                    slot.setCustomRenderer(VanillaTypes.ITEM_STACK, LargeStackJeiItemRenderer.INSTANCE)
-                            .addItemStack(itemOutput.stack())
-                            .addRichTooltipCallback((view, tooltip) ->
-                                    LargeStackCountRenderer.appendCountTooltip(tooltip, itemOutput.amount()));
-                } else if (output instanceof LargeFactoryDisplayRecipe.FluidOutput fluidOutput) {
-                    slot.setFluidRenderer(Math.max(1, (int) Math.min(Integer.MAX_VALUE, fluidOutput.amount())), false, 16, 16)
-                            .addIngredient(ForgeTypes.FLUID_STACK, fluidOutput.stack());
-                }
+                populateVisibleSlot(slot, List.of(output.key()), output.amount());
             } else {
                 var hidden = builder.addInvisibleIngredients(RecipeIngredientRole.OUTPUT);
-                if (output instanceof LargeFactoryDisplayRecipe.ItemOutput itemOutput) {
-                    hidden.addItemStack(itemOutput.stack());
-                } else if (output instanceof LargeFactoryDisplayRecipe.FluidOutput fluidOutput) {
-                    hidden.addIngredient(ForgeTypes.FLUID_STACK, fluidOutput.stack());
+                populateHiddenIngredients(hidden, List.of(output.key()), output.amount());
+            }
+        }
+    }
+
+    private void populateVisibleSlot(IRecipeSlotBuilder slot, List<AEKey> keys, long amount) {
+        var itemStacks = new ArrayList<ItemStack>();
+        var fluidStacks = new ArrayList<FluidStack>();
+        var wrappedStacks = new ArrayList<ItemStack>();
+        var convertedGroups = new LinkedHashMap<IIngredientType<?>, ConvertedGroup<?>>();
+
+        for (var key : keys) {
+            if (key instanceof AEItemKey itemKey) {
+                var stack = itemKey.toStack(clampInt(amount));
+                if (!stack.isEmpty()) itemStacks.add(stack);
+            } else if (key instanceof AEFluidKey fluidKey) {
+                var stack = fluidKey.toStack(clampInt(amount));
+                if (!stack.isEmpty()) fluidStacks.add(stack);
+            } else {
+                var converted = AE2JeiIntegrationCompat.convertGenericStack(new GenericStack(key, amount));
+                if (converted != null) {
+                    addToConvertedGroup(convertedGroups, converted, key);
+                } else {
+                    var wrapped = GenericStack.wrapInItemStack(key, amount);
+                    if (!wrapped.isEmpty()) wrappedStacks.add(wrapped);
                 }
             }
+        }
+
+        if (!itemStacks.isEmpty()) {
+            slot.setCustomRenderer(VanillaTypes.ITEM_STACK, new ItemAmountRenderer(amount))
+                    .addItemStacks(itemStacks)
+                    .addRichTooltipCallback((view, tooltip) ->
+                            LargeStackCountRenderer.appendCountTooltip(tooltip, amount));
+        }
+        if (!fluidStacks.isEmpty()) {
+            var fluidDelegate = ingredientManager.getIngredientRenderer(ForgeTypes.FLUID_STACK);
+            var fallbackKey = AEFluidKey.of(fluidStacks.get(0));
+            slot.setCustomRenderer(
+                            ForgeTypes.FLUID_STACK,
+                            new AEKeyJeiRenderer<>(fluidDelegate, AEFluidKey::of, fallbackKey, amount))
+                    .addIngredients(ForgeTypes.FLUID_STACK, fluidStacks);
+        }
+        for (var group : convertedGroups.values()) {
+            bindConvertedGroup(slot, group, amount);
+        }
+        if (!wrappedStacks.isEmpty() && itemStacks.isEmpty()) {
+            slot.setCustomRenderer(VanillaTypes.ITEM_STACK, new WrappedAEKeyRenderer(keys.get(0), amount))
+                    .addItemStacks(wrappedStacks);
+        }
+    }
+
+    private void populateHiddenIngredients(IIngredientAcceptor<?> acceptor, List<AEKey> keys, long amount) {
+        var itemStacks = new ArrayList<ItemStack>();
+        var fluidStacks = new ArrayList<FluidStack>();
+        var convertedGroups = new LinkedHashMap<IIngredientType<?>, ConvertedGroup<?>>();
+
+        for (var key : keys) {
+            if (key instanceof AEItemKey itemKey) {
+                var stack = itemKey.toStack(clampInt(amount));
+                if (!stack.isEmpty()) itemStacks.add(stack);
+            } else if (key instanceof AEFluidKey fluidKey) {
+                var stack = fluidKey.toStack(clampInt(amount));
+                if (!stack.isEmpty()) fluidStacks.add(stack);
+            } else {
+                var converted = AE2JeiIntegrationCompat.convertGenericStack(new GenericStack(key, amount));
+                if (converted != null) {
+                    addToConvertedGroup(convertedGroups, converted, key);
+                }
+            }
+        }
+
+        if (!itemStacks.isEmpty()) acceptor.addItemStacks(itemStacks);
+        if (!fluidStacks.isEmpty()) acceptor.addIngredients(ForgeTypes.FLUID_STACK, fluidStacks);
+        for (var group : convertedGroups.values()) {
+            addConvertedGroupToAcceptor(acceptor, group);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> void addToConvertedGroup(
+            LinkedHashMap<IIngredientType<?>, ConvertedGroup<?>> groups,
+            AE2JeiIntegrationCompat.ConvertedIngredient<T> converted,
+            AEKey fallbackKey) {
+        var group = (ConvertedGroup<T>) groups.computeIfAbsent(
+                converted.type(),
+                ignored -> new ConvertedGroup<>(converted.type(), converted.keyResolver(), fallbackKey));
+        group.ingredients.add(converted.ingredient());
+    }
+
+    private <T> void bindConvertedGroup(IRecipeSlotBuilder slot, ConvertedGroup<T> group, long amount) {
+        var delegate = ingredientManager.getIngredientRenderer(group.type);
+        slot.setCustomRenderer(
+                        group.type,
+                        new AEKeyJeiRenderer<>(delegate, group.keyResolver, group.fallbackKey, amount))
+                .addIngredients(group.type, group.ingredients);
+    }
+
+    private static <T> void addConvertedGroupToAcceptor(IIngredientAcceptor<?> acceptor, ConvertedGroup<T> group) {
+        acceptor.addIngredients(group.type, group.ingredients);
+    }
+
+    private static final class ConvertedGroup<T> {
+        final IIngredientType<T> type;
+        final Function<T, @Nullable AEKey> keyResolver;
+        final AEKey fallbackKey;
+        final List<T> ingredients = new ArrayList<>();
+
+        ConvertedGroup(IIngredientType<T> type, Function<T, @Nullable AEKey> keyResolver, AEKey fallbackKey) {
+            this.type = type;
+            this.keyResolver = keyResolver;
+            this.fallbackKey = fallbackKey;
+        }
+    }
+
+    private static final class ItemAmountRenderer implements IIngredientRenderer<ItemStack> {
+        private final long amount;
+
+        ItemAmountRenderer(long amount) {
+            this.amount = amount;
+        }
+
+        @Override
+        public void render(GuiGraphics guiGraphics, ItemStack ingredient) {
+            render(guiGraphics, ingredient, 0, 0);
+        }
+
+        @Override
+        public void render(GuiGraphics guiGraphics, ItemStack ingredient, int posX, int posY) {
+            if (ingredient == null || ingredient.isEmpty()) return;
+            guiGraphics.renderFakeItem(ingredient, posX, posY);
+            LargeStackCountRenderer.renderCountAt(
+                    guiGraphics, getFontRenderer(Minecraft.getInstance(), ingredient), posX, posY, amount);
+        }
+
+        @Override
+        @SuppressWarnings("removal")
+        public List<Component> getTooltip(ItemStack ingredient, TooltipFlag tooltipFlag) {
+            var minecraft = Minecraft.getInstance();
+            return ingredient.getTooltipLines(minecraft.player, tooltipFlag);
+        }
+
+        @Override
+        public Font getFontRenderer(Minecraft minecraft, ItemStack ingredient) {
+            return minecraft.font;
+        }
+    }
+
+    private static final class AEKeyJeiRenderer<T> implements IIngredientRenderer<T> {
+        private final IIngredientRenderer<T> delegate;
+        private final Function<T, @Nullable AEKey> keyResolver;
+        private final AEKey fallbackKey;
+        private final long amount;
+
+        AEKeyJeiRenderer(
+                IIngredientRenderer<T> delegate,
+                Function<T, @Nullable AEKey> keyResolver,
+                AEKey fallbackKey,
+                long amount) {
+            this.delegate = delegate;
+            this.keyResolver = keyResolver;
+            this.fallbackKey = fallbackKey;
+            this.amount = amount;
+        }
+
+        private AEKey resolveKey(T ingredient) {
+            var resolved = keyResolver.apply(ingredient);
+            return resolved != null ? resolved : fallbackKey;
+        }
+
+        @Override
+        public void render(GuiGraphics guiGraphics, T ingredient) {
+            render(guiGraphics, ingredient, 0, 0);
+        }
+
+        @Override
+        public void render(GuiGraphics guiGraphics, T ingredient, int posX, int posY) {
+            var minecraft = Minecraft.getInstance();
+            var key = resolveKey(ingredient);
+            AEKeyRendering.drawInGui(minecraft, guiGraphics, posX, posY, key);
+            LargeStackCountRenderer.renderAmountAt(
+                    guiGraphics, delegate.getFontRenderer(minecraft, ingredient), posX, posY, key, amount);
+        }
+
+        @Override
+        @SuppressWarnings("removal")
+        public List<Component> getTooltip(T ingredient, TooltipFlag tooltipFlag) {
+            var lines = new ArrayList<>(delegate.getTooltip(ingredient, tooltipFlag));
+            var key = resolveKey(ingredient);
+            lines.add(Component.translatable("ae2lt.gui.slot_count", key.formatAmount(amount, AmountFormat.FULL))
+                    .withStyle(ChatFormatting.GRAY));
+            return lines;
+        }
+
+        @Override
+        public void getTooltip(ITooltipBuilder tooltip, T ingredient, TooltipFlag tooltipFlag) {
+            delegate.getTooltip(tooltip, ingredient, tooltipFlag);
+            var key = resolveKey(ingredient);
+            tooltip.add(Component.translatable("ae2lt.gui.slot_count", key.formatAmount(amount, AmountFormat.FULL))
+                    .withStyle(ChatFormatting.GRAY));
+        }
+
+        @Override
+        public Font getFontRenderer(Minecraft minecraft, T ingredient) {
+            return delegate.getFontRenderer(minecraft, ingredient);
+        }
+    }
+
+    private static final class WrappedAEKeyRenderer implements IIngredientRenderer<ItemStack> {
+        private final AEKey fallbackKey;
+        private final long amount;
+
+        WrappedAEKeyRenderer(AEKey fallbackKey, long amount) {
+            this.fallbackKey = fallbackKey;
+            this.amount = amount;
+        }
+
+        private AEKey resolveKey(ItemStack ingredient) {
+            var unwrapped = GenericStack.unwrapItemStack(ingredient);
+            return unwrapped != null ? unwrapped.what() : fallbackKey;
+        }
+
+        @Override
+        public void render(GuiGraphics guiGraphics, ItemStack ingredient) {
+            render(guiGraphics, ingredient, 0, 0);
+        }
+
+        @Override
+        public void render(GuiGraphics guiGraphics, ItemStack ingredient, int posX, int posY) {
+            var minecraft = Minecraft.getInstance();
+            var key = resolveKey(ingredient);
+            AEKeyRendering.drawInGui(minecraft, guiGraphics, posX, posY, key);
+            LargeStackCountRenderer.renderAmountAt(guiGraphics, minecraft.font, posX, posY, key, amount);
+        }
+
+        @Override
+        @SuppressWarnings("removal")
+        public List<Component> getTooltip(ItemStack ingredient, TooltipFlag tooltipFlag) {
+            var key = resolveKey(ingredient);
+            var lines = new ArrayList<>(AEKeyRendering.getTooltip(key));
+            lines.add(Component.translatable("ae2lt.gui.slot_count", key.formatAmount(amount, AmountFormat.FULL))
+                    .withStyle(ChatFormatting.GRAY));
+            return lines;
+        }
+
+        @Override
+        public void getTooltip(ITooltipBuilder tooltip, ItemStack ingredient, TooltipFlag tooltipFlag) {
+            var key = resolveKey(ingredient);
+            tooltip.addAll(AEKeyRendering.getTooltip(key));
+            tooltip.add(Component.translatable("ae2lt.gui.slot_count", key.formatAmount(amount, AmountFormat.FULL))
+                    .withStyle(ChatFormatting.GRAY));
         }
     }
 
@@ -242,35 +490,29 @@ public final class LargeOverloadFactoryCategory implements IRecipeCategory<Large
             tooltip.add(Component.translatable("jei.ae2lt.large_overload_factory.extra_inputs",
                     recipe.inputs().size() - MAX_VISIBLE_INPUTS).withStyle(ChatFormatting.AQUA));
             for (int i = MAX_VISIBLE_INPUTS; i < recipe.inputs().size(); i++) {
-                tooltip.add(describeInput(recipe.inputs().get(i)));
+                var input = recipe.inputs().get(i);
+                tooltip.add(describeKey(input.keys().get(0), input.amount()));
             }
         } else if (recipe.outputs().size() > MAX_VISIBLE_OUTPUTS && mouseX >= 122 && mouseX <= 162 && mouseY >= 52 && mouseY <= 63) {
             tooltip.add(Component.translatable("jei.ae2lt.large_overload_factory.extra_outputs",
                     recipe.outputs().size() - MAX_VISIBLE_OUTPUTS).withStyle(ChatFormatting.AQUA));
             for (int i = MAX_VISIBLE_OUTPUTS; i < recipe.outputs().size(); i++) {
-                tooltip.add(describeOutput(recipe.outputs().get(i)));
+                var output = recipe.outputs().get(i);
+                tooltip.add(describeKey(output.key(), output.amount()));
             }
         }
     }
 
-    private static Component describeInput(LargeFactoryDisplayRecipe.DisplayInput input) {
-        if (input instanceof LargeFactoryDisplayRecipe.ItemInput item) {
-            return Component.literal("• ").append(item.stacks().get(0).getHoverName())
-                    .append(" ×" + item.amount()).withStyle(ChatFormatting.GRAY);
-        }
-        var fluid = (LargeFactoryDisplayRecipe.FluidInput) input;
-        return Component.literal("• ").append(fluid.stacks().get(0).getDisplayName())
-                .append(" " + fluid.amount() + " mB").withStyle(ChatFormatting.GRAY);
+    private static Component describeKey(AEKey key, long amount) {
+        String amountText = key instanceof AEItemKey
+                ? "×" + amount
+                : key.formatAmount(amount, AmountFormat.FULL);
+        return Component.literal("• ").append(key.getDisplayName())
+                .append(" " + amountText).withStyle(ChatFormatting.GRAY);
     }
 
-    private static Component describeOutput(LargeFactoryDisplayRecipe.DisplayOutput output) {
-        if (output instanceof LargeFactoryDisplayRecipe.ItemOutput item) {
-            return Component.literal("• ").append(item.stack().getHoverName())
-                    .append(" ×" + item.amount()).withStyle(ChatFormatting.GRAY);
-        }
-        var fluid = (LargeFactoryDisplayRecipe.FluidOutput) output;
-        return Component.literal("• ").append(fluid.stack().getDisplayName())
-                .append(" " + fluid.amount() + " mB").withStyle(ChatFormatting.GRAY);
+    private static int clampInt(long amount) {
+        return (int) Math.max(1L, Math.min(Integer.MAX_VALUE, amount));
     }
 
     public static Component lightningText(LargeFactoryDisplayRecipe recipe) {
