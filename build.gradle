@@ -43,8 +43,18 @@ java {
 
 // Development-only upstream I/O fixtures; excluded from the published jar.
 sourceSets {
+    factoryQa {
+        java.srcDir 'src/jdb/java'
+        java.include '**/machine/largeoverload/LargeFactoryGameTests.java'
+        java.include '**/client/multiblock/SharedMultiblockClientProbe.java'
+        resources.srcDir 'src/jdb/resources'
+        resources.include 'data/ae2lt_large_factory/**', 'data/a_large_factory/**'
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += output + sourceSets.main.runtimeClasspath
+    }
     jdb {
         java.srcDir 'src/jdb/java'
+        resources.exclude 'data/ae2lt_large_factory/**', 'data/a_large_factory/**'
         java.include '**/blockentity/*Interface*GameTests.java'
         java.include '**/blockentity/ManualItemExportReceiptGameTests.java'
         java.include '**/client/crafting/CraftingReportClientProbe.java'
@@ -123,6 +133,20 @@ minecraft {
             property 'ae2lt.wirelessIoGameTest.control',
                     providers.gradleProperty('ae2ltBenchmarkControl').getOrElse('false')
             mods { "${mod_id}" { source sourceSets.jdb } }
+        }
+
+        multiblockProbeClient {
+            parent runs.client
+            workingDirectory project.file('run-gametest/multiblock-client')
+            property 'ae2lt.sharedMultiblockClientProbe', 'true'
+            mods { "${mod_id}" { source sourceSets.factoryQa } }
+        }
+
+        largeFactoryGameTestServer {
+            parent runs.gameTestServer
+            workingDirectory project.file('run-gametest/large-factory')
+            property 'forge.enabledGameTestNamespaces', 'ae2lt_large_factory'
+            mods { "${mod_id}" { source sourceSets.factoryQa } }
         }
 
         interfaceIoGameTestServer {
@@ -341,6 +365,7 @@ dependencies {
     testImplementation "org.junit.jupiter:junit-jupiter"
     testImplementation fg.deobf("maven.modrinth:titanium:${titanium_version}")
     testImplementation fg.deobf("mekanism:Mekanism:${mekanism_version}:all")
+    testImplementation fg.deobf("dev.emi:emi-forge:${emi_version}:api")
     testImplementation fg.deobf("mezz.jei:jei-${minecraft_version}-forge:${jei_version}")
     testImplementation(fg.deobf("com.moakiee.thunderbolt:${thunderbolt_artifact_id}:${thunderbolt_version}")) {
         transitive = false
