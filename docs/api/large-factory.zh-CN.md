@@ -92,7 +92,9 @@ LargeFactoryApi.addRecipe(
 
 ## 二、KubeJS 接入
 
-> **生命周期要点**：工艺核心注册（`registerProcessCore`）请在 `startup_scripts` 中执行，确保客户端与服务端同时生效，工艺核心仓才能在双端正常拖放与去重；整类适配器和独有配方既可在 `startup_scripts` 注册，也可在 `server_scripts` 中配合 `clearCustomRecipes` 热重载。
+> **生命周期与多人联机要点**：
+> - `registerProcessCore` 必须在 `startup_scripts`（双端执行）中注册，否则客户端工艺核心仓无法拖放校验。
+> - **独立服务器多人联机**下，客户端不会运行 `server_scripts`。若希望联机客户端的 **JEI / EMI** 也能完整显示自定义的整类适配器与独有配方，请将 `registerRecipeType` 与 `addRecipe` 一并写在 `startup_scripts` 中；仅在单人或只需服务端热重载调试时，再放到 `server_scripts` 配合 `clearCustomRecipes` 使用。
 
 ### 1. `kubejs/startup_scripts/large_factory_cores.js`
 
@@ -162,6 +164,8 @@ ServerEvents.recipes(event => {
 
 ### 注意事项
 
-- 输入项数量上限为 32，输出项数量上限为 8，数量必须为正整数（`long`）。
+- 运行时支持最多 **32 种输入** 与 **8 种输出**，单种数量支持正 `long`（无 64 堆叠限制）。
+- JEI / EMI 独立「大型过载处理工厂」页面主布局展示 3×3 输入（9 格）与 2×2 输出（4 格）；超出时，EMI 会动态向下扩展 AE2 槽位行完整展示，JEI 会保留全部搜索索引并在角标与悬停提示中列出其余项。
+- 水晶催化仓（`CRYSTAL_HATCH`）仅服务内置的 `ae2lt:crystal_catalyzer` 配方，扩展 API 统一面向加工样板执行，不对外拓展催化仓虚拟样板。
 - 字符串 ID（物品 / 流体 / Tag）在工厂构建配方索引时**延迟解析**，若引用的物品或流体在当前环境中不存在，该条配方会被安全跳过并输出日志警告，不会导致崩溃。
 - 内置的 11 种工艺 ID 不能被覆盖或注销，但可以向已有工艺追加额外的 `RecipeType` 适配器或自定义配方。
