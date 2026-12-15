@@ -92,3 +92,5 @@ item_ids:
 </ItemGrid>
 
 四枚灵核分别对应 [苍穹织雷](../celestweave.md) 的瞳、心、径、阶四个部位，是在[闪电装配室](../machines/lightning-assembly-chamber.md)制作对应护甲部件所必需的核心组件。
+
+**多方块成型**：在星舰内围绕已清空的核心搭建[大型过载处理工厂](../machines/large-overload-factory.md)，可提升至每 tick **1,024 次**瞬时转换（0 FE，每次 1 极高压闪电，支持 4 高压代偿）。

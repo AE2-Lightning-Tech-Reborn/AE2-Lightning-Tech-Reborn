@@ -18,7 +18,7 @@ AE2 闪电科技（AE2 Lightning Tech）~~雷霆科技~~是 Applied Energistics 
 
 * [入门指南](getting-started.md) — 从第一块过载水晶到第一条闪电产线
 * [闪电系统](lightning/lightning-index.md) — 闪电的产生、存储与消耗
-* [加工机器](machines/machines-index.md) — 闪电模拟室、闪电装配室、过载处理工厂等
+* [加工机器](machines/machines-index.md) — 闪电模拟室、闪电装配室、过载处理工厂、大型过载处理工厂等
 * [材料与物品](materials/materials-index.md) — 过载水晶、合金、处理器与其他关键材料
 * [天枢物质扭曲矩阵](matrix/matrix-index.md) — 大规模并行合成、样板仓与可调核心阵列
 * [天枢超算](tianshu/tianshu-index.md) — 共享合成容量、多任务并发与可配置计算单元

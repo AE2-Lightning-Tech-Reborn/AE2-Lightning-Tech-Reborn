@@ -1,6 +1,9 @@
 package com.moakiee.ae2lt.client.machine;
 
+import com.moakiee.ae2lt.block.MatrixMultiblockDirectionalBlock;
+import com.moakiee.ae2lt.client.multiblock.MultiblockPreviewScreen;
 import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
+import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipes;
 
 import com.moakiee.ae2lt.logic.compute.ComputeTier;
 import com.moakiee.ae2lt.logic.craft.MatrixCoreMode;
@@ -16,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.Direction;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Tooltip;
@@ -37,8 +41,26 @@ public class MatrixControllerScreen extends MultiblockControllerScreen<MatrixCon
         var build = new TextureToggleButton(
                 TextureToggleButton.ButtonType.QUICK_BUILD,
                 state -> sendAction(MatrixControllerActionPacket.Action.AUTO_BUILD));
-        build.setTooltip(Tooltip.create(Component.translatable("ae2lt.matrix.gui.build")));
+        build.setTooltip(Tooltip.create(Component.translatable("ae2lt.multiblock.gui.auto_build")
+                .append("\n")
+                .append(Component.translatable("ae2lt.multiblock.gui.auto_build_hint")
+                        .withStyle(ChatFormatting.GRAY))));
         addToSideBar(build);
+
+        var preview = new TextureToggleButton(
+                TextureToggleButton.ButtonType.STRUCTURE_PREVIEW,
+                state -> openStructurePreview());
+        preview.setTooltip(Tooltip.create(Component.translatable("ae2lt.multiblock.gui.preview")));
+        addToSideBar(preview);
+
+        var scan = new TextureToggleButton(
+                TextureToggleButton.ButtonType.STRUCTURE_SCAN,
+                state -> sendAction(MatrixControllerActionPacket.Action.RESCAN));
+        scan.setTooltip(Tooltip.create(Component.translatable("ae2lt.multiblock.gui.scan")
+                .append("\n")
+                .append(Component.translatable("ae2lt.multiblock.gui.scan_hint")
+                        .withStyle(ChatFormatting.GRAY))));
+        addToSideBar(scan);
 
         var upgrade = new TextureToggleButton(
                 TextureToggleButton.ButtonType.PATTERN_STORAGE_UPGRADE,
@@ -52,6 +74,26 @@ public class MatrixControllerScreen extends MultiblockControllerScreen<MatrixCon
     @Override protected void containerTick() {
         super.containerTick();
         if (migration != null) migration.update();
+    }
+
+    private void openStructurePreview() {
+        if (minecraft == null || minecraft.level == null) {
+            return;
+        }
+        var pos = menu.getBlockPos();
+        var state = minecraft.level.getBlockState(pos);
+        Direction facing = state.hasProperty(MatrixMultiblockDirectionalBlock.FACING)
+                ? state.getValue(MatrixMultiblockDirectionalBlock.FACING)
+                : Direction.EAST;
+        if (facing.getAxis() == Direction.Axis.Y) {
+            facing = Direction.EAST;
+        }
+        minecraft.setScreen(new MultiblockPreviewScreen(
+                this,
+                MultiblockStructureRecipes.all().get(0),
+                pos,
+                facing,
+                () -> sendAction(MatrixControllerActionPacket.Action.AUTO_BUILD)));
     }
 
     private void sendAction(MatrixControllerActionPacket.Action action) {

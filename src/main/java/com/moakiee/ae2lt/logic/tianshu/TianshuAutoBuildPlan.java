@@ -4,6 +4,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+
+import com.moakiee.ae2lt.logic.multiblock.MultiblockAutoBuildSupport;
+
 import net.minecraft.core.BlockPos;
 
 /**
@@ -47,13 +50,9 @@ public final class TianshuAutoBuildPlan {
             }
         }
 
-        placements.sort(Comparator
-                .comparingInt((Placement placement) -> placement.localPos().getY())
-                .thenComparingInt(placement -> horizontalDistanceFromController(placement.localPos()))
-                .thenComparingInt(placement -> Math.abs(
-                        placement.localPos().getZ() - TianshuMultiblockTemplate.CONTROLLER.getZ()))
-                .thenComparingInt(placement -> placement.localPos().getX())
-                .thenComparingInt(placement -> placement.localPos().getZ()));
+        placements.sort(Comparator.comparing(
+                Placement::localPos,
+                MultiblockAutoBuildSupport.buildOrder(TianshuMultiblockTemplate.CONTROLLER)));
         return new TianshuAutoBuildPlan(placements, blocked);
     }
 
@@ -106,11 +105,6 @@ public final class TianshuAutoBuildPlan {
             case GLASS -> component == TianshuMultiblockComponent.GLASS;
             case PORT -> component == TianshuMultiblockComponent.PORT;
         };
-    }
-
-    private static int horizontalDistanceFromController(BlockPos pos) {
-        return Math.abs(pos.getX() - TianshuMultiblockTemplate.CONTROLLER.getX())
-                + Math.abs(pos.getZ() - TianshuMultiblockTemplate.CONTROLLER.getZ());
     }
 
     private static TianshuMultiblockComponent normalize(TianshuMultiblockComponent component) {

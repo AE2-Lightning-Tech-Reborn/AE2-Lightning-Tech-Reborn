@@ -46,6 +46,7 @@ public static void handle(TianshuControllerActionPacket packet, Supplier<Network
         }
         switch (action) {
             case AUTO_BUILD -> controller.autoBuild(player);
+            case RESCAN -> controller.diagnose(player);
             case TOGGLE_ADAPTIVE_BATCH_NORMAL_PROVIDERS -> controller.toggleAdaptiveBatchNormalProviders();
             case OPEN_ALGORITHM_SELECTION -> {
                 var portPos = controller.getPortPos();
@@ -68,6 +69,7 @@ public static void handle(TianshuControllerActionPacket packet, Supplier<Network
     public enum Action {
         AUTO_BUILD,
         OPEN_ALGORITHM_SELECTION,
-        TOGGLE_ADAPTIVE_BATCH_NORMAL_PROVIDERS
+        TOGGLE_ADAPTIVE_BATCH_NORMAL_PROVIDERS,
+        RESCAN
     }
 }

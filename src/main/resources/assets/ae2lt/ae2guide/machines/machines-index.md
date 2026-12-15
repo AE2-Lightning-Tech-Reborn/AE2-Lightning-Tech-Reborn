@@ -12,6 +12,8 @@ AE2 Lightning Tech provides several processing machines for different material c
 
 <SubPages />
 
+For multiple ME production lines, build a [Large Overload Processing Factory](large-overload-factory.md). Processing hatches on its nine rear positions can connect to independent networks and share the throughput of the central core.
+
 ## Shared Features
 
 ### Auto Export
@@ -20,7 +22,7 @@ Most machines support **Auto Export**. When enabled, a machine pushes its output
 
 ### Speed Cards
 
-Except for the Crystal Catalyzer and Mining Factory, processing machines accepts vanilla AE2 **Speed Cards** to increase processing speed, up to 4 cards.
+Except for the Large Overload Processing Factory, Crystal Catalyzer and Mining Factory, processing machines accept vanilla AE2 **Speed Cards** to increase processing speed, up to 4 cards.
 
 ### Lightning Substitution
 

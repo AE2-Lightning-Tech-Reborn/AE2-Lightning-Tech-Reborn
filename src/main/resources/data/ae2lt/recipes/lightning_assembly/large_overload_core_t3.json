@@ -1,0 +1,72 @@
+{
+  "conditions": [
+    {
+      "type": "forge:false"
+    }
+  ],
+  "type": "ae2lt:lightning_assembly",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": {
+        "item": "ae2lt:large_overload_core_t2"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:tianshu_overload_main_core"
+      },
+      "count": 1
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:matter_warping_matrix_overload_main_core"
+      },
+      "count": 1
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:hyperdimensional_topological_lattice"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:lightning_collapse_matrix"
+      },
+      "count": 64
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:advanced_wireless_overloaded_controller"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:firmament_superconducting_wire"
+      },
+      "count": 128
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:floating_matter"
+      },
+      "count": 32
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:overload_machine_frame"
+      },
+      "count": 512
+    }
+  ],
+  "result": {
+    "id": "ae2lt:large_overload_core_t3",
+    "count": 1
+  },
+  "totalEnergy": 256000000,
+  "lightningCost": 16384,
+  "lightningTier": "extreme_high_voltage"
+}

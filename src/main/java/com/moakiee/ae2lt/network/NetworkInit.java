@@ -43,7 +43,8 @@ public final class NetworkInit {
     // Version 18 adds the owned entity device hub request.
     // Version 19 removes the Pigmee animation and research packets.
     // Version 21 adds the report revision and action to closed-loop requests.
-    private static final String PROTOCOL_VERSION = "21";
+    // Version 22 adds controller diagnostics and factory snapshots.
+    private static final String PROTOCOL_VERSION = "22";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             id("main"),
             () -> PROTOCOL_VERSION,
@@ -415,6 +416,12 @@ public final class NetworkInit {
                 EncodeUnencodedLoopPacket::decode,
                 EncodeUnencodedLoopPacket::handle,
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(nextPacketId++, MultiblockIssueHighlightPacket.class,
+                (packet, buf) -> MultiblockIssueHighlightPacket.encode(buf, packet), MultiblockIssueHighlightPacket::decode,
+                MultiblockIssueHighlightPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(nextPacketId++, LargeFactoryStatusPacket.class,
+                (packet, buf) -> LargeFactoryStatusPacket.encode(buf, packet), LargeFactoryStatusPacket::decode,
+                LargeFactoryStatusPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 
     public static ResourceLocation id(String path) {

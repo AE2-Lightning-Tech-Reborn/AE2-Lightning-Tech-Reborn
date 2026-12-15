@@ -93,3 +93,7 @@ If any Casing, Frame, Glass, Port candidate, or Pattern Storage bay contains an 
 * Open gaps shown by the structure are not structure members and do not need to be sealed
 
 When the final required block is placed, the matrix rescans and forms automatically. The Auto-build button does not need to be pressed again.
+
+## Preview and recheck
+
+Use **Structure Preview** on the controller toolbar to rotate the model, inspect individual layers and check material counts. World projection shows missing blocks at their placement positions. It clears when construction finishes or after 30 seconds without progress. **Recheck Structure** lists coordinates in chat and highlights missing or misplaced blocks in the world.

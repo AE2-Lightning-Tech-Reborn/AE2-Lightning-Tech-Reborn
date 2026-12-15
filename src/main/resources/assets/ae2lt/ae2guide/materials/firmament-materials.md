@@ -92,3 +92,5 @@ Processing an inactive core in the Firmament Conversion Core **activates** it, s
 </ItemGrid>
 
 The four cores correspond to the Oculus, Core, Conduit and Stride pieces of the [Celestweave](../celestweave.md) set, and are the key components for assembling each piece at the [Lightning Assembly Chamber](../machines/lightning-assembly-chamber.md).
+
+**Multiblock Formation**: Inside a starship, build a [Large Overload Processing Factory](../machines/large-overload-factory.md) around an emptied core for **1,024** instantaneous conversions/tick (0 FE; 1 EHV Lightning each, 4 HV substitution supported).

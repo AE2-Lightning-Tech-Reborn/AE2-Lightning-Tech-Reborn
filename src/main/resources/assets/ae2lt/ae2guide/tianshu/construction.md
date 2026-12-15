@@ -78,3 +78,7 @@ If any casing, cooling-compatible, glass, or port position handled by auto-build
 * All 16 fixed cooling positions and the unused port candidate require a Tianshu Supercomputer Cooling Unit or one of the two closed-loop storage blocks
 
 The structure rescans and forms automatically after the final required block is placed.
+
+## Preview and recheck
+
+Use **Structure Preview** on the controller toolbar to rotate the model, inspect individual layers and check material counts. World projection shows missing blocks at their placement positions. It clears when construction finishes or after 30 seconds without progress. **Recheck Structure** lists coordinates in chat and highlights missing or misplaced blocks in the world.

@@ -14,7 +14,8 @@ import net.minecraftforge.network.NetworkEvent;
 public record MatrixControllerActionPacket(int token, BlockPos pos, Action action) {
     public enum Action {
         AUTO_BUILD,
-        UPGRADE_PATTERN_STORAGE
+        UPGRADE_PATTERN_STORAGE,
+        RESCAN
     }
 
     public static void encode(MatrixControllerActionPacket packet, FriendlyByteBuf buf) {

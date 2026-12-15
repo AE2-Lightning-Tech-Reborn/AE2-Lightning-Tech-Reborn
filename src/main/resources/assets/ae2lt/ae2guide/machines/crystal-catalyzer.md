@@ -13,7 +13,7 @@ item_ids:
   <BlockImage id="ae2lt:crystal_catalyzer" scale="4" />
 </Row>
 
-The **Crystal Catalyzer** is a specialty processing machine that uses the recipe fluid, FE, lightning from the ME network, and the item in its catalyst slot. It has two operating modes: **Crystal Mode** and **Dust Mode**.
+The **Crystal Catalyzer** continuously duplicates crystals or crystal dust using fluid and power without consuming the catalyst; late-game setups can also run catalysis via a [Large Overload Processing Factory](large-overload-factory.md)'s Crystal Hatch.
 
 ## Slots and Capacity
 

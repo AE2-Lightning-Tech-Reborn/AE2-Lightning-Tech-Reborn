@@ -71,6 +71,8 @@ public class ModScreens {
     @SubscribeEvent
     public static void registerScreens(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
+            MenuScreens.register(com.moakiee.ae2lt.machine.largeoverload.LargeFactoryMenu.TYPE,
+                    com.moakiee.ae2lt.client.machine.LargeFactoryScreen::new);
             MenuScreens.register(OverloadedPatternProviderMenu.TYPE, ModScreens::createOverloadedPatternProviderScreen);
             MenuScreens.register(OverloadPatternEncoderMenu.TYPE, OverloadPatternEncoderScreen::new);
             MenuScreens.register(OverloadDeviceWorkbenchMenu.TYPE, OverloadDeviceWorkbenchScreen::new);

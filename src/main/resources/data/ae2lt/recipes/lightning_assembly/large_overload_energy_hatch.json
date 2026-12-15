@@ -1,0 +1,60 @@
+{
+  "conditions": [
+    {
+      "type": "forge:false"
+    }
+  ],
+  "type": "ae2lt:lightning_assembly",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": {
+        "item": "ae2lt:large_overload_casing"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:tesla_coil"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:overloaded_cable"
+      },
+      "count": 64
+    },
+    {
+      "ingredient": {
+        "item": "ae2:dense_energy_cell"
+      },
+      "count": 64
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:dense_topological_lattice"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:ultimate_overload_core"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:firmament_superconducting_wire"
+      },
+      "count": 8
+    }
+  ],
+  "result": {
+    "id": "ae2lt:large_overload_energy_hatch",
+    "count": 1
+  },
+  "totalEnergy": 40000000,
+  "lightningCost": 256,
+  "lightningTier": "extreme_high_voltage"
+}

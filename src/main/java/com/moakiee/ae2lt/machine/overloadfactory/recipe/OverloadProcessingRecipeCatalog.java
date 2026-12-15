@@ -113,7 +113,7 @@ public final class OverloadProcessingRecipeCatalog {
         return true;
     }
 
-    static Object snapshot(RecipeManager manager) {
+    public static Object snapshot(RecipeManager manager) {
         return ((com.moakiee.ae2lt.util.RecipeManagerByTypeAccess) manager).ae2lt$recipeSnapshot();
     }
 
