@@ -21,7 +21,11 @@ class LargeFactoryUiContractTest {
                     "legacy dimensions key should be removed from " + langPath);
             for (var key : List.of(
                     "ae2lt.large_factory.process_cores_summary",
-                    "ae2lt.large_factory.firmament_mode")) {
+                    "ae2lt.large_factory.firmament_mode",
+                    "jei.ae2lt.large_overload_factory.title",
+                    "jei.ae2lt.large_overload_factory.lightning_mixed",
+                    "jei.ae2lt.large_overload_factory.core_required",
+                    "jei.ae2lt.large_overload_factory.firmament_core")) {
                 assertTrue(json.has(key) && !json.get(key).getAsString().isBlank(),
                         "missing or blank lang key " + key + " in " + langPath);
             }
