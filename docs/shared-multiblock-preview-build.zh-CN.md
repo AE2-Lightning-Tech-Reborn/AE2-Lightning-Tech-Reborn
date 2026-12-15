@@ -28,7 +28,6 @@
 - `MultiblockIssueHighlighter` 与 `MultiblockIssueHighlightPacket`：提供全模组通用的穿墙脉冲线框高亮，矩阵、天枢超算与大型过载处理工厂的「重检结构」按钮统一支持聊天诊断 + 12 秒世界内高亮。
 - `MultiblockPreviewScreen`：通用独立预览弹窗，底部提供「世界投影」「自动搭建」「返回」。
 - 三类控制器左侧栏统一前 3 个操作按钮顺序、像素图标与三语本地化文案：「自动搭建（`quick_build.png`）」「结构预览（`structure_preview.png`）」「重检结构（`structure_scan.png`）」。
-- 原 `LargeFactoryProjection` 与 `LargeFactoryPreviewScreen` 已移除。
 
 ## 自动化验证
 
