@@ -28,3 +28,10 @@
 - `MultiblockIssueHighlighter`：抽离自原大型工厂诊断渲染，提供通用的穿墙脉冲线框高亮。
 - `MultiblockPreviewScreen`：通用独立预览弹窗，供 `MatrixControllerScreen`、`TianshuSupercomputerControllerScreen` 与 `LargeFactoryScreen` 左侧栏的「结构预览」按钮统一打开。
 - 原 `LargeFactoryProjection` 与 `LargeFactoryPreviewScreen` 已移除。
+
+## 自动化验证
+
+- 单元测试 `MultiblockSharedLogicTest`：覆盖三套 Scanner 四向坐标等价、自由投影贴地与前向展开、可选空气与示例位分类、自动逐层推进及搭建排序。
+- 服务端测试 `runLargeFactoryGameTestServer`：39/39 通过（验证共享 `MultiblockAutoBuilder` 驱动下的生存/创造搭建、防破坏事件拦截与预算控制）。
+- 客户端实机探针 `SharedMultiblockClientProbe`（`runSharedMultiblockClient`）：串联验证矩阵、天枢超算与大型过载处理工厂的控制器预览按钮、通用预览弹窗、`AUTO_LAYER` 世界投影、逐层推进、错放红框、完工自动关闭与共享自动搭建。
+

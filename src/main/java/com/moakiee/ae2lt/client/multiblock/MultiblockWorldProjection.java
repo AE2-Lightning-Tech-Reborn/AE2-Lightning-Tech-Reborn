@@ -406,10 +406,8 @@ public final class MultiblockWorldProjection {
         var camera = event.getCamera().getPosition();
         var buffers = client.renderBuffers().bufferSource();
         var type = RenderType.entityTranslucent(InventoryMenu.BLOCK_ATLAS);
-        var requiredGhost = new GhostVertexConsumer(buffers.getBuffer(type), 96);
-        var optionalGhost = new GhostVertexConsumer(buffers.getBuffer(type), 60);
+        var wrongPositions = new ArrayList<BlockPos>();
         boolean renderedGhost = false;
-        boolean renderedLines = false;
         boolean allLoaded = true;
 
         pose.pushPose();
@@ -428,27 +426,24 @@ public final class MultiblockWorldProjection {
                     if (status == CellStatus.SATISFIED) {
                         continue;
                     }
+                    if (status == CellStatus.WRONG_BLOCK) {
+                        wrongPositions.add(cell.worldPos());
+                        continue;
+                    }
+                    int alpha = status == CellStatus.MISSING_OPTIONAL_EXAMPLE ? 60 : 96;
                     pose.pushPose();
                     try {
                         var pos = cell.worldPos();
                         pose.translate(pos.getX(), pos.getY(), pos.getZ());
-                        if (status == CellStatus.WRONG_BLOCK) {
-                            LevelRenderer.renderLineBox(pose, buffers.getBuffer(RenderType.lines()),
-                                    -0.002, -0.002, -0.002, 1.002, 1.002, 1.002, 1.0f, 0.2f, 0.2f, 0.9f);
-                            renderedLines = true;
-                        } else {
-                            var consumer = status == CellStatus.MISSING_OPTIONAL_EXAMPLE
-                                    ? optionalGhost : requiredGhost;
-                            client.getBlockRenderer().renderSingleBlock(
-                                    cell.rotatedState(),
-                                    pose,
-                                    ignored -> consumer,
-                                    LightTexture.FULL_BRIGHT,
-                                    OverlayTexture.NO_OVERLAY,
-                                    ModelData.EMPTY,
-                                    type);
-                            renderedGhost = true;
-                        }
+                        client.getBlockRenderer().renderSingleBlock(
+                                cell.rotatedState(),
+                                pose,
+                                ignored -> new GhostVertexConsumer(buffers.getBuffer(type), alpha),
+                                LightTexture.FULL_BRIGHT,
+                                OverlayTexture.NO_OVERLAY,
+                                ModelData.EMPTY,
+                                type);
+                        renderedGhost = true;
                     } finally {
                         pose.popPose();
                     }
@@ -457,13 +452,24 @@ public final class MultiblockWorldProjection {
             if (renderedGhost) {
                 buffers.endBatch(type);
             }
-            if (renderedLines) {
+            if (!wrongPositions.isEmpty()) {
+                var lineBuffer = buffers.getBuffer(RenderType.lines());
+                for (var pos : wrongPositions) {
+                    pose.pushPose();
+                    try {
+                        pose.translate(pos.getX(), pos.getY(), pos.getZ());
+                        LevelRenderer.renderLineBox(pose, lineBuffer,
+                                -0.002, -0.002, -0.002, 1.002, 1.002, 1.002, 1.0f, 0.2f, 0.2f, 0.9f);
+                    } finally {
+                        pose.popPose();
+                    }
+                }
                 buffers.endBatch(RenderType.lines());
             }
         } finally {
             pose.popPose();
         }
-        if (session.mode == ProjectionLayerMode.FULL && allLoaded && !renderedGhost && !renderedLines) {
+        if (session.mode == ProjectionLayerMode.FULL && allLoaded && !renderedGhost && wrongPositions.isEmpty()) {
             var title = session.recipe.title();
             clear();
             announce(client, Component.translatable("ae2lt.multiblock.projection.complete", title)

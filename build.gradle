@@ -233,6 +233,13 @@ neoForge {
             programArguments.addAll '--username', 'FactoryQA', '--quickPlaySingleplayer', 'FactoryQA'
         }
 
+        sharedMultiblockClient {
+            client()
+            gameDirectory = project.file('build/shared-multiblock-client')
+            systemProperty 'ae2lt.sharedMultiblockClientProbe', 'true'
+            programArguments.addAll '--username', 'MultiblockQA', '--quickPlaySingleplayer', 'SharedMultiblockQA'
+        }
+
         tianshuUploadAliasClient {
             client()
             gameDirectory = project.file('build/tianshu-upload-alias-client')
