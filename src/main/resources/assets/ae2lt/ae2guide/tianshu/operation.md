@@ -37,3 +37,8 @@ The **Tianshu Supercomputer Controller** UI exposes **CPU Algorithm Selection** 
 
 * Multiple jobs run concurrently on one Tianshu Supercomputer. Each accepted job reserves the crafting storage required by its plan and releases it upon completion or cancellation.
 * Active jobs share the global per-tick successful dispatch cap while tracking individual per-job copy budgets.
+
+## Experimental Dispatch & Auto-Loop
+
+* **Global Adaptive Doubling (experimental)**: Toggled on the Controller toolbar. Enables dynamic batch sizing for **ordinary pattern providers** dispatched by this Tianshu (Overloaded Pattern Providers keep their own toggle; blocking or crafting-lock modes fall back to single copies).
+* **Auto-Loop (experimental)**: Toggled on the crafting confirmation screen to plan growing loops directly from ordinary patterns without pre-encoding closed-loop patterns. Startup seeds can be managed **smartly** or capped manually (`1–32767×`) and are returned upon completion. Cancelling a job preserves the seed-return step by default (cancel again to force-stop); storing seeds in a Tianshu Seed Storage and ensuring reliable output return is recommended.
