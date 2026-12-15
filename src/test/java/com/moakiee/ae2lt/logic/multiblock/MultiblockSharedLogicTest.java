@@ -136,7 +136,7 @@ class MultiblockSharedLogicTest {
     }
 
     @Test
-    void buildOrderAndPositionFormattingAndModeCycleAreDeterministic() {
+    void buildOrderAndPositionFormattingAreDeterministic() {
         var positions = new java.util.ArrayList<>(List.of(
                 new BlockPos(2, 2, 2),
                 new BlockPos(0, 0, 2),
@@ -155,10 +155,5 @@ class MultiblockSharedLogicTest {
                 new BlockPos(10, 11, 12),
                 new BlockPos(13, 14, 15))).getString();
         assertEquals("[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12], ...", formatted);
-
-        assertEquals(ProjectionLayerMode.FULL, ProjectionLayerMode.AUTO_LAYER.nextCycle());
-        assertEquals(ProjectionLayerMode.UP_TO, ProjectionLayerMode.FULL.nextCycle());
-        assertEquals(ProjectionLayerMode.SINGLE, ProjectionLayerMode.UP_TO.nextCycle());
-        assertEquals(ProjectionLayerMode.AUTO_LAYER, ProjectionLayerMode.SINGLE.nextCycle());
     }
 }

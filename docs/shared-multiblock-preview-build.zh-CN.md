@@ -21,12 +21,12 @@
 
 - `MultiblockProjectionSpec` / `MultiblockProjectionRegistry`：将每个 `MultiblockStructureRecipe` 绑定到对应控制器方块、`FACING` 属性、模板基准朝向与放置朝向策略；后续新多方块只需追加注册即可接入。
 - `MultiblockWorldProjection`：
-  - 所有多方块默认采用 **自动逐层（`AUTO_LAYER`）**，仅渲染当前最低未完成层，搭完一层自动升至下一层，全部就绪后自动关闭；同时支持在预览界面切换为全部层、累加层或单层。
+  - 所有多方块默认采用 **自动逐层（`AUTO_LAYER`）**，仅渲染当前最低未完成层，搭完一层自动升至下一层，全部就绪后自动关闭；在预览界面切换为单层或累加层后开启投影则会跟随该层视图。
   - 激活时按层预计算旋转后的世界坐标与 `BlockState`，渲染阶段零重复旋转计算。
   - 区分必填缺失（青蓝虚影）、可选留空（如矩阵 `PATTERN_BAY` 合法留空不误报）、可选示例位（未放置任意同类方块前淡色提示）与错放方块（红色线框）。
   - JEI/EMI 准星触发时：瞄准对应控制器直接吸附其坐标与朝向；自由落点自动按 `controller.y` 向上抬升，确保最底层贴合地面且沿玩家视线向前展开。
 - `MultiblockIssueHighlighter`：抽离自原大型工厂诊断渲染，提供通用的穿墙脉冲线框高亮。
-- `MultiblockPreviewScreen`：通用独立预览弹窗，供 `MatrixControllerScreen`、`TianshuSupercomputerControllerScreen` 与 `LargeFactoryScreen` 左侧栏的「结构预览」按钮统一打开。
+- `MultiblockPreviewScreen`：通用独立预览弹窗，供 `MatrixControllerScreen`、`TianshuSupercomputerControllerScreen` 与 `LargeFactoryScreen` 左侧栏的「结构预览」按钮统一打开，底部提供「世界投影」「自动搭建」「返回」。
 - 原 `LargeFactoryProjection` 与 `LargeFactoryPreviewScreen` 已移除。
 
 ## 自动化验证

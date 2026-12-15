@@ -105,7 +105,8 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
             boolean firmament = minecraft.level.getBlockState(center).is(ModBlocks.FIRMAMENT_CONVERSION_CORE.get());
             minecraft.setScreen(new MultiblockPreviewScreen(this,
                     MultiblockStructureRecipes.largeFactory(firmament),
-                    menu.position(), facing));
+                    menu.position(), facing,
+                    () -> send(LargeFactoryMenu.BUILD)));
             return;
         }
         if (action == LargeFactoryMenu.PAGE_NEXT) menu.setPage(menu.page() + 1);

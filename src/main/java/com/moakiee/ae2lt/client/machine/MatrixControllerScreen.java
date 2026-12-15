@@ -80,7 +80,8 @@ public class MatrixControllerScreen extends MultiblockControllerScreen<MatrixCon
                 this,
                 MultiblockStructureRecipes.matrix(),
                 pos,
-                facing));
+                facing,
+                () -> sendAction(MatrixControllerActionPacket.Action.AUTO_BUILD)));
     }
 
     private void sendAction(MatrixControllerActionPacket.Action action) {

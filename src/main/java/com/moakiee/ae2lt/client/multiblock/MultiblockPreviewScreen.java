@@ -29,9 +29,8 @@ public final class MultiblockPreviewScreen extends Screen implements Interactive
     private final BlockPos controller;
     private final Direction facing;
     private final InteractiveMultiblockPreview preview;
-    private ProjectionLayerMode projectionMode;
+    private final Runnable autoBuildAction;
     private Button projectionButton;
-    private Button modeButton;
     private int left;
     private int top;
     private boolean pendingSelection;
@@ -42,13 +41,14 @@ public final class MultiblockPreviewScreen extends Screen implements Interactive
             Screen parent,
             MultiblockStructureRecipe recipe,
             BlockPos controller,
-            Direction facing) {
+            Direction facing,
+            Runnable autoBuildAction) {
         super(recipe.title());
         this.parent = parent;
         this.recipe = recipe;
         this.controller = controller.immutable();
         this.facing = facing;
-        this.projectionMode = MultiblockWorldProjection.activeModeOrDefault(recipe);
+        this.autoBuildAction = autoBuildAction;
         this.preview = new InteractiveMultiblockPreview(
                 recipe,
                 InteractiveMultiblockPreview.DEFAULT_WIDTH,
@@ -58,28 +58,26 @@ public final class MultiblockPreviewScreen extends Screen implements Interactive
     }
 
     private void toggleWorldProjection() {
-        var mode = resolveModeForToggle();
+        var mode = preview.hasExplicitLayerFilter()
+                ? preview.projectionMode()
+                : ProjectionLayerMode.AUTO_LAYER;
         MultiblockWorldProjection.toggle(recipe, controller, facing, mode, preview.selectedLayer());
+        closeToWorld();
+    }
+
+    private void triggerAutoBuild() {
+        if (autoBuildAction != null) {
+            autoBuildAction.run();
+        }
+        closeToWorld();
+    }
+
+    private void closeToWorld() {
         var mc = Minecraft.getInstance();
         if (mc.player != null) {
             mc.player.closeContainer();
         } else {
             onClose();
-        }
-    }
-
-    private ProjectionLayerMode resolveModeForToggle() {
-        if (projectionMode == ProjectionLayerMode.AUTO_LAYER && preview.hasExplicitLayerFilter()) {
-            return preview.projectionMode();
-        }
-        return projectionMode;
-    }
-
-    private void cycleProjectionMode() {
-        projectionMode = projectionMode.nextCycle();
-        updateButtonLabels();
-        if (MultiblockWorldProjection.isActiveFor(recipe, controller, facing)) {
-            MultiblockWorldProjection.toggle(recipe, controller, facing, projectionMode, preview.selectedLayer());
         }
     }
 
@@ -89,9 +87,6 @@ public final class MultiblockPreviewScreen extends Screen implements Interactive
             projectionButton.setMessage(Component.translatable(
                     active ? "ae2lt.multiblock.projection.button_off" : "ae2lt.multiblock.projection.button_on"));
         }
-        if (modeButton != null) {
-            modeButton.setMessage(Component.translatable(projectionMode.translationKey()));
-        }
     }
 
     @Override
@@ -99,21 +94,34 @@ public final class MultiblockPreviewScreen extends Screen implements Interactive
         left = (width - InteractiveMultiblockPreview.DEFAULT_WIDTH) / 2;
         top = (height - InteractiveMultiblockPreview.DEFAULT_HEIGHT - 24) / 2;
         int buttonY = top + InteractiveMultiblockPreview.DEFAULT_HEIGHT + 4;
-        projectionButton = addRenderableWidget(Button.builder(
-                        Component.translatable("ae2lt.multiblock.projection.button_on"),
-                        ignored -> toggleWorldProjection())
-                .bounds(left + 4, buttonY, 108, 20)
-                .build());
-        modeButton = addRenderableWidget(Button.builder(
-                        Component.translatable(projectionMode.translationKey()),
-                        ignored -> cycleProjectionMode())
-                .bounds(left + 116, buttonY, 104, 20)
-                .build());
-        addRenderableWidget(Button.builder(
-                        Component.translatable("gui.back"),
-                        ignored -> onClose())
-                .bounds(left + 224, buttonY, 72, 20)
-                .build());
+        if (autoBuildAction != null) {
+            projectionButton = addRenderableWidget(Button.builder(
+                            Component.translatable("ae2lt.multiblock.projection.button_on"),
+                            ignored -> toggleWorldProjection())
+                    .bounds(left + 4, buttonY, 108, 20)
+                    .build());
+            addRenderableWidget(Button.builder(
+                            Component.translatable("ae2lt.multiblock.gui.auto_build"),
+                            ignored -> triggerAutoBuild())
+                    .bounds(left + 116, buttonY, 104, 20)
+                    .build());
+            addRenderableWidget(Button.builder(
+                            Component.translatable("gui.back"),
+                            ignored -> onClose())
+                    .bounds(left + 224, buttonY, 72, 20)
+                    .build());
+        } else {
+            projectionButton = addRenderableWidget(Button.builder(
+                            Component.translatable("ae2lt.multiblock.projection.button_on"),
+                            ignored -> toggleWorldProjection())
+                    .bounds(left + 20, buttonY, 126, 20)
+                    .build());
+            addRenderableWidget(Button.builder(
+                            Component.translatable("gui.back"),
+                            ignored -> onClose())
+                    .bounds(left + 154, buttonY, 126, 20)
+                    .build());
+        }
         updateButtonLabels();
     }
 

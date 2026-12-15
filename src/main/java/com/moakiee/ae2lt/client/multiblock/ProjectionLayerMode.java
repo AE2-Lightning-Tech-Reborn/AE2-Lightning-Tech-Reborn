@@ -11,15 +11,6 @@ public enum ProjectionLayerMode {
     /** Renders only the selected layer. */
     SINGLE;
 
-    public ProjectionLayerMode nextCycle() {
-        return switch (this) {
-            case AUTO_LAYER -> FULL;
-            case FULL -> UP_TO;
-            case UP_TO -> SINGLE;
-            case SINGLE -> AUTO_LAYER;
-        };
-    }
-
     public String translationKey() {
         return switch (this) {
             case AUTO_LAYER -> "ae2lt.multiblock.projection.mode.auto_layer";

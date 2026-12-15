@@ -114,7 +114,8 @@ public class TianshuSupercomputerControllerScreen
                 this,
                 MultiblockStructureRecipes.tianshu(),
                 pos,
-                facing));
+                facing,
+                () -> sendAction(TianshuControllerActionPacket.Action.AUTO_BUILD)));
     }
 
     private void sendAction(TianshuControllerActionPacket.Action action) {

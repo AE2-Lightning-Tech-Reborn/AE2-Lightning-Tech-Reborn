@@ -254,11 +254,11 @@ public final class MultiblockWorldProjection {
             ProjectionLayerMode mode,
             int selectedLayer) {
         active = new Session(client.level, recipe, spec, anchor, facing, mode, selectedLayer);
-        announce(client, Component.translatable(
-                "ae2lt.multiblock.projection.enabled",
-                recipe.title(),
-                Component.translatable(mode.translationKey()))
-                .withStyle(ChatFormatting.AQUA));
+        Component message = mode == ProjectionLayerMode.AUTO_LAYER
+                ? Component.translatable("ae2lt.multiblock.projection.enabled_simple", recipe.title())
+                : Component.translatable("ae2lt.multiblock.projection.enabled",
+                        recipe.title(), Component.translatable(mode.translationKey()));
+        announce(client, message.copy().withStyle(ChatFormatting.AQUA));
     }
 
     private static void announce(Minecraft client, Component message) {
