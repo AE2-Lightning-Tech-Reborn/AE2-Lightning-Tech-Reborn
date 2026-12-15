@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.blockentity;
 
+import com.moakiee.ae2lt.integration.neoeco.NeoEcoIntegration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -89,7 +90,7 @@ public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
         super(ModBlockEntities.OVERLOADED_IO_PORT.get(), pos, state);
         input.setFilter(new appeng.util.inv.filter.IAEItemFilter() {
             @Override public boolean allowInsert(InternalInventory inv, int slot, ItemStack stack) {
-                return StorageCells.isCellHandled(stack);
+                return StorageCells.isCellHandled(stack) || NeoEcoIntegration.handlesCell(stack);
             }
         });
         filter.setFilter(new appeng.util.inv.filter.IAEItemFilter() {
@@ -222,6 +223,7 @@ public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
             var scan = scans[slot];
             if (scan == null || scan.stack != stack || scan.mode != mode) {
                 var cell = StorageCells.getCellInventory(stack, this::saveChanges);
+                if (cell == null) cell = NeoEcoIntegration.openCell(stack, this::saveChanges);
                 scan = new Scan(stack, cell, mode);
                 scans[slot] = scan;
             }
