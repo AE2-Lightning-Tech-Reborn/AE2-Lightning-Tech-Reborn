@@ -1,0 +1,30 @@
+# 通用多方块预览、世界投影与自动搭建抽离说明
+
+## 目标与覆盖范围
+
+将原绑定于大型过载处理工厂的多方块预览界面、世界蓝图投影与穿墙诊断高亮，以及矩阵 / 天枢超算 / 大型工厂三套分散的自动搭建逻辑，抽离为全模组共享基础设施：
+
+- **天枢物质扭曲矩阵**（`7×11×7`，基准朝向 `EAST`，控制器局部坐标 `(0, 5, 3)`）
+- **天枢超算**（`7×7×7`，基准朝向 `WEST`，控制器局部坐标 `(6, 0, 3)`）
+- **大型过载处理工厂 / 苍穹专用版**（`3×3×3`，基准朝向 `NORTH`，控制器局部坐标 `(1, 1, 0)`）
+
+## 公共坐标与自动搭建（`com.moakiee.ae2lt.logic.multiblock`）
+
+- `MultiblockOrientation`：统一所有多方块的水平右手旋转公式与自由放置朝向计算；客户端世界投影与服务端自动搭建共用同一套数学约定。
+- `MultiblockAutoBuilder<T>`：统一服务端渐进式自动搭建会话状态机，封装玩家有效性检查、区块加载检查、基于 `PlayerWorldActions.placeBlock` 的防破坏保护事件与回滚、生存扣材 / 创造免耗、放置音效、以及完成/受阻/缺材回调。
+  - `Policy.STEP_BY_STEP`：矩阵与天枢超算使用（逐格有序搭建、受阻或中途缺材立即中止）。
+  - `Policy.BATCH_BEST_EFFORT`：大型过载处理工厂使用（每 tick 最多 16 格，接入 `LargeFactoryWorkBudget` 预算，按背包已有材料尽量补齐框架与外壳）。
+- `MultiblockAutoBuildSupport`：统一自下而上（由控制器向外扩展）的搭建排序、背包物品计数/消耗、缺材/受阻坐标格式化与放置音效。
+- `MatrixControllerBlockEntity`、`TianshuSupercomputerControllerBlockEntity` 与 `LargeFactoryBuilder` 均已迁移至该共享引擎。
+
+## 通用世界投影、诊断高亮与预览界面（`com.moakiee.ae2lt.client.multiblock`）
+
+- `MultiblockProjectionSpec` / `MultiblockProjectionRegistry`：将每个 `MultiblockStructureRecipe` 绑定到对应控制器方块、`FACING` 属性、模板基准朝向与放置朝向策略；后续新多方块只需追加注册即可接入。
+- `MultiblockWorldProjection`：
+  - 所有多方块默认采用 **自动逐层（`AUTO_LAYER`）**，仅渲染当前最低未完成层，搭完一层自动升至下一层，全部就绪后自动关闭；同时支持在预览界面切换为全部层、累加层或单层。
+  - 激活时按层预计算旋转后的世界坐标与 `BlockState`，渲染阶段零重复旋转计算。
+  - 区分必填缺失（青蓝虚影）、可选留空（如矩阵 `PATTERN_BAY` 合法留空不误报）、可选示例位（未放置任意同类方块前淡色提示）与错放方块（红色线框）。
+  - JEI/EMI 准星触发时：瞄准对应控制器直接吸附其坐标与朝向；自由落点自动按 `controller.y` 向上抬升，确保最底层贴合地面且沿玩家视线向前展开。
+- `MultiblockIssueHighlighter`：抽离自原大型工厂诊断渲染，提供通用的穿墙脉冲线框高亮。
+- `MultiblockPreviewScreen`：通用独立预览弹窗，供 `MatrixControllerScreen`、`TianshuSupercomputerControllerScreen` 与 `LargeFactoryScreen` 左侧栏的「结构预览」按钮统一打开。
+- 原 `LargeFactoryProjection` 与 `LargeFactoryPreviewScreen` 已移除。

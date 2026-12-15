@@ -798,6 +798,7 @@ public final class LargeFactoryGameTests {
         } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
         players.put(player.getUUID(), player);
         try {
+            int buildBefore = LargeFactoryWorkBudget.snapshot(level)[LargeFactoryWorkBudget.Work.BUILD.ordinal()];
             var builder = new LargeFactoryBuilder(); builder.start(player); builder.tick(controller);
             h.assertTrue(level.getBlockState(protectedPos).isAir(), "cancelled placement cannot bypass protection");
             int placed = 0;
@@ -813,7 +814,8 @@ public final class LargeFactoryGameTests {
                         LargeFactoryStructure.CORE, Direction.NORTH)).isAir(), "builder leaves processing core to the player");
             }
             h.assertTrue(player.getMainHandItem().is(Items.DIAMOND), "held item restored after building");
-            h.assertTrue(LargeFactoryWorkBudget.snapshot(level)[LargeFactoryWorkBudget.Work.BUILD.ordinal()] <= 16, "bounded per-tick builder work");
+            int buildUsed = LargeFactoryWorkBudget.snapshot(level)[LargeFactoryWorkBudget.Work.BUILD.ordinal()] - buildBefore;
+            h.assertTrue(buildUsed > 0 && buildUsed <= 16, "bounded per-tick builder work: " + buildUsed);
         } finally { players.remove(player.getUUID()); net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(denied); }
         h.succeed();
     }
