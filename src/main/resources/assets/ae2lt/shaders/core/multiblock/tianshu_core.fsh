@@ -1,14 +1,15 @@
 #version 330
+#extension GL_ARB_separate_shader_objects : require
 
-#moj_import <minecraft:globals.glsl>
+#include <minecraft:globals.glsl>
 #define EffectTime (GameTime * 1200.0)
 
-in vec4 vertexColor;
-in vec3 effectNormal;
-in vec3 viewNormal;
-in float pulse;
+layout(location = 0) in vec4 vertexColor;
+layout(location = 1) in vec3 effectNormal;
+layout(location = 3) in vec3 viewNormal;
+layout(location = 4) in float pulse;
 
-out vec4 fragColor;
+layout(location = 0) out vec4 fragColor;
 
 void main() {
     vec3 n = normalize(effectNormal);

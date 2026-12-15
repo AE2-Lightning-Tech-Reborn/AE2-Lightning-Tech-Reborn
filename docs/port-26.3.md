@@ -13,7 +13,7 @@ Set-Location '..\ae2lt'
 
 AE2LT 默认读取同级 Thunderbolt 的成品；其他目录布局可传 `-Pthunderbolt_local_jar=<完整 JAR 路径>`。两个项目的输出均在各自的 `build/libs`。首次构建需联网，已有缓存时可加 `--offline`。
 
-客户端和服务端均安装 `ae2lt-2.1.4-beta4+26.3.jar`、`thunderbolt-2.0.3+26.3.jar`，以及 Minecraft 26.3 对应的 AE2 和 GuideME。实际验证版本：NeoForge **26.3.0.118**、AE2 **26.3.2-alpha**、GuideME **26.3.7-alpha**。AE2WTLib **26.3.2-beta** 的 API 已嵌入 AE2LT；其完整模组不是启动必需依赖。不应搭配旧 Minecraft 的同名 JAR。
+客户端和服务端均安装 `ae2lt-2.1.5+26.3.jar`、`thunderbolt-2.0.3+26.3.jar`，以及 Minecraft 26.3 对应的 AE2 和 GuideME。实际验证版本：NeoForge **26.3.0.118**、AE2 **26.3.2-alpha**、GuideME **26.3.7-alpha**。AE2WTLib **26.3.2-beta** 的 API 已嵌入 AE2LT；其完整模组不是启动必需依赖。不应搭配旧 Minecraft 的同名 JAR。
 
 ## 移植范围
 

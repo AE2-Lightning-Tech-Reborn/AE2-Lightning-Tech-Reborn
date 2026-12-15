@@ -19,14 +19,14 @@ class CoreEffectShaderSourceContractTest {
 
         assertAll(
                 () -> assertTrue(shader.startsWith("#version 330")),
-                () -> assertTrue(shader.contains("in vec3 Position;")),
-                () -> assertTrue(shader.contains("in vec4 Color;")),
-                () -> assertTrue(shader.contains("in vec3 Normal;")),
-                () -> assertTrue(shader.contains("#moj_import <minecraft:dynamictransforms.glsl>")),
-                () -> assertTrue(shader.contains("#moj_import <minecraft:projection.glsl>")),
-                () -> assertTrue(shader.contains("#moj_import <minecraft:globals.glsl>")),
+                () -> assertTrue(shader.contains("layout(location = 0) in vec3 Position;")),
+                () -> assertTrue(shader.contains("layout(location = 1) in vec4 Color;")),
+                () -> assertTrue(shader.contains("layout(location = 2) in vec3 Normal;")),
+                () -> assertTrue(shader.contains("#include <minecraft:dynamictransforms.glsl>")),
+                () -> assertTrue(shader.contains("#include <minecraft:projection.glsl>")),
+                () -> assertTrue(shader.contains("#include <minecraft:globals.glsl>")),
                 () -> assertTrue(shader.contains("#define EffectTime (GameTime * 1200.0)")),
-                () -> assertFalse(shader.contains("layout(location")),
+                () -> assertTrue(shader.contains("#extension GL_ARB_separate_shader_objects : require")),
                 () -> assertFalse(shader.contains("VeilRenderTime")));
     }
 

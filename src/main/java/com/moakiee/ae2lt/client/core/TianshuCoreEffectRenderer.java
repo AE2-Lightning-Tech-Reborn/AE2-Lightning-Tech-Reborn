@@ -12,7 +12,7 @@ import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
@@ -58,8 +58,7 @@ public final class TianshuCoreEffectRenderer
         if (!output.visible) {
             return;
         }
-        Direction facing = blockState.getValue(TianshuSupercomputerControllerBlock.FACING);
-        BlockPos center = TianshuMultiblockScanner.worldPos(controller.getBlockPos(), CORE_LOCAL, facing);
+        BlockPos center = coreCenter(controller);
         boolean working = blockState.hasProperty(TianshuSupercomputerControllerBlock.WORKING)
                 && blockState.getValue(TianshuSupercomputerControllerBlock.WORKING);
         double renderTick = controller.getLevel().getGameTime() + partialTick;
@@ -81,6 +80,16 @@ public final class TianshuCoreEffectRenderer
         stack.translate(state.x, state.y, state.z);
         CoreEffectGeometry.renderTianshu(stack, collector, CORE_PALETTE, state.stepPhase, state.spinDegrees);
         stack.popPose();
+    }
+
+    private static BlockPos coreCenter(TianshuSupercomputerControllerBlockEntity controller) {
+        return TianshuMultiblockScanner.worldPos(controller.getBlockPos(), CORE_LOCAL,
+                controller.getBlockState().getValue(TianshuSupercomputerControllerBlock.FACING));
+    }
+
+    @Override
+    public AABB getRenderBoundingBox(TianshuSupercomputerControllerBlockEntity controller) {
+        return new AABB(coreCenter(controller)).inflate(2.0D);
     }
 
     @Override

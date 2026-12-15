@@ -1,5 +1,6 @@
 {
   "textures": {
+    "particle": "#lightsMedium",
     "lightsBright": "ae2lt:part/tianshu_pattern_encoding_terminal_bright",
     "lightsMedium": "ae2lt:part/tianshu_pattern_encoding_terminal_dark",
     "lightsDark": "ae2lt:part/tianshu_pattern_encoding_terminal_medium"

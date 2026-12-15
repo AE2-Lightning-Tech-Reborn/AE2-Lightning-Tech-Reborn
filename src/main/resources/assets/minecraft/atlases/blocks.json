@@ -1,0 +1,9 @@
+{
+  "sources": [
+    {
+      "type": "minecraft:single",
+      "resource": "ae2lt:item/lightning_collapse_matrix",
+      "sprite": "ae2lt:block/lightning_collapse_matrix"
+    }
+  ]
+}

@@ -1,17 +1,18 @@
 #version 330
-#moj_import <minecraft:dynamictransforms.glsl>
-#moj_import <minecraft:projection.glsl>
+#extension GL_ARB_separate_shader_objects : require
+#include <minecraft:dynamictransforms.glsl>
+#include <minecraft:projection.glsl>
 
-in vec3 Position;
-in vec4 Color;
-in vec2 UV0;
-in ivec2 UV2;
+layout(location = 0) in vec3 Position;
+layout(location = 1) in vec4 Color;
+layout(location = 2) in vec2 UV0;
+layout(location = 3) in ivec2 UV2;
 
 
 
-out vec2 surfaceUV;
-out vec4 surfaceShade;
-out vec2 modelDepthHeight;
+layout(location = 0) out vec2 surfaceUV;
+layout(location = 1) out vec4 surfaceShade;
+layout(location = 2) out vec2 modelDepthHeight;
 
 void main() {
     gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);

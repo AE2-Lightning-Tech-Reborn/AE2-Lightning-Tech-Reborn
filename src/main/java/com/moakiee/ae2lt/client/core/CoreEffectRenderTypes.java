@@ -5,12 +5,12 @@ import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 
 final class CoreEffectRenderTypes {
-    private static final RenderType TIANSHU = create("tianshu", CoreEffectShaders.tianshu(), true);
-    private static final RenderType MATRIX_CORE = create("matrix_core", CoreEffectShaders.matrixCore(), true);
-    private static final RenderType MATRIX_GLOW = create("matrix_glow", CoreEffectShaders.matrixGlow(), false);
-    private static final RenderType TIANSHU_FALLBACK = create("tianshu_fallback", CoreEffectShaders.tianshuFallback(), true);
-    private static final RenderType MATRIX_CORE_FALLBACK = create("matrix_core_fallback", CoreEffectShaders.matrixCoreFallback(), true);
-    private static final RenderType MATRIX_GLOW_FALLBACK = create("matrix_glow_fallback", CoreEffectShaders.matrixGlowFallback(), false);
+    private static final RenderType TIANSHU = create("tianshu", CoreEffectShaders.tianshu());
+    private static final RenderType MATRIX_CORE = create("matrix_core", CoreEffectShaders.matrixCore());
+    private static final RenderType MATRIX_GLOW = create("matrix_glow", CoreEffectShaders.matrixGlow());
+    private static final RenderType TIANSHU_FALLBACK = create("tianshu_fallback", CoreEffectShaders.tianshuFallback());
+    private static final RenderType MATRIX_CORE_FALLBACK = create("matrix_core_fallback", CoreEffectShaders.matrixCoreFallback());
+    private static final RenderType MATRIX_GLOW_FALLBACK = create("matrix_glow_fallback", CoreEffectShaders.matrixGlowFallback());
 
     private CoreEffectRenderTypes() {
     }
@@ -27,11 +27,8 @@ final class CoreEffectRenderTypes {
         return shaderPackActive ? MATRIX_GLOW_FALLBACK : MATRIX_GLOW;
     }
 
-    private static RenderType create(String name, RenderPipeline pipeline, boolean sortOnUpload) {
+    private static RenderType create(String name, RenderPipeline pipeline) {
         var builder = RenderSetup.builder(pipeline);
-        if (sortOnUpload) {
-            builder.sortOnUpload();
-        }
         return RenderType.create("ae2lt_core_effect_" + name, builder.createRenderSetup());
     }
 }

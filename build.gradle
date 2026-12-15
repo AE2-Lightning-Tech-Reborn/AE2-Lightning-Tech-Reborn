@@ -7,6 +7,10 @@ plugins {
 
 def releaseTag = System.getenv('TAG')?.trim()
 version = releaseTag ?: mod_version
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
 def resolvedProjectVersion = project.version.toString()
 group = mod_group_id
 

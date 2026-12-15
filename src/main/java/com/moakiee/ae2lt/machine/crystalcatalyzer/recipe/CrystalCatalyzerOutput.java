@@ -33,7 +33,7 @@ import net.minecraft.world.item.ItemStackTemplate;
  * <p>采用 tag 形式可以让多模组装包里"任何一个 amethyst 粉物品"都能被识别，无需为每个潜在模组写一份配方。</p>
  */
 public sealed interface CrystalCatalyzerOutput
-        permits CrystalCatalyzerOutput.OfItem, CrystalCatalyzerOutput.OfTag, CrystalHarvestOutput {
+        permits CrystalCatalyzerOutput.OfItem, CrystalCatalyzerOutput.OfTag, CrystalHarvestOutput, CrystalCatalyzerOutput.Unavailable {
 
     Codec<CrystalCatalyzerOutput> ITEM_OR_TAG_CODEC = Codec.either(OfTag.CODEC, ItemStackTemplate.CODEC)
             .xmap(
@@ -42,6 +42,7 @@ public sealed interface CrystalCatalyzerOutput
                         case OfTag tag -> Either.left(tag);
                         case OfItem item -> Either.right(item.stack());
                         case CrystalHarvestOutput ignored -> throw new IllegalArgumentException("Expected item or tag output");
+                        case Unavailable ignored -> throw new IllegalArgumentException("Unavailable output is network-only");
                     });
 
     Codec<CrystalCatalyzerOutput> CODEC = Codec.either(CrystalHarvestOutput.CODEC, ITEM_OR_TAG_CODEC)
@@ -69,20 +70,16 @@ public sealed interface CrystalCatalyzerOutput
 
     private static void encode(RegistryFriendlyByteBuf buf, CrystalCatalyzerOutput output) {
         switch (output) {
-            case OfItem item -> {
-                buf.writeBoolean(false);
-                ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, item.resolve());
-            }
             case OfTag tag -> {
                 buf.writeBoolean(true);
                 buf.writeIdentifier(tag.tag().location());
                 ByteBufCodecs.VAR_INT.encode(buf, tag.count());
             }
-            case CrystalHarvestOutput harvest -> {
+            default -> {
                 // Loot tables and global loot modifiers are server-only. Send the resolved
                 // stack using the existing item format so viewers share the machine output.
                 buf.writeBoolean(false);
-                ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, harvest.resolve());
+                ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, output.resolve());
             }
         }
     }
@@ -93,8 +90,15 @@ public sealed interface CrystalCatalyzerOutput
             int count = ByteBufCodecs.VAR_INT.decode(buf);
             return new OfTag(TagKey.create(BuiltInRegistries.ITEM.key(), tagId), count);
         }
-        ItemStackTemplate stack = ItemStackTemplate.fromStack(ItemStack.OPTIONAL_STREAM_CODEC.decode(buf));
-        return new OfItem(stack);
+        var stack = ItemStack.OPTIONAL_STREAM_CODEC.decode(buf);
+        return stack.isEmpty() ? Unavailable.INSTANCE : ofItem(stack);
+    }
+
+    enum Unavailable implements CrystalCatalyzerOutput {
+        INSTANCE;
+
+        @Override public ItemStack resolve() { return ItemStack.EMPTY; }
+        @Override public int count() { return 0; }
     }
 
     record OfItem(ItemStackTemplate stack) implements CrystalCatalyzerOutput {

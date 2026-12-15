@@ -14,7 +14,7 @@ import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
@@ -58,9 +58,7 @@ public final class MatrixCoreEffectRenderer
         if (!output.visible) {
             return;
         }
-        Direction facing = controller.getOrientation();
-        BlockPos center = MatrixMultiblockScanner.worldPos(
-                controller.getBlockPos(), MatrixMultiblockTemplate.CRAFTING_CENTER_LOCAL, facing);
+        BlockPos center = coreCenter(controller);
         var component = MatrixMultiblockScanner.componentAt(controller.getLevel(), center);
         output.palette = palette(component);
         boolean working = blockState.hasProperty(MatrixControllerBlock.WORKING)
@@ -82,6 +80,16 @@ public final class MatrixCoreEffectRenderer
         stack.translate(state.x, state.y, state.z);
         CoreEffectGeometry.renderMatrix(stack, collector, state.palette, state.animation);
         stack.popPose();
+    }
+
+    private static BlockPos coreCenter(MatrixControllerBlockEntity controller) {
+        return MatrixMultiblockScanner.worldPos(controller.getBlockPos(),
+                MatrixMultiblockTemplate.CRAFTING_CENTER_LOCAL, controller.getOrientation());
+    }
+
+    @Override
+    public AABB getRenderBoundingBox(MatrixControllerBlockEntity controller) {
+        return new AABB(coreCenter(controller)).inflate(2.0D);
     }
 
     @Override

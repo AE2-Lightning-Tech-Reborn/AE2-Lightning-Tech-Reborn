@@ -48,6 +48,9 @@ import com.moakiee.ae2lt.item.FixedInfiniteCellItem.CellOutcome;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.repository.Pack;
+import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
@@ -62,6 +65,7 @@ import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.neoforged.neoforge.event.AddPackFindersEvent;
 import net.neoforged.neoforge.transfer.EmptyResourceHandler;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -398,6 +402,11 @@ public class AE2LightningTech {
         CREATIVE_MODE_TABS.register(modEventBus);
         modEventBus.addListener(ModAEKeyTypes::register);
         modEventBus.addListener(this::registerCapabilities);
+        if (ModBlocks.hasOverloadedPowerSupply()) {
+            modEventBus.addListener((AddPackFindersEvent event) -> event.addPackFinders(
+                    Identifier.fromNamespaceAndPath(MODID, "resourcepacks/appflux_guide"), PackType.CLIENT_RESOURCES,
+                    Component.literal("AE2LT: Applied Flux"), PackSource.BUILT_IN, true, Pack.Position.BOTTOM));
+        }
         modEventBus.addListener(this::commonSetup);
         modEventBus.addListener((net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent event) ->
                 event.enqueueWork(() -> {

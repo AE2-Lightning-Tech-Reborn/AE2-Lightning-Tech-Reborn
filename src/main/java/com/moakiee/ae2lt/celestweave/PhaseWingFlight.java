@@ -38,7 +38,7 @@ public final class PhaseWingFlight {
     }
 
     /** 26.1 uses the GLIDER data component in place of the removed item flight hooks. */
-    public static void syncGlider(Player player, ItemStack armor, boolean powered) {
+    public static void syncGlider(LivingEntity player, ItemStack armor, boolean powered) {
         if (!(armor.getItem() instanceof CelestweaveCoreItem)) {
             return;
         }

@@ -1,19 +1,20 @@
 #version 330
+#extension GL_ARB_separate_shader_objects : require
 
-in vec3 Position;
-in vec4 Color;
-in vec3 Normal;
+layout(location = 0) in vec3 Position;
+layout(location = 1) in vec4 Color;
+layout(location = 2) in vec3 Normal;
 
-#moj_import <minecraft:dynamictransforms.glsl>
-#moj_import <minecraft:projection.glsl>
-#moj_import <minecraft:globals.glsl>
+#include <minecraft:dynamictransforms.glsl>
+#include <minecraft:projection.glsl>
+#include <minecraft:globals.glsl>
 #define EffectTime (GameTime * 1200.0)
 
-out vec4 vertexColor;
-out vec3 effectNormal;
-out vec3 effectPosition;
-out vec3 viewNormal;
-out float pulse;
+layout(location = 0) out vec4 vertexColor;
+layout(location = 1) out vec3 effectNormal;
+layout(location = 2) out vec3 effectPosition;
+layout(location = 3) out vec3 viewNormal;
+layout(location = 4) out float pulse;
 
 void main() {
     vec3 normal = normalize(Normal);

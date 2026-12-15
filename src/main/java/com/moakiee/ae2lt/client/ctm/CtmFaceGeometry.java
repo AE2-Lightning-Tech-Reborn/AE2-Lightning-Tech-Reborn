@@ -90,6 +90,15 @@ public final class CtmFaceGeometry {
         float step = 1f / tile.source().gridSize();
         float u0 = tile.x() * step, u1 = u0 + step;
         float v0 = tile.y() * step, v1 = v0 + step;
+        if (transparency == Transparency.TRANSLUCENT) {
+            var contents = material.sprite().contents();
+            float insetU = 0.5f / contents.width();
+            float insetV = 0.5f / contents.height();
+            u0 += insetU;
+            u1 -= insetU;
+            v0 += insetV;
+            v1 -= insetV;
+        }
         return quad(side, tl, bl, br, tr, material, transparency, u0, v0, u1, v1);
     }
 

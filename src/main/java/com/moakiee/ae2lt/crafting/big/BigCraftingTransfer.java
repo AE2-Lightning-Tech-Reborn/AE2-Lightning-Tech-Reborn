@@ -27,6 +27,7 @@ record BigCraftingTransfer(BigInteger copies, Map<AEKey, BigInteger> inputs,
         if (remaining.signum() <= 0 || capacity <= 0) return ofEmpty();
         long copies = remaining.bitLength() > 63 ? capacity : Math.min(capacity, remaining.longValueExact());
         copies = Math.min(copies, supported(escrow, inputs, fixedInputs));
+        copies = Math.min(copies, bounded(inputs, fixedInputs));
         copies = Math.min(copies, bounded(outputs, fixedOutputs));
         return copies <= 0 ? ofEmpty() : of(copies, inputs, fixedInputs, outputs, fixedOutputs);
     }
@@ -59,26 +60,23 @@ record BigCraftingTransfer(BigInteger copies, Map<AEKey, BigInteger> inputs,
             if (once < 0 || each < 0) return 0;
             if (available.compareTo(BigInteger.valueOf(once)) < 0) return 0;
             if (each == 0) continue;
-            long affordable = available.subtract(BigInteger.valueOf(once)).divide(BigInteger.valueOf(each)).longValue();
-            copies = Math.min(copies, Math.max(0, affordable));
+            long affordable = BigAmounts.project(available.subtract(BigInteger.valueOf(once)).divide(BigInteger.valueOf(each)));
+            copies = Math.min(copies, affordable);
         }
-        return copies == Long.MAX_VALUE ? 0 : copies;
+        return copies;
     }
 
-    /** Copies whose scaled outputs still fit a non-negative BigInteger amount. */
-    private static long bounded(Map<AEKey, Long> outputs, Map<AEKey, Long> fixed) {
+    /** Copies whose scaled totals still fit the native long provider contract. */
+    private static long bounded(Map<AEKey, Long> units, Map<AEKey, Long> fixed) {
         long copies = Long.MAX_VALUE;
-        for (var entry : outputs.entrySet()) {
+        for (var entry : units.entrySet()) {
             long each = entry.getValue();
             long once = fixed.getOrDefault(entry.getKey(), 0L);
             if (each < 0 || once < 0) return 0;
             if (each == 0) continue;
-            var room = BigInteger.ONE.shiftLeft(BigAmounts.MAX_BITS).subtract(BigInteger.ONE)
-                    .subtract(BigInteger.valueOf(once));
-            if (room.signum() < 0) return 0;
-            copies = Math.min(copies, room.divide(BigInteger.valueOf(each)).longValue());
+            copies = Math.min(copies, (Long.MAX_VALUE - once) / each);
         }
-        return copies == Long.MAX_VALUE ? 0 : copies;
+        return copies;
     }
 
     private static Map<AEKey, BigInteger> scale(Map<AEKey, Long> each, Map<AEKey, Long> fixed, long copies) {

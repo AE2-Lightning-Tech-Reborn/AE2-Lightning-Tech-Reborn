@@ -60,7 +60,7 @@ public final class CoreEffectShaders {
                 .withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.PROJECTION)
                 .withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.GLOBALS)
                 .withColorTargetState(new ColorTargetState(additive ? BlendFunction.ADDITIVE : BlendFunction.TRANSLUCENT))
-                .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, writesDepth))
+                .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, writesDepth))
                 .withCull(false)
                 .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR_NORMAL)
                 .withPrimitiveTopology(com.mojang.renderpearl.api.pipeline.PrimitiveTopology.TRIANGLES)

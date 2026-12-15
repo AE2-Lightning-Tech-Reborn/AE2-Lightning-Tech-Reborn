@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.client.render;
 
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -15,6 +16,7 @@ public final class RainbowPigmeeShader {
             .withLocation(Identifier.parse("ae2lt:pipeline/rainbow_pigmee"))
             .withVertexShader(Identifier.parse("ae2lt:core/rainbow_pigmee"))
             .withFragmentShader(Identifier.parse("ae2lt:core/rainbow_pigmee"))
+            .withColorTargetState(ColorTargetState.DEFAULT)
             .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP)
                 .withPrimitiveTopology(com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS)
             .withDepthStencilState(DepthStencilState.DEFAULT).build();

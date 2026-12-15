@@ -449,6 +449,11 @@ public final class TimeWheelInputExtractor {
             this.remainingCopies = actualCopies;
         }
 
+        /** Container items (tools, buckets) that come back separately from the pattern outputs. */
+        public boolean hasRemainders() {
+            return remainders != null && !remainders.isEmpty();
+        }
+
         public boolean hasSharedInputs() {
             for (var counter : sharedPerBatch) {
                 if (counter.iterator().hasNext()) return true;
