@@ -32,6 +32,9 @@ docs/interface-scheduling/*
 !docs/tianshu-dispatch/
 docs/tianshu-dispatch/*
 !docs/tianshu-dispatch/*.md
+!docs/api/
+docs/api/*
+!docs/api/*.md
 
 # Bundled source mirrors / references
 Source Code/
