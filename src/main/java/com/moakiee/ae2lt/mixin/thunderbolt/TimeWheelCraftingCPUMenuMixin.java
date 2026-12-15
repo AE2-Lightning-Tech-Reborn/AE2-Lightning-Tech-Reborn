@@ -20,7 +20,8 @@ import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.core.sync.packets.CraftingStatusPacket;
-import appeng.me.cluster.implementations.CraftingCPUCluster;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import appeng.menu.AEBaseMenu;
 import appeng.menu.guisync.GuiSync;
 import appeng.menu.me.common.IncrementalUpdateHelper;
@@ -42,9 +43,6 @@ public abstract class TimeWheelCraftingCPUMenuMixin extends AEBaseMenu implement
     @Final
     @Shadow
     private Consumer<AEKey> cpuChangeListener;
-
-    @Shadow
-    private CraftingCPUCluster cpu;
 
     @Shadow
     public CpuSelectionMode schedulingMode;
@@ -79,10 +77,10 @@ public abstract class TimeWheelCraftingCPUMenuMixin extends AEBaseMenu implement
         super(menuType, id, playerInventory, host);
     }
 
-    // AdvancedAE and NeoECOAE can cancel setCPU at HEAD. Detach before their hooks and
-    // claim our CPUs afterwards so their previous listeners are detached as well.
-    @Inject(method = "setCPU(Lappeng/api/networking/crafting/ICraftingCPU;)V", at = @At("HEAD"))
-    private void ae2lt$detachPreviousCpu(ICraftingCPU selected, CallbackInfo ci) {
+    // Wrapping also detaches the previous time-wheel listener when another mod cancels at HEAD.
+    @WrapMethod(method = "setCPU(Lappeng/api/networking/crafting/ICraftingCPU;)V")
+    private void ae2lt$switchCpu(ICraftingCPU selected, Operation<Void> original) {
+        boolean leavingCustomCpu = thunderbolt$timeWheelCpu != null || ae2lt$bigCpu != null;
         ae2lt$recoveringCpu = -1;
         if (this.thunderbolt$timeWheelCpu != null) {
             this.thunderbolt$timeWheelCpu.getCraftingLogic().removeListener(cpuChangeListener);
@@ -91,24 +89,20 @@ public abstract class TimeWheelCraftingCPUMenuMixin extends AEBaseMenu implement
         }
 
         ae2lt$bigCpu = null;
-    }
-
-    @Inject(method = "setCPU(Lappeng/api/networking/crafting/ICraftingCPU;)V", at = @At("HEAD"),
-            cancellable = true)
-    private void thunderbolt$setTimeWheelCpu(ICraftingCPU selected, CallbackInfo ci) {
-        if (selected instanceof com.moakiee.ae2lt.crafting.big.BigCraftingCpu big) {
-            if (cpu != null) { cpu.craftingLogic.removeListener(cpuChangeListener); cpu=null; }
+        original.call(selected);
+        if (selected == null && leavingCustomCpu) {
             incrementalUpdateHelper.reset();
-            ae2lt$bigCpu=big; ae2lt$bigStatusTicks=0;
-            ci.cancel(); return;
+            sendPacketToClient(new CraftingStatusPacket(containerId, CraftingStatus.EMPTY));
+            return;
+        }
+        if (selected instanceof com.moakiee.ae2lt.crafting.big.BigCraftingCpu big) {
+            incrementalUpdateHelper.reset();
+            ae2lt$bigCpu = big;
+            ae2lt$bigStatusTicks = 0;
+            return;
         }
         if (!(selected instanceof TimeWheelCraftingCPU timeWheelCpu)) {
             return;
-        }
-
-        if (this.cpu != null) {
-            this.cpu.craftingLogic.removeListener(cpuChangeListener);
-            this.cpu = null;
         }
 
         this.incrementalUpdateHelper.reset();
@@ -117,8 +111,6 @@ public abstract class TimeWheelCraftingCPUMenuMixin extends AEBaseMenu implement
 
         thunderbolt$queueAllItems(timeWheelCpu.getCraftingLogic());
         timeWheelCpu.getCraftingLogic().addListener(cpuChangeListener);
-
-        ci.cancel();
     }
 
     @Inject(method = "cancelCrafting", at = @At("TAIL"))

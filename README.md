@@ -4,7 +4,7 @@
 
 An [Applied Energistics 2](https://github.com/AppliedEnergistics/Applied-Energistics-2) addon that introduces a lightning energy system, advanced machines, and overloaded network components.
 
-> Requires AE2 and Thunderbolt Core Reborn · Built for Minecraft 1.20.1 / Forge 47.1.3+
+> Requires AE2 and Thunderbolt Core Reborn · Built for Minecraft 1.20.1 / Forge 47.1.47+
 
 This branch is the maintained Forge 1.20.1 port. The primary project targets newer Minecraft and NeoForge versions; behavior changes are ported back where the 1.20.1 APIs support them.
 
@@ -25,9 +25,9 @@ Pigmee dolls, machines, storage, building blocks, and research rituals are provi
 | Mod | Requirement |
 |-----|-------------|
 | Minecraft 1.20.1 | Required |
-| Forge 47.1.3+ | Required |
+| Forge 47.1.47+ | Required |
 | Applied Energistics 2 15.4.10+ | Required |
-| Thunderbolt Core Reborn 2.0.0-beta.3 to `<2.1.0` | Required |
+| Thunderbolt Core Reborn 2.1.5 to `<2.2.0` | Required |
 | JEI or EMI, Jade | Optional integration |
 | AdvancedAE, ExtendedAE, Applied Flux, AE2WTLib | Optional integration |
 | Mekanism, Curios, Flux Networks, Polymorph | Optional integration |
@@ -42,7 +42,7 @@ Use Java 17 and run:
 .\gradlew.bat test build
 ```
 
-The distributable artifact is `build/libs/ae2lt-forge-1.20.1-2.1.0-beta.4.jar`.
+The distributable artifact is `build/libs/ae2lt-forge-1.20.1-2.1.5.jar`.
 The `-slim.jar` artifact is an intermediate development artifact and must not be distributed.
 
 ## Public API
