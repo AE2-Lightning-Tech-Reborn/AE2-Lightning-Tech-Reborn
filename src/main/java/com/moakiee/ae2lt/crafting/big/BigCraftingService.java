@@ -6,6 +6,8 @@ import appeng.api.stacks.AEKey;
 
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
 import com.moakiee.ae2lt.crafting.runtime.CraftingExecutionState;
+import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCpuPoolHost;
+import com.moakiee.ae2lt.logic.tianshu.CpuInternalCoreProfile;
 import com.moakiee.ae2lt.crafting.runtime.CraftingTickBudget;
 import com.moakiee.thunderbolt.api.crafting.*;
 import com.moakiee.thunderbolt.compat.neoeco.NeoEcoFastPathCompat;
@@ -19,6 +21,7 @@ import net.minecraft.nbt.CompoundTag;
 import java.math.BigInteger;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.Supplier;
 
 /** Exact orders own their inputs; no legacy CPU or matrix buffer also owns these stacks. */
 public final class BigCraftingService {
@@ -35,7 +38,8 @@ public final class BigCraftingService {
                         return t;
                     },
                     new ThreadPoolExecutor.AbortPolicy());
-    private final TianshuSupercomputerControllerBlockEntity host;
+    private final TimeWheelCraftingCpuPoolHost host;
+    private final Supplier<CpuInternalCoreProfile> profile;
     private BigCraftingJob job;
     private BigCraftingCpu cpu;
     private boolean cpuListChanged;
@@ -72,7 +76,12 @@ public final class BigCraftingService {
     private long nextReturn;
 
     public BigCraftingService(TianshuSupercomputerControllerBlockEntity host) {
+        this(host, host::getCoreProfile);
+    }
+
+    public BigCraftingService(TimeWheelCraftingCpuPoolHost host, Supplier<CpuInternalCoreProfile> profile) {
         this.host = host;
+        this.profile = profile;
     }
 
     public BigCraftingJob job() {
@@ -88,7 +97,7 @@ public final class BigCraftingService {
     }
 
     public boolean available() {
-        return host.isCpuActive() && host.getCoreProfile().unboundedBatch();
+        return host.isCpuActive() && profile.get().unboundedBatch();
     }
 
     public CompletableFuture<BigCraftingPlanner.Result<AEKey>> preview(
@@ -197,7 +206,7 @@ public final class BigCraftingService {
     private void tickOrder() {
         if (!job.returning && (job.suspended || job.dispatchFailed)) return;
         long now = host.getLevel().getGameTime();
-        if (budget.begin(now, host.getCoreProfile().successfulDispatchesPerTick(), Long.MAX_VALUE)) {
+        if (budget.begin(now, profile.get().successfulDispatchesPerTick(), Long.MAX_VALUE)) {
             job.elapsedTicks++;
         }
         if (!job.returning) {

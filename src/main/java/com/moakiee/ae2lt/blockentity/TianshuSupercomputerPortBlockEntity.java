@@ -15,6 +15,7 @@ import org.jetbrains.annotations.Nullable;
 
 import com.google.common.collect.ImmutableSet;
 import com.moakiee.ae2lt.logic.tianshu.CpuMainCoreTier;
+import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalEndpoint;
 import com.moakiee.ae2lt.logic.tianshu.TianshuFunctionProfile;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternRepository;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.TianshuInventoryMaintenanceService;
@@ -65,7 +66,7 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public class TianshuSupercomputerPortBlockEntity extends AENetworkedBlockEntity
         implements TimeWheelCraftingCpuPoolProvider, ICraftingProvider, ICraftingRequester,
-        CraftingAlgorithmProviderMenuHost, AutoLoopSettings.Host {
+        CraftingAlgorithmProviderMenuHost, AutoLoopSettings.Host, TianshuTerminalEndpoint {
     private static final double LINK_IDLE_POWER = 8.0D;
     private static final String TAG_CONTROLLER_POS = "ControllerPos";
     private static final String TAG_FORMED = "Formed";
@@ -309,6 +310,12 @@ public class TianshuSupercomputerPortBlockEntity extends AENetworkedBlockEntity
                 && getMainNode().getGrid() != null;
     }
 
+    @Override
+    public Component getDisplayName() {
+        var controller = getController();
+        return controller != null ? controller.getDisplayName() : getBlockState().getBlock().getName();
+    }
+
     public TianshuFunctionProfile getFunctionProfile() {
         var controller = getController();
         return controller != null ? controller.getFunctionProfile() : TianshuFunctionProfile.empty();
@@ -368,6 +375,18 @@ public class TianshuSupercomputerPortBlockEntity extends AENetworkedBlockEntity
     public long insertReusableSeed(AEKey key, long amount, Actionable mode) {
         var controller = getController();
         return controller != null ? controller.insertReusableSeed(key, amount, mode) : 0L;
+    }
+
+    @Override
+    public long extractReusableSeed(AEKey key, long amount, Actionable mode) {
+        var controller = getController();
+        return controller != null ? controller.extractReusableSeed(key, amount, mode) : 0L;
+    }
+
+    @Override
+    public KeyCounter reusableSeedSnapshot() {
+        var controller = getController();
+        return controller != null ? controller.reusableSeedSnapshot() : new KeyCounter();
     }
 
     public long reusableSeedAmount(AEKey key) {

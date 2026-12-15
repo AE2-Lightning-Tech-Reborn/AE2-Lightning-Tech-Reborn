@@ -36,6 +36,7 @@ import appeng.crafting.execution.CraftingSubmitResult;
 import appeng.me.service.CraftingService;
 import appeng.hooks.ticking.TickHandler;
 
+import com.moakiee.ae2lt.crafting.big.BigCraftingService;
 import com.moakiee.ae2lt.crafting.runtime.CraftingExecutionState;
 import com.moakiee.ae2lt.crafting.runtime.CraftingTickBudget;
 import com.moakiee.thunderbolt.api.crafting.batch.BatchProviderAdapter;
@@ -57,6 +58,7 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
     private static final String TAG_STATE = "state";
 
     private final TimeWheelCraftingCpuPoolHost host;
+    @Nullable private final BigCraftingService standaloneExact;
     private final Map<UUID, PoolEntry> activeCpus = new LinkedHashMap<>();
 
     private long totalStorage;
@@ -87,12 +89,19 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
             throw new IllegalArgumentException("Shared co-processors must not be negative.");
         }
         this.host = host;
+        var profile = host == null ? null : host.standaloneExactProfile();
+        this.standaloneExact = profile == null ? null : new BigCraftingService(host, () -> profile);
         this.totalStorage = totalStorage;
         this.sharedCoProcessors = sharedCoProcessors;
         this.maxCopiesPerTick = Math.max(1L, maxCopiesPerTick);
         this.unboundedBatch = unboundedBatch;
         this.remainingStorage = totalStorage;
         Ae2LtTimeWheelCraftingCpuLogic.preloadSubmitClasses();
+    }
+
+    @Nullable
+    public BigCraftingService standaloneExact() {
+        return standaloneExact;
     }
 
     public TimeWheelCraftingCpuPoolHost getHost() {

@@ -308,7 +308,7 @@ class AutoLoopEdgeCasesTest {
                 (proxy, method, args) -> switch (method.getName()) {
                     case "getCraftingService" -> request.craftingService();
                     case "getStorageService" -> storage;
-                    case "getActiveMachines" -> Set.of();
+                    case "getMachineClasses", "getActiveMachines" -> Set.of();
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         try (var session = ThunderboltV2PlanningEngine.INSTANCE.createSession(
