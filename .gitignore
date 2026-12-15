@@ -10,13 +10,35 @@ build/
 Jar/
 
 # Local assistant/docs
+/AGENTS.md
 .aiassistant/
 .docs/
 archive/
 docs/
 !docs/
 docs/*
-!docs/wireless-io-alpha3-test-port.md
+!docs/API.md
+!docs/API_zh_CN.md
+!docs/pigmee-tech-extraction.zh-CN.md
+!docs/images/
+!docs/releases/
+!docs/api/
+docs/api/*
+!docs/api/*.md
+!docs/architecture/
+docs/architecture/*
+!docs/architecture/*.md
+!docs/scheduling/
+docs/scheduling/*
+!docs/scheduling/interface/
+docs/scheduling/interface/*
+!docs/scheduling/interface/*.md
+!docs/scheduling/provider/
+docs/scheduling/provider/*
+!docs/scheduling/provider/*.md
+!docs/scheduling/tianshu/
+docs/scheduling/tianshu/*
+!docs/scheduling/tianshu/*.md
 
 # Bundled source mirrors / references
 Source Code/
@@ -24,12 +46,14 @@ Source Code/
 # Local test/export assets
 else/
 run-passive-input-gametest/
+run-wired-target-client/
 run-alloy-anvil-gametest/
 run-alloy-anvil-client/
 run-fumo-render-client/
 run-omniversal-gametest/
 run-omniversal-client/
 run-crystal-catalyzer-gametest/
+run-global-batch-gametest/
 run-alpha-completion/
 
 # OS files
@@ -40,12 +64,16 @@ desktop.ini
 # Logs
 *.log
 logs/
+/crash-reports/
 
 # Java
 *.class
+__pycache__/
 
 # Runtime / temporary files
 run/
+run-protection-gametest/
+run-phase-lock-gametest/
 /run-gametest/
 /run-wireless-io-gametest/
 /benchmark-results/
@@ -56,6 +84,8 @@ tmp_extae/
 appeng/
 net/
 META-INF/
+!src/main/resources/META-INF/
+!src/main/resources/META-INF/recipesearch-attribution.txt
 
 #log
 DevLog/
@@ -76,3 +106,14 @@ CLAUDE.local.md
 /run-recipe-sync-gametest/
 
 run-tianshu-ime-client/
+/run-deferred-returns-gametest/
+
+run-overload-factory-gametest/
+run-overload-factory-client/
+run-large-factory-gametest/
+run-large-factory-client/
+run-wireless-gametest/
+run-cell-workbench-gametest/
+
+/run-pattern-migration-gametest/
+/run-pattern-migration-client/

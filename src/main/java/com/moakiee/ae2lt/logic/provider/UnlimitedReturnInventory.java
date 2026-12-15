@@ -64,10 +64,11 @@ public class UnlimitedReturnInventory extends PatternProviderReturnInventory {
 
         for (int i = 0; i < size(); i++) {
             if (what.equals(getKey(i))) {
-                if (mode == Actionable.MODULATE) {
-                    setStack(i, new GenericStack(what, getAmount(i) + amount));
+                long accepted = Math.min(amount, Long.MAX_VALUE - getAmount(i));
+                if (accepted > 0 && mode == Actionable.MODULATE) {
+                    setStack(i, new GenericStack(what, getAmount(i) + accepted));
                 }
-                return amount;
+                return accepted;
             }
         }
 

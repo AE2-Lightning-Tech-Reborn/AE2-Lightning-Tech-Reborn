@@ -416,6 +416,7 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
         CompoundTag data = com.moakiee.ae2lt.recipe.compat.LegacyValueIo.writableTag(output);
         HolderLookup.Provider registries = this.level != null ? this.level.registryAccess() : net.minecraft.core.RegistryAccess.EMPTY;
         super.saveAdditional(output);
+        redstoneControl.save(data, registries);
         inventory.saveToTag(data, TAG_INVENTORY, registries);
         data.putLong(TAG_ENERGY, energyStorage.getStoredEnergyLong());
         data.putLong(TAG_CONSUMED_ENERGY, consumedEnergy);
@@ -436,6 +437,7 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
         CompoundTag data = com.moakiee.ae2lt.recipe.compat.LegacyValueIo.readableTag(input);
         HolderLookup.Provider registries = input.lookup();
         super.loadTag(input);
+        redstoneControl.load(data, registries);
         inventory.loadFromTag(data, TAG_INVENTORY, registries);
         energyStorage.loadStoredEnergy(data.getLongOr(TAG_ENERGY, 0L));
         selectedMode = TeslaCoilMode.fromName(data.getStringOr(TAG_SELECTED_MODE, ""));

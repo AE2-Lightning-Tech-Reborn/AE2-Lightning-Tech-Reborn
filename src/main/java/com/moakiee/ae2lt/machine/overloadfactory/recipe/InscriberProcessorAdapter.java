@@ -193,7 +193,7 @@ final class InscriberProcessorAdapter {
         var block = candidates.stream()
                 .filter(c -> BuiltInRegistries.ITEM.getKey(c.block().item().value()).equals(preferredId))
                 .findFirst().orElseThrow();
-        return List.of(new Material(DataComponentIngredient.of(true, block.block()),
+        return List.of(new Material(ExactItemTemplateIngredient.of(block.block()),
                 checkedMultiply(units, block.units()), "silicon/" + block.route()));
     }
 

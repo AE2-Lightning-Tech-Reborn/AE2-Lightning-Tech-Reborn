@@ -20,7 +20,8 @@ public record MatrixControllerActionPacket(int token, BlockPos pos, Action actio
 
     public enum Action {
         AUTO_BUILD,
-        UPGRADE_PATTERN_STORAGE
+        UPGRADE_PATTERN_STORAGE,
+        RESCAN
     }
 
     private static void encode(FriendlyByteBuf buf, MatrixControllerActionPacket packet) {

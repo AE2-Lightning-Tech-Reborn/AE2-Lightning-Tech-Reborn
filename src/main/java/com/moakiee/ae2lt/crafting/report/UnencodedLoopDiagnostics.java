@@ -6,6 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -21,9 +22,12 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
+import com.moakiee.ae2lt.logic.tianshu.loop.Ae2ClosedLoopPatternDetails;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopDiscoveryService;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopMemberPattern;
+import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternPayload;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalHost;
+import com.moakiee.thunderbolt.ae2.crafting.ExactPlanReports;
 import com.moakiee.thunderbolt.core.crafting.loop.ClosedLoopPatternDetails;
 
 /**
@@ -32,20 +36,44 @@ import com.moakiee.thunderbolt.core.crafting.loop.ClosedLoopPatternDetails;
  * encoded as a closed-loop pattern, which is exactly what the terminal's auto-fill would find.
  */
 public final class UnencodedLoopDiagnostics {
+    private static final AtomicLong NEXT_REVISION = new AtomicLong();
+
+    public record Diagnosis(UnencodedLoopSync sync, Map<AEKey, List<ClosedLoopPatternPayload>> candidates) {
+        public static final Diagnosis EMPTY = new Diagnosis(UnencodedLoopSync.none(), Map.of());
+
+        public @Nullable ClosedLoopPatternPayload resolve(AEKey key, long revision, int index) {
+            var entry = sync.find(key);
+            if (entry == null || entry.revision() != revision || index < 0 || index >= entry.loops().size()) {
+                return null;
+            }
+            return candidates.get(key).get(index);
+        }
+    }
+
     private UnencodedLoopDiagnostics() {
     }
 
     /** Runs on the server thread after planning; bounded by the discovery service's own limits. */
-    public static UnencodedLoopSync diagnose(@Nullable IGrid grid, Level level, @Nullable ICraftingPlan plan) {
+    public static Diagnosis diagnose(@Nullable IGrid grid, Level level, @Nullable ICraftingPlan plan) {
         if (grid == null || level == null || plan == null || plan.missingItems().isEmpty()) {
-            return UnencodedLoopSync.none();
+            return Diagnosis.EMPTY;
         }
         var crafting = grid.getCraftingService();
+        // Virtual patterns are absent from the grid's ordinary recipe index.
+        var automatic = new LinkedHashSet<AEKey>();
+        for (var pattern : ExactPlanReports.patterns(plan)) {
+            if (pattern instanceof Ae2ClosedLoopPatternDetails loop && loop.automatic()) {
+                automatic.addAll(loop.reusableSeedCycleKeys());
+                for (var output : loop.getOutputs()) automatic.add(output.what());
+            }
+        }
         var entries = new ArrayList<UnencodedLoopSync.Entry>();
+        var cached = new LinkedHashMap<AEKey, List<ClosedLoopPatternPayload>>();
         for (var missing : plan.missingItems()) {
             if (entries.size() >= UnencodedLoopSync.MAX_ENTRIES) break;
             AEKey key = missing.getKey();
-            if (missing.getLongValue() <= 0 || !hasOnlyOrdinaryPatterns(crafting.getCraftingFor(key))) continue;
+            if (missing.getLongValue() <= 0 || automatic.contains(key)
+                    || !hasOnlyOrdinaryPatterns(crafting.getCraftingFor(key))) continue;
             var candidates = ClosedLoopDiscoveryService.discover(crafting, level, key);
             if (candidates.isEmpty()) continue;
             var loops = new ArrayList<UnencodedLoopSync.Loop>(candidates.size());
@@ -57,12 +85,16 @@ public final class UnencodedLoopDiagnostics {
                 loops.add(new UnencodedLoopSync.Loop(limit(payload.seeds()),
                         limit(payload.externalInputs()), limit(payload.netOutputs()), members));
             }
-            if (!loops.isEmpty()) entries.add(new UnencodedLoopSync.Entry(key, loops.size(), loops));
+            if (!loops.isEmpty()) {
+                entries.add(new UnencodedLoopSync.Entry(key, NEXT_REVISION.incrementAndGet(), loops));
+                cached.put(key, candidates.stream().limit(loops.size()).map(candidate -> candidate.payload()).toList());
+            }
         }
-        if (entries.isEmpty()) return UnencodedLoopSync.none();
+        if (entries.isEmpty()) return Diagnosis.EMPTY;
 
         var snapshot = diagnoseSeedStocks(grid, entries);
-        return new UnencodedLoopSync(entries, snapshot.tianshuTargets(), snapshot.seedStocks());
+        return new Diagnosis(new UnencodedLoopSync(entries, snapshot.tianshuTargets(), snapshot.seedStocks()),
+                Map.copyOf(cached));
     }
 
     private record SeedSnapshot(

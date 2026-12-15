@@ -1,0 +1,40 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:never"
+    }
+  ],
+  "type": "ae2lt:overload_processing",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": "ae2lt:overload_machine_frame",
+      "count": 4
+    },
+    {
+      "ingredient": "ae2lt:tianshu_supercomputer_casing",
+      "count": 2
+    },
+    {
+      "ingredient": "ae2lt:matter_warping_matrix_casing",
+      "count": 2
+    },
+    {
+      "ingredient": "ae2lt:overload_alloy_plate",
+      "count": 8
+    },
+    {
+      "ingredient": "ae2lt:basic_topological_lattice",
+      "count": 4
+    }
+  ],
+  "results": [
+    {
+      "id": "ae2lt:large_overload_casing",
+      "count": 2
+    }
+  ],
+  "totalEnergy": 16000000,
+  "lightningCost": 32,
+  "lightningTier": "extreme_high_voltage"
+}

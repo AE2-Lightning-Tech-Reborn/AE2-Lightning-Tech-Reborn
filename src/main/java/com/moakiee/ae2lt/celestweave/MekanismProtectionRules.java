@@ -1,6 +1,6 @@
 package com.moakiee.ae2lt.celestweave;
 
-/** Pure conversion and cadence rules shared by the optional Mekanism armor integration. */
+/** Energy absorption and cadence rules shared by the optional Mekanism armor integration. */
 public final class MekanismProtectionRules {
     public static final int RADIATION_REGEN_INTERVAL_TICKS = 20;
     public static final float MIN_RADIATION_HEALING = 2.0F;
@@ -34,26 +34,13 @@ public final class MekanismProtectionRules {
                 + (MAX_RADIATION_HEALING - MIN_RADIATION_HEALING) * severity);
     }
 
-    public static long absorbedJoules(long availableJoules, double dissipationPercent) {
-        if (availableJoules <= 0L || !Double.isFinite(dissipationPercent) || dissipationPercent <= 0.0D) {
+    public static long absorbedEnergy(long availableEnergy, double dissipationPercent) {
+        if (availableEnergy <= 0L || !Double.isFinite(dissipationPercent) || dissipationPercent <= 0.0D) {
             return 0L;
         }
         if (dissipationPercent >= 1.0D) {
-            return availableJoules;
+            return availableEnergy;
         }
-        return Math.max(0L, (long) Math.floor(availableJoules * dissipationPercent));
-    }
-
-    public static long joulesToForgeEnergy(long joules, double joulesPerForgeEnergy) {
-        if (joules <= 0L
-                || !Double.isFinite(joulesPerForgeEnergy)
-                || joulesPerForgeEnergy <= 0.0D) {
-            return 0L;
-        }
-        double converted = joules / joulesPerForgeEnergy;
-        if (converted >= Long.MAX_VALUE) {
-            return Long.MAX_VALUE;
-        }
-        return Math.max(0L, (long) Math.floor(converted));
+        return Math.max(0L, (long) Math.floor(availableEnergy * dissipationPercent));
     }
 }

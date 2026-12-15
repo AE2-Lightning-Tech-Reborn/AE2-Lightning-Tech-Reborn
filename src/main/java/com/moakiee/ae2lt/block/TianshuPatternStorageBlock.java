@@ -25,9 +25,14 @@ public final class TianshuPatternStorageBlock extends TianshuSupercomputingUnitB
     }
 
     @Override
-    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        if (!(level.getBlockEntity(pos) instanceof TianshuPatternStorageBlockEntity storage)) return InteractionResult.PASS;
-        if (!level.isClientSide()) storage.openMenu(player);
-        return level.isClientSide() ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER;
+    protected InteractionResult useWithoutItem(
+            BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (level.getBlockEntity(pos) instanceof TianshuPatternStorageBlockEntity storage) {
+            if (!level.isClientSide()) storage.openMenu(player);
+            return (level.isClientSide() ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER);
+        }
+        return InteractionResult.PASS;
     }
+
+
 }

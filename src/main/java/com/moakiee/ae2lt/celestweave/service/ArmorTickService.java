@@ -1,10 +1,8 @@
 package com.moakiee.ae2lt.celestweave.service;
 
 import com.moakiee.ae2lt.celestweave.phase.CelestweaveEquipmentAccess;
-
 import java.util.List;
 import java.util.UUID;
-
 import net.minecraft.core.HolderLookup;
 import net.minecraft.world.entity.player.Player;
 import java.util.WeakHashMap;
@@ -96,4 +94,7 @@ public final class ArmorTickService {
         }
         return false;
     }
+
+
+
 }

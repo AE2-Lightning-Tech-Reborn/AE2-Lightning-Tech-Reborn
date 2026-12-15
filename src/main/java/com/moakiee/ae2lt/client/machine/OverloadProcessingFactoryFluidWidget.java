@@ -12,18 +12,13 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.Rect2i;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.world.inventory.InventoryMenu;
-import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
-import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.fml.ModList;
 
-import appeng.client.gui.style.Blitter;
 import appeng.core.localization.Tooltips;
 import appeng.client.gui.widgets.ITooltip;
 
@@ -34,9 +29,6 @@ public class OverloadProcessingFactoryFluidWidget extends AbstractWidget impleme
     private final IntSupplier capacitySupplier;
     private final OverloadProcessingFactoryMenu menu;
     private final int tankIndex;
-
-    private Fluid cachedFluid;
-    private TextureAtlasSprite cachedSprite;
 
     public OverloadProcessingFactoryFluidWidget(
             OverloadProcessingFactoryMenu menu,
@@ -92,49 +84,8 @@ public class OverloadProcessingFactoryFluidWidget extends AbstractWidget impleme
 
     @Override
     protected void extractWidgetRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
-        FluidStack fluid = fluidSupplier.get();
-        if (fluid.isEmpty()) {
-            return;
-        }
-
-        int capacity = Math.max(1, capacitySupplier.getAsInt());
-        int filled = (int) Math.round(height * (double) fluid.getAmount() / (double) capacity);
-        if (filled <= 0) {
-            return;
-        }
-        filled = Math.min(filled, height);
-
-        TextureAtlasSprite sprite = resolveSprite(fluid);
-        if (sprite == null) {
-            return;
-        }
-
-        var model = Minecraft.getInstance().getModelManager().getFluidStateModelSet()
-                .get(fluid.getFluid().defaultFluidState());
-        int tint = model.tintSource() instanceof net.neoforged.neoforge.client.fluid.FluidTintSource source
-                ? source.colorAsStack(fluid) : -1;
-        Blitter blitter = Blitter.sprite(sprite)
-                .colorRgb(tint)
-                .blending(true);
-
-        int x = getX();
-        int yBottom = getY() + height;
-        int drawn = 0;
-        while (drawn < filled) {
-            int sliceH = Math.min(width, filled - drawn);
-            blitter.dest(x, yBottom - drawn - sliceH, width, sliceH).blit(guiGraphics);
-            drawn += sliceH;
-        }
-    }
-
-    private TextureAtlasSprite resolveSprite(FluidStack stack) {
-        Fluid fluid = stack.getFluid();
-        if (fluid != cachedFluid) {
-            cachedFluid = fluid;
-            cachedSprite = Minecraft.getInstance().getModelManager().getFluidStateModelSet()
-                    .get(fluid.defaultFluidState()).stillMaterial().sprite();
-        }
-        return cachedSprite;
+        TankFluidRenderer.draw(guiGraphics, fluidSupplier.get(), capacitySupplier.getAsInt(),
+                getX(), getY(), width, height, true);
     }
 
     @Override

@@ -8,11 +8,7 @@ import com.moakiee.ae2lt.machine.firmament.recipe.FirmamentConversionRecipe;
 import com.moakiee.ae2lt.machine.lightningassembly.recipe.LightningAssemblyRecipe;
 import com.moakiee.ae2lt.machine.lightningchamber.recipe.LightningSimulationRecipe;
 import com.moakiee.ae2lt.machine.overloadfactory.recipe.OverloadProcessingRecipe;
-import com.moakiee.ae2lt.recipe.CreativePigmeeDuplicationRecipe;
-import com.moakiee.ae2lt.recipe.HyperdimensionalPigmeeConversionRecipe;
-import com.moakiee.ae2lt.recipe.PigmeeBuildingRecipe;
-import com.moakiee.ae2lt.recipe.RainbowPigmeeDyeRecipe;
-import com.moakiee.ae2lt.recipe.RainbowPigmeeColorCycleRecipe;
+import com.moakiee.ae2lt.machine.overloadfactory.recipe.ExactItemTemplateIngredient;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.RecipeSerializer;
@@ -22,12 +18,19 @@ import net.minecraft.network.codec.StreamCodec;
 import com.mojang.serialization.MapCodec;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import net.neoforged.neoforge.common.crafting.IngredientType;
 
 public final class ModRecipeTypes {
     public static final DeferredRegister<RecipeSerializer<?>> RECIPE_SERIALIZERS =
             DeferredRegister.create(Registries.RECIPE_SERIALIZER, AE2LightningTech.MODID);
     public static final DeferredRegister<RecipeType<?>> RECIPE_TYPES =
             DeferredRegister.create(Registries.RECIPE_TYPE, AE2LightningTech.MODID);
+    public static final DeferredRegister<IngredientType<?>> INGREDIENT_TYPES =
+            DeferredRegister.create(NeoForgeRegistries.INGREDIENT_TYPES, AE2LightningTech.MODID);
+    public static final DeferredHolder<IngredientType<?>, IngredientType<ExactItemTemplateIngredient>>
+            EXACT_ITEM_TEMPLATE_INGREDIENT = INGREDIENT_TYPES.register("exact_item_template",
+                    () -> new IngredientType<>(ExactItemTemplateIngredient.CODEC));
 
     public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<LightningTransformRecipe>>
             LIGHTNING_TRANSFORM_SERIALIZER =
@@ -105,40 +108,6 @@ public final class ModRecipeTypes {
                     () -> RecipeType.simple(Identifier.fromNamespaceAndPath(
                             AE2LightningTech.MODID,
                             "crystal_catalyzer")));
-
-    public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<CreativePigmeeDuplicationRecipe>>
-            CREATIVE_PIGMEE_DUPLICATION_SERIALIZER =
-                    RECIPE_SERIALIZERS.register(
-                            "creative_pigmee_duplication",
-                            () -> new RecipeSerializer<>(
-                                    CraftingBookCategory.CODEC.optionalFieldOf("category", CraftingBookCategory.MISC)
-                                            .xmap(CreativePigmeeDuplicationRecipe::new, CreativePigmeeDuplicationRecipe::category),
-                                    StreamCodec.composite(CraftingBookCategory.STREAM_CODEC, CreativePigmeeDuplicationRecipe::category, CreativePigmeeDuplicationRecipe::new)));
-
-    public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<HyperdimensionalPigmeeConversionRecipe>>
-            HYPERDIMENSIONAL_PIGMEE_CONVERSION_SERIALIZER =
-                    RECIPE_SERIALIZERS.register(
-                            "hyperdimensional_pigmee_conversion",
-                            () -> new RecipeSerializer<>(
-                                    CraftingBookCategory.CODEC.optionalFieldOf("category", CraftingBookCategory.MISC)
-                                            .xmap(HyperdimensionalPigmeeConversionRecipe::new, HyperdimensionalPigmeeConversionRecipe::category),
-                                    StreamCodec.composite(CraftingBookCategory.STREAM_CODEC, HyperdimensionalPigmeeConversionRecipe::category, HyperdimensionalPigmeeConversionRecipe::new)));
-
-    public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<net.minecraft.world.item.crafting.ShapedRecipe>>
-            PIGMEE_BUILDING_SERIALIZER =
-                    RECIPE_SERIALIZERS.register("pigmee_building", PigmeeBuildingRecipe::serializer);
-
-    public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<RainbowPigmeeDyeRecipe>>
-            RAINBOW_PIGMEE_DYE_SERIALIZER =
-                    RECIPE_SERIALIZERS.register("rainbow_pigmee_dye", () -> RainbowPigmeeDyeRecipe.Serializer.INSTANCE);
-
-    public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<RainbowPigmeeColorCycleRecipe>>
-            RAINBOW_PIGMEE_COLOR_CYCLE_SERIALIZER =
-                    RECIPE_SERIALIZERS.register("rainbow_pigmee_color_cycle",
-                            () -> new RecipeSerializer<>(
-                                    CraftingBookCategory.CODEC.optionalFieldOf("category", CraftingBookCategory.MISC)
-                                            .xmap(RainbowPigmeeColorCycleRecipe::new, RainbowPigmeeColorCycleRecipe::category),
-                                    StreamCodec.composite(CraftingBookCategory.STREAM_CODEC, RainbowPigmeeColorCycleRecipe::category, RainbowPigmeeColorCycleRecipe::new)));
 
     private ModRecipeTypes() {
     }

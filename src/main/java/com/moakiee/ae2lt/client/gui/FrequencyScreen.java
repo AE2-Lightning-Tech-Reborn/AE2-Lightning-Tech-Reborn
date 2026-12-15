@@ -1,7 +1,6 @@
 package com.moakiee.ae2lt.client.gui;
 
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -53,6 +52,7 @@ import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import com.mojang.blaze3d.platform.InputConstants;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * Compact frequency subpages sharing AE2 navigation with device and power management.
@@ -895,9 +895,9 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
             if (nameField.getValue().isBlank()) return;
             String password = settingsPasswordPristine ? "" : passwordField.getValue();
             if (creating) {
-                ClientPacketDistributor.sendToServer(new CreateFrequencyPacket(token(), nameField.getValue(), editColor, editSecurity, password));
+                net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new CreateFrequencyPacket(token(), nameField.getValue(), editColor, editSecurity, password));
                 switchTab(FrequencyPage.TAB_SELECTION);
-            } else ClientPacketDistributor.sendToServer(new EditFrequencyPacket(token(), freq.id(), nameField.getValue(), editColor, editSecurity, password));
+            } else net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new EditFrequencyPacket(token(), freq.id(), nameField.getValue(), editColor, editSecurity, password));
         }));
         submit.active = canEdit && !savedName.isBlank();
         nameField.setResponder(value -> submit.active = canEdit && !value.isBlank());
@@ -909,18 +909,16 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
                     Component.translatable("ae2lt.gui.button.leave"), btn -> {
                 var player = Minecraft.getInstance().player;
                 if (player == null) return;
-                ClientPacketDistributor.sendToServer(new SelectFrequencyPacket(token(), freqMenu().getBlockPos(), -1, ""));
-                ClientPacketDistributor.sendToServer(new ChangeMemberPacket(token(), freq.id(), player.getUUID(), WirelessFrequency.MEMBERSHIP_CANCEL));
+                net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new SelectFrequencyPacket(token(), freqMenu().getBlockPos(), -1, ""));
+                net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new ChangeMemberPacket(token(), freq.id(), player.getUUID(), WirelessFrequency.MEMBERSHIP_CANCEL));
                 switchTab(FrequencyPage.TAB_SELECTION);
             }));
         }
-    }
 
-    // Rendering
+    }
 
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
-        super.extractBackground(g, mouseX, mouseY, partialTick);
         Identifier bg = switch (currentTab) {
             case TAB_SELECTION -> TEXTURE_SELECTION;
             case TAB_MEMBER, TAB_CONNECTION -> TEXTURE_LIST;
@@ -935,16 +933,9 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
 
         if (currentTab == FrequencyPage.TAB_HOME
                 && popupMemberUUID == null && !deleteConfirmOpen && passwordPromptFreqId == 0) {
-            if (freqMenu().isCardMode()) {
-                drawWell(g, leftPos + 6, topPos + 23, GUI_WIDTH - 12, 46);
-                drawWell(g, leftPos + 6, topPos + 85, GUI_WIDTH - 12, 32);
-                drawWell(g, leftPos + 6, topPos + 139, GUI_WIDTH - 12, 30);
-                g.fill(leftPos + GUI_WIDTH / 2, topPos + 142, leftPos + GUI_WIDTH / 2 + 1, topPos + 166, 0xFF878FA5);
-            } else {
-                int upperH = freqMenu().isController() ? 86 : 70;
-                drawWell(g, leftPos + 6, topPos + 23, GUI_WIDTH - 12, upperH);
-                drawWell(g, leftPos + 6, topPos + 131, GUI_WIDTH - 12, 36);
-            }
+            var sections = freqMenu().isCardMode() ? GuiSprite.FREQUENCY_CARD
+                    : freqMenu().isController() ? GuiSprite.FREQUENCY_CONTROLLER : GuiSprite.FREQUENCY_DEVICE;
+            sections.overlay(g, leftPos + 6, topPos + 23, GUI_WIDTH - 12, 146);
         }
 
         if (currentTab == FrequencyPage.TAB_CONNECTION
@@ -985,9 +976,9 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
     }
 
     private void drawModalBackdrop(GuiGraphicsExtractor g, int panelX, int panelY, int panelW, int panelH) {
-        g.fill(leftPos + 2, topPos + 18, leftPos + GUI_WIDTH - 2, topPos + imageHeight - 3, 0x5810121A);
+        GuiSprite.FREQUENCY_DIMMER.overlay(g, leftPos + 2, topPos + 18, GUI_WIDTH - 4, imageHeight - 21);
         BackgroundGenerator.draw(panelW, panelH, g, panelX, panelY);
-        drawWell(g, panelX + 8, panelY + 8, panelW - 16, 18);
+        GuiSprite.FREQUENCY_MODAL_TITLE.draw(g, panelX + 8, panelY + 8, panelW - 16, 18);
     }
 
     private void drawPasswordPromptPanel(GuiGraphicsExtractor g) {
@@ -1000,13 +991,6 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
 
     private void drawMemberPopupPanel(GuiGraphicsExtractor g) {
         drawModalBackdrop(g, leftPos + 8, topPos + 26, GUI_WIDTH - 16, 148);
-    }
-
-    /** Matches the new home texture's light outline and two-pixel inner top shadow. */
-    private static void drawWell(GuiGraphicsExtractor g, int x, int y, int width, int height) {
-        g.fill(x, y, x + width, y + height, 0xFFF2F2F2);
-        g.fill(x + 1, y + 1, x + width - 1, y + height - 1, 0xFF9A9FB4);
-        g.fill(x + 1, y + 1, x + width - 1, y + 3, 0xFF696D88);
     }
 
     @Override
@@ -1070,8 +1054,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
                 int bgW = Math.min(imageWidth - 8, textW + 8);
                 int bgX = (imageWidth - bgW) / 2;
                 int bgY = imageHeight - 40;
-                g.fill(bgX, bgY, bgX + bgW, bgY + 12, 0xD0202028);
-                g.fill(bgX, bgY, bgX + bgW, bgY + 1, 0xFFD04848);
+                GuiSprite.FREQUENCY_ERROR.overlay(g, bgX, bgY, bgW, 12);
                 drawFlatCentered(g, display, imageWidth / 2, bgY + 2, 0xFFFFB4B4);
                 if (!full.equals(fitted)) {
                     addFittedTooltip(bgX, bgY, bgW, 12, inlineError);
@@ -1301,13 +1284,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
 
         // Live preview card inside the lower recessed well
         int px = 12, py = 143, pw = INPUT_MAX_WIDTH, ph = 22;
-        g.fill(px, py, px + pw, py + ph, 0xFF878FA5);
-        g.fill(px, py, px + pw, py + 1, 0xFF565B70);
-        g.fill(px, py, px + 1, py + ph, 0xFF565B70);
-        g.fill(px, py + ph - 1, px + pw, py + ph, 0xFFDADEEB);
-        g.fill(px + pw - 1, py, px + pw, py + ph, 0xFFDADEEB);
-
-        g.fill(px + 6, py + 7, px + 14, py + 15, 0xFF202430);
+        GuiSprite.FREQUENCY_PREVIEW.draw(g, px, py, pw, ph);
         g.fill(px + 7, py + 8, px + 13, py + 14, editColor | 0xFF000000);
         String previewName = (nameField != null && !nameField.getValue().isBlank())
                 ? nameField.getValue()
@@ -1447,8 +1424,9 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
             int x = getX(), y = getY(), w = getWidth(), h = getHeight();
             boolean selected = swatchColor == editColor;
             boolean hovered = active && isHoveredOrFocused();
-            g.fill(x, y, x + w, y + h, selected ? 0xFFFFFFFF : hovered ? 0xFFDAFFFF : 0xFF363B4E);
-            g.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0xFF202430);
+            var frame = selected ? GuiSprite.FREQUENCY_SWATCH_SELECTED
+                    : hovered ? GuiSprite.FREQUENCY_SWATCH_HOVER : GuiSprite.FREQUENCY_SWATCH_NORMAL;
+            frame.draw(g, x, y, w, h);
             g.fill(x + 2, y + 2, x + w - 2, y + h - 2, swatchColor | 0xFF000000);
         }
     }
@@ -1511,10 +1489,8 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
             int x = getX(), y = getY(), w = LIST_ROW_WIDTH, h = getHeight();
             boolean hover = active && isHoveredOrFocused();
             if (bound) {
-                g.fill(x, y, x + w, y + h, hover ? 0xFF88C0F4 : 0xFF78B0E4);
-                g.fill(x, y, x + w, y + 1, 0xFFDAFFFF);
-                g.fill(x, y + h - 1, x + w, y + h, 0xFF5282B8);
-                g.fill(x, y, x + 2, y + h, 0xFF1864AB);
+                var row = hover ? GuiSprite.FREQUENCY_ROW_SELECTED_HOVER : GuiSprite.FREQUENCY_ROW_SELECTED;
+                row.draw(g, x, y, w, h);
             } else {
                 g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, TEXTURE_SELECTION, x, y, 0, hover ? 232 : 208, w, h, 256, 256);
             }
@@ -1538,7 +1514,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
                 int bw = font.width(boundLabel) + 6;
                 int bx = x + getWidth() - bw - 4;
                 int by = y + (h - 12) / 2;
-                g.fill(bx, by, bx + bw, by + 12, 0x44183858);
+                GuiSprite.FREQUENCY_BOUND_LABEL.overlay(g, bx, by, bw, 12);
                 g.text(font, boundLabel, bx + 3, textY, 0xFF102840, false);
             }
         }

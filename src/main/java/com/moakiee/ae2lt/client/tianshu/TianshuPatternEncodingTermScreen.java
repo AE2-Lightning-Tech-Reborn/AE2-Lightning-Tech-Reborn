@@ -1,9 +1,7 @@
 package com.moakiee.ae2lt.client.tianshu;
 
 import com.moakiee.ae2lt.client.LegacyAe2IconBlitter;
-
 import appeng.util.Icon;
-import appeng.client.gui.me.common.MEStorageScreen;
 import appeng.client.gui.me.common.Repo;
 import appeng.client.gui.me.common.StackSizeRenderer;
 import appeng.client.gui.style.ScreenStyle;
@@ -14,8 +12,6 @@ import appeng.client.gui.widgets.TabButton.Style;
 import appeng.api.behaviors.ContainerItemStrategies;
 import appeng.api.behaviors.EmptyingAction;
 import appeng.api.config.ActionItems;
-import appeng.api.config.Settings;
-import appeng.api.config.ViewItems;
 import appeng.client.api.AEKeyRendering;
 import appeng.api.stacks.GenericStack;
 import appeng.core.localization.ButtonToolTips;
@@ -306,7 +302,11 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
         if (!menu.consumeTriggeredUpload()) return;
         boolean directUploadRequested = menu.consumeDirectUploadRequest();
         switch (route) {
-            case CLOSED_LOOP_STORAGE, CRAFTING_ASSEMBLER, OMNIVERSAL_FURNACE -> menu.uploadEncodedPattern();
+            case OMNIVERSAL_FURNACE -> menu.uploadEncodedPattern();
+            case CLOSED_LOOP_STORAGE, CRAFTING_ASSEMBLER -> {
+                menu.uploadEncodedPattern();
+                TianshuDirectUploadClient.awaitResult(menu, null);
+            }
             case PROCESSING_PROVIDER -> {
                 if (target != null) {
                     menu.uploadTianshuPatternToTarget(target.group(), true);

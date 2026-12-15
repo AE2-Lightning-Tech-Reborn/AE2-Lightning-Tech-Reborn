@@ -34,11 +34,13 @@ import appeng.client.gui.widgets.AETextField;
 import appeng.client.gui.widgets.Scrollbar;
 import appeng.menu.me.crafting.CraftConfirmMenu;
 
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.client.crafting.UnencodedLoopGraph.Kind;
 import com.moakiee.ae2lt.client.crafting.UnencodedLoopGraph.Node;
 import com.moakiee.ae2lt.client.crafting.UnencodedLoopGraph.Role;
 import com.moakiee.ae2lt.crafting.report.UnencodedLoopSync;
 import com.moakiee.ae2lt.network.tianshu.EncodeUnencodedLoopPacket;
+import com.moakiee.ae2lt.network.tianshu.EncodeUnencodedLoopPacket.Action;
 
 /**
  * Pannable, zoomable graph of a loop that blocks a crafting report, drawn in the style of ECO's
@@ -63,8 +65,6 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
     private static final double DRAG_THRESHOLD = 3;
 
     // Light palette built from the crafting report texture's slate greys and the mod's lightning blue.
-    private static final int FRAME = 0xFF696D88;
-    private static final int CANVAS = 0xFFF0F1F5;
     private static final int GRID = 0xFFD3D6E0;
     private static final int LEGEND_BAR = 0xFFE3E5EC;
     private static final int SHADOW = 0x22413F54;
@@ -84,14 +84,6 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
     private static final int REGION_BORDER = 0xFF9DBCE4;
 
     // ECO PatternUploadScreen-style row folding palette adapted to AE2LT slate tones.
-    private static final int LIST_GROUP_BG = 0xFFC5C7D4;
-    private static final int LIST_GROUP_TOP = 0xFFD8DAE6;
-    private static final int LIST_GROUP_BOTTOM = 0xFFA7AAB9;
-    private static final int LIST_CHILD_BG = 0xFFB6B8C7;
-    private static final int LIST_CHILD_TOP = 0xFFC4C6D4;
-    private static final int LIST_CHILD_BOTTOM = 0xFF9C9FB1;
-    private static final int LIST_HOVER_BG = 0xFFD2E3F2;
-    private static final int LIST_HOVER_EDGE = 0xFF6B94BF;
     private static final int LIST_TREE_LINE = 0xFF7D8198;
     private static final int LIST_CHEVRON = 0xFF53647C;
     private static final int STATUS_OK = 0xFF3C9A62;
@@ -156,9 +148,9 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
                 () -> selectCandidate(candidate + 1));
         widgets.addButton("fit", Component.translatable("gui.ae2lt.unencoded_loop.fit"), this::fitView);
         widgets.addButton("back", Component.translatable("gui.back"), this::returnToParent);
-        var encode = widgets.addButton("encode", Component.translatable("gui.ae2lt.unencoded_loop.encode"),
-                this::encodeAndUpload);
-        encode.setTooltip(Tooltip.create(Component.translatable("gui.ae2lt.unencoded_loop.encode.tooltip")));
+        addEncodeButton("give", Action.GIVE);
+        addEncodeButton("encode", Action.UPLOAD);
+        addEncodeButton("refill", Action.UPLOAD_AND_REFILL);
         setTextContent(TEXT_ID_DIALOG_TITLE, Component.empty());
         selectCandidate(0);
     }
@@ -221,11 +213,16 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         scrollbar.setCurrentScroll(current);
     }
 
-    /** The server re-authors the candidate, uploads it to Tianshu and replans the report. */
-    private void encodeAndUpload() {
-        ClientPacketDistributor.sendToServer(new EncodeUnencodedLoopPacket(
-                menu.containerId, entry.what(), candidate, executionSeedMultiplier, storedTaskMultiplier));
-        returnToParent();
+    private void addEncodeButton(String id, Action action) {
+        String key = "gui.ae2lt.unencoded_loop." + id;
+        var button = widgets.addButton(id, Component.translatable(key), () -> {
+            net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new EncodeUnencodedLoopPacket(menu.containerId, entry.what(),
+                    entry.revision(), candidate, executionSeedMultiplier, storedTaskMultiplier, action));
+            returnToParent();
+        });
+        button.setTooltip(Tooltip.create(Component.translatable(key + ".tooltip")));
+        button.active = action == Action.GIVE || sync.tianshuTargets().stream()
+                .anyMatch(UnencodedLoopSync.TianshuTarget::uploadTarget);
     }
 
     private void fitView() {
@@ -275,8 +272,7 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         int top = offsetY + CANVAS_TOP;
         int right = offsetX + CANVAS_RIGHT;
         int bottom = offsetY + CANVAS_BOTTOM;
-        graphics.fill(left - 1, top - 1, right + 1, bottom + 1, FRAME);
-        graphics.fill(left, top, right, bottom, CANVAS);
+        GuiSprite.LOOP_CANVAS.draw(graphics, left - 1, top - 1, right - left + 2, bottom - top + 2);
         graphics.enableScissor(left, top, right, bottom);
         drawGrid(graphics, offsetX, offsetY);
 
@@ -303,8 +299,8 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         }
         pose.popMatrix();
 
-        graphics.fill(left, bottom - LEGEND_HEIGHT, right, bottom, LEGEND_BAR);
-        graphics.fill(left, bottom - LEGEND_HEIGHT - 1, right, bottom - LEGEND_HEIGHT, GRID);
+        GuiSprite.LOOP_LEGEND.draw(graphics, left, bottom - LEGEND_HEIGHT - 1,
+                right - left, LEGEND_HEIGHT + 1);
         drawLegend(graphics, left + 4, bottom - LEGEND_HEIGHT + 2);
         graphics.disableScissor();
 
@@ -729,12 +725,8 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
             int w = SEED_LIST_WIDTH;
             int h = slotHeight(slot);
             boolean hover = row == hoveredSeedRow;
-            int bg = hover ? LIST_HOVER_BG : row.child() ? LIST_CHILD_BG : LIST_GROUP_BG;
-            int topEdge = hover ? LIST_HOVER_EDGE : row.child() ? LIST_CHILD_TOP : LIST_GROUP_TOP;
-            int bottomEdge = hover ? LIST_HOVER_EDGE : row.child() ? LIST_CHILD_BOTTOM : LIST_GROUP_BOTTOM;
-            quadFill(graphics, listX, y, listX + w, y + h, bg);
-            quadFill(graphics, listX, y, listX + w, y + 1, topEdge);
-            quadFill(graphics, listX, y + h - 1, listX + w, y + h, bottomEdge);
+            var background = hover ? GuiSprite.LOOP_HOVER : row.child() ? GuiSprite.LOOP_CHILD : GuiSprite.LOOP_GROUP;
+            background.draw(graphics, listX, y, w, h);
             if (row.child()) {
                 int branchY = y + h / 2;
                 int spineBottom = row.lastChild() ? branchY + 1 : y + h;

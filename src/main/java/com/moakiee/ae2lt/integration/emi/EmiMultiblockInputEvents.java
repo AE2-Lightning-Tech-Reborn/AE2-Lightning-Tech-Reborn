@@ -13,7 +13,14 @@ final class EmiMultiblockInputEvents {
         }
         registered = true;
         NeoForge.EVENT_BUS.addListener(EmiMultiblockInputEvents::onMouseDragged);
+        NeoForge.EVENT_BUS.addListener(EmiMultiblockInputEvents::onMouseReleased);
         NeoForge.EVENT_BUS.addListener(EmiMultiblockInputEvents::onMouseScrolled);
+    }
+
+    private static void onMouseReleased(ScreenEvent.MouseButtonReleased.Pre event) {
+        if (event.getButton() == 0) {
+            EmiInteractiveMultiblockWidget.releaseSelection(event.getScreen(), event.getMouseX(), event.getMouseY());
+        }
     }
 
     private static void onMouseDragged(ScreenEvent.MouseDragged.Pre event) {

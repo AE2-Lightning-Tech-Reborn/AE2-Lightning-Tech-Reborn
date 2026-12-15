@@ -18,8 +18,7 @@ public class TextureToggleButton extends TextureToolbarButton {
     }
 
     private static Identifier icon(String path) {
-        return Identifier.fromNamespaceAndPath(
-                AE2LightningTech.MODID, "textures/gui/icons/" + path + ".png");
+        return Identifier.fromNamespaceAndPath(AE2LightningTech.MODID, "textures/gui/icons/" + path + ".png");
     }
 
     // ====== 3 态便捷 API:索引 2 = EJECT(若该 ButtonType 声明了第三贴图)======
@@ -62,6 +61,8 @@ public class TextureToggleButton extends TextureToolbarButton {
         OPEN_PATTERN_TERMINAL(icon("wireless_tianshu_pattern_encoding_terminal")),
         // 多方块控制器左侧操作栏。
         QUICK_BUILD(texture("quick_build")),
+        STRUCTURE_PREVIEW(texture("structure_preview")),
+        STRUCTURE_SCAN(texture("structure_scan")),
         CPU_SELECTION(texture("algorithm_settings")),
         QUICK_COMPUTE(texture("quick_compute_off"), texture("quick_compute_on")),
         PATTERN_STORAGE_UPGRADE(texture("pattern_storage_upgrade")),

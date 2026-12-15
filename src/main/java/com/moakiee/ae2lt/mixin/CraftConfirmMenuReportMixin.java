@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.mixin;
 
+import com.moakiee.ae2lt.crafting.report.AutoLoopSummary;
 import java.util.concurrent.Future;
 
 import org.spongepowered.asm.mixin.Mixin;
@@ -13,6 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import appeng.api.networking.IGrid;
 import appeng.api.stacks.AEKey;
 import net.minecraft.server.level.ServerPlayer;
+import com.moakiee.ae2lt.network.tianshu.EncodeUnencodedLoopPacket;
 import appeng.api.storage.ISubMenuHost;
 import net.minecraft.world.entity.player.Inventory;
 import appeng.api.networking.crafting.ICraftingPlan;
@@ -52,6 +54,9 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
 
     @Unique
     private int ae2lt$replanDelay;
+
+    @Unique
+    private UnencodedLoopDiagnostics.Diagnosis ae2lt$diagnosis;
 
     @Inject(method = "broadcastChanges", at = @At("HEAD"))
     private void ae2lt$syncReportAvailability(CallbackInfo ci) {
@@ -106,12 +111,21 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
     private UnencodedLoopSync ae2lt$unencodedLoops;
 
     @Unique
+    @GuiSync(30_104)
+    private AutoLoopSummary ae2lt$autoLoop;
+
+    @Unique
+    @GuiSync(30_105)
+    private boolean ae2lt$loopSearchLimit;
+
+    @Unique
     @GuiSync(30_103)
     private MissingSeedSync ae2lt$missingSeeds;
 
     @Inject(method = "<init>", at = @At("RETURN"))
     private void ae2lt$initializeReportTimer(
             int id, Inventory inventory, ISubMenuHost host, CallbackInfo ci) {
+        ae2lt$autoLoop = AutoLoopSummary.NONE;
         ae2lt$unencodedLoops = UnencodedLoopSync.none();
         ae2lt$missingSeeds = MissingSeedSync.none();
         // Some callers install a pre-started Future through setJob rather than planJob.
@@ -122,7 +136,11 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
     @Inject(method = {"planJob", "data_energistics$planJob"}, at = @At("HEAD"))
     private void ae2lt$resetReportDiagnostics(
             CallbackInfoReturnable<Boolean> cir) {
+        ae2lt$loopSearchLimit = false;
+        ae2lt$autoLoop = AutoLoopSummary.NONE;
         ae2lt$showReport = false;
+        ae2lt$diagnosis = UnencodedLoopDiagnostics.Diagnosis.EMPTY;
+        ae2lt$replanDelay = 0;
         ae2lt$calculationNanos = 0L;
         ae2lt$unencodedLoops = UnencodedLoopSync.none();
         ae2lt$missingSeeds = MissingSeedSync.none();
@@ -151,12 +169,24 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
                 ae2lt$calculationNanos = measuredNanos;
             }
         }
-        if (result != null && ae2lt$serverMenu && ae2lt$shouldShowReport()) {
-            // Closed loops only execute on Tianshu, so only the Thunderbolt report explains them.
-            ae2lt$unencodedLoops = UnencodedLoopDiagnostics.diagnose(
+        if (result != null && ae2lt$serverMenu) {
+            ae2lt$loopSearchLimit = CraftingReportDiagnostics.reachedLoopSearchLimit(result);
+            ae2lt$autoLoop = AutoLoopSummary.of(result);
+            ae2lt$diagnosis = UnencodedLoopDiagnostics.diagnose(
                     getGrid(), ((CraftConfirmMenu) (Object) this).getPlayer().level(), result);
-            ae2lt$missingSeeds = MissingSeedSync.diagnose(result);
+            ae2lt$unencodedLoops = ae2lt$diagnosis.sync();
+            if (ae2lt$shouldShowReport()) ae2lt$missingSeeds = MissingSeedSync.diagnose(result);
         }
+    }
+
+    @Override
+    public boolean ae2lt$reachedLoopSearchLimit() {
+        return ae2lt$loopSearchLimit;
+    }
+
+    @Override
+    public AutoLoopSummary ae2lt$getAutoLoop() {
+        return ae2lt$autoLoop;
     }
 
     @Override
@@ -175,19 +205,11 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
     }
 
     @Override
-    public void ae2lt$encodeUnencodedLoop(
-            ServerPlayer player,
-            AEKey what,
-            int candidate,
-            int executionSeedMultiplier,
-            int storedTaskMultiplier) {
+    public void ae2lt$encodeUnencodedLoop(ServerPlayer player, EncodeUnencodedLoopPacket request) {
         var grid = getGrid();
-        var entry = ae2lt$unencodedLoops.find(what);
-        if (!ae2lt$serverMenu || grid == null || entry == null || candidate < 0 || candidate >= entry.loops().size()) {
-            return;
-        }
-        if (UnencodedLoopEncoder.encodeAndUpload(
-                player, grid, what, candidate, executionSeedMultiplier, storedTaskMultiplier)) {
+        if (!ae2lt$serverMenu || grid == null || ae2lt$diagnosis == null || ae2lt$replanDelay > 0) return;
+        var payload = ae2lt$diagnosis.resolve(request.what(), request.revision(), request.candidate());
+        if (UnencodedLoopEncoder.encode(player, grid, payload, request)) {
             // AE2 rebuilds the craftable pattern index at the end of the grid tick.
             ae2lt$replanDelay = 2;
         }

@@ -2,7 +2,7 @@ package com.moakiee.ae2lt.mixin;
 
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorUndyingHandler;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityEvent;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,7 +22,7 @@ public abstract class ServerLevelMixin {
             byte eventId,
             CallbackInfo ci) {
         if (eventId == EntityEvent.DEATH
-                && entity instanceof ServerPlayer player
+                && entity instanceof LivingEntity player
                 && CelestweaveArmorUndyingHandler.protectBeforeDeathSideEffect(player)) {
             ci.cancel();
         }

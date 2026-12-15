@@ -15,10 +15,10 @@ import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
 
 /** Applies the original head-slot spin after the normal item model transform. */
-class SpinningFumoBakedModel implements ItemModel {
+public class SpinningFumoBakedModel implements ItemModel {
     protected final ItemModel originalModel;
 
-    SpinningFumoBakedModel(ItemModel originalModel) { this.originalModel = originalModel; }
+    public SpinningFumoBakedModel(ItemModel originalModel) { this.originalModel = originalModel; }
 
     @Override
     public void update(ItemStackRenderState state, ItemStack stack, ItemModelResolver resolver,

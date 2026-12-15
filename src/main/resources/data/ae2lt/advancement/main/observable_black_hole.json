@@ -1,9 +1,15 @@
 {
-  "parent": "ae2lt:main/hyperdimensional_pigmee",
+  "parent": "ae2lt:main/lightning_collapse_matrix",
   "display": {
-    "icon": { "id": "ae2lt:lightning_collapse_matrix" },
-    "title": { "translate": "advancements.ae2lt.observable_black_hole.title" },
-    "description": { "translate": "advancements.ae2lt.observable_black_hole.description" },
+    "icon": {
+      "id": "ae2lt:lightning_collapse_matrix"
+    },
+    "title": {
+      "translate": "advancements.ae2lt.observable_black_hole.title"
+    },
+    "description": {
+      "translate": "advancements.ae2lt.observable_black_hole.description"
+    },
     "frame": "challenge",
     "show_toast": true,
     "announce_to_chat": true,
@@ -14,6 +20,10 @@
       "trigger": "minecraft:impossible"
     }
   },
-  "requirements": [ [ "obtain_infinite_collapse_matrix" ] ],
+  "requirements": [
+    [
+      "obtain_infinite_collapse_matrix"
+    ]
+  ],
   "sends_telemetry_event": false
 }

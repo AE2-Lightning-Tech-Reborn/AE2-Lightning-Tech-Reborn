@@ -13,6 +13,7 @@ import appeng.client.gui.widgets.AETextField;
 import appeng.client.gui.widgets.Scrollbar;
 import appeng.client.gui.widgets.TabButton;
 import appeng.core.localization.ButtonToolTips;
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.InventoryMaintenanceBadge;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.InventoryMaintenanceStatus;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.ReservedStockMatchMode;
@@ -152,11 +153,11 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
         graphics.text(font, Component.translatable(draft.data.ruleId() == null
                         ? "ae2lt.tianshu.maintenance.create_title"
                         : "ae2lt.tianshu.maintenance.edit_title"),
-                10, 9, 0xFF30343B, false);
+                10, 9, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
         graphics.item(draft.data.target().wrapForDisplayOrFilter(), 16, 32);
         graphics.text(font,
                 font.plainSubstrByWidth(draft.data.target().getDisplayName().getString(), 147),
-                39, 29, 0xFF30343B, false);
+                39, 29, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
         var stockAndStatus = Component.translatable("ae2lt.tianshu.maintenance.stock_and_status",
                 compactAmount(draft.data.target(), draft.data.currentStock()),
                 Component.translatable(statusKey(draft.data.status())));
@@ -164,34 +165,34 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
                 39, 41, statusColor(draft.data.status()), false);
 
         graphics.text(font, Component.translatable("ae2lt.tianshu.maintenance.lower"),
-                10, 57, 0xFF505760, false);
+                10, 57, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
         graphics.text(font, Component.translatable("ae2lt.tianshu.maintenance.upper"),
-                73, 57, 0xFF505760, false);
+                73, 57, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
         graphics.text(font, Component.translatable("ae2lt.tianshu.maintenance.batch"),
-                137, 57, 0xFF505760, false);
+                137, 57, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
 
         Component validationError = validationError();
         if (validationError != null) {
             graphics.text(font,
                     font.plainSubstrByWidth(validationError.getString(), 181),
-                    10, 116, 0xFFB22F36, false);
+                    10, 116, style.getColor(PaletteColor.ERROR).toARGB(), false);
         } else if (draft.data.recoveryPage()) {
             graphics.text(font,
                     Component.translatable("ae2lt.tianshu.maintenance.recovery_page"),
-                    10, 116, 0xFFA73535, false);
+                    10, 116, style.getColor(PaletteColor.ERROR).toARGB(), false);
         } else {
             graphics.text(font,
                     Component.translatable("ae2lt.tianshu.maintenance.topology"),
-                    10, 116, 0xFF5D646D, false);
+                    10, 116, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
             drawCentered(graphics,
                     Component.translatable("ae2lt.tianshu.maintenance.column.stock"),
-                    117, 116, 0xFF5D646D);
+                    117, 116, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB());
             drawCentered(graphics,
                     Component.translatable("ae2lt.tianshu.maintenance.column.global_short"),
-                    151, 116, 0xFF5D646D);
+                    151, 116, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB());
             drawCentered(graphics,
                     Component.translatable("ae2lt.tianshu.maintenance.column.rule_short"),
-                    179, 116, 0xFF5D646D);
+                    179, 116, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB());
         }
         drawTopology(graphics, mouseX - leftPos, mouseY - topPos);
     }
@@ -205,19 +206,20 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
             var entry = draft.reserves.get(index);
             boolean hovered = mouseY >= y && mouseY < y + ROW_HEIGHT - 1
                     && mouseX >= LIST_LEFT && mouseX < LIST_RIGHT;
-            graphics.fill(LIST_LEFT, y, LIST_RIGHT, y + ROW_HEIGHT - 1,
-                    hovered ? 0x553B719F : (row & 1) == 0 ? 0x1EFFFFFF : 0x12000000);
+            var background = hovered ? GuiSprite.TIANSHU_ROW_HOVER
+                    : (row & 1) == 0 ? GuiSprite.TIANSHU_ROW_EVEN : GuiSprite.TIANSHU_ROW_ODD;
+            background.overlay(graphics, LIST_LEFT, y, LIST_RIGHT - LIST_LEFT, ROW_HEIGHT - 1);
             int indent = Math.min(4, entry.depth) * 4;
             graphics.item(entry.key.wrapForDisplayOrFilter(), 11 + indent, y + 1);
             graphics.text(font,
                     font.plainSubstrByWidth(entry.key.getDisplayName().getString(), 69 - indent),
-                    31 + indent, y + 4, entry.craftable ? 0xFF30343B : 0xFFA73535, false);
+                    31 + indent, y + 4, entry.craftable ? style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB() : style.getColor(PaletteColor.ERROR).toARGB(), false);
             drawRightAligned(graphics, Component.literal(compactAmount(entry.key, entry.storedAmount)),
-                    125, y + 4, 0xFF444B53);
+                    125, y + 4, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB());
             drawRightAligned(graphics, reserveText(entry.globalAmount, entry.globalMode),
-                    158, y + 4, entry.globalAmount == 0L ? 0xFF7A8087 : 0xFF245E91);
+                    158, y + 4, entry.globalAmount == 0L ? style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB() : 0xFF245E91);
             drawRightAligned(graphics, reserveText(entry.ruleAmount, entry.ruleMode),
-                    185, y + 4, entry.ruleAmount == 0L ? 0xFF7A8087 : 0xFF794D91);
+                    185, y + 4, entry.ruleAmount == 0L ? style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB() : 0xFF794D91);
         }
     }
 
@@ -603,23 +605,23 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
         public void drawFG(GuiGraphicsExtractor graphics, int offsetX, int offsetY, int mouseX, int mouseY) {
             super.drawFG(graphics, offsetX, offsetY, mouseX, mouseY);
             graphics.text(font, Component.translatable("ae2lt.tianshu.reserve.title"),
-                    10, 9, 0xFF30343B, false);
+                    10, 9, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
             graphics.item(reserve.key.wrapForDisplayOrFilter(), 16, 32);
             graphics.text(font,
                     font.plainSubstrByWidth(reserve.key.getDisplayName().getString(), 147),
-                    39, 35, 0xFF30343B, false);
+                    39, 35, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
             graphics.text(font, Component.translatable("ae2lt.tianshu.reserve.current_stock",
-                    compactAmount(reserve.key, reserve.storedAmount)), 10, 83, 0xFF59616B, false);
+                    compactAmount(reserve.key, reserve.storedAmount)), 10, 83, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
             var amountLabel = Component.translatable("ae2lt.tianshu.reserve.amount");
             graphics.text(font, font.plainSubstrByWidth(amountLabel.getString(), 64),
-                    10, 99, 0xFF40464E, false);
+                    10, 99, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
 
             var selectedMode = global ? globalMode : ruleMode;
             if (selectedMode == ReservedStockMatchMode.IGNORE_SECONDARY) {
                 if (!variants.isEmpty()) {
                     graphics.text(font,
                             Component.translatable("ae2lt.tianshu.reserve.variant_title"),
-                            10, 116, 0xFF555D66, false);
+                            10, 116, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
                     int start = scrollbar.getCurrentScroll();
                     int end = Math.min(variants.size(), start + VISIBLE_VARIANTS);
                     for (int index = start; index < end; index++) {
@@ -629,16 +631,16 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
                         graphics.text(font,
                                 font.plainSubstrByWidth(
                                         variant.key().getDisplayName().getString(), 112),
-                                33, y + 4, 0xFF3C434B, false);
+                                33, y + 4, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
                         String stock = compactAmount(variant.key(), variant.storedAmount());
                         graphics.text(font, stock, 185 - font.width(stock), y + 4,
-                                variant.craftable() ? 0xFF2F6D3C : 0xFF5C636B, false);
+                                variant.craftable() ? 0xFF2F6D3C : style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
                     }
                 } else {
                     var emptyText = Component.translatable(
                             "ae2lt.tianshu.reserve.variant_empty");
                     graphics.text(font, emptyText,
-                            98 - font.width(emptyText) / 2, 156, 0xFF5D646D, false);
+                            98 - font.width(emptyText) / 2, 156, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
                 }
             }
         }

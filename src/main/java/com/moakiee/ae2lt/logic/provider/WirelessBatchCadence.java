@@ -5,12 +5,16 @@ import com.moakiee.ae2lt.logic.transfer.TransferCadence;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.jetbrains.annotations.Nullable;
+
 import appeng.api.crafting.IPatternDetails;
 
 /** Provider-specific pattern indexing and physical-prefix hints around shared refill timing. */
 final class WirelessBatchCadence<T> {
     static final int MAX_COVERAGE_TICKS = TransferCadence.MAX_COVERAGE_TICKS;
     private static final int CAPACITY_AUDIT_INTERVAL = 50;
+    private static final int RAPID_POLL_TICKS = 2;
+    private static final int RAPID_WINDOW = 4 * RAPID_POLL_TICKS;
 
     private final Map<T, Map<IPatternDetails, State>> states =
             new HashMap<>();
@@ -31,6 +35,21 @@ final class WirelessBatchCadence<T> {
     int recordSuccess(T target, IPatternDetails pattern, long gameTick,
             long ownedCopies, boolean acceptedFullChunk,
             ProviderTarget.BaselineStatus baselineStatus, boolean requestLimited) {
+        return recordSuccess(target, pattern, gameTick, ownedCopies, acceptedFullChunk,
+                baselineStatus, requestLimited, false);
+    }
+
+    int recordSuccess(T target, IPatternDetails pattern, long gameTick,
+            long ownedCopies, boolean acceptedFullChunk,
+            ProviderTarget.BaselineStatus baselineStatus, boolean requestLimited, boolean fast) {
+        return recordSuccess(target, pattern, gameTick, ownedCopies, acceptedFullChunk,
+                baselineStatus, requestLimited, fast, false, 0L);
+    }
+
+    int recordSuccess(T target, IPatternDetails pattern, long gameTick,
+            long ownedCopies, boolean acceptedFullChunk,
+            ProviderTarget.BaselineStatus baselineStatus, boolean requestLimited,
+            boolean fast, boolean groupSentinelActive, long idleGap) {
         if (ownedCopies <= 0L) {
             throw new IllegalArgumentException(
                     "Successful cadence samples must own at least one copy");
@@ -39,8 +58,83 @@ final class WirelessBatchCadence<T> {
         var state = state(target, pattern);
         state.expireIfIdle(gameTick);
         state.finishCapacityAudit(gameTick);
+        state.lastSuccessDetectedSpeedup = false;
+        state.peakAcceptedCopies = Math.max(state.peakAcceptedCopies, ownedCopies);
+
+        boolean unpolledGap = idleGap > 0L
+                && (acceptedFullChunk || requestLimited
+                        || ownedCopies >= state.timing.estimatedCapacity());
+        if (unpolledGap) {
+            if (state.bulkInterval > 0 && idleGap >= Math.max(2, state.bulkInterval)) {
+                state.clearBulkRefill();
+                state.clearStablePrefix();
+            }
+            if (idleGap >= Math.max(2, state.lastScheduledDelay)) {
+                state.rapidRefill = false;
+                state.repeatCount = 0;
+            }
+            state.observeBaseline(gameTick, ownedCopies, baselineStatus, requestLimited);
+            int reanchored = state.timing.reanchorAfterGap(gameTick, ownedCopies, idleGap);
+            int finalDelay = requestLimited ? 1 : reanchored;
+            state.lastRefillTick = gameTick;
+            state.lastRefillAmount = requestLimited ? 0 : ownedCopies;
+            state.lastScheduledDelay = finalDelay;
+            state.nextScheduledTick = gameTick + finalDelay;
+            return finalDelay;
+        }
+
+        int prevFullInterval = state.timing.fullInterval();
+        int prevRefillPeriod = state.refillPeriod;
+        int prevBulkInterval = state.bulkInterval;
+        long prevBulkCapacity = state.bulkCapacity;
+        long prevStablePrefix = state.stablePrefixCopies;
+        int prevStablePrefixSamples = state.stablePrefixSamples;
+        boolean prevSingleChunk = state.singleChunkRefill;
+        boolean prevBlocked = state.timing.wasBlocked();
+        long prevCapacity = state.timing.estimatedCapacity();
+        long prevSuccessTick = state.timing.lastSuccessTick();
+        boolean earlyWake = state.nextScheduledTick != Long.MIN_VALUE
+                && gameTick < state.nextScheduledTick;
+
         boolean earlyBulkProbe = state.nextBulkProbe;
         state.nextBulkProbe = false;
+        long sinceBulk = gameTick - state.lastBulkSuccessTick;
+        boolean bulkSpeedup = false;
+        if (prevBulkInterval >= 12 && earlyWake && !requestLimited
+                && state.lastFullBulkSuccessTick != Long.MIN_VALUE && prevBulkCapacity > 0L
+                && ownedCopies * 4L >= prevBulkCapacity * 3L) {
+            long elapsedBulk = Math.max(1L, gameTick - state.lastFullBulkSuccessTick);
+            long impliedBulk = elapsedBulk > Long.MAX_VALUE / prevBulkCapacity
+                    ? Long.MAX_VALUE
+                    : (elapsedBulk * prevBulkCapacity + ownedCopies - 1L) / ownedCopies;
+            if (impliedBulk * 2L <= prevBulkInterval) {
+                bulkSpeedup = true;
+            }
+        }
+        boolean blockedSpeedup = !requestLimited && earlyWake && prevBlocked
+                && prevFullInterval >= 12 && prevCapacity > 0L
+                && ownedCopies * 4L >= prevCapacity * 3L;
+        int baselinePeriod = prevRefillPeriod > 0 ? prevRefillPeriod : prevFullInterval;
+        boolean singleChunkSpeedup = !requestLimited && prevBulkInterval == 0 && prevSingleChunk
+                && prevStablePrefixSamples >= 4 && prevStablePrefix > 0L
+                && (prevFullInterval >= 12
+                        || (prevFullInterval >= 8 && prevCapacity == 2L * prevStablePrefix))
+                && ownedCopies >= 2L * prevStablePrefix
+                && ownedCopies * 4L >= prevCapacity * 3L
+                && prevSuccessTick != Long.MIN_VALUE
+                && Math.max(1L, gameTick - prevSuccessTick) * prevStablePrefix * 2L
+                        <= (long) baselinePeriod * ownedCopies;
+        boolean detectedSpeedup = bulkSpeedup || blockedSpeedup || singleChunkSpeedup;
+
+        if (detectedSpeedup) {
+            state.clearBulkRefill();
+            state.clearStablePrefix();
+            state.rapidRefill = false;
+            state.repeatCount = 0;
+            state.timing.resetForSpeedup(gameTick);
+            earlyBulkProbe = false;
+        }
+
         boolean shortSegmentedRefill = state.bulkInterval > 0
                 && ownedCopies < state.bulkCapacity && !acceptedFullChunk && !requestLimited
                 && (baselineStatus == ProviderTarget.BaselineStatus.PREFIX_COMPLETE
@@ -49,7 +143,7 @@ final class WirelessBatchCadence<T> {
             // Unlike an atomic rejection, a segmented probe already refilled
             // its accepted prefix. Keep its ownership and timing anchor; a
             // short early probe must not restart the entire capacity learner.
-            if (!earlyBulkProbe) {
+            if (!earlyBulkProbe && !earlyWake) {
                 state.bulkInterval = Math.min(MAX_COVERAGE_TICKS, state.bulkInterval + 1);
             }
             state.lastBulkSuccessTick = gameTick;
@@ -64,9 +158,13 @@ final class WirelessBatchCadence<T> {
             state.timing.reset();
             earlyBulkProbe = false;
         }
-        state.observeBaseline(gameTick, ownedCopies, baselineStatus);
+        state.observeBaseline(gameTick, ownedCopies, baselineStatus, requestLimited);
         boolean rejectedSinceSuccess = state.timing.wasBlocked();
         int delay = state.timing.success(gameTick, ownedCopies, acceptedFullChunk);
+        if (!requestLimited) {
+            state.observePartialReservoirCadence(
+                    gameTick, ownedCopies, acceptedFullChunk, baselineStatus);
+        }
         if (state.bulkInterval > 0) {
             delay = state.bulkInterval;
         }
@@ -77,9 +175,13 @@ final class WirelessBatchCadence<T> {
                 state.bulkRapidProbes = 3;
             }
             state.lastBulkSuccessTick = gameTick;
+            state.lastFullBulkSuccessTick = gameTick;
             state.bulkFailures = 0;
+            int bulkAuditInterval = groupSentinelActive
+                    ? CAPACITY_AUDIT_INTERVAL * 2
+                    : CAPACITY_AUDIT_INTERVAL;
             if (state.bulkRapidProbes > 0
-                    || gameTick - state.lastBulkAuditTick >= CAPACITY_AUDIT_INTERVAL) {
+                    || gameTick - state.lastBulkAuditTick >= bulkAuditInterval) {
                 state.nextBulkProbe = true;
                 state.lastBulkAuditTick = gameTick;
                 state.bulkRapidProbes = Math.max(0, state.bulkRapidProbes - 1);
@@ -88,11 +190,23 @@ final class WirelessBatchCadence<T> {
                 delay = state.bulkInterval;
             }
         }
+        if (shortSegmentedRefill && (earlyBulkProbe || earlyWake)) {
+            // A short early visit only filled part of the reservoir. Keep the
+            // original deadline and add coverage for the prefix actually delivered.
+            delay = (int) Math.clamp(state.bulkInterval - sinceBulk
+                    + state.bulkInterval * ownedCopies / state.bulkCapacity, 1, state.bulkInterval);
+        }
         state.nextCapacityAudit = state.timing.isEarlyProbe()
                 && state.bulkInterval == 0
                 && !rejectedSinceSuccess
                 && gameTick - state.lastCapacityAuditTick >= CAPACITY_AUDIT_INTERVAL;
-        return delay;
+        int finalDelay = state.refillDelay(
+                gameTick, ownedCopies, delay, requestLimited, acceptedFullChunk,
+                fast, groupSentinelActive);
+        state.lastScheduledDelay = finalDelay;
+        state.nextScheduledTick = gameTick + finalDelay;
+        state.lastSuccessDetectedSpeedup = detectedSpeedup;
+        return finalDelay;
     }
 
     int recordFailure(T target, IPatternDetails pattern, long gameTick) {
@@ -100,6 +214,8 @@ final class WirelessBatchCadence<T> {
         state.expireIfIdle(gameTick);
         state.finishCapacityAudit(gameTick);
         state.nextCapacityAudit = false;
+        state.lastSuccessDetectedSpeedup = false;
+        int delay;
         if (state.bulkInterval > 0) {
             state.nextBulkProbe = false;
             if (state.bulkRapidProbes > 0) {
@@ -108,21 +224,103 @@ final class WirelessBatchCadence<T> {
             if (++state.bulkFailures >= 3) {
                 state.clearBulkRefill();
                 state.clearStablePrefix();
-                return state.timing.blocked(gameTick);
+                delay = state.timing.blocked(gameTick);
             } else if (state.bulkFailures == 2) {
                 // Small corrections avoid prolonged underfeeding after a recipe/speed change.
                 state.bulkInterval = Math.min(MAX_COVERAGE_TICKS,
                         state.bulkInterval + 1);
                 state.timing.blocked(gameTick);
-                return Math.max(1, state.bulkInterval / 4);
+                delay = Math.max(1, state.bulkInterval / 4);
             } else if (state.lastBulkSuccessTick != Long.MIN_VALUE) {
                 state.timing.blocked(gameTick);
-                return Math.max(1, state.bulkInterval
+                delay = Math.max(1, state.bulkInterval
                         - (int) Math.min(state.bulkInterval,
                                 gameTick - state.lastBulkSuccessTick));
+            } else {
+                delay = state.timing.blocked(gameTick);
+            }
+        } else {
+            delay = state.timing.blocked(gameTick);
+            if (state.rapidRefill && gameTick - state.lastRefillTick < RAPID_WINDOW + RAPID_POLL_TICKS) {
+                delay = RAPID_POLL_TICKS;
+            } else {
+                state.rapidRefill = false;
             }
         }
-        return state.timing.blocked(gameTick);
+        state.lastScheduledDelay = delay;
+        state.nextScheduledTick = gameTick + delay;
+        return delay;
+    }
+
+    boolean consumeSpeedupDetected(T target, IPatternDetails pattern) {
+        var state = existingState(target, pattern);
+        if (state == null || !state.lastSuccessDetectedSpeedup) {
+            return false;
+        }
+        state.lastSuccessDetectedSpeedup = false;
+        return true;
+    }
+
+    boolean isLongSleepSentinelCandidate(
+            T target, IPatternDetails pattern, long gameTick, boolean reservoirTarget) {
+        var state = existingState(target, pattern);
+        if (state == null || state.singleChunkRefill) {
+            return false;
+        }
+        if (state.bulkInterval >= 12) {
+            if (state.lastFullBulkSuccessTick == Long.MIN_VALUE) {
+                return false;
+            }
+            long sinceFullBulk = gameTick - state.lastFullBulkSuccessTick;
+            return sinceFullBulk >= 2L && sinceFullBulk <= Math.max(4, state.bulkInterval / 3);
+        }
+        return reservoirTarget
+                && state.timing.wasBlocked()
+                && state.lastScheduledDelay >= 45;
+    }
+
+    boolean isBulkSleeping(T target, IPatternDetails pattern) {
+        var state = existingState(target, pattern);
+        return state != null && state.bulkInterval > 0;
+    }
+
+    boolean hasSuccess(T target, IPatternDetails pattern) {
+        var state = existingState(target, pattern);
+        return state != null && state.timing.hasSuccess();
+    }
+
+    boolean isLongSingleChunkAuditCandidate(T target, IPatternDetails pattern) {
+        var state = existingState(target, pattern);
+        if (state == null || state.bulkInterval != 0
+                || !state.singleChunkRefill
+                || state.stablePrefixSamples < 4) {
+            return false;
+        }
+        int full = state.timing.fullInterval();
+        return full >= 12
+                || (full >= 8 && state.timing.estimatedCapacity() == 2L * state.stablePrefixCopies);
+    }
+
+    void resetPatternForGroupSpeedup(
+            IPatternDetails pattern, long gameTick, @Nullable T excludeA, @Nullable T excludeB) {
+        for (var entry : states.entrySet()) {
+            var target = entry.getKey();
+            if (target == excludeA || target == excludeB) {
+                continue;
+            }
+            var state = entry.getValue().get(pattern);
+            if (state == null) {
+                continue;
+            }
+            state.clearBulkRefill();
+            state.clearStablePrefix();
+            state.rapidRefill = false;
+            state.repeatCount = 0;
+            state.lastScheduledDelay = 1;
+            state.nextScheduledTick = Long.MIN_VALUE;
+            state.lastSuccessDetectedSpeedup = false;
+            state.timing.resetForSpeedup(gameTick);
+        }
     }
 
     boolean isExploratoryAttempt(T target, IPatternDetails pattern) {
@@ -138,7 +336,7 @@ final class WirelessBatchCadence<T> {
 
     boolean usesSingleChunkRefill(T target, IPatternDetails pattern) {
         var state = existingState(target, pattern);
-        return state != null && state.singleChunkRefill;
+        return state != null && (state.singleChunkRefill || state.rapidRefill);
     }
 
     /** Aggregate refill timing is not evidence of atomic target acceptance. */
@@ -161,7 +359,7 @@ final class WirelessBatchCadence<T> {
             return false;
         }
         state.expireIfIdle(gameTick);
-        return state.singleChunkRefill || state.timing.isEarlyProbe();
+        return state.singleChunkRefill || state.rapidRefill || state.timing.isEarlyProbe();
     }
 
     void removeTarget(T target) {
@@ -198,18 +396,89 @@ final class WirelessBatchCadence<T> {
         private int stablePrefixSamples;
         private boolean singleChunkRefill;
         private long stablePrefixStartTick;
+        private int partialReservoirSamples;
+        private long partialReservoirStartTick;
+        private long partialReservoirCopies;
+        private long partialReservoirMinOwned;
         private int bulkInterval;
         private long bulkCapacity;
         private int reservoirCapacity;
+        private long peakAcceptedCopies;
         private long lastBulkSuccessTick = Long.MIN_VALUE;
+        private long lastFullBulkSuccessTick = Long.MIN_VALUE;
         private long lastBulkAuditTick = Long.MIN_VALUE;
         private int bulkRapidProbes;
         private int bulkFailures;
         private boolean nextBulkProbe;
 
+        private long lastRefillTick = Long.MIN_VALUE;
+        private long lastRefillAmount;
+        private int refillPeriod;
+        private int repeatCount;
+        private boolean rapidRefill;
+        private long nextScheduledTick = Long.MIN_VALUE;
+        private int lastScheduledDelay;
+        private boolean lastSuccessDetectedSpeedup;
+
+        private int refillDelay(long tick, long amount, int delay,
+                boolean limited, boolean complete, boolean fast, boolean groupSentinelActive) {
+            int elapsed = lastRefillTick == Long.MIN_VALUE ? 0
+                    : (int) Math.clamp(tick - lastRefillTick, 0, MAX_COVERAGE_TICKS);
+            if (!limited && amount == lastRefillAmount && elapsed > 0 && elapsed == refillPeriod) {
+                repeatCount++;
+            } else {
+                repeatCount = 0;
+            }
+            long knownCapacity = Math.max(
+                    timing.estimatedCapacity(),
+                    Math.min(peakAcceptedCopies, reservoirCapacity));
+            // If a full reservoir held two proven chunks and a refill accepted
+            // just one, try smaller steps while the target remains productive.
+            rapidRefill = fast && !limited && bulkInterval == 0 && stablePrefixSamples > 0
+                    && amount == stablePrefixCopies && knownCapacity == 2 * amount
+                    && (rapidRefill || lastRefillAmount == knownCapacity)
+                    && elapsed <= (rapidRefill ? RAPID_WINDOW + RAPID_POLL_TICKS : RAPID_WINDOW)
+                    && elapsed > 0;
+            refillPeriod = elapsed;
+            lastRefillTick = tick;
+            lastRefillAmount = limited ? 0 : amount;
+            // A regular consumer needs one visit per period. Occasionally check
+            // for an upgrade rather than failing an early probe every cycle.
+            if (bulkInterval == 0 && singleChunkRefill && !limited && repeatCount >= 2
+                    && amount == stablePrefixCopies && elapsed > 0 && elapsed <= 8
+                    && reservoirCapacity > 0 && amount <= Integer.MAX_VALUE
+                    && knownCapacity >= 3L * amount && knownCapacity <= 4L * amount) {
+                bulkCapacity = reservoirCapacity;
+                long drains = 1 + (bulkCapacity - 1) / amount;
+                bulkInterval = (int) Math.min(MAX_COVERAGE_TICKS, (long) elapsed * drains);
+                lastBulkSuccessTick = tick;
+                lastBulkAuditTick = tick;
+                return bulkInterval;
+            }
+            if (bulkInterval == 0 && (singleChunkRefill || rapidRefill) && amount == stablePrefixCopies
+                    && !limited && repeatCount >= 3 && elapsed == RAPID_POLL_TICKS
+                    && timing.estimatedCapacity() == 2 * amount) {
+                return repeatCount % (fast ? 12 : 24) == 0 ? 1 : elapsed;
+            }
+            if (bulkInterval == 0 && !limited && repeatCount >= 3 && elapsed == RAPID_POLL_TICKS
+                    && reservoirCapacity > amount && amount * 2L >= reservoirCapacity) {
+                return repeatCount % 100 == 0 ? 1 : elapsed;
+            }
+            if (rapidRefill) return RAPID_POLL_TICKS;
+            if (limited) return 1;
+            // When no group sentinel is watching peers, check halfway through a
+            // long refill in fast mode; grouped machines use rotating sentinels.
+            if (fast && !groupSentinelActive && complete && singleChunkRefill && bulkInterval == 0
+                    && elapsed >= RAPID_WINDOW && timing.estimatedCapacity() == 2 * amount
+                    && amount == stablePrefixCopies) {
+                return Math.min(delay, elapsed / 2);
+            }
+            return delay;
+        }
+
         private void observeBaseline(
                 long gameTick, long ownedCopies,
-                ProviderTarget.BaselineStatus baselineStatus) {
+                ProviderTarget.BaselineStatus baselineStatus, boolean limited) {
             boolean prefix = baselineStatus
                             == ProviderTarget.BaselineStatus.PREFIX_COMPLETE
                     || baselineStatus
@@ -223,17 +492,21 @@ final class WirelessBatchCadence<T> {
                     stablePrefixStartTick = gameTick;
                 }
                 singleChunkRefill = stablePrefixSamples >= 4;
+                long knownCapacity = Math.max(
+                        timing.estimatedCapacity(),
+                        Math.min(peakAcceptedCopies, reservoirCapacity));
                 if (stablePrefixSamples == 4 && bulkInterval == 0
                         && gameTick - stablePrefixStartTick <= 25
                         && reservoirCapacity > 0
                         && ownedCopies <= Integer.MAX_VALUE
-                        && timing.estimatedCapacity() >= 3L * ownedCopies
-                        && timing.estimatedCapacity() <= 4L * ownedCopies) {
+                        && knownCapacity >= 3L * ownedCopies
+                        && knownCapacity <= 4L * ownedCopies) {
                     bulkCapacity = reservoirCapacity;
                     long elapsed = gameTick - stablePrefixStartTick;
-                    bulkInterval = (int) Math.max(1L, Math.min(MAX_COVERAGE_TICKS,
-                            (elapsed * bulkCapacity + 3L * ownedCopies - 1L)
-                                    / (3L * ownedCopies)));
+                    // A partly filled last processing cycle still takes a whole period.
+                    long period = Math.max(1, (elapsed + 1) / 3);
+                    long drains = 1 + (bulkCapacity - 1) / ownedCopies;
+                    bulkInterval = (int) Math.min(MAX_COVERAGE_TICKS, period * drains);
                     lastBulkSuccessTick = gameTick;
                     lastBulkAuditTick = gameTick;
                 }
@@ -245,10 +518,68 @@ final class WirelessBatchCadence<T> {
             }
         }
 
+        private void observePartialReservoirCadence(
+                long gameTick,
+                long ownedCopies,
+                boolean acceptedFullChunk,
+                ProviderTarget.BaselineStatus baselineStatus) {
+            long knownCapacity = Math.max(
+                    timing.estimatedCapacity(),
+                    Math.min(peakAcceptedCopies, reservoirCapacity));
+            boolean prefix = !acceptedFullChunk
+                    && (baselineStatus == ProviderTarget.BaselineStatus.PREFIX_COMPLETE
+                            || baselineStatus
+                                    == ProviderTarget.BaselineStatus.RESERVOIR_PREFIX_COMPLETE);
+            if (bulkInterval == 0
+                    && reservoirCapacity > 0
+                    && ownedCopies < reservoirCapacity
+                    && knownCapacity >= reservoirCapacity) {
+                if (partialReservoirSamples == 0) {
+                    if (prefix) {
+                        partialReservoirStartTick = gameTick;
+                        partialReservoirCopies = 0L;
+                        partialReservoirMinOwned = ownedCopies;
+                        partialReservoirSamples = 1;
+                    }
+                } else {
+                    partialReservoirCopies += ownedCopies;
+                    if (prefix) {
+                        partialReservoirMinOwned = Math.min(partialReservoirMinOwned, ownedCopies);
+                        partialReservoirSamples++;
+                    }
+                }
+                if (partialReservoirSamples >= 4
+                        && partialReservoirMinOwned > 0L
+                        && partialReservoirCopies * 2L >= 3L * reservoirCapacity) {
+                    long elapsed = Math.max(1L, gameTick - partialReservoirStartTick);
+                    long chunks = Math.max(1L, partialReservoirCopies / partialReservoirMinOwned);
+                    long period = Math.max(1L, (elapsed + Math.max(0L, chunks - 2L)) / chunks);
+                    long drains = 1L + (reservoirCapacity - 1L) / partialReservoirMinOwned;
+                    long candidateBulk = period * drains;
+                    if (partialReservoirMinOwned <= Integer.MAX_VALUE
+                            && partialReservoirMinOwned * 3L <= reservoirCapacity
+                            && candidateBulk >= 8L && candidateBulk <= 28L) {
+                        bulkCapacity = reservoirCapacity;
+                        bulkInterval = (int) candidateBulk;
+                        lastBulkSuccessTick = gameTick;
+                        lastBulkAuditTick = gameTick;
+                    }
+                    partialReservoirSamples = 0;
+                    partialReservoirCopies = 0L;
+                    partialReservoirMinOwned = 0L;
+                }
+            } else {
+                partialReservoirSamples = 0;
+                partialReservoirCopies = 0L;
+                partialReservoirMinOwned = 0L;
+            }
+        }
+
         private void clearStablePrefix() {
             stablePrefixCopies = 0L;
             stablePrefixSamples = 0;
             singleChunkRefill = false;
+            partialReservoirSamples = 0;
         }
 
         private void clearBulkRefill() {
@@ -256,6 +587,7 @@ final class WirelessBatchCadence<T> {
             nextBulkProbe = false;
             bulkRapidProbes = 0;
             bulkFailures = 0;
+            lastFullBulkSuccessTick = Long.MIN_VALUE;
         }
 
         private void finishCapacityAudit(long gameTick) {
@@ -273,6 +605,13 @@ final class WirelessBatchCadence<T> {
                 nextCapacityAudit = false;
                 clearStablePrefix();
                 clearBulkRefill();
+                rapidRefill = false;
+                lastRefillAmount = 0;
+                repeatCount = 0;
+                nextScheduledTick = Long.MIN_VALUE;
+                lastScheduledDelay = 0;
+                lastSuccessDetectedSpeedup = false;
+                peakAcceptedCopies = 0L;
             }
         }
     }

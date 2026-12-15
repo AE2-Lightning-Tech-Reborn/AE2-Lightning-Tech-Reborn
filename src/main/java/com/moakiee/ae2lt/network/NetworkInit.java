@@ -34,13 +34,16 @@ public final class NetworkInit {
 
     @SubscribeEvent
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("4");
-        registrar.playToServer(ReturnToDeviceManagementPacket.TYPE,
-                ReturnToDeviceManagementPacket.STREAM_CODEC, ReturnToDeviceManagementPacket::handle);
-        registrar.playToServer(NetworkManagementRequestPacket.TYPE,
-                NetworkManagementRequestPacket.STREAM_CODEC, NetworkManagementRequestPacket::handle);
-        registrar.playToClient(NetworkManagementSyncPacket.TYPE,
-                NetworkManagementSyncPacket.STREAM_CODEC, NetworkManagementSyncPacket::handle);
+        var registrar = event.registrar("6");
+        registrar.playToClient(LargeFactoryCatalogPacket.TYPE, LargeFactoryCatalogPacket.STREAM_CODEC, LargeFactoryCatalogPacket::handle);
+        registrar.playToClient(LargeFactoryStatusPacket.TYPE, LargeFactoryStatusPacket.STREAM_CODEC, LargeFactoryStatusPacket::handle);
+        registrar.playToClient(MultiblockIssueHighlightPacket.TYPE, MultiblockIssueHighlightPacket.STREAM_CODEC, MultiblockIssueHighlightPacket::handle);
+        registrar.playToServer(ReturnToDeviceManagementPacket.TYPE, ReturnToDeviceManagementPacket.STREAM_CODEC, ReturnToDeviceManagementPacket::handle);
+        registrar.playToServer(NetworkManagementRequestPacket.TYPE, NetworkManagementRequestPacket.STREAM_CODEC, NetworkManagementRequestPacket::handle);
+        registrar.playToClient(NetworkManagementSyncPacket.TYPE, NetworkManagementSyncPacket.STREAM_CODEC, NetworkManagementSyncPacket::handle);
+        registrar.playToClient(com.moakiee.ae2lt.network.mest.MestMenuSyncPacket.TYPE,
+                com.moakiee.ae2lt.network.mest.MestMenuSyncPacket.STREAM_CODEC,
+                com.moakiee.ae2lt.network.mest.MestMenuSyncPacket::handle);
         registrar.playToClient(com.moakiee.ae2lt.network.tianshu.BigStockPacket.TYPE,
                 com.moakiee.ae2lt.network.tianshu.BigStockPacket.STREAM_CODEC,
                 com.moakiee.ae2lt.network.tianshu.BigStockPacket::handle);
@@ -188,8 +191,10 @@ public final class NetworkInit {
                 OpenDeviceHubPacket.TYPE,
                 OpenDeviceHubPacket.STREAM_CODEC,
                 OpenDeviceHubPacket::handle);
-        registrar.playToServer(OpenEntityDeviceHubPacket.TYPE,
-                OpenEntityDeviceHubPacket.STREAM_CODEC, OpenEntityDeviceHubPacket::handle);
+        registrar.playToServer(
+                OpenEntityDeviceHubPacket.TYPE,
+                OpenEntityDeviceHubPacket.STREAM_CODEC,
+                OpenEntityDeviceHubPacket::handle);
         registrar.playToServer(
                 DeviceHubActionPacket.TYPE,
                 DeviceHubActionPacket.STREAM_CODEC,

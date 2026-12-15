@@ -10,7 +10,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.BlockCapability;
-import net.neoforged.neoforge.energy.IEnergyStorage;
 
 import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
@@ -27,9 +26,6 @@ import com.glodblock.github.appflux.common.me.key.FluxKey;
 import com.glodblock.github.appflux.common.me.key.type.EnergyType;
 import com.glodblock.github.appflux.config.AFConfig;
 
-import mekanism.api.Action;
-import mekanism.api.energy.IStrictEnergyHandler;
-import mekanism.common.util.UnitDisplayUtils;
 import sonar.fluxnetworks.api.energy.IFNEnergyStorage;
 
 /**
@@ -45,13 +41,11 @@ final class AppFluxAccess {
 
     static final long TRANSFER_RATE;
     private static final boolean FLUX_NETWORKS_LOADED;
-    private static final boolean MEKANISM_LOADED;
 
     static {
         long rate = AFConfig.getFluxAccessorIO();
         TRANSFER_RATE = rate == 0L ? Long.MAX_VALUE : Math.max(0L, rate);
         FLUX_NETWORKS_LOADED = isClassPresent("sonar.fluxnetworks.api.energy.IFNEnergyStorage");
-        MEKANISM_LOADED = isClassPresent("mekanism.api.energy.IStrictEnergyHandler");
     }
 
     static boolean isFluxCell(ItemStack stack) {
@@ -84,10 +78,6 @@ final class AppFluxAccess {
 
     private static TargetAccess resolveUnmeasuredTarget(EnergyCapCache cache, Direction side) {
         TargetAccess target = resolveFluxNetworkTarget(cache, side);
-        if (target != null) {
-            return target;
-        }
-        target = resolveMekanismTarget(cache, side);
         if (target != null) {
             return target;
         }
@@ -270,21 +260,6 @@ final class AppFluxAccess {
         }
     }
 
-    @Nullable
-    private static TargetAccess resolveMekanismTarget(EnergyCapCache cache, Direction side) {
-        if (!MEKANISM_LOADED) {
-            return null;
-        }
-        try {
-            Object capability = optionalCapability("com.glodblock.github.appflux.xmod.mek.MekEnergyCap");
-            IStrictEnergyHandler target = capability instanceof BlockCapability<?, ?> cap
-                    ? (IStrictEnergyHandler) cache.getEnergyCap((BlockCapability<Object, Direction>) cap, side) : null;
-            return target != null ? MekanismStrictTarget.create(target) : null;
-        } catch (LinkageError ignored) {
-            return null;
-        }
-    }
-
     private record FluxNetworkTarget(IFNEnergyStorage target) implements TargetAccess {
         @Override
         public long simulateReceive(long maxFe) {
@@ -295,148 +270,6 @@ final class AppFluxAccess {
         public long receive(long amountFe) {
             return Math.max(0L, target.receiveEnergyL(amountFe, false));
         }
-    }
-
-    /**
-     * Mekanism IStrictEnergyHandler facade.
-     *
-     * <p>Caches the FE↔Joule conversion rate at construction so the hot path
-     * does not re-query {@code MekanismConfig.general.forgeConversionRate} on
-     * every receive call. Cap invalidation rebuilds the target instance, which
-     * picks up any in-game config reload at the next resolve. Stale rates only
-     * persist between cap invalidations on a single block — well within
-     * acceptable bounds for a per-tick energy throughput hot path.
-     *
-     * <p>Mekanism's stock conversion is exactly {@code 1 FE = 2.5 J = 5/2 J},
-     * so when no config override is in play we replace
-     * {@code clampToLong((double) x * feToJoules)} with the equivalent
-     * pure-integer {@code (x * 5L) >> 1}, and similarly J→FE becomes
-     * {@code (x << 1) / 5L}. Both directions become a single imul plus a
-     * shift / constant-divisor (HotSpot lowers {@code / 5L} to a magic-number
-     * high-mul on x64), saving the long→double round-trip, the double-mul,
-     * the {@code clampToLong} NaN/range branch tower, and all FPU register
-     * pressure. Custom conversion rates fall back to the original double
-     * path automatically.
-     *
-     * <p>Also short-circuits the J→FE back-conversion when the target accepts
-     * the full amount (the dominant case in OVERLOAD): when {@code remainder}
-     * is zero we simply return the original {@code amountFe} unchanged,
-     * skipping the conversion entirely.
-     */
-    private static final class MekanismStrictTarget implements TargetAccess {
-        /** Mekanism stock {@code joulesPerForgeEnergy}. */
-        private static final double DEFAULT_FE_TO_JOULES = 2.5;
-        /** Largest {@code amountFe} that lets {@code amountFe * 5L} stay
-         *  inside {@code Long}. Real machine demands per tick never come
-         *  near this — it exists purely so a misconfigured TRANSFER_RATE
-         *  cannot wrap silently. */
-        private static final long FE_FAST_PATH_LIMIT = Long.MAX_VALUE / 5L;
-        /** Largest {@code acceptedJ} that lets {@code acceptedJ << 1} stay
-         *  inside {@code Long}. Same rationale as above. */
-        private static final long J_FAST_PATH_LIMIT = Long.MAX_VALUE >> 1;
-
-        private final IStrictEnergyHandler target;
-        private final double feToJoules;
-        private final double joulesToFe;
-        /** Pre-computed Joule equivalent of {@link #TRANSFER_RATE} (the per-call cap). */
-        private final long maxJoulesPerCall;
-        /** Largest FE request this target can convert without clamping Joules. */
-        private final long maxForgeEnergyPerCall;
-        /** True iff Mekanism is running with the stock 5/2 conversion ratio. */
-        private final boolean defaultConversion;
-
-        private MekanismStrictTarget(IStrictEnergyHandler target, double feToJoules,
-                                     double joulesToFe, long maxJoulesPerCall,
-                                     long maxForgeEnergyPerCall) {
-            this.target = target;
-            this.feToJoules = feToJoules;
-            this.joulesToFe = joulesToFe;
-            this.maxJoulesPerCall = maxJoulesPerCall;
-            this.maxForgeEnergyPerCall = maxForgeEnergyPerCall;
-            this.defaultConversion = feToJoules == DEFAULT_FE_TO_JOULES;
-        }
-
-        static MekanismStrictTarget create(IStrictEnergyHandler target) {
-            double rate = UnitDisplayUtils.EnergyUnit.FORGE_ENERGY.getConversion();
-            double inverse = rate > 0.0 ? 1.0 / rate : 1.0;
-            long maxFe = maxForgeEnergyFor(rate);
-            long cappedTransfer = TRANSFER_RATE > 0L ? Math.min(TRANSFER_RATE, maxFe) : 0L;
-            long maxJ = cappedTransfer > 0L ? clampToLong((double) cappedTransfer * rate) : 0L;
-            return new MekanismStrictTarget(target, rate, inverse, maxJ, maxFe);
-        }
-
-        @Override
-        public long simulateReceive(long maxFe) {
-            return insert(maxFe, Action.SIMULATE);
-        }
-
-        @Override
-        public long receive(long amountFe) {
-            return insert(amountFe, Action.EXECUTE);
-        }
-
-        private long insert(long amountFe, Action action) {
-            if (amountFe <= 0L) {
-                return 0L;
-            }
-            long effectiveAmountFe = Math.min(amountFe, maxForgeEnergyPerCall);
-            if (effectiveAmountFe <= 0L) {
-                return 0L;
-            }
-            long mekanismAmount;
-            if (amountFe == TRANSFER_RATE) {
-                // Per-call cap: pre-computed at construction, no math at all.
-                mekanismAmount = maxJoulesPerCall;
-            } else if (defaultConversion && effectiveAmountFe <= FE_FAST_PATH_LIMIT) {
-                // 1 FE = 5/2 J → integer-only: imul + shift, no FPU.
-                mekanismAmount = (effectiveAmountFe * 5L) >> 1;
-            } else {
-                mekanismAmount = clampToLong((double) effectiveAmountFe * feToJoules);
-            }
-            if (mekanismAmount <= 0L) {
-                return 0L;
-            }
-            long remainder = target.insertEnergy(mekanismAmount, action);
-            if (remainder <= 0L) {
-                return effectiveAmountFe;
-            }
-            if (remainder >= mekanismAmount) {
-                return 0L;
-            }
-            long acceptedJ = mekanismAmount - remainder;
-            if (defaultConversion && acceptedJ <= J_FAST_PATH_LIMIT) {
-                // 1 J = 2/5 FE → integer-only: shift + idiv (HotSpot lowers
-                // /5L to a magic-number high-mul, so this is one imul + sar
-                // on x64, no FPU.)
-                return Math.min(effectiveAmountFe, (acceptedJ << 1) / 5L);
-            }
-            return Math.min(effectiveAmountFe, clampToLong((double) acceptedJ * joulesToFe));
-        }
-    }
-
-    private static int clampToInt(long value) {
-        return value >= Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) Math.max(0L, value);
-    }
-
-    private static long clampToLong(double value) {
-        if (Double.isNaN(value) || value <= 0.0) {
-            return 0L;
-        }
-        if (value >= 9.223372036854776E18) {
-            return Long.MAX_VALUE;
-        }
-        return (long) value;
-    }
-
-    private static long maxForgeEnergyFor(double feToJoules) {
-        if (Double.isNaN(feToJoules) || feToJoules <= 0.0) {
-            return Long.MAX_VALUE;
-        }
-        double max = 9.223372036854776E18 / feToJoules;
-        if (max >= 9.223372036854776E18) {
-            return Long.MAX_VALUE;
-        }
-        return Math.max(1L, (long) max);
     }
 
     private static long saturatingAdd(long a, long b) {

@@ -1,8 +1,6 @@
 package com.moakiee.ae2lt.client.equipment;
 
 import com.moakiee.ae2lt.client.LegacyItemTintSource;
-
-
 import com.mojang.serialization.MapCodec;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.item.properties.numeric.RangeSelectItemModelProperty;
@@ -15,7 +13,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
@@ -48,9 +45,7 @@ public final class LightningKeyClientInit {
             ModItems.registerStorageCellModels();
             RailgunClientBootstrap.install();
             ShieldHitFeedbackClientBootstrap.install();
-            if (ModList.get().isLoaded("curios")) {
-                PigmeeCuriosClientBridge.registerRenderers();
-            }
+
             AEKeyRendering.register(LightningKeyType.INSTANCE, LightningKey.class, LightningKeyRenderHandler.INSTANCE);
 
         });

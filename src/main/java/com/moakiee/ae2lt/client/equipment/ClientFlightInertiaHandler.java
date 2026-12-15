@@ -2,7 +2,6 @@ package com.moakiee.ae2lt.client.equipment;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Input;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;

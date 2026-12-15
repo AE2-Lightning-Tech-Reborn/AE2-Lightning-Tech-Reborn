@@ -1,0 +1,46 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:never"
+    }
+  ],
+  "type": "ae2lt:lightning_assembly",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": "ae2lt:large_overload_casing",
+      "count": 2
+    },
+    {
+      "ingredient": "ae2lt:crystal_catalyzer",
+      "count": 8
+    },
+    {
+      "ingredient": "ae2lt:perfect_electro_chime_crystal",
+      "count": 1
+    },
+    {
+      "ingredient": "ae2lt:dense_topological_lattice",
+      "count": 4
+    },
+    {
+      "ingredient": "ae2lt:ultimate_overload_core",
+      "count": 4
+    },
+    {
+      "ingredient": "ae2lt:overload_crystal_block",
+      "count": 64
+    },
+    {
+      "ingredient": "ae2lt:firmament_essence",
+      "count": 8
+    }
+  ],
+  "result": {
+    "id": "ae2lt:large_overload_crystal_hatch",
+    "count": 1
+  },
+  "totalEnergy": 40000000,
+  "lightningCost": 256,
+  "lightningTier": "extreme_high_voltage"
+}

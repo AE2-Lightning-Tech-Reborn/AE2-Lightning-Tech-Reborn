@@ -37,7 +37,11 @@ public final class AdvancedAECompat {
 
     public static boolean isLoaded() {
         if (loaded == null) {
-            loaded = ModList.get().isLoaded("advanced_ae");
+            var modList = ModList.get();
+            if (modList == null) {
+                return false;
+            }
+            loaded = modList.isLoaded("advanced_ae");
         }
         return loaded;
     }

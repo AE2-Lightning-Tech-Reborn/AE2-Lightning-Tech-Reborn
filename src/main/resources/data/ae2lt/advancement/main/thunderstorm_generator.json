@@ -1,9 +1,15 @@
 {
-  "parent": "ae2lt:main/hyperdimensional_pigmee",
+  "parent": "ae2lt:main/lightning_collapse_matrix",
   "display": {
-    "icon": { "id": "ae2lt:mysterious_cell" },
-    "title": { "translate": "advancements.ae2lt.thunderstorm_generator.title" },
-    "description": { "translate": "advancements.ae2lt.thunderstorm_generator.description" },
+    "icon": {
+      "id": "ae2lt:mysterious_cell"
+    },
+    "title": {
+      "translate": "advancements.ae2lt.thunderstorm_generator.title"
+    },
+    "description": {
+      "translate": "advancements.ae2lt.thunderstorm_generator.description"
+    },
     "frame": "challenge",
     "show_toast": true,
     "announce_to_chat": true,
@@ -18,8 +24,12 @@
     }
   },
   "requirements": [
-    [ "obtain_infinite_high_voltage" ],
-    [ "obtain_infinite_extreme_high_voltage" ]
+    [
+      "obtain_infinite_high_voltage"
+    ],
+    [
+      "obtain_infinite_extreme_high_voltage"
+    ]
   ],
   "sends_telemetry_event": false
 }

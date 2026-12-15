@@ -1,7 +1,10 @@
 package com.moakiee.ae2lt.client.tianshu;
 
+import com.moakiee.ae2lt.block.TianshuSupercomputerControllerBlock;
 import com.moakiee.ae2lt.client.machine.MultiblockControllerScreen;
+import com.moakiee.ae2lt.client.multiblock.MultiblockPreviewScreen;
 import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
+import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipes;
 
 import com.moakiee.ae2lt.logic.tianshu.CpuInternalCoreCalculator;
 import com.moakiee.ae2lt.logic.tianshu.CpuMainCoreTier;
@@ -17,6 +20,7 @@ import java.util.Locale;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.core.Direction;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
@@ -33,6 +37,11 @@ public class TianshuSupercomputerControllerScreen
 
     private static final EnumMap<CpuMainCoreTier, Long> STORAGE_LIMITS = new EnumMap<>(CpuMainCoreTier.class);
 
+    private TextureToggleButton adaptiveBatchButton;
+    private boolean displayedAdaptiveBatch;
+    private Tooltip adaptiveBatchTooltipOn;
+    private Tooltip adaptiveBatchTooltipOff;
+
     public TianshuSupercomputerControllerScreen(
             TianshuSupercomputerControllerMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, "tianshu_supercomputer_controller", 22);
@@ -44,8 +53,26 @@ public class TianshuSupercomputerControllerScreen
         var build = new TextureToggleButton(
                 TextureToggleButton.ButtonType.QUICK_BUILD,
                 state -> sendAction(TianshuControllerActionPacket.Action.AUTO_BUILD));
-        build.setTooltip(Tooltip.create(Component.translatable("ae2lt.tianshu.gui.build")));
+        build.setTooltip(Tooltip.create(Component.translatable("ae2lt.multiblock.gui.auto_build")
+                .append("\n")
+                .append(Component.translatable("ae2lt.multiblock.gui.auto_build_hint")
+                        .withStyle(ChatFormatting.GRAY))));
         addToSideBar(build);
+
+        var preview = new TextureToggleButton(
+                TextureToggleButton.ButtonType.STRUCTURE_PREVIEW,
+                state -> openStructurePreview());
+        preview.setTooltip(Tooltip.create(Component.translatable("ae2lt.multiblock.gui.preview")));
+        addToSideBar(preview);
+
+        var scan = new TextureToggleButton(
+                TextureToggleButton.ButtonType.STRUCTURE_SCAN,
+                state -> sendAction(TianshuControllerActionPacket.Action.RESCAN));
+        scan.setTooltip(Tooltip.create(Component.translatable("ae2lt.multiblock.gui.scan")
+                .append("\n")
+                .append(Component.translatable("ae2lt.multiblock.gui.scan_hint")
+                        .withStyle(ChatFormatting.GRAY))));
+        addToSideBar(scan);
 
         var selection = new TextureToggleButton(
                 TextureToggleButton.ButtonType.CPU_SELECTION,
@@ -53,6 +80,23 @@ public class TianshuSupercomputerControllerScreen
         selection.setTooltip(Tooltip.create(Component.translatable(
                 "ae2lt.tianshu.gui.algorithm_selection")));
         addToSideBar(selection);
+
+        adaptiveBatchTooltipOn = Tooltip.create(
+                Component.translatable("ae2lt.tianshu.gui.adaptive_batch.on")
+                        .append("\n")
+                        .append(Component.translatable("ae2lt.tianshu.gui.adaptive_batch.on.desc")
+                                .withStyle(ChatFormatting.GRAY)));
+        adaptiveBatchTooltipOff = Tooltip.create(
+                Component.translatable("ae2lt.tianshu.gui.adaptive_batch.off")
+                        .append("\n")
+                        .append(Component.translatable("ae2lt.tianshu.gui.adaptive_batch.off.desc")
+                                .withStyle(ChatFormatting.GRAY)));
+        adaptiveBatchButton = new TextureToggleButton(
+                TextureToggleButton.ButtonType.ADAPTIVE_BATCH,
+                state -> sendAction(TianshuControllerActionPacket.Action.TOGGLE_ADAPTIVE_BATCH_NORMAL_PROVIDERS));
+        displayedAdaptiveBatch = menu.isAdaptiveBatchNormalProvidersEnabled();
+        applyAdaptiveBatchButtonState(displayedAdaptiveBatch);
+        addToSideBar(adaptiveBatchButton);
 
         var cpuPriorityLabel = Component.translatable("ae2lt.tianshu.gui.cpu_priority");
         var priority = new TabButton(
@@ -66,9 +110,46 @@ public class TianshuSupercomputerControllerScreen
         addRenderableWidget(priority);
     }
 
+    private void openStructurePreview() {
+        if (minecraft == null || minecraft.level == null) {
+            return;
+        }
+        var pos = menu.getBlockPos();
+        var state = minecraft.level.getBlockState(pos);
+        Direction facing = state.hasProperty(TianshuSupercomputerControllerBlock.FACING)
+                ? state.getValue(TianshuSupercomputerControllerBlock.FACING)
+                : Direction.WEST;
+        if (facing.getAxis() == Direction.Axis.Y) {
+            facing = Direction.WEST;
+        }
+        minecraft.setScreen(new MultiblockPreviewScreen(
+                this,
+                MultiblockStructureRecipes.tianshu(),
+                pos,
+                facing,
+                () -> sendAction(TianshuControllerActionPacket.Action.AUTO_BUILD)));
+    }
+
     private void sendAction(TianshuControllerActionPacket.Action action) {
         ClientPacketDistributor.sendToServer(
                 new TianshuControllerActionPacket(menu.token(), menu.getBlockPos(), action));
+    }
+
+    private void applyAdaptiveBatchButtonState(boolean enabled) {
+        adaptiveBatchButton.setState(enabled);
+        adaptiveBatchButton.setTooltip(enabled ? adaptiveBatchTooltipOn : adaptiveBatchTooltipOff);
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        if (adaptiveBatchButton != null) {
+            boolean enabled = menu.isAdaptiveBatchNormalProvidersEnabled();
+            if (enabled != displayedAdaptiveBatch) {
+                displayedAdaptiveBatch = enabled;
+                applyAdaptiveBatchButtonState(enabled);
+            }
+        }
     }
 
     @Override

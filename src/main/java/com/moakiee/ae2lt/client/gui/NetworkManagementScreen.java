@@ -40,7 +40,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import com.mojang.blaze3d.platform.InputConstants;
 
-/** AE2's generated chassis, text field, tabs, buttons, scrollbar and palette. */
 public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagementMenu> {
     private static final int COL_MUTED = 0xFF4A5068;
     private static final int COL_RATE = 0xFF144673;
@@ -431,36 +430,13 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
         }
         @Override public void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
             if (row == null || row.group()) return;
-            int x = getX(), y = getY(), cx = x + 9, cy = y + 10;
+            int x = getX(), y = getY();
             boolean hovered = active && isHoveredOrFocused();
             boolean rowSelected = row.id().equals(selected);
-            if (rowSelected) {
-                graphics.fill(x, y, x + width, y + height, 0xFF78B0E4);
-                graphics.fill(x, y, x + width, y + 1, 0xFFDAFFFF);
-                graphics.fill(x, y + height - 1, x + width, y + height, 0xFF5282B8);
-                graphics.fill(x, y + 2, x + 1, y + height - 2, 0xFF5282B8);
-            } else {
-                graphics.fill(x, y, x + width, y + height, 0xFF878FA5);
-                graphics.fill(x, y, x + width, y + 1, 0xFFADB4C8);
-                graphics.fill(x, y + height - 1, x + width, y + height, 0xFF565B70);
-                graphics.fill(x, y + 2, x + 1, y + height - 2, 0xFF696D88);
-            }
-            if (hovered) {
-                graphics.fill(cx - 7, cy - 7, cx + 8, cy + 8, 0xFF3E5C82);
-                graphics.fill(cx - 6, cy - 6, cx + 7, cy + 7, 0xFFB8E2FF);
-                graphics.fill(cx - 6, cy - 6, cx + 7, cy - 5, 0xFFE8F8FF);
-            }
-            int color = hovered ? 0xFF0A2E52 : 0xFF242838;
-            // Crisp locator crosshair inside the row action cell.
-            graphics.fill(cx - 3, cy - 3, cx + 4, cy - 2, color);
-            graphics.fill(cx - 3, cy + 3, cx + 4, cy + 4, color);
-            graphics.fill(cx - 3, cy - 2, cx - 2, cy + 3, color);
-            graphics.fill(cx + 3, cy - 2, cx + 4, cy + 3, color);
-            graphics.fill(cx, cy - 5, cx + 1, cy - 2, color);
-            graphics.fill(cx, cy + 3, cx + 1, cy + 6, color);
-            graphics.fill(cx - 5, cy, cx - 2, cy + 1, color);
-            graphics.fill(cx + 3, cy, cx + 6, cy + 1, color);
-            graphics.fill(cx, cy, cx + 1, cy + 1, color);
+            var background = rowSelected
+                    ? (hovered ? GuiSprite.NETWORK_LOCATE_SELECTED_HOVER : GuiSprite.NETWORK_LOCATE_SELECTED)
+                    : (hovered ? GuiSprite.NETWORK_LOCATE_HOVER : GuiSprite.NETWORK_LOCATE_NORMAL);
+            background.draw(graphics, x, y, width, height);
         }
     }
     private final class RowButton extends AE2Button {
@@ -471,20 +447,10 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
             int x = getX(), y = getY();
             boolean hovered = active && isHoveredOrFocused();
             boolean rowSelected = row.id().equals(selected);
-            if (rowSelected) {
-                graphics.fill(x, y, x + width, y + height, hovered ? 0xFF88C0F4 : 0xFF78B0E4);
-                graphics.fill(x, y, x + width, y + 1, 0xFFDAFFFF);
-                graphics.fill(x, y + height - 1, x + width, y + height, 0xFF5282B8);
-                graphics.fill(x, y, x + 2, y + height, 0xFF1864AB);
-            } else if (hovered) {
-                graphics.fill(x, y, x + width, y + height, 0xFF96C2EC);
-                graphics.fill(x, y, x + width, y + 1, 0xFFDAFFFF);
-                graphics.fill(x, y + height - 1, x + width, y + height, 0xFF5282B8);
-            } else {
-                graphics.fill(x, y, x + width, y + height, 0xFF878FA5);
-                graphics.fill(x, y, x + width, y + 1, 0xFFADB4C8);
-                graphics.fill(x, y + height - 1, x + width, y + height, 0xFF565B70);
-            }
+            var background = rowSelected
+                    ? (hovered ? GuiSprite.NETWORK_ROW_SELECTED_HOVER : GuiSprite.NETWORK_ROW_SELECTED)
+                    : (hovered ? GuiSprite.NETWORK_ROW_HOVER : GuiSprite.NETWORK_ROW_NORMAL);
+            background.draw(graphics, x, y, width, height);
 
             boolean tree = displayedView != null && displayedView.mode() != ManagementMode.ENERGY && displayedView.grouped();
             int iconX = x + (tree ? row.group() ? 16 : 24 : 4);

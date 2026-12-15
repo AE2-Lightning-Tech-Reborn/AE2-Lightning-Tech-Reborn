@@ -71,7 +71,9 @@ public record WirelessConnectorUsePacket(
 
         ItemStack stack = player.getItemInHand(hand);
         if (!(stack.getItem() instanceof OverloadedWirelessConnectorItem)) return;
-        if (player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(pos)) > 64.0D) return;
+        if (!player.isWithinBlockInteractionRange(pos, 1.0D)) return;
+        if (!PlayerWorldActions.mayInteract(player, level, pos,
+                hand, face, net.minecraft.world.phys.Vec3.atCenterOf(pos))) return;
 
         var state = level.getBlockState(pos);
         var targetBe = level.getBlockEntity(pos);

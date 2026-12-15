@@ -93,8 +93,8 @@ public class OverloadPatternEncoderScreen extends AbstractContainerScreen<Overlo
 
     @Override
     protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        graphics.text(font, SCREEN_TITLE, 8, 6, 0xFF404040, false);
-        graphics.text(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, 0xFF404040, false);
+        graphics.text(font, SCREEN_TITLE, 8, 6, AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR), false);
+        graphics.text(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR), false);
     }
 
     @Override
@@ -175,7 +175,7 @@ public class OverloadPatternEncoderScreen extends AbstractContainerScreen<Overlo
         graphics.item(entry.stack(), slotX + 1, contentY + 1);
         graphics.itemDecorations(font, entry.stack(), slotX + 1, contentY + 1);
 
-        graphics.text(font, entryLabel(entry), textX, contentY + 5, 0xFF404040, false);
+        graphics.text(font, entryLabel(entry), textX, contentY + 5, AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR), false);
 
         renderModeSwitch(graphics, switchX, contentY + 3, entry.mode());
     }
