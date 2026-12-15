@@ -131,6 +131,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     private static final String NBT_REMAINING_AMOUNT = "remainingAmount";
     private static final String NBT_TASKS = "tasks";
     private static final String NBT_SUSPENDED = "suspended";
+    private static final String NBT_DISPATCH_FAILURE = "dispatchFailure";
     private static final String NBT_SOFT_CANCELLING = "softCancelling";
     private static final String NBT_CLOSED_LOOP_JOB = "closedLoopJob";
     private static final String NBT_CRAFTING_PROGRESS = "#craftingProgress";
@@ -834,7 +835,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                                               @Nullable BatchProviderAdapter localAdapter,
                                               long adapterEpoch) {
         var activeJob = this.job;
-        if (activeJob == null || maxOps <= 0 || requestedCopyLimit <= 0L) {
+        if (activeJob == null || activeJob.suspended || maxOps <= 0 || requestedCopyLimit <= 0L) {
             return TickUsage.EMPTY;
         }
 
@@ -861,7 +862,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             beginStatusChangeBatch();
         }
         try {
-            while (job == activeJob && (activeJob.softCancelling || !activeJob.link.isCanceled())
+            while (job == activeJob && !activeJob.suspended && (activeJob.softCancelling || !activeJob.link.isCanceled())
                     && usedOps < maxOps && usedCopies < copyLimit && probes < probeBudget) {
                 var details = pollDueTask(activeJob);
                 if (details == null) {
@@ -903,6 +904,10 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                         markDispatchAccounted();
                         continue;
                     }
+                    if (activeJob.suspended) {
+                        rescheduleIfStillPending(activeJob, details, RETRY_DELAY_TICKS);
+                        break;
+                    }
                     var batchResult = runBatchForTask(
                             details,
                             remainingOps,
@@ -923,6 +928,12 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                         continue;
                     }
 
+                    // A failed batch may already have transferred its inputs, even at zero
+                    // confirmed copies. Never retry it through either ordinary path.
+                    if (activeJob.suspended) {
+                        rescheduleIfStillPending(activeJob, details, RETRY_DELAY_TICKS);
+                        break;
+                    }
                     int ordinaryBudget = (int) Math.min(remainingOps, remainingCopies);
                     var bulk = pushBulkForTask(
                             activeJob,
@@ -961,6 +972,9 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                         unparkTask(details);
                         preferTaskWhilePending(activeJob, details);
                         rescheduleIfStillPending(activeJob, details, 0);
+                    } else if (activeJob.suspended) {
+                        rescheduleIfStillPending(activeJob, details, RETRY_DELAY_TICKS);
+                        break;
                     } else {
                         rescheduleFailedTask(activeJob, details, task, outcome);
                     }
@@ -1123,19 +1137,20 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         }
 
         var tianshuAdapter = localAdapter instanceof TianshuNormalProviderBatchAdapter adapter ? adapter : null;
-        var previousFilter = tianshuAdapter != null
-                ? tianshuAdapter.setAvailabilityFilter(integrations::isAvailable) : null;
+        var view = scratchBatchJobView.bind(activeJob, details);
+        var hooks = TimeWheelBatchHooks.open(dispatchSchedule, view, details, integrations);
+        if (hooks == null) return BatchExecutor.BatchRunResult.EMPTY;
         boolean previousSuppress = suppressingRollbackWake;
         suppressingRollbackWake = true;
         final BatchExecutor.BatchRunResult result;
-        try {
+        try (hooks) {
             result = TimeWheelBatchInputAllocation.withAllocator(
                     details, inventory, activeJob.inputAllocator, () -> BatchExecutor.runBatchOnly(
                             remainingOps,
                             BatchCpuAccounting.Mode.SUCCESSFUL_DISPATCH,
                             craftingService,
                             energyService,
-                            scratchBatchJobView.bind(activeJob, details),
+                            view,
                             inventory,
                             batchedByTask,
                             () -> {
@@ -1150,9 +1165,6 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                             localAdapter));
         } finally {
             suppressingRollbackWake = previousSuppress;
-            if (tianshuAdapter != null) {
-                tianshuAdapter.setAvailabilityFilter(previousFilter);
-            }
         }
         if (result.dispatchedCopies() > 0) {
             // T is a per-virtual-CPU tick budget, not a per-call width. Let the time wheel revisit
@@ -1168,7 +1180,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             recordLoopPatternDispatch(
                     details, result.dispatchedCopies(), sharedSeedBatch);
         }
-        if (!result.sawBatchProvider() && tianshuAdapter == null) {
+        if (!result.sawBatchProvider() && tianshuAdapter == null && !hooks.filtersProviders()) {
             nonBatchTasks.add(details);
         } else if (!result.sawBatchProvider() || !result.shouldRetryBatchThisTick()) {
             batchExhaustedThisTick.add(details);
@@ -1201,7 +1213,6 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             return DispatchOutcome.RETRY_MISSING_INPUT;
         }
 
-        boolean pushed = false;
         try {
             // Overload output routing must also know unchanged container/tool remainders. They
             // may already satisfy a P2 credit and must not be assigned again to an ID_ONLY output
@@ -1232,19 +1243,19 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                     continue;
                 }
 
-                if (energyService.extractAEPower(patternPower, Actionable.SIMULATE,
-                        PowerMultiplier.CONFIG) < patternPower - 0.01D) {
+                if (affordableCopies(activeJob, details, energyService, patternPower, 1) == 0) {
                     return DispatchOutcome.RETRY_NO_POWER;
                 }
 
-                if (!tryPushPattern(resolvedProvider, craftingContainer, dispatchSchedule)) {
-                    continue;
-                }
-
-                pushed = true;
+                var receipt = push(provider, resolvedProvider.pattern(), craftingContainer, dispatchSchedule);
+                if (!receipt.accepted() && receipt.failure() == null) continue;
                 craftingContainer = null;
+                if (receipt.failure() != null) {
+                    failDispatch(activeJob, details, "AMBIGUOUS_SINGLE_OWNERSHIP", provider, receipt.failure());
+                    return DispatchOutcome.RETRY_LATER;
+                }
                 integrations.dispatched(resolvedProvider.pattern(), provider, 1L);
-                energyService.extractAEPower(patternPower, Actionable.MODULATE, PowerMultiplier.CONFIG);
+                chargeAccepted(activeJob, details, provider, energyService, patternPower);
                 var remainderLoopCredits = recordLoopPatternDispatch(
                         details, 1L, false, actualLoopSeedInput);
                 recordPushedPattern(
@@ -1254,9 +1265,9 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 consumeTaskCopies(activeJob, details, 1L);
                 return DispatchOutcome.PUSHED;
             }
-                return DispatchOutcome.RETRY_SOON;
+            return DispatchOutcome.RETRY_SOON;
         } finally {
-            if (!pushed && craftingContainer != null) {
+            if (craftingContainer != null) {
                 var toReturn = craftingContainer;
                 runSuppressingRollbackWake(() ->
                         CraftingCpuHelper.reinjectPatternInputs(extractionInventory, toReturn));
@@ -1338,29 +1349,29 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
 
         // One SIMULATE for the whole visit caps how many copies we can afford; MODULATE is
         // batched once in finally for the exact count of successfully pushed copies.
-        int affordable = actual;
-        double wanted = powerOne * actual;
-        if (wanted > 0) {
-            double avail = energyService.extractAEPower(wanted, Actionable.SIMULATE, PowerMultiplier.CONFIG);
-            if (avail < wanted - 0.01D) {
-                affordable = (int) Math.min((long) actual, (long) Math.floor(avail / powerOne));
-            }
-        }
+        int affordable = (int) affordableCopies(activeJob, details, energyService, powerOne, actual);
         if (affordable <= 0) {
             runSuppressingRollbackWake(() -> TimeWheelInputExtractor.reinject(result, actual, inventory));
             return new BulkPush(0, RETRY_DELAY_TICKS);
         }
 
         int dispatched = 0;
+        int uncertain = 0;
         boolean outputsAccounted = false;
         try {
             var provider = firstProvider;
-            while (provider != null && dispatched < affordable) {
+            providers: while (provider != null && dispatched < affordable) {
                 while (dispatched < affordable && !provider.isBusy()) {
                     if (pending == null) {
                         pending = TimeWheelInputExtractor.cloneSingleCopy(result);
                     }
-                    if (!tryPushPattern(provider, providerPattern, pending, dispatchSchedule)) {
+                    var receipt = push(provider, providerPattern, pending, dispatchSchedule);
+                    if (receipt.failure() != null) {
+                        uncertain = 1;
+                        failDispatch(activeJob, details, "AMBIGUOUS_SINGLE_OWNERSHIP", provider, receipt.failure());
+                        break providers;
+                    }
+                    if (!receipt.accepted()) {
                         // A rejecting provider must not consume the container, so the clone stays
                         // valid and is reused for the next provider instead of re-cloning.
                         break;
@@ -1372,14 +1383,12 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 provider = nextFreeRawProvider(rawProviders, skipped);
             }
         } finally {
-            if (dispatched > 0) {
-                if (powerOne > 0.0D) {
-                    energyService.extractAEPower(
-                            powerOne * dispatched, Actionable.MODULATE, PowerMultiplier.CONFIG);
-                }
-                TimeWheelInputExtractor.markDispatched(result, dispatched);
+            if (dispatched > 0 && powerOne > 0.0D) {
+                chargeAccepted(activeJob, details, null, energyService, powerOne * dispatched);
             }
-            int leftover = actual - dispatched;
+            int transferred = dispatched + uncertain;
+            if (transferred > 0) TimeWheelInputExtractor.markDispatched(result, transferred);
+            int leftover = actual - transferred;
             if (leftover > 0) {
                 runSuppressingRollbackWake(() -> TimeWheelInputExtractor.reinject(result, leftover, inventory));
             }
@@ -1413,10 +1422,8 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
 
     /**
      * Whole-batch handover through {@link TimeWheelCraftingApi#registerFastPath}. Providers with a
-     * registered fast path never go through Thunderbolt's generic batch adapters from this CPU: those
-     * bypass {@link TimeWheelJobIntegrations#dispatched}, and integrations rely on seeing every
-     * dispatch. When no fast path takes the task this tick, the task falls back to the ordinary
-     * per-push paths, which do report.
+     * registered fast path retain their explicit ownership contract. When no fast path takes
+     * the task, ordinary per-push dispatch remains available.
      *
      * @return the visit result, or {@code null} to continue with the other dispatch paths
      */
@@ -1448,8 +1455,8 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 if (operations >= maxOps || dispatchedCopies >= maxCopies) break;
                 var provider = resolved.provider();
                 if (!TimeWheelCraftingApi.hasFastPathType(provider)) continue;
-                // Skip Thunderbolt's generic adapter for this task even if this visit dispatches nothing.
-                nonBatchTasks.add(details);
+                // TimeWheelBatchHooks excludes just this provider. Sibling providers may
+                // still batch the same pattern, even if this fast path remains busy.
                 if (provider.isBusy()) continue;
                 TimeWheelFastPath fastPath;
                 try {
@@ -1487,13 +1494,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 if (copies <= 0) continue;
 
                 double powerOne = patternPowerFor(details, oneCopy);
-                double wanted = powerOne * copies;
-                if (wanted > 0) {
-                    double avail = energyService.extractAEPower(wanted, Actionable.SIMULATE, PowerMultiplier.CONFIG);
-                    if (avail < wanted - 0.01D) {
-                        copies = Math.min(copies, (long) Math.floor(avail / powerOne));
-                    }
-                }
+                copies = affordableCopies(activeJob, details, energyService, powerOne, copies);
                 if (copies <= 0) break;
 
                 boolean accepted;
@@ -1513,18 +1514,19 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                     dispatchSchedule.recordFailure(resolved.pattern(), provider);
                     continue;
                 }
-                dispatchSchedule.recordSuccess(resolved.pattern(), provider);
-                if (wanted > 0) {
-                    energyService.extractAEPower(powerOne * copies, Actionable.MODULATE, PowerMultiplier.CONFIG);
-                }
+                // Ownership has moved. The finally block may refund only untouched copies,
+                // including when a subsequent energy or accounting callback fails.
+                dispatchedCopies += copies;
                 TimeWheelInputExtractor.markDispatched(result, copies);
+                dispatchSchedule.recordSuccess(resolved.pattern(), provider);
+                if (powerOne > 0) chargeAccepted(activeJob, details, provider, energyService, powerOne * copies);
                 var jobView = scratchBatchJobView.bind(activeJob, details);
                 TimeWheelInputExtractor.registerExpectedOutputs(jobView, details, result, copies);
                 consumeTaskCopies(activeJob, details, copies);
                 integrations.dispatched(resolved.pattern(), provider, copies);
                 cpu.markDirty();
-                dispatchedCopies += copies;
                 operations++;
+                if (activeJob.dispatchFailure != null) break;
             }
         } finally {
             if (result != null) {
@@ -1590,35 +1592,54 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         return null;
     }
 
-    private boolean tryPushPattern(
-            ResolvedProvider resolvedProvider,
-            KeyCounter[] inputs,
-            TickProviderDispatchSchedule dispatchSchedule) {
-        return tryPushPattern(resolvedProvider.provider(), resolvedProvider.pattern(), inputs, dispatchSchedule);
+    private ProviderHandover push(ICraftingProvider provider, IPatternDetails pattern,
+            KeyCounter[] inputs, TickProviderDispatchSchedule schedule) {
+        return ProviderHandover.push(provider, pattern, inputs, schedule,
+                provider instanceof DeferredCraftingProvider ? deferredOutputSink() : null);
     }
 
-    private boolean tryPushPattern(
-            ICraftingProvider provider,
-            IPatternDetails pattern,
-            KeyCounter[] inputs,
-            TickProviderDispatchSchedule dispatchSchedule) {
+    private long affordableCopies(TimeWheelJob owner, IPatternDetails details, IEnergyService energy,
+            double perCopy, long requested) {
+        if (perCopy <= 0) return requested;
+        double wanted = perCopy * requested;
         try {
-            var returns = provider instanceof DeferredCraftingProvider ? deferredOutputSink() : null;
-            boolean accepted = returns != null
-                    ? ((DeferredCraftingProvider) provider).pushPattern(pattern, inputs, returns)
-                    : provider.pushPattern(pattern, inputs);
-            if (!accepted) {
-                dispatchSchedule.recordFailure(pattern, provider);
-                return false;
-            }
-        } catch (Throwable t) {
-            AELog.warn("[ae2lt] ICraftingProvider %s threw during pushPattern; blocking this pattern for the current tick. %s",
-                    provider, t);
-            dispatchSchedule.recordFailure(pattern, provider);
-            return false;
+            double available = energy.extractAEPower(wanted, Actionable.SIMULATE, PowerMultiplier.CONFIG);
+            if (available >= wanted - 0.01D) return requested;
+            return Math.clamp((long) Math.floor(available / perCopy), 0L, requested);
+        } catch (RuntimeException failure) {
+            // No provider call has happened. A normal pause is safe to resume after the
+            // energy service recovers. Each caller returns the unoffered inputs.
+            pauseForPowerFailure(owner, details, failure);
+            return 0L;
         }
-        dispatchSchedule.recordSuccess(pattern, provider);
-        return true;
+    }
+
+    private void pauseForPowerFailure(TimeWheelJob owner, IPatternDetails details, Throwable failure) {
+        owner.suspended = true;
+        cpu.markDirty();
+        AELog.warn("[ae2lt] Paused order %s before dispatch of %s. Energy simulation failed. %s",
+                owner.link.getCraftingID(), details, failure);
+    }
+
+    private void chargeAccepted(TimeWheelJob owner, IPatternDetails details,
+            @Nullable ICraftingProvider provider, IEnergyService energy, double power) {
+        try {
+            energy.extractAEPower(power, Actionable.MODULATE, PowerMultiplier.CONFIG);
+        } catch (RuntimeException failure) {
+            // The provider already accepted. Finish recording its outputs and progress,
+            // but do not retry an energy debit whose outcome is unknown.
+            failDispatch(owner, details, "AMBIGUOUS_ENERGY_DEBIT", provider, failure);
+        }
+    }
+
+    private void failDispatch(TimeWheelJob owner, IPatternDetails details, String reason,
+            @Nullable ICraftingProvider provider, Throwable failure) {
+        owner.dispatchFailure = reason;
+        owner.suspended = true;
+        cpu.markDirty();
+        AELog.warn("[ae2lt] Suspended order %s (%s), pattern %s, provider %s. "
+                        + "Cancel after checking the machine. %s",
+                owner.link.getCraftingID(), reason, details, provider, failure);
     }
 
     public long insert(AEKey what, long amount, Actionable type) {
@@ -2072,7 +2093,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         if (job == null) {
             return;
         }
-        if (!job.softCancelling && hasReusableSeedPattern(job)) {
+        if (job.dispatchFailure == null && !job.softCancelling && hasReusableSeedPattern(job)) {
             beginSoftCancel(job);
             return;
         }
@@ -2973,7 +2994,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     }
 
     public void setJobSuspended(boolean suspended) {
-        if (job != null && job.suspended != suspended) {
+        if (job != null && job.dispatchFailure == null && job.suspended != suspended) {
             job.suspended = suspended;
             cpu.markDirty();
         }
@@ -4096,6 +4117,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         @Nullable
         private Integer playerId;
         private boolean suspended;
+        @Nullable private String dispatchFailure;
         private boolean softCancelling;
         private boolean closedLoopJob;
 
@@ -4166,7 +4188,10 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                     data.contains(NBT_PLAYER_ID, Tag.TAG_INT) ? data.getInt(NBT_PLAYER_ID) : null,
                     new ElapsedTimeTracker(data.getCompound(NBT_TIME_TRACKER)));
             job.remainingAmount = data.getLong(NBT_REMAINING_AMOUNT);
-            job.suspended = data.getBoolean(NBT_SUSPENDED);
+            if (data.contains(NBT_DISPATCH_FAILURE, Tag.TAG_STRING)) {
+                job.dispatchFailure = data.getString(NBT_DISPATCH_FAILURE);
+            }
+            job.suspended = job.dispatchFailure != null || data.getBoolean(NBT_SUSPENDED);
             job.softCancelling = data.getBoolean(NBT_SOFT_CANCELLING);
             job.closedLoopJob = data.getBoolean(NBT_CLOSED_LOOP_JOB) || job.softCancelling;
             job.sharedBatchSeedConsumers.readFromNBT(data);
@@ -4386,6 +4411,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 data.putInt(NBT_PLAYER_ID, playerId);
             }
             data.putBoolean(NBT_SUSPENDED, suspended);
+            if (dispatchFailure != null) data.putString(NBT_DISPATCH_FAILURE, dispatchFailure);
             data.putBoolean(NBT_SOFT_CANCELLING, softCancelling);
             data.putBoolean(NBT_CLOSED_LOOP_JOB, closedLoopJob);
             sharedBatchSeedConsumers.writeToNBT(data);
@@ -4532,6 +4558,15 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             this.details = details;
             this.consumed = false;
             return this;
+        }
+
+        @Override
+        public void failDispatch(String reason, Throwable cause) {
+            if ("BATCH_POWER_SIMULATION_FAILURE".equals(reason)) {
+                pauseForPowerFailure(activeJob, details, cause);
+            } else {
+                Ae2LtTimeWheelCraftingCpuLogic.this.failDispatch(activeJob, details, reason, null, cause);
+            }
         }
 
         @Override
