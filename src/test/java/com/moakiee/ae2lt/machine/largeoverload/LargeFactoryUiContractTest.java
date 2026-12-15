@@ -25,7 +25,10 @@ class LargeFactoryUiContractTest {
                     "jei.ae2lt.large_overload_factory.title",
                     "jei.ae2lt.large_overload_factory.lightning_mixed",
                     "jei.ae2lt.large_overload_factory.core_required",
-                    "jei.ae2lt.large_overload_factory.firmament_core")) {
+                    "jei.ae2lt.large_overload_factory.firmament_core",
+                    "jei.ae2lt.large_overload_factory.crystal_hatch_catalyst",
+                    "jei.ae2lt.large_overload_factory.extra_inputs",
+                    "jei.ae2lt.large_overload_factory.extra_outputs")) {
                 assertTrue(json.has(key) && !json.get(key).getAsString().isBlank(),
                         "missing or blank lang key " + key + " in " + langPath);
             }

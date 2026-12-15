@@ -37,8 +37,42 @@ public final class LargeFactoryClientProbe {
     private static int displayWaits;
     private static boolean displayMatched;
     private enum Display { OFF, STANDBY, ON }
+    private static final net.minecraft.resources.ResourceLocation OVERFLOW_PROCESS =
+            net.minecraft.resources.ResourceLocation.parse("ae2lt_qa:overflow_probe");
+    private static final net.minecraft.resources.ResourceLocation OVERFLOW_RECIPE =
+            net.minecraft.resources.ResourceLocation.parse("ae2lt_qa:overflow_demo");
+    private static boolean overflowRegistered;
+    private static void ensureOverflowProbeRecipe() {
+        if (overflowRegistered || !Boolean.getBoolean("ae2lt.largeFactoryClientProbe")) return;
+        overflowRegistered = true;
+        com.moakiee.ae2lt.api.largefactory.LargeFactoryApi.registerProcessCore(
+                OVERFLOW_PROCESS, net.minecraft.resources.ResourceLocation.parse("minecraft:nether_star"));
+        com.moakiee.ae2lt.api.largefactory.LargeFactoryApi.addRecipe(OVERFLOW_PROCESS, OVERFLOW_RECIPE, b -> b
+                .itemInput("minecraft:iron_ingot", 2)
+                .itemInput("minecraft:gold_ingot", 2)
+                .itemInput("minecraft:copper_ingot", 2)
+                .itemInput("minecraft:diamond", 1)
+                .itemInput("minecraft:emerald", 1)
+                .itemInput("minecraft:redstone", 8)
+                .itemInput("minecraft:lapis_lazuli", 8)
+                .itemInput("minecraft:quartz", 4)
+                .itemInput("minecraft:amethyst_shard", 4)
+                .itemInput("minecraft:glowstone_dust", 6)
+                .itemInput("minecraft:coal", 16)
+                .itemInput("minecraft:obsidian", 2)
+                .itemOutput("minecraft:iron_block", 1)
+                .itemOutput("minecraft:gold_block", 1)
+                .itemOutput("minecraft:copper_block", 1)
+                .itemOutput("minecraft:diamond_block", 1)
+                .itemOutput("minecraft:emerald_block", 1)
+                .itemOutput("minecraft:redstone_block", 1)
+                .energy(50_000)
+                .highVoltage(3)
+                .extremeHighVoltage(2));
+    }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
         if (!Boolean.getBoolean("ae2lt.largeFactoryClientProbe") || done) return;
+        ensureOverflowProbeRecipe();
         var mc = Minecraft.getInstance(); mc.options.pauseOnLostFocus = false;
         if (++ticks % 20 != 0 || pending) return;
         if (mc.player == null || mc.getSingleplayerServer() == null) {
@@ -170,8 +204,9 @@ public final class LargeFactoryClientProbe {
                     var hintMethod = LargeFactoryScreen.class.getDeclaredMethod("structureHint");
                     hintMethod.setAccessible(true);
                     String hint = ((net.minecraft.network.chat.Component) hintMethod.invoke(mc.screen)).getString();
-                    if (hint.contains("3×3×3") || !hint.contains("2 / 8"))
-                        throw new AssertionError("unexpected formed controller hint: " + hint);
+                    String expectedSummary = "2 / " + LargeFactoryProcessRegistry.processCoreCount();
+                    if (hint.contains("3×3×3") || !hint.contains(expectedSummary))
+                        throw new AssertionError("unexpected formed controller hint: " + hint + " expected " + expectedSummary);
                     capture("factory-controller-scale2.png"); server(() -> open(HATCH));
                 }
                 case 4 -> {
@@ -427,8 +462,17 @@ public final class LargeFactoryClientProbe {
                 case 36 -> {
                     String viewer = net.neoforged.fml.ModList.get().isLoaded("emi") ? "emi" : "jei";
                     capture("factory-" + viewer + "-multi-output-page.png");
+                    if (net.neoforged.fml.ModList.get().isLoaded("emi")) {
+                        EmiPreview.verifyAndOpenOverflowRecipe();
+                    } else {
+                        verifyAndOpenJeiOverflowRecipe();
+                    }
+                }
+                case 37 -> {
+                    String viewer = net.neoforged.fml.ModList.get().isLoaded("emi") ? "emi" : "jei";
+                    capture("factory-" + viewer + "-overflow-page.png");
                     Files.writeString(mc.gameDirectory.toPath().resolve("factory-client-result.txt"),
-                            "PASS: display disconnect, standby, animation and idle timeout, process core dedup and controller summary, controller shared interactive preview, entries view toggle, all 12 block + 9 item independent textures verified, world projection toggle and missing/wrong-block captures, creative shell build with no materials and preserved held item, two registered " + viewer + " factory previews and unified large factory single/multi-output recipe pages verified.\n");
+                            "PASS: display disconnect, standby, animation and idle timeout, process core dedup and controller summary, controller shared interactive preview, entries view toggle, all 12 block + 9 item independent textures verified, world projection toggle and missing/wrong-block captures, creative shell build with no materials and preserved held item, two registered " + viewer + " factory previews and unified large factory single/multi/overflow recipe pages verified.\n");
                     done = true; mc.stop();
                 }
             }
@@ -477,6 +521,18 @@ public final class LargeFactoryClientProbe {
         if (multi.isEmpty()) throw new AssertionError("JEI large_overload_factory missing multi-output recipe");
         runtime.getRecipesGui().showRecipes(manager.getRecipeCategory(type), multi, List.of());
     }
+    private static void verifyAndOpenJeiOverflowRecipe() throws ReflectiveOperationException {
+        var field = Class.forName("com.moakiee.ae2lt.integration.jei.JeiBookmarkAccessImpl").getDeclaredField("runtime");
+        field.setAccessible(true);
+        var runtime = (mezz.jei.api.runtime.IJeiRuntime) field.get(null);
+        var manager = runtime.getRecipeManager();
+        var type = com.moakiee.ae2lt.integration.jei.category.LargeOverloadFactoryCategory.TYPE;
+        var overflow = manager.createRecipeLookup(type).get()
+                .filter(r -> r.sourceId().equals(OVERFLOW_RECIPE)).toList();
+        if (overflow.size() != 1 || overflow.getFirst().inputs().size() != 12 || overflow.getFirst().outputs().size() != 6)
+            throw new AssertionError("JEI overflow recipe mismatch: " + overflow);
+        runtime.getRecipesGui().showRecipes(manager.getRecipeCategory(type), overflow, List.of());
+    }
     /** Keep optional EMI method signatures out of the event subscriber's reflected methods. */
     private static final class EmiPreview {
         static void open() {
@@ -510,6 +566,18 @@ public final class LargeFactoryClientProbe {
             var multi = manager.getRecipes(cat).stream().filter(r -> r.getOutputs().size() > 1).findFirst()
                     .orElseThrow(() -> new AssertionError("EMI large_overload_factory missing multi-output recipe"));
             dev.emi.emi.api.EmiApi.displayRecipe(multi);
+        }
+        static void verifyAndOpenOverflowRecipe() {
+            var manager = dev.emi.emi.api.EmiApi.getRecipeManager();
+            var cat = manager.getCategories().stream()
+                    .filter(c -> c.getId().toString().equals("ae2lt:large_overload_factory"))
+                    .findFirst().orElseThrow(() -> new AssertionError("EMI large_overload_factory category missing"));
+            var overflow = manager.getRecipes(cat).stream()
+                    .filter(r -> r.getId() != null && r.getId().getPath().contains("overflow_demo"))
+                    .findFirst().orElseThrow(() -> new AssertionError("EMI large_overload_factory missing overflow probe recipe"));
+            if (overflow.getDisplayHeight() <= com.moakiee.ae2lt.integration.jei.category.LargeOverloadFactoryCategory.HEIGHT)
+                throw new AssertionError("EMI overflow recipe height did not expand: " + overflow.getDisplayHeight());
+            dev.emi.emi.api.EmiApi.displayRecipe(overflow);
         }
     }
     private static void assertPatternDisplay(LargeFactoryMenu menu, int index) {
