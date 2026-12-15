@@ -51,6 +51,7 @@
   - 在 `LargeFactoryWorld` 的 `ServerStoppedEvent` 中清理 `LargeFactoryWorkBudget` 与 `LargeFactoryRecipes` 的静态单元素缓存，消除停服/切存档后的强引用泄漏。
   - 移除 `LargeFactoryChunkChangeMixin`（不再钩住原版 `LevelChunk#setBlockState`）：由于 3×3×3 结构全 27 格均为实心本模组方块（无内部空气格），改为由全部 5 类结构方块（`LargeFactoryPartBlock` / `LargeFactoryControllerBlock` / `LargeFactoryAuxBlock` / `LargeFactoryHatchBlock` / `FirmamentConversionCoreBlock`）在原生 `onPlace` / `onRemove` / `neighborChanged` 及 NeoForge `BlockEvent.BreakEvent` 中同步撤销门禁或触发未成型重扫；`LargeFactoryStructureOwnership.chunks` 保持 `Long2ObjectOpenHashMap`。全量大型工厂单元测试与 39/39 真实服务器 GameTest 全部通过。
   - 修复 `LargeFactoryScreen.installedProcessCores()` 未去重计数导致放入重复工艺核心时显示超过 `/ 8` 的问题。
+  - 修复未成型控制器放置处理核心后仍显示「无处理核心」的问题：`LargeFactoryControllerBlockEntity.displayCore()` 在未成型且目标格位已加载时直接读取正后方核心方块；重排控制器与仓室界面图标列（中心 `x=18`）、文字左对齐基线（`x=28`）与嵌入式储能条边框，并将新版预览标题栏的世界投影按钮调整为与尺寸徽章等高齐平的 `12×12` 居中方形图标按钮。
 - **GuideME 游戏内指南重写与索引补齐**：
   - 按模组统一排版规范重写中英文 `ae2guide/machines/large-overload-factory.md`，引入 `<ItemImage>`、`<ItemGrid>`、`<ItemLink>` 与 `<OptionalSection>` 按已装联动模组动态呈现可选工艺核心，面向玩家措辞去除内部实现术语（如“同 tick 连锁”“账本”“签名”等）并保持专业克制的手册风格。
   - 在中英文 `ae2guide/machines/machines-index.md` 速查表及 `ae2guide/index.md` 加工机器导航中补齐大型过载处理工厂入口。

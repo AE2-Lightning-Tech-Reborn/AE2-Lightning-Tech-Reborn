@@ -180,7 +180,7 @@ public final class InteractiveMultiblockPreview {
         help = layout.help();
         this.projectionAction = projectionAction;
         this.projectionButton = projectionAction != null
-                ? new Rect(rail.right() - 16, PAD, 16, HEADER_H) : null;
+                ? new Rect(rail.right() - 14, PAD + 2, 12, 12) : null;
         controller = recipe.cells().stream().filter(c -> c.localPos().equals(recipe.controller())).findFirst().orElseThrow();
         camera = new MultiblockCamera(recipe, view);
         panel = new MultiblockPartsPanel(recipe, slots, layout.panel());
@@ -239,7 +239,7 @@ public final class InteractiveMultiblockPreview {
         if (isolate == null) {
             return null;
         }
-        int rightEdge = projectionButton != null ? projectionButton.x() - 2 : rail.right();
+        int rightEdge = projectionButton != null ? projectionButton.x() - 3 : rail.right();
         String text = panel.name(isolate);
         int maxWidth = Math.max(32, rightEdge - (PAD + 20) - 44);
         int width = Math.min(maxWidth, font.width(text) + font.width("×") + 12);
@@ -297,10 +297,8 @@ public final class InteractiveMultiblockPreview {
             projectionButton.draw(g, active ? GuiSprite.MULTIBLOCK_SELECTED
                     : hover ? GuiSprite.MULTIBLOCK_BADGE_HOVER : GuiSprite.MULTIBLOCK_BADGE);
             int color = active ? ACCENT : INK;
-            int left = projectionButton.x() + (projectionButton.w() - 9) / 2;
-            int top = projectionButton.y() + (projectionButton.h() - 9) / 2;
-            drawPixelIcon(g, PixelIcon.PROJECTION, left, top, color);
-            rightEdge = projectionButton.x() - 2;
+            drawPixelIcon(g, PixelIcon.PROJECTION, projectionButton.x() + 2, projectionButton.y() + 2, color);
+            rightEdge = projectionButton.x() - 3;
         }
         Rect rightTag = isolateBadge(font);
         if (rightTag != null) {

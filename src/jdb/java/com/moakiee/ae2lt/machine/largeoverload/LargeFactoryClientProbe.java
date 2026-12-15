@@ -276,7 +276,7 @@ public final class LargeFactoryClientProbe {
                     capture("factory-interactive-preview.png");
                     int left = (mc.getWindow().getGuiScaledWidth() - 300) / 2;
                     int top = (mc.getWindow().getGuiScaledHeight() - 184 - 24) / 2;
-                    // Click the header world-projection icon button (x in [154..170), y in [4..20)).
+                    // Click the header world-projection icon button (x in [156..168), y in [6..18)).
                     mc.screen.mouseClicked(left + 162, top + 12, 0);
                 }
                 case 20 -> {

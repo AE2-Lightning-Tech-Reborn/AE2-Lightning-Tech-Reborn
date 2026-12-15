@@ -135,8 +135,14 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
     }
     @Override public void drawBG(GuiGraphics graphics, int x, int y, int mouseX, int mouseY, float partialTick) {
         super.drawBG(graphics, x, y, mouseX, mouseY, partialTick);
-        panel(graphics, x + 7, y + (menu.machineSlots() > 0 ? 105 : 21), 162,
-                menu.machineSlots() > 0 ? 14 : 64);
+        if (menu.machineSlots() > 0) {
+            panel(graphics, x + 7, y + 105, 162, 14);
+        } else {
+            panel(graphics, x + 7, y + 20, 162, 66);
+            // Recessed 1px frame around the 6x18 energy bar at (158, 65).
+            graphics.fill(x + 157, y + 64, x + 165, y + 84, 0xFF373737);
+            graphics.fill(x + 158, y + 65, x + 164, y + 83, 0xFF8B8B8B);
+        }
         if (menu.entriesView()) {
             panel(graphics, x + ENTRY_PANEL_X, y + ENTRY_PANEL_Y, ENTRY_PANEL_W, ENTRY_PANEL_H);
             drawEntryRowsBg(graphics, x, y, mouseX, mouseY);
@@ -190,29 +196,32 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
             graphics.drawString(font, page, 168 - font.width(page), 21, color, false);
         }
         if (menu.machineSlots() > 0) {
-            Icon.S_MACHINE.getBlitter().dest(11, 107).blit(graphics);
+            Icon.S_MACHINE.getBlitter().dest(10, 106).blit(graphics);
             Component summary = menu.component == LargeFactoryComponent.PROCESS_CORE_HATCH
                     ? Component.literal(installedProcessCores() + " / 8")
                     : fit(text("entry_summary_compact", s.entryCount(), s.pendingTypes()), 82);
             int summaryW = font.width(summary);
-            int statusMaxW = Math.max(40, 163 - 25 - summaryW - 6);
-            graphics.drawString(font, fit(text("status." + s.status()), statusMaxW), 25, 108, color, false);
-            graphics.drawString(font, summary, 163 - summaryW, 108, color, false);
+            int statusMaxW = Math.max(40, 165 - 24 - summaryW - 6);
+            graphics.drawString(font, fit(text("status." + s.status()), statusMaxW), 24, 108, color, false);
+            graphics.drawString(font, summary, 165 - summaryW, 108, color, false);
         } else {
-            Icon.S_MACHINE.getBlitter().dest(12, 25).blit(graphics);
-            graphics.drawString(font, fit(text("status." + s.status()), 138), 26, 26, color, false);
-            Icon.S_PROCESSOR.getBlitter().dest(12, 38).blit(graphics);
-            graphics.drawString(font, fit(text("core." + s.core()), 138), 26, 39, color, false);
-            graphics.drawString(font, text("operations"), 12, 52, color, false);
+            Icon.S_MACHINE.getBlitter().dest(12, 24).blit(graphics);
+            graphics.drawString(font, fit(text("status." + s.status()), 136), 28, 26, color, false);
+            Icon.S_PROCESSOR.getBlitter().dest(12, 39).blit(graphics);
+            graphics.drawString(font, fit(text("core." + s.core()), 136), 28, 41, color, false);
+            Icon.SCHEDULING_DEFAULT.getBlitter().dest(10, 52).blit(graphics);
             String limit = s.operationsPerTick() == LargeFactoryOperationBudget.UNLIMITED
                     ? text("unlimited").getString() : compact(s.operationsPerTick());
-            graphics.drawString(font, limit, 163 - font.width(limit), 52, color, false);
-            Icon.POWER_UNIT_RF.getBlitter().dest(10, 64).blit(graphics);
-            graphics.drawString(font, fit(Component.literal(compact(s.storedEnergy()) + " / " + compact(s.energyCapacity())), 119),
-                    30, 68, color, false);
-            (s.networkEnergy() ? Icon.POWER_UNIT_AE : Icon.POWER_UNIT_RF).getBlitter().dest(8, 88).blit(graphics);
-            graphics.drawString(font, fit(text(s.networkEnergy() ? "network_energy" : "external_only"), 140), 28, 92, color, false);
-            graphics.drawString(font, fit(structureHint(), 160), 8, 106, color, false);
+            int limitW = font.width(limit);
+            graphics.drawString(font, fit(text("operations"), Math.max(40, 164 - 28 - limitW - 6)), 28, 56, color, false);
+            graphics.drawString(font, limit, 164 - limitW, 56, color, false);
+            Icon.POWER_UNIT_RF.getBlitter().dest(10, 67).blit(graphics);
+            graphics.drawString(font, fit(Component.literal(compact(s.storedEnergy()) + " / " + compact(s.energyCapacity())), 124),
+                    28, 71, color, false);
+            (s.networkEnergy() ? Icon.POWER_UNIT_AE : Icon.POWER_UNIT_RF).getBlitter().dest(10, 88).blit(graphics);
+            graphics.drawString(font, fit(text(s.networkEnergy() ? "network_energy" : "external_only"), 138), 28, 92, color, false);
+            Icon.OVERLAY_ON.getBlitter().dest(10, 102).blit(graphics);
+            graphics.drawString(font, fit(structureHint(), 138), 28, 106, color, false);
         }
     }
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {

@@ -229,6 +229,14 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
     public long capabilityVersion() { return capabilityVersion; }
     public LargeFactoryOperationBudget budget() { return budget; }
     public LargeFactoryComponent core() { return core; }
+    public LargeFactoryComponent displayCore() {
+        if (formed()) return core;
+        if (level == null || level.isClientSide) return null;
+        var corePos = LargeFactoryStructure.worldPosition(worldPosition, LargeFactoryStructure.CORE, facing());
+        if (!level.isLoaded(corePos)) return null;
+        var detected = LargeFactoryRegistration.component(level.getBlockState(corePos));
+        return detected.isCore() ? detected : null;
+    }
     private LargeFactoryLedger.Account energyAccount() {
         if (energyReleased || !(level instanceof net.minecraft.server.level.ServerLevel server)) return null;
         if (ledger == null) ledger = LargeFactoryLedger.get(server);
