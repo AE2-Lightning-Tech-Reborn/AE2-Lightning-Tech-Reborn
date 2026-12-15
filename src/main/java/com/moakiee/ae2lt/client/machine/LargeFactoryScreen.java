@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.ArrayList;
 import appeng.client.gui.AEBaseScreen;
 import appeng.client.gui.Icon;
-import appeng.client.gui.style.Blitter;
 import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.style.StyleManager;
 import appeng.client.gui.widgets.IconButton;
@@ -36,7 +35,6 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
     private static final int ENTRY_PANEL_W = 162;
     private static final int ENTRY_PANEL_H = 72;
     private static final int ENTRY_ROW_H = 12;
-    private static final Blitter AE2_SLOT = Blitter.texture("guis/ex_pattern_provider.png", 256, 256).src(7, 41, 18, 18);
 
     private final PageButton pageButton;
     private final ToggleButton modeButton;
@@ -144,22 +142,9 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
     }
     @Override public void drawBG(GuiGraphics graphics, int x, int y, int mouseX, int mouseY, float partialTick) {
         super.drawBG(graphics, x, y, mouseX, mouseY, partialTick);
-        if (menu.machineSlots() > 0) {
-            panel(graphics, x + 7, y + 107, 162, 14);
-        } else {
-            // Left info card (142x100) + right dedicated energy card (18x100), total width 162 aligned with inventory.
-            panel(graphics, x + 7, y + 20, 142, 100);
-            panel(graphics, x + 151, y + 20, 18, 100);
-            // Subtle inner trough behind the centered 6x18 energy bar at (157, 61).
-            graphics.fill(x + 156, y + 60, x + 164, y + 80, 0xFF6B6F7D);
-            graphics.fill(x + 157, y + 61, x + 163, y + 79, 0xFF8B8F9E);
-        }
         if (menu.entriesView()) {
-            panel(graphics, x + ENTRY_PANEL_X, y + ENTRY_PANEL_Y, ENTRY_PANEL_W, ENTRY_PANEL_H);
+            drawInsetPanel(graphics, x + ENTRY_PANEL_X, y + ENTRY_PANEL_Y, ENTRY_PANEL_W, ENTRY_PANEL_H);
             drawEntryRowsBg(graphics, x, y, mouseX, mouseY);
-        }
-        for (var slot : menu.slots) if (slot.isActive()) {
-            AE2_SLOT.copy().dest(x + slot.x - 1, y + slot.y - 1).blit(graphics);
         }
     }
     private void drawEntryRowsBg(GuiGraphics graphics, int x, int y, int mouseX, int mouseY) {
@@ -316,18 +301,10 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
         return text("issue." + issue.problem()).copy().append(" "
                 + (issue.problem().startsWith("missing_") ? issue.expected() : issue.position().toShortString()));
     }
-    private static void panel(GuiGraphics graphics, int x, int y, int width, int height) {
-        // Fill from the flat interior of AE2's network-status texture, then draw crisp 1px borders
-        // without stretching edge pixels so narrow panels (e.g. 18px energy card) keep all four sides.
-        var source = Blitter.texture("guis/networkstatus.png", 256, 256);
-        source.copy().src(20, 45, 16, 16).dest(x + 1, y + 1, width - 2, height - 2).blit(graphics);
-        // Subtle 1px top inset shadow matching AE2's recessed panel style.
-        source.copy().src(20, 39, 16, 1).dest(x + 1, y + 1, width - 2, 1).blit(graphics);
-        // Crisp 1px bright outer frame on all four sides.
-        source.copy().src(20, 38, 16, 1).dest(x, y, width, 1).blit(graphics);
-        source.copy().src(20, 117, 16, 1).dest(x, y + height - 1, width, 1).blit(graphics);
-        source.copy().src(20, 38, 1, 1).dest(x, y, 1, height).blit(graphics);
-        source.copy().src(20, 117, 1, 1).dest(x + width - 1, y, 1, height).blit(graphics);
+    private static void drawInsetPanel(GuiGraphics graphics, int x, int y, int width, int height) {
+        graphics.fill(x, y, x + width, y + height, 0xFFF2F2F2);
+        graphics.fill(x + 1, y + 1, x + width - 1, y + height - 1, 0xFF9A9FB4);
+        graphics.fill(x + 1, y + 1, x + width - 1, y + 2, 0xFF686C80);
     }
     private List<Component> statusLines() {
         var s = menu.snapshot;

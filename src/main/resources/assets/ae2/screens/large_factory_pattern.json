@@ -3,16 +3,16 @@
   "includes": [
     "large_factory.json"
   ],
-  "generatedBackground": {
-    "width": 176,
-    "height": 226
+  "background": {
+    "texture": "ae2lt:textures/guis/large_overload_hatch.png",
+    "srcRect": [
+      0,
+      0,
+      176,
+      226
+    ]
   },
   "slots": {
-    "PLAYER_HOTBAR": {
-      "left": 8,
-      "bottom": 28,
-      "grid": "HORIZONTAL"
-    },
     "ENCODED_PATTERN": {
       "left": 8,
       "top": 32,

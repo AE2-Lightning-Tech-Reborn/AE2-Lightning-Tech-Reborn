@@ -4,9 +4,14 @@
     "common/common.json",
     "common/player_inventory.json"
   ],
-  "generatedBackground": {
-    "width": 176,
-    "height": 228
+  "background": {
+    "texture": "ae2lt:textures/guis/large_overload_controller.png",
+    "srcRect": [
+      0,
+      0,
+      176,
+      228
+    ]
   },
   "slots": {
     "PLAYER_INVENTORY": {
@@ -40,12 +45,12 @@
   },
   "images": {
     "energyBar": {
-      "texture": "guis/condenser.png",
+      "texture": "ae2lt:textures/guis/large_overload_controller.png",
       "srcRect": [
         176,
         0,
         6,
-        18
+        72
       ]
     }
   },
@@ -56,7 +61,7 @@
     },
     "energyBar": {
       "left": 157,
-      "top": 61
+      "top": 34
     }
   }
 }
