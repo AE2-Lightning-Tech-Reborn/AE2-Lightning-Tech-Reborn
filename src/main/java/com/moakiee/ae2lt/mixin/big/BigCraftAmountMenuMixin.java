@@ -104,7 +104,7 @@ public abstract class BigCraftAmountMenuMixin extends AEBaseMenu implements BigA
             var confirm = (CraftConfirmMenu) player.containerMenu;
             confirm.setAutoStart(autoStart);
             if (!((com.moakiee.thunderbolt.api.crafting.CraftingRequestMenu) confirm)
-                    .thunderbolt$planRequest(key, amount, appeng.api.networking.crafting.CalculationStrategy.CRAFT_LESS)) {
+                    .thunderbolt$planRequest(key, amount, appeng.api.networking.crafting.CalculationStrategy.REPORT_MISSING_ITEMS)) {
                 confirm.goBack();
             }
         }

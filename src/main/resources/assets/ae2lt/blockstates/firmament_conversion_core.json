@@ -1,9 +1,15 @@
 {
   "variants": {
-    "advanced=false": {
+    "advanced=false,formed=false": {
       "model": "ae2lt:block/firmament_conversion_core"
     },
-    "advanced=true": {
+    "advanced=false,formed=true": {
+      "model": "ae2lt:block/firmament_conversion_core"
+    },
+    "advanced=true,formed=false": {
+      "model": "ae2lt:block/advanced_firmament_conversion_core"
+    },
+    "advanced=true,formed=true": {
       "model": "ae2lt:block/advanced_firmament_conversion_core"
     }
   }

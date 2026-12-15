@@ -7,9 +7,10 @@
 ## 复现命令
 
 ```powershell
-# 1. 行为单测、512 目标压力测试与调度微基准
+# 1. 行为单测、无线周期窗口验收、512 目标压力测试与调度微基准
 .\gradlew.bat test --tests "com.moakiee.ae2lt.logic.provider.*"
 .\gradlew.bat test --tests "com.moakiee.ae2lt.logic.provider.ProviderSchedulingTest" -PproviderAcceptance=true --rerun
+.\gradlew.bat test --tests "*wirelessFindsPeriodicWindow" -PproviderWindowAcceptance=true --rerun
 .\gradlew.bat adaptiveBatchStress -PproviderAcceptance=true --rerun
 .\gradlew.bat --no-configuration-cache -I scripts/runtime-cost-audit.init.gradle runProviderCostAudit
 
@@ -114,6 +115,20 @@
 - `test -PproviderAcceptance=true`：**全仓库 1,711 项通过**（含短单首份 p99 ≤1/2 tick、错峰提速与 4 供应器模拟时钟降载恢复）。
 - `provider-machine-adaptation-test`：**28 / 28 通过**；`provider-return-filter-test`：**4 / 4 通过**。
 - `runProviderCostAudit`：`return-snapshot` 0.0 B/call、`return-sweep` 0.00 B/tick、`dispatch-cost` 0.52 B/visit、`patternHashCalls = 0`。
+
+### 5. 无线推送周期短窗口验收（2026-12-14）
+
+[ProviderSchedulingTest.wirelessFindsPeriodicWindow](../../src/test/java/com/moakiee/ae2lt/logic/provider/ProviderSchedulingTest.java) 对单目标先持续拒收 500 tick，随后在 `[500, 10000)` 仅 `tick % 20 == phase` 开放（另测持续开放恢复），覆盖逐台/均分 × 普通/快速 × 单份/批量共 8 组：
+
+| 投料方式 | 速度 | 请求 | 基线持续等待 / 命中相位 | 修复后持续等待（tick） | 修复后命中相位 | 修复后最长相位等待（tick） |
+|---|---|---|---:|---:|---|---:|
+| 逐台 | 普通 | 单份、批量 | 33 / 仅相位 13 | 24 | 20/20（`missed=[]`） | 765 |
+| 逐台 | 快速 | 单份、批量 | 33 / 仅相位 12、13 | 24 | 20/20（`missed=[]`） | 765 |
+| 均分 | 普通 | 单份 | 9 / 仅相位 9 | 1 | 20/20（`missed=[]`） | 742 |
+| 均分 | 快速 | 单份 | 4 / 仅相位 4、14 | 3 | 20/20（`missed=[]`） | 373 |
+| 均分 | 普通、快速 | 批量 | 26 / 仅相位 6 | 30 | 20/20（`missed=[]`） | 771 |
+
+`-PproviderWindowAcceptance=true` 8/8 通过，`-PproviderAcceptance=true` 供应器单测 227/227 与 `adaptiveBatchStress` 12/12 全部通过。
 
 ## 已验证未采纳的实验
 

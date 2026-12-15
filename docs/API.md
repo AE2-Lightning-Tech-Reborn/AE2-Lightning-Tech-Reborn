@@ -40,6 +40,7 @@ if (storage != null) {
 ## Other integration points
 
 - Register [collector crystal behavior][collector] or a [workbench device][workbench] by item ID during common setup, before registries freeze.
+- The [Large Overload Processing Factory Extension API][largefactory] (Chinese doc) lets addons and KubeJS register custom process cores, adapt external `RecipeType`s, and add process-bound recipes with FE and HV/EHV lightning costs.
 - The [wireless pattern provider contracts][providers] support addon-owned providers. A [Tianshu synthesizer][synth] or [lightning batch provider][batch] accepts individual execution steps; the caller still owns the plan, UI, and task lifecycle.
 - Submit batches on the server thread. Follow the receipt's retry rules for explicit zero acceptance. If the outcome is indeterminate, do not automatically resubmit or refund. See the respective interface for receipt and nonce semantics.
 
@@ -60,6 +61,7 @@ if (storage != null) {
 [menu]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/frequency/FrequencyBindingMenuHost.java
 [collector]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/lightning/collector/CollectorCrystalApi.java
 [workbench]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/device/DeviceWorkbenchApi.java
+[largefactory]: api/large-factory.zh-CN.md
 [providers]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/patternprovider/package-info.java
 [synth]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/tianshu/synthesis/TianshuSynthesizer.java
 [batch]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/lightning/batch/LightningBatchProvider.java

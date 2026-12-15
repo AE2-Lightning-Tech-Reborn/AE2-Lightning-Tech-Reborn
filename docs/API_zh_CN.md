@@ -40,6 +40,7 @@ if (storage != null) {
 ## 其他接入点
 
 - [集雷器晶体行为][collector]和[设备工作台][workbench]都按物品 ID 注册，在 common setup 阶段、注册冻结前完成。
+- [大型过载处理工厂扩展 API][largefactory]支持其他模组与 KubeJS 注册自定义工艺核心、整类读取外部 `RecipeType` 以及添加带 FE 与高压／极高压闪电消耗的工艺独有配方。
 - [无线样板供应器接口][providers]用于附属自己的供应器；[天枢合成器][synth]与[闪电批处理供应器][batch]用于提交独立的执行步骤，不接管调用方的计划、界面或任务生命周期。
 - 批量提交应在服务端线程运行。明确拒绝且未接收时，按返回的重试条件处理；调用结果不确定时，不要自动重投或退款。具体的回执与 nonce 约束见上述接口。
 
@@ -60,6 +61,7 @@ if (storage != null) {
 [menu]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/frequency/FrequencyBindingMenuHost.java
 [collector]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/lightning/collector/CollectorCrystalApi.java
 [workbench]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/device/DeviceWorkbenchApi.java
+[largefactory]: api/large-factory.zh-CN.md
 [providers]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/patternprovider/package-info.java
 [synth]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/tianshu/synthesis/TianshuSynthesizer.java
 [batch]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/lightning/batch/LightningBatchProvider.java

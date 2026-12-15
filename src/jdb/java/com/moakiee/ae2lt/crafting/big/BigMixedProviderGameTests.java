@@ -340,4 +340,118 @@ public final class BigMixedProviderGameTests {
         buffer.release();
         h.succeed();
     }
+
+    @GameTest(template = "empty", timeoutTicks = 40)
+    public static void tianshuAdaptiveBatchEngineAppliesOnlyWhenPassedAndRespectsSafetyBoundaries(GameTestHelper h) {
+        var level = h.getLevel();
+        var base = h.absolutePos(new net.minecraft.core.BlockPos(2, 2, 2));
+        level.setBlockAndUpdate(base, appeng.core.definitions.AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState());
+        var normalPos = base.east();
+        level.setBlockAndUpdate(normalPos, appeng.core.definitions.AEBlocks.PATTERN_PROVIDER.block().defaultBlockState()
+                .setValue(appeng.block.crafting.PatternProviderBlock.PUSH_DIRECTION, appeng.block.crafting.PushDirection.DOWN));
+        level.setBlockAndUpdate(normalPos.below(), net.minecraft.world.level.block.Blocks.BARREL.defaultBlockState());
+        var overloadedPos = base.west();
+        level.setBlockAndUpdate(overloadedPos, com.moakiee.ae2lt.registry.ModBlocks.OVERLOADED_PATTERN_PROVIDER.get()
+                .defaultBlockState().setValue(appeng.block.crafting.PatternProviderBlock.PUSH_DIRECTION,
+                        appeng.block.crafting.PushDirection.DOWN));
+        level.setBlockAndUpdate(overloadedPos.below(), net.minecraft.world.level.block.Blocks.BARREL.defaultBlockState());
+
+        var normalBe = (appeng.blockentity.crafting.PatternProviderBlockEntity) level.getBlockEntity(normalPos);
+        var normalBarrel = (net.minecraft.world.Container) level.getBlockEntity(normalPos.below());
+        var overloadedBe = (com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity) level.getBlockEntity(overloadedPos);
+        var overloadedBarrel = (net.minecraft.world.Container) level.getBlockEntity(overloadedPos.below());
+        overloadedBe.setAdaptiveBatchEnabled(false);
+
+        var encoded = PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(raw(), 2)), List.of(new GenericStack(output(), 3)));
+        normalBe.getLogic().getPatternInv().setItemDirect(0, encoded.copy());
+        normalBe.getLogic().updatePatterns();
+        overloadedBe.getLogic().getPatternInv().setItemDirect(0, encoded.copy());
+        overloadedBe.getLogic().updatePatterns();
+
+        h.runAfterDelay(5, () -> {
+            var details = normalBe.getLogic().getAvailablePatterns().getFirst();
+            var recipe = recipe(h, details);
+            var engine = new com.moakiee.ae2lt.logic.provider.NormalProviderAdaptiveBatchEngine();
+            var dispatcher = new BigProviderDispatcher();
+
+            // 1. Toggle OFF (null engine): vanilla provider dispatches strictly 1 copy per call.
+            normalBarrel.clearContent();
+            var offJob = job(recipe, BigInteger.valueOf(2_000));
+            long offReceived = dispatcher.dispatch(offJob, recipe, details, normalBe.getLogic(),
+                    level, power(Double.MAX_VALUE), 10, () -> {}, null);
+            require(offReceived == 1L, "toggle OFF must stay single-copy, got " + offReceived);
+
+            // 2. Toggle ON (shared Tianshu engine): 1 call fills entire 27-slot barrel (27*64/2 = 864 copies).
+            normalBarrel.clearContent();
+            var onJob = job(recipe, BigInteger.valueOf(2_000));
+            long onReceived = dispatcher.dispatch(onJob, recipe, details, normalBe.getLogic(),
+                    level, power(Double.MAX_VALUE), 11, () -> {}, engine);
+            require(onReceived == 864L, "toggle ON must batch-fill 864 copies in 1 call, got " + onReceived);
+            require(onJob.escrow.get(raw()).equals(BigInteger.valueOf((2_000L - 864L) * 2L)),
+                    "escrow accounting mismatch after batched big dispatch");
+            require(onJob.waiting.get(output()).equals(BigInteger.valueOf(864L * 3L)),
+                    "waiting output accounting mismatch after batched big dispatch");
+
+            // 3. BlockingMode == YES forces single-copy fallback even with engine active.
+            normalBarrel.clearContent();
+            normalBe.getLogic().getConfigManager().putSetting(appeng.api.config.Settings.BLOCKING_MODE,
+                    appeng.api.config.YesNo.YES);
+            var blockJob = job(recipe, BigInteger.valueOf(100));
+            long blockReceived = dispatcher.dispatch(blockJob, recipe, details, normalBe.getLogic(),
+                    level, power(Double.MAX_VALUE), 12, () -> {}, engine);
+            require(blockReceived == 1L, "blocking mode must fall back to 1 copy, got " + blockReceived);
+            normalBe.getLogic().getConfigManager().putSetting(appeng.api.config.Settings.BLOCKING_MODE,
+                    appeng.api.config.YesNo.NO);
+
+            // 4. LockCraftingMode != NONE forces single-copy fallback even with engine active.
+            normalBarrel.clearContent();
+            normalBe.getLogic().getConfigManager().putSetting(appeng.api.config.Settings.LOCK_CRAFTING_MODE,
+                    appeng.api.config.LockCraftingMode.LOCK_UNTIL_RESULT);
+            var lockJob = job(recipe, BigInteger.valueOf(100));
+            long lockReceived = dispatcher.dispatch(lockJob, recipe, details, normalBe.getLogic(),
+                    level, power(Double.MAX_VALUE), 13, () -> {}, engine);
+            require(lockReceived == 1L, "lock crafting mode must fall back to 1 copy, got " + lockReceived);
+            normalBe.getLogic().getConfigManager().putSetting(appeng.api.config.Settings.LOCK_CRAFTING_MODE,
+                    appeng.api.config.LockCraftingMode.NONE);
+
+            // 5. OverloadedPatternProviderLogic with its own switch OFF stays strictly single-copy.
+            overloadedBarrel.clearContent();
+            var overloadedDetails = overloadedBe.getLogic().getAvailablePatterns().getFirst();
+            var overloadedJob = job(recipe, BigInteger.valueOf(100));
+            long overloadedReceived = dispatcher.dispatch(overloadedJob, recipe, overloadedDetails,
+                    overloadedBe.getLogic(), level, power(Double.MAX_VALUE), 14, () -> {}, engine);
+            require(overloadedReceived == 1L,
+                    "overloaded provider with own adaptiveBatch=false must stay single-copy, got " + overloadedReceived);
+
+            // 6. Global BatchProviderAdapters keeps priority over Tianshu normal-provider fallback.
+            normalBarrel.clearContent();
+            var mockId = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("ae2lt_bigint", "mock_global_big");
+            int[] globalHits = {0};
+            BatchProviderAdapters.register(mockId, 999, (prov, pat, view) -> {
+                if (prov != normalBe.getLogic()) return null;
+                return new IBatchCraftingProvider() {
+                    public List<IPatternDetails> getAvailablePatterns() { return List.of(details); }
+                    public boolean isBusy() { return false; }
+                    public long getBatchCapacity(IPatternDetails p) { return 5L; }
+                    public long pushBatch(IPatternDetails p, KeyCounter[] t, long n) {
+                        globalHits[0]++;
+                        return Math.max(0L, n - 5L);
+                    }
+                };
+            });
+            try {
+                var globalJob = job(recipe, BigInteger.valueOf(100));
+                long globalReceived = dispatcher.dispatch(globalJob, recipe, details, normalBe.getLogic(),
+                        level, power(Double.MAX_VALUE), 15, () -> {}, engine);
+                require(globalHits[0] == 1 && globalReceived == 5L,
+                        "global adapter must take priority over normal-provider fallback");
+                require(normalBarrel.isEmpty(), "barrel must stay untouched when global adapter intercepted");
+            } finally {
+                BatchProviderAdapters.unregister(mockId);
+            }
+
+            h.succeed();
+        });
+    }
 }

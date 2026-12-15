@@ -1,0 +1,66 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:false"
+    }
+  ],
+  "type": "ae2lt:lightning_assembly",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": {
+        "item": "ae2lt:large_overload_frame"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:large_overload_casing"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:overload_processing_factory"
+      },
+      "count": 8
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:overloaded_controller"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:tianshu_supercomputer_controller"
+      },
+      "count": 1
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:matter_warping_matrix_controller"
+      },
+      "count": 1
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:entangled_topological_lattice"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:lightning_collapse_matrix"
+      },
+      "count": 4
+    }
+  ],
+  "result": {
+    "id": "ae2lt:large_overload_controller",
+    "count": 1
+  },
+  "totalEnergy": 64000000,
+  "lightningCost": 512,
+  "lightningTier": "extreme_high_voltage"
+}

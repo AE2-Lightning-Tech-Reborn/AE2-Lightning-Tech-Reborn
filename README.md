@@ -35,7 +35,7 @@
 ## What does AE2 Lightning Tech Reborn offer?
 
 * **Lightning energy system**: Turns lightning strikes into ME-storable **High Voltage** and **Extreme High Voltage Lightning**, tracked separately in a **Lightning Storage Cell** and consumed alongside FE-powered machinery.
-* **Lightning processing line**: Progresses from early outdoor lightning conversions and the **Lightning Collector** to indoor automation via the **Assembly Chamber**, **Lightning Simulation Room**, **Tesla Coil**, and **Overload Processing Factory**.
+* **Lightning processing line**: Progresses from early outdoor lightning conversions and the **Lightning Collector** to indoor automation via the **Assembly Chamber**, **Lightning Simulation Room**, **Tesla Coil**, **Overload Processing Factory**, and the multiblock **Large Overload Processing Factory**.
 * **Overloaded network expansion**: Adds high-channel **Overload Controllers**, channel-free cables, and same- or cross-dimensional **Wireless Overloaded Controllers** for large-scale factories.
 * **Tianshu planning and assembly**: Combines the **Tianshu Supercomputer** (shared crafting storage and stock-threshold restocking) with the **Tianshu Matter Warping Matrix** (multiblock pattern storage and parallel crafting, stonecutting, and smithing).
 * **End Firmament line and gear**: Extends to **Firmament Dust** harvesting in the End, **Firmament Conversion Cores** inside naturally generated **Firmament Starships**, and modular **Celestweave armor**.

@@ -11,7 +11,7 @@ item_ids:
 
 <ItemImage id="ae2lt:overload_processing_factory" scale="2" float="left" />
 
-The **Overload Processing Factory** is the primary bulk processing machine in AE2 Lightning Tech, supporting combined item and fluid I/O alongside multi-matrix parallel scaling.
+The **Overload Processing Factory** is the primary bulk processing machine in AE2 Lightning Tech, supporting combined item and fluid I/O alongside multi-matrix parallel scaling. For the multiblock version with independent ME processing hatches, see the [Large Overload Processing Factory](large-overload-factory.md).
 
 ## Slots & Buffers
 

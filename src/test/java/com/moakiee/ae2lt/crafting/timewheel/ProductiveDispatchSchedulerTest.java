@@ -59,6 +59,67 @@ class ProductiveDispatchSchedulerTest {
         assertEquals(5, second.successes);
     }
 
+    @Test
+    void adaptiveSingleProductiveCandidateTakesFullRemainingBudgetInOnePass() {
+        var workers = new ArrayList<Worker>();
+        for (int i = 0; i < 40; i++) workers.add(new Worker(false));
+        var productive = new Worker(true);
+        workers.add(productive);
+
+        int used = ProductiveDispatchScheduler.runAdaptive(
+                16_384,
+                32,
+                512,
+                workers,
+                Worker::dispatch);
+
+        assertEquals(16_384, used);
+        for (int i = 0; i < 40; i++) {
+            assertEquals(1, workers.get(i).calls);
+        }
+        assertEquals(16_384, productive.successes);
+        // 1 discovery pass (allowance=1) + 1 direct pass (allowance=16383)
+        assertEquals(2, productive.calls);
+    }
+
+    @Test
+    void adaptiveMultipleProductiveCandidatesShareFairlyWithBoundedQuantum() {
+        var first = new Worker(true);
+        var second = new Worker(true);
+        var third = new Worker(true);
+        var fourth = new Worker(true);
+
+        int used = ProductiveDispatchScheduler.runAdaptive(
+                16_384,
+                32,
+                512,
+                List.of(first, second, third, fourth),
+                Worker::dispatch);
+
+        assertEquals(16_384, used);
+        assertEquals(4_096, first.successes);
+        assertEquals(4_096, second.successes);
+        assertEquals(4_096, third.successes);
+        assertEquals(4_096, fourth.successes);
+        // 1 discovery + 7 rounds at 512 + 1 adaptive round at 511 = 9 calls total
+        assertEquals(9, first.calls);
+    }
+
+    @Test
+    void adaptiveAllFailedCandidatesStopImmediatelyAfterDiscovery() {
+        var workers = List.of(new Worker(false), new Worker(false), new Worker(false));
+
+        int used = ProductiveDispatchScheduler.runAdaptive(
+                16_384,
+                32,
+                512,
+                workers,
+                Worker::dispatch);
+
+        assertEquals(0, used);
+        for (var worker : workers) assertEquals(1, worker.calls);
+    }
+
     private static final class Worker {
         private final boolean productive;
         private int calls;

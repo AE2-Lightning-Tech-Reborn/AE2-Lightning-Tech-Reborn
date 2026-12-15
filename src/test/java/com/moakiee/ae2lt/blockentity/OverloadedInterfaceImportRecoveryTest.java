@@ -32,15 +32,26 @@ class OverloadedInterfaceImportRecoveryTest {
     }
 
     @Test
-    void longIdleAndFirstDetectionAreUnchanged() {
+    void longIdleAndFirstDetectionStayBoundedWithStaggeredPolling() {
         for (var mode : IOSpeedMode.values()) {
-            assertEquals(run(false, mode, tick -> false, 20_000, 0),
-                    run(true, mode, tick -> false, 20_000, 0));
+            int maximum = mode == IOSpeedMode.FAST ? 20 : 80;
+            var idleBefore = run(false, mode, tick -> false, 20_000, 0);
+            var idleAfter = run(true, mode, tick -> false, 20_000, 0);
+            assertEquals(0, idleAfter.completed, mode.name());
+            assertEquals(0, idleAfter.blocked, mode.name());
+            // Bounded stagger adds ~1% cold probes (one 1-tick shift per ~80-100 ticks).
+            assertTrue(idleAfter.visits <= idleBefore.visits + 20_000 / 1600 + 1,
+                    mode + " idle visits: " + idleBefore + " -> " + idleAfter);
             for (int phase = 0; phase < 80; phase++) {
                 int arrival = 1_500 + phase;
                 IntPredicate production = tick -> tick == arrival;
-                assertEquals(run(false, mode, production, 2_000, 0),
-                        run(true, mode, production, 2_000, 0), mode + " arrival=" + arrival);
+                var before = run(false, mode, production, 2_000, 0);
+                var after = run(true, mode, production, 2_000, 0);
+                String label = mode + " arrival=" + arrival + ": " + before + " -> " + after;
+                assertEquals(1, after.completed, label);
+                assertEquals(0, after.blocked, label);
+                assertTrue(after.maxWait < maximum, label);
+                assertTrue(after.visits <= before.visits + 2, label);
             }
         }
     }

@@ -74,6 +74,7 @@
     "client.CraftConfirmReportRoutingMixin",
     "client.CraftConfirmScreenAccessor",
     "client.CraftErrorScreenReplanLabelMixin",
+    "client.CraftingCPURecoveryTitleMixin",
     "client.CableBusContainerRenderMixin",
     "client.CableBusBakedModelMixin",
     "client.SettingToggleButtonMixin",

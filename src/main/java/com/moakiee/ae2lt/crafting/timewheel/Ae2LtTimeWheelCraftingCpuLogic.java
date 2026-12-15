@@ -3,6 +3,7 @@ package com.moakiee.ae2lt.crafting.timewheel;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -10,6 +11,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -45,6 +47,8 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
+import com.moakiee.ae2lt.logic.tianshu.loop.Ae2ClosedLoopPatternDetails;
+import com.moakiee.thunderbolt.api.crafting.cpu.ExtendedCraftingCpuClusterHost;
 import appeng.core.AELog;
 import appeng.core.network.ClientboundPacket;
 import appeng.core.network.clientbound.CraftingJobStatusPacket;
@@ -56,6 +60,7 @@ import appeng.crafting.inv.ListCraftingInventory;
 import appeng.hooks.ticking.TickHandler;
 import appeng.me.service.CraftingService;
 
+import com.moakiee.thunderbolt.api.crafting.batch.BatchProviderAdapter;
 import com.moakiee.thunderbolt.core.crafting.batch.BatchExecutor;
 import com.moakiee.thunderbolt.core.crafting.batch.BatchCpuAccounting;
 import com.moakiee.thunderbolt.api.crafting.batch.BatchTaskHandle;
@@ -70,8 +75,10 @@ import com.moakiee.ae2lt.crafting.runtime.CraftingDispatch;
 import com.moakiee.ae2lt.crafting.runtime.CraftingExecutionState;
 import com.moakiee.ae2lt.crafting.runtime.CraftingTickBudget;
 import com.moakiee.thunderbolt.core.crafting.support.CraftingPatternDelegates;
+import com.moakiee.thunderbolt.core.crafting.support.CraftingProviderRevision;
 import com.moakiee.thunderbolt.core.crafting.support.FinalOutputProgress;
 import com.moakiee.thunderbolt.core.crafting.loop.CraftingTaskPersistenceDefinition;
+import com.moakiee.thunderbolt.core.crafting.loop.IPrioritizedCraftingTask;
 import com.moakiee.thunderbolt.core.crafting.loop.ISeedPreservingCraftingTask;
 import com.moakiee.thunderbolt.core.crafting.loop.ReusableSeedPattern;
 import com.moakiee.ae2lt.mixin.thunderbolt.accessor.ElapsedTimeTrackerAccessor;
@@ -99,11 +106,18 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     private static final int WHEEL_MASK = WHEEL_SIZE - 1;
     private static final int MAX_TASK_PROBES_PER_TICK = 262_144;
     private static final int RETRY_DELAY_TICKS = 4;
+    private static final int MAX_BUSY_BACKOFF_TICKS = 8;
+    private static final int INITIAL_ORDINARY_BULK_CAP = 64;
     private static final int PARKED_TASK_SAFETY_DELAY_TICKS = 32;
+    private static final Comparator<PrioritizedEntry> PRIORITIZED_ENTRY_COMPARATOR = (left, right) -> {
+        int compared = CraftingTaskPriorities.compare(left.details(), right.details());
+        return compared != 0 ? compared : Long.compare(left.seq(), right.seq());
+    };
     private static final String TAG_INVENTORY = "inventory";
     private static final String TAG_DIRECT_OUTPUTS = "deferredDeliveryRemainders";
     private static final String TAG_JOB = "job";
     private static final String TAG_OVERLOAD_STATE = "ae2ltOverloadState";
+    private static final String TAG_AUTO_LOOP_LOANS = "autoLoopHostLoans";
     private static final String TAG_SEED_RETURN_QUOTA = "reusableSeedReturnQuota";
     private static final String TAG_SEED_RETURN_QUOTA_FINALIZED = "reusableSeedReturnQuotaFinalized";
     private static final String TAG_RETAINED_FINAL_OUTPUTS = "retainedLoopFinalOutputs";
@@ -138,11 +152,15 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     private final CraftingExecutionState execution = new CraftingExecutionState();
     private final CraftingTickBudget tickBudget = new CraftingTickBudget();
     @Nullable private AEKey stagedDirectOutput;
+    @Nullable private TimeWheelJob activeDispatchJob;
     @Nullable private CraftingDispatch dispatchTransaction;
     private final Set<Consumer<AEKey>> listeners = new HashSet<>();
     private final Map<IPatternDetails, IdentityHashMap<ICraftingProvider, Boolean>> batchedByTask = new HashMap<>();
     private final ArrayDeque<IPatternDetails>[] taskWheel = createWheel();
-    private final Set<IPatternDetails> queuedTasks = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final PriorityQueue<PrioritizedEntry> duePriorityHeap = new PriorityQueue<>(PRIORITIZED_ENTRY_COMPARATOR);
+    private boolean duePriorityHeapDirty = true;
+    private long prioritySeq;
+    private int queuedTaskCount;
     // Parked tasks are indexed by AEKey#getPrimaryKey() (item id, ignoring components/damage), not the
     // exact declared input key: providers like the matter warping matrix return container items as a
     // DIFFERENT exact key (e.g. a durability tool at damage+1), and an exact-key index would never see
@@ -150,7 +168,12 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     private final TimeWheelTaskWakeIndex<IPatternDetails> tasksParkedByMissingKey = new TimeWheelTaskWakeIndex<>();
     private final Set<AEKey> batchedStatusChanges = new HashSet<>();
     private final List<AEKey> statusChangeScratch = new ArrayList<>();
-    private final Set<IPatternDetails> nonBatchTasksThisTick = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<IPatternDetails> nonBatchTasks = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<IPatternDetails> batchExhaustedThisTick = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<IPatternDetails> batchSucceededThisTick = Collections.newSetFromMap(new IdentityHashMap<>());
+    private long cachedProviderRevision = Long.MIN_VALUE;
+    private long cachedPoolAdapterEpoch = Long.MIN_VALUE;
+    private long cachedOverloadedToggleEpoch = Long.MIN_VALUE;
     private final KeyCounter scratchExpectedOutputs = new KeyCounter();
     private final KeyCounter scratchExpectedContainerItems = new KeyCounter();
     private final SingleTaskBatchJobView scratchBatchJobView = new SingleTaskBatchJobView();
@@ -161,6 +184,8 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     private final Map<IPatternDetails, Double> patternPowerCache = new IdentityHashMap<>();
     private final TickProviderDispatchSchedule standaloneDispatchSchedule = new TickProviderDispatchSchedule();
     private final KeyCounter seedReturnQuota = new KeyCounter();
+    // Null preserves the original return policy for encoded jobs and old saves.
+    private @Nullable KeyCounter autoLoopHostLoans;
     private final KeyCounter retainedFinalOutputs = new KeyCounter();
     private final KeyCounter pendingRequesterOutputs = new KeyCounter();
     @Nullable
@@ -180,6 +205,9 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     private long waitingKeysModifiedOnTick = TickHandler.instance().getCurrentTick();
     private long schedulerTick = Long.MIN_VALUE;
     private long batchTick = Long.MIN_VALUE;
+    private long physicalMaintenanceTick = Long.MIN_VALUE;
+    private boolean physicalTickBatchOpen;
+    private boolean suppressingRollbackWake;
     private int wheelCursor;
     @Nullable
     private IPatternDetails preferredTask;
@@ -187,6 +215,150 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     private boolean cantStoreItems;
     private boolean batchingStatusChanges;
     private boolean seedReturnQuotaFinalized;
+
+    private static volatile boolean submitClassesPreloaded;
+
+    static void preloadSubmitClasses() {
+        if (submitClassesPreloaded) {
+            return;
+        }
+        submitClassesPreloaded = true;
+        // Trigger one-time class loading when the CPU pool is created so the first
+        // submitted crafting order does not absorb cold JVM class-loading latency.
+        Class<?>[] classes = {
+                TimeWheelCraftingCPU.class,
+                TimeWheelJob.class,
+                TaskProgress.class,
+                JobContext.class,
+                TimeWheelPlan.class,
+                UsedItemsOverridePlan.class,
+                SingleTaskBatchJobView.class,
+                PrioritizedEntry.class,
+                AdaptiveLoopSeedLoans.class,
+                ExecutionInputAllocator.class,
+                ExecutionTaskInputs.class,
+                CraftingMaterialReadiness.class,
+                CraftingTaskPriorities.class,
+                SharedBatchSeedConsumerState.class,
+                LoopSeedLedgerBook.class,
+                TimeWheelJobIntegrations.class,
+                TimeWheelTaskWakeIndex.class,
+                PendingRequesterOutputWarning.class,
+                TimeWheelBatchInputAllocation.class,
+                TimeWheelInputExtractor.class,
+                BatchExecutor.class,
+                BatchCpuAccounting.class,
+                CraftingPatternDelegates.class,
+                TimeWheelCraftingApi.class,
+                com.moakiee.ae2lt.crafting.big.BigCraftingMenus.class,
+                com.moakiee.ae2lt.crafting.big.BigCraftingPlan.class,
+                ListCraftingInventory.class,
+                ElapsedTimeTracker.class,
+                appeng.crafting.CraftingPlan.class,
+                CraftingJobStatusPacket.class,
+                CraftingCpuHelper.class,
+                CraftingLink.class,
+                CraftingSubmitResult.class,
+                EaepForcedCraftingPlanAccess.class
+        };
+        for (var clazz : classes) {
+            try {
+                Class.forName(clazz.getName(), true, clazz.getClassLoader());
+            } catch (Throwable ignored) {
+            }
+        }
+        for (var name : new String[] {
+                "com.moakiee.ae2lt.crafting.timewheel.allocation.PositiveKeyIndex",
+                "com.moakiee.ae2lt.crafting.timewheel.allocation.BucketAllocationSearch",
+                "com.moakiee.ae2lt.crafting.timewheel.allocation.InputCapacityBucket",
+                "com.moakiee.ae2lt.crafting.timewheel.allocation.FlexibleInputChoice",
+                "com.moakiee.ae2lt.logic.provider.ProviderWirelessDispatch",
+                "com.moakiee.ae2lt.logic.provider.DispatchFairnessScheduler",
+                "com.moakiee.ae2lt.logic.provider.WirelessBatchCadence",
+                "com.moakiee.ae2lt.logic.transfer.TransferCadence"
+        }) {
+            try {
+                Class.forName(name, true, Ae2LtTimeWheelCraftingCpuLogic.class.getClassLoader());
+            } catch (Throwable ignored) {
+            }
+        }
+        // Warm SecureRandom and one-time constructor / LambdaMetafactory bootstrap paths with a
+        // zero-side-effect throwaway CPU & 2-task job so first real submission does not spike a tick.
+        try {
+            var warmupId = UUID.randomUUID();
+            var warmupCpu = new TimeWheelCraftingCPU(null, 1L, 0, 1L, false);
+            var warmupLogic = warmupCpu.getCraftingLogic();
+            var warmupLink = new CraftingLink(
+                    CraftingCpuHelper.generateLinkData(warmupId, true, false), warmupCpu);
+            var warmupKey = AEItemKey.of(net.minecraft.world.item.Items.STONE);
+            if (warmupKey != null) {
+                var p1 = new WarmupPattern(warmupKey, 1L);
+                var p2 = new WarmupPattern(warmupKey, 2L);
+                var used = new KeyCounter();
+                used.add(warmupKey, 1L);
+                var warmupPlan = new appeng.crafting.CraftingPlan(
+                        new GenericStack(warmupKey, 1L), 1L, false, false,
+                        used, new KeyCounter(), new KeyCounter(), Map.of(p1, 1L, p2, 1L));
+                EaepForcedCraftingPlanAccess.read(warmupPlan);
+                warmupLogic.inventory.insert(warmupKey, 1L, Actionable.MODULATE);
+                var warmupJob = new TimeWheelJob(warmupPlan, warmupLogic::postChange, warmupLink, null);
+                warmupLogic.loopSeedLedgers.initialize(warmupJob.loopPatterns());
+                warmupLogic.borrowOptionalLoopSeeds(warmupPlan, warmupJob, new KeyCounter());
+                warmupLogic.job = warmupJob;
+                warmupLogic.rebuildTaskWheel();
+                warmupLogic.job = null;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static final class WarmupPattern implements IPatternDetails {
+        private final AEItemKey key;
+        private final IInput[] inputs;
+        private final List<GenericStack> outputs;
+
+        private WarmupPattern(AEItemKey key, long inputMultiplier) {
+            this.key = key;
+            var stack = new GenericStack[] { new GenericStack(key, 1L) };
+            this.outputs = List.of(stack[0]);
+            this.inputs = new IInput[] { new IInput() {
+                @Override
+                public GenericStack[] getPossibleInputs() {
+                    return stack;
+                }
+
+                @Override
+                public long getMultiplier() {
+                    return inputMultiplier;
+                }
+
+                @Override
+                public boolean isValid(AEKey input, Level level) {
+                    return key.equals(input);
+                }
+
+                @Override
+                public @Nullable AEKey getRemainingKey(AEKey template) {
+                    return null;
+                }
+            } };
+        }
+
+        @Override
+        public AEItemKey getDefinition() {
+            return key;
+        }
+
+        @Override
+        public IInput[] getInputs() {
+            return inputs;
+        }
+
+        @Override
+        public List<GenericStack> getOutputs() {
+            return outputs;
+        }
+    }
 
     public Ae2LtTimeWheelCraftingCpuLogic(TimeWheelCraftingCPU cpu) {
         this.cpu = cpu;
@@ -214,6 +386,10 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         }
 
         var loopPlan = forced.original() instanceof LoopCraftingPlan loop ? loop : null;
+        boolean automatic = loopPlan != null && loopPlan.patternTimes().keySet().stream()
+                .anyMatch(pattern -> pattern instanceof Ae2ClosedLoopPatternDetails loop && loop.automatic());
+        if (automatic && (loopPlan.simulation() || !(cpu.getHost() instanceof ExtendedCraftingCpuClusterHost host)
+                || !loopPlan.canRunOn(host))) return CraftingSubmitResult.INCOMPLETE_PLAN;
         var seedRequirements = loopPlan != null
                 ? copyToCounter(loopPlan.totalReusableSeeds()) : new KeyCounter();
         var hostSeedAllocations = loopPlan != null
@@ -309,6 +485,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             return CraftingSubmitResult.missingIngredient(missingIngredient);
         }
 
+        autoLoopHostLoans = automatic ? hostSeeds : null;
         borrowOptionalLoopSeeds(forced.original(), candidateJob, seedRequirements);
         this.job = candidateJob;
         seedReturnQuota.clear();
@@ -320,6 +497,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         }
         seedReturnQuotaFinalized = false;
         patternPowerCache.clear();
+        invalidateNonBatchCache();
         markWaitingKeysChanged();
         cpu.updateOutput(plan.finalOutput());
         cpu.markDirty();
@@ -343,15 +521,16 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     private void borrowOptionalLoopSeeds(
             ICraftingPlan plan, TimeWheelJob candidateJob, KeyCounter seedRequirements) {
         var requests = new LinkedHashMap<UUID, AdaptiveLoopSeedLoans.Request>();
-        for (var details : plan.patternTimes().keySet()) {
-            var source = ExecutionTaskInputs.unbound(details);
-            if (source instanceof com.moakiee.ae2lt.logic.tianshu.loop.Ae2ClosedLoopPatternDetails loop
-                    && loop.closedLoopPayload().executionSeedMultiplier() > 1) {
-                requests.putIfAbsent(loop.reusableSeedGroupId(), new AdaptiveLoopSeedLoans.Request(
-                        loop.reusableSeedGroupId(), loop.hasSingleSeedInputPerMember(),
-                        loop.totalReusableSeedRequirements(),
-                        loop.closedLoopPayload().executionSeedMultiplier()));
-            }
+        for (var entry : plan.patternTimes().entrySet()) {
+            if (!(ExecutionTaskInputs.unbound(entry.getKey()) instanceof Ae2ClosedLoopPatternDetails loop)) continue;
+            int limit = loop.smartSeeds()
+                    ? AdaptiveLoopSeedLoans.smartLimit(entry.getValue(), cpu.getSuccessfulDispatchesPerTick(),
+                            cpu.getMaxCopiesPerTick())
+                    : loop.closedLoopPayload().executionSeedMultiplier();
+            if (limit <= 1) continue;
+            requests.putIfAbsent(loop.reusableSeedGroupId(), new AdaptiveLoopSeedLoans.Request(
+                    loop.reusableSeedGroupId(), loop.hasSingleSeedInputPerMember(),
+                    loop.totalReusableSeedRequirements(), limit, loop.smartSeeds()));
         }
         if (requests.isEmpty()) return;
         var ordered = new ArrayList<>(requests.values());
@@ -384,6 +563,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         for (var seed : loans.borrowed()) {
             inventory.insert(seed.getKey(), seed.getLongValue(), Actionable.MODULATE);
             seedRequirements.add(seed.getKey(), seed.getLongValue());
+            if (autoLoopHostLoans != null) autoLoopHostLoans.add(seed.getKey(), seed.getLongValue());
         }
     }
 
@@ -425,82 +605,177 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                                        int maxOps,
                                        long maxCopies,
                                        TickProviderDispatchSchedule dispatchSchedule) {
+        return tickCraftingLogic(
+                energyService,
+                craftingService,
+                maxOps,
+                maxCopies,
+                dispatchSchedule,
+                TickHandler.instance().getCurrentTick(),
+                null,
+                0L);
+    }
+
+    TickUsage tickCraftingLogic(IEnergyService energyService,
+                                CraftingService craftingService,
+                                int maxOps,
+                                long maxCopies,
+                                TickProviderDispatchSchedule dispatchSchedule,
+                                long now,
+                                @Nullable BatchProviderAdapter localAdapter,
+                                long adapterEpoch) {
         if (!execution.tryEnter()) return TickUsage.EMPTY;
         try {
-            return tickCraftingLogicGuarded(energyService, craftingService, maxOps, maxCopies, dispatchSchedule);
+            return dispatchPhysicalQuantum(
+                    energyService,
+                    craftingService,
+                    maxOps,
+                    maxCopies,
+                    dispatchSchedule,
+                    now,
+                    localAdapter,
+                    adapterEpoch);
         } finally {
             execution.leave();
         }
     }
 
-    private TickUsage tickCraftingLogicGuarded(IEnergyService energyService,
-                                              CraftingService craftingService,
-                                              int maxOps, long maxCopies,
-                                              TickProviderDispatchSchedule dispatchSchedule) {
+    private boolean beginPhysicalSchedulingTick(long now) {
+        if (physicalMaintenanceTick == now) {
+            return this.job != null && this.pendingJobTag == null && cpu.isActive();
+        }
         resolvePendingLoad();
         if (this.pendingJobTag != null) {
-            return TickUsage.EMPTY;
+            return false;
         }
         if (!cpu.isActive()) {
-            return TickUsage.EMPTY;
+            return false;
         }
 
-        long now = TickHandler.instance().getCurrentTick();
         if (now != batchTick) {
             batchTick = now;
             batchedByTask.clear();
-            nonBatchTasksThisTick.clear();
+            batchExhaustedThisTick.clear();
+            batchSucceededThisTick.clear();
+            if (cachedProviderRevision == Long.MIN_VALUE) {
+                nonBatchTasks.clear();
+            }
         }
 
         cantStoreItems = false;
-        flushDirectOutputRemainders();
+        if (!directOutputRemainders.list.isEmpty()) {
+            flushDirectOutputRemainders();
+        }
         if (this.job == null) {
             storeItems();
             if (!this.inventory.list.isEmpty() || !directOutputRemainders.list.isEmpty()) {
                 cantStoreItems = true;
             }
-            return TickUsage.EMPTY;
+            physicalMaintenanceTick = now;
+            return false;
         }
 
         var activeJob = this.job;
         if (activeJob.softCancelling) {
             finishSoftCancelIfReady(activeJob);
-            return TickUsage.EMPTY;
-        }
-
-        if (activeJob.link.isCanceled()) {
-            if (!activeJob.softCancelling) {
-                if (hasReusableSeedPattern(activeJob)) beginSoftCancel(activeJob);
-                else cancel();
+            physicalMaintenanceTick = now;
+            if (job != activeJob || activeJob.tasks.isEmpty()) return false;
+            prepareScheduler(activeJob, now);
+            if (!hasDueTasksAtCursor(activeJob)) {
+                return false;
             }
-            return TickUsage.EMPTY;
+            openPhysicalStatusChangeBatch();
+            return true;
         }
 
-        flushPendingRequesterOutputs(activeJob);
-        // Requester callbacks are synchronous and may cancel or otherwise finish the current link.
-        // Do not continue dispatching against the stale job object after such a callback.
-        if (this.job != activeJob) {
-            return TickUsage.EMPTY;
-        }
         if (activeJob.link.isCanceled()) {
-            if (hasReusableSeedPattern(activeJob)) beginSoftCancel(activeJob);
-            else cancel();
-            return TickUsage.EMPTY;
+            cancel();
+            physicalMaintenanceTick = now;
+            return false;
         }
-        flushUnusedRetainedFinalOutputs(activeJob);
-        if (this.job != activeJob || activeJob.link.isCanceled()) {
-            return TickUsage.EMPTY;
+
+        if (!pendingRequesterOutputs.isEmpty()) {
+            flushPendingRequesterOutputs(activeJob);
+            // Requester callbacks are synchronous and may cancel or otherwise finish the current link.
+            // Do not continue dispatching against the stale job object after such a callback.
+            if (this.job != activeJob || activeJob.softCancelling) {
+                physicalMaintenanceTick = now;
+                return false;
+            }
+            if (activeJob.link.isCanceled()) {
+                cancel();
+                physicalMaintenanceTick = now;
+                return false;
+            }
         }
-        recoverTerminalFinalOutputFromInventory(activeJob);
-        if (this.job != activeJob || activeJob.link.isCanceled()) {
-            return TickUsage.EMPTY;
+        if (!retainedFinalOutputs.isEmpty()) {
+            flushUnusedRetainedFinalOutputs(activeJob);
+            if (this.job != activeJob || activeJob.link.isCanceled()) {
+                physicalMaintenanceTick = now;
+                return false;
+            }
+        }
+        if (activeJob.tasks.isEmpty()) {
+            recoverTerminalFinalOutputFromInventory(activeJob);
+            if (this.job != activeJob || activeJob.link.isCanceled()) {
+                physicalMaintenanceTick = now;
+                return false;
+            }
         }
         if (activeJob.remainingAmount <= 0) {
             finishSuccessfulIfReady(activeJob);
-            return TickUsage.EMPTY;
+            // A closed-loop job can deliver its final output before the last recycling members
+            // finish regenerating and returning the startup seed; keep dispatching until tasks empty.
+            if (this.job != activeJob || !activeJob.closedLoopJob || activeJob.tasks.isEmpty()) {
+                physicalMaintenanceTick = now;
+                return false;
+            }
         }
 
-        if (activeJob.suspended) {
+        prepareScheduler(activeJob, now);
+        physicalMaintenanceTick = now;
+        if (!hasDueTasksAtCursor(activeJob)) {
+            return false;
+        }
+        openPhysicalStatusChangeBatch();
+        return true;
+    }
+
+    private boolean hasDueTasksAtCursor(TimeWheelJob activeJob) {
+        if (!taskWheel[wheelCursor].isEmpty()) {
+            return true;
+        }
+        return activeJob.hasPrioritizedTasks && !duePriorityHeapDirty && !duePriorityHeap.isEmpty();
+    }
+
+    private void openPhysicalStatusChangeBatch() {
+        if (!physicalTickBatchOpen) {
+            physicalTickBatchOpen = true;
+            beginStatusChangeBatch();
+        }
+    }
+
+    private TickUsage dispatchPhysicalQuantum(IEnergyService energyService,
+                                              CraftingService craftingService,
+                                              int maxOps, long maxCopies,
+                                              TickProviderDispatchSchedule dispatchSchedule,
+                                              long now,
+                                              @Nullable BatchProviderAdapter localAdapter,
+                                              long adapterEpoch) {
+        if (!beginPhysicalSchedulingTick(now)) {
+            return TickUsage.EMPTY;
+        }
+        var activeJob = this.job;
+        if (activeJob == null || activeJob.suspended) {
+            return TickUsage.EMPTY;
+        }
+        if (activeJob.softCancelling) {
+            if (activeJob.tasks.isEmpty()) {
+                finishSoftCancelIfReady(activeJob);
+                return TickUsage.EMPTY;
+            }
+        } else if (activeJob.link.isCanceled()) {
+            cancel();
             return TickUsage.EMPTY;
         }
 
@@ -521,21 +796,28 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 craftingService,
                 energyService,
                 level,
-                dispatchSchedule);
+                dispatchSchedule,
+                now,
+                localAdapter,
+                adapterEpoch);
     }
 
     public int executeCrafting(int maxOps, CraftingService craftingService, IEnergyService energyService,
                                Level level) {
         if (!execution.tryEnter()) return 0;
         try {
-            standaloneDispatchSchedule.beginTick(TickHandler.instance().getCurrentTick());
+            long now = TickHandler.instance().getCurrentTick();
+            standaloneDispatchSchedule.beginTick(now);
             return executeCraftingBudgeted(
                     maxOps,
                     cpu.hasUnboundedBatch() ? Long.MAX_VALUE : cpu.getMaxCopiesPerTick(),
                     craftingService,
                     energyService,
                     level,
-                    standaloneDispatchSchedule).successfulDispatches();
+                    standaloneDispatchSchedule,
+                    now,
+                    null,
+                    0L).successfulDispatches();
         } finally {
             execution.leave();
             finishPhysicalSchedulingTick();
@@ -547,27 +829,39 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                                               CraftingService craftingService,
                                               IEnergyService energyService,
                                               Level level,
-                                              TickProviderDispatchSchedule dispatchSchedule) {
+                                              TickProviderDispatchSchedule dispatchSchedule,
+                                              long now,
+                                              @Nullable BatchProviderAdapter localAdapter,
+                                              long adapterEpoch) {
         var activeJob = this.job;
         if (activeJob == null || maxOps <= 0 || requestedCopyLimit <= 0L) {
             return TickUsage.EMPTY;
         }
 
-        prepareScheduler(activeJob);
+        if (physicalMaintenanceTick != now) {
+            prepareScheduler(activeJob, now);
+        }
 
         int usedOps = 0;
         long usedCopies = 0L;
         long cpuCopyLimit = cpu.hasUnboundedBatch() ? Long.MAX_VALUE : cpu.getMaxCopiesPerTick();
-        tickBudget.begin(TickHandler.instance().getCurrentTick(), cpu.getSuccessfulDispatchesPerTick(),
-                cpuCopyLimit);
+        tickBudget.begin(now, cpu.getSuccessfulDispatchesPerTick(), cpuCopyLimit);
         maxOps = Math.min(maxOps, tickBudget.remainingOperations());
         long copyLimit = Math.min(tickBudget.remainingCopies(), requestedCopyLimit);
         int probes = 0;
-        int probeBudget = (int) Math.min(Math.max(1024L, (long) maxOps * 2L), MAX_TASK_PROBES_PER_TICK);
+        int dueCount = activeJob.hasPrioritizedTasks && !duePriorityHeapDirty
+                ? duePriorityHeap.size()
+                : taskWheel[wheelCursor].size();
+        int probeBudget = maxOps == 1
+                ? Math.min(Math.max(dueCount, 64), 256)
+                : (int) Math.min(Math.max(1024L, (long) maxOps * 2L), MAX_TASK_PROBES_PER_TICK);
 
-        beginStatusChangeBatch();
+        boolean ownsStatusBatch = !physicalTickBatchOpen;
+        if (ownsStatusBatch) {
+            beginStatusChangeBatch();
+        }
         try {
-            while (job == activeJob && !activeJob.link.isCanceled()
+            while (job == activeJob && (activeJob.softCancelling || !activeJob.link.isCanceled())
                     && usedOps < maxOps && usedCopies < copyLimit && probes < probeBudget) {
                 var details = pollDueTask(activeJob);
                 if (details == null) {
@@ -590,10 +884,8 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                     scheduleParkedTask(activeJob, details);
                     continue;
                 }
-                var transaction = new CraftingDispatch(
-                        (key, amount) -> receiveDeferredOutput(activeJob, key, amount),
-                        this::retainDirectOutput);
-                dispatchTransaction = transaction;
+                activeDispatchJob = activeJob;
+                dispatchTransaction = null;
                 try {
                     int remainingOps = maxOps - usedOps;
                     long remainingCopies = copyLimit == Long.MAX_VALUE
@@ -602,12 +894,13 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                             activeJob, task, details, remainingOps, remainingCopies,
                             craftingService, energyService, level, dispatchSchedule);
                     if (fast != null) {
+                        resetBusyBackoff(task);
                         tickBudget.consume(fast.operations(), fast.copies());
                         usedOps += fast.operations();
                         usedCopies = saturatingAdd(usedCopies, fast.copies());
                         preferTaskWhilePending(activeJob, details);
                         rescheduleIfStillPending(activeJob, details, 0);
-                        transaction.accounted();
+                        markDispatchAccounted();
                         continue;
                     }
                     var batchResult = runBatchForTask(
@@ -616,14 +909,17 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                             remainingCopies,
                             craftingService,
                             energyService,
-                            dispatchSchedule);
+                            dispatchSchedule,
+                            localAdapter,
+                            adapterEpoch);
                     if (batchResult.consumedCpuOps() > 0) {
+                        resetBusyBackoff(task);
                         tickBudget.consume(batchResult.consumedCpuOps(), batchResult.dispatchedCopies());
                         usedOps += batchResult.consumedCpuOps();
                         usedCopies = saturatingAdd(usedCopies, batchResult.dispatchedCopies());
                         preferTaskWhilePending(activeJob, details);
                         rescheduleIfStillPending(activeJob, details, 0);
-                        transaction.accounted();
+                        markDispatchAccounted();
                         continue;
                     }
 
@@ -642,10 +938,11 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                         usedOps += bulk.dispatched();
                         usedCopies = saturatingAdd(usedCopies, bulk.dispatched());
                         if (bulk.dispatched() > 0) {
+                            resetBusyBackoff(task);
                             preferTaskWhilePending(activeJob, details);
                         }
                         rescheduleIfStillPending(activeJob, details, bulk.retryDelayTicks());
-                        transaction.accounted();
+                        markDispatchAccounted();
                         continue;
                     }
 
@@ -657,6 +954,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                             level,
                             dispatchSchedule);
                     if (outcome == DispatchOutcome.PUSHED) {
+                        resetBusyBackoff(task);
                         tickBudget.consume(1, 1);
                         usedOps++;
                         usedCopies = saturatingAdd(usedCopies, 1L);
@@ -664,23 +962,33 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                         preferTaskWhilePending(activeJob, details);
                         rescheduleIfStillPending(activeJob, details, 0);
                     } else {
-                        rescheduleFailedTask(activeJob, details, outcome);
+                        rescheduleFailedTask(activeJob, details, task, outcome);
                     }
-                    transaction.accounted();
+                    markDispatchAccounted();
                 } finally {
+                    var tx = dispatchTransaction;
                     dispatchTransaction = null;
-                    try {
-                        transaction.close();
-                    } finally {
+                    activeDispatchJob = null;
+                    if (tx != null) {
+                        try {
+                            tx.close();
+                        } finally {
+                            flushDirectOutputRemainders();
+                        }
+                    } else if (!directOutputRemainders.list.isEmpty()) {
                         flushDirectOutputRemainders();
                     }
                 }
             }
         } finally {
-            endStatusChangeBatch();
+            if (ownsStatusBatch) {
+                endStatusChangeBatch();
+            }
         }
 
-        if (job == activeJob) flushUnusedRetainedFinalOutputs(activeJob);
+        if (ownsStatusBatch && job == activeJob && !activeJob.softCancelling && !retainedFinalOutputs.isEmpty()) {
+            flushUnusedRetainedFinalOutputs(activeJob);
+        }
 
         return new TickUsage(usedOps, usedCopies);
     }
@@ -693,9 +1001,27 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         return tickBudget.usedOperations(now);
     }
 
+    private void markDispatchAccounted() {
+        var tx = dispatchTransaction;
+        if (tx != null) {
+            tx.accounted();
+        }
+    }
+
     @Nullable
     private DeferredCraftingProvider.OutputSink deferredOutputSink() {
-        return dispatchTransaction == null ? null : dispatchTransaction.outputSink();
+        var owner = this.activeDispatchJob;
+        if (owner == null) {
+            return null;
+        }
+        var tx = this.dispatchTransaction;
+        if (tx == null) {
+            tx = new CraftingDispatch(
+                    (key, amount) -> receiveDeferredOutput(owner, key, amount),
+                    this::retainDirectOutput);
+            this.dispatchTransaction = tx;
+        }
+        return tx.outputSink();
     }
 
     private void retainDirectOutput(AEKey key, long amount) {
@@ -744,64 +1070,108 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         }
     }
 
+    private void invalidateNonBatchCache() {
+        nonBatchTasks.clear();
+        batchExhaustedThisTick.clear();
+        cachedProviderRevision = Long.MIN_VALUE;
+        cachedPoolAdapterEpoch = Long.MIN_VALUE;
+        cachedOverloadedToggleEpoch = Long.MIN_VALUE;
+    }
+
     private BatchExecutor.BatchRunResult runBatchForTask(IPatternDetails details,
                                                          int remainingOps,
                                                          long remainingCopies,
                                                          CraftingService craftingService,
                                                          IEnergyService energyService,
-                                                         TickProviderDispatchSchedule dispatchSchedule) {
+                                                         TickProviderDispatchSchedule dispatchSchedule,
+                                                         @Nullable BatchProviderAdapter localAdapter,
+                                                         long adapterEpoch) {
         var activeJob = this.job;
         if (activeJob == null) {
             return BatchExecutor.BatchRunResult.EMPTY;
+        }
+        long currentRevision = craftingService instanceof CraftingProviderRevision tracked
+                ? tracked.thunderbolt$getCraftingProviderRevision()
+                : Long.MIN_VALUE;
+        long currentOverloadedEpoch =
+                com.moakiee.ae2lt.logic.provider.OverloadedPatternProviderLogic.adaptiveBatchToggleEpoch();
+        if (currentRevision != cachedProviderRevision
+                || adapterEpoch != cachedPoolAdapterEpoch
+                || currentOverloadedEpoch != cachedOverloadedToggleEpoch) {
+            nonBatchTasks.clear();
+            batchExhaustedThisTick.clear();
+            batchSucceededThisTick.clear();
+            cachedProviderRevision = currentRevision;
+            cachedPoolAdapterEpoch = adapterEpoch;
+            cachedOverloadedToggleEpoch = currentOverloadedEpoch;
         }
         // Overload outputs must be registered per dispatched pattern so returned variants can be
         // split between the requester and the CPU seed pool. BatchExecutor bypasses that
         // registration path, therefore overload patterns intentionally stay on pushOnePattern.
         if (CraftingPatternDelegates.forProviderLookup(details)
                 instanceof OverloadedProviderOnlyPatternDetails) {
-            nonBatchTasksThisTick.add(details);
+            nonBatchTasks.add(details);
             return BatchExecutor.BatchRunResult.EMPTY;
         }
         if (details instanceof ExecuteLoopPattern loop
                 && loop.requiresActualSeedKeyTracking()) {
-            nonBatchTasksThisTick.add(details);
+            nonBatchTasks.add(details);
             return BatchExecutor.BatchRunResult.EMPTY;
         }
-        if (nonBatchTasksThisTick.contains(details)) {
+        if (nonBatchTasks.contains(details) || batchExhaustedThisTick.contains(details)) {
             return BatchExecutor.BatchRunResult.EMPTY;
         }
 
-        var result = TimeWheelBatchInputAllocation.withAllocator(
-                details, inventory, activeJob.inputAllocator, () -> BatchExecutor.runBatchOnly(
-                remainingOps,
-                BatchCpuAccounting.Mode.SUCCESSFUL_DISPATCH,
-                craftingService,
-                energyService,
-                scratchBatchJobView.bind(activeJob, details),
-                inventory,
-                batchedByTask,
-                () -> {
-                    cpu.markDirty();
-                    postPatternOutputsChange(details);
-                },
-                reservedSeedStock(details),
-                1,
-                remainingCopies,
-                cpu.hasUnboundedBatch(),
-                dispatchSchedule));
+        var tianshuAdapter = localAdapter instanceof TianshuNormalProviderBatchAdapter adapter ? adapter : null;
+        var previousFilter = tianshuAdapter != null
+                ? tianshuAdapter.setAvailabilityFilter(integrations::isAvailable) : null;
+        boolean previousSuppress = suppressingRollbackWake;
+        suppressingRollbackWake = true;
+        final BatchExecutor.BatchRunResult result;
+        try {
+            result = TimeWheelBatchInputAllocation.withAllocator(
+                    details, inventory, activeJob.inputAllocator, () -> BatchExecutor.runBatchOnly(
+                            remainingOps,
+                            BatchCpuAccounting.Mode.SUCCESSFUL_DISPATCH,
+                            craftingService,
+                            energyService,
+                            scratchBatchJobView.bind(activeJob, details),
+                            inventory,
+                            batchedByTask,
+                            () -> {
+                                cpu.markDirty();
+                                postPatternOutputsChange(details);
+                            },
+                            reservedSeedStock(details),
+                            1,
+                            remainingCopies,
+                            cpu.hasUnboundedBatch(),
+                            dispatchSchedule,
+                            localAdapter));
+        } finally {
+            suppressingRollbackWake = previousSuppress;
+            if (tianshuAdapter != null) {
+                tianshuAdapter.setAvailabilityFilter(previousFilter);
+            }
+        }
         if (result.dispatchedCopies() > 0) {
             // T is a per-virtual-CPU tick budget, not a per-call width. Let the time wheel revisit
             // the task while its private T and the physical CPU's shared successful-dispatch
             // budget remain. Reusable seeds naturally stop until their concrete key returns.
-            batchedByTask.remove(details);
+            batchSucceededThisTick.add(details);
+            if (result.shouldRetryBatchThisTick()) {
+                batchedByTask.remove(details);
+            }
             boolean sharedSeedBatch = (details instanceof ExecuteLoopPattern loop
                             ? loop.delegate() : details)
                     instanceof com.moakiee.thunderbolt.core.crafting.batch.SharedBatchInputPattern;
             recordLoopPatternDispatch(
                     details, result.dispatchedCopies(), sharedSeedBatch);
         }
-        if (!result.shouldRetryBatchThisTick()) {
-            nonBatchTasksThisTick.add(details);
+        if (!result.sawBatchProvider() && tianshuAdapter == null) {
+            nonBatchTasks.add(details);
+        } else if (!result.sawBatchProvider() || !result.shouldRetryBatchThisTick()) {
+            batchExhaustedThisTick.add(details);
         }
         return result;
     }
@@ -822,7 +1192,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         // entry and need no leading clear. This halves the per-copy KeyCounter clearing that showed
         // up as ~7% of the CPU tick in profiling.
         var extractionInventory = reservedCraftingInventory(details);
-        KeyCounter[] craftingContainer = TimeWheelInputExtractor.extractPatternInputs(
+        KeyCounter[] craftingContainer = extractPatternInputsSuppressed(
                 details, extractionInventory, level, expectedOutputs, expectedContainerItems,
                 activeJob.inputAllocator.allocate(details, extractionInventory, level, 1));
         if (craftingContainer == null) {
@@ -887,7 +1257,9 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 return DispatchOutcome.RETRY_SOON;
         } finally {
             if (!pushed && craftingContainer != null) {
-                CraftingCpuHelper.reinjectPatternInputs(extractionInventory, craftingContainer);
+                var toReturn = craftingContainer;
+                runSuppressingRollbackWake(() ->
+                        CraftingCpuHelper.reinjectPatternInputs(extractionInventory, toReturn));
             }
             clearScratchCounter(expectedOutputs);
             clearScratchCounter(expectedContainerItems);
@@ -925,19 +1297,35 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             return null;
         }
         // Skip the (SIMULATE + MODULATE) extraction entirely if nothing can accept a push right
-        // now. Busy providers typically free up within a tick, so retry on the next one (same
-        // cadence as the vanilla path's RETRY_SOON, NOT the 4-tick energy/missing-input backoff).
-        var providers = providersForSinglePush(
-                craftingService, details, dispatchSchedule).iterator();
-        var firstProvider = nextFreeProvider(providers);
+        // now. Busy providers back off smoothly (1 -> 2 -> 4 -> 8) and wake early on output return.
+        var providerPattern = CraftingPatternDelegates.forProviderLookup(details);
+        var skipped = batchedByTask.get(details);
+        var rawProviders = dispatchSchedule
+                .candidates(craftingService, providerPattern, providerPattern)
+                .iterator();
+        var firstProvider = nextFreeRawProvider(rawProviders, skipped);
         if (firstProvider == null) {
-            return new BulkPush(0, 1);
+            int providerDelay = earliestBatchedWirelessDelay(
+                    dispatchSchedule.candidates(craftingService, providerPattern, providerPattern),
+                    providerPattern);
+            if (providerDelay > 0) {
+                int delay = Math.min(MAX_BUSY_BACKOFF_TICKS, providerDelay);
+                if (batchSucceededThisTick.contains(details)) {
+                    return new BulkPush(0, delay);
+                }
+                resetBusyBackoff(task);
+                return new BulkPush(0, delay);
+            }
+            if (batchSucceededThisTick.contains(details)) {
+                return new BulkPush(0, 1);
+            }
+            return new BulkPush(0, nextBusyBackoff(task));
         }
 
-        int budget = (int) Math.min(task.value, (long) maxCopies);
-        var result = TimeWheelInputExtractor.bulkExtract(
-                details, inventory, budget, false, reservedSeedStock(details), level,
-                (visible, copies) -> activeJob.inputAllocator.allocate(details, visible, level, copies));
+        int prefetchCap = Math.max(1, task.ordinaryBulkCap);
+        int budget = (int) Math.min(Math.min(task.value, (long) maxCopies), (long) prefetchCap);
+        var result = bulkExtractSuppressed(
+                details, budget, false, level, activeJob);
         if (result == null) {
             return null;
         }
@@ -948,9 +1336,8 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         KeyCounter[] pending = TimeWheelInputExtractor.cloneSingleCopy(result);
         double powerOne = patternPowerFor(details, pending);
 
-        // One SIMULATE for the whole visit (instead of one per copy) caps how many copies we can
-        // afford; each dispatched copy still MODULATEs individually, so accounting matches the
-        // vanilla path. BatchExecutor batches its energy checks the same way.
+        // One SIMULATE for the whole visit caps how many copies we can afford; MODULATE is
+        // batched once in finally for the exact count of successfully pushed copies.
         int affordable = actual;
         double wanted = powerOne * actual;
         if (wanted > 0) {
@@ -960,60 +1347,68 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             }
         }
         if (affordable <= 0) {
-            TimeWheelInputExtractor.reinject(result, actual, inventory);
+            runSuppressingRollbackWake(() -> TimeWheelInputExtractor.reinject(result, actual, inventory));
             return new BulkPush(0, RETRY_DELAY_TICKS);
         }
 
         int dispatched = 0;
-        boolean freeProviderRejected = false;
+        boolean outputsAccounted = false;
         try {
-            var resolvedProvider = firstProvider;
-            while (resolvedProvider != null && dispatched < affordable) {
-                var provider = resolvedProvider.provider();
+            var provider = firstProvider;
+            while (provider != null && dispatched < affordable) {
                 while (dispatched < affordable && !provider.isBusy()) {
                     if (pending == null) {
                         pending = TimeWheelInputExtractor.cloneSingleCopy(result);
                     }
-                    if (!tryPushPattern(resolvedProvider, pending, dispatchSchedule)) {
+                    if (!tryPushPattern(provider, providerPattern, pending, dispatchSchedule)) {
                         // A rejecting provider must not consume the container, so the clone stays
                         // valid and is reused for the next provider instead of re-cloning.
-                        freeProviderRejected = true;
                         break;
                     }
                     pending = null; // ownership transferred to the provider
-                    integrations.dispatched(resolvedProvider.pattern(), provider, 1L);
-                    energyService.extractAEPower(powerOne, Actionable.MODULATE, PowerMultiplier.CONFIG);
-                    TimeWheelInputExtractor.markDispatched(result, 1);
                     dispatched++;
+                    integrations.dispatched(providerPattern, provider, 1L);
                 }
-                resolvedProvider = nextFreeProvider(providers);
+                provider = nextFreeRawProvider(rawProviders, skipped);
             }
         } finally {
+            if (dispatched > 0) {
+                if (powerOne > 0.0D) {
+                    energyService.extractAEPower(
+                            powerOne * dispatched, Actionable.MODULATE, PowerMultiplier.CONFIG);
+                }
+                TimeWheelInputExtractor.markDispatched(result, dispatched);
+            }
             int leftover = actual - dispatched;
             if (leftover > 0) {
-                TimeWheelInputExtractor.reinject(result, leftover, inventory);
+                runSuppressingRollbackWake(() -> TimeWheelInputExtractor.reinject(result, leftover, inventory));
+            }
+            if (dispatched > 0) {
+                var jobView = scratchBatchJobView.bind(activeJob, details);
+                TimeWheelInputExtractor.registerExpectedOutputs(jobView, details, result, dispatched);
+                recordLoopPatternDispatch(details, dispatched, false);
+                consumeTaskCopies(activeJob, details, dispatched);
+                cpu.markDirty();
+                outputsAccounted = true;
             }
         }
 
-        if (dispatched > 0) {
-            var jobView = scratchBatchJobView.bind(activeJob, details);
-            TimeWheelInputExtractor.registerExpectedOutputs(jobView, details, result, dispatched);
-            recordLoopPatternDispatch(details, dispatched, false);
-            consumeTaskCopies(activeJob, details, dispatched);
-            cpu.markDirty();
+        if (dispatched == actual) {
+            if (actual == prefetchCap && task.value > 0) {
+                task.ordinaryBulkCap = (int) Math.min(Integer.MAX_VALUE / 2, (long) prefetchCap * 2L);
+            }
+        } else {
+            task.ordinaryBulkCap = (int) Math.min(Integer.MAX_VALUE / 2, Math.max(1L, (long) dispatched * 2L));
+        }
+
+        if (outputsAccounted) {
             // Energy-capped visits back off on the energy cadence; otherwise re-poll immediately
             // (delay 0) so the remaining copies keep filling providers this tick.
             return new BulkPush(dispatched, affordable < actual ? RETRY_DELAY_TICKS : 0);
         }
 
-        // Every rejecting provider-pattern pair is already removed from this tick's shared
-        // schedule. Falling through to the one-copy path would only repeat extraction and scan an
-        // empty candidate set, so park this task until the next tick instead.
-        if (freeProviderRejected) {
-            return new BulkPush(0, 1);
-        }
-        // Every provider turned busy since the pre-scan: plain contention, retry next tick.
-        return new BulkPush(0, 1);
+        // Every provider rejected or turned busy: back off with bounded exponential delay (1->2->4->8).
+        return new BulkPush(0, nextBusyBackoff(task));
     }
 
     /**
@@ -1054,7 +1449,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 var provider = resolved.provider();
                 if (!TimeWheelCraftingApi.hasFastPathType(provider)) continue;
                 // Skip Thunderbolt's generic adapter for this task even if this visit dispatches nothing.
-                nonBatchTasksThisTick.add(details);
+                nonBatchTasks.add(details);
                 if (provider.isBusy()) continue;
                 TimeWheelFastPath fastPath;
                 try {
@@ -1067,12 +1462,12 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
 
                 if (result == null) {
                     long budget = Math.min(task.value, maxCopies);
-                    result = TimeWheelInputExtractor.bulkExtract(
-                            details, inventory, budget, false, reservedSeedStock(details), level,
-                            (visible, copies) -> activeJob.inputAllocator.allocate(details, visible, level, copies));
+                    result = bulkExtractSuppressed(details, budget, false, level, activeJob);
                     if (result == null) return null;
                     if (result.hasRemainders() || result.hasSharedInputs()) {
-                        TimeWheelInputExtractor.reinject(result, result.actualCopies, inventory);
+                        var toReturn = result;
+                        runSuppressingRollbackWake(() ->
+                                TimeWheelInputExtractor.reinject(toReturn, toReturn.actualCopies, inventory));
                         result = null;
                         return null;
                     }
@@ -1134,7 +1529,11 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         } finally {
             if (result != null) {
                 long leftover = result.actualCopies - dispatchedCopies;
-                if (leftover > 0) TimeWheelInputExtractor.reinject(result, leftover, inventory);
+                if (leftover > 0) {
+                    var toReturn = result;
+                    runSuppressingRollbackWake(() ->
+                            TimeWheelInputExtractor.reinject(toReturn, leftover, inventory));
+                }
             }
         }
         return operations > 0 ? new FastPush(operations, dispatchedCopies) : null;
@@ -1156,10 +1555,10 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             // The ledger is keyed by the planned key; the physical stack is the delivered key.
             decrementItems(activeJob.timeTracker, take, expected.getType());
             extractWaitingFor(activeJob, expected, take);
+            wakeBusyBackedOffTasksForOutput(activeJob, expected);
             cpu.markDirty();
             if (activeJob.softCancelling) {
-                inventory.insert(actual, take, Actionable.MODULATE);
-                finishSoftCancelIfReady(activeJob);
+                acceptCancellationReturn(activeJob, actual, take);
                 return take;
             }
             if (expected.matches(activeJob.finalOutput)) {
@@ -1176,11 +1575,16 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     }
 
     @Nullable
-    private ResolvedProvider nextFreeProvider(Iterator<ResolvedProvider> providers) {
-        while (providers.hasNext()) {
-            var resolved = providers.next();
-            if (!resolved.provider().isBusy()) {
-                return resolved;
+    private ICraftingProvider nextFreeRawProvider(
+            Iterator<ICraftingProvider> raw,
+            @Nullable IdentityHashMap<ICraftingProvider, Boolean> skipped) {
+        while (raw.hasNext()) {
+            var candidate = raw.next();
+            if (candidate.isBusy() || !integrations.isAvailable(candidate)) {
+                continue;
+            }
+            if (skipped == null || !skipped.containsKey(candidate)) {
+                return candidate;
             }
         }
         return null;
@@ -1190,23 +1594,30 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             ResolvedProvider resolvedProvider,
             KeyCounter[] inputs,
             TickProviderDispatchSchedule dispatchSchedule) {
-        var provider = resolvedProvider.provider();
+        return tryPushPattern(resolvedProvider.provider(), resolvedProvider.pattern(), inputs, dispatchSchedule);
+    }
+
+    private boolean tryPushPattern(
+            ICraftingProvider provider,
+            IPatternDetails pattern,
+            KeyCounter[] inputs,
+            TickProviderDispatchSchedule dispatchSchedule) {
         try {
             var returns = provider instanceof DeferredCraftingProvider ? deferredOutputSink() : null;
             boolean accepted = returns != null
-                    ? ((DeferredCraftingProvider) provider).pushPattern(resolvedProvider.pattern(), inputs, returns)
-                    : provider.pushPattern(resolvedProvider.pattern(), inputs);
+                    ? ((DeferredCraftingProvider) provider).pushPattern(pattern, inputs, returns)
+                    : provider.pushPattern(pattern, inputs);
             if (!accepted) {
-                dispatchSchedule.recordFailure(resolvedProvider.pattern(), provider);
+                dispatchSchedule.recordFailure(pattern, provider);
                 return false;
             }
         } catch (Throwable t) {
             AELog.warn("[ae2lt] ICraftingProvider %s threw during pushPattern; blocking this pattern for the current tick. %s",
                     provider, t);
-            dispatchSchedule.recordFailure(resolvedProvider.pattern(), provider);
+            dispatchSchedule.recordFailure(pattern, provider);
             return false;
         }
-        dispatchSchedule.recordSuccess(resolvedProvider.pattern(), provider);
+        dispatchSchedule.recordSuccess(pattern, provider);
         return true;
     }
 
@@ -1357,16 +1768,13 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         long accepted = 0L;
         if (type == Actionable.MODULATE) {
             deductClaimedWaitingFor(activeJob, claims);
+            wakeBusyBackedOffTasksForOutput(activeJob, what);
             rekeyOverloadReusableSeeds(what, claims);
             if (activeJob.softCancelling) {
                 long claimed = claims.claimedAmount();
                 decrementItems(activeJob.timeTracker, claimed, what.getType());
-                inventory.insert(what, claimed, Actionable.MODULATE);
+                acceptCancellationReturn(activeJob, what, claimed);
                 accepted += claimed;
-                if (activeJob.waitingKeys.isEmpty()
-                        && !OverloadCpuStateManager.INSTANCE.hasAnyPending(this)) {
-                    finishSoftCancelIfReady(activeJob);
-                }
             } else {
                 long publicInventory = overloadPublicInventory(claims);
                 retainedRequester = Math.min(retainedRequester, publicInventory);
@@ -1405,16 +1813,13 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         if (type == Actionable.MODULATE) {
             decrementItems(activeJob.timeTracker, amount, what.getType());
             extractWaitingFor(activeJob, what, amount);
+            wakeBusyBackedOffTasksForOutput(activeJob, what);
             cpu.markDirty();
         }
 
         if (activeJob.softCancelling) {
             if (type == Actionable.MODULATE) {
-                inventory.insert(what, amount, Actionable.MODULATE);
-                if (activeJob.waitingKeys.isEmpty()
-                        && !OverloadCpuStateManager.INSTANCE.hasAnyPending(this)) {
-                    finishSoftCancelIfReady(activeJob);
-                }
+                acceptCancellationReturn(activeJob, what, amount);
             }
             return amount;
         }
@@ -1546,17 +1951,24 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 || !activeJob.waitingKeys.isEmpty()
                 || !pendingRequesterOutputs.isEmpty()
                 || OverloadCpuStateManager.INSTANCE.hasAnyPending(this)) return;
-        finalizeSeedReturnQuota();
+        finalizeSeedReturnQuota(activeJob);
         if (!returnReusableSeedsToHost()) return;
         finishJob(true);
         cpu.updateOutput(null);
     }
 
+    private void acceptCancellationReturn(TimeWheelJob activeJob, AEKey key, long amount) {
+        inventory.insert(key, amount, Actionable.MODULATE);
+        wakeSchedulerForReturnedInput(key);
+        finishSoftCancelIfReady(activeJob);
+    }
+
     private void finishSoftCancelIfReady(TimeWheelJob activeJob) {
         if (job != activeJob || !activeJob.softCancelling
+                || !activeJob.tasks.isEmpty()
                 || !activeJob.waitingKeys.isEmpty()
                 || OverloadCpuStateManager.INSTANCE.hasAnyPending(this)) return;
-        finalizeSeedReturnQuota();
+        finalizeSeedReturnQuota(activeJob);
         if (!returnReusableSeedsToHost()) return;
         finishJob(false);
         cpu.updateOutput(null);
@@ -1568,6 +1980,13 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         for (var seed : seedReturnQuota) {
             if (inventory.extract(seed.getKey(), Long.MAX_VALUE, Actionable.SIMULATE)
                     < seed.getLongValue()) return false;
+        }
+        // Wait for all physical returns, then let storeItems send ME and crafted seeds back to ME.
+        if (autoLoopHostLoans != null) {
+            for (var seed : seedReturnQuota) {
+                seed.setValue(Math.min(seed.getLongValue(), autoLoopHostLoans.get(seed.getKey())));
+            }
+            seedReturnQuota.removeZeros();
         }
         var returnedSeeds = new ArrayList<GenericStack>();
         for (var seed : seedReturnQuota) {
@@ -1599,11 +2018,14 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         return seedReturnQuota.isEmpty();
     }
 
-    private void finalizeSeedReturnQuota() {
+    private void finalizeSeedReturnQuota(TimeWheelJob activeJob) {
         if (seedReturnQuotaFinalized) return;
         seedReturnQuota.clear();
         for (var entry : loopSeedLedgers.positiveSnapshot().entrySet()) {
-            seedReturnQuota.add(entry.getKey(), entry.getValue());
+            long amount = activeJob.softCancelling
+                    ? inventory.extract(entry.getKey(), entry.getValue(), Actionable.SIMULATE)
+                    : entry.getValue();
+            if (amount > 0) seedReturnQuota.add(entry.getKey(), amount);
         }
         seedReturnQuotaFinalized = true;
         cpu.markDirty();
@@ -1634,12 +2056,14 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 success ? CraftingJobStatusPacket.Status.FINISHED : CraftingJobStatusPacket.Status.CANCELLED);
 
         this.job = null;
+        autoLoopHostLoans = null;
         seedReturnQuotaFinalized = false;
         retainedFinalOutputs.clear();
         pendingRequesterOutputs.clear();
         pendingRequesterOutputWarning.reset();
         clearLoopSeedState();
         patternPowerCache.clear();
+        invalidateNonBatchCache();
         clearTaskWheel();
         storeItems();
     }
@@ -1681,17 +2105,21 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     private void beginSoftCancel(TimeWheelJob activeJob) {
         activeJob.softCancelling = true;
         activeJob.suspended = false;
+        var recovery = LoopSeedRecovery.requiredCopies(activeJob.loopPatterns(),
+                pattern -> activeJob.tasks.get(pattern).value, seedReturnQuota);
         for (var details : List.copyOf(activeJob.tasks.keySet())) {
-            removeTask(activeJob, details);
-            postPatternOutputsChange(details);
+            long copies = recovery.getOrDefault(details, 0L);
+            if (copies > 0) {
+                setTaskValue(activeJob, details, copies);
+            } else {
+                removeTask(activeJob, details);
+                postPatternOutputsChange(details);
+            }
         }
         clearTaskWheel();
         cpu.updateOutput(null);
         cpu.markDirty();
-        if (activeJob.waitingKeys.isEmpty()
-                && !OverloadCpuStateManager.INSTANCE.hasAnyPending(this)) {
-            finishSoftCancelIfReady(activeJob);
-        }
+        finishSoftCancelIfReady(activeJob);
     }
 
     public void prepareForRemoval() {
@@ -1713,6 +2141,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         pendingRequesterOutputWarning.reset();
         seedReturnQuotaFinalized = false;
         clearLoopSeedState();
+        invalidateNonBatchCache();
         clearTaskWheel();
         cpu.updateOutput(null);
         cantStoreItems = false;
@@ -2254,6 +2683,8 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         retainedFinalOutputs.clear();
         pendingRequesterOutputs.clear();
         pendingRequesterOutputWarning.reset();
+        autoLoopHostLoans = data.contains(TAG_AUTO_LOOP_LOANS, Tag.TAG_LIST)
+                ? readCounter(data.getList(TAG_AUTO_LOOP_LOANS, Tag.TAG_COMPOUND), registries) : null;
         seedReturnQuotaFinalized = data.getBoolean(TAG_SEED_RETURN_QUOTA_FINALIZED);
         clearLoopSeedState();
         if (data.contains(TAG_SEED_RETURN_QUOTA, Tag.TAG_LIST)) {
@@ -2277,6 +2708,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                     data.getList(TAG_PENDING_REQUESTER_OUTPUTS, Tag.TAG_COMPOUND), registries));
         }
         readLoopSeedState(data, registries);
+        invalidateNonBatchCache();
         clearTaskWheel();
 
         if (data.contains(TAG_JOB, Tag.TAG_COMPOUND)) {
@@ -2316,6 +2748,11 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             data.put(TAG_SEED_RETURN_QUOTA, seeds);
         } else {
             data.remove(TAG_SEED_RETURN_QUOTA);
+        }
+        if (autoLoopHostLoans != null) {
+            data.put(TAG_AUTO_LOOP_LOANS, writeCounter(autoLoopHostLoans, registries));
+        } else {
+            data.remove(TAG_AUTO_LOOP_LOANS);
         }
         if (seedReturnQuotaFinalized) {
             data.putBoolean(TAG_SEED_RETURN_QUOTA_FINALIZED, true);
@@ -2381,6 +2818,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                                    HolderLookup.Provider registries) {
         this.job = readJobFromNBT(jobTag, registries);
         patternPowerCache.clear();
+        invalidateNonBatchCache();
         if (this.job == null || this.job.finalOutput == null) {
             cpu.updateOutput(null);
             finishJob(false);
@@ -2388,7 +2826,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         }
         loopSeedLedgers.registerConsumers(this.job.loopPatterns());
 
-        cpu.updateOutput(new GenericStack(job.finalOutput.what(), job.remainingAmount));
+        cpu.updateOutput(job.softCancelling ? null : new GenericStack(job.finalOutput.what(), job.remainingAmount));
         markWaitingKeysChanged();
         if (overloadTag != null) {
             OverloadCpuStateManager.INSTANCE.readFromTag(
@@ -2404,7 +2842,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
 
     private void updatePendingDisplayedOutput(CompoundTag jobTag, HolderLookup.Provider registries) {
         var finalOutput = GenericStack.readTag(registries, jobTag.getCompound(NBT_FINAL_OUTPUT));
-        if (finalOutput == null) {
+        if (finalOutput == null || jobTag.getBoolean(NBT_SOFT_CANCELLING)) {
             cpu.updateOutput(null);
             return;
         }
@@ -2845,6 +3283,10 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         postPatternOutputsChange(details);
 
         if (task.value <= 0) {
+            if (task.queueSlot >= 0) {
+                task.queueSlot = -1;
+                queuedTaskCount = Math.max(0, queuedTaskCount - 1);
+            }
             activeJob.tasks.remove(details);
             clearTaskPreference(details);
         }
@@ -2878,6 +3320,10 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     private void removeTask(TimeWheelJob activeJob, IPatternDetails details) {
         unparkTask(details);
         var removed = activeJob.tasks.remove(details);
+        if (removed != null && removed.queueSlot >= 0) {
+            removed.queueSlot = -1;
+            queuedTaskCount = Math.max(0, queuedTaskCount - 1);
+        }
         activeJob.inputAllocator.onTaskChange(details);
         clearTaskPreference(details);
         if (removed != null && removed.value > 0) {
@@ -2915,8 +3361,8 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         waitingKeysModifiedOnTick = TickHandler.instance().getCurrentTick();
     }
 
-    private void prepareScheduler(TimeWheelJob activeJob) {
-        advanceWheel();
+    private void prepareScheduler(TimeWheelJob activeJob, long now) {
+        advanceWheel(now);
         if (queueRebuildNeeded || needsSchedulerRebuild(activeJob)) {
             rebuildTaskWheel();
         }
@@ -2924,22 +3370,11 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
 
     private boolean needsSchedulerRebuild(TimeWheelJob activeJob) {
         return !activeJob.tasks.isEmpty()
-                && queuedTasks.isEmpty()
-                && tasksParkedByMissingKey.isEmpty()
-                && !hasScheduledWheelEntries();
+                && queuedTaskCount == 0
+                && tasksParkedByMissingKey.isEmpty();
     }
 
-    private boolean hasScheduledWheelEntries() {
-        for (var bucket : taskWheel) {
-            if (!bucket.isEmpty()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private void advanceWheel() {
-        long now = TickHandler.instance().getCurrentTick();
+    private void advanceWheel(long now) {
         if (schedulerTick == Long.MIN_VALUE) {
             schedulerTick = now;
             return;
@@ -2952,6 +3387,8 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         }
 
         int newCursor = (wheelCursor + delta) & WHEEL_MASK;
+        var activeJob = this.job;
+        drainDuePriorityHeapToBucket(newCursor);
         // Everything in a bucket the cursor moves off of is due by now, INCLUDING the old cursor
         // bucket itself: wakes and job (re)builds that run outside executeCrafting (e.g. a provider
         // returning outputs during the post-tick sweep) schedule with delay 0 into the bucket that
@@ -2960,15 +3397,48 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         // likewise strand every skipped bucket's tasks.
         var dest = taskWheel[newCursor];
         for (int i = 0; i < delta; i++) {
-            var skipped = taskWheel[(wheelCursor + i) & WHEEL_MASK];
+            int skippedSlot = (wheelCursor + i) & WHEEL_MASK;
+            var skipped = taskWheel[skippedSlot];
             if (skipped == dest) {
                 continue;
             }
             while (!skipped.isEmpty()) {
-                dest.addLast(skipped.pollFirst());
+                var details = skipped.pollFirst();
+                if (activeJob == null) {
+                    continue;
+                }
+                var task = activeJob.tasks.get(details);
+                if (task == null || task.value <= 0 || task.queueSlot != skippedSlot) {
+                    continue;
+                }
+                task.queueSlot = newCursor;
+                dest.addLast(details);
             }
         }
         wheelCursor = newCursor;
+        duePriorityHeapDirty = true;
+    }
+
+    private void drainDuePriorityHeapToBucket(int destSlot) {
+        if (duePriorityHeap.isEmpty()) {
+            duePriorityHeapDirty = true;
+            return;
+        }
+        var activeJob = this.job;
+        var dest = taskWheel[destSlot];
+        while (!duePriorityHeap.isEmpty()) {
+            var details = duePriorityHeap.poll().details();
+            if (activeJob == null) {
+                continue;
+            }
+            var task = activeJob.tasks.get(details);
+            if (task == null || task.value <= 0 || task.queueSlot != wheelCursor) {
+                continue;
+            }
+            task.queueSlot = destSlot;
+            dest.addLast(details);
+        }
+        duePriorityHeapDirty = true;
     }
 
     private void rebuildTaskWheel() {
@@ -3024,7 +3494,15 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         for (var bucket : taskWheel) {
             bucket.clear();
         }
-        queuedTasks.clear();
+        duePriorityHeap.clear();
+        duePriorityHeapDirty = true;
+        queuedTaskCount = 0;
+        var activeJob = this.job;
+        if (activeJob != null) {
+            for (var task : activeJob.tasks.values()) {
+                task.queueSlot = -1;
+            }
+        }
         clearParkedTasks();
         preferredTask = null;
         queueRebuildNeeded = true;
@@ -3032,30 +3510,35 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
 
     private void scheduleTask(IPatternDetails details, int delayTicks) {
         var activeJob = this.job;
-        if (activeJob == null || !activeJob.tasks.containsKey(details)) {
+        if (activeJob == null) {
             return;
         }
-        if (!queuedTasks.add(details)) {
+        var task = activeJob.tasks.get(details);
+        if (task == null || task.value <= 0 || task.queueSlot >= 0) {
             return;
         }
-        int slot = (wheelCursor + Math.max(0, delayTicks)) & WHEEL_MASK;
+        int clampedDelay = Math.max(0, delayTicks);
+        int slot = (wheelCursor + clampedDelay) & WHEEL_MASK;
+        task.queueSlot = slot;
+        queuedTaskCount++;
+        if (clampedDelay == 0 && !activeJob.hasPrioritizedTasks && details == preferredTask) {
+            taskWheel[slot].addFirst(details);
+            return;
+        }
+        if (slot == wheelCursor && activeJob.hasPrioritizedTasks && !duePriorityHeapDirty) {
+            duePriorityHeap.add(new PrioritizedEntry(details, ++prioritySeq));
+            return;
+        }
         taskWheel[slot].addLast(details);
     }
 
     private void unscheduleTask(IPatternDetails details) {
-        if (!queuedTasks.contains(details)) return;
-        boolean removed = false;
-        for (var bucket : taskWheel) {
-            for (var iterator = bucket.iterator(); iterator.hasNext(); ) {
-                if (iterator.next() == details) {
-                    iterator.remove();
-                    removed = true;
-                }
-            }
-        }
-        if (removed) {
-            queuedTasks.remove(details);
-        }
+        var activeJob = this.job;
+        if (activeJob == null) return;
+        var task = activeJob.tasks.get(details);
+        if (task == null || task.queueSlot < 0) return;
+        task.queueSlot = -1;
+        queuedTaskCount = Math.max(0, queuedTaskCount - 1);
     }
 
     private boolean parkTaskForMissingInputs(TimeWheelJob activeJob, IPatternDetails details) {
@@ -3089,31 +3572,98 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
 
     @Nullable
     private IPatternDetails pollDueTask(TimeWheelJob activeJob) {
-        var bucket = taskWheel[wheelCursor];
-        IPatternDetails selected = null;
-        for (var iterator = bucket.iterator(); iterator.hasNext(); ) {
-            var details = iterator.next();
-            var task = activeJob.tasks.get(details);
-            if (task == null || task.value <= 0) {
-                iterator.remove();
-                queuedTasks.remove(details);
-                clearTaskPreference(details);
+        if (!activeJob.hasPrioritizedTasks) {
+            if (preferredTask != null) {
+                var prefTask = activeJob.tasks.get(preferredTask);
+                if (prefTask == null || prefTask.value <= 0) {
+                    clearTaskPreference(preferredTask);
+                } else if (prefTask.queueSlot == wheelCursor) {
+                    prefTask.queueSlot = -1;
+                    queuedTaskCount = Math.max(0, queuedTaskCount - 1);
+                    return preferredTask;
+                }
+            }
+            var bucket = taskWheel[wheelCursor];
+            while (!bucket.isEmpty()) {
+                var details = bucket.pollFirst();
+                var task = activeJob.tasks.get(details);
+                if (task == null || task.value <= 0) {
+                    if (task != null && task.queueSlot == wheelCursor) {
+                        task.queueSlot = -1;
+                        queuedTaskCount = Math.max(0, queuedTaskCount - 1);
+                    }
+                    clearTaskPreference(details);
+                    continue;
+                }
+                if (task.queueSlot != wheelCursor) {
+                    continue;
+                }
+                task.queueSlot = -1;
+                queuedTaskCount = Math.max(0, queuedTaskCount - 1);
+                return details;
+            }
+            return null;
+        }
+
+        // Prioritized / closed-loop job: O(log B) selection via lazy min-heap on current slot.
+        if (duePriorityHeapDirty) {
+            duePriorityHeap.clear();
+            var bucket = taskWheel[wheelCursor];
+            while (!bucket.isEmpty()) {
+                var details = bucket.pollFirst();
+                var task = activeJob.tasks.get(details);
+                if (task == null || task.value <= 0) {
+                    if (task != null && task.queueSlot == wheelCursor) {
+                        task.queueSlot = -1;
+                        queuedTaskCount = Math.max(0, queuedTaskCount - 1);
+                    }
+                    clearTaskPreference(details);
+                    continue;
+                }
+                if (task.queueSlot == wheelCursor) {
+                    duePriorityHeap.add(new PrioritizedEntry(details, ++prioritySeq));
+                }
+            }
+            duePriorityHeapDirty = false;
+        }
+
+        while (!duePriorityHeap.isEmpty()) {
+            var top = duePriorityHeap.peek();
+            var task = activeJob.tasks.get(top.details());
+            if (task == null || task.value <= 0 || task.queueSlot != wheelCursor) {
+                duePriorityHeap.poll();
+                if (task == null || task.value <= 0) {
+                    clearTaskPreference(top.details());
+                }
                 continue;
             }
-            if (selected == null
-                    || CraftingTaskPriorities.compare(details, selected, preferredTask) < 0) {
-                selected = details;
+            break;
+        }
+
+        if (preferredTask != null) {
+            var prefTask = activeJob.tasks.get(preferredTask);
+            if (prefTask == null || prefTask.value <= 0) {
+                clearTaskPreference(preferredTask);
+            } else if (prefTask.queueSlot == wheelCursor
+                    && (duePriorityHeap.isEmpty()
+                            || CraftingTaskPriorities.compare(
+                                    preferredTask, duePriorityHeap.peek().details()) <= 0)) {
+                prefTask.queueSlot = -1;
+                queuedTaskCount = Math.max(0, queuedTaskCount - 1);
+                return preferredTask;
             }
         }
-        if (selected == null) return null;
-        for (var iterator = bucket.iterator(); iterator.hasNext(); ) {
-            if (iterator.next() == selected) {
-                iterator.remove();
-                break;
-            }
+
+        var selected = duePriorityHeap.poll();
+        if (selected == null) {
+            return null;
         }
-        queuedTasks.remove(selected);
-        return selected;
+        var task = activeJob.tasks.get(selected.details());
+        if (task != null) {
+            task.queueSlot = -1;
+            queuedTaskCount = Math.max(0, queuedTaskCount - 1);
+        }
+        return selected.details();
     }
 
     private void rescheduleIfStillPending(TimeWheelJob activeJob, IPatternDetails details, int delayTicks) {
@@ -3145,14 +3695,120 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         }
     }
 
-    private void rescheduleFailedTask(TimeWheelJob activeJob, IPatternDetails details, DispatchOutcome outcome) {
+    private void rescheduleFailedTask(
+            TimeWheelJob activeJob, IPatternDetails details, TaskProgress task, DispatchOutcome outcome) {
         if (outcome == DispatchOutcome.RETRY_MISSING_INPUT && parkTaskForMissingInputs(activeJob, details)) {
             scheduleParkedTask(activeJob, details);
             return;
         }
 
         unparkTask(details);
-        rescheduleIfStillPending(activeJob, details, retryDelayTicks(outcome));
+        int delay = outcome == DispatchOutcome.RETRY_SOON
+                ? nextBusyBackoff(task)
+                : retryDelayTicks(outcome);
+        rescheduleIfStillPending(activeJob, details, delay);
+    }
+
+    private static int earliestBatchedWirelessDelay(
+            Iterable<ICraftingProvider> candidates,
+            IPatternDetails providerPattern) {
+        int earliest = Integer.MAX_VALUE;
+        for (var provider : candidates) {
+            if (provider instanceof com.moakiee.ae2lt.logic.provider.OverloadedPatternProviderLogic logic) {
+                int delay = logic.nextScheduledWirelessDelayTicks(providerPattern);
+                if (delay > 0 && delay < earliest) {
+                    earliest = delay;
+                }
+            }
+        }
+        return earliest == Integer.MAX_VALUE ? -1 : earliest;
+    }
+
+    private static int nextBusyBackoff(TaskProgress task) {
+        int current = task.busyBackoffTicks & 0xFF;
+        int next = current <= 0 ? 1 : Math.min(MAX_BUSY_BACKOFF_TICKS, current << 1);
+        task.busyBackoffTicks = (byte) next;
+        if (next == MAX_BUSY_BACKOFF_TICKS) {
+            int phaseShift = Integer.bitCount(task.cappedRetries++ >>> 1) & 1;
+            return next - phaseShift;
+        }
+        return next;
+    }
+
+    private static void resetBusyBackoff(@Nullable TaskProgress task) {
+        if (task != null) {
+            task.busyBackoffTicks = 0;
+            task.cappedRetries = 0;
+        }
+    }
+
+    private void wakeBusyBackedOffTasksForOutput(TimeWheelJob activeJob, @Nullable AEKey what) {
+        if (what == null || activeJob.tasksByOutputPrimary.isEmpty()) {
+            return;
+        }
+        var producers = activeJob.tasksByOutputPrimary.get(what.getPrimaryKey());
+        if (producers == null || producers.isEmpty()) {
+            return;
+        }
+        for (int i = 0, size = producers.size(); i < size; i++) {
+            var details = producers.get(i);
+            var task = activeJob.tasks.get(details);
+            if (task == null || task.value <= 0 || task.busyBackoffTicks <= 0) {
+                continue;
+            }
+            resetBusyBackoff(task);
+            if (task.queueSlot >= 0 && task.queueSlot != wheelCursor) {
+                unscheduleTask(details);
+                scheduleTask(details, 0);
+            }
+        }
+    }
+
+    private void runSuppressingRollbackWake(Runnable action) {
+        boolean previous = suppressingRollbackWake;
+        suppressingRollbackWake = true;
+        try {
+            action.run();
+        } finally {
+            suppressingRollbackWake = previous;
+        }
+    }
+
+    @Nullable
+    private TimeWheelInputExtractor.BulkResult bulkExtractSuppressed(
+            IPatternDetails details,
+            long budget,
+            boolean allowSharedInputs,
+            Level level,
+            TimeWheelJob activeJob) {
+        boolean previous = suppressingRollbackWake;
+        suppressingRollbackWake = true;
+        try {
+            return TimeWheelInputExtractor.bulkExtract(
+                    details, inventory, budget, allowSharedInputs, reservedSeedStock(details), level,
+                    (visible, copies) -> activeJob.inputAllocator.allocate(details, visible, level, copies),
+                    false);
+        } finally {
+            suppressingRollbackWake = previous;
+        }
+    }
+
+    @Nullable
+    private KeyCounter[] extractPatternInputsSuppressed(
+            IPatternDetails details,
+            appeng.crafting.inv.ICraftingInventory extractionInventory,
+            Level level,
+            KeyCounter expectedOutputs,
+            KeyCounter expectedContainerItems,
+            com.moakiee.ae2lt.crafting.timewheel.allocation.CraftingInputAllocation allocation) {
+        boolean previous = suppressingRollbackWake;
+        suppressingRollbackWake = true;
+        try {
+            return TimeWheelInputExtractor.extractPatternInputs(
+                    details, extractionInventory, level, expectedOutputs, expectedContainerItems, allocation);
+        } finally {
+            suppressingRollbackWake = previous;
+        }
     }
 
     private int retryDelayTicks(DispatchOutcome outcome) {
@@ -3172,18 +3828,42 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
      * discovery dispatch incorrectly limits the virtual CPU to one ordinary push per tick.</p>
      */
     void finishPhysicalSchedulingTick() {
-        carryOverDueTasks();
+        try {
+            carryOverDueTasks();
+            var activeJob = this.job;
+            if (activeJob != null && !activeJob.softCancelling && !retainedFinalOutputs.isEmpty()) {
+                flushUnusedRetainedFinalOutputs(activeJob);
+            }
+        } finally {
+            physicalMaintenanceTick = Long.MIN_VALUE;
+            if (physicalTickBatchOpen) {
+                physicalTickBatchOpen = false;
+                endStatusChangeBatch();
+            }
+        }
     }
 
     private void carryOverDueTasks() {
+        int nextSlot = (wheelCursor + 1) & WHEEL_MASK;
+        drainDuePriorityHeapToBucket(nextSlot);
         var bucket = taskWheel[wheelCursor];
         if (bucket.isEmpty()) {
             return;
         }
 
-        var nextBucket = taskWheel[(wheelCursor + 1) & WHEEL_MASK];
+        var activeJob = this.job;
+        var nextBucket = taskWheel[nextSlot];
         while (!bucket.isEmpty()) {
-            nextBucket.addLast(bucket.pollFirst());
+            var details = bucket.pollFirst();
+            if (activeJob == null) {
+                continue;
+            }
+            var task = activeJob.tasks.get(details);
+            if (task == null || task.value <= 0 || task.queueSlot != wheelCursor) {
+                continue;
+            }
+            task.queueSlot = nextSlot;
+            nextBucket.addLast(details);
         }
     }
 
@@ -3211,9 +3891,11 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         try {
             postChange(what);
         } finally {
-            // Includes rejected-provider refunds and restored inventory, not just machine returns.
-            // ListCraftingInventory calls this after changing its quantities.
-            wakeSchedulerForReturnedInput(what);
+            if (!suppressingRollbackWake) {
+                // Real external returns and restored stock wake parked tasks; internal extract/reinject
+                // rollbacks leave net inventory <= before and cannot satisfy previously missing inputs.
+                wakeSchedulerForReturnedInput(what);
+            }
         }
     }
 
@@ -3351,8 +4033,15 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     private record BulkPush(int dispatched, int retryDelayTicks) {
     }
 
+    private record PrioritizedEntry(IPatternDetails details, long seq) {
+    }
+
     private static final class TaskProgress {
         private long value;
+        private int queueSlot = -1;
+        private int ordinaryBulkCap = INITIAL_ORDINARY_BULK_CAP;
+        private byte busyBackoffTicks;
+        private int cappedRetries;
     }
 
     private record WaitingExtract(long extracted, boolean removedKey) {
@@ -3394,6 +4083,8 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         private final Set<AEKey> waitingKeys = new HashSet<>();
         private final KeyCounter pendingOutputs = new KeyCounter();
         private final Map<IPatternDetails, TaskProgress> tasks = new HashMap<>();
+        private final Map<Object, List<IPatternDetails>> tasksByOutputPrimary = new HashMap<>();
+        private boolean hasPrioritizedTasks;
         private final ExecutionInputAllocator inputAllocator = new ExecutionInputAllocator(
                 tasks, task -> task.value, true, true,
                 (pattern, slot) -> pattern instanceof ExecuteLoopPattern loop && loop.isInputSeedSlot(slot));
@@ -3453,6 +4144,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             }
             this.link = link;
             this.playerId = playerId;
+            rebuildTaskIndices();
         }
 
         @Nullable
@@ -3484,6 +4176,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             job.pendingOutputs.clear();
             job.readTasks(data.getList(NBT_TASKS, Tag.TAG_COMPOUND), registries, cpu.getLevel());
             job.rebuildPendingOutputs();
+            job.rebuildTaskIndices();
             if (!job.closedLoopJob) {
                 // Saves from before the closedLoopJob tag lack the flag for running loop jobs;
                 // loop tasks only ever come from a closed-loop macro, so infer it from them.
@@ -3712,6 +4405,26 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             }
             tasks.clear();
             tasks.putAll(expanded);
+            rebuildTaskIndices();
+        }
+
+        private void rebuildTaskIndices() {
+            hasPrioritizedTasks = false;
+            tasksByOutputPrimary.clear();
+            for (var details : tasks.keySet()) {
+                if (details instanceof IPrioritizedCraftingTask) {
+                    hasPrioritizedTasks = true;
+                }
+                for (var output : details.getOutputs()) {
+                    var key = output.what();
+                    if (key == null) continue;
+                    var list = tasksByOutputPrimary.computeIfAbsent(
+                            key.getPrimaryKey(), ignored -> new ArrayList<>(2));
+                    if (!list.contains(details)) {
+                        list.add(details);
+                    }
+                }
+            }
         }
 
         private List<ExecuteLoopPattern> loopPatterns() {

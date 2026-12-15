@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.client.crafting;
 
 import java.lang.reflect.Proxy;
+import java.math.BigInteger;
 import java.nio.file.Files;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +31,8 @@ import appeng.menu.ISubMenu;
 import appeng.menu.me.crafting.CraftConfirmMenu;
 import com.moakiee.ae2lt.mixin.client.AEBaseScreenAccessor;
 import com.moakiee.ae2lt.mixin.client.VerticalButtonBarAccessor;
+import com.moakiee.thunderbolt.ae2.crafting.ExactPlanReport;
+import com.moakiee.thunderbolt.ae2.crafting.ExactPlanReports;
 import com.moakiee.thunderbolt.ae2.crafting.ThunderboltCraftingPlanSummary;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -63,11 +66,17 @@ public final class CraftingReportClientProbe {
 
     @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) {
-        if (!Boolean.getBoolean("ae2lt.craftReportProbe") || done) return;
+        boolean loopProbe = Boolean.getBoolean("ae2lt.loopReportProbe");
+        if (done || !(loopProbe || Boolean.getBoolean("ae2lt.craftReportProbe"))) return;
         var mc = Minecraft.getInstance();
         mc.options.pauseOnLostFocus = false;
         if (mc.player == null || mc.getSingleplayerServer() == null || ++ticks % 30 != 0) return;
         try {
+            if (loopProbe) {
+                loopReport(mc);
+                phase++;
+                return;
+            }
             if (serverFailure != null) throw new AssertionError("server checks", serverFailure);
             switch (phase) {
                 case 0 -> {
@@ -181,6 +190,53 @@ public final class CraftingReportClientProbe {
             done = true;
             mc.stop();
         }
+    }
+
+    private static void loopReport(Minecraft mc) throws Exception {
+        if (phase == 0) {
+            mc.options.guiScale().set(2);
+            mc.getWindow().setWindowed(960, 720);
+            mc.resizeDisplay();
+            return;
+        }
+        if (phase == 1) {
+            AEConfig.instance().setTerminalStyle(TerminalStyle.MEDIUM);
+            menu = new UiMenu(mc.player.getInventory());
+            mc.player.containerMenu = menu;
+            report = new AE2LtCraftConfirmScreen(menu, mc.player.getInventory(), Component.empty(),
+                    StyleManager.loadStyleDoc("/screens/ae2lt_craft_confirm.json"));
+            mc.setScreen(report);
+        } else {
+            require(mc.screen == report, "report closed before capture");
+            capture(switch (phase) {
+                case 2 -> "loop-limit.png";
+                case 3 -> "ordinary-missing.png";
+                case 4 -> "loop-limit-preview.png";
+                default -> throw new AssertionError(phase);
+            });
+            if (phase == 4) {
+                done = true;
+                mc.stop();
+                return;
+            }
+        }
+        var iron = AEItemKey.of(Items.IRON_INGOT);
+        var ore = AEItemKey.of(Items.IRON_ORE);
+        var used = new KeyCounter();
+        used.add(ore, 48);
+        var missing = new KeyCounter();
+        missing.add(ore, 16);
+        var plan = new CraftingPlan(new GenericStack(iron, 64), 435, true, false,
+                used, new KeyCounter(), missing, Map.of(treePattern(), 64L));
+        if (phase == 3) {
+            var amount = BigInteger.valueOf(5_000_000_000_000_000_000L);
+            var available = BigInteger.valueOf(48);
+            ExactPlanReports.attach(plan, new ExactPlanReport(amount.multiply(BigInteger.TWO), Map.of(
+                    iron, new ExactPlanReport.Amounts(BigInteger.ZERO, BigInteger.ZERO, amount),
+                    ore, new ExactPlanReport.Amounts(available, amount.subtract(available), BigInteger.ZERO)), true));
+        }
+        set(menu, "ae2lt$loopSearchLimit", phase != 2);
+        menu.setPlan(ThunderboltCraftingPlanSummary.fromPlan(plan));
     }
 
     private static void serverChecks(ServerPlayer player) throws Exception {

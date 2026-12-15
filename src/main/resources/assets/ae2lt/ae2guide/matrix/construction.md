@@ -47,4 +47,4 @@ A minimum valid matrix (with 1 Pattern Storage) uses **434** blocks in total:
 3. Open the Controller UI and trigger **Auto-Build**:
    * Existing valid blocks and an already placed Port are preserved; if all 3 port positions are empty, the Port is placed opposite the Controller.
    * Assemble the **81-block core chamber manually**; once complete, the multiblock scans and forms automatically.
-4. Use your recipe viewer (JEI / EMI) for layer-by-layer structure previews and full material counts.
+4. The Controller toolbar provides **Structure Preview** (layer view, material counts, and in-world projection) and **Recheck Structure** (highlights missing or misplaced blocks in-world).

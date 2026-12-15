@@ -26,6 +26,15 @@ docs/*
 !docs/provider-scheduling/
 docs/provider-scheduling/*
 !docs/provider-scheduling/*.md
+!docs/interface-scheduling/
+docs/interface-scheduling/*
+!docs/interface-scheduling/*.md
+!docs/tianshu-dispatch/
+docs/tianshu-dispatch/*
+!docs/tianshu-dispatch/*.md
+!docs/api/
+docs/api/*
+!docs/api/*.md
 
 # Bundled source mirrors / references
 Source Code/
@@ -83,6 +92,8 @@ CLAUDE.local.md
 !docs/overload-factory-borrowed-recipes.md
 run-overload-factory-gametest/
 run-overload-factory-client/
+run-large-factory-gametest/
+run-large-factory-client/
 run-wireless-gametest/
 run-cell-workbench-gametest/
 
@@ -91,3 +102,5 @@ run-cell-workbench-gametest/
 !docs/tianshu-pattern-migration.md
 !docs/tianshu-omniversal-tab-crash-2026-11-07.md
 !docs/pigmee-tech-extraction.zh-CN.md
+!docs/large-overload-factory-implementation.md
+!docs/shared-multiblock-preview-build.zh-CN.md
