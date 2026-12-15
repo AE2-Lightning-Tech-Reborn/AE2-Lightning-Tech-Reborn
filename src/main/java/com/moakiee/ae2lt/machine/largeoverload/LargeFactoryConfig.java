@@ -40,6 +40,24 @@ public final class LargeFactoryConfig {
         if (core == LargeFactoryComponent.FIRMAMENT_CORE) return 0;
         return CAPACITY.get(tier(core)).get();
     }
+    public static int energyMultiplier() {
+        if (energyMultiplier == null) return 2;
+        try {
+            return energyMultiplier.get();
+        } catch (IllegalStateException notLoaded) {
+            return 2;
+        }
+    }
+
+    public static long displayEnergy(net.minecraft.resources.ResourceLocation processId, long baseEnergy) {
+        if (LargeFactoryProcessRegistry.isFirmamentProcess(processId) || baseEnergy <= 0) return 0;
+        try {
+            return Math.multiplyExact(baseEnergy, energyMultiplier());
+        } catch (ArithmeticException overflow) {
+            return Long.MAX_VALUE;
+        }
+    }
+
     public static long energy(LargeFactoryRecipe recipe) {
         return LargeFactoryProcessRegistry.isFirmamentProcess(recipe.processId()) ? 0
                 : Math.multiplyExact(recipe.energy(), energyMultiplier.get());

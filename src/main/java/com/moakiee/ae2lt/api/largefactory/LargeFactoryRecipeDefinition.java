@@ -122,10 +122,20 @@ public final class LargeFactoryRecipeDefinition {
         Predicate<AEKey> resolveMatcher();
     }
 
-    public record DirectInput(Predicate<AEKey> accepts, long amount) implements InputEntry {
+    public record DirectInput(
+            Predicate<AEKey> accepts,
+            long amount,
+            List<ItemStack> displayItems,
+            List<FluidStack> displayFluids) implements InputEntry {
+        public DirectInput(Predicate<AEKey> accepts, long amount) {
+            this(accepts, amount, List.of(), List.of());
+        }
+
         public DirectInput {
             Objects.requireNonNull(accepts, "accepts");
             if (amount <= 0) throw new IllegalArgumentException("Input amount must be positive: " + amount);
+            displayItems = List.copyOf(Objects.requireNonNull(displayItems, "displayItems"));
+            displayFluids = List.copyOf(Objects.requireNonNull(displayFluids, "displayFluids"));
         }
 
         @Override
@@ -259,9 +269,13 @@ public final class LargeFactoryRecipeDefinition {
 
         public Builder itemInput(Ingredient ingredient, long amount) {
             Objects.requireNonNull(ingredient, "ingredient");
+            var samples = java.util.Arrays.stream(ingredient.getItems())
+                    .filter(s -> !s.isEmpty())
+                    .map(s -> s.copyWithCount(1))
+                    .toList();
             inputs.add(new DirectInput(
                     key -> key instanceof AEItemKey item && ingredient.test(item.toStack()),
-                    amount));
+                    amount, samples, List.of()));
             return this;
         }
 
@@ -274,7 +288,7 @@ public final class LargeFactoryRecipeDefinition {
             Objects.requireNonNull(item, "item");
             var key = AEItemKey.of(item);
             if (key == null) throw new IllegalArgumentException("Empty item input");
-            inputs.add(new DirectInput(key::equals, amount));
+            inputs.add(new DirectInput(key::equals, amount, List.of(new ItemStack(item)), List.of()));
             return this;
         }
 
@@ -283,7 +297,7 @@ public final class LargeFactoryRecipeDefinition {
             if (stack.isEmpty()) throw new IllegalArgumentException("Empty item input");
             var key = AEItemKey.of(stack);
             if (key == null) throw new IllegalArgumentException("Empty item input");
-            inputs.add(new DirectInput(key::equals, stack.getCount()));
+            inputs.add(new DirectInput(key::equals, stack.getCount(), List.of(stack.copyWithCount(1)), List.of()));
             return this;
         }
 
@@ -309,7 +323,7 @@ public final class LargeFactoryRecipeDefinition {
             if (fluid == Fluids.EMPTY) throw new IllegalArgumentException("Empty fluid input");
             var key = AEFluidKey.of(fluid);
             if (key == null) throw new IllegalArgumentException("Empty fluid input");
-            inputs.add(new DirectInput(key::equals, amount));
+            inputs.add(new DirectInput(key::equals, amount, List.of(), List.of(new FluidStack(fluid, 1))));
             return this;
         }
 
@@ -318,15 +332,19 @@ public final class LargeFactoryRecipeDefinition {
             if (stack.isEmpty()) throw new IllegalArgumentException("Empty fluid input");
             var key = AEFluidKey.of(stack);
             if (key == null) throw new IllegalArgumentException("Empty fluid input");
-            inputs.add(new DirectInput(key::equals, stack.getAmount()));
+            inputs.add(new DirectInput(key::equals, stack.getAmount(), List.of(), List.of(stack.copyWithAmount(1))));
             return this;
         }
 
         public Builder fluidInput(FluidIngredient ingredient, long amount) {
             Objects.requireNonNull(ingredient, "ingredient");
+            var samples = java.util.Arrays.stream(ingredient.getStacks())
+                    .filter(s -> !s.isEmpty())
+                    .map(s -> s.copyWithAmount(1))
+                    .toList();
             inputs.add(new DirectInput(
                     key -> key instanceof AEFluidKey fluid && ingredient.test(fluid.toStack(1)),
-                    amount));
+                    amount, List.of(), samples));
             return this;
         }
 

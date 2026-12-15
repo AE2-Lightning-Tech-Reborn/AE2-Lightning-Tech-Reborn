@@ -8,11 +8,13 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import org.jetbrains.annotations.Nullable;
 
 import com.moakiee.ae2lt.api.largefactory.LargeFactoryRecipeAdapter;
 import com.moakiee.ae2lt.api.largefactory.LargeFactoryRecipeDefinition;
+import com.moakiee.ae2lt.registry.ModBlocks;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -27,7 +29,8 @@ public final class LargeFactoryProcessRegistry {
             boolean base,
             boolean firmament,
             boolean builtIn,
-            @Nullable Predicate<ItemStack> coreMatcher) {
+            @Nullable Predicate<ItemStack> coreMatcher,
+            @Nullable Supplier<ItemStack> displayCore) {
         public boolean requiresCore() {
             return !base && !firmament && coreMatcher != null;
         }
@@ -51,13 +54,20 @@ public final class LargeFactoryProcessRegistry {
             BUILT_IN_IDS.add(id);
             boolean firmament = process == LargeFactoryRecipeAccess.Process.FIRMAMENT;
             Predicate<ItemStack> matcher = null;
-            if (!process.base() && !firmament) {
+            Supplier<ItemStack> displayCore = null;
+            if (firmament) {
+                displayCore = () -> ModBlocks.FIRMAMENT_CONVERSION_CORE.toStack();
+            } else if (!process.base()) {
                 matcher = stack -> {
                     var coreItem = LargeFactoryRegistration.PROCESS_CORES.get(process);
                     return coreItem != null && !stack.isEmpty() && stack.is(coreItem.get());
                 };
+                displayCore = () -> {
+                    var coreItem = LargeFactoryRegistration.PROCESS_CORES.get(process);
+                    return coreItem == null ? ItemStack.EMPTY : new ItemStack(coreItem.get());
+                };
             }
-            PROCESSES.put(id, new ProcessEntry(id, process.base(), firmament, true, matcher));
+            PROCESSES.put(id, new ProcessEntry(id, process.base(), firmament, true, matcher, displayCore));
         }
     }
 
@@ -68,16 +78,26 @@ public final class LargeFactoryProcessRegistry {
         Objects.requireNonNull(processId, "processId");
         Objects.requireNonNull(coreItemId, "coreItemId");
         registerProcessCore(processId,
-                stack -> !stack.isEmpty() && coreItemId.equals(BuiltInRegistries.ITEM.getKey(stack.getItem())));
+                stack -> !stack.isEmpty() && coreItemId.equals(BuiltInRegistries.ITEM.getKey(stack.getItem())),
+                () -> BuiltInRegistries.ITEM.containsKey(coreItemId)
+                        ? new ItemStack(BuiltInRegistries.ITEM.get(coreItemId))
+                        : ItemStack.EMPTY);
     }
 
     public static synchronized void registerProcessCore(ResourceLocation processId, Predicate<ItemStack> coreMatcher) {
+        registerProcessCore(processId, coreMatcher, null);
+    }
+
+    public static synchronized void registerProcessCore(
+            ResourceLocation processId,
+            Predicate<ItemStack> coreMatcher,
+            @Nullable Supplier<ItemStack> displayCore) {
         Objects.requireNonNull(processId, "processId");
         Objects.requireNonNull(coreMatcher, "coreMatcher");
         if (BUILT_IN_IDS.contains(processId)) {
             throw new IllegalArgumentException("Cannot override built-in large factory process: " + processId);
         }
-        PROCESSES.put(processId, new ProcessEntry(processId, false, false, false, coreMatcher));
+        PROCESSES.put(processId, new ProcessEntry(processId, false, false, false, coreMatcher, displayCore));
         LargeFactoryRecipes.invalidate();
     }
 
@@ -86,7 +106,7 @@ public final class LargeFactoryProcessRegistry {
         if (BUILT_IN_IDS.contains(processId)) {
             throw new IllegalArgumentException("Cannot override built-in large factory process: " + processId);
         }
-        PROCESSES.put(processId, new ProcessEntry(processId, true, false, false, null));
+        PROCESSES.put(processId, new ProcessEntry(processId, true, false, false, null, null));
         LargeFactoryRecipes.invalidate();
     }
 
@@ -200,6 +220,13 @@ public final class LargeFactoryProcessRegistry {
             if (entry.requiresCore()) count++;
         }
         return count;
+    }
+
+    public static synchronized ItemStack displayCoreStack(ResourceLocation processId) {
+        var entry = PROCESSES.get(processId);
+        if (entry == null || entry.displayCore() == null) return ItemStack.EMPTY;
+        var stack = entry.displayCore().get();
+        return stack == null ? ItemStack.EMPTY : stack;
     }
 
     public static synchronized Set<ResourceLocation> allProcessIds() {
