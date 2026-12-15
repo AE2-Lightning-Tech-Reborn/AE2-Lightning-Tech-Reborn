@@ -11,6 +11,8 @@ import appeng.client.gui.widgets.IconButton;
 import appeng.client.gui.widgets.ToggleButton;
 import appeng.client.gui.widgets.ValidationIcon;
 import com.moakiee.ae2lt.client.gui.LightningStatusLines;
+import com.moakiee.ae2lt.client.multiblock.MultiblockIssueHighlighter;
+import com.moakiee.ae2lt.client.multiblock.MultiblockPreviewScreen;
 import com.moakiee.ae2lt.client.widgets.PageButton;
 import com.moakiee.ae2lt.client.widgets.PageInput;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryComponent;
@@ -41,6 +43,7 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
     private final ToggleButton powerButton;
     private final ToggleButton entriesButton;
     private LargeFactorySnapshot lastSnapshot;
+    private boolean pendingScanHighlight;
 
     public LargeFactoryScreen(LargeFactoryMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, StyleManager.loadStyleDoc(menu.machineSlots() > 0
@@ -100,7 +103,7 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
             var facing = state.getValue(LargeFactoryControllerBlock.FACING);
             var center = LargeFactoryStructure.worldPosition(menu.position(), LargeFactoryStructure.CORE, facing);
             boolean firmament = minecraft.level.getBlockState(center).is(ModBlocks.FIRMAMENT_CONVERSION_CORE.get());
-            minecraft.setScreen(new LargeFactoryPreviewScreen(this,
+            minecraft.setScreen(new MultiblockPreviewScreen(this,
                     MultiblockStructureRecipes.largeFactory(firmament),
                     menu.position(), facing));
             return;
@@ -108,7 +111,7 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
         if (action == LargeFactoryMenu.PAGE_NEXT) menu.setPage(menu.page() + 1);
         if (action == LargeFactoryMenu.PAGE_PREVIOUS) menu.setPage(menu.page() - 1);
         if (action == LargeFactoryMenu.ENTRIES_VIEW) menu.setEntriesView(!menu.entriesView());
-        if (action == LargeFactoryMenu.SCAN) LargeFactoryProjection.expectScanHighlight();
+        if (action == LargeFactoryMenu.SCAN) pendingScanHighlight = true;
         minecraft.gameMode.handleInventoryButtonClick(menu.containerId, action);
     }
     @Override protected void init() {
@@ -137,8 +140,36 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
         powerButton.active = menu.component == LargeFactoryComponent.CONTROLLER || menu.snapshot.formed();
         if (menu.snapshot != lastSnapshot) {
             lastSnapshot = menu.snapshot;
-            LargeFactoryProjection.onSnapshotReceived(menu.snapshot);
+            handleScanHighlight(menu.snapshot);
         }
+    }
+
+    private void handleScanHighlight(LargeFactorySnapshot snapshot) {
+        if (snapshot.formed()) {
+            MultiblockIssueHighlighter.clear();
+            pendingScanHighlight = false;
+            return;
+        }
+        if (!pendingScanHighlight) {
+            return;
+        }
+        pendingScanHighlight = false;
+        if (minecraft == null || minecraft.level == null || snapshot.issues().isEmpty()) {
+            MultiblockIssueHighlighter.clear();
+            return;
+        }
+        var boxes = new ArrayList<MultiblockIssueHighlighter.IssueBox>();
+        for (var issue : snapshot.issues()) {
+            if (issue.problem().startsWith("missing_frames") || issue.problem().startsWith("missing_casings")) {
+                continue;
+            }
+            var pos = issue.position().immutable();
+            boolean missing = "wrong_block".equals(issue.problem())
+                    && minecraft.level.isLoaded(pos)
+                    && minecraft.level.getBlockState(pos).isAir();
+            boxes.add(new MultiblockIssueHighlighter.IssueBox(pos, missing));
+        }
+        MultiblockIssueHighlighter.highlight(boxes);
     }
     @Override public void drawBG(GuiGraphics graphics, int x, int y, int mouseX, int mouseY, float partialTick) {
         super.drawBG(graphics, x, y, mouseX, mouseY, partialTick);

@@ -1,7 +1,5 @@
 package com.moakiee.ae2lt.blockentity;
 
-import com.moakiee.ae2lt.logic.world.PlayerWorldActions;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -18,6 +16,8 @@ import com.moakiee.ae2lt.block.MatrixMultiblockComponentBlock;
 import com.moakiee.ae2lt.block.MatrixMultiblockDirectionalBlock;
 import com.moakiee.ae2lt.block.MatrixPatternStorageBlock;
 import com.moakiee.ae2lt.logic.craft.MatrixAutoBuildPlan;
+import com.moakiee.ae2lt.logic.multiblock.MultiblockAutoBuildSupport;
+import com.moakiee.ae2lt.logic.multiblock.MultiblockAutoBuilder;
 import com.moakiee.ae2lt.logic.craft.MatrixCraftCore;
 import com.moakiee.ae2lt.logic.craft.MatrixCraftingCluster;
 import com.moakiee.ae2lt.logic.craft.MatrixCraftingEnergy;
@@ -58,10 +58,8 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -74,7 +72,6 @@ public class MatrixControllerBlockEntity extends BlockEntity
         implements CraftingCoreHost, MatrixCraftingEnergy {
     private static final double POWER_EPSILON = 0.01D;
     private static final long NO_SCHEDULED_SCAN = Long.MIN_VALUE;
-    private static final int AUTO_BUILD_INTERVAL_TICKS = 1;
     private static final int CHUNK_RECHECK_INTERVAL_TICKS = 20;
     private static final String TAG_FORMED = "Formed";
     private static final String TAG_ORIENTATION = "Orientation";
@@ -131,12 +128,85 @@ public class MatrixControllerBlockEntity extends BlockEntity
     private boolean waitingForChunks;
     private long scheduledScanTick = NO_SCHEDULED_SCAN;
     private long nextChunkCheckTick;
-    private List<MatrixAutoBuildPlan.Placement> autoBuildPlacements = List.of();
-    private UUID autoBuildPlayerId;
-    private Direction autoBuildFacing = Direction.NORTH;
-    private int autoBuildPlacementIndex;
-    private int autoBuildPlacedBlocks;
-    private long nextAutoBuildTick;
+    private final MultiblockAutoBuilder<MatrixAutoBuildPlan.Target> autoBuilder =
+            new MultiblockAutoBuilder<>(MultiblockAutoBuilder.Policy.STEP_BY_STEP);
+    private final MultiblockAutoBuilder.Host<MatrixAutoBuildPlan.Target> autoBuildHost =
+            new MultiblockAutoBuilder.Host<>() {
+                @Override
+                public BlockPos anchorPos() {
+                    return worldPosition;
+                }
+
+                @Override
+                public BlockPos worldPos(BlockPos localPos, Direction facing) {
+                    return MatrixMultiblockScanner.worldPos(worldPosition, localPos, facing);
+                }
+
+                @Override
+                public boolean isSatisfied(net.minecraft.world.level.Level lvl, BlockPos pos,
+                                           MatrixAutoBuildPlan.Target target) {
+                    return matchesAutoBuildTarget(MatrixMultiblockScanner.componentAt(lvl, pos), target);
+                }
+
+                @Override
+                public boolean isAirForPlacement(net.minecraft.world.level.Level lvl, BlockPos pos) {
+                    return MatrixMultiblockScanner.componentAt(lvl, pos) == MatrixMultiblockComponent.AIR;
+                }
+
+                @Override
+                public MultiblockAutoBuilder.ResolvedPlacement resolvePlacement(
+                        ServerPlayer player, BlockPos pos, Direction facing, MatrixAutoBuildPlan.Target target) {
+                    if (target == MatrixAutoBuildPlan.Target.PATTERN_STORAGE && !player.getAbilities().instabuild) {
+                        Item consumedItem = MultiblockAutoBuildSupport.findFirstMatching(
+                                player, MatrixControllerBlockEntity.this::isPatternStorageItem);
+                        BlockState state = stateForPatternStorageItem(consumedItem);
+                        if (state == null) {
+                            return MultiblockAutoBuilder.ResolvedPlacement.missing(
+                                    Component.translatable("ae2lt.matrix.pattern_storage_any"));
+                        }
+                        return MultiblockAutoBuilder.ResolvedPlacement.of(state, consumedItem);
+                    }
+                    BlockState state = stateForAutoBuild(target);
+                    if (state == null || state.isAir()) {
+                        return null;
+                    }
+                    if (pos.equals(worldPosition)) {
+                        return MultiblockAutoBuilder.ResolvedPlacement.of(
+                                getBlockState().setValue(MatrixMultiblockDirectionalBlock.FACING, facing),
+                                state.getBlock().asItem());
+                    }
+                    return MultiblockAutoBuilder.ResolvedPlacement.of(state);
+                }
+
+                @Override
+                public void onSessionChanged() {
+                    scheduledScanTick = NO_SCHEDULED_SCAN;
+                    setChanged();
+                }
+
+                @Override
+                public void onPlayerUnavailable() {
+                    refreshStructure();
+                }
+
+                @Override
+                public void onFinished(ServerPlayer player, int placedBlocks) {
+                    finishAutoBuild(player, placedBlocks);
+                }
+
+                @Override
+                public void onBlocked(ServerPlayer player, BlockPos pos) {
+                    autoBuildPlacementFailed(player, pos);
+                }
+
+                @Override
+                public void onMissingItem(ServerPlayer player, Component missingName) {
+                    refreshStructure();
+                    player.displayClientMessage(Component.translatable(
+                            "ae2lt.matrix.build_interrupted_missing",
+                            missingName).withStyle(ChatFormatting.RED), false);
+                }
+            };
     private long lastObservedClusterThreads = -1L;
     private final com.moakiee.ae2lt.logic.craft.migration.MatrixPatternMigration patternMigration =
             new com.moakiee.ae2lt.logic.craft.migration.MatrixPatternMigration(this);
@@ -343,7 +413,7 @@ public class MatrixControllerBlockEntity extends BlockEntity
 
         int patternStorageBudget = player.getAbilities().instabuild
                 ? Integer.MAX_VALUE
-                : countPatternStorageItems(player);
+                : MultiblockAutoBuildSupport.countMatching(player, this::isPatternStorageItem);
         var plan = createAutoBuildPlan(patternStorageBudget);
         if (!plan.blocked().isEmpty()) {
             player.displayClientMessage(Component.translatable(
@@ -355,104 +425,42 @@ public class MatrixControllerBlockEntity extends BlockEntity
 
         var requirements = autoBuildRequirementsForMissingBlocks(plan);
         if (!player.getAbilities().instabuild) {
-            var missing = findMissingRequirements(player, requirements);
+            var missing = MultiblockAutoBuildSupport.findMissingRequirements(player, requirements);
             if (!missing.isEmpty() || plan.missingPatternStorages() > 0) {
+                List<MultiblockAutoBuildSupport.NamedCount> extra = plan.missingPatternStorages() > 0
+                        ? List.of(new MultiblockAutoBuildSupport.NamedCount(
+                                Component.translatable("ae2lt.matrix.pattern_storage_any"),
+                                plan.missingPatternStorages()))
+                        : List.of();
                 player.displayClientMessage(Component.translatable(
                         "ae2lt.matrix.build_missing",
-                        describeMissing(missing, plan.missingPatternStorages())).withStyle(ChatFormatting.RED), false);
+                        MultiblockAutoBuildSupport.describeMissing(missing, extra)).withStyle(ChatFormatting.RED), false);
                 return;
             }
         }
 
-        if (plan.placements().isEmpty()) {
+        var steps = plan.placements().stream()
+                .map(p -> new MultiblockAutoBuilder.Step<>(p.localPos(), p.target()))
+                .toList();
+        if (steps.isEmpty()) {
             finishAutoBuild(player, 0);
             return;
         }
 
-        autoBuildPlacements = plan.placements();
-        autoBuildPlayerId = player.getUUID();
-        autoBuildFacing = getOrientation();
-        autoBuildPlacementIndex = 0;
-        autoBuildPlacedBlocks = 0;
-        nextAutoBuildTick = level.getGameTime() + AUTO_BUILD_INTERVAL_TICKS;
-        scheduledScanTick = NO_SCHEDULED_SCAN;
-        setChanged();
+        autoBuilder.start(level, player, getOrientation(), steps, autoBuildHost);
         player.displayClientMessage(Component.translatable(
                 "ae2lt.matrix.build_started",
-                autoBuildPlacements.size()).withStyle(ChatFormatting.GREEN), true);
+                steps.size()).withStyle(ChatFormatting.GREEN), true);
     }
 
     private boolean isAutoBuilding() {
-        return autoBuildPlayerId != null && autoBuildPlacementIndex < autoBuildPlacements.size();
+        return autoBuilder.active();
     }
 
     private void tickAutoBuild() {
-        if (level == null || level.getGameTime() < nextAutoBuildTick) {
-            return;
+        if (level != null) {
+            autoBuilder.tick(level, autoBuildHost);
         }
-
-        var server = level.getServer();
-        var player = server != null ? server.getPlayerList().getPlayer(autoBuildPlayerId) : null;
-        if (player == null) {
-            clearAutoBuildSession();
-            refreshStructure();
-            return;
-        }
-
-        var placement = autoBuildPlacements.get(autoBuildPlacementIndex);
-        var pos = MatrixMultiblockScanner.worldPos(worldPosition, placement.localPos(), autoBuildFacing);
-        if (!level.isLoaded(pos)) {
-            nextAutoBuildTick = level.getGameTime() + CHUNK_RECHECK_INTERVAL_TICKS;
-            return;
-        }
-        var current = MatrixMultiblockScanner.componentAt(level, pos);
-        if (matchesAutoBuildTarget(current, placement.target())) {
-            advanceAutoBuild(player, false);
-            return;
-        }
-        if (current != MatrixMultiblockComponent.AIR) {
-            abortAutoBuildPlacement(player, pos);
-            return;
-        }
-
-        Item consumedItem = null;
-        BlockState state;
-        if (placement.target() == MatrixAutoBuildPlan.Target.PATTERN_STORAGE
-                && !player.getAbilities().instabuild) {
-            consumedItem = findPatternStorageItem(player);
-            state = stateForPatternStorageItem(consumedItem);
-            if (state == null) {
-                abortAutoBuildMissingItem(player, Component.translatable("ae2lt.matrix.pattern_storage_any"));
-                return;
-            }
-        } else {
-            state = stateForAutoBuild(placement.target());
-        }
-        if (state == null || state.isAir()) {
-            abortAutoBuildPlacement(player, pos);
-            return;
-        }
-        if (!player.getAbilities().instabuild && consumedItem == null) {
-            consumedItem = state.getBlock().asItem();
-            if (consumedItem == net.minecraft.world.item.Items.AIR || countItem(player, consumedItem) <= 0) {
-                abortAutoBuildMissingItem(player, consumedItem.getDescription());
-                return;
-            }
-        }
-
-        boolean placed = pos.equals(worldPosition)
-                ? PlayerWorldActions.placeBlock(player, level, pos,
-                        getBlockState().setValue(MatrixMultiblockDirectionalBlock.FACING, autoBuildFacing))
-                : PlayerWorldActions.placeBlock(player, level, pos, state);
-        if (!placed) {
-            abortAutoBuildPlacement(player, pos);
-            return;
-        }
-        if (consumedItem != null) {
-            consumeItem(player, consumedItem, 1);
-        }
-        playAutoBuildPlaceSound(player, pos, state);
-        advanceAutoBuild(player, true);
     }
 
     private boolean matchesAutoBuildTarget(MatrixMultiblockComponent component, MatrixAutoBuildPlan.Target target) {
@@ -465,55 +473,11 @@ public class MatrixControllerBlockEntity extends BlockEntity
         };
     }
 
-    private void playAutoBuildPlaceSound(ServerPlayer player, BlockPos pos, BlockState state) {
-        var soundType = state.getSoundType(level, pos, player);
-        float volume = (soundType.getVolume() + 1.0F) / 4.0F;
-        float pitch = soundType.getPitch() * (0.82F + level.random.nextFloat() * 0.12F);
-        level.playSound(null, pos, soundType.getPlaceSound(), SoundSource.BLOCKS, volume, pitch);
-    }
-
-    private void advanceAutoBuild(ServerPlayer player, boolean placed) {
-        if (placed) {
-            autoBuildPlacedBlocks++;
-        }
-        autoBuildPlacementIndex++;
-        if (autoBuildPlacementIndex >= autoBuildPlacements.size()) {
-            int placedBlocks = autoBuildPlacedBlocks;
-            clearAutoBuildSession();
-            finishAutoBuild(player, placedBlocks);
-            return;
-        }
-        nextAutoBuildTick = level.getGameTime() + AUTO_BUILD_INTERVAL_TICKS;
-    }
-
-    private void abortAutoBuildPlacement(ServerPlayer player, BlockPos pos) {
-        clearAutoBuildSession();
-        autoBuildPlacementFailed(player, pos);
-    }
-
-    private void abortAutoBuildMissingItem(ServerPlayer player, Component itemName) {
-        clearAutoBuildSession();
-        refreshStructure();
-        player.displayClientMessage(Component.translatable(
-                "ae2lt.matrix.build_interrupted_missing",
-                itemName).withStyle(ChatFormatting.RED), false);
-    }
-
-    private void clearAutoBuildSession() {
-        autoBuildPlacements = List.of();
-        autoBuildPlayerId = null;
-        autoBuildPlacementIndex = 0;
-        autoBuildPlacedBlocks = 0;
-        nextAutoBuildTick = 0L;
-        scheduledScanTick = NO_SCHEDULED_SCAN;
-        setChanged();
-    }
-
     private void autoBuildPlacementFailed(ServerPlayer player, BlockPos pos) {
         refreshStructure();
         player.displayClientMessage(Component.translatable(
                 "ae2lt.matrix.build_place_failed",
-                describePosition(pos)).withStyle(ChatFormatting.RED), false);
+                MultiblockAutoBuildSupport.describePosition(pos)).withStyle(ChatFormatting.RED), false);
     }
 
     private void finishAutoBuild(ServerPlayer player, int placedBlocks) {
@@ -570,8 +534,10 @@ public class MatrixControllerBlockEntity extends BlockEntity
             return;
         }
 
-        int availableT1Upgrades = countItem(player, ModItems.MATTER_WARPING_MATRIX_PATTERN_STORAGE_UPGRADE.get());
-        int availableT2Upgrades = countItem(player, ModItems.DENSE_TOPOLOGICAL_LATTICE.get());
+        int availableT1Upgrades = MultiblockAutoBuildSupport.countItem(
+                player, ModItems.MATTER_WARPING_MATRIX_PATTERN_STORAGE_UPGRADE.get());
+        int availableT2Upgrades = MultiblockAutoBuildSupport.countItem(
+                player, ModItems.DENSE_TOPOLOGICAL_LATTICE.get());
         if (availableT1Upgrades <= 0 && availableT2Upgrades <= 0 && !player.getAbilities().instabuild) {
             player.displayClientMessage(Component.translatable("ae2lt.matrix.upgrade_missing")
                     .withStyle(ChatFormatting.RED), true);
@@ -596,8 +562,10 @@ public class MatrixControllerBlockEntity extends BlockEntity
                     ModBlocks.MATTER_WARPING_MATRIX_PATTERN_STORAGE_T3.get());
         }
         if (!player.getAbilities().instabuild) {
-            consumeItem(player, ModItems.MATTER_WARPING_MATRIX_PATTERN_STORAGE_UPGRADE.get(), t1Upgrades);
-            consumeItem(player, ModItems.DENSE_TOPOLOGICAL_LATTICE.get(), t2Upgrades);
+            MultiblockAutoBuildSupport.consumeItem(
+                    player, ModItems.MATTER_WARPING_MATRIX_PATTERN_STORAGE_UPGRADE.get(), t1Upgrades);
+            MultiblockAutoBuildSupport.consumeItem(
+                    player, ModItems.DENSE_TOPOLOGICAL_LATTICE.get(), t2Upgrades);
         }
         scanAndForm(player);
         player.displayClientMessage(Component.translatable(
@@ -1176,52 +1144,6 @@ public class MatrixControllerBlockEntity extends BlockEntity
         };
     }
 
-    private java.util.Map<Item, Integer> findMissingRequirements(Player player, java.util.Map<Item, Integer> requirements) {
-        var missing = new java.util.LinkedHashMap<Item, Integer>();
-        for (var entry : requirements.entrySet()) {
-            int available = countItem(player, entry.getKey());
-            if (available < entry.getValue()) {
-                missing.put(entry.getKey(), entry.getValue() - available);
-            }
-        }
-        return missing;
-    }
-
-    private int countItem(Player player, Item item) {
-        int count = 0;
-        var inventory = player.getInventory();
-        for (int i = 0; i < inventory.getContainerSize(); i++) {
-            ItemStack stack = inventory.getItem(i);
-            if (stack.is(item)) {
-                count += stack.getCount();
-            }
-        }
-        return count;
-    }
-
-    private int countPatternStorageItems(Player player) {
-        int count = 0;
-        var inventory = player.getInventory();
-        for (int i = 0; i < inventory.getContainerSize(); i++) {
-            ItemStack stack = inventory.getItem(i);
-            if (isPatternStorageItem(stack.getItem())) {
-                count += stack.getCount();
-            }
-        }
-        return count;
-    }
-
-    private Item findPatternStorageItem(Player player) {
-        var inventory = player.getInventory();
-        for (int i = 0; i < inventory.getContainerSize(); i++) {
-            ItemStack stack = inventory.getItem(i);
-            if (!stack.isEmpty() && isPatternStorageItem(stack.getItem())) {
-                return stack.getItem();
-            }
-        }
-        return null;
-    }
-
     private BlockState stateForPatternStorageItem(Item item) {
         if (item instanceof BlockItem blockItem && blockItem.getBlock() instanceof MatrixPatternStorageBlock) {
             return blockItem.getBlock().defaultBlockState();
@@ -1231,48 +1153,6 @@ public class MatrixControllerBlockEntity extends BlockEntity
 
     private boolean isPatternStorageItem(Item item) {
         return item instanceof BlockItem blockItem && blockItem.getBlock() instanceof MatrixPatternStorageBlock;
-    }
-
-    private void consumeItem(Player player, Item item, int amount) {
-        int remaining = amount;
-        var inventory = player.getInventory();
-        for (int i = 0; i < inventory.getContainerSize() && remaining > 0; i++) {
-            var stack = inventory.getItem(i);
-            if (!stack.is(item)) {
-                continue;
-            }
-            int consumed = Math.min(remaining, stack.getCount());
-            stack.shrink(consumed);
-            if (stack.isEmpty()) {
-                inventory.setItem(i, ItemStack.EMPTY);
-            }
-            remaining -= consumed;
-        }
-    }
-
-    private Component describeMissing(java.util.Map<Item, Integer> missing, int missingPatternStorages) {
-        MutableComponent result = Component.empty();
-        int totalEntries = missing.size() + (missingPatternStorages > 0 ? 1 : 0);
-        int visibleEntries = 0;
-        if (missingPatternStorages > 0) {
-            appendMissingEntry(result, Component.translatable("ae2lt.matrix.pattern_storage_any"),
-                    missingPatternStorages, visibleEntries++);
-        }
-        for (var entry : missing.entrySet()) {
-            appendMissingEntry(result, entry.getKey().getDescription(), entry.getValue(), visibleEntries++);
-            if (visibleEntries >= 4 && totalEntries > visibleEntries) {
-                result.append(", ...");
-                break;
-            }
-        }
-        return result;
-    }
-
-    private void appendMissingEntry(MutableComponent result, Component name, int count, int index) {
-        if (index > 0) {
-            result.append(", ");
-        }
-        result.append(name).append(" x").append(Integer.toString(count));
     }
 
     private void upgradeStorageInPlace(MatrixPatternStorageBlockEntity oldStorage, Block targetBlock) {
@@ -1286,24 +1166,11 @@ public class MatrixControllerBlockEntity extends BlockEntity
     }
 
     private Component describeBlockedPositions(List<BlockPos> localPositions) {
-        MutableComponent result = Component.empty();
         Direction facing = getOrientation();
-        int visible = Math.min(localPositions.size(), 4);
-        for (int i = 0; i < visible; i++) {
-            if (i > 0) {
-                result.append(", ");
-            }
-            result.append(describePosition(MatrixMultiblockScanner.worldPos(
-                    worldPosition, localPositions.get(i), facing)));
-        }
-        if (localPositions.size() > visible) {
-            result.append(", ...");
-        }
-        return result;
-    }
-
-    private Component describePosition(BlockPos pos) {
-        return Component.literal("[" + pos.getX() + ", " + pos.getY() + ", " + pos.getZ() + "]");
+        var worldPositions = localPositions.stream()
+                .map(local -> MatrixMultiblockScanner.worldPos(worldPosition, local, facing))
+                .toList();
+        return MultiblockAutoBuildSupport.describePositions(worldPositions);
     }
 
     private String describeIssues(MatrixMultiblockScanAttempt attempt) {
