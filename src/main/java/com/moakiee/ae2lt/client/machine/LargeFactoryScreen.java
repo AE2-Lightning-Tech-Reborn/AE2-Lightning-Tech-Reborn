@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.client.machine;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.ArrayList;
 import appeng.client.gui.AEBaseScreen;
@@ -17,6 +18,8 @@ import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryComponent;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryControllerBlock;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryMenu;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryOperationBudget;
+import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRecipeAccess;
+import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRegistration;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactorySnapshot;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryStructure;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipes;
@@ -269,11 +272,18 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
         return Math.max(1, (menu.snapshot.entryCount() + 5) / 6);
     }
     private int installedProcessCores() {
-        int count = 0;
+        var unlocked = EnumSet.noneOf(LargeFactoryRecipeAccess.Process.class);
         for (int i = 0; i < menu.machineSlots() && i < menu.slots.size(); i++) {
-            if (!menu.slots.get(i).getItem().isEmpty()) count++;
+            var stack = menu.slots.get(i).getItem();
+            if (stack.isEmpty()) continue;
+            for (var entry : LargeFactoryRegistration.PROCESS_CORES.entrySet()) {
+                if (stack.is(entry.getValue().get())) {
+                    unlocked.add(entry.getKey());
+                    break;
+                }
+            }
         }
-        return count;
+        return unlocked.size();
     }
     private Component fit(Component value, int width) {
         String text = value.getString();

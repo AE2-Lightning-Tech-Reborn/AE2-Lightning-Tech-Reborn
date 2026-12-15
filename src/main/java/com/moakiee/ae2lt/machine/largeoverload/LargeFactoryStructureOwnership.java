@@ -1,5 +1,7 @@
 package com.moakiee.ae2lt.machine.largeoverload;
 
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -16,7 +18,7 @@ import net.minecraft.world.level.ChunkPos;
 public final class LargeFactoryStructureOwnership {
     private final Map<UUID, Binding> machines = new HashMap<>();
     private final Map<BlockPos, Binding> members = new HashMap<>();
-    private final Map<ChunkPos, Set<Binding>> chunks = new HashMap<>();
+    private final Long2ObjectOpenHashMap<Set<Binding>> chunks = new Long2ObjectOpenHashMap<>();
 
     /** All members are checked before any are claimed. A failed candidate acquires nothing. */
     public Optional<Binding> claim(UUID machineId, LargeFactoryStructure.Formation formation) {
@@ -30,7 +32,13 @@ public final class LargeFactoryStructureOwnership {
         machines.put(machineId, binding);
         for (var member : formation.members()) members.put(member.position(), binding);
         for (ChunkPos chunk : binding.chunks) {
-            chunks.computeIfAbsent(chunk, ignored -> new HashSet<>()).add(binding);
+            long key = chunk.toLong();
+            var set = chunks.get(key);
+            if (set == null) {
+                set = new HashSet<>();
+                chunks.put(key, set);
+            }
+            set.add(binding);
         }
         return Optional.of(binding);
     }
@@ -58,23 +66,42 @@ public final class LargeFactoryStructureOwnership {
         binding.valid = false;
         for (var member : binding.formation.members()) members.remove(member.position(), binding);
         for (ChunkPos chunk : binding.chunks) {
-            Set<Binding> set = chunks.get(chunk);
-            set.remove(binding);
-            if (set.isEmpty()) chunks.remove(chunk);
+            long key = chunk.toLong();
+            Set<Binding> set = chunks.get(key);
+            if (set != null) {
+                set.remove(binding);
+                if (set.isEmpty()) chunks.remove(key);
+            }
         }
+    }
+
+    boolean hasChunk(long chunkKey) {
+        return !chunks.isEmpty() && chunks.containsKey(chunkKey);
     }
 
     /** Interior air is watched too: filling it must close the old service gate immediately. */
     public List<Binding> invalidateAt(BlockPos changed) {
-        List<Binding> affected = chunks.getOrDefault(new ChunkPos(changed), Set.of()).stream()
-                .filter(binding -> binding.contains(changed)).toList();
-        affected.forEach(this::release);
+        if (chunks.isEmpty()) return List.of();
+        Set<Binding> candidates = chunks.get(ChunkPos.asLong(changed.getX() >> 4, changed.getZ() >> 4));
+        if (candidates == null || candidates.isEmpty()) return List.of();
+        List<Binding> affected = null;
+        for (var binding : candidates) {
+            if (binding.contains(changed)) {
+                if (affected == null) affected = new ArrayList<>(2);
+                affected.add(binding);
+            }
+        }
+        if (affected == null) return List.of();
+        for (int i = 0; i < affected.size(); i++) release(affected.get(i));
         return affected;
     }
 
     public List<Binding> invalidateChunk(ChunkPos unloaded) {
-        List<Binding> affected = List.copyOf(chunks.getOrDefault(unloaded, Set.of()));
-        affected.forEach(this::release);
+        if (chunks.isEmpty()) return List.of();
+        Set<Binding> candidates = chunks.get(unloaded.toLong());
+        if (candidates == null || candidates.isEmpty()) return List.of();
+        List<Binding> affected = List.copyOf(candidates);
+        for (int i = 0; i < affected.size(); i++) release(affected.get(i));
         return affected;
     }
 

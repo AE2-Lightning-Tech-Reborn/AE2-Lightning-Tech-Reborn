@@ -46,6 +46,11 @@
   - 修复 `LargeFactoryMenu` / `LargeFactoryScreen` 条目视图（`entriesView`）仅在客户端切换导致服务端槽位仍可被 Shift 点击写入的同步缺陷：新增 `ENTRIES_VIEW` 服务端按钮同步并在 `ae2MenuShiftClickCannotReadOrMergeIntoHiddenPages` 补入服务端回归断言。
   - 更新隔离客户端探针 `LargeFactoryClientProbe` 以适配新版预览标题栏投影按钮坐标、支持空目录自动创建平坦创造测试存档，并校验全部 12 种结构方块与 9 种物品（8 工艺核心 + 恢复胶囊）独立贴图及四朝向 × 两态整机烘焙模型。
   - 验证结果：全量 JUnit 全部通过，39/39 大型工厂服务器 GameTest 全部通过（含 69/69 闪电装配真实 `RecipeManager` 配方适配），隔离客户端 `factory-client-result.txt` 为 PASS，并逐张核查昼夜正反面自发光、12 方块材质陈列、控制器/扩展仓 720p Scale 3/条目视图 UI、新版 3D 预览、世界投影与红框错位提示及 EMI 结构页截图。
+- **代码审查与 Mixin 热路径修复**：
+  - 修复 `LargeFactoryWorkBudget` 因全局上限提前返回导致 `activeLastTick[kind] > SERVER_LIMIT[kind]` 永不成立、高并发轮转防饥饿未触发的缺陷：通过 `FactorySlot.seenMask` 记录每 tick 唯一请求工厂数，并补充 24 台并发扫描全覆盖轮转断言。
+  - 在 `LargeFactoryWorld` 的 `ServerStoppedEvent` 中清理 `LargeFactoryWorkBudget` 与 `LargeFactoryRecipes` 的静态单元素缓存，消除停服/切存档后的强引用泄漏。
+  - 优化 `LargeFactoryChunkChangeMixin` 与 `LargeFactoryStructureOwnership`：`ownership.chunks` 改为 `Long2ObjectOpenHashMap`，Mixin 通过 `LargeFactoryWorld.onBlockStateChanging` 对客户端、无工厂世界和无关区块 O(1) 零分配短路，避免全维度每次 `setBlockState` 触发 `getBlockState`、`new ChunkPos` 与 Stream 分配。
+  - 修复 `LargeFactoryScreen.installedProcessCores()` 未去重计数导致放入重复工艺核心时显示超过 `/ 8` 的问题。
 
 ## MSPT / TPS 深度性能优化与边际效应收口（`feat/large-overload-factory-v2`）
 

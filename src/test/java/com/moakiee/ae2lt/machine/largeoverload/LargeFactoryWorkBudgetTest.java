@@ -67,7 +67,7 @@ final class LargeFactoryWorkBudgetTest {
             meter.register(id);
         }
 
-        // SCAN server limit is 16.
+        // SCAN server limit is 16; rotation across ticks must serve all 24 contenders without starving the tail.
         Set<UUID> servedAcrossTicks = new HashSet<>();
         for (long tick = 1; tick <= 4; tick++) {
             int granted = 0;
@@ -79,6 +79,6 @@ final class LargeFactoryWorkBudgetTest {
             }
             assertTrue(granted <= 16, "global SCAN cap never exceeded: " + granted);
         }
-        assertTrue(servedAcrossTicks.size() >= 16);
+        assertEquals(24, servedAcrossTicks.size(), "all 24 overloaded factories should be served across ticks");
     }
 }

@@ -22,11 +22,13 @@ public final class LargeFactoryWorkBudget {
     static final class FactorySlot {
         final int[] used = new int[WORK_COUNT];
         long tick = Long.MIN_VALUE;
+        int seenMask;
         int orderIndex = -1;
 
         void resetIfNeeded(long currentTick) {
             if (tick != currentTick) {
                 tick = currentTick;
+                seenMask = 0;
                 Arrays.fill(used, 0);
             }
         }
@@ -76,15 +78,18 @@ public final class LargeFactoryWorkBudget {
                 orderDirty = false;
             }
             int kind = work.ordinal();
+            var slot = slots.computeIfAbsent(id, ignored -> new FactorySlot());
+            slot.resetIfNeeded(currentTick);
+            int bit = 1 << kind;
+            if ((slot.seenMask & bit) == 0) {
+                slot.seenMask |= bit;
+                activeThisTick[kind]++;
+            }
             if (used[kind] >= SERVER_LIMIT[kind]) {
                 denied++;
                 return false;
             }
-            var slot = slots.computeIfAbsent(id, ignored -> new FactorySlot());
-            slot.resetIfNeeded(currentTick);
-            boolean firstForKind = slot.used[kind] == 0;
-            int projectedActive = activeThisTick[kind] + (firstForKind ? 1 : 0);
-            int contenders = Math.max(activeLastTick[kind], projectedActive);
+            int contenders = Math.max(activeLastTick[kind], activeThisTick[kind]);
             // Rotate eligibility only when active contenders exceed the global per-tick limit,
             // so idle loaded factories never throttle a smaller set of active factories.
             if (activeLastTick[kind] > SERVER_LIMIT[kind] && slot.orderIndex >= 0) {
@@ -103,9 +108,6 @@ public final class LargeFactoryWorkBudget {
             if (slot.used[kind] >= share) {
                 denied++;
                 return false;
-            }
-            if (firstForKind) {
-                activeThisTick[kind] = projectedActive;
             }
             slot.used[kind]++;
             used[kind]++;
@@ -146,6 +148,11 @@ public final class LargeFactoryWorkBudget {
     public static boolean take(LargeFactoryControllerBlockEntity controller, Work work) {
         return controller.getLevel() instanceof ServerLevel level
                 && meter(level).take(level.getServer().getTickCount(), controller.machineId(), work);
+    }
+
+    public static void clearCache() {
+        lastServer = null;
+        lastMeter = null;
     }
 
     public static int[] snapshot(ServerLevel level) { return meter(level).used.clone(); }
