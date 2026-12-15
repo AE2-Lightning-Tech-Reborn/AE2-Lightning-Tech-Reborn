@@ -147,12 +147,12 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
         if (menu.machineSlots() > 0) {
             panel(graphics, x + 7, y + 107, 162, 14);
         } else {
-            // Left info card (142x68) + right dedicated energy card (18x68), total width 162 aligned with inventory.
-            panel(graphics, x + 7, y + 20, 142, 68);
-            panel(graphics, x + 151, y + 20, 18, 68);
-            // Subtle inner trough behind the centered 6x18 energy bar at (157, 45).
-            graphics.fill(x + 156, y + 44, x + 164, y + 64, 0xFF6B6F7D);
-            graphics.fill(x + 157, y + 45, x + 163, y + 63, 0xFF8B8F9E);
+            // Left info card (142x100) + right dedicated energy card (18x100), total width 162 aligned with inventory.
+            panel(graphics, x + 7, y + 20, 142, 100);
+            panel(graphics, x + 151, y + 20, 18, 100);
+            // Subtle inner trough behind the centered 6x18 energy bar at (157, 61).
+            graphics.fill(x + 156, y + 60, x + 164, y + 80, 0xFF6B6F7D);
+            graphics.fill(x + 157, y + 61, x + 163, y + 79, 0xFF8B8F9E);
         }
         if (menu.entriesView()) {
             panel(graphics, x + ENTRY_PANEL_X, y + ENTRY_PANEL_Y, ENTRY_PANEL_W, ENTRY_PANEL_H);
@@ -220,19 +220,19 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
             graphics.drawString(font, fit(text("status." + s.status()), 116), 28, 26, color, false);
             Icon.S_PROCESSOR.getBlitter().dest(12, 40).blit(graphics);
             graphics.drawString(font, fit(text("core." + s.core()), 116), 28, 42, color, false);
-            Icon.SCHEDULING_DEFAULT.getBlitter().dest(10, 53).blit(graphics);
+            Icon.SCHEDULING_DEFAULT.getBlitter().dest(10, 54).blit(graphics);
             String limit = s.operationsPerTick() == LargeFactoryOperationBudget.UNLIMITED
                     ? text("unlimited").getString() : compact(s.operationsPerTick());
             int limitW = font.width(limit);
-            graphics.drawString(font, fit(text("operations"), Math.max(40, 144 - 28 - limitW - 6)), 28, 57, color, false);
-            graphics.drawString(font, limit, 144 - limitW, 57, color, false);
-            Icon.POWER_UNIT_RF.getBlitter().dest(10, 69).blit(graphics);
+            graphics.drawString(font, fit(text("operations"), Math.max(40, 144 - 28 - limitW - 6)), 28, 58, color, false);
+            graphics.drawString(font, limit, 144 - limitW, 58, color, false);
+            Icon.POWER_UNIT_RF.getBlitter().dest(10, 70).blit(graphics);
             graphics.drawString(font, fit(Component.literal(compact(s.storedEnergy()) + " / " + compact(s.energyCapacity())), 116),
-                    28, 73, color, false);
-            (s.networkEnergy() ? Icon.POWER_UNIT_AE : Icon.POWER_UNIT_RF).getBlitter().dest(10, 93).blit(graphics);
-            graphics.drawString(font, fit(text(s.networkEnergy() ? "network_energy" : "external_only"), 138), 28, 97, color, false);
-            Icon.OVERLAY_ON.getBlitter().dest(10, 110).blit(graphics);
-            graphics.drawString(font, fit(structureHint(), 138), 28, 114, color, false);
+                    28, 74, color, false);
+            (s.networkEnergy() ? Icon.POWER_UNIT_AE : Icon.POWER_UNIT_RF).getBlitter().dest(10, 86).blit(graphics);
+            graphics.drawString(font, fit(text(s.networkEnergy() ? "network_energy" : "external_only"), 116), 28, 90, color, false);
+            Icon.OVERLAY_ON.getBlitter().dest(10, 102).blit(graphics);
+            graphics.drawString(font, fit(structureHint(), 116), 28, 106, color, false);
         }
     }
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
@@ -317,13 +317,17 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
                 + (issue.problem().startsWith("missing_") ? issue.expected() : issue.position().toShortString()));
     }
     private static void panel(GuiGraphics graphics, int x, int y, int width, int height) {
-        // Slice the native network-status inset while keeping its borders one pixel wide.
+        // Fill from the flat interior of AE2's network-status texture, then draw crisp 1px borders
+        // without stretching edge pixels so narrow panels (e.g. 18px energy card) keep all four sides.
         var source = Blitter.texture("guis/networkstatus.png", 256, 256);
-        source.copy().src(8, 39, 162, 78).dest(x + 1, y + 1, width - 2, height - 2).blit(graphics);
-        source.copy().src(7, 38, 164, 1).dest(x, y, width, 1).blit(graphics);
-        source.copy().src(7, 117, 164, 1).dest(x, y + height - 1, width, 1).blit(graphics);
-        source.copy().src(7, 39, 1, 78).dest(x, y + 1, 1, height - 2).blit(graphics);
-        source.copy().src(170, 39, 1, 78).dest(x + width - 1, y + 1, 1, height - 2).blit(graphics);
+        source.copy().src(20, 45, 16, 16).dest(x + 1, y + 1, width - 2, height - 2).blit(graphics);
+        // Subtle 1px top inset shadow matching AE2's recessed panel style.
+        source.copy().src(20, 39, 16, 1).dest(x + 1, y + 1, width - 2, 1).blit(graphics);
+        // Crisp 1px bright outer frame on all four sides.
+        source.copy().src(20, 38, 16, 1).dest(x, y, width, 1).blit(graphics);
+        source.copy().src(20, 117, 16, 1).dest(x, y + height - 1, width, 1).blit(graphics);
+        source.copy().src(20, 38, 1, 1).dest(x, y, 1, height).blit(graphics);
+        source.copy().src(20, 117, 1, 1).dest(x + width - 1, y, 1, height).blit(graphics);
     }
     private List<Component> statusLines() {
         var s = menu.snapshot;
