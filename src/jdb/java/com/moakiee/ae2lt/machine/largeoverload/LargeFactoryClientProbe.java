@@ -25,6 +25,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 public final class LargeFactoryClientProbe {
     private static final BlockPos CONTROLLER = new BlockPos(4, 103, 0);
     private static final BlockPos HATCH = CONTROLLER.south(2);
+    private static final BlockPos PROCESS_HATCH = HATCH.east();
     private static final BlockPos STANDALONE = CONTROLLER.east(6).below();
     private static int phase, ticks;
     private static boolean done, worldBootstrapped;
@@ -113,6 +114,7 @@ public final class LargeFactoryClientProbe {
                         };
                         var pos = LargeFactoryStructure.worldPosition(CONTROLLER, cell.localPosition(), Direction.NORTH);
                         if (pos.equals(HATCH)) part = LargeFactoryComponent.EXPANDED_PATTERN_HATCH;
+                        if (pos.equals(PROCESS_HATCH)) part = LargeFactoryComponent.PROCESS_CORE_HATCH;
                         level.setBlockAndUpdate(pos, part == LargeFactoryComponent.AIR ? Blocks.AIR.defaultBlockState() : LargeFactoryRegistration.block(part).defaultBlockState());
                     }
                     level.setBlockAndUpdate(HATCH.south(), AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState());
@@ -135,6 +137,18 @@ public final class LargeFactoryClientProbe {
                     if (hatch.passive()) hatch.togglePassive();
                     for (int i = 0; i < 144; i++) hatch.inventory().setItemDirect(i, PatternDetailsHelper.encodeProcessingPattern(
                             List.of(new GenericStack(AEItemKey.of(Items.STONE), i + 1)), List.of(new GenericStack(AEItemKey.of(Items.DIAMOND), (i + 1) * 2))));
+                    var processHatch = (LargeFactoryAuxBlockEntity) level.getBlockEntity(PROCESS_HATCH);
+                    var assemblyCore = new net.minecraft.world.item.ItemStack(
+                            LargeFactoryRegistration.PROCESS_CORES.get(LargeFactoryRecipeAccess.Process.ASSEMBLY).get());
+                    var simulationCore = new net.minecraft.world.item.ItemStack(
+                            LargeFactoryRegistration.PROCESS_CORES.get(LargeFactoryRecipeAccess.Process.SIMULATION).get());
+                    if (!processHatch.inventory().insertItem(0, assemblyCore.copy(), false).isEmpty())
+                        throw new AssertionError("process core hatch rejected first assembly core");
+                    if (processHatch.inventory().insertItem(1, assemblyCore.copy(), false).isEmpty()
+                            || !processHatch.inventory().getStackInSlot(1).isEmpty())
+                        throw new AssertionError("process core hatch allowed duplicate assembly core");
+                    if (!processHatch.inventory().insertItem(1, simulationCore.copy(), false).isEmpty())
+                        throw new AssertionError("process core hatch rejected distinct simulation core");
                     var controller = (LargeFactoryControllerBlockEntity) level.getBlockEntity(CONTROLLER);
                     controller.receiveEnergy(50_000_000, false);
                     open(CONTROLLER);
@@ -148,8 +162,16 @@ public final class LargeFactoryClientProbe {
                 });
                 case 3 -> {
                     assertScreen();
-                    if (((LargeFactoryMenu) mc.player.containerMenu).snapshot.operationsPerTick() != LargeFactoryOperationBudget.UNLIMITED)
+                    var snapshot = ((LargeFactoryMenu) mc.player.containerMenu).snapshot;
+                    if (snapshot.operationsPerTick() != LargeFactoryOperationBudget.UNLIMITED)
                         throw new AssertionError("unlimited T4 status missing");
+                    if (!snapshot.formed() || snapshot.unlockedProcesses() != 2)
+                        throw new AssertionError("expected formed controller with 2 unlocked process cores: " + snapshot);
+                    var hintMethod = LargeFactoryScreen.class.getDeclaredMethod("structureHint");
+                    hintMethod.setAccessible(true);
+                    String hint = ((net.minecraft.network.chat.Component) hintMethod.invoke(mc.screen)).getString();
+                    if (hint.contains("3×3×3") || !hint.contains("2 / 8"))
+                        throw new AssertionError("unexpected formed controller hint: " + hint);
                     capture("factory-controller-scale2.png"); server(() -> open(HATCH));
                 }
                 case 4 -> {
@@ -388,7 +410,7 @@ public final class LargeFactoryClientProbe {
                     String viewer = net.neoforged.fml.ModList.get().isLoaded("emi") ? "emi" : "jei";
                     capture("factory-" + viewer + "-structure-page.png");
                     Files.writeString(mc.gameDirectory.toPath().resolve("factory-client-result.txt"),
-                            "PASS: display disconnect, standby, animation and idle timeout, controller shared interactive preview, entries view toggle, all 12 block + 9 item independent textures verified, world projection toggle and missing/wrong-block captures, creative shell build with no materials and preserved held item, two registered " + viewer + " factory previews and native recipe screen.\n");
+                            "PASS: display disconnect, standby, animation and idle timeout, process core dedup and controller summary, controller shared interactive preview, entries view toggle, all 12 block + 9 item independent textures verified, world projection toggle and missing/wrong-block captures, creative shell build with no materials and preserved held item, two registered " + viewer + " factory previews and native recipe screen.\n");
                     done = true; mc.stop();
                 }
             }
