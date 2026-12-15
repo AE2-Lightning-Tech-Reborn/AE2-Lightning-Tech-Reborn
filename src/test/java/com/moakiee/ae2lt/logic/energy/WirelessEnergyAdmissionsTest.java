@@ -6,19 +6,18 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-class WirelessEnergyAdmissionsTest {
+class WirelessEnergyAdmissionsTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"QUEUED", "WAITING", "NO_INCREMENT", "NO_STORED_ENERGY"})
     void legacyAndPendingRecordsRemainTerminalAcrossSaveAndReload(String state) {
         var row = new CompoundTag();
         var generation = UUID.randomUUID();
         var actor = UUID.randomUUID();
-        row.store("generation", net.minecraft.core.UUIDUtil.CODEC, generation);
-        row.store("actor", net.minecraft.core.UUIDUtil.CODEC, actor);
+        com.moakiee.ae2lt.recipe.compat.LegacyNbtUuid.put(row, "generation", generation);
+        com.moakiee.ae2lt.recipe.compat.LegacyNbtUuid.put(row, "actor", actor);
         row.putInt("frequency", 3);
         row.putString("dimension", "minecraft:overworld");
         row.putLong("pos", new BlockPos(1, 64, 2).asLong());
@@ -37,11 +36,11 @@ class WirelessEnergyAdmissionsTest {
             var saved = root.getListOrEmpty("attempts");
             assertEquals(1, saved.size());
             var retained = saved.getCompoundOrEmpty(0);
-            assertEquals(expected, retained.getString("state").orElseThrow());
-            assertEquals(generation, retained.read("generation", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
-            assertEquals(actor, retained.read("actor", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
-            assertEquals(100, retained.getLong("offered").orElseThrow());
-            assertEquals(30, retained.getLong("accepted").orElseThrow());
+            assertEquals(expected, retained.getStringOr("state", ""));
+            assertEquals(generation, com.moakiee.ae2lt.recipe.compat.LegacyNbtUuid.get(retained, "generation"));
+            assertEquals(actor, com.moakiee.ae2lt.recipe.compat.LegacyNbtUuid.get(retained, "actor"));
+            assertEquals(100, retained.getLongOr("offered", 0));
+            assertEquals(30, retained.getLongOr("accepted", 0));
         }
     }
 }

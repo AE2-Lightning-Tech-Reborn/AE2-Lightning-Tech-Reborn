@@ -10,7 +10,7 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 
-class ManagementRowOrderTest {
+class ManagementRowOrderTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     private static List<ManagementRow> rows() {
         var ids = new ArrayList<UUID>();
         long[] edges = {0, 1, Long.MAX_VALUE, Long.MIN_VALUE, -1};

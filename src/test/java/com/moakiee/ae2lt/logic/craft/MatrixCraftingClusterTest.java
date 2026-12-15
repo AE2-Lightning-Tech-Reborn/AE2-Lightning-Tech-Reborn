@@ -32,7 +32,7 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
 
-class MatrixCraftingClusterTest {
+class MatrixCraftingClusterTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     private static final FakePattern PATTERN = new FakePattern();
     private static final AEKey OUTPUT = new TestKey("diamond");
 

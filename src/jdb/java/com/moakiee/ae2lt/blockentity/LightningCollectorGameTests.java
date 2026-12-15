@@ -16,7 +16,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
@@ -35,7 +35,7 @@ public final class LightningCollectorGameTests {
 
     private static LightningCollectorBlockEntity collector(GameTestHelper h, BlockPos pos, long initialHv) {
         h.setBlock(pos, ModBlocks.LIGHTNING_COLLECTOR.get());
-        h.setBlock(pos.above(), Blocks.LIGHTNING_ROD);
+        h.setBlock(pos.above(), Blocks.LIGHTNING_ROD.weathering().unaffected());
         h.setBlock(pos.below(), AEBlocks.CREATIVE_ENERGY_CELL.block());
         h.setBlock(pos.north(), AEBlocks.DRIVE.block());
         LightningCollectorBlockEntity collector = (LightningCollectorBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(pos));
@@ -58,7 +58,7 @@ public final class LightningCollectorGameTests {
     }
 
     private static LightningBolt bolt(GameTestHelper h, BlockPos pos, boolean natural) {
-        var bolt = EntityType.LIGHTNING_BOLT.create(h.getLevel(), net.minecraft.world.entity.EntitySpawnReason.TRIGGERED);
+        var bolt = EntityTypes.LIGHTNING_BOLT.create(h.getLevel(), net.minecraft.world.entity.EntitySpawnReason.TRIGGERED);
         h.assertTrue(bolt != null, "Lightning entity must be registered");
         bolt.setPos(Vec3.atBottomCenterOf(h.absolutePos(pos)));
         bolt.setVisualOnly(true);
@@ -116,7 +116,7 @@ public final class LightningCollectorGameTests {
         var collector = collector(h, POS, 0);
         h.setBlock(POS.above(), Blocks.AIR);
         // A rod beside the collector must not qualify as its top rod.
-        h.setBlock(POS.above().east(), Blocks.LIGHTNING_ROD);
+        h.setBlock(POS.above().east(), Blocks.LIGHTNING_ROD.weathering().unaffected());
         h.runAtTickTime(20, () -> {
             dispatch(bolt(h, POS.above(), false));
             dispatch(bolt(h, POS.above(), true));

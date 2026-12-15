@@ -14,6 +14,9 @@ import com.moakiee.ae2lt.blockentity.OverloadedIOPortBlockEntity;
 import com.moakiee.ae2lt.blockentity.OverloadedInterfaceBlockEntity;
 import com.moakiee.ae2lt.item.OverloadedFilterComponentItem;
 import com.moakiee.ae2lt.logic.transfer.OverloadedIOTransfer;
+import com.moakiee.ae2lt.machine.lightningassembly.LightningAssemblyChamberInventory;
+import com.moakiee.ae2lt.machine.lightningassembly.recipe.LightningAssemblyRecipe;
+import com.moakiee.ae2lt.machine.lightningassembly.recipe.LightningAssemblyRecipeInput;
 import com.moakiee.ae2lt.me.key.LightningKey;
 import com.moakiee.ae2lt.menu.Ae2ltSlotSemantics;
 import com.moakiee.ae2lt.menu.OverloadedIOPortMenu;
@@ -27,21 +30,31 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.*;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.component.CustomData;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.*;
-
-
 public final class OverloadedIOPortGameTests {
     private static final BlockPos POS = new BlockPos(2,2,2);
     private static final Map<Integer, Store> CELLS = new HashMap<>();
     private static boolean handlerRegistered;
     private static final AEKey STONE = AEItemKey.of(Items.STONE);
     private static final IActionSource SOURCE = IActionSource.empty();
+    private static final long BASE_CAP = 8_388_608L;
+    private static final IEnergySource UNLIMITED_POWER = (amount, mode, multiplier) -> amount;
+
+    private static final class TestEnergy implements IEnergySource {
+        double stored;
+        int payments;
+        TestEnergy(double stored) { this.stored = stored; }
+        @Override public double extractAEPower(double amount, Actionable mode, PowerMultiplier multiplier) {
+            double extracted = Math.min(stored, multiplier.multiply(amount));
+            if (mode == Actionable.MODULATE) { stored -= extracted; payments++; }
+            return multiplier.divide(extracted);
+        }
+    }
 
     static final class Store implements StorageCell {
         final Map<AEKey,Long> amounts = new LinkedHashMap<>();
@@ -93,7 +106,7 @@ public final class OverloadedIOPortGameTests {
     private static void fixture(GameTestHelper h,Consumer<OverloadedIOPortBlockEntity> run) {
         h.setBlock(POS,ModBlocks.OVERLOADED_IO_PORT.get());
         h.setBlock(POS.below(),AEBlocks.CREATIVE_ENERGY_CELL.block());
-        OverloadedIOPortBlockEntity be = (OverloadedIOPortBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(POS));
+        OverloadedIOPortBlockEntity be=(OverloadedIOPortBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(POS));
         h.startSequence().thenWaitUntil(()->h.assertTrue(be.getMainNode().isActive(),"powered and channelled AE2 node"))
                 .thenExecute(()->run.accept(be));
     }
@@ -117,7 +130,6 @@ public final class OverloadedIOPortGameTests {
         if (fuzzy) item.getUpgrades(stack).setItemDirect(1, AEItems.FUZZY_CARD.stack());
         return stack;
     }
-
     public static void filterEmptyEjectsRealCellAfterAllowedContentsAreDrained(GameTestHelper h) {
         fixture(h,be->{
             var target=new Store();mount(be,target);
@@ -136,7 +148,6 @@ public final class OverloadedIOPortGameTests {
                     "output cell persists excluded contents without retaining allowed contents");h.succeed();
         });
     }
-
     public static void filterEmptyBlacklistLeavesExcludedContentsInOutputCell(GameTestHelper h) {
         fixture(h,be->{
             var target=new Store();mount(be,target);var from=new Store();
@@ -149,7 +160,6 @@ public final class OverloadedIOPortGameTests {
                     && target.amounts.getOrDefault(STONE,0L)==1000 && !target.amounts.containsKey(dirt),"blacklisted contents remain owned by the output cell");h.succeed();
         });
     }
-
     public static void filterEmptyWithNoMatchingContentsEjectsWithoutTransfer(GameTestHelper h) {
         fixture(h,be->{
             var target=new Store();mount(be,target);var from=new Store();
@@ -162,7 +172,6 @@ public final class OverloadedIOPortGameTests {
                     && from.amounts.get(dirt)==128,"moving a filtered-empty cell does not move or charge a resource batch");h.succeed();
         });
     }
-
     public static void filterEmptyWaitsForRejectedResourcesButHalfStillEjects(GameTestHelper h) {
         fixture(h,be->{
             var target=new Store();target.insert=false;mount(be,target);var from=new Store();
@@ -182,7 +191,6 @@ public final class OverloadedIOPortGameTests {
                         && target.amounts.isEmpty(),"blocked HALF output retains both allowed and excluded resources");h.succeed();});
         });
     }
-
     public static void emptyFilterRulesStillRequireAnEntirelyEmptyCell(GameTestHelper h) {
         fixture(h,be->{
             var target=new Store();target.insert=false;mount(be,target);var from=new Store();from.amounts.put(STONE,1000L);
@@ -199,13 +207,14 @@ public final class OverloadedIOPortGameTests {
                         && target.amounts.getOrDefault(STONE,0L)==1000,"unrestricted filter ejects after all contents are drained");h.succeed();});
         });
     }
-
     public static void filteredEmptyChecksNewContentsAfterMultiTickScan(GameTestHelper h) {
         fixture(h,be->{
             var target=new Store();mount(be,target);var from=new Store();
             var dirt=AEItemKey.of(Items.DIRT);var diamond=AEItemKey.of(Items.DIAMOND);var iron=AEItemKey.of(Items.IRON_INGOT);
             from.amounts.put(STONE,100L);from.amounts.put(dirt,200L);from.amounts.put(iron,400L);
-            be.getFilterInventory().setItemDirect(0,filter(false,false,STONE,dirt,diamond));
+            var gold=AEItemKey.of(Items.GOLD_INGOT);var coal=AEItemKey.of(Items.COAL);var copper=AEItemKey.of(Items.COPPER_INGOT);
+            from.amounts.put(gold,100L);from.amounts.put(coal,100L);from.amounts.put(copper,100L);
+            be.getFilterInventory().setItemDirect(0,filter(false,false,STONE,dirt,gold,coal,copper,diamond));
             be.getInternalInventory().setItemDirect(0,cell(from));tick(be);
             from.amounts.put(diamond,300L);
             h.runAfterDelay(5,()->{tick(be);
@@ -217,7 +226,6 @@ public final class OverloadedIOPortGameTests {
                         && from.amounts.get(iron)==400,"next pass transfers the new key before ejecting with excluded contents");h.succeed();});
         });
     }
-
     public static void filteredEmptyInFillModeChecksTheCellNotTheNetwork(GameTestHelper h) {
         fixture(h,be->{
             var network=new Store();mount(be,network);var destination=new Store();var dirt=AEItemKey.of(Items.DIRT);
@@ -233,7 +241,6 @@ public final class OverloadedIOPortGameTests {
                         && destination.amounts.get(dirt)==128,"FILL uses the same filtered cell-empty condition");h.succeed();});
         });
     }
-
     public static void filterFillBlacklistSkipsUnwantedTypes(GameTestHelper h) {
         fixture(h,be->{
             var network=new Store();var dirt=AEItemKey.of(Items.DIRT);
@@ -242,23 +249,23 @@ public final class OverloadedIOPortGameTests {
             be.getFilterInventory().setItemDirect(0,filter(true,false,STONE));
             be.getInternalInventory().setItemDirect(0,cell(destination));tick(be);
             h.assertTrue(destination.amounts.getOrDefault(dirt,0L)==2000 && !destination.amounts.containsKey(STONE),"blacklist applies to network-to-cell transfers immediately");
-            h.assertTrue(network.amounts.get(STONE)==1000 && destination.probes==1,"ignored keys do not spend the one-type interval");
+            h.assertTrue(network.amounts.get(STONE)==1000 && destination.probes==3 && be.getLastBatches()==1,
+                    "only the permitted key is probed for storage and power and spends a batch");
             h.assertTrue(!be.getInternalInventory().getStackInSlot(0).isEmpty(),"filtered completion does not mean physically full");h.succeed();
         });
     }
-
     public static void filterReplacementInvalidatesScanWithoutResettingCooldown(GameTestHelper h) {
         fixture(h,be->{
             var target=new Store();mount(be,target);var from=new Store();
             // Keep the cell queued so this test can replace rules after a filtered drain completes.
             setMode(be,OperationMode.EMPTY,FullnessMode.FULL);
             var dirt=AEItemKey.of(Items.DIRT);var diamond=AEItemKey.of(Items.DIAMOND);
-            from.amounts.put(STONE,100L);from.amounts.put(dirt,200L);from.amounts.put(diamond,300L);
+            from.amounts.put(STONE,2*BASE_CAP);from.amounts.put(dirt,200L);from.amounts.put(diamond,300L);
             be.getFilterInventory().setItemDirect(0,filter(false,false,STONE,dirt));
             be.getInternalInventory().setItemDirect(0,cell(from));tick(be);
-            h.assertTrue(target.amounts.size()==1 && !target.amounts.containsKey(diamond),"initial whitelist applies");
+            h.assertTrue(target.amounts.size()==2 && !target.amounts.containsKey(diamond),"initial whitelist applies");
             be.getFilterInventory().setItemDirect(0,filter(false,false,diamond));tick(be);
-            h.assertTrue(target.amounts.size()==1,"filter swap cannot reset cooldown");
+            h.assertTrue(target.amounts.size()==2,"filter swap cannot reset cooldown");
             h.runAfterDelay(5,()->{tick(be);
                 h.assertTrue(target.amounts.getOrDefault(diamond,0L)==300 && from.amounts.size()==1,"old scan invalidated and cached rejection replaced");
                 be.getFilterInventory().setItemDirect(0,ItemStack.EMPTY);
@@ -266,7 +273,6 @@ public final class OverloadedIOPortGameTests {
             h.runAfterDelay(10,()->{tick(be);h.assertTrue(from.amounts.isEmpty() && target.amounts.size()==3,"removing filter allows remaining resource");h.succeed();});
         });
     }
-
     public static void filterSupportsFluidLightningAndExactComponents(GameTestHelper h) {
         var water=AEFluidKey.of(Fluids.WATER);
         var mixed=filter(false,false,water,LightningKey.HIGH_VOLTAGE);
@@ -286,7 +292,6 @@ public final class OverloadedIOPortGameTests {
                 h.assertTrue(target.amounts.getOrDefault(water,0L)==10_000 && target.amounts.getOrDefault(LightningKey.HIGH_VOLTAGE,0L)==200 && !target.amounts.containsKey(STONE),"fluid and lightning move, excluded items remain");h.succeed();});
         });
     }
-
     public static void filterInventoryPersistsAndDropsExactlyOnce(GameTestHelper h) {
         fixture(h,be->{
             var configured=filter(true,true,STONE);
@@ -294,12 +299,12 @@ public final class OverloadedIOPortGameTests {
             var two=configured.copyWithCount(2);
             h.assertTrue(be.getFilterInventory().insertItem(0,two,false).getCount()==1,"filter slot accepts exactly one component");
             var saved=be.saveWithFullMetadata(h.getLevel().registryAccess());
-            var restored=new OverloadedIOPortBlockEntity(be.getBlockPos(),be.getBlockState());restored.setLevel(h.getLevel());restored.loadTag(com.moakiee.ae2lt.recipe.compat.LegacyValueIo.input(saved, h.getLevel().registryAccess()));
+            var restored=new OverloadedIOPortBlockEntity(be.getBlockPos(),be.getBlockState());restored.setLevel(h.getLevel());restored.loadWithComponents(com.moakiee.ae2lt.recipe.compat.LegacyValueIo.input(saved, h.getLevel().registryAccess()));
             h.assertTrue(ItemStack.isSameItemSameComponents(restored.getFilterInventory().getStackInSlot(0),configured),"rules and upgrade cards survive save/load");
             var copied=new OverloadedIOPortBlockEntity(be.getBlockPos(),be.getBlockState());copied.setLevel(h.getLevel());
             copied.importSettings(SettingsFrom.MEMORY_CARD,be.exportSettings(SettingsFrom.MEMORY_CARD,null),null);
             h.assertTrue(copied.getFilterInventory().isEmpty(),"memory card cannot duplicate the component");
-            saved.remove("filterInventory");copied.loadTag(com.moakiee.ae2lt.recipe.compat.LegacyValueIo.input(saved, h.getLevel().registryAccess()));
+            saved.remove("filterInventory");copied.loadWithComponents(com.moakiee.ae2lt.recipe.compat.LegacyValueIo.input(saved, h.getLevel().registryAccess()));
             h.assertTrue(copied.getFilterInventory().isEmpty(),"old saves without a filter remain compatible");
             // AE2 spawns inventory drops from onRemove, separately from the block loot table.
             h.getLevel().destroyBlock(be.getBlockPos(),true);
@@ -314,13 +319,15 @@ public final class OverloadedIOPortGameTests {
     /** Counts structural work without relying on AEItemKey interning or a GC timing assumption. */
     private static final class CountingKey extends AEKey {
         final int value;
+        final AEKeyType type;
         int structuralCalls;
-        CountingKey(int value) { this.value=value; }
+        CountingKey(int value) { this(value,AEKeyType.items()); }
+        CountingKey(int value,AEKeyType type) { this.value=value;this.type=type; }
         @Override public int hashCode() { structuralCalls++;return value; }
         @Override public boolean equals(Object other) { structuralCalls++;return other instanceof CountingKey k && value==k.value; }
-        @Override public AEKeyType getType() { return AEKeyType.items(); }
+        @Override public AEKeyType getType() { return type; }
         @Override public AEKey dropSecondary() { return this; }
-        @Override public void toTag(net.minecraft.world.level.storage.ValueOutput output) { throw new UnsupportedOperationException(); }
+        @Override public void toTag(net.minecraft.world.level.storage.ValueOutput output) {}
         @Override public Object getPrimaryKey() { structuralCalls++;return Items.STONE; }
         @Override public Identifier getId() { return Identifier.parse("ae2lt:test_key"); }
         @Override public void writeToPacket(net.minecraft.network.RegistryFriendlyByteBuf out) { throw new UnsupportedOperationException(); }
@@ -328,7 +335,6 @@ public final class OverloadedIOPortGameTests {
         @Override public void addDrops(long amount,List<ItemStack> drops,net.minecraft.world.level.Level level,BlockPos pos) { throw new UnsupportedOperationException(); }
         @Override public boolean hasComponents() { return false; }
     }
-
     public static void filterCacheUsesIdentityForBothOutcomes(GameTestHelper h) {
         var configured=new CountingKey(1);
         var matcher=OverloadedFilterComponentItem.createMatcher(Set.of(configured),null,false);
@@ -348,10 +354,9 @@ public final class OverloadedIOPortGameTests {
         int coldCalls=variant.structuralCalls;for(int i=0;i<1000;i++)fuzzy.test(variant);
         h.assertTrue(variant.structuralCalls==coldCalls,"fuzzy cache hit avoids repeated rule scans");h.succeed();
     }
-
     public static void interfaceFilterRebuildInvalidatesCachedDecisions(GameTestHelper h) {
         h.setBlock(POS,ModBlocks.OVERLOADED_INTERFACE.get());
-        OverloadedInterfaceBlockEntity be = (OverloadedInterfaceBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(POS));var dirt=AEItemKey.of(Items.DIRT);
+        OverloadedInterfaceBlockEntity be=(OverloadedInterfaceBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(POS));var dirt=AEItemKey.of(Items.DIRT);
         be.getFilterInv().setItemDirect(0,filter(false,false,STONE));
         for(int i=0;i<10;i++)h.assertTrue(be.isInsertAllowedByFilter(STONE) && !be.isInsertAllowedByFilter(dirt),"interface uses same whitelist");
         be.getFilterInv().setItemDirect(0,filter(true,false,STONE));
@@ -359,7 +364,6 @@ public final class OverloadedIOPortGameTests {
         be.getFilterInv().setItemDirect(0,ItemStack.EMPTY);
         h.assertTrue(be.isInsertAllowedByFilter(STONE) && be.isInsertAllowedByFilter(dirt),"interface removal discards cached rejection");h.succeed();
     }
-
     public static void trillionItemsOneBatch(GameTestHelper h) {
         var from=new Store();var to=new Store();from.amounts.put(STONE,1_000_000_000_000L);
         var energy=new TestEnergy(1_000_000_000_000L);
@@ -369,13 +373,11 @@ public final class OverloadedIOPortGameTests {
         h.assertTrue(from.extractCalls==2&&to.insertCalls==4&&energy.payments==1&&energy.stored==0,
                 "constant storage calls and quantity-based power payment");h.succeed();
     }
-
     public static void nativeLongLimitDoesNotOverflow(GameTestHelper h) {
         var from=new Store();var to=new Store();from.amounts.put(STONE,Long.MAX_VALUE);
         var r=OverloadedIOTransfer.move(from,to,STONE,SOURCE,UNLIMITED_POWER);
         h.assertTrue(r.inserted()==Long.MAX_VALUE&&from.amounts.isEmpty()&&to.amounts.get(STONE)==Long.MAX_VALUE,"exact native long batch");h.succeed();
     }
-
     public static void partialCapacityAndRollback(GameTestHelper h) {
         var from=new Store();var to=new Store();from.amounts.put(STONE,1000L);to.capacity=37;
         var r=OverloadedIOTransfer.move(from,to,STONE,SOURCE,UNLIMITED_POWER);
@@ -385,7 +387,6 @@ public final class OverloadedIOPortGameTests {
         from.rejectRefund=true;r=OverloadedIOTransfer.move(from,to,STONE,SOURCE,UNLIMITED_POWER);
         h.assertTrue(r.remainder()==37&&from.amounts.get(STONE)==926,"unrefundable remainder remains owned");h.succeed();
     }
-
     public static void deniedExtractionAndInsufficientPowerDoNotMove(GameTestHelper h) {
         var from=new Store();var to=new Store();from.amounts.put(STONE,999L);from.extract=false;
         var r=OverloadedIOTransfer.move(from,to,STONE,SOURCE,(amount,mode,multiplier)->{throw new AssertionError("paid for denied extraction");});
@@ -394,7 +395,6 @@ public final class OverloadedIOPortGameTests {
         h.assertTrue(r.powerBlocked()&&from.extractCalls==2&&from.amounts.get(STONE)==999&&to.amounts.isEmpty(),
                 "no power means no mutation");h.succeed();
     }
-    @GameTest(template="pigmee_station_empty")
     public static void transferPowerMatchesAe2PoweredInsertAcrossResourceTypes(GameTestHelper h) {
         AEKey[] keys={STONE,AEFluidKey.of(Fluids.WATER),LightningKey.HIGH_VOLTAGE};
         for (var key:keys) {
@@ -418,13 +418,11 @@ public final class OverloadedIOPortGameTests {
         h.assertTrue(!result.powerBlocked()&&from.amounts.get(STONE)==1000&&energy.stored==1000
                 &&energy.payments==0,"rejected storage does not consume power or report power loss");h.succeed();
     }
-
     public static void actualItemCellAndDriveTransferAndPersist(GameTestHelper h) {
         h.setBlock(POS.west(),AEBlocks.DRIVE.block());
         var drive=(appeng.blockentity.storage.DriveBlockEntity)h.getLevel().getBlockEntity(h.absolutePos(POS.west()));
         drive.getInternalInventory().setItemDirect(0,AEItems.ITEM_CELL_256K.stack());
         fixture(h,be->{
-            be.getMatrixInventory().setItemDirect(0,new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get(),2));
             var stack=AEItems.ITEM_CELL_256K.stack();var cell=StorageCells.getCellInventory(stack,null);
             h.assertTrue(cell.insert(STONE,1_000_000,Actionable.MODULATE,SOURCE)==1_000_000,"seed real cell");cell.persist();
             be.getInternalInventory().setItemDirect(0,stack);tick(be);
@@ -435,7 +433,6 @@ public final class OverloadedIOPortGameTests {
             h.assertTrue(be.getLastBatches()==1,"one resource batch");h.succeed();
         });
     }
-
     public static void fluidAndLightningUseSameBulkPath(GameTestHelper h) {
         fixture(h,be->{
             var target=new Store();mount(be,target);
@@ -447,23 +444,55 @@ public final class OverloadedIOPortGameTests {
             h.assertTrue(water==20_000&&amount>0,"seed real fluid/lightning cells");
             be.getInternalInventory().setItemDirect(0,fluidStack);be.getInternalInventory().setItemDirect(1,lightningStack);tick(be);
             h.assertTrue(target.amounts.get(AEFluidKey.of(Fluids.WATER))==water,"fluid batch uses native mB exactly");
-            h.assertTrue(!target.amounts.containsKey(LightningKey.HIGH_VOLTAGE),"second type waits for its interval");
-            h.runAfterDelay(5,()->{tick(be);h.assertTrue(target.amounts.get(LightningKey.HIGH_VOLTAGE)==amount,"lightning key transferred without conversion");h.succeed();});
+            h.assertTrue(target.amounts.get(LightningKey.HIGH_VOLTAGE)==amount && be.getLastBatches()==2,
+                    "base budget handles fluid and lightning together without changing their native amounts");h.succeed();
         });
     }
-
+    public static void registeredOperationUnitsApplyInBothTransferDirections(GameTestHelper h) {
+        fixture(h,be->{
+            var customType=new AEKeyType(Identifier.fromNamespaceAndPath("ae2lt","io_test_resource"),
+                    CountingKey.class,Component.literal("IO test resource")) {
+                @Override public com.mojang.serialization.MapCodec<? extends AEKey> codec() { throw new UnsupportedOperationException(); }
+                @Override public AEKey readFromPacket(net.minecraft.network.RegistryFriendlyByteBuf data) { throw new UnsupportedOperationException(); }
+                @Override public int getAmountPerOperation() { return 4096; }
+            };
+            AEKey[] keys={STONE,AEFluidKey.of(Fluids.WATER),LightningKey.HIGH_VOLTAGE,new CountingKey(12345,customType)};
+            long[] caps={BASE_CAP,BASE_CAP*125,BASE_CAP,BASE_CAP*4096};
+            var network=new Store();mount(be,network);var from=new Store();
+            for(int i=0;i<keys.length;i++)from.amounts.put(keys[i],2*caps[i]);
+            be.getInternalInventory().setItemDirect(0,cell(from));tick(be);
+            for(int i=0;i<keys.length;i++)h.assertTrue(network.amounts.getOrDefault(keys[i],0L)==caps[i]
+                    && from.amounts.get(keys[i])==caps[i],"resource operation scale applies when emptying type "+i);
+            h.assertTrue(be.getLastBatches()==4,"all resource types share the four-attempt base budget");
+            var destination=new Store();setMode(be,OperationMode.FILL,FullnessMode.FULL);
+            be.getInternalInventory().setItemDirect(0,cell(destination));
+            h.runAfterDelay(5,()->{tick(be);
+                for(int i=0;i<keys.length;i++)h.assertTrue(destination.amounts.getOrDefault(keys[i],0L)==caps[i],
+                        "resource operation scale applies when filling type "+i);
+                h.succeed();
+            });
+        });
+    }
+    public static void maximumNativeAmountTransfersWithoutOverflow(GameTestHelper h) {
+        fixture(h,be->{
+            var target=new Store();mount(be,target);var from=new Store();
+            var water=AEFluidKey.of(Fluids.WATER);from.amounts.put(STONE,Long.MAX_VALUE);from.amounts.put(water,Long.MAX_VALUE);
+            be.getMatrixInventory().setItemDirect(0,new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get(),8));
+            be.getInternalInventory().setItemDirect(0,cell(from));tick(be);
+            h.assertTrue(target.amounts.get(STONE)==Long.MAX_VALUE && target.amounts.get(water)==Long.MAX_VALUE
+                    && from.amounts.isEmpty(),"item and scaled native amounts both reach long maximum without overflow");h.succeed();
+        });
+    }
     public static void sixCellsShareBudgetAndRotate(GameTestHelper h) {
         fixture(h,be->{
             var target=new Store();mount(be,target);
             for(int i=0;i<6;i++){var from=new Store();from.amounts.put(STONE,10_000L);be.getInternalInventory().setItemDirect(i,cell(from));}
-            tick(be);h.assertTrue(target.amounts.get(STONE)==10_000,"six cells share one batch per five ticks");
-            tick(be);h.assertTrue(target.amounts.get(STONE)==10_000,"same tick cannot spend budget twice");
-            h.runAfterDelay(4,()->{be.updateRedstoneState();tick(be);h.assertTrue(target.amounts.get(STONE)==10_000,"alerts cannot shorten default five-tick gap");});
-            h.runAfterDelay(5,()->{tick(be);h.assertTrue(target.amounts.get(STONE)==20_000,"next cell starts exactly after five ticks");});
-            h.runAfterDelay(25,()->{tick(be);h.assertTrue(target.amounts.get(STONE)==60_000,"all six cells served in rotation");h.succeed();});
+            tick(be);h.assertTrue(target.amounts.get(STONE)==40_000,"six cells share four attempts per five ticks");
+            tick(be);h.assertTrue(target.amounts.get(STONE)==40_000,"same tick cannot spend budget twice");
+            h.runAfterDelay(4,()->{be.updateRedstoneState();tick(be);h.assertTrue(target.amounts.get(STONE)==40_000,"alerts cannot shorten default five-tick gap");});
+            h.runAfterDelay(5,()->{tick(be);h.assertTrue(target.amounts.get(STONE)==60_000,"remaining two cells served after the shared interval");h.succeed();});
         });
     }
-
     public static void accelerationShortensIntervalWithoutRaisingBatchLimit(GameTestHelper h) {
         fixture(h,be->{
             var target=new Store();mount(be,target);var from=new Store();
@@ -477,16 +506,16 @@ public final class OverloadedIOPortGameTests {
             h.assertTrue(!be.getUpgrades().insertItem(4,AEItems.SPEED_CARD.stack(),false).isEmpty(),"fifth acceleration card rejected");
             h.assertTrue(be.getUpgrades().insertItem(4,AEItems.REDSTONE_CARD.stack(),false).isEmpty(),"redstone card fits alongside maximum speed");
             h.assertTrue(be.getTransferInterval()==1,"four speed cards plus redstone retain maximum rate");tick(be);
-            h.assertTrue(target.amounts.size()==1&&from.amounts.size()==199,"at most one type even at maximum speed");
-            tick(be);h.assertTrue(target.amounts.size()==1,"maximum speed still rejects duplicate same-tick work");
-            h.runAfterDelay(1,()->{tick(be);h.assertTrue(target.amounts.size()==2&&from.amounts.size()==198,"maximum speed processes next type on next tick");h.succeed();});
+            h.assertTrue(target.amounts.size()==4&&from.amounts.size()==196,"four attempts even at maximum speed");
+            tick(be);h.assertTrue(target.amounts.size()==4,"maximum speed still rejects duplicate same-tick work");
+            h.runAfterDelay(1,()->{tick(be);h.assertTrue(target.amounts.size()==8&&from.amounts.size()==192,"maximum speed processes four more types on next tick");h.succeed();});
         });
     }
-
     public static void removingAccelerationCannotResetCooldown(GameTestHelper h) {
         fixture(h,be->{
             var target=new Store();mount(be,target);var from=new Store();
-            from.amounts.put(STONE,1000L);from.amounts.put(AEItemKey.of(Items.DIAMOND),1000L);
+            BuiltInRegistries.ITEM.stream().filter(i->i!=Items.AIR).limit(6)
+                    .forEach(i->from.amounts.put(AEItemKey.of(i),1000L));
             for(int i=0;i<4;i++)be.getUpgrades().setItemDirect(i,AEItems.SPEED_CARD.stack());
             be.getInternalInventory().setItemDirect(0,cell(from));tick(be);
             be.getUpgrades().clear();
@@ -495,25 +524,113 @@ public final class OverloadedIOPortGameTests {
             var remaining=be.getInternalInventory().getStackInSlot(0);
             be.getInternalInventory().setItemDirect(0,ItemStack.EMPTY);
             be.getInternalInventory().setItemDirect(0,remaining);
-            h.runAfterDelay(4,()->{tick(be);h.assertTrue(target.amounts.size()==1,"card/settings/cell changes preserve default cooldown");});
-            h.runAfterDelay(5,()->{tick(be);h.assertTrue(target.amounts.size()==2,"new default interval is applied without resetting progress");h.succeed();});
+            h.runAfterDelay(4,()->{tick(be);h.assertTrue(target.amounts.size()==4,"card/settings/cell changes preserve default cooldown");});
+            h.runAfterDelay(5,()->{tick(be);h.assertTrue(target.amounts.size()==6,"new default interval is applied without resetting progress");h.succeed();});
         });
     }
-
+    public static void partitionedCellFindsLastKeyOnFirstCycle(GameTestHelper h) {
+        fixture(h, be -> {
+            var network = new Store();
+            BuiltInRegistries.ITEM.stream().filter(i -> i != Items.AIR).limit(1000)
+                    .forEach(i -> network.amounts.put(AEItemKey.of(i), 123L));
+            mount(be, network);
+            var ordered = new ArrayList<AEKey>();
+            for (var entry : be.getMainNode().getGrid().getStorageService().getCachedInventory()) {
+                ordered.add(entry.getKey());
+            }
+            var target = ordered.getLast();
+            var stack = AEItems.ITEM_CELL_256K.stack();
+            var config = ((ICellWorkbenchItem) stack.getItem()).getConfigInventory(stack);
+            config.setStack(0, new GenericStack(target, 1));
+            setMode(be, OperationMode.FILL, FullnessMode.HALF);
+            be.getInternalInventory().setItemDirect(0, stack);
+            tick(be);
+            var cell = StorageCells.getCellInventory(stack, null);
+            h.assertTrue(cell.getAvailableStacks().get(target) == 123 && network.amounts.size() == 999,
+                    "precise partition reaches the thousandth key in one cycle");
+            h.assertTrue(network.extractCalls == 2, "only the target is simulated and extracted");
+            h.succeed();
+        });
+    }
+    public static void fillIntersectsPartitionAndFilter(GameTestHelper h) {
+        fixture(h, be -> {
+            var network = new Store();
+            var dirt = AEItemKey.of(Items.DIRT);
+            var coal = AEItemKey.of(Items.COAL);
+            for (var key : List.of(STONE, dirt, coal)) network.amounts.put(key, 50L);
+            mount(be, network);
+            var stack = AEItems.ITEM_CELL_1K.stack();
+            var config = ((ICellWorkbenchItem) stack.getItem()).getConfigInventory(stack);
+            config.setStack(0, new GenericStack(STONE, 1));
+            config.setStack(1, new GenericStack(dirt, 1));
+            be.getFilterInventory().setItemDirect(0, filter(false, false, dirt, coal));
+            setMode(be, OperationMode.FILL, FullnessMode.HALF);
+            be.getInternalInventory().setItemDirect(0, stack);
+            tick(be);
+            h.assertTrue(network.amounts.equals(Map.of(STONE, 50L, coal, 50L))
+                    && StorageCells.getCellInventory(stack, null).getAvailableStacks().get(dirt) == 50,
+                    "only the intersection enters the real cell");
+            h.succeed();
+        });
+    }
+    public static void fuzzyFillFindsVariantsOnce(GameTestHelper h) {
+        fixture(h, be -> {
+            var network = new Store();
+            var pick = new ItemStack(Items.DIAMOND_PICKAXE);
+            var pristine = AEItemKey.of(pick.copy());
+            pick.setDamageValue(25);
+            var damaged = AEItemKey.of(pick);
+            for (var key : List.of(STONE, pristine, damaged)) network.amounts.put(key, 10L);
+            mount(be, network);
+            var destination = new Store();
+            be.getFilterInventory().setItemDirect(0, filter(false, true, pristine, damaged));
+            setMode(be, OperationMode.FILL, FullnessMode.HALF);
+            be.getInternalInventory().setItemDirect(0, cell(destination));
+            tick(be);
+            h.assertTrue(destination.amounts.equals(Map.of(pristine, 10L, damaged, 10L))
+                    && network.extractCalls == 4, "overlapping fuzzy candidates are deduplicated");
+            h.succeed();
+        });
+    }
+    public static void fillRetriesCappedKeyAndContinuesScanning(GameTestHelper h) {
+        fixture(h, be -> {
+            var network = new Store();
+            BuiltInRegistries.ITEM.stream().filter(i -> i != Items.AIR).limit(800)
+                    .forEach(i -> network.amounts.put(AEItemKey.of(i), 3 * BASE_CAP));
+            mount(be, network);
+            var destination = new Store();
+            var keys = be.getMainNode().getGrid().getStorageService().getCachedInventory();
+            destination.only = keys.iterator().next().getKey();
+            setMode(be, OperationMode.FILL, FullnessMode.HALF);
+            be.getInternalInventory().setItemDirect(0, cell(destination));
+            tick(be);
+            h.assertTrue(destination.amounts.getOrDefault(destination.only, 0L) == BASE_CAP, "first capped batch");
+            h.runAfterDelay(5, () -> {
+                tick(be);
+                h.assertTrue(destination.amounts.get(destination.only) == 2 * BASE_CAP && destination.probes == 516,
+                        "retry consumes one probe and leaves the remaining probes for the cursor");
+            });
+            h.runAfterDelay(10, () -> {
+                tick(be);
+                h.assertTrue(destination.amounts.get(destination.only) == 3 * BASE_CAP && destination.probes == 774,
+                        "capped key keeps progressing while the scan continues");
+                h.succeed();
+            });
+        });
+    }
     public static void blockedPrefixEventuallyReachesLateNetworkKey(GameTestHelper h) {
         fixture(h,be->{
             for(int i=0;i<4;i++)be.getUpgrades().setItemDirect(i,AEItems.SPEED_CARD.stack());
-            var network=new Store();BuiltInRegistries.ITEM.stream().filter(i->i!=Items.AIR).limit(36)
+            var network=new Store();BuiltInRegistries.ITEM.stream().filter(i->i!=Items.AIR).limit(300)
                     .forEach(i->network.amounts.put(AEItemKey.of(i),123L));mount(be,network);
             var ordered=new ArrayList<AEKey>();for(var e:be.getMainNode().getGrid().getStorageService().getCachedInventory())ordered.add(e.getKey());
             var destination=new Store();destination.only=ordered.getLast();
             setMode(be,OperationMode.FILL,FullnessMode.HALF);be.getInternalInventory().setItemDirect(0,cell(destination));tick(be);
             h.assertTrue(!be.getInternalInventory().getStackInSlot(0).isEmpty(),"budget exhaustion cannot prematurely eject HALF cell");
-            h.assertTrue(destination.probes<=1,"rejected keys spend the budget");
+            h.assertTrue(destination.probes==256 && network.extractCalls==0,"256 local rejections without network extraction");
             h.runAfterDelay(60,()->{h.assertTrue(destination.amounts.getOrDefault(destination.only,0L)==123,"late key reached through rejected prefix");h.succeed();});
         });
     }
-
     public static void filledOutputRetainsInputCell(GameTestHelper h) {
         fixture(h,be->{
             var target=new Store();mount(be,target);
@@ -524,7 +641,6 @@ public final class OverloadedIOPortGameTests {
             h.runAfterDelay(5,()->{tick(be);h.assertTrue(be.getInternalInventory().getStackInSlot(0).isEmpty(),"output removal wakes port");h.succeed();});
         });
     }
-
     public static void redstonePauseAndIgnore(GameTestHelper h) {
         fixture(h,be->{
             var target=new Store();mount(be,target);var from=new Store();from.amounts.put(STONE,500L);
@@ -536,21 +652,33 @@ public final class OverloadedIOPortGameTests {
             h.runAfterDelay(2,()->{tick(be);h.assertTrue(target.amounts.get(STONE)==500,"IGNORE works with redstone card installed");h.succeed();});
         });
     }
-
     public static void fullModeFillAndAutomationSides(GameTestHelper h) {
         fixture(h,be->{
             var network=new Store();network.amounts.put(STONE,1_000_000L);mount(be,network);
             be.getMatrixInventory().setItemDirect(0,new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get(),1));
             var destination=new Store();destination.capacity=123456;setMode(be,OperationMode.FILL,FullnessMode.FULL);
-            var stack=cell(destination);var top=new com.moakiee.ae2lt.recipe.compat.LegacyItemHandlerView(be.getExposedItemHandler(be.getTop()));var side=new com.moakiee.ae2lt.recipe.compat.LegacyItemHandlerView(be.getExposedItemHandler(Direction.NORTH));
-            h.assertTrue(top.insertItem(0,new ItemStack(Items.DIRT),false).getCount()==1,"automation rejects non-cells");
-            h.assertTrue(top.insertItem(0,stack,false).isEmpty(),"top accepts cell");
-            h.assertTrue(top.extractItem(0,1,false).isEmpty(),"input automation cannot pull unfinished cells");tick(be);
+            var stack=cell(destination);var top=be.getExposedItemHandler(be.getTop());var side=be.getExposedItemHandler(Direction.NORTH);
+            try (var transaction = net.neoforged.neoforge.transfer.transaction.Transaction.openRoot()) {
+                h.assertTrue(top.insert(0, net.neoforged.neoforge.transfer.item.ItemResource.of(Items.DIRT), 1, transaction) == 0,
+                        "automation rejects non-cells");
+                h.assertTrue(top.insert(0, net.neoforged.neoforge.transfer.item.ItemResource.of(stack), 1, transaction) == 1,
+                        "top accepts cell");
+                transaction.commit();
+            }
+            try (var transaction = net.neoforged.neoforge.transfer.transaction.Transaction.openRoot()) {
+                h.assertTrue(top.extract(0, top.getResource(0), 1, transaction) == 0,
+                        "input automation cannot pull unfinished cells");
+            }
+            tick(be);
             h.assertTrue(destination.amounts.get(STONE)==123456&&network.amounts.get(STONE)==876544,"full mode fits available capacity");
-            h.assertTrue(!side.extractItem(0,1,false).isEmpty(),"side exposes completed output cell");h.succeed();
+            try (var transaction = net.neoforged.neoforge.transfer.transaction.Transaction.openRoot()) {
+                h.assertTrue(side.extract(0, side.getResource(0), 1, transaction) == 1,
+                        "side exposes completed output cell");
+                transaction.commit();
+            }
+            h.succeed();
         });
     }
-
     public static void unrefundableContentsSurviveSaveAndDismantle(GameTestHelper h) {
         fixture(h,be->{
             var target=new Store();target.rejectActual=true;mount(be,target);var from=new Store();from.amounts.put(STONE,1_000_000L);from.rejectRefund=true;
@@ -559,9 +687,9 @@ public final class OverloadedIOPortGameTests {
             h.assertTrue(from.amounts.isEmpty()&&target.amounts.isEmpty()&&be.hasPendingTransfer(),"uncertain transfer held, not lost");
             be.getFilterInventory().setItemDirect(0,filter(false,false,AEItemKey.of(Items.DIRT)));
             var saved=be.saveWithFullMetadata(h.getLevel().registryAccess());
-            var restored=new OverloadedIOPortBlockEntity(be.getBlockPos(),be.getBlockState());restored.setLevel(h.getLevel());restored.loadTag(com.moakiee.ae2lt.recipe.compat.LegacyValueIo.input(saved, h.getLevel().registryAccess()));
+            var restored=new OverloadedIOPortBlockEntity(be.getBlockPos(),be.getBlockState());restored.setLevel(h.getLevel());restored.loadWithComponents(com.moakiee.ae2lt.recipe.compat.LegacyValueIo.input(saved, h.getLevel().registryAccess()));
             h.assertTrue(restored.hasPendingTransfer(),"pending survives save/load");
-            h.assertTrue(saved.contains("lastBatchTick") && restored.saveWithFullMetadata(h.getLevel().registryAccess()).getLongOr("lastBatchTick", 0)==saved.getLongOr("lastBatchTick", 0),"cooldown timestamp survives save/load");
+            h.assertTrue(saved.contains("lastBatchTick") && restored.saveWithFullMetadata(h.getLevel().registryAccess()).getLongOr("lastBatchTick", 0L)==saved.getLongOr("lastBatchTick", 0L),"cooldown timestamp survives save/load");
             var card=be.exportSettings(SettingsFrom.MEMORY_CARD,null);
             h.assertTrue(!card.has(ModDataComponents.IO_PORT_PENDING.get()),"memory card cannot copy owned resources");
             var drops=net.minecraft.world.level.block.Block.getDrops(be.getBlockState(),h.getLevel(),be.getBlockPos(),be);
@@ -574,11 +702,10 @@ public final class OverloadedIOPortGameTests {
             h.runAfterDelay(5,()->{tick(be);h.assertTrue(!be.hasPendingTransfer()&&target.amounts.get(STONE)==1_000_000,"pending retries exactly once even after filter excludes its key");h.succeed();});
         });
     }
-
     public static void newlyArrivedTypeIsCheckedBeforeHalfEjection(GameTestHelper h) {
         fixture(h,be->{
             for(int i=0;i<4;i++)be.getUpgrades().setItemDirect(i,AEItems.SPEED_CARD.stack());
-            var network=new Store();BuiltInRegistries.ITEM.stream().filter(i->i!=Items.AIR && i!=Items.DIAMOND).limit(12)
+            var network=new Store();BuiltInRegistries.ITEM.stream().filter(i->i!=Items.AIR && i!=Items.DIAMOND).limit(300)
                     .forEach(i->network.amounts.put(AEItemKey.of(i),123L));mount(be,network);
             var destination=new Store();destination.only=AEItemKey.of(Items.DIAMOND);
             setMode(be,OperationMode.FILL,FullnessMode.HALF);be.getInternalInventory().setItemDirect(0,cell(destination));tick(be);
@@ -589,16 +716,16 @@ public final class OverloadedIOPortGameTests {
             });
         });
     }
-
-    public static void nativeEnergyChargeIsPerBatchAndPreservesIdleReserve(GameTestHelper h) {
+    public static void nativeEnergyChargeMatchesExtendedIoAndLimitsPartialTransfers(GameTestHelper h) {
         h.setBlock(POS,ModBlocks.OVERLOADED_IO_PORT.get());h.setBlock(POS.below(),AEBlocks.ENERGY_CELL.block());
         var battery=(appeng.blockentity.networking.EnergyCellBlockEntity)h.getLevel().getBlockEntity(h.absolutePos(POS.below()));
         battery.injectAEPower(10000,Actionable.MODULATE);
-        OverloadedIOPortBlockEntity be = (OverloadedIOPortBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(POS));
+        OverloadedIOPortBlockEntity be=(OverloadedIOPortBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(POS));
         h.startSequence().thenWaitUntil(()->h.assertTrue(be.getMainNode().isActive(),"finite energy network boots"))
                 .thenExecute(()->{
-                    var target=new Store();mount(be,target);var from=new Store();from.amounts.put(STONE,1_000_000_000_000L);
-                    be.getMatrixInventory().setItemDirect(0,new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get(),16));
+                    h.assertTrue(be.getMainNode().getNode().getIdlePowerUsage()==1,"Extended IO idle drain is 1 AE/t");
+                    var target=new Store();mount(be,target);var from=new Store();from.amounts.put(STONE,1000L);
+                    be.getMatrixInventory().setItemDirect(0,new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get(),8));
                     var energy=be.getMainNode().getGrid().getEnergyService();double before=energy.getStoredPower();
                     be.getInternalInventory().setItemDirect(0,cell(from));tick(be);
                     h.assertTrue(Math.abs(before-energy.getStoredPower()-1000)<0.0001,"1000 items cost exactly 1000 AE");
@@ -613,44 +740,40 @@ public final class OverloadedIOPortGameTests {
                     });
                 });
     }
-
     public static void matrixInventoryLimitsPersistsAndDrops(GameTestHelper h) {
         fixture(h,be->{
             var matrix=ModItems.LIGHTNING_COLLAPSE_MATRIX.get();
             h.assertTrue(!be.getMatrixInventory().insertItem(0,new ItemStack(Items.DIRT),false).isEmpty(),"matrix slot rejects unrelated items");
-            int[] counts={0,1,15,16};
-            long[] caps={32768L,262144L,1L<<60,Long.MAX_VALUE};
+            int[] counts={0,1,7,8};
+            long[] caps={BASE_CAP,268_435_456L,1L<<58,Long.MAX_VALUE};
             for(int i=0;i<counts.length;i++) {
                 be.getMatrixInventory().setItemDirect(0,counts[i]==0?ItemStack.EMPTY:new ItemStack(matrix,counts[i]));
-                h.assertTrue(be.getBatchLimit()==Math.min(16,1+counts[i]) && be.getTransferCap()==caps[i],"matrix tier and long saturation: "+counts[i]);
+                h.assertTrue(be.getBatchLimit()==Math.min(16,4+2*counts[i]) && be.getTransferCap()==caps[i],"matrix tier and long saturation: "+counts[i]);
             }
-            h.assertTrue(be.getBatchLimit()==16 && be.getTransferCap()==Long.MAX_VALUE,"16th matrix increases amount only, not attempts");
+            h.assertTrue(be.getBatchLimit()==16 && be.getTransferCap()==Long.MAX_VALUE,"eighth matrix reaches the amount and attempt limits");
             be.getMatrixInventory().clear();
-            h.assertTrue(be.getMatrixInventory().insertItem(0,new ItemStack(matrix,64),true).getCount()==48
-                    && be.getMatrixInventory().isEmpty(),"simulation respects 16-matrix slot capacity");
-            h.assertTrue(be.getMatrixInventory().insertItem(0,new ItemStack(matrix,64),false).getCount()==48
-                    && be.getMatrixCount()==16,"real inventory and menu share the 16-matrix limit");
+            h.assertTrue(be.getMatrixInventory().insertItem(0,new ItemStack(matrix,64),true).getCount()==56
+                    && be.getMatrixInventory().isEmpty(),"simulation respects eight-matrix slot capacity");
+            h.assertTrue(be.getMatrixInventory().insertItem(0,new ItemStack(matrix,64),false).getCount()==56
+                    && be.getMatrixCount()==8,"real inventory and menu share the eight-matrix limit");
             var saved=be.saveWithFullMetadata(h.getLevel().registryAccess());
             var restored=new OverloadedIOPortBlockEntity(be.getBlockPos(),be.getBlockState());restored.setLevel(h.getLevel());
-            restored.loadTag(com.moakiee.ae2lt.recipe.compat.LegacyValueIo.input(saved, h.getLevel().registryAccess()));
-            h.assertTrue(restored.getMatrixCount()==16 && restored.getBatchLimit()==16 && restored.getTransferCap()==Long.MAX_VALUE,"matrix stack and throughput survive save/load");
+            restored.loadWithComponents(com.moakiee.ae2lt.recipe.compat.LegacyValueIo.input(saved, h.getLevel().registryAccess()));
+            h.assertTrue(restored.getMatrixCount()==8 && restored.getBatchLimit()==16 && restored.getTransferCap()==Long.MAX_VALUE,"matrix stack and throughput survive save/load");
             var copied=new OverloadedIOPortBlockEntity(be.getBlockPos(),be.getBlockState());copied.setLevel(h.getLevel());
             copied.importSettings(SettingsFrom.MEMORY_CARD,be.exportSettings(SettingsFrom.MEMORY_CARD,null),null);
             h.assertTrue(copied.getMatrixInventory().isEmpty(),"memory card cannot duplicate matrices");
-            saved.remove("matrix");copied.loadTag(com.moakiee.ae2lt.recipe.compat.LegacyValueIo.input(saved, h.getLevel().registryAccess()));
-            h.assertTrue(copied.getBatchLimit()==1 && copied.getTransferCap()==32768,"legacy saves without matrices retain base throughput");
             h.getLevel().destroyBlock(be.getBlockPos(),true);
             var drops=h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
                     new net.minecraft.world.phys.AABB(be.getBlockPos()).inflate(1));
             h.assertTrue(drops.stream().map(net.minecraft.world.entity.item.ItemEntity::getItem)
-                    .filter(s->s.is(matrix)).mapToInt(ItemStack::getCount).sum()==16,"ordinary break returns all matrices exactly once");
+                    .filter(s->s.is(matrix)).mapToInt(ItemStack::getCount).sum()==8,"ordinary break returns all matrices exactly once");
             be.clearContent();h.assertTrue(be.getMatrixInventory().isEmpty(),"clearing block clears matrix inventory");h.succeed();
         });
     }
-
     public static void maximumMatricesShareSixteenAttemptsAcrossSixInputs(GameTestHelper h) {
         fixture(h,be->{
-            be.getMatrixInventory().setItemDirect(0,new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get(),16));
+            be.getMatrixInventory().setItemDirect(0,new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get(),8));
             for(int i=0;i<4;i++)be.getUpgrades().setItemDirect(i,AEItems.SPEED_CARD.stack());
             var target=new Store();mount(be,target);var sources=new ArrayList<Store>();
             for(int slot=0;slot<6;slot++) {
@@ -661,78 +784,131 @@ public final class OverloadedIOPortGameTests {
             // Output cells remain output cells even at maximum throughput.
             var outputStore=new Store();outputStore.amounts.put(AEItemKey.of(Items.DIAMOND),1234L);
             be.getInternalInventory().setItemDirect(6,cell(outputStore));tick(be);
-            h.assertTrue(target.amounts.values().stream().mapToLong(Long::longValue).sum()==1600 && be.getLastBatches()==16,"six cells share 16 attempts, not 16 each");
+            h.assertTrue(target.amounts.values().stream().mapToLong(Long::longValue).sum()==1600 && be.getLastBatches()==16,"six cells share sixteen attempts");
             h.assertTrue(sources.stream().allMatch(s->s.amounts.size()==17||s.amounts.size()==18),"all six inputs receive round-robin service");
-            tick(be);h.assertTrue(target.amounts.values().stream().mapToLong(Long::longValue).sum()==1600,"same-tick alert cannot spend another 16 attempts");
+            tick(be);h.assertTrue(target.amounts.values().stream().mapToLong(Long::longValue).sum()==1600,"same-tick alert cannot spend another sixteen attempts");
             h.runAfterDelay(1,()->{tick(be);
-                h.assertTrue(target.amounts.values().stream().mapToLong(Long::longValue).sum()==3200,"next tick permits the next 16 attempts");
+                h.assertTrue(target.amounts.values().stream().mapToLong(Long::longValue).sum()==3200,"next tick permits the next sixteen attempts");
                 h.assertTrue(outputStore.extractCalls==0 && outputStore.amounts.get(AEItemKey.of(Items.DIAMOND))==1234,"output slots are never parallel inputs");h.succeed();});
         });
     }
-
-    public static void rejectedKeysSpendMatrixBudgetWithoutPrematureHalfEjection(GameTestHelper h) {
+    public static void matrixScanStopsAt1024BeforeHalfEjection(GameTestHelper h) {
         fixture(h,be->{
-            be.getMatrixInventory().setItemDirect(0,new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get(),16));
-            var network=new Store();BuiltInRegistries.ITEM.stream().filter(i->i!=Items.AIR).limit(20)
+            be.getMatrixInventory().setItemDirect(0,new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get(),8));
+            var network=new Store();BuiltInRegistries.ITEM.stream().filter(i->i!=Items.AIR).limit(1050)
                     .forEach(i->network.amounts.put(AEItemKey.of(i),123L));mount(be,network);
             var ordered=new ArrayList<AEKey>();for(var e:be.getMainNode().getGrid().getStorageService().getCachedInventory())ordered.add(e.getKey());
             var destination=new Store();destination.only=ordered.getLast();setMode(be,OperationMode.FILL,FullnessMode.HALF);
             be.getInternalInventory().setItemDirect(0,cell(destination));tick(be);
-            h.assertTrue(destination.probes==16 && destination.amounts.isEmpty() && !be.getInternalInventory().getStackInSlot(0).isEmpty(),"16 rejected types exhaust budget without completing HALF");
+            h.assertTrue(destination.probes==1024 && destination.amounts.isEmpty() && !be.getInternalInventory().getStackInSlot(0).isEmpty(),"1024 rejected types exhaust budget without completing HALF");
             h.runAfterDelay(5,()->{tick(be);
                 h.assertTrue(destination.amounts.getOrDefault(destination.only,0L)==123 && !be.getInternalInventory().getStackInSlot(0).isEmpty(),"next round reaches late key and retains a progressing HALF cell");h.succeed();});
         });
     }
-
+    public static void menuRemovalRestoresBaseThroughput(GameTestHelper h) {
+        fixture(h,be->{
+            var player=FakePlayerFactory.get(h.getLevel(),new GameProfile(UUID.randomUUID(),"IoMatrixRemoval"));
+            for (var click : List.of(ContainerInput.PICKUP,ContainerInput.QUICK_MOVE,ContainerInput.SWAP,ContainerInput.THROW)) {
+                player.getInventory().clearContent();
+                be.getMatrixInventory().setItemDirect(0,new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get(),8));
+                var menu=new OverloadedIOPortMenu(7,player.getInventory(),be);
+                player.containerMenu=menu;
+                var slot=menu.getSlots(Ae2ltSlotSemantics.OVERLOADED_IO_MATRIX).getFirst();
+                menu.broadcastChanges();
+                h.assertTrue(menu.transferCap==Long.MAX_VALUE && menu.batchLimit==16,"installed matrices update menu");
+                menu.clicked(slot.index,click==ContainerInput.THROW?1:0,click,player);
+                menu.broadcastChanges();
+                h.assertTrue(be.getMatrixInventory().isEmpty() && be.getMatrixCount()==0,
+                        click+" removes matrices from the real server inventory");
+                h.assertTrue(be.getTransferCap()==BASE_CAP && be.getBatchLimit()==4
+                        && menu.transferCap==BASE_CAP && menu.batchLimit==4,
+                        click+" restores server and menu limits");
+                menu.setCarried(ItemStack.EMPTY);
+                menu.removed(player);
+                player.containerMenu=player.inventoryMenu;
+            }
+            h.succeed();
+        });
+    }
+    public static void reloadingEmptyMatrixSlotClearsPreviousBonus(GameTestHelper h) {
+        fixture(h,be->{
+            var registries=h.getLevel().registryAccess();
+            var empty=new CompoundTag();be.saveAdditional(com.moakiee.ae2lt.recipe.compat.LegacyValueIo.output(empty,registries));
+            be.getMatrixInventory().setItemDirect(0,new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get(),8));
+            be.getFilterInventory().setItemDirect(0,filter(false,false,STONE));
+            var boosted=new CompoundTag();be.saveAdditional(com.moakiee.ae2lt.recipe.compat.LegacyValueIo.output(boosted,registries));
+            var restored=new OverloadedIOPortBlockEntity(be.getBlockPos(),be.getBlockState());
+            restored.loadTag(com.moakiee.ae2lt.recipe.compat.LegacyValueIo.input(boosted,registries));
+            h.assertTrue(restored.getTransferCap()==Long.MAX_VALUE,"load boosted state first");
+            restored.loadTag(com.moakiee.ae2lt.recipe.compat.LegacyValueIo.input(empty,registries));
+            h.assertTrue(restored.getMatrixInventory().isEmpty() && restored.getMatrixCount()==0
+                    && restored.getTransferCap()==BASE_CAP && restored.getBatchLimit()==4,
+                    "empty saved slot must replace previously installed matrices and their bonus");
+            h.assertTrue(restored.getFilterInventory().isEmpty(),"empty saved filter must also replace old rules");
+            h.succeed();
+        });
+    }
     public static void matrixChangesPreserveCooldownAndUpdateAmountCap(GameTestHelper h) {
         fixture(h,be->{
-            var target=new Store();mount(be,target);var from=new Store();from.amounts.put(STONE,1_000_000L);
-            from.amounts.put(AEItemKey.of(Items.DIRT),1_000_000L);from.amounts.put(AEItemKey.of(Items.DIAMOND),1_000_000L);
+            var target=new Store();mount(be,target);var from=new Store();
+            BuiltInRegistries.ITEM.stream().filter(i->i!=Items.AIR).limit(20)
+                    .forEach(i->from.amounts.put(AEItemKey.of(i),1_000_000_000L));
             be.getInternalInventory().setItemDirect(0,cell(from));tick(be);
-            h.assertTrue(target.amounts.values().stream().mapToLong(Long::longValue).sum()==32768,"zero matrices cap the first type at 32K");
+            h.assertTrue(target.amounts.size()==4 && target.amounts.values().stream().allMatch(n->n==BASE_CAP),
+                    "zero matrices process four types at the base amount cap");
             be.getMatrixInventory().setItemDirect(0,new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get(),1));tick(be);
-            h.assertTrue(target.amounts.size()==1,"matrix insertion cannot reset cooldown");
-            h.runAfterDelay(4,()->{tick(be);h.assertTrue(target.amounts.size()==1,"default interval still five ticks with a matrix");});
+            h.assertTrue(target.amounts.size()==4,"matrix insertion cannot reset cooldown");
+            h.runAfterDelay(4,()->{tick(be);h.assertTrue(target.amounts.size()==4,"default interval still five ticks with a matrix");});
             h.runAfterDelay(5,()->{tick(be);
                 // The grid may already have run this round before this explicit duplicate tick.
-                h.assertTrue(target.amounts.size()==3
-                        && target.amounts.values().stream().filter(n->n==262144).count()==2
-                        && target.amounts.values().stream().mapToLong(Long::longValue).sum()==32768+2*262144,
-                        "one matrix adds one attempt and multiplies amount by eight: "+target.amounts);
+                h.assertTrue(target.amounts.size()==10
+                        && target.amounts.values().stream().filter(n->n==268_435_456L).count()==6
+                        && target.amounts.values().stream().mapToLong(Long::longValue).sum()==4*BASE_CAP+6*268_435_456L,
+                        "one matrix adds two attempts and multiplies amount by thirty-two: "+target.amounts);
                 h.assertTrue(!be.getInternalInventory().getStackInSlot(0).isEmpty(),"partially drained cell remains in input");
                 be.getMatrixInventory().clear();tick(be);
             });
             h.runAfterDelay(10,()->{tick(be);
-                h.assertTrue(target.amounts.values().stream().mapToLong(Long::longValue).sum()==2*32768+2*262144,"removal restores both limits for the next round");h.succeed();});
+                h.assertTrue(target.amounts.size()==14 && target.amounts.values().stream().mapToLong(Long::longValue).sum()==8*BASE_CAP+6*268_435_456L,
+                        "removal restores both limits for the next round");h.succeed();});
         });
     }
-
     public static void cappedTransfersKeepFilteredCellUntilAllowedResourcesAreGone(GameTestHelper h) {
         fixture(h,be->{
-            var target=new Store();mount(be,target);var stack=AEItems.ITEM_CELL_256K.stack();var from=StorageCells.getCellInventory(stack,null);
-            var dirt=AEItemKey.of(Items.DIRT);from.insert(STONE,65553,Actionable.MODULATE,SOURCE);from.insert(dirt,128,Actionable.MODULATE,SOURCE);from.persist();
+            var target=new Store();mount(be,target);var from=new Store();var stack=cell(from);
+            var dirt=AEItemKey.of(Items.DIRT);from.amounts.put(STONE,2*BASE_CAP+17);from.amounts.put(dirt,128L);
             be.getFilterInventory().setItemDirect(0,filter(false,false,STONE));be.getInternalInventory().setItemDirect(0,stack);tick(be);
-            h.assertTrue(target.amounts.getOrDefault(STONE,0L)==32768 && !be.getInternalInventory().getStackInSlot(0).isEmpty(),"cap does not make a partially drained cell filtered-empty");
-            h.runAfterDelay(5,()->{tick(be);h.assertTrue(target.amounts.getOrDefault(STONE,0L)==65536 && !be.getInternalInventory().getStackInSlot(0).isEmpty(),"second capped batch still waits for remainder");});
+            h.assertTrue(target.amounts.getOrDefault(STONE,0L)==BASE_CAP && !be.getInternalInventory().getStackInSlot(0).isEmpty(),"cap does not make a partially drained cell filtered-empty");
+            h.runAfterDelay(5,()->{tick(be);h.assertTrue(target.amounts.getOrDefault(STONE,0L)==2*BASE_CAP && !be.getInternalInventory().getStackInSlot(0).isEmpty(),"second capped batch still waits for remainder");});
             h.runAfterDelay(10,()->{tick(be);
                 var output=StorageCells.getCellInventory(be.getInternalInventory().getStackInSlot(6),null);
-                h.assertTrue(target.amounts.getOrDefault(STONE,0L)==65553 && be.getInternalInventory().getStackInSlot(0).isEmpty()
+                h.assertTrue(target.amounts.getOrDefault(STONE,0L)==2*BASE_CAP+17 && be.getInternalInventory().getStackInSlot(0).isEmpty()
                         && output!=null && output.getAvailableStacks().get(dirt)==128 && output.getAvailableStacks().get(STONE)==0,"final partial batch ejects the real cell with only excluded contents");h.succeed();});
         });
     }
-
     public static void cappedTransferRollbackConservesRemainder(GameTestHelper h) {
-        var from=new Store();var to=new Store();from.amounts.put(STONE,1_000_000L);to.rejectActual=true;int[] paid={0};
-        var result=OverloadedIOTransfer.move(from,to,STONE,SOURCE,()->{paid[0]++;return true;},32768);
-        h.assertTrue(result.inserted()==0 && result.remainder()==0 && from.amounts.get(STONE)==1_000_000 && paid[0]==1,"capped rejected insertion refunds the entire extracted batch");
-        from.rejectRefund=true;result=OverloadedIOTransfer.move(from,to,STONE,SOURCE,()->true,32768);
-        h.assertTrue(result.remainder()==32768 && from.amounts.get(STONE)==967232 && to.amounts.isEmpty(),"unrefundable pending amount is capped and conserves total resources");
-        var noWork=OverloadedIOTransfer.move(from,to,STONE,SOURCE,()->{throw new AssertionError("zero cap must not charge");},0);
+        var from=new Store();var to=new Store();from.amounts.put(STONE,20_000_000L);to.rejectActual=true;
+        var energy=new TestEnergy(20_000_000);
+        var result=OverloadedIOTransfer.move(from,to,STONE,SOURCE,energy,BASE_CAP);
+        h.assertTrue(result.inserted()==0 && result.remainder()==0 && from.amounts.get(STONE)==20_000_000
+                && energy.payments==1&&energy.stored==20_000_000-BASE_CAP,"capped rejected insertion refunds the entire extracted batch");
+        from.rejectRefund=true;result=OverloadedIOTransfer.move(from,to,STONE,SOURCE,UNLIMITED_POWER,BASE_CAP);
+        h.assertTrue(result.remainder()==BASE_CAP && from.amounts.get(STONE)==20_000_000-BASE_CAP && to.amounts.isEmpty(),"unrefundable pending amount is capped and conserves total resources");
+        var noWork=OverloadedIOTransfer.move(from,to,STONE,SOURCE,(amount,mode,multiplier)->{throw new AssertionError("zero cap must not charge");},0);
         h.assertTrue(noWork.inserted()==0 && noWork.remainder()==0,"zero cap does no work");h.succeed();
     }
-
     public static void recipeAndMenuRegistration(GameTestHelper h) {
-        h.assertTrue(com.moakiee.ae2lt.debug.NativeSyncTestAccess.manager(h.getLevel()).byKey(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, Identifier.parse("ae2lt:lightning_assembly/overloaded_io_port"))).isPresent(),"assembly recipe loaded");
+        var recipe=(LightningAssemblyRecipe)NativeSyncTestAccess.manager(h.getLevel())
+                .byKey(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE,
+                        Identifier.parse("ae2lt:lightning_assembly/overloaded_io_port"))).orElseThrow().value();
+        var inputs=new LightningAssemblyChamberInventory(null);
+        inputs.setStackInSlot(0,new ItemStack(AEBlocks.IO_PORT.block(),4));
+        inputs.setStackInSlot(1,AEItems.ENGINEERING_PROCESSOR.stack(64));
+        inputs.setStackInSlot(2,new ItemStack(ModBlocks.OVERLOAD_MACHINE_FRAME.get(),2));
+        h.assertTrue(!recipe.matches(LightningAssemblyRecipeInput.fromInventory(inputs),h.getLevel()),"overload singularity is required");
+        inputs.setStackInSlot(3,new ItemStack(ModItems.OVERLOAD_SINGULARITY.get()));
+        h.assertTrue(recipe.matches(LightningAssemblyRecipeInput.fromInventory(inputs),h.getLevel()),
+                "four IO ports, sixty-four engineering processors, two frames and one overload singularity match");
         h.assertTrue(ModMenuTypes.OVERLOADED_IO_PORT.get()==com.moakiee.ae2lt.menu.OverloadedIOPortMenu.TYPE,"menu registered");
         fixture(h,be->{h.assertTrue(h.getLevel().getCapability(Capabilities.Item.BLOCK,be.getBlockPos(),Direction.UP)!=null,"item capability registered");h.succeed();});
     }

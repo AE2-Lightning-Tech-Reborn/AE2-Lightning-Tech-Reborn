@@ -9,7 +9,7 @@ import net.minecraft.world.level.Level;
 import appeng.api.crafting.IPatternDetails;
 
 /** Executable regression coverage of the three P2 review comments on PR #12. */
-class Pr12ReviewFixRegressionTest {
+class Pr12ReviewFixRegressionTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     @BeforeAll static void bootstrap() {
         if (net.neoforged.fml.loading.LoadingModList.get() == null) {
             net.neoforged.fml.loading.LoadingModList.of(List.of(), List.of(), List.of(), List.of(), java.util.List.of(), Map.of());

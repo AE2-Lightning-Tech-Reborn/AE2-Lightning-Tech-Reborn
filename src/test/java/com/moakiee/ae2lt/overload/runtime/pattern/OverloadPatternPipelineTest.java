@@ -45,7 +45,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 /** Exercises the LT payload/runtime boundary against TB and AE2's real primary-only catalog. */
-class OverloadPatternPipelineTest {
+class OverloadPatternPipelineTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     @BeforeAll
     static void bootstrap() {
         if (LoadingModList.get() == null)
@@ -162,7 +162,7 @@ class OverloadPatternPipelineTest {
         var registry = Proxy.newProxyInstance(OverloadPatternPipelineTest.class.getClassLoader(),
                 new Class<?>[] {net.minecraft.core.Registry.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "byNameCodec" -> codec;
-                    case "get" -> appeng.api.stacks.AEKeyType.items().getId().equals(args[0])
+                    case "getValue" -> appeng.api.stacks.AEKeyType.items().getId().equals(args[0])
                             ? appeng.api.stacks.AEKeyType.items() : null;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });

@@ -1,6 +1,5 @@
 package com.moakiee.ae2lt.mixin.recipeviewer;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -17,14 +16,23 @@ import org.junit.jupiter.params.provider.CsvSource;
 class RecipeViewerMixinPluginTest {
     private static final String MIXIN_PACKAGE = "com.moakiee.ae2lt.mixin.recipeviewer.jeisupply.";
 
-    @Test
-    void targetJeiUsesOnlyTheContextTransferHook() {
+    @ParameterizedTest
+    @CsvSource({
+            "29.6.0.30",
+            "29.47.0.109",
+            "31.3.0.1"
+    })
+    void enablesTheNativeTransferService(String version) {
         var plugin = new RecipeViewerMixinPlugin();
-        plugin.configureJeiTransfer(modFile("31.23.0.131"));
-        assertFalse(plugin.shouldApplyMixin("", MIXIN_PACKAGE + "JeiWirelessSupplyMixin"));
-        assertTrue(plugin.shouldApplyMixin("", MIXIN_PACKAGE + "JeiWirelessSupplyServiceMixin"));
-        assertTrue(plugin.shouldApplyMixin("", MIXIN_PACKAGE + "JeiWirelessSupplyContextAccessor"));
-        assertTrue(plugin.shouldApplyMixin("", "com.moakiee.ae2lt.mixin.recipeviewer.jei.JeiRecipeTransferButtonControllerMixin"));
+        plugin.configureJeiTransfer(modFile(version));
+
+        assertFalse(applies(plugin, "JeiWirelessSupplyMixin"));
+        assertTrue(applies(plugin, "JeiWirelessSupplyServiceMixin"));
+        assertFalse(applies(plugin, "JeiWirelessSupplyContextAccessor"));
+        assertTrue(plugin.shouldApplyMixin("unused",
+                "com.moakiee.ae2lt.mixin.recipeviewer.jei.JeiRecipeTransferButtonControllerMixin"));
+        assertFalse(plugin.shouldApplyMixin("unused",
+                "com.moakiee.ae2lt.mixin.recipeviewer.jei.JeiEncodePatternTransferMixin"));
     }
 
     @Test
@@ -37,6 +45,19 @@ class RecipeViewerMixinPluginTest {
         assertFalse(applies(plugin, "JeiWirelessSupplyContextAccessor"));
         assertFalse(plugin.shouldApplyMixin("unused",
                 "com.moakiee.ae2lt.mixin.recipeviewer.jei.JeiRecipeTransferButtonControllerMixin"));
+    }
+
+    @Test
+    void missingOptionalApiDisablesItsUncompiledMixinsEvenWhenTheModIsPresent() {
+        var plugin = new RecipeViewerMixinPlugin();
+        plugin.configureJeiTransfer(modFile("29.47.0.109"));
+        plugin.configureOptionalViewers(true, true);
+        for (var mixin : List.of("emi.EmiEncodePatternTransferMixin", "emi.EmiRecipeTransferResultAccessor",
+                "useless.OmniversalPatternJeiTransferMixin")) {
+            var name = "com.moakiee.ae2lt.mixin.recipeviewer." + mixin;
+            boolean compiled = getClass().getClassLoader().getResource(name.replace('.', '/') + ".class") != null;
+            if (!compiled) assertFalse(plugin.shouldApplyMixin("unused", name));
+        }
     }
 
     private static boolean applies(RecipeViewerMixinPlugin plugin, String mixin) {

@@ -12,7 +12,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
 import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCpuPool;
-import com.moakiee.ae2lt.mixin.thunderbolt.TianshuAlgorithmProviderEligibilityMixin;
+import com.moakiee.ae2lt.test.UntransformedMixinFixture;
 import com.moakiee.thunderbolt.api.crafting.CraftingAlgorithmProvider;
 import com.moakiee.thunderbolt.api.crafting.CraftingAlgorithmSelection;
 import com.moakiee.thunderbolt.api.crafting.CraftingPlanningEngine;
@@ -32,7 +32,7 @@ import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Set;
 
-class TianshuPlanningBoundaryTest {
+class TianshuPlanningBoundaryTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     private static final PlanningChoice TIANSHU = PlanningChoice.engine(ThunderboltV2PlanningEngine.ID);
     private static final PlanningChoice ECO = PlanningChoice.engine(BigCraftingPlanningPolicy.ECO_PLANNER);
     private static final PlanningChoice OTHER = PlanningChoice.engine(
@@ -41,6 +41,7 @@ class TianshuPlanningBoundaryTest {
     @BeforeAll
     static void registerPrivateEngines() {
         for (var choice : List.of(TIANSHU, ECO, OTHER)) {
+            if (CraftingPlanningEngines.isKnown(choice.engineId())) continue;
             CraftingPlanningEngines.register(proxy(CraftingPlanningEngine.class, (method, args) -> switch (method) {
                 case "id" -> choice.engineId();
                 case "getName" -> Component.literal(choice.engineId().toString());
@@ -144,8 +145,8 @@ class TianshuPlanningBoundaryTest {
 
     private static IGridNode addProvider(CraftingPlanningService service, CraftingAlgorithmProvider provider)
             throws Exception {
-        var hook = new TianshuAlgorithmProviderEligibilityMixin() {};
-        var method = TianshuAlgorithmProviderEligibilityMixin.class.getDeclaredMethod(
+        var hook = UntransformedMixinFixture.create("com.moakiee.ae2lt.mixin.thunderbolt.TianshuAlgorithmProviderEligibilityMixin");
+        var method = hook.getClass().getDeclaredMethod(
                 "ae2lt$canContributeSelection", IGridNode.class, Operation.class);
         method.setAccessible(true);
         var node = (IGridNode) Proxy.newProxyInstance(IGridNode.class.getClassLoader(),

@@ -138,7 +138,6 @@ public final class TianshuPatternUploadGameTests {
         });
     }
 
-    @net.minecraft.gametest.framework.GameTest(templateNamespace = "ae2lt", template = "workstation_test", timeoutTicks = 150)
     public static void multiplayerUploadUndo(GameTestHelper helper) {
         var level = helper.getLevel();
         var alice = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "UploadAlice"));
@@ -247,7 +246,6 @@ public final class TianshuPatternUploadGameTests {
         });
     }
 
-    @net.minecraft.gametest.framework.GameTest(templateNamespace = "ae2lt", template = "workstation_test", timeoutTicks = 200, batch = "closed_loop_upload_undo")
     public static void closedLoopUploadUndo(GameTestHelper helper) throws Exception {
         var level = helper.getLevel();
         var pos = helper.absolutePos(new BlockPos(3, 2, 3));

@@ -19,7 +19,7 @@ import net.minecraft.world.item.*;
 import net.neoforged.fml.loading.LoadingModList;
 import org.junit.jupiter.api.*;
 
-class Ae2LtExternalOverloadAccountingTest {
+class Ae2LtExternalOverloadAccountingTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     private final Object owner = new Object();
     private final UUID jobId = UUID.randomUUID();
     private final KeyCounter waiting = new KeyCounter();

@@ -3,6 +3,7 @@ package com.moakiee.ae2lt.client.provider;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -13,6 +14,7 @@ import appeng.client.gui.widgets.ToolboxPanel;
 import appeng.client.gui.style.Blitter;
 import appeng.client.gui.style.ScreenStyle;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.moakiee.ae2lt.test.UntransformedMixinFixture;
 import appeng.menu.slot.AppEngSlot;
 import appeng.util.inv.AppEngInternalInventory;
 import net.minecraft.SharedConstants;
@@ -23,7 +25,7 @@ import net.neoforged.fml.loading.LoadingModList;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-class ProviderPanelMergeTest {
+class ProviderPanelMergeTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     @BeforeAll
     static void bootstrap() {
         if (LoadingModList.get() == null) {
@@ -103,7 +105,26 @@ class ProviderPanelMergeTest {
         assertSame(panel, ProviderPanelMerge.merge("upgrades", panel, panel));
     }
 
+    @Test
+    void duplicateHandlingRequiresAnExplicitlyOwnedContainer() throws ReflectiveOperationException {
+        var hook = UntransformedMixinFixture.create("com.moakiee.ae2lt.mixin.client.ProviderWidgetContainerMixin");
+        var panels = new LinkedHashMap<String, ICompositeWidget>();
+        var panel = new UpgradesPanel(List.of());
+        panels.put("upgrades", panel);
+        var method = hook.getClass().getDeclaredMethod("ae2lt$mergeSharedProviderPanels",
+                Map.class, Object.class, Object.class, Operation.class);
+        method.setAccessible(true);
+        Operation<Object> put = args -> panels.put((String) args[1], (ICompositeWidget) args[2]);
 
+        // AE2 throws when put returns a previous widget. Other screens keep that result.
+        assertSame(panel, method.invoke(hook, panels, "upgrades", panel, put));
+        ((SharedProviderPanels) hook).ae2lt$enableSharedProviderPanels();
+        assertNull(method.invoke(hook, panels, "upgrades", panel, put));
+        assertSame(panel, panels.get("upgrades"));
+        assertEquals(1, panels.size());
+        panels.put("adapterCard", panel);
+        assertSame(panel, method.invoke(hook, panels, "adapterCard", panel, put));
+    }
 
     @Test
     @SuppressWarnings("unchecked")

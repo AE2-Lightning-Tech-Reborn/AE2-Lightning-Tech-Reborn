@@ -22,7 +22,7 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.Items;
 import net.neoforged.fml.loading.LoadingModList;
 
-class OverloadedInterfaceInventoryBindingTest {
+class OverloadedInterfaceInventoryBindingTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     @Test
     void storageBindingCanReadTheProxyWithoutReenteringTheConfigGetter() throws Exception {
         if (LoadingModList.get() == null) {
@@ -71,7 +71,10 @@ class OverloadedInterfaceInventoryBindingTest {
         private boolean binding;
 
         BindingLogic(IManagedGridNode node) {
-            super(node, null, Items.STONE, 1);
+            super(node, new com.moakiee.ae2lt.blockentity.OverloadedInterfaceBlockEntity(
+                    net.minecraft.core.BlockPos.ZERO,
+                    com.moakiee.ae2lt.registry.ModBlocks.OVERLOADED_INTERFACE.get().defaultBlockState()),
+                    Items.STONE, 1);
         }
 
         @Override

@@ -7,7 +7,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 
-class EnergyEscrowTest {
+class EnergyEscrowTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     @Test void partialReceiptAndRefusedRefundAreConserved() {
         var dirty = new AtomicInteger();
         var e = new EnergyEscrow(100, 0, dirty::incrementAndGet);

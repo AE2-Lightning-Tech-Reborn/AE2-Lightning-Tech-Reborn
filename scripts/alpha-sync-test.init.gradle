@@ -3,7 +3,7 @@ allprojects { afterEvaluate {
     sourceSets {
         alphaSyncTest {
             java.setSrcDirs(['src/jdb/java', 'src/cpuSelectionTest/java'])
-            java.setIncludes(["**/ArmorProtectionGameTests.java", "**/OverloadedIOPortGameTests.java", "**/MiningFactoryGameTests.java", "**/LightningCollectorGameTests.java", "**/RainbowPigmeeGameTests.java", "**/PhaseFlightGroundCrouchGameTests.java", "**/GlobalBatchAdaptersGameTests.java", "**/TianshuDeferredReturnsGameTests.java", "**/OverloadFactoryReactionGameTests.java", "**/CrystalCatalyzerFluidGameTests.java", "**/PigmeeBuildingGameTests.java", "**/AppGenProcessorGameTests.java", "**/PigmeeCrystalCatalyzerGameTests.java", "**/TianshuJdbHarness.java", "**/NativeSyncTestAccess.java"])
+            java.setIncludes(["**/ArmorProtectionGameTests.java", "**/OverloadedIOPortGameTests.java", "**/MiningFactoryGameTests.java", "**/LightningCollectorGameTests.java", "**/PhaseFlightGroundCrouchGameTests.java", "**/GlobalBatchAdaptersGameTests.java", "**/TianshuDeferredReturnsGameTests.java", "**/OverloadFactoryReactionGameTests.java", "**/CrystalCatalyzerFluidGameTests.java", "**/AppGenProcessorGameTests.java", "**/TianshuJdbHarness.java", "**/NativeSyncTestAccess.java"])
             resources.srcDir 'src/jdb/resources'
             resources.srcDir 'src/overloadTest/resources'
             compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath

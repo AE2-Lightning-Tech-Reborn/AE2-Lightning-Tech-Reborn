@@ -22,7 +22,7 @@ import net.neoforged.fml.loading.LoadingModList;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-class PatternMigrationTest {
+class PatternMigrationTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     @BeforeAll static void bootstrap() {
         if (LoadingModList.get() == null) LoadingModList.of(List.of(), List.of(), List.of(), List.of(), List.of(), Map.of());
         SharedConstants.tryDetectVersion(); Bootstrap.bootStrap();
@@ -292,7 +292,9 @@ class PatternMigrationTest {
 
     /** Models the disk API's display rows and single captured swap guard, not a physical inventory. */
     static class DiskRows implements InternalInventory {
-        public net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.item.ItemResource> toResourceHandler() { throw new UnsupportedOperationException("disk fixture is not a capability"); }
+        public net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.item.ItemResource> toResourceHandler() {
+            throw new AssertionError("Display rows only support the captured disk guard");
+        }
         ItemStack recipe; int blanks; boolean rejectRestore;
         DiskRows(ItemStack recipe, int blanks) { this.recipe = recipe; this.blanks = blanks; }
         public int size() { return 1; }
@@ -307,7 +309,9 @@ class PatternMigrationTest {
         @Override public InternalInventory getSlotInv(int slot) {
             if (recipe.isEmpty()) return InternalInventory.empty();
             return new InternalInventory() {
-                public net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.item.ItemResource> toResourceHandler() { throw new UnsupportedOperationException("disk fixture is not a capability"); }
+                public net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.item.ItemResource> toResourceHandler() {
+                    throw new AssertionError("The disk guard uses direct row replacement");
+                }
                 ItemStack removed = ItemStack.EMPTY;
                 public int size() { return 1; }
                 public ItemStack getStackInSlot(int index) { return blanks > 0 ? recipe.copy() : ItemStack.EMPTY; }

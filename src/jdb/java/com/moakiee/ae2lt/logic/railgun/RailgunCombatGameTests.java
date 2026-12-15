@@ -27,7 +27,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.cow.Cow;
@@ -42,7 +42,8 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 
 public final class RailgunCombatGameTests {
     private static void check(boolean ok, String message) {
-        if (!ok) throw new AssertionError(message);
+        if (!ok) throw new net.minecraft.gametest.framework.GameTestAssertException(
+                net.minecraft.network.chat.Component.literal(message), 0);
     }
     private static void close(double actual, double expected, String label) {
         check(Math.abs(actual - expected) < .01, label + ": " + actual + " != " + expected);
@@ -68,7 +69,7 @@ public final class RailgunCombatGameTests {
         return stack;
     }
     private static Cow target(GameTestHelper helper, BlockPos pos) {
-        var cow = new Cow(EntityType.COW, helper.getLevel());
+        var cow = new Cow(EntityTypes.COW, helper.getLevel());
         cow.setNoAi(true);
         cow.setNoGravity(true);
         cow.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1024);
@@ -118,7 +119,7 @@ public final class RailgunCombatGameTests {
             hit(helper, p, g, victim, RailgunChargeTier.EHV3, 10, false, false, 1);
             close(victim.getHealth(), victim.getMaxHealth() - 1, "ordinary event can limit percentage damage");
         } finally { NeoForge.EVENT_BUS.unregister(limiter); }
-        victim.setInvulnerable(true);
+        victim.setPermanentlyInvulnerable(true);
         victim.setHealth(victim.getMaxHealth());
         hit(helper, p, g, victim, RailgunChargeTier.EHV3, 10, false, false, 1);
         close(victim.getHealth(), victim.getMaxHealth(), "percentage mode respects entity immunity");
@@ -238,7 +239,7 @@ public final class RailgunCombatGameTests {
                     check((boolean) settle.invoke(null, level, p, g, state, 5), "EHV settle succeeds");
                     close(cow.getHealth(), cow.getMaxHealth() - 200 * n, "EHV beam ignores ordinary hurt cooldown, no percentage");
                 }
-                check(cow.invulnerableTime > 10, "EHV damage leaves ordinary hurt cooldown active");
+                check(cow.damageCooldownTime > 10, "EHV damage leaves ordinary hurt cooldown active");
                 check(RailgunEnergyBuffer.read(g) == fe - 12_000, "4000 FE per EHV settle");
                 check(inventory.extract(LightningKey.EXTREME_HIGH_VOLTAGE, 1000, Actionable.SIMULATE, source) == 0, "16 EHV per settle");
                 check(inventory.extract(LightningKey.HIGH_VOLTAGE, 1000, Actionable.SIMULATE, source) == 100, "EHV mode never spends HV");
@@ -251,15 +252,15 @@ public final class RailgunCombatGameTests {
                 close(cow.getHealth(), cow.getMaxHealth() - 600, "HV respects cooldown immediately after EHV");
                 check(RailgunEnergyBuffer.read(g) == fe - 12_400, "HV cost restored");
                 check(inventory.extract(LightningKey.HIGH_VOLTAGE, 1000, Actionable.SIMULATE, source) == 99, "HV interval restored");
-                cow.invulnerableTime = 0;
+                cow.damageCooldownTime = 0;
                 count.setInt(state, 9);
                 check((boolean) settle.invoke(null, level, p, g, state, 5), "HV settles after cooldown expires");
                 close(cow.getHealth(), cow.getMaxHealth() - 620, "HV fixed damage has no percentage");
-                check(cow.invulnerableTime > 10, "HV damage starts ordinary hurt cooldown");
+                check(cow.damageCooldownTime > 10, "HV damage starts ordinary hurt cooldown");
                 count.setInt(state, 10);
                 check((boolean) settle.invoke(null, level, p, g, state, 5), "HV settles during cooldown");
                 close(cow.getHealth(), cow.getMaxHealth() - 620, "consecutive equal HV damage is rejected during cooldown");
-                cow.invulnerableTime = 0;
+                cow.damageCooldownTime = 0;
                 count.setInt(state, 11);
                 check((boolean) settle.invoke(null, level, p, g, state, 5), "HV settles after second cooldown expires");
                 close(cow.getHealth(), cow.getMaxHealth() - 640, "HV damage resumes after cooldown");

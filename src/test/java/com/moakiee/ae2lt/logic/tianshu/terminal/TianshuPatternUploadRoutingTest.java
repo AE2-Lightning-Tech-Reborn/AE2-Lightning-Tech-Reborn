@@ -9,7 +9,7 @@ import java.nio.file.Path;
 import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
-class TianshuPatternUploadRoutingTest {
+class TianshuPatternUploadRoutingTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     @Test
     void nullModeIsInvalid() {
         assertEquals(TianshuPatternUploadRouting.Route.INVALID,

@@ -20,8 +20,7 @@ class TianshuRecipeViewerIntegrationSourceContractTest {
         assertTrue(config.contains("\"required\": false"));
         assertTrue(config.contains("RecipeViewerMixinPlugin"));
         assertFalse(config.contains("JeiEncodePatternTransferMixin"));
-        assertTrue(config.contains("JeiRecipeTransferButtonControllerMixin"));
-        // EMI is explicitly deferred for this port, so its mixins stay out of this release.
+        assertTrue(plugin.contains("JeiRecipeTransferButtonControllerMixin"));
         assertFalse(config.contains("EmiEncodePatternTransferMixin"));
         assertFalse(config.contains("EmiRecipeTransferResultAccessor"));
         assertFalse(plugin.contains("getModFileById(\"ae2jeiintegration\")"));
@@ -153,7 +152,7 @@ class TianshuRecipeViewerIntegrationSourceContractTest {
                         + "JeiRecipeTransferButtonControllerMixin.java"));
 
         assertTrue(jei.contains("delegate.transferRecipe("));
-        assertTrue(jei.contains("if (error == null &&"));
+        assertTrue(jei.contains("error == null"));
         assertTrue(jei.contains("Minecraft.getInstance().hasAltDown()"));
         assertTrue(jei.contains("encodeAndUploadDirectly()"));
         assertTrue(emi.contains("EmiRecipeTransferResultAccessor result"));
@@ -162,14 +161,13 @@ class TianshuRecipeViewerIntegrationSourceContractTest {
         assertTrue(emi.contains("currentScreen != EmiApi.getHandledScreen()"));
         assertTrue(emi.contains("TianshuDirectUploadClient.holdRecipeScreen("));
         assertTrue(picker.contains("directUploadRequested"));
-        assertTrue(picker.contains("automaticCandidate"));
-        assertTrue(picker.contains("if (selected != null) select("));
+        assertFalse(picker.contains("automaticCandidate"));
+        assertFalse(picker.contains("tryDirectUpload"));
         assertTrue(matcher.contains("findUniqueCandidate"));
         assertTrue(coordinator.contains("TianshuUploadSourceSelection.collect(menu)"));
         assertTrue(coordinator.contains("selection.initialQuery()"));
         assertTrue(transferButton.contains("RecipeTransferButtonController"));
         assertTrue(transferButton.contains("TianshuDirectUploadClient.holdRecipeScreen"));
-        assertTrue(transferButton.contains("target = \"Ljava/lang/Runnable;run()V\""));
         assertTrue(transferButton.contains("original.call(callback)"));
         assertTrue(coordinator.contains("hasTriggeredUploadAck()"));
         assertTrue(coordinator.contains("isEncodingResultReady(menu, stack)"));

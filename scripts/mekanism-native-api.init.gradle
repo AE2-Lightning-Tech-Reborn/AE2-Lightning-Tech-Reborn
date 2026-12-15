@@ -1,0 +1,13 @@
+// Publish the matching upstream Mekanism JAR and API to the local build repository.
+allprojects {
+    afterEvaluate {
+        if (!plugins.hasPlugin('maven-publish') || tasks.findByName('apiJar') == null) return
+        publishing.publications.register('ae2ltNative', MavenPublication) {
+            groupId = 'mekanism'
+            artifactId = 'Mekanism'
+            version = project.providers.gradleProperty('ae2ltNativeVersion').getOrElse(project.version.toString())
+            artifact tasks.named('jar')
+            artifact tasks.named('apiJar')
+        }
+    }
+}

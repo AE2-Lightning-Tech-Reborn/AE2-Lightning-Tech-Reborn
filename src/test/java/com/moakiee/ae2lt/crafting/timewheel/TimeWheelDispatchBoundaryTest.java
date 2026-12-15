@@ -113,7 +113,11 @@ class TimeWheelDispatchBoundaryTest extends com.moakiee.ae2lt.test.MinecraftComp
                         BUDGET - 1, Long.MAX_VALUE, true);
                 var logic = cpu.getCraftingLogic();
                 logics.add(logic);
-                var link = new CraftingLink(UUID.randomUUID(), true, cpu);
+                var linkData = new CompoundTag();
+                com.moakiee.ae2lt.recipe.compat.LegacyNbtUuid.put(linkData, "craftId", UUID.randomUUID());
+                linkData.putBoolean("req", false);
+                linkData.putBoolean("standalone", true);
+                var link = new CraftingLink(com.moakiee.ae2lt.recipe.compat.LegacyValueIo.craftingLinkInput(linkData, net.minecraft.core.RegistryAccess.EMPTY), cpu);
                 var job = ctor.newInstance(plan, (Consumer<AEKey>) key -> {}, link, null, new Tracker());
                 field(logic.getClass(), "job").set(logic, job);
                 var inventory = (ListCraftingInventory) field(logic.getClass(), "inventory").get(logic);

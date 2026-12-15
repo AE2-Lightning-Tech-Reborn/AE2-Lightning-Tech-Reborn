@@ -20,7 +20,7 @@ import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
 
 import com.moakiee.thunderbolt.core.crafting.pattern.IWrappedPatternDetails;
 
-class BatchPatternEligibilityTest {
+class BatchPatternEligibilityTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     @Test
     void acceptsProcessingPatternsThatPushInputsToExternalInventories() {
         assertTrue(BatchPatternEligibility.isEligible(new ProcessingPattern()));
@@ -48,6 +48,19 @@ class BatchPatternEligibilityTest {
         var wrapped = new SelfWrappingPattern();
 
         assertFalse(BatchPatternEligibility.isEligible(wrapped));
+    }
+
+    @Test
+    void rejectsNullAndMultiNodeCyclesWithoutLosingClosedLoopGate() {
+        var a = new MutableWrapper();
+        var b = new MutableWrapper();
+        assertFalse(BatchPatternEligibility.isEligible(null));
+        assertFalse(BatchPatternEligibility.isEligible(a));
+        a.wrapped = b;
+        b.wrapped = a;
+        assertFalse(BatchPatternEligibility.isEligible(new PatternWrapper(a)));
+        assertFalse(BatchPatternEligibility.isEligible(a, p -> p == b, p -> false));
+        assertTrue(BatchPatternEligibility.isEligible(a, p -> p == b, p -> true));
     }
 
     @Test
@@ -140,6 +153,15 @@ class BatchPatternEligibilityTest {
         @Override
         public IPatternDetails wrappedPatternDetails() {
             return this;
+        }
+    }
+
+    private static final class MutableWrapper extends PlainPattern implements IWrappedPatternDetails {
+        private IPatternDetails wrapped;
+
+        @Override
+        public IPatternDetails wrappedPatternDetails() {
+            return wrapped;
         }
     }
 

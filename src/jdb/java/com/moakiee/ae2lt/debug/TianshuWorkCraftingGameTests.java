@@ -44,7 +44,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.event.AnvilUpdateEvent;
@@ -467,7 +466,7 @@ public final class TianshuWorkCraftingGameTests {
                 .registerSetting(Settings.SORT_BY, SortOrder.NAME).registerSetting(Settings.VIEW_MODE, ViewItems.ALL)
                 .registerSetting(Settings.SORT_DIRECTION, SortDir.ASCENDING).build();
         Host(ServerLevel level, BlockPos pos) {
-            super(BlockEntityType.CHEST, pos, Blocks.CHEST.defaultBlockState());
+            super(net.minecraft.world.level.block.entity.BlockEntityTypes.CHEST, pos, Blocks.CHEST.defaultBlockState());
             level.setBlockAndUpdate(pos, Blocks.CHEST.defaultBlockState()); setLevel(level); level.setBlockEntity(this);
         }
         @Override public InternalInventory getSubInventory(Identifier id) { return grid; }

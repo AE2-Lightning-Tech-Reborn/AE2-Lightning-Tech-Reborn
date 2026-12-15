@@ -61,8 +61,6 @@ class FrequencyTerminalButtonTest {
             public WTMenuHost getHost() {
                 return host.get();
             }
-
-
         };
     }
 }

@@ -22,7 +22,6 @@ import com.moakiee.ae2lt.menu.*;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.mojang.authlib.GameProfile;
-import com.mojang.datafixers.util.Unit;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -40,11 +39,9 @@ import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.NeoForge;
@@ -455,7 +452,7 @@ public final class TianshuCraftingGameTests {
                 .registerSetting(Settings.SORT_BY, SortOrder.NAME).registerSetting(Settings.VIEW_MODE, ViewItems.ALL)
                 .registerSetting(Settings.SORT_DIRECTION, SortDir.ASCENDING).build();
         TestHost(ServerLevel level, BlockPos pos) {
-            super(BlockEntityType.CHEST, pos, Blocks.CHEST.defaultBlockState());
+            super(net.minecraft.world.level.block.entity.BlockEntityTypes.CHEST, pos, Blocks.CHEST.defaultBlockState());
             level.setBlockAndUpdate(pos, Blocks.CHEST.defaultBlockState()); setLevel(level); level.setBlockEntity(this);
         }
         @Override public InternalInventory getSubInventory(Identifier id) { return grid; }

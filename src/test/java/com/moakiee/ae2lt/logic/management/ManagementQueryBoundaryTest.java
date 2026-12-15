@@ -7,7 +7,7 @@ import java.util.stream.IntStream;
 import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 
-class ManagementQueryBoundaryTest {
+class ManagementQueryBoundaryTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     @Test void emptyTokensIncludeIdleOfflineAndCrossDimensionRowsInEveryMode() {
         var locations = List.of(
                 new DeviceLocation("minecraft:overworld", BlockPos.ZERO, -1, "minecraft:air", ""),

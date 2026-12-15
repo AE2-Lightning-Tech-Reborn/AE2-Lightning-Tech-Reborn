@@ -19,7 +19,7 @@ import appeng.api.stacks.GenericStack;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.WirelessConnection;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.WirelessDispatchMode;
 
-class ProviderEvenDistributionRegressionTest {
+class ProviderEvenDistributionRegressionTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     @Test
     void smallerRequestsUseWindowCreditAndRotateWithoutRestarting() {
         var dispatch = new ProviderWirelessDispatch();

@@ -1,6 +1,8 @@
 package com.moakiee.ae2lt.integration.industrialforegoing;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static com.moakiee.ae2lt.test.ResourceTransactions.extract;
+import static com.moakiee.ae2lt.test.ResourceTransactions.insert;
 
 import java.util.List;
 import java.util.Map;
@@ -17,7 +19,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.fml.loading.LoadingModList;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 import com.hrznstudio.titanium.component.IComponentHarness;
 import com.hrznstudio.titanium.component.fluid.FluidTankComponent;
 import com.hrznstudio.titanium.component.inventory.MultiInventoryComponent.MultiInvCapabilityHandler;
@@ -25,7 +28,7 @@ import com.hrznstudio.titanium.component.inventory.SidedInventoryComponent;
 import com.hrznstudio.titanium.component.sideness.IFacingComponent.FaceMode;
 import com.hrznstudio.titanium.util.FacingUtil.Sideness;
 
-class IndustrialForegoingOutputHandlersTest {
+class IndustrialForegoingOutputHandlersTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     @BeforeAll
     static void bootstrapMinecraft() {
         if (LoadingModList.get() == null) LoadingModList.of(List.of(), List.of(), List.of(), List.of(), java.util.List.of(), Map.of());
@@ -39,7 +42,7 @@ class IndustrialForegoingOutputHandlersTest {
         var fill = tank("water", FluidTankComponent.Action.FILL, 1000);
         var product = tank("output_fluid", FluidTankComponent.Action.DRAIN, 2000);
         var dissolution = Identifier.parse("industrialforegoing:dissolution_chamber");
-        assertEquals(1000, both.drain(1000, FluidAction.SIMULATE).getAmount());
+        assertEquals(1000, extract(both, FluidResource.of(Fluids.WATER), 1000, false));
         assertFalse(IndustrialForegoingOutputFluidHandler.isProduct(dissolution, both));
         assertFalse(IndustrialForegoingOutputFluidHandler.isProduct(dissolution, fill));
         assertTrue(IndustrialForegoingOutputFluidHandler.isProduct(dissolution, product));
@@ -55,11 +58,11 @@ class IndustrialForegoingOutputHandlersTest {
         var first = tank("output_fluid", FluidTankComponent.Action.DRAIN, 1200);
         var second = tank("output_fluid", FluidTankComponent.Action.DRAIN, 800);
         var handler = new IndustrialForegoingOutputFluidHandler(() -> List.of(first, second));
-        assertEquals(2000, handler.drain(new FluidStack(Fluids.WATER, 5000), FluidAction.SIMULATE).getAmount());
+        assertEquals(2000, extract(handler, FluidResource.of(Fluids.WATER), 5000, false));
         assertEquals(1200, first.getFluidAmount());
-        assertEquals(2000, handler.drain(5000, FluidAction.EXECUTE).getAmount());
+        assertEquals(2000, extract(handler, FluidResource.of(Fluids.WATER), 5000, true));
         assertEquals(1000, input.getFluidAmount());
-        assertEquals(0, handler.fill(new FluidStack(Fluids.WATER, 2000), FluidAction.EXECUTE));
+        assertEquals(0, insert(handler, FluidResource.of(Fluids.WATER), 2000, true));
         assertEquals(1000, input.getFluidAmount());
     }
 
@@ -69,10 +72,10 @@ class IndustrialForegoingOutputHandlersTest {
         var lava = tank("output", FluidTankComponent.Action.DRAIN, 800);
         lava.setFluidStack(new FluidStack(Fluids.LAVA, 800));
         var handler = new IndustrialForegoingOutputFluidHandler(() -> List.of(water, lava));
-        assertTrue(handler.drain(new FluidStack(Fluids.EMPTY, 0), FluidAction.EXECUTE).isEmpty());
-        assertEquals(800, handler.drain(new FluidStack(Fluids.LAVA, 2000), FluidAction.SIMULATE).getAmount());
+        assertThrows(IllegalArgumentException.class, () -> extract(handler, FluidResource.EMPTY, 1, true));
+        assertEquals(800, extract(handler, FluidResource.of(Fluids.LAVA), 2000, false));
         assertEquals(800, lava.getFluidAmount());
-        assertEquals(800, handler.drain(new FluidStack(Fluids.LAVA, 2000), FluidAction.EXECUTE).getAmount());
+        assertEquals(800, extract(handler, FluidResource.of(Fluids.LAVA), 2000, true));
         assertEquals(1500, water.getFluidAmount());
     }
 
@@ -81,13 +84,13 @@ class IndustrialForegoingOutputHandlersTest {
         var product = tank("fluid_output", FluidTankComponent.Action.BOTH, 1000);
         var visible = new AtomicReference<List<FluidTankComponent<?>>>(List.of(product));
         var handler = new IndustrialForegoingOutputFluidHandler(visible::get);
-        assertEquals(700, handler.drain(700, FluidAction.EXECUTE).getAmount());
-        assertEquals(700, handler.fill(new FluidStack(Fluids.WATER, 700), FluidAction.EXECUTE));
+        assertEquals(700, extract(handler, FluidResource.of(Fluids.WATER), 700, true));
+        assertEquals(700, insert(handler, FluidResource.of(Fluids.WATER), 700, true));
         visible.set(List.of());
-        assertEquals(0, handler.getTanks());
-        assertTrue(handler.getFluidInTank(0).isEmpty());
-        assertTrue(handler.drain(5000, FluidAction.EXECUTE).isEmpty());
-        assertEquals(0, handler.fill(new FluidStack(Fluids.WATER, 1), FluidAction.EXECUTE));
+        assertEquals(0, handler.size());
+        assertTrue(handler.getResource(0).isEmpty());
+        assertEquals(0, extract(handler, FluidResource.of(Fluids.WATER), 5000, true));
+        assertEquals(0, insert(handler, FluidResource.of(Fluids.WATER), 1, true));
         assertEquals(1000, product.getFluidAmount());
     }
 
@@ -106,16 +109,17 @@ class IndustrialForegoingOutputHandlersTest {
         var output = inventory("output", 23);
         var raw = new MultiInvCapabilityHandler<IComponentHarness>(List.of(input, output));
         var handler = new IndustrialForegoingOutputItemHandler(() -> raw, () -> Sideness.FRONT, Set.of("output"));
-        assertEquals(11, raw.extractItem(0, 64, true).getCount());
-        assertTrue(handler.extractItem(0, 64, false).isEmpty());
-        assertEquals(23, handler.extractItem(1, 64, true).getCount());
+        var stone = ItemResource.of(Items.STONE);
+        assertEquals(11, extract(raw, 0, stone, 64, false));
+        assertEquals(0, extract(handler, 0, stone, 64, true));
+        assertEquals(23, extract(handler, 1, stone, 64, false));
         output.setOutputFilter((stack, slot) -> false);
-        assertTrue(handler.extractItem(1, 64, false).isEmpty());
+        assertEquals(0, extract(handler, 1, stone, 64, true));
         output.setOutputFilter((stack, slot) -> true);
-        assertEquals(23, handler.extractItem(1, 64, false).getCount());
-        assertEquals(4, handler.insertItem(0, new ItemStack(Items.STONE, 4), false).getCount());
+        assertEquals(23, extract(handler, 1, stone, 64, true));
+        assertEquals(0, insert(handler, 0, stone, 4, true));
         output.setInputFilter((stack, slot) -> false);
-        assertEquals(4, handler.insertItem(1, new ItemStack(Items.STONE, 4), false).getCount());
+        assertEquals(0, insert(handler, 1, stone, 4, true));
         assertEquals(11, input.getStackInSlot(0).getCount());
     }
 
@@ -125,14 +129,14 @@ class IndustrialForegoingOutputHandlersTest {
         var input = inventory("input", 11);
         var view = new AtomicReference<MultiInvCapabilityHandler<?>>(new MultiInvCapabilityHandler<>(List.of(output)));
         var handler = new IndustrialForegoingOutputItemHandler(view::get, () -> Sideness.FRONT, Set.of("output"));
-        assertEquals(23, handler.getStackInSlot(0).getCount());
+        assertEquals(23, handler.getAmountAsLong(0));
         output.getFacingModes().put(Sideness.FRONT, FaceMode.NONE);
-        assertTrue(handler.extractItem(0, 64, false).isEmpty());
+        assertEquals(0, extract(handler, 0, ItemResource.of(Items.STONE), 64, true));
         view.set(new MultiInvCapabilityHandler<>(List.of(input)));
-        assertTrue(handler.getStackInSlot(0).isEmpty());
+        assertTrue(handler.getResource(0).isEmpty());
         view.set(null);
-        assertEquals(0, handler.getSlots());
-        assertTrue(handler.extractItem(0, 64, false).isEmpty());
+        assertEquals(0, handler.size());
+        assertEquals(0, extract(handler, 0, ItemResource.of(Items.STONE), 64, true));
         assertEquals(11, input.getStackInSlot(0).getCount());
     }
 

@@ -120,7 +120,8 @@ public final class JeiWirelessSupplyGameTests {
             // FakePlayer never receives a normal login event; initialize the native slot definitions.
             var curiosInventory = top.theillusivec4.curios.api.CuriosApi.getCuriosInventory(player).orElseThrow();
             curiosInventory.loadDatapacks();
-            var curios = curiosInventory.getEquippedCurios();
+            var curios = curiosInventory.getCurios().values().stream()
+                    .filter(handler -> handler.getSlots() > 0).findFirst().orElseThrow().getStacks();
             check(curios.getSlots() > 0, "Curios fixture slots available");
             player.getInventory().setItem(0, ItemStack.EMPTY);
             player.getInventory().setItem(1, ItemStack.EMPTY);

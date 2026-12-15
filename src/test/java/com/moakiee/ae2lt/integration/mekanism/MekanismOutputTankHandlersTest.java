@@ -3,6 +3,8 @@ package com.moakiee.ae2lt.integration.mekanism;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static com.moakiee.ae2lt.test.ResourceTransactions.extract;
+import static com.moakiee.ae2lt.test.ResourceTransactions.insert;
 
 import java.util.List;
 import java.util.Map;
@@ -15,7 +17,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.fml.loading.LoadingModList;
-import net.neoforged.neoforge.fluids.FluidStack;
 
 import appeng.api.config.Actionable;
 import appeng.api.networking.security.IActionSource;
@@ -23,16 +24,17 @@ import appeng.api.stacks.AEFluidKey;
 import appeng.me.storage.ExternalStorageFacade;
 
 import mekanism.api.chemical.BasicChemicalTank;
-import mekanism.api.fluid.IExtendedFluidTank;
-import mekanism.api.fluid.IMekanismFluidHandler;
+import mekanism.api.fluid.IFluidTank;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import mekanism.api.resource.IMekanismResourceHandler;
 import mekanism.common.capabilities.fluid.BasicFluidTank;
-import mekanism.common.capabilities.proxy.ProxyFluidHandler;
+import mekanism.common.capabilities.proxy.ProxyResourceHandler;
 import mekanism.common.tile.component.config.ConfigInfo;
 import mekanism.common.tile.component.config.DataType;
 import mekanism.common.tile.component.config.slot.ChemicalSlotInfo;
 import mekanism.common.tile.component.config.slot.FluidSlotInfo;
 
-class MekanismOutputTankHandlersTest {
+class MekanismOutputTankHandlersTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     @BeforeAll
     static void bootstrapMinecraft() {
         if (LoadingModList.get() == null) {
@@ -95,38 +97,37 @@ class MekanismOutputTankHandlersTest {
     @Test
     void fluidViewOnlyDrainsProductTankEvenWithTheSameFluid() {
         var fixture = new FluidFixture();
-        var storage = ExternalStorageFacade.of(fixture.handler);
+        var storage = ExternalStorageFacade.ofFluidHandler(fixture.handler);
         var water = AEFluidKey.of(Fluids.WATER);
 
         assertEquals(300, storage.getAvailableStacks().get(water));
         assertEquals(300, storage.extract(water, 10_000, Actionable.MODULATE, IActionSource.empty()));
-        assertEquals(700, fixture.input.getFluidAmount());
-        assertEquals(0, fixture.output.getFluidAmount());
+        assertEquals(700, fixture.input.amountAsLong());
+        assertEquals(0, fixture.output.amountAsLong());
     }
 
     @Test
     void fluidViewHidesInputTankAndRefusesCompensationIntoIt() {
         var fixture = new FluidFixture();
-        assertEquals(1, fixture.handler.getTanks());
-        assertEquals(300, fixture.handler.getFluidInTank(0).getAmount());
+        assertEquals(2, fixture.handler.size());
+        assertTrue(fixture.handler.getResource(0).isEmpty());
+        assertEquals(300, fixture.handler.getAmountAsLong(1));
 
-        fixture.output.setStack(FluidStack.EMPTY);
-        assertTrue(fixture.handler.drain(1000, net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE)
-                .isEmpty());
+        fixture.output.setContents(FluidResource.EMPTY, 0, null);
+        assertEquals(0, extract(fixture.handler, FluidResource.of(Fluids.WATER), 1000, true));
         // The output tank refuses external inserts, so compensation must not leak into the input.
-        assertEquals(0, fixture.handler.fill(new FluidStack(Fluids.WATER, 50),
-                net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE));
-        assertEquals(700, fixture.input.getFluidAmount());
+        assertEquals(0, insert(fixture.handler, FluidResource.of(Fluids.WATER), 50, true));
+        assertEquals(700, fixture.input.amountAsLong());
     }
 
     @Test
     void changingExposedTanksCannotReuseAnOldProductIndex() {
         var fixture = new FluidFixture();
         fixture.machine.tanks = List.of(fixture.input);
-        assertEquals(0, fixture.handler.getTanks());
-        assertTrue(fixture.handler.drain(new FluidStack(Fluids.WATER, 1000),
-                net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE).isEmpty());
-        assertEquals(700, fixture.input.getFluidAmount());
+        assertEquals(1, fixture.handler.size());
+        assertTrue(fixture.handler.getResource(0).isEmpty());
+        assertEquals(0, extract(fixture.handler, FluidResource.of(Fluids.WATER), 1000, true));
+        assertEquals(700, fixture.input.amountAsLong());
     }
 
     private static final class FluidFixture {
@@ -137,29 +138,27 @@ class MekanismOutputTankHandlersTest {
         private final MekanismOutputFluidHandler handler;
 
         private FluidFixture() {
-            input.setStack(new FluidStack(Fluids.WATER, 700));
-            output.setStack(new FluidStack(Fluids.WATER, 300));
+            input.setContents(FluidResource.of(Fluids.WATER), 700, null);
+            output.setContents(FluidResource.of(Fluids.WATER), 300, null);
             config.addSlotInfo(DataType.INPUT, new FluidSlotInfo(true, false, input));
             config.addSlotInfo(DataType.OUTPUT, new FluidSlotInfo(false, true, output));
             config.addSlotInfo(DataType.INPUT_OUTPUT, new FluidSlotInfo(true, true, input, output));
             handler = new MekanismOutputFluidHandler(
-                    new ProxyFluidHandler(machine, Direction.NORTH, null), machine, () -> config, Direction.NORTH);
+                    () -> new ProxyResourceHandler<>(machine, Direction.NORTH, null), () -> config);
         }
     }
 
-    private static final class Machine implements IMekanismFluidHandler {
-        private List<IExtendedFluidTank> tanks;
+    private static final class Machine implements IMekanismResourceHandler<FluidResource, IFluidTank> {
+        private List<IFluidTank> tanks;
 
-        private Machine(List<IExtendedFluidTank> tanks) {
+        private Machine(List<IFluidTank> tanks) {
             this.tanks = tanks;
         }
 
         @Override
-        public List<IExtendedFluidTank> getFluidTanks(Direction side) {
+        public List<IFluidTank> getContainers() {
             return tanks;
         }
 
-        @Override
-        public void onContentsChanged() {}
     }
 }

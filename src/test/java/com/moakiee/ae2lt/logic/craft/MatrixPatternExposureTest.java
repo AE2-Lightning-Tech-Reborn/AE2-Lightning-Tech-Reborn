@@ -15,7 +15,6 @@ import com.moakiee.ae2lt.crafting.matrix.core.CraftingCoreRegistry;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -31,7 +30,7 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
 
-class MatrixPatternExposureTest {
+class MatrixPatternExposureTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     private static final FakePattern PATTERN = new FakePattern("encoded");
     private static final AEKey OUTPUT = new TestKey("interface-output");
 

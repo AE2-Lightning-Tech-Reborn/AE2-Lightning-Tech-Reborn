@@ -27,7 +27,6 @@ public final class CoreEffectClientChecks {
         var pos = new BlockPos(37, 90, -23);
         for (Block block : List.of(ModBlocks.TIANSHU_SUPERCOMPUTER_CONTROLLER.get(),
                 ModBlocks.MATTER_WARPING_MATRIX_CONTROLLER.get(), ModBlocks.CRYSTAL_CATALYZER.get(),
-                ModBlocks.PIGMEE_CRYSTAL_CATALYZER.get(), ModBlocks.PIGMEE_MOLECULAR_ASSEMBLER.get(),
                 ModBlocks.LIGHTNING_ASSEMBLY_CHAMBER.get(), ModBlocks.LIGHTNING_SIMULATION_CHAMBER.get())) {
             var be = ((EntityBlock) block).newBlockEntity(pos, block.defaultBlockState());
             var renderer = dispatcher.getRenderer(be);
@@ -58,13 +57,14 @@ public final class CoreEffectClientChecks {
         for (var pipeline : List.of(CoreEffectShaders.tianshu(), CoreEffectShaders.matrixCore(),
                 CoreEffectShaders.matrixGlow(), CoreEffectShaders.tianshuFallback(),
                 CoreEffectShaders.matrixCoreFallback(), CoreEffectShaders.matrixGlowFallback())) {
-            require(RenderSystem.getDevice().precompilePipeline(pipeline).isValid(),
-                    "invalid core shader pipeline: " + pipeline.getLocation());
+            var compiled = RenderSystem.getCompiledPipelineNullable(pipeline);
+            require(compiled != null && !compiled.isClosed(),
+                    "core shader pipeline did not compile: " + pipeline.getLocation());
         }
     }
 
     private static void bindPreviewComponents() {
-        // Item defaults are supplied by datapacks in 26.1 and are not bound at the title screen.
+        // Item defaults are supplied by datapacks and are not bound at the title screen.
         var packs = net.minecraft.server.packs.repository.ServerPacksSource.createVanillaTrustedRepository();
         var config = new net.minecraft.server.WorldLoader.InitConfig(
                 new net.minecraft.server.WorldLoader.PackConfig(
@@ -87,7 +87,7 @@ public final class CoreEffectClientChecks {
                     require(method.getName().equals("submitCustomGeometry"), "unexpected core submission: " + method);
                     var type = (RenderType) args[1];
                     try (var bytes = new ByteBufferBuilder(262144)) {
-                        var buffer = new BufferBuilder(bytes, type.mode(), type.format());
+                        var buffer = new BufferBuilder(bytes, type.primitiveTopology(), type.format());
                         ((SubmitNodeCollector.CustomGeometryRenderer) args[2]).render(((PoseStack) args[0]).last(), buffer);
                         try (var mesh = buffer.buildOrThrow()) {
                             require(mesh.drawState().vertexCount() > 0, "empty core geometry");

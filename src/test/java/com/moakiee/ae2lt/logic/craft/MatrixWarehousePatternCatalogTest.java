@@ -13,7 +13,7 @@ import appeng.api.stacks.GenericStack;
 
 import com.moakiee.thunderbolt.core.crafting.pattern.IProviderLookupPattern;
 
-class MatrixWarehousePatternCatalogTest {
+class MatrixWarehousePatternCatalogTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     @Test
     void onlyTheWarehousesCurrentRegistrationAcceptsEquivalentAndWrappedDetails() {
         var catalog = new MatrixWarehousePatternCatalog();

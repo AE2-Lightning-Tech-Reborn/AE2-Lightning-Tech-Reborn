@@ -13,7 +13,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.Test;
 
 /** The same lifecycle contract for primitive-long and exact receipts, independent of CPU ledgers. */
-class CraftingExecutionContractTest {
+class CraftingExecutionContractTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     private static final AEKey KEY = LightningKey.HIGH_VOLTAGE;
 
     @ParameterizedTest

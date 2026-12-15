@@ -18,15 +18,15 @@ import appeng.crafting.CraftingPlan;
 import appeng.me.service.CraftingService;
 import com.moakiee.ae2lt.blockentity.MatrixControllerBlockEntity;
 import com.moakiee.ae2lt.crafting.runtime.api.DeferredCraftingProvider;
+import com.moakiee.thunderbolt.api.crafting.batch.BatchDispatchMode;
+import com.moakiee.thunderbolt.api.crafting.batch.BatchJobView;
+import com.moakiee.thunderbolt.api.crafting.batch.IBatchCraftingProvider;
 import com.moakiee.ae2lt.crafting.matrix.core.CraftingCoreHost;
 import com.moakiee.ae2lt.crafting.matrix.core.CraftingCoreRegistry;
 import com.moakiee.ae2lt.crafting.matrix.core.MolecularCopyAssembler;
 import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCPU;
 import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCpuHost;
 import com.moakiee.ae2lt.crafting.runtime.ExecuteLoopPattern;
-import com.moakiee.thunderbolt.api.crafting.batch.BatchDispatchMode;
-import com.moakiee.thunderbolt.api.crafting.batch.BatchJobView;
-import com.moakiee.thunderbolt.api.crafting.batch.IBatchCraftingProvider;
 import com.moakiee.thunderbolt.core.crafting.batch.BatchCopyLimitPattern;
 import com.moakiee.thunderbolt.core.crafting.batch.SharedBatchInputPattern;
 import com.moakiee.thunderbolt.core.crafting.loop.ClosedLoopBatchPatternDetails;
@@ -59,7 +59,7 @@ import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.Level;
 
-/** Real AE2 recipes, transformed dispatch code, matrix port/controller/core and CPU accounting. */
+/** Real AE2 recipes, transformed dispatch code, matrix controller/core and CPU accounting. */
 
 
 public final class TianshuDeferredReturnsGameTests {
@@ -242,9 +242,9 @@ public final class TianshuDeferredReturnsGameTests {
             var clusterField = MatrixControllerBlockEntity.class.getDeclaredField("cluster");
             clusterField.setAccessible(true);
             clusterField.set(controller, cluster);
-            // World/structure discovery is outside this fixture; execute through the real controller.
-            class MatrixProvider implements IBatchCraftingProvider, DeferredCraftingProvider {
-                @Override public List<IPatternDetails> getAvailablePatterns() { return patterns; }
+            // The provider fixture delegates dispatch to the native controller and core.
+            class ControllerProvider implements IBatchCraftingProvider, DeferredCraftingProvider {
+                @Override public List<IPatternDetails> getAvailablePatterns() { return cluster.getAvailablePatterns(); }
                 @Override public boolean isBusy() { return controller.isMatrixBusy(); }
                 @Override public long getBatchCapacity(IPatternDetails details) {
                     return batch ? controller.getBatchCapacity(details) : 0L;
@@ -253,27 +253,23 @@ public final class TianshuDeferredReturnsGameTests {
                     return controller.getBatchDispatchMode();
                 }
                 @Override public boolean supportsSharedBatchInputs() { return true; }
-                @Override public long pushBatch(IPatternDetails details, KeyCounter[] inputs, long maxCraft) {
-                    return controller.pushBatch(details, inputs, maxCraft);
+                @Override public long pushBatch(IPatternDetails details, KeyCounter[] inputs, long copies) {
+                    return controller.pushBatch(details, inputs, copies);
                 }
-                @Override public long pushBatch(IPatternDetails details, KeyCounter[] inputs, long maxCraft,
-                                                BatchJobView job) {
-                    var returns = job instanceof DeferredCraftingProvider.Job deferred
-                            ? deferred.deferredOutputSink() : null;
-                    return controller.pushBatch(details, inputs, maxCraft, returns);
-                }
-                @Override public boolean pushPattern(IPatternDetails details, KeyCounter[] inputs, OutputSink returns) {
-                    return controller.pushPattern(details, inputs, returns);
+                @Override public long pushBatch(IPatternDetails details, KeyCounter[] inputs, long copies, BatchJobView job) {
+                    var returns = job instanceof DeferredCraftingProvider.Job deferred ? deferred.deferredOutputSink() : null;
+                    return controller.pushBatch(details, inputs, copies, returns);
                 }
                 @Override public boolean pushPattern(IPatternDetails details, KeyCounter[] inputs) {
                     return controller.pushPattern(details, inputs);
                 }
+                @Override public boolean pushPattern(IPatternDetails details, KeyCounter[] inputs, OutputSink returns) {
+                    return controller.pushPattern(details, inputs, returns);
+                }
             }
-            var matrixProvider = new MatrixProvider();
-            service = new CraftingService(grid, storage, energy) {
-                @Override public Iterable<ICraftingProvider> getProviders(IPatternDetails details) { return List.of(port); }
-            };
+            service = new CraftingService(grid, storage, energy);
             gridValues.put("getCraftingService", service);
+            service.addGlobalCraftingProvider(new ControllerProvider());
             host = new TimeWheelCraftingCpuHost() {
                 @Override public boolean isCpuActive() { return true; }
                 @Override public IGrid getGrid() { return grid; }
@@ -376,7 +372,7 @@ public final class TianshuDeferredReturnsGameTests {
         Arrays.fill(inputs, ItemStack.EMPTY);
         slots.forEach((slot, stack) -> inputs[slot] = stack);
         return PatternDetailsHelper.decodePattern(
-                PatternDetailsHelper.encodeCraftingPattern(holder, inputs, output, substitute, substitute), level);
+                PatternDetailsHelper.encodeCraftingPattern(holder, inputs, output, false, false), level);
     }
 
     private static final class Disk implements MEStorage {

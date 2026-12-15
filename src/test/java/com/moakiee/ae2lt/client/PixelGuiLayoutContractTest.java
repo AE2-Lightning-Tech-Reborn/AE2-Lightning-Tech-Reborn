@@ -162,7 +162,7 @@ final class PixelGuiLayoutContractTest {
         assertTrue(screen.contains("hideAllMenuSlots();"));
         assertTrue(screen.contains("slot.x = HIDDEN_SLOT_POS"));
         assertTrue(screen.contains("slot.y = HIDDEN_SLOT_POS"));
-        assertFalse(screen.contains("public void renderSlot(GuiGraphics graphics, Slot slot)"));
+        assertFalse(screen.contains("public void renderSlot(GuiGraphicsExtractor graphics, Slot slot)"));
         assertFalse(screen.contains("hideParentSlots();"));
         assertFalse(screen.contains("graphics.fill(offsetX"));
 

@@ -2,7 +2,6 @@ package com.moakiee.ae2lt.debug;
 
 import appeng.api.config.IncludeExclude;
 import appeng.api.ids.AEComponents;
-import appeng.api.stacks.AEItemKey;
 import appeng.menu.locator.MenuLocators;
 import com.moakiee.ae2lt.integration.ae2wtlib.*;
 import com.moakiee.ae2lt.logic.tianshu.terminal.*;
@@ -64,7 +63,7 @@ final class TianshuWirelessGameTestChecks {
         source.set(AEComponents.STORED_ENERGY, 20.0);
         target.set(AEComponents.STORED_ENERGY, 10.0);
         var result = Common.mergeTerminal(target, source, definition);
-        require(!result.isEmpty() && result.get(AEComponents.CRAFTING_INV).getStackInSlot(0).getCount() == 3
+        require(!result.isEmpty() && result.get(AEComponents.CRAFTING_INV).copyOne().getCount() == 3
                 && result.get(AEComponents.STORED_ENERGY) == 30, "merge must preserve real grid and sum energy");
         require(!target.has(definition.componentType()) && target.get(AEComponents.STORED_ENERGY) == 10,
                 "merge planning must not mutate inputs");

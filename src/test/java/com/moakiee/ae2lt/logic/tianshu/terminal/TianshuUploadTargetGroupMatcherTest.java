@@ -19,7 +19,7 @@ import net.neoforged.fml.loading.LoadingModList;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-class TianshuUploadTargetGroupMatcherTest {
+class TianshuUploadTargetGroupMatcherTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     @BeforeAll
     static void bootstrap() {
         if (LoadingModList.get() == null) {

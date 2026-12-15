@@ -2,7 +2,6 @@ package com.moakiee.ae2ltalphaporttest;
 
 import java.util.*;
 import java.util.function.Consumer;
-import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.resources.Identifier;
@@ -18,6 +17,12 @@ public final class AlphaPortTestMod {
     private static final DeferredRegister<Consumer<GameTestHelper>> FUNCTIONS = DeferredRegister.create(BuiltInRegistries.TEST_FUNCTION, MODID);
     private static final List<Spec> TESTS = new ArrayList<>();
     static {
+        add("large_factory_native_ledger", "large_factory", 100,
+                com.moakiee.ae2lt.machine.largeoverload.LargeFactoryNativeGameTests::ledgerKeepsNativeKeysLongAmountsAndExclusiveOwnership);
+        add("large_factory_native_transactions_and_removal", "large_factory", 100,
+                com.moakiee.ae2lt.machine.largeoverload.LargeFactoryNativeGameTests::processCoreCapabilityHonorsTransactionsAndRemoval);
+        add("large_factory_native_value_io_migration", "large_factory", 100,
+                com.moakiee.ae2lt.machine.largeoverload.LargeFactoryNativeGameTests::processCoreValueIoMigratesOldSlotCount);
         add("phase_lock_energy_snapshot", "phase_lock", 100,
                 com.moakiee.ae2lt.debug.PhaseLockCreativeRecoveryGameTests::lockedArmorPublishesDisplayOnlyEnergy);
         add("phase_lock_allows_swimming_input", "phase_lock", 100,
@@ -35,16 +40,8 @@ public final class AlphaPortTestMod {
         add("wireless_access_point_binding", "wireless_binding", 100, com.moakiee.ae2lt.debug.TianshuCraftingGameTests::wirelessAccessPointBinding);
         add("upload_wired_full_target_retains_encoded_pattern", "upload", 150, com.moakiee.ae2lt.debug.TianshuPatternUploadGameTests::wiredFullTargetRetainsEncodedPattern);
         add("upload_wireless_full_target_retains_encoded_pattern", "upload", 150, com.moakiee.ae2lt.debug.TianshuPatternUploadGameTests::wirelessFullTargetRetainsEncodedPattern);
-        add("pigmee_drops_legacy_wireless_binding", "fluid", 100, com.moakiee.ae2ltcpuselection.PigmeeCrystalCatalyzerGameTests::pigmeeDropsLegacyWirelessBindingOnLoad);
-        add("building_recipe_loads_is_visible_and_survives_network_sync", "building", 100, helper -> { try { com.moakiee.ae2lt.debug.PigmeeBuildingGameTests.recipeLoadsIsVisibleAndSurvivesNetworkSync(helper); } catch (Exception e) { throw new RuntimeException(e); } });
-        add("building_pickup_and_shift_craft_preserve_named_stacked_pigmee", "building", 100, helper -> { try { com.moakiee.ae2lt.debug.PigmeeBuildingGameTests.pickupAndShiftCraftPreserveNamedStackedPigmee(helper); } catch (Exception e) { throw new RuntimeException(e); } });
-        add("building_shift_craft_stops_at_full_inventory_without_spending_ingredients", "building", 100, helper -> { try { com.moakiee.ae2lt.debug.PigmeeBuildingGameTests.shiftCraftStopsAtFullInventoryWithoutSpendingIngredients(helper); } catch (Exception e) { throw new RuntimeException(e); } });
-        add("building_other_pigmee_recipes_still_consume_pigmee", "building", 100, helper -> { try { com.moakiee.ae2lt.debug.PigmeeBuildingGameTests.otherPigmeeRecipesStillConsumePigmee(helper); } catch (Exception e) { throw new RuntimeException(e); } });
-        add("building_basic_block_has_simple_placement_and_self_drop", "building", 100, helper -> { try { com.moakiee.ae2lt.debug.PigmeeBuildingGameTests.basicBlockHasSimplePlacementAndSelfDrop(helper); } catch (Exception e) { throw new RuntimeException(e); } });
-        add("building_all_thirty_two_panels_place_and_drop_without_block_entities", "building", 100, helper -> { try { com.moakiee.ae2lt.debug.PigmeeBuildingGameTests.allThirtyTwoPanelsPlaceAndDropWithoutBlockEntities(helper); } catch (Exception e) { throw new RuntimeException(e); } });
-        add("building_all_inputs_offer_all_thirty_two_dye_free_stonecutting_outputs", "building", 100, helper -> { try { com.moakiee.ae2lt.debug.PigmeeBuildingGameTests.allInputsOfferAllThirtyTwoDyeFreeStonecuttingOutputs(helper); } catch (Exception e) { throw new RuntimeException(e); } });
-        add("building_finished_panels_return_one_basic_block_in_both_crafting_grids", "building", 100, helper -> { try { com.moakiee.ae2lt.debug.PigmeeBuildingGameTests.finishedPanelsReturnOneBasicBlockInBothCraftingGrids(helper); } catch (Exception e) { throw new RuntimeException(e); } });
-        add("building_conversion_recipes_do_not_accept_unrelated_materials", "building", 100, helper -> { try { com.moakiee.ae2lt.debug.PigmeeBuildingGameTests.conversionRecipesDoNotAcceptUnrelatedMaterials(helper); } catch (Exception e) { throw new RuntimeException(e); } });
+        add("upload_multiplayer_undo", "upload", 150, com.moakiee.ae2lt.debug.TianshuPatternUploadGameTests::multiplayerUploadUndo);
+        add("upload_closed_loop_undo", "upload", 200, helper -> { try { com.moakiee.ae2lt.debug.TianshuPatternUploadGameTests.closedLoopUploadUndo(helper); } catch (Exception e) { throw new RuntimeException(e); } });
         add("seed_reconcile_through_real_controller_and_me_network", "seed", 200, helper -> { try { com.moakiee.ae2lt.debug.TianshuSeedRefillGameTests.reconcileThroughRealControllerAndMeNetwork(helper); } catch (Exception e) { throw new RuntimeException(e); } });
         add("quantum_pattern_menu_survives_stale_bridge", "quantum", 100, helper -> { try { com.moakiee.ae2lt.debug.TianshuQuantumBridgeGameTests.patternMenuSurvivesStaleBridge(helper); } catch (Exception e) { throw new RuntimeException(e); } });
         add("quantum_crafting_menu_survives_stale_bridge", "quantum", 100, helper -> { try { com.moakiee.ae2lt.debug.TianshuQuantumBridgeGameTests.craftingMenuSurvivesStaleBridge(helper); } catch (Exception e) { throw new RuntimeException(e); } });
@@ -61,17 +58,12 @@ public final class AlphaPortTestMod {
         add("fluid_uranium2048", "fluid", 1000, helper -> { try { com.moakiee.ae2lt.blockentity.CrystalCatalyzerFluidGameTests.uranium2048(helper); } catch (Exception e) { throw new RuntimeException(e); } });
         add("fluid_time_crystal2048", "fluid", 1000, helper -> { try { com.moakiee.ae2lt.blockentity.CrystalCatalyzerFluidGameTests.timeCrystal2048(helper); } catch (Exception e) { throw new RuntimeException(e); } });
         add("fluid_saved_cycle_waits_for_fluid_and_output", "fluid", 300, helper -> { try { com.moakiee.ae2lt.blockentity.CrystalCatalyzerFluidGameTests.savedCycleWaitsForFluidAndOutput(helper); } catch (Exception e) { throw new RuntimeException(e); } });
-        add("fluid_pigmee_rejects_special_fluids_and_legacy_fluxite", "fluid", 1000, helper -> { try { com.moakiee.ae2lt.blockentity.CrystalCatalyzerFluidGameTests.pigmeeRejectsSpecialFluidsAndLegacyFluxite(helper); } catch (Exception e) { throw new RuntimeException(e); } });
         add("fluid_changed_recipe_fluid_does_not_strand_saved_cycle", "fluid", 100, helper -> { try { com.moakiee.ae2lt.blockentity.CrystalCatalyzerFluidGameTests.changedRecipeFluidDoesNotStrandSavedCycle(helper); } catch (Exception e) { throw new RuntimeException(e); } });
-        add("fluid_pigmee_still_needs100_distinct_ticks", "fluid", 350, helper -> { try { com.moakiee.ae2lt.blockentity.CrystalCatalyzerFluidGameTests.pigmeeStillNeeds100DistinctTicks(helper); } catch (Exception e) { throw new RuntimeException(e); } });
-        add("fluid_pigmee_legacy_progress_still_resumes", "fluid", 500, helper -> { try { com.moakiee.ae2lt.blockentity.CrystalCatalyzerFluidGameTests.pigmeeLegacyProgressStillResumes(helper); } catch (Exception e) { throw new RuntimeException(e); } });
         add("fluid_normal_still_requires_energy_and_lightning", "fluid", 400, helper -> { try { com.moakiee.ae2lt.blockentity.CrystalCatalyzerFluidGameTests.normalStillRequiresEnergyAndLightning(helper); } catch (Exception e) { throw new RuntimeException(e); } });
         add("appgen_origination_processor_loads_matches_and_syncs_only_with_app_gen", "appgen", 100, helper -> { try { com.moakiee.ae2lt.debug.AppGenProcessorGameTests.originationProcessorLoadsMatchesAndSyncsOnlyWithAppGen(helper); } catch (Exception e) { throw new RuntimeException(e); } });
         add("appgen_ember_synthesis_preserves_upstream_reaction", "appgen", 100, helper -> { try { com.moakiee.ae2lt.debug.AppGenProcessorGameTests.emberSynthesisPreservesUpstreamReaction(helper); } catch (Exception e) { throw new RuntimeException(e); } });
         add("appgen_ember_duplication_preserves_upstream_reaction", "appgen", 100, helper -> { try { com.moakiee.ae2lt.debug.AppGenProcessorGameTests.emberDuplicationPreservesUpstreamReaction(helper); } catch (Exception e) { throw new RuntimeException(e); } });
         add("appgen_ember_charging_preserves_upstream_reaction", "appgen", 100, helper -> { try { com.moakiee.ae2lt.debug.AppGenProcessorGameTests.emberChargingPreservesUpstreamReaction(helper); } catch (Exception e) { throw new RuntimeException(e); } });
-        add("pigmeecapabilitiesandsharedrecipe", "fluid", 100, com.moakiee.ae2ltcpuselection.PigmeeCrystalCatalyzerGameTests::pigmeeCapabilitiesAndSharedRecipe);
-        add("pigmeerepeatedticksdonotaccelerate", "fluid", 350, com.moakiee.ae2ltcpuselection.PigmeeCrystalCatalyzerGameTests::pigmeeRepeatedTicksDoNotAccelerate);
         add("jei_wireless_craft_missing", "jei", 200, com.moakiee.ae2lt.debug.JeiWirelessSupplyGameTests::craftMissingIngredient);
         add("jei_wireless_supply", "jei", 200, com.moakiee.ae2lt.debug.JeiWirelessSupplyGameTests::supplyAndNativeTransfer);
         add("workstation_workstations", "workstation", 100, com.moakiee.ae2lt.debug.TianshuCraftingGameTests::workstations);
@@ -87,10 +79,6 @@ public final class AlphaPortTestMod {
         add("workstation_work_input_and_result_boundaries", "workstation", 100, com.moakiee.ae2lt.debug.TianshuWorkCraftingGameTests::workInputAndResultBoundaries);
         add("workstation_smithing_and_anvil_batch_callbacks", "workstation", 100, com.moakiee.ae2lt.debug.TianshuWorkCraftingGameTests::smithingAndAnvilBatchCallbacks);
         add("transaction_network_extraction", "blockentity", 160, com.moakiee.ae2lt.blockentity.OverloadedInterfacePassiveInputGameTests::transactionalExtractionUsesLiveNetworkAcrossConfiguredSlots);
-        add("native_recipe_fill_across_faces", "debug", 100, com.moakiee.ae2lt.debug.PigmeeAdjacentStorageGameTests::nativeRecipeFillAcrossFaces);
-        if (Boolean.getBoolean("ae2lt.pigmeeCuttingBoardTest")) {
-            add("cutting_board_and_native_recipe_fill", "debug", 100, com.moakiee.ae2lt.debug.PigmeeAdjacentStorageGameTests::cuttingBoardAndNativeRecipeFill);
-        }
         add("transaction_rollback_nested_commit", "blockentity", 160, com.moakiee.ae2lt.blockentity.OverloadedInterfacePassiveInputGameTests::transactionalRollbackAndNestedCommitKeepOwnership);
         add("transaction_shared_capacity_power", "blockentity", 160, com.moakiee.ae2lt.blockentity.OverloadedInterfacePassiveInputGameTests::transactionsReserveSharedCapacityAndPower);
         add("normal_passive_input_flushes_with_automatic_io_disabled", "blockentity", 160, com.moakiee.ae2lt.blockentity.OverloadedInterfacePassiveInputGameTests::normalPassiveInputFlushesWithAutomaticIoDisabled);
@@ -107,15 +95,6 @@ public final class AlphaPortTestMod {
         add("heavy_impact_hurts_entities_without_destroying_alloy_and_survives_reload", "block", 100, com.moakiee.ae2lt.block.OverloadAlloyAnvilGameTests::heavyImpactHurtsEntitiesWithoutDestroyingAlloyAndSurvivesReload);
         add("torch_landing_drops_exactly_one_alloy_anvil", "block", 100, com.moakiee.ae2lt.block.OverloadAlloyAnvilGameTests::torchLandingDropsExactlyOneAlloyAnvil);
         add("ordinary_anvils_still_wear_on_impact", "block", 100, com.moakiee.ae2lt.block.OverloadAlloyAnvilGameTests::ordinaryAnvilsStillWearOnImpact);
-        add("existing_storage_and_power_contract", "debug", 100, com.moakiee.ae2lt.debug.PigmeeAdjacentStorageGameTests::existingStorageAndPowerContract);
-        add("existing_me_exclusion_contract", "debug", 100, com.moakiee.ae2lt.debug.PigmeeAdjacentStorageGameTests::existingMeExclusionContract);
-        add("existing_crafting_and_persistence_contract", "debug", 100, com.moakiee.ae2lt.debug.PigmeeAdjacentStorageGameTests::existingCraftingAndPersistenceContract);
-        add("all_six_sides_and_split_item_transfers", "debug", 100, com.moakiee.ae2lt.debug.PigmeeAdjacentStorageGameTests::allSixSidesAndSplitItemTransfers);
-        add("live_removal_and_replacement", "debug", 100, com.moakiee.ae2lt.debug.PigmeeAdjacentStorageGameTests::liveRemovalAndReplacement);
-        add("shared_handlers_count_and_simulate_once", "debug", 100, com.moakiee.ae2lt.debug.PigmeeAdjacentStorageGameTests::sharedHandlersCountAndSimulateOnce);
-        add("silent_multiblock_handler_replacement_and_removal", "debug", 100, com.moakiee.ae2lt.debug.PigmeeAdjacentStorageGameTests::silentMultiblockHandlerReplacementAndRemoval);
-        add("removed_host_and_removed_neighbour_reject_access", "debug", 100, com.moakiee.ae2lt.debug.PigmeeAdjacentStorageGameTests::removedHostAndRemovedNeighbourRejectAccess);
-        add("independent_fluid_tanks_combine", "debug", 100, com.moakiee.ae2lt.debug.PigmeeAdjacentStorageGameTests::independentFluidTanksCombine);
     }
     private static void add(String name, String group, int ticks, Consumer<GameTestHelper> action) {
         TESTS.add(new Spec(name, group, ticks, FUNCTIONS.register(name, () -> helper -> {
@@ -126,7 +105,6 @@ public final class AlphaPortTestMod {
     public AlphaPortTestMod(IEventBus bus) {
         FUNCTIONS.register(bus);
         bus.addListener(this::registerTests);
-        bus.addListener(com.moakiee.ae2lt.debug.PigmeeAdjacentStorageGameTests::registerCapabilities);
     }
     private void registerTests(RegisterGameTestsEvent event) {
         // All groups use the same empty environment. A shared holder prevents 26.1's
@@ -137,13 +115,13 @@ public final class AlphaPortTestMod {
             String groupFilter = System.getProperty("ae2lt.alphaPortTestGroup", "");
             if (!groupFilter.isEmpty() && !groupFilter.equals(spec.group)) continue;
             var template = java.util.Set.of("workstation", "seed", "quantum", "upload", "wireless_binding").contains(spec.group) ? Identifier.fromNamespaceAndPath("ae2lt", "workstation_test") : Identifier.fromNamespaceAndPath(switch (spec.group) {
-                case "building", "appgen" -> "ae2lt_pigmee_storage";
+                case "appgen" -> "ae2lt_alpha_port";
                 case "fluid" -> "ae2lt_catalyzer";
                 case "railgun" -> "ae2lt_railgun";
                 case "jei" -> "ae2lt_jei_supply";
                 case "block" -> "ae2lt_anvil";
                 case "blockentity" -> "ae2lt_interface_input";
-                default -> "ae2lt_pigmee_storage";
+                default -> "ae2lt_alpha_port";
             }, "empty");
             event.registerTest(id(spec.name), new FunctionGameTestInstance(spec.function.getKey(),
                     new TestData<>(environment, template, spec.ticks, 0, true)));

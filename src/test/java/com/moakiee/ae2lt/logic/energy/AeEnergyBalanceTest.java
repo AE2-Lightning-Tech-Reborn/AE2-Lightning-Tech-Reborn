@@ -8,7 +8,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 
-class AeEnergyBalanceTest {
+class AeEnergyBalanceTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     @Test void fractionalConversionDoesNotRoundSmallRequestsIntoFreePower() {
         var fe = new EnergyEscrow(1, 0, () -> {});
         var ae = new AeEnergyBalance("0", () -> {});

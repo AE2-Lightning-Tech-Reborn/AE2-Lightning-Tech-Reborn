@@ -11,9 +11,42 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-class AdaptiveLoopSeedLoansTest {
+class AdaptiveLoopSeedLoansTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     private static final AEKey A = LightningKey.HIGH_VOLTAGE;
     private static final AEKey B = LightningKey.EXTREME_HIGH_VOLTAGE;
+
+    @Test
+    void smartCapHonorsCycleCountAndBothCpuBudgets() {
+        assertEquals(1, AdaptiveLoopSeedLoans.smartLimit(1, 512, 1024));
+        assertEquals(10, AdaptiveLoopSeedLoans.smartLimit(10, 512, 1024));
+        assertEquals(4, AdaptiveLoopSeedLoans.smartLimit(1000, 4, 8));
+        assertEquals(3, AdaptiveLoopSeedLoans.smartLimit(1000, 8, 3));
+        assertEquals(32767, AdaptiveLoopSeedLoans.smartLimit(Long.MAX_VALUE, Integer.MAX_VALUE, Long.MAX_VALUE));
+    }
+
+    @Test
+    void smartLoansLeaveOneCompleteSetAndNeverDemandExtraStock() {
+        for (int spare = 0; spare <= 12; spare++) {
+            var request = new AdaptiveLoopSeedLoans.Request(UUID.randomUUID(), false, Map.of(A, 8L, B, 2L), 5, true);
+            var stock = new Stock(Map.of(A, 800L, B, 2L * spare + 1));
+            var result = AdaptiveLoopSeedLoans.borrow(List.of(request), key -> 0, stock);
+            long extra = Math.min(4, Math.max(0, spare - 1));
+            assertEquals(extra + 1, result.multipliers().get(request.group()).longValue());
+            assertEquals(8 * extra, result.borrowed().get(A));
+            assertEquals(2 * (spare - extra) + 1, stock.amount(B));
+        }
+    }
+
+    @Test
+    void smartSharedLoansDoNotDoubleChargeTheReserve() {
+        var first = new AdaptiveLoopSeedLoans.Request(UUID.randomUUID(), true, Map.of(A, 8L), 3, true);
+        var second = new AdaptiveLoopSeedLoans.Request(UUID.randomUUID(), true, Map.of(A, 8L), 8, true);
+        var stock = new Stock(Map.of(A, 32L));
+        var result = AdaptiveLoopSeedLoans.borrow(List.of(first, second), key -> 8, stock);
+        assertEquals(Map.of(first.group(), 3, second.group(), 4), result.multipliers());
+        assertEquals(24, result.borrowed().get(A));
+        assertEquals(8, stock.amount(A));
+    }
 
     @Test
     void thirtyTwoRequestedWithOnlyTheMinimumAlreadyBorrowedStartsAtOne() {

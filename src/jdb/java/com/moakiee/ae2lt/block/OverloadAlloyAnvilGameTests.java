@@ -24,7 +24,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.block.AnvilBlock;
@@ -148,7 +148,7 @@ public final class OverloadAlloyAnvilGameTests {
                 .setValue(AnvilBlock.FACING, Direction.WEST));
         helper.runAfterDelay(5, () -> {
             var entity = falling(helper).getFirst();
-            var victim = helper.spawnWithNoFreeWill(EntityType.IRON_GOLEM, new BlockPos(2, 2, 2));
+            var victim = helper.spawnWithNoFreeWill(EntityTypes.IRON_GOLEM, new BlockPos(2, 2, 2));
             victim.setPos(entity.position());
             var before = victim.getHealth();
             // Guarantees native wear probability > 1 instead of relying on random falls.
@@ -160,7 +160,7 @@ public final class OverloadAlloyAnvilGameTests {
             check(saved.getBooleanOr("HurtEntities", false), "impact damage disabled");
             victim.discard();
             entity.discard();
-            var restored = new FallingBlockEntity(EntityType.FALLING_BLOCK, helper.getLevel());
+            var restored = new FallingBlockEntity(EntityTypes.FALLING_BLOCK, helper.getLevel());
             restored.load(com.moakiee.ae2lt.api.compat.ValueIO.input(saved, helper.getLevel().registryAccess()));
             helper.getLevel().addFreshEntity(restored);
         });

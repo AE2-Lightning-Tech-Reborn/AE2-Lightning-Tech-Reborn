@@ -10,7 +10,6 @@ import com.moakiee.ae2lt.overload.runtime.pattern.SourcePatternSnapshot;
 import com.mojang.serialization.MapCodec;
 import java.util.*;
 import net.minecraft.core.BlockPos;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -18,10 +17,21 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.Test;
 
-class TianshuSeedRefillServiceTest {
+class TianshuSeedRefillServiceTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     private static final AEKey SEED = new TestKey("seed");
     private static final AEKey OLD = new TestKey("obsolete");
     private static final IActionSource SOURCE = IActionSource.empty();
+
+    @Test void uploadRefillOnlyTopsUpTheSelectedPattern() {
+        var seeds = new Storage(100).with(SEED, 3).with(OLD, 5);
+        var network = new Storage(100).with(SEED, 10);
+        var result = TianshuSeedRefillService.reconcile(Map.of(SEED, 8L), seeds, network, SOURCE, false);
+        assertTrue(result.complete());
+        assertEquals(Map.of(SEED, 5L), result.moved());
+        assertEquals(5, seeds.amount(OLD));
+        assertEquals(8, seeds.amount(SEED));
+        assertEquals(5, network.amount(SEED));
+    }
 
     @Test void deletedPatternsReturnAllPhysicalSeedsAndRepeatedClickIsIdempotent() {
         var seeds = new Storage(100).with(SEED, 8).with(OLD, 5);
@@ -123,7 +133,7 @@ class TianshuSeedRefillServiceTest {
 
     private static TianshuSeedRefillService.RefillResult reconcile(
             Map<AEKey, Long> required, Storage seeds, Storage network) {
-        return TianshuSeedRefillService.reconcile(required, seeds, network, SOURCE);
+        return TianshuSeedRefillService.reconcile(required, seeds, network, SOURCE, true);
     }
 
     private static ClosedLoopPatternPayload payload(AEKey seed, long amount, int execution, int stored, boolean enabled) {

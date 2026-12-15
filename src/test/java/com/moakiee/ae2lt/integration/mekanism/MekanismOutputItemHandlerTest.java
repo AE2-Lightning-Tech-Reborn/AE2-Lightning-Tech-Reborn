@@ -3,6 +3,8 @@ package com.moakiee.ae2lt.integration.mekanism;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static com.moakiee.ae2lt.test.ResourceTransactions.extract;
+import static com.moakiee.ae2lt.test.ResourceTransactions.insert;
 
 import java.util.List;
 import java.util.Map;
@@ -23,14 +25,15 @@ import appeng.api.stacks.AEItemKey;
 import appeng.me.storage.ExternalStorageFacade;
 
 import mekanism.api.inventory.IInventorySlot;
-import mekanism.api.inventory.IMekanismInventory;
-import mekanism.common.capabilities.proxy.ProxyItemHandler;
+import mekanism.api.resource.IMekanismResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import mekanism.common.capabilities.proxy.ProxyResourceHandler;
 import mekanism.common.inventory.slot.BasicInventorySlot;
 import mekanism.common.tile.component.config.ConfigInfo;
 import mekanism.common.tile.component.config.DataType;
 import mekanism.common.tile.component.config.slot.InventorySlotInfo;
 
-class MekanismOutputItemHandlerTest {
+class MekanismOutputItemHandlerTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     @BeforeAll
     static void bootstrapMinecraft() {
         if (LoadingModList.get() == null) {
@@ -43,37 +46,37 @@ class MekanismOutputItemHandlerTest {
     @Test
     void onlyProductsAreVisibleEvenWhenEverySlotContainsTheSameItem() {
         var fixture = new Fixture();
-        var storage = ExternalStorageFacade.of(fixture.handler);
+        var storage = ExternalStorageFacade.ofItemHandler(fixture.handler);
         var stone = AEItemKey.of(Items.STONE);
 
         assertEquals(23, storage.getAvailableStacks().get(stone));
         assertEquals(23, storage.extract(stone, 100, Actionable.MODULATE, IActionSource.empty()));
-        assertEquals(11, fixture.input.getCount());
-        assertEquals(17, fixture.extra.getCount());
-        assertEquals(9, fixture.energy.getCount());
+        assertEquals(11, fixture.input.amountAsLong());
+        assertEquals(17, fixture.extra.amountAsLong());
+        assertEquals(9, fixture.energy.amountAsLong());
         assertTrue(fixture.output.isEmpty());
     }
 
     @Test
     void extractableAuxiliaryAndEnergySlotsRemainProtected() {
         var fixture = new Fixture();
-        var raw = new ProxyItemHandler(fixture.inventory, Direction.NORTH, null);
-        assertEquals(17, raw.extractItem(1, 64, true).getCount());
-        assertEquals(9, raw.extractItem(2, 64, true).getCount());
+        var raw = new ProxyResourceHandler<>(fixture.inventory, Direction.NORTH, null);
+        assertEquals(17, extract(raw, 1, ItemResource.of(Items.STONE), 64, false));
+        assertEquals(9, extract(raw, 2, ItemResource.of(Items.STONE), 64, false));
 
-        assertTrue(fixture.handler.extractItem(1, 64, false).isEmpty());
-        assertTrue(fixture.handler.extractItem(2, 64, false).isEmpty());
-        assertEquals(17, fixture.extra.getCount());
-        assertEquals(9, fixture.energy.getCount());
+        assertTrue(extract(fixture.handler, 1, ItemResource.of(Items.STONE), 64, true) == 0);
+        assertTrue(extract(fixture.handler, 2, ItemResource.of(Items.STONE), 64, true) == 0);
+        assertEquals(17, fixture.extra.amountAsLong());
+        assertEquals(9, fixture.energy.amountAsLong());
     }
 
     @Test
     void mixedInputOutputGroupDoesNotMakeAnInputAProduct() {
         var fixture = new Fixture();
-        assertTrue(fixture.handler.getStackInSlot(0).isEmpty());
-        assertTrue(fixture.handler.extractItem(0, 64, false).isEmpty());
-        assertEquals(23, fixture.handler.extractItem(3, 64, true).getCount());
-        assertEquals(23, fixture.output.getCount());
+        assertTrue(fixture.handler.getResource(0).isEmpty());
+        assertTrue(extract(fixture.handler, 0, ItemResource.of(Items.STONE), 64, true) == 0);
+        assertEquals(23, extract(fixture.handler, 3, ItemResource.of(Items.STONE), 64, false));
+        assertEquals(23, fixture.output.amountAsLong());
     }
 
     @Test
@@ -82,49 +85,49 @@ class MekanismOutputItemHandlerTest {
         fixture.config = new ConfigInfo();
         fixture.config.addSlotInfo(DataType.OUTPUT_1, new InventorySlotInfo(false, true, fixture.input));
         fixture.config.addSlotInfo(DataType.OUTPUT_2, new InventorySlotInfo(false, true, fixture.output));
-        var storage = ExternalStorageFacade.of(fixture.handler);
+        var storage = ExternalStorageFacade.ofItemHandler(fixture.handler);
 
         assertEquals(34, storage.extract(AEItemKey.of(Items.STONE), 100,
                 Actionable.MODULATE, IActionSource.empty()));
-        assertEquals(17, fixture.extra.getCount());
+        assertEquals(17, fixture.extra.amountAsLong());
     }
 
     @Test
     void changingExposedSlotsCannotReuseAnOldOutputIndex() {
         var fixture = new Fixture();
         fixture.inventory.slots = List.of(fixture.output);
-        assertEquals(23, fixture.handler.getStackInSlot(0).getCount());
+        assertEquals(23, fixture.handler.getAmountAsLong(0));
         fixture.inventory.slots = List.of(fixture.extra);
-        assertTrue(fixture.handler.getStackInSlot(0).isEmpty());
-        assertTrue(fixture.handler.extractItem(0, 64, false).isEmpty());
+        assertTrue(fixture.handler.getResource(0).isEmpty());
+        assertTrue(extract(fixture.handler, 0, ItemResource.of(Items.STONE), 64, true) == 0);
         fixture.inventory.slots = List.of(fixture.output);
-        assertEquals(23, fixture.handler.extractItem(0, 64, false).getCount());
-        assertEquals(17, fixture.extra.getCount());
+        assertEquals(23, extract(fixture.handler, 0, ItemResource.of(Items.STONE), 64, true));
+        assertEquals(17, fixture.extra.amountAsLong());
     }
 
     @Test
     void replacingAnOutputGroupRevokesItsOldSlots() {
         var fixture = new Fixture();
         fixture.config.addSlotInfo(DataType.OUTPUT, new InventorySlotInfo(false, true, fixture.extra));
-        assertTrue(fixture.handler.getStackInSlot(3).isEmpty());
-        assertTrue(fixture.handler.extractItem(3, 64, false).isEmpty());
-        assertEquals(17, fixture.handler.extractItem(1, 64, true).getCount());
-        assertEquals(23, fixture.output.getCount());
+        assertTrue(fixture.handler.getResource(3).isEmpty());
+        assertTrue(extract(fixture.handler, 3, ItemResource.of(Items.STONE), 64, true) == 0);
+        assertEquals(17, extract(fixture.handler, 1, ItemResource.of(Items.STONE), 64, false));
+        assertEquals(23, fixture.output.amountAsLong());
     }
 
     @Test
     void outputClassificationAndExternalExtractionPermissionsAreCheckedLive() {
         var fixture = new Fixture();
         fixture.config = new ConfigInfo();
-        assertTrue(fixture.handler.extractItem(3, 64, false).isEmpty());
+        assertTrue(extract(fixture.handler, 3, ItemResource.of(Items.STONE), 64, true) == 0);
 
-        var lockedOutput = BasicInventorySlot.at(stack -> false, stack -> true, null, 0, 0);
-        lockedOutput.setStack(new ItemStack(Items.STONE, 5));
+        var lockedOutput = BasicInventorySlot.at((resource, automation) -> false, (resource, automation) -> true, null, 0, 0);
+        lockedOutput.setContents(ItemResource.of(Items.STONE), 5, null);
         fixture.config.addSlotInfo(DataType.OUTPUT, new InventorySlotInfo(false, true, lockedOutput));
         fixture.inventory.slots = List.of(lockedOutput);
-        assertEquals(5, fixture.handler.getStackInSlot(0).getCount());
-        assertTrue(fixture.handler.extractItem(0, 64, false).isEmpty());
-        assertEquals(5, lockedOutput.getCount());
+        assertEquals(5, fixture.handler.getAmountAsLong(0));
+        assertTrue(extract(fixture.handler, 0, ItemResource.of(Items.STONE), 64, true) == 0);
+        assertEquals(5, lockedOutput.amountAsLong());
     }
 
     @Test
@@ -132,12 +135,12 @@ class MekanismOutputItemHandlerTest {
         var fixture = new Fixture();
         var remainder = new ItemStack(Items.STONE, 4);
         for (int slot = 0; slot < 3; slot++) {
-            assertEquals(4, fixture.handler.insertItem(slot, remainder, false).getCount());
-            assertFalse(fixture.handler.isItemValid(slot, remainder));
+            assertEquals(0, insert(fixture.handler, slot, ItemResource.of(remainder), 4, true));
+            assertFalse(fixture.handler.isValid(slot, ItemResource.of(remainder)));
         }
-        assertEquals(11, fixture.input.getCount());
-        assertEquals(17, fixture.extra.getCount());
-        assertEquals(9, fixture.energy.getCount());
+        assertEquals(11, fixture.input.amountAsLong());
+        assertEquals(17, fixture.extra.amountAsLong());
+        assertEquals(9, fixture.energy.amountAsLong());
     }
 
     private static final class Fixture {
@@ -156,17 +159,17 @@ class MekanismOutputItemHandlerTest {
             config.addSlotInfo(DataType.OUTPUT, new InventorySlotInfo(false, true, output));
             config.addSlotInfo(DataType.INPUT_OUTPUT, new InventorySlotInfo(true, true, input, output));
             handler = new MekanismOutputItemHandler(
-                    new ProxyItemHandler(inventory, Direction.NORTH, null), inventory, () -> config, Direction.NORTH);
+                    () -> new ProxyResourceHandler<>(inventory, Direction.NORTH, null), () -> config);
         }
 
         private static IInventorySlot slot(int count) {
             var slot = BasicInventorySlot.at(null, 0, 0);
-            slot.setStack(new ItemStack(Items.STONE, count));
+            slot.setContents(ItemResource.of(Items.STONE), count, null);
             return slot;
         }
     }
 
-    private static final class Inventory implements IMekanismInventory {
+    private static final class Inventory implements IMekanismResourceHandler<ItemResource, IInventorySlot> {
         private List<IInventorySlot> slots;
 
         private Inventory(List<IInventorySlot> slots) {
@@ -174,11 +177,9 @@ class MekanismOutputItemHandlerTest {
         }
 
         @Override
-        public List<IInventorySlot> getInventorySlots(Direction side) {
+        public List<IInventorySlot> getContainers() {
             return slots;
         }
 
-        @Override
-        public void onContentsChanged() {}
     }
 }

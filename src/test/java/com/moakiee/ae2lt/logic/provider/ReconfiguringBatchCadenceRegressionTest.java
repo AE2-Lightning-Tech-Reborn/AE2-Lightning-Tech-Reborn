@@ -14,7 +14,7 @@ import net.minecraft.world.level.Level;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.WirelessConnection;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.WirelessDispatchMode;
 
-class ReconfiguringBatchCadenceRegressionTest {
+class ReconfiguringBatchCadenceRegressionTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     @BeforeAll
     static void bootstrap() {
         if (net.neoforged.fml.loading.LoadingModList.get() == null) {

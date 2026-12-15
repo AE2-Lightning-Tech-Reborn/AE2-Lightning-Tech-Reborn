@@ -3,18 +3,15 @@ package com.moakiee.ae2lt.crafting.big;
 import static org.junit.jupiter.api.Assertions.*;
 
 import appeng.api.stacks.KeyCounter;
-import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
+import java.util.Map;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** Executes the production injection bytecode against side-aware menu/transport doubles.
- * This does not replace the opt-in real WCWT client probe.
- */
-class BigTerminalMenuMixinTest {
+/** Executes the production injection bytecode against side-aware menu and transport doubles. */
+class BigTerminalMenuMixinTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     private static final String MIXIN = "com.moakiee.ae2lt.mixin.big.BigTerminalMenuMixin";
     private static final String MENU = "appeng.menu.me.common.MEStorageMenu";
     private static final String STOCK = "com.moakiee.ae2lt.crafting.big.BigTerminalStock";
@@ -66,31 +63,29 @@ class BigTerminalMenuMixinTest {
                 }
                 """);
         var parent = getClass().getClassLoader();
-        var mixin = Class.forName(MIXIN, false, parent);
-        String classpath = Path.of(mixin.getProtectionDomain().getCodeSource().getLocation().toURI())
-                + File.pathSeparator
-                + Path.of(KeyCounter.class.getProtectionDomain().getCodeSource().getLocation().toURI())
-                + File.pathSeparator + Path.of(org.jetbrains.annotations.Nullable.class.getProtectionDomain().getCodeSource().getLocation().toURI())
-                + File.pathSeparator + Path.of(it.unimi.dsi.fastutil.objects.Object2LongMap.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        String classpath = System.getProperty("ae2lt.test.compileClasspath");
         var compiler = ToolProvider.getSystemJavaCompiler();
         assertNotNull(compiler);
         assertEquals(0, compiler.run(null, null, null, "-proc:none", "-classpath", classpath,
                 "-d", temporaryDirectory.toString(), menuSource.toString(), stockSource.toString()));
+        var fixtures = Map.of(MIXIN, "com.moakiee.ae2lt.test.fixtures.MenuInjection",
+                MENU, "com.moakiee.ae2lt.test.fixtures.StorageMenu",
+                STOCK, "com.moakiee.ae2lt.test.fixtures.BigStock");
         var loader = new ClassLoader(parent) {
             @Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-                if (!List.of(MIXIN, MENU, STOCK).contains(name)) return super.loadClass(name, resolve);
+                var sourceName = fixtures.entrySet().stream().filter(entry -> entry.getValue().equals(name))
+                        .map(Map.Entry::getKey).findFirst().orElse(null);
+                if (sourceName == null) return super.loadClass(name, resolve);
                 var loaded = findLoadedClass(name);
                 if (loaded == null) {
                     try {
                         byte[] bytes;
-                        if (name.equals(MIXIN)) {
-                            try (var input = parent.getResourceAsStream(name.replace('.', '/') + ".class")) {
-                                if (input == null) throw new ClassNotFoundException(name);
-                                bytes = input.readAllBytes();
-                            }
+                        if (sourceName.equals(MIXIN)) {
+                            bytes = com.moakiee.ae2lt.test.UntransformedMixinFixture.bytecode(sourceName);
                         } else {
-                            bytes = Files.readAllBytes(temporaryDirectory.resolve(name.replace('.', '/') + ".class"));
+                            bytes = Files.readAllBytes(temporaryDirectory.resolve(sourceName.replace('.', '/') + ".class"));
                         }
+                        bytes = com.moakiee.ae2lt.test.UntransformedMixinFixture.remap(bytes, fixtures);
                         loaded = defineClass(name, bytes, 0, bytes.length);
                     } catch (java.io.IOException error) {
                         throw new ClassNotFoundException(name, error);
@@ -100,9 +95,9 @@ class BigTerminalMenuMixinTest {
                 return loaded;
             }
         };
-        var menuType = loader.loadClass(MENU);
+        var menuType = loader.loadClass(fixtures.get(MENU));
         var menu = menuType.getConstructor(boolean.class).newInstance(server);
-        var callback = loader.loadClass(MIXIN).getDeclaredMethod("ae2lt$syncBigStock",
+        var callback = loader.loadClass(fixtures.get(MIXIN)).getDeclaredMethod("ae2lt$syncBigStock",
                 org.spongepowered.asm.mixin.injection.callback.CallbackInfo.class);
         callback.setAccessible(true);
         for (int i = 0; i < 3; i++) callback.invoke(menu, new Object[] {null});

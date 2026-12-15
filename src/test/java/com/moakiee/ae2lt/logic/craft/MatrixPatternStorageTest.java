@@ -21,7 +21,7 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
 
-class MatrixPatternStorageTest {
+class MatrixPatternStorageTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     @Test
     void storageTiersExposeDocumentedCapacities() {
         assertEquals(36, MatrixPatternStorageUnit.t1().capacity());

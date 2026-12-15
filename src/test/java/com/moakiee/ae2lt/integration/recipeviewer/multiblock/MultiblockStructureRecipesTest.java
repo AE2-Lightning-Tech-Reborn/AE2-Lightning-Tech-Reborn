@@ -14,11 +14,13 @@ import com.moakiee.ae2lt.logic.craft.MatrixMultiblockTemplate;
 import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockComponent;
 import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockScanner;
 import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockTemplate;
+import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryComponent;
+import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryStructure;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
-class MultiblockStructureRecipesTest {
+class MultiblockStructureRecipesTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     private static final BlockPos CONTROLLER = new BlockPos(10, 20, 30);
 
     @Test
@@ -68,6 +70,49 @@ class MultiblockStructureRecipesTest {
         assertTrue(attempt.formed(), attempt.issues().toString());
         assertEquals(TianshuMultiblockScanner.worldPos(
                 CONTROLLER, TianshuMultiblockTemplate.UPPER_PORT, Direction.WEST), attempt.result().portPos());
+    }
+
+    @Test
+    void defaultLargeFactoryNormalAndFirmamentPreviewsSatisfyMinimumFormationRequirements() {
+        for (boolean firmament : new boolean[]{false, true}) {
+            Map<BlockPos, LargeFactoryComponent> components = new HashMap<>();
+            int patternHatches = 0;
+            for (var entry : LargeFactoryStructure.cells()) {
+                LargeFactoryComponent component = largeFactoryComponentFor(entry, firmament);
+                components.put(LargeFactoryStructure.worldPosition(
+                        CONTROLLER, entry.localPosition(), Direction.NORTH), component);
+                if (component == LargeFactoryComponent.PATTERN_HATCH) {
+                    patternHatches++;
+                }
+            }
+
+            var scan = LargeFactoryStructure.scan(
+                    CONTROLLER,
+                    Direction.NORTH,
+                    pos -> true,
+                    pos -> components.getOrDefault(pos, LargeFactoryComponent.AIR),
+                    pos -> LargeFactoryStructure.FirmamentReadiness.READY);
+
+            assertEquals(1, patternHatches);
+            assertEquals(LargeFactoryStructure.Status.VALID, scan.status(), scan.diagnostics().toString());
+            assertEquals(firmament, scan.formation().firmament());
+            assertEquals(27, scan.formation().members().size());
+        }
+    }
+
+    private static LargeFactoryComponent largeFactoryComponentFor(
+            LargeFactoryStructure.Cell entry,
+            boolean firmament) {
+        return switch (entry.role()) {
+            case AIR -> LargeFactoryComponent.AIR;
+            case FRAME -> LargeFactoryComponent.FRAME;
+            case CASING -> LargeFactoryComponent.CASING;
+            case CONTROLLER -> LargeFactoryComponent.CONTROLLER;
+            case CORE -> firmament ? LargeFactoryComponent.FIRMAMENT_CORE : LargeFactoryComponent.CORE_T1;
+            case HATCH -> entry.localPosition().equals(new BlockPos(1, 1, 2))
+                    ? LargeFactoryComponent.PATTERN_HATCH
+                    : LargeFactoryComponent.CASING;
+        };
     }
 
     private static MatrixMultiblockComponent matrixComponentFor(MatrixMultiblockTemplate.Entry entry) {

@@ -26,8 +26,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Blocks;
-
-
 public final class MiningFactoryGameTests {
     private static final BlockPos POS = new BlockPos(2, 2, 2);
     static MiningFactoryBlockEntity fixture(GameTestHelper h, ItemStack tool, int count, int energy) {
@@ -75,7 +73,6 @@ public final class MiningFactoryGameTests {
     private static void blockOutputs(MiningFactoryBlockEntity be) {
         for (int i = 2; i < 11; i++) be.getInventory().setItemDirect(i, new ItemStack(Items.STONE, MiningFactoryInventory.CAPACITY));
     }
-
     public static void wiredNetworkSuppliesLightningFromActualDrive(GameTestHelper h) {
         h.setBlock(POS, ModBlocks.MINING_FACTORY.get());
         MiningFactoryBlockEntity be = (MiningFactoryBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(POS));
@@ -102,11 +99,10 @@ public final class MiningFactoryGameTests {
                             "Actual wired grid did not pay for one completed batch");
                 }).thenSucceed();
     }
-
     public static void oneLightningPerBatchOnlyAtCompletion(GameTestHelper h) {
         var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 512, 1_000_000);
         be.getInventory().setStackInSlot(MiningFactoryInventory.MATRIX,
-                new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get(), 32));
+                new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get(), 1));
         be.processTick();
         h.runAfterDelay(3, () -> {
             be.processTick();
@@ -125,7 +121,6 @@ public final class MiningFactoryGameTests {
             h.succeed();
         });
     }
-
     public static void missingLightningStopsWithoutSpendingInputs(GameTestHelper h) {
         var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 64, 1_000_000);
         be.getMainNode().getGrid().getStorageService().getInventory().extract(
@@ -139,7 +134,6 @@ public final class MiningFactoryGameTests {
             h.succeed();
         });
     }
-
     public static void missingLightningResetsProgressAndRecoveryCostsOnce(GameTestHelper h) {
         var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 64, 1_000_000);
         be.processTick();
@@ -163,20 +157,19 @@ public final class MiningFactoryGameTests {
             h.succeed();
         });
     }
-
     public static void samplesAreBoundedAndRepeatedTicksDoNotProcessTwice(GameTestHelper h) {
-        var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 128, 1_000_000);
+        var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 512, 1_000_000);
+        be.getInventory().setStackInSlot(MiningFactoryInventory.MATRIX, new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get()));
         completeCycle(h, be, () -> {
             be.processTick();
-            h.assertTrue(output(be, Items.RAW_IRON) == 64 && be.getInventory().getStackInSlot(0).getCount() == 64, "Input/output conservation and no duplicate completion on the same tick");
-            h.assertTrue(be.getLastSamples() == 8 && be.getLastProcessed() == 64, "Expected eight native loot rolls for 64 inputs");
-            h.assertTrue(be.getEnergyStorage().getEnergyStored() == 1_000_000 - 64 * 256, "Full energy debit");
-            h.assertTrue(be.getInventory().getStackInSlot(1).getDamageValue() == 64, "Full durability debit");
+            h.assertTrue(output(be, Items.RAW_IRON) == 256 && be.getInventory().getStackInSlot(0).getCount() == 256, "Input/output conservation and no duplicate completion on the same tick");
+            h.assertTrue(be.getLastSamples() == 8 && be.getLastProcessed() == 256, "Expected eight native loot rolls for 256 inputs");
+            h.assertTrue(be.getEnergyStorage().getEnergyStored() == 1_000_000 - 256 * 256, "Full energy debit");
+            h.assertTrue(be.getInventory().getStackInSlot(1).getDamageValue() == 256, "Full durability debit");
             h.assertTrue(h.getBlockState(POS).is(ModBlocks.MINING_FACTORY.get()), "Virtual mining must not replace the machine");
             h.succeed();
         });
     }
-
     public static void unevenGroupsAndSmallBatchesConserveInputs(GameTestHelper h) {
         var tool = new ItemStack(Items.DIAMOND_PICKAXE);
         var uneven = MiningLoot.roll(h.getLevel(), h.absolutePos(POS), Blocks.IRON_ORE.defaultBlockState(), tool, 67, 8);
@@ -186,7 +179,6 @@ public final class MiningFactoryGameTests {
         h.assertTrue(tool.getDamageValue() == 0, "Prospective evaluation must not mutate installed tool");
         h.succeed();
     }
-
     public static void brokenToolLeavesRemainingInput(GameTestHelper h) {
         var tool = new ItemStack(Items.DIAMOND_PICKAXE);
         tool.setDamageValue(tool.getMaxDamage() - 3);
@@ -198,7 +190,6 @@ public final class MiningFactoryGameTests {
             h.succeed();
         });
     }
-
     public static void silkTouchUsesRealLootTables(GameTestHelper h) {
         var be = fixture(h, enchanted(h, Items.DIAMOND_PICKAXE, Enchantments.SILK_TOUCH, 1), 64, 1_000_000);
         completeCycle(h, be, () -> {
@@ -206,7 +197,6 @@ public final class MiningFactoryGameTests {
             h.succeed();
         });
     }
-
     public static void fortuneAndUnbreakingApply(GameTestHelper h) {
         var tool = enchanted(h, Items.DIAMOND_PICKAXE, Enchantments.FORTUNE, 3);
         tool.enchant(h.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.UNBREAKING), 3);
@@ -221,7 +211,6 @@ public final class MiningFactoryGameTests {
         h.assertTrue(damage > 0 && damage < 2048, "Unbreaking did not reduce actual durability loss");
         h.succeed();
     }
-
     public static void planePreservesEnchantmentAndCostsExtraPower(GameTestHelper h) {
         var plane = enchanted(h, AEParts.ANNIHILATION_PLANE.asItem(), Enchantments.SILK_TOUCH, 1);
         var be = fixture(h, plane, 64, 1_000_000);
@@ -232,7 +221,6 @@ public final class MiningFactoryGameTests {
             h.succeed();
         });
     }
-
     public static void powerShortageLimitsBatch(GameTestHelper h) {
         var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 64, 513);
         completeCycle(h, be, () -> {
@@ -241,7 +229,6 @@ public final class MiningFactoryGameTests {
             h.succeed();
         });
     }
-
     public static void fullOutputDoesNotConsumeOrRoll(GameTestHelper h) {
         var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 64, 1_000_000);
         blockOutputs(be);
@@ -252,7 +239,6 @@ public final class MiningFactoryGameTests {
             h.succeed();
         });
     }
-
     public static void blockedResultSurvivesSaveLoadAndNeverRerolls(GameTestHelper h) {
         var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 64, 1_000_000);
         blockOutputs(be);
@@ -277,7 +263,6 @@ public final class MiningFactoryGameTests {
             });
         });
     }
-
     public static void invalidTierAndBlockEntitiesStayUntouched(GameTestHelper h) {
         var be = fixture(h, new ItemStack(Items.WOODEN_PICKAXE), 64, 1_000_000);
         completeCycle(h, be, () -> {
@@ -287,7 +272,6 @@ public final class MiningFactoryGameTests {
             h.succeed();
         });
     }
-
     public static void automationOnlyExtractsOutputs(GameTestHelper h) {
         var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 64, 1_000_000);
         var io = be.getAutomationInventory();
@@ -299,43 +283,70 @@ public final class MiningFactoryGameTests {
             h.succeed();
         });
     }
-
-    public static void noMatrixRunsOneParallel(GameTestHelper h) {
+    public static void noMatrixRunsEightParallel(GameTestHelper h) {
         var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 512, 1_000_000);
         be.getInventory().setStackInSlot(MiningFactoryInventory.MATRIX, ItemStack.EMPTY);
         completeCycle(h, be, () -> {
-            h.assertTrue(be.getInstalledParallelCapacity() == 1 && output(be, Items.RAW_IRON) == 1,
-                    "Unupgraded factory must process one block");
+            h.assertTrue(be.getInstalledParallelCapacity() == 8 && output(be, Items.RAW_IRON) == 8,
+                    "Unupgraded factory must process eight blocks");
             h.succeed();
         });
     }
-
-    public static void oneMatrixRunsEightParallel(GameTestHelper h) {
+    public static void oneMatrixRuns256Parallel(GameTestHelper h) {
         var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 512, 1_000_000);
         be.getInventory().setStackInSlot(MiningFactoryInventory.MATRIX, new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get()));
         completeCycle(h, be, () -> {
-            h.assertTrue(be.getInstalledParallelCapacity() == 8 && output(be, Items.RAW_IRON) == 8, "One matrix must enable eight parallel");
+            h.assertTrue(be.getInstalledParallelCapacity() == 256 && output(be, Items.RAW_IRON) == 256, "One matrix must enable 256 parallel");
             h.succeed();
         });
     }
-
-    public static void fullMatrixStackRuns256WithOnlyEightSamples(GameTestHelper h) {
-        var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 512, 1_000_000);
+    public static void fullMatrixStackRuns2048WithOnlyEightSamples(GameTestHelper h) {
+        var tool = new ItemStack(Items.NETHERITE_PICKAXE);
+        tool.set(net.minecraft.core.component.DataComponents.MAX_DAMAGE, 4096);
+        var be = fixture(h, tool, 4096, 1_000_000);
         be.getInventory().setStackInSlot(MiningFactoryInventory.MATRIX, ItemStack.EMPTY);
         ItemStack remainder = be.getAutomationInventory().insertItem(MiningFactoryInventory.MATRIX,
                 new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get(), 40), false);
-        h.assertTrue(remainder.getCount() == 8 && be.getInstalledMatrixCount() == 32, "Matrix slot must cap at 32");
+        h.assertTrue(remainder.getCount() == 32 && be.getInstalledMatrixCount() == 8, "Matrix slot must cap at 8");
         completeCycle(h, be, () -> {
-            h.assertTrue(be.getInstalledParallelCapacity() == 256 && output(be, Items.RAW_IRON) == 256, "Full matrix stack must enable 256 parallel");
-            h.assertTrue(be.getLastSamples() == 8 && be.getInventory().getStackInSlot(1).getDamageValue() == 256, "Sample budget and durability must remain independent of parallel upgrades");
-            h.assertTrue(be.getInstalledMatrixCount() == 32, "Processing consumed matrices");
+            h.assertTrue(be.getInstalledParallelCapacity() == 2048 && output(be, Items.RAW_IRON) == 2048, "Full matrix stack must enable 2048 parallel");
+            h.assertTrue(be.getLastSamples() == 8 && be.getInventory().getStackInSlot(1).getDamageValue() == 2048, "Sample budget and durability must remain independent of parallel upgrades");
+            h.assertTrue(be.getInstalledMatrixCount() == 8, "Processing consumed matrices");
             h.succeed();
         });
+    }
+    public static void fullMatrixPlaneBatchFitsEnergyBuffer(GameTestHelper h) {
+        var plane = new ItemStack(AEParts.ANNIHILATION_PLANE.asItem());
+        var be = fixture(h, plane, 4096, 4_000_000);
+        h.assertTrue(be.getEnergyStorage().getMaxEnergyStored() == 4_000_000,
+                "Factory must buffer four million FE");
+        completeCycle(h, be, () -> {
+            h.assertTrue(output(be, Items.RAW_IRON) == 2048
+                    && be.getInventory().getStackInSlot(0).getCount() == 2048,
+                    "Full plane batch must process 2048 blocks");
+            h.assertTrue(be.getEnergyStorage().getEnergyStored() == 4_000_000 - 2048 * 1024,
+                    "Full plane batch must debit 2097152 FE");
+            h.assertTrue(ItemStack.matches(plane, be.getInventory().getStackInSlot(1))
+                    && be.getAvailableLightning() == 999 && be.getLastSamples() == 8,
+                    "Full plane batch changed tool, lightning cost or sample budget");
+            h.succeed();
+        });
+    }
+    public static void memoryCardCannotInstallMoreThanEightMatrices(GameTestHelper h) {
+        var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 0, 0);
+        be.getInventory().setStackInSlot(MiningFactoryInventory.MATRIX, ItemStack.EMPTY);
+        var player = h.makeMockPlayer(GameType.SURVIVAL);
+        player.getInventory().setItem(0, new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get(), 32));
+        h.assertTrue(be.restoreMatricesFromMemoryCard(player, 32) == 0
+                && be.getInstalledMatrixCount() == 8 && be.getMatrixSlotLimit() == 8
+                && player.getInventory().countItem(ModItems.LIGHTNING_COLLAPSE_MATRIX.get()) == 24,
+                "Memory card must install only eight matrices and retain the remaining items");
+        h.succeed();
     }
 
     private static ChestBlockEntity chest(GameTestHelper h, BlockPos pos) {
         h.setBlock(pos, Blocks.CHEST);
-        return (net.minecraft.world.level.block.entity.ChestBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(pos));
+        return (ChestBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(pos));
     }
 
     private static long count(ChestBlockEntity chest, Item item) {
@@ -343,7 +354,6 @@ public final class MiningFactoryGameTests {
         for (int i = 0; i < chest.getContainerSize(); i++) if (chest.getItem(i).is(item)) count += chest.getItem(i).getCount();
         return count;
     }
-
     public static void autoExportRespectsRelativeFaceAndToggle(GameTestHelper h) {
         var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 0, 0);
         var north = chest(h, POS.north());
@@ -362,7 +372,6 @@ public final class MiningFactoryGameTests {
         h.assertTrue(!be.pushOutResult() && output(be, Items.RAW_IRON) == 16, "Cleared sides must retain output");
         h.succeed();
     }
-
     public static void partialFullAndReplacedTargetsConserveOutput(GameTestHelper h) {
         var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 0, 0);
         var target = chest(h, POS.north());
@@ -379,7 +388,6 @@ public final class MiningFactoryGameTests {
         h.assertTrue(be.pushOutResult() && count(replacement, Items.RAW_IRON) == 60 && output(be, Items.RAW_IRON) == 0, "Replacement chest reused a stale target");
         h.succeed();
     }
-
     public static void exportingDrainsSavedOverflowWithoutReroll(GameTestHelper h) {
         var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 64, 1_000_000);
         blockOutputs(be);
@@ -397,7 +405,6 @@ public final class MiningFactoryGameTests {
             });
         });
     }
-
     public static void oldSaveSlotIndicesArePreserved(GameTestHelper h) {
         var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 37, 1234);
         be.getInventory().setStackInSlot(MiningFactoryInventory.MATRIX, ItemStack.EMPTY);
@@ -406,14 +413,13 @@ public final class MiningFactoryGameTests {
         tag.remove("AutoExport");
         tag.remove("AllowedOutputs");
         be.getInventory().setStackInSlot(MiningFactoryInventory.MATRIX, new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get(), 8));
-        be.loadTag(com.moakiee.ae2lt.recipe.compat.LegacyValueIo.input(tag, h.getLevel().registryAccess()));
+        be.loadWithComponents(com.moakiee.ae2lt.recipe.compat.LegacyValueIo.input(tag, h.getLevel().registryAccess()));
         h.assertTrue(be.getInventory().getStackInSlot(0).getCount() == 37 && be.getInventory().getStackInSlot(1).is(Items.DIAMOND_PICKAXE)
                 && be.getInventory().getStackInSlot(10).is(Items.DIAMOND) && be.getInventory().getStackInSlot(10).getCount() == 123,
                 "Adding the matrix slot moved old contents");
-        h.assertTrue(be.getInstalledMatrixCount() == 0 && be.getInstalledParallelCapacity() == 1 && !be.isAutoExportEnabled(), "Legacy save defaults changed");
+        h.assertTrue(be.getInstalledMatrixCount() == 0 && be.getInstalledParallelCapacity() == 8 && !be.isAutoExportEnabled(), "Legacy save defaults changed");
         h.succeed();
     }
-
     public static void settingsPersistAndMemoryCardsUseRealMatrices(GameTestHelper h) {
         var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 0, 0);
         be.setAutoExportEnabled(true);
@@ -438,7 +444,6 @@ public final class MiningFactoryGameTests {
                 && player.getInventory().countItem(ModItems.LIGHTNING_COLLAPSE_MATRIX.get()) == 2, "Reducing matrix template lost excess items");
         h.succeed();
     }
-
     public static void sneakUseInstallsMatricesFromHand(GameTestHelper h) {
         var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 0, 0);
         be.getInventory().setStackInSlot(MiningFactoryInventory.MATRIX, ItemStack.EMPTY);
@@ -449,13 +454,13 @@ public final class MiningFactoryGameTests {
         var context = new net.minecraft.world.item.context.UseOnContext(player, hand,
                 new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(be.getBlockPos()), Direction.UP, be.getBlockPos(), false));
         var result = ModItems.LIGHTNING_COLLAPSE_MATRIX.get().onItemUseFirst(player.getItemInHand(hand), context);
-        h.assertTrue(result.consumesAction() && be.getInstalledMatrixCount() == 32 && player.getItemInHand(hand).getCount() == 8,
+        h.assertTrue(result.consumesAction() && be.getInstalledMatrixCount() == 8 && player.getItemInHand(hand).getCount() == 32,
                 "Shared matrix item shortcut did not honor capacity or hand count");
         h.succeed();
     }
-
     public static void cyclesTakeFiveTicksAndChargeOnlyAtCompletion(GameTestHelper h) {
-        var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 128, 1_000_000);
+        var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 512, 1_000_000);
+        be.getInventory().setStackInSlot(MiningFactoryInventory.MATRIX, new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get()));
         be.processTick();
         for (int elapsed = 0; elapsed < 10; elapsed++) {
             final int tick = elapsed;
@@ -463,19 +468,38 @@ public final class MiningFactoryGameTests {
                 be.processTick();
                 be.processTick();
                 int batches = (tick + 1) / 5;
-                h.assertTrue(output(be, Items.RAW_IRON) == batches * 64L, "Batch finished before its fifth tick: " + tick);
-                h.assertTrue(be.getInventory().getStackInSlot(0).getCount() == 128 - batches * 64, "Early input debit");
-                h.assertTrue(be.getInventory().getStackInSlot(1).getDamageValue() == batches * 64, "Early durability debit");
-                h.assertTrue(be.getEnergyStorage().getEnergyStored() == 1_000_000 - batches * 64 * 256, "Early FE debit");
+                h.assertTrue(output(be, Items.RAW_IRON) == batches * 256L, "Batch finished before its fifth tick: " + tick);
+                h.assertTrue(be.getInventory().getStackInSlot(0).getCount() == 512 - batches * 256, "Early input debit");
+                h.assertTrue(be.getInventory().getStackInSlot(1).getDamageValue() == batches * 256, "Early durability debit");
+                h.assertTrue(be.getEnergyStorage().getEnergyStored() == 1_000_000 - batches * 256 * 256, "Early FE debit");
                 h.assertTrue(be.getProgressTicks() == (tick + 1) % 5, "Progress did not follow real ticks");
                 if (tick == 9) h.succeed();
             };
             if (elapsed == 0) check.run(); else h.runAfterDelay(elapsed, check);
         }
     }
-
     public static void unfinishedProgressPersistsWithoutChargingOrSkippingTicks(GameTestHelper h) {
-        var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 64, 1_000_000);
+        h.setBlock(POS, ModBlocks.MINING_FACTORY.get());
+        h.setBlock(POS.below(), appeng.core.definitions.AEBlocks.CREATIVE_ENERGY_CELL.block());
+        h.setBlock(POS.west(), appeng.core.definitions.AEBlocks.DRIVE.block());
+        var be = (MiningFactoryBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(POS));
+        var stack = new ItemStack(ModItems.LIGHTNING_STORAGE_COMPONENT_II.get());
+        var cell = StorageCells.getCellInventory(stack, null);
+        h.assertTrue(cell.insert(LightningKey.HIGH_VOLTAGE, 1000, Actionable.MODULATE,
+                IActionSource.ofMachine(be)) == 1000, "seed persistent lightning storage");
+        cell.persist();
+        ((appeng.blockentity.storage.DriveBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(POS.west())))
+                .getInternalInventory().setItemDirect(0, stack);
+        be.getInventory().setStackInSlot(0, new ItemStack(Items.IRON_ORE, 64));
+        be.getInventory().setStackInSlot(1, new ItemStack(Items.DIAMOND_PICKAXE));
+        be.getInventory().setStackInSlot(MiningFactoryInventory.MATRIX, new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get(), 8));
+        be.getEnergyStorage().receiveEnergy(1_000_000, false);
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(be.getMainNode().isActive() && be.getAvailableLightning() == 1000,
+                "physical drive joins the powered network"))
+                .thenExecute(() -> resumeSavedCycle(h, be));
+    }
+
+    private static void resumeSavedCycle(GameTestHelper h, MiningFactoryBlockEntity be) {
         be.processTick();
         h.runAfterDelay(2, () -> {
             be.processTick();
@@ -493,11 +517,13 @@ public final class MiningFactoryGameTests {
         });
         h.runAfterDelay(4, () -> {
             be.processTick();
-            h.assertTrue(output(be, Items.RAW_IRON) == 64 && be.getInventory().getStackInSlot(1).getDamageValue() == 64, "Resumed cycle failed to commit once");
+            h.assertTrue(output(be, Items.RAW_IRON) == 64 && be.getInventory().getStackInSlot(1).getDamageValue() == 64,
+                    "Resumed cycle failed to commit once: output=" + output(be, Items.RAW_IRON)
+                            + ", tool=" + be.getInventory().getStackInSlot(1) + ", damage=" + be.getInventory().getStackInSlot(1).getDamageValue()
+                            + ", progress=" + be.getProgressTicks() + ", status=" + be.getStatus());
             h.succeed();
         });
     }
-
     public static void inputRefillAndOutputExtractionDoNotResetProgress(GameTestHelper h) {
         var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 32, 1_000_000);
         be.getInventory().setItemDirect(2, new ItemStack(Items.RAW_IRON, 8));
@@ -514,7 +540,6 @@ public final class MiningFactoryGameTests {
             h.succeed();
         });
     }
-
     public static void changedInputToolAndMatricesRestartProgress(GameTestHelper h) {
         var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 64, 1_000_000);
         be.processTick();
@@ -536,11 +561,10 @@ public final class MiningFactoryGameTests {
         });
         h.runAfterDelay(7, () -> {
             be.processTick();
-            h.assertTrue(output(be, Items.DIAMOND_ORE) == 8 && be.getInventory().getStackInSlot(0).getCount() == 56, "Changed batch did not use its current tool and parallel limit");
+            h.assertTrue(output(be, Items.DIAMOND_ORE) == 64 && be.getInventory().getStackInSlot(0).isEmpty(), "Changed batch did not use its current tool and parallel limit");
             h.succeed();
         });
     }
-
     public static void blockedEnergyResetsUnpaidProgress(GameTestHelper h) {
         var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 64, 1_000_000);
         be.processTick();
@@ -560,24 +584,24 @@ public final class MiningFactoryGameTests {
             h.succeed();
         });
     }
-
     public static void largeInputRetainsEveryUnprocessedBlockAcrossFiveTickBatches(GameTestHelper h) {
         var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 4096, 1_000_000);
+        be.getInventory().setStackInSlot(MiningFactoryInventory.MATRIX, new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get()));
         be.processTick();
         h.runAfterDelay(4, () -> {
             be.processTick();
-            h.assertTrue(be.getInventory().getStackInSlot(0).getCount() == 4032,
-                    "4096 input must retain 4032 after the first 64-block batch");
-            h.assertTrue(output(be, Items.RAW_IRON) == 64 && be.getLastProcessed() == 64,
-                    "First five-tick batch output was not exactly 64");
+            h.assertTrue(be.getInventory().getStackInSlot(0).getCount() == 3840,
+                    "4096 input must retain 3840 after the first 256-block batch");
+            h.assertTrue(output(be, Items.RAW_IRON) == 256 && be.getLastProcessed() == 256,
+                    "First five-tick batch output was not exactly 256");
         });
         h.runAfterDelay(9, () -> {
             be.processTick();
-            h.assertTrue(be.getInventory().getStackInSlot(0).getCount() == 3968 && output(be, Items.RAW_IRON) == 128,
+            h.assertTrue(be.getInventory().getStackInSlot(0).getCount() == 3584 && output(be, Items.RAW_IRON) == 512,
                     "Two batches must conserve all 4096 input blocks");
-            h.assertTrue(be.getInventory().getStackInSlot(1).getDamageValue() == 128
-                    && be.getEnergyStorage().getEnergyStored() == 1_000_000 - 128 * 256,
-                    "Costs must only cover the 128 processed blocks");
+            h.assertTrue(be.getInventory().getStackInSlot(1).getDamageValue() == 512
+                    && be.getEnergyStorage().getEnergyStored() == 1_000_000 - 512 * 256,
+                    "Costs must only cover the 512 processed blocks");
             h.succeed();
         });
     }
