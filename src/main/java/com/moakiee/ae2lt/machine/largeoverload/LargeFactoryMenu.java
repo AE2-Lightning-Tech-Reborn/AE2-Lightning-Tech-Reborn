@@ -160,7 +160,8 @@ public final class LargeFactoryMenu extends AEBaseMenu {
         boolean formed = controller != null && controller.formed();
         var account = hatch == null ? null : hatch.account();
         String status = controller == null ? "unformed" : controller.status();
-        if (formed && hatch != null) status = !hatch.getMainNode().isActive() ? "network_offline"
+        if (formed && hatch != null) status = account == null ? "identity_conflict"
+                : !hatch.getMainNode().isActive() ? "network_offline"
                 : hatch.status().equals("unformed") ? "ready" : hatch.status();
         int pendingCount = account == null ? 0 : account.resources.size() + (account.energyCreditAE > 0 ? 1 : 0);
         var shownCore = controller == null ? null : controller.displayCore();

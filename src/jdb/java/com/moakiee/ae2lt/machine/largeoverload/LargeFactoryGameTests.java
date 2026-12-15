@@ -1320,4 +1320,99 @@ public final class LargeFactoryGameTests {
             h.succeed();
         });
     }
+
+    @GameTest(template = "empty", batch = "large_factory_access_fallback", timeoutTicks = 300)
+    public static void concurrentAccessAndSlotChangeClearsStaleBindingAndRebindsFallback(GameTestHelper h) {
+        new Fixture(h, false, false).ready(f -> {
+            // Find any real SIMULATION recipe to bind under the SIMULATION process core.
+            var simRecipe = LargeFactoryRecipes.get(h.getLevel().getRecipeManager()).recipes().stream()
+                    .filter(r -> r.process() == LargeFactoryRecipeAccess.Process.SIMULATION
+                            && !r.outputs().isEmpty())
+                    .findFirst().orElse(null);
+            h.assertTrue(simRecipe != null, "simulation recipes must exist in catalog");
+            var simHolder = h.getLevel().getRecipeManager().byKey(simRecipe.id()).orElseThrow();
+            var rawSim = (com.moakiee.ae2lt.machine.lightningchamber.recipe.LightningSimulationRecipe) simHolder.value();
+            var simInputs = new ArrayList<GenericStack>();
+            var simInputMap = new LinkedHashMap<AEKey, Long>();
+            for (var input : rawSim.inputs()) {
+                var item = input.ingredient().getItems()[0];
+                var key = AEItemKey.of(item);
+                simInputs.add(new GenericStack(key, input.count()));
+                LargeFactoryAmounts.add(simInputMap, key, input.count());
+            }
+            var simPattern = PatternDetailsHelper.encodeProcessingPattern(simInputs, LargeFactoryAmounts.stacks(simRecipe.outputs()));
+            f.process.inventory().setStackInSlot(0, new ItemStack(
+                    LargeFactoryRegistration.PROCESS_CORES.get(LargeFactoryRecipeAccess.Process.SIMULATION).get()));
+            f.hatch.inventory().setItemDirect(0, simPattern);
+            var simEntry = f.hatch.entries().getFirst();
+            h.assertTrue(f.hatch.bindRecipe(simEntry, simInputMap) != null, "initial simulation binding succeeds");
+            h.assertTrue(simEntry.bound() != null && "bound".equals(simEntry.status), "slot 0 bound to simulation");
+
+            // In the same tick, remove the SIMULATION core AND modify slot 1 so dirtyPatterns && accessChanged both trigger.
+            f.process.inventory().setStackInSlot(0, ItemStack.EMPTY);
+            f.hatch.inventory().setItemDirect(1, PatternDetailsHelper.encodeProcessingPattern(
+                    List.of(new GenericStack(STONE, 1)), List.of(new GenericStack(DIAMOND, 2))));
+            var refreshed = f.hatch.entries();
+            h.assertTrue(refreshed.size() == 2, "both slots indexed");
+            var slot0 = refreshed.get(0);
+            h.assertTrue(slot0.bound() == null && "process_locked".equals(slot0.status),
+                    "concurrent access + slot change must clear stale binding on unchanged slot 0: status=" + slot0.status);
+            h.assertTrue(f.hatch.getAvailablePatterns().size() == 1,
+                    "only the allowed base overload pattern in slot 1 should remain published");
+
+            // Case 2: Swap a Firmament-bound entry back to ordinary core when an ordinary recipe shares the same output/input.
+            var manager = h.getLevel().getRecipeManager();
+            var original = List.copyOf(manager.getRecipes());
+            try {
+                var firmamentCopy = new com.moakiee.ae2lt.machine.firmament.recipe.FirmamentConversionRecipe(
+                        0,
+                        List.of(new com.moakiee.ae2lt.machine.firmament.recipe.FirmamentConversionIngredient(
+                                net.minecraft.world.item.crafting.Ingredient.of(Items.STONE), 1)),
+                        new ItemStack(Items.DIAMOND, 2),
+                        20);
+                var extended = new ArrayList<>(original);
+                extended.add(new net.minecraft.world.item.crafting.RecipeHolder<>(
+                        ResourceLocation.parse("a_large_factory:firmament_shared_diamond"), firmamentCopy));
+                manager.replaceRecipes(extended);
+
+                // Replace center core with starship Firmament core and reform.
+                h.setBlock(f.pos(LargeFactoryStructure.CORE), ModBlocks.FIRMAMENT_CONVERSION_CORE.get());
+                try {
+                    var field = FirmamentConversionCoreBlockEntity.class.getDeclaredField("insideStarship");
+                    field.setAccessible(true);
+                    field.set(h.getBlockEntity(f.pos(LargeFactoryStructure.CORE)), true);
+                } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+                f.hatch.inventory().setItemDirect(0, ItemStack.EMPTY);
+                h.startSequence().thenWaitUntil(() -> h.assertTrue(f.controller.formed()
+                                && f.controller.core() == LargeFactoryComponent.FIRMAMENT_CORE && f.hatch.ready(),
+                                "reformed as firmament"))
+                        .thenExecute(() -> {
+                            var entry = f.hatch.entries().getFirst();
+                            var bound = f.hatch.bindRecipe(entry, Map.of(STONE, 1L));
+                            h.assertTrue(bound != null && bound.process() == LargeFactoryRecipeAccess.Process.FIRMAMENT,
+                                    "bound to firmament recipe at higher candidate index");
+                            // Swap back to T1 core on next tick (avoid same-tick core swap guard).
+                        }).thenExecuteAfter(2, () -> h.setBlock(f.pos(LargeFactoryStructure.CORE),
+                                LargeFactoryRegistration.block(LargeFactoryComponent.CORE_T1)))
+                        .thenWaitUntil(() -> h.assertTrue(f.controller.formed()
+                                && f.controller.core() == LargeFactoryComponent.CORE_T1 && f.hatch.ready(),
+                                "reformed as T1"))
+                        .thenExecute(() -> {
+                            try {
+                                var entry = f.hatch.entries().getFirst();
+                                h.assertTrue(f.hatch.getAvailablePatterns().size() == 1,
+                                        "allowed overload fallback must not stay hidden behind stale firmament knownProcess");
+                                var rebound = f.hatch.bindRecipe(entry, Map.of(STONE, 1L));
+                                h.assertTrue(rebound != null && rebound.process() == LargeFactoryRecipeAccess.Process.OVERLOAD,
+                                        "must rebind to earlier OVERLOAD candidate instead of skipping searchCursor");
+                            } finally {
+                                manager.replaceRecipes(original);
+                            }
+                        }).thenSucceed();
+            } catch (RuntimeException failure) {
+                manager.replaceRecipes(original);
+                throw failure;
+            }
+        });
+    }
 }

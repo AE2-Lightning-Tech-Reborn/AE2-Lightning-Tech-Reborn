@@ -288,10 +288,13 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
     }
     private void refreshPatterns() {
         if (refreshingPatterns) return;
-        if (!dirtyPatterns && buildingEntries == null && accessGeneration != Long.MIN_VALUE
-                && level != null && !level.isClientSide
-                && LargeFactoryRecipes.isCurrent(level.getRecipeManager(), catalogGeneration)) {
-            return;
+        if (!dirtyPatterns && buildingEntries == null && level != null && !level.isClientSide) {
+            var controller = controller();
+            long expectedAccess = controller == null ? -1 : controller.capabilityVersion();
+            if (accessGeneration == expectedAccess
+                    && LargeFactoryRecipes.isCurrent(level.getRecipeManager(), catalogGeneration)) {
+                return;
+            }
         }
         refreshingPatterns = true;
         try { refreshPatternWork(); } finally { refreshingPatterns = false; }
@@ -299,27 +302,32 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
     private void refreshPatternWork() {
         if (level == null || level.isClientSide) return;
         var catalog = LargeFactoryRecipes.get(level.getRecipeManager());
-        boolean sameCatalog = catalogGeneration == catalog.generation();
-        boolean accessChanged = accessGeneration == Long.MIN_VALUE;
-        if (!dirtyPatterns && sameCatalog && !accessChanged && buildingEntries == null) return;
         var controller = controller();
+        long currentAccess = controller == null ? -1 : controller.capabilityVersion();
+        boolean sameCatalog = catalogGeneration == catalog.generation();
+        boolean accessChanged = accessGeneration != currentAccess;
+        if (!dirtyPatterns && sameCatalog && !accessChanged && buildingEntries == null) return;
         if (dirtyPatterns || !sameCatalog || accessChanged) {
             boolean inventoryChanged = dirtyPatterns;
             dirtyPatterns = false;
             catalogGeneration = catalog.generation();
-            accessGeneration = controller == null ? -1 : controller.capabilityVersion();
+            accessGeneration = currentAccess;
             if (!inventoryChanged && sameCatalog && !crystal() && buildingEntries == null) {
                 for (var entry : entries) {
-                    entry.clearBinding(); entry.searchCursor = 0; entry.minimumOperations = -1;
-                    if (!sameCatalog) entry.knownProcess = null;
-                    entry.status = controller != null && entry.knownProcess != null && !controller.access().allows(entry.knownProcess)
-                            ? "process_locked" : "unbound";
+                    resetBindingForAccess(entry, catalog, controller);
                 }
                 publishPatterns();
                 return;
             }
             previousSlots = new Entry[inventory.size()];
-            for (var entry : entries) if (entry.slot >= 0) previousSlots[entry.slot] = entry;
+            for (var entry : entries) if (entry.slot >= 0) {
+                if (!sameCatalog) {
+                    entry.clearBinding(); entry.searchCursor = 0; entry.minimumOperations = -1; entry.knownProcess = null; entry.status = "unbound";
+                } else if (accessChanged) {
+                    resetBindingForAccess(entry, catalog, controller);
+                }
+                previousSlots[entry.slot] = entry;
+            }
             buildingEntries = new ArrayList<>(); buildCursor = 0; buildSameCatalog = sameCatalog;
             entries = List.of();
             publishPatterns(); // Withdraw changed/unauthorized definitions before gradually publishing the replacement.
@@ -350,6 +358,33 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
             buildingEntries = null; previousSlots = null;
             publishPatterns();
         }
+    }
+    private void resetBindingForAccess(Entry entry, LargeFactoryRecipes.Snapshot catalog,
+            LargeFactoryControllerBlockEntity controller) {
+        entry.clearBinding();
+        entry.searchCursor = 0;
+        entry.minimumOperations = -1;
+        if (entry.knownProcess != null && controller != null && !controller.access().allows(entry.knownProcess)) {
+            if (hasAllowedOutputCandidate(entry, catalog, controller)) {
+                entry.knownProcess = null;
+                entry.status = "unbound";
+            } else {
+                entry.status = "process_locked";
+            }
+        } else {
+            entry.status = "unbound";
+        }
+    }
+    private boolean hasAllowedOutputCandidate(Entry entry, LargeFactoryRecipes.Snapshot catalog,
+            LargeFactoryControllerBlockEntity controller) {
+        for (var recipe : catalog.candidates(entry.pattern.getPrimaryOutput().what())) {
+            if (controller.access().allows(recipe.process()) && hasCatalyst(recipe)
+                    && (entry.virtualRecipe == null || entry.virtualRecipe.equals(recipe.id()))
+                    && recipe.outputOperations(entry.outputs) > 0) {
+                return true;
+            }
+        }
+        return false;
     }
     private Entry decodeSlot(int slot) {
         try {
@@ -439,7 +474,7 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
     LargeFactoryRecipe bindRecipe(Entry entry, Map<AEKey, Long> actual, LargeFactoryControllerBlockEntity controller) {
         if (controller == null || !enabled(entry) || !containsEntry(entry)) return null;
         if (entry.bound != null && actual.equals(entry.signature) && controller.access().allows(entry.bound.process()) && hasCatalyst(entry.bound)) return entry.bound;
-        if (!actual.equals(entry.signature)) {
+        if (!actual.equals(entry.signature) || entry.bound != null) {
             entry.clearBinding();
             entry.signature = Map.copyOf(actual);
             entry.searchCursor = 0;
@@ -473,7 +508,8 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
     }
     @Override public List<IPatternDetails> getAvailablePatterns() {
         // AE2 calls this while mounting the provider. Publishing here would mount it twice.
-        if (passive || controller() == null || dirtyPatterns || accessGeneration == Long.MIN_VALUE
+        var controller = controller();
+        if (passive || controller == null || dirtyPatterns || accessGeneration != controller.capabilityVersion()
                 || !LargeFactoryRecipes.isCurrent(level.getRecipeManager(), catalogGeneration)) return List.of();
         return publishedPatterns;
     }
@@ -548,7 +584,10 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
     public LargeFactoryLedger.Account account() {
         if (resourcesReleased || !(level instanceof ServerLevel server)) return null;
         if (ledger == null) ledger = LargeFactoryLedger.get(server);
-        if (cachedAccount == null) cachedAccount = ledger.claim(accountId, server, worldPosition);
+        if (cachedAccount == null) {
+            cachedAccount = ledger.claim(accountId, server, worldPosition);
+            if (cachedAccount == null) status = "identity_conflict";
+        }
         return cachedAccount != null && !cachedAccount.parcel ? cachedAccount : null;
     }
     long extract(IGrid grid, AEKey key, long amount, Actionable mode) {

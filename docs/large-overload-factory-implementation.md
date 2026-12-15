@@ -93,6 +93,13 @@
   - **修复**：`Entry` 构造拒绝空产物或空主产物样板（由 `decodeSlot` 捕获为 `invalid_pattern`）；`LargeFactoryRecipes.get` 对基础与联动配方转换均加异常隔离并跳过空输入/空输出/无有效流体的坏配方。
 - **新增回归测试**：`LargeFactoryExecutorTest`（空产物拒绝、IEEE-754 半 ULP 补齐、T4 大额容差边界）；`LargeFactoryGameTests.callbackRevokingEntryDuringPaymentCannotCommitOrDupe`、`residualFractionalEnergyCreditCompletesWithoutRoundingStall`。
 
+### 批次 2：工艺核心/苍穹模式缓存脏读与重绑一致性
+- **根因 1（P1 — 并发改槽与权限变更保留旧绑定，以及 `knownProcess` 死代码阻断替代工艺回退）**：`LargeFactoryHatchBlockEntity.refreshPatternWork` 在 `dirtyPatterns` 与 `accessChanged` 同 tick 触发（或分片索引进行中权限变更）时跳过清绑快路径，直接复用 `previousSlots` 中带过期 `bound`/`status`/`searchCursor` 的条目；此外原快路径内 `if (!sameCatalog) entry.knownProcess = null;` 为恒假死代码，导致切换苍穹/普通核心或移除工艺核心后，若同一产物在其他已授权工艺中存在合法配方，仍因旧 `knownProcess` 永久卡在 `process_locked` 无法发布。
+  - **修复**：`refreshPatterns` / `refreshPatternWork` / `getAvailablePatterns` 改为直接比对 `controller.capabilityVersion()`；新增 `resetBindingForAccess` 在快路径与 `previousSlots` 复用前统一清空绑定并重置游标，仅在无其他已授权且产物匹配的配方候选时保留 `knownProcess` 并显示 `process_locked`，否则放行重绑。
+- **根因 2（P1 — `bindRecipe` 原绑定失效后未归零 `searchCursor`）**：当 `entry.bound != null` 且 `actual.equals(entry.signature)` 但当前权限或催化不再满足时，原 `if (!actual.equals(entry.signature))` 未触发，导致从旧 `searchCursor` 继续遍历并跳过前置合法配方候选（例如从 `FIRMAMENT` 切回 `OVERLOAD` 时跳过索引 0 的过载配方）。
+  - **修复**：改为 `if (!actual.equals(entry.signature) || entry.bound != null)`，清空失效绑定并归零 `searchCursor` 后从头匹配；同时在仓室发生复制账户 ID 冲突（`account() == null`）时上报 `identity_conflict` 状态而非误显 `ready`。
+- **新增回归测试**：`LargeFactoryGameTests.concurrentAccessAndSlotChangeClearsStaleBindingAndRebindsFallback`（模拟工艺核心同 tick 撤除+改槽清绑校验，以及苍穹↔普通核心热切共享产物回退重绑）。
+
 ## MSPT / TPS 深度性能优化与边际效应收口（`feat/large-overload-factory-v2`）
 
 以 `582e9a29` 为基线（新增 `idle_formed` 阶段与 `ThreadMXBean` 精确分配统计），围绕整服 MSPT、20 TPS 稳定性与单 tick 分配压力实施三轮优化；未削弱资源归属守恒、实际扣费回执、防刷/溢出检查与结构失效门禁：
