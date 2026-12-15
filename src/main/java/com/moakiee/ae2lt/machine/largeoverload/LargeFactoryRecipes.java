@@ -133,17 +133,53 @@ public final class LargeFactoryRecipes {
             var type = BuiltInRegistries.RECIPE_TYPE.get(process.type());
             if (type != null) processByType.put(type, process);
         }
+        var externalAdaptersByType = new IdentityHashMap<RecipeType<?>, List<LargeFactoryProcessRegistry.AdapterBinding>>();
+        for (var entry : LargeFactoryProcessRegistry.adapterBindingsSnapshot().entrySet()) {
+            var type = BuiltInRegistries.RECIPE_TYPE.get(entry.getKey());
+            if (type != null) externalAdaptersByType.put(type, entry.getValue());
+        }
         for (var holder : manager.getRecipes()) {
-            var process = processByType.get(holder.value().getType());
-            if (process == null) continue;
-            try {
-                var view = convert(holder, process);
-                if (view != null) result.add(view);
-            } catch (ReflectiveOperationException | RuntimeException failure) {
-                LogUtils.getLogger().warn("Large overload factory skipped unsupported recipe {}: {}", holder.id(), failure.toString());
+            var recipeType = holder.value().getType();
+            var process = processByType.get(recipeType);
+            if (process != null) {
+                try {
+                    var view = convert(holder, process);
+                    if (view != null) result.add(view);
+                } catch (ReflectiveOperationException | RuntimeException failure) {
+                    LogUtils.getLogger().warn("Large overload factory skipped unsupported recipe {}: {}", holder.id(), failure.toString());
+                }
+            }
+            var adapters = externalAdaptersByType.get(recipeType);
+            if (adapters != null) {
+                for (var binding : adapters) {
+                    try {
+                        var definition = binding.adapter().adapt(holder, manager);
+                        if (definition != null) {
+                            var view = convertDefinition(binding.processId(), definition);
+                            if (view != null) result.add(view);
+                        }
+                    } catch (RuntimeException failure) {
+                        LogUtils.getLogger().warn("Large overload factory external adapter {} skipped recipe {}: {}",
+                                binding.processId(), holder.id(), failure.toString());
+                    }
+                }
             }
         }
-        result.sort(Comparator.comparing((LargeFactoryRecipe r) -> r.process().ordinal()).thenComparing(r -> r.id().toString()));
+        for (var entry : LargeFactoryProcessRegistry.customRecipesSnapshot()) {
+            try {
+                var view = convertDefinition(entry.getKey(), entry.getValue());
+                if (view != null) result.add(view);
+            } catch (RuntimeException failure) {
+                LogUtils.getLogger().warn("Large overload factory skipped custom recipe {} under {}: {}",
+                        entry.getValue().id(), entry.getKey(), failure.toString());
+            }
+        }
+        result.sort(Comparator.comparingInt((LargeFactoryRecipe r) -> {
+                    var builtIn = r.process();
+                    return builtIn != null ? builtIn.ordinal() : LargeFactoryRecipeAccess.Process.values().length;
+                })
+                .thenComparing(r -> r.processId().toString())
+                .thenComparing(r -> r.id().toString()));
         var byOutput = new java.util.HashMap<AEKey, List<LargeFactoryRecipe>>();
         for (var recipe : result) for (var key : recipe.outputs().keySet())
             byOutput.computeIfAbsent(key, ignored -> new ArrayList<>()).add(recipe);
@@ -223,6 +259,43 @@ public final class LargeFactoryRecipes {
             return null;
         }
         return new LargeFactoryRecipe(holder.id(), process, inputs, outputs, energy, lightning, catalyst);
+    }
+
+    static LargeFactoryRecipe convertDefinition(
+            ResourceLocation processId,
+            com.moakiee.ae2lt.api.largefactory.LargeFactoryRecipeDefinition definition) {
+        var inputs = new ArrayList<LargeFactoryRecipe.Requirement>(definition.inputs().size());
+        for (var input : definition.inputs()) {
+            var matcher = input.resolveMatcher();
+            if (matcher == null) {
+                LogUtils.getLogger().warn("Large overload factory skipped recipe {} due to unresolved input {}",
+                        definition.id(), input);
+                return null;
+            }
+            inputs.add(new LargeFactoryRecipe.Requirement(matcher, input.amount()));
+        }
+        var outputs = new LinkedHashMap<AEKey, Long>();
+        for (var output : definition.outputs()) {
+            var key = output.resolveKey();
+            if (key == null) {
+                LogUtils.getLogger().warn("Large overload factory skipped recipe {} due to unresolved output {}",
+                        definition.id(), output);
+                return null;
+            }
+            LargeFactoryAmounts.add(outputs, key, output.amount());
+        }
+        if (inputs.isEmpty() || outputs.isEmpty()) {
+            return null;
+        }
+        boolean firmament = LargeFactoryProcessRegistry.isFirmamentProcess(processId);
+        long energy = firmament ? 0 : definition.energy();
+        var lightning = firmament
+                ? LargeFactoryLightningCost.FIRMAMENT
+                : (definition.highVoltage() == 0 && definition.extremeHighVoltage() == 0
+                        ? new LargeFactoryLightningCost(1, 0)
+                        : new LargeFactoryLightningCost(definition.highVoltage(), definition.extremeHighVoltage()));
+        return new LargeFactoryRecipe(
+                definition.id(), processId, inputs, outputs, energy, lightning, definition.catalyst());
     }
 
     private static Object call(Object receiver, String name) throws ReflectiveOperationException {

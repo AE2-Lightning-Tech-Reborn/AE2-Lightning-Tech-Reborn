@@ -41,7 +41,7 @@ public final class LargeFactoryConfig {
         return CAPACITY.get(tier(core)).get();
     }
     public static long energy(LargeFactoryRecipe recipe) {
-        return recipe.process() == LargeFactoryRecipeAccess.Process.FIRMAMENT ? 0
+        return LargeFactoryProcessRegistry.isFirmamentProcess(recipe.processId()) ? 0
                 : Math.multiplyExact(recipe.energy(), energyMultiplier.get());
     }
 }

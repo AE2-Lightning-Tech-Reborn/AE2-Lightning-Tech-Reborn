@@ -5,14 +5,17 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Predicate;
+
+import org.jetbrains.annotations.Nullable;
 
 import appeng.api.stacks.AEKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
 /** Immutable execution view of a final, post-script source recipe. */
-public record LargeFactoryRecipe(ResourceLocation id, LargeFactoryRecipeAccess.Process process,
+public record LargeFactoryRecipe(ResourceLocation id, ResourceLocation processId,
         List<Requirement> inputs, Map<AEKey, Long> outputs, long energy,
         LargeFactoryLightningCost lightning, Predicate<ItemStack> catalyst) {
     public record Requirement(Predicate<AEKey> accepts, long amount) {
@@ -21,11 +24,24 @@ public record LargeFactoryRecipe(ResourceLocation id, LargeFactoryRecipeAccess.P
         }
     }
 
+    public LargeFactoryRecipe(ResourceLocation id, LargeFactoryRecipeAccess.Process process,
+            List<Requirement> inputs, Map<AEKey, Long> outputs, long energy,
+            LargeFactoryLightningCost lightning, Predicate<ItemStack> catalyst) {
+        this(id, Objects.requireNonNull(process, "process").type(), inputs, outputs, energy, lightning, catalyst);
+    }
+
     public LargeFactoryRecipe {
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(processId, "processId");
         inputs = List.copyOf(inputs);
         outputs = Map.copyOf(outputs);
         if (inputs.isEmpty() || inputs.size() > 32 || outputs.isEmpty() || outputs.size() > 8 || energy < 0
                 || outputs.values().stream().anyMatch(n -> n <= 0)) throw new IllegalArgumentException("Invalid recipe");
+    }
+
+    @Nullable
+    public LargeFactoryRecipeAccess.Process process() {
+        return LargeFactoryRecipeAccess.builtInProcess(processId);
     }
 
     /** Determine the exact source multiplicity from every output, then account for every real input. */

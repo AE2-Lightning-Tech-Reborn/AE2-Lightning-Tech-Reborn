@@ -1,6 +1,6 @@
 package com.moakiee.ae2lt.client.machine;
 
-import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.ArrayList;
 import appeng.client.gui.AEBaseScreen;
@@ -20,8 +20,7 @@ import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryComponent;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryControllerBlock;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryMenu;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryOperationBudget;
-import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRecipeAccess;
-import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRegistration;
+import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryProcessRegistry;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactorySnapshot;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryStructure;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipes;
@@ -238,7 +237,7 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
         if (menu.machineSlots() > 0) {
             Icon.S_MACHINE.getBlitter().dest(10, 108).blit(graphics);
             Component summary = menu.component == LargeFactoryComponent.PROCESS_CORE_HATCH
-                    ? Component.literal(installedProcessCores() + " / " + LargeFactoryRegistration.PROCESS_CORES.size())
+                    ? Component.literal(installedProcessCores() + " / " + LargeFactoryProcessRegistry.processCoreCount())
                     : fit(text("entry_summary_compact", s.entryCount(), s.pendingTypes()), 82);
             int summaryW = font.width(summary);
             int statusMaxW = Math.max(40, 165 - 24 - summaryW - 6);
@@ -324,16 +323,10 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
         return Math.max(1, (menu.snapshot.entryCount() + 5) / 6);
     }
     private int installedProcessCores() {
-        var unlocked = EnumSet.noneOf(LargeFactoryRecipeAccess.Process.class);
+        var unlocked = new HashSet<net.minecraft.resources.ResourceLocation>();
         for (int i = 0; i < menu.machineSlots() && i < menu.slots.size(); i++) {
-            var stack = menu.slots.get(i).getItem();
-            if (stack.isEmpty()) continue;
-            for (var entry : LargeFactoryRegistration.PROCESS_CORES.entrySet()) {
-                if (stack.is(entry.getValue().get())) {
-                    unlocked.add(entry.getKey());
-                    break;
-                }
-            }
+            var processId = LargeFactoryProcessRegistry.matchProcess(menu.slots.get(i).getItem());
+            if (processId != null) unlocked.add(processId);
         }
         return unlocked.size();
     }
@@ -346,7 +339,7 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
         if (s.formed()) {
             return "firmament_core".equals(s.core())
                     ? text("firmament_mode")
-                    : text("process_cores_summary", s.unlockedProcesses(), LargeFactoryRegistration.PROCESS_CORES.size());
+                    : text("process_cores_summary", s.unlockedProcesses(), LargeFactoryProcessRegistry.processCoreCount());
         }
         if (s.issues().isEmpty()) {
             return null;

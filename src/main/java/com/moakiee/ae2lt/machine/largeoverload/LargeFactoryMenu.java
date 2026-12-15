@@ -194,7 +194,7 @@ public final class LargeFactoryMenu extends AEBaseMenu {
                 : hatch.status().equals("unformed") ? "ready" : hatch.status();
         int pendingCount = account == null ? 0 : account.resources.size() + (account.energyCreditAE > 0 ? 1 : 0);
         var shownCore = controller == null ? null : controller.displayCore();
-        int unlockedProcesses = formed && controller.access() != null ? controller.access().unlocked().size() : 0;
+        int unlockedProcesses = formed && controller.access() != null ? controller.access().unlockedIds().size() : 0;
         snapshot = new LargeFactorySnapshot(status,
                 formed, hatch != null && hatch.passive(), controller == null || controller.allowNetworkEnergy(),
                 shownCore == null ? "" : shownCore.name().toLowerCase(java.util.Locale.ROOT),

@@ -1,7 +1,6 @@
 package com.moakiee.ae2lt.machine.largeoverload;
 
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
 import com.moakiee.ae2lt.blockentity.FirmamentConversionCoreBlockEntity;
@@ -326,17 +325,17 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
     }
     public void permissionsChanged() {
         if (!formed()) return;
-        var unlocked = EnumSet.noneOf(LargeFactoryRecipeAccess.Process.class);
+        var unlocked = new java.util.HashSet<net.minecraft.resources.ResourceLocation>();
         for (var member : binding.formation().hatches()) {
             if (member.component() != LargeFactoryComponent.PROCESS_CORE_HATCH) continue;
             if (level.getBlockEntity(member.position()) instanceof LargeFactoryAuxBlockEntity aux) {
                 for (int i = 0; i < aux.inventory().getSlots(); i++) {
-                    var stack = aux.inventory().getStackInSlot(i);
-                    for (var entry : LargeFactoryRegistration.PROCESS_CORES.entrySet()) if (stack.is(entry.getValue().get())) unlocked.add(entry.getKey());
+                    var processId = LargeFactoryProcessRegistry.matchProcess(aux.inventory().getStackInSlot(i));
+                    if (processId != null) unlocked.add(processId);
                 }
             }
         }
-        access = new LargeFactoryRecipeAccess(core, unlocked);
+        access = LargeFactoryRecipeAccess.ofIds(core, unlocked);
         capabilityVersion++;
         hatches.forEach(LargeFactoryHatchBlockEntity::accessChanged);
         if (!passiveHatches.isEmpty()) wakeNextTick();

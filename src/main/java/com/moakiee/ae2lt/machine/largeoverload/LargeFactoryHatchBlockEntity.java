@@ -113,7 +113,7 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         private long boundSingleInputAmount;
         private long operations;
         private long minimumOperations = -1;
-        private EnumSet<LargeFactoryRecipeAccess.Process> exactProcesses;
+        private java.util.Set<ResourceLocation> exactProcesses;
         private Map<AEKey, Long> lastMatchedInputs;
         private boolean processAvailable = true;
         private int searchCursor;
@@ -372,14 +372,14 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
     // Index exact patterns once per catalog. Access changes can then select another
     // matching process without binding a recipe before the first real dispatch.
     private boolean indexMatchingProcesses(Entry entry, LargeFactoryRecipes.Snapshot catalog) {
-        if (entry.exactProcesses == null) entry.exactProcesses = EnumSet.noneOf(LargeFactoryRecipeAccess.Process.class);
+        if (entry.exactProcesses == null) entry.exactProcesses = new java.util.HashSet<>();
         var candidates = catalog.candidates(entry.pattern.getPrimaryOutput().what());
         while (entry.searchCursor < candidates.size()) {
             if (!LargeFactoryWorkBudget.take(this, LargeFactoryWorkBudget.Work.MATCH)) return false;
             var recipe = candidates.get(entry.searchCursor++);
-            if (recipe.catalyst() == null && !entry.exactProcesses.contains(recipe.process())
+            if (recipe.catalyst() == null && !entry.exactProcesses.contains(recipe.processId())
                     && recipe.match(entry.exactInputs, entry.outputs) > 0) {
-                entry.exactProcesses.add(recipe.process());
+                entry.exactProcesses.add(recipe.processId());
             }
         }
         return true;
@@ -397,7 +397,7 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         } else if (entry.lastMatchedInputs != null) {
             // A pattern with alternatives can only prove a fallback using actual inputs.
             for (var recipe : catalog.candidates(entry.pattern.getPrimaryOutput().what())) {
-                if (controller.access().allows(recipe.process()) && hasCatalyst(recipe)
+                if (controller.access().allows(recipe.processId()) && hasCatalyst(recipe)
                         && recipe.match(entry.lastMatchedInputs, entry.outputs) > 0) return;
             }
         } else {
@@ -473,7 +473,7 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
     }
     LargeFactoryRecipe verifyBoundEntry(Entry entry, LargeFactoryControllerBlockEntity controller) {
         if (controller == null || entry.bound == null || !enabled(entry) || !containsEntryUnrefreshed(entry)) return null;
-        return controller.access().allows(entry.bound.process()) && hasCatalyst(entry.bound) ? entry.bound : null;
+        return controller.access().allows(entry.bound.processId()) && hasCatalyst(entry.bound) ? entry.bound : null;
     }
     boolean isExecutableEntry(Entry entry, LargeFactoryRecipe recipe, LargeFactoryControllerBlockEntity controller, boolean passiveMode) {
         return controller != null && recipe != null && !patternIndexing()
@@ -481,7 +481,7 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
                 && containsEntryUnrefreshed(entry)
                 && enabled(entry)
                 && entry.bound == recipe
-                && controller.access().allows(recipe.process())
+                && controller.access().allows(recipe.processId())
                 && hasCatalyst(recipe);
     }
     LargeFactoryRecipe bindRecipe(Entry entry, Map<AEKey, Long> actual) {
@@ -489,7 +489,7 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
     }
     LargeFactoryRecipe bindRecipe(Entry entry, Map<AEKey, Long> actual, LargeFactoryControllerBlockEntity controller) {
         if (controller == null || !enabled(entry) || !containsEntry(entry)) return null;
-        if (entry.bound != null && actual.equals(entry.signature) && controller.access().allows(entry.bound.process()) && hasCatalyst(entry.bound)) return entry.bound;
+        if (entry.bound != null && actual.equals(entry.signature) && controller.access().allows(entry.bound.processId()) && hasCatalyst(entry.bound)) return entry.bound;
         if (!actual.equals(entry.signature) || entry.bound != null) {
             entry.clearBinding();
             entry.signature = Map.copyOf(actual);
@@ -499,7 +499,7 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         while (entry.searchCursor < candidates.size()) {
             if (!LargeFactoryWorkBudget.take(this, LargeFactoryWorkBudget.Work.MATCH)) { entry.status = "binding_pending"; controller.wakeNextTick(); return null; }
             var recipe = candidates.get(entry.searchCursor++);
-            if (!controller.access().allows(recipe.process()) || !hasCatalyst(recipe)
+            if (!controller.access().allows(recipe.processId()) || !hasCatalyst(recipe)
                     || (entry.virtualRecipe != null && !entry.virtualRecipe.equals(recipe.id()))) continue;
             long operations = recipe.match(actual, entry.outputs);
             if (operations <= 0) continue;

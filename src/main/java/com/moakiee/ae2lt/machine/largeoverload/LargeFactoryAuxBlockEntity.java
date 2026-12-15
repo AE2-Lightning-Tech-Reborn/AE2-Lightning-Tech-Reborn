@@ -35,11 +35,12 @@ public final class LargeFactoryAuxBlockEntity extends BlockEntity {
         items = new ItemStackHandler(LargeFactoryRegistration.component(state) == LargeFactoryComponent.PROCESS_CORE_HATCH ? LargeFactoryConfig.processSlots() : 0) {
             @Override public int getSlotLimit(int slot) { return 1; }
             @Override public boolean isItemValid(int slot, ItemStack stack) {
-                if (stack.isEmpty()
-                        || LargeFactoryRegistration.PROCESS_CORES.values().stream().noneMatch(item -> stack.is(item.get()))) {
+                var processId = LargeFactoryProcessRegistry.matchProcess(stack);
+                if (processId == null) {
                     return false;
                 }
-                return isUniqueInOtherSlots(getSlots(), slot, i -> getStackInSlot(i).getItem(), stack.getItem());
+                return isUniqueInOtherSlots(getSlots(), slot,
+                        i -> LargeFactoryProcessRegistry.matchProcess(getStackInSlot(i)), processId);
             }
             @Override protected void onContentsChanged(int slot) {
                 setChanged();

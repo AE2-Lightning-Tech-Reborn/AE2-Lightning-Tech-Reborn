@@ -1,31 +1,89 @@
 package com.moakiee.ae2lt.machine.largeoverload;
 
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
+
+import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.resources.ResourceLocation;
 
 /** Source recipe type controls access; the recipe ID namespace or output item never grants access. */
-public record LargeFactoryRecipeAccess(LargeFactoryComponent core, Set<Process> unlocked) {
-    public LargeFactoryRecipeAccess {
-        Objects.requireNonNull(core, "core");
-        if (!core.isCore()) throw new IllegalArgumentException("Not a central factory core: " + core);
-        unlocked = Set.copyOf(unlocked);
+public final class LargeFactoryRecipeAccess {
+    private final LargeFactoryComponent core;
+    private final Set<ResourceLocation> unlockedIds;
+    private final Set<Process> unlockedBuiltIns;
+
+    public LargeFactoryRecipeAccess(LargeFactoryComponent core, Set<Process> unlocked) {
+        this(core, Objects.requireNonNull(unlocked, "unlocked").stream()
+                .map(Process::type)
+                .collect(Collectors.toUnmodifiableSet()), true);
     }
 
-    public boolean allows(ResourceLocation sourceRecipeType) {
-        return Arrays.stream(Process.values()).filter(p -> p.type().equals(sourceRecipeType)).findFirst()
-                .map(this::allows).orElse(false);
+    private LargeFactoryRecipeAccess(LargeFactoryComponent core, Set<ResourceLocation> unlockedIds, boolean ignored) {
+        Objects.requireNonNull(core, "core");
+        if (!core.isCore()) throw new IllegalArgumentException("Not a central factory core: " + core);
+        this.core = core;
+        this.unlockedIds = Set.copyOf(Objects.requireNonNull(unlockedIds, "unlockedIds"));
+        var builtIns = EnumSet.noneOf(Process.class);
+        for (var id : this.unlockedIds) {
+            var builtIn = builtInProcess(id);
+            if (builtIn != null) builtIns.add(builtIn);
+        }
+        this.unlockedBuiltIns = Set.copyOf(builtIns);
+    }
+
+    public static LargeFactoryRecipeAccess ofIds(LargeFactoryComponent core, Set<ResourceLocation> unlockedIds) {
+        return new LargeFactoryRecipeAccess(core, unlockedIds, true);
+    }
+
+    public LargeFactoryComponent core() {
+        return core;
+    }
+
+    public Set<Process> unlocked() {
+        return unlockedBuiltIns;
+    }
+
+    public Set<ResourceLocation> unlockedIds() {
+        return unlockedIds;
+    }
+
+    public boolean allows(ResourceLocation processId) {
+        if (processId == null || !LargeFactoryProcessRegistry.isRegistered(processId)) return false;
+        if (core == LargeFactoryComponent.FIRMAMENT_CORE) {
+            return LargeFactoryProcessRegistry.isFirmamentProcess(processId);
+        }
+        if (LargeFactoryProcessRegistry.isFirmamentProcess(processId)) return false;
+        return LargeFactoryProcessRegistry.isBaseProcess(processId) || unlockedIds.contains(processId);
     }
 
     public boolean allows(Process process) {
         Objects.requireNonNull(process, "process");
-        if (core == LargeFactoryComponent.FIRMAMENT_CORE) return process == Process.FIRMAMENT;
-        return process != Process.FIRMAMENT && (process.base() || unlocked.contains(process));
+        return allows(process.type());
     }
 
-    /** Access alone never means an adapter can safely execute every recipe in this type. */
+    @Nullable
+    public static Process builtInProcess(ResourceLocation id) {
+        if (id == null) return null;
+        return Arrays.stream(Process.values()).filter(p -> p.type().equals(id)).findFirst().orElse(null);
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        return o instanceof LargeFactoryRecipeAccess other
+                && core == other.core
+                && unlockedIds.equals(other.unlockedIds);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(core, unlockedIds);
+    }
+
+    /** Built-in factory process identifiers. External addons may register additional IDs via {@code LargeFactoryApi}. */
     public enum Process {
         OVERLOAD("ae2lt:overload_processing", true),
         REACTION("advanced_ae:reaction", true),
