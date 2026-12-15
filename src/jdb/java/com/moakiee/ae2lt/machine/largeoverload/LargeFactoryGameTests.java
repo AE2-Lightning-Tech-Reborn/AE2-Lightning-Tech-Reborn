@@ -1687,4 +1687,131 @@ public final class LargeFactoryGameTests {
             h.succeed();
         });
     }
+
+    @GameTest(template = "empty", batch = "large_factory_api_smelting", timeoutTicks = 240)
+    public static void customProcessCoreImportsWholeVanillaSmeltingRecipeType(GameTestHelper h) {
+        var processId = ResourceLocation.parse("ae2lt_qa:smelting_api");
+        var coreItem = Items.NETHER_STAR;
+        com.moakiee.ae2lt.api.largefactory.LargeFactoryApi.registerProcessCore(processId, coreItem);
+        com.moakiee.ae2lt.api.largefactory.LargeFactoryApi.registerCookingRecipeType(
+                processId.toString(), "minecraft:smelting", 500, 2, 0);
+        new Fixture(h, false, false).ready(f -> {
+            try {
+                f.store.put(LightningKey.HIGH_VOLTAGE, 100);
+                var cobble = AEItemKey.of(Items.COBBLESTONE);
+                f.hatch.inventory().setItemDirect(0, PatternDetailsHelper.encodeProcessingPattern(
+                        List.of(new GenericStack(cobble, 2)), List.of(new GenericStack(STONE, 2))));
+                h.startSequence()
+                        .thenWaitUntil(() -> h.assertTrue(!f.hatch.entries().isEmpty() && !f.hatch.patternIndexing(),
+                                "indexed smelting pattern"))
+                        .thenExecute(() -> {
+                            var entry = f.hatch.entries().getFirst();
+                            var input = new KeyCounter();
+                            input.add(cobble, 2);
+                            h.assertTrue("process_locked".equals(entry.status),
+                                    "smelting pattern must stay locked before installing custom process core: " + entry.status);
+                            h.assertTrue(!f.hatch.pushPattern(entry.pattern, new KeyCounter[]{input}, out -> true),
+                                    "locked custom process must reject dispatch");
+
+                            // Insert custom core and verify duplicate rejection.
+                            h.assertTrue(f.process.inventory().insertItem(0, new ItemStack(coreItem), false).isEmpty(),
+                                    "process core hatch must accept registered custom process core");
+                            h.assertTrue(!f.process.inventory().insertItem(1, new ItemStack(coreItem), false).isEmpty(),
+                                    "process core hatch must reject duplicate custom process core");
+                        })
+                        .thenWaitUntil(() -> h.assertTrue(
+                                f.controller.access().allows(processId) && !f.hatch.patternIndexing(),
+                                "custom process core unlocked factory access"))
+                        .thenExecute(() -> {
+                            var entry = f.hatch.entries().getFirst();
+                            var input = new KeyCounter();
+                            input.add(cobble, 2);
+                            long hvBefore = f.store.get(LightningKey.HIGH_VOLTAGE);
+                            var produced = new LinkedHashMap<AEKey, Long>();
+                            h.assertTrue(f.hatch.pushPattern(entry.pattern, new KeyCounter[]{input}, out -> {
+                                        out.forEach(e -> produced.merge(e.getKey(), e.getLongValue(), Long::sum));
+                                        return true;
+                                    }),
+                                    "unlocked custom smelting recipe must execute: " + entry.status);
+                            h.assertTrue(produced.getOrDefault(STONE, 0L) == 2L,
+                                    "smelting output must be delivered to sink: " + produced);
+                            h.assertTrue(hvBefore - f.store.get(LightningKey.HIGH_VOLTAGE) == 4L,
+                                    "2 operations * 2 HV must consume 4 HV lightning");
+                        })
+                        .thenExecute(() -> com.moakiee.ae2lt.api.largefactory.LargeFactoryApi.unregisterProcess(processId))
+                        .thenSucceed();
+            } catch (RuntimeException failure) {
+                com.moakiee.ae2lt.api.largefactory.LargeFactoryApi.unregisterProcess(processId);
+                throw failure;
+            }
+        });
+    }
+
+    @GameTest(template = "empty", batch = "large_factory_api_dedicated", timeoutTicks = 240)
+    public static void customProcessCoreExecutesDedicatedRecipeWithMixedLightningCost(GameTestHelper h) {
+        var processId = ResourceLocation.parse("ae2lt_qa:dedicated_lightning_api");
+        var recipeId = ResourceLocation.parse("ae2lt_qa:emerald_synthesis");
+        var coreItem = Items.HEART_OF_THE_SEA;
+        com.moakiee.ae2lt.api.largefactory.LargeFactoryApi.registerProcessCore(processId, coreItem);
+        com.moakiee.ae2lt.api.largefactory.LargeFactoryApi.addRecipe(processId, recipeId, b -> b
+                .itemInput("minecraft:gold_ingot", 2)
+                .itemOutput("minecraft:emerald", 1)
+                .energy(1_000)
+                .highVoltage(3)
+                .extremeHighVoltage(2));
+        new Fixture(h, false, false).ready(f -> {
+            try {
+                var gold = AEItemKey.of(Items.GOLD_INGOT);
+                var emerald = AEItemKey.of(Items.EMERALD);
+                f.process.inventory().insertItem(0, new ItemStack(coreItem), false);
+                f.hatch.inventory().setItemDirect(0, PatternDetailsHelper.encodeProcessingPattern(
+                        List.of(new GenericStack(gold, 4)), List.of(new GenericStack(emerald, 2))));
+                h.startSequence()
+                        .thenWaitUntil(() -> h.assertTrue(
+                                f.controller.access().allows(processId) && !f.hatch.entries().isEmpty()
+                                        && !f.hatch.patternIndexing(),
+                                "indexed custom dedicated recipe"))
+                        .thenExecute(() -> {
+                            var entry = f.hatch.entries().getFirst();
+                            var input = new KeyCounter();
+                            input.add(gold, 4);
+                            var produced = new LinkedHashMap<AEKey, Long>();
+                            // Insufficient lightning (need 6 HV + 4 EHV for 2 operations).
+                            f.store.put(LightningKey.HIGH_VOLTAGE, 5);
+                            f.store.put(LightningKey.EXTREME_HIGH_VOLTAGE, 4);
+                            h.assertTrue(!f.hatch.pushPattern(entry.pattern, new KeyCounter[]{input}, out -> {
+                                        out.forEach(e -> produced.merge(e.getKey(), e.getLongValue(), Long::sum));
+                                        return true;
+                                    }),
+                                    "recipe must reject when HV lightning is short");
+                            h.assertTrue(produced.isEmpty(), "no output on lightning shortfall");
+
+                            // Provide exact lightning for the next tick so AE2 storage cache observes it.
+                            f.store.put(LightningKey.HIGH_VOLTAGE, 10);
+                            f.store.put(LightningKey.EXTREME_HIGH_VOLTAGE, 5);
+                        })
+                        .thenExecuteAfter(2, () -> {
+                            var entry = f.hatch.entries().getFirst();
+                            var input = new KeyCounter();
+                            input.add(gold, 4);
+                            var produced = new LinkedHashMap<AEKey, Long>();
+                            h.assertTrue(f.hatch.pushPattern(entry.pattern, new KeyCounter[]{input}, out -> {
+                                        out.forEach(e -> produced.merge(e.getKey(), e.getLongValue(), Long::sum));
+                                        return true;
+                                    }),
+                                    "dedicated recipe with sufficient mixed lightning must execute: " + entry.status);
+                            h.assertTrue(produced.getOrDefault(emerald, 0L) == 2L, "expected 2 emeralds: " + produced);
+                            h.assertTrue(f.store.get(LightningKey.HIGH_VOLTAGE) == 4L,
+                                    "expected 6 HV consumed (10 -> 4): " + f.store.get(LightningKey.HIGH_VOLTAGE));
+                            h.assertTrue(f.store.get(LightningKey.EXTREME_HIGH_VOLTAGE) == 1L,
+                                    "expected 4 EHV consumed (5 -> 1): " + f.store.get(LightningKey.EXTREME_HIGH_VOLTAGE));
+                        })
+                        .thenExecute(() -> com.moakiee.ae2lt.api.largefactory.LargeFactoryApi.unregisterProcess(processId))
+                        .thenSucceed();
+            } catch (RuntimeException failure) {
+                com.moakiee.ae2lt.api.largefactory.LargeFactoryApi.unregisterProcess(processId);
+                throw failure;
+            }
+        });
+    }
 }
