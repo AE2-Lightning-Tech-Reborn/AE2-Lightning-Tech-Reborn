@@ -165,6 +165,9 @@ public final class MultiblockAutoBuilder<T> {
         var server = serverLevel.getServer();
         var player = server.getPlayerList().getPlayer(playerId);
         if (player == null
+                || !player.isAlive()
+                || player.isSpectator()
+                || !player.getAbilities().mayBuild
                 || player.level() != serverLevel
                 || (Double.isFinite(policy.maxPlayerDistanceSqr())
                     && player.distanceToSqr(host.anchorPos().getCenter()) > policy.maxPlayerDistanceSqr())) {

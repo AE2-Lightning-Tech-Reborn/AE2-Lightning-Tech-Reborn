@@ -8,9 +8,11 @@ import appeng.menu.AEBaseMenu;
 import appeng.menu.SlotSemantics;
 import appeng.menu.slot.AppEngSlot;
 import appeng.menu.slot.RestrictedInputSlot;
+import com.moakiee.ae2lt.logic.world.PlayerWorldActions;
 import com.moakiee.ae2lt.network.LargeFactoryStatusPacket;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleMenuProvider;
@@ -62,6 +64,7 @@ public final class LargeFactoryMenu extends AEBaseMenu {
         return new LargeFactoryMenu(id, inventory, pos, null, component, new ItemStackHandler(count));
     }
     public static InteractionResult open(Level level, BlockPos pos, Player player) {
+        if (player.isSpectator()) return InteractionResult.FAIL;
         var be = level.getBlockEntity(pos);
         if (be == null) return InteractionResult.PASS;
         if (player instanceof ServerPlayer server) {
@@ -74,13 +77,22 @@ public final class LargeFactoryMenu extends AEBaseMenu {
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
     public static InteractionResult openController(Level level, BlockPos part, Player player) {
+        if (player.isSpectator()) return InteractionResult.FAIL;
         if (level.isClientSide) return InteractionResult.SUCCESS;
-        var binding = LargeFactoryWorld.get(level).ownership.at(part);
-        return binding == null ? InteractionResult.PASS : open(level, binding.formation().controller(), player);
+        var world = LargeFactoryWorld.getIfPresent(level);
+        var binding = world == null ? null : world.ownership.at(part);
+        if (binding == null) return InteractionResult.PASS;
+        var controllerPos = binding.formation().controller();
+        if (!controllerPos.equals(part) && !PlayerWorldActions.mayInteract(player, level, controllerPos)) {
+            return InteractionResult.FAIL;
+        }
+        return open(level, controllerPos, player);
     }
     @Override public boolean stillValid(Player player) {
-        return player.distanceToSqr(position.getCenter()) <= 64
-                && (host == null || !host.isRemoved() && host.getLevel() == player.level() && player.level().getBlockEntity(position) == host);
+        return !player.isSpectator()
+                && player.distanceToSqr(position.getCenter()) <= 64
+                && (host == null || !host.isRemoved() && host.getLevel() == player.level()
+                && player.level().isLoaded(position) && player.level().getBlockEntity(position) == host);
     }
     public int page() { return page; }
     public BlockPos position() { return position; }
@@ -93,6 +105,13 @@ public final class LargeFactoryMenu extends AEBaseMenu {
         return host instanceof LargeFactoryControllerBlockEntity c ? c : host instanceof LargeFactoryHatchBlockEntity h ? h.controller()
                 : host instanceof LargeFactoryAuxBlockEntity a ? a.controller() : null;
     }
+    private boolean canConfigure(Player player, BlockPos target) {
+        if (player.isSpectator()) return false;
+        if (player instanceof ServerPlayer server && host != null && host.getLevel() instanceof ServerLevel serverLevel) {
+            return PlayerWorldActions.mayConfigure(server, serverLevel, target);
+        }
+        return true;
+    }
     @Override public boolean clickMenuButton(Player player, int id) {
         if (!stillValid(player)) return false;
         var controller = controller();
@@ -103,23 +122,31 @@ public final class LargeFactoryMenu extends AEBaseMenu {
             return true;
         }
         if (host == null) return false;
-        if (id == MODE && host instanceof LargeFactoryHatchBlockEntity hatch) hatch.togglePassive();
-        else if (id == BUILD && controller != null && player instanceof ServerPlayer server) controller.startBuild(server);
-        else if (id == POWER && controller != null) controller.toggleNetworkEnergy();
-        else if (id == SCAN && controller != null) {
-            if (player instanceof ServerPlayer server) controller.diagnose(server);
-            else controller.requestScan();
-        }
-        else if ((id == ENTRIES_PREVIOUS || id == ENTRIES_NEXT) && host instanceof LargeFactoryHatchBlockEntity hatch) {
+        if (id == MODE && host instanceof LargeFactoryHatchBlockEntity hatch) {
+            if (!canConfigure(player, position)) return false;
+            hatch.togglePassive();
+        } else if (id == BUILD && host instanceof LargeFactoryControllerBlockEntity controllerHost && player instanceof ServerPlayer server) {
+            if (!canConfigure(player, position)) return false;
+            controllerHost.startBuild(server);
+        } else if (id == POWER && controller != null) {
+            if (!canConfigure(player, position)) return false;
+            if (!controller.getBlockPos().equals(position) && !canConfigure(player, controller.getBlockPos())) return false;
+            controller.toggleNetworkEnergy();
+        } else if (id == SCAN && host instanceof LargeFactoryControllerBlockEntity controllerHost) {
+            if (!canConfigure(player, position)) return false;
+            if (player instanceof ServerPlayer server) controllerHost.diagnose(server);
+            else controllerHost.requestScan();
+        } else if ((id == ENTRIES_PREVIOUS || id == ENTRIES_NEXT) && host instanceof LargeFactoryHatchBlockEntity hatch) {
             int maxPage = Math.max(0, (hatch.entries().size() - 1) / 6);
             entryPage = Math.clamp(entryPage + (id == ENTRIES_NEXT ? 1 : -1), 0, maxPage);
-        }
-        else if (id >= TOGGLE_ENTRY && host instanceof LargeFactoryHatchBlockEntity hatch) {
+        } else if (id >= TOGGLE_ENTRY && host instanceof LargeFactoryHatchBlockEntity hatch) {
             int index = id - TOGGLE_ENTRY;
-            if (index / 6 != entryPage) return false;
+            if (index / 6 != entryPage || index >= hatch.entries().size() || !canConfigure(player, position)) return false;
             hatch.toggleEntry(index);
-        } else if (id == RECOVER && host instanceof LargeFactoryHatchBlockEntity hatch) hatch.exportRecovery(player);
-        else return false;
+        } else if (id == RECOVER && host instanceof LargeFactoryHatchBlockEntity hatch) {
+            if (!canConfigure(player, position)) return false;
+            hatch.exportRecovery(player);
+        } else return false;
         nextSync = 0; sent = null;
         broadcastChanges();
         return true;
@@ -133,7 +160,9 @@ public final class LargeFactoryMenu extends AEBaseMenu {
     }
     @Override public void broadcastChanges() {
         super.broadcastChanges();
-        if (!(playerInventory.player instanceof ServerPlayer player) || host == null || player.server.getTickCount() < nextSync) return;
+        if (!(playerInventory.player instanceof ServerPlayer player) || host == null
+                || host.isRemoved() || host.getLevel() == null
+                || player.server.getTickCount() < nextSync) return;
         var controller = controller();
         var hatch = host instanceof LargeFactoryHatchBlockEntity h ? h : null;
         var rows = new ArrayList<LargeFactorySnapshot.Row>();
@@ -169,7 +198,7 @@ public final class LargeFactoryMenu extends AEBaseMenu {
                 formed, hatch != null && hatch.passive(), controller == null || controller.allowNetworkEnergy(),
                 shownCore == null ? "" : shownCore.name().toLowerCase(java.util.Locale.ROOT),
                 controller == null ? 0 : controller.energyStored(), controller == null ? 0 : controller.energyCapacity(),
-                formed ? controller.budget().remainingOperations(host.getLevel().getGameTime()) : 0,
+                formed && controller.budget() != null ? controller.budget().remainingOperations(host.getLevel().getGameTime()) : 0,
                 formed ? LargeFactoryConfig.operations(controller.core()) : 0, pendingCount,
                 entries.size(), entryPage, List.copyOf(rows), List.copyOf(issues));
         if (!snapshot.equals(sent)) PacketDistributor.sendToPlayer(player, new LargeFactoryStatusPacket(containerId, snapshot));
@@ -182,7 +211,7 @@ public final class LargeFactoryMenu extends AEBaseMenu {
             this.index = index;
         }
         @Override public boolean isActive() { return super.isActive() && !entriesView && index / 36 == page; }
-        @Override public boolean mayPickup(Player player) { return isActive() && super.mayPickup(player); }
+        @Override public boolean mayPickup(Player player) { return isActive() && !player.isSpectator() && super.mayPickup(player); }
         @Override public boolean mayPlace(ItemStack stack) { return isActive() && super.mayPlace(stack); }
     }
     private final class HatchSlot extends AppEngSlot {
@@ -190,7 +219,7 @@ public final class LargeFactoryMenu extends AEBaseMenu {
             super(items, index);
         }
         @Override public boolean isActive() { return super.isActive() && !entriesView; }
-        @Override public boolean mayPickup(Player player) { return isActive() && super.mayPickup(player); }
+        @Override public boolean mayPickup(Player player) { return isActive() && !player.isSpectator() && super.mayPickup(player); }
         @Override public boolean mayPlace(ItemStack stack) { return isActive() && super.mayPlace(stack); }
     }
 }

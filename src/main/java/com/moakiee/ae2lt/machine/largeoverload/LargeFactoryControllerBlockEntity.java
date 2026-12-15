@@ -36,6 +36,7 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
     private LargeFactoryLedger.Account cachedEnergyAccount;
     private boolean allowNetworkEnergy = true;
     private long lastOperationTick = Long.MIN_VALUE;
+    private long lastDiagnoseTick = Long.MIN_VALUE;
     private long workingVisualUntil = Long.MIN_VALUE;
     private boolean executing;
     private int passiveCursor;
@@ -108,6 +109,9 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
     public void requestScan() { scanRequested = true; scanCursor = null; }
     public void diagnose(net.minecraft.server.level.ServerPlayer player) {
         if (level == null || level.isClientSide) return;
+        long tick = level.getGameTime();
+        if (tick == lastDiagnoseTick) return;
+        lastDiagnoseTick = tick;
         if (!formed() && !executing && !builder.active()) {
             requestScan();
             scan(0);
@@ -460,6 +464,7 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
         if (lastOperationTick == level.getGameTime() && !passiveHatches.isEmpty()) completionWake = true;
     }
     public void startBuild(net.minecraft.server.level.ServerPlayer player) {
+        if (player == null || player.isSpectator() || !player.isAlive() || !player.getAbilities().mayBuild) return;
         if (!formed()) builder.start(player);
     }
     public int[] missing() { return missing.clone(); }

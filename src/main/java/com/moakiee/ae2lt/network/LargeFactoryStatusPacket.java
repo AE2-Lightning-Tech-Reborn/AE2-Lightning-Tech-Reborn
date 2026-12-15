@@ -50,7 +50,10 @@ public record LargeFactoryStatusPacket(int token, LargeFactorySnapshot snapshot)
     @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     public static void handle(LargeFactoryStatusPacket packet, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player().containerMenu instanceof LargeFactoryMenu menu && menu.containerId == packet.token) menu.snapshot = packet.snapshot;
+            var player = context.player();
+            if (player != null && player.containerMenu instanceof LargeFactoryMenu menu && menu.containerId == packet.token) {
+                menu.snapshot = packet.snapshot;
+            }
         });
     }
 }

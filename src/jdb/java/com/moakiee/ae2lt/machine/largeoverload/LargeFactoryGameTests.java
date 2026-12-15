@@ -1496,4 +1496,126 @@ public final class LargeFactoryGameTests {
                     .thenSucceed();
         });
     }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void menuAndRecoveryRejectSpectatorsProtectedClaimsAndCrossHostButtons(GameTestHelper h) {
+        new Fixture(h, false, false).ready(f -> {
+            var player = net.neoforged.neoforge.common.util.FakePlayerFactory.get(h.getLevel(),
+                    new com.mojang.authlib.GameProfile(UUID.randomUUID(), "LargeFactoryPermQA"));
+            player.setPos(f.controller.getBlockPos().getX(), f.controller.getBlockPos().getY(), f.controller.getBlockPos().getZ() + 1);
+            player.getInventory().clearContent();
+            player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+
+            var account = f.hatch.account();
+            account.resources.put(DIAMOND, 7L);
+            var ledger = LargeFactoryLedger.get(h.getLevel());
+            ledger.setDirty();
+
+            LargeFactoryMenu hatchMenu;
+            LargeFactoryMenu controllerMenu;
+            try {
+                var ctor = LargeFactoryMenu.class.getDeclaredConstructor(int.class, net.minecraft.world.entity.player.Inventory.class,
+                        BlockPos.class, net.minecraft.world.level.block.entity.BlockEntity.class, LargeFactoryComponent.class,
+                        net.neoforged.neoforge.items.IItemHandler.class);
+                ctor.setAccessible(true);
+                hatchMenu = ctor.newInstance(1, player.getInventory(), f.hatch.getBlockPos(), f.hatch,
+                        LargeFactoryComponent.PATTERN_HATCH, f.hatch.inventory().toItemHandler());
+                controllerMenu = ctor.newInstance(2, player.getInventory(), f.controller.getBlockPos(), f.controller,
+                        LargeFactoryComponent.CONTROLLER, new net.neoforged.neoforge.items.ItemStackHandler(0));
+            } catch (ReflectiveOperationException failure) {
+                throw new AssertionError(failure);
+            }
+            var framePos = h.absolutePos(f.pos(BlockPos.ZERO));
+
+            // 1. Spectators cannot open menus or execute mutating menu buttons.
+            player.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
+            h.assertTrue(LargeFactoryMenu.open(h.getLevel(), f.controller.getBlockPos(), player) == net.minecraft.world.InteractionResult.FAIL,
+                    "spectator cannot open controller menu");
+            h.assertTrue(LargeFactoryMenu.openController(h.getLevel(), framePos, player) == net.minecraft.world.InteractionResult.FAIL,
+                    "spectator cannot open controller via formed part");
+            h.assertTrue(!hatchMenu.clickMenuButton(player, LargeFactoryMenu.RECOVER)
+                            && !hatchMenu.clickMenuButton(player, LargeFactoryMenu.MODE)
+                            && !hatchMenu.clickMenuButton(player, LargeFactoryMenu.POWER)
+                            && !controllerMenu.clickMenuButton(player, LargeFactoryMenu.POWER)
+                            && !controllerMenu.clickMenuButton(player, LargeFactoryMenu.BUILD),
+                    "spectator cannot execute any mutating factory menu button");
+            h.assertTrue(account.resources.getOrDefault(DIAMOND, 0L) == 7L,
+                    "spectator RECOVER must not steal retained ledger resources");
+
+            // 2. Spoofed controller-only buttons on hatch menu must be rejected even for survival players.
+            player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+            h.assertTrue(!hatchMenu.clickMenuButton(player, LargeFactoryMenu.BUILD)
+                            && !hatchMenu.clickMenuButton(player, LargeFactoryMenu.SCAN),
+                    "hatch menu must reject controller-only BUILD and SCAN buttons");
+
+            // 3. Cross-claim protection on controller blocks openController from frame and POWER from hatch.
+            var controllerPos = f.controller.getBlockPos();
+            java.util.function.Consumer<net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock> denyController = event -> {
+                if (event.getEntity() == player && event.getPos().equals(controllerPos)) event.setCanceled(true);
+            };
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(denyController);
+            try {
+                h.assertTrue(LargeFactoryMenu.openController(h.getLevel(), framePos, player)
+                                == net.minecraft.world.InteractionResult.FAIL,
+                        "protected controller must reject openController from adjacent unprotected frame");
+                boolean beforePower = f.controller.allowNetworkEnergy();
+                h.assertTrue(!hatchMenu.clickMenuButton(player, LargeFactoryMenu.POWER)
+                                && f.controller.allowNetworkEnergy() == beforePower,
+                        "protected controller must reject POWER toggle initiated from hatch menu");
+            } finally {
+                net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(denyController);
+            }
+            h.assertTrue(LargeFactoryMenu.openController(h.getLevel(), framePos, player).consumesAction(),
+                    "authorized survival player can open controller via formed frame");
+
+            // 4. Protected hatch blocks MODE, RECOVER, and recovery capsule redemption.
+            var hatchPos = f.hatch.getBlockPos();
+            java.util.function.Consumer<net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock> denyHatch = event -> {
+                if (event.getEntity() == player && event.getPos().equals(hatchPos)) event.setCanceled(true);
+            };
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(denyHatch);
+            try {
+                h.assertTrue(!hatchMenu.clickMenuButton(player, LargeFactoryMenu.MODE)
+                                && !f.hatch.passive()
+                                && !hatchMenu.clickMenuButton(player, LargeFactoryMenu.RECOVER)
+                                && account.resources.getOrDefault(DIAMOND, 0L) == 7L,
+                        "protected hatch must reject MODE and RECOVER");
+            } finally {
+                net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(denyHatch);
+            }
+
+            // 5. Authorized survival player exports recovery capsule and redeems via onItemUseFirst (direct right-click).
+            h.assertTrue(hatchMenu.clickMenuButton(player, LargeFactoryMenu.RECOVER),
+                    "authorized survival player can export recovery capsule");
+            ItemStack capsule = ItemStack.EMPTY;
+            for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+                var s = player.getInventory().getItem(i);
+                if (s.is(LargeFactoryRegistration.RECOVERY.get())) { capsule = s; break; }
+            }
+            h.assertTrue(!capsule.isEmpty(), "recovery capsule must be delivered to authorized player");
+            player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, capsule);
+            var hit = new net.minecraft.world.phys.BlockHitResult(
+                    net.minecraft.world.phys.Vec3.atCenterOf(hatchPos), Direction.UP, hatchPos, false);
+            var useCtx = new net.minecraft.world.item.context.UseOnContext(player, net.minecraft.world.InteractionHand.MAIN_HAND, hit);
+
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(denyHatch);
+            try {
+                h.assertTrue(capsule.onItemUseFirst(useCtx) == net.minecraft.world.InteractionResult.FAIL
+                                && !player.getMainHandItem().isEmpty()
+                                && f.store.get(DIAMOND) == 0,
+                        "protected hatch must reject recovery capsule redemption without consuming capsule");
+            } finally {
+                net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(denyHatch);
+            }
+
+            var redeemed = capsule.onItemUseFirst(useCtx);
+            h.assertTrue(redeemed.consumesAction() && player.getMainHandItem().isEmpty() && f.store.get(DIAMOND) == 7L,
+                    "direct right-click via onItemUseFirst must redeem capsule into connected hatch network");
+
+            // 6. broadcastChanges after host removal must not throw NPE.
+            h.setBlock(f.pos(PATTERN), Blocks.AIR);
+            hatchMenu.broadcastChanges();
+            h.succeed();
+        });
+    }
 }

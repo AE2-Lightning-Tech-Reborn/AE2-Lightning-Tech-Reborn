@@ -107,6 +107,13 @@
   - **修复**：`LargeFactoryWorld` 改为记录每台控制器的候选区块键实现 O(1) 移除，所有卸载/拆除/只读路径改用 `getIfPresent` / `removeIfPresent`，停服时清空 `WORLDS`；`LargeFactoryWorkBudget.unregister` 改用 `meterIfPresent`，`clearCache()` 同步清空 `METERS`，未注册仓室迁入换 tick 自动清空的 `transientSlots` 并参与超载轮转；`LargeFactoryRecipes` 改为 `synchronized` + `WeakReference<RecipeManager>`。
 - **新增回归测试**：`LargeFactoryWorkBudgetTest.unboundTransientIdsDoNotLeakAcrossTicksAndRespectOverloadedRotation`；`LargeFactoryGameTests.orphanedFormedVisualsSelfHealOnPlacementAndFirmamentInteraction`、`overlappingFactoryAutomaticallyFormsWhenOwnerBreaksOutsideItsFootprint`。
 
+### 批次 4：菜单权限/跨领地校验、恢复胶囊交互修复与网络包/自动搭建防护
+- **根因 1（P0/P1 — 旁观者与跨领地越权配置/盗取恢复胶囊，及伪造按钮跨宿主执行）**：`LargeFactoryMenu.openController` 在经由相邻成型外壳/框架打开控制器菜单时未检查 `PlayerWorldActions.mayInteract(player, level, controllerPos)`，且改用 `get` 而非 `getIfPresent`；`clickMenuButton` 未拦截旁观者、未校验 `PlayerWorldActions.mayConfigure`，也未对 `POWER` 同步校验控制器所在坐标权限，导致跨区块领地边界可越权开关控制器供电、修改仓室模式或通过 `RECOVER` 盗取待返还账本资源；此外 `BUILD` / `SCAN` 未限定宿主必须为控制器、`TOGGLE_ENTRY` 未检查上界，且 `broadcastChanges` 在宿主已被移除后访问 `host.getLevel().getGameTime()` 会触发 NPE。
+  - **修复**：`LargeFactoryMenu.open` / `openController` / `stillValid` / 槽位 `mayPickup` 统一拦截旁观者并校验 `isLoaded`；`openController` 改用 `getIfPresent` 并校验控制器坐标 `mayInteract`；`clickMenuButton` 对所有写操作按钮校验 `PlayerWorldActions.mayConfigure`（`POWER` 双检仓室与控制器坐标），严格限定 `BUILD` / `SCAN` 仅控制器宿主可用；`broadcastChanges` 增加 `host.isRemoved() || host.getLevel() == null` 与 `budget() != null` 保护；`diagnose` 增加同 tick 去重防刷包扫块与聊天刷屏，`startBuild` 与共享 `MultiblockAutoBuilder.tick` 增加 `!isAlive() || isSpectator() || !mayBuild` 中止检查；`LargeFactoryStatusPacket.handle` 增加 `context.player() != null` 判空。
+- **根因 2（P1 — 恢复胶囊直接右击加工仓被方块界面吞没且缺少权限校验）**：`LargeFactoryRecoveryItem` 仅覆写 `useOn` 未覆写 `onItemUseFirst`，玩家按提示直接右击联网加工仓时被 `LargeFactoryHatchBlock.useWithoutItem` 提前消费并打开 GUI，导致不潜行无法赎回胶囊；同时未校验旁观者与 `PlayerWorldActions.mayInteract`。
+  - **修复**：覆写 `onItemUseFirst` 与 `useOn` 统一走 `tryRecover`，直接右击加工仓即可按权限校验并赎回账本包裹，拒绝旁观者与受保护领地的越权赎回。
+- **新增回归测试**：`LargeFactoryGameTests.menuAndRecoveryRejectSpectatorsProtectedClaimsAndCrossHostButtons`（覆盖旁观者拒止、跨宿主伪造 `BUILD`/`SCAN` 拦截、跨领地 `openController`/`POWER`/`MODE`/`RECOVER` 拦截、恢复胶囊 `onItemUseFirst` 受保护拒止与正常赎回、以及拆块后 `broadcastChanges` 防 NPE）。
+
 ## MSPT / TPS 深度性能优化与边际效应收口（`feat/large-overload-factory-v2`）
 
 以 `582e9a29` 为基线（新增 `idle_formed` 阶段与 `ThreadMXBean` 精确分配统计），围绕整服 MSPT、20 TPS 稳定性与单 tick 分配压力实施三轮优化；未削弱资源归属守恒、实际扣费回执、防刷/溢出检查与结构失效门禁：
