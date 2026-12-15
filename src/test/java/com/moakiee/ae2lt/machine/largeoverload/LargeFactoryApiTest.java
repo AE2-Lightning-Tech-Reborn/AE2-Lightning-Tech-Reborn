@@ -7,9 +7,12 @@ import java.util.List;
 import java.util.Set;
 
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.AEKeyType;
 import com.moakiee.ae2lt.api.largefactory.LargeFactoryApi;
 import com.moakiee.ae2lt.api.largefactory.LargeFactoryRecipeDefinition;
 import com.moakiee.ae2lt.api.lightning.LightningTier;
+import com.moakiee.ae2lt.client.gui.LargeStackCountRenderer;
+import com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryDisplayRecipes;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -160,16 +163,68 @@ class LargeFactoryApiTest {
                 .filter(e -> e.getKey().equals(processId)).count());
     }
 
+    @Test
+    void arbitraryAeKeysRoundTripIntoExecutionAndViewerDisplay() {
+        var processId = trackProcess("test_addon:chemical_synthesis");
+        LargeFactoryApi.registerBaseProcess(processId);
+
+        AEKey chemInA = new DummyKey("hydrogen", AEKeyType.fluids());
+        AEKey chemInB = new DummyKey("oxygen", AEKeyType.fluids());
+        AEKey chemOut = new DummyKey("water_vapor", AEKeyType.fluids());
+
+        var def = LargeFactoryRecipeDefinition.builder("test_addon:chem_recipe")
+                .input(chemInA, 500)
+                .input(List.of(chemInA, chemInB), 1_500)
+                .output(chemOut, 1_000)
+                .energy(2_000)
+                .build();
+
+        var exec = LargeFactoryRecipes.convertDefinition(processId, def);
+        assertNotNull(exec);
+        assertEquals(2, exec.inputs().size());
+        assertTrue(exec.inputs().get(0).accepts().test(chemInA));
+        assertFalse(exec.inputs().get(0).accepts().test(chemInB));
+        assertTrue(exec.inputs().get(1).accepts().test(chemInB));
+        assertEquals(1_000L, exec.outputs().get(chemOut));
+
+        var displayInputs = LargeFactoryDisplayRecipes.extractDefinitionInputs(def);
+        var displayOutputs = LargeFactoryDisplayRecipes.extractDefinitionOutputs(def);
+        assertNotNull(displayInputs);
+        assertNotNull(displayOutputs);
+        assertEquals(2, displayInputs.size());
+        assertEquals(List.of(chemInA), displayInputs.get(0).keys());
+        assertEquals(500L, displayInputs.get(0).amount());
+        assertEquals(List.of(chemInA, chemInB), displayInputs.get(1).keys());
+        assertEquals(1_500L, displayInputs.get(1).amount());
+        assertEquals(1, displayOutputs.size());
+        assertEquals(chemOut, displayOutputs.getFirst().key());
+        assertEquals(1_000L, displayOutputs.getFirst().amount());
+
+        assertEquals(chemInA.formatAmount(500, appeng.api.stacks.AmountFormat.SLOT),
+                LargeStackCountRenderer.formatKeyAmount(chemInA, 500));
+        assertEquals(chemInB.formatAmount(1_500, appeng.api.stacks.AmountFormat.SLOT),
+                LargeStackCountRenderer.formatKeyAmount(chemInB, 1_500));
+        assertEquals(chemOut.formatAmount(1_000, appeng.api.stacks.AmountFormat.SLOT),
+                LargeStackCountRenderer.formatKeyAmount(chemOut, 1_000));
+        assertFalse(LargeStackCountRenderer.formatKeyAmount(chemInA, 1).isEmpty());
+    }
+
     private static final class DummyKey extends AEKey {
         private final String id;
+        private final AEKeyType type;
 
         private DummyKey(String id) {
+            this(id, null);
+        }
+
+        private DummyKey(String id, AEKeyType type) {
             this.id = id;
+            this.type = type;
         }
 
         @Override
         public appeng.api.stacks.AEKeyType getType() {
-            return null;
+            return type;
         }
 
         @Override

@@ -117,9 +117,18 @@ public final class LargeFactoryRecipeDefinition {
             Predicate<AEKey> accepts,
             long amount,
             List<ItemStack> displayItems,
-            List<FluidStack> displayFluids) implements InputEntry {
+            List<FluidStack> displayFluids,
+            List<AEKey> displayKeys) implements InputEntry {
         public DirectInput(Predicate<AEKey> accepts, long amount) {
-            this(accepts, amount, List.of(), List.of());
+            this(accepts, amount, List.of(), List.of(), List.of());
+        }
+
+        public DirectInput(
+                Predicate<AEKey> accepts,
+                long amount,
+                List<ItemStack> displayItems,
+                List<FluidStack> displayFluids) {
+            this(accepts, amount, displayItems, displayFluids, List.of());
         }
 
         public DirectInput {
@@ -127,6 +136,7 @@ public final class LargeFactoryRecipeDefinition {
             if (amount <= 0) throw new IllegalArgumentException("Input amount must be positive: " + amount);
             displayItems = List.copyOf(Objects.requireNonNull(displayItems, "displayItems"));
             displayFluids = List.copyOf(Objects.requireNonNull(displayFluids, "displayFluids"));
+            displayKeys = List.copyOf(Objects.requireNonNull(displayKeys, "displayKeys"));
         }
 
         @Override
@@ -253,6 +263,25 @@ public final class LargeFactoryRecipeDefinition {
 
         public Builder input(Predicate<AEKey> accepts, long amount) {
             inputs.add(new DirectInput(accepts, amount));
+            return this;
+        }
+
+        public Builder input(AEKey key, long amount) {
+            Objects.requireNonNull(key, "key");
+            inputs.add(new DirectInput(key::equals, amount, List.of(), List.of(), List.of(key)));
+            return this;
+        }
+
+        public Builder input(List<? extends AEKey> keys, long amount) {
+            var copy = List.<AEKey>copyOf(Objects.requireNonNull(keys, "keys"));
+            if (copy.isEmpty()) throw new IllegalArgumentException("Empty AEKey input list");
+            inputs.add(new DirectInput(copy::contains, amount, List.of(), List.of(), copy));
+            return this;
+        }
+
+        public Builder input(Predicate<AEKey> accepts, long amount, List<? extends AEKey> displayKeys) {
+            var copy = List.<AEKey>copyOf(Objects.requireNonNull(displayKeys, "displayKeys"));
+            inputs.add(new DirectInput(accepts, amount, List.of(), List.of(), copy));
             return this;
         }
 

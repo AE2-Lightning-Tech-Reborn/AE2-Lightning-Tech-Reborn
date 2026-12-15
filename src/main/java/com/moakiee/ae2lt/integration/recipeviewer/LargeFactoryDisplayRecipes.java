@@ -10,6 +10,7 @@ import appeng.api.config.PowerMultiplier;
 import appeng.api.config.PowerUnit;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
 import com.moakiee.ae2lt.api.largefactory.LargeFactoryRecipeDefinition;
 import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.CrystalCatalyzerRecipe;
 import com.moakiee.ae2lt.machine.firmament.recipe.FirmamentConversionRecipe;
@@ -57,12 +58,15 @@ public final class LargeFactoryDisplayRecipes {
                     addItemInput(inputs, in.ingredient(), in.count());
                 }
                 if (r.inputFluidAmount() > 0) {
-                    var fluids = new ArrayList<FluidStack>();
+                    var fluids = new ArrayList<AEKey>();
                     for (var f : r.fluidInputAlternatives()) {
-                        if (f != null && !f.isEmpty()) fluids.add(f.copyWithAmount(r.inputFluidAmount()));
+                        if (f != null && !f.isEmpty()) {
+                            var key = AEFluidKey.of(f);
+                            if (key != null) fluids.add(key);
+                        }
                     }
                     if (fluids.isEmpty()) continue;
-                    inputs.add(new LargeFactoryDisplayRecipe.FluidInput(fluids, r.inputFluidAmount()));
+                    inputs.add(new LargeFactoryDisplayRecipe.DisplayInput(fluids, r.inputFluidAmount()));
                 }
                 var outputs = buildOutputs(r.itemResults(), r.fluidResult());
                 if (inputs.isEmpty() || outputs.isEmpty()) continue;
@@ -164,7 +168,10 @@ public final class LargeFactoryDisplayRecipes {
         } else if (r instanceof CrystalCatalyzerRecipe recipe) {
             var fluid = recipe.fluidInput();
             if (!fluid.isEmpty()) {
-                inputs.add(new LargeFactoryDisplayRecipe.FluidInput(List.of(fluid), fluid.getAmount()));
+                var key = AEFluidKey.of(fluid);
+                if (key != null) {
+                    inputs.add(new LargeFactoryDisplayRecipe.DisplayInput(List.of(key), fluid.getAmount()));
+                }
             }
             outputs = buildOutputs(List.of(recipe.getOutputTemplate()), FluidStack.EMPTY);
             energy = recipe.energyPerCycle();
@@ -224,66 +231,81 @@ public final class LargeFactoryDisplayRecipes {
 
     public static LargeFactoryDisplayRecipe convertDefinition(
             ResourceLocation processId, LargeFactoryRecipeDefinition def) {
-        var inputs = new ArrayList<LargeFactoryDisplayRecipe.DisplayInput>();
-        for (var entry : def.inputs()) {
-            long amount = entry.amount();
-            int displayCount = clampInt(amount);
-            if (entry instanceof LargeFactoryRecipeDefinition.ItemIdInput itemId) {
-                if (!BuiltInRegistries.ITEM.containsKey(itemId.itemId())) return null;
-                var stack = new ItemStack(BuiltInRegistries.ITEM.get(itemId.itemId()), displayCount);
-                if (stack.isEmpty()) return null;
-                inputs.add(new LargeFactoryDisplayRecipe.ItemInput(List.of(stack), amount));
-            } else if (entry instanceof LargeFactoryRecipeDefinition.ItemTagInput tagInput) {
-                var items = expandItems(Ingredient.of(tagInput.tag()), amount);
-                if (items.isEmpty()) return null;
-                inputs.add(new LargeFactoryDisplayRecipe.ItemInput(items, amount));
-            } else if (entry instanceof LargeFactoryRecipeDefinition.FluidIdInput fluidId) {
-                if (!BuiltInRegistries.FLUID.containsKey(fluidId.fluidId())) return null;
-                var fluid = BuiltInRegistries.FLUID.get(fluidId.fluidId());
-                if (fluid == Fluids.EMPTY) return null;
-                inputs.add(new LargeFactoryDisplayRecipe.FluidInput(List.of(new FluidStack(fluid, displayCount)), amount));
-            } else if (entry instanceof LargeFactoryRecipeDefinition.FluidTagInput fluidTag) {
-                var fluids = new ArrayList<FluidStack>();
-                BuiltInRegistries.FLUID.getTagOrEmpty(fluidTag.tag()).forEach(holder -> {
-                    if (holder.value() != Fluids.EMPTY) fluids.add(new FluidStack(holder.value(), displayCount));
-                });
-                if (fluids.isEmpty()) return null;
-                inputs.add(new LargeFactoryDisplayRecipe.FluidInput(fluids, amount));
-            } else if (entry instanceof LargeFactoryRecipeDefinition.DirectInput direct) {
-                if (!direct.displayItems().isEmpty()) {
-                    var items = direct.displayItems().stream()
-                            .filter(s -> !s.isEmpty())
-                            .map(s -> s.copyWithCount(displayCount))
-                            .toList();
-                    if (!items.isEmpty()) inputs.add(new LargeFactoryDisplayRecipe.ItemInput(items, amount));
-                } else if (!direct.displayFluids().isEmpty()) {
-                    var fluids = direct.displayFluids().stream()
-                            .filter(f -> !f.isEmpty())
-                            .map(f -> f.copyWithAmount(displayCount))
-                            .toList();
-                    if (!fluids.isEmpty()) inputs.add(new LargeFactoryDisplayRecipe.FluidInput(fluids, amount));
-                }
-            }
-        }
-        var outputs = new ArrayList<LargeFactoryDisplayRecipe.DisplayOutput>();
-        for (var entry : def.outputs()) {
-            var key = entry.resolveKey();
-            if (key == null) return null;
-            long amount = entry.amount();
-            int displayCount = clampInt(amount);
-            if (key instanceof AEItemKey itemKey) {
-                var stack = itemKey.toStack(displayCount);
-                if (!stack.isEmpty()) outputs.add(new LargeFactoryDisplayRecipe.ItemOutput(stack, amount));
-            } else if (key instanceof AEFluidKey fluidKey) {
-                var stack = fluidKey.toStack(displayCount);
-                if (!stack.isEmpty()) outputs.add(new LargeFactoryDisplayRecipe.FluidOutput(stack, amount));
-            }
-        }
-        if (inputs.isEmpty() || outputs.isEmpty()) return null;
+        var inputs = extractDefinitionInputs(def);
+        if (inputs == null || inputs.isEmpty()) return null;
+        var outputs = extractDefinitionOutputs(def);
+        if (outputs == null || outputs.isEmpty()) return null;
         boolean firmament = LargeFactoryProcessRegistry.isFirmamentProcess(processId);
         long hv = firmament ? 0 : (def.highVoltage() == 0 && def.extremeHighVoltage() == 0 ? 1 : def.highVoltage());
         long ehv = firmament ? 1 : def.extremeHighVoltage();
         return makeDisplay(def.id(), processId, inputs, outputs, firmament ? 0 : def.energy(), hv, ehv, List.of());
+    }
+
+    public static List<LargeFactoryDisplayRecipe.DisplayInput> extractDefinitionInputs(
+            LargeFactoryRecipeDefinition def) {
+        var inputs = new ArrayList<LargeFactoryDisplayRecipe.DisplayInput>();
+        for (var entry : def.inputs()) {
+            long amount = entry.amount();
+            if (entry instanceof LargeFactoryRecipeDefinition.ItemIdInput itemId) {
+                if (!BuiltInRegistries.ITEM.containsKey(itemId.itemId())) return null;
+                var key = AEItemKey.of(BuiltInRegistries.ITEM.get(itemId.itemId()));
+                if (key == null) return null;
+                inputs.add(new LargeFactoryDisplayRecipe.DisplayInput(List.of(key), amount));
+            } else if (entry instanceof LargeFactoryRecipeDefinition.ItemTagInput tagInput) {
+                var items = expandItemKeys(Ingredient.of(tagInput.tag()));
+                if (items.isEmpty()) return null;
+                inputs.add(new LargeFactoryDisplayRecipe.DisplayInput(items, amount));
+            } else if (entry instanceof LargeFactoryRecipeDefinition.FluidIdInput fluidId) {
+                if (!BuiltInRegistries.FLUID.containsKey(fluidId.fluidId())) return null;
+                var fluid = BuiltInRegistries.FLUID.get(fluidId.fluidId());
+                if (fluid == Fluids.EMPTY) return null;
+                var key = AEFluidKey.of(fluid);
+                if (key == null) return null;
+                inputs.add(new LargeFactoryDisplayRecipe.DisplayInput(List.of(key), amount));
+            } else if (entry instanceof LargeFactoryRecipeDefinition.FluidTagInput fluidTag) {
+                var fluids = new ArrayList<AEKey>();
+                BuiltInRegistries.FLUID.getTagOrEmpty(fluidTag.tag()).forEach(holder -> {
+                    if (holder.value() != Fluids.EMPTY) {
+                        var key = AEFluidKey.of(holder.value());
+                        if (key != null) fluids.add(key);
+                    }
+                });
+                if (fluids.isEmpty()) return null;
+                inputs.add(new LargeFactoryDisplayRecipe.DisplayInput(fluids, amount));
+            } else if (entry instanceof LargeFactoryRecipeDefinition.DirectInput direct) {
+                if (!direct.displayKeys().isEmpty()) {
+                    inputs.add(new LargeFactoryDisplayRecipe.DisplayInput(direct.displayKeys(), amount));
+                } else if (!direct.displayItems().isEmpty()) {
+                    var items = direct.displayItems().stream()
+                            .filter(s -> !s.isEmpty())
+                            .map(AEItemKey::of)
+                            .filter(k -> k != null)
+                            .map(k -> (AEKey) k)
+                            .toList();
+                    if (!items.isEmpty()) inputs.add(new LargeFactoryDisplayRecipe.DisplayInput(items, amount));
+                } else if (!direct.displayFluids().isEmpty()) {
+                    var fluids = direct.displayFluids().stream()
+                            .filter(f -> !f.isEmpty())
+                            .map(AEFluidKey::of)
+                            .filter(k -> k != null)
+                            .map(k -> (AEKey) k)
+                            .toList();
+                    if (!fluids.isEmpty()) inputs.add(new LargeFactoryDisplayRecipe.DisplayInput(fluids, amount));
+                }
+            }
+        }
+        return inputs;
+    }
+
+    public static List<LargeFactoryDisplayRecipe.DisplayOutput> extractDefinitionOutputs(
+            LargeFactoryRecipeDefinition def) {
+        var outputs = new ArrayList<LargeFactoryDisplayRecipe.DisplayOutput>();
+        for (var entry : def.outputs()) {
+            var key = entry.resolveKey();
+            if (key == null) return null;
+            outputs.add(new LargeFactoryDisplayRecipe.DisplayOutput(key, entry.amount()));
+        }
+        return outputs;
     }
 
     private static LargeFactoryDisplayRecipe makeDisplay(
@@ -306,22 +328,33 @@ public final class LargeFactoryDisplayRecipes {
 
     private static void addItemInput(
             List<LargeFactoryDisplayRecipe.DisplayInput> out, Ingredient ingredient, long amount) {
-        var stacks = expandItems(ingredient, amount);
-        if (!stacks.isEmpty()) {
-            out.add(new LargeFactoryDisplayRecipe.ItemInput(stacks, amount));
+        var keys = expandItemKeys(ingredient);
+        if (!keys.isEmpty()) {
+            out.add(new LargeFactoryDisplayRecipe.DisplayInput(keys, amount));
         }
     }
 
     private static void addFluidInput(
             List<LargeFactoryDisplayRecipe.DisplayInput> out, SizedFluidIngredient ingredient) {
         int amount = ingredient.amount();
-        var stacks = Arrays.stream(ingredient.getFluids())
+        var keys = Arrays.stream(ingredient.getFluids())
                 .filter(f -> !f.isEmpty())
-                .map(f -> f.copyWithAmount(amount))
+                .map(AEFluidKey::of)
+                .filter(k -> k != null)
+                .map(k -> (AEKey) k)
                 .toList();
-        if (!stacks.isEmpty()) {
-            out.add(new LargeFactoryDisplayRecipe.FluidInput(stacks, amount));
+        if (!keys.isEmpty()) {
+            out.add(new LargeFactoryDisplayRecipe.DisplayInput(keys, amount));
         }
+    }
+
+    private static List<AEKey> expandItemKeys(Ingredient ingredient) {
+        return Arrays.stream(ingredient.getItems())
+                .filter(s -> !s.isEmpty())
+                .map(AEItemKey::of)
+                .filter(k -> k != null)
+                .map(k -> (AEKey) k)
+                .toList();
     }
 
     private static List<ItemStack> expandItems(Ingredient ingredient, long amount) {
@@ -337,11 +370,17 @@ public final class LargeFactoryDisplayRecipes {
         var out = new ArrayList<LargeFactoryDisplayRecipe.DisplayOutput>();
         for (var stack : items) {
             if (stack != null && !stack.isEmpty()) {
-                out.add(new LargeFactoryDisplayRecipe.ItemOutput(stack, stack.getCount()));
+                var key = AEItemKey.of(stack);
+                if (key != null) {
+                    out.add(new LargeFactoryDisplayRecipe.DisplayOutput(key, stack.getCount()));
+                }
             }
         }
         if (fluid != null && !fluid.isEmpty()) {
-            out.add(new LargeFactoryDisplayRecipe.FluidOutput(fluid, fluid.getAmount()));
+            var key = AEFluidKey.of(fluid);
+            if (key != null) {
+                out.add(new LargeFactoryDisplayRecipe.DisplayOutput(key, fluid.getAmount()));
+            }
         }
         return out;
     }
