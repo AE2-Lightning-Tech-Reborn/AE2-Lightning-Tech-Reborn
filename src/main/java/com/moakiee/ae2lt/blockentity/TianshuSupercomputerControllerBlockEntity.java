@@ -1,7 +1,6 @@
 package com.moakiee.ae2lt.blockentity;
 
 import com.moakiee.thunderbolt.core.crafting.algorithm.menu.AutoLoopSettings;
-import com.moakiee.ae2lt.logic.world.PlayerWorldActions;
 
 import com.moakiee.ae2lt.block.TianshuSupercomputerControllerBlock;
 import com.moakiee.ae2lt.block.TianshuSupercomputerPortBlock;
@@ -12,7 +11,12 @@ import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockComponent;
 import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockScanResult;
 import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockScanner;
 import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockScanIssue;
+import com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockTemplate;
 import com.moakiee.ae2lt.logic.tianshu.TianshuAutoBuildPlan;
+import com.moakiee.ae2lt.logic.multiblock.MultiblockAutoBuildSupport;
+import com.moakiee.ae2lt.logic.multiblock.MultiblockAutoBuilder;
+import com.moakiee.ae2lt.network.MultiblockIssueHighlightPacket;
+import net.neoforged.neoforge.network.PacketDistributor;
 import com.moakiee.ae2lt.logic.tianshu.CpuInternalCoreProfile;
 import com.moakiee.ae2lt.logic.tianshu.CpuMainCoreTier;
 import com.moakiee.ae2lt.logic.tianshu.TianshuFunctionProfile;
@@ -68,9 +72,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -83,7 +85,6 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
         implements TimeWheelCraftingCpuPoolHost, TianshuInventoryMaintenanceHost,
         TianshuCraftingCpuHost, IPriorityHost {
     private static final long NO_SCAN = Long.MIN_VALUE;
-    private static final int AUTO_BUILD_INTERVAL_TICKS = 1;
     private static final int CHUNK_RECHECK_INTERVAL_TICKS = 20;
     private static final String TAG_FORMED = "Formed";
     private static final String TAG_PORT_POS = "PortPos";
@@ -132,12 +133,68 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
     private boolean fastPlanningEnabled = true;
     private boolean adaptiveBatchNormalProviders;
     private int cpuPriority;
-    private List<TianshuAutoBuildPlan.Placement> autoBuildPlacements = List.of();
-    private UUID autoBuildPlayerId;
-    private Direction autoBuildFacing = Direction.NORTH;
-    private int autoBuildPlacementIndex;
-    private int autoBuildPlacedBlocks;
-    private long nextAutoBuildTick;
+    private final MultiblockAutoBuilder<TianshuAutoBuildPlan.Target> autoBuilder =
+            new MultiblockAutoBuilder<>(MultiblockAutoBuilder.Policy.STEP_BY_STEP);
+    private final MultiblockAutoBuilder.Host<TianshuAutoBuildPlan.Target> autoBuildHost =
+            new MultiblockAutoBuilder.Host<>() {
+                @Override
+                public BlockPos anchorPos() {
+                    return worldPosition;
+                }
+
+                @Override
+                public BlockPos worldPos(BlockPos localPos, Direction facing) {
+                    return TianshuMultiblockScanner.worldPos(worldPosition, localPos, facing);
+                }
+
+                @Override
+                public boolean isSatisfied(Level lvl, BlockPos pos, TianshuAutoBuildPlan.Target target) {
+                    return matchesAutoBuildTarget(TianshuMultiblockScanner.componentAt(lvl, pos), target);
+                }
+
+                @Override
+                public boolean isAirForPlacement(Level lvl, BlockPos pos) {
+                    return TianshuMultiblockScanner.componentAt(lvl, pos) == TianshuMultiblockComponent.AIR;
+                }
+
+                @Override
+                public MultiblockAutoBuilder.ResolvedPlacement resolvePlacement(
+                        ServerPlayer player, BlockPos pos, Direction facing, TianshuAutoBuildPlan.Target target) {
+                    return MultiblockAutoBuilder.ResolvedPlacement.of(stateForAutoBuild(target));
+                }
+
+                @Override
+                public void onSessionChanged() {
+                    scheduledScanTick = NO_SCAN;
+                    setChanged();
+                }
+
+                @Override
+                public void onPlayerUnavailable() {
+                    scanNow();
+                }
+
+                @Override
+                public void onFinished(ServerPlayer player, int placedBlocks) {
+                    finishAutoBuild(player, placedBlocks);
+                }
+
+                @Override
+                public void onBlocked(ServerPlayer player, BlockPos pos) {
+                    scanNow();
+                    player.displayClientMessage(Component.translatable(
+                            "ae2lt.tianshu.build_place_failed",
+                            MultiblockAutoBuildSupport.describePosition(pos)).withStyle(ChatFormatting.RED), false);
+                }
+
+                @Override
+                public void onMissingItem(ServerPlayer player, Component missingName) {
+                    scanNow();
+                    player.displayClientMessage(Component.translatable(
+                            "ae2lt.tianshu.build_interrupted_missing",
+                            missingName).withStyle(ChatFormatting.RED), false);
+                }
+            };
     private final com.moakiee.ae2lt.crafting.big.BigCraftingService bigCrafting = new com.moakiee.ae2lt.crafting.big.BigCraftingService(this);
     public com.moakiee.ae2lt.crafting.big.BigCraftingService bigCrafting() { return bigCrafting; }
     private boolean runtimeStateDirty;
@@ -364,6 +421,90 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
         }
     }
 
+    public void diagnose(ServerPlayer player) {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        scanNow();
+        if (lastIssues.contains(TianshuMultiblockScanIssue.CHUNKS_UNLOADED)) {
+            PacketDistributor.sendToPlayer(player, new MultiblockIssueHighlightPacket(List.of()));
+            player.displayClientMessage(Component.translatable("ae2lt.tianshu.issue.chunks_unloaded")
+                    .withStyle(ChatFormatting.YELLOW), false);
+            return;
+        }
+        if (isFormed()) {
+            PacketDistributor.sendToPlayer(player, new MultiblockIssueHighlightPacket(List.of()));
+            player.displayClientMessage(Component.translatable("ae2lt.multiblock.scan.ok")
+                    .withStyle(ChatFormatting.GREEN), true);
+            return;
+        }
+        var orientation = getBlockState().getValue(TianshuSupercomputerControllerBlock.FACING);
+        var highlights = new java.util.ArrayList<MultiblockIssueHighlightPacket.Entry>();
+        var positions = new java.util.ArrayList<BlockPos>();
+        outer:
+        for (int y = 0; y < TianshuMultiblockTemplate.SIZE; y++) {
+            for (int x = 0; x < TianshuMultiblockTemplate.SIZE; x++) {
+                for (int z = 0; z < TianshuMultiblockTemplate.SIZE; z++) {
+                    var local = new BlockPos(x, y, z);
+                    var role = TianshuMultiblockTemplate.roleAt(local);
+                    if (role == com.moakiee.ae2lt.logic.tianshu.TianshuMultiblockRole.IGNORED) {
+                        continue;
+                    }
+                    var worldPos = TianshuMultiblockScanner.worldPos(worldPosition, local, orientation);
+                    if (!level.isLoaded(worldPos)) {
+                        continue;
+                    }
+                    var component = TianshuMultiblockScanner.componentAt(level, worldPos);
+                    boolean valid = switch (role) {
+                        case CONTROLLER -> component == TianshuMultiblockComponent.CONTROLLER;
+                        case CASING -> component == TianshuMultiblockComponent.CASING;
+                        case COOLING -> component.fillsCoolingPosition();
+                        case GLASS -> component == TianshuMultiblockComponent.GLASS;
+                        case PORT_CANDIDATE -> component == TianshuMultiblockComponent.PORT
+                                || component.fillsCoolingPosition();
+                        case CORE_RESERVED -> local.equals(new BlockPos(3, 3, 3))
+                                ? (component == TianshuMultiblockComponent.MAIN_BASELINE
+                                        || component == TianshuMultiblockComponent.MAIN_QUANTUM
+                                        || component == TianshuMultiblockComponent.MAIN_OVERLOAD
+                                        || component == TianshuMultiblockComponent.MAIN_MULTIDIMENSIONAL)
+                                : (component == TianshuMultiblockComponent.BLANK_UNIT
+                                        || component == TianshuMultiblockComponent.STORAGE_UNIT
+                                        || component == TianshuMultiblockComponent.PARALLEL_UNIT
+                                        || component == TianshuMultiblockComponent.AMPLIFIER_UNIT);
+                        case IGNORED -> true;
+                    };
+                    if (!valid) {
+                        highlights.add(new MultiblockIssueHighlightPacket.Entry(
+                                worldPos, component == TianshuMultiblockComponent.AIR));
+                        positions.add(worldPos);
+                        if (highlights.size() >= MultiblockIssueHighlightPacket.MAX_ENTRIES) {
+                            break outer;
+                        }
+                    }
+                }
+            }
+        }
+        if (highlights.isEmpty() && lastIssues.contains(TianshuMultiblockScanIssue.MISSING_PORT)) {
+            var defaultPort = TianshuMultiblockScanner.worldPos(
+                    worldPosition, TianshuMultiblockTemplate.UPPER_PORT, orientation);
+            highlights.add(new MultiblockIssueHighlightPacket.Entry(defaultPort, true));
+            positions.add(defaultPort);
+        }
+        PacketDistributor.sendToPlayer(player, new MultiblockIssueHighlightPacket(highlights));
+        var primary = lastIssues.isEmpty()
+                ? Component.translatable("ae2lt.tianshu.issue.unknown")
+                : Component.translatable("ae2lt.tianshu.issue."
+                        + lastIssues.getFirst().name().toLowerCase(java.util.Locale.ROOT));
+        if (positions.isEmpty()) {
+            player.displayClientMessage(Component.translatable("ae2lt.multiblock.scan.failed", primary)
+                    .withStyle(ChatFormatting.RED), false);
+        } else {
+            player.displayClientMessage(Component.translatable("ae2lt.multiblock.scan.failed_at",
+                            primary, MultiblockAutoBuildSupport.describePositions(positions))
+                    .withStyle(ChatFormatting.RED), false);
+        }
+    }
+
     public void autoBuild(ServerPlayer player) {
         if (level == null || level.isClientSide) return;
         if (isAutoBuilding()) {
@@ -386,80 +527,39 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
 
         var requirements = autoBuildRequirements(plan);
         if (!player.getAbilities().instabuild) {
-            var missing = findMissingRequirements(player, requirements);
+            var missing = MultiblockAutoBuildSupport.findMissingRequirements(player, requirements);
             if (!missing.isEmpty()) {
                 player.displayClientMessage(Component.translatable(
                         "ae2lt.tianshu.build_missing",
-                        describeMissing(missing)).withStyle(ChatFormatting.RED), false);
+                        MultiblockAutoBuildSupport.describeMissing(missing)).withStyle(ChatFormatting.RED), false);
                 return;
             }
         }
 
-        if (plan.placements().isEmpty()) {
+        var steps = plan.placements().stream()
+                .map(p -> new MultiblockAutoBuilder.Step<>(p.localPos(), p.target()))
+                .toList();
+        if (steps.isEmpty()) {
             finishAutoBuild(player, 0);
             return;
         }
 
-        autoBuildPlacements = plan.placements();
-        autoBuildPlayerId = player.getUUID();
-        autoBuildFacing = getBlockState().getValue(TianshuSupercomputerControllerBlock.FACING);
-        autoBuildPlacementIndex = 0;
-        autoBuildPlacedBlocks = 0;
-        nextAutoBuildTick = level.getGameTime() + AUTO_BUILD_INTERVAL_TICKS;
-        scheduledScanTick = NO_SCAN;
-        setChanged();
+        autoBuilder.start(level, player,
+                getBlockState().getValue(TianshuSupercomputerControllerBlock.FACING),
+                steps, autoBuildHost);
         player.displayClientMessage(Component.translatable(
                 "ae2lt.tianshu.build_started",
-                autoBuildPlacements.size()).withStyle(ChatFormatting.GREEN), true);
+                steps.size()).withStyle(ChatFormatting.GREEN), true);
     }
 
     private boolean isAutoBuilding() {
-        return autoBuildPlayerId != null && autoBuildPlacementIndex < autoBuildPlacements.size();
+        return autoBuilder.active();
     }
 
     private void tickAutoBuild() {
-        if (level == null || level.getGameTime() < nextAutoBuildTick) return;
-
-        var server = level.getServer();
-        var player = server != null ? server.getPlayerList().getPlayer(autoBuildPlayerId) : null;
-        if (player == null) {
-            clearAutoBuildSession();
-            scanNow();
-            return;
+        if (level != null) {
+            autoBuilder.tick(level, autoBuildHost);
         }
-
-        var placement = autoBuildPlacements.get(autoBuildPlacementIndex);
-        var pos = TianshuMultiblockScanner.worldPos(worldPosition, placement.localPos(), autoBuildFacing);
-        if (!level.isLoaded(pos)) {
-            nextAutoBuildTick = level.getGameTime() + CHUNK_RECHECK_INTERVAL_TICKS;
-            return;
-        }
-        var current = TianshuMultiblockScanner.componentAt(level, pos);
-        if (matchesAutoBuildTarget(current, placement.target())) {
-            advanceAutoBuild(player, false);
-            return;
-        }
-        if (current != TianshuMultiblockComponent.AIR) {
-            abortAutoBuildPlacement(player, pos);
-            return;
-        }
-
-        BlockState state = stateForAutoBuild(placement.target());
-        Item consumedItem = state.getBlock().asItem();
-        if (!player.getAbilities().instabuild
-                && (consumedItem == net.minecraft.world.item.Items.AIR || countItem(player, consumedItem) <= 0)) {
-            abortAutoBuildMissingItem(player, consumedItem.getDescription());
-            return;
-        }
-        if (!PlayerWorldActions.placeBlock(player, level, pos, state)) {
-            abortAutoBuildPlacement(player, pos);
-            return;
-        }
-        if (!player.getAbilities().instabuild) {
-            consumeItem(player, consumedItem, 1);
-        }
-        playAutoBuildPlaceSound(player, pos, state);
-        advanceAutoBuild(player, true);
     }
 
     private boolean matchesAutoBuildTarget(
@@ -471,51 +571,6 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
             case GLASS -> component == TianshuMultiblockComponent.GLASS;
             case PORT -> component == TianshuMultiblockComponent.PORT;
         };
-    }
-
-    private void playAutoBuildPlaceSound(ServerPlayer player, BlockPos pos, BlockState state) {
-        var soundType = state.getSoundType(level, pos, player);
-        float volume = (soundType.getVolume() + 1.0F) / 4.0F;
-        float pitch = soundType.getPitch() * (0.82F + level.random.nextFloat() * 0.12F);
-        level.playSound(null, pos, soundType.getPlaceSound(), SoundSource.BLOCKS, volume, pitch);
-    }
-
-    private void advanceAutoBuild(ServerPlayer player, boolean placed) {
-        if (placed) autoBuildPlacedBlocks++;
-        autoBuildPlacementIndex++;
-        if (autoBuildPlacementIndex >= autoBuildPlacements.size()) {
-            int placedBlocks = autoBuildPlacedBlocks;
-            clearAutoBuildSession();
-            finishAutoBuild(player, placedBlocks);
-            return;
-        }
-        nextAutoBuildTick = level.getGameTime() + AUTO_BUILD_INTERVAL_TICKS;
-    }
-
-    private void abortAutoBuildPlacement(ServerPlayer player, BlockPos pos) {
-        clearAutoBuildSession();
-        scanNow();
-        player.displayClientMessage(Component.translatable(
-                "ae2lt.tianshu.build_place_failed",
-                describePosition(pos)).withStyle(ChatFormatting.RED), false);
-    }
-
-    private void abortAutoBuildMissingItem(ServerPlayer player, Component itemName) {
-        clearAutoBuildSession();
-        scanNow();
-        player.displayClientMessage(Component.translatable(
-                "ae2lt.tianshu.build_interrupted_missing",
-                itemName).withStyle(ChatFormatting.RED), false);
-    }
-
-    private void clearAutoBuildSession() {
-        autoBuildPlacements = List.of();
-        autoBuildPlayerId = null;
-        autoBuildPlacementIndex = 0;
-        autoBuildPlacedBlocks = 0;
-        nextAutoBuildTick = 0L;
-        scheduledScanTick = NO_SCAN;
-        setChanged();
     }
 
     private void finishAutoBuild(ServerPlayer player, int placedBlocks) {
@@ -560,64 +615,12 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
         };
     }
 
-    private Map<Item, Integer> findMissingRequirements(Player player, Map<Item, Integer> requirements) {
-        var missing = new java.util.LinkedHashMap<Item, Integer>();
-        for (var entry : requirements.entrySet()) {
-            int available = countItem(player, entry.getKey());
-            if (available < entry.getValue()) missing.put(entry.getKey(), entry.getValue() - available);
-        }
-        return missing;
-    }
-
-    private int countItem(Player player, Item item) {
-        int count = 0;
-        var inventory = player.getInventory();
-        for (int i = 0; i < inventory.getContainerSize(); i++) {
-            ItemStack stack = inventory.getItem(i);
-            if (stack.is(item)) count += stack.getCount();
-        }
-        return count;
-    }
-
-    private void consumeItem(Player player, Item item, int amount) {
-        int remaining = amount;
-        var inventory = player.getInventory();
-        for (int i = 0; i < inventory.getContainerSize() && remaining > 0; i++) {
-            var stack = inventory.getItem(i);
-            if (!stack.is(item)) continue;
-            int consumed = Math.min(remaining, stack.getCount());
-            stack.shrink(consumed);
-            if (stack.isEmpty()) inventory.setItem(i, ItemStack.EMPTY);
-            remaining -= consumed;
-        }
-    }
-
     private Component describeBlockedPositions(List<BlockPos> localPositions) {
-        MutableComponent result = Component.empty();
         Direction facing = getBlockState().getValue(TianshuSupercomputerControllerBlock.FACING);
-        int visible = Math.min(localPositions.size(), 4);
-        for (int i = 0; i < visible; i++) {
-            if (i > 0) result.append(", ");
-            result.append(describePosition(TianshuMultiblockScanner.worldPos(
-                    worldPosition, localPositions.get(i), facing)));
-        }
-        if (localPositions.size() > visible) result.append(", ...");
-        return result;
-    }
-
-    private Component describeMissing(Map<Item, Integer> missing) {
-        MutableComponent result = Component.empty();
-        int index = 0;
-        for (var entry : missing.entrySet()) {
-            if (index > 0) result.append(", ");
-            result.append(entry.getKey().getDescription()).append(" x").append(Integer.toString(entry.getValue()));
-            index++;
-        }
-        return result;
-    }
-
-    private Component describePosition(BlockPos pos) {
-        return Component.literal("[" + pos.getX() + ", " + pos.getY() + ", " + pos.getZ() + "]");
+        var worldPositions = localPositions.stream()
+                .map(local -> TianshuMultiblockScanner.worldPos(worldPosition, local, facing))
+                .toList();
+        return MultiblockAutoBuildSupport.describePositions(worldPositions);
     }
 
     private void form(TianshuMultiblockScanResult result) {

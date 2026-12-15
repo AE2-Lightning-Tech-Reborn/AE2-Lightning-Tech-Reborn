@@ -266,7 +266,7 @@ public final class MatrixMultiblockScanner {
         return MatrixMultiblockComponent.OTHER;
     }
 
-    private static boolean accepts(MatrixMultiblockRole role, MatrixMultiblockComponent component, BlockPos localPos) {
+    public static boolean accepts(MatrixMultiblockRole role, MatrixMultiblockComponent component, BlockPos localPos) {
         return switch (role) {
             case EMPTY -> true;
             case CASING -> component == MatrixMultiblockComponent.MATRIX_CASING;

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 
 import com.moakiee.ae2lt.client.gui.GuiSprite;
+import com.moakiee.ae2lt.client.multiblock.MultiblockWorldProjection;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipe.Cell;
 
 import appeng.client.gui.Icon;
@@ -134,6 +135,8 @@ public final class InteractiveMultiblockPreview {
     private final MultiblockCamera camera;
     private final MultiblockPartsPanel panel;
     private final Cell controller;
+    private final Runnable projectionAction;
+    private final Rect projectionButton;
     private final int tile;
     private final int gridX;
     private final int gridY;
@@ -151,6 +154,15 @@ public final class InteractiveMultiblockPreview {
     private boolean dragged;
 
     public InteractiveMultiblockPreview(MultiblockStructureRecipe recipe, int width, int height, SlotDelegate slots) {
+        this(recipe, width, height, slots, null);
+    }
+
+    public InteractiveMultiblockPreview(
+            MultiblockStructureRecipe recipe,
+            int width,
+            int height,
+            SlotDelegate slots,
+            Runnable projectionAction) {
         this.recipe = recipe;
         this.layout = Layout.compute(width, height);
         frame = layout.frame();
@@ -165,16 +177,23 @@ public final class InteractiveMultiblockPreview {
         shell = layout.shell();
         plan = layout.plan();
         help = layout.help();
+        this.projectionAction = projectionAction != null
+                ? projectionAction
+                : (MultiblockWorldProjection.supports(recipe)
+                        ? () -> MultiblockWorldProjection.toggleFromCrosshair(recipe)
+                        : null);
+        this.projectionButton = this.projectionAction != null
+                ? new Rect(rail.right() - 14, PAD + 2, 12, 12) : null;
         controller = recipe.cells().stream().filter(c -> c.localPos().equals(recipe.controller())).findFirst().orElseThrow();
         camera = new MultiblockCamera(recipe, view);
         panel = new MultiblockPartsPanel(recipe, slots, layout.panel());
         int planPadX = view.h() < 96 ? 16 : 22;
         int planPadY = view.h() < 96 ? 14 : 20;
-        tile = Math.max(4, Math.min((view.w() - planPadX) / recipe.sizeX(), (view.h() - planPadY) / recipe.sizeZ()));
+        tile = Math.min(30, Math.max(4, Math.min((view.w() - planPadX) / recipe.sizeX(), (view.h() - planPadY) / recipe.sizeZ())));
         gridW = tile * recipe.sizeX() - 1;
         gridH = tile * recipe.sizeZ() - 1;
         int labelMarginX = tile >= 10 ? 10 : 8;
-        int labelMarginY = tile >= 10 ? 10 : 8;
+        int labelMarginY = tile >= 10 ? 12 : 8;
         gridX = view.x() + Math.max(labelMarginX + 2, (view.w() - (gridW + labelMarginX)) / 2 + labelMarginX);
         gridY = view.y() + Math.max(labelMarginY + 1, (view.h() - (gridH + labelMarginY)) / 2 + labelMarginY);
         layer = recipe.sizeY() / 2;
@@ -223,10 +242,11 @@ public final class InteractiveMultiblockPreview {
         if (isolate == null) {
             return null;
         }
+        int rightEdge = projectionButton != null ? projectionButton.x() - 3 : rail.right();
         String text = panel.name(isolate);
-        int maxWidth = Math.max(32, rail.right() - (PAD + 20) - 44);
+        int maxWidth = Math.max(32, rightEdge - (PAD + 20) - 44);
         int width = Math.min(maxWidth, font.width(text) + font.width("×") + 12);
-        return new Rect(rail.right() - width, PAD + 2, width, 12);
+        return new Rect(rightEdge - width, PAD + 2, width, 12);
     }
 
     private Cell pick(double x, double y) {
@@ -273,6 +293,16 @@ public final class InteractiveMultiblockPreview {
 
     private void drawHeader(GuiGraphics g, Font font, double mouseX, double mouseY) {
         g.renderItem(controller.state().getBlock().asItem().getDefaultInstance(), PAD + 1, PAD);
+        int rightEdge = rail.right();
+        if (projectionButton != null) {
+            boolean active = MultiblockWorldProjection.isActiveFor(recipe);
+            boolean hover = projectionButton.contains(mouseX, mouseY);
+            projectionButton.draw(g, active ? GuiSprite.MULTIBLOCK_SELECTED
+                    : hover ? GuiSprite.MULTIBLOCK_BADGE_HOVER : GuiSprite.MULTIBLOCK_BADGE);
+            int color = active ? ACCENT : INK;
+            drawPixelIcon(g, PixelIcon.PROJECTION, projectionButton.x() + 2, projectionButton.y() + 2, color);
+            rightEdge = projectionButton.x() - 3;
+        }
         Rect rightTag = isolateBadge(font);
         if (rightTag != null) {
             boolean hover = rightTag.contains(mouseX, mouseY);
@@ -282,7 +312,7 @@ public final class InteractiveMultiblockPreview {
             g.drawString(font, "×", closeX, rightTag.y() + 2, hover ? INK : MUTED, false);
         } else {
             String size = recipe.sizeX() + "×" + recipe.sizeY() + "×" + recipe.sizeZ();
-            rightTag = rightBadge(font, size, rail.right(), PAD + 2, 12);
+            rightTag = rightBadge(font, size, rightEdge, PAD + 2, 12);
             rightTag.badge(g, font, size, MUTED);
         }
         int titleX = PAD + 20;
@@ -290,6 +320,11 @@ public final class InteractiveMultiblockPreview {
         int sepX = rail.right() + 1;
         g.fill(sepX, PAD + 1, sepX + 1, PAD + HEADER_H - 1, SHADOW);
         g.fill(sepX + 1, PAD + 1, sepX + 2, PAD + HEADER_H - 1, LIGHT);
+    }
+
+    private static void drawPixelIcon(GuiGraphics g, PixelIcon icon, int left, int top, int color) {
+        Rect proxy = new Rect(left, top, 9, 9);
+        proxy.drawIcon(g, icon, color);
     }
 
     private void drawTools(GuiGraphics g, double x, double y) {
@@ -316,7 +351,9 @@ public final class InteractiveMultiblockPreview {
         for (int col = 0; col < recipe.sizeX(); col++) {
             int x = gridX + col * tile;
             if (showCoords) {
-                new Rect(x, gridY - 11, tile - 1, 9).label(g, font, String.valueOf(col + 1),
+                int labelY = recipe.controller().getZ() == 0 && recipe.controller().getX() != 0
+                        && recipe.controller().getX() != recipe.sizeX() - 1 ? gridY - 12 : gridY - 11;
+                new Rect(x, labelY, tile - 1, 9).label(g, font, String.valueOf(col + 1),
                         col == hoverCol ? ACCENT : MUTED);
             }
             for (int row = 0; row < recipe.sizeZ(); row++) {
@@ -328,9 +365,7 @@ public final class InteractiveMultiblockPreview {
                 GuiSprite.MULTIBLOCK_EMPTY.draw(g, x, y, tile - 1, tile - 1);
             }
         }
-        int markerX = recipe.controller().getX() == 0 ? gridX - 3 : gridX + gridW + 1;
-        int markerY = gridY + recipe.controller().getZ() * tile;
-        g.fill(markerX, markerY, markerX + 2, markerY + tile - 1, CONTROLLER_MARK);
+        drawControllerEdgeMarker(g);
         for (Cell c : visible) {
             if (isolate != null && !c.state().is(isolate)) continue;
             int x = gridX + c.localPos().getX() * tile;
@@ -352,6 +387,23 @@ public final class InteractiveMultiblockPreview {
             if (focus || c == controller) {
                 g.renderOutline(x, y, tile - 1, tile - 1, focus ? ACCENT : CONTROLLER_MARK);
             }
+        }
+    }
+
+    private void drawControllerEdgeMarker(GuiGraphics g) {
+        var pos = recipe.controller();
+        if (pos.getX() == 0) {
+            int markerY = gridY + pos.getZ() * tile;
+            g.fill(gridX - 3, markerY, gridX - 1, markerY + tile - 1, CONTROLLER_MARK);
+        } else if (pos.getX() == recipe.sizeX() - 1) {
+            int markerY = gridY + pos.getZ() * tile;
+            g.fill(gridX + gridW + 1, markerY, gridX + gridW + 3, markerY + tile - 1, CONTROLLER_MARK);
+        } else if (pos.getZ() == 0) {
+            int markerX = gridX + pos.getX() * tile;
+            g.fill(markerX, gridY - 3, markerX + tile - 1, gridY - 1, CONTROLLER_MARK);
+        } else {
+            int markerX = gridX + pos.getX() * tile;
+            g.fill(markerX, gridY + gridH + 1, markerX + tile - 1, gridY + gridH + 3, CONTROLLER_MARK);
         }
     }
 
@@ -422,6 +474,12 @@ public final class InteractiveMultiblockPreview {
             return List.of(tr("controls"), tr("tooltip.layer"), tr("tooltip.locate"), tr("tooltip.grid"));
         }
         if (y < view.y() && x < rail.right()) {
+            if (projectionButton != null && projectionButton.contains(x, y)) {
+                return List.of(Component.translatable(
+                        MultiblockWorldProjection.isActiveFor(recipe)
+                                ? "ae2lt.multiblock.projection.button_off"
+                                : "ae2lt.multiblock.projection.hint"));
+            }
             Rect badge = isolateBadge(Minecraft.getInstance().font);
             if (badge != null && badge.contains(x, y)) {
                 return List.of(isolate.getName(), tr("tooltip.locate").withStyle(ChatFormatting.GRAY));
@@ -467,7 +525,9 @@ public final class InteractiveMultiblockPreview {
         if (simulate) return frame.contains(x, y);
 
         Rect badge = isolateBadge(Minecraft.getInstance().font);
-        if (badge != null && badge.contains(x, y)) {
+        if (projectionButton != null && projectionButton.contains(x, y)) {
+            projectionAction.run();
+        } else if (badge != null && badge.contains(x, y)) {
             isolate = null;
         } else if (reset.contains(x, y)) {
             camera.reset();

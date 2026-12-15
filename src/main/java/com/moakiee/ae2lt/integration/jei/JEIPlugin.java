@@ -23,6 +23,8 @@ import com.moakiee.ae2lt.integration.jei.category.TeslaCoilCategory;
 import com.moakiee.ae2lt.integration.jei.compat.ae2jeiintegration.AE2JeiIntegrationCompat;
 import com.moakiee.ae2lt.integration.jei.compat.AdvancedAeFactoryJeiCompat;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipes;
+import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryComponent;
+import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRegistration;
 import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
 import com.moakiee.ae2lt.menu.TianshuWirelessPatternEncodingTermMenu;
 import com.moakiee.ae2lt.registry.ModBlocks;
@@ -189,6 +191,9 @@ public class JEIPlugin implements IModPlugin {
                     MultiblockStructureCategory.TYPE);
             registration.addRecipeCatalyst(
                     ModBlocks.TIANSHU_SUPERCOMPUTER_CONTROLLER.toStack(),
+                    MultiblockStructureCategory.TYPE);
+            registration.addRecipeCatalyst(
+                    new net.minecraft.world.item.ItemStack(LargeFactoryRegistration.block(LargeFactoryComponent.CONTROLLER)),
                     MultiblockStructureCategory.TYPE);
         }
     }

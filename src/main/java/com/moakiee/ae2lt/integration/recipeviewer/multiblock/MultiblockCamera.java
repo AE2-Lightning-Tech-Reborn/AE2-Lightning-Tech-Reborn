@@ -43,11 +43,25 @@ final class MultiblockCamera {
         this.recipe = recipe;
         centerX = view.x() + view.w() * 0.5F;
         centerY = view.y() + view.h() * 0.5F;
-        defaultYaw = recipe.controller().getX() == 0 ? 42 : -42;
+        defaultYaw = defaultYaw(recipe);
         float diagonal = (float) Math.hypot(recipe.sizeX(), recipe.sizeZ());
         float projected = recipe.sizeY() * 0.91F + diagonal * 0.41F;
         baseScale = Math.min((view.w() - 10) / diagonal, (view.h() - 12) / projected);
         reset();
+    }
+
+    static float defaultYaw(MultiblockStructureRecipe recipe) {
+        var controller = recipe.controller();
+        if (controller.getX() == 0) {
+            return 42F;
+        }
+        if (controller.getX() == recipe.sizeX() - 1) {
+            return -42F;
+        }
+        if (controller.getZ() == 0) {
+            return 142F;
+        }
+        return -38F;
     }
 
     void reset() {

@@ -1,7 +1,10 @@
 package com.moakiee.ae2lt.client.tianshu;
 
+import com.moakiee.ae2lt.block.TianshuSupercomputerControllerBlock;
 import com.moakiee.ae2lt.client.machine.MultiblockControllerScreen;
+import com.moakiee.ae2lt.client.multiblock.MultiblockPreviewScreen;
 import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
+import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipes;
 
 import com.moakiee.ae2lt.logic.tianshu.CpuInternalCoreCalculator;
 import com.moakiee.ae2lt.logic.tianshu.CpuMainCoreTier;
@@ -16,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.Direction;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.resources.language.I18n;
@@ -49,8 +53,26 @@ public class TianshuSupercomputerControllerScreen
         var build = new TextureToggleButton(
                 TextureToggleButton.ButtonType.QUICK_BUILD,
                 state -> sendAction(TianshuControllerActionPacket.Action.AUTO_BUILD));
-        build.setTooltip(Tooltip.create(Component.translatable("ae2lt.tianshu.gui.build")));
+        build.setTooltip(Tooltip.create(Component.translatable("ae2lt.multiblock.gui.auto_build")
+                .append("\n")
+                .append(Component.translatable("ae2lt.multiblock.gui.auto_build_hint")
+                        .withStyle(ChatFormatting.GRAY))));
         addToSideBar(build);
+
+        var preview = new TextureToggleButton(
+                TextureToggleButton.ButtonType.STRUCTURE_PREVIEW,
+                state -> openStructurePreview());
+        preview.setTooltip(Tooltip.create(Component.translatable("ae2lt.multiblock.gui.preview")));
+        addToSideBar(preview);
+
+        var scan = new TextureToggleButton(
+                TextureToggleButton.ButtonType.STRUCTURE_SCAN,
+                state -> sendAction(TianshuControllerActionPacket.Action.RESCAN));
+        scan.setTooltip(Tooltip.create(Component.translatable("ae2lt.multiblock.gui.scan")
+                .append("\n")
+                .append(Component.translatable("ae2lt.multiblock.gui.scan_hint")
+                        .withStyle(ChatFormatting.GRAY))));
+        addToSideBar(scan);
 
         var selection = new TextureToggleButton(
                 TextureToggleButton.ButtonType.CPU_SELECTION,
@@ -86,6 +108,26 @@ public class TianshuSupercomputerControllerScreen
         priority.setSize(20, 20);
         priority.setPosition(leftPos + imageWidth, topPos);
         addRenderableWidget(priority);
+    }
+
+    private void openStructurePreview() {
+        if (minecraft == null || minecraft.level == null) {
+            return;
+        }
+        var pos = menu.getBlockPos();
+        var state = minecraft.level.getBlockState(pos);
+        Direction facing = state.hasProperty(TianshuSupercomputerControllerBlock.FACING)
+                ? state.getValue(TianshuSupercomputerControllerBlock.FACING)
+                : Direction.WEST;
+        if (facing.getAxis() == Direction.Axis.Y) {
+            facing = Direction.WEST;
+        }
+        minecraft.setScreen(new MultiblockPreviewScreen(
+                this,
+                MultiblockStructureRecipes.tianshu(),
+                pos,
+                facing,
+                () -> sendAction(TianshuControllerActionPacket.Action.AUTO_BUILD)));
     }
 
     private void sendAction(TianshuControllerActionPacket.Action action) {
