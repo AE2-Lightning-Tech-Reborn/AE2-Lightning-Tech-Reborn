@@ -1739,6 +1739,7 @@
   "ae2lt.multiblock.projection.button_off": "关闭投影",
   "ae2lt.multiblock.projection.enabled": "世界投影：%s",
   "ae2lt.multiblock.projection.disabled": "已关闭投影",
+  "ae2lt.multiblock.projection.expired": "投影已自动关闭",
   "ae2lt.multiblock.projection.complete": "投影已完成：%s",
   "block.ae2lt.large_overload_controller": "大型过载处理工厂控制器",
   "block.ae2lt.large_overload_frame": "大型工厂约束框架",

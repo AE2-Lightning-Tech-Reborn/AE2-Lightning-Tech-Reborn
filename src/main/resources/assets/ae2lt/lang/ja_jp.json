@@ -894,6 +894,7 @@
   "ae2lt.multiblock.projection.button_off": "投影を終了",
   "ae2lt.multiblock.projection.enabled": "ワールド投影：%s",
   "ae2lt.multiblock.projection.disabled": "投影を終了しました",
+  "ae2lt.multiblock.projection.expired": "投影を自動終了しました",
   "ae2lt.multiblock.projection.complete": "投影が完了しました：%s",
   "block.ae2lt.large_overload_controller": "大型オーバーロード加工工場コントローラー",
   "block.ae2lt.large_overload_frame": "大型工場拘束フレーム",

@@ -21,8 +21,8 @@
 
 - `MultiblockProjectionSpec` / `MultiblockProjectionRegistry`：将每个 `MultiblockStructureRecipe` 绑定到对应控制器方块、`FACING` 属性、模板基准朝向与放置朝向策略；后续新多方块只需追加注册即可接入。
 - `MultiblockWorldProjection`：
-  - 直接投射整套多方块结构，已放置且合法的格自动隐藏，全部完成后自动关闭。
-  - 激活时一次性预计算旋转后的世界坐标与 `BlockState`，渲染阶段零重复旋转计算，虚影与错放红框分两遍提交避免批次冲突。
+  - 直接投射整套多方块结构，已放置且合法的格自动隐藏，全部完成后自动关闭；无搭建进展 30 秒后自动关闭（放置正确方块自动顺延 30 秒）。
+  - 在 `AFTER_LEVEL` 阶段使用无深度写入的 `Ae2ltRenderTypes.multiblockGhost()` 并将每个虚影块居中微缩 `0.996f`，消除共面 Z-fighting 与半透明深度打架闪烁；激活时一次性预计算旋转后的世界坐标与 `BlockState`，虚影与错放红框分两遍提交。
   - 区分必填缺失（青蓝虚影）、可选留空（如矩阵 `PATTERN_BAY` 合法留空不误报）、可选示例位（未放置任意同类方块前淡色提示）与错放方块（红色线框）。
   - JEI/EMI 准星触发时：瞄准对应控制器直接吸附其坐标与朝向；自由落点自动按 `controller.y` 向上抬升，确保最底层贴合地面且沿玩家视线向前展开。
 - `MultiblockIssueHighlighter` 与 `MultiblockIssueHighlightPacket`：提供全模组通用的穿墙脉冲线框高亮，矩阵、天枢超算与大型过载处理工厂的「重检结构」按钮统一支持聊天诊断 + 12 秒世界内高亮。

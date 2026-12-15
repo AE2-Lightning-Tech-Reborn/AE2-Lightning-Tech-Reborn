@@ -5,9 +5,11 @@ import java.util.List;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.client.render.Ae2ltRenderTypes;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipe;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -18,7 +20,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
@@ -32,6 +33,7 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.model.data.ModelData;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 
 /**
  * Shared client-side in-world multiblock blueprint projection renderer.
@@ -42,6 +44,10 @@ import org.jetbrains.annotations.Nullable;
  */
 @EventBusSubscriber(modid = AE2LightningTech.MODID, value = Dist.CLIENT)
 public final class MultiblockWorldProjection {
+    public static final long DEFAULT_DURATION_MS = 30_000L;
+    private static final float GHOST_SCALE = 0.996f;
+    private static final Quaternionf CAMERA_ROTATION = new Quaternionf();
+
     public enum CellStatus {
         SATISFIED,
         MISSING_REQUIRED,
@@ -64,6 +70,8 @@ public final class MultiblockWorldProjection {
         final Direction facing;
         final List<ProjectedCell> allCells;
         final int maxDistanceSqr;
+        long expiresAt;
+        int lastSatisfiedCount = -1;
 
         Session(
                 ClientLevel level,
@@ -75,6 +83,7 @@ public final class MultiblockWorldProjection {
             this.recipe = recipe;
             this.anchor = anchor.immutable();
             this.facing = facing;
+            this.expiresAt = Util.getMillis() + DEFAULT_DURATION_MS;
 
             Rotation rotation = spec.rotation(facing);
             var flat = new ArrayList<ProjectedCell>(recipe.cells().size());
@@ -253,13 +262,20 @@ public final class MultiblockWorldProjection {
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS || active == null) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL || active == null) {
             return;
         }
         var client = Minecraft.getInstance();
         var session = active;
         if (session.level != client.level) {
             clear();
+            return;
+        }
+        long now = Util.getMillis();
+        if (now >= session.expiresAt) {
+            clear();
+            announce(client, Component.translatable("ae2lt.multiblock.projection.expired")
+                    .withStyle(ChatFormatting.YELLOW));
             return;
         }
         if (client.player == null || client.player.distanceToSqr(session.anchor.getCenter()) > session.maxDistanceSqr) {
@@ -270,13 +286,15 @@ public final class MultiblockWorldProjection {
         var pose = event.getPoseStack();
         var camera = event.getCamera().getPosition();
         var buffers = client.renderBuffers().bufferSource();
-        var type = RenderType.entityTranslucent(InventoryMenu.BLOCK_ATLAS);
+        var type = Ae2ltRenderTypes.multiblockGhost();
         var wrongPositions = new ArrayList<BlockPos>();
         boolean renderedGhost = false;
         boolean allLoaded = true;
+        int satisfiedCount = 0;
 
         pose.pushPose();
         try {
+            pose.mulPose(CAMERA_ROTATION.set(event.getCamera().rotation()).invert());
             pose.translate(-camera.x, -camera.y, -camera.z);
             for (var cell : session.allCells) {
                 if (!session.level.isLoaded(cell.worldPos())) {
@@ -288,6 +306,7 @@ public final class MultiblockWorldProjection {
                 }
                 var status = evaluate(session, cell, optionalExampleSatisfied);
                 if (status == CellStatus.SATISFIED) {
+                    satisfiedCount++;
                     continue;
                 }
                 if (status == CellStatus.WRONG_BLOCK) {
@@ -298,7 +317,11 @@ public final class MultiblockWorldProjection {
                 pose.pushPose();
                 try {
                     var pos = cell.worldPos();
-                    pose.translate(pos.getX(), pos.getY(), pos.getZ());
+                    // Slightly inset each ghost block around its center so faces never Z-fight
+                    // with adjacent ghosts, placed structure blocks, or the floor.
+                    pose.translate(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+                    pose.scale(GHOST_SCALE, GHOST_SCALE, GHOST_SCALE);
+                    pose.translate(-0.5, -0.5, -0.5);
                     client.getBlockRenderer().renderSingleBlock(
                             cell.rotatedState(),
                             pose,
@@ -337,7 +360,12 @@ public final class MultiblockWorldProjection {
             clear();
             announce(client, Component.translatable("ae2lt.multiblock.projection.complete", title)
                     .withStyle(ChatFormatting.GREEN));
+            return;
         }
+        if (session.lastSatisfiedCount >= 0 && satisfiedCount > session.lastSatisfiedCount) {
+            session.expiresAt = now + DEFAULT_DURATION_MS;
+        }
+        session.lastSatisfiedCount = satisfiedCount;
     }
 
     /** Keep baked textures and normals while tinting every vertex translucent cyan. */

@@ -1739,6 +1739,7 @@
   "ae2lt.multiblock.projection.button_off": "Hide Projection",
   "ae2lt.multiblock.projection.enabled": "Projection: %s",
   "ae2lt.multiblock.projection.disabled": "Projection disabled",
+  "ae2lt.multiblock.projection.expired": "Projection closed automatically",
   "ae2lt.multiblock.projection.complete": "Projection complete: %s",
   "block.ae2lt.large_overload_controller": "Large Overload Factory Controller",
   "block.ae2lt.large_overload_frame": "Large Factory Constraint Frame",
