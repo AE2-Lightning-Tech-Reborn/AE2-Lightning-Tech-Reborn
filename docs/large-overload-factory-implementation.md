@@ -54,6 +54,8 @@
 - **GuideME 游戏内指南重写与索引补齐**：
   - 按模组统一排版规范重写中英文 `ae2guide/machines/large-overload-factory.md`，引入 `<ItemImage>`、`<ItemGrid>`、`<ItemLink>` 与 `<OptionalSection>` 按已装联动模组动态呈现可选工艺核心，精简面向玩家的搭建、仓室、T1–T4 档位、苍穹专用成型与恢复胶囊说明。
   - 在中英文 `ae2guide/machines/machines-index.md` 速查表及 `ae2guide/index.md` 加工机器导航中补齐大型过载处理工厂入口。
+- **三语本地化精简与术语统一**：
+  - 清理 `zh_cn` / `en_us` / `ja_jp` 中 6 个零引用废弃词条（`factory_status`、`pending`、`recover_count`、`previous`、`next`、`energy`），将中文「雷电模拟/装配工艺核心」统一为「闪电模拟/装配工艺核心」，并精简提示与状态文案冗余。
 
 ## MSPT / TPS 深度性能优化与边际效应收口（`feat/large-overload-factory-v2`）
 
