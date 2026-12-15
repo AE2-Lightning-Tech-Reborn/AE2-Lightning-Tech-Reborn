@@ -12,6 +12,7 @@ import com.moakiee.ae2lt.client.machine.OverloadProcessingFactoryScreen;
 import com.moakiee.ae2lt.client.machine.TeslaCoilScreen;
 import com.moakiee.ae2lt.integration.jei.category.CrystalCatalyzerCategory;
 import com.moakiee.ae2lt.integration.jei.category.FirmamentConversionCategory;
+import com.moakiee.ae2lt.integration.jei.category.LargeOverloadFactoryCategory;
 import com.moakiee.ae2lt.integration.jei.category.LightningAssemblyCategory;
 import com.moakiee.ae2lt.integration.jei.category.LightningSimulationCategory;
 import com.moakiee.ae2lt.integration.jei.category.LightningStrikeCategory;
@@ -22,6 +23,7 @@ import com.moakiee.ae2lt.integration.jei.category.OverloadProcessingCategory;
 import com.moakiee.ae2lt.integration.jei.category.TeslaCoilCategory;
 import com.moakiee.ae2lt.integration.jei.compat.ae2jeiintegration.AE2JeiIntegrationCompat;
 import com.moakiee.ae2lt.integration.jei.compat.AdvancedAeFactoryJeiCompat;
+import com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryDisplayRecipes;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipes;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryComponent;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRegistration;
@@ -100,7 +102,8 @@ public class JEIPlugin implements IModPlugin {
                 new OverloadProcessingCategory(guiHelper),
                 new TeslaCoilCategory(guiHelper),
                 new CrystalCatalyzerCategory(guiHelper),
-                new FirmamentConversionCategory(guiHelper));
+                new FirmamentConversionCategory(guiHelper),
+                new LargeOverloadFactoryCategory(guiHelper));
         // EMI has a native adapter for this highly interactive page. Avoid also feeding
         // the JEI version through EMI's JEI bridge when both viewers are installed.
         if (!isEmiLoaded()) {
@@ -171,6 +174,9 @@ public class JEIPlugin implements IModPlugin {
                         .stream()
                         .map(RecipeHolder::value)
                         .toList());
+        registration.addRecipes(
+                LargeOverloadFactoryCategory.TYPE,
+                LargeFactoryDisplayRecipes.collect(level.getRecipeManager()));
     }
 
     @Override
@@ -185,6 +191,9 @@ public class JEIPlugin implements IModPlugin {
         registration.addRecipeCatalyst(ModBlocks.CRYSTAL_CATALYZER.toStack(), CrystalCatalyzerCategory.TYPE);
 
         registration.addRecipeCatalyst(ModBlocks.FIRMAMENT_CONVERSION_CORE.toStack(), FirmamentConversionCategory.TYPE);
+        registration.addRecipeCatalyst(
+                new net.minecraft.world.item.ItemStack(LargeFactoryRegistration.block(LargeFactoryComponent.CONTROLLER)),
+                LargeOverloadFactoryCategory.TYPE);
         if (!isEmiLoaded()) {
             registration.addRecipeCatalyst(
                     ModBlocks.MATTER_WARPING_MATRIX_CONTROLLER.toStack(),
