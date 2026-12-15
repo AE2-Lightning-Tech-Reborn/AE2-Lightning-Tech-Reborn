@@ -49,15 +49,15 @@ public final class LargeOverloadFactoryCategory implements IRecipeCategory<Large
     private static final int PROGRESS_H = 10;
     private static final long PROGRESS_CYCLE_MS = 2_000L;
 
-    private static final int CATALYST_FRAME_X = 79;
-    private static final int CATALYST_FRAME_Y = 6;
-    private static final int CATALYST_SLOT_X = 82;
-    private static final int CATALYST_SLOT_Y = 9;
+    private static final int CATALYST_FRAME_X = 82;
+    private static final int CATALYST_FRAME_Y = 3;
+    private static final int CATALYST_SLOT_X = 85;
+    private static final int CATALYST_SLOT_Y = 6;
 
-    private static final int CORE_FRAME_X = 79;
+    private static final int CORE_FRAME_X = 82;
     private static final int CORE_FRAME_Y = 34;
-    private static final int CORE_SLOT_X = 82;
-    private static final int CORE_SLOT_Y = 39;
+    private static final int CORE_SLOT_X = 85;
+    private static final int CORE_SLOT_Y = 42;
 
     private static final int SINGLE_OUTPUT_FRAME_X = 127;
     private static final int SINGLE_OUTPUT_FRAME_Y = 20;
@@ -191,16 +191,16 @@ public final class LargeOverloadFactoryCategory implements IRecipeCategory<Large
 
         // Optional hanging slots & single/multi output frames.
         if (!recipe.catalysts().isEmpty()) {
-            guiGraphics.blit(TEXTURE, CATALYST_FRAME_X, CATALYST_FRAME_Y, 176, 40, 22, 24, TEXTURE_SIZE, TEXTURE_SIZE);
+            guiGraphics.blit(TEXTURE, CATALYST_FRAME_X, CATALYST_FRAME_Y, 176, 43, 22, 27, TEXTURE_SIZE, TEXTURE_SIZE);
         }
         if (!recipe.requiredCore().isEmpty()) {
-            guiGraphics.blit(TEXTURE, CORE_FRAME_X, CORE_FRAME_Y, 176, 14, 22, 24, TEXTURE_SIZE, TEXTURE_SIZE);
+            guiGraphics.blit(TEXTURE, CORE_FRAME_X, CORE_FRAME_Y, 176, 14, 22, 27, TEXTURE_SIZE, TEXTURE_SIZE);
         }
         if (recipe.outputs().size() > 1) {
-            guiGraphics.blit(TEXTURE, MULTI_OUTPUT_FRAME_X, MULTI_OUTPUT_FRAME_Y, 176, 92, 40, 40,
+            guiGraphics.blit(TEXTURE, MULTI_OUTPUT_FRAME_X, MULTI_OUTPUT_FRAME_Y, 176, 98, 40, 40,
                     TEXTURE_SIZE, TEXTURE_SIZE);
         } else {
-            guiGraphics.blit(TEXTURE, SINGLE_OUTPUT_FRAME_X, SINGLE_OUTPUT_FRAME_Y, 176, 66, 24, 24,
+            guiGraphics.blit(TEXTURE, SINGLE_OUTPUT_FRAME_X, SINGLE_OUTPUT_FRAME_Y, 176, 72, 24, 24,
                     TEXTURE_SIZE, TEXTURE_SIZE);
         }
 

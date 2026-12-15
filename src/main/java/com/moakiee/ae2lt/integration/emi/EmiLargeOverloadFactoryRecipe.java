@@ -66,16 +66,16 @@ final class EmiLargeOverloadFactoryRecipe extends BasicEmiRecipe {
 
         // Optional hanging frames and single/multi output frame.
         if (!catalystIngredient.isEmpty()) {
-            widgets.addTexture(TEXTURE, 79, 6, 22, 24, 176, 40);
+            widgets.addTexture(TEXTURE, 82, 3, 22, 27, 176, 43);
         }
         if (!requiredCoreStack.isEmpty()) {
-            widgets.addTexture(TEXTURE, 79, 34, 22, 24, 176, 14);
+            widgets.addTexture(TEXTURE, 82, 34, 22, 27, 176, 14);
         }
         boolean multi = displayOutputs.size() > 1;
         if (multi) {
-            widgets.addTexture(TEXTURE, 122, 12, 40, 40, 176, 92);
+            widgets.addTexture(TEXTURE, 122, 12, 40, 40, 176, 98);
         } else {
-            widgets.addTexture(TEXTURE, 127, 20, 24, 24, 176, 66);
+            widgets.addTexture(TEXTURE, 127, 20, 24, 24, 176, 72);
         }
 
         // Animated progress arrow fill.
@@ -93,7 +93,7 @@ final class EmiLargeOverloadFactoryRecipe extends BasicEmiRecipe {
         }
 
         if (!catalystIngredient.isEmpty()) {
-            EmiRecipeWidgets.addSlot(widgets, catalystIngredient, 82, 9)
+            EmiRecipeWidgets.addSlot(widgets, catalystIngredient, 85, 6)
                     .drawBack(false)
                     .catalyst(true)
                     .appendTooltip(Component.translatable("jei.ae2lt.crystal_catalyzer.catalyst_kept")
@@ -104,7 +104,7 @@ final class EmiLargeOverloadFactoryRecipe extends BasicEmiRecipe {
             var hintKey = recipe.isFirmament()
                     ? "jei.ae2lt.large_overload_factory.firmament_core"
                     : "jei.ae2lt.large_overload_factory.core_required";
-            EmiRecipeWidgets.addSlot(widgets, requiredCoreStack, 82, 39)
+            EmiRecipeWidgets.addSlot(widgets, requiredCoreStack, 85, 42)
                     .drawBack(false)
                     .catalyst(true)
                     .appendTooltip(Component.translatable(hintKey).withStyle(ChatFormatting.AQUA));
