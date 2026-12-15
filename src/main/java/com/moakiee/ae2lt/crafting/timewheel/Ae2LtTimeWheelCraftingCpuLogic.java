@@ -30,6 +30,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
 import appeng.api.config.Actionable;
+import appeng.crafting.inv.ChildCraftingSimulationState;
+import com.moakiee.ae2lt.crafting.runtime.OrderPriority;
+import com.moakiee.ae2lt.crafting.runtime.ProviderOrderPriorities;
 import appeng.api.config.PowerMultiplier;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.crafting.PatternDetailsHelper;
@@ -401,6 +404,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         var linkCpu = new CraftingLink(
                 CraftingCpuHelper.generateLinkData(craftId, requester == null, false), cpu);
         var candidateJob = new TimeWheelJob(forced.original(), this::postChange, linkCpu, playerId);
+        candidateJob.orderPriority = OrderPriority.resolve(src, requester);
         candidateJob.addManualWaiting(forced.manualMissing());
         loopSeedLedgers.initialize(candidateJob.loopPatterns());
 
@@ -488,6 +492,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         autoLoopHostLoans = automatic ? hostSeeds : null;
         borrowOptionalLoopSeeds(forced.original(), candidateJob, seedRequirements);
         this.job = candidateJob;
+        ProviderOrderPriorities.ordersChanged(grid);
         seedReturnQuota.clear();
         retainedFinalOutputs.clear();
         pendingRequesterOutputs.clear();
@@ -842,6 +847,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             prepareScheduler(activeJob, now);
         }
 
+        var priorities = ProviderOrderPriorities.find(cpu.getGrid(), craftingService, activeJob.orderPriority);
         int usedOps = 0;
         long usedCopies = 0L;
         long cpuCopyLimit = cpu.hasUnboundedBatch() ? Long.MAX_VALUE : cpu.getMaxCopiesPerTick();
@@ -887,6 +893,12 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 activeDispatchJob = activeJob;
                 dispatchTransaction = null;
                 try {
+                    if (priorities != null && yieldProviders(priorities, activeJob.orderPriority,
+                            details, craftingService, dispatchSchedule)) {
+                        // A priority wait is not a provider failure. Retry next tick without busy backoff.
+                        rescheduleIfStillPending(activeJob, details, 1);
+                        continue;
+                    }
                     int remainingOps = maxOps - usedOps;
                     long remainingCopies = copyLimit == Long.MAX_VALUE
                             ? Long.MAX_VALUE : copyLimit - usedCopies;
@@ -966,6 +978,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                     }
                     markDispatchAccounted();
                 } finally {
+                    if (!priorityExclusions.isEmpty()) clearPriorityExclusions(details);
                     var tx = dispatchTransaction;
                     dispatchTransaction = null;
                     activeDispatchJob = null;
@@ -991,6 +1004,34 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         }
 
         return new TickUsage(usedOps, usedCopies);
+    }
+
+    private final Set<ICraftingProvider> priorityExclusions = Collections.newSetFromMap(new IdentityHashMap<>());
+
+    private boolean yieldProviders(ProviderOrderPriorities priorities, int priority, IPatternDetails details,
+                                   CraftingService crafting, TickProviderDispatchSchedule schedule) {
+        var pattern = CraftingPatternDelegates.forProviderLookup(details);
+        boolean alternative = false;
+        for (var candidate : schedule.candidates(crafting, pattern, pattern)) {
+            if (priorities.yieldToHigher(candidate, priority)) priorityExclusions.add(candidate);
+            else alternative = true;
+        }
+        if (priorityExclusions.isEmpty()) return false;
+        if (!alternative) return true;
+        // BatchExecutor and the bulk single-copy path both skip keys in this per-task map.
+        // FALSE marks temporary exclusions. TRUE belongs to a real batch and must survive cleanup.
+        var skipped = batchedByTask.computeIfAbsent(details, ignored -> new IdentityHashMap<>());
+        for (var provider : priorityExclusions) skipped.putIfAbsent(provider, Boolean.FALSE);
+        return false;
+    }
+
+    private void clearPriorityExclusions(IPatternDetails details) {
+        var skipped = batchedByTask.get(details);
+        if (skipped != null) {
+            for (var provider : priorityExclusions) skipped.remove(provider, Boolean.FALSE);
+            if (skipped.isEmpty()) batchedByTask.remove(details);
+        }
+        priorityExclusions.clear();
     }
 
     public record TickUsage(int successfulDispatches, long dispatchedCopies) {
@@ -2882,6 +2923,61 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         return waitingKeysModifiedOnTick;
     }
 
+    private long inventoryRevision;
+
+    int orderPriority() {
+        return job != null ? job.orderPriority : 0;
+    }
+
+    void indexPending(ProviderOrderPriorities index, CraftingService crafting) {
+        var order = job;
+        if (order == null || order.suspended || order.softCancelling || order.link.isCanceled()) return;
+        for (var entry : order.tasks.entrySet()) {
+            var details = entry.getKey();
+            var task = entry.getValue();
+            if (task.value <= 0 || tasksParkedByMissingKey.isParked(details)) continue;
+            index.add(crafting, CraftingPatternDelegates.forProviderLookup(details), order.orderPriority,
+                    new java.util.function.Predicate<>() {
+                        private long revision = Long.MIN_VALUE;
+                        private boolean ready;
+
+                        @Override
+                        public boolean test(ICraftingProvider provider) {
+                            if (job != order || order.suspended || order.softCancelling || order.link.isCanceled()
+                                    || task.value <= 0 || order.tasks.get(details) != task
+                                    || !cpu.isActive() || !integrations.isAvailable(provider)) {
+                                return false;
+                            }
+                            if (revision != inventoryRevision) {
+                                ready = canStartCopy(order, details);
+                                revision = inventoryRevision;
+                            }
+                            return ready;
+                        }
+                    });
+        }
+    }
+
+    /** Check one complete set of inputs without withdrawing any material from the live order. */
+    private boolean canStartCopy(TimeWheelJob order, IPatternDetails details) {
+        if (!materialReadiness.missing(details).isEmpty() || hasAmbiguousOverloadOutput(details)) return false;
+        var level = cpu.getLevel();
+        var grid = cpu.getGrid();
+        if (level == null || grid == null) return false;
+        var visible = reservedCraftingInventory(details);
+        var allocation = order.inputAllocator.allocate(details, visible, level, 1);
+        var inputs = TimeWheelInputExtractor.extractPatternInputs(details,
+                new ChildCraftingSimulationState(visible), level, new KeyCounter(), new KeyCounter(), allocation);
+        if (inputs == null) return false;
+        if (details instanceof ExecuteLoopPattern loop) {
+            var seeds = loop.resolveActualInputSeedUses(inputs);
+            if (!seeds.complete() || !loopSeedLedgers.canRouteActualSeedUses(loop, seeds.uses())) return false;
+        }
+        double power = patternPowerFor(details, inputs);
+        return grid.getEnergyService().extractAEPower(power, Actionable.SIMULATE, PowerMultiplier.CONFIG)
+                >= power - 0.01D;
+    }
+
     public boolean hasJob() {
         return this.job != null || this.pendingJobTag != null;
     }
@@ -2975,6 +3071,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     public void setJobSuspended(boolean suspended) {
         if (job != null && job.suspended != suspended) {
             job.suspended = suspended;
+            if (!suspended) ProviderOrderPriorities.pendingChanged(cpu.getGrid());
             cpu.markDirty();
         }
     }
@@ -2995,7 +3092,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             public boolean hasNext() {
                 while (next == null && raw.hasNext()) {
                     var candidate = raw.next();
-                    if (!integrations.isAvailable(candidate)) continue;
+                    if (priorityExclusions.contains(candidate) || !integrations.isAvailable(candidate)) continue;
                     if (skipped == null || !skipped.containsKey(candidate) || !candidate.isBusy()) {
                         next = new ResolvedProvider(candidate, providerPattern);
                     }
@@ -3877,6 +3974,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             return;
         }
 
+        ProviderOrderPriorities.pendingChanged(cpu.getGrid());
         for (var details : tasksToWake) {
             unparkTask(details);
             unscheduleTask(details);
@@ -3887,6 +3985,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     }
 
     private void onInventoryChange(@Nullable AEKey what) {
+        inventoryRevision++;
         materialReadiness.onInventoryChange(what);
         try {
             postChange(what);
@@ -4095,6 +4194,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         private long remainingAmount;
         @Nullable
         private Integer playerId;
+        private int orderPriority;
         private boolean suspended;
         private boolean softCancelling;
         private boolean closedLoopJob;
@@ -4166,6 +4266,8 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                     data.contains(NBT_PLAYER_ID, Tag.TAG_INT) ? data.getInt(NBT_PLAYER_ID) : null,
                     new ElapsedTimeTracker(data.getCompound(NBT_TIME_TRACKER)));
             job.remainingAmount = data.getLong(NBT_REMAINING_AMOUNT);
+            job.orderPriority = data.contains(OrderPriority.TAG, Tag.TAG_INT)
+                    ? data.getInt(OrderPriority.TAG) : job.playerId != null ? OrderPriority.MANUAL : 0;
             job.suspended = data.getBoolean(NBT_SUSPENDED);
             job.softCancelling = data.getBoolean(NBT_SOFT_CANCELLING);
             job.closedLoopJob = data.getBoolean(NBT_CLOSED_LOOP_JOB) || job.softCancelling;
@@ -4385,6 +4487,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             if (playerId != null) {
                 data.putInt(NBT_PLAYER_ID, playerId);
             }
+            data.putInt(OrderPriority.TAG, orderPriority);
             data.putBoolean(NBT_SUSPENDED, suspended);
             data.putBoolean(NBT_SOFT_CANCELLING, softCancelling);
             data.putBoolean(NBT_CLOSED_LOOP_JOB, closedLoopJob);

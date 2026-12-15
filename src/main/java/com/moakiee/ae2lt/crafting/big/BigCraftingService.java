@@ -1,6 +1,9 @@
 package com.moakiee.ae2lt.crafting.big;
 
 import appeng.api.config.Actionable;
+import appeng.me.service.CraftingService;
+import com.moakiee.ae2lt.crafting.runtime.OrderPriority;
+import com.moakiee.ae2lt.crafting.runtime.ProviderOrderPriorities;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 
@@ -68,6 +71,7 @@ public final class BigCraftingService {
     public void toggleSuspended() {
         if (job != null && !job.dispatchFailed) {
             job.suspended = !job.suspended;
+            if (!job.suspended) ProviderOrderPriorities.pendingChanged(host.getGrid());
             host.markCpuDirty();
         }
     }
@@ -160,6 +164,8 @@ public final class BigCraftingService {
                             .compareTo(e.getValue())
                     < 0) return false;
         job = new BigCraftingJob(target, amount, plan.program());
+        job.orderPriority = OrderPriority.resolve(source, null);
+        ProviderOrderPriorities.ordersChanged(host.getGrid());
         status = "running";
         nextReturn = 0;
         cpuListChanged = true;
@@ -196,10 +202,15 @@ public final class BigCraftingService {
 
     public void tick() {
         if (job == null || host.getLevel() == null || !execution.tryEnter()) return;
+        int block = job.blockIndex;
+        int step = job.acceptedStep;
         try {
             tickOrder();
         } finally {
             execution.leave();
+            if (job != null && (block != job.blockIndex || step != job.acceptedStep)) {
+                ProviderOrderPriorities.pendingChanged(host.getGrid());
+            }
         }
     }
 
@@ -296,6 +307,30 @@ public final class BigCraftingService {
         return true;
     }
 
+    void indexPending(ProviderOrderPriorities index, CraftingService crafting) {
+        var order = job;
+        if (!readyForProvider(order) || !(order.currentStep().recipe().source() instanceof BigProviderRecipe recipe)) {
+            return;
+        }
+        var details = patternLookup.resolve(recipe, crafting, host.getLevel());
+        if (details == null) return;
+        index.add(crafting, details, order.orderPriority, provider -> {
+            if (!readyForProvider(order) || order.currentStep().recipe().source() != recipe) return false;
+            for (var input : recipe.inputs().entrySet()) {
+                if (order.escrow.getOrDefault(input.getKey(), BigInteger.ZERO)
+                        .compareTo(BigInteger.valueOf(input.getValue())) < 0) return false;
+            }
+            return BigProviderDispatcher.canPowerCopy(recipe, host.getGrid().getEnergyService());
+        });
+    }
+
+    private boolean readyForProvider(BigCraftingJob order) {
+        return job == order && order != null && !order.returning && !order.suspended
+                && !order.dispatchFailed && order.readyAt < 0 && available()
+                && order.acceptedStep < order.current().steps().size()
+                && order.remainingStepCopies().signum() > 0;
+    }
+
     private boolean dispatchStreaming(MatrixTargets matrices,
                                       UselessBigIntegerCompat.Discovery exactTargets, long now) {
         if (job.remainingStepCopies().signum() == 0) {
@@ -345,7 +380,9 @@ public final class BigCraftingService {
         }
         var pool = host.getTimeWheelCraftingCpuPool();
         var normalProviderBatch = pool != null ? pool.normalProviderBatchEngine() : null;
+        var priorities = ProviderOrderPriorities.find(host.getGrid(), nativeCrafting, job.orderPriority);
         for (var provider : nativeCrafting.getProviders(details)) {
+            if (priorities != null && priorities.yieldToHigher(provider, job.orderPriority)) continue;
             if (!takeWork()) break;
             if (NeoEcoBigIntegerCompat.dispatch(job, recipe, details, provider,
                     host.getLevel(), host.getGrid().getEnergyService(), this::changed)) return true;

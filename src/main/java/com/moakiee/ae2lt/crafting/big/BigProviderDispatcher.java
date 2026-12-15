@@ -161,6 +161,11 @@ final class BigProviderDispatcher {
         return result;
     }
 
+    static boolean canPowerCopy(BigProviderRecipe recipe, IEnergyService energy) {
+        double needed = powerLong(recipe.inputs());
+        return energy.extractAEPower(needed, Actionable.SIMULATE, PowerMultiplier.CONFIG) + 0.01 >= needed;
+    }
+
     private static double powerLong(Map<AEKey, Long> inputs) {
         double result = 0;
         for (var entry : inputs.entrySet())

@@ -43,6 +43,10 @@ import appeng.crafting.CraftingPlan;
 import appeng.me.service.CraftingService;
 
 import com.moakiee.ae2lt.block.TianshuSupercomputerControllerBlock;
+import com.moakiee.ae2lt.crafting.big.BigCraftingJob;
+import com.moakiee.ae2lt.crafting.runtime.OrderPriority;
+import com.moakiee.ae2lt.crafting.runtime.ProviderOrderPriorities;
+import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCPU;
 import com.moakiee.ae2lt.blockentity.OverloadedInterfaceBlockEntity;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.WirelessDispatchMode;
@@ -976,6 +980,146 @@ public final class TianshuDispatchOptimizationGameTests {
         } catch (ReflectiveOperationException e) {
             throw new AssertionError("Failed to inspect BigCraftingService tick budget", e);
         }
+    }
+
+    @GameTest(batch = "maintenanceYieldsOnlySharedProvider", template = "workstation_test", timeoutTicks = 100)
+    public static void maintenanceYieldsOnlySharedProvider(GameTestHelper helper) {
+        orderPriority(helper, false, false);
+    }
+
+    @GameTest(batch = "ordinaryOrderCanUseAlternateProviderDuringExactOrder", template = "workstation_test", timeoutTicks = 100)
+    public static void ordinaryOrderCanUseAlternateProviderDuringExactOrder(GameTestHelper helper) {
+        orderPriority(helper, true, true);
+    }
+
+    @GameTest(batch = "exactOrderRespectsHigherOrdinaryOrder", template = "workstation_test", timeoutTicks = 100)
+    public static void exactOrderRespectsHigherOrdinaryOrder(GameTestHelper helper) {
+        orderPriority(helper, true, false);
+    }
+
+    private static void orderPriority(GameTestHelper helper, boolean exact, boolean alternate) {
+        var level = helper.getLevel();
+        var origin = helper.absolutePos(new BlockPos(1, 2, 1));
+        var first = buildTianshu(level, origin, false);
+        var second = buildTianshu(level, origin.above(8), true);
+        first.controller.setAdaptiveBatchNormalProvidersEnabled(exact);
+        second.controller.setAdaptiveBatchNormalProvidersEnabled(exact);
+        var hub = origin.offset(4, 0, 10);
+        level.setBlockAndUpdate(hub, AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState());
+        level.setBlockAndUpdate(hub.east(), AEBlocks.DRIVE.block().defaultBlockState());
+        var drive = (DriveBlockEntity) level.getBlockEntity(hub.east());
+        drive.getInternalInventory().setItemDirect(0, new ItemStack(ModItems.INFINITE_STORAGE_CELL.get()));
+        level.setBlockAndUpdate(hub.west(), AEBlocks.INTERFACE.block().defaultBlockState());
+        var requester = (appeng.blockentity.misc.InterfaceBlockEntity) level.getBlockEntity(hub.west());
+        var shared = placeNormalProviderWithBarrel(level, hub.south(2), Items.IRON_INGOT, Items.GOLD_INGOT);
+        var other = placeNormalProviderWithBarrel(level, hub.south(2).east(2), Items.COAL, Items.DIAMOND);
+        var copper = PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(AEItemKey.of(Items.COPPER_INGOT), 1)),
+                List.of(new GenericStack(AEItemKey.of(Items.EMERALD), 1)));
+        shared.provider.getLogic().getPatternInv().setItemDirect(1, copper.copy());
+        shared.provider.getLogic().updatePatterns();
+        if (alternate) {
+            other.provider.getLogic().getPatternInv().setItemDirect(1, copper.copy());
+            other.provider.getLogic().updatePatterns();
+        }
+        helper.runAfterDelay(5, () -> {
+            first.controller.scanNow();
+            second.controller.scanNow();
+            var node = drive.getMainNode().getNode();
+            GridHelper.createConnection(node, first.port.getMainNode().getNode());
+            GridHelper.createConnection(node, second.port.getMainNode().getNode());
+            GridHelper.createConnection(node, shared.provider.getMainNode().getNode());
+            GridHelper.createConnection(node, other.provider.getMainNode().getNode());
+        });
+        helper.runAfterDelay(40, () -> {
+            var grid = drive.getMainNode().getGrid();
+            var crafting = grid.getCraftingService();
+            for (var item : List.of(Items.COPPER_INGOT, Items.IRON_INGOT, Items.COAL)) {
+                grid.getStorageService().getInventory().insert(AEItemKey.of(item), 64,
+                        Actionable.MODULATE, IActionSource.empty());
+            }
+            var pool = first.controller.getTimeWheelCraftingCpuPool();
+            var manual = OrderPriority.manual(IActionSource.empty(), 37);
+            int ordinaryPriority = exact && !alternate ? 37 : -10;
+            var copperPattern = shared.provider.getLogic().getAvailablePatterns().get(1);
+            var result = pool.submitJob(grid,
+                    planOf(copperPattern, Items.COPPER_INGOT, 1, Items.EMERALD, 1, 64),
+                    ordinaryPriority == 37 ? manual : first.controller.getActionSource(),
+                    ordinaryPriority == 37 ? null : first.controller.getInventoryMaintenance());
+            helper.assertTrue(result.successful(), "ordinary order submitted " + result);
+            var cpu = pool.getActiveCpus().getFirst();
+            helper.assertTrue(cpu.orderPriority() == ordinaryPriority, "submission source sets order priority");
+            var independent = other.provider.getLogic().getAvailablePatterns().getFirst();
+            helper.assertTrue(pool.submitJob(grid, planOf(independent, Items.COAL, 1, Items.DIAMOND, 1, 64),
+                    OrderPriority.manual(IActionSource.empty(), -10), null).successful(), "independent order");
+            var big = second.controller.bigCrafting();
+            var otherPool = second.controller.getTimeWheelCraftingCpuPool();
+            if (exact) {
+                var gold = AEItemKey.of(Items.GOLD_INGOT);
+                var amount = java.math.BigInteger.valueOf(64);
+                var plan = big.preview(gold, amount, manual).join();
+                helper.assertTrue(big.submit(gold, amount, plan, OrderPriority.manual(IActionSource.empty(), 12)),
+                        "exact order submitted");
+                helper.assertTrue(big.cpu().orderPriority() == 12, "exact order priority");
+                var saved = big.job().save(level.registryAccess());
+                helper.assertTrue(BigCraftingJob.load(saved, level.registryAccess()).orderPriority == 12,
+                        "exact order priority restored");
+            } else {
+                var ironPattern = shared.provider.getLogic().getAvailablePatterns().getFirst();
+                requester.setPriority(37);
+                var machine = IActionSource.ofMachine(requester);
+                helper.assertTrue(otherPool.submitJob(grid, planOf(ironPattern, Items.IRON_INGOT, 1,
+                        Items.GOLD_INGOT, 1, 64), machine, null).successful(), "high priority machine order");
+                requester.setPriority(0);
+                var high = otherPool.getActiveCpus().getFirst();
+                helper.assertTrue(high.orderPriority() == 37, "machine priority captured when submitted");
+                var index = ProviderOrderPriorities.find(grid, (CraftingService) crafting, -10);
+                var provider = shared.provider.getLogic();
+                helper.assertTrue(index != null && index.yieldToHigher(provider, -10)
+                        && !index.yieldToHigher(provider, 37), "only lower priorities yield");
+                var logic = high.getCraftingLogic();
+                logic.setJobSuspended(true);
+                helper.assertFalse(index.yieldToHigher(provider, -10), "paused orders release the provider");
+                logic.setJobSuspended(false);
+                var iron = AEItemKey.of(Items.IRON_INGOT);
+                var inv = logic.getInventory();
+                helper.assertTrue(inv.extract(iron, 64, Actionable.MODULATE) == 64, "probe never consumes input");
+                helper.assertFalse(index.yieldToHigher(provider, -10), "missing materials release the provider");
+                inv.insert(iron, 64, Actionable.MODULATE);
+                helper.assertTrue(index.yieldToHigher(provider, -10), "inputs restored within the tick");
+            }
+            // Deliberately tick the lower priority controller first, before its competitor has run.
+            if (exact && !alternate) {
+                big.tick();
+                helper.assertTrue(countItem(shared.barrel, Items.IRON_INGOT) == 0, "exact order yielded");
+                pool.tickCraftingLogic(grid.getEnergyService(), crafting);
+                helper.assertTrue(countItem(shared.barrel, Items.COPPER_INGOT) == 64, "manual order went first");
+            } else {
+                pool.tickCraftingLogic(grid.getEnergyService(), crafting);
+                helper.assertTrue(countItem(shared.barrel, Items.COPPER_INGOT) == 0, "maintenance yielded");
+                helper.assertTrue(countItem(other.barrel, Items.COPPER_INGOT) == (alternate ? 64 : 0),
+                        "available alternate received the batch");
+                if (exact) big.tick();
+                else otherPool.tickCraftingLogic(grid.getEnergyService(), crafting);
+                helper.assertTrue(countItem(shared.barrel, Items.IRON_INGOT) == 64, "higher order dispatched");
+            }
+            helper.assertTrue(countItem(other.barrel, Items.COAL) == 64, "unrelated provider continued");
+        });
+        helper.runAfterDelay(43, () -> {
+            helper.assertTrue(countItem(shared.barrel, Items.COPPER_INGOT)
+                    + countItem(other.barrel, Items.COPPER_INGOT) == 64, "released before outputs arrive");
+            helper.assertTrue(countItem(shared.barrel, Items.IRON_INGOT) == 64, "no duplicate dispatch");
+            var cpu = first.controller.getTimeWheelCraftingCpuPool().getActiveCpus().getFirst();
+            var tag = new CompoundTag();
+            cpu.writeToNBT(tag, level.registryAccess());
+            // A second copy of the same link must never join the running order's grid.
+            var detached = new TianshuSupercomputerControllerBlockEntity(origin, first.controller.getBlockState());
+            detached.setLevel(level);
+            var restored = new TimeWheelCraftingCPU(detached, 4096, 31, 64, false);
+            restored.readFromNBT(tag, level.registryAccess());
+            helper.assertTrue(restored.orderPriority() == cpu.orderPriority(), "priority restored");
+            helper.succeed();
+        });
     }
 
     private static void drainAndReturn(

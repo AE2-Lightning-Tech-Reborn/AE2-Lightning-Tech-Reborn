@@ -12,6 +12,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
 import appeng.api.config.CpuSelectionMode;
+import appeng.me.service.CraftingService;
+import com.moakiee.ae2lt.crafting.runtime.ProviderOrderPriorities;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.CraftingJobStatus;
 import appeng.api.networking.crafting.ICraftingCPU;
@@ -21,7 +23,7 @@ import appeng.api.networking.crafting.ICraftingSubmitResult;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.GenericStack;
 
-public final class TimeWheelCraftingCPU implements ICraftingCPU {
+public final class TimeWheelCraftingCPU implements ICraftingCPU, ProviderOrderPriorities.Order {
     private final TimeWheelCraftingCpuHost host;
     private final long storageBytes;
     private final int coProcessors;
@@ -45,6 +47,16 @@ public final class TimeWheelCraftingCPU implements ICraftingCPU {
 
     public Ae2LtTimeWheelCraftingCpuLogic getCraftingLogic() {
         return craftingLogic;
+    }
+
+    @Override
+    public int orderPriority() {
+        return craftingLogic.orderPriority();
+    }
+
+    @Override
+    public void indexPending(ProviderOrderPriorities index, CraftingService crafting) {
+        craftingLogic.indexPending(index, crafting);
     }
 
     public TimeWheelCraftingCpuHost getHost() {

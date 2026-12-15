@@ -649,7 +649,7 @@ public final class TianshuDeferredReturnsGameTests {
         var storage = proxy(IStorageService.class, Map.of("getInventory", network, "getCachedInventory", disk.items));
         var values = new HashMap<String, Object>();
         values.put("getStorageService", storage);
-        var grid = proxy(IGrid.class, values);
+        var grid = loopGrid(values);
         var energy = (IEnergyService) Proxy.newProxyInstance(IEnergyService.class.getClassLoader(),
                 new Class<?>[]{IEnergyService.class}, (p, method, args) ->
                         method.getName().equals("extractAEPower") ? args[0] : defaultValue(method.getReturnType()));
@@ -696,6 +696,7 @@ public final class TianshuDeferredReturnsGameTests {
         controller.setLevel(level);
         var port = new TianshuSupercomputerPortBlockEntity(BlockPos.ZERO.above(),
                 ModBlocks.TIANSHU_SUPERCOMPUTER_PORT.get().defaultBlockState()) {
+            @Override public IGrid getGrid() { return grid; }
             @Override public boolean isLinkActive() { return true; }
             @Override public TianshuSupercomputerControllerBlockEntity getController() { return controller; }
             @Override public BlockPos getControllerPos() { return BlockPos.ZERO; }
@@ -846,7 +847,7 @@ public final class TianshuDeferredReturnsGameTests {
         var storage = proxy(IStorageService.class, Map.of("getInventory", network, "getCachedInventory", disk.items));
         var values = new HashMap<String, Object>();
         values.put("getStorageService", storage);
-        var grid = proxy(IGrid.class, values);
+        var grid = loopGrid(values);
         var energy = (IEnergyService) Proxy.newProxyInstance(IEnergyService.class.getClassLoader(),
                 new Class<?>[]{IEnergyService.class}, (p, method, args) ->
                         method.getName().equals("extractAEPower") ? args[0] : defaultValue(method.getReturnType()));
@@ -879,6 +880,7 @@ public final class TianshuDeferredReturnsGameTests {
         controller.setLevel(level);
         var port = new TianshuSupercomputerPortBlockEntity(BlockPos.ZERO.above(),
                 ModBlocks.TIANSHU_SUPERCOMPUTER_PORT.get().defaultBlockState()) {
+            @Override public IGrid getGrid() { return grid; }
             @Override public boolean isLinkActive() { return true; }
             @Override public TianshuSupercomputerControllerBlockEntity getController() { return controller; }
             @Override public BlockPos getControllerPos() { return BlockPos.ZERO; }
@@ -906,6 +908,7 @@ public final class TianshuDeferredReturnsGameTests {
         preferred.getTimeWheelCraftingCpuPool().reconfigure(orderSeed ? 4096 : 1, 31, Long.MAX_VALUE, false);
         var preferredPort = new TianshuSupercomputerPortBlockEntity(BlockPos.ZERO.east().above(),
                 ModBlocks.TIANSHU_SUPERCOMPUTER_PORT.get().defaultBlockState()) {
+            @Override public IGrid getGrid() { return grid; }
             @Override public boolean isLinkActive() { return true; }
             @Override public TianshuSupercomputerControllerBlockEntity getController() { return preferred; }
             @Override public BlockPos getControllerPos() { return preferred.getBlockPos(); }
@@ -1542,6 +1545,13 @@ public final class TianshuDeferredReturnsGameTests {
             for (var entry : items) out.add(entry.getKey(), entry.getLongValue());
         }
         @Override public Component getDescription() { return Component.literal("Deferred return test storage"); }
+    }
+
+    private static IGrid loopGrid(Map<String, Object> values) {
+        // Automatic loops discover the active ports by machine class, including fully allocated CPUs.
+        values.put("getMachineClasses", List.of(TianshuSupercomputerPortBlockEntity.class));
+        values.put("getMachineNodes", List.of());
+        return proxy(IGrid.class, values);
     }
 
     private static Object defaultValue(Class<?> type) {
