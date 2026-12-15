@@ -75,10 +75,6 @@ public final class LargeFactoryStructureOwnership {
         }
     }
 
-    boolean hasChunk(long chunkKey) {
-        return !chunks.isEmpty() && chunks.containsKey(chunkKey);
-    }
-
     /** Interior air is watched too: filling it must close the old service gate immediately. */
     public List<Binding> invalidateAt(BlockPos changed) {
         if (chunks.isEmpty()) return List.of();

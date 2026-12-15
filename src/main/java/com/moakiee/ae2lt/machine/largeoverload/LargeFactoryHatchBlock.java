@@ -44,8 +44,17 @@ public final class LargeFactoryHatchBlock extends AEBaseEntityBlock<LargeFactory
     @Override protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         return LargeFactoryMenu.open(level, pos, player);
     }
+    @Override protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean moved) {
+        super.onPlace(state, level, pos, oldState, moved);
+        LargeFactoryWorld.notifyBlockStateChanged(level, pos, oldState, state);
+    }
     @Override public void onRemove(BlockState state, Level level, BlockPos pos, BlockState next, boolean moved) {
+        LargeFactoryWorld.notifyBlockStateChanged(level, pos, state, next);
         if (!state.is(next.getBlock()) && level.getBlockEntity(pos) instanceof LargeFactoryHatchBlockEntity hatch) hatch.releaseResources();
         super.onRemove(state, level, pos, next, moved);
+    }
+    @Override protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighborBlock, BlockPos neighborPos, boolean moved) {
+        super.neighborChanged(state, level, pos, neighborBlock, neighborPos, moved);
+        if (!state.getValue(LargeFactoryPartBlock.FORMED)) LargeFactoryWorld.notifyUnformedNeighbor(level, neighborPos);
     }
 }

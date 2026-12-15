@@ -41,4 +41,19 @@ public class LargeFactoryPartBlock extends Block implements LargeFactoryRegistra
     @Override protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         return state.getValue(FORMED) ? LargeFactoryMenu.openController(level, pos, player) : InteractionResult.PASS;
     }
+    @Override protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean moved) {
+        super.onPlace(state, level, pos, oldState, moved);
+        LargeFactoryWorld.notifyBlockStateChanged(level, pos, oldState, state);
+    }
+    @Override protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState next, boolean moved) {
+        LargeFactoryWorld.notifyBlockStateChanged(level, pos, state, next);
+        onBeforePartRemoved(state, level, pos, next, moved);
+        super.onRemove(state, level, pos, next, moved);
+    }
+    protected void onBeforePartRemoved(BlockState state, Level level, BlockPos pos, BlockState next, boolean moved) {
+    }
+    @Override protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighborBlock, BlockPos neighborPos, boolean moved) {
+        super.neighborChanged(state, level, pos, neighborBlock, neighborPos, moved);
+        if (!state.getValue(FORMED)) LargeFactoryWorld.notifyUnformedNeighbor(level, neighborPos);
+    }
 }

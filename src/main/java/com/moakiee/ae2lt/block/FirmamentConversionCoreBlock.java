@@ -133,12 +133,27 @@ public class FirmamentConversionCoreBlock extends Block implements EntityBlock {
     }
 
     @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        super.onPlace(state, level, pos, oldState, movedByPiston);
+        com.moakiee.ae2lt.machine.largeoverload.LargeFactoryWorld.notifyBlockStateChanged(level, pos, oldState, state);
+    }
+
+    @Override
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+        com.moakiee.ae2lt.machine.largeoverload.LargeFactoryWorld.notifyBlockStateChanged(level, pos, state, newState);
         if (!level.isClientSide() && !state.is(newState.getBlock())
                 && level.getBlockEntity(pos) instanceof FirmamentConversionCoreBlockEntity be) {
             be.dropContents(level, pos);
         }
         super.onRemove(state, level, pos, newState, movedByPiston);
+    }
+
+    @Override
+    protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighborBlock, BlockPos neighborPos, boolean movedByPiston) {
+        super.neighborChanged(state, level, pos, neighborBlock, neighborPos, movedByPiston);
+        if (!state.getValue(MultiblockStateProperties.FORMED)) {
+            com.moakiee.ae2lt.machine.largeoverload.LargeFactoryWorld.notifyUnformedNeighbor(level, neighborPos);
+        }
     }
 
     @Override

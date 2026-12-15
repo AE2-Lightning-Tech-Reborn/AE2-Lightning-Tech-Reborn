@@ -49,7 +49,7 @@
 - **代码审查与 Mixin 热路径修复**：
   - 修复 `LargeFactoryWorkBudget` 因全局上限提前返回导致 `activeLastTick[kind] > SERVER_LIMIT[kind]` 永不成立、高并发轮转防饥饿未触发的缺陷：通过 `FactorySlot.seenMask` 记录每 tick 唯一请求工厂数，并补充 24 台并发扫描全覆盖轮转断言。
   - 在 `LargeFactoryWorld` 的 `ServerStoppedEvent` 中清理 `LargeFactoryWorkBudget` 与 `LargeFactoryRecipes` 的静态单元素缓存，消除停服/切存档后的强引用泄漏。
-  - 优化 `LargeFactoryChunkChangeMixin` 与 `LargeFactoryStructureOwnership`：`ownership.chunks` 改为 `Long2ObjectOpenHashMap`，Mixin 通过 `LargeFactoryWorld.onBlockStateChanging` 对客户端、无工厂世界和无关区块 O(1) 零分配短路，避免全维度每次 `setBlockState` 触发 `getBlockState`、`new ChunkPos` 与 Stream 分配。
+  - 移除 `LargeFactoryChunkChangeMixin`（不再钩住原版 `LevelChunk#setBlockState`）：由于 3×3×3 结构全 27 格均为实心本模组方块（无内部空气格），改为由全部 5 类结构方块（`LargeFactoryPartBlock` / `LargeFactoryControllerBlock` / `LargeFactoryAuxBlock` / `LargeFactoryHatchBlock` / `FirmamentConversionCoreBlock`）在原生 `onPlace` / `onRemove` / `neighborChanged` 及 NeoForge `BlockEvent.BreakEvent` 中同步撤销门禁或触发未成型重扫；`LargeFactoryStructureOwnership.chunks` 保持 `Long2ObjectOpenHashMap`。全量大型工厂单元测试与 39/39 真实服务器 GameTest 全部通过。
   - 修复 `LargeFactoryScreen.installedProcessCores()` 未去重计数导致放入重复工艺核心时显示超过 `/ 8` 的问题。
 - **GuideME 游戏内指南重写与索引补齐**：
   - 按模组统一排版规范重写中英文 `ae2guide/machines/large-overload-factory.md`，引入 `<ItemImage>`、`<ItemGrid>`、`<ItemLink>` 与 `<OptionalSection>` 按已装联动模组动态呈现可选工艺核心，面向玩家措辞去除内部实现术语（如“同 tick 连锁”“账本”“签名”等）并保持专业克制的手册风格。

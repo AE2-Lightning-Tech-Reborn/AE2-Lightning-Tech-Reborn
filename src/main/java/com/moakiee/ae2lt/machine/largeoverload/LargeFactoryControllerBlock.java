@@ -43,8 +43,7 @@ public final class LargeFactoryControllerBlock extends LargeFactoryPartBlock imp
     @Override protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         return LargeFactoryMenu.open(level, pos, player);
     }
-    @Override public void onRemove(BlockState state, Level level, BlockPos pos, BlockState next, boolean moved) {
+    @Override protected void onBeforePartRemoved(BlockState state, Level level, BlockPos pos, BlockState next, boolean moved) {
         if (!state.is(next.getBlock()) && level.getBlockEntity(pos) instanceof LargeFactoryControllerBlockEntity factory) factory.releaseEnergy();
-        super.onRemove(state, level, pos, next, moved);
     }
 }

@@ -13,6 +13,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
@@ -78,27 +79,21 @@ public final class LargeFactoryWorld {
         pendingEndTick.add(controller);
     }
 
-    public static void onBlockStateChanging(net.minecraft.world.level.chunk.LevelChunk chunk, BlockPos position,
-            net.minecraft.world.level.block.state.BlockState next) {
-        var level = chunk.getLevel();
+    public static void notifyBlockStateChanged(Level level, BlockPos position,
+            net.minecraft.world.level.block.state.BlockState before,
+            net.minecraft.world.level.block.state.BlockState after) {
+        if (level == null || level.isClientSide || onlyVisualStateChanged(before, after)) return;
+        changed(level, position);
+    }
+
+    public static void notifyUnformedNeighbor(Level level, BlockPos position) {
         if (level == null || level.isClientSide) return;
         var runtime = getIfPresent(level);
         if (runtime == null) return;
-        long chunkKey = ChunkPos.asLong(position.getX() >> 4, position.getZ() >> 4);
-        var set = runtime.candidates.get(chunkKey);
-        boolean hasOwner = runtime.ownership.hasChunk(chunkKey);
-        if (set == null && !hasOwner) return;
-        if (onlyVisualStateChanged(chunk.getBlockState(position), next)) return;
-        if (hasOwner) {
-            for (var binding : runtime.ownership.invalidateAt(position)) {
-                var controller = runtime.controllers.get(binding.formation().controller());
-                if (controller != null) controller.suspend();
-            }
-        }
-        if (set != null) {
-            for (var controller : set) {
-                if (controller.contains(position)) controller.requestScan();
-            }
+        var set = runtime.candidates.get(ChunkPos.asLong(position.getX() >> 4, position.getZ() >> 4));
+        if (set == null) return;
+        for (var controller : set) {
+            if (!controller.formed() && controller.contains(position)) controller.requestScan();
         }
     }
 
@@ -137,6 +132,12 @@ public final class LargeFactoryWorld {
         var runtime = getIfPresent(level);
         var binding = runtime == null ? null : runtime.ownership.at(position);
         return binding != null && binding.formation().firmament();
+    }
+
+    @SubscribeEvent public static void blockBroken(BlockEvent.BreakEvent event) {
+        if (event.getLevel() instanceof ServerLevel level) {
+            notifyUnformedNeighbor(level, event.getPos());
+        }
     }
 
     @SubscribeEvent public static void unloadChunk(ChunkEvent.Unload event) {
