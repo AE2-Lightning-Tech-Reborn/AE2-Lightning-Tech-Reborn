@@ -271,7 +271,7 @@ public final class LargeFactoryClientProbe {
                     action.setAccessible(true); action.invoke(mc.screen, LargeFactoryMenu.PREVIEW);
                 }
                 case 19 -> {
-                    if (!(mc.screen instanceof com.moakiee.ae2lt.client.machine.LargeFactoryPreviewScreen))
+                    if (!(mc.screen instanceof com.moakiee.ae2lt.client.multiblock.MultiblockPreviewScreen))
                         throw new AssertionError("controller preview did not open the shared 3D preview");
                     capture("factory-interactive-preview.png");
                     int left = (mc.getWindow().getGuiScaledWidth() - 300) / 2;
@@ -280,7 +280,7 @@ public final class LargeFactoryClientProbe {
                     mc.screen.mouseClicked(left + 162, top + 12, 0);
                 }
                 case 20 -> {
-                    if (!com.moakiee.ae2lt.client.machine.LargeFactoryProjection.active() || mc.screen != null)
+                    if (!com.moakiee.ae2lt.client.multiblock.MultiblockWorldProjection.active() || mc.screen != null)
                         throw new AssertionError("projection button did not enable world rendering and close the preview");
                     capture("factory-world-projection.png");
                     server(() -> {

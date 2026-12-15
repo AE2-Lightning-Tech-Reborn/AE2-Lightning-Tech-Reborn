@@ -1,11 +1,13 @@
-package com.moakiee.ae2lt.client.machine;
+package com.moakiee.ae2lt.client.multiblock;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+
 import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.InteractiveMultiblockPreview;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipe;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -16,20 +18,27 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 
-/** Standalone adapter for the same multiblock guide used by EMI and JEI. */
-public final class LargeFactoryPreviewScreen extends Screen implements InteractiveMultiblockPreview.SlotDelegate {
+/**
+ * Shared standalone multiblock preview screen opened from any multiblock controller GUI.
+ * Embeds the same interactive 3D/layer/parts guide used by JEI and EMI and binds world projection
+ * directly to the controller's anchor position and facing.
+ */
+public final class MultiblockPreviewScreen extends Screen implements InteractiveMultiblockPreview.SlotDelegate {
     private final Screen parent;
     private final MultiblockStructureRecipe recipe;
     private final BlockPos controller;
     private final Direction facing;
     private final InteractiveMultiblockPreview preview;
+    private ProjectionLayerMode projectionMode;
+    private Button projectionButton;
+    private Button modeButton;
     private int left;
     private int top;
     private boolean pendingSelection;
     private Block selectedSlotBlock;
     private final Block[] alternativeSlotBlocks = new Block[InteractiveMultiblockPreview.MAX_ALTERNATIVE_SLOTS];
 
-    public LargeFactoryPreviewScreen(
+    public MultiblockPreviewScreen(
             Screen parent,
             MultiblockStructureRecipe recipe,
             BlockPos controller,
@@ -39,6 +48,7 @@ public final class LargeFactoryPreviewScreen extends Screen implements Interacti
         this.recipe = recipe;
         this.controller = controller.immutable();
         this.facing = facing;
+        this.projectionMode = MultiblockWorldProjection.activeModeOrDefault(recipe);
         this.preview = new InteractiveMultiblockPreview(
                 recipe,
                 InteractiveMultiblockPreview.DEFAULT_WIDTH,
@@ -48,7 +58,8 @@ public final class LargeFactoryPreviewScreen extends Screen implements Interacti
     }
 
     private void toggleWorldProjection() {
-        LargeFactoryProjection.toggle(recipe, controller, facing);
+        var mode = resolveModeForToggle();
+        MultiblockWorldProjection.toggle(recipe, controller, facing, mode, preview.selectedLayer());
         var mc = Minecraft.getInstance();
         if (mc.player != null) {
             mc.player.closeContainer();
@@ -57,21 +68,53 @@ public final class LargeFactoryPreviewScreen extends Screen implements Interacti
         }
     }
 
+    private ProjectionLayerMode resolveModeForToggle() {
+        if (projectionMode == ProjectionLayerMode.AUTO_LAYER && preview.hasExplicitLayerFilter()) {
+            return preview.projectionMode();
+        }
+        return projectionMode;
+    }
+
+    private void cycleProjectionMode() {
+        projectionMode = projectionMode.nextCycle();
+        updateButtonLabels();
+        if (MultiblockWorldProjection.isActiveFor(recipe, controller, facing)) {
+            MultiblockWorldProjection.toggle(recipe, controller, facing, projectionMode, preview.selectedLayer());
+        }
+    }
+
+    private void updateButtonLabels() {
+        if (projectionButton != null) {
+            boolean active = MultiblockWorldProjection.isActiveFor(recipe, controller, facing);
+            projectionButton.setMessage(Component.translatable(
+                    active ? "ae2lt.multiblock.projection.button_off" : "ae2lt.multiblock.projection.button_on"));
+        }
+        if (modeButton != null) {
+            modeButton.setMessage(Component.translatable(projectionMode.translationKey()));
+        }
+    }
+
     @Override
     protected void init() {
         left = (width - InteractiveMultiblockPreview.DEFAULT_WIDTH) / 2;
         top = (height - InteractiveMultiblockPreview.DEFAULT_HEIGHT - 24) / 2;
         int buttonY = top + InteractiveMultiblockPreview.DEFAULT_HEIGHT + 4;
-        addRenderableWidget(Button.builder(
-                        Component.translatable("ae2lt.large_factory.projection_button"),
+        projectionButton = addRenderableWidget(Button.builder(
+                        Component.translatable("ae2lt.multiblock.projection.button_on"),
                         ignored -> toggleWorldProjection())
-                .bounds(left + 20, buttonY, 126, 20)
+                .bounds(left + 4, buttonY, 108, 20)
+                .build());
+        modeButton = addRenderableWidget(Button.builder(
+                        Component.translatable(projectionMode.translationKey()),
+                        ignored -> cycleProjectionMode())
+                .bounds(left + 116, buttonY, 104, 20)
                 .build());
         addRenderableWidget(Button.builder(
                         Component.translatable("gui.back"),
                         ignored -> onClose())
-                .bounds(left + 154, buttonY, 126, 20)
+                .bounds(left + 224, buttonY, 72, 20)
                 .build());
+        updateButtonLabels();
     }
 
     @Override
@@ -193,6 +236,9 @@ public final class LargeFactoryPreviewScreen extends Screen implements Interacti
 
     @Override
     public void drawMaterialSlot(GuiGraphics graphics, int index, int x, int y) {
+        if (index < 0 || index >= recipe.materials().size()) {
+            return;
+        }
         drawSlot(graphics, recipe.materials().get(index).block(), x, y);
     }
 

@@ -84,7 +84,7 @@ public final class MultiblockStructureRecipes {
                         material(pattern, rule("large_factory_hatch"))));
     }
 
-    private static MultiblockStructureRecipe matrix() {
+    public static MultiblockStructureRecipe matrix() {
         Block casing = ModBlocks.MATTER_WARPING_MATRIX_CASING.get();
         Block frame = ModBlocks.MATTER_WARPING_MATRIX_CONSTRAINT_FRAME.get();
         Block glass = ModBlocks.MATTER_WARPING_MATRIX_GLASS.get();
@@ -207,7 +207,7 @@ public final class MultiblockStructureRecipes {
                 materialOrder);
     }
 
-    private static MultiblockStructureRecipe tianshu() {
+    public static MultiblockStructureRecipe tianshu() {
         Block casing = ModBlocks.TIANSHU_SUPERCOMPUTER_CASING.get();
         Block cooling = ModBlocks.PHASE_CHANGE_COOLING_UNIT.get();
         Block glass = ModBlocks.TIANSHU_SUPERCOMPUTER_GLASS.get();

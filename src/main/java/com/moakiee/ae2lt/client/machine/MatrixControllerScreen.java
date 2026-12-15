@@ -1,6 +1,9 @@
 package com.moakiee.ae2lt.client.machine;
 
+import com.moakiee.ae2lt.block.MatrixMultiblockDirectionalBlock;
+import com.moakiee.ae2lt.client.multiblock.MultiblockPreviewScreen;
 import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
+import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipes;
 
 import com.moakiee.ae2lt.logic.compute.ComputeTier;
 import com.moakiee.ae2lt.logic.craft.MatrixCoreMode;
@@ -15,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.Direction;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Tooltip;
@@ -40,6 +44,12 @@ public class MatrixControllerScreen extends MultiblockControllerScreen<MatrixCon
         build.setTooltip(Tooltip.create(Component.translatable("ae2lt.matrix.gui.build")));
         addToSideBar(build);
 
+        var preview = new TextureToggleButton(
+                TextureToggleButton.ButtonType.STRUCTURE_PREVIEW,
+                state -> openStructurePreview());
+        preview.setTooltip(Tooltip.create(Component.translatable("ae2lt.multiblock.gui.preview")));
+        addToSideBar(preview);
+
         var upgrade = new TextureToggleButton(
                 TextureToggleButton.ButtonType.PATTERN_STORAGE_UPGRADE,
                 state -> sendAction(MatrixControllerActionPacket.Action.UPGRADE_PATTERN_STORAGE));
@@ -52,6 +62,25 @@ public class MatrixControllerScreen extends MultiblockControllerScreen<MatrixCon
     @Override protected void containerTick() {
         super.containerTick();
         if (migration != null) migration.update();
+    }
+
+    private void openStructurePreview() {
+        if (minecraft == null || minecraft.level == null) {
+            return;
+        }
+        var pos = menu.getBlockPos();
+        var state = minecraft.level.getBlockState(pos);
+        Direction facing = state.hasProperty(MatrixMultiblockDirectionalBlock.FACING)
+                ? state.getValue(MatrixMultiblockDirectionalBlock.FACING)
+                : Direction.EAST;
+        if (facing.getAxis() == Direction.Axis.Y) {
+            facing = Direction.EAST;
+        }
+        minecraft.setScreen(new MultiblockPreviewScreen(
+                this,
+                MultiblockStructureRecipes.matrix(),
+                pos,
+                facing));
     }
 
     private void sendAction(MatrixControllerActionPacket.Action action) {

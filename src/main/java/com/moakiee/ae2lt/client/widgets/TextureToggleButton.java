@@ -55,6 +55,7 @@ public class TextureToggleButton extends TextureToolbarButton {
         INVENTORY_MAINTENANCE(texture("inventory_maintenance")),
         // 多方块控制器左侧操作栏。
         QUICK_BUILD(texture("quick_build")),
+        STRUCTURE_PREVIEW(texture("structure_preview")),
         CPU_SELECTION(texture("algorithm_settings")),
         QUICK_COMPUTE(texture("quick_compute_off"), texture("quick_compute_on")),
         PATTERN_STORAGE_UPGRADE(texture("pattern_storage_upgrade")),

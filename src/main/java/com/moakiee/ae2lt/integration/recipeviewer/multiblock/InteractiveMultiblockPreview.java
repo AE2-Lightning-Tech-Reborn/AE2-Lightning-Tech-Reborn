@@ -6,7 +6,8 @@ import java.util.List;
 import java.util.Optional;
 
 import com.moakiee.ae2lt.client.gui.GuiSprite;
-import com.moakiee.ae2lt.client.machine.LargeFactoryProjection;
+import com.moakiee.ae2lt.client.multiblock.MultiblockWorldProjection;
+import com.moakiee.ae2lt.client.multiblock.ProjectionLayerMode;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipe.Cell;
 
 import appeng.client.gui.Icon;
@@ -154,8 +155,7 @@ public final class InteractiveMultiblockPreview {
     private boolean dragged;
 
     public InteractiveMultiblockPreview(MultiblockStructureRecipe recipe, int width, int height, SlotDelegate slots) {
-        this(recipe, width, height, slots, LargeFactoryProjection.supports(recipe)
-                ? () -> LargeFactoryProjection.toggleFromCrosshair(recipe) : null);
+        this(recipe, width, height, slots, null);
     }
 
     public InteractiveMultiblockPreview(
@@ -178,8 +178,15 @@ public final class InteractiveMultiblockPreview {
         shell = layout.shell();
         plan = layout.plan();
         help = layout.help();
-        this.projectionAction = projectionAction;
-        this.projectionButton = projectionAction != null
+        this.projectionAction = projectionAction != null
+                ? projectionAction
+                : (MultiblockWorldProjection.supports(recipe)
+                        ? () -> MultiblockWorldProjection.toggleFromCrosshair(
+                                recipe,
+                                hasExplicitLayerFilter() ? projectionMode() : null,
+                                layer)
+                        : null);
+        this.projectionButton = this.projectionAction != null
                 ? new Rect(rail.right() - 14, PAD + 2, 12, 12) : null;
         controller = recipe.cells().stream().filter(c -> c.localPos().equals(recipe.controller())).findFirst().orElseThrow();
         camera = new MultiblockCamera(recipe, view);
@@ -292,7 +299,7 @@ public final class InteractiveMultiblockPreview {
         g.renderItem(controller.state().getBlock().asItem().getDefaultInstance(), PAD + 1, PAD);
         int rightEdge = rail.right();
         if (projectionButton != null) {
-            boolean active = LargeFactoryProjection.active();
+            boolean active = MultiblockWorldProjection.isActiveFor(recipe);
             boolean hover = projectionButton.contains(mouseX, mouseY);
             projectionButton.draw(g, active ? GuiSprite.MULTIBLOCK_SELECTED
                     : hover ? GuiSprite.MULTIBLOCK_BADGE_HOVER : GuiSprite.MULTIBLOCK_BADGE);
@@ -472,7 +479,10 @@ public final class InteractiveMultiblockPreview {
         }
         if (y < view.y() && x < rail.right()) {
             if (projectionButton != null && projectionButton.contains(x, y)) {
-                return List.of(Component.translatable("ae2lt.large_factory.projection_hint"));
+                return List.of(Component.translatable(
+                        MultiblockWorldProjection.isActiveFor(recipe)
+                                ? "ae2lt.multiblock.projection.button_off"
+                                : "ae2lt.multiblock.projection.hint"));
             }
             Rect badge = isolateBadge(Minecraft.getInstance().font);
             if (badge != null && badge.contains(x, y)) {
@@ -618,6 +628,22 @@ public final class InteractiveMultiblockPreview {
             return true;
         }
         return panel.scroll(x, y, scrollY);
+    }
+
+    public int selectedLayer() {
+        return layer;
+    }
+
+    public boolean hasExplicitLayerFilter() {
+        return mode != Mode.FULL;
+    }
+
+    public ProjectionLayerMode projectionMode() {
+        return switch (mode) {
+            case FULL -> ProjectionLayerMode.AUTO_LAYER;
+            case UP_TO -> ProjectionLayerMode.UP_TO;
+            case SINGLE -> ProjectionLayerMode.SINGLE;
+        };
     }
 
     public void tick() {
