@@ -56,7 +56,7 @@
   - 按模组统一排版规范重写中英文 `ae2guide/machines/large-overload-factory.md`，引入 `<ItemImage>`、`<ItemGrid>`、`<ItemLink>` 与 `<OptionalSection>` 按已装联动模组动态呈现可选工艺核心，面向玩家措辞去除内部实现术语（如“同 tick 连锁”“账本”“签名”等）并保持专业克制的手册风格。
   - 在中英文 `ae2guide/machines/machines-index.md` 速查表及 `ae2guide/index.md` 加工机器导航中补齐大型过载处理工厂入口。
 - **三语本地化精简与术语统一**：
-  - 清理 `zh_cn` / `en_us` / `ja_jp` 中 6 个零引用废弃词条（`factory_status`、`pending`、`recover_count`、`previous`、`next`、`energy`），将中文「雷电模拟/装配工艺核心」统一为「闪电模拟/装配工艺核心」，并精简提示与状态文案冗余。
+  - 清理 `zh_cn` / `en_us` / `ja_jp` 中 6 个零引用废弃词条（`factory_status`、`pending`、`recover_count`、`previous`、`next`、`energy`），将中文「雷电模拟/装配工艺核心」统一为「闪电模拟/装配工艺核心」，移除样板仓／扩展样板仓名称的槽数后缀与「创造模式免费」等冗余文案，并将核心与速率显示统一为玩家向表述；同步补全 `large_overload_factory.snbt` 的 `palette` 定义并修复 GuideME 中 `firmament_conversion_core` 无绑定页面的死链。
 
 ## MSPT / TPS 深度性能优化与边际效应收口（`feat/large-overload-factory-v2`）
 

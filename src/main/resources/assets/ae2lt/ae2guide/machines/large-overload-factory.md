@@ -55,7 +55,7 @@ Place the Controller in the center of the front face with the central core direc
 
 * **Formation Requirements**: Ordinary factories require at least **1 Pattern or Crystal Hatch** and allow at most **1 Process Core Hatch**. For example, 1 Process Core Hatch, 1 Energy Hatch, and 7 Expanded Pattern Hatches provide **1,008 pattern slots**.
 * **Structure Preview & Projection**: Click **Preview** in the Controller (or inspect the structure in your recipe viewer) to rotate and view layer by layer. Toggle the header projection button to show translucent missing blocks and red outlines around misplaced blocks in-world.
-* **Inventory Build**: The Controller can automatically place frames and casings from your inventory (free in Creative mode). Place the central core and rear hatches manually.
+* **Inventory Build**: The Controller can automatically place frames and casings from your inventory. Place the central core and rear hatches manually.
 
 ## Hatches & Operating Modes
 
@@ -127,7 +127,7 @@ Ordinary T1–T4 factories run all [Overload Processing Factory](overload-proces
 
 ## Firmament Formation
 
-Inside an End starship, build the same 3×3×3 structure **in place** around a natural <ItemLink id="ae2lt:firmament_conversion_core" /> (empty its inventory and finish any active process first, and install at least 1 Pattern Hatch):
+Inside an End starship, build the same 3×3×3 structure **in place** around a natural **Firmament Conversion Core** (empty its inventory and finish any active process first, and install at least 1 Pattern Hatch):
 
 * **Dedicated Scope**: Accepts Firmament Conversion recipes only; Process Core and Crystal Hatches are inactive.
 * **Fixed Specification**: **1,024 operations/tick**, **0 processing FE**, and **1 EHV Lightning** per operation (4 HV substitution supported).
