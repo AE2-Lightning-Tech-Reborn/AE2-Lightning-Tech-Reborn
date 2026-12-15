@@ -1,6 +1,9 @@
 package com.moakiee.ae2lt.integration.emi;
 
 import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryDisplayRecipes;
+import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryComponent;
+import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRegistration;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModRecipeTypes;
 import com.moakiee.ae2lt.util.RecipeManagerByTypeAccess;
@@ -32,6 +35,9 @@ final class AE2LTEmiCategories {
             "crystal_catalyzer", EmiStack.of(ModBlocks.CRYSTAL_CATALYZER.get()));
     static final EmiRecipeCategory FIRMAMENT_CONVERSION = category(
             "firmament_conversion", EmiStack.of(ModBlocks.FIRMAMENT_CONVERSION_CORE.get()));
+    static final EmiRecipeCategory LARGE_OVERLOAD_FACTORY = category(
+            "large_overload_factory",
+            EmiStack.of(LargeFactoryRegistration.block(LargeFactoryComponent.CONTROLLER)));
 
     private AE2LTEmiCategories() {
     }
@@ -46,6 +52,8 @@ final class AE2LTEmiCategories {
         addCategory(registry, TESLA_COIL, new ItemStack(ModBlocks.TESLA_COIL.get()));
         addCategory(registry, CRYSTAL_CATALYZER, new ItemStack(ModBlocks.CRYSTAL_CATALYZER.get()));
         addCategory(registry, FIRMAMENT_CONVERSION, new ItemStack(ModBlocks.FIRMAMENT_CONVERSION_CORE.get()));
+        addCategory(registry, LARGE_OVERLOAD_FACTORY,
+                new ItemStack(LargeFactoryRegistration.block(LargeFactoryComponent.CONTROLLER)));
 
         EmiOverloadGrowthRecipe.registerAll(registry);
         EmiTeslaCoilRecipe.registerAll(registry);
@@ -71,6 +79,8 @@ final class AE2LTEmiCategories {
                 });
         RecipeManagerByTypeAccess.byType(recipeManager, ModRecipeTypes.FIRMAMENT_CONVERSION_TYPE.get())
                 .forEach((id, recipe) -> registry.addRecipe(new EmiFirmamentConversionRecipe(id, recipe)));
+        LargeFactoryDisplayRecipes.collect(registry.getRecipeManager()).stream()
+                .map(EmiLargeOverloadFactoryRecipe::new).forEach(registry::addRecipe);
     }
 
     private static EmiRecipeCategory category(String path, EmiRenderable icon) {
