@@ -13,7 +13,7 @@ item_ids:
   <BlockImage id="ae2lt:crystal_catalyzer" scale="4" />
 </Row>
 
-**水晶催化器**在不消耗催化剂的前提下，利用流体与能量持续增殖各类水晶或对应水晶粉。
+**水晶催化器**在不消耗催化剂的前提下，利用流体与能量持续增殖水晶或水晶粉；后期亦可接入[大型过载处理工厂](large-overload-factory.md)的水晶仓集中运行。
 
 ## 槽位与容量
 

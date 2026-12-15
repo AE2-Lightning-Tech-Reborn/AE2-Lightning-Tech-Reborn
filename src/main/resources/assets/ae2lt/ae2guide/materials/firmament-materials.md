@@ -45,6 +45,7 @@ The **Firmament Conversion Core** generates inside **Firmament Starship** struct
 * **Standard vs. Upgraded**:
   * **Standard**: Input and output slots hold 64 items each; converts **1 batch** per cycle.
   * **Upgraded**: Sneak-right-click the core with a <ItemLink id="ae2lt:lightning_collapse_matrix" /> to consume 1 matrix and upgrade it in place (preserving inventory and progress). Input capacity increases to **256** (output remains 64) and batch size scales up to **16** per cycle, bounded by available inputs and output space.
+  * **Multiblock Formation**: Inside a starship, build a [Large Overload Processing Factory](../machines/large-overload-factory.md) around an emptied core for **1,024** instantaneous conversions/tick (0 FE; 1 EHV Lightning each, 4 HV substitution supported).
 
 ## Refining Progression
 

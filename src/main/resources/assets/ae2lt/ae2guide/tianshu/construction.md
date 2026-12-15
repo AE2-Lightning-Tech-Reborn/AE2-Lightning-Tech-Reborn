@@ -46,4 +46,4 @@ A complete structure consists of **243** blocks:
    * Pre-placed valid blocks (such as a bottom Port or Closed-Loop storage bays) are preserved.
    * Obstructions are reported; if materials run out or a block obstructs placement, auto-build stops while keeping completed blocks.
 4. Assemble the **27-block core chamber manually**; once finished, the structure forms automatically.
-5. Inspect uses of the Controller in your recipe viewer for layer-by-layer structure previews.
+5. The Controller toolbar provides **Structure Preview** (layer view, material counts, and in-world projection) and **Recheck Structure** (highlights missing or misplaced blocks in-world).
