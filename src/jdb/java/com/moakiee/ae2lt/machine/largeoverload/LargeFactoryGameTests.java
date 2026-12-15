@@ -3,6 +3,7 @@ package com.moakiee.ae2lt.machine.largeoverload;
 import java.util.*;
 import java.util.function.Consumer;
 import appeng.api.config.Actionable;
+import appeng.api.config.PowerUnit;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.*;
@@ -11,6 +12,7 @@ import appeng.core.definitions.AEBlocks;
 import com.moakiee.ae2lt.blockentity.FirmamentConversionCoreBlockEntity;
 import com.moakiee.ae2lt.me.key.LightningKey;
 import com.moakiee.ae2lt.registry.ModBlocks;
+import com.moakiee.ae2lt.registry.ModItems;
 import net.minecraft.core.*;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.nbt.CompoundTag;
@@ -1304,19 +1306,75 @@ public final class LargeFactoryGameTests {
         });
     }
 
-    @GameTest(template = "empty", timeoutTicks = 300)
+    @GameTest(template = "empty", batch = "large_factory_fractional_credit", timeoutTicks = 300)
     public static void residualFractionalEnergyCreditCompletesWithoutRoundingStall(GameTestHelper h) {
         var fixture = new Fixture(h, false, false);
         h.setBlock(fixture.pos(LargeFactoryStructure.CORE), LargeFactoryRegistration.block(LargeFactoryComponent.CORE_T4));
         fixture.ready(f -> {
-            var entry = f.pattern(1);
-            f.store.put(LightningKey.HIGH_VOLTAGE, 10);
-            // Set a sub-ULP-relative residual credit (> 1e-6) and run a real ME-powered execution.
-            f.hatch.account().energyCreditAE = Math.scalb(1.0, -13);
-            h.assertTrue(f.hatch.pushPattern(entry.pattern, f.inputs(1), out -> true),
-                    "residual fractional energy credit must not stall execution: " + f.hatch.status());
-            h.assertTrue(f.hatch.account().empty() && f.store.get(LightningKey.HIGH_VOLTAGE) == 9,
-                    "committed once with residual credit drained cleanly");
+            double previousRatio = PowerUnit.FE.conversionRatio;
+            try {
+                PowerUnit.FE.conversionRatio = 0.33;
+                var entry = f.pattern(1);
+                var account = f.hatch.account();
+                account.origin = f.hatch.origin(f.hatch.getMainNode().getGrid());
+                h.assertTrue(account.origin != null, "credit belongs to the connected network");
+                double credit = 0.27;
+                double needed = PowerUnit.FE.convertTo(PowerUnit.AE, 20);
+                h.assertTrue(credit + (needed - credit) < needed, "raw shortfall underfunds the 20 FE bill");
+                account.energyCreditAE = credit;
+                f.store.put(LightningKey.HIGH_VOLTAGE, 2);
+                f.controller.toggleNetworkEnergy();
+                h.assertTrue(LargeFactoryExecutor.quote(f.hatch, entry, Map.of(STONE, 1L), 1) == null,
+                        "credit alone cannot cover a full copy with network energy disabled");
+                f.controller.toggleNetworkEnergy();
+                var quote = LargeFactoryExecutor.quote(f.hatch, entry, Map.of(STONE, 1L), 1);
+                h.assertTrue(quote != null && quote.energy() == 20 && account.energyCreditAE == credit,
+                        "simulation covers the bill without spending the credit");
+                h.assertTrue(f.hatch.pushPattern(entry.pattern, f.inputs(1), out -> true),
+                        "active dispatch must accept the quoted bill: " + f.hatch.status());
+                h.assertTrue(account.empty() && f.store.get(LightningKey.HIGH_VOLTAGE) == 1, "active bill paid once");
+                account.energyCreditAE = credit;
+                f.store.put(STONE, 1);
+                f.hatch.togglePassive();
+                h.assertTrue(f.hatch.passiveStep(), "passive dispatch must accept the same bill: " + f.hatch.status());
+                h.assertTrue(account.empty() && account.commitSequence == 2 && f.store.get(LightningKey.HIGH_VOLTAGE) == 0
+                                && f.store.get(STONE) == 0 && f.store.get(DIAMOND) == 2,
+                        "both bills paid exactly once with no residual balance");
+            } finally {
+                PowerUnit.FE.conversionRatio = previousRatio;
+            }
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "large_factory_partial_credit", timeoutTicks = 300)
+    public static void fractionalCreditFundsOnlyTheAffordableCopies(GameTestHelper h) {
+        new Fixture(h, false, false).ready(f -> {
+            double previousRatio = PowerUnit.FE.conversionRatio;
+            try {
+                PowerUnit.FE.conversionRatio = 0.7;
+                f.controller.toggleNetworkEnergy();
+                f.controller.receiveEnergy(17, false);
+                f.store.put(LightningKey.HIGH_VOLTAGE, 2);
+                var entry = f.pattern(1);
+                var account = f.hatch.account();
+                account.origin = f.hatch.origin(f.hatch.getMainNode().getGrid());
+                double credit = PowerUnit.FE.convertTo(PowerUnit.AE, 3);
+                h.assertTrue(PowerUnit.AE.convertTo(PowerUnit.FE, credit) < 3, "round trip loses a fraction of one FE");
+                account.energyCreditAE = Math.nextDown(credit);
+                h.assertTrue(LargeFactoryExecutor.quote(f.hatch, entry, Map.of(STONE, 1L), 2) == null,
+                        "a credit below the payment threshold cannot round up to a full copy");
+                account.energyCreditAE = credit;
+                var quote = LargeFactoryExecutor.quote(f.hatch, entry, Map.of(STONE, 1L), 2);
+                h.assertTrue(quote != null && quote.copies() == 1, "17 FE plus credit for 3 FE funds exactly one copy");
+                h.assertTrue(f.hatch.pushBatch(entry.pattern, f.inputs(1), 2) == 1
+                                && account.resources.getOrDefault(DIAMOND, 0L) == 2
+                                && account.energyCreditAE == 0 && f.controller.energyStored() == 0
+                                && f.store.get(LightningKey.HIGH_VOLTAGE) == 1,
+                        "one copy committed, one returned, and only one bill paid");
+            } finally {
+                PowerUnit.FE.conversionRatio = previousRatio;
+            }
             h.succeed();
         });
     }
@@ -1324,43 +1382,53 @@ public final class LargeFactoryGameTests {
     @GameTest(template = "empty", batch = "large_factory_access_fallback", timeoutTicks = 300)
     public static void concurrentAccessAndSlotChangeClearsStaleBindingAndRebindsFallback(GameTestHelper h) {
         new Fixture(h, false, false).ready(f -> {
-            // Find any real SIMULATION recipe to bind under the SIMULATION process core.
-            var simRecipe = LargeFactoryRecipes.get(h.getLevel().getRecipeManager()).recipes().stream()
-                    .filter(r -> r.process() == LargeFactoryRecipeAccess.Process.SIMULATION
-                            && !r.outputs().isEmpty())
-                    .findFirst().orElse(null);
-            h.assertTrue(simRecipe != null, "simulation recipes must exist in catalog");
-            var simHolder = h.getLevel().getRecipeManager().byKey(simRecipe.id()).orElseThrow();
-            var rawSim = (com.moakiee.ae2lt.machine.lightningchamber.recipe.LightningSimulationRecipe) simHolder.value();
-            var simInputs = new ArrayList<GenericStack>();
-            var simInputMap = new LinkedHashMap<AEKey, Long>();
-            for (var input : rawSim.inputs()) {
-                var item = input.ingredient().getItems()[0];
-                var key = AEItemKey.of(item);
-                simInputs.add(new GenericStack(key, input.count()));
-                LargeFactoryAmounts.add(simInputMap, key, input.count());
-            }
-            var simPattern = PatternDetailsHelper.encodeProcessingPattern(simInputs, LargeFactoryAmounts.stacks(simRecipe.outputs()));
+            // Both processes can make 27 alloy, but only the simulation recipe accepts blanks and dust.
+            var alloy = AEItemKey.of(ModItems.OVERLOAD_ALLOY.get());
+            var simInputMap = Map.<AEKey, Long>of(AEItemKey.of(ModItems.OVERLOAD_ALLOY_BLANK.get()), 27L,
+                    AEItemKey.of(ModItems.OVERLOAD_CRYSTAL_DUST.get()), 108L);
+            var simPattern = PatternDetailsHelper.encodeProcessingPattern(LargeFactoryAmounts.stacks(simInputMap),
+                    List.of(new GenericStack(alloy, 27)));
+            var crafting = (appeng.me.service.CraftingService) f.hatch.getMainNode().getGrid().getCraftingService();
             f.process.inventory().setStackInSlot(0, new ItemStack(
                     LargeFactoryRegistration.PROCESS_CORES.get(LargeFactoryRecipeAccess.Process.SIMULATION).get()));
             f.hatch.inventory().setItemDirect(0, simPattern);
             var simEntry = f.hatch.entries().getFirst();
             h.assertTrue(f.hatch.bindRecipe(simEntry, simInputMap) != null, "initial simulation binding succeeds");
-            h.assertTrue(simEntry.bound() != null && "bound".equals(simEntry.status), "slot 0 bound to simulation");
+            h.assertTrue(simEntry.bound().process() == LargeFactoryRecipeAccess.Process.SIMULATION
+                    && simEntry.operations() == 27 && crafting.getProviders(simEntry.pattern).iterator().hasNext(),
+                    "27x simulation pattern is initially available");
 
             // In the same tick, remove the SIMULATION core AND modify slot 1 so dirtyPatterns && accessChanged both trigger.
             f.process.inventory().setStackInSlot(0, ItemStack.EMPTY);
             f.hatch.inventory().setItemDirect(1, PatternDetailsHelper.encodeProcessingPattern(
                     List.of(new GenericStack(STONE, 1)), List.of(new GenericStack(DIAMOND, 2))));
-            var refreshed = f.hatch.entries();
-            h.assertTrue(refreshed.size() == 2, "both slots indexed");
-            var slot0 = refreshed.get(0);
-            h.assertTrue(slot0.bound() == null && "process_locked".equals(slot0.status),
-                    "concurrent access + slot change must clear stale binding on unchanged slot 0: status=" + slot0.status);
-            h.assertTrue(f.hatch.getAvailablePatterns().size() == 1,
-                    "only the allowed base overload pattern in slot 1 should remain published");
+            h.startSequence().thenWaitUntil(() -> h.assertTrue(!f.hatch.patternIndexing(), "both slots indexed"))
+                    .thenExecute(() -> {
+                        var refreshed = f.hatch.entries();
+                        h.assertTrue(refreshed.size() == 2 && refreshed.getFirst() == simEntry
+                                        && simEntry.bound() == null && "process_locked".equals(simEntry.status),
+                                "unchanged slot drops its binding when the core is removed");
+                        h.assertTrue(f.hatch.getAvailablePatterns().equals(List.of(refreshed.getLast().pattern))
+                                        && !crafting.getCraftingFor(alloy).contains(simEntry.pattern)
+                                        && !crafting.getProviders(simEntry.pattern).iterator().hasNext()
+                                        && f.hatch.getBatchCapacity(simEntry.pattern) == 0,
+                                "same outputs with different inputs cannot authorize a fallback");
+                        LargeFactoryRecipes.invalidate();
+                    }).thenWaitUntil(() -> h.assertTrue(f.hatch.entries().size() == 2, "catalog rebuilt"))
+                    .thenExecute(() -> {
+                        h.assertTrue(!crafting.getCraftingFor(alloy).contains(simEntry.pattern),
+                                "rebuilding the catalog must keep the locked pattern withdrawn");
+                        f.process.inventory().setStackInSlot(0, new ItemStack(
+                                LargeFactoryRegistration.PROCESS_CORES.get(LargeFactoryRecipeAccess.Process.SIMULATION).get()));
+                    }).thenWaitUntil(() -> h.assertTrue(crafting.getProviders(simEntry.pattern).iterator().hasNext(),
+                            "restoring the core republishes the original definition"))
+                    .thenSucceed();
+        });
+    }
 
-            // Case 2: Swap a Firmament-bound entry back to ordinary core when an ordinary recipe shares the same output/input.
+    @GameTest(template = "empty", batch = "large_factory_shared_recipe", timeoutTicks = 300)
+    public static void firmamentToOrdinaryCoreRebindsMatchingInputsAndOutputs(GameTestHelper h) {
+        new Fixture(h, false, false).ready(f -> {
             var manager = h.getLevel().getRecipeManager();
             var original = List.copyOf(manager.getRecipes());
             try {
@@ -1382,7 +1450,8 @@ public final class LargeFactoryGameTests {
                     field.setAccessible(true);
                     field.set(h.getBlockEntity(f.pos(LargeFactoryStructure.CORE)), true);
                 } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
-                f.hatch.inventory().setItemDirect(0, ItemStack.EMPTY);
+                f.hatch.inventory().setItemDirect(0, PatternDetailsHelper.encodeProcessingPattern(
+                        List.of(new GenericStack(STONE, 1)), List.of(new GenericStack(DIAMOND, 2))));
                 h.startSequence().thenWaitUntil(() -> h.assertTrue(f.controller.formed()
                                 && f.controller.core() == LargeFactoryComponent.FIRMAMENT_CORE && f.hatch.ready(),
                                 "reformed as firmament"))
@@ -1401,7 +1470,7 @@ public final class LargeFactoryGameTests {
                             try {
                                 var entry = f.hatch.entries().getFirst();
                                 h.assertTrue(f.hatch.getAvailablePatterns().size() == 1,
-                                        "allowed overload fallback must not stay hidden behind stale firmament knownProcess");
+                                        "matching ordinary recipe must become available after the core change");
                                 var rebound = f.hatch.bindRecipe(entry, Map.of(STONE, 1L));
                                 h.assertTrue(rebound != null && rebound.process() == LargeFactoryRecipeAccess.Process.OVERLOAD,
                                         "must rebind to earlier OVERLOAD candidate instead of skipping searchCursor");

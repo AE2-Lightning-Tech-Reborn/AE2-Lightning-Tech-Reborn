@@ -40,6 +40,23 @@ public final class LargeFactoryExecutor {
         return Math.max(1e-6, Math.ulp(amount) * 4.0);
     }
 
+    private static long affordableEnergy(LargeFactoryHatchBlockEntity hatch, IGrid grid,
+            LargeFactoryControllerBlockEntity controller, double creditAE, long storedFE, long totalFE) {
+        long deficit = totalFE - storedFE;
+        double neededAE = PowerUnit.FE.convertTo(PowerUnit.AE, deficit);
+        double availableAE = creditAE;
+        if (controller.allowNetworkEnergy()) {
+            availableAE += hatch.extractEnergy(grid, shortfallToReach(creditAE, neededAE), Actionable.SIMULATE);
+        }
+        // Use the same threshold as payment. Converting a fully funded bill back to FE
+        // and flooring it can lose a whole FE at non-binary exchange rates.
+        if (availableAE >= neededAE) return totalFE;
+        long covered = Math.min(deficit - 1, (long) Math.max(0, PowerUnit.AE.convertTo(PowerUnit.FE, availableAE)));
+        // A partial batch can sit exactly on the next whole-FE boundary as well.
+        if (PowerUnit.FE.convertTo(PowerUnit.AE, covered + 1) <= availableAE) covered++;
+        return storedFE + covered;
+    }
+
     public static Quote quote(LargeFactoryHatchBlockEntity hatch, LargeFactoryHatchBlockEntity.Entry entry,
             Map<AEKey, Long> inputs, long requested) {
         if (requested <= 0) return null;
@@ -79,15 +96,7 @@ public final class LargeFactoryExecutor {
         long totalEnergy = Math.multiplyExact(energy, operations);
         long storedEnergy = controller.energyStored();
         if (totalEnergy > storedEnergy) {
-            long deficit = totalEnergy - storedEnergy;
-            double availableAE = account.energyCreditAE;
-            if (controller.allowNetworkEnergy()) {
-                double need = Math.max(0, PowerUnit.FE.convertTo(PowerUnit.AE, deficit) - availableAE);
-                availableAE += hatch.extractEnergy(grid, need, Actionable.SIMULATE);
-            }
-            double availableFE = PowerUnit.AE.convertTo(PowerUnit.FE, availableAE);
-            long affordable = availableFE >= deficit ? totalEnergy
-                    : Math.addExact(storedEnergy, (long) Math.max(0, Math.floor(availableFE)));
+            long affordable = affordableEnergy(hatch, grid, controller, account.energyCreditAE, storedEnergy, totalEnergy);
             copies = Math.min(copies, affordable / energy / operationsPerCopy);
             if (copies <= 0) { hatch.status("missing_energy"); return null; }
         }
@@ -161,15 +170,7 @@ public final class LargeFactoryExecutor {
             long totalEnergy = Math.multiplyExact(energy, operations);
             long storedEnergy = controller.energyStored();
             if (totalEnergy > storedEnergy) {
-                long deficit = totalEnergy - storedEnergy;
-                double availableAE = account.energyCreditAE;
-                if (controller.allowNetworkEnergy()) {
-                    double need = Math.max(0, PowerUnit.FE.convertTo(PowerUnit.AE, deficit) - availableAE);
-                    availableAE += hatch.extractEnergy(grid, need, Actionable.SIMULATE);
-                }
-                double availableFE = PowerUnit.AE.convertTo(PowerUnit.FE, availableAE);
-                long affordable = availableFE >= deficit ? totalEnergy
-                        : Math.addExact(storedEnergy, (long) Math.max(0, Math.floor(availableFE)));
+                long affordable = affordableEnergy(hatch, grid, controller, account.energyCreditAE, storedEnergy, totalEnergy);
                 copies = Math.min(copies, affordable / energy / operationsPerCopy);
                 if (copies <= 0) { hatch.status("missing_energy"); return 0; }
                 operations = Math.multiplyExact(copies, operationsPerCopy);

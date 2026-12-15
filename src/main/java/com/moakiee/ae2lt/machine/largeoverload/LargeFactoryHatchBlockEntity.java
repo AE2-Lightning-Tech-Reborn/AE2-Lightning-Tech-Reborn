@@ -68,6 +68,7 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
     private ArrayList<Entry> buildingEntries;
     private Entry[] previousSlots;
     private int buildCursor;
+    private Entry indexingEntry;
     private boolean buildSameCatalog;
     private List<IPatternDetails> publishedPatterns = List.of();
     private Map<AEKey, Entry> publishedEntries = Map.of();
@@ -112,7 +113,9 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         private long boundSingleInputAmount;
         private long operations;
         private long minimumOperations = -1;
-        private LargeFactoryRecipeAccess.Process knownProcess;
+        private EnumSet<LargeFactoryRecipeAccess.Process> exactProcesses;
+        private Map<AEKey, Long> lastMatchedInputs;
+        private boolean processAvailable = true;
         private int searchCursor;
         private int catalogIndex = -1;
         public String status = "unbound";
@@ -154,9 +157,6 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         boolean matchesBoundSingleInput(AEKey key, long amount) {
             return bound != null && boundSingleInputKey != null && boundSingleInputAmount == amount && boundSingleInputKey.equals(key);
         }
-        String boundIdString() {
-            return boundIdString != null ? boundIdString : bound != null ? bound.id().toString() : "";
-        }
         String boundIdString(LargeFactoryRecipe fallback) {
             return boundIdString != null ? boundIdString : fallback.id().toString();
         }
@@ -171,7 +171,7 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         void setBinding(LargeFactoryRecipe recipe, long ops, Map<AEKey, Long> sig) {
             bound = recipe;
             boundIdString = recipe.id().toString();
-            knownProcess = recipe.process();
+            if (exactInputs == null) lastMatchedInputs = sig;
             operations = ops;
             signature = sig;
             if (sig.size() == 1) {
@@ -322,13 +322,14 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
             previousSlots = new Entry[inventory.size()];
             for (var entry : entries) if (entry.slot >= 0) {
                 if (!sameCatalog) {
-                    entry.clearBinding(); entry.searchCursor = 0; entry.minimumOperations = -1; entry.knownProcess = null; entry.status = "unbound";
+                    entry.clearBinding();
                 } else if (accessChanged) {
                     resetBindingForAccess(entry, catalog, controller);
                 }
                 previousSlots[entry.slot] = entry;
             }
             buildingEntries = new ArrayList<>(); buildCursor = 0; buildSameCatalog = sameCatalog;
+            indexingEntry = null;
             entries = List.of();
             publishPatterns(); // Withdraw changed/unauthorized definitions before gradually publishing the replacement.
         }
@@ -344,10 +345,19 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
                     && previousSlots[buildCursor].pattern.getDefinition().equals(appeng.api.stacks.AEItemKey.of(inventory.getStackInSlot(buildCursor)))) {
                 buildingEntries.add(previousSlots[buildCursor++]); processed++; continue;
             }
-            if (!LargeFactoryWorkBudget.take(this, LargeFactoryWorkBudget.Work.PATTERN)) break;
+            if (indexingEntry == null) {
+                if (!LargeFactoryWorkBudget.take(this, LargeFactoryWorkBudget.Work.PATTERN)) break;
+                indexingEntry = crystal() ? decodeCrystal(catalog.catalysts().get(buildCursor)) : decodeSlot(buildCursor);
+            }
             processed++;
-            Entry entry = crystal() ? decodeCrystal(catalog.catalysts().get(buildCursor++)) : decodeSlot(buildCursor++);
-            if (entry == null) continue;
+            var entry = indexingEntry;
+            if (entry == null) { buildCursor++; continue; }
+            if (entry.virtualRecipe == null && entry.exactInputs != null) {
+                if (!indexMatchingProcesses(entry, catalog)) break;
+                resetBindingForAccess(entry, catalog, controller);
+            }
+            indexingEntry = null;
+            buildCursor++;
             buildingEntries.add(entry);
             if (buildingEntries.size() >= MAX_VIRTUAL_PATTERNS) { status = "virtual_limit"; buildCursor = end; break; }
         }
@@ -359,43 +369,49 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
             publishPatterns();
         }
     }
+    // Index exact patterns once per catalog. Access changes can then select another
+    // matching process without binding a recipe before the first real dispatch.
+    private boolean indexMatchingProcesses(Entry entry, LargeFactoryRecipes.Snapshot catalog) {
+        if (entry.exactProcesses == null) entry.exactProcesses = EnumSet.noneOf(LargeFactoryRecipeAccess.Process.class);
+        var candidates = catalog.candidates(entry.pattern.getPrimaryOutput().what());
+        while (entry.searchCursor < candidates.size()) {
+            if (!LargeFactoryWorkBudget.take(this, LargeFactoryWorkBudget.Work.MATCH)) return false;
+            var recipe = candidates.get(entry.searchCursor++);
+            if (recipe.catalyst() == null && !entry.exactProcesses.contains(recipe.process())
+                    && recipe.match(entry.exactInputs, entry.outputs) > 0) {
+                entry.exactProcesses.add(recipe.process());
+            }
+        }
+        return true;
+    }
     private void resetBindingForAccess(Entry entry, LargeFactoryRecipes.Snapshot catalog,
             LargeFactoryControllerBlockEntity controller) {
         entry.clearBinding();
         entry.searchCursor = 0;
         entry.minimumOperations = -1;
-        if (entry.knownProcess != null && controller != null && !controller.access().allows(entry.knownProcess)) {
-            if (hasAllowedOutputCandidate(entry, catalog, controller)) {
-                entry.knownProcess = null;
-                entry.status = "unbound";
-            } else {
-                entry.status = "process_locked";
+        entry.processAvailable = true;
+        entry.status = "unbound";
+        if (controller == null) return;
+        if (entry.exactProcesses != null) {
+            for (var process : entry.exactProcesses) if (controller.access().allows(process)) return;
+        } else if (entry.lastMatchedInputs != null) {
+            // A pattern with alternatives can only prove a fallback using actual inputs.
+            for (var recipe : catalog.candidates(entry.pattern.getPrimaryOutput().what())) {
+                if (controller.access().allows(recipe.process()) && hasCatalyst(recipe)
+                        && recipe.match(entry.lastMatchedInputs, entry.outputs) > 0) return;
             }
         } else {
-            entry.status = "unbound";
+            return;
         }
-    }
-    private boolean hasAllowedOutputCandidate(Entry entry, LargeFactoryRecipes.Snapshot catalog,
-            LargeFactoryControllerBlockEntity controller) {
-        for (var recipe : catalog.candidates(entry.pattern.getPrimaryOutput().what())) {
-            if (controller.access().allows(recipe.process()) && hasCatalyst(recipe)
-                    && (entry.virtualRecipe == null || entry.virtualRecipe.equals(recipe.id()))
-                    && recipe.outputOperations(entry.outputs) > 0) {
-                return true;
-            }
-        }
-        return false;
+        entry.processAvailable = false;
+        entry.status = entry.exactProcesses != null && entry.exactProcesses.isEmpty() ? "recipe_mismatch" : "process_locked";
     }
     private Entry decodeSlot(int slot) {
         try {
             var pattern = PatternDetailsHelper.decodePattern(inventory.getStackInSlot(slot), level);
             if (pattern == null || !pattern.supportsPushInputsToExternalInventory()
                     || pattern instanceof appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern) return null;
-            var entry = new Entry(pattern, slot, null);
-            var previous = previousSlots[slot];
-            if (buildSameCatalog && previous != null && pattern.getDefinition().equals(previous.pattern.getDefinition()))
-                entry.knownProcess = previous.knownProcess;
-            return entry;
+            return new Entry(pattern, slot, null);
         } catch (RuntimeException invalid) { status = "invalid_pattern"; return null; }
     }
     private Entry decodeCrystal(LargeFactoryRecipe recipe) {
@@ -421,7 +437,7 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         var controller = controller();
         var published = new LinkedHashMap<AEKey, Entry>();
         if (!passive && controller != null) for (var entry : entries)
-            if (enabled(entry) && (entry.knownProcess == null || controller.access().allows(entry.knownProcess)))
+            if (enabled(entry) && entry.processAvailable)
                 published.putIfAbsent(entry.pattern.getDefinition(), entry);
         publishedEntries = Map.copyOf(published);
         publishedPatterns = published.values().stream().map(e -> e.pattern).toList();
@@ -778,6 +794,7 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         var entry = entries.get(Math.floorMod(passiveCursor++, entries.size()));
         if (entry == lastProductiveEntry) lastProductiveEntry = null;
         passiveRemaining--;
+        if (entry.exactInputs != null && !entry.processAvailable) return null;
         return entry;
     }
     void passiveCompleted(Entry entry) {

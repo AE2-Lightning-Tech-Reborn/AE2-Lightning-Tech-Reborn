@@ -7,7 +7,7 @@
 - 固定 3×3×3、四个水平朝向、背面全部九个功能位；12 框架、4 固定外壳、控制器和中央处理核心。结构成员独占，核心或成员更换、控制器转向或相关区块卸载立即关闭加工入口。扫描不加载未知区块。
 - T1–T4 处理核心；36 槽普通样板仓、144 槽四页扩展样板仓、各 36 槽的水晶仓与工艺核心仓及可选 FE 能源仓。多个加工仓独立选择 CPU／被动模式，各占一个 ME 频道，仅从背面朝外一侧连接，互不桥接网络。工艺核心仓、能源仓不占频道。
 - 最终生效的过载处理与 AdvancedAE 反应室目录为基础目录；八种工艺核心分别开放 LT 模拟室、装配室、催化器，NeoECO 集成工作站，Crystal Science 聚合／粉碎／蚀刻及 ExtendedAE 水晶装配。按配方类型授权，保留源配方 ID，不向 RecipeManager 注入借用配方。
-- 普通样板在首次真实执行时核对实际输入、组件、流体、完整多产物和源操作倍率；重叠材料条件使用容量匹配，不逐个展开大数量。配方／标签重载、工艺权限和原模组能量换算变化会使缓存失效。
+- 固定输入的普通样板在分片索引时按原料、组件、流体、全部产物和倍率筛选可用工艺。首次执行仍按实际投料绑定配方。重叠材料条件使用容量匹配，配方、标签或能量换算变化会触发重新索引。
 - 水晶仓通过常驻催化材料生成独立虚拟样板，配方所需流体仍须供应，催化材料留在仓内。仓室、配方 ID 和输入输出相同时，移动催化材料或重载配方后，已有订单可继续派发。执行时重新核对催化条件与费用。条目可单独禁用，不沿用单方块催化器的矩阵倍增。
 - 同步执行先实际支付、提交归属，再回传产物。时间轮／天枢接入已有 DeferredCraftingProvider 协议，排队产物在 CPU 提交派发后交付；其他 CPU 的产物延后通过原网络回流。被动模式先真实提取一份样板原料再绑定与扩批，首份只结算一次。
 - 界面使用 AE2 原生菜单、生成背景、状态面板、槽位和工具栏。控制器直接显示状态、核心、处理额度、FE 储量、供电策略与结构提示；仓室每页 36 槽，显示条目／待返还数，并提供分页、模式、供电与恢复胶囊操作。右上角 AE2 问号／错误图标保留完整状态提示。样板槽复用 AE2 `RestrictedInputSlot.PROVIDER_PATTERN`，显示对应产物，存取的仍是真实样板。结构预览、重新扫描和背包搭建仅位于控制器；建造调用实际方块放置流程并遵守权限／取消事件。
@@ -88,17 +88,17 @@
 - **根因 1（P0 — 回调撤销条目导致提交后 NPE 与刷物）**：`LargeFactoryExecutor.executeActiveCore` / `execute` 在 ME 提取闪电或能量触发外部回调后，未重新校验 `entry` 仍在线、启用、绑定未变更、未进入 `patternIndexing()` 且主/被动模式一致；且主动路径在提交点（已扣 FE、写入 `account.resources` 产物）之后才调用 `entry.boundIdString()`，被动路径在提交前调用 `hasCatalyst(entry.bound())`，若回调期间清除了绑定将抛出 `NullPointerException`——主动路径会导致产物已入账而 CPU 因异常未扣原料（刷物）并崩服。
   - **修复**：新增 `LargeFactoryHatchBlockEntity.isExecutableEntry(...)` 在提交点前统一重验条目归属/启用/绑定/索引态/模式/权限/催化条件；提交前即安全捕获 `recipeId`（`Entry.boundIdString(recipe)`），被动路径改用本地 `recipe` 引用而非可为空的 `entry.bound()`。
 - **根因 2（P0 — T4 大批量及残留 AE 精度卡单 / 误判崩溃）**：残留 `account.energyCreditAE > 1e-6` 与大批量 `neededAE` 相减后在 IEEE-754 向偶舍入下可出现 `credit + (needed - credit) < needed` 导致 `payment_changed` 死循环；大批量 `shortfall` 的 `1 ULP` 可大于硬编码容差 `1e-7`，多能源元件累加舍入上浮会直接抛出 `Invalid ME energy receipt` 崩溃；`transferAccount` 回注能量时未校验 `injectPower` 非有限或越界回执。
-  - **修复**：`LargeFactoryExecutor.shortfallToReach` 在 `credit + shortfall < needed` 时做 ULP 向上补齐（不引入免费供电）；提取/回注容差改为 `energyTolerance(amount) = Math.max(1e-6, Math.ulp(amount) * 4.0)`，回注后钳位不超过 `before` 并校验有限性。
+  - 主动和被动加工的模拟报价与实际扣费共用 `shortfallToReach` 计算 AE 缺额。足额时直接比较 AE，部分供能时按同一门槛复核下一整数 FE，避免往返换算的舍入误差少算一份。实际扣费必须取得足额回执。提取和回注使用 `energyTolerance` 校验回执，回注后的余额不超过原值。
 - **根因 3（P1 — 空产物样板与损坏源配方崩服）**：`Entry` 构造未校验 `outputs` 非空与 `getPrimaryOutput() != null`，损坏样板在打开菜单同步或匹配时触发越界/NPE；`LargeFactoryRecipes.get` 遍历基础过载/反应室目录时缺少异常隔离与空流体备选检查，单条异常配方会导致全服目录构建崩服。
   - **修复**：`Entry` 构造拒绝空产物或空主产物样板（由 `decodeSlot` 捕获为 `invalid_pattern`）；`LargeFactoryRecipes.get` 对基础与联动配方转换均加异常隔离并跳过空输入/空输出/无有效流体的坏配方。
-- **新增回归测试**：`LargeFactoryExecutorTest`（空产物拒绝、IEEE-754 半 ULP 补齐、T4 大额容差边界）；`LargeFactoryGameTests.callbackRevokingEntryDuringPaymentCannotCommitOrDupe`、`residualFractionalEnergyCreditCompletesWithoutRoundingStall`。
+- `LargeFactoryExecutorTest` 和服务端测试覆盖空产物、支付回调撤销条目、半 ULP 舍入、大额回执、0.33 AE/FE 下的残余余额和 0.7 AE/FE 下的部分供能。
 
 ### 批次 2：工艺核心/苍穹模式缓存脏读与重绑一致性
-- **根因 1（P1 — 并发改槽与权限变更保留旧绑定，以及 `knownProcess` 死代码阻断替代工艺回退）**：`LargeFactoryHatchBlockEntity.refreshPatternWork` 在 `dirtyPatterns` 与 `accessChanged` 同 tick 触发（或分片索引进行中权限变更）时跳过清绑快路径，直接复用 `previousSlots` 中带过期 `bound`/`status`/`searchCursor` 的条目；此外原快路径内 `if (!sameCatalog) entry.knownProcess = null;` 为恒假死代码，导致切换苍穹/普通核心或移除工艺核心后，若同一产物在其他已授权工艺中存在合法配方，仍因旧 `knownProcess` 永久卡在 `process_locked` 无法发布。
-  - **修复**：`refreshPatterns` / `refreshPatternWork` / `getAvailablePatterns` 改为直接比对 `controller.capabilityVersion()`；新增 `resetBindingForAccess` 在快路径与 `previousSlots` 复用前统一清空绑定并重置游标，仅在无其他已授权且产物匹配的配方候选时保留 `knownProcess` 并显示 `process_locked`，否则放行重绑。
+- 同一 tick 改槽并移除工艺核心时，复用的条目可能保留失效绑定。只按产物判断回退也会误放行。例如 27 倍闪电模拟和一次普通过载加工都产出 27 个过载合金，但所需原料不同。
+  - 固定输入样板在匹配预算内分批记录输入和输出均匹配的工艺类型。权限变化时清空旧绑定及游标，按当前授权重新筛选。允许替代原料的样板用上次成功绑定的实际输入验证回退。没有可用工艺时从 ME 撤下样板，恢复授权后重新发布。
 - **根因 2（P1 — `bindRecipe` 原绑定失效后未归零 `searchCursor`）**：当 `entry.bound != null` 且 `actual.equals(entry.signature)` 但当前权限或催化不再满足时，原 `if (!actual.equals(entry.signature))` 未触发，导致从旧 `searchCursor` 继续遍历并跳过前置合法配方候选（例如从 `FIRMAMENT` 切回 `OVERLOAD` 时跳过索引 0 的过载配方）。
   - **修复**：改为 `if (!actual.equals(entry.signature) || entry.bound != null)`，清空失效绑定并归零 `searchCursor` 后从头匹配；同时在仓室发生复制账户 ID 冲突（`account() == null`）时上报 `identity_conflict` 状态而非误显 `ready`。
-- **新增回归测试**：`LargeFactoryGameTests.concurrentAccessAndSlotChangeClearsStaleBindingAndRebindsFallback`（模拟工艺核心同 tick 撤除+改槽清绑校验，以及苍穹↔普通核心热切共享产物回退重绑）。
+- `concurrentAccessAndSlotChangeClearsStaleBindingAndRebindsFallback` 覆盖过载合金样板的撤回、目录重建和工艺恢复。`firmamentToOrdinaryCoreRebindsMatchingInputsAndOutputs` 验证苍穹切回普通核心时，输入输出一致的配方能重新绑定。
 
 ### 批次 3：跨区块生命周期、活塞/孤立视觉态自愈与静态缓存/工作配额防泄漏
 - **根因 1（P0 — 跨区块卸载重入写块、孤立 `FORMED=true` 永久隐身与苍穹核心交互锁死）**：`LargeFactoryControllerBlockEntity` 未区分 `onChunkUnloaded()` 与真拆机 `setRemoved()`，区块卸载时 `suspend()` 直接对正在卸载的区块调用 `level.setBlock`，且跳过已卸载区块中的成员方块；当跨区块控制器被拆除后重加载另一侧区块，成员长期残留 `FORMED=true` 隐身，且 `FirmamentConversionCoreBlock` 仅凭 `FORMED` 拦截右键与塞料导致星舰苍穹核心永久无法交互；成型态无 BE 部件被活塞推走或以 `formed=true` 放置后同样永久隐身。此外相邻重叠工厂 B 处于 `overlap` 时，若先成型工厂 A 在 B 范围外解体，B 不会收到 `requestScan()`。
