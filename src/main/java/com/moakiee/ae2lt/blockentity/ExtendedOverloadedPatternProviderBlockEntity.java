@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.blockentity;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -10,6 +11,7 @@ import appeng.api.stacks.AEItemKey;
 
 import com.moakiee.ae2lt.api.pattern.PatternProviderUiProfile;
 import com.moakiee.ae2lt.config.AE2LTCommonConfig;
+import com.moakiee.ae2lt.logic.provider.OverloadedPatternProviderLogic;
 import com.moakiee.ae2lt.registry.ModBlockEntities;
 import com.moakiee.ae2lt.registry.ModBlocks;
 
@@ -28,7 +30,28 @@ public class ExtendedOverloadedPatternProviderBlockEntity extends OverloadedPatt
 
     @Override
     public int getTotalPatternCapacity() {
+        // AE2 calls createLogic() in its constructor, before assigning the logic field.
+        if (logic != null) {
+            return logic.getPatternInv().size();
+        }
         return ExtendedPatternProviderCapacity.slotsForPages(AE2LTCommonConfig.extendedPatternProviderPages());
+    }
+
+    @Override
+    protected void writeToStream(FriendlyByteBuf data) {
+        super.writeToStream(data);
+        data.writeByte(getTotalPatternCapacity() / SLOTS_PER_PAGE);
+    }
+
+    @Override
+    protected boolean readFromStream(FriendlyByteBuf data) {
+        boolean changed = super.readFromStream(data);
+        // AE2 builds every pattern slot before it reads menu initial data or @GuiSync.
+        // The block update also supplies the snapshot used by remote device menus.
+        if (data.isReadable() && logic instanceof OverloadedPatternProviderLogic provider) {
+            changed |= provider.syncClientPatternPages(data.readUnsignedByte());
+        }
+        return changed;
     }
 
     @Override

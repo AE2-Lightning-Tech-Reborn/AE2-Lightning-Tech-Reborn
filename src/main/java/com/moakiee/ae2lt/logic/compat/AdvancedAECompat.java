@@ -65,7 +65,8 @@ public final class AdvancedAECompat {
     public static boolean isLoaded() {
         if (loaded == null) {
             var modList = ModList.get();
-            loaded = modList != null && modList.isLoaded("advanced_ae")
+            if (modList == null) return false;
+            loaded = modList.isLoaded("advanced_ae")
                     && ADV_PATTERN_DETAILS_CLASS != null
                     && DIRECTIONAL_INPUTS_SET_METHOD != null
                     && GET_DIRECTION_SIDE_FOR_INPUT_KEY_METHOD != null;

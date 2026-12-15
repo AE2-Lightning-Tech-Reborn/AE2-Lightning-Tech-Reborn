@@ -80,9 +80,11 @@ final class AppFluxAccess {
         if (target == null) target = ForgeEnergyTarget.resolve(cache, side);
         if (target == null) return null;
         TargetAccess resolved = target;
+        var capability = cache.resolved;
         var location = new com.moakiee.ae2lt.logic.management.PowerTelemetry.Target(
                 cache.level().dimension().location().toString(), cache.pos().relative(side), side.getOpposite().ordinal());
         return new TargetAccess() {
+            public boolean isValid() { return capability != null && capability.isPresent(); }
             public long simulateReceive(long amount) { return resolved.simulateReceive(amount); }
             public long receive(long amount) { return resolved.receive(amount); }
             public com.moakiee.ae2lt.logic.management.PowerTelemetry.Target telemetryTarget() { return location; }
@@ -448,9 +450,17 @@ final class AppFluxAccess {
         }
     }
 
-    private record CapabilityTargetCache(ServerLevel level, BlockPos pos) {
-        private CapabilityTargetCache {
-            pos = pos.immutable();
+    private static final class CapabilityTargetCache {
+        private final ServerLevel level;
+        private final BlockPos pos;
+        private net.minecraftforge.common.util.LazyOptional<?> resolved;
+
+        ServerLevel level() { return level; }
+        BlockPos pos() { return pos; }
+
+        private CapabilityTargetCache(ServerLevel level, BlockPos pos) {
+            this.level = level;
+            this.pos = pos.immutable();
         }
 
         @Nullable
@@ -466,7 +476,9 @@ final class AppFluxAccess {
         if (target == null) {
             return null;
         }
-        return target.getCapability(capability, side.getOpposite()).resolve().orElse(null);
+        var optional = target.getCapability(capability, side.getOpposite());
+        cache.resolved = optional;
+        return optional.resolve().orElse(null);
     }
 
     private static int clampToInt(long value) {

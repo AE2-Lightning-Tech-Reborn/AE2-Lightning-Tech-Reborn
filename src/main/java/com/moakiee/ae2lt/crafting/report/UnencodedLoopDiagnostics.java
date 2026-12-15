@@ -22,10 +22,12 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
+import com.moakiee.ae2lt.logic.tianshu.loop.Ae2ClosedLoopPatternDetails;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopDiscoveryService;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopMemberPattern;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternPayload;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalHost;
+import com.moakiee.thunderbolt.ae2.crafting.ExactPlanReports;
 import com.moakiee.thunderbolt.core.crafting.loop.ClosedLoopPatternDetails;
 
 /**
@@ -57,12 +59,21 @@ public final class UnencodedLoopDiagnostics {
             return Diagnosis.EMPTY;
         }
         var crafting = grid.getCraftingService();
+        // Virtual patterns are absent from the grid's ordinary recipe index.
+        var automatic = new LinkedHashSet<AEKey>();
+        for (var pattern : ExactPlanReports.patterns(plan)) {
+            if (pattern instanceof Ae2ClosedLoopPatternDetails loop && loop.automatic()) {
+                automatic.addAll(loop.reusableSeedCycleKeys());
+                for (var output : loop.getOutputs()) automatic.add(output.what());
+            }
+        }
         var entries = new ArrayList<UnencodedLoopSync.Entry>();
         var cached = new LinkedHashMap<AEKey, List<ClosedLoopPatternPayload>>();
         for (var missing : plan.missingItems()) {
             if (entries.size() >= UnencodedLoopSync.MAX_ENTRIES) break;
             AEKey key = missing.getKey();
-            if (missing.getLongValue() <= 0 || !hasOnlyOrdinaryPatterns(crafting.getCraftingFor(key))) continue;
+            if (missing.getLongValue() <= 0 || automatic.contains(key)
+                    || !hasOnlyOrdinaryPatterns(crafting.getCraftingFor(key))) continue;
             var candidates = ClosedLoopDiscoveryService.discover(crafting, level, key);
             if (candidates.isEmpty()) continue;
             var loops = new ArrayList<UnencodedLoopSync.Loop>(candidates.size());

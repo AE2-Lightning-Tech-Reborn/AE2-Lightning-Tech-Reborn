@@ -284,6 +284,11 @@ final class WirelessBatchCadence<T> {
         return state != null && state.bulkInterval > 0;
     }
 
+    boolean hasSuccess(T target, IPatternDetails pattern) {
+        var state = existingState(target, pattern);
+        return state != null && state.timing.hasSuccess();
+    }
+
     boolean isLongSingleChunkAuditCandidate(T target, IPatternDetails pattern) {
         var state = existingState(target, pattern);
         if (state == null || state.bulkInterval != 0

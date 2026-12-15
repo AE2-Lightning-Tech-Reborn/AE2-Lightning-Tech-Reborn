@@ -104,6 +104,10 @@ final class ProviderWirelessDispatch {
                 pattern, validReference, topologyVersion, gameTick);
     }
 
+    long nextFairWakeTick(IPatternDetails pattern, long gameTick) {
+        return fairness.nextWakeTick(pattern, gameTick);
+    }
+
     long retryAfter(
             WirelessConnection target,
             IPatternDetails pattern,
@@ -135,7 +139,17 @@ final class ProviderWirelessDispatch {
                     gameTick + REJECTION_HISTORY_TICKS);
         }
         penalty.lastActivityTick = gameTick;
-        penalty.retryAfter = gameTick + penalty.schedule.failure(gameTick, maximum);
+        int delay = penalty.schedule.failure(gameTick, maximum);
+        if (delay >= maximum) {
+            int staggerEvery = fast ? 4 : 1;
+            if (++penalty.coldProbes >= staggerEvery) {
+                penalty.coldProbes = 0;
+                delay = maximum - 1;
+            }
+        } else {
+            penalty.coldProbes = 0;
+        }
+        penalty.retryAfter = gameTick + delay;
         return penalty.retryAfter;
     }
 
@@ -146,6 +160,7 @@ final class ProviderWirelessDispatch {
         var penalty = byPattern == null ? null : byPattern.get(pattern);
         if (penalty != null) {
             int delay = penalty.schedule.success(gameTick);
+            penalty.coldProbes = 0;
             penalty.lastActivityTick = gameTick;
             // Adaptive batches already have their own amount-aware cadence.
             penalty.retryAfter = scheduleNextPoll && delay > 1
@@ -1000,7 +1015,12 @@ final class ProviderWirelessDispatch {
             BatchAttemptResult result,
             int retryDelay) {
         if (result.attemptedCopies > 0) {
-            return gameTick + Math.max(1, retryDelay);
+            int delay = Math.max(1, retryDelay);
+            if (delay >= COOLDOWN_MAX
+                    && !batchCadence.hasSuccess(connection, pattern)) {
+                delay = COOLDOWN_MAX - 1;
+            }
+            return gameTick + delay;
         }
         return recordRejection(connection, pattern, gameTick, fastMode);
     }
@@ -1323,7 +1343,8 @@ final class ProviderWirelessDispatch {
 
         void onPushFail(long gameTick) {
             if (cooldownUntil < 0) {
-                cooldownUntil = gameTick + cooldown;
+                int delay = cooldown >= COOLDOWN_MAX ? COOLDOWN_MAX - 1 : cooldown;
+                cooldownUntil = gameTick + delay;
                 stableSuccesses = 0;
                 probedThisCycle = false;
                 probeSkipCounter++;
@@ -1346,7 +1367,8 @@ final class ProviderWirelessDispatch {
                     cooldown = Math.max(COOLDOWN_MIN, Math.min(COOLDOWN_MAX, cooldown));
                 }
             }
-            cooldownUntil = gameTick + cooldown;
+            int delay = cooldown >= COOLDOWN_MAX ? COOLDOWN_MAX - 1 : cooldown;
+            cooldownUntil = gameTick + delay;
             probedThisCycle = false;
             probeSkipCounter++;
         }
@@ -1359,6 +1381,7 @@ final class ProviderWirelessDispatch {
 
     private static final class Penalty {
         private final TransferPollSchedule schedule = new TransferPollSchedule();
+        private int coldProbes;
         private long lastActivityTick;
         private long retryAfter;
     }

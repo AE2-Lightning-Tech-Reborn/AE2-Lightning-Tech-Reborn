@@ -37,6 +37,9 @@ public interface PatternProviderLogicAccessor {
     @Invoker("getActiveSides")
     Set<Direction> invokeGetActiveSides();
 
+    @Accessor("host")
+    appeng.helpers.patternprovider.PatternProviderLogicHost getHost();
+
     @Accessor("mainNode")
     IManagedGridNode getMainNode();
 

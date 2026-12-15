@@ -99,7 +99,13 @@ public class OverloadedInterfaceLogic extends InterfaceLogic {
         var newConfig = new OverloadedConfigInv(
                 com.google.common.collect.Sets.newHashSet(AEKeyTypes.getAll()), null,
                 GenericStackInv.Mode.CONFIG_STACKS, slots,
-                () -> invokeQuietly(M_ON_CONFIG_CHANGED, this));
+                () -> {
+                    invokeQuietly(M_ON_CONFIG_CHANGED, this);
+                    var level = host.getLevel();
+                    if (level == null || !level.isClientSide()) {
+                        host.onGridIoConfigChanged();
+                    }
+                });
         newConfig.owner = host;
         setField(F_CONFIG, newConfig);
         newConfig.useRegisteredCapacities();

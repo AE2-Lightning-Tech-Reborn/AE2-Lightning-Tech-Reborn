@@ -10,6 +10,10 @@ public interface CraftingReportMenuState {
 
     MissingSeedSync ae2lt$getMissingSeeds();
 
+    AutoLoopSummary ae2lt$getAutoLoop();
+
+    boolean ae2lt$reachedLoopSearchLimit();
+
     void ae2lt$encodeUnencodedLoop(net.minecraft.server.level.ServerPlayer player,
             com.moakiee.ae2lt.network.tianshu.EncodeUnencodedLoopPacket request);
 }

@@ -334,6 +334,8 @@ public final class BigCraftingService {
                 if (job.returning || job.dispatchFailed) return false;
             }
         }
+        var pool = host.getTimeWheelCraftingCpuPool();
+        var normalProviderBatch = pool != null ? pool.normalProviderBatchEngine() : null;
         for (var provider : nativeCrafting.getProviders(details)) {
             if (!takeWork()) break;
             if (job.returning || job.dispatchFailed) return false;
@@ -341,7 +343,8 @@ public final class BigCraftingService {
                     host.getLevel(), host.getGrid().getEnergyService(), this::changed)) return true;
             if (job.returning || job.dispatchFailed) return false;
             long received = providerDispatcher.dispatch(job, recipe, details, provider,
-                    host.getLevel(), host.getGrid().getEnergyService(), now, this::changed);
+                    host.getLevel(), host.getGrid().getEnergyService(), now, this::changed,
+                    normalProviderBatch);
             if (job.returning || job.dispatchFailed) return false;
             if (received > 0) return true;
         }

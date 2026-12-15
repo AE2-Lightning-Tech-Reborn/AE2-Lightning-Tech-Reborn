@@ -5,7 +5,6 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.ChatFormatting;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -105,6 +104,8 @@ public final class InfiniteStorageCellItem extends AE2LTItem implements IIndexed
     @Override
     public void writeSummary(ItemStack stack, IndexedCellSummary summary) {
         var tag = stack.getOrCreateTag();
+        if (tag.getInt("ae2lt:types") == summary.totalTypes()
+                && tag.getLong("ae2lt:bytes") == summary.usedBytes()) return;
         tag.putInt("ae2lt:types", summary.totalTypes());
         tag.putLong("ae2lt:bytes", summary.usedBytes());
     }

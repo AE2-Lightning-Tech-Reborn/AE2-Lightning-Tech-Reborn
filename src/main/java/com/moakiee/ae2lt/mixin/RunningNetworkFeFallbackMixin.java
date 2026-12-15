@@ -34,8 +34,15 @@ public abstract class RunningNetworkFeFallbackMixin {
     private void ae2lt$supplementRunningGrid(double amount, Actionable mode, PowerMultiplier multiplier,
                                             CallbackInfoReturnable<Double> cir) {
         double original = cir.getReturnValueD();
-        double supplied = WirelessAeFallback.supplement(grid, hasPower && publicHasPower,
+        if (!hasPower || !publicHasPower || amount <= original || original < 0
+                || !Double.isFinite(amount) || !Double.isFinite(original)) {
+            return;
+        }
+        double supplied = WirelessAeFallback.supplement(grid, true,
                 amount, original, mode, multiplier, ae2lt$maintenanceDepth > 0);
+        if (supplied == original) {
+            return;
+        }
         if (mode == Actionable.MODULATE) tickDrainPerTick += multiplier.multiply(supplied - original);
         cir.setReturnValue(supplied);
     }

@@ -7,7 +7,6 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -145,8 +144,12 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     private static final long IMPORT_TRANSFER_LIMIT = Long.MAX_VALUE;
 
     private final ImportScanBuffer scanBuffer = new ImportScanBuffer();
+    private final PowerCostUtil.EnergyAccess passEnergyAccess = new PowerCostUtil.EnergyAccess();
+    private final it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap<net.minecraft.world.item.Item, AEItemKey> plainItemKeyCache =
+            new it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap<>();
     /** Persistent ownership buffer for imported stacks and export overflow. */
-    private final Map<AEKey, Long> importBuffer = new LinkedHashMap<>();
+    private final it.unimi.dsi.fastutil.objects.Object2LongLinkedOpenHashMap<AEKey> importBuffer =
+            new it.unimi.dsi.fastutil.objects.Object2LongLinkedOpenHashMap<>();
     private static final String TAG_PASSIVE_INPUT = "ae2ltPassiveInput";
     private final BufferedInterfaceInput passiveInput = new BufferedInterfaceInput();
     private final ImportBufferFlushState importBufferFlushState = new ImportBufferFlushState();
@@ -156,8 +159,6 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     private long importBufferLastSaveTick = Long.MIN_VALUE;
     private boolean importBufferFlushLimited;
     private int importBufferRemainingKeys;
-    private long exportConfigCacheTick = Long.MIN_VALUE;
-    private int exportConfigCacheHash;
     private boolean exportConfigCacheValid;
 
     // ── WirelessConnection ───────────────────────────────────────────────
@@ -202,6 +203,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
      */
     static final class CooldownTracker {
         private static final int ACTIVE_LEARNING_TICKS = 100;
+        private static final int FAST_COLD_STAGGER_EVERY = 5;
         private IOSpeedMode mode = IOSpeedMode.NORMAL;
         private long cooldownUntil = -1;
         private long lastSuccess = Long.MIN_VALUE;
@@ -209,6 +211,10 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         private int latestGap = 1;
         private int predictedGap = 1;
         private int idleDelay = 1;
+        private int coldProbes;
+        private int stableSlowCycles;
+        private int failedSlowAudits;
+        private boolean auditedThisCycle;
         private boolean emptySinceSuccess;
 
         long cooldownUntil() { return cooldownUntil; }
@@ -218,6 +224,10 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
             cooldownUntil = -1;
             lastSuccess = Long.MIN_VALUE;
             previousGap = latestGap = predictedGap = idleDelay = 1;
+            coldProbes = 0;
+            stableSlowCycles = 0;
+            failedSlowAudits = 0;
+            auditedThisCycle = false;
             emptySinceSuccess = false;
         }
 
@@ -226,6 +236,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
             long elapsed = lastSuccess == Long.MIN_VALUE ? 0 : now - lastSuccess;
             int gap = emptySinceSuccess && elapsed > 0 && elapsed < ACTIVE_LEARNING_TICKS
                     ? (int) elapsed : 1;
+            int oldPredicted = predictedGap;
             predictedGap = gap == 1 ? 1
                     : Math.max(Math.min(previousGap, latestGap),
                             Math.min(Math.max(previousGap, latestGap), gap));
@@ -234,6 +245,24 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
             lastSuccess = now;
             emptySinceSuccess = false;
             idleDelay = 1;
+            coldProbes = 0;
+            if (predictedGap >= 4 && predictedGap == oldPredicted) {
+                if (gap < predictedGap) {
+                    // Halfway audit succeeded early: audit immediately on the next cycle so
+                    // the 3-sample median and upstream provider cadence both halve together.
+                    stableSlowCycles = 2;
+                    failedSlowAudits = 0;
+                } else {
+                    if (auditedThisCycle && failedSlowAudits < 8) {
+                        failedSlowAudits++;
+                    }
+                    stableSlowCycles++;
+                }
+            } else {
+                stableSlowCycles = 0;
+                failedSlowAudits = 0;
+            }
+            auditedThisCycle = false;
             // A drained output may immediately refill, regardless of the estimate.
             cooldownUntil = now + 1;
         }
@@ -243,13 +272,36 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
             emptySinceSuccess = true;
             long elapsed = lastSuccess == Long.MIN_VALUE ? ACTIVE_LEARNING_TICKS : now - lastSuccess;
             if (elapsed >= 0 && elapsed < ACTIVE_LEARNING_TICKS) {
-                cooldownUntil = now + Math.max(1, predictedGap - (int) elapsed);
+                int remaining = predictedGap - (int) elapsed;
+                if (!auditedThisCycle && predictedGap >= 4 && remaining >= 3 && failedSlowAudits < 2) {
+                    int auditInterval = 2 << failedSlowAudits;
+                    if (stableSlowCycles >= auditInterval) {
+                        auditedThisCycle = true;
+                        stableSlowCycles = 0;
+                        cooldownUntil = now + Math.max(1, remaining / 2);
+                        return;
+                    }
+                }
+                cooldownUntil = now + Math.max(1, remaining);
             } else {
                 // Cold inventories retain bounded polling without reacting to unrelated
-                // block-entity dirty marks. FAST may wait up to 20 ticks for new output.
+                // block-entity dirty marks. Once at the cap, stagger by 1 tick so
+                // 20-tick periodic windows do not phase-lock on a single remainder.
                 int maximum = mode == IOSpeedMode.FAST ? FAST_CD_MAX : NORMAL_CD_MAX;
-                idleDelay = Math.min(maximum, idleDelay + Math.max(1, maximum / 10));
-                cooldownUntil = now + idleDelay;
+                int delay;
+                if (idleDelay < maximum) {
+                    idleDelay = Math.min(maximum, idleDelay + Math.max(1, maximum / 10));
+                    delay = idleDelay;
+                } else {
+                    int staggerEvery = mode == IOSpeedMode.FAST ? FAST_COLD_STAGGER_EVERY : 1;
+                    if (++coldProbes >= staggerEvery) {
+                        coldProbes = 0;
+                        delay = maximum - 1;
+                    } else {
+                        delay = maximum;
+                    }
+                }
+                cooldownUntil = now + delay;
             }
         }
 
@@ -326,17 +378,47 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
 
         @Nullable
         AEItemKey keyForSlot(int slot, ItemStack stack) {
+            return keyForSlot(slot, stack, null);
+        }
+
+        @Nullable
+        AEItemKey keyForSlot(
+                int slot,
+                ItemStack stack,
+                @Nullable it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap<net.minecraft.world.item.Item, AEItemKey> plainKeyPool) {
             if (stack.isEmpty()) return null;
-            if (slotKeys == null || slot >= slotKeys.length) return AEItemKey.of(stack);
+            if (slotKeys == null || slot >= slotKeys.length) {
+                return resolveItemKey(stack, plainKeyPool);
+            }
             var key = slotKeys[slot];
             // Handlers may mutate a returned stack in place. Compare against
             // the key's immutable snapshot, never the live stack's identity.
             if (key == null || !key.matches(stack)) {
                 forgetDrain(slot);
-                key = AEItemKey.of(stack);
+                key = resolveItemKey(stack, plainKeyPool);
                 slotKeys[slot] = key;
             }
             return key;
+        }
+
+        @Nullable
+        private static AEItemKey resolveItemKey(
+                ItemStack stack,
+                @Nullable it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap<net.minecraft.world.item.Item, AEItemKey> plainKeyPool) {
+            if (plainKeyPool != null && !stack.hasTag()) {
+                var item = stack.getItem();
+                var canonical = plainKeyPool.get(item);
+                if (canonical != null && canonical.matches(stack)) {
+                    return canonical;
+                }
+                canonical = AEItemKey.of(stack);
+                if (canonical != null && canonical.equals(AEItemKey.of(item))
+                        && plainKeyPool.size() < 4096) {
+                    plainKeyPool.put(item, canonical);
+                }
+                return canonical;
+            }
+            return AEItemKey.of(stack);
         }
 
         void clear() {
@@ -460,6 +542,8 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     static final class ConnectionState {
         final Map<AEKeyType, CooldownTracker> importCDs = new IdentityHashMap<>();
         final Map<AEKeyType, CooldownTracker> exportCDs = new IdentityHashMap<>();
+        final Map<AEKeyType, IoScheduledEntry> importEntries = new IdentityHashMap<>(2);
+        final Map<AEKeyType, IoScheduledEntry> exportEntries = new IdentityHashMap<>(2);
         final Map<AEKey, ExportTransferState> exportTransfers = new HashMap<>();
         final Map<AEKeyType, InterfaceExportPlan> exportPlans = new IdentityHashMap<>();
         final ImportSlotKeyCache importSlotKeys = new ImportSlotKeyCache();
@@ -482,6 +566,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
             exportTransfers.clear();
             exportPlans.clear();
             importSlotKeys.clear();
+            storageWrapperTick = -1;
             exportStockTick = Long.MIN_VALUE;
         }
 
@@ -517,10 +602,28 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         @Nullable
         Map<AEKeyType, MEStorage> resolveWrappers(
                 ServerLevel level, WirelessConnection conn) {
+            return resolveWrappers(level, conn, true, null);
+        }
+
+        @Nullable
+        Map<AEKeyType, MEStorage> resolveWrappers(
+                ServerLevel level, WirelessConnection conn,
+                boolean forceBlockEntityCheck,
+                @Nullable java.util.function.Predicate<AEKeyType> keyTypeFilter) {
+            long gt = level.getGameTime();
+            if (!forceBlockEntityCheck && storageBERef != null
+                    && storageStrategies != null && storageWrappers != null
+                    && gt >= storageWrapperTick && gt - storageWrapperTick < WRAPPER_REFRESH_TICKS) {
+                var cachedBe = storageBERef.get();
+                if (cachedBe != null && !cachedBe.isRemoved()) {
+                    return storageWrappers;
+                }
+            }
             BlockEntity be = level.getBlockEntity(conn.pos());
             if (be == null) {
                 storageBERef = null; storageStrategies = null;
                 storageWrappers = null; itemHandlerFace = null;
+                storageWrapperTick = -1;
                 importSlotKeys.clear();
                 exportTransfers.clear();
                 exportPlans.clear();
@@ -539,7 +642,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
                 exportStockTick = Long.MIN_VALUE;
                 itemHandlerFace = conn.boundFace();
             }
-            return refreshWrappers(level.getGameTime());
+            return refreshWrappers(gt, keyTypeFilter);
         }
 
         @Nullable
@@ -554,14 +657,27 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
 
         @Nullable
         Map<AEKeyType, MEStorage> refreshWrappers(long gt) {
+            return refreshWrappers(gt, null);
+        }
+
+        @Nullable
+        Map<AEKeyType, MEStorage> refreshWrappers(
+                long gt, @Nullable java.util.function.Predicate<AEKeyType> keyTypeFilter) {
             if (storageStrategies.isEmpty()) return null;
             if (storageWrappers == null
                     || gt < storageWrapperTick || gt - storageWrapperTick >= WRAPPER_REFRESH_TICKS) {
-                var map = new IdentityHashMap<AEKeyType, MEStorage>(
-                        storageStrategies.size());
+                Map<AEKeyType, MEStorage> map;
+                if (storageWrappers != null && storageWrappers.getClass() == IdentityHashMap.class) {
+                    map = storageWrappers;
+                    map.clear();
+                } else {
+                    map = new IdentityHashMap<>(storageStrategies.size());
+                }
                 for (var e : storageStrategies.entrySet()) {
+                    var type = e.getKey();
+                    if (keyTypeFilter != null && !keyTypeFilter.test(type)) continue;
                     var w = e.getValue().createWrapper(false, Runnables.doNothing());
-                    if (w != null) map.put(e.getKey(), w);
+                    if (w != null) map.put(type, w);
                 }
                 storageWrappers = map;
                 storageWrapperTick = gt;
@@ -572,7 +688,6 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
 
     // ── Energy timing wheel ──────────────────────────────────────────────
 
-    private record IoEntryKey(WirelessConnection conn, AEKeyType keyType, IoDirection direction) {}
     record ExportConfigEntry(AEKey key, long maxAmount) {}
 
     record ImportBufferFlushResult(
@@ -805,13 +920,14 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     @SuppressWarnings("unchecked")
     private final List<IoScheduledEntry>[] ioWheel = new ArrayList[IO_WHEEL_SLOTS];
     { for (int i = 0; i < IO_WHEEL_SLOTS; i++) ioWheel[i] = new ArrayList<>(); }
-    private final Map<IoEntryKey, IoScheduledEntry> ioEntries = new HashMap<>();
+    private int ioEntryCount;
     private final List<IoScheduledEntry> dueIoEntries = new ArrayList<>();
     private final ImportBackpressureWaiters importBackpressureWaiters = new ImportBackpressureWaiters();
     private long lastIOWheelTick = -1;
     private long lastIOEntryRefreshTick = Long.MIN_VALUE;
     private int ioScheduleGeneration = 1;
     private boolean ioWheelDirty = true;
+    private final DirectedEnergyCache directedEnergyCache = new DirectedEnergyCache();
 
     // ── Instance fields ──────────────────────────────────────────────────
 
@@ -1129,6 +1245,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         super.setBlockState(state);
         if (oldDirection != getTargetDirection() && normalConnectionStates != null) {
             normalConnectionStates.clear();
+            if (directedEnergyCache != null) directedEnergyCache.clear();
             if (level instanceof ServerLevel) wakeWirelessIo();
         }
     }
@@ -1146,6 +1263,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
 
     public void invalidateInductionCardCache() {
         inductionCardCacheDirty = true;
+        directedEnergyCache.clear();
         wakeWirelessIo();
     }
 
@@ -1281,6 +1399,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         validEnergyTargetsVersion++;
         connectionStates.clear();
         normalConnectionStates.clear();
+        directedEnergyCache.clear();
         resetIOWheel();
         wirelessDistributor.clearTickState(true);
         alertGridTicker();
@@ -1291,7 +1410,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
             slot.clear();
         }
         dueIoEntries.clear();
-        ioEntries.clear();
+        ioEntryCount = 0;
         importBackpressureWaiters.clear();
         lastIOWheelTick = -1;
         lastIOEntryRefreshTick = Long.MIN_VALUE;
@@ -1320,7 +1439,6 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     private void invalidateExportConfigCache() {
         exactImportPlan = null;
         exportConfigCache.clear();
-        exportConfigCacheTick = Long.MIN_VALUE;
         exportConfigCacheValid = false;
         exportBlacklistCache = Set.of();
         exportBlacklistTick = -1;
@@ -1379,8 +1497,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
                 origin.dimension(), getBlockPos(), conn.dimension(), conn.pos())) {
             return null;
         }
-        var tl = origin.getServer().getLevel(conn.dimension());
-        return (tl != null && tl.isLoaded(conn.pos())) ? tl : null;
+        return origin.isLoaded(conn.pos()) ? origin : null;
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -1422,7 +1539,25 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
                 !importBuffer.isEmpty() || !passiveInput.isEmpty(),
                 !connections.isEmpty(),
                 hasAutoImportWork(),
-                exportMode == ExportMode.AUTO);
+                hasActiveExportWork());
+    }
+
+    private boolean hasActiveExportWork() {
+        if (exportMode != ExportMode.AUTO) return false;
+        refreshExportConfigCache();
+        return !exportConfigCache.isEmpty();
+    }
+
+    private boolean hasExportEntriesForType(AEKeyType keyType) {
+        if (exportMode != ExportMode.AUTO) return false;
+        refreshExportConfigCache();
+        return exportConfigCache.containsKey(keyType);
+    }
+
+    private boolean isKeyTypeNeeded(AEKeyType keyType, boolean activeImport, boolean activeExport) {
+        if (!isWirelessIoKeyType(keyType)) return false;
+        return (activeImport && isImportKeyTypeAllowed(keyType))
+                || (activeExport && hasExportEntriesForType(keyType));
     }
 
     public void tickGridItemIo() {
@@ -1461,7 +1596,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         flushImportBuffer(meStorage, source, now);
 
         boolean activeImport = hasAutoImportWork();
-        boolean activeExport = exportMode == ExportMode.AUTO;
+        boolean activeExport = hasActiveExportWork();
         if (!activeImport && !activeExport) return;
 
         for (var direction : normalIoDirections()) {
@@ -1472,7 +1607,8 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
                     direction.getOpposite());
             var state = normalConnectionStates.computeIfAbsent(
                     direction, ignored -> new ConnectionState());
-            var wrappers = state.resolveWrappers(sl, conn);
+            var wrappers = state.resolveWrappers(sl, conn, true,
+                    type -> isKeyTypeNeeded(type, activeImport, activeExport));
             if (wrappers == null) continue;
 
             for (var wrapperEntry : wrappers.entrySet()) {
@@ -1482,7 +1618,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
                 if (activeImport && isImportKeyTypeAllowed(keyType)) {
                     runNormalImportIfDue(state, keyType, wrapper, source, now);
                 }
-                if (activeExport) {
+                if (activeExport && hasExportEntriesForType(keyType)) {
                     runNormalExportIfDue(state, keyType, wrapper, meStorage, source, now);
                 }
             }
@@ -1537,7 +1673,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         flushImportBuffer(meStorage, source, now);
 
         boolean activeImport = hasAutoImportWork();
-        boolean activeExport = exportMode == ExportMode.AUTO;
+        boolean activeExport = hasActiveExportWork();
         if (!activeImport && !activeExport) return;
 
         var valid = getOrRefreshValidConnections(sl, now);
@@ -1547,6 +1683,8 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         pollIOWheel(now);
         importBackpressureWaiters.resumeReady(keyTypeLockUntil, now, dueIoEntries);
 
+        java.util.function.Predicate<AEKeyType> neededFilter =
+                type -> isKeyTypeNeeded(type, activeImport, activeExport);
         for (var entry : dueIoEntries) {
             if (!isEntryStillValid(entry)) continue;
 
@@ -1562,7 +1700,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
                 continue;
             }
 
-            var wrappers = entry.state.resolveWrappers(targetLevel, entry.conn);
+            var wrappers = entry.state.resolveWrappers(targetLevel, entry.conn, false, neededFilter);
             var wrapper = wrappers != null ? wrappers.get(entry.keyType) : null;
             if (wrapper == null) {
                 entry.state.cdFor(entry.keyType, entry.direction).onFail(now, ioSpeedMode);
@@ -1575,7 +1713,6 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
             } else {
                 runExport(entry.state, entry.keyType, wrapper, meStorage, source, now);
             }
-
             rescheduleEntry(entry, now);
         }
         dueIoEntries.clear();
@@ -1605,22 +1742,21 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     private void refreshIOEntries(ServerLevel sl, List<WirelessConnection> valid,
                                    int start, int end, long now,
                                    boolean activeImport, boolean activeExport) {
+        java.util.function.Predicate<AEKeyType> neededFilter =
+                type -> isKeyTypeNeeded(type, activeImport, activeExport);
         for (int index = start; index < end; index++) {
             var conn = valid.get(index);
             var state = getOrCreateState(conn);
             var targetLevel = resolveTargetLevel(sl, conn);
             if (targetLevel == null) continue;
-            // Align wrapper refresh and type discovery in the same slice.
-            // Separate deadlines could take 20 + 20 ticks to discover a type.
-            state.storageWrappers = null;
-            var wrappers = state.resolveWrappers(targetLevel, conn);
-            if (wrappers == null) continue;
+            var wrappers = state.resolveWrappers(targetLevel, conn, true, neededFilter);
+            if (wrappers == null || wrappers.isEmpty()) continue;
             for (var keyType : wrappers.keySet()) {
                 if (!isWirelessIoKeyType(keyType)) continue;
                 if (activeImport && isImportKeyTypeAllowed(keyType)) {
                     ensureIOEntry(conn, state, keyType, IoDirection.IMPORT, now);
                 }
-                if (activeExport) {
+                if (activeExport && hasExportEntriesForType(keyType)) {
                     ensureIOEntry(conn, state, keyType, IoDirection.EXPORT, now);
                 }
             }
@@ -1629,13 +1765,15 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
 
     private void ensureIOEntry(WirelessConnection conn, ConnectionState state,
                                AEKeyType keyType, IoDirection direction, long now) {
-        var key = new IoEntryKey(conn, keyType, direction);
-        if (ioEntries.containsKey(key)) {
+        var entries = direction == IoDirection.IMPORT ? state.importEntries : state.exportEntries;
+        var existing = entries.get(keyType);
+        if (existing != null && existing.generation == ioScheduleGeneration) {
             return;
         }
         var entry = new IoScheduledEntry(conn, state, keyType, direction, ioScheduleGeneration);
         entry.state.cdFor(keyType, direction).reset(ioSpeedMode);
-        ioEntries.put(key, entry);
+        entries.put(keyType, entry);
+        ioEntryCount++;
         scheduleEntryAt(entry, now + 1);
     }
 
@@ -1668,9 +1806,8 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     private boolean isEntryStillValid(IoScheduledEntry entry) {
         if (entry.generation != ioScheduleGeneration) return false;
         if (!isWirelessIoKeyType(entry.keyType)) return false;
-        if (connectionStates.get(entry.conn) != entry.state) return false;
         if (entry.direction == IoDirection.IMPORT) return hasAutoImportWork() && isImportKeyTypeAllowed(entry.keyType);
-        return exportMode == ExportMode.AUTO;
+        return hasExportEntriesForType(entry.keyType);
     }
 
     private void scheduleEntryAt(IoScheduledEntry entry, long dueTick) {
@@ -1697,8 +1834,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         if (handler != null) {
             // NORMAL observes each occupied output slot in the existing drain
             // pass. Empty unrelated slots are never counted as output capacity.
-            moved = scanItemHandlerSlots(handler, state.importSlotKeys, transferLimit, cd, now);
-            return moved;
+            return scanItemHandlerSlots(handler, state.importSlotKeys, transferLimit, cd, now);
         } else if (exactFilterKeys != null) {
             moved = extractExactImportKeys(keyType, wrapper, src, transferLimit, exactFilterKeys);
         } else {
@@ -1803,17 +1939,21 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         int slots = handler.getSlots();
         cache.prepareSlots(slots);
         boolean batching = ioSpeedMode == IOSpeedMode.NORMAL;
-        var energyAccess = new PowerCostUtil.EnergyAccess();
+        var energyAccess = passEnergyAccess;
         if (batching) cache.prepareBudgets(slots);
         int nextDrain = NORMAL_CD_MAX;
+        var blacklist = getExportBlacklist();
+        boolean hasBlacklist = !blacklist.isEmpty();
+        boolean hasFilter = importFilterKeys != null;
         for (int slot = 0; slot < slots && budget > 0; slot++) {
             var stack = handler.getStackInSlot(slot);
             if (stack.isEmpty()) {
                 if (batching) cache.forgetDrain(slot);
                 continue;
             }
-            var key = cache.keyForSlot(slot, stack);
-            if (key == null || !isImportAllowed(key)) {
+            var key = cache.keyForSlot(slot, stack, plainItemKeyCache);
+            if (key == null || (hasBlacklist && blacklist.contains(key))
+                    || (hasFilter && !importFilterMatcher.test(key))) {
                 if (batching) cache.forgetDrain(slot);
                 continue;
             }
@@ -1903,7 +2043,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
 
     private long runExport(ConnectionState state, AEKeyType keyType, MEStorage wrapper,
                            MEStorage me, IActionSource src, long now) {
-        var entries = exportEntriesForType(keyType, now);
+        var entries = exportEntriesForType(keyType);
         KeyCounter stock = null;
         IItemHandler directItemHandler = null;
         IItemHandler itemHandler = null;
@@ -1911,7 +2051,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         long next = Long.MAX_VALUE;
         // References are scoped to this target pass. Power balances and external
         // acceptance are still checked for each key, after preceding mutations.
-        var energyAccess = new PowerCostUtil.EnergyAccess();
+        var energyAccess = passEnergyAccess;
         var plan = state.exportPlan(keyType, entries);
         try {
             if (!entries.isEmpty() && keyType == AEKeyType.items()
@@ -1946,7 +2086,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
                     long inserted = directItemHandler != null && entry.key() instanceof AEItemKey itemKey
                             && entry.maxAmount() <= itemKey.getMaxStackSize()
                             ? exportItemKey(transfer, entry, directItemHandler, me, src, energyAccess, now,
-                            stock != null ? stock.get(entry.key()) : -1)
+                                    stock != null ? stock.get(entry.key()) : -1)
                             : exportKey(transfer, entry, wrapper, me, src, energyAccess, now,
                                     stock != null ? stock.get(entry.key()) : -1);
                     moved += inserted;
@@ -1969,11 +2109,52 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     private long exportItemKey(ExportTransferState transfer, ExportConfigEntry entry,
                                IItemHandler handler, MEStorage me, IActionSource src,
                                PowerCostUtil.EnergyAccess energyAccess, long now, long stockBefore) {
-        return exportBoundedItemKey(transfer, entry, handler, me, src, energyAccess,
-                () -> getMainNode().getGrid(), (key, amount) -> {
-                    addToImportBuffer(key, amount);
-                    saveImportBufferChanges(now);
-                }, ioSpeedMode, now, stockBefore);
+        var key = entry.key();
+        long requested = entry.maxAmount();
+        long target = Math.min(requested, Integer.MAX_VALUE);
+        if (target <= 0 || !(key instanceof AEItemKey itemKey)) {
+            transfer.unavailable(now, ioSpeedMode);
+            return 0;
+        }
+
+        long canAccept = insertIntoItemHandler(transfer, handler, itemKey, (int) target, true);
+        if (canAccept <= 0) {
+            if (me.extract(key, requested, Actionable.SIMULATE, src) <= 0) {
+                transfer.unavailable(now, ioSpeedMode);
+            } else {
+                transfer.rejected(now, ioSpeedMode, stockBefore);
+            }
+            return 0;
+        }
+
+        long affordable = energyAccess.maxAffordable(getMainNode().getGrid(), key, canAccept);
+        if (affordable <= 0) {
+            transfer.unavailable(now, ioSpeedMode);
+            return 0;
+        }
+
+        long extracted = me.extract(key, affordable, Actionable.MODULATE, src);
+        if (extracted <= 0) {
+            transfer.unavailable(now, ioSpeedMode);
+            return 0;
+        }
+
+        long inserted = insertIntoItemHandler(transfer, handler, itemKey, (int) extracted, false);
+        if (inserted > 0) {
+            energyAccess.consume(getMainNode().getGrid(), key, inserted);
+            boolean requestLimited = canAccept >= requested || affordable < canAccept || extracted < affordable
+                    || inserted < extracted;
+            transfer.accepted(now, inserted, requestLimited, ioSpeedMode, stockBefore);
+        } else {
+            transfer.rejected(now, ioSpeedMode);
+        }
+
+        long overflow = extracted - inserted;
+        if (overflow > 0) {
+            addToImportBuffer(key, overflow);
+            saveImportBufferChanges(now);
+        }
+        return inserted;
     }
 
     static long exportBoundedItemKey(ExportTransferState transfer, ExportConfigEntry entry,
@@ -2148,24 +2329,16 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         return inserted;
     }
 
-    private List<ExportConfigEntry> exportEntriesForType(AEKeyType keyType, long now) {
-        refreshExportConfigCache(now);
+    private List<ExportConfigEntry> exportEntriesForType(AEKeyType keyType) {
+        refreshExportConfigCache();
         var entries = exportConfigCache.get(keyType);
         return entries != null ? entries : List.of();
     }
 
-    private void refreshExportConfigCache(long now) {
-        if (exportConfigCacheTick == now) {
+    private void refreshExportConfigCache() {
+        if (exportConfigCacheValid) {
             return;
         }
-        exportConfigCacheTick = now;
-
-        int hash = computeExportConfigHash();
-        if (exportConfigCacheValid && hash == exportConfigCacheHash) {
-            return;
-        }
-
-        exportConfigCacheHash = hash;
         exportConfigCacheValid = true;
         exportConfigCache.clear();
 
@@ -2183,31 +2356,17 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         exportConfigCache.replaceAll((ignored, entries) -> List.copyOf(entries));
     }
 
-    private int computeExportConfigHash() {
-        var config = getInterfaceLogic().getConfig();
-        int hash = config.size();
-        for (int ci = 0; ci < config.size(); ci++) {
-            var key = config.getKey(ci);
-            hash = 31 * hash + (key != null ? key.hashCode() : 0);
-            hash = 31 * hash + (unlimitedSlots[ci] ? 1 : 0);
-            if (key != null && !unlimitedSlots[ci]) {
-                hash = 31 * hash + Long.hashCode(config.getAmount(ci));
-            }
-        }
-        return hash;
-    }
-
     // ── Persistent import buffer ─────────────────────────────────────────
 
     private void addToImportBuffer(AEKey key, long amount) {
         if (amount <= 0) return;
         importBufferFlushState.ensureInitialized(importBuffer);
-        Long existingAmount = importBuffer.get(key);
-        boolean newKey = existingAmount == null || existingAmount <= 0;
-        importBuffer.merge(key, amount, (oldAmount, added) ->
-                oldAmount > Long.MAX_VALUE - added ? Long.MAX_VALUE : oldAmount + added);
-        importBufferFlushState.onBuffered(key, newKey);
-        if (newKey) {
+        long prev = importBuffer.addTo(key, amount);
+        if (prev > Long.MAX_VALUE - amount) {
+            importBuffer.put(key, Long.MAX_VALUE);
+        }
+        if (prev <= 0L) {
+            importBufferFlushState.onBuffered(key, true);
             // A newly observed key is not covered by an earlier type-wide
             // rejection. Do not leave it behind the lock until the next TTL
             // merely because it arrived after the rejection pass closed.
@@ -2231,7 +2390,9 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     /** Read-only observation used by the self-contained development GameTest fixture. */
     long benchmarkBufferedImportAmount() {
         long total = 0;
-        for (long amount : importBuffer.values()) {
+        var it = importBuffer.values().iterator();
+        while (it.hasNext()) {
+            long amount = it.nextLong();
             total = total > Long.MAX_VALUE - amount ? Long.MAX_VALUE : total + amount;
         }
         return total;
@@ -2248,7 +2409,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
                 + ", connections=" + connections.size()
                 + ", valid=" + validConnectionsCache.size()
                 + ", states=" + connectionStates.size()
-                + ", entries=" + ioEntries.size()
+                + ", entries=" + ioEntryCount
                 + ", wheelDirty=" + ioWheelDirty
                 + ", bufferedKeys=" + importBuffer.size()
                 + ", bufferedAmount=" + benchmarkBufferedImportAmount();
@@ -2465,21 +2626,70 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     private void tickEnergyTransfer(ServerLevel sl) {
         if (!hasInductionCard()) return;
         var feKey = AppFluxHelper.FE_KEY; if (feKey == null) return;
-        var grid = getMainNode().getGrid(); if (grid == null) return;
+        var mainNode = getMainNode();
+        if (!mainNode.isActive() || mainNode.getGrid() == null) return;
         if (interfaceMode == InterfaceMode.WIRELESS) tickWirelessEnergy(sl);
         else if (getTargetDirection() != null)            tickNormalEnergy(sl);
     }
 
     private void tickNormalEnergy(ServerLevel sl) {
         if (!AppFluxBridge.canUseEnergyHandler()) return;
-        var grid = getMainNode().getGrid(); if (grid == null) return;
+        var mainNode = getMainNode();
+        var grid = mainNode.getGrid();
+        if (!mainNode.isActive() || grid == null) return;
+        var targetDir = getTargetDirection();
+        if (targetDir == null) return;
         // This path only runs for an explicit direction. The automatic
         // same-grid check in AppFlux would otherwise veto the player's choice.
-        var capCache = AppFluxBridge.createCapCache(sl, getBlockPos(), () -> null);
-        var target = WirelessEnergyAPI.resolveEnergyTarget(capCache, getTargetDirection().getOpposite());
+        var target = directedEnergyCache.resolve(sl, getBlockPos(), targetDir);
         if (target == null) return;
         var storage = grid.getStorageService();
         WirelessEnergyAPI.sendToTarget(target, storage, machineSource, AppFluxBridge.TRANSFER_RATE);
+    }
+
+    private final class DirectedEnergyCache {
+        @Nullable private ServerLevel cachedLevel;
+        @Nullable private Direction cachedDirection;
+        @Nullable private BlockPos cachedHostPos;
+        @Nullable private Object capCache;
+        @Nullable private WeakReference<BlockEntity> targetBeRef;
+        @Nullable private com.moakiee.ae2lt.logic.energy.TargetAccess cachedTarget;
+        @Nullable
+        com.moakiee.ae2lt.logic.energy.TargetAccess resolve(ServerLevel sl, BlockPos hostPos, Direction targetDir) {
+            if (capCache == null || cachedLevel != sl || cachedDirection != targetDir
+                    || !hostPos.equals(cachedHostPos)) {
+                clear();
+                cachedLevel = sl;
+                cachedDirection = targetDir;
+                cachedHostPos = hostPos;
+                capCache = AppFluxBridge.createCapCache(sl, hostPos, () -> null);
+            }
+            if (cachedTarget != null && cachedTarget.isValid()) {
+                var cachedBe = targetBeRef != null ? targetBeRef.get() : null;
+                if (cachedBe != null && !cachedBe.isRemoved()) {
+                    return cachedTarget;
+                }
+            }
+            var target = WirelessEnergyAPI.resolveEnergyTarget(capCache, targetDir.getOpposite());
+            var targetBe = sl.getBlockEntity(hostPos.relative(targetDir));
+            if (targetBe != null) {
+                targetBeRef = new WeakReference<>(targetBe);
+                cachedTarget = target;
+            } else {
+                targetBeRef = null;
+                cachedTarget = null;
+            }
+            return target;
+        }
+
+        void clear() {
+            cachedLevel = null;
+            cachedDirection = null;
+            cachedHostPos = null;
+            capCache = null;
+            targetBeRef = null;
+            cachedTarget = null;
+        }
     }
 
     // ── Wireless energy: timing-wheel scheduler ──────────────────────────
@@ -2587,6 +2797,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         // Return buffered FE where possible; refused energy remains in the
         // saved buffer or in the dismantled block item's handoff tag.
         wirelessDistributor.flushBufferToNetwork();
+        directedEnergyCache.clear();
         super.setRemoved();
     }
 
@@ -2601,6 +2812,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         frequencyBinding.onChunkUnloaded();
         unloadingChunk = true;
         wirelessDistributor.flushBufferToNetwork();
+        directedEnergyCache.clear();
         super.onChunkUnloaded();
     }
 
@@ -2780,6 +2992,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
                 : Long.MIN_VALUE;
         importBufferFlushState.rebuildFrom(importBuffer);
         keyTypeLockUntil.clear();
+        invalidateExportConfigCache();
         invalidateConnectionCache();
         refreshEjectRegistrations();
         frequencyBinding.load(d);

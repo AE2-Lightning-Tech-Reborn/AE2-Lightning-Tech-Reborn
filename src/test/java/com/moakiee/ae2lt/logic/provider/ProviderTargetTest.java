@@ -311,7 +311,7 @@ class ProviderTargetTest {
     }
 
     @Test
-    void overflowKeepsLastChunkThatAvoidedSendList() {
+    void overflowClampsRememberedChunkToOneAndSuppressesGrowth() {
         var pattern = new EmptyPattern();
         target.pushPattern(
                 pattern,
@@ -347,11 +347,11 @@ class ProviderTargetTest {
                     return new ProviderTarget.BatchChunk(copies, true, false);
                 });
 
-        assertEquals(List.of(4), nextChunks);
+        assertEquals(List.of(1), nextChunks);
     }
 
     @Test
-    void overflowOnStartingChunkDegradesNextAttempt() {
+    void overflowOnStartingChunkClampsNextAttemptToOne() {
         var pattern = new EmptyPattern();
         target.pushPattern(
                 pattern,
@@ -378,7 +378,7 @@ class ProviderTargetTest {
                     return new ProviderTarget.BatchChunk(copies, true, false);
                 });
 
-        assertEquals(List.of(2), nextChunks);
+        assertEquals(List.of(1), nextChunks);
     }
 
     @Test

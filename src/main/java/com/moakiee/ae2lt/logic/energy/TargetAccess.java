@@ -15,6 +15,8 @@ package com.moakiee.ae2lt.logic.energy;
  * lazily loaded together with AppFlux types).
  */
 public interface TargetAccess {
+    default boolean isValid() { return true; }
+
 
     default com.moakiee.ae2lt.logic.management.PowerTelemetry.Target telemetryTarget() { return null; }
 

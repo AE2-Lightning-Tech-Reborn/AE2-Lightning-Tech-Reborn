@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.mixin;
 
+import com.moakiee.ae2lt.crafting.report.AutoLoopSummary;
 import java.util.concurrent.Future;
 
 import org.spongepowered.asm.mixin.Mixin;
@@ -106,6 +107,14 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
     private UnencodedLoopSync ae2lt$unencodedLoops;
 
     @Unique
+    @GuiSync(30_104)
+    private AutoLoopSummary ae2lt$autoLoop;
+
+    @Unique
+    @GuiSync(30_105)
+    private boolean ae2lt$loopSearchLimit;
+
+    @Unique
     @GuiSync(30_103)
     private MissingSeedSync ae2lt$missingSeeds;
 
@@ -121,6 +130,8 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
     @Inject(method = "planJob", at = @At("HEAD"))
     private void ae2lt$resetReportDiagnostics(
             CallbackInfoReturnable<Boolean> cir) {
+        ae2lt$loopSearchLimit = false;
+        ae2lt$autoLoop = AutoLoopSummary.NONE;
         ae2lt$showReport = false;
         ae2lt$calculationNanos = 0L;
         ae2lt$replanDelay = 0;
@@ -130,6 +141,8 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
 
     @Unique
     private void ae2lt$clearLoopDiagnostics() {
+        ae2lt$autoLoop = AutoLoopSummary.NONE;
+        ae2lt$loopSearchLimit = false;
         ae2lt$diagnosis = UnencodedLoopDiagnostics.Diagnosis.EMPTY;
         ae2lt$unencodedLoops = ae2lt$diagnosis.sync();
         ae2lt$missingSeeds = MissingSeedSync.none();
@@ -159,11 +172,23 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
         }
         ae2lt$clearLoopDiagnostics();
         if (result != null && ae2lt$serverMenu) {
-            var menu = (CraftConfirmMenu) (Object) this;
-            ae2lt$diagnosis = UnencodedLoopDiagnostics.diagnose(getGrid(), menu.getPlayer().level(), result);
+            ae2lt$loopSearchLimit = CraftingReportDiagnostics.reachedLoopSearchLimit(result);
+            ae2lt$autoLoop = AutoLoopSummary.of(result);
+            ae2lt$diagnosis = UnencodedLoopDiagnostics.diagnose(
+                    getGrid(), ((CraftConfirmMenu) (Object) this).getPlayer().level(), result);
             ae2lt$unencodedLoops = ae2lt$diagnosis.sync();
             if (ae2lt$shouldShowReport()) ae2lt$missingSeeds = MissingSeedSync.diagnose(result);
         }
+    }
+
+    @Override
+    public boolean ae2lt$reachedLoopSearchLimit() {
+        return ae2lt$loopSearchLimit;
+    }
+
+    @Override
+    public AutoLoopSummary ae2lt$getAutoLoop() {
+        return ae2lt$autoLoop;
     }
 
     @Override

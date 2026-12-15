@@ -846,6 +846,8 @@ public class AE2LightningTech {
         FrequencyApi.setProvider(new FrequencyApiBridge());
         BatchExecutor.registerBatchEligibilityRule(BatchPatternEligibility::isEligible);
         event.enqueueWork(() -> {
+            com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine.registerLoopFallback(
+                    com.moakiee.ae2lt.logic.tianshu.loop.AutoLoopPlanning::capture);
             com.moakiee.ae2lt.logic.management.RemoteDeviceLocator.register();
             com.moakiee.ae2lt.event.FloatingMatterBrewingHandler.register();
             appeng.api.networking.GridServices.register(
