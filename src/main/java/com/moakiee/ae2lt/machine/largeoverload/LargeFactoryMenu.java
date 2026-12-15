@@ -106,7 +106,10 @@ public final class LargeFactoryMenu extends AEBaseMenu {
         if (id == MODE && host instanceof LargeFactoryHatchBlockEntity hatch) hatch.togglePassive();
         else if (id == BUILD && controller != null && player instanceof ServerPlayer server) controller.startBuild(server);
         else if (id == POWER && controller != null) controller.toggleNetworkEnergy();
-        else if (id == SCAN && controller != null) controller.requestScan();
+        else if (id == SCAN && controller != null) {
+            if (player instanceof ServerPlayer server) controller.diagnose(server);
+            else controller.requestScan();
+        }
         else if ((id == ENTRIES_PREVIOUS || id == ENTRIES_NEXT) && host instanceof LargeFactoryHatchBlockEntity hatch) {
             int maxPage = Math.max(0, (hatch.entries().size() - 1) / 6);
             entryPage = Math.clamp(entryPage + (id == ENTRIES_NEXT ? 1 : -1), 0, maxPage);
@@ -145,14 +148,14 @@ public final class LargeFactoryMenu extends AEBaseMenu {
                     recipe == null ? 0 : recipe.lightning().highVoltage(), recipe == null ? 0 : recipe.lightning().extremeHighVoltage()));
         }
         var issues = new ArrayList<LargeFactorySnapshot.Issue>();
-        if (controller != null && controller.lastScan() != null) for (var issue : controller.lastScan().diagnostics().stream().limit(6).toList()) {
+        if (controller != null && controller.lastScan() != null) for (var issue : controller.lastScan().diagnostics().stream().limit(14).toList()) {
             issues.add(new LargeFactorySnapshot.Issue(issue.problem().name().toLowerCase(java.util.Locale.ROOT), issue.position(),
                     issue.expected() == null ? "" : issue.expected().name().toLowerCase(java.util.Locale.ROOT)));
         }
-        if (controller != null && issues.size() < 7) {
+        if (controller != null && issues.size() < 16) {
             int[] missing = controller.missing();
             if (missing[0] > 0) issues.add(new LargeFactorySnapshot.Issue("missing_frames", controller.getBlockPos(), Integer.toString(missing[0])));
-            if (missing[1] > 0) issues.add(new LargeFactorySnapshot.Issue("missing_casings", controller.getBlockPos(), Integer.toString(missing[1])));
+            if (missing[1] > 0 && issues.size() < 16) issues.add(new LargeFactorySnapshot.Issue("missing_casings", controller.getBlockPos(), Integer.toString(missing[1])));
         }
         boolean formed = controller != null && controller.formed();
         var account = hatch == null ? null : hatch.account();

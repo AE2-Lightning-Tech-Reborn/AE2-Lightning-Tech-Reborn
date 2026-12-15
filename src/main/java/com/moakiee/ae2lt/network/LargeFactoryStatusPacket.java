@@ -41,7 +41,7 @@ public record LargeFactoryStatusPacket(int token, LargeFactorySnapshot snapshot)
                 GenericStack.STREAM_CODEC.decode(buf), buf.readBoolean(), buf.readUtf(128), buf.readUtf(256),
                 buf.readVarLong(), buf.readVarLong(), buf.readVarLong(), buf.readVarLong()));
         int issues = buf.readVarInt();
-        if (issues < 0 || issues > 8) throw new IllegalArgumentException("Invalid factory issue count");
+        if (issues < 0 || issues > 16) throw new IllegalArgumentException("Invalid factory issue count");
         var issueList = new ArrayList<LargeFactorySnapshot.Issue>();
         for (int i = 0; i < issues; i++) issueList.add(new LargeFactorySnapshot.Issue(buf.readUtf(128), buf.readBlockPos(), buf.readUtf(64)));
         return new LargeFactoryStatusPacket(token, new LargeFactorySnapshot(status, formed, passive, network, core,

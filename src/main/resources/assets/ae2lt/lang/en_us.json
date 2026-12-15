@@ -1814,5 +1814,19 @@
   "ae2lt.large_factory.passive_hint": "Auto-craft enabled entries from network inputs.",
   "ae2lt.large_factory.entry_summary": "Entries %s · Returns %s types",
   "ae2lt.large_factory.entry_summary_compact": "%s entries · %s held",
-  "ae2lt.large_factory.projection_button": "World Projection"
+  "ae2lt.large_factory.projection_button": "World Projection",
+  "ae2lt.large_factory.scan_hint": "Recheck structure, report diagnostics in chat, and highlight issues in-world.",
+  "ae2lt.large_factory.role.controller": "Controller",
+  "ae2lt.large_factory.role.frame": "Constraint Frame",
+  "ae2lt.large_factory.role.casing": "Casing",
+  "ae2lt.large_factory.role.core": "Processing Core",
+  "ae2lt.large_factory.role.hatch": "Rear Hatch or Casing",
+  "ae2lt.large_factory.role.air": "Air",
+  "ae2lt.large_factory.diag.formed": "[Large Overload Factory] Formed (%s).",
+  "ae2lt.large_factory.diag.header": "[Large Overload Factory] %s:",
+  "ae2lt.large_factory.diag.missing_at": " · Missing %s @ (%s)",
+  "ae2lt.large_factory.diag.wrong_at": " · %s should be %s @ (%s)",
+  "ae2lt.large_factory.diag.issue_at": " · %s @ (%s)",
+  "ae2lt.large_factory.diag.more": " · %s more issue(s) highlighted in-world.",
+  "ae2lt.large_factory.diag.missing_summary": " · Missing: %s frame(s), %s casing/rear slot(s) (ordinary mode needs >=1 Pattern or Crystal Hatch)."
 }

@@ -969,5 +969,19 @@
   "ae2lt.large_factory.active_hint": "MEクラフト要求に応じて加工します。",
   "ae2lt.large_factory.passive_hint": "有効な項目をネットワーク素材から自動生産します。",
   "ae2lt.large_factory.entry_summary": "項目 %s · 返却待ち %s種",
-  "ae2lt.large_factory.entry_summary_compact": "%s件 · 返却待ち %s"
+  "ae2lt.large_factory.entry_summary_compact": "%s件 · 返却待ち %s",
+  "ae2lt.large_factory.scan_hint": "構造を再検査し、チャット診断とワールド内の強調表示を行います。",
+  "ae2lt.large_factory.role.controller": "コントローラー",
+  "ae2lt.large_factory.role.frame": "拘束フレーム",
+  "ae2lt.large_factory.role.casing": "筐体",
+  "ae2lt.large_factory.role.core": "処理コア",
+  "ae2lt.large_factory.role.hatch": "背面ハッチまたは筐体",
+  "ae2lt.large_factory.role.air": "空気",
+  "ae2lt.large_factory.diag.formed": "[大型オーバーロード加工工場] 構造が形成されました（%s）。",
+  "ae2lt.large_factory.diag.header": "[大型オーバーロード加工工場] %s：",
+  "ae2lt.large_factory.diag.missing_at": " ・ %s が不足 @ (%s)",
+  "ae2lt.large_factory.diag.wrong_at": " ・ %s → %s が必要 @ (%s)",
+  "ae2lt.large_factory.diag.issue_at": " ・ %s @ (%s)",
+  "ae2lt.large_factory.diag.more": " ・ 他 %s 件の問題をワールド内に強調表示中。",
+  "ae2lt.large_factory.diag.missing_summary": " ・ 不足：フレーム %s、筐体／背面枠 %s（通常モードは背面加工ハッチ1個以上必須）。"
 }

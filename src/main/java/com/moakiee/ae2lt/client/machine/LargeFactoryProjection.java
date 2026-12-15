@@ -1,12 +1,17 @@
 package com.moakiee.ae2lt.client.machine;
 
+import java.util.ArrayList;
+import java.util.List;
+import appeng.client.render.overlay.OverlayRenderType;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipe;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryComponent;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryControllerBlock;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRegistration;
+import com.moakiee.ae2lt.machine.largeoverload.LargeFactorySnapshot;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryStructure;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -17,6 +22,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -24,6 +30,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.model.data.ModelData;
+import org.joml.Quaternionf;
 
 /** One local, read-only projection, using the same cells as the recipe viewers. */
 @EventBusSubscriber(modid = AE2LightningTech.MODID, value = Dist.CLIENT)
@@ -32,6 +39,14 @@ public final class LargeFactoryProjection {
     private static BlockPos anchor;
     private static Direction facing;
     private static MultiblockStructureRecipe recipe;
+    private static ClientLevel issueLevel;
+    private static List<IssueBox> issueBoxes = List.of();
+    private static long issueExpires;
+    private static boolean pendingScanHighlight;
+    private static final Quaternionf CAMERA_ROTATION = new Quaternionf();
+    private static final long ISSUE_HIGHLIGHT_MS = 12_000L;
+
+    private record IssueBox(BlockPos pos, boolean missing) { }
 
     private LargeFactoryProjection() { }
 
@@ -74,9 +89,93 @@ public final class LargeFactoryProjection {
         client.player.closeContainer();
     }
 
+    public static void expectScanHighlight() { pendingScanHighlight = true; }
+
+    public static void onSnapshotReceived(LargeFactorySnapshot snapshot) {
+        if (snapshot.formed()) {
+            clearIssues();
+            pendingScanHighlight = false;
+            return;
+        }
+        if (!pendingScanHighlight) return;
+        pendingScanHighlight = false;
+        highlightIssues(snapshot.issues());
+    }
+
+    public static void highlightIssues(List<LargeFactorySnapshot.Issue> issues) {
+        var client = Minecraft.getInstance();
+        if (client.level == null || issues == null || issues.isEmpty()) {
+            clearIssues();
+            return;
+        }
+        var seen = new java.util.HashSet<BlockPos>();
+        var list = new ArrayList<IssueBox>();
+        for (var issue : issues) {
+            if (issue.problem().startsWith("missing_frames") || issue.problem().startsWith("missing_casings")) continue;
+            var pos = issue.position().immutable();
+            if (!seen.add(pos)) continue;
+            boolean missing = "wrong_block".equals(issue.problem()) && client.level.isLoaded(pos) && client.level.getBlockState(pos).isAir();
+            list.add(new IssueBox(pos, missing));
+        }
+        if (list.isEmpty()) {
+            clearIssues();
+            return;
+        }
+        issueLevel = client.level;
+        issueBoxes = List.copyOf(list);
+        issueExpires = Util.getMillis() + ISSUE_HIGHLIGHT_MS;
+    }
+
+    private static void clearIssues() { issueLevel = null; issueBoxes = List.of(); issueExpires = 0; }
+
     private static void clear() { recipe = null; level = null; anchor = null; facing = null; }
 
-    @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event) { clear(); }
+    @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
+        clear();
+        clearIssues();
+        pendingScanHighlight = false;
+    }
+
+    @SubscribeEvent public static void renderIssues(RenderLevelStageEvent event) {
+        if (issueBoxes.isEmpty() || event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
+        var client = Minecraft.getInstance();
+        long now = Util.getMillis();
+        if (client.level == null || client.level != issueLevel || now > issueExpires) {
+            clearIssues();
+            return;
+        }
+        float pulse = (now / 350 & 1) == 0 ? 0.45f : 1.0f;
+        var pose = event.getPoseStack();
+        var camera = event.getCamera().getPosition();
+        var buffers = client.renderBuffers().bufferSource();
+        pose.pushPose();
+        try {
+            pose.mulPose(CAMERA_ROTATION.set(event.getCamera().rotation()).invert());
+            pose.translate(-camera.x, -camera.y, -camera.z);
+            var occluded = buffers.getBuffer(OverlayRenderType.getBlockHilightLineOccluded());
+            for (var item : issueBoxes) {
+                var box = new AABB(item.pos()).inflate(0.005);
+                if (item.missing()) {
+                    LevelRenderer.renderLineBox(pose, occluded, box, 1.0f, 0.72f, 0.15f, pulse * 0.75f);
+                } else {
+                    LevelRenderer.renderLineBox(pose, occluded, box, 1.0f, 0.2f, 0.2f, pulse * 0.75f);
+                }
+            }
+            buffers.endBatch(OverlayRenderType.getBlockHilightLineOccluded());
+            var direct = buffers.getBuffer(OverlayRenderType.getBlockHilightLine());
+            for (var item : issueBoxes) {
+                var box = new AABB(item.pos()).inflate(0.005);
+                if (item.missing()) {
+                    LevelRenderer.renderLineBox(pose, direct, box, 1.0f, 0.72f, 0.15f, pulse);
+                } else {
+                    LevelRenderer.renderLineBox(pose, direct, box, 1.0f, 0.2f, 0.2f, pulse);
+                }
+            }
+            buffers.endBatch(OverlayRenderType.getBlockHilightLine());
+        } finally {
+            pose.popPose();
+        }
+    }
 
     @SubscribeEvent public static void render(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS || recipe == null) return;

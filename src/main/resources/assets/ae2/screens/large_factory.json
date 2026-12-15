@@ -6,7 +6,7 @@
   ],
   "generatedBackground": {
     "width": 176,
-    "height": 212
+    "height": 228
   },
   "slots": {
     "PLAYER_INVENTORY": {
@@ -56,7 +56,7 @@
     },
     "energyBar": {
       "left": 158,
-      "top": 65
+      "top": 66
     }
   }
 }

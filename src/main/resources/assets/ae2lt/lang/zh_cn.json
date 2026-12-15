@@ -1814,5 +1814,19 @@
   "ae2lt.large_factory.passive_hint": "自动消耗网络原料持续生产已启用条目。",
   "ae2lt.large_factory.entry_summary": "条目 %s · 待返还 %s 种",
   "ae2lt.large_factory.entry_summary_compact": "%s 项 · 待返还 %s",
-  "ae2lt.large_factory.projection_button": "世界投影"
+  "ae2lt.large_factory.projection_button": "世界投影",
+  "ae2lt.large_factory.scan_hint": "检查结构，输出诊断并在世界中高亮错误与缺失方块。",
+  "ae2lt.large_factory.role.controller": "工厂控制器",
+  "ae2lt.large_factory.role.frame": "约束框架",
+  "ae2lt.large_factory.role.casing": "工厂外壳",
+  "ae2lt.large_factory.role.core": "处理核心",
+  "ae2lt.large_factory.role.hatch": "背面功能仓或外壳",
+  "ae2lt.large_factory.role.air": "空气",
+  "ae2lt.large_factory.diag.formed": "[大型过载处理工厂] 结构已成型（%s）。",
+  "ae2lt.large_factory.diag.header": "[大型过载处理工厂] %s：",
+  "ae2lt.large_factory.diag.missing_at": " · 缺失 %s @ (%s)",
+  "ae2lt.large_factory.diag.wrong_at": " · %s 应为 %s @ (%s)",
+  "ae2lt.large_factory.diag.issue_at": " · %s @ (%s)",
+  "ae2lt.large_factory.diag.more": " · 另有 %s 处问题已在世界中高亮标出。",
+  "ae2lt.large_factory.diag.missing_summary": " · 缺少：框架 %s、外壳／背面仓位 %s（普通模式背面至少 1 个样板仓或水晶仓）。"
 }

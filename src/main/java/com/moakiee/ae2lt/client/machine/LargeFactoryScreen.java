@@ -41,6 +41,7 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
     private final ToggleButton modeButton;
     private final ToggleButton powerButton;
     private final ToggleButton entriesButton;
+    private LargeFactorySnapshot lastSnapshot;
 
     public LargeFactoryScreen(LargeFactoryMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, StyleManager.loadStyleDoc(menu.machineSlots() > 0
@@ -83,7 +84,9 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
         var button = new IconButton(ignored -> send(action)) {
             @Override protected Icon getIcon() { return icon; }
             @Override public List<Component> getTooltipMessage() {
-                return action == LargeFactoryMenu.BUILD ? List.of(text(label), text("build_hint")) : List.of(text(label));
+                if (action == LargeFactoryMenu.BUILD) return List.of(text(label), text("build_hint"));
+                if (action == LargeFactoryMenu.SCAN) return List.of(text(label), text("scan_hint"));
+                return List.of(text(label));
             }
         };
         button.setMessage(text(label));
@@ -106,6 +109,7 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
         if (action == LargeFactoryMenu.PAGE_NEXT) menu.setPage(menu.page() + 1);
         if (action == LargeFactoryMenu.PAGE_PREVIOUS) menu.setPage(menu.page() - 1);
         if (action == LargeFactoryMenu.ENTRIES_VIEW) menu.setEntriesView(!menu.entriesView());
+        if (action == LargeFactoryMenu.SCAN) LargeFactoryProjection.expectScanHighlight();
         minecraft.gameMode.handleInventoryButtonClick(menu.containerId, action);
     }
     @Override protected void init() {
@@ -132,24 +136,38 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
         entriesButton.setState(menu.entriesView());
         powerButton.setState(menu.snapshot.networkEnergy());
         powerButton.active = menu.component == LargeFactoryComponent.CONTROLLER || menu.snapshot.formed();
+        if (menu.snapshot != lastSnapshot) {
+            lastSnapshot = menu.snapshot;
+            LargeFactoryProjection.onSnapshotReceived(menu.snapshot);
+        }
     }
     @Override public void drawBG(GuiGraphics graphics, int x, int y, int mouseX, int mouseY, float partialTick) {
         super.drawBG(graphics, x, y, mouseX, mouseY, partialTick);
         if (menu.machineSlots() > 0) {
-            panel(graphics, x + 7, y + 105, 162, 14);
+            panel(graphics, x + 7, y + 107, 162, 14);
         } else {
             panel(graphics, x + 7, y + 20, 162, 66);
-            // Recessed 1px frame around the 6x18 energy bar at (158, 65).
-            graphics.fill(x + 157, y + 64, x + 165, y + 84, 0xFF373737);
-            graphics.fill(x + 158, y + 65, x + 164, y + 83, 0xFF8B8B8B);
+            // Recessed 1px frame around the 6x18 energy bar at (158, 66).
+            graphics.fill(x + 157, y + 65, x + 165, y + 85, 0xFF5A5D6A);
+            graphics.fill(x + 158, y + 66, x + 164, y + 84, 0xFF969AA8);
         }
         if (menu.entriesView()) {
             panel(graphics, x + ENTRY_PANEL_X, y + ENTRY_PANEL_Y, ENTRY_PANEL_W, ENTRY_PANEL_H);
             drawEntryRowsBg(graphics, x, y, mouseX, mouseY);
         }
         for (var slot : menu.slots) if (slot.isActive()) {
-            Icon.SLOT_BACKGROUND.getBlitter().dest(x + slot.x - 1, y + slot.y - 1).blit(graphics);
+            drawSlotFrame(graphics, x + slot.x - 1, y + slot.y - 1);
         }
+    }
+    private static void drawSlotFrame(GuiGraphics graphics, int x, int y) {
+        // Recessed 18x18 slot border matching AE2's light grey panel palette.
+        graphics.fill(x, y, x + 18, y + 1, 0xFF5A5D6A);
+        graphics.fill(x, y + 1, x + 1, y + 17, 0xFF5A5D6A);
+        graphics.fill(x + 1, y + 17, x + 18, y + 18, 0xFFF4F5F8);
+        graphics.fill(x + 17, y + 1, x + 18, y + 17, 0xFFF4F5F8);
+        graphics.fill(x + 17, y, x + 18, y + 1, 0xFF9EA2B0);
+        graphics.fill(x, y + 17, x + 1, y + 18, 0xFF9EA2B0);
+        graphics.fill(x + 1, y + 1, x + 17, y + 17, 0xFF969AA8);
     }
     private void drawEntryRowsBg(GuiGraphics graphics, int x, int y, int mouseX, int mouseY) {
         var rows = menu.snapshot.rows();
@@ -196,32 +214,32 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
             graphics.drawString(font, page, 168 - font.width(page), 21, color, false);
         }
         if (menu.machineSlots() > 0) {
-            Icon.S_MACHINE.getBlitter().dest(10, 106).blit(graphics);
+            Icon.S_MACHINE.getBlitter().dest(10, 108).blit(graphics);
             Component summary = menu.component == LargeFactoryComponent.PROCESS_CORE_HATCH
                     ? Component.literal(installedProcessCores() + " / 8")
                     : fit(text("entry_summary_compact", s.entryCount(), s.pendingTypes()), 82);
             int summaryW = font.width(summary);
             int statusMaxW = Math.max(40, 165 - 24 - summaryW - 6);
-            graphics.drawString(font, fit(text("status." + s.status()), statusMaxW), 24, 108, color, false);
-            graphics.drawString(font, summary, 165 - summaryW, 108, color, false);
+            graphics.drawString(font, fit(text("status." + s.status()), statusMaxW), 24, 110, color, false);
+            graphics.drawString(font, summary, 165 - summaryW, 110, color, false);
         } else {
             Icon.S_MACHINE.getBlitter().dest(12, 24).blit(graphics);
             graphics.drawString(font, fit(text("status." + s.status()), 136), 28, 26, color, false);
             Icon.S_PROCESSOR.getBlitter().dest(12, 39).blit(graphics);
             graphics.drawString(font, fit(text("core." + s.core()), 136), 28, 41, color, false);
-            Icon.SCHEDULING_DEFAULT.getBlitter().dest(10, 52).blit(graphics);
+            Icon.SCHEDULING_DEFAULT.getBlitter().dest(10, 51).blit(graphics);
             String limit = s.operationsPerTick() == LargeFactoryOperationBudget.UNLIMITED
                     ? text("unlimited").getString() : compact(s.operationsPerTick());
             int limitW = font.width(limit);
-            graphics.drawString(font, fit(text("operations"), Math.max(40, 164 - 28 - limitW - 6)), 28, 56, color, false);
-            graphics.drawString(font, limit, 164 - limitW, 56, color, false);
+            graphics.drawString(font, fit(text("operations"), Math.max(40, 164 - 28 - limitW - 6)), 28, 55, color, false);
+            graphics.drawString(font, limit, 164 - limitW, 55, color, false);
             Icon.POWER_UNIT_RF.getBlitter().dest(10, 67).blit(graphics);
             graphics.drawString(font, fit(Component.literal(compact(s.storedEnergy()) + " / " + compact(s.energyCapacity())), 124),
                     28, 71, color, false);
-            (s.networkEnergy() ? Icon.POWER_UNIT_AE : Icon.POWER_UNIT_RF).getBlitter().dest(10, 88).blit(graphics);
-            graphics.drawString(font, fit(text(s.networkEnergy() ? "network_energy" : "external_only"), 138), 28, 92, color, false);
-            Icon.OVERLAY_ON.getBlitter().dest(10, 102).blit(graphics);
-            graphics.drawString(font, fit(structureHint(), 138), 28, 106, color, false);
+            (s.networkEnergy() ? Icon.POWER_UNIT_AE : Icon.POWER_UNIT_RF).getBlitter().dest(10, 91).blit(graphics);
+            graphics.drawString(font, fit(text(s.networkEnergy() ? "network_energy" : "external_only"), 138), 28, 95, color, false);
+            Icon.OVERLAY_ON.getBlitter().dest(10, 108).blit(graphics);
+            graphics.drawString(font, fit(structureHint(), 138), 28, 112, color, false);
         }
     }
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {

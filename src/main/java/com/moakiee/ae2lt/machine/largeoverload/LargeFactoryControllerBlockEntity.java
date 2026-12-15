@@ -87,6 +87,62 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
                 && position.getZ() >= Math.min(a.getZ(), b.getZ()) && position.getZ() <= Math.max(a.getZ(), b.getZ());
     }
     public void requestScan() { scanRequested = true; scanCursor = null; }
+    public void diagnose(net.minecraft.server.level.ServerPlayer player) {
+        if (level == null || level.isClientSide) return;
+        if (!formed() && !executing && !builder.active()) {
+            requestScan();
+            scan(0);
+        }
+        if (formed()) {
+            var coreText = net.minecraft.network.chat.Component.translatable(
+                    "ae2lt.large_factory.core." + core.name().toLowerCase(java.util.Locale.ROOT));
+            player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
+                    "ae2lt.large_factory.diag.formed", coreText).withStyle(net.minecraft.ChatFormatting.GREEN));
+            return;
+        }
+        player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
+                "ae2lt.large_factory.diag.header",
+                net.minecraft.network.chat.Component.translatable("ae2lt.large_factory.status." + status))
+                .withStyle(net.minecraft.ChatFormatting.GOLD));
+        var diagnostics = lastScan == null ? List.<LargeFactoryStructure.Diagnostic>of() : lastScan.diagnostics();
+        int shown = Math.min(5, diagnostics.size());
+        for (int i = 0; i < shown; i++) {
+            var d = diagnostics.get(i);
+            String posText = d.position().toShortString();
+            if (d.problem() == LargeFactoryStructure.Problem.WRONG_BLOCK) {
+                var expected = net.minecraft.network.chat.Component.translatable(
+                        "ae2lt.large_factory.role." + d.expected().name().toLowerCase(java.util.Locale.ROOT));
+                if (d.actual() == LargeFactoryComponent.AIR) {
+                    player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
+                            "ae2lt.large_factory.diag.missing_at", expected, posText)
+                            .withStyle(net.minecraft.ChatFormatting.YELLOW));
+                } else {
+                    var actualName = level.isLoaded(d.position())
+                            ? level.getBlockState(d.position()).getBlock().getName()
+                            : net.minecraft.network.chat.Component.literal("?");
+                    player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
+                            "ae2lt.large_factory.diag.wrong_at", actualName, expected, posText)
+                            .withStyle(net.minecraft.ChatFormatting.RED));
+                }
+            } else {
+                var issueText = net.minecraft.network.chat.Component.translatable(
+                        "ae2lt.large_factory.issue." + d.problem().name().toLowerCase(java.util.Locale.ROOT));
+                player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
+                        "ae2lt.large_factory.diag.issue_at", issueText, posText)
+                        .withStyle(net.minecraft.ChatFormatting.RED));
+            }
+        }
+        if (diagnostics.size() > shown) {
+            player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
+                    "ae2lt.large_factory.diag.more", diagnostics.size() - shown)
+                    .withStyle(net.minecraft.ChatFormatting.GRAY));
+        }
+        if (missing[0] > 0 || missing[1] > 0) {
+            player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
+                    "ae2lt.large_factory.diag.missing_summary", missing[0], missing[1])
+                    .withStyle(net.minecraft.ChatFormatting.AQUA));
+        }
+    }
     public void suspend() {
         var previous = binding;
         if (binding != null) LargeFactoryWorld.get(level).ownership.release(binding);
@@ -161,10 +217,11 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
             completionWake = false;
         }
     }
-    private void scan() {
+    private void scan() { scan(15_000); }
+    private void scan(long sliceNanos) {
         if (formed()) { scanRequested = false; return; }
         if (scanCursor == null) scanCursor = new LargeFactoryStructure.Cursor(worldPosition, facing());
-        var scanned = scanCursor.advance(32, 15_000, level::isLoaded,
+        var scanned = scanCursor.advance(32, sliceNanos, level::isLoaded,
                 p -> LargeFactoryRegistration.component(level.getBlockState(p)), p -> {
                     if (!(level.getBlockEntity(p) instanceof FirmamentConversionCoreBlockEntity firmament)
                             || !firmament.isInsideFirmamentStarship()) return LargeFactoryStructure.FirmamentReadiness.OUTSIDE_STARSHIP;
