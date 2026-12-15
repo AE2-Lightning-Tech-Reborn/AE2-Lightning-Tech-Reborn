@@ -95,7 +95,7 @@
     "client.ClientPacketListenerShieldHitFeedbackMixin",
     "client.LocalPlayerShieldHitFeedbackMixin",
     "client.LocalPlayerPhaseMovementMixin",
-    "client.CameraPhaseFlightMixin",
+    "client.LevelRendererPhaseFlightMixin",
     "client.EntityShieldFireVisualMixin",
     "client.BigNumberEntryWidgetMixin",
     "client.BigCraftAmountScreenMixin",

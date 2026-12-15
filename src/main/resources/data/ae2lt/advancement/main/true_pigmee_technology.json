@@ -19,7 +19,7 @@
     "hyperdimensional_conversion": {
       "trigger": "minecraft:recipe_crafted",
       "conditions": {
-        "recipes": "ae2lt:hyperdimensional_pigmee_conversion"
+        "recipe_id": "ae2lt:hyperdimensional_pigmee_conversion"
       }
     }
   },

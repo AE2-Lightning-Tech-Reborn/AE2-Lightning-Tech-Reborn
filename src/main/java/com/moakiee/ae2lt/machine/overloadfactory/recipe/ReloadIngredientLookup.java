@@ -1,16 +1,12 @@
 package com.moakiee.ae2lt.machine.overloadfactory.recipe;
 
-import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.function.UnaryOperator;
 
 import com.google.gson.JsonElement;
 import com.mojang.serialization.DynamicOps;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.Identifier;
-import net.minecraft.tags.TagKey;
-import net.minecraft.world.item.Item;
+import net.minecraft.core.HolderSet;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.neoforged.neoforge.common.conditions.ICondition;
 
@@ -33,10 +29,8 @@ final class ReloadIngredientLookup implements UnaryOperator<Ingredient> {
             var key = ingredient.getValues().unwrapKey();
             if (key.isEmpty()) resolved = ingredient;
             else {
-                var items = context.getTag(key.get()).stream().map(net.minecraft.core.Holder::value).toList();
-                resolved = items.isEmpty() ? net.neoforged.neoforge.common.crafting.DifferenceIngredient.of(
-                        Ingredient.of(net.minecraft.world.item.Items.STONE), Ingredient.of(net.minecraft.world.item.Items.STONE))
-                        : Ingredient.of(items.stream());
+                var items = context.getTag(key.get());
+                resolved = items.isEmpty() ? null : Ingredient.of(HolderSet.direct(java.util.List.copyOf(items)));
             }
         } else {
             var json = Ingredient.CODEC.encodeStart(ops, ingredient).result().orElse(null);

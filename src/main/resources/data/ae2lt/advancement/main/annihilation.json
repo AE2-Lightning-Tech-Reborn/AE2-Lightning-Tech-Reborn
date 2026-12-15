@@ -19,7 +19,7 @@
     "craft_overload_tnt": {
       "trigger": "minecraft:recipe_crafted",
       "conditions": {
-        "recipes": "ae2lt:overload_tnt_from_gunpowder"
+        "recipe_id": "ae2lt:overload_tnt_from_gunpowder"
       }
     },
     "ignite_overload_tnt": {

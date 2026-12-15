@@ -19,7 +19,7 @@
     "craft_pigmee_mentalmath_unit": {
       "trigger": "minecraft:recipe_crafted",
       "conditions": {
-        "recipes": "ae2lt:pigmee_mentalmath_unit"
+        "recipe_id": "ae2lt:pigmee_mentalmath_unit"
       }
     }
   },
