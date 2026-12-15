@@ -418,8 +418,17 @@ public final class LargeFactoryClientProbe {
                 case 35 -> {
                     String viewer = net.neoforged.fml.ModList.get().isLoaded("emi") ? "emi" : "jei";
                     capture("factory-" + viewer + "-recipes-page.png");
+                    if (net.neoforged.fml.ModList.get().isLoaded("emi")) {
+                        EmiPreview.verifyAndOpenMultiOutputRecipe();
+                    } else {
+                        verifyAndOpenJeiMultiOutputRecipe();
+                    }
+                }
+                case 36 -> {
+                    String viewer = net.neoforged.fml.ModList.get().isLoaded("emi") ? "emi" : "jei";
+                    capture("factory-" + viewer + "-multi-output-page.png");
                     Files.writeString(mc.gameDirectory.toPath().resolve("factory-client-result.txt"),
-                            "PASS: display disconnect, standby, animation and idle timeout, process core dedup and controller summary, controller shared interactive preview, entries view toggle, all 12 block + 9 item independent textures verified, world projection toggle and missing/wrong-block captures, creative shell build with no materials and preserved held item, two registered " + viewer + " factory previews and unified large factory recipe page verified.\n");
+                            "PASS: display disconnect, standby, animation and idle timeout, process core dedup and controller summary, controller shared interactive preview, entries view toggle, all 12 block + 9 item independent textures verified, world projection toggle and missing/wrong-block captures, creative shell build with no materials and preserved held item, two registered " + viewer + " factory previews and unified large factory single/multi-output recipe pages verified.\n");
                     done = true; mc.stop();
                 }
             }
@@ -444,10 +453,29 @@ public final class LargeFactoryClientProbe {
         var type = com.moakiee.ae2lt.integration.jei.category.LargeOverloadFactoryCategory.TYPE;
         var recipes = manager.createRecipeLookup(type).get().toList();
         if (recipes.isEmpty()) throw new AssertionError("JEI large_overload_factory has no recipes");
-        var assemblyCore = LargeFactoryRegistration.PROCESS_CORES.get(LargeFactoryRecipeAccess.Process.ASSEMBLY).get();
-        var assemblyRecipes = recipes.stream().filter(r -> r.requiredCore().is(assemblyCore)).toList();
-        if (assemblyRecipes.isEmpty()) throw new AssertionError("JEI large_overload_factory missing assembly core recipes");
-        runtime.getRecipesGui().showRecipes(manager.getRecipeCategory(type), assemblyRecipes, List.of());
+        var controllerItem = LargeFactoryRegistration.block(LargeFactoryComponent.CONTROLLER).asItem();
+        boolean hasCatalyst = manager.createRecipeCatalystLookup(type).get()
+                .anyMatch(ing -> ing.getItemStack().map(s -> s.is(controllerItem)).orElse(false));
+        if (!hasCatalyst) throw new AssertionError("JEI large_overload_factory missing controller catalyst");
+        var assemblyCore = new net.minecraft.world.item.ItemStack(
+                LargeFactoryRegistration.PROCESS_CORES.get(LargeFactoryRecipeAccess.Process.ASSEMBLY).get());
+        var focus = runtime.getJeiHelpers().getFocusFactory().createFocus(
+                mezz.jei.api.recipe.RecipeIngredientRole.CATALYST,
+                mezz.jei.api.constants.VanillaTypes.ITEM_STACK,
+                assemblyCore);
+        var focused = manager.createRecipeLookup(type).limitFocus(List.of(focus)).get().toList();
+        if (focused.isEmpty()) throw new AssertionError("JEI assembly process core catalyst focus returned no factory recipes");
+        runtime.getRecipesGui().show(focus);
+    }
+    private static void verifyAndOpenJeiMultiOutputRecipe() throws ReflectiveOperationException {
+        var field = Class.forName("com.moakiee.ae2lt.integration.jei.JeiBookmarkAccessImpl").getDeclaredField("runtime");
+        field.setAccessible(true);
+        var runtime = (mezz.jei.api.runtime.IJeiRuntime) field.get(null);
+        var manager = runtime.getRecipeManager();
+        var type = com.moakiee.ae2lt.integration.jei.category.LargeOverloadFactoryCategory.TYPE;
+        var multi = manager.createRecipeLookup(type).get().filter(r -> r.outputs().size() > 1).toList();
+        if (multi.isEmpty()) throw new AssertionError("JEI large_overload_factory missing multi-output recipe");
+        runtime.getRecipesGui().showRecipes(manager.getRecipeCategory(type), multi, List.of());
     }
     /** Keep optional EMI method signatures out of the event subscriber's reflected methods. */
     private static final class EmiPreview {
@@ -473,6 +501,15 @@ public final class LargeFactoryClientProbe {
                     .filter(r -> r.getCategory().equals(cat)).toList();
             if (byCore.isEmpty()) throw new AssertionError("EMI assembly process core use-lookup returned no factory recipes");
             dev.emi.emi.api.EmiApi.displayUses(assemblyCore);
+        }
+        static void verifyAndOpenMultiOutputRecipe() {
+            var manager = dev.emi.emi.api.EmiApi.getRecipeManager();
+            var cat = manager.getCategories().stream()
+                    .filter(c -> c.getId().toString().equals("ae2lt:large_overload_factory"))
+                    .findFirst().orElseThrow(() -> new AssertionError("EMI large_overload_factory category missing"));
+            var multi = manager.getRecipes(cat).stream().filter(r -> r.getOutputs().size() > 1).findFirst()
+                    .orElseThrow(() -> new AssertionError("EMI large_overload_factory missing multi-output recipe"));
+            dev.emi.emi.api.EmiApi.displayRecipe(multi);
         }
     }
     private static void assertPatternDisplay(LargeFactoryMenu menu, int index) {
