@@ -72,10 +72,22 @@ public final class OverloadFactoryReactionGameTests {
                 host.getInventory().setStackInSlot(i, new ItemStack(input.ingredient().items().findFirst().orElseThrow(), input.count()));
             }
             host.getEnergyStorage().receiveEnergy((int) recipe.totalEnergy(), false);
+            var input = com.moakiee.ae2lt.machine.overloadfactory.recipe.OverloadProcessingRecipeInput.fromInventory(
+                    host.getInventory(), host.getInputFluid());
+            helper.assertTrue(recipe.planMatch(input, 1).isPresent(), "derived input fixture matches its source recipe");
+            helper.assertTrue(OverloadProcessingRecipeCatalog.find(manager, derived.id().identifier()).isPresent(),
+                    "derived ID remains in the final server catalog");
+            helper.assertTrue(OverloadProcessingRecipeService.findFirstProcessable(helper.getLevel(), host.getInventory(),
+                    host.getInputFluid(), host.getOutputFluid(), host.getAvailableHighVoltage(), host.getAvailableExtremeHighVoltage()).isPresent(),
+                    "loaded derived recipe is processable on the actual server");
         });
         helper.succeedWhen(() -> {
             var output = host.getInventory().getStackInSlot(OverloadProcessingFactoryInventory.SLOT_OUTPUT_0);
-            helper.assertTrue(output.is(Items.CLOCK) && output.getCount() == 36, "waiting for 36 derived outputs");
+            helper.assertTrue(output.is(Items.CLOCK) && output.getCount() == 36,
+                    "waiting for 36 derived outputs: output=" + output + ", FE=" + host.getEnergyStorage().getStoredEnergyLong()
+                            + ", lightning=" + host.getAvailableHighVoltage() + ", locked=" + host.getLockedRecipe()
+                            + ", inputs=" + host.getInventory().getStackInSlot(0) + ", " + host.getInventory().getStackInSlot(1)
+                            + ", " + host.getInventory().getStackInSlot(2));
             for (int i = 0; i < 3; i++) helper.assertTrue(host.getInventory().getStackInSlot(i).isEmpty(), "derived input not consumed exactly once");
             helper.assertTrue(host.getAvailableHighVoltage() == 1, "expected one high-voltage lightning per bulk batch");
             helper.assertTrue(host.getEnergyStorage().getStoredEnergyLong() == 0, "expected the final recipe FE per bulk batch");

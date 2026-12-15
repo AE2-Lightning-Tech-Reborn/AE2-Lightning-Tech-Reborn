@@ -18,6 +18,7 @@ import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import mezz.jei.api.constants.VanillaTypes;
+import mezz.jei.api.ingredients.IIngredientHelper;
 import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.neoforge.NeoForgeTypes;
@@ -301,6 +302,7 @@ class JeiBookmarkIntegrationTest extends com.moakiee.ae2lt.test.MinecraftCompone
         public T getIngredient() {
             return ingredient;
         }
+
     }
 
     public static final class FakeEaep {

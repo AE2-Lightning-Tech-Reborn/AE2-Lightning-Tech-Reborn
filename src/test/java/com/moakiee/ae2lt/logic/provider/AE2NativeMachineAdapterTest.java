@@ -31,10 +31,43 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import appeng.helpers.patternprovider.PatternProviderTarget;
+import appeng.helpers.externalstorage.GenericStackInv;
 
-class AE2NativeMachineAdapterTest {
+class AE2NativeMachineAdapterTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     private static final TestKey STICK = new TestKey("stick");
     private static final TestKey COBBLESTONE = new TestKey("cobblestone");
+
+    @Test
+    void unlimitedDeclarationMustCoverEveryInputWithoutInsertionProbes() {
+        var inventory = new GenericStackInv(Set.of(STICK.getType()), () -> {}, GenericStackInv.Mode.STORAGE, 2) {
+            @Override public long getMaxAmount(AEKey key) {
+                return key == STICK ? Long.MAX_VALUE : 64L;
+            }
+            @Override public boolean isAllowedIn(int slot, AEKey key) { return true; }
+            @Override public long insert(AEKey key, long amount, Actionable mode, IActionSource source) {
+                throw new AssertionError("Capacity declarations must not perform insertion probes");
+            }
+        };
+        var inputs = new KeyCounter();
+        inputs.add(STICK, 1);
+        assertTrue(AE2NativeMachineAdapter.hasUnboundedInputCapacity(inventory, new KeyCounter[]{inputs}));
+        inputs.add(COBBLESTONE, 1);
+        assertFalse(AE2NativeMachineAdapter.hasUnboundedInputCapacity(inventory, new KeyCounter[]{inputs}));
+        assertFalse(AE2NativeMachineAdapter.hasUnboundedInputCapacity(
+                storage("unknown"), new KeyCounter[]{inputs}));
+    }
+
+    @Test
+    void unlimitedSlotsCannotBeCountedTwiceForDifferentInputs() {
+        var inventory = new GenericStackInv(Set.of(STICK.getType()), () -> {}, GenericStackInv.Mode.STORAGE, 1) {
+            @Override public long getMaxAmount(AEKey key) { return Long.MAX_VALUE; }
+            @Override public boolean isAllowedIn(int slot, AEKey key) { return true; }
+        };
+        var inputs = new KeyCounter();
+        inputs.add(STICK, 1);
+        inputs.add(COBBLESTONE, 1);
+        assertFalse(AE2NativeMachineAdapter.hasUnboundedInputCapacity(inventory, new KeyCounter[]{inputs}));
+    }
 
     @Test
     void vanillaSingleCopyDispatchesTheAcceptedPrefixAndOwnsTheRemainder() {
@@ -125,7 +158,7 @@ class AE2NativeMachineAdapterTest {
                 selected,
                 filter,
                 IActionSource.empty(),
-                acceptingSink(accepted));
+                acceptingSink(accepted), false);
 
         assertSame(OutputReturnResult.EXTRACTED, result);
         assertEquals(1, selected.size());
@@ -166,7 +199,7 @@ class AE2NativeMachineAdapterTest {
 
         assertFalse(filter.isEmpty(), "unfiltered AUTO must remain eligible for polling");
         var result = AE2NativeMachineAdapter.extractOutputsFromStorages(
-                List.of(first, byproduct), filter, IActionSource.empty(), acceptingSink(accepted));
+                List.of(first, byproduct), filter, IActionSource.empty(), acceptingSink(accepted), true);
 
         assertSame(OutputReturnResult.EXTRACTED, result);
         assertEquals(0L, first.amount);
@@ -183,7 +216,7 @@ class AE2NativeMachineAdapterTest {
         filter.allowStrict(STICK);
 
         var result = AE2NativeMachineAdapter.extractOutputsFromStorages(
-                List.of(first, byproduct), filter, IActionSource.empty(), acceptingSink(accepted));
+                List.of(first, byproduct), filter, IActionSource.empty(), acceptingSink(accepted), true);
 
         assertSame(OutputReturnResult.EXTRACTED, result);
         assertEquals(0L, first.amount);
@@ -215,13 +248,43 @@ class AE2NativeMachineAdapterTest {
         };
 
         assertSame(OutputReturnResult.EXTRACTED, AE2NativeMachineAdapter.extractOutputsFromStorages(
-                List.of(storage), AllowedOutputFilter.unrestricted(), IActionSource.empty(), sink));
+                List.of(storage), AllowedOutputFilter.unrestricted(), IActionSource.empty(), sink, true));
         assertEquals(12L, storage.amount);
         assertEquals(5L, accepted.get());
         assertSame(OutputReturnResult.BLOCKED, AE2NativeMachineAdapter.extractOutputsFromStorages(
-                List.of(storage), AllowedOutputFilter.unrestricted(), IActionSource.empty(), sink));
+                List.of(storage), AllowedOutputFilter.unrestricted(), IActionSource.empty(), sink, true));
         assertEquals(12L, storage.amount);
         assertEquals(1, storage.extractCount);
+    }
+
+    @Test
+    void pushPlannedCopiesMatchesCompleteBatchAndRejectsOverflowScaling() {
+        var base = new AE2NativeMachineAdapter.PlannedInputs(
+                new AEKey[] {COBBLESTONE, STICK},
+                new long[] {3L, 2L});
+
+        var enough = new CapacityTarget(Map.of(COBBLESTONE, 12L, STICK, 8L));
+        var ok = AE2NativeMachineAdapter.pushPlannedCopies(
+                enough, base, 4, PatternInputAcceptance.COMPLETE_BATCH);
+        assertEquals(4, ok.acceptedCopies());
+        assertTrue(ok.overflow().isEmpty());
+        assertEquals(12L, enough.inserted.getOrDefault(COBBLESTONE, 0L));
+        assertEquals(8L, enough.inserted.getOrDefault(STICK, 0L));
+
+        // Second input short: rejected cleanly without mutating the first input.
+        var shortSecond = new CapacityTarget(Map.of(COBBLESTONE, 12L, STICK, 6L));
+        var rejected = AE2NativeMachineAdapter.pushPlannedCopies(
+                shortSecond, base, 4, PatternInputAcceptance.COMPLETE_BATCH);
+        assertEquals(0, rejected.acceptedCopies());
+        assertEquals(0L, shortSecond.inserted.getOrDefault(COBBLESTONE, 0L));
+
+        // Multiplication overflow rejects before touching target.
+        var huge = new AE2NativeMachineAdapter.PlannedInputs(
+                new AEKey[] {COBBLESTONE},
+                new long[] {Long.MAX_VALUE / 2});
+        var overflow = AE2NativeMachineAdapter.pushPlannedCopies(
+                enough, huge, 4, PatternInputAcceptance.COMPLETE_BATCH);
+        assertEquals(0, overflow.acceptedCopies());
     }
 
     private static MEStorage storage(String description) {

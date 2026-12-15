@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import appeng.menu.guisync.GuiSync;
 
-class OverloadedPatternProviderMenuSyncIdTest {
+class OverloadedPatternProviderMenuSyncIdTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     private static final int AE2LT_SYNC_ID_MIN = 22000;
     private static final int AE2LT_SYNC_ID_MAX = 22099;
 
@@ -27,7 +27,7 @@ class OverloadedPatternProviderMenuSyncIdTest {
                     id >= AE2LT_SYNC_ID_MIN && id <= AE2LT_SYNC_ID_MAX,
                     () -> field.getName() + " uses collision-prone GUI sync ID " + id);
         }
-        assertEquals(12, synchronizedFields);
+        assertEquals(13, synchronizedFields);
     }
 
     @Test

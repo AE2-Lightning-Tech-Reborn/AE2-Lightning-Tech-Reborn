@@ -58,33 +58,6 @@ public final class CpuSelectionTestMod {
     private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> BIG_MIXED_WORLD =
             FUNCTIONS.register("big_mixed_machine_order", () -> guarded(
                     BigIntegerPipelineGameTests::matrixAndOrdinaryProviderCompleteThroughNativeNetworkAndRestart));
-    private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PIGMEE_STORAGE =
-            FUNCTIONS.register("pigmee_station_storage_power", () -> guarded(
-                    PigmeeSynthesisStationGameTests::liveStorageAndPower));
-    private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PIGMEE_INTERFACE =
-            FUNCTIONS.register("pigmee_station_rejects_me_interface", () -> guarded(
-                    PigmeeSynthesisStationGameTests::rejectsMeInterface));
-    private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PIGMEE_MENU =
-            FUNCTIONS.register("pigmee_station_menu_persistence", () -> guarded(
-                    PigmeeSynthesisStationGameTests::menuCraftingAndPersistence));
-    private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PIGMEE_CAPS =
-            FUNCTIONS.register("pigmee_catalyzer_capabilities", () -> guarded(
-                    PigmeeCrystalCatalyzerGameTests::pigmeeCapabilitiesAndSharedRecipe));
-    private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PIGMEE_CYCLES =
-            FUNCTIONS.register("pigmee_catalyzer_two_cycles", () -> guarded(
-                    PigmeeCrystalCatalyzerGameTests::pigmeeRunsTwoWaterOnlyCyclesWithoutNetworkPower));
-    private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PIGMEE_WAIT =
-            FUNCTIONS.register("pigmee_catalyzer_waits_for_inputs", () -> guarded(
-                    PigmeeCrystalCatalyzerGameTests::pigmeeWaitsForFullCatalystStackAndWater));
-    private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PIGMEE_BACKPRESSURE =
-            FUNCTIONS.register("pigmee_catalyzer_backpressure", () -> guarded(
-                    PigmeeCrystalCatalyzerGameTests::pigmeeOutputBackpressurePausesAndResumes));
-    private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PIGMEE_RELOAD =
-            FUNCTIONS.register("pigmee_catalyzer_saved_progress", () -> guarded(
-                    PigmeeCrystalCatalyzerGameTests::pigmeeSavedProgressAndLegacyRecipeIdResume));
-    private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> NORMAL_CATALYZER =
-            FUNCTIONS.register("normal_catalyzer_requires_power", () -> guarded(
-                    PigmeeCrystalCatalyzerGameTests::normalCatalyzerDoesNotGainFreeProcessing));
     private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> CPU_PERSISTENCE_MIXINS =
             FUNCTIONS.register("cpu_persistence_mixins", () -> guarded(
                     CpuSelectionTestMod::cpuPersistenceMixins));
@@ -158,36 +131,6 @@ public final class CpuSelectionTestMod {
         event.registerTest(id("big_mixed_machine_order"), new FunctionGameTestInstance(
                 BIG_MIXED_WORLD.getKey(), new TestData<>(largeEnvironment,
                         Identifier.withDefaultNamespace("empty"), 300, 0, true)));
-        var pigmeeEnvironment = event.registerEnvironment(id("pigmee_station"),
-                new TestEnvironmentDefinition.AllOf(List.of()));
-        var pigmeeTemplate = Identifier.fromNamespaceAndPath("ae2lt", "pigmee_station_empty");
-        event.registerTest(id("pigmee_station_storage_power"), new FunctionGameTestInstance(
-                PIGMEE_STORAGE.getKey(), new TestData<>(pigmeeEnvironment,
-                        pigmeeTemplate, 100, 0, true)));
-        event.registerTest(id("pigmee_station_rejects_me_interface"), new FunctionGameTestInstance(
-                PIGMEE_INTERFACE.getKey(), new TestData<>(pigmeeEnvironment,
-                        pigmeeTemplate, 100, 0, true)));
-        event.registerTest(id("pigmee_station_menu_persistence"), new FunctionGameTestInstance(
-                PIGMEE_MENU.getKey(), new TestData<>(pigmeeEnvironment,
-                        pigmeeTemplate, 100, 0, true)));
-        event.registerTest(id("pigmee_catalyzer_capabilities"), new FunctionGameTestInstance(
-                PIGMEE_CAPS.getKey(), new TestData<>(pigmeeEnvironment,
-                        pigmeeTemplate, 100, 0, true)));
-        event.registerTest(id("pigmee_catalyzer_two_cycles"), new FunctionGameTestInstance(
-                PIGMEE_CYCLES.getKey(), new TestData<>(pigmeeEnvironment,
-                        pigmeeTemplate, 700, 0, true)));
-        event.registerTest(id("pigmee_catalyzer_waits_for_inputs"), new FunctionGameTestInstance(
-                PIGMEE_WAIT.getKey(), new TestData<>(pigmeeEnvironment,
-                        pigmeeTemplate, 800, 0, true)));
-        event.registerTest(id("pigmee_catalyzer_backpressure"), new FunctionGameTestInstance(
-                PIGMEE_BACKPRESSURE.getKey(), new TestData<>(pigmeeEnvironment,
-                        pigmeeTemplate, 900, 0, true)));
-        event.registerTest(id("pigmee_catalyzer_saved_progress"), new FunctionGameTestInstance(
-                PIGMEE_RELOAD.getKey(), new TestData<>(pigmeeEnvironment,
-                        pigmeeTemplate, 500, 0, true)));
-        event.registerTest(id("normal_catalyzer_requires_power"), new FunctionGameTestInstance(
-                NORMAL_CATALYZER.getKey(), new TestData<>(pigmeeEnvironment,
-                        pigmeeTemplate, 400, 0, true)));
         event.registerTest(id("cpu_persistence_mixins"), new FunctionGameTestInstance(
                 CPU_PERSISTENCE_MIXINS.getKey(), new TestData<>(environment,
                         Identifier.withDefaultNamespace("empty"), 20, 0, true)));
@@ -201,8 +144,8 @@ public final class CpuSelectionTestMod {
                 APPFLUX_CELL.getKey(), new TestData<>(environment,
                         Identifier.withDefaultNamespace("empty"), 20, 0, true)));
         event.registerTest(id("applied_flux_wireless_power_delivery"), new FunctionGameTestInstance(
-                APPFLUX_DELIVERY.getKey(), new TestData<>(pigmeeEnvironment,
-                        pigmeeTemplate, 120, 0, true)));
+                APPFLUX_DELIVERY.getKey(), new TestData<>(environment,
+                        Identifier.fromNamespaceAndPath("ae2lt", "workstation_test"), 120, 0, true)));
     }
 
     private static void cpuPersistenceMixins(GameTestHelper helper) throws ClassNotFoundException {

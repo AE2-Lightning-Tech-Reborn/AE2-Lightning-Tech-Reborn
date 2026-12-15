@@ -68,8 +68,8 @@ final class MekanismProtectionContractTest {
                 "src/main/resources/data/ae2lt/advancement/main/radiation_assimilation.json"));
 
         assertTrue(integration.contains("float healthBefore = player.getHealth()"));
-        assertTrue(integration.contains("player.getHealth() > healthBefore"));
-        assertTrue(integration.contains("CelestweaveAdvancementService.awardRadiationAssimilation(player)"));
+        assertTrue(integration.contains("player.getHealth() > healthBefore && player instanceof ServerPlayer serverPlayer"));
+        assertTrue(integration.contains("CelestweaveAdvancementService.awardRadiationAssimilation(serverPlayer)"));
         assertTrue(advancement.contains("\"trigger\": \"minecraft:impossible\""));
         assertTrue(advancement.contains("\"frame\": \"challenge\""));
         assertTrue(advancement.contains("\"hidden\": true"));
@@ -77,11 +77,11 @@ final class MekanismProtectionContractTest {
     }
 
     @Test
-    void laserConversionUsesActualAbsorbedJoulesAndConfiguredRatio() {
-        assertEquals(1_000L, MekanismProtectionRules.absorbedJoules(1_000L, 1.0D));
-        assertEquals(250L, MekanismProtectionRules.absorbedJoules(1_000L, 0.25D));
-        assertEquals(400L, MekanismProtectionRules.joulesToForgeEnergy(1_000L, 2.5D));
-        assertEquals(0L, MekanismProtectionRules.joulesToForgeEnergy(1_000L, 0.0D));
+    void laserAbsorptionUsesNativeForgeEnergy() {
+        assertEquals(1_000L, MekanismProtectionRules.absorbedEnergy(1_000L, 1.0D));
+        assertEquals(250L, MekanismProtectionRules.absorbedEnergy(1_000L, 0.25D));
+        assertEquals(0L, MekanismProtectionRules.absorbedEnergy(1_000L, Double.NaN));
+        assertEquals(0L, MekanismProtectionRules.absorbedEnergy(1_000L, 0.0D));
     }
 
     @Test
@@ -92,7 +92,7 @@ final class MekanismProtectionContractTest {
 
         assertTrue(config.contains("\"required\": false"));
         assertTrue(config.contains("\"TileEntityBasicLaserMixin\""));
-        assertTrue(source.contains("ILaserDissipation;getDissipationPercent()D"));
-        assertTrue(source.contains("@Local(ordinal = 1) long remainingJoules"));
+        assertTrue(source.contains("ILaserDissipation;getDissipationPercent()F"));
+        assertTrue(source.contains("@Local(name = \"remainingEnergy\") int remainingEnergy"));
     }
 }

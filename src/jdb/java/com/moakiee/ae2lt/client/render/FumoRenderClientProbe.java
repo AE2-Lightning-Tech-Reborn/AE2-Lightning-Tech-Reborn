@@ -51,25 +51,24 @@ public final class FumoRenderClientProbe {
         try {
             bindPreviewComponents();
             verifyLightningTooltip(mc);
-            var blocks = List.<Block>of(ModFumos.PIGMEE_FUMO.get(), ModFumos.CREATIVE_PIGMEE_FUMO.get(),
-                    ModFumos.HYPERDIMENSIONAL_PIGMEE_FUMO.get(), ModFumos.RAINBOW_PIGMEE_FUMO.get());
+            var blocks = List.<Block>of(ModFumos.MOAKIEE_FUMO.get(), ModFumos.CYSTRYSU_FUMO.get());
             for (Block block : blocks) {
                 verifyPlaced(mc, block);
                 verifyItems(mc, block);
             }
             verifyCompositeLayers();
-            verifySlabs(mc);
+            verifyAppearanceIsolation(mc);
+            verifyNativeMixins();
+            verifyFactoryCatalog();
+            verifyMultiblockPip(mc);
             var guiAtlas = mc.getAtlasManager().getAtlasOrThrow(net.minecraft.data.AtlasIds.GUI);
             for (String name : List.of("electro_chime_crystal", "filter_component", "lightning_collapse_matrix", "mining_tool", "mining_block")) {
                 var id = net.minecraft.resources.Identifier.parse("ae2lt:block/slot/" + name);
                 require(guiAtlas.getSprite(id).contents().name().equals(id), "empty slot GUI sprite missing: " + id);
             }
-            require(com.mojang.blaze3d.systems.RenderSystem.getDevice()
-                    .precompilePipeline(RainbowPigmeeShader.PIPELINE).isValid(), "rainbow GPU shader compile failed");
-            result = "PASS: 32 placed states (4 Pigmees x 4 facings x static/spinning): renderer dispatch, "
-                    + "position, lighting, geometry submission, centered rotation and overlay alignment; "
-                    + "16 item contexts, full head-spin revolution, special-layer alignment and composite isolation; "
-                    + "both lightning tiers through AE2 storage-cell tooltip and world icon submission; 96 colored slab states, neighbor culling, rainbow GPU shader compilation and all five empty-slot GUI sprites.";
+            result = "PASS: 16 placed Fumo states, 8 item contexts and a complete head-spin revolution; "
+                    + "custom appearance state isolation, composite layers, lightning tooltip/world icons and GUI sprites; "
+                    + "native AE2/JEI Mixin application, multiblock GPU preview and complete factory catalog generations with long quantities.";
         } catch (Throwable failure) {
             failure.printStackTrace();
             result = "FAIL: " + failure;
@@ -149,38 +148,18 @@ public final class FumoRenderClientProbe {
                         "render-state dispatch lost type");
                 require(state.blockPos.equals(pos), "render-state position was not extracted");
                 require(state.lightCoords == LightCoordsUtil.FULL_BRIGHT, "missing detached preview lighting");
-                require(state.renderedBlockState.getValue(FumoBlock.FACING) == (spinning ? Direction.NORTH : facing),
-                        "body and overlay must use the same baked facing");
                 require(state.yRotation == (spinning ? 87.0F : 0.0F), "incorrect interpolated rotation");
                 var submissions = new ArrayList<Submission>();
                 renderer.submit(state, new PoseStack(), collector(submissions), new CameraRenderState());
-                require(submissions.size() == (state.hyperdimensional || state.rainbow ? 2 : 1), "missing placed geometry");
+                require(submissions.size() == 1, "missing placed geometry");
                 var bodyPose = submissions.getFirst().pose();
                 near(bodyPose.transformPosition(new Vector3f(0.5F, 0, 0.5F)), new Vector3f(0.5F, 0, 0.5F));
-                if (state.hyperdimensional || state.rainbow) {
-                    var overlayPose = submissions.get(1).pose();
-                    var expected = new Matrix4f(bodyPose);
-                    if (!spinning) {
-                        int degrees = switch (facing) {
-                            case SOUTH -> 180;
-                            case WEST -> 270;
-                            case EAST -> 90;
-                            default -> 0;
-                        };
-                        expected.translate(0.5F, 0.5F, 0.5F).rotateY((float) Math.toRadians(-degrees))
-                                .translate(-0.5F, -0.5F, -0.5F);
-                    }
-                    require(expected.equals(overlayPose, 0.00001F), "portal and markings have different rotations");
-                } else {
-                    require(!state.model.isEmpty(), "empty placed block model");
-                }
+                require(!state.model.isEmpty(), "empty placed block model");
             }
         }
     }
 
     private static void verifyItems(Minecraft mc, Block block) {
-        boolean hyperdimensional = block == ModFumos.HYPERDIMENSIONAL_PIGMEE_FUMO.get()
-                || block == ModFumos.RAINBOW_PIGMEE_FUMO.get();
         for (var context : List.of(ItemDisplayContext.GUI, ItemDisplayContext.HEAD,
                 ItemDisplayContext.GROUND, ItemDisplayContext.FIXED)) {
             for (int angle = 0; angle < (context == ItemDisplayContext.HEAD ? 360 : 1); angle += 6) {
@@ -199,53 +178,94 @@ public final class FumoRenderClientProbe {
                 }
                 var submissions = new ArrayList<Submission>();
                 state.submit(new PoseStack(), collector(submissions), LightCoordsUtil.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0);
-                require(submissions.size() == (hyperdimensional ? 2 : 1), "extra opaque shell or missing item geometry");
-                if (hyperdimensional) {
-                    require(submissions.stream().allMatch(s -> s.method().equals("submitCustomGeometry")), "opaque shell drawn");
-                    require(submissions.get(0).pose().equals(submissions.get(1).pose(), 0.00001F), "item layers not aligned");
-                }
+                require(submissions.size() == 1, "missing item geometry");
             }
         }
     }
 
-    private static void verifySlabs(Minecraft mc) {
-        var slabs = new ArrayList<Block>();
-        com.moakiee.ae2lt.registry.ModBlocks.PIGMEE_BUILDING_SLABS.values().forEach(b -> slabs.add(b.get()));
-        com.moakiee.ae2lt.registry.ModBlocks.PIGMEE_FRAMED_BUILDING_SLABS.values().forEach(b -> slabs.add(b.get()));
-        for (var block : slabs) for (var type : net.minecraft.world.level.block.state.properties.SlabType.values()) {
-            var state = block.defaultBlockState().setValue(net.minecraft.world.level.block.SlabBlock.TYPE, type);
-            var model = mc.getModelManager().getBlockStateModelSet().get(state);
-            require(model instanceof com.moakiee.ae2lt.client.ctm.ConnectedSlabBakedModel, "slab CTM model missing: " + state);
-            for (boolean neighbor : new boolean[] {false, true}) {
-                var level = (net.minecraft.client.renderer.block.BlockAndTintGetter) Proxy.newProxyInstance(
-                        net.minecraft.client.renderer.block.BlockAndTintGetter.class.getClassLoader(),
-                        new Class<?>[] {net.minecraft.client.renderer.block.BlockAndTintGetter.class}, (proxy, method, args) -> {
-                            if (method.getName().equals("getBlockState")) return neighbor && args[0].equals(BlockPos.ZERO.east())
-                                    ? state : net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
-                            throw new AssertionError("unexpected model lookup: " + method);
-                        });
-                var parts = new ArrayList<net.minecraft.client.renderer.block.dispatch.BlockStateModelPart>();
-                ((com.moakiee.ae2lt.client.ctm.ConnectedSlabBakedModel) model).collectParts(level, BlockPos.ZERO, state,
-                        net.minecraft.util.RandomSource.create(0), parts);
-                require(!parts.isEmpty(), "missing slab parts");
-                int quadCount = 0;
-                var directions = new ArrayList<Direction>(List.of(Direction.values()));
-                directions.add(null);
-                for (var part : parts) for (var direction : directions) {
-                    var quads = part.getQuads(direction);
-                    if (neighbor && direction == Direction.EAST) require(quads.isEmpty(), "coplanar side not culled");
-                    if (type != net.minecraft.world.level.block.state.properties.SlabType.DOUBLE && direction == null)
-                        require(!quads.isEmpty(), "inset slab face incorrectly culled");
-                    for (var quad : quads) {
-                        quadCount++;
-                        float min = type == net.minecraft.world.level.block.state.properties.SlabType.TOP ? 0.5F : 0;
-                        float max = type == net.minecraft.world.level.block.state.properties.SlabType.BOTTOM ? 0.5F : 1;
-                        for (var point : List.of(quad.position0(), quad.position1(), quad.position2(), quad.position3()))
-                            require(point.y() >= min - 0.002F && point.y() <= max + 0.002F, "slab exceeds half-height bounds");
-                    }
-                }
-                require(quadCount > 0, "empty slab geometry");
+    private static void verifyAppearanceIsolation(Minecraft mc) {
+        var block = ModFumos.MOAKIEE_FUMO.get();
+        var observed = new ArrayList<BlockPos>();
+        var appearance = new net.minecraft.client.renderer.blockentity.BlockEntityRenderer<FumoBlockEntity,
+                net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState>() {
+            public net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState createRenderState() {
+                return new net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState();
             }
+            public void extractRenderState(FumoBlockEntity entity,
+                    net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState state, float partial,
+                    Vec3 camera, net.minecraft.client.renderer.feature.ModelFeatureRenderer.CrumblingOverlay overlay) {
+                net.minecraft.client.renderer.blockentity.BlockEntityRenderer.super.extractRenderState(
+                        entity, state, partial, camera, overlay);
+            }
+            public void submit(net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState state,
+                    PoseStack poses, SubmitNodeCollector collector, CameraRenderState camera) {
+                observed.add(state.blockPos);
+            }
+        };
+        FumoBlockRenderer.registerAppearance(block, appearance);
+        var first = new FumoBlockEntity(new BlockPos(2, 3, 4), block.defaultBlockState());
+        var second = new FumoBlockEntity(new BlockPos(8, 9, 10), block.defaultBlockState());
+        FumoBlockRenderer renderer = (FumoBlockRenderer) mc.getBlockEntityRenderDispatcher()
+                .<FumoBlockEntity, FumoBlockRenderer.State>getRenderer(first);
+        var firstState = renderer.createRenderState();
+        var secondState = renderer.createRenderState();
+        renderer.extractRenderState(first, firstState, 0, Vec3.ZERO, null);
+        renderer.extractRenderState(second, secondState, 0, Vec3.ZERO, null);
+        var collector = collector(new ArrayList<>());
+        renderer.submit(firstState, new PoseStack(), collector, new CameraRenderState());
+        renderer.submit(secondState, new PoseStack(), collector, new CameraRenderState());
+        require(observed.equals(List.of(first.getBlockPos(), second.getBlockPos())), "custom appearance reused another entity's state");
+    }
+
+    private static void verifyNativeMixins() throws ClassNotFoundException {
+        require(com.moakiee.thunderbolt.api.client.ScreenWidgetLayout.class.isAssignableFrom(
+                appeng.client.gui.WidgetContainer.class), "Thunderbolt WidgetContainer accessor did not apply");
+        for (var target : List.of("mezz.jei.common.transfer.RecipeTransferService",
+                "mezz.jei.gui.recipes.RecipeGuiLogic", "mezz.jei.gui.recipes.RecipeTransferButtonController")) {
+            Class.forName(target);
+        }
+        if (net.neoforged.fml.ModList.get().isLoaded("mekanism")) {
+            Class.forName("mekanism.common.tile.laser.TileEntityBasicLaser");
+        }
+    }
+
+    private static void verifyFactoryCatalog() {
+        var registries = net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(
+                net.minecraft.core.registries.BuiltInRegistries.REGISTRY);
+        var recipe = new com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryDisplayRecipe("probe/catalog",
+                net.minecraft.resources.Identifier.parse("test:source"), net.minecraft.resources.Identifier.parse("test:process"),
+                List.of(new com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryDisplayRecipe.DisplayInput(
+                        List.of(appeng.api.stacks.AEItemKey.of(net.minecraft.world.item.Items.IRON_INGOT)), 5_000_000_000L)),
+                List.of(new com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryDisplayRecipe.DisplayOutput(
+                        appeng.api.stacks.AEItemKey.of(net.minecraft.world.item.Items.DIAMOND), 6_000_000_000L)),
+                7_000_000_000L, 8_000_000_000L, 9_000_000_000L, ItemStack.EMPTY, List.of());
+        var buffer = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), registries);
+        try {
+            com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryCatalogCodec.write(buffer, List.of(recipe));
+            byte[] data = new byte[buffer.readableBytes()];
+            buffer.readBytes(data);
+            int middle = data.length / 2;
+            com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryCatalogClient.accept(
+                    new com.moakiee.ae2lt.network.LargeFactoryCatalogPacket(1001, 1, 2,
+                            java.util.Arrays.copyOfRange(data, middle, data.length)), registries);
+            require(com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryCatalogClient.recipes().isEmpty(),
+                    "partial factory generation became visible");
+            com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryCatalogClient.accept(
+                    new com.moakiee.ae2lt.network.LargeFactoryCatalogPacket(1001, 0, 2,
+                            java.util.Arrays.copyOfRange(data, 0, middle)), registries);
+            var result = com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryCatalogClient.recipes().getFirst();
+            require(result.inputs().getFirst().amount() == 5_000_000_000L && result.energy() == 7_000_000_000L,
+                    "factory catalog truncated long values");
+            buffer.clear();
+            com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryCatalogCodec.write(buffer, List.of());
+            byte[] empty = new byte[buffer.readableBytes()];
+            buffer.readBytes(empty);
+            com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryCatalogClient.accept(
+                    new com.moakiee.ae2lt.network.LargeFactoryCatalogPacket(1002, 0, 1, empty), registries);
+            require(com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryCatalogClient.recipes().isEmpty(),
+                    "empty factory update retained old recipes");
+        } finally {
+            buffer.release();
         }
     }
 
@@ -261,6 +281,34 @@ public final class FumoRenderClientProbe {
         near(points.get(1), new Vector3f(-0.25F, 0, 0));
         require(state.isAnimated(), "spin must invalidate cached item rendering");
         require(((ItemStackRenderStateAccessor) state).ae2lt$activeLayerCount() == 2, "spin changed layer count");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void verifyMultiblockPip(Minecraft mc) throws ReflectiveOperationException {
+        var state = new net.minecraft.client.renderer.state.gui.GuiRenderState();
+        var graphics = new net.minecraft.client.gui.GuiGraphicsExtractor(mc, state, 0, 0);
+        graphics.pose().translate(10, 20);
+        com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockPreviewPip.submit(graphics,
+                4, 6, 120, 90, 24, 24, 42, 0, 0, 1, 0.5F, 0.5F, 0.1F,
+                List.of(new com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockPreviewPip.Block(
+                        net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 0, 0, 0, 0),
+                        new com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockPreviewPip.Block(
+                                com.moakiee.ae2lt.registry.ModBlocks.CRYSTAL_CATALYZER.get().defaultBlockState(), 1, 0, 0, 0xFF33CCFF)));
+        var pictures = new ArrayList<net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState>();
+        state.forEachPictureInPicture(pictures::add);
+        require(pictures.size() == 1, "multiblock preview was not submitted to the native GUI renderer");
+        var picture = (com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockPreviewPip.State) pictures.getFirst();
+        require(picture.x0() == 14 && picture.y0() == 26 && picture.blocks().size() == 2, "multiblock preview lost GUI transform or blocks");
+        var type = Class.forName("com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockPreviewPip$Renderer");
+        var constructor = type.getDeclaredConstructor(net.minecraft.client.renderer.MultiBufferSource.BufferSource.class);
+        constructor.setAccessible(true);
+        try (var renderer = (net.minecraft.client.gui.render.pip.PictureInPictureRenderer<
+                com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockPreviewPip.State>) constructor.newInstance(mc.renderBuffers().bufferSource())) {
+            renderer.prepare(picture, state, 1);
+            int[] blits = {0};
+            state.forEachElement(element -> blits[0]++, net.minecraft.client.renderer.state.gui.GuiRenderState.TraverseRange.ALL);
+            require(blits[0] > 0, "multiblock GPU preview produced no GUI texture");
+        }
     }
 
     private record Submission(String method, Matrix4f pose) {}

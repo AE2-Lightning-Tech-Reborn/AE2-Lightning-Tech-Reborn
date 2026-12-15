@@ -17,7 +17,10 @@ import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
 import appeng.crafting.CraftingPlan;
 import appeng.me.service.CraftingService;
 import com.moakiee.ae2lt.blockentity.MatrixControllerBlockEntity;
-import com.moakiee.ae2lt.blockentity.MatrixPortBlockEntity;
+import com.moakiee.ae2lt.crafting.runtime.api.DeferredCraftingProvider;
+import com.moakiee.thunderbolt.api.crafting.batch.BatchDispatchMode;
+import com.moakiee.thunderbolt.api.crafting.batch.BatchJobView;
+import com.moakiee.thunderbolt.api.crafting.batch.IBatchCraftingProvider;
 import com.moakiee.ae2lt.crafting.matrix.core.CraftingCoreHost;
 import com.moakiee.ae2lt.crafting.matrix.core.CraftingCoreRegistry;
 import com.moakiee.ae2lt.crafting.matrix.core.MolecularCopyAssembler;
@@ -56,7 +59,7 @@ import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.Level;
 
-/** Real AE2 recipes, transformed dispatch code, matrix port/controller/core and CPU accounting. */
+/** Real AE2 recipes, transformed dispatch code, matrix controller/core and CPU accounting. */
 
 
 public final class TianshuDeferredReturnsGameTests {
@@ -239,19 +242,34 @@ public final class TianshuDeferredReturnsGameTests {
             var clusterField = MatrixControllerBlockEntity.class.getDeclaredField("cluster");
             clusterField.setAccessible(true);
             clusterField.set(controller, cluster);
-            // Only replace world/structure discovery; dispatch uses the production port and controller.
-            var port = new MatrixPortBlockEntity(BlockPos.ZERO,
-                    ModBlocks.MATTER_WARPING_MATRIX_PORT.get().defaultBlockState()) {
-                @Override public MatrixControllerBlockEntity getController() { return controller; }
-                @Override public boolean isFormed() { return true; }
+            // The provider fixture delegates dispatch to the native controller and core.
+            class ControllerProvider implements IBatchCraftingProvider, DeferredCraftingProvider {
+                @Override public List<IPatternDetails> getAvailablePatterns() { return cluster.getAvailablePatterns(); }
+                @Override public boolean isBusy() { return controller.isMatrixBusy(); }
                 @Override public long getBatchCapacity(IPatternDetails details) {
-                    return batch ? super.getBatchCapacity(details) : 0L;
+                    return batch ? controller.getBatchCapacity(details) : 0L;
                 }
-            };
-            service = new CraftingService(grid, storage, energy) {
-                @Override public Iterable<ICraftingProvider> getProviders(IPatternDetails details) { return List.of(port); }
-            };
+                @Override public BatchDispatchMode getBatchDispatchMode(IPatternDetails details) {
+                    return controller.getBatchDispatchMode();
+                }
+                @Override public boolean supportsSharedBatchInputs() { return true; }
+                @Override public long pushBatch(IPatternDetails details, KeyCounter[] inputs, long copies) {
+                    return controller.pushBatch(details, inputs, copies);
+                }
+                @Override public long pushBatch(IPatternDetails details, KeyCounter[] inputs, long copies, BatchJobView job) {
+                    var returns = job instanceof DeferredCraftingProvider.Job deferred ? deferred.deferredOutputSink() : null;
+                    return controller.pushBatch(details, inputs, copies, returns);
+                }
+                @Override public boolean pushPattern(IPatternDetails details, KeyCounter[] inputs) {
+                    return controller.pushPattern(details, inputs);
+                }
+                @Override public boolean pushPattern(IPatternDetails details, KeyCounter[] inputs, OutputSink returns) {
+                    return controller.pushPattern(details, inputs, returns);
+                }
+            }
+            service = new CraftingService(grid, storage, energy);
             gridValues.put("getCraftingService", service);
+            service.addGlobalCraftingProvider(new ControllerProvider());
             host = new TimeWheelCraftingCpuHost() {
                 @Override public boolean isCpuActive() { return true; }
                 @Override public IGrid getGrid() { return grid; }

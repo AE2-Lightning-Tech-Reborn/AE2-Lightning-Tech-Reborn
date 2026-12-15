@@ -27,7 +27,6 @@ public final class CoreEffectClientChecks {
         var pos = new BlockPos(37, 90, -23);
         for (Block block : List.of(ModBlocks.TIANSHU_SUPERCOMPUTER_CONTROLLER.get(),
                 ModBlocks.MATTER_WARPING_MATRIX_CONTROLLER.get(), ModBlocks.CRYSTAL_CATALYZER.get(),
-                ModBlocks.PIGMEE_CRYSTAL_CATALYZER.get(), ModBlocks.PIGMEE_MOLECULAR_ASSEMBLER.get(),
                 ModBlocks.LIGHTNING_ASSEMBLY_CHAMBER.get(), ModBlocks.LIGHTNING_SIMULATION_CHAMBER.get())) {
             var be = ((EntityBlock) block).newBlockEntity(pos, block.defaultBlockState());
             var renderer = dispatcher.getRenderer(be);

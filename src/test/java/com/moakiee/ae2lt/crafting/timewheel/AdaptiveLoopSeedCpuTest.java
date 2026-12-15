@@ -40,7 +40,7 @@ import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.Test;
 
 /** Native loan sizing, task bookkeeping and CPU dispatch/return with a delayed provider. */
-class AdaptiveLoopSeedCpuTest {
+class AdaptiveLoopSeedCpuTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     private static AEKey POWDER;
     private static AEKey FUEL;
 
@@ -65,6 +65,66 @@ class AdaptiveLoopSeedCpuTest {
         }
     }
 
+    @Test
+    void automaticLoopReturnsNetworkBootstrapAndOnlyActualExtraLoansToTheirSources() throws Exception {
+        for (long spare : new long[] {0, 7, 16, 248, 1000}) {
+            try (var run = new Run(spare, true)) {
+                run.returnPacketSize = 3;
+                for (int i = 0; i < 5; i++) run.tick(2);
+                run.tick(0);
+                assertEquals(0, run.remaining(), run::state);
+                assertEquals(0, run.taskCount(), run::state);
+                assertEquals(88, run.networkPowder, run::state);
+                assertEquals(Math.min(248, spare / 8 * 8), run.hostSeed, run::state);
+                assertEquals(spare, run.spareSeed);
+                assertEquals(0, run.quota());
+            }
+        }
+    }
+
+    @Test
+    void cancellingBeforeDispatchReturnsOnlyBorrowedSeedsToDrive() throws Exception {
+        try (var run = new Run(16, true)) {
+            run.logic.cancel();
+            assertEquals(16, run.hostSeed);
+            assertEquals(16, run.spareSeed);
+            assertEquals(0, run.quota());
+            assertEquals(0, run.logic.getStored(POWDER));
+        }
+    }
+
+    @Test
+    void cancellationDoesNotWaitForUncraftedBootstrapSeeds() throws Exception {
+        try (var run = new Run(16, true)) {
+            assertEquals(8, run.inventory.extract(POWDER, 8, Actionable.MODULATE));
+            run.logic.cancel();
+            assertFalse(run.logic.hasJob());
+            assertEquals(16, run.hostSeed);
+            assertEquals(0, run.quota());
+        }
+    }
+
+    @Test
+    void saveDistinguishesZeroLoansFromLegacyReturnPolicy() throws Exception {
+        for (long spare : new long[] {0, 16}) {
+            try (var run = new Run(spare, true)) {
+                var tag = new CompoundTag();
+                var registries = net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(
+                        net.minecraft.core.registries.BuiltInRegistries.REGISTRY);
+                run.logic.writeToNBT(tag, registries);
+                assertTrue(tag.contains("autoLoopHostLoans"));
+                // Exercise the ownership snapshot independently of external provider restoration.
+                tag.remove("job");
+                run.logic.readFromNBT(tag, registries);
+                var loans = field(run.logic.getClass(), "autoLoopHostLoans");
+                assertEquals(spare, ((KeyCounter) loans.get(run.logic)).get(POWDER));
+                tag.remove("autoLoopHostLoans");
+                run.logic.readFromNBT(tag, registries);
+                assertNull(loans.get(run.logic));
+            }
+        }
+    }
+
     private static final class Run implements AutoCloseable {
         final Ae2LtTimeWheelCraftingCpuLogic logic;
         final ListCraftingInventory inventory;
@@ -84,6 +144,10 @@ class AdaptiveLoopSeedCpuTest {
         long returnPacketSize = Long.MAX_VALUE;
 
         Run(long spare) throws Exception {
+            this(spare, false);
+        }
+
+        Run(long spare, boolean automatic) throws Exception {
             spareSeed = spare;
             var fixture = com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopAdaptiveSeedPatternTest.fixture(32);
             POWDER = fixture.seed();
@@ -155,6 +219,7 @@ class AdaptiveLoopSeedCpuTest {
             var borrow = logic.getClass().getDeclaredMethod("borrowOptionalLoopSeeds", ICraftingPlan.class,
                     jobClass, KeyCounter.class);
             borrow.setAccessible(true);
+            if (automatic) field(logic.getClass(), "autoLoopHostLoans").set(logic, new KeyCounter());
             borrow.invoke(logic, plan, job, requirements);
             ((KeyCounter) field(logic.getClass(), "seedReturnQuota").get(logic)).addAll(requirements);
             var provider = new IBatchCraftingProvider() {

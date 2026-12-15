@@ -32,7 +32,7 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
 
-class MatrixCraftingClusterTest {
+class MatrixCraftingClusterTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     private static final FakePattern PATTERN = new FakePattern();
     private static final AEKey OUTPUT = new TestKey("diamond");
 
@@ -145,6 +145,21 @@ class MatrixCraftingClusterTest {
 
         assertEquals(32, cluster.getBatchCapacity(loopPattern));
         assertTrue(cluster.pushSingle(loopPattern, emptyInputs()));
+        assertEquals(1, assembler.calls);
+    }
+
+    @Test
+    void executionCoreAcceptsProviderValidatedPatternWithoutItsOwnPatternCatalog() {
+        var assembler = new FakeAssembler();
+        var cluster = new MatrixCraftingCluster(
+                () -> true,
+                List.of(),
+                List.of(new FakeCraftCore(MatrixCraftingUnit.stableCore(),
+                        MatrixCraftingUnit.t1Threader())),
+                new FakeHost(), assembler, new CraftingCoreRegistry(),
+                MatrixCraftingEnergy.UNLIMITED);
+
+        assertTrue(cluster.pushSingle(PATTERN, emptyInputs()));
         assertEquals(1, assembler.calls);
     }
 

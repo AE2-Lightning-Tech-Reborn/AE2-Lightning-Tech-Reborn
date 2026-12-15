@@ -443,10 +443,11 @@ tasks.matching { it.name == 'runRecipeSyncGameTestServer' }.configureEach {
     dependsOn prepareRecipeSyncFixture
 }
 
+def tianshuImeProbeEnabled = providers.gradleProperty('ae2ltTianshuImeClientProbe').isPresent()
 def tianshuImeProbeResult = layout.projectDirectory.file('run-tianshu-ime-client/tianshu-ime-result.txt').asFile
 tasks.matching { it.name == 'runTianshuImeClient' }.configureEach {
     doFirst {
-        if (!providers.gradleProperty('ae2ltTianshuImeClientProbe').isPresent()) {
+        if (!tianshuImeProbeEnabled) {
             throw new GradleException('Use -Pae2ltTianshuImeClientProbe to include the native IME checks.')
         }
         tianshuImeProbeResult.delete()
@@ -458,8 +459,8 @@ tasks.matching { it.name == 'runTianshuImeClient' }.configureEach {
         }
     }
 }
-if (providers.gradleProperty('ae2ltTianshuImeClientProbe').isPresent()) {
-    sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/client/TianshuImeClientProbe.java',
+if (tianshuImeProbeEnabled) {
+    sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/client/tianshu/TianshuImeClientProbe.java',
                                    'com/moakiee/ae2lt/client/core/CoreEffectClientChecks.java'])
 }
 
