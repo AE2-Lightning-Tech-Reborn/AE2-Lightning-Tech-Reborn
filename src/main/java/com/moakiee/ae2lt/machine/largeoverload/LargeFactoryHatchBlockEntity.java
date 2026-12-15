@@ -87,6 +87,8 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
     private final BitSet disabledSlots = new BitSet();
     private final Set<ResourceLocation> disabledRecipes = new HashSet<>();
     private int passiveCursor;
+    private int passiveRemaining;
+    private Entry lastProductiveEntry;
     private long deliveryTick;
     private boolean refreshingPatterns;
     private boolean processing;
@@ -207,6 +209,7 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
     public String status() { return status; }
     void status(String status) { this.status = status; }
     public void togglePassive() {
+        if (passive) refreshPatterns();
         passive = !passive;
         publishPatterns();
         var controller = controller();
@@ -329,7 +332,7 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
             }
             if (!LargeFactoryWorkBudget.take(this, LargeFactoryWorkBudget.Work.PATTERN)) break;
             processed++;
-            Entry entry = crystal() ? decodeCrystal(catalog.catalysts().get(buildCursor++), catalog.generation()) : decodeSlot(buildCursor++);
+            Entry entry = crystal() ? decodeCrystal(catalog.catalysts().get(buildCursor++)) : decodeSlot(buildCursor++);
             if (entry == null) continue;
             buildingEntries.add(entry);
             if (buildingEntries.size() >= MAX_VIRTUAL_PATTERNS) { status = "virtual_limit"; buildCursor = end; break; }
@@ -354,7 +357,7 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
             return entry;
         } catch (RuntimeException invalid) { status = "invalid_pattern"; return null; }
     }
-    private Entry decodeCrystal(LargeFactoryRecipe recipe, long generation) {
+    private Entry decodeCrystal(LargeFactoryRecipe recipe) {
         if (!hasCatalyst(recipe)) return null;
         var source = level.getRecipeManager().byKey(recipe.id()).orElse(null);
         if (source == null || !(source.value() instanceof CrystalCatalyzerRecipe catalyst)) return null;
@@ -362,18 +365,18 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         if (fluid.isEmpty()) return null;
         var item = PatternDetailsHelper.encodeProcessingPattern(List.of(new GenericStack(AEFluidKey.of(fluid), fluid.getAmount())),
                 LargeFactoryAmounts.stacks(recipe.outputs()));
-        int slot = -1;
-        for (int i = 0; i < inventory.size(); i++) if (recipe.catalyst().test(inventory.getStackInSlot(i))) { slot = i; break; }
-        final int materialSlot = slot;
+        // AE2 keeps the full definition in pending jobs. Reindexing or moving a catalyst
+        // must preserve that identity while recipe access and costs are checked again.
         net.minecraft.world.item.component.CustomData.update(net.minecraft.core.component.DataComponents.CUSTOM_DATA, item, tag -> {
             tag.putUUID("FactoryHatch", accountId); tag.putString("FactoryRecipe", recipe.id().toString());
-            tag.putInt("MaterialSlot", materialSlot); tag.putLong("RecipeGeneration", generation);
         });
         var pattern = PatternDetailsHelper.decodePattern(item, level);
         return pattern == null ? null : new Entry(pattern, -1, recipe.id());
     }
     private void publishPatterns() {
         resolvedEntries.clear();
+        lastProductiveEntry = null;
+        passiveRemaining = 0;
         var controller = controller();
         var published = new LinkedHashMap<AEKey, Entry>();
         if (!passive && controller != null) for (var entry : entries)
@@ -382,6 +385,7 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         publishedEntries = Map.copyOf(published);
         publishedPatterns = published.values().stream().map(e -> e.pattern).toList();
         ICraftingProvider.requestUpdate(getMainNode());
+        if (passive && controller != null && !entries.isEmpty()) controller.wakeNextTick();
     }
     public List<Entry> entries() { refreshPatterns(); return entries; }
     boolean patternIndexing() { return dirtyPatterns || buildingEntries != null; }
@@ -453,8 +457,9 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         return index >= 0 && index < current.size() && current.get(index) == entry;
     }
     @Override public List<IPatternDetails> getAvailablePatterns() {
-        if (passive || controller() == null) return List.of();
-        refreshPatterns();
+        // AE2 calls this while mounting the provider. Publishing here would mount it twice.
+        if (passive || controller() == null || dirtyPatterns || accessGeneration == Long.MIN_VALUE
+                || !LargeFactoryRecipes.isCurrent(level.getRecipeManager(), catalogGeneration)) return List.of();
         return publishedPatterns;
     }
     @Override public boolean isBusy() {
@@ -703,8 +708,27 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
     Entry nextPassiveEntry() {
         var entries = entries();
         if (entries.isEmpty()) return null;
-        return entries.get(Math.floorMod(passiveCursor++, entries.size()));
+        if (passiveRemaining == 0) passiveRemaining = entries.size();
+        // Keep advancing through other recipes even when one recipe can fill the entire tick.
+        // A retry consumes a visit but does not advance the round-robin cursor.
+        if (lastProductiveEntry != null
+                && entries.size() - passiveRemaining >= LargeFactoryControllerBlockEntity.PASSIVE_VISITS_PER_HATCH - 1) {
+            var retry = lastProductiveEntry;
+            lastProductiveEntry = null;
+            return retry;
+        }
+        var entry = entries.get(Math.floorMod(passiveCursor++, entries.size()));
+        if (entry == lastProductiveEntry) lastProductiveEntry = null;
+        passiveRemaining--;
+        return entry;
     }
+    void passiveCompleted(Entry entry) {
+        if (passive && containsEntryUnrefreshed(entry)) {
+            lastProductiveEntry = entry;
+            passiveRemaining = entries.size();
+        }
+    }
+    boolean hasPendingPassiveScan() { return passiveRemaining > 0; }
     @Override public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
         tag.putUUID("Account", accountId);

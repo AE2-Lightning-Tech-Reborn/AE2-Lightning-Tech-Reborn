@@ -15,6 +15,7 @@ import net.minecraft.world.level.block.state.BlockState;
 /** Coordinates only this fixed factory; all physical job resources belong to individual hatches. */
 public final class LargeFactoryControllerBlockEntity extends BlockEntity {
     private static final int WORKING_VISUAL_TICKS = 40;
+    static final int PASSIVE_VISITS_PER_HATCH = 4;
     private final LargeFactoryBuilder builder = new LargeFactoryBuilder();
     private int[] missing = new int[2];
     private long passiveWorkTick = Long.MIN_VALUE;
@@ -39,6 +40,7 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
     private boolean executing;
     private int passiveCursor;
     private long nextPassiveWake;
+    private boolean passiveScanPending;
     private boolean completionWake;
     private long capabilityVersion;
     private String status = "unformed";
@@ -216,12 +218,11 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
             if (hatch.hasRetained()) hatch.flushRetained();
         }
         updateDisplay(online, tick);
-        if (!passiveHatches.isEmpty() && (completionWake || tick >= nextPassiveWake) && !executing) {
-            completionWake = false;
-            nextPassiveWake = tick + 100;
+        if (!passiveHatches.isEmpty() && (completionWake || passiveScanPending || tick >= nextPassiveWake) && !executing) {
             runPassive();
         } else if (passiveHatches.isEmpty()) {
             completionWake = false;
+            passiveScanPending = false;
         }
     }
     private void scan() { scan(15_000); }
@@ -374,29 +375,30 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
         passiveHatches = active == null ? List.of() : List.copyOf(active);
     }
     private void runPassive() {
-        int count = passiveHatches.size();
+        var hatches = passiveHatches;
+        int count = hatches.size();
         if (count == 0) return;
-        // Round-robin only passive hatches, stopping early on whole-factory shortages.
         long tick = level.getGameTime();
+        boolean startPass = completionWake || !passiveScanPending;
+        completionWake = false;
         if (passiveWorkTick != tick) { passiveWorkTick = tick; passiveVisits = 0; }
-        int visits = Math.min(64 - passiveVisits, count * 4);
-        boolean progressed = false;
-        int consecutiveShortages = 0;
+        int visits = Math.min(64 - passiveVisits, count * PASSIVE_VISITS_PER_HATCH);
         for (int i = 0; i < visits && budget.remainingOperations(tick) > 0; i++) {
+            var hatch = hatches.get(Math.floorMod(passiveCursor++, count));
+            if ((!startPass || i >= count) && !hatch.hasPendingPassiveScan()) continue;
             passiveVisits++;
-            var hatch = passiveHatches.get(Math.floorMod(passiveCursor++, count));
-            if (hatch.passiveStep()) {
-                progressed = true;
-                consecutiveShortages = 0;
-            } else {
-                String hatchStatus = hatch.status();
-                if ("missing_lightning".equals(hatchStatus) || "missing_energy".equals(hatchStatus)
-                        || "work_budget".equals(hatchStatus) || "return_blocked".equals(hatchStatus)) {
-                    if (++consecutiveShortages >= count) break;
-                }
+            hatch.passiveStep();
+        }
+        // A shorter hatch waits for the others to finish the pass. A completion
+        // can wake all hatches again because it may have supplied a missing input.
+        passiveScanPending = false;
+        for (int i = 0; i < count; i++) {
+            if (hatches.get(i).hasPendingPassiveScan()) {
+                passiveScanPending = true;
+                break;
             }
         }
-        if (progressed) wakeNextTick();
+        if (!passiveScanPending) nextPassiveWake = tick + 100;
     }
     public void endTick() {
         long start = LargeFactoryTiming.begin();
@@ -405,7 +407,6 @@ public final class LargeFactoryControllerBlockEntity extends BlockEntity {
     private void endTickWork() {
         if (!formed() || executing || !completionWake || passiveHatches.isEmpty()
                 || passiveWorkTick == level.getGameTime() && passiveVisits >= 64) return;
-        completionWake = false;
         runPassive();
         // Exhausting this tick's resource/operation quota must not discard the completion wake.
         if (lastOperationTick == level.getGameTime() && !passiveHatches.isEmpty()) completionWake = true;

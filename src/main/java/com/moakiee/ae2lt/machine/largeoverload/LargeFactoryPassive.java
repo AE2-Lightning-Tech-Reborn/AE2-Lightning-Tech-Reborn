@@ -69,6 +69,7 @@ public final class LargeFactoryPassive {
                 finally { hatch.processing(false); }
             }
             long accepted = LargeFactoryExecutor.executePrepared(hatch, entry, sample, quote.limitCopies(copies));
+            if (accepted > 0) hatch.passiveCompleted(entry);
             return accepted > 0;
         } catch (ArithmeticException overflow) {
             hatch.status("cost_overflow");

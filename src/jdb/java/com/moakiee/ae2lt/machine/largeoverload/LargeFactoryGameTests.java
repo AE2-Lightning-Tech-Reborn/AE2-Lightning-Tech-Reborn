@@ -251,6 +251,49 @@ public final class LargeFactoryGameTests {
         });
     }
 
+    @GameTest(template = "empty", batch = "large_factory_sparse_passive", timeoutTicks = 500)
+    public static void sparsePassiveHatchFindsLastPageAndKeepsProducing(GameTestHelper h) {
+        new Fixture(h, false, false).ready(f -> {
+            var bricks = AEItemKey.of(Items.BRICKS);
+            var gold = AEItemKey.of(Items.GOLD_INGOT);
+            f.expanded.getMainNode().getGrid().getStorageService().addGlobalStorageProvider(m -> m.mount(f.store, 0));
+            for (int slot = 0; slot < 143; slot++) {
+                var pattern = PatternDetailsHelper.encodeProcessingPattern(
+                        List.of(new GenericStack(bricks, slot + 1)), List.of(new GenericStack(gold, slot + 1)));
+                f.expanded.inventory().setItemDirect(slot, pattern);
+                if (slot < 17) f.hatch.inventory().setItemDirect(slot, pattern.copy());
+            }
+            f.expanded.inventory().setItemDirect(143, PatternDetailsHelper.encodeProcessingPattern(
+                    List.of(new GenericStack(STONE, 1)), List.of(new GenericStack(DIAMOND, 2))));
+            f.store.put(STONE, 1_000_000);
+            f.store.put(LightningKey.HIGH_VOLTAGE, 1_000_000);
+            f.controller.receiveEnergy(100_000_000, false);
+            f.controller.toggleNetworkEnergy();
+            h.startSequence().thenWaitUntil(() -> h.assertTrue(f.expanded.entries().size() == 144
+                            && f.hatch.entries().size() == 17, "both catalogs indexed"))
+                    .thenExecute(f.expanded::togglePassive)
+                    .thenWaitUntil(() -> h.assertTrue(f.store.get(DIAMOND) == 2048, "last page found without idle delays"))
+                    .thenExecuteAfter(5, () -> {
+                        h.assertTrue(f.store.get(DIAMOND) == 6 * 2048, "one full T1 batch every tick with 143 missing inputs");
+                        f.store.put(bricks, 1);
+                    })
+                    .thenWaitUntil(() -> h.assertTrue(f.store.get(gold) == 1, "round-robin still finds newly supplied recipes"))
+                    .thenExecute(() -> {
+                        f.expanded.toggleEntry(143);
+                        f.hatch.togglePassive();
+                    })
+                    .thenExecuteAfter(50, () -> {
+                        long calls = f.store.calls;
+                        long produced = f.store.get(DIAMOND);
+                        h.runAfterDelay(20, () -> {
+                            h.assertTrue(f.store.calls == calls && f.store.get(DIAMOND) == produced,
+                                    "unequal hatch sizes must finish the idle pass together");
+                            h.succeed();
+                        });
+                    });
+        });
+    }
+
     @GameTest(template = "empty", timeoutTicks = 300)
     public static void cachedBindingSkipsUnfundedInputsAndPreservesPartialRealReceipt(GameTestHelper h) {
         new Fixture(h, false, false).ready(f -> {
@@ -613,6 +656,30 @@ public final class LargeFactoryGameTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 300)
+    public static void dirtyModeSwitchMountsAndUnmountsExactlyOnce(GameTestHelper h) {
+        new Fixture(h, false, false).ready(f -> {
+            var service = (appeng.me.service.CraftingService) f.hatch.getMainNode().getGrid().getCraftingService();
+            var item = PatternDetailsHelper.encodeProcessingPattern(
+                    List.of(new GenericStack(STONE, 1)), List.of(new GenericStack(DIAMOND, 2)));
+            var pattern = PatternDetailsHelper.decodePattern(item, h.getLevel());
+            f.hatch.togglePassive();
+            f.hatch.inventory().setItemDirect(0, item);
+            f.hatch.togglePassive();
+            h.startSequence().thenWaitUntil(() -> h.assertTrue(!f.hatch.patternIndexing(), "pattern published"))
+                    .thenExecute(() -> {
+                        var providers = service.getProviders(pattern).iterator();
+                        h.assertTrue(providers.hasNext() && providers.next() == f.hatch && !providers.hasNext(),
+                                "mode switch must register the hatch exactly once");
+                        f.hatch.inventory().setItemDirect(0, ItemStack.EMPTY);
+                    }).thenWaitUntil(() -> h.assertTrue(!f.hatch.patternIndexing(), "pattern withdrawn"))
+                    .thenExecute(() -> h.assertTrue(!service.getCraftingFor(DIAMOND).contains(pattern)
+                                    && !service.getProviders(pattern).iterator().hasNext(),
+                            "removal clears both the crafting plan and provider indexes"))
+                    .thenSucceed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
     public static void catalogIndexRejectsStaleAndForeignEntriesAndTracksCompaction(GameTestHelper h) {
         new Fixture(h, false, false).ready(f -> {
             var first = f.pattern(1);
@@ -672,6 +739,60 @@ public final class LargeFactoryGameTests {
         });
     }
 
+    private static com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCPU createCpu(
+            GameTestHelper h, appeng.api.networking.IGrid grid) {
+        var host = new com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCpuHost() {
+            @Override public boolean isCpuActive() { return true; }
+            @Override public appeng.api.networking.IGrid getGrid() { return grid; }
+            @Override public IActionSource getActionSource() { return IActionSource.empty(); }
+            @Override public net.minecraft.world.level.Level getLevel() { return h.getLevel(); }
+            @Override public void markCpuDirty() { }
+            @Override public Component getDisplayName() { return Component.literal("Large factory CPU"); }
+        };
+        return new com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCPU(host, Long.MAX_VALUE, 31, Long.MAX_VALUE, false);
+    }
+
+    @GameTest(template = "empty", batch = "large_factory_crystal_reload", timeoutTicks = 300)
+    public static void pendingCrystalJobSurvivesUnchangedRecipeReload(GameTestHelper h) {
+        new Fixture(h, false, false).ready(f -> {
+            f.process.inventory().setStackInSlot(0, new ItemStack(LargeFactoryRegistration.PROCESS_CORES
+                    .get(LargeFactoryRecipeAccess.Process.CATALYZER).get()));
+            f.crystal.inventory().setItemDirect(0, new ItemStack(Items.BUDDING_AMETHYST));
+            var old = f.crystal.entries().getFirst();
+            var output = old.pattern.getPrimaryOutput();
+            var grid = f.crystal.getMainNode().getGrid();
+            var crafting = (appeng.me.service.CraftingService) grid.getCraftingService();
+            grid.getStorageService().addGlobalStorageProvider(m -> m.mount(f.store, 0));
+            var water = AEFluidKey.of(Fluids.WATER);
+            f.store.put(water, 1000);
+            f.store.put(LightningKey.HIGH_VOLTAGE, 1);
+            f.controller.receiveEnergy(200_000, false);
+            f.controller.toggleNetworkEnergy();
+            var cpu = createCpu(h, grid);
+            var used = new KeyCounter();
+            used.add(water, 1000);
+            var plan = new appeng.crafting.CraftingPlan(output, 100, false, false, used,
+                    new KeyCounter(), new KeyCounter(), Map.of(old.pattern, 1L));
+            var result = cpu.getCraftingLogic().trySubmitJob(grid, plan, IActionSource.empty(), null);
+            h.assertTrue(result.successful(), "crystal CPU submit: " + result);
+            var manager = h.getLevel().getRecipeManager();
+            manager.replaceRecipes(List.copyOf(manager.getRecipes()));
+            h.startSequence().thenWaitUntil(() -> h.assertTrue(!f.crystal.entries().isEmpty(), "catalog rebuilt"))
+                    .thenExecute(() -> {
+                        var current = f.crystal.find(old.pattern);
+                        h.assertTrue(current != null && current != old && crafting.getProviders(old.pattern).iterator().hasNext(),
+                                "pending definition resolves to the new entry");
+                    }).thenWaitUntil(() -> {
+                        cpu.getCraftingLogic().tickCraftingLogic(grid.getEnergyService(), crafting, 32, Long.MAX_VALUE);
+                        h.assertTrue(!cpu.getCraftingLogic().hasJob(), "pending order finishes after reload");
+                    }).thenExecute(() -> h.assertTrue(f.store.get(output.what()) == output.amount()
+                                    && f.store.get(water) == 0 && f.store.get(LightningKey.HIGH_VOLTAGE) == 0
+                                    && f.controller.energyStored() == 0 && f.crystal.account().empty(),
+                            "one order consumes and returns exactly one batch"))
+                    .thenSucceed();
+        });
+    }
+
     @GameTest(template = "empty", timeoutTicks = 300)
     public static void realTimeWheelCpuFinishesDependentProcessingChainInOneTick(GameTestHelper h) {
         new Fixture(h, false, false).ready(f -> {
@@ -683,15 +804,7 @@ public final class LargeFactoryGameTests {
             f.store.put(STONE, 2); f.store.put(LightningKey.HIGH_VOLTAGE, 6);
             f.controller.receiveEnergy(120, false); f.controller.toggleNetworkEnergy();
             var grid = f.hatch.getMainNode().getGrid();
-            var host = new com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCpuHost() {
-                @Override public boolean isCpuActive() { return true; }
-                @Override public appeng.api.networking.IGrid getGrid() { return grid; }
-                @Override public IActionSource getActionSource() { return IActionSource.empty(); }
-                @Override public net.minecraft.world.level.Level getLevel() { return h.getLevel(); }
-                @Override public void markCpuDirty() { }
-                @Override public Component getDisplayName() { return Component.literal("Large factory CPU"); }
-            };
-            var cpu = new com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCPU(host, Long.MAX_VALUE, 31, Long.MAX_VALUE, false);
+            var cpu = createCpu(h, grid);
             var used = new KeyCounter(); used.add(STONE, 2);
             var plan = new appeng.crafting.CraftingPlan(new GenericStack(emerald, 12), 100, false, false,
                     used, new KeyCounter(), new KeyCounter(), Map.of(first, 2L, second, 4L));
