@@ -29,6 +29,8 @@ import appeng.api.storage.cells.StorageCell;
 
 import com.moakiee.ae2lt.me.cell.BulkLightningCellInventory;
 import com.moakiee.ae2lt.me.cell.FixedInfiniteCellInventory;
+import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryHatchBlockEntity;
+import com.moakiee.thunderbolt.api.crafting.batch.IBatchCraftingProvider;
 
 /** Optional ECO callbacks installed once during common setup. No dependency on ECO implementation classes. */
 public final class NeoEcoIntegration {
@@ -101,6 +103,15 @@ public final class NeoEcoIntegration {
 
     public static @Nullable Boolean canLink(Object owner) {
         return wireless.apply(owner);
+    }
+
+    /**
+     * Direct ME processing providers that accept ECO's own batch size without an adaptive ramp.
+     * The hatch takes a one-copy template and returns the number of unaccepted copies.
+     * Physical machines behind a pattern provider use registerBatchMachine instead.
+     */
+    public static Function<ICraftingProvider, IBatchCraftingProvider> processingBatchProviders() {
+        return provider -> provider instanceof LargeFactoryHatchBlockEntity hatch ? hatch : null;
     }
 
     public static void registerBatchMachine(BiPredicate<ICraftingMachine, IPatternDetails> supports,
