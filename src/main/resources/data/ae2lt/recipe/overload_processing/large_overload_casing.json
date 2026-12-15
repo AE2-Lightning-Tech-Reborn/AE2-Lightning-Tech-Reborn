@@ -1,4 +1,9 @@
 {
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:false"
+    }
+  ],
   "type": "ae2lt:overload_processing",
   "priority": 0,
   "inputs": [

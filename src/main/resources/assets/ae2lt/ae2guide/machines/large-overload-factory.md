@@ -133,8 +133,7 @@ Inside an End starship, build the same 3×3×3 structure **in place** around a n
 * **Fixed Specification**: **1,024 operations/tick**, **0 processing FE**, and **1 EHV Lightning** per operation (4 HV substitution supported).
 * **Core Behavior**: While formed, the core's standalone processing and external automation are paused, resuming once dismantled; forming or rebuilding never resets natural starship rewards.
 
-## Progression & Resource Recovery
+## Output Delivery & Resource Recovery
 
-* **Manufacturing**: Casings and Frames are produced in the [Overload Processing Factory](overload-processing-factory.md); the Controller, hatches, T1–T4 cores, and Process Cores are assembled in the [Lightning Assembly Chamber](lightning-assembly-chamber.md) with EHV Lightning. Installing a **Lightning Assembly Process Core** allows an existing factory to accelerate higher-tier core assembly.
 * **Output Delivery**: When paired with high-speed crafting systems such as the [Tianshu Supercomputer](../tianshu/tianshu-index.md), outputs feed directly into subsequent crafting steps; standard crafting CPUs receive outputs back through the hatch's ME network.
 * **Recovery Capsule**: If network storage fills, connectivity drops, networks change, or a hatch with held items / energized Controller is broken, those resources are preserved and exported via a <ItemLink id="ae2lt:large_factory_recovery_capsule" />. Right-click any connected processing hatch with the capsule to return its contents to that network; any uninserted remainder stays in the capsule, and copying a capsule never duplicates resources.
