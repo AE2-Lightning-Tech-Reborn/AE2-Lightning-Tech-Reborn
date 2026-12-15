@@ -6,6 +6,7 @@
     },
     {
       "type": "neoforge:registered",
+      "registry": "minecraft:item",
       "value": "ae2cs:quantum_mother_rock"
     }
   ],
@@ -13,8 +14,8 @@
   "catalyst": "ae2cs:quantum_mother_rock",
   "catalystCount": 1,
   "output": {
-    "count": 8,
-    "harvestBlock": "ae2cs:quantum_crystal_cluster"
+    "harvestBlock": "ae2cs:quantum_crystal_cluster",
+    "count": 16
   },
   "energyPerCycle": 100000,
   "lightningCost": 1,

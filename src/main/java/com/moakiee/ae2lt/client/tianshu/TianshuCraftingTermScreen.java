@@ -22,7 +22,6 @@ import appeng.core.localization.GuiText;
 import appeng.core.definitions.AEBlocks;
 import appeng.core.network.serverbound.InventoryActionPacket;
 import appeng.helpers.InventoryAction;
-import com.mojang.math.Axis;
 import appeng.menu.SlotSemantic;
 import appeng.menu.SlotSemantics;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuWorkPage;
@@ -156,8 +155,7 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
     static void updateAnvilEditorAvailability(AETextField field, boolean visible, boolean hasInput) {
         field.visible = visible;
         field.active = visible && hasInput;
-        // 26.1 EditBox reports every setFocused(false) to the global IME manager,
-        // even if this editor is already unfocused. Never stop another field's text input.
+        // Relinquish input focus only when hiding the editor that owns it.
         if (!field.active && field.isFocused()) field.setFocused(false);
     }
 
@@ -420,9 +418,9 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
             // Center the range between the two controls, including when both row numbers have two digits.
             int centerX = (previousCell.getX() + previousCell.getWidth() + nextCell.getX()) / 2 - leftPos;
             int textY = previousCell.getY() - topPos + (previousCell.getHeight() - font.lineHeight) / 2;
-            graphics.text(font, rows, centerX - font.width(rows) / 2, textY, 0xFF413f54, false);
+            graphics.text(font, rows, centerX - font.width(rows) / 2, textY, getStyle().getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
         } else if (menu.workPage == TianshuWorkPage.ANVIL) {
-            graphics.text(font, "+", compact ? 115 : 58, imageHeight - (compact ? 133 : 129), 0xFF413f54, false);
+            graphics.text(font, "+", compact ? 115 : 58, imageHeight - (compact ? 133 : 129), getStyle().getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
             anvilCostView.renderCost(graphics, compact ? 92 : 8, imageHeight - 109, compact ? 93 : 160, mouseX, mouseY);
         }
     }

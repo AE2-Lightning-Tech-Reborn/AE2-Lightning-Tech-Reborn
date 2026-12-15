@@ -15,7 +15,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
 
-/** Native 26.1 pipelines for the original Tianshu and Matrix shader programs. */
+/** Native pipelines for the original Tianshu and Matrix shader programs. */
 @EventBusSubscriber(modid = AE2LightningTech.MODID, value = Dist.CLIENT)
 public final class CoreEffectShaders {
     private static final Identifier VERTEX = id("core/multiblock/core");

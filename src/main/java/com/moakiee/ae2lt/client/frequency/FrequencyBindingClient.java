@@ -1,6 +1,5 @@
 package com.moakiee.ae2lt.client.frequency;
 
-import com.moakiee.ae2lt.network.ToggleFrequencyCardAutoConnectPacket;
 
 import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
 
@@ -27,15 +26,6 @@ public final class FrequencyBindingClient {
                 TextureToggleButton.ButtonType.FREQUENCY_BIND,
                 ignored -> net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(OpenFrequencyMenuPacket.forCard()));
         button.setTooltipAt(0, List.of(Component.translatable("ae2lt.gui.button.open_frequency_card")));
-        return button;
-    }
-
-    public static TextureToggleButton createCardAutoConnectToolbarButton() {
-        var button = new TextureToggleButton(
-                TextureToggleButton.ButtonType.MODE,
-                ignored -> net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(ToggleFrequencyCardAutoConnectPacket.forTerminalCard()));
-        button.setTooltipOff(List.of(Component.translatable("ae2lt.gui.button.auto_connect_off")));
-        button.setTooltipOn(List.of(Component.translatable("ae2lt.gui.button.auto_connect_on")));
         return button;
     }
 }

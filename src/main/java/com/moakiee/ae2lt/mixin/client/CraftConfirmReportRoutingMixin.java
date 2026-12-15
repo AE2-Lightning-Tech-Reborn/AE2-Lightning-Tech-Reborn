@@ -7,6 +7,8 @@ import appeng.client.gui.style.StyleManager;
 import appeng.menu.me.crafting.CraftConfirmMenu;
 import com.moakiee.ae2lt.client.crafting.AE2LtCraftConfirmScreen;
 import com.moakiee.ae2lt.crafting.report.CraftingReportMenuState;
+import appeng.core.definitions.AEItems;
+import com.moakiee.ae2lt.client.widgets.ItemIconButton;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import org.spongepowered.asm.mixin.Mixin;
@@ -23,6 +25,8 @@ public abstract class CraftConfirmReportRoutingMixin extends AEBaseScreen<CraftC
 
     @Unique
     private Component ae2lt$title;
+    @Unique
+    private ItemIconButton ae2lt$loopReport;
 
     protected CraftConfirmReportRoutingMixin(
             CraftConfirmMenu menu, Inventory inventory, Component title, ScreenStyle style) {
@@ -34,15 +38,26 @@ public abstract class CraftConfirmReportRoutingMixin extends AEBaseScreen<CraftC
             CraftConfirmMenu menu, Inventory inventory, Component title, ScreenStyle style, CallbackInfo ci) {
         ae2lt$inventory = inventory;
         ae2lt$title = title;
+        if (!((Object) this instanceof AE2LtCraftConfirmScreen)) {
+            ae2lt$loopReport = new ItemIconButton(AEItems.BLANK_PATTERN.asItem(),
+                    Component.translatable("gui.ae2lt.unencoded_loop.open"), button -> ae2lt$openReport());
+            ae2lt$loopReport.visible = false;
+            addToLeftToolbar(ae2lt$loopReport);
+        }
     }
 
     @Inject(method = "updateBeforeRender", at = @At("TAIL"))
     private void ae2lt$routeReport(CallbackInfo ci) {
-        if (!((Object) this instanceof AE2LtCraftConfirmScreen)
-                && menu instanceof CraftingReportMenuState state && state.ae2lt$shouldShowReport()) {
-            switchToScreen(new AE2LtCraftConfirmScreen(menu, ae2lt$inventory, ae2lt$title,
-                    StyleManager.loadStyleDoc("/screens/ae2lt_craft_confirm.json")));
+        if (ae2lt$loopReport != null && menu instanceof CraftingReportMenuState state) {
+            ae2lt$loopReport.visible = !state.ae2lt$getUnencodedLoops().isEmpty();
+            if (state.ae2lt$shouldShowReport()) ae2lt$openReport();
         }
+    }
+
+    @Unique
+    private void ae2lt$openReport() {
+        switchToScreen(new AE2LtCraftConfirmScreen(menu, ae2lt$inventory, ae2lt$title,
+                StyleManager.loadStyleDoc("/screens/ae2lt_craft_confirm.json")));
     }
 
     /** Keep alpha's guarded/Shift-force submission path on the inherited native start button. */

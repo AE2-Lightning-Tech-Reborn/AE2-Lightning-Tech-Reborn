@@ -1,3 +1,8 @@
+buildscript {
+    repositories { mavenCentral() }
+    dependencies { classpath 'org.ow2.asm:asm:9.9' }
+}
+
 plugins {
     id 'java-library'
     id 'maven-publish'
@@ -112,13 +117,10 @@ sourceSets {
     jdb {
         java.srcDir 'src/jdb/java'
         // These probes depend on EMI's pre-26 client API, which is outside this port.
-        java.exclude 'com/moakiee/ae2lt/debug/PigmeeStationClientProbe.java'
         java.exclude 'com/moakiee/ae2lt/debug/OmniversalTerminalClientProbe.java'
         java.exclude 'com/moakiee/ae2lt/debug/OmniversalTerminalGameTests.java'
         java.exclude 'com/moakiee/ae2lt/client/OmniversalProcessingClientProbe.java'
-        java.exclude 'com/moakiee/ae2lt/debug/PigmeeCatalyzerClientProbe.java'
-        // Server regressions use the alphaPortTest source set and its dedicated registrar.
-        java.exclude 'com/moakiee/ae2lt/debug/PigmeeAdjacentStorageGameTests.java'
+        // Server regressions use the alphaPortTest source set and its 26.1 registrar.
         java.exclude 'com/moakiee/ae2lt/block/OverloadAlloyAnvilGameTests.java'
         java.exclude 'com/moakiee/ae2lt/blockentity/OverloadedInterfacePassiveInputGameTests.java'
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
@@ -144,28 +146,24 @@ sourceSets {
     alphaPortTest {
         java.setSrcDirs(['src/jdb/java', 'src/cpuSelectionTest/java'])
         java.includes = [
-                         'com/moakiee/ae2lt/blockentity/OverloadedInterfacePassiveInputGameTests.java',
-                         'com/moakiee/ae2lt/block/OverloadAlloyAnvilGameTests.java',
-                         'com/moakiee/ae2lt/debug/PigmeeAdjacentStorageGameTests.java',
-                         'com/moakiee/ae2lt/debug/TianshuCraftingGameTests.java',
-                         'com/moakiee/ae2lt/debug/OverloadProcessingRecipeSyncGameTests.java',
-                         'com/moakiee/ae2lt/debug/PhaseLockCreativeRecoveryGameTests.java',
-                         'com/moakiee/ae2lt/debug/TianshuWirelessChargingGameTests.java',
-                         'com/moakiee/ae2lt/debug/TianshuWorkCraftingGameTests.java',
-                         'com/moakiee/ae2lt/debug/TianshuPatternUploadGameTests.java',
-                         'com/moakiee/ae2lt/debug/TianshuWirelessGameTestChecks.java',
-                         'com/moakiee/ae2lt/debug/TianshuCellScrollFixture.java',
-                         'com/moakiee/ae2lt/debug/JeiWirelessSupplyGameTests.java',
-
-                         'com/moakiee/ae2ltcpuselection/PigmeeSynthesisStationGameTests.java',
-                         'com/moakiee/ae2lt/debug/PigmeeBuildingGameTests.java',
-                         'com/moakiee/ae2lt/debug/TianshuSeedRefillGameTests.java',
-                         'com/moakiee/ae2lt/debug/TianshuQuantumBridgeGameTests.java',
-                         'com/moakiee/ae2lt/logic/railgun/RailgunCombatGameTests.java',
-                         'com/moakiee/ae2lt/blockentity/CrystalCatalyzerFluidGameTests.java',
-                         'com/moakiee/ae2lt/debug/AppGenProcessorGameTests.java',
-                         'com/moakiee/ae2lt/debug/TianshuJdbHarness.java',
-                         'com/moakiee/ae2ltcpuselection/PigmeeCrystalCatalyzerGameTests.java']
+                'com/moakiee/ae2lt/blockentity/OverloadedInterfacePassiveInputGameTests.java',
+                'com/moakiee/ae2lt/block/OverloadAlloyAnvilGameTests.java',
+                'com/moakiee/ae2lt/debug/TianshuCraftingGameTests.java',
+                'com/moakiee/ae2lt/debug/OverloadProcessingRecipeSyncGameTests.java',
+                'com/moakiee/ae2lt/debug/PhaseLockCreativeRecoveryGameTests.java',
+                'com/moakiee/ae2lt/debug/TianshuWirelessChargingGameTests.java',
+                'com/moakiee/ae2lt/debug/TianshuWorkCraftingGameTests.java',
+                'com/moakiee/ae2lt/debug/TianshuPatternUploadGameTests.java',
+                'com/moakiee/ae2lt/debug/TianshuWirelessGameTestChecks.java',
+                'com/moakiee/ae2lt/debug/TianshuCellScrollFixture.java',
+                'com/moakiee/ae2lt/debug/JeiWirelessSupplyGameTests.java',
+                'com/moakiee/ae2lt/debug/TianshuSeedRefillGameTests.java',
+                'com/moakiee/ae2lt/debug/TianshuQuantumBridgeGameTests.java',
+                'com/moakiee/ae2lt/logic/railgun/RailgunCombatGameTests.java',
+                'com/moakiee/ae2lt/blockentity/CrystalCatalyzerFluidGameTests.java',
+                'com/moakiee/ae2lt/machine/largeoverload/LargeFactoryNativeGameTests.java',
+                'com/moakiee/ae2lt/debug/AppGenProcessorGameTests.java',
+                'com/moakiee/ae2lt/debug/TianshuJdbHarness.java']
         resources.setSrcDirs(['src/jdb/resources'])
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += output + sourceSets.main.runtimeClasspath
@@ -288,7 +286,7 @@ neoForge {
             type = "gameTestServer"
             gameDirectory = project.file('run-alpha-port-gametest')
             systemProperty 'neoforge.enabledGameTestNamespaces', 'ae2lt_alpha_port_test'
-            systemProperty 'ae2lt.pigmeeStorageRegression', 'true'
+            systemProperty 'ae2lt.alphaPortTestGroup', providers.gradleProperty('ae2ltAlphaPortTestGroup').getOrElse('')
         }
 
         recipeSyncGameTestServer {
@@ -450,10 +448,11 @@ tasks.matching { it.name == 'runRecipeSyncGameTestServer' }.configureEach {
     dependsOn prepareRecipeSyncFixture
 }
 
+def tianshuImeProbeEnabled = providers.gradleProperty('ae2ltTianshuImeClientProbe').isPresent()
 def tianshuImeProbeResult = layout.projectDirectory.file('run-tianshu-ime-client/tianshu-ime-result.txt').asFile
 tasks.matching { it.name == 'runTianshuImeClient' }.configureEach {
     doFirst {
-        if (!providers.gradleProperty('ae2ltTianshuImeClientProbe').isPresent()) {
+        if (!tianshuImeProbeEnabled) {
             throw new GradleException('Use -Pae2ltTianshuImeClientProbe to include the native IME checks.')
         }
         tianshuImeProbeResult.delete()
@@ -465,8 +464,8 @@ tasks.matching { it.name == 'runTianshuImeClient' }.configureEach {
         }
     }
 }
-if (providers.gradleProperty('ae2ltTianshuImeClientProbe').isPresent()) {
-    sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/client/TianshuImeClientProbe.java',
+if (tianshuImeProbeEnabled) {
+    sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/client/tianshu/TianshuImeClientProbe.java',
                                    'com/moakiee/ae2lt/client/core/CoreEffectClientChecks.java'])
 }
 
@@ -500,30 +499,34 @@ if (providers.gradleProperty('ae2ltAlloyAnvilTestsOnly').getOrElse('false').toBo
 }
 
 sourceSets.main.resources { srcDir 'src/generated/resources' }
-// EMI remains deferred from the 26.1.2 port. AE2's previous EMI bridge
-// is absent from the 26.3.2-alpha API; preserve the adapter sources for a later update.
-// Preserve the 1.21.1 Useless Mod adapters until a matching 26.3 integration is available.
-sourceSets.main.java.exclude 'com/moakiee/ae2lt/integration/useless/UselessModPatternBridge.java'
-sourceSets.main.java.exclude 'com/moakiee/ae2lt/integration/useless/UselessModClientTransfer.java'
-sourceSets.main.java.exclude 'com/moakiee/ae2lt/mixin/recipeviewer/useless/**'
-// No matching 26.3 machine-role API has been published by these optional integrations.
-sourceSets.main.java.exclude 'com/moakiee/ae2lt/integration/industrialforegoing/*Output*Handler.java'
-sourceSets.main.java.exclude 'com/moakiee/ae2lt/integration/mekanism/MekanismOutput*Handler.java'
-sourceSets.main.java.exclude 'com/moakiee/ae2lt/integration/emi/**'
-sourceSets.main.java.exclude 'com/moakiee/ae2lt/mixin/recipeviewer/emi/**'
-sourceSets.main.java.exclude 'com/moakiee/ae2lt/client/compat/TianshuEmiCraftingRecipePanel.java'
-sourceSets.main.java.exclude 'com/moakiee/ae2lt/client/compat/TianshuEmiIntegration.java'
+def mestNativeApi = providers.gradleProperty('ae2ltMestNativeApi')
+if (!mestNativeApi.isPresent()) {
+    sourceSets.main.java.exclude 'com/moakiee/ae2lt/integration/mest/**'
+    sourceSets.main.java.exclude { element ->
+        element.path.startsWith('com/moakiee/ae2lt/mixin/mest/')
+                && !element.path.endsWith('/MestMixinPlugin.java')
+    }
+}
+def uselessNativeApi = providers.gradleProperty('ae2ltUselessNativeApi')
+if (!uselessNativeApi.isPresent()) {
+    sourceSets.main.java.exclude 'com/moakiee/ae2lt/integration/useless/UselessModPatternBridge.java'
+    sourceSets.main.java.exclude 'com/moakiee/ae2lt/integration/useless/UselessModClientTransfer.java'
+    sourceSets.main.java.exclude 'com/moakiee/ae2lt/mixin/recipeviewer/useless/**'
+}
+def emiNativeApi = providers.gradleProperty('ae2ltEmiNativeApi')
+if (!emiNativeApi.isPresent()) {
+    sourceSets.main.java.exclude 'com/moakiee/ae2lt/integration/emi/**'
+    sourceSets.main.java.exclude 'com/moakiee/ae2lt/mixin/recipeviewer/emi/**'
+    sourceSets.main.java.exclude 'com/moakiee/ae2lt/client/compat/TianshuEmiCraftingRecipePanel.java'
+    sourceSets.main.java.exclude 'com/moakiee/ae2lt/client/compat/TianshuEmiIntegration.java'
+    sourceSets.test.java.exclude 'com/moakiee/ae2lt/integration/emi/**'
+}
 sourceSets.main.java.exclude 'com/moakiee/ae2lt/client/compat/TianshuPolymorphCompatBootstrap.java'
 sourceSets.main.java.exclude 'com/moakiee/ae2lt/client/compat/TianshuPolymorphClientCompat.java'
 sourceSets.main.java.exclude 'com/moakiee/ae2lt/client/compat/TianshuPatternTerminalWidget.java'
 sourceSets.main.java.exclude 'com/moakiee/ae2lt/compat/neoeco/NeoEcoFastPathBatchAdapter.java'
 sourceSets.main.java.exclude 'com/moakiee/ae2lt/mixin/thunderbolt/ECOCraftingCpuLogicMixin.java'
 sourceSets.test.java.exclude 'com/moakiee/ae2lt/compat/neoeco/**'
-// Keep the foreign machine fixtures next to the deferred 1.21/26.1 adapters. Their
-// slot-role contracts cannot run until the target mods ship for this game version.
-sourceSets.test.java.exclude '**/IndustrialForegoingOutputHandlersTest.java',
-        '**/MekanismOutputTankHandlersTest.java', '**/MekanismOutputItemHandlerTest.java'
-// Direct AdvancedAE class references require a matching target mod, not its 26.1 dev jar.
 def advancedTestJar = providers.gradleProperty('ae2ltAdvancedAeTestJar')
 if (advancedTestJar.isPresent()) {
     dependencies { testRuntimeOnly files(advancedTestJar.get()) }
@@ -545,9 +548,12 @@ def enableVeilDevRuntime = providers.gradleProperty('ae2ltEnableVeilDevRuntime')
         .toBoolean()
 def thunderboltLocalJarPath = providers.gradleProperty('thunderbolt_local_jar').orNull
 def thunderboltDependency = thunderboltLocalJarPath ? files(thunderboltLocalJarPath)
-        : "com.moakiee.thunderbolt:thunderbolt:${thunderbolt_version}"
+        : "com.moakiee.thunderbolt:thunderbolt-reborn:${thunderbolt_version}"
 
 dependencies {
+    if (mestNativeApi.isPresent()) compileOnly files(mestNativeApi.get())
+    if (uselessNativeApi.isPresent()) compileOnly files(uselessNativeApi.get())
+    if (emiNativeApi.isPresent()) compileOnly files(emiNativeApi.get())
     if (providers.gradleProperty('ae2ltKubeJsTestMods').isPresent()) {
         runtimeOnly fileTree(dir: providers.gradleProperty('ae2ltKubeJsTestMods').get(), include: ['*.jar'])
     }
@@ -561,8 +567,8 @@ dependencies {
     // class, so installing NeoECO remains optional at runtime.
     jdbProbeModPaths.each { runtimeOnly files(it) }
 
-    implementation "org.appliedenergistics:appliedenergistics2:26.3.2-alpha"
-    // Veil is not part of the 26.3 runtime profile. The native renderer remains available.
+    implementation "org.appliedenergistics:appliedenergistics2:26.3.3-alpha"
+    // The native renderer is used for NeoForge 26.3.
     // The API is embedded so the wireless terminal item remains loadable when the optional
     // AE2WTLib implementation is not installed. This is the integration pattern used by
     // AE2WTLib's other external terminal mods.
@@ -582,8 +588,8 @@ dependencies {
     compileOnly("maven.modrinth:inventory-profiles-next:${ipn_version}") {
         transitive = false
     }
-    compileOnly "mezz.jei:jei-26.3-neoforge:31.23.0.131"
-    runtimeOnly "mezz.jei:jei-26.3-neoforge:31.23.0.131"
+    compileOnly "mezz.jei:jei-26.3-neoforge:31.25.0.136"
+    runtimeOnly "mezz.jei:jei-26.3-neoforge:31.25.0.136"
     // Optional Polymorphic Energistics integration. Only the Polymorph client API is needed at
     // compile time; the compatibility bootstrap never loads API-backed classes unless both mods
     // are installed by the modpack.
@@ -594,7 +600,11 @@ dependencies {
     compileOnly "maven.modrinth:glodium:t0p0CUPy"
     compileOnly "maven.modrinth:advancedae:hPJMJOBd"
     compileOnly "curse.maven:applied-flux-965012:8512902"
-    compileOnly "mekanism:Mekanism:1.21.1-10.7.19.85"
+    compileOnly "dev.technici4n:GrandPower:3.0.0"
+    compileOnly "maven.modrinth:industrial-foregoing:pbwMDevX"
+    compileOnly "maven.modrinth:titanium:1IFYGFtY"
+    compileOnly "mekanism:Mekanism:${mekanism_version}"
+    testRuntimeOnly "mekanism:Mekanism:${mekanism_version}"
     compileOnly "curse.maven:flux-networks-248020:6089446"
 
     testImplementation "org.junit.jupiter:junit-jupiter:5.10.2"
@@ -626,10 +636,6 @@ dependencies {
 
 def testProjectDirectory = projectDir.absolutePath
 tasks.named('test', Test) {
-    exclude '**/RecipeViewerMixinPluginTest*.class'
-    exclude '**/TianshuPlanningBoundaryTest*.class'
-    exclude '**/BigTerminalMenuMixinTest*.class'
-    exclude '**/ProviderPanelOwnershipMixinTest*.class'
     doFirst { workingDir = testProjectDirectory }
     def eaepTestJar = providers.gradleProperty('ae2ltEaepTestJar')
     if (eaepTestJar.isPresent()) {
@@ -640,6 +646,8 @@ tasks.named('test', Test) {
     // Isolated loaders must see real bytecode rather than FML's guarded class stubs.
     exclude '**/JeiBookmarkAccessTest*.class'
     exclude '**/EaepForceCraftingAccessTest*.class'
+    exclude '**/RecipeViewerMixinPluginTest*.class'
+    exclude '**/ProviderPanelOwnershipMixinTest*.class'
     def adaptiveBatchMode = providers.gradleProperty('ae2ltAdaptiveBatchMode').map { it.toBoolean() }.getOrElse(false)
     useJUnitPlatform {
         if (adaptiveBatchMode) {
@@ -656,16 +664,19 @@ tasks.register('pureMixinTests', Test) {
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     workingDir = projectDir
-    include '**/RecipeViewerMixinPluginTest*.class'
-    include '**/TianshuPlanningBoundaryTest*.class'
-    include '**/BigTerminalMenuMixinTest*.class'
-    include '**/ProviderPanelOwnershipMixinTest*.class'
     include '**/TimeWheelSubmissionMembershipTest*.class'
     include '**/TimeWheelManualCpuSelectionTest*.class'
     include '**/JeiBookmarkAccessTest*.class'
     include '**/EaepForceCraftingAccessTest*.class'
+    include '**/RecipeViewerMixinPluginTest*.class'
+    include '**/ProviderPanelOwnershipMixinTest*.class'
     useJUnitPlatform()
     shouldRunAfter tasks.named('test')
+}
+
+tasks.withType(Test).configureEach {
+    systemProperty 'ae2lt.test.mainClasses', sourceSets.main.output.classesDirs.singleFile.absolutePath
+    systemProperty 'ae2lt.test.compileClasspath', sourceSets.test.compileClasspath.asPath
 }
 
 tasks.register('adaptiveBatchStress', Exec) {
@@ -1164,3 +1175,34 @@ dependencies {
     testImplementation files(advancedAeRecipeApiJar).builtBy(extractAdvancedAeRecipeApi)
     testCompileOnly 'maven.modrinth:advancedae:hPJMJOBd'
 }
+
+// Load compatibility fixtures in FML's test module so they see native resource interfaces.
+configurations { compatMachineTestApi { transitive = false } }
+dependencies {
+    compatMachineTestApi 'maven.modrinth:industrial-foregoing:pbwMDevX'
+    compatMachineTestApi 'maven.modrinth:titanium:1IFYGFtY'
+}
+def prepareCompatMachineTestApi = tasks.register('prepareCompatMachineTestApi', Sync) {
+    from({ configurations.compatMachineTestApi.collect { zipTree(it) } })
+    include 'com/hrznstudio/titanium/**/*.class', 'com/buuz135/industrial/**/*.class'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    into layout.buildDirectory.dir('test-api/machine-compat')
+    doLast {
+        destinationDir.eachFileRecurse(groovy.io.FileType.FILES) { classFile ->
+            if (!classFile.name.endsWith('.class')) return
+            def reader = new org.objectweb.asm.ClassReader(classFile.bytes)
+            def writer = new org.objectweb.asm.ClassWriter(reader, 0)
+            def visitor = new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9, writer) {
+                @Override
+                org.objectweb.asm.AnnotationVisitor visitAnnotation(String descriptor, boolean visible) {
+                    if (descriptor == 'Lnet/neoforged/fml/common/Mod;'
+                            || descriptor == 'Lnet/neoforged/fml/common/EventBusSubscriber;') return null
+                    return super.visitAnnotation(descriptor, visible)
+                }
+            }
+            reader.accept(visitor, 0)
+            classFile.bytes = writer.toByteArray()
+        }
+    }
+}
+sourceSets.test.resources.srcDir prepareCompatMachineTestApi

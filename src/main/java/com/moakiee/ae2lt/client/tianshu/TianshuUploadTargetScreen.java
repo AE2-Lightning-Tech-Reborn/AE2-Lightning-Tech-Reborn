@@ -76,7 +76,6 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
     private boolean uploadFailed;
     private boolean updatingAliasField;
     private boolean configuredAliasInserted;
-    private boolean directUploadAttempted;
     private boolean initialAliasSelectionPending;
     private String aliasBeforeManagement;
     private String configuredAlias = "";
@@ -146,7 +145,6 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
 
         if (aliasEditor) {
             uploadMenu.cancelPendingClientUpload();
-            directUploadAttempted = true;
             defaultAliases.clear();
         }
 
@@ -249,7 +247,7 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
         }
         if (awaitingUpload && uploadMenu.uploadState == 3) {
             awaitingUpload = false;
-            uploadFailed = true;
+            showUploadFailure();
             requestedRevision = uploadMenu.getUploadTargetsRevision();
             queryRefresh = true;
         }
@@ -258,7 +256,6 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
             queryRefresh = false;
             rebuildDefaultAliasTooltip();
             rebuildFilteredTargets();
-            tryDirectUpload();
         }
     }
 
@@ -289,17 +286,6 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
 
     private static boolean matches(TianshuUploadTargetData target, String query) {
         return TianshuUploadTargetMatcher.matches(target, query);
-    }
-
-    private void tryDirectUpload() {
-        if (aliasEditor || directUploadAttempted || awaitingTargets || awaitingUpload) {
-            return;
-        }
-        directUploadAttempted = true;
-        var selected = TianshuUploadTargetMatcher.automaticCandidate(uploadMenu.getUploadTargets(),
-                AE2LTClientConfig.uploadMatchMode(),
-                AE2LTClientConfig.findUploadAlias(sourceField.getValue()), aliasField.getValue(), machineIds);
-        if (selected != null) select(new IndexedTarget(-1, selected), true);
     }
 
     @Override
@@ -347,7 +333,7 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
     @Override
     public void drawBG(GuiGraphicsExtractor graphics, int offsetX, int offsetY,
                        int mouseX, int mouseY, float partialTicks) {
-        drawFrame(graphics, offsetX, offsetY, visibleRows);
+        drawFrame(graphics, offsetX, offsetY, visibleRows, footerHeight());
 
         int start = scrollbar.getCurrentScroll();
         for (int row = 0; row < visibleRows; row++) {
@@ -362,6 +348,10 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
     }
 
     static void drawFrame(GuiGraphicsExtractor graphics, int offsetX, int offsetY, int rows) {
+        drawFrame(graphics, offsetX, offsetY, rows, GUI_FOOTER_HEIGHT);
+    }
+
+    private static void drawFrame(GuiGraphicsExtractor graphics, int offsetX, int offsetY, int rows, int footer) {
         int rowAreaHeight = rows * ROW_HEIGHT;
         graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, TEXTURE, offsetX, offsetY,
                 0, 0, GUI_WIDTH, BACKGROUND_TOP_HEIGHT, TEXTURE_SIZE, TEXTURE_SIZE);
@@ -378,7 +368,13 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
         graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, TEXTURE, offsetX, bottomBorderY,
                 0, BACKGROUND_BOTTOM_BORDER_TEXTURE_Y, GUI_WIDTH, 1,
                 TEXTURE_SIZE, TEXTURE_SIZE);
-        graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, TEXTURE, offsetX, bottomBorderY + 1,
+        if (footer > GUI_FOOTER_HEIGHT) {
+            graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, TEXTURE, offsetX, bottomBorderY + 1,
+                    GUI_WIDTH, footer - GUI_FOOTER_HEIGHT,
+                    0, BACKGROUND_FOOTER_TEXTURE_Y, GUI_WIDTH, 1,
+                    TEXTURE_SIZE, TEXTURE_SIZE);
+        }
+        graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, TEXTURE, offsetX, bottomBorderY + 1 + footer - GUI_FOOTER_HEIGHT,
                 0, BACKGROUND_FOOTER_TEXTURE_Y, GUI_WIDTH, GUI_FOOTER_HEIGHT,
                 TEXTURE_SIZE, TEXTURE_SIZE);
 
@@ -521,27 +517,32 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
         returnToParent();
     }
 
-    private void select(IndexedTarget selected) { select(selected, false); }
-
-    private void select(IndexedTarget selected, boolean automatic) {
+    private void select(IndexedTarget selected) {
         if (aliasEditor) {
             bindAliasFromTarget(selected);
             return;
         }
         if (selected.target().availableSlots() <= 0) {
-            uploadFailed = true;
+            showUploadFailure();
             return;
         }
         awaitingUpload = true;
         uploadFailed = false;
         uploadTargetName = selected.target().group().name().copy();
-        uploadMenu.uploadTianshuPatternToTarget(selected.target().group(), automatic);
+        uploadMenu.uploadTianshuPatternToTarget(selected.target().group());
+    }
+
+    private void showUploadFailure() {
+        uploadFailed = true;
+        if (minecraft.player != null) {
+            com.moakiee.ae2lt.recipe.compat.LegacyPlayerMessages.display(minecraft.player,
+                    Component.translatable("ae2lt.tianshu.upload.failed"), false);
+        }
     }
 
     private void addMapping() {
         if (awaitingUpload) return;
         uploadMenu.cancelPendingClientUpload();
-        directUploadAttempted = true;
         initialAliasSelectionPending = false;
         String source = sourceField.getValue().strip();
         String alias = aliasField.getValue().strip();
@@ -581,7 +582,6 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
 
     private void openAliasManagement() {
         if (awaitingUpload) return;
-        directUploadAttempted = true;
         initialAliasSelectionPending = false;
         aliasBeforeManagement = AE2LTClientConfig.findUploadAlias(sourceField.getValue());
         switchToScreen(new TianshuUploadAliasManagementScreen<>(this, sourceField.getValue(), aliasField.getValue()));

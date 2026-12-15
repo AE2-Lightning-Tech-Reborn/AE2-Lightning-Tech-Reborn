@@ -8,8 +8,9 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 import appeng.api.storage.MEStorage;
 import appeng.me.storage.ExternalStorageFacade;
@@ -21,7 +22,7 @@ import com.hrznstudio.titanium.component.sideness.IFacingComponent;
 import com.hrznstudio.titanium.util.FacingUtil;
 
 /** AUTO-only view of Industrial Foregoing's product tanks, not its extractable inputs. */
-public final class IndustrialForegoingOutputFluidHandler implements IFluidHandler {
+public final class IndustrialForegoingOutputFluidHandler implements ResourceHandler<FluidResource> {
     private final Supplier<List<FluidTankComponent<?>>> outputs;
 
     IndustrialForegoingOutputFluidHandler(Supplier<List<FluidTankComponent<?>>> outputs) {
@@ -37,7 +38,7 @@ public final class IndustrialForegoingOutputFluidHandler implements IFluidHandle
             return fallback;
         }
         boolean stockAccess = usesStockFluidAccess(tile);
-        return ExternalStorageFacade.of(new IndustrialForegoingOutputFluidHandler(
+        return ExternalStorageFacade.ofFluidHandler(new IndustrialForegoingOutputFluidHandler(
                 () -> stockAccess ? exposedOutputs(tile, face, id) : List.of()));
     }
 
@@ -55,7 +56,7 @@ public final class IndustrialForegoingOutputFluidHandler implements IFluidHandle
             ActiveTile<?> tile, Direction face, Identifier id) {
         var level = tile.getLevel();
         if (level == null || tile.isRemoved()) return List.of();
-        var exposed = level.getCapability(Capabilities.FluidHandler.BLOCK,
+        var exposed = level.getCapability(Capabilities.Fluid.BLOCK,
                 tile.getBlockPos(), tile.getBlockState(), tile, face);
         // Titanium's exact stock handler delegates straight to these components.
         // Never bypass a missing capability, security wrapper, or custom handler.
@@ -83,59 +84,27 @@ public final class IndustrialForegoingOutputFluidHandler implements IFluidHandle
                 && tank.getTankAction() == FluidTankComponent.Action.BOTH;
     }
 
-    @Override
-    public int getTanks() {
-        return outputs.get().size();
-    }
-
-    @Override
-    public FluidStack getFluidInTank(int tank) {
+    private FluidTankComponent<?> tank(int index) {
         var current = outputs.get();
-        return tank >= 0 && tank < current.size() ? current.get(tank).getFluid().copy() : FluidStack.EMPTY;
+        return index >= 0 && index < current.size() ? current.get(index) : null;
     }
-
-    @Override
-    public int getTankCapacity(int tank) {
-        var current = outputs.get();
-        return tank >= 0 && tank < current.size() ? current.get(tank).getCapacity() : 0;
+    @Override public int size() { return outputs.get().size(); }
+    @Override public FluidResource getResource(int index) {
+        var tank = tank(index); return tank == null ? FluidResource.EMPTY : tank.getResource(0);
     }
-
-    @Override
-    public boolean isFluidValid(int tank, FluidStack stack) {
-        var current = outputs.get();
-        return tank >= 0 && tank < current.size() && current.get(tank).isFluidValid(stack);
+    @Override public long getAmountAsLong(int index) {
+        var tank = tank(index); return tank == null ? 0 : tank.getAmountAsLong(0);
     }
-
-    @Override
-    public int fill(FluidStack resource, FluidAction action) {
-        // Compensation only. Obey each output tank's normal fill permission;
-        // never restore into an input tank or use fillForced on a DRAIN-only tank.
-        int filled = 0;
-        for (var tank : outputs.get()) {
-            filled += tank.fill(resource.copyWithAmount(resource.getAmount() - filled), action);
-            if (filled >= resource.getAmount()) break;
-        }
-        return filled;
+    @Override public long getCapacityAsLong(int index, FluidResource resource) {
+        var tank = tank(index); return tank == null ? 0 : tank.getCapacityAsLong(0, resource);
     }
-
-    @Override
-    public FluidStack drain(FluidStack resource, FluidAction action) {
-        if (resource.isEmpty()) return FluidStack.EMPTY;
-        int drained = 0;
-        for (var tank : outputs.get()) {
-            drained += tank.drain(resource.copyWithAmount(resource.getAmount() - drained), action).getAmount();
-            if (drained >= resource.getAmount()) break;
-        }
-        return drained == 0 ? FluidStack.EMPTY : resource.copyWithAmount(drained);
+    @Override public boolean isValid(int index, FluidResource resource) {
+        var tank = tank(index); return tank != null && tank.isValid(0, resource);
     }
-
-    @Override
-    public FluidStack drain(int maxDrain, FluidAction action) {
-        if (maxDrain <= 0) return FluidStack.EMPTY;
-        for (var tank : outputs.get()) {
-            var available = tank.drain(maxDrain, FluidAction.SIMULATE);
-            if (!available.isEmpty()) return drain(available.copyWithAmount(maxDrain), action);
-        }
-        return FluidStack.EMPTY;
+    @Override public int insert(int index, FluidResource resource, int amount, TransactionContext transaction) {
+        var tank = tank(index); return tank == null ? 0 : tank.insert(0, resource, amount, transaction);
+    }
+    @Override public int extract(int index, FluidResource resource, int amount, TransactionContext transaction) {
+        var tank = tank(index); return tank == null ? 0 : tank.extract(0, resource, amount, transaction);
     }
 }

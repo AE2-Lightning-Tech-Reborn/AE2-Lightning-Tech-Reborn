@@ -3,7 +3,6 @@ package com.moakiee.ae2lt.network.tianshu;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import com.moakiee.ae2lt.logic.tianshu.terminal.ClosedLoopResultPage;
-import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
 import com.moakiee.ae2lt.network.NetworkInit;
 import io.netty.handler.codec.DecoderException;
 import java.util.ArrayList;
@@ -73,7 +72,8 @@ public record ClosedLoopResultPagePacket(
 
     public static void handle(ClosedLoopResultPagePacket packet, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player().containerMenu instanceof TianshuPatternEncodingTermMenu menu
+            var menu = com.moakiee.ae2lt.menu.extension.TianshuMenuContainer.pattern(context.player().containerMenu);
+            if (menu != null
                     && menu.containerId == packet.containerId()) {
                 menu.receiveClosedLoopResultPage(packet.page());
             }

@@ -50,16 +50,13 @@ public abstract class MultiblockControllerScreen<T extends AbstractContainerMenu
 
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, atlas, leftPos, topPos, 0, 0, imageWidth, imageHeight, 256, 256);
         sideButtons.renderBackground(graphics);
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
-
         if (isHovering(20, 36, 22, 32, mouseX, mouseY)) {
             var lines = coreTooltip();
             if (!lines.isEmpty()) graphics.setComponentTooltipForNextFrame(font, lines, mouseX, mouseY);

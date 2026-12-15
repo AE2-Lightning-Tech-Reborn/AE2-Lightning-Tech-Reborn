@@ -145,7 +145,7 @@ public record ToggleFrequencyCardAutoConnectPacket(Optional<InteractionHand> han
             return;
         }
 
-        if (!TerminalCardAccess.updateCard(terminal, cardData -> cardData.toggleAutoConnect())) {
+        if (!TerminalCardAccess.updateCard(terminal, cardData -> energy ? cardData.toggleAutoConnectEnergy() : cardData.toggleAutoConnect())) {
             com.moakiee.ae2lt.recipe.compat.LegacyPlayerMessages.display(player,
                     Component.translatable("ae2lt.frequency_card.terminal_no_card")
                             .withStyle(ChatFormatting.RED),
@@ -157,11 +157,10 @@ public record ToggleFrequencyCardAutoConnectPacket(Optional<InteractionHand> han
         messageAutoConnectState(player, energy ? updated.autoConnectEnergy() : updated.autoConnect());
     }
 
-    private static void messageAutoConnectState(ServerPlayer player, boolean enabled) {
+    private void messageAutoConnectState(ServerPlayer player, boolean enabled) {
         com.moakiee.ae2lt.recipe.compat.LegacyPlayerMessages.display(player,
-                Component.translatable(enabled
-                                ? "ae2lt.frequency_card.auto_enabled"
-                                : "ae2lt.frequency_card.auto_disabled")
+                Component.translatable("ae2lt.frequency_card.auto_" + (energy ? "energy_" : "")
+                                + (enabled ? "enabled" : "disabled"))
                         .withStyle(enabled ? ChatFormatting.GREEN : ChatFormatting.YELLOW),
                 true);
     }

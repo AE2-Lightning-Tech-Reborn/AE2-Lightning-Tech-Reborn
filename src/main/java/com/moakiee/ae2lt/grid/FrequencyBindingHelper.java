@@ -232,6 +232,7 @@ public final class FrequencyBindingHelper
         return true;
     }
 
+
     public static void exportMemorySettings(SettingsFrom mode, DataComponentMap.Builder builder, int frequencyId) {
         MemoryCardConfigSupport.exportMemoryCardSettings(mode, builder, tag -> writeMemoryFrequency(tag, frequencyId));
     }

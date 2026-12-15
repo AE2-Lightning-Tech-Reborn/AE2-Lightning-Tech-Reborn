@@ -412,6 +412,7 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
             return;
         }
         this.adaptiveBatchEnabled = adaptiveBatchEnabled;
+        com.moakiee.ae2lt.logic.provider.OverloadedPatternProviderLogic.notifyAdaptiveBatchToggled();
         notifyLogicStateChanged();
         saveChanges();
         markForClientUpdate();
@@ -705,6 +706,8 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
             }
         }
         filteredImport = data.getBooleanOr(TAG_FILTERED_IMPORT, false);
+        machineAdaptationEnabled = !data.contains(TAG_MACHINE_ADAPTATION)
+                || data.getBooleanOr(TAG_MACHINE_ADAPTATION, false);
         adaptiveBatchEnabled = data.getBooleanOr(TAG_ADAPTIVE_BATCH_ENABLED, false);
         machineParallelism = Math.max(1, data.getIntOr(TAG_MACHINE_PARALLELISM, 0));
         WirelessConnectionLists.readTagList(

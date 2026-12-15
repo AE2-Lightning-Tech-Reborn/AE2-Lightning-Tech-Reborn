@@ -110,7 +110,7 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
                 Component.translatable("ae2lt.gui.matrix_port.search"));
         searchField.setBordered(false);
         searchField.setMaxLength(64);
-        searchField.setTextColor(0xFFF2F2F2);
+        searchField.setTextColor(AE2GuiPalette.color(PaletteColor.TEXTFIELD_TEXT));
         searchField.setHint(GuiText.SearchPlaceholder.text().copy().setStyle(
                 Style.EMPTY.withColor(TextColor.fromRgb(AE2GuiPalette.color(PaletteColor.TEXTFIELD_PLACEHOLDER)))));
         searchField.setResponder(ignored -> refreshList(true));
@@ -155,14 +155,14 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
 
     @Override
     protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        if (migration != null) migration.extractRenderState(graphics, font, 13, 129, 162, 0xFF404040);
-        graphics.text(
-                font,
-                Component.translatable("ae2lt.gui.matrix_port.title"),
-                7,
-                7,
-                0xFF404040,
-                false);
+        int textColor = AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR);
+        if (migration != null) migration.extractRenderState(graphics, font, 13, 129, 162, textColor);
+        graphics.text(font, "<", 7, 7, textColor, false);
+        graphics.text(font,
+                Component.translatable("ae2lt.gui.matrix_port.warehouse",
+                        menu.getSelectedWarehouse() + 1, menu.getWarehouseCount()),
+                19, 7, textColor, false);
+        graphics.text(font, ">", 67, 7, textColor, false);
     }
 
     @Override
@@ -192,7 +192,18 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
     public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean handled) {
         double mouseX = event.x(), mouseY = event.y();
         int button = event.button();
-        if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT && searchField != null && searchField.isMouseOver(mouseX, mouseY)) {
+        if (event.button() == 0 && event.y() >= topPos + 5 && event.y() < topPos + 18
+                && menu.getWarehouseCount() > 0) {
+            if (event.x() >= leftPos + 5 && event.x() < leftPos + 18) {
+                selectWarehouse(menu.getSelectedWarehouse() - 1);
+                return true;
+            }
+            if (event.x() >= leftPos + 63 && event.x() < leftPos + 77) {
+                selectWarehouse(menu.getSelectedWarehouse() + 1);
+                return true;
+            }
+        }
+        if (event.button() == 1 && searchField != null && searchField.isMouseOver(event.x(), event.y())) {
             searchField.setValue("");
         }
         if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT && isWithinScrollbar(mouseX, mouseY) && maxScrollRow() > 0) {

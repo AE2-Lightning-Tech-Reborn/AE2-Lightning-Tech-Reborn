@@ -22,16 +22,19 @@ import appeng.api.stacks.KeyCounter;
 import appeng.core.network.clientbound.CraftingStatusPacket;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.menu.AEBaseMenu;
+import appeng.menu.guisync.GuiSync;
 import appeng.menu.me.common.IncrementalUpdateHelper;
 import appeng.menu.me.crafting.CraftingCPUMenu;
 import appeng.menu.me.crafting.CraftingStatus;
 import appeng.menu.me.crafting.CraftingStatusEntry;
+import appeng.menu.me.crafting.CraftingStatusMenu;
 
 import com.moakiee.ae2lt.crafting.timewheel.Ae2LtTimeWheelCraftingCpuLogic;
+import com.moakiee.ae2lt.crafting.timewheel.SeedRecoveryMenuState;
 import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCPU;
 
 @Mixin(value = CraftingCPUMenu.class, remap = false)
-public abstract class TimeWheelCraftingCPUMenuMixin extends AEBaseMenu {
+public abstract class TimeWheelCraftingCPUMenuMixin extends AEBaseMenu implements SeedRecoveryMenuState {
     @Final
     @Shadow
     private IncrementalUpdateHelper incrementalUpdateHelper;
@@ -55,6 +58,21 @@ public abstract class TimeWheelCraftingCPUMenuMixin extends AEBaseMenu {
     @Unique
     private TimeWheelCraftingCPU thunderbolt$timeWheelCpu;
 
+    // The terminal changes its selection locally before the server acknowledges the switch.
+    @Unique
+    @GuiSync(30_300)
+    private int ae2lt$recoveringCpu = -1;
+
+    @Unique
+    private int ae2lt$selectedSerial() {
+        return (Object) this instanceof CraftingStatusMenu status ? status.getSelectedCpuSerial() : 0;
+    }
+
+    @Override
+    public boolean ae2lt$isRecoveringSeeds() {
+        return ae2lt$recoveringCpu >= 0 && ae2lt$recoveringCpu == ae2lt$selectedSerial();
+    }
+
     @Unique private com.moakiee.ae2lt.crafting.big.BigCraftingCpu ae2lt$bigCpu;
     @Unique private int ae2lt$bigStatusTicks;
 
@@ -62,8 +80,11 @@ public abstract class TimeWheelCraftingCPUMenuMixin extends AEBaseMenu {
         super(menuType, id, playerInventory, host);
     }
 
-    @Inject(method = "setCPU(Lappeng/api/networking/crafting/ICraftingCPU;)V", at = @At("HEAD"), cancellable = true)
-    private void thunderbolt$setTimeWheelCpu(ICraftingCPU selected, CallbackInfo ci) {
+    // AdvancedAE and NeoECOAE can cancel setCPU at HEAD. Detach before their hooks and
+    // claim our CPUs afterwards so their previous listeners are detached as well.
+    @Inject(method = "setCPU(Lappeng/api/networking/crafting/ICraftingCPU;)V", at = @At("HEAD"), order = 900)
+    private void ae2lt$detachPreviousCpu(ICraftingCPU selected, CallbackInfo ci) {
+        ae2lt$recoveringCpu = -1;
         if (this.thunderbolt$timeWheelCpu != null) {
             this.thunderbolt$timeWheelCpu.getCraftingLogic().removeListener(cpuChangeListener);
             this.thunderbolt$timeWheelCpu = null;
@@ -75,7 +96,12 @@ public abstract class TimeWheelCraftingCPUMenuMixin extends AEBaseMenu {
             }
         }
 
-        ae2lt$bigCpu=null;
+        ae2lt$bigCpu = null;
+    }
+
+    @Inject(method = "setCPU(Lappeng/api/networking/crafting/ICraftingCPU;)V", at = @At("HEAD"),
+            order = 1100, cancellable = true)
+    private void thunderbolt$setTimeWheelCpu(ICraftingCPU selected, CallbackInfo ci) {
         if (selected instanceof com.moakiee.ae2lt.crafting.big.BigCraftingCpu big) {
             if (cpu != null) { cpu.craftingLogic.removeListener(cpuChangeListener); cpu=null; }
             incrementalUpdateHelper.reset(); cachedSuspend=false;
@@ -142,6 +168,7 @@ public abstract class TimeWheelCraftingCPUMenuMixin extends AEBaseMenu {
         }
 
         var logic = this.thunderbolt$timeWheelCpu.getCraftingLogic();
+        ae2lt$recoveringCpu = logic.isSoftCancelling() ? ae2lt$selectedSerial() : -1;
         this.schedulingMode = this.thunderbolt$timeWheelCpu.getSelectionMode();
         this.cantStoreItems = logic.isCantStoreItems();
 

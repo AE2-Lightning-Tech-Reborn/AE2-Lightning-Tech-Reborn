@@ -1,0 +1,54 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:never"
+    }
+  ],
+  "type": "ae2lt:lightning_assembly",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": "ae2lt:large_overload_core_t3",
+      "count": 4
+    },
+    {
+      "ingredient": "ae2lt:tianshu_overload_main_core",
+      "count": 4
+    },
+    {
+      "ingredient": "ae2lt:matter_warping_matrix_overload_main_core",
+      "count": 4
+    },
+    {
+      "ingredient": "ae2lt:hyperdimensional_topological_lattice",
+      "count": 16
+    },
+    {
+      "ingredient": "ae2lt:lightning_collapse_matrix",
+      "count": 256
+    },
+    {
+      "ingredient": "ae2lt:perfect_electro_chime_crystal",
+      "count": 64
+    },
+    {
+      "ingredient": "ae2lt:firmament_superconducting_wire",
+      "count": 512
+    },
+    {
+      "ingredient": "ae2lt:firmament_alloy_ingot",
+      "count": 1024
+    },
+    {
+      "ingredient": "ae2lt:floating_matter",
+      "count": 128
+    }
+  ],
+  "result": {
+    "id": "ae2lt:large_overload_core_t4",
+    "count": 1
+  },
+  "totalEnergy": 640000000,
+  "lightningCost": 65536,
+  "lightningTier": "extreme_high_voltage"
+}

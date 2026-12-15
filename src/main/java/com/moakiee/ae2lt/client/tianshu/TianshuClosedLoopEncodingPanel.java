@@ -227,7 +227,7 @@ final class TianshuClosedLoopEncodingPanel implements ICompositeWidget {
         pose.translate(x + CONTROL_X, y + labelY);
         pose.scale(LABEL_SCALE, LABEL_SCALE);
         graphics.text(font, font.plainSubstrByWidth(
-                text.getString(), (int) (CONTROL_WIDTH / LABEL_SCALE)), 0, 0, 0xFF404040, false);
+                text.getString(), (int) (CONTROL_WIDTH / LABEL_SCALE)), 0, 0, screen.getStyle().getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
         pose.popMatrix();
     }
 
@@ -321,22 +321,9 @@ final class TianshuClosedLoopEncodingPanel implements ICompositeWidget {
                     ? "ae2lt.tianshu.terminal.upload.success"
                     : "ae2lt.tianshu.terminal.upload.failed");
         }
-        return switch (menu.seedRefillSync.state()) {
-            case SeedRefillSync.STATE_COMPLETE ->
-                Component.translatable("ae2lt.tianshu.closed_loop.refill.status.complete");
-            case SeedRefillSync.STATE_NETWORK_MISSING ->
-                Component.translatable("ae2lt.tianshu.closed_loop.refill.status.network_missing");
-            case SeedRefillSync.STATE_STORAGE_BLOCKED ->
-                Component.translatable("ae2lt.tianshu.closed_loop.refill.status.storage_blocked");
-            case SeedRefillSync.STATE_MIXED ->
-                Component.translatable("ae2lt.tianshu.closed_loop.refill.status.mixed");
-            case SeedRefillSync.STATE_RETURN_BLOCKED ->
-                Component.translatable("ae2lt.tianshu.closed_loop.refill.status.return_blocked");
-            case SeedRefillSync.STATE_UNAVAILABLE ->
-                Component.translatable("ae2lt.tianshu.closed_loop.refill.status.unavailable");
-            default -> Component.translatable("ae2lt.tianshu.closed_loop.status."
-                    + menu.closedLoopDraftStatus.name().toLowerCase(Locale.ROOT));
-        };
+        if (menu.seedRefillSync.state() != SeedRefillSync.STATE_NONE) return menu.seedRefillSync.statusText();
+        return Component.translatable("ae2lt.tianshu.closed_loop.status."
+                + menu.closedLoopDraftStatus.name().toLowerCase(Locale.ROOT));
     }
 
     private int statusColor() {
@@ -349,7 +336,7 @@ final class TianshuClosedLoopEncodingPanel implements ICompositeWidget {
             case SeedRefillSync.STATE_UNAVAILABLE -> 0xFFAA2222;
             default -> switch (menu.closedLoopDraftStatus) {
                 case VALID, ENCODED -> 0xFF228822;
-                case EMPTY, NO_CANDIDATE -> 0xFF666666;
+                case EMPTY, NO_CANDIDATE -> screen.getStyle().getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
                 case MISSING_PRIMARY_OUTPUT -> 0xFFAA7700;
                 default -> 0xFFAA2222;
             };

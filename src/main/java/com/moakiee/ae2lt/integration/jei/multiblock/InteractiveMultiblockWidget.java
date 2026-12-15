@@ -133,7 +133,8 @@ public final class InteractiveMultiblockWidget
     @Override
     public void drawMaterialSlot(GuiGraphicsExtractor guiGraphics, int index, int x, int y) {
         IRecipeSlotDrawable slot = materialSlots.get(index);
-        slot.setPosition(x, y);
+        // JEI positions the 16px item. The shared bounds include its 1px slot bevel.
+        slot.setPosition(x + 1, y + 1);
         slot.draw(guiGraphics);
     }
 
@@ -159,7 +160,7 @@ public final class InteractiveMultiblockWidget
     }
 
     private static void setSlotStack(IRecipeSlotDrawable slot, Block block, int x, int y) {
-        slot.setPosition(x, y);
+        slot.setPosition(x + 1, y + 1);
         slot.clearDisplayOverrides();
         slot.createDisplayOverrides().addItemStack(new ItemStack(block));
     }

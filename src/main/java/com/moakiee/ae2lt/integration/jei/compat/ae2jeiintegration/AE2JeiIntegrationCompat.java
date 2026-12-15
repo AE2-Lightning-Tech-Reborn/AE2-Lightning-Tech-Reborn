@@ -1,10 +1,13 @@
 package com.moakiee.ae2lt.integration.jei.compat.ae2jeiintegration;
 
+import java.util.function.Function;
+
 import org.jetbrains.annotations.Nullable;
 
 import com.moakiee.ae2lt.integration.jei.LightningJeiIngredients;
 import com.moakiee.ae2lt.me.key.LightningKey;
 
+import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import mezz.jei.api.ingredients.IIngredientType;
 import appeng.client.api.integrations.jei.IngredientConverter;
@@ -23,6 +26,37 @@ public final class AE2JeiIntegrationCompat {
 
         IngredientConverters.register(LightningKeyIngredientConverter.INSTANCE);
         registered = true;
+    }
+
+    public record ConvertedIngredient<T>(
+            IIngredientType<T> type,
+            T ingredient,
+            Function<T, @Nullable AEKey> keyResolver) {
+    }
+
+    public static @Nullable ConvertedIngredient<?> convertGenericStack(GenericStack stack) {
+        for (var converter : IngredientConverters.getConverters()) {
+            var converted = tryConvert(converter, stack);
+            if (converted != null) {
+                return converted;
+            }
+        }
+        return null;
+    }
+
+    private static <T> @Nullable ConvertedIngredient<T> tryConvert(
+            IngredientConverter<T> converter, GenericStack stack) {
+        T ingredient = converter.getIngredientFromStack(stack);
+        if (ingredient == null) {
+            return null;
+        }
+        return new ConvertedIngredient<>(
+                converter.getIngredientType(),
+                ingredient,
+                ing -> {
+                    var resolved = converter.getStackFromIngredient(ing);
+                    return resolved == null ? null : resolved.what();
+                });
     }
 
     private static final class LightningKeyIngredientConverter implements IngredientConverter<LightningKey> {

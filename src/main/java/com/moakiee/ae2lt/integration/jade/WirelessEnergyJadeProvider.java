@@ -7,7 +7,6 @@ import com.moakiee.ae2lt.logic.energy.WirelessEnergyAdmissions;
 import com.moakiee.ae2lt.logic.energy.WirelessEnergyEndpoints;
 import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -18,7 +17,7 @@ import snownee.jade.api.ITooltip;
 import snownee.jade.api.config.IPluginConfig;
 
 /** FE bindings are independent of ME virtual entrances and do not probe capabilities for tooltips. */
-public final class WirelessEnergyJadeProvider implements IBlockComponentProvider, IServerDataProvider<BlockAccessor> {
+public final class WirelessEnergyJadeProvider implements IBlockComponentProvider {
     private static final Identifier UID = Identifier.fromNamespaceAndPath(AE2LightningTech.MODID, "wireless_energy");
     private static final String TAG_LINK = "AE2LTWirelessEnergy";
 
@@ -27,31 +26,35 @@ public final class WirelessEnergyJadeProvider implements IBlockComponentProvider
         return UID;
     }
 
-    @Override
-    public void appendServerData(CompoundTag data, BlockAccessor accessor) {
-        if (!(accessor.getLevel() instanceof ServerLevel level)) return;
-        var viewer = accessor.getPlayer().getUUID();
-        var endpoint = WirelessEnergyEndpoints.get(level.getServer()).inspectTarget(level, accessor.getPosition(), viewer);
-        int frequencyId;
-        String state;
-        if (endpoint != null) {
-            frequencyId = endpoint.frequency();
-            state = "connected";
-        } else {
-            var admission = WirelessEnergyAdmissions.get(level.getServer()).inspect(level, accessor.getPosition(), viewer);
-            if (admission == null) return;
-            frequencyId = admission.frequency();
-            state = switch (admission.state()) {
-                case QUEUED, WAITING -> "pending";
-                default -> "inactive";
-            };
+    public static final class DataProvider implements IServerDataProvider<BlockAccessor> {
+        @Override public Identifier getUid() { return UID; }
+
+        @Override
+        public void appendServerData(CompoundTag data, BlockAccessor accessor) {
+            if (!(accessor.getLevel() instanceof ServerLevel level)) return;
+            var viewer = accessor.getPlayer().getUUID();
+            var endpoint = WirelessEnergyEndpoints.get(level.getServer()).inspectTarget(level, accessor.getPosition(), viewer);
+            int frequencyId;
+            String state;
+            if (endpoint != null) {
+                frequencyId = endpoint.frequency();
+                state = "connected";
+            } else {
+                var admission = WirelessEnergyAdmissions.get(level.getServer()).inspect(level, accessor.getPosition(), viewer);
+                if (admission == null) return;
+                frequencyId = admission.frequency();
+                state = switch (admission.state()) {
+                    case QUEUED, WAITING -> "pending";
+                    default -> "inactive";
+                };
+            }
+            var manager = WirelessFrequencyManager.get(level.getServer());
+            var frequency = manager == null ? null : manager.getFrequency(frequencyId);
+            var link = new CompoundTag();
+            link.putString("FrequencyName", FrequencyDisplayName.of(frequencyId, frequency == null ? "" : frequency.getName()));
+            link.putString("State", state);
+            data.put(TAG_LINK, link);
         }
-        var manager = WirelessFrequencyManager.get(level.getServer());
-        var frequency = manager == null ? null : manager.getFrequency(frequencyId);
-        var link = new CompoundTag();
-        link.putString("FrequencyName", FrequencyDisplayName.of(frequencyId, frequency == null ? "" : frequency.getName()));
-        link.putString("State", state);
-        data.put(TAG_LINK, link);
     }
 
     @Override

@@ -1,6 +1,5 @@
 package com.moakiee.ae2lt.item;
 
-import java.util.List;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -109,7 +108,11 @@ public final class InfiniteStorageCellItem extends Item implements IIndexedStora
     @Override
     public void writeSummary(ItemStack stack, IndexedCellSummary summary) {
         var component = ModDataComponents.INFINITE_CELL_SUMMARY.get();
-        if (!stack.has(component)) {
+        var existing = stack.get(component);
+        if (existing != null && existing.equals(summary)) {
+            return;
+        }
+        if (existing == null) {
             var legacy = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY);
             if (legacy.contains("ae2lt:types") || legacy.contains("ae2lt:bytes")) {
                 CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> {

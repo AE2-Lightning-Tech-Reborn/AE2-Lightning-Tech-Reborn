@@ -126,11 +126,11 @@ final class EmiCrystalCatalyzerRecipe extends EmiBackedRecipe<CrystalCatalyzerRe
         widgets.addDrawable(0, y, WIDTH, 8, (graphics, mouseX, mouseY, delta) -> {
             var font = Minecraft.getInstance().font;
             float scale = 0.8f;
-            graphics.pose().pushPose();
-            graphics.pose().scale(scale, scale, 1);
+            graphics.pose().pushMatrix();
+            graphics.pose().scale(scale, scale);
             int x = Math.round((WIDTH / 2f) / scale - font.width(text) / 2f);
             graphics.text(font, text, x, 0, EmiRecipeWidgets.TEXT_COLOR, false);
-            graphics.pose().popPose();
+            graphics.pose().popMatrix();
         });
     }
 }

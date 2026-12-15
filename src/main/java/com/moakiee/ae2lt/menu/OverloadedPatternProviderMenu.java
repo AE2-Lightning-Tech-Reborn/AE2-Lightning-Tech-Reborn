@@ -102,6 +102,7 @@ public class OverloadedPatternProviderMenu extends PatternProviderMenu implement
         registerClientAction(new appeng.menu.guisync.ClientActionKey<Void>("toggleWirelessDispatchMode"), this::toggleWirelessDispatchMode);
         registerClientAction(new appeng.menu.guisync.ClientActionKey<Void>("toggleWirelessSpeedMode"), this::toggleWirelessSpeedMode);
         registerClientAction(new appeng.menu.guisync.ClientActionKey<Void>("toggleFilteredImport"), this::toggleFilteredImport);
+        registerClientAction(new appeng.menu.guisync.ClientActionKey<Void>("toggleMachineAdaptation"), this::toggleMachineAdaptation);
         registerClientAction(new appeng.menu.guisync.ClientActionKey<Void>("toggleAdaptiveBatch"), this::toggleAdaptiveBatch);
         registerClientAction(new appeng.menu.guisync.ClientActionKey<Integer>("setMachineParallelism"), net.minecraft.network.codec.ByteBufCodecs.VAR_INT, this::setMachineParallelism);
         registerClientAction(new appeng.menu.guisync.ClientActionKey<Void>("cycleBlockingMode"), this::cycleBlockingMode);

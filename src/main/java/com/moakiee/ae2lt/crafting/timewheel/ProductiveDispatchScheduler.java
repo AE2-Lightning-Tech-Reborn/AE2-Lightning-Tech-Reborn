@@ -44,6 +44,60 @@ public final class ProductiveDispatchScheduler {
         return total - remaining;
     }
 
+    /**
+     * Adaptive variant used by the pooled time-wheel CPU:
+     * <ul>
+     *   <li>Discovery probes each candidate once with allowance 1 (or 0 for maintenance).</li>
+     *   <li>When only one productive candidate remains, it receives the entire remaining budget
+     *       in a single pass, eliminating high-compute quantum slicing overhead.</li>
+     *   <li>When multiple productive candidates compete, each round scales quantum smoothly
+     *       within {@code [baseQuantum, maxQuantum]} based on {@code remaining / activeCount}.</li>
+     * </ul>
+     */
+    public static <T> int runAdaptive(
+            int totalSuccessfulDispatches,
+            int baseQuantum,
+            int maxQuantum,
+            List<T> candidates,
+            DispatchWorker<T> worker) {
+        int total = Math.max(0, totalSuccessfulDispatches);
+        int remaining = total;
+        int minQuantum = Math.max(1, baseQuantum);
+        int capQuantum = Math.max(minQuantum, maxQuantum);
+        var productive = new ArrayDeque<T>(Math.min(candidates.size(), 16));
+
+        for (int i = 0, size = candidates.size(); i < size; i++) {
+            var candidate = candidates.get(i);
+            int allowance = remaining > 0 ? 1 : 0;
+            int used = checkedUsage(worker.dispatch(candidate, allowance), allowance);
+            remaining -= used;
+            if (used > 0) productive.addLast(candidate);
+        }
+
+        while (remaining > 0 && !productive.isEmpty()) {
+            int roundSize = productive.size();
+            if (roundSize == 1) {
+                var single = productive.removeFirst();
+                int used = checkedUsage(worker.dispatch(single, remaining), remaining);
+                remaining -= used;
+                break;
+            }
+            int adaptiveQuantum = Math.clamp(remaining / roundSize, minQuantum, capQuantum);
+            boolean roundProgress = false;
+            for (int i = 0; i < roundSize && remaining > 0; i++) {
+                var candidate = productive.removeFirst();
+                int allowance = Math.min(adaptiveQuantum, remaining);
+                int used = checkedUsage(worker.dispatch(candidate, allowance), allowance);
+                if (used <= 0) continue;
+                remaining -= used;
+                roundProgress = true;
+                productive.addLast(candidate);
+            }
+            if (!roundProgress) break;
+        }
+        return total - remaining;
+    }
+
     private static int checkedUsage(int used, int allowance) {
         if (used < 0 || used > allowance) {
             throw new IllegalStateException(

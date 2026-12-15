@@ -21,5 +21,6 @@ public final class JeiRecipeSyncServer {
                 ModRecipeTypes.LIGHTNING_STRIKE_TYPE.get(),
                 ModRecipeTypes.OVERLOAD_PROCESSING_TYPE.get(),
                 ModRecipeTypes.FIRMAMENT_CONVERSION_TYPE.get());
+        LargeFactoryCatalogSync.send(event);
     }
 }

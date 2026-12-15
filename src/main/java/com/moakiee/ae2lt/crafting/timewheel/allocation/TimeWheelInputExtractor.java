@@ -29,6 +29,8 @@ import com.moakiee.ae2lt.crafting.timewheel.allocation.CraftingInputAllocation.C
 /** LT-local extraction and accounting, adapted from Thunderbolt's batch helper. The only native
  * result conversion is at the scoped batch-dispatch boundary; single/bulk LT paths stay local. */
 public final class TimeWheelInputExtractor {
+    private static final KeyCounter EMPTY_KEY_COUNTER = new KeyCounter();
+    private static final KeyCounter[] EMPTY_SINGLE_SHARED = new KeyCounter[] {EMPTY_KEY_COUNTER};
     private static final NativeBatchConstructors NATIVE_BATCH = nativeBatchConstructors();
 
     private TimeWheelInputExtractor() {
@@ -79,7 +81,17 @@ public final class TimeWheelInputExtractor {
                                          boolean allowSharedInputs, Map<AEKey, Long> reservedStock,
                                          Level level,
                                          @Nullable BiFunction<ICraftingInventory, Long, CraftingInputAllocation> allocator) {
-        return bulkExtract(details, inv, maxCraft, allowSharedInputs, reservedStock, level, allocator, null);
+        return bulkExtract(details, inv, maxCraft, allowSharedInputs, reservedStock, level, allocator, null, true);
+    }
+
+    @Nullable
+    public static BulkResult bulkExtract(IPatternDetails details, ListCraftingInventory inv, long maxCraft,
+                                         boolean allowSharedInputs, Map<AEKey, Long> reservedStock,
+                                         Level level,
+                                         @Nullable BiFunction<ICraftingInventory, Long, CraftingInputAllocation> allocator,
+                                         boolean buildScaledInputs) {
+        return bulkExtract(details, inv, maxCraft, allowSharedInputs, reservedStock, level, allocator, null,
+                buildScaledInputs);
     }
 
     @Nullable
@@ -87,6 +99,16 @@ public final class TimeWheelInputExtractor {
                                          boolean allowSharedInputs, Map<AEKey, Long> reservedStock, Level level,
                                          @Nullable BiFunction<ICraftingInventory, Long, CraftingInputAllocation> allocator,
                                          @Nullable com.moakiee.thunderbolt.core.crafting.batch.ParallelBatchCpuHelper.BatchCapacityLimiter capacityLimiter) {
+        return bulkExtract(details, inv, maxCraft, allowSharedInputs, reservedStock, level, allocator,
+                capacityLimiter, true);
+    }
+
+    @Nullable
+    public static BulkResult bulkExtract(IPatternDetails details, ListCraftingInventory inv, long maxCraft,
+                                         boolean allowSharedInputs, Map<AEKey, Long> reservedStock, Level level,
+                                         @Nullable BiFunction<ICraftingInventory, Long, CraftingInputAllocation> allocator,
+                                         @Nullable com.moakiee.thunderbolt.core.crafting.batch.ParallelBatchCpuHelper.BatchCapacityLimiter capacityLimiter,
+                                         boolean buildScaledInputs) {
         if (maxCraft <= 0) return null;
 
         // Only these known empty instances prove that no live reservation view is present.
@@ -103,6 +125,60 @@ public final class TimeWheelInputExtractor {
         if (resolved == null) return null;
 
         int slots = resolved.inputs.length;
+        // Fast path: single-slot, non-shared, unrestricted quota/choices (covers dominant processing patterns).
+        if (slots == 1 && !allowSharedInputs && choices == null && quotas.isEmpty()) {
+            AEKey singleKey = null;
+            long singleAmount = 0L;
+            int entryCount = 0;
+            for (var entry : resolved.inputs[0]) {
+                if (entry.getLongValue() > 0L) {
+                    singleKey = entry.getKey();
+                    singleAmount = entry.getLongValue();
+                    entryCount++;
+                    if (entryCount > 1) break;
+                }
+            }
+            if (entryCount == 1 && singleKey != null) {
+                long available = guardedInventory.extract(singleKey, Long.MAX_VALUE, Actionable.SIMULATE);
+                long additionalCopies = Math.min(maxCraft - 1, available / singleAmount);
+                if (capacityLimiter != null) {
+                    long limitedCopies;
+                    try {
+                        limitedCopies = Math.min(additionalCopies + 1,
+                                capacityLimiter.limit(resolved.inputs, additionalCopies + 1));
+                    } catch (RuntimeException | Error failure) {
+                        CraftingCpuHelper.reinjectPatternInputs(guardedInventory, resolved.inputs);
+                        throw failure;
+                    }
+                    if (limitedCopies <= 0) {
+                        CraftingCpuHelper.reinjectPatternInputs(guardedInventory, resolved.inputs);
+                        return null;
+                    }
+                    additionalCopies = limitedCopies - 1;
+                }
+                if (additionalCopies > 0) {
+                    long needed = saturatingMultiply(singleAmount, additionalCopies);
+                    long extracted = guardedInventory.extract(singleKey, needed, Actionable.MODULATE);
+                    if (extracted < needed) {
+                        if (extracted > 0) {
+                            guardedInventory.insert(singleKey, extracted, Actionable.MODULATE);
+                        }
+                        CraftingCpuHelper.reinjectPatternInputs(guardedInventory, resolved.inputs);
+                        return null;
+                    }
+                }
+                long actualCopies = additionalCopies + 1;
+                KeyCounter[] scaled = null;
+                if (buildScaledInputs) {
+                    var sc = new KeyCounter();
+                    sc.add(singleKey, saturatingMultiply(singleAmount, actualCopies));
+                    scaled = new KeyCounter[] {sc};
+                }
+                return new BulkResult(
+                        scaled, 1, actualCopies, resolved.inputs, EMPTY_SINGLE_SHARED, resolved.remainders);
+            }
+        }
+
         var scalablePerCopy = new KeyCounter[slots];
         var sharedPerBatch = new KeyCounter[slots];
         var scalableDemand = new HashMap<AEKey, Long>(slots * 2);
@@ -173,15 +249,18 @@ public final class TimeWheelInputExtractor {
         }
 
         long actualCopies = additionalCopies + 1;
-        var scaled = new KeyCounter[slots];
-        for (int slot = 0; slot < slots; slot++) {
-            scaled[slot] = new KeyCounter();
-            scaled[slot].addAll(sharedPerBatch[slot]);
-            addScaled(scaled[slot], scalablePerCopy[slot], actualCopies);
+        KeyCounter[] scaled = null;
+        if (buildScaledInputs) {
+            scaled = new KeyCounter[slots];
+            for (int slot = 0; slot < slots; slot++) {
+                scaled[slot] = new KeyCounter();
+                scaled[slot].addAll(sharedPerBatch[slot]);
+                addScaled(scaled[slot], scalablePerCopy[slot], actualCopies);
+            }
         }
         if (choices != null) choices.retainAssignments();
         return new BulkResult(
-                scaled, actualCopies, scalablePerCopy, sharedPerBatch, resolved.remainders);
+                scaled, slots, actualCopies, scalablePerCopy, sharedPerBatch, resolved.remainders);
     }
 
     @Nullable
@@ -319,8 +398,12 @@ public final class TimeWheelInputExtractor {
     }
 
     private static Map<Integer, Map<AEKey, Long>> mutableQuotas(CraftingInputAllocation allocation) {
-        var result = new HashMap<Integer, Map<AEKey, Long>>();
-        allocation.slotAllowances().forEach((slot, amounts) -> result.put(slot, new HashMap<>(amounts)));
+        var allowances = allocation.slotAllowances();
+        if (allowances.isEmpty()) {
+            return Map.of();
+        }
+        var result = new HashMap<Integer, Map<AEKey, Long>>(allowances.size() * 2);
+        allowances.forEach((slot, amounts) -> result.put(slot, new HashMap<>(amounts)));
         return result;
     }
 
@@ -348,16 +431,22 @@ public final class TimeWheelInputExtractor {
     public static void reinject(BulkResult result, long leftoverCopies, ListCraftingInventory inv) {
         if (leftoverCopies <= 0) return;
         long returnedCopies = Math.min(leftoverCopies, result.remainingCopies);
-        for (int slot = 0; slot < result.scaledInputs.length; slot++) {
-            for (var entry : result.scalablePerCopy[slot]) {
-                long amount = saturatingMultiply(entry.getLongValue(), returnedCopies);
+        if (returnedCopies > 0) {
+            var flatSlots = result.flatScalableSlots;
+            var flatKeys = result.flatScalableKeys;
+            var flatAmounts = result.flatScalableAmounts;
+            var scaled = result.scaledInputs;
+            for (int i = 0; i < flatKeys.length; i++) {
+                long amount = saturatingMultiply(flatAmounts[i], returnedCopies);
                 if (amount > 0) {
-                    inv.insert(entry.getKey(), amount, Actionable.MODULATE);
-                    result.scaledInputs[slot].remove(entry.getKey(), amount);
+                    inv.insert(flatKeys[i], amount, Actionable.MODULATE);
+                    if (scaled != null) {
+                        scaled[flatSlots[i]].remove(flatKeys[i], amount);
+                    }
                 }
             }
+            result.remainingCopies -= returnedCopies;
         }
-        result.remainingCopies -= returnedCopies;
         if (result.remainingCopies == 0 && !result.sharedDispatched) result.reinjectShared(inv);
     }
 
@@ -395,15 +484,40 @@ public final class TimeWheelInputExtractor {
     }
 
     public static KeyCounter[] cloneSingleCopy(BulkResult result) {
-        return copySlice(result, 1);
+        int slots = result.slotCount;
+        var slice = new KeyCounter[slots];
+        for (int slot = 0; slot < slots; slot++) {
+            slice[slot] = new KeyCounter();
+        }
+        var flatSlots = result.flatSingleSlots;
+        var flatKeys = result.flatSingleKeys;
+        var flatAmounts = result.flatSingleAmounts;
+        for (int i = 0; i < flatKeys.length; i++) {
+            slice[flatSlots[i]].add(flatKeys[i], flatAmounts[i]);
+        }
+        return slice;
     }
 
     public static KeyCounter[] copySlice(BulkResult result, long sliceCount) {
-        var slice = new KeyCounter[result.scaledInputs.length];
-        for (int slot = 0; slot < slice.length; slot++) {
+        int slots = result.slotCount;
+        var slice = new KeyCounter[slots];
+        for (int slot = 0; slot < slots; slot++) {
             slice[slot] = new KeyCounter();
-            slice[slot].addAll(result.sharedPerBatch[slot]);
-            addScaled(slice[slot], result.scalablePerCopy[slot], Math.max(0, sliceCount));
+        }
+        var sharedSlots = result.flatSharedSlots;
+        var sharedKeys = result.flatSharedKeys;
+        var sharedAmounts = result.flatSharedAmounts;
+        for (int i = 0; i < sharedKeys.length; i++) {
+            slice[sharedSlots[i]].add(sharedKeys[i], sharedAmounts[i]);
+        }
+        long clamped = Math.max(0L, sliceCount);
+        if (clamped > 0L) {
+            var flatSlots = result.flatScalableSlots;
+            var flatKeys = result.flatScalableKeys;
+            var flatAmounts = result.flatScalableAmounts;
+            for (int i = 0; i < flatKeys.length; i++) {
+                slice[flatSlots[i]].add(flatKeys[i], saturatingMultiply(flatAmounts[i], clamped));
+            }
         }
         return slice;
     }
@@ -411,16 +525,23 @@ public final class TimeWheelInputExtractor {
     public static void markDispatched(BulkResult result, long dispatchedCopies) {
         if (dispatchedCopies <= 0) return;
         long accepted = Math.min(dispatchedCopies, result.remainingCopies);
-        for (int slot = 0; slot < result.scaledInputs.length; slot++) {
-            for (var entry : result.scalablePerCopy[slot]) {
-                long amount = saturatingMultiply(entry.getLongValue(), accepted);
+        var scaled = result.scaledInputs;
+        if (scaled != null) {
+            var flatSlots = result.flatScalableSlots;
+            var flatKeys = result.flatScalableKeys;
+            var flatAmounts = result.flatScalableAmounts;
+            for (int i = 0; i < flatKeys.length; i++) {
+                long amount = saturatingMultiply(flatAmounts[i], accepted);
                 if (amount > 0) {
-                    result.scaledInputs[slot].remove(entry.getKey(), amount);
+                    scaled[flatSlots[i]].remove(flatKeys[i], amount);
                 }
             }
             if (!result.sharedDispatched) {
-                for (var entry : result.sharedPerBatch[slot]) {
-                    result.scaledInputs[slot].remove(entry.getKey(), entry.getLongValue());
+                var sharedSlots = result.flatSharedSlots;
+                var sharedKeys = result.flatSharedKeys;
+                var sharedAmounts = result.flatSharedAmounts;
+                for (int i = 0; i < sharedKeys.length; i++) {
+                    scaled[sharedSlots[i]].remove(sharedKeys[i], sharedAmounts[i]);
                 }
             }
         }
@@ -429,24 +550,108 @@ public final class TimeWheelInputExtractor {
     }
 
     public static final class BulkResult {
+        private static final int[] EMPTY_INTS = new int[0];
+        private static final AEKey[] EMPTY_KEYS = new AEKey[0];
+        private static final long[] EMPTY_LONGS = new long[0];
+
+        @Nullable
         public final KeyCounter[] scaledInputs;
         public final long actualCopies;
+        final int slotCount;
         final KeyCounter[] scalablePerCopy;
         final KeyCounter[] sharedPerBatch;
+        final int[] flatScalableSlots;
+        final AEKey[] flatScalableKeys;
+        final long[] flatScalableAmounts;
+        final int[] flatSharedSlots;
+        final AEKey[] flatSharedKeys;
+        final long[] flatSharedAmounts;
+        final int[] flatSingleSlots;
+        final AEKey[] flatSingleKeys;
+        final long[] flatSingleAmounts;
         @Nullable
         final List<RemainderSpec> remainders;
         long remainingCopies;
         boolean sharedDispatched;
 
-        private BulkResult(KeyCounter[] scaledInputs, long actualCopies,
+        private BulkResult(@Nullable KeyCounter[] scaledInputs, int slotCount, long actualCopies,
                            KeyCounter[] scalablePerCopy, KeyCounter[] sharedPerBatch,
                            List<RemainderSpec> remainders) {
             this.scaledInputs = scaledInputs;
+            this.slotCount = slotCount;
             this.actualCopies = actualCopies;
             this.scalablePerCopy = scalablePerCopy;
             this.sharedPerBatch = sharedPerBatch;
             this.remainders = remainders;
             this.remainingCopies = actualCopies;
+
+            int scalableCount = 0;
+            int sharedCount = 0;
+            for (int slot = 0; slot < slotCount; slot++) {
+                for (var entry : scalablePerCopy[slot]) {
+                    if (entry.getLongValue() > 0L) scalableCount++;
+                }
+                for (var entry : sharedPerBatch[slot]) {
+                    if (entry.getLongValue() > 0L) sharedCount++;
+                }
+            }
+
+            if (scalableCount == 0) {
+                this.flatScalableSlots = EMPTY_INTS;
+                this.flatScalableKeys = EMPTY_KEYS;
+                this.flatScalableAmounts = EMPTY_LONGS;
+            } else {
+                this.flatScalableSlots = new int[scalableCount];
+                this.flatScalableKeys = new AEKey[scalableCount];
+                this.flatScalableAmounts = new long[scalableCount];
+                int idx = 0;
+                for (int slot = 0; slot < slotCount; slot++) {
+                    for (var entry : scalablePerCopy[slot]) {
+                        long amt = entry.getLongValue();
+                        if (amt > 0L) {
+                            this.flatScalableSlots[idx] = slot;
+                            this.flatScalableKeys[idx] = entry.getKey();
+                            this.flatScalableAmounts[idx] = amt;
+                            idx++;
+                        }
+                    }
+                }
+            }
+
+            if (sharedCount == 0) {
+                this.flatSharedSlots = EMPTY_INTS;
+                this.flatSharedKeys = EMPTY_KEYS;
+                this.flatSharedAmounts = EMPTY_LONGS;
+                this.flatSingleSlots = this.flatScalableSlots;
+                this.flatSingleKeys = this.flatScalableKeys;
+                this.flatSingleAmounts = this.flatScalableAmounts;
+            } else {
+                this.flatSharedSlots = new int[sharedCount];
+                this.flatSharedKeys = new AEKey[sharedCount];
+                this.flatSharedAmounts = new long[sharedCount];
+                int idx = 0;
+                for (int slot = 0; slot < slotCount; slot++) {
+                    for (var entry : sharedPerBatch[slot]) {
+                        long amt = entry.getLongValue();
+                        if (amt > 0L) {
+                            this.flatSharedSlots[idx] = slot;
+                            this.flatSharedKeys[idx] = entry.getKey();
+                            this.flatSharedAmounts[idx] = amt;
+                            idx++;
+                        }
+                    }
+                }
+                int totalSingle = scalableCount + sharedCount;
+                this.flatSingleSlots = new int[totalSingle];
+                this.flatSingleKeys = new AEKey[totalSingle];
+                this.flatSingleAmounts = new long[totalSingle];
+                System.arraycopy(this.flatSharedSlots, 0, this.flatSingleSlots, 0, sharedCount);
+                System.arraycopy(this.flatSharedKeys, 0, this.flatSingleKeys, 0, sharedCount);
+                System.arraycopy(this.flatSharedAmounts, 0, this.flatSingleAmounts, 0, sharedCount);
+                System.arraycopy(this.flatScalableSlots, 0, this.flatSingleSlots, sharedCount, scalableCount);
+                System.arraycopy(this.flatScalableKeys, 0, this.flatSingleKeys, sharedCount, scalableCount);
+                System.arraycopy(this.flatScalableAmounts, 0, this.flatSingleAmounts, sharedCount, scalableCount);
+            }
         }
 
         /** Container items (tools, buckets) that come back separately from the pattern outputs. */
@@ -454,18 +659,16 @@ public final class TimeWheelInputExtractor {
             return remainders != null && !remainders.isEmpty();
         }
 
+
         public boolean hasSharedInputs() {
-            for (var counter : sharedPerBatch) {
-                if (counter.iterator().hasNext()) return true;
-            }
-            return false;
+            return flatSharedKeys.length > 0;
         }
 
         private void reinjectShared(ListCraftingInventory inv) {
-            for (int slot = 0; slot < scaledInputs.length; slot++) {
-                for (var entry : sharedPerBatch[slot]) {
-                    inv.insert(entry.getKey(), entry.getLongValue(), Actionable.MODULATE);
-                    scaledInputs[slot].remove(entry.getKey(), entry.getLongValue());
+            for (int i = 0; i < flatSharedKeys.length; i++) {
+                inv.insert(flatSharedKeys[i], flatSharedAmounts[i], Actionable.MODULATE);
+                if (scaledInputs != null) {
+                    scaledInputs[flatSharedSlots[i]].remove(flatSharedKeys[i], flatSharedAmounts[i]);
                 }
             }
         }

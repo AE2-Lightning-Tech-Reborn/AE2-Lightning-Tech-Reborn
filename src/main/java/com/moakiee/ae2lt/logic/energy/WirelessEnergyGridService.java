@@ -8,6 +8,7 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 /** Node-owned claims move on split/merge; balances are never copied into either grid. */
@@ -35,8 +36,9 @@ public final class WirelessEnergyGridService implements IGridService, IGridServi
     @Override public void saveNodeData(IGridNode node, CompoundTag data) {
         UUID id = claims.get(node);
         if (id != null) data.store(CLAIM, net.minecraft.core.UUIDUtil.CODEC, id);
-        // GTM/LDLib also saves nodes off-thread. Only the existing claim is safe to export there.
-        var server = node.getLevel().getServer();
+        // Preview and worker-thread saves may export a claim, but only the server owns the ledger.
+        if (!(node.getLevel() instanceof ServerLevel serverLevel)) return;
+        var server = serverLevel.getServer();
         if (!server.isSameThread()) return;
         // AE2 calls saveNodeData before removing a migrating node from its old grid.
         var current = budget(server.getTickCount());

@@ -27,8 +27,24 @@ public final class OverloadedIOTransfer {
         if (available <= 0) return NONE;
         long accepted = destination.insert(key, available, Actionable.SIMULATE, actionSource);
         if (accepted <= 0) return NONE;
+        return transfer(source, destination, key, actionSource, energy, Math.min(available, accepted));
+    }
+
+    public static Result fill(MEStorage network, MEStorage cell, AEKey key, IActionSource actionSource,
+                              IEnergySource energy, long cap) {
+        // Reject incompatible keys locally before querying network storage providers.
+        if (cap <= 0) return NONE;
+        long accepted = cell.insert(key, cap, Actionable.SIMULATE, actionSource);
+        if (accepted <= 0) return NONE;
+        long available = network.extract(key, accepted, Actionable.SIMULATE, actionSource);
+        if (available <= 0) return NONE;
+        return transfer(network, cell, key, actionSource, energy, available);
+    }
+
+    private static Result transfer(MEStorage source, MEStorage destination, AEKey key,
+                                   IActionSource actionSource, IEnergySource energy, long amount) {
         // Match ExtendedAE's inherited AE2 IO-port pricing, including partial power and rounding.
-        long affordable = StorageHelper.poweredInsert(energy, destination, key, Math.min(available, accepted),
+        long affordable = StorageHelper.poweredInsert(energy, destination, key, amount,
                 actionSource, Actionable.SIMULATE);
         if (affordable <= 0) return NO_POWER;
         long extracted = source.extract(key, affordable, Actionable.MODULATE, actionSource);

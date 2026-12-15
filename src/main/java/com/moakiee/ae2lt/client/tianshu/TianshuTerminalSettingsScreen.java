@@ -90,6 +90,12 @@ public final class TianshuTerminalSettingsScreen<M extends MEStorageMenu>
                 + AE2LTClientConfig.uploadMatchMode().name().toLowerCase(java.util.Locale.ROOT));
     }
 
+    @Override
+    protected void init() {
+        super.init();
+        if (patternTerminal) autoUploadButton.setMessage(autoUploadLabel());
+    }
+
     private void cycleTrigger() {
         TianshuUploadTrigger next = AE2LTClientConfig.uploadTrigger().next();
         AE2LTClientConfig.setUploadTrigger(next);
@@ -123,19 +129,15 @@ public final class TianshuTerminalSettingsScreen<M extends MEStorageMenu>
         super.drawFG(graphics, offsetX, offsetY, mouseX, mouseY);
         if (patternTerminal) {
             graphics.text(font, Component.translatable("ae2lt.tianshu.settings.upload_trigger"),
-                    10, 30, 0xFF404040, false);
-            drawWrapped(graphics,
-                    Component.translatable("ae2lt.tianshu.settings.upload_trigger.hint"),
-                    10, 72, 180, 0xFF666666);
+                    10, 28, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
+            graphics.text(font, Component.translatable("ae2lt.tianshu.settings.auto_upload"),
+                    10, 64, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
             graphics.text(font,
                     Component.translatable("ae2lt.tianshu.settings.duplicate_encoding"),
-                    10, 118, 0xFF404040, false);
-            drawWrapped(graphics,
-                    Component.translatable("ae2lt.tianshu.settings.duplicate_encoding.hint"),
-                    10, 160, 180, 0xFF666666);
+                    10, 132, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
         }
         graphics.text(font, Component.translatable("ae2lt.tianshu.settings.jei_supply"),
-                10, patternTerminal ? 202 : 30, 0xFF404040, false);
+                10, patternTerminal ? 176 : 30, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
     }
 
     @Override

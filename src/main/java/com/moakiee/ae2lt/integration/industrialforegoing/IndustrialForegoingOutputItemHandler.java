@@ -6,10 +6,11 @@ import java.util.function.Supplier;
 
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import com.moakiee.ae2lt.util.OutputResourceHandler;
 
 import appeng.api.storage.MEStorage;
 import appeng.me.storage.ExternalStorageFacade;
@@ -20,7 +21,7 @@ import com.hrznstudio.titanium.component.sideness.IFacingComponent;
 import com.hrznstudio.titanium.util.FacingUtil;
 
 /** Audited IF component roles; extraction permission by itself does not identify a product. */
-public final class IndustrialForegoingOutputItemHandler implements IItemHandler {
+public final class IndustrialForegoingOutputItemHandler extends OutputResourceHandler<ItemResource> {
     private static final Set<String> STANDARD_OUTPUT = Set.of(
             "plant_gatherer", "animal_rancher", "simulated_hydroponic_bed", "hydroponic_bed",
             "mob_crusher", "resourceful_furnace", "marine_fisher", "fluid_sieving_machine",
@@ -38,13 +39,12 @@ public final class IndustrialForegoingOutputItemHandler implements IItemHandler 
     // Material Stonework Factory is deliberately absent: any intermediate stage
     // may be the configured final product. Component names cannot identify that role.
 
-    private final Supplier<MultiInvCapabilityHandler<?>> handler;
     private final Supplier<FacingUtil.Sideness> side;
     private final Set<String> outputNames;
 
     IndustrialForegoingOutputItemHandler(Supplier<MultiInvCapabilityHandler<?>> handler,
             Supplier<FacingUtil.Sideness> side, Set<String> outputNames) {
-        this.handler = handler;
+        super(handler, ItemResource.EMPTY);
         this.side = side;
         this.outputNames = outputNames;
     }
@@ -56,10 +56,10 @@ public final class IndustrialForegoingOutputItemHandler implements IItemHandler 
         }
         var names = outputNames(id.getPath());
         if (names == null) return fallback; // Unknown machine: ordinary capability behavior.
-        return ExternalStorageFacade.of(new IndustrialForegoingOutputItemHandler(() -> {
+        return ExternalStorageFacade.ofItemHandler(new IndustrialForegoingOutputItemHandler(() -> {
             var level = tile.getLevel();
             if (level == null || tile.isRemoved()) return null;
-            var exposed = level.getCapability(Capabilities.ItemHandler.BLOCK,
+            var exposed = level.getCapability(Capabilities.Item.BLOCK,
                     tile.getBlockPos(), tile.getBlockState(), tile, face);
             // Use the authoritative sided capability for every operation, including its predicates.
             return exposed instanceof MultiInvCapabilityHandler<?> inventory ? inventory : null;
@@ -72,8 +72,9 @@ public final class IndustrialForegoingOutputItemHandler implements IItemHandler 
         return OTHER_OUTPUTS.get(machine);
     }
 
-    private boolean isOutput(MultiInvCapabilityHandler<?> current, int slot) {
-        if (current == null || slot < 0 || slot >= current.getSlots()) return false;
+    @Override
+    protected boolean isOutput(ResourceHandler<ItemResource> resourceHandler, int slot) {
+        if (!(resourceHandler instanceof MultiInvCapabilityHandler<?> current)) return false;
         var component = current.getFromSlot(slot);
         if (component == null || !outputNames.contains(component.getName())) return false;
         return !(component instanceof IFacingComponent sided)
@@ -81,39 +82,4 @@ public final class IndustrialForegoingOutputItemHandler implements IItemHandler 
                 && sided.getFacingModes().get(side.get()).allowsConnection();
     }
 
-    @Override
-    public int getSlots() {
-        var current = handler.get();
-        return current == null ? 0 : current.getSlots();
-    }
-
-    @Override
-    public ItemStack getStackInSlot(int slot) {
-        var current = handler.get();
-        return isOutput(current, slot) ? current.getStackInSlot(slot) : ItemStack.EMPTY;
-    }
-
-    @Override
-    public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-        var current = handler.get();
-        return isOutput(current, slot) ? current.insertItem(slot, stack, simulate) : stack;
-    }
-
-    @Override
-    public ItemStack extractItem(int slot, int amount, boolean simulate) {
-        var current = handler.get();
-        return isOutput(current, slot) ? current.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
-    }
-
-    @Override
-    public int getSlotLimit(int slot) {
-        var current = handler.get();
-        return isOutput(current, slot) ? current.getSlotLimit(slot) : 0;
-    }
-
-    @Override
-    public boolean isItemValid(int slot, ItemStack stack) {
-        var current = handler.get();
-        return isOutput(current, slot) && current.isItemValid(slot, stack);
-    }
 }

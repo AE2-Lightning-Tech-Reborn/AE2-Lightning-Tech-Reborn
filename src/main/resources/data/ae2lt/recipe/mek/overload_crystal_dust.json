@@ -7,8 +7,8 @@
   ],
   "type": "mekanism:crushing",
   "input": {
-    "count": 1,
-    "tag": "c:gems/overload_crystal"
+    "ingredient": "#c:gems/overload_crystal",
+    "count": 1
   },
   "output": {
     "count": 1,

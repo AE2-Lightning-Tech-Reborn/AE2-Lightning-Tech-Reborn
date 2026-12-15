@@ -1,6 +1,5 @@
 package com.moakiee.ae2lt.integration.jade;
 
-import com.moakiee.ae2lt.block.PigmeeCrystalCatalyzerBlock;
 import com.moakiee.ae2lt.blockentity.FirmamentConversionCoreBlockEntity;
 import com.moakiee.ae2lt.blockentity.LightningCollectorBlockEntity;
 import net.minecraft.world.level.block.Block;
@@ -29,11 +28,12 @@ public class AE2LTJadePlugin implements IWailaPlugin {
         // devices, centre cables, or sided cable-bus parts. Register at the BE
         // base type and let the provider's exact hit-based resolver filter them.
         registration.registerBlockDataProvider(new FrequencyCardWirelessNodeJadeProvider.DataProvider(), BlockEntity.class);
+        registration.registerBlockDataProvider(new WirelessEnergyJadeProvider.DataProvider(), BlockEntity.class);
     }
 
     @Override
     public void registerClient(IWailaClientRegistration registration) {
-        registration.registerBlockComponent(new PigmeeCrystalCatalyzerJadeProvider(), PigmeeCrystalCatalyzerBlock.class);
+
         registration.registerBlockComponent(LIGHTNING_COLLECTOR_PROVIDER, Block.class);
         registration.registerBlockComponent(FIRMAMENT_CONVERSION_CORE_PROVIDER, Block.class);
         registration.registerBlockComponent(FREQUENCY_CARD_WIRELESS_NODE_PROVIDER, Block.class);

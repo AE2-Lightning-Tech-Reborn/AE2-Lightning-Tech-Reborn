@@ -19,12 +19,9 @@ public final class TianshuWirelessIngredientSource {
 
     public static List<ItemMenuHostLocator> locate(Player player) {
         var result = new ArrayList<ItemMenuHostLocator>();
-        var curios = player.getCapability(CuriosIntegration.ITEM_HANDLER);
-        if (curios != null) {
-            for (int i = 0; i < curios.size(); i++) {
-                if (isTianshu(curios.getResource(i).toStack(curios.getAmountAsInt(i)))) result.add(MenuLocators.forCurioSlot(i));
-            }
-        }
+        CuriosIntegration.forEachStack(player, (slotType, index, stack) -> {
+            if (isTianshu(stack)) result.add(MenuLocators.forCurioSlot(slotType, index));
+        });
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
             if (isTianshu(player.getInventory().getItem(i))) result.add(MenuLocators.forInventorySlot(i));
         }

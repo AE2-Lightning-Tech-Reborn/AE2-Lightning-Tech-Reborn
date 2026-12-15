@@ -12,7 +12,8 @@ import mekanism.api.radiation.IRadiationManager;
 import mekanism.api.radiation.capability.IRadiationShielding;
 import mekanism.common.capabilities.Capabilities;
 import mekanism.common.lib.radiation.RadiationScale;
-import mekanism.common.util.UnitDisplayUtils;
+import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 import com.moakiee.ae2lt.celestweave.MekanismProtectionRules;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
@@ -42,13 +43,13 @@ public final class MekanismArmorIntegration {
         }
 
         @Override
-        public double getDissipationPercent() {
-            return 1.0D;
+        public float getDissipationPercent() {
+            return 1.0F;
         }
 
         @Override
-        public double getRefractionPercent() {
-            return 0.0D;
+        public float getRefractionPercent() {
+            return 0.0F;
         }
     }
 
@@ -101,16 +102,23 @@ public final class MekanismArmorIntegration {
 
     /**
      * Called from the optional laser mixin at Mekanism's dissipation calculation, before the
-     * absorbed Joules are removed from the beam.
+     * absorbed FE are removed from the beam. Credits are applied after the laser transaction commits.
      */
     public static void absorbLaserEnergy(
             ILaserDissipation dissipation,
             LivingEntity target,
-            long availableJoules,
-            double dissipationPercent) {
+            int availableEnergy,
+            float dissipationPercent,
+            TransactionContext transaction) {
         if (dissipation != FULL_LASER_DISSIPATION || !ArmorWearer.canRun(target)) {
             return;
         }
+        long absorbedEnergy = MekanismProtectionRules.absorbedEnergy(availableEnergy, dissipationPercent);
+        if (absorbedEnergy > 0) LaserCredit.enqueue(transaction, () -> creditLaserEnergy(target, absorbedEnergy));
+    }
+
+    private static void creditLaserEnergy(LivingEntity target, long absorbedEnergy) {
+        if (!ArmorWearer.canRun(target)) return;
         ItemStack chest = CelestweaveEquipmentAccess.findArmor(target, EquipmentSlot.CHEST);
         if (chest.isEmpty()
                 || !CelestweaveArmorState.isSubmoduleRuntimeActive(
@@ -118,12 +126,28 @@ public final class MekanismArmorIntegration {
                         MekanismProtectionSubmodule.LASER.id())) {
             return;
         }
-        long absorbedJoules = MekanismProtectionRules.absorbedJoules(
-                availableJoules,
-                dissipationPercent);
-        long forgeEnergy = MekanismProtectionRules.joulesToForgeEnergy(
-                absorbedJoules,
-                UnitDisplayUtils.EnergyUnit.FORGE_ENERGY.getConversion());
-        ArmorEnergyService.receiveExternalEnergy(target, chest, forgeEnergy);
+        ArmorEnergyService.receiveExternalEnergy(target, chest, absorbedEnergy);
+    }
+
+    static final class LaserCredit extends SnapshotJournal<Boolean> {
+        private final Runnable action;
+        private boolean pending;
+
+        private LaserCredit(Runnable action) { this.action = action; }
+
+        static void enqueue(TransactionContext transaction, Runnable action) {
+            var credit = new LaserCredit(action);
+            credit.updateSnapshots(transaction);
+            credit.pending = true;
+        }
+
+        @Override protected Boolean createSnapshot() { return pending; }
+        @Override protected void revertToSnapshot(Boolean snapshot) { pending = snapshot; }
+        @Override protected void onRootCommit(Boolean original) {
+            if (pending) {
+                pending = false;
+                action.run();
+            }
+        }
     }
 }

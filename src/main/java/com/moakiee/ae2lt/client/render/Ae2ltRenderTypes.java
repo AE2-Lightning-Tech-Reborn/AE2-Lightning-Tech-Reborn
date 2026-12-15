@@ -7,6 +7,10 @@ import net.minecraft.client.renderer.rendertype.RenderTypes;
 public final class Ae2ltRenderTypes {
     private Ae2ltRenderTypes() {}
 
+    public static RenderType getMultiblockGhost() {
+        return RenderTypes.translucentMovingBlock();
+    }
+
     public static RenderType getFaceSeeThrough() {
         return RenderTypes.debugFilledBox();
     }

@@ -4,6 +4,9 @@ import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
 
+import org.jetbrains.annotations.Nullable;
+
+import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import net.minecraft.resources.Identifier;
 
@@ -22,6 +25,9 @@ public final class AllowedOutputFilter {
     private static final AllowedOutputFilter UNRESTRICTED = new AllowedOutputFilter(true);
 
     private final boolean unrestricted;
+    @Nullable
+    private AEItemKey singleItem;
+    private boolean multipleItems;
     private final Set<AEKey> strictOutputs = new LinkedHashSet<>();
     private final Set<AEKey> idOnlyKeys = new LinkedHashSet<>();
 
@@ -40,8 +46,9 @@ public final class AllowedOutputFilter {
 
     public void allowStrict(AEKey key) {
         Objects.requireNonNull(key, "key");
-        if (isReturnableResource(key)) {
-            strictOutputs.add(key);
+        if (isReturnableResource(key) && strictOutputs.add(key) && key instanceof AEItemKey item) {
+            multipleItems |= singleItem != null;
+            singleItem = item;
         }
     }
 
@@ -56,6 +63,12 @@ public final class AllowedOutputFilter {
         return !unrestricted && strictOutputs.isEmpty() && idOnlyKeys.isEmpty();
     }
 
+    /** The only key an item facade can return without discovering component variants. */
+    @Nullable
+    AEItemKey singleStrictItem() {
+        return unrestricted || multipleItems || !idOnlyKeys.isEmpty() ? null : singleItem;
+    }
+
     public boolean matches(AEKey key) {
         Objects.requireNonNull(key, "key");
         if (!isReturnableResource(key)) {
@@ -67,7 +80,7 @@ public final class AllowedOutputFilter {
         if (strictOutputs.contains(key)) {
             return true;
         }
-        return idOnlyKeys.contains(key.dropSecondary());
+        return !idOnlyKeys.isEmpty() && idOnlyKeys.contains(key.dropSecondary());
     }
 
     private static boolean isReturnableResource(AEKey key) {

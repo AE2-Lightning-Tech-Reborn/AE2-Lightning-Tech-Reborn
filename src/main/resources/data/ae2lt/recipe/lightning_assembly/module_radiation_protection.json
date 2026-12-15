@@ -13,7 +13,13 @@
       "count": 1
     },
     {
-      "ingredient": "mekanism:module_radiation_shielding_unit",
+      "ingredient": {
+        "neoforge:ingredient_type": "neoforge:components",
+        "items": "mekanism:module",
+        "components": {
+          "mekanism:module_type": "mekanism:radiation_shielding_unit"
+        }
+      },
       "count": 4
     },
     {

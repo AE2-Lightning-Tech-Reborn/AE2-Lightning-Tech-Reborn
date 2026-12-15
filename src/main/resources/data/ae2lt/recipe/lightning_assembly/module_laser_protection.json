@@ -13,7 +13,13 @@
       "count": 1
     },
     {
-      "ingredient": "mekanism:module_laser_dissipation_unit",
+      "ingredient": {
+        "neoforge:ingredient_type": "neoforge:components",
+        "items": "mekanism:module",
+        "components": {
+          "mekanism:module_type": "mekanism:laser_dissipation_unit"
+        }
+      },
       "count": 4
     },
     {

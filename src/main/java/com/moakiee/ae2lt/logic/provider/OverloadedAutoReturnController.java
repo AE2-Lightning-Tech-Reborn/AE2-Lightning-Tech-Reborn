@@ -12,13 +12,13 @@ import appeng.api.config.Actionable;
 import appeng.api.networking.IManagedGridNode;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
-import appeng.api.stacks.GenericStack;
 import appeng.helpers.patternprovider.PatternProviderReturnInventory;
 
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.ProviderMode;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.ReturnMode;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.WirelessConnection;
+import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.WirelessSpeedMode;
 import com.moakiee.ae2lt.logic.energy.PowerCostUtil;
 
 /** Complete normal and wireless output-return subsystem. */
@@ -60,10 +60,7 @@ final class OverloadedAutoReturnController {
             if (targetLevel == null) {
                 result = OutputReturnResult.UNAVAILABLE;
             } else if (!target.claimOutputReturnScan(gameTick)) {
-                // A pre-dispatch scan can happen before a topology refresh has
-                // synchronized this sweep. Count it now so the newly created
-                // round cannot retain an already-consumed due target forever.
-                sweep.recordDispatch(target, gameTick);
+                sweep.recordDispatch(target, gameTick, fast());
                 continue;
             } else {
                 result = target.returnOutputs(
@@ -73,7 +70,7 @@ final class OverloadedAutoReturnController {
                         outputSink,
                         provider.isMachineAdaptationEnabled());
             }
-            sweep.recordPeriodic(target, gameTick, result);
+            sweep.recordScan(target, gameTick, result, fast());
         }
     }
 
@@ -94,16 +91,29 @@ final class OverloadedAutoReturnController {
         }
         long gameTick = targetLevel.getGameTime();
         if (target.claimOutputReturnScan(gameTick)) {
-            target.returnOutputs(
+            if (!sweep.initialized()) {
+                sweep.synchronize(currentTargets(targetLevel, gameTick), gameTick);
+            }
+            var result = target.returnOutputs(
                     targetLevel,
                     allowedOutputs,
                     environment.actionSource(),
                     outputSink,
                     environment.provider().isMachineAdaptationEnabled());
+            sweep.recordScan(target, gameTick, result, fast());
         }
-        // Demand is activity even if the machine has not produced an output yet.
-        // It must never advance the idle sweep backoff.
-        sweep.recordDispatch(target, gameTick);
+    }
+
+    private boolean fast() {
+        var provider = environment.provider();
+        return provider.getProviderMode() == ProviderMode.WIRELESS
+                && provider.getWirelessSpeedMode() == WirelessSpeedMode.FAST;
+    }
+
+    void dispatched(ServerLevel level, ProviderTarget target) {
+        if (environment.provider().getReturnMode() == ReturnMode.AUTO) {
+            sweep.recordDispatch(target, level.getGameTime(), fast());
+        }
     }
 
     long nextPollTick(ServerLevel providerLevel) {
@@ -166,28 +176,9 @@ final class OverloadedAutoReturnController {
 
                 @Override
                 public void acceptOverflow(AEKey what, long amount) {
-                    forceInsertToNetwork(what, amount);
+                    environment.recoverOutput(what, amount);
                 }
             };
-
-    private void forceInsertToNetwork(AEKey what, long amount) {
-        var grid = environment.gridNode().getGrid();
-        long inserted = grid == null
-                ? 0L
-                : grid.getStorageService().getInventory().insert(
-                        what,
-                        amount,
-                        Actionable.MODULATE,
-                        environment.actionSource());
-        if (inserted < amount) {
-            org.slf4j.LoggerFactory.getLogger("ae2lt").warn(
-                    "Auto-return voided {} x{}: return inventory, machine and network all rejected it",
-                    what, amount - inserted);
-        }
-        if (inserted > 0L) {
-            environment.onReturnedStack(new GenericStack(what, inserted));
-        }
-    }
 
     interface Environment {
         OverloadedPatternProviderBlockEntity provider();
@@ -212,7 +203,7 @@ final class OverloadedAutoReturnController {
 
         List<Direction> normalTargetDirections();
 
-        void onReturnedStack(GenericStack returnedStack);
+        void recoverOutput(AEKey what, long amount);
     }
 
 }

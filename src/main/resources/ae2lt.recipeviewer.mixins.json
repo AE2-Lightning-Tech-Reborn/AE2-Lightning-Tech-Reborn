@@ -4,11 +4,7 @@
   "package": "com.moakiee.ae2lt.mixin.recipeviewer",
   "compatibilityLevel": "JAVA_25",
   "plugin": "com.moakiee.ae2lt.mixin.recipeviewer.RecipeViewerMixinPlugin",
-  "client": [
-    "jei.JeiRecipeTransferButtonControllerMixin",
-    "jei.JeiMultiblockLayoutMixin",
-    "jeisupply.JeiWirelessSupplyServiceMixin"
-  ],
+  "client": [],
   "injectors": {
     "defaultRequire": 0
   }

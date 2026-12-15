@@ -70,7 +70,7 @@ public class FirmamentConversionCoreJadeProvider implements IBlockComponentProvi
         tooltip.add(Component.translatable("jade.ae2lt.firmament_conversion_core.capacity",
                 data.getIntOr(TAG_INPUT_LIMIT, 0), 64));
         tooltip.add(Component.translatable("jade.ae2lt.firmament_conversion_core.batch",
-                data.getIntOr(TAG_BATCH_SIZE, 1)));
+                data.getIntOr(TAG_BATCH_SIZE, 0)));
 
         int processTime = data.getIntOr(TAG_PROCESS_TIME, 0);
         if (processTime <= 0) {

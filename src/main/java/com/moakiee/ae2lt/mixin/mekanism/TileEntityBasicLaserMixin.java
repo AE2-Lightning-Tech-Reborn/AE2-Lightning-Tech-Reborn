@@ -11,36 +11,36 @@ import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.world.entity.LivingEntity;
 
 import mekanism.api.lasers.ILaserDissipation;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 import com.moakiee.ae2lt.integration.mekanism.MekanismArmorIntegration;
 
 /**
- * Captures the actual Joules present at Mekanism's native armor-dissipation step.
- *
- * <p>The original getter and all subsequent beam bookkeeping remain untouched. This hook only
- * mirrors energy into Celestweave when the queried capability is our own 100% dissipator.
+ * Captures native FE at the armor-dissipation step and credits Celestweave after commit.
  */
 @Pseudo
 @Mixin(targets = "mekanism.common.tile.laser.TileEntityBasicLaser", remap = false)
 public abstract class TileEntityBasicLaserMixin {
 
     @WrapOperation(
-            method = "onUpdateServer",
+            method = "fireLaser(Lnet/minecraft/server/level/ServerLevel;ILnet/neoforged/neoforge/transfer/transaction/TransactionContext;)V",
             at = @At(
                     value = "INVOKE",
-                    target = "Lmekanism/api/lasers/ILaserDissipation;getDissipationPercent()D"),
+                    target = "Lmekanism/api/lasers/ILaserDissipation;getDissipationPercent()F"),
             require = 1)
-    private double ae2lt$chargeCelestweaveFromAbsorbedLaser(
+    private float ae2lt$chargeCelestweaveFromAbsorbedLaser(
             ILaserDissipation dissipation,
-            Operation<Double> original,
-            @Local(ordinal = 1) long remainingJoules,
+            Operation<Float> original,
+            @Local(name = "remainingEnergy") int remainingEnergy,
+            @Local(argsOnly = true) TransactionContext transaction,
             @Local LivingEntity target) {
-        double percent = original.call(dissipation);
+        float percent = original.call(dissipation);
         MekanismArmorIntegration.absorbLaserEnergy(
                 dissipation,
                 target,
-                remainingJoules,
-                percent);
+                remainingEnergy,
+                percent,
+                transaction);
         return percent;
     }
 }

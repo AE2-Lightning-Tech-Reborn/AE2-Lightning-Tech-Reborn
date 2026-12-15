@@ -8,7 +8,6 @@ import org.slf4j.LoggerFactory;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
@@ -196,7 +195,7 @@ public final class OverloadExecutionService {
         //    the target actually has, so we don't heal them down to a higher value).
         if (currentHp > finalHp) {
             // Bypass i-frames and protection: directly clamp to the recorded value.
-            target.setInvulnerableTime(0);
+            target.damageCooldownTime = 0;
             target.setHealth((float) finalHp);
             // Visual feedback — recompute combat tracker without re-running damage rules.
             target.getCombatTracker().recordDamage(
@@ -333,7 +332,7 @@ public final class OverloadExecutionService {
             LivingEntity target,
             DamageSource source,
             float damage) {
-        target.setInvulnerableTime(0);
+        target.damageCooldownTime = 0;
         target.hurt(source, damage);
     }
 
@@ -492,7 +491,7 @@ public final class OverloadExecutionService {
         victim.setNoActionTime(0);
         victim.walkAnimation.setSpeed(1.5F);
         victim.lastHurt = amount;
-        victim.setInvulnerableTime(0);
+        victim.damageCooldownTime = 0;
         victim.getCombatTracker().recordDamage(source, amount);
         victim.setHealth(0.0F);
         victim.gameEvent(GameEvent.ENTITY_DAMAGE);

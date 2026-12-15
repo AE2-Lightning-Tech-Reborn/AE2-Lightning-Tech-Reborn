@@ -9,11 +9,13 @@ import appeng.api.stacks.*;
 import appeng.crafting.inv.ListCraftingInventory;
 import com.moakiee.ae2lt.crafting.runtime.CraftingDispatch;
 import com.moakiee.ae2lt.crafting.runtime.api.DeferredCraftingProvider;
+import com.moakiee.ae2lt.logic.provider.NormalProviderAdaptiveBatchEngine;
 import com.moakiee.thunderbolt.api.crafting.batch.*;
 import com.moakiee.thunderbolt.compat.neoeco.NeoEcoFastPathCompat;
 import com.moakiee.thunderbolt.core.crafting.batch.BatchCopyLimitPattern;
 import com.moakiee.thunderbolt.core.storage.big.BigAmounts;
 import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 import java.math.BigInteger;
 import java.util.*;
 
@@ -25,6 +27,12 @@ final class BigProviderDispatcher {
 
     long dispatch(BigCraftingJob job, BigProviderRecipe recipe, IPatternDetails details,
             ICraftingProvider provider, Level level, IEnergyService energy, long tick, Runnable changed) {
+        return dispatch(job, recipe, details, provider, level, energy, tick, changed, null);
+    }
+
+    long dispatch(BigCraftingJob job, BigProviderRecipe recipe, IPatternDetails details,
+            ICraftingProvider provider, Level level, IEnergyService energy, long tick, Runnable changed,
+            @Nullable NormalProviderAdaptiveBatchEngine normalProviderBatch) {
         if (job.dispatchFailed || job.returning || job.remainingStepCopies().signum() <= 0) return 0;
         try (var transaction = new CraftingDispatch((key, amount) -> {
             long received = job.receive(key, amount, Actionable.MODULATE);
@@ -34,19 +42,20 @@ final class BigProviderDispatcher {
             job.retainOutput(key, BigInteger.valueOf(amount));
             changed.run();
         })) {
-            return dispatch(job, recipe, details, provider, level, energy, tick, changed, transaction);
+            return dispatch(job, recipe, details, provider, level, energy, tick, changed, transaction,
+                    normalProviderBatch);
         }
     }
 
     private long dispatch(BigCraftingJob job, BigProviderRecipe recipe, IPatternDetails details,
             ICraftingProvider provider, Level level, IEnergyService energy, long tick, Runnable changed,
-            CraftingDispatch transaction) {
+            CraftingDispatch transaction, @Nullable NormalProviderAdaptiveBatchEngine normalProviderBatch) {
         var view = new View(job, details, level, transaction);
         IBatchCraftingProvider batch;
         long capacity;
         boolean shared;
         try {
-            batch = resolve(provider, details, view, tick);
+            batch = resolve(provider, details, view, tick, normalProviderBatch);
             capacity = batch == null ? (provider.isBusy() ? 0 : 1) : batch.getBatchCapacity(details);
             if (details instanceof BatchCopyLimitPattern limit)
                 capacity = Math.min(capacity, Math.max(1, limit.maxBatchCopies()));
@@ -115,7 +124,7 @@ final class BigProviderDispatcher {
     }
 
     private IBatchCraftingProvider resolve(ICraftingProvider provider, IPatternDetails details,
-            BatchJobView view, long tick) {
+            BatchJobView view, long tick, @Nullable NormalProviderAdaptiveBatchEngine normalProviderBatch) {
         if (adapterTick != tick) {
             adapters.clear();
             started.clear();
@@ -142,7 +151,7 @@ final class BigProviderDispatcher {
             }
             if (result != null) return result;
         }
-        return null;
+        return normalProviderBatch == null ? null : normalProviderBatch.adapt(provider, details);
     }
 
     private static double power(Map<AEKey, BigInteger> inputs) {

@@ -7,7 +7,6 @@ import com.moakiee.ae2lt.integration.jei.category.MultiblockStructureCategory;
 import mezz.jei.api.recipe.category.IRecipeCategory;
 import mezz.jei.common.util.ImmutableSize2i;
 import mezz.jei.gui.bookmarks.BookmarkList;
-import mezz.jei.common.util.ImmutableSize2i;
 import mezz.jei.gui.recipes.IRecipeLayoutWithButtons;
 import mezz.jei.gui.recipes.RecipeGuiLogic;
 import mezz.jei.gui.recipes.RecipesGui;

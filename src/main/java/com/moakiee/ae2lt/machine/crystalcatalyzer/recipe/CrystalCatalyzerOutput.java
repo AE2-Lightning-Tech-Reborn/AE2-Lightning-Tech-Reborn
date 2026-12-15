@@ -1,13 +1,13 @@
 package com.moakiee.ae2lt.machine.crystalcatalyzer.recipe;
 
 import java.util.Iterator;
+import java.util.Objects;
 
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 import net.minecraft.core.Holder;
-import net.minecraft.core.HolderSet;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -17,6 +17,7 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackTemplate;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 水晶催化器配方的产物声明。
@@ -33,16 +34,15 @@ import net.minecraft.world.item.ItemStackTemplate;
  * <p>采用 tag 形式可以让多模组装包里"任何一个 amethyst 粉物品"都能被识别，无需为每个潜在模组写一份配方。</p>
  */
 public sealed interface CrystalCatalyzerOutput
-        permits CrystalCatalyzerOutput.OfItem, CrystalCatalyzerOutput.OfTag, CrystalHarvestOutput, CrystalCatalyzerOutput.Unavailable {
+        permits CrystalCatalyzerOutput.OfItem, CrystalCatalyzerOutput.OfTag, CrystalHarvestOutput {
 
     Codec<CrystalCatalyzerOutput> ITEM_OR_TAG_CODEC = Codec.either(OfTag.CODEC, ItemStackTemplate.CODEC)
             .xmap(
                     either -> either.map(tag -> (CrystalCatalyzerOutput) tag, OfItem::new),
                     output -> switch (output) {
                         case OfTag tag -> Either.left(tag);
-                        case OfItem item -> Either.right(item.stack());
+                        case OfItem item -> Either.right(Objects.requireNonNull(item.stack(), "Unresolved item output"));
                         case CrystalHarvestOutput ignored -> throw new IllegalArgumentException("Expected item or tag output");
-                        case Unavailable ignored -> throw new IllegalArgumentException("Unavailable output is network-only");
                     });
 
     Codec<CrystalCatalyzerOutput> CODEC = Codec.either(CrystalHarvestOutput.CODEC, ITEM_OR_TAG_CODEC)
@@ -61,6 +61,9 @@ public sealed interface CrystalCatalyzerOutput
     int count();
 
     static CrystalCatalyzerOutput ofItem(ItemStack stack) {
+        if (stack.isEmpty()) {
+            throw new IllegalArgumentException("output stack cannot be empty");
+        }
         return new OfItem(ItemStackTemplate.fromNonEmptyStack(stack));
     }
 
@@ -70,16 +73,23 @@ public sealed interface CrystalCatalyzerOutput
 
     private static void encode(RegistryFriendlyByteBuf buf, CrystalCatalyzerOutput output) {
         switch (output) {
+            case OfItem item -> {
+                buf.writeBoolean(false);
+                buf.writeBoolean(item.stack() != null);
+                if (item.stack() != null) ItemStackTemplate.STREAM_CODEC.encode(buf, item.stack());
+            }
             case OfTag tag -> {
                 buf.writeBoolean(true);
                 buf.writeIdentifier(tag.tag().location());
                 ByteBufCodecs.VAR_INT.encode(buf, tag.count());
             }
-            default -> {
+            case CrystalHarvestOutput harvest -> {
                 // Loot tables and global loot modifiers are server-only. Send the resolved
                 // stack using the existing item format so viewers share the machine output.
                 buf.writeBoolean(false);
-                ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, output.resolve());
+                ItemStack resolved = harvest.resolve();
+                buf.writeBoolean(!resolved.isEmpty());
+                if (!resolved.isEmpty()) ItemStackTemplate.STREAM_CODEC.encode(buf, ItemStackTemplate.fromNonEmptyStack(resolved));
             }
         }
     }
@@ -90,27 +100,21 @@ public sealed interface CrystalCatalyzerOutput
             int count = ByteBufCodecs.VAR_INT.decode(buf);
             return new OfTag(TagKey.create(BuiltInRegistries.ITEM.key(), tagId), count);
         }
-        var stack = ItemStack.OPTIONAL_STREAM_CODEC.decode(buf);
-        return stack.isEmpty() ? Unavailable.INSTANCE : ofItem(stack);
+        ItemStackTemplate stack = buf.readBoolean() ? ItemStackTemplate.STREAM_CODEC.decode(buf) : null;
+        return new OfItem(stack);
     }
 
-    enum Unavailable implements CrystalCatalyzerOutput {
-        INSTANCE;
-
-        @Override public ItemStack resolve() { return ItemStack.EMPTY; }
-        @Override public int count() { return 0; }
-    }
-
-    record OfItem(ItemStackTemplate stack) implements CrystalCatalyzerOutput {
+    /** Null marks an unresolved harvest snapshot; JSON item outputs always carry a non-empty template. */
+    record OfItem(@Nullable ItemStackTemplate stack) implements CrystalCatalyzerOutput {
 
         @Override
         public ItemStack resolve() {
-            return stack.create();
+            return stack == null ? ItemStack.EMPTY : stack.create();
         }
 
         @Override
         public int count() {
-            return stack.count();
+            return stack == null ? 0 : stack.count();
         }
     }
 
