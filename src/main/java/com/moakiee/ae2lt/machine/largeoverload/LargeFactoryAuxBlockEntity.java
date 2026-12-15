@@ -35,7 +35,11 @@ public final class LargeFactoryAuxBlockEntity extends BlockEntity {
         items = new ItemStackHandler(LargeFactoryRegistration.component(state) == LargeFactoryComponent.PROCESS_CORE_HATCH ? LargeFactoryConfig.processSlots() : 0) {
             @Override public int getSlotLimit(int slot) { return 1; }
             @Override public boolean isItemValid(int slot, ItemStack stack) {
-                return LargeFactoryRegistration.PROCESS_CORES.values().stream().anyMatch(item -> stack.is(item.get()));
+                if (stack.isEmpty()
+                        || LargeFactoryRegistration.PROCESS_CORES.values().stream().noneMatch(item -> stack.is(item.get()))) {
+                    return false;
+                }
+                return isUniqueInOtherSlots(getSlots(), slot, i -> getStackInSlot(i).getItem(), stack.getItem());
             }
             @Override protected void onContentsChanged(int slot) {
                 setChanged();
@@ -44,6 +48,15 @@ public final class LargeFactoryAuxBlockEntity extends BlockEntity {
             }
         };
     }
+    static <T> boolean isUniqueInOtherSlots(int slots, int targetSlot, java.util.function.IntFunction<T> slotItem, T candidate) {
+        for (int i = 0; i < slots; i++) {
+            if (i != targetSlot && candidate.equals(slotItem.apply(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public void bind(BlockPos pos, UUID id) { controllerPos = pos; machine = id; }
     public LargeFactoryControllerBlockEntity controller() {
         if (isRemoved() || level == null || level.getBlockEntity(worldPosition) != this
