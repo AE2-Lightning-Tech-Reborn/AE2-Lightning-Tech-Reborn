@@ -30,87 +30,111 @@ item_ids:
 
 # 大型过载处理工厂
 
-固定 **3 × 3 × 3** 的多方块加工设备，可同步执行配方。中央处理核心决定整台工厂共享的吞吐预算。一个样板若编码了四次源配方，就消耗四次操作额度并支付四份成本。
+<ItemImage id="ae2lt:large_overload_controller" scale="2" float="left" />
 
-## 获取与科技路线
+**大型过载处理工厂**是固定 **3×3×3** 的同步 **0t** 多方块加工设备，可作为大后期主力产线替代成排单方块机器。中央核心决定整机共享的操作额度与用途（普通过载加工或苍穹转换专用），背面九格自由安装功能仓室。
 
-大型过载处理工厂的全部部件与工艺核心均属于大后期工业装配产物，不再通过普通工作台合成：
+## 结构与搭建
 
-* **外壳与约束框架**：在**过载处理工厂**中由过载机械框架、天枢／矩阵结构件、拓扑晶格与苍穹合金压制而成。
-* **控制器、五种功能仓、T1–T4 处理核心与 8 种工艺核心**：在**闪电装配室**中消耗极高压闪电装配。
-* **T1 → T4 阶梯演进**：T1 整合单方块过载处理工厂、闪电坍缩矩阵、纠缠拓扑晶格与苍穹材料；T2 引入天枢与物质扭曲矩阵的量子主核心；T3–T4 进一步需要双系过载主核心、超维拓扑晶格、苍穹超导线与浮空物质。
-* **工艺核心**：将 16 台对应源机器与高阶过载材料浓缩为单枚解锁核心（联动模组核心在对应模组加载时自动启用）。装配出**雷电装配工艺核心**后，可用现有大型工厂同步加速高阶核心的制备。
-
-## 建造
-
-控制器位于正面中心。结构向左右、上下各延伸一格，向控制器背后延伸两格。中央处理核心紧贴控制器正后方一格；整个背面九格均为功能仓位。
+控制器位于正面中心，中央核心紧贴控制器正后方，整个背面 3×3 均为功能仓位（支持四个水平朝向）。
 
 <GameScene zoom="5" background="transparent" interactive={true}>
   <ImportStructure src="../assets/assemblies/large_overload_factory.snbt" />
   <DiamondAnnotation pos="1.5 1.5 0.5" color="#85f29e">控制器</DiamondAnnotation>
-  <DiamondAnnotation pos="1.5 1.5 2.5" color="#f2d37a">背面 3 × 3 功能仓区</DiamondAnnotation>
+  <DiamondAnnotation pos="1.5 1.5 2.5" color="#f2d37a">背面 3×3 功能仓位</DiamondAnnotation>
   <IsometricCamera yaw="215" pitch="25" />
 </GameScene>
 
-| 部件 | 数量 |
-| --- | ---: |
-| 正面及中层框架 | 12 |
-| 固定外壳 | 4 |
-| 控制器 | 1 |
-| 中央处理核心 | 1 |
-| 背面功能位，放仓室或外壳 | 9 |
+| 结构部件 | 数量 | 说明 |
+|----------|-----:|------|
+| <ItemLink id="ae2lt:large_overload_frame" /> | 12 | 正面外圈及中层四角 |
+| <ItemLink id="ae2lt:large_overload_casing" /> | 4 | 中层上下左右固定位 |
+| <ItemLink id="ae2lt:large_overload_controller" /> | 1 | 正面中心 |
+| 中央核心 | 1 | 控制器正后方：T1–T4 处理核心或原位苍穹转换核心 |
+| 背面功能位 | 9 | 自由填入功能仓室或外壳 |
 
-普通工厂至少需要一个样板仓或水晶仓，可以放多个加工仓，但最多只能有**一个工艺核心仓**。所有仓室各占一个背面功能位。例如一个工艺核心仓、一个能源仓和七个扩展样板仓，共可放 **1,008 个样板**。
+* **成型条件**：普通模式至少需要 **1 个样板仓或水晶仓**，最多 **1 个工艺核心仓**；例如装 1 工艺核心仓 + 1 能源仓 + 7 扩展样板仓可提供 **1,008 个样板槽**。
+* **结构预览与投影**：点击控制器的**预览**（或在 JEI/EMI 查看结构）可旋转、分层查看建造图；点击顶栏投影按钮可在世界内投射半透明缺块与红框错块提示。
+* **背包搭建**：控制器界面支持从背包分批自动补齐框架与外壳（创造模式无需材料），中央核心与背面仓室由玩家自行放置。
 
-控制器的**预览**打开与 EMI／JEI 共用的交互式结构页面，支持旋转、缩放、分层和材料／替换方块说明。预览顶部的投影按钮切换世界内投影：缺少的方块显示半透明模型，放错的方块显示红色边框，正确部件自动隐藏。控制器预览以当前控制器为锚点；EMI／JEI 页面以准星指向的控制器或目标方块外侧为锚点。再次点击可关闭投影。**背包搭建**分批消耗玩家背包中的框架与外壳，仅填充空位并遵守放置检查；创造模式无需材料。处理核心和需要的仓室自行放置。样板仓每页 36 槽；翻页按钮左键下一页、右键上一页，也支持滚轮。
+## 功能仓室与模式
 
-## 仓室与网络
+<ItemGrid>
+  <ItemIcon id="ae2lt:large_overload_pattern_hatch" />
+  <ItemIcon id="ae2lt:large_overload_expanded_pattern_hatch" />
+  <ItemIcon id="ae2lt:large_overload_crystal_hatch" />
+  <ItemIcon id="ae2lt:large_overload_process_core_hatch" />
+  <ItemIcon id="ae2lt:large_overload_energy_hatch" />
+</ItemGrid>
 
-* **样板仓：**36 个编码加工样板槽。
-* **扩展样板仓：**144 槽，分四页；所有页都参与 CPU 样板发布。
-* **水晶仓：**36 个常驻催化材料槽。放入催化材料后，自动发布对应水晶／粉末配方的虚拟加工样板。真实流体仍是样板输入，常驻材料不消耗。各加工仓均提供条目视图切换按钮，可按条单独启停样板或虚拟催化条目。
-* **工艺核心仓：**36 槽。工艺核心解锁配方类别，重复放入不增加吞吐。
-* **能源仓：**可选 FE 输入。多个能源仓共享处理核心的 FE 缓冲；输入仅受缓冲剩余空间限制，没有整机每 tick FE 输入配额。
+| 仓室 | 容量 | ME 频道 | 用途 |
+|------|-----:|--------:|------|
+| <ItemLink id="ae2lt:large_overload_pattern_hatch" /> | 36 槽 | 1 | 存放编码加工样板 |
+| <ItemLink id="ae2lt:large_overload_expanded_pattern_hatch" /> | 144 槽（4 页） | 1 | 大容量样板仓，全部 4 页同步发布（翻页支持点击或滚轮） |
+| <ItemLink id="ae2lt:large_overload_crystal_hatch" /> | 36 槽 | 1 | 放入常驻催化材料，自动生成虚拟催化样板（不消耗常驻材料，仍需真实流体） |
+| <ItemLink id="ae2lt:large_overload_process_core_hatch" /> | 36 槽 | 0 | 放入工艺核心解锁额外配方族，每厂限 1 个，重复核心不叠加速率 |
+| <ItemLink id="ae2lt:large_overload_energy_hatch" /> | — | 0 | 可选外部 FE 输入口，多仓共享整机 FE 缓冲且无每 tick 输入上限 |
 
-每个加工仓独立占用**一个 ME 频道**，只从背面朝外的一侧接网，可以分别连接不同的 ME 网络。该仓的材料、闪电、自动 ME 供能和普通回流均属于同一个网络。工艺核心仓、能源仓没有 ME 节点，也不占频道。同网接九个加工仓时，需要保证频道容量足够。
+* **独立网络**：加工仓仅从背面朝外一侧连接 ME，互不桥接；各仓可接入不同 ME 网络，各自从所属网络取料、扣闪电、补电与回流。
+* **按单 / 被动模式**：每个加工仓可独立切换。**按单加工**向 ME CPU 发布样板；**被动生产**撤回 CPU 样板并定期从本仓网络主动取料加工（空闲约每 5 秒检查，完成后可在同 tick 连锁唤醒）。
+* **条目管理**：加工仓左侧工具栏可切换至**条目视图**，点击单行随时启用或停用指定样板／虚拟催化条目。
 
-每个加工仓可独立切换两种互斥模式。**CPU 模式**发布启用的样板；**被动模式**撤回 CPU 样板，并从本仓网络主动取料。被动加工先真正提取一份样板原料，再验证配方，随后按共享预算扩批；首份材料只结算一次。空闲约每五秒唤醒，成功加工还可在同 tick 内唤醒后续工作。
+## 核心档位、供能与闪电
 
-## 配方解锁
+<ItemGrid>
+  <ItemIcon id="ae2lt:large_overload_core_t1" />
+  <ItemIcon id="ae2lt:large_overload_core_t2" />
+  <ItemIcon id="ae2lt:large_overload_core_t3" />
+  <ItemIcon id="ae2lt:large_overload_core_t4" />
+</ItemGrid>
 
-普通 T1–T4 工厂默认支持最终生效的过载处理配方和 AdvancedAE 反应室配方，包括已经加入这两个目录的兼容配方。
+| 处理核心 | 每 tick 源操作上限 | 外部 FE 缓冲 |
+|----------|-------------------:|-------------:|
+| <ItemLink id="ae2lt:large_overload_core_t1" /> | 1,024 | 167,772,160 FE |
+| <ItemLink id="ae2lt:large_overload_core_t2" /> | 16,384 | 671,088,640 FE |
+| <ItemLink id="ae2lt:large_overload_core_t3" /> | 262,144 | 2,684,354,560 FE |
+| <ItemLink id="ae2lt:large_overload_core_t4" /> | 无限 | 10,737,418,240 FE |
 
-| 工艺核心 | 额外开放的源配方 |
-| --- | --- |
-| 模拟室 | LT 闪电模拟室 |
-| 装配室 | LT 闪电装配室 |
-| 催化器 | LT 水晶催化器，通过水晶仓的常驻材料运行 |
-| 集成工作站 | NeoECO AE 集成工作站 |
-| 水晶聚合 | AE2 Crystal Science 水晶聚合器 |
-| 水晶粉碎 | AE2 Crystal Science 水晶粉碎器 |
-| 电路蚀刻 | AE2 Crystal Science 电路蚀刻器 |
-| 水晶装配 | ExtendedAE 水晶装配器 |
+* **按源操作计费**：倍增样板按实际包含的源配方次数消耗操作额度与资源（例如 4 倍样板计 4 次源操作）。
+* **FE 供能策略**：普通模式 FE 消耗为**源配方总 FE 的 2 倍**，不限制每 tick 耗电但须足额支付。默认优先消耗外部 FE 缓冲，不足部分由工作仓所属 ME 网络自动补足；可在界面切为**仅外部 FE**。
+* **闪电成本与代偿**：普通源操作每次至少支付 **1 高压闪电**（源配方更高则按源配方）。需要极高压闪电时内置 **4 高压 → 1 极高压** 单向代偿并支持混合支付，无需额外矩阵；极高压不可反向支付高压。
 
-普通加工样板照常插入。首次执行时，工厂检查真实输入签名和**全部产物**，仅仅插入样板不代表其配方已经匹配。配方／标签重载会使旧绑定失效，移走工艺核心会停止对应配方；已经生成的真实产物仍可恢复。
+## 配方目录与工艺核心
 
-## 吞吐、供能与闪电
+普通 T1–T4 工厂无需工艺核心即可直接运行最终生效的[过载处理工厂](overload-processing-factory.md)配方。加工样板在**首次真实执行**时校验实际输入签名与全部产物；配方／标签重载或移除工艺核心后会自动失效。
 
-T1–T4 默认分别为每 tick **1,024／16,384／262,144／无限次源操作**。实际批量还受 FE、闪电、原料及服务器工作预算约束。普通模式 FE 成本为**源配方总 FE 的两倍**。所有档位均**不限制每 tick 加工耗电量**，每次加工仍须足额付费。操作次数、FE 成本倍率及缓冲容量，可在通用配置的 `largeOverloadFactory` 中调整。`operationsPerTick = 0` 表示不限制源操作次数，仍需支付全部资源成本并遵守服务器工作预算。
+| 工艺核心 | 解锁配方族 |
+|----------|------------|
+| <ItemLink id="ae2lt:large_factory_simulation_process_core" /> | [闪电模拟室](lightning-simulation-chamber.md) |
+| <ItemLink id="ae2lt:large_factory_assembly_process_core" /> | [闪电装配室](lightning-assembly-chamber.md) |
+| <ItemLink id="ae2lt:large_factory_catalyzer_process_core" /> | [水晶催化器](crystal-catalyzer.md)（配合水晶仓常驻材料使用） |
 
-所有普通源操作至少收取**一个高压闪电**；源配方更高的闪电成本保留。需要极高压时，内置**四个高压补一个极高压**，也可混合支付极高压和高压，无须再安装坍缩矩阵。极高压不能反向支付高压需求。
+<OptionalSection modId="advanced_ae">
+* **AdvancedAE**：已安装时，反应仓兼容配方会自动并入普通工厂的基础目录，无需工艺核心。
+</OptionalSection>
 
-默认优先消耗外部 FE 缓冲，再从正在工作的仓室所在 ME 网络补足缺额。**仅外部 FE**关闭新的自动 ME 取电。ME 网络自身仍需正常供能。
+<OptionalSection modId="neoecoae">
+* **NeoECO AE**：放入 <ItemLink id="ae2lt:large_factory_integrated_workstation_process_core" /> 解锁集成工作站配方。
+</OptionalSection>
 
-## 苍穹成型
+<OptionalSection modId="ae2cs">
+* **AE2 Crystal Science**：分别放入 <ItemLink id="ae2lt:large_factory_crystal_aggregator_process_core" />、<ItemLink id="ae2lt:large_factory_crystal_pulverizer_process_core" />、<ItemLink id="ae2lt:large_factory_circuit_etcher_process_core" /> 解锁晶体聚合、晶体粉碎与电路蚀刻配方。
+</OptionalSection>
 
-星舰内天然存在的**苍穹转换核心**可以替代中央处理核心。围绕原地核心建造，先清空其原有库存并结束旧任务。此模式必须有样板仓，**只支持苍穹转换配方**。
+<OptionalSection modId="extendedae">
+* **ExtendedAE**：放入 <ItemLink id="ae2lt:large_factory_crystal_assembler_process_core" /> 解锁水晶装配器配方。
+</OptionalSection>
 
-整台工厂固定共享每 tick **1,024 次源操作**，每次支付**一个极高压**或代偿的四个高压，加工 FE 为零。满额一 tick 因而收取 1,024 极高压或 4,096 高压。成型后原核心的手工加工和自动化输入关闭，成型本身不会重新抽取天然战利品。
+## 苍穹转换专用成型
 
-## 回传与恢复
+在末地星舰中，可直接围绕天然 <ItemLink id="ae2lt:firmament_conversion_core" /> **原地搭建**相同 3×3×3 结构（需先清空其库存与进行中任务，且至少安装 1 个样板仓）：
 
-时间轮和天枢 CPU 可在提交本次派发后接收排队的产物，实现同 tick 连锁。其他 CPU 的产物通过仓室 ME 网络延后回流。同步加工仍受服务器工作预算约束，预算耗尽后续到之后的 tick。
+* **专用范围**：仅接受苍穹转换配方，忽略工艺核心仓与水晶仓。
+* **固定规格**：整机固定 **1,024 次源操作/tick**，**加工 FE 为零**，每次源操作消耗 **1 极高压闪电**（支持 4 高压代偿）。
+* **独占接管**：成型期间停用原单机交互与自动输入，且成型或重建不会重新抽取星舰天然战利品。
 
-网络存储满、网络改变或结构失效时，已经由工厂持有的材料与产物保存在资源账本中，自动回流需要原来的外部网络锚点。拆除有资源的仓室或有电的控制器会留下恢复胶囊。手持胶囊对一个联网可用的加工仓使用，即明确将资源退入该网络；未退完的仍留在原胶囊中。复制胶囊不会复制其资源。
+## 合成路线与资源恢复
 
-结构检查和大量样板的初次解析会分摊到多个 tick。结构完整检查通过后才成型；样板索引完成后统一向 ME 网络发布。
+* **大后期装配**：外壳与约束框架在[过载处理工厂](overload-processing-factory.md)中压制；控制器、功能仓、T1–T4 核心与工艺核心均在[闪电装配室](lightning-assembly-chamber.md)中消耗极高压闪电装配。装入**闪电装配工艺核心**后，可用现有大型工厂同步加速更高阶核心的制备。
+* **同 tick 连锁**：搭配[天枢超算](../tianshu/tianshu-index.md)或时间轮 CPU 时，产物可在同一 tick 内直接交回并推进后续步骤；普通 CPU 则在下一 tick 通过仓室 ME 网络回流。
+* **资源恢复胶囊**：网络满存储、断网、换网或拆除持有资源的仓室／带电控制器时，资源安全留存于账本并可导出 <ItemLink id="ae2lt:large_factory_recovery_capsule" />。手持胶囊右击任意联网加工仓即可将资源转入该网络，未写入部分保留在原胶囊中，复制胶囊不会复制资源。

@@ -30,87 +30,111 @@ item_ids:
 
 # Large Overload Processing Factory
 
-This fixed **3 × 3 × 3** factory executes processing recipes synchronously. The central processing core sets one operation budget shared by every hatch. A processing pattern that represents four source recipes uses four operations and pays four recipe costs.
+<ItemImage id="ae2lt:large_overload_controller" scale="2" float="left" />
 
-## Acquisition & Progression
+The **Large Overload Processing Factory** is a fixed **3×3×3** synchronous **0-tick** multiblock designed to replace banks of single-block machines in the endgame. Its central core sets both the shared throughput budget and mode (ordinary processing or dedicated Firmament conversion), while the nine rear slots hold functional hatches.
 
-All factory blocks and process cores are endgame industrial assemblies rather than crafting-table recipes:
+## Structure & Construction
 
-* **Casings & Constraint Frames** are manufactured in the **Overload Processing Factory** from Overload Machine Frames, Tianshu/Matrix structural components, Topological Lattices, and Firmament Alloy.
-* **Controller, Hatches, Processing Cores (T1–T4) & Process Cores** are assembled in the **Lightning Assembly Chamber** using Extreme High Voltage Lightning.
-* **T1 → T4 Core Escalation:** T1 consolidates Overload Processing Factories, Lightning Collapse Matrices, Entangled Topological Lattices, and Firmament materials; T2 integrates Tianshu & Matter Warping Matrix Quantum Main Cores; T3–T4 demand Overload Main Cores, Hyperdimensional Topological Lattices, Firmament Superconducting Wire, and Floating Matter.
-* **Process Cores** condense 16 source machines of the corresponding family into a single unlock module (optional-mod cores load automatically when their mod is installed). Once an **Assembly Process Core** is installed, a T1–T3 factory can synchronously accelerate higher-tier core assembly itself.
-
-## Construction
-
-Place the Controller in the center of the front face. The factory extends one block to each side, one above and below, and two blocks behind it. Place the processing core one block directly behind the Controller. The complete rear face contains the nine hatch positions.
+Place the Controller in the center of the front face and the central core directly behind it. The entire 3×3 rear face provides nine hatch slots (all four horizontal facings are supported).
 
 <GameScene zoom="5" background="transparent" interactive={true}>
   <ImportStructure src="../assets/assemblies/large_overload_factory.snbt" />
   <DiamondAnnotation pos="1.5 1.5 0.5" color="#85f29e">Controller</DiamondAnnotation>
-  <DiamondAnnotation pos="1.5 1.5 2.5" color="#f2d37a">Rear 3 × 3 hatch area</DiamondAnnotation>
+  <DiamondAnnotation pos="1.5 1.5 2.5" color="#f2d37a">Rear 3×3 Hatch Face</DiamondAnnotation>
   <IsometricCamera yaw="215" pitch="25" />
 </GameScene>
 
-| Part | Required |
-| --- | ---: |
-| Frame, on the front and middle layer | 12 |
-| Fixed casing | 4 |
-| Controller | 1 |
-| Central processing core | 1 |
-| Rear hatch positions, filled with hatches or casing | 9 |
+| Component | Count | Placement |
+|-----------|------:|-----------|
+| <ItemLink id="ae2lt:large_overload_frame" /> | 12 | Front rim and middle-layer corners |
+| <ItemLink id="ae2lt:large_overload_casing" /> | 4 | Middle-layer top, bottom, left, and right |
+| <ItemLink id="ae2lt:large_overload_controller" /> | 1 | Center of the front face |
+| Central Core | 1 | Directly behind the Controller (T1–T4 Core or in-place Firmament Core) |
+| Rear Hatch Slots | 9 | Any combination of functional hatches or casings |
 
-At least one Pattern Hatch or Crystal Hatch is required. A factory may have several processing hatches, but only **one Process Core Hatch**. Each hatch occupies one of the nine rear positions. A layout with one process hatch, one energy hatch and seven expanded pattern hatches holds **1,008 patterns**.
+* **Formation Rules**: Ordinary factories require at least **1 Pattern or Crystal Hatch** and allow at most **1 Process Core Hatch**. For example, 1 Process Core Hatch + 1 Energy Hatch + 7 Expanded Pattern Hatches provide **1,008 pattern slots**.
+* **Preview & World Projection**: Click **Preview** in the Controller (or inspect the structure in JEI/EMI) to rotate and slice by layer. Toggle the header projection button to display translucent missing blocks and red outlines on misplaced blocks in-world.
+* **Inventory Build**: The Controller can fill empty frame and casing slots directly from your inventory (free in Creative mode). Place the central core and rear hatches yourself.
 
-The Controller's **Preview** opens the same interactive structure page as EMI and JEI, with rotation, zoom, layers, materials and alternatives. The projection button shows translucent missing blocks and red outlines around incorrect blocks; accepted blocks are hidden. Controller previews anchor to that controller, while recipe pages use the targeted controller or the outside of the targeted block. Click again to disable the projection. **Inventory building** fills empty frame and casing cells through normal placement checks; creative mode requires no materials. Place the core and functional hatches yourself. Hatch menus have 36 slots per page: left-click the page button for the next page, right-click for the previous page, or use the mouse wheel.
+## Hatches & Modes
 
-## Hatches and networks
+<ItemGrid>
+  <ItemIcon id="ae2lt:large_overload_pattern_hatch" />
+  <ItemIcon id="ae2lt:large_overload_expanded_pattern_hatch" />
+  <ItemIcon id="ae2lt:large_overload_crystal_hatch" />
+  <ItemIcon id="ae2lt:large_overload_process_core_hatch" />
+  <ItemIcon id="ae2lt:large_overload_energy_hatch" />
+</ItemGrid>
 
-* **Pattern Hatch:** 36 encoded processing patterns.
-* **Expanded Pattern Hatch:** 144 patterns over four pages. All pages remain available to crafting CPUs.
-* **Crystal Hatch:** 36 resident catalyst slots. Inserting a catalyst exposes its crystal or dust recipes as virtual processing patterns. Their real fluid inputs remain required; the resident catalyst is not consumed. Processing hatches also provide an entries view toggle to enable or disable individual pattern or virtual catalyst entries.
-* **Process Core Hatch:** 36 slots. Process cores unlock recipe families; duplicates do not increase throughput.
-* **Energy Hatch:** optional FE input. Multiple energy hatches share the central core's FE buffer. Input is limited by available buffer space, with no factory-wide FE-per-tick cap.
+| Hatch | Slots | ME Channels | Role |
+|-------|------:|------------:|------|
+| <ItemLink id="ae2lt:large_overload_pattern_hatch" /> | 36 | 1 | Stores encoded processing patterns |
+| <ItemLink id="ae2lt:large_overload_expanded_pattern_hatch" /> | 144 (4 pages) | 1 | High-capacity pattern hatch; all 4 pages publish together (click or scroll to flip) |
+| <ItemLink id="ae2lt:large_overload_crystal_hatch" /> | 36 | 1 | Holds resident catalysts to publish virtual catalysis patterns (catalyst not consumed; fluids still required) |
+| <ItemLink id="ae2lt:large_overload_process_core_hatch" /> | 36 | 0 | Holds Process Cores to unlock extra recipe families (max 1 per factory; duplicates do not stack speed) |
+| <ItemLink id="ae2lt:large_overload_energy_hatch" /> | — | 0 | Optional external FE input sharing the factory FE buffer with no per-tick input cap |
 
-Each processing hatch uses **one ME channel** and connects only on its rear outward face. It can use its own ME network. Its materials, Lightning, automatic ME energy and ordinary returns use that same network. Process Core and Energy Hatches have no ME nodes or channels. Nine processing hatches on one network require sufficient channel capacity.
+* **Isolated Networks**: Processing hatches connect to ME only through their outward rear face and never bridge networks. Each hatch can belong to a separate ME network for its ingredients, Lightning, ME energy top-up, and returns.
+* **On-Demand vs. Passive**: Each processing hatch toggles independently. **On demand** publishes patterns to ME CPUs; **Passive** withdraws from CPUs and crafts directly from its own network (checks roughly every 5 seconds while idle and wakes on completions).
+* **Entry Toggle**: Switch to the **Entries view** on the left toolbar to enable or disable individual patterns or virtual catalyst entries.
 
-Each processing hatch has two mutually exclusive modes. **CPU mode** publishes its enabled patterns. **Passive mode** withdraws them from CPUs and crafts when its own network has materials. Passive mode extracts a real first sample before recipe matching, counts that sample once, and expands the batch within the shared budget. Idle checks occur about every five seconds; successful work can wake further work in the same tick.
+## Processing Cores, Power & Lightning
 
-## Recipe families
+<ItemGrid>
+  <ItemIcon id="ae2lt:large_overload_core_t1" />
+  <ItemIcon id="ae2lt:large_overload_core_t2" />
+  <ItemIcon id="ae2lt:large_overload_core_t3" />
+  <ItemIcon id="ae2lt:large_overload_core_t4" />
+</ItemGrid>
 
-Ordinary T1–T4 factories support the final Overload Processing and AdvancedAE Reaction Chamber recipe catalogues without unlock items. This includes compatible recipes already added to those catalogues.
+| Processing Core | Source Ops / tick | External FE Buffer |
+|-----------------|------------------:|-------------------:|
+| <ItemLink id="ae2lt:large_overload_core_t1" /> | 1,024 | 167,772,160 FE |
+| <ItemLink id="ae2lt:large_overload_core_t2" /> | 16,384 | 671,088,640 FE |
+| <ItemLink id="ae2lt:large_overload_core_t3" /> | 262,144 | 2,684,354,560 FE |
+| <ItemLink id="ae2lt:large_overload_core_t4" /> | Unlimited | 10,737,418,240 FE |
 
-| Process core | Additional source recipes |
-| --- | --- |
-| Simulation | LT Lightning Simulation Chamber |
-| Assembly | LT Lightning Assembly Chamber |
-| Catalyzer | LT Crystal Catalyzer, through resident catalysts in a Crystal Hatch |
-| Integrated Workstation | NeoECO AE integrated working station |
-| Crystal Aggregator | AE2 Crystal Science crystal aggregator |
-| Crystal Pulverizer | AE2 Crystal Science crystal pulverizer |
-| Circuit Etcher | AE2 Crystal Science circuit etcher |
-| Crystal Assembler | ExtendedAE crystal assembler |
+* **Source-Operation Billing**: Multiplied patterns consume operations and costs by their true source-recipe count (a 4× pattern counts as 4 source operations).
+* **FE Power Policy**: Ordinary mode charges **2× the source recipe's total FE** with no per-tick FE cap, provided full payment is available. External buffered FE is spent first and any shortage is drawn from the working hatch's ME network unless switched to **External FE only**.
+* **Lightning & Substitution**: Every ordinary source operation costs at least **1 HV Lightning** (higher native costs are preserved). EHV costs include built-in **4 HV → 1 EHV** one-way and mixed substitution with no matrix needed; EHV cannot substitute for HV.
 
-Insert ordinary processing patterns as usual. The factory validates the actual input signature and **every output** on the first execution. Merely inserting a pattern does not prove that its recipe is supported. Recipe/tag reloads invalidate bindings; removing a process core stops its recipes. Already produced items remain recoverable.
+## Recipe Catalog & Process Cores
 
-## Throughput and costs
+Ordinary T1–T4 factories run final [Overload Processing Factory](overload-processing-factory.md) recipes out of the box. Patterns are validated against real inputs and **all outputs** on first execution; recipe/tag reloads or removing a Process Core invalidate existing bindings.
 
-Default ordinary core budgets are **1,024 / 16,384 / 262,144 / unlimited source operations per tick** for T1–T4. Actual batches also require FE, Lightning, input availability and server work budget. Ordinary FE cost is **twice the source recipe's total FE**. There is **no per-tick processing FE cap** at any tier; every operation must still be paid in full. Operation budgets, the FE cost multiplier and buffer capacity are configurable under `largeOverloadFactory` in the common config. Set `operationsPerTick = 0` to remove the source-operation cap; resource costs and server work budgets still apply.
+| Process Core | Unlocked Recipe Family |
+|--------------|------------------------|
+| <ItemLink id="ae2lt:large_factory_simulation_process_core" /> | [Lightning Simulation Room](lightning-simulation-chamber.md) |
+| <ItemLink id="ae2lt:large_factory_assembly_process_core" /> | [Lightning Assembly Chamber](lightning-assembly-chamber.md) |
+| <ItemLink id="ae2lt:large_factory_catalyzer_process_core" /> | [Crystal Catalyzer](crystal-catalyzer.md) (via resident catalysts in a Crystal Hatch) |
 
-Every ordinary source operation costs at least **one High Voltage Lightning**. A higher native Lightning cost is preserved. A recipe requiring EHV can substitute **four HV for one EHV**, including mixed EHV/HV payments. This is built in: no substitution matrix is required. EHV cannot pay an HV requirement.
+<OptionalSection modId="advanced_ae">
+* **AdvancedAE**: Compatible Reaction Chamber recipes are automatically included in the base ordinary catalog with no Process Core required.
+</OptionalSection>
 
-By default the factory spends external buffered FE first, then withdraws only the shortage from the working hatch's ME energy service. **External FE only** disables new automatic ME energy withdrawals. The ME network itself must still be powered.
+<OptionalSection modId="neoecoae">
+* **NeoECO AE**: Insert <ItemLink id="ae2lt:large_factory_integrated_workstation_process_core" /> to unlock Integrated Working Station recipes.
+</OptionalSection>
 
-## Firmament formation
+<OptionalSection modId="ae2cs">
+* **AE2 Crystal Science**: Insert <ItemLink id="ae2lt:large_factory_crystal_aggregator_process_core" />, <ItemLink id="ae2lt:large_factory_crystal_pulverizer_process_core" />, or <ItemLink id="ae2lt:large_factory_circuit_etcher_process_core" /> for Crystal Aggregator, Crystal Pulverizer, and Circuit Etcher recipes.
+</OptionalSection>
 
-A natural **Firmament Conversion Core inside its starship** can replace the central processing core. Build around it in place. Empty its original inventory and finish its old job before formation. This mode requires a Pattern Hatch and supports **only Firmament Conversion recipes**.
+<OptionalSection modId="extendedae">
+* **ExtendedAE**: Insert <ItemLink id="ae2lt:large_factory_crystal_assembler_process_core" /> to unlock Crystal Assembler recipes.
+</OptionalSection>
 
-Its limit is **1,024 source operations per tick**, shared by all hatches. Each operation costs **one EHV**, or four HV through substitution, and no processing FE. A full 1,024-operation tick therefore costs 1,024 EHV or 4,096 HV. The core's original manual processing and automation are disabled while the factory owns it; formation does not reroll its natural loot.
+## Firmament Formation
 
-## Returns and recovery
+Inside an End starship, build the same 3×3×3 structure **in place** around a natural <ItemLink id="ae2lt:firmament_conversion_core" /> (empty its inventory and active job first, and install at least 1 Pattern Hatch):
 
-Time Wheel and Tianshu CPUs can receive queued outputs after committing their dispatch, enabling same-tick chains. Other CPUs receive products through the hatch's ME network on a later tick. Synchronous processing does not mean unlimited server work: exhausted budgets continue on later ticks.
+* **Dedicated Scope**: Accepts Firmament Conversion recipes only; Process Core and Crystal Hatches are inactive.
+* **Fixed Budget & Cost**: **1,024 source operations/tick**, **0 processing FE**, and **1 EHV Lightning** per operation (4 HV substitution supported).
+* **Exclusive Ownership**: Original single-block interaction and automation are disabled while formed; formation never rerolls natural starship loot.
 
-If storage is full, a network changes or a structure breaks, already owned materials and products remain in a saved resource account. Automatic returns require the original external network anchor. Breaking a hatch with retained resources or an energized Controller preserves owned resources in a recovery capsule. Use the capsule on an active processing hatch to explicitly return those resources to that network. Partial returns remain in the same capsule. Copying a capsule does not copy its resources.
+## Progression & Resource Recovery
 
-Structure checks and initial indexing of many patterns are spread over multiple ticks. Formation requires a complete valid scan; patterns are published together after indexing finishes.
+* **Endgame Assembly**: Casings and Frames are made in the [Overload Processing Factory](overload-processing-factory.md); the Controller, hatches, T1–T4 cores, and Process Cores are assembled in the [Lightning Assembly Chamber](lightning-assembly-chamber.md) with EHV Lightning. Installing a **Lightning Assembly Process Core** lets an existing factory synchronously accelerate higher-tier core assembly.
+* **Same-Tick Chaining**: With a [Tianshu Supercomputer](../tianshu/tianshu-index.md) or Time Wheel CPU, outputs hand back immediately after dispatch for same-tick chains; standard CPUs receive outputs via the hatch's ME network on the next tick.
+* **Recovery Capsule**: When storage fills, a network changes, or a loaded hatch / energized Controller is broken, owned resources stay safe in the ledger and export into a <ItemLink id="ae2lt:large_factory_recovery_capsule" />. Right-click any active processing hatch with the capsule to return its contents to that network; partial leftovers remain in the capsule, and copying a capsule never duplicates resources.
