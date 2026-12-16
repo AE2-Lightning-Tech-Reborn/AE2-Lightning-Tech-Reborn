@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>LT 3.0 · 电弧加工逐刻演示</title>
+<style>
+:root {
+  --background: Canvas;
+  --foreground: CanvasText;
+  --viz-series-1: light-dark(#096acb, #70beff);
+  --viz-series-2: light-dark(#bb590e, #ffad62);
+  --muted: color-mix(in srgb, CanvasText 74%, Canvas);
+  --line: color-mix(in srgb, CanvasText 22%, Canvas);
+  font: 16px/1.6 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: var(--foreground);
+  background: var(--background);
+}
+* {box-sizing: border-box}
+body {margin: 0}
+main {max-width: 800px; margin: 0 auto; padding: clamp(16px,4vw,40px)}
+h1 {margin: 2px 0 8px; font-size: clamp(24px,4vw,30px); line-height: 1.35}
+p {margin: 0; color: var(--muted); font-size: 14px}
+header {margin-bottom: 24px}
+header span {font-size: 13px; font-weight: 650; letter-spacing: .04em; color: var(--viz-series-1)}
+footer {border-top: 1px solid var(--line); margin-top: 18px; padding-top: 14px}
+.viz-controls,.viz-row {display: flex; flex-wrap: wrap; align-items: center; gap: 8px}
+.viz-row {gap: 14px}
+.viz-row + span {margin-left: auto}
+button {
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 8px 14px;
+  min-height: 44px;
+  cursor: pointer;
+}
+button:enabled:hover {border-color: var(--viz-series-1)}
+button[aria-pressed=true], .btn-primary {
+  background: var(--foreground);
+  color: var(--background);
+  border-color: var(--foreground);
+}
+button:focus-visible {outline: 2px solid var(--viz-series-1); outline-offset: 2px}
+button:disabled {opacity: .45; cursor: default}
+.tabular-nums {font-variant-numeric: tabular-nums; font-size: 15px}
+.text-small {font-size: 14px; color: var(--muted)}
+@media (max-width: 500px) {
+  .viz-controls[role=group] {display: grid; grid-template-columns: repeat(2,1fr)}
+  .viz-row + span {margin-left: 0}
+}
+#lt-arc-routing {display:grid;gap:12px;min-width:0;--wire:color-mix(in srgb,var(--foreground) 52%,var(--background));--soft:color-mix(in srgb,var(--foreground) 13%,var(--background));--arc:var(--viz-series-1);--ingot:var(--viz-series-2)}
+#lt-arc-routing .lt-plan {display:block;overflow:visible;min-width:0}
+#lt-arc-routing .lt-plan text {font-family:inherit;font-weight:500;dominant-baseline:central}
+#lt-arc-detail {min-height:1.5em}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <span>LT Reborn 3.0 · 玩法原型</span>
+  <h1>电弧加工逐刻演示</h1>
+  <p>第 0 刻在两格间隙起弧，第 1 刻挡住短支路。切换布线或收料方式，观察电弧接下来走哪条路。</p>
+</header>
+<div id="lt-arc-routing">
+  <div class="viz-controls" role="group" aria-label="布线与收料方式">
+    <button type="button" class="btn" aria-pressed="true" data-circuit="0">逐排跳弧</button>
+    <button type="button" class="btn" aria-pressed="false" data-circuit="1">立刻取件</button>
+    <button type="button" class="btn" aria-pressed="false" data-circuit="2">等长分流</button>
+    <button type="button" class="btn" aria-pressed="false" data-circuit="3">十字交汇</button>
+  </div>
+  <svg role="img" aria-label="电极和放电路径俯视图" class="lt-plan" width="100%"></svg>
+  <div class="viz-controls">
+    <div class="viz-row">
+      <button type="button" class="btn" id="lt-arc-back">上一刻</button>
+      <span class="tabular-nums" id="lt-arc-time"></span>
+      <button type="button" class="btn btn-primary" id="lt-arc-forward">下一刻</button>
+    </div>
+    <span class="tabular-nums" id="lt-arc-energy"></span>
+  </div>
+  <div aria-live="polite" class="text-small" id="lt-arc-detail"></div>
+</div>
+<noscript>请在浏览器中启用 JavaScript 查看逐刻演示。</noscript>
+<footer>
+  <p>◇ 粗坯可透弧　 ✓ 成品会绝缘　 × 石块挡住短支路</p>
+  <p>初始储能 48 点，每格电弧每刻消耗 1 点。示例假设瞬时功率充足，放电期间不补能。</p>
+</footer>
+</main>
+<script>
+(() => {
+  const root = document.getElementById('lt-arc-routing');
+  const svg = root.querySelector('.lt-plan');
+  const modes = Array.from(root.querySelectorAll('[data-circuit]'));
+  const back = root.querySelector('#lt-arc-back'), forward = root.querySelector('#lt-arc-forward');
+  const time = root.querySelector('#lt-arc-time'), energy = root.querySelector('#lt-arc-energy');
+  const detail = root.querySelector('#lt-arc-detail');
+  let mode = 0, tick = 2;
+  function simulate(m) {
+    const paths = [{n:2,target:-1,axis:'X'}];
+    if(m===3) paths.push({n:12,target:0,axis:'X'},{n:12,target:0,axis:'Z'});
+    else for(let j=0;j<3;j++) paths.push({n:12+(m===2?0:j),target:j,axis:'X'});
+    let charge=48, total=0;
+    const states = [], items = Array(m===3?1:3).fill('粗坯');
+    for(let t=0;t<=4;t++){
+      if(m===1) items.forEach((s,i)=>{if(s==='成品') items[i]='空位'});
+      const open=paths.filter(p=>p.target===-1?t===0:items[p.target]!=='成品');
+      const length=Math.min(...open.map(p=>p.n));
+      const selected=open.filter(p=>p.n===length);
+      const need=selected.length*length;
+      const end=!selected.length?'通路全部封闭':need>charge?'剩余能量不足 '+need+' 点':'';
+      const fire=end?[]:selected;
+      const fresh=[];
+      if(!end) {
+        charge-=need;
+        items.forEach((item,i)=>{
+          const hits=new Set(fire.filter(p=>p.target===i&&p.n>=12).map(p=>p.axis));
+          if(item==='粗坯'&&hits.size>=(m===3?2:1)) fresh.push(i);
+        });
+        fresh.forEach(i=>{items[i]='成品';total++});
+      }
+      const msg=end?'熄弧 · '+end:t===0?'短隙起弧':!fresh.length?'空隙抢弧 · 后两排未加工':m===3?'两轴同时命中 · 生成 1 枚相位核心':fire.length>1?'三路同时命中 · 生成 3 枚晶体':'第 '+(fresh[0]+1)+' 排命中 · 生成 1 枚晶体';
+      states.push({paths,fire,charge,total,fresh,items:items.slice(),msg,cost:end?0:need});
+      if(end) break;
+    }
+    return states;
+  }
+  const cases=modes.map((_,i)=>simulate(i));
+  function draw(){
+    const frame=cases[mode][tick], cross=mode===3;
+    const w=Math.floor(svg.getBoundingClientRect().width);
+    if(!w) return;
+    const small=w<460, font=small?12:14;
+    const step=Math.min(cross?17:32,(w-(small?87:120))/18);
+    const c=w/2, px=i=>c+(i-8.5)*step;
+    const top=24, row=small?47:59, z0=top+row, mid=z0+6*step;
+    const y=i=>i===0?top:cross?mid:top+row*i;
+    const bottom=cross?z0+13*step:y(3);
+    const h=bottom+25;
+    svg.setAttribute('height',h);
+    svg.setAttribute('viewBox','0 0 '+w+' '+h);
+    svg.setAttribute('aria-label',modes[mode].textContent+'，第 '+tick+' 刻。'+frame.msg+'，本刻用能 '+frame.cost+' 点。');
+    const fg='var(--foreground)', bg='var(--background)', wire='var(--wire)', soft='var(--soft)', arc='var(--arc)', product='var(--ingot)';
+    const mix=(a,n)=>'color-mix(in srgb,'+a+' '+n+'%,'+bg+')';
+    const parts=[];
+    function line(x1,y1,x2,y2,stroke,thick=1){
+      parts.push('<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+stroke+'" stroke-width="'+thick+'" stroke-linecap="round"/>');
+    }
+    function rect(x,y,a,b,fill,stroke='none',r=2){
+      parts.push('<rect x="'+(x-a/2)+'" y="'+(y-b/2)+'" width="'+a+'" height="'+b+'" rx="'+r+'" fill="'+fill+'" stroke="'+stroke+'"/>');
+    }
+    function label(x,y,str,anchor='middle',color=fg,size=font){
+      parts.push('<text text-anchor="'+anchor+'" x="'+x+'" y="'+y+'" fill="'+color+'" font-size="'+size+'">'+str+'</text>');
+    }
+    function rod(x,y,plus){
+      const k=Math.min(step*.97,22), a=k*.23;
+      rect(x,y,k,k,mix(fg,10),wire,1.5);
+      line(x-a,y,x+a,y,fg,1.5);
+      if(plus)line(x,y-a,x,y+a,fg,1.5);
+    }
+    function spark(x,y,v,n,on){
+      const pos=(a,b)=>v?[x+b,y+a]:[x+a,y+b];
+      const k=Math.min(step*.8,23);
+      for(let j=1;j<=n;j++)rect(...pos(step*j,0),step*.91,k,on?mix(arc,9):mix(fg,4),'none',1);
+      line(...pos(0,0),...pos((n+1)*step,0),soft);
+      if(on){
+        const pts=[];
+        for(let i=0;i<=4*(n+1);i++){
+          const wave=i===0||i===4*(n+1)?0:Math.sin(i*4.2+tick)*k*.21;
+          pts.push(pos(i*step*.25,wave).join(','));
+        }
+        for(const [width,color] of [[6,mix(arc,20)],[2.2,arc]]){
+          parts.push('<polyline points="'+pts.join(' ')+'" fill="none" stroke="'+color+'" stroke-width="'+width+'" stroke-linejoin="round"/>');
+        }
+      }
+      rod(x,y,true);rod(...pos((n+1)*step,0),false);
+    }
+    function crystal(x,y,id){
+      const state=frame.items[id], fresh=frame.fresh.includes(id), a=Math.min(step*.47,12);
+      if(state==='空位')return;
+      if(fresh) rect(x,y,2*a+7,2*a+7,'none',arc,4);
+      if(state==='成品'){
+        rect(x,y,2*a,2*a,mix(product,42),product,1);
+        line(x-a*.55,y,x-a*.12,y+a*.43,fg,1.6);
+        line(x-a*.12,y+a*.43,x+a*.57,y-a*.45,fg,1.6);
+      } else {
+        parts.push('<polygon points="'+[[x,y-a],[x+a,y],[x,y+a],[x-a,y]].map(p=>p.join(',')).join(' ')+'" fill="'+bg+'" stroke="'+wire+'" stroke-width="1.5"/>');
+        line(x,y-a*.47,x,y+a*.47,wire);
+      }
+    }
+    const left=px(-.1),right=px(17.1),labels=left-9,notes=right+9;
+    line(left,top,left,cross?mid:bottom,wire,2);
+    line(right,top,right,bottom,wire,2);
+    if(cross){
+      line(left,z0,px(8),z0,wire,2);
+      line(px(8),bottom,right,bottom,wire,2);
+    }
+    frame.paths.forEach((p,i)=>{
+      const on=frame.fire.includes(p), target=p.target;
+      if(p.axis==='Z'){
+        spark(px(8),z0,true,p.n,on);
+        label(px(8)+step*.6+7,z0+2*step,'12 格','start');
+        return;
+      }
+      const a=Math.floor((16-p.n)/2),b=a+p.n+1, yy=y(i);
+      line(left,yy,px(a),yy,wire,2);line(px(b),yy,right,yy,wire,2);
+      spark(px(a),yy,false,p.n,on);
+      label(labels,yy,p.n+' 格','end');
+      let name;
+      if(i===0){
+        name=tick===0?'起弧':'遮挡';
+        if(tick>0){
+          const k=Math.min(step*.87,22), x=px(8);
+          rect(x,top,k,k,mix(fg,24),wire,1);
+          line(x-k*.26,top-k*.26,x+k*.26,top+k*.26,fg,1.4);
+          line(x+k*.26,top-k*.26,x-k*.26,top+k*.26,fg,1.4);
+        }
+      }else{
+        name=frame.fresh.includes(target)?'成型':frame.items[target];
+        if(!cross)crystal(px(8),yy,target);
+      }
+      label(notes,yy,name,'start');
+    });
+    if(cross)crystal(px(8),mid,0);
+    svg.innerHTML=parts.join('');
+  }
+  function render(){
+    const seq=cases[mode], state=seq[tick];
+    modes.forEach((b,i)=>b.setAttribute('aria-pressed',String(mode===i)));
+    back.disabled=tick===0;
+    forward.disabled=tick===seq.length-1;
+    time.textContent='第 '+tick+' 刻';
+    energy.textContent='余能 '+state.charge+' / 48　累计 '+state.total+' 件';
+    detail.textContent=state.msg+'　·　本刻消耗 '+state.cost;
+    draw();
+  }
+  modes.forEach((b,i)=>b.addEventListener('click',()=>{mode=i;tick=i<2?2:1;render()}));
+  back.addEventListener('click',()=>{tick=Math.max(0,tick-1);render()});
+  forward.addEventListener('click',()=>{tick=Math.min(cases[mode].length-1,tick+1);render()});
+  render();
+  new ResizeObserver(draw).observe(svg);
+})();
+</script>
+</body>
+</html>
