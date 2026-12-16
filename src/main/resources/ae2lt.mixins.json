@@ -85,7 +85,7 @@
     "client.CtnhEnergyEncodingStyleMixin",
     "client.CraftConfirmReportRoutingMixin",
     "client.CraftConfirmScreenAccessor",
-    "client.CraftErrorScreenReplanLabelMixin",
+    "client.CraftErrorScreenMixin",
     "client.CableBusRenderStateMixin",
     "client.CraftingCPURecoveryTitleMixin",
     "client.CableBusContainerRenderMixin",

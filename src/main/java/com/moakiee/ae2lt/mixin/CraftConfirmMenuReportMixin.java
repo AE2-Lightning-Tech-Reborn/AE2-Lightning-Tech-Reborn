@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.mixin;
 
 import com.moakiee.ae2lt.crafting.report.AutoLoopSummary;
+import com.moakiee.ae2lt.crafting.report.CraftingSubmitDiagnostics;
 import java.util.concurrent.Future;
 
 import org.spongepowered.asm.mixin.Mixin;
@@ -16,12 +17,19 @@ import appeng.api.networking.security.IActionSource;
 import appeng.menu.AEBaseMenu;
 import net.minecraft.world.inventory.MenuType;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.moakiee.ae2lt.crafting.runtime.OrderPriority;
 import com.moakiee.ae2lt.network.tianshu.EncodeUnencodedLoopPacket;
 import appeng.api.storage.ISubMenuHost;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import appeng.api.networking.crafting.ICraftingPlan;
+import appeng.api.networking.crafting.ICraftingCPU;
+import appeng.api.networking.crafting.ICraftingRequester;
+import appeng.api.networking.crafting.ICraftingService;
+import appeng.api.networking.crafting.ICraftingSubmitResult;
+import net.minecraft.network.chat.Component;
 import appeng.menu.guisync.GuiSync;
 import appeng.menu.me.crafting.CraftConfirmMenu;
 
@@ -70,6 +78,35 @@ public abstract class CraftConfirmMenuReportMixin extends AEBaseMenu implements 
             target = "Lappeng/menu/me/crafting/CraftConfirmMenu;getActionSrc()Lappeng/api/networking/security/IActionSource;"))
     private IActionSource ae2lt$attachOrderPriority(IActionSource source) {
         return ae2lt$orderPriority == OrderPriority.MANUAL ? source : OrderPriority.manual(source, ae2lt$orderPriority);
+    }
+
+    @Unique
+    @GuiSync(30_107)
+    private Component ae2lt$submitErrorText = Component.empty();
+
+    @Override
+    public Component ae2lt$getSubmitErrorText() {
+        return ae2lt$submitErrorText;
+    }
+
+    @Inject(method = "clearError", at = @At("HEAD"))
+    private void ae2lt$clearSubmitErrorText(CallbackInfo ci) {
+        ae2lt$submitErrorText = Component.empty();
+    }
+
+    @WrapOperation(method = "startJob", at = @At(value = "INVOKE",
+            target = "Lappeng/api/networking/crafting/ICraftingService;submitJob("
+                    + "Lappeng/api/networking/crafting/ICraftingPlan;"
+                    + "Lappeng/api/networking/crafting/ICraftingRequester;"
+                    + "Lappeng/api/networking/crafting/ICraftingCPU;Z"
+                    + "Lappeng/api/networking/security/IActionSource;)"
+                    + "Lappeng/api/networking/crafting/ICraftingSubmitResult;"))
+    private ICraftingSubmitResult ae2lt$describeSubmitFailure(ICraftingService service, ICraftingPlan plan,
+            ICraftingRequester requester, ICraftingCPU target, boolean prioritizePower, IActionSource source,
+            Operation<ICraftingSubmitResult> original) {
+        var submitted = original.call(service, plan, requester, target, prioritizePower, source);
+        ae2lt$submitErrorText = CraftingSubmitDiagnostics.describe(submitted, plan, target, getGrid(), source);
+        return submitted;
     }
 
     @Shadow
@@ -173,6 +210,7 @@ public abstract class CraftConfirmMenuReportMixin extends AEBaseMenu implements 
     @Inject(method = "planJob", at = @At("HEAD"))
     private void ae2lt$resetReportDiagnostics(
             CallbackInfoReturnable<Boolean> cir) {
+        ae2lt$submitErrorText = Component.empty();
         ae2lt$loopSearchLimit = false;
         ae2lt$autoLoop = AutoLoopSummary.NONE;
         ae2lt$showReport = false;

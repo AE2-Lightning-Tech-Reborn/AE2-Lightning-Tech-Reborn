@@ -30,6 +30,7 @@ import appeng.menu.ISubMenu;
 import appeng.menu.me.crafting.CraftConfirmMenu;
 import com.moakiee.ae2lt.mixin.client.AEBaseScreenAccessor;
 import com.moakiee.ae2lt.mixin.client.VerticalButtonBarAccessor;
+import com.moakiee.ae2lt.crafting.report.CraftingReportMenuState;
 import com.moakiee.thunderbolt.ae2.crafting.ThunderboltCraftingPlanSummary;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -177,8 +178,35 @@ public final class CraftingReportClientProbe {
                             .findFirst().orElseThrow();
                     retry.onPress();
                     require(mc.screen == report && menu.retries == 1, "retry did not return to report and submit");
+                    menu.submitError = new CraftConfirmMenu.SyncableSubmitResult(CraftingSubmitResult.CPU_OFFLINE);
+                    var error = new CraftErrorScreen(report, CraftingSubmitErrorCode.CPU_OFFLINE, null);
+                    mc.setScreen(error);
+                    require(errorText(error).equals(appeng.core.localization.GuiText.CraftErrorCpuOffline.text()),
+                            "native offline text changed before diagnostics arrived");
+                    set(menu, "ae2lt$submitErrorText", Component.translatable(
+                            "gui.ae2lt.crafting_error.unsupported_cpu"));
                 }
                 case 9 -> {
+                    var error = (CraftErrorScreen) mc.screen;
+                    var expected = Component.translatable("gui.ae2lt.crafting_error.unsupported_cpu");
+                    require(errorText(error).equals(expected), "late submission diagnostics did not update the popup");
+                    capture("unsupported-loop-cpu.png");
+                    for (String reason : List.of("unsupported_cpu", "wrong_tianshu", "auto_loop_disabled",
+                            "settings_changed", "members_unavailable", "cpu_disconnected", "no_matching_cpu",
+                            "selection_excluded", "matching_cpu_too_small")) {
+                        var text = Component.translatable("gui.ae2lt.crafting_error." + reason);
+                        require(mc.font.split(text, 200).size() * mc.font.lineHeight <= 30,
+                                "submission diagnostic overlaps the error controls: " + reason);
+                    }
+                    menu.clearError();
+                    var update = CraftErrorScreen.class.getDeclaredMethod("updateBeforeRender");
+                    update.setAccessible(true);
+                    update.invoke(error);
+                    require(errorText(error).equals(appeng.core.localization.GuiText.CraftErrorCpuOffline.text()),
+                            "cleared submission diagnostics stayed on screen");
+                    require(((CraftingReportMenuState) (Object) menu).ae2lt$getSubmitErrorText().getString().isEmpty(),
+                            "clearError retained the previous submission diagnostic");
+                    mc.setScreen(report);
                     var host = new com.moakiee.ae2lt.blockentity.TianshuPatternStorageBlockEntity(
                             BlockPos.ZERO, com.moakiee.ae2lt.registry.ModBlocks.CLOSED_LOOP_PATTERN_STORAGE.get().defaultBlockState());
                     host.setLevel(mc.level);
@@ -225,6 +253,7 @@ public final class CraftingReportClientProbe {
                             "PASS: native server menu initial capture, missing x2, frozen replan 100->80->75, "
                                     + "fresh request reset; medium=210px/5 rows, 4 style buttons, "
                                     + "optional Crafting Tree routing, JEI item/fluid bookmarks, native missing popup and retry; "
+                                    + "loop CPU error text, late diagnostic updates and stale-error clearing; "
                                     + "AE2 pattern warehouse background/output preview and all 26 closed-loop candidates; "
                                     + "compact F9 migration when NeoECOAE and Useless Mod are loaded.");
                     done = true;
@@ -327,6 +356,7 @@ public final class CraftingReportClientProbe {
         var plan = new CraftingPlan(new GenericStack(iron, 1), 435, false, false,
                 new KeyCounter(), new KeyCounter(), new KeyCounter(), Map.of());
         ICraftingPlan[] submitted = {null};
+        boolean[] offline = {false};
         var service = proxy(ICraftingService.class, (name, args) -> switch (name) {
             case "beginCraftingCalculation" -> {
                 var requester = (ICraftingSimulationRequester) args[1];
@@ -336,7 +366,8 @@ public final class CraftingReportClientProbe {
             }
             case "submitJob" -> {
                 submitted[0] = (ICraftingPlan) args[0];
-                yield CraftingSubmitResult.missingIngredient(new GenericStack(iron, missing[0]));
+                yield offline[0] ? CraftingSubmitResult.CPU_OFFLINE
+                        : CraftingSubmitResult.missingIngredient(new GenericStack(iron, missing[0]));
             }
             default -> null;
         });
@@ -379,6 +410,42 @@ public final class CraftingReportClientProbe {
             require(field(serverMenu, "result").get(serverMenu) == simulation,
                     "EAEP force-start did not restore the menu's original simulation");
         }
+        var seed = AEItemKey.of(Items.DIAMOND);
+        var output = AEItemKey.of(Items.PAPER);
+        var member = appeng.api.crafting.PatternDetailsHelper.encodeProcessingPattern(
+                new GenericStack[] {new GenericStack(seed, 1), new GenericStack(iron, 1)},
+                new GenericStack[] {new GenericStack(seed, 1), new GenericStack(output, 1)});
+        var payload = new com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternPayload(
+                List.of(new com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopMemberPattern(
+                        com.moakiee.ae2lt.overload.runtime.pattern.SourcePatternSnapshot.fromItemStack(
+                                member, player.serverLevel().registryAccess()), 1)),
+                List.of(new GenericStack(seed, 1)), List.of(new GenericStack(iron, 1)),
+                List.of(new GenericStack(output, 1)), 1, 1, true);
+        var item = (com.moakiee.ae2lt.item.ClosedLoopPatternItem)
+                com.moakiee.ae2lt.registry.ModItems.CLOSED_LOOP_PATTERN.get();
+        var macro = new com.moakiee.ae2lt.logic.tianshu.loop.Ae2ClosedLoopPatternDetails(
+                AEItemKey.of(item.createStack(payload, player.serverLevel().registryAccess())),
+                payload, player.serverLevel(), java.util.UUID.randomUUID());
+        var loop = com.moakiee.thunderbolt.core.crafting.plan.LoopCraftingPlan.wrapIfNeeded(
+                new CraftingPlan(new GenericStack(output, 1), 8, false, false,
+                        new KeyCounter(), new KeyCounter(), new KeyCounter(), Map.of(macro, 1L)));
+        set(serverMenu, "result", loop);
+        set(serverMenu, "selectedCpu", proxy(ICraftingCPU.class, (name, args) -> null));
+        offline[0] = true;
+        serverMenu.startJob();
+        require(((CraftingReportMenuState) serverMenu).ae2lt$getSubmitErrorText().equals(
+                Component.translatable("gui.ae2lt.crafting_error.unsupported_cpu")),
+                "server submission did not capture the unsupported loop CPU reason");
+        offline[0] = false;
+        set(serverMenu, "result", plan);
+        serverMenu.startJob();
+        require(((CraftingReportMenuState) serverMenu).ae2lt$getSubmitErrorText().getString().isEmpty(),
+                "retry retained a previous loop CPU error for an ordinary ingredient failure");
+    }
+
+    private static Component errorText(CraftErrorScreen screen) throws Exception {
+        var overrides = (Map<?, ?>) field(screen, "textOverrides").get(screen);
+        return ((appeng.client.gui.TextOverride) overrides.get("errorText")).getContent();
     }
 
     private static IPatternDetails treePattern() {
