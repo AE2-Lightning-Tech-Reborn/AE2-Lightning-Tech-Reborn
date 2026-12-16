@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.logic.provider;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -93,6 +94,10 @@ public final class ProviderOrderedInputGameTests {
 
     public static void adjacentSlow(GameTestHelper helper) {
         check(helper, false, true, 0, 20);
+    }
+
+    public static void retryBoundary(GameTestHelper helper, boolean wireless, int delay) {
+        check(helper, wireless, true, 0, delay);
     }
 
     public static void adjacentBlocked(GameTestHelper helper) {
@@ -266,9 +271,17 @@ public final class ProviderOrderedInputGameTests {
             System.out.println("ORDERED_TIMING wireless=" + wireless + " batch=" + batch + " delay=" + delay
                     + " elapsed=" + elapsed + " attempts=" + machine.attempts);
             checkTrue(helper, machine.first == 2 && machine.second == 3, "missing or duplicate inputs");
-            checkTrue(helper, elapsed >= delay && elapsed <= delay + (delay > 20 ? 20 : 0), "late input: " + elapsed);
-            if (delay <= 20) checkTrue(helper, machine.attempts == delay + 1, "duplicate or skipped attempt");
-            if (delay == 400) checkTrue(helper, machine.attempts < 150, "no backoff");
+            var expected = new ArrayList<Long>();
+            expected.add(0L);
+            for (long tick : new long[] {1, 2, 3, 4, 5, 8, 10, 15, 20, 30, 40, 50,
+                    60, 70, 80, 90, 100, 120, 140, 160, 180, 200, 220, 240, 260,
+                    280, 300, 320, 340, 360, 380, 400}) {
+                if (expected.getLast() >= delay) break;
+                expected.add(tick);
+            }
+            checkTrue(helper, elapsed == expected.getLast(), "incorrect retry deadline: " + elapsed);
+            checkTrue(helper, machine.attemptTicks.equals(expected),
+                    "duplicate or skipped retry: " + machine.attemptTicks + ", expected " + expected);
             helper.succeed();
         });
     }
@@ -435,6 +448,7 @@ public final class ProviderOrderedInputGameTests {
         long start;
         long end;
         int attempts;
+        final List<Long> attemptTicks = new ArrayList<>();
 
         Machine(LongSupplier clock, long beforeA, int delay) {
             this.clock = clock;
@@ -465,6 +479,7 @@ public final class ProviderOrderedInputGameTests {
                 long accepted = Math.min(amount, Math.max(0, (ready ? 3 : beforeA) - second));
                 if (mode == Actionable.MODULATE) {
                     attempts++;
+                    attemptTicks.add(now - start);
                     second += accepted;
                     if (second == 3) end = now;
                 }
