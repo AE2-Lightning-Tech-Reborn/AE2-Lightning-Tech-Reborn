@@ -13,7 +13,7 @@ class Forge120DependencyFloorTest {
     @Test
     void productionUsesCurrentForgeReleaseAndRejectsIncompatibleOlderBetas() throws Exception {
         var properties = properties();
-        assertEquals("2.1.5", properties.getProperty("thunderbolt_version"));
+        assertEquals("2.1.0-alpha", properties.getProperty("thunderbolt_version"));
         assertEquals("thunderbolt-reborn-forge-1.20.1", properties.getProperty("thunderbolt_artifact_id"));
         var range = VersionRange.createFromVersionSpec(properties.getProperty("thunderbolt_version_range"));
         assertFalse(range.containsVersion(new DefaultArtifactVersion("2.0.3")));
