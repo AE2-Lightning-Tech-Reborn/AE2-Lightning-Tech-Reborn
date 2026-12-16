@@ -27,6 +27,13 @@ public final class AlphaPortTestMod {
         add("wireless_next_tick", "ordered", 160, ProviderOrderedInputGameTests::wirelessNextTick);
         add("wireless_slow", "ordered", 160, ProviderOrderedInputGameTests::wirelessSlow);
         add("adjacent_slow", "ordered", 160, ProviderOrderedInputGameTests::adjacentSlow);
+        for (int delay : new int[] {5, 6, 9, 11, 21, 99, 101}) {
+            int timeout = delay < 99 ? 160 : 280;
+            add("adjacent_retry_" + delay, "ordered", timeout,
+                    helper -> ProviderOrderedInputGameTests.retryBoundary(helper, false, delay));
+            add("wireless_retry_" + delay, "ordered", timeout,
+                    helper -> ProviderOrderedInputGameTests.retryBoundary(helper, true, delay));
+        }
         add("adjacent_blocked", "ordered", 520, ProviderOrderedInputGameTests::adjacentBlocked);
         add("wireless_blocked", "ordered", 520, ProviderOrderedInputGameTests::wirelessBlocked);
         add("partial_second_input_matches_vanilla", "ordered", 160, ProviderOrderedInputGameTests::partialSecondInputMatchesVanilla);
