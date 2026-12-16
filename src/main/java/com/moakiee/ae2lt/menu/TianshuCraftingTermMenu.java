@@ -25,7 +25,7 @@ import appeng.menu.slot.FakeSlot;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.CarriedItemInventory;
 import appeng.util.inv.PlayerInternalInventory;
-import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
+import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalEndpoint;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuCraftingTerminalHost;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalTarget;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalViewMode;
@@ -907,7 +907,7 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
         }
     }
 
-    @Nullable private TianshuSupercomputerPortBlockEntity resolveBoundTianshu() { return tianshuHost.resolveTianshuTarget(boundTianshuTarget); }
+    @Nullable private TianshuTerminalEndpoint resolveBoundTianshu() { return tianshuHost.resolveTianshuTarget(boundTianshuTarget); }
     @Override public MEStorageMenu maintenanceMenu() { return this; }
     @Override public TianshuMaintenanceSession getMaintenanceSession() { return maintenanceSession; }
     @Override public int getTianshuSelectionRevision() { return tianshuSelectionRevision; }

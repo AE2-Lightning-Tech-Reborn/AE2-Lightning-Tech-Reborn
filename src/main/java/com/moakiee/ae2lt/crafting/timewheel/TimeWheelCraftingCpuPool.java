@@ -36,6 +36,7 @@ import appeng.crafting.execution.CraftingSubmitResult;
 import appeng.me.service.CraftingService;
 import appeng.hooks.ticking.TickHandler;
 
+import com.moakiee.ae2lt.crafting.big.BigCraftingService;
 import com.moakiee.ae2lt.crafting.runtime.CraftingExecutionState;
 import com.moakiee.ae2lt.crafting.runtime.CraftingTickBudget;
 import com.moakiee.thunderbolt.api.crafting.batch.BatchProviderAdapter;
@@ -57,6 +58,7 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
     private static final String TAG_STATE = "state";
 
     private final TimeWheelCraftingCpuPoolHost host;
+    @Nullable private final BigCraftingService standaloneExact;
     private final Map<UUID, PoolEntry> activeCpus = new LinkedHashMap<>();
 
     private long totalStorage;
@@ -74,6 +76,7 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
     private final CraftingTickBudget tickBudget = new CraftingTickBudget();
     private final TickProviderDispatchSchedule dispatchSchedule = new TickProviderDispatchSchedule();
     private final ArrayList<ScheduledCpu> scheduledCpusScratch = new ArrayList<>();
+    private final ArrayList<ScheduledCpu> priorityRetries = new ArrayList<>();
 
     public TimeWheelCraftingCpuPool(TimeWheelCraftingCpuPoolHost host,
                                     long totalStorage,
@@ -87,12 +90,19 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
             throw new IllegalArgumentException("Shared co-processors must not be negative.");
         }
         this.host = host;
+        var profile = host == null ? null : host.standaloneExactProfile();
+        this.standaloneExact = profile == null ? null : new BigCraftingService(host, () -> profile);
         this.totalStorage = totalStorage;
         this.sharedCoProcessors = sharedCoProcessors;
         this.maxCopiesPerTick = Math.max(1L, maxCopiesPerTick);
         this.unboundedBatch = unboundedBatch;
         this.remainingStorage = totalStorage;
         Ae2LtTimeWheelCraftingCpuLogic.preloadSubmitClasses();
+    }
+
+    @Nullable
+    public BigCraftingService standaloneExact() {
+        return standaloneExact;
     }
 
     public TimeWheelCraftingCpuPoolHost getHost() {
@@ -231,32 +241,35 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         long currentAdapterEpoch = this.adapterEpoch;
         var currentLocalAdapter = localBatchAdapter();
         try {
-            ProductiveDispatchScheduler.runAdaptive(
-                    tickBudget.remainingOperations(),
-                    PRODUCTIVE_DISPATCH_BASE_QUANTUM,
-                    PRODUCTIVE_DISPATCH_MAX_QUANTUM,
-                    scheduledCpus,
-                    (scheduled, allowance) -> {
-                        if (scheduled.remainingCopies <= 0L) return 0;
-                        var usage = tickScheduledCpu(
-                                scheduled,
-                                allowance,
-                                energyService,
-                                craftingService,
-                                now,
-                                currentLocalAdapter,
-                                currentAdapterEpoch);
-                        latestChange[0] = Math.max(
-                                latestChange[0],
-                                scheduled.entry.cpu().getCraftingLogic().getWaitingKeysModifiedOnTick());
-                        return usage.successfulDispatches();
-                    });
+            ProductiveDispatchScheduler.DispatchWorker<ScheduledCpu> worker = (scheduled, allowance) -> {
+                if (scheduled.remainingCopies <= 0L) return 0;
+                var usage = tickScheduledCpu(scheduled, allowance, energyService, craftingService,
+                        now, currentLocalAdapter, currentAdapterEpoch);
+                latestChange[0] = Math.max(latestChange[0],
+                        scheduled.entry.cpu().getCraftingLogic().getWaitingKeysModifiedOnTick());
+                return usage.successfulDispatches();
+            };
+            ProductiveDispatchScheduler.runAdaptive(tickBudget.remainingOperations(),
+                    PRODUCTIVE_DISPATCH_BASE_QUANTUM, PRODUCTIVE_DISPATCH_MAX_QUANTUM, scheduledCpus, worker);
+            // One bounded retry for orders that yielded during discovery. Both budgets carry over.
+            if (tickBudget.remainingOperations() > 0 && scheduledCpus.size() > 1) {
+                for (var scheduled : scheduledCpus) {
+                    if (scheduled.remainingCopies > 0 && scheduled.entry.cpu().getCraftingLogic().retryPriorityWaits()) {
+                        priorityRetries.add(scheduled);
+                    }
+                }
+                if (!priorityRetries.isEmpty()) {
+                    ProductiveDispatchScheduler.runAdaptive(tickBudget.remainingOperations(),
+                            PRODUCTIVE_DISPATCH_BASE_QUANTUM, PRODUCTIVE_DISPATCH_MAX_QUANTUM, priorityRetries, worker);
+                }
+            }
         } finally {
             // ProductiveDispatchScheduler may revisit one virtual CPU several times in this
             // physical tick. Only roll its still-due tasks forward after every visit is done.
             for (int i = 0, size = scheduledCpus.size(); i < size; i++) {
                 scheduledCpus.get(i).entry.cpu().getCraftingLogic().finishPhysicalSchedulingTick();
             }
+            priorityRetries.clear();
             scheduledCpus.clear();
         }
         rotateSchedulingOrder();

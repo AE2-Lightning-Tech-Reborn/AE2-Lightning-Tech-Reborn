@@ -1,5 +1,7 @@
 package com.moakiee.ae2lt.crafting.timewheel;
 
+import com.moakiee.ae2lt.logic.tianshu.CpuInternalCoreProfile;
+import org.jetbrains.annotations.Nullable;
 import com.moakiee.thunderbolt.api.crafting.cpu.ExtendedCraftingCpuClusterHost;
 
 /**
@@ -12,6 +14,17 @@ public interface TimeWheelCraftingCpuPoolHost
          extends TimeWheelCraftingCpuHost, ExtendedCraftingCpuClusterHost,
          TimeWheelCraftingCpuPoolProvider {
     TimeWheelCraftingCpuPool getTimeWheelCraftingCpuPool();
+
+    /**
+     * Opt in to a pool-owned exact service for a fixed-profile, standalone CPU.
+     * Called during pool construction. The host ticks and persists the service
+     * returned by BigCraftingMenus.service(pool) alongside its ordinary jobs.
+     * Multiblock controllers already own their service and leave this null.
+     */
+    @Nullable
+    default CpuInternalCoreProfile standaloneExactProfile() {
+        return null;
+    }
 
     @Override
     default TimeWheelCraftingCpuPool getExtendedCraftingCpuCluster() {

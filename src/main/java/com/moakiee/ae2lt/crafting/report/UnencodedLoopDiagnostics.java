@@ -21,11 +21,11 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 
-import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
 import com.moakiee.ae2lt.logic.tianshu.loop.Ae2ClosedLoopPatternDetails;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopDiscoveryService;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopMemberPattern;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternPayload;
+import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalEndpoint;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalHost;
 import com.moakiee.thunderbolt.ae2.crafting.ExactPlanReports;
 import com.moakiee.thunderbolt.core.crafting.loop.ClosedLoopPatternDetails;
@@ -119,11 +119,10 @@ public final class UnencodedLoopDiagnostics {
             boolean formed = port.isFormed();
             var profile = port.getFunctionProfile();
             boolean supportsSeeds = formed && profile.supportsClosedLoopSeeds();
-            var controller = port.getController();
-            var pos = controller != null ? controller.getBlockPos() : port.getBlockPos();
+            var pos = port.getControllerPos() != null ? port.getControllerPos() : port.getBlockPos();
             var dim = port.getLevel() != null ? port.getLevel().dimension().identifier().toString() : "";
             tianshuTargets.add(new UnencodedLoopSync.TianshuTarget(pos, dim, supportsSeeds, i == uploadTargetIndex));
-            seedSnapshots.add(supportsSeeds && controller != null ? controller.reusableSeedSnapshot() : null);
+            seedSnapshots.add(supportsSeeds ? port.reusableSeedSnapshot() : null);
         }
 
         var seedKeys = new LinkedHashSet<AEKey>();
@@ -168,7 +167,7 @@ public final class UnencodedLoopDiagnostics {
         return new SeedSnapshot(tianshuTargets, stocks);
     }
 
-    private static boolean canEncodeClosedLoop(TianshuSupercomputerPortBlockEntity port) {
+    private static boolean canEncodeClosedLoop(TianshuTerminalEndpoint port) {
         if (!port.isFormed()) return false;
         var profile = port.getFunctionProfile();
         return profile.closedLoopPatternCapacity() > 0 && profile.supportsClosedLoopSeeds();

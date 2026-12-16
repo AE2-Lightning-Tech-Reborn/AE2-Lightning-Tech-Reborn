@@ -9,6 +9,7 @@ import appeng.crafting.CraftingPlan;
 import com.moakiee.ae2lt.crafting.report.CraftingReportDiagnostics;
 import com.moakiee.ae2lt.item.ClosedLoopPatternItem;
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
+import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalHost;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.thunderbolt.ae2.crafting.ExactPlanReports;
@@ -102,7 +103,8 @@ public final class AutoLoopPlanning {
         var hosts = new ArrayList<Host>();
         var source = request.requester() == null ? null : request.requester().getActionSource();
         var controllers = TianshuTerminalHost.availableTianshu(grid).stream()
-                .map(port -> port.getController())
+                .map(endpoint -> endpoint instanceof TianshuSupercomputerPortBlockEntity port
+                        ? port.getController() : null)
                 .filter(controller -> controller != null && controller.isCpuActive()
                         && controller.allowsAutoLoop()
                         && (source == null || controller.getTimeWheelCraftingCpuPool().canBeAutoSelectedFor(source)))

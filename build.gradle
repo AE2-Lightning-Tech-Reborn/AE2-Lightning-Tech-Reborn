@@ -157,6 +157,7 @@ sourceSets {
                 'com/moakiee/ae2lt/logic/railgun/RailgunCombatGameTests.java',
                 'com/moakiee/ae2lt/blockentity/CrystalCatalyzerFluidGameTests.java',
                 'com/moakiee/ae2lt/machine/largeoverload/LargeFactoryNativeGameTests.java',
+                'com/moakiee/ae2lt/machine/largeoverload/LargeFactoryBatchGameTests.java',
                 'com/moakiee/ae2lt/debug/AppGenProcessorGameTests.java',
                 'com/moakiee/ae2lt/debug/TianshuJdbHarness.java']
         resources.setSrcDirs(['src/jdb/resources'])
@@ -520,7 +521,6 @@ sourceSets.main.java.exclude 'com/moakiee/ae2lt/client/compat/TianshuPolymorphCo
 sourceSets.main.java.exclude 'com/moakiee/ae2lt/client/compat/TianshuPolymorphClientCompat.java'
 sourceSets.main.java.exclude 'com/moakiee/ae2lt/client/compat/TianshuPatternTerminalWidget.java'
 sourceSets.main.java.exclude 'com/moakiee/ae2lt/compat/neoeco/NeoEcoFastPathBatchAdapter.java'
-sourceSets.main.java.exclude 'com/moakiee/ae2lt/mixin/thunderbolt/ECOCraftingCpuLogicMixin.java'
 sourceSets.test.java.exclude 'com/moakiee/ae2lt/compat/neoeco/**'
 sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
 sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
