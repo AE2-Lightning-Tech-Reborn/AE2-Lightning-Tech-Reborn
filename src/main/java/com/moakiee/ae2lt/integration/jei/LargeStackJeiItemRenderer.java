@@ -15,9 +15,17 @@ import mezz.jei.api.gui.builder.ITooltipBuilder;
 import mezz.jei.api.ingredients.IIngredientRenderer;
 
 public class LargeStackJeiItemRenderer implements IIngredientRenderer<ItemStack> {
-    public static final LargeStackJeiItemRenderer INSTANCE = new LargeStackJeiItemRenderer();
+    public static final LargeStackJeiItemRenderer INSTANCE = new LargeStackJeiItemRenderer(0);
 
-    private LargeStackJeiItemRenderer() {
+    private final long amount;
+
+    private LargeStackJeiItemRenderer(long amount) {
+        this.amount = amount;
+    }
+
+    /** JEI stores an int count, but a factory recipe can require more than Integer.MAX_VALUE. */
+    public static LargeStackJeiItemRenderer forAmount(long amount) {
+        return new LargeStackJeiItemRenderer(amount);
     }
 
     @Override
@@ -38,7 +46,8 @@ public class LargeStackJeiItemRenderer implements IIngredientRenderer<ItemStack>
         // ingredient (one of the patterns the optimization report flags as
         // GL state-machine pollution).
         guiGraphics.renderFakeItem(ingredient, posX, posY);
-        LargeStackCountRenderer.renderCountAt(guiGraphics, getFontRenderer(Minecraft.getInstance(), ingredient), posX, posY, ingredient.getCount());
+        LargeStackCountRenderer.renderCountAt(guiGraphics, getFontRenderer(Minecraft.getInstance(), ingredient),
+                posX, posY, amount > 0 ? amount : ingredient.getCount());
     }
 
     @SuppressWarnings("removal") // JEI 15.20 still declares this deprecated method abstract.
