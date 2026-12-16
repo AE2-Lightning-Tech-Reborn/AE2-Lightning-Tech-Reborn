@@ -847,6 +847,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             prepareScheduler(activeJob, now);
         }
 
+        lastDispatchSchedule = dispatchSchedule;
         var priorities = ProviderOrderPriorities.find(cpu.getGrid(), craftingService, activeJob.orderPriority);
         int usedOps = 0;
         long usedCopies = 0L;
@@ -895,7 +896,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 try {
                     if (priorities != null && yieldProviders(priorities, activeJob.orderPriority,
                             details, craftingService, dispatchSchedule)) {
-                        // A priority wait is not a provider failure. Retry next tick without busy backoff.
+                        priorityWaits.add(details);
                         rescheduleIfStillPending(activeJob, details, 1);
                         continue;
                     }
@@ -1004,6 +1005,22 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         }
 
         return new TickUsage(usedOps, usedCopies);
+    }
+
+    private final List<IPatternDetails> priorityWaits = new ArrayList<>();
+    @Nullable private TickProviderDispatchSchedule lastDispatchSchedule;
+
+    // The pool may spend leftover operations after the competing order exhausted its copy limit.
+    boolean retryPriorityWaits() {
+        if (priorityWaits.isEmpty() || job == null) return false;
+        for (var details : priorityWaits) {
+            var task = job.tasks.get(details);
+            if (task == null || task.queueSlot != ((wheelCursor + 1) & WHEEL_MASK)) continue;
+            unscheduleTask(details);
+            scheduleTask(details, 0);
+        }
+        priorityWaits.clear();
+        return true;
     }
 
     private final Set<ICraftingProvider> priorityExclusions = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -2936,46 +2953,50 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             var details = entry.getKey();
             var task = entry.getValue();
             if (task.value <= 0 || tasksParkedByMissingKey.isParked(details)) continue;
-            index.add(crafting, CraftingPatternDelegates.forProviderLookup(details), order.orderPriority,
+            var pattern = CraftingPatternDelegates.forProviderLookup(details);
+            index.add(crafting, pattern, order.orderPriority,
                     new java.util.function.Predicate<>() {
                         private long revision = Long.MIN_VALUE;
-                        private boolean ready;
+                        private double power;
 
                         @Override
                         public boolean test(ICraftingProvider provider) {
                             if (job != order || order.suspended || order.softCancelling || order.link.isCanceled()
                                     || task.value <= 0 || order.tasks.get(details) != task
+                                    || task.retryAt > index.currentTick() || tickBudget.exhausted(index.currentTick())
                                     || !cpu.isActive() || !integrations.isAvailable(provider)) {
                                 return false;
                             }
+                            if (lastDispatchSchedule != null && schedulerTick == index.currentTick()
+                                    && lastDispatchSchedule.isBlocked(pattern, provider)) return false;
                             if (revision != inventoryRevision) {
-                                ready = canStartCopy(order, details);
+                                power = requiredPowerForCopy(order, details);
                                 revision = inventoryRevision;
                             }
-                            return ready;
+                            // Grid energy can change without touching this order's inventory.
+                            var grid = cpu.getGrid();
+                            return power >= 0 && grid != null && grid.getEnergyService()
+                                    .extractAEPower(power, Actionable.SIMULATE, PowerMultiplier.CONFIG) >= power - 0.01D;
                         }
                     });
         }
     }
 
-    /** Check one complete set of inputs without withdrawing any material from the live order. */
-    private boolean canStartCopy(TimeWheelJob order, IPatternDetails details) {
-        if (!materialReadiness.missing(details).isEmpty() || hasAmbiguousOverloadOutput(details)) return false;
+    /** Simulate one copy. A negative cost means its inputs cannot be allocated. */
+    private double requiredPowerForCopy(TimeWheelJob order, IPatternDetails details) {
+        if (!materialReadiness.missing(details).isEmpty() || hasAmbiguousOverloadOutput(details)) return -1;
         var level = cpu.getLevel();
-        var grid = cpu.getGrid();
-        if (level == null || grid == null) return false;
+        if (level == null) return -1;
         var visible = reservedCraftingInventory(details);
         var allocation = order.inputAllocator.allocate(details, visible, level, 1);
         var inputs = TimeWheelInputExtractor.extractPatternInputs(details,
                 new ChildCraftingSimulationState(visible), level, new KeyCounter(), new KeyCounter(), allocation);
-        if (inputs == null) return false;
+        if (inputs == null) return -1;
         if (details instanceof ExecuteLoopPattern loop) {
             var seeds = loop.resolveActualInputSeedUses(inputs);
-            if (!seeds.complete() || !loopSeedLedgers.canRouteActualSeedUses(loop, seeds.uses())) return false;
+            if (!seeds.complete() || !loopSeedLedgers.canRouteActualSeedUses(loop, seeds.uses())) return -1;
         }
-        double power = patternPowerFor(details, inputs);
-        return grid.getEnergyService().extractAEPower(power, Actionable.SIMULATE, PowerMultiplier.CONFIG)
-                >= power - 0.01D;
+        return patternPowerFor(details, inputs);
     }
 
     public boolean hasJob() {
@@ -3821,20 +3842,23 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         return earliest == Integer.MAX_VALUE ? -1 : earliest;
     }
 
-    private static int nextBusyBackoff(TaskProgress task) {
+    private int nextBusyBackoff(TaskProgress task) {
         int current = task.busyBackoffTicks & 0xFF;
         int next = current <= 0 ? 1 : Math.min(MAX_BUSY_BACKOFF_TICKS, current << 1);
         task.busyBackoffTicks = (byte) next;
         if (next == MAX_BUSY_BACKOFF_TICKS) {
             int phaseShift = Integer.bitCount(task.cappedRetries++ >>> 1) & 1;
-            return next - phaseShift;
+            next -= phaseShift;
         }
+        // A provider that was busy last tick should still give the order first try when it is due.
+        task.retryAt = schedulerTick + next;
         return next;
     }
 
     private static void resetBusyBackoff(@Nullable TaskProgress task) {
         if (task != null) {
             task.busyBackoffTicks = 0;
+            task.retryAt = Long.MIN_VALUE;
             task.cappedRetries = 0;
         }
     }
@@ -3925,6 +3949,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
      * discovery dispatch incorrectly limits the virtual CPU to one ordinary push per tick.</p>
      */
     void finishPhysicalSchedulingTick() {
+        priorityWaits.clear();
         try {
             carryOverDueTasks();
             var activeJob = this.job;
@@ -4140,6 +4165,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         private int queueSlot = -1;
         private int ordinaryBulkCap = INITIAL_ORDINARY_BULK_CAP;
         private byte busyBackoffTicks;
+        private long retryAt = Long.MIN_VALUE;
         private int cappedRetries;
     }
 

@@ -25,6 +25,10 @@ public final class CraftingTickBudget {
         return tick == now ? usedOperations : 0;
     }
 
+    public boolean exhausted(long now) {
+        return tick == now && (remainingOperations() == 0 || remainingCopies() == 0);
+    }
+
     public int remainingOperations() {
         return Math.max(0, operationLimit - usedOperations);
     }

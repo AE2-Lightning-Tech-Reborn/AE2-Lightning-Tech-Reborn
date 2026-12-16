@@ -33,13 +33,13 @@ The **Tianshu Supercomputer Controller** UI exposes **CPU Algorithm Selection** 
 * **Execution Phase**: Algorithm selection only affects **pre-submission planning**; once a job starts, execution is governed by the supercomputer's shared storage pool, per-tick dispatch cap, and per-job copy budget.
 * **CPU Priority**: Determines selection order when multiple crafting CPUs share the same ME network.
 
-## Order Priority
+## Order Priority (experimental)
 
 Use **Order Priority** on the left toolbar of the crafting confirmation screen to enter a signed integer for this order. Manual requests default to `10`. Crafting cards and other automated requests inherit the requesting machine’s priority, or `0` if unavailable. Stock maintenance runs at `-10`.
 
 When ordinary and multidimensional Tianshu orders on the same ME network need the same pattern provider, higher values go first. This includes intermediate crafting steps. Ties keep the existing scheduling order. Lower-priority orders can still use other providers.
 
-Orders that lack inputs, are paused or only await outputs yield the provider. Materials already sent stay in the machine. For example, if a manual order for B needs A, stock maintenance can resume making A as soon as the last required batch of A has been dispatched, even while B is still in progress.
+Orders yield when they lack materials or power, are paused, only await outputs, or have used up their dispatch budget for this tick. If a provider rejects a recipe, other orders can still try to send their inputs. Materials already sent stay in the machine. For example, if a manual order for B needs A, stock maintenance can resume making A as soon as the last required batch of A has been dispatched, even while B is still in progress.
 
 ## Concurrent Jobs & Storage Reservation
 

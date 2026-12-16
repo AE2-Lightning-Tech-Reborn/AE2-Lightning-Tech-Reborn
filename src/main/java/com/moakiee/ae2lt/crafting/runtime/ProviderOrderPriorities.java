@@ -91,11 +91,17 @@ public final class ProviderOrderPriorities implements IGridService, IGridService
         }
     }
 
+    public long currentTick() {
+        return tick;
+    }
+
     public boolean yieldToHigher(ICraftingProvider provider, int priority) {
         var competitors = demands.get(provider);
         if (competitors == null) return false;
         for (var demand : competitors) {
-            if (demand.priority > priority && demand.ready.test(provider)) return true;
+            // Demands are appended in descending order, including incremental lookups.
+            if (demand.priority <= priority) break;
+            if (demand.ready.test(provider)) return true;
         }
         return false;
     }

@@ -21,6 +21,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import appeng.api.config.Actionable;
 import appeng.api.config.LockCraftingMode;
+import appeng.api.config.PowerMultiplier;
 import appeng.api.config.Settings;
 import appeng.api.config.YesNo;
 import appeng.api.crafting.IPatternDetails;
@@ -984,28 +985,56 @@ public final class TianshuDispatchOptimizationGameTests {
 
     @GameTest(batch = "maintenanceYieldsOnlySharedProvider", template = "workstation_test", timeoutTicks = 100)
     public static void maintenanceYieldsOnlySharedProvider(GameTestHelper helper) {
-        orderPriority(helper, false, false);
+        orderPriority(helper, PriorityCase.ORDINARY);
     }
 
     @GameTest(batch = "ordinaryOrderCanUseAlternateProviderDuringExactOrder", template = "workstation_test", timeoutTicks = 100)
     public static void ordinaryOrderCanUseAlternateProviderDuringExactOrder(GameTestHelper helper) {
-        orderPriority(helper, true, true);
+        orderPriority(helper, PriorityCase.ALTERNATE);
     }
 
     @GameTest(batch = "exactOrderRespectsHigherOrdinaryOrder", template = "workstation_test", timeoutTicks = 100)
     public static void exactOrderRespectsHigherOrdinaryOrder(GameTestHelper helper) {
-        orderPriority(helper, true, false);
+        orderPriority(helper, PriorityCase.EXACT_LOW);
     }
 
-    private static void orderPriority(GameTestHelper helper, boolean exact, boolean alternate) {
+    @GameTest(batch = "ordinaryRefusal", template = "workstation_test", timeoutTicks = 100)
+    public static void ordinaryRefusalReleasesSharedProvider(GameTestHelper helper) {
+        orderPriority(helper, PriorityCase.ORDINARY_REFUSED);
+    }
+
+    @GameTest(batch = "exactRefusal", template = "workstation_test", timeoutTicks = 100)
+    public static void exactRefusalReleasesSharedProvider(GameTestHelper helper) {
+        orderPriority(helper, PriorityCase.EXACT_REFUSED);
+    }
+
+    @GameTest(batch = "priorityCopyLimit", template = "workstation_test", timeoutTicks = 100)
+    public static void copyLimitReleasesProviderInSamePool(GameTestHelper helper) {
+        orderPriority(helper, PriorityCase.COPY_LIMIT);
+    }
+
+    @GameTest(batch = "priorityBatchLimit", template = "workstation_test", timeoutTicks = 100)
+    public static void batchLimitReleasesProviderInSamePool(GameTestHelper helper) {
+        orderPriority(helper, PriorityCase.BATCH_LIMIT);
+    }
+
+    private enum PriorityCase { ORDINARY, ALTERNATE, EXACT_LOW, ORDINARY_REFUSED, EXACT_REFUSED, COPY_LIMIT, BATCH_LIMIT }
+
+    private static void orderPriority(GameTestHelper helper, PriorityCase scenario) {
+        boolean alternate = scenario == PriorityCase.ALTERNATE;
+        boolean exact = alternate || scenario == PriorityCase.EXACT_LOW || scenario == PriorityCase.EXACT_REFUSED;
+        boolean refusal = scenario == PriorityCase.ORDINARY_REFUSED || scenario == PriorityCase.EXACT_REFUSED;
+        boolean samePool = scenario == PriorityCase.COPY_LIMIT || scenario == PriorityCase.BATCH_LIMIT;
         var level = helper.getLevel();
         var origin = helper.absolutePos(new BlockPos(1, 2, 1));
         var first = buildTianshu(level, origin, false);
         var second = buildTianshu(level, origin.above(8), true);
-        first.controller.setAdaptiveBatchNormalProvidersEnabled(exact);
+        first.controller.setAdaptiveBatchNormalProvidersEnabled(exact || scenario == PriorityCase.BATCH_LIMIT);
         second.controller.setAdaptiveBatchNormalProvidersEnabled(exact);
         var hub = origin.offset(4, 0, 10);
-        level.setBlockAndUpdate(hub, AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState());
+        level.setBlockAndUpdate(hub, AEBlocks.ENERGY_CELL.block().defaultBlockState());
+        var cell = (appeng.blockentity.networking.EnergyCellBlockEntity) level.getBlockEntity(hub);
+        cell.injectAEPower(150000, Actionable.MODULATE);
         level.setBlockAndUpdate(hub.east(), AEBlocks.DRIVE.block().defaultBlockState());
         var drive = (DriveBlockEntity) level.getBlockEntity(hub.east());
         drive.getInternalInventory().setItemDirect(0, new ItemStack(ModItems.INFINITE_STORAGE_CELL.get()));
@@ -1040,7 +1069,8 @@ public final class TianshuDispatchOptimizationGameTests {
             }
             var pool = first.controller.getTimeWheelCraftingCpuPool();
             var manual = OrderPriority.manual(IActionSource.empty(), 37);
-            int ordinaryPriority = exact && !alternate ? 37 : -10;
+            if (samePool) pool.reconfigure(4096, 15, 8, false);
+            int ordinaryPriority = scenario == PriorityCase.EXACT_LOW ? 37 : -10;
             var copperPattern = shared.provider.getLogic().getAvailablePatterns().get(1);
             var result = pool.submitJob(grid,
                     planOf(copperPattern, Items.COPPER_INGOT, 1, Items.EMERALD, 1, 64),
@@ -1049,6 +1079,19 @@ public final class TianshuDispatchOptimizationGameTests {
             helper.assertTrue(result.successful(), "ordinary order submitted " + result);
             var cpu = pool.getActiveCpus().getFirst();
             helper.assertTrue(cpu.orderPriority() == ordinaryPriority, "submission source sets order priority");
+            if (samePool) {
+                // The low order is visited first. A single high order can spend only half the copy capacity.
+                var iron = shared.provider.getLogic().getAvailablePatterns().getFirst();
+                helper.assertTrue(pool.submitJob(grid, planOf(iron, Items.IRON_INGOT, 1, Items.GOLD_INGOT, 1, 64),
+                        manual, null).successful(), "high priority order in the same pool");
+                pool.tickCraftingLogic(grid.getEnergyService(), crafting);
+                pool.tickCraftingLogic(grid.getEnergyService(), crafting);
+                helper.assertTrue(shared.barrel.getItem(0).is(Items.IRON_INGOT), "high priority goes first");
+                helper.assertTrue(countItem(shared.barrel, Items.IRON_INGOT) == 8
+                        && countItem(shared.barrel, Items.COPPER_INGOT) == 8, "both orders use their copy limits once");
+                helper.succeed();
+                return;
+            }
             var independent = other.provider.getLogic().getAvailablePatterns().getFirst();
             helper.assertTrue(pool.submitJob(grid, planOf(independent, Items.COAL, 1, Items.DIAMOND, 1, 64),
                     OrderPriority.manual(IActionSource.empty(), -10), null).successful(), "independent order");
@@ -1087,9 +1130,27 @@ public final class TianshuDispatchOptimizationGameTests {
                 helper.assertFalse(index.yieldToHigher(provider, -10), "missing materials release the provider");
                 inv.insert(iron, 64, Actionable.MODULATE);
                 helper.assertTrue(index.yieldToHigher(provider, -10), "inputs restored within the tick");
+                var energy = grid.getEnergyService();
+                energy.extractAEPower(1_000_000, Actionable.MODULATE, PowerMultiplier.CONFIG);
+                helper.assertFalse(index.yieldToHigher(provider, -10), "empty grid releases provider immediately");
+                energy.injectPower(100000, Actionable.MODULATE);
+                helper.assertTrue(index.yieldToHigher(provider, -10), "power restored without an inventory change");
+            }
+            if (refusal) {
+                // Only copper fits. Let the high order try first and keep it running after refusal.
+                for (int i = 1; i < shared.barrel.getContainerSize(); i++) {
+                    shared.barrel.setItem(i, new ItemStack(Items.STONE, 64));
+                }
+                shared.barrel.setItem(0, new ItemStack(Items.COPPER_INGOT, 1));
+                if (exact) big.tick();
+                else otherPool.tickCraftingLogic(grid.getEnergyService(), crafting);
+                pool.tickCraftingLogic(grid.getEnergyService(), crafting);
+                helper.assertTrue(countItem(shared.barrel, Items.COPPER_INGOT) == 64, "refusal releases copper");
+                shared.barrel.clearContent();
+                return;
             }
             // Deliberately tick the lower priority controller first, before its competitor has run.
-            if (exact && !alternate) {
+            if (scenario == PriorityCase.EXACT_LOW) {
                 big.tick();
                 helper.assertTrue(countItem(shared.barrel, Items.IRON_INGOT) == 0, "exact order yielded");
                 pool.tickCraftingLogic(grid.getEnergyService(), crafting);
@@ -1105,6 +1166,15 @@ public final class TianshuDispatchOptimizationGameTests {
             }
             helper.assertTrue(countItem(other.barrel, Items.COAL) == 64, "unrelated provider continued");
         });
+        if (samePool) return;
+        if (refusal) {
+            helper.runAfterDelay(52, () -> {
+                helper.assertTrue(countItem(shared.barrel, Items.IRON_INGOT) == 64
+                        && countItem(shared.barrel, Items.COPPER_INGOT) == 1, "both orders resume without duplicates");
+                helper.succeed();
+            });
+            return;
+        }
         helper.runAfterDelay(43, () -> {
             helper.assertTrue(countItem(shared.barrel, Items.COPPER_INGOT)
                     + countItem(other.barrel, Items.COPPER_INGOT) == 64, "released before outputs arrive");

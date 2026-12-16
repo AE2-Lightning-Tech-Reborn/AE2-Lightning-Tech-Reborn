@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.crafting.big;
 
 import appeng.api.config.Actionable;
+import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.me.service.CraftingService;
 import com.moakiee.ae2lt.crafting.runtime.OrderPriority;
 import com.moakiee.ae2lt.crafting.runtime.ProviderOrderPriorities;
@@ -51,6 +52,7 @@ public final class BigCraftingService {
     private long waitingChangedAt = Long.MIN_VALUE;
     private final CraftingExecutionState execution = new CraftingExecutionState();
     private final CraftingTickBudget budget = new CraftingTickBudget();
+    private final Set<ICraftingProvider> rejectedProviders = Collections.newSetFromMap(new IdentityHashMap<>());
 
     public BigCraftingCpu cpu() {
         if (job == null) return null;
@@ -239,6 +241,7 @@ public final class BigCraftingService {
                     continue;
                 }
                 if (job.streamingBlock && job.advanceStreaming()) {
+                    rejectedProviders.clear();
                     changed();
                     continue;
                 }
@@ -315,7 +318,8 @@ public final class BigCraftingService {
         var details = patternLookup.resolve(recipe, crafting, host.getLevel());
         if (details == null) return;
         index.add(crafting, details, order.orderPriority, provider -> {
-            if (!readyForProvider(order) || order.currentStep().recipe().source() != recipe) return false;
+            if (!readyForProvider(order) || order.currentStep().recipe().source() != recipe
+                    || rejectedProviders.contains(provider)) return false;
             for (var input : recipe.inputs().entrySet()) {
                 if (order.escrow.getOrDefault(input.getKey(), BigInteger.ZERO)
                         .compareTo(BigInteger.valueOf(input.getValue())) < 0) return false;
@@ -327,6 +331,7 @@ public final class BigCraftingService {
     private boolean readyForProvider(BigCraftingJob order) {
         return job == order && order != null && !order.returning && !order.suspended
                 && !order.dispatchFailed && order.readyAt < 0 && available()
+                && host.getLevel() != null && !budget.exhausted(host.getLevel().getGameTime())
                 && order.acceptedStep < order.current().steps().size()
                 && order.remainingStepCopies().signum() > 0;
     }
@@ -380,6 +385,8 @@ public final class BigCraftingService {
         }
         var pool = host.getTimeWheelCraftingCpuPool();
         var normalProviderBatch = pool != null ? pool.normalProviderBatchEngine() : null;
+        // Keep refusals visible to controllers that tick before this one on the next turn.
+        if (!rejectedProviders.isEmpty()) rejectedProviders.clear();
         var priorities = ProviderOrderPriorities.find(host.getGrid(), nativeCrafting, job.orderPriority);
         for (var provider : nativeCrafting.getProviders(details)) {
             if (priorities != null && priorities.yieldToHigher(provider, job.orderPriority)) continue;
@@ -392,6 +399,7 @@ public final class BigCraftingService {
                     normalProviderBatch);
             if (job.returning || job.dispatchFailed) return false;
             if (received > 0) return true;
+            rejectedProviders.add(provider);
         }
         job.status = job.waiting.isEmpty() ? "dispatch" : "waiting";
         return false;
@@ -472,6 +480,7 @@ public final class BigCraftingService {
         if (job.escrow.isEmpty()) {
             status = job.cancelled ? "cancelled" : "complete";
             job = null;
+            rejectedProviders.clear();
             patternLookup.clear();
             cpuListChanged = true;
             host.markCpuDirty();
@@ -489,6 +498,7 @@ public final class BigCraftingService {
     }
 
     public void load(CompoundTag tag, HolderLookup.Provider registries) {
+        rejectedProviders.clear();
         patternLookup.clear();
         job = tag.contains("job") ? BigCraftingJob.load(tag.getCompound("job"), registries) : null;
         status = "idle";
