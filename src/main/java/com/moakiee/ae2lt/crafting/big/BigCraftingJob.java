@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.crafting.big;
 
 import appeng.api.stacks.AEKey;
+import com.moakiee.ae2lt.crafting.runtime.OrderPriority;
 
 import com.moakiee.thunderbolt.core.crafting.big.BigExecutionProgram;
 import com.moakiee.thunderbolt.core.storage.big.BigAmounts;
@@ -31,6 +32,7 @@ public final class BigCraftingJob {
     public boolean returning;
     public boolean cancelled;
     public boolean suspended;
+    public int orderPriority = OrderPriority.MANUAL;
     public long elapsedTicks;
     public String status = "running";
 
@@ -241,6 +243,7 @@ public final class BigCraftingJob {
         tag.putBoolean("returning", returning);
         tag.putBoolean("cancelled", cancelled);
         tag.putBoolean("suspended", suspended);
+        tag.putInt(OrderPriority.TAG, orderPriority);
         tag.putLong("elapsedTicks", elapsedTicks);
         var blocks = new ListTag();
         for (var block : program.blocks()) {
@@ -297,6 +300,7 @@ public final class BigCraftingJob {
         job.returning = tag.getBoolean("returning");
         job.cancelled = tag.getBoolean("cancelled");
         job.suspended = tag.getBoolean("suspended");
+        if (tag.contains(OrderPriority.TAG, Tag.TAG_INT)) job.orderPriority = tag.getInt(OrderPriority.TAG);
         job.elapsedTicks = tag.getLong("elapsedTicks");
         if (job.dispatchFailed && !job.returning) job.status = "dispatch_failed";
         if (job.blockIndex < 0 || job.blockIndex > blocks.size())

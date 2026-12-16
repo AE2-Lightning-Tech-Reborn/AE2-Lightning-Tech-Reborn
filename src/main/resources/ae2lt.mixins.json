@@ -67,7 +67,6 @@
     "thunderbolt.TimeWheelBatchInputAllocationMixin",
     "thunderbolt.CraftingCpuLogicMixin",
     "thunderbolt.AdvCraftingCpuLogicMixin",
-    "thunderbolt.ECOCraftingCpuLogicMixin",
     "ControllerValidatorMixin",
     "RecipeManagerMixin",
     "EjectGhostBEMixin",

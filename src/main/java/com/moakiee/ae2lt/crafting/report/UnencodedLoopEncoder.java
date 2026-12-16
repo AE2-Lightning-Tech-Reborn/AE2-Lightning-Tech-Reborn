@@ -1,4 +1,5 @@
 package com.moakiee.ae2lt.crafting.report;
+import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternAuthoringService;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -13,8 +14,7 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.storage.StorageHelper;
 import appeng.core.definitions.AEItems;
 
-import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
-import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternAuthoringService;
+import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalEndpoint;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternPayload;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternRepository;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternUploadService;
@@ -38,7 +38,7 @@ public final class UnencodedLoopEncoder {
                 request.storedTaskMultiplier(), player.level());
         if (!authored.valid()) return fail(player, "invalid");
 
-        TianshuSupercomputerPortBlockEntity target = null;
+        TianshuTerminalEndpoint target = null;
         ItemStack encoded = ItemStack.EMPTY;
         if (request.action() == Action.GIVE) {
             encoded = ModItems.CLOSED_LOOP_PATTERN.get()
@@ -89,7 +89,7 @@ public final class UnencodedLoopEncoder {
         return true;
     }
 
-    private static @Nullable String missingPart(TianshuSupercomputerPortBlockEntity port) {
+    private static @Nullable String missingPart(TianshuTerminalEndpoint port) {
         if (!port.isFormed()) return "not_formed";
         var profile = port.getFunctionProfile();
         if (profile.closedLoopPatternCapacity() <= 0) return "no_pattern_storage";

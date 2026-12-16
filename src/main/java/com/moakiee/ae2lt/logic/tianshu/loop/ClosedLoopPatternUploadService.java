@@ -1,13 +1,13 @@
 package com.moakiee.ae2lt.logic.tianshu.loop;
 
-import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
+import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalEndpoint;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalAction;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalCapabilities;
 
 /** Validates and stores closed-loop patterns on the server. */
 public final class ClosedLoopPatternUploadService {
     public static ClosedLoopPatternRepository.PutResult upload(
-            TianshuSupercomputerPortBlockEntity target,
+            TianshuTerminalEndpoint target,
             ClosedLoopPatternPayload payload) {
         if (target == null || payload == null) return ClosedLoopPatternRepository.PutResult.INVALID;
         var capabilities = TianshuTerminalCapabilities.forTianshu(

@@ -12,6 +12,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import appeng.api.networking.IGrid;
+import appeng.api.networking.security.IActionSource;
+import appeng.menu.AEBaseMenu;
+import net.minecraft.world.inventory.MenuType;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.moakiee.ae2lt.crafting.runtime.OrderPriority;
+import com.moakiee.ae2lt.network.tianshu.EncodeUnencodedLoopPacket;
 import appeng.api.storage.ISubMenuHost;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
@@ -27,12 +33,45 @@ import com.moakiee.ae2lt.crafting.report.UnencodedLoopEncoder;
 import com.moakiee.ae2lt.crafting.report.UnencodedLoopSync;
 import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCPU;
 import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCpuPool;
-import com.moakiee.ae2lt.network.tianshu.EncodeUnencodedLoopPacket;
 import com.moakiee.thunderbolt.api.crafting.CraftingPlanningEngines;
 import com.moakiee.thunderbolt.core.crafting.algorithm.CraftingAlgorithmCalculationStatus;
 
 @Mixin(value = CraftConfirmMenu.class, remap = false, priority = 1100)
-public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuState {
+public abstract class CraftConfirmMenuReportMixin extends AEBaseMenu implements CraftingReportMenuState {
+    protected CraftConfirmMenuReportMixin(MenuType<?> type, int id, Inventory inventory, Object host) {
+        super(type, id, inventory, host);
+    }
+
+    @Unique
+    @GuiSync(30_106)
+    private boolean ae2lt$hasOrderPriority;
+
+    @Unique
+    private int ae2lt$orderPriority;
+
+    @Override
+    public boolean ae2lt$hasOrderPriority() {
+        return ae2lt$hasOrderPriority;
+    }
+
+    @Override
+    public int ae2lt$orderPriority() {
+        return ae2lt$orderPriority;
+    }
+
+    @Override
+    public void ae2lt$setOrderPriority(int value) {
+        if (ae2lt$orderPriority == value) return;
+        ae2lt$orderPriority = value;
+        if (isClientSide()) sendClientAction("ae2lt_order_priority", value);
+    }
+
+    @ModifyExpressionValue(method = "startJob", at = @At(value = "INVOKE",
+            target = "Lappeng/menu/me/crafting/CraftConfirmMenu;getActionSrc()Lappeng/api/networking/security/IActionSource;"))
+    private IActionSource ae2lt$attachOrderPriority(IActionSource source) {
+        return ae2lt$orderPriority == OrderPriority.MANUAL ? source : OrderPriority.manual(source, ae2lt$orderPriority);
+    }
+
     @Shadow
     private IGrid getGrid() {
         throw new AssertionError();
@@ -45,16 +84,19 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
     @GuiSync(30_101)
     private boolean ae2lt$showReport;
 
+    @Inject(method = "<init>", at = @At("RETURN"))
+    private void ae2lt$captureMenuSide(int id, Inventory inventory, ISubMenuHost host, CallbackInfo ci) {
+        ae2lt$serverMenu = !inventory.player.level().isClientSide();
+        ae2lt$orderPriority = OrderPriority.MANUAL;
+        registerClientAction("ae2lt_order_priority", Integer.class, this::ae2lt$setOrderPriority);
+    }
+
     @Unique
     private int ae2lt$replanDelay;
 
     @Unique
     private UnencodedLoopDiagnostics.Diagnosis ae2lt$diagnosis;
 
-    @Inject(method = "<init>", at = @At("RETURN"))
-    private void ae2lt$captureMenuSide(int id, Inventory inventory, ISubMenuHost host, CallbackInfo ci) {
-        ae2lt$serverMenu = !inventory.player.level().isClientSide();
-    }
 
     @Inject(method = "broadcastChanges()V", at = @At("HEAD"), remap = true)
     private void ae2lt$syncReportAvailability(CallbackInfo ci) {
@@ -71,6 +113,7 @@ public abstract class CraftConfirmMenuReportMixin implements CraftingReportMenuS
                 hasTianshu |= cpu instanceof TimeWheelCraftingCPU || cpu instanceof TimeWheelCraftingCpuPool;
             }
         }
+        ae2lt$hasOrderPriority = hasTianshu;
         // The report belongs to Thunderbolt-proxied planning. Merely having a Tianshu CPU
         // on the grid must not replace AE2's native confirmation screen when the player
         // explicitly selected the vanilla planner.

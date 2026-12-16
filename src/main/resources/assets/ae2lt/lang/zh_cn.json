@@ -1802,5 +1802,10 @@
   "ae2lt.large_factory.diag.wrong_at": " · %s 应为 %s @ (%s)",
   "ae2lt.large_factory.diag.issue_at": " · %s @ (%s)",
   "ae2lt.large_factory.diag.more": " · 另有 %s 处问题已在世界中高亮标出。",
-  "ae2lt.large_factory.diag.missing_summary": " · 缺少：框架 %s、外壳／背面仓位 %s（普通模式背面至少 1 个样板仓或水晶仓）。"
+  "ae2lt.large_factory.diag.missing_summary": " · 缺少：框架 %s、外壳／背面仓位 %s（普通模式背面至少 1 个样板仓或水晶仓）。",
+  "gui.ae2lt.crafting_status.dispatch_failure": "无法确认投料或扣电结果。请先检查机器，再取消订单，避免重复投料。",
+  "gui.ae2lt.order_priority": "天枢订单优先级（实验性）",
+  "gui.ae2lt.order_priority.current": "订单优先级（实验性） %s",
+  "gui.ae2lt.order_priority.hint": "同一供应器优先发配高优先级订单",
+  "gui.ae2lt.order_priority.defaults": "手动默认 10，库存维持 -10"
 }

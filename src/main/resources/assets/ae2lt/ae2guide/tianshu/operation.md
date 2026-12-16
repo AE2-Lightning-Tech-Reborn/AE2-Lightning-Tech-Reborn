@@ -81,3 +81,8 @@ While the structure is unformed, the controller screen shows the first detected 
 
 * **A high dispatch budget does not improve throughput:** The bottleneck is usually on the execution side — check Pattern Provider and processing-machine counts, machine speed, material supply, and network transfer capacity
 * **A high copy budget still sends ordinary processing patterns one at a time:** General AE2 processing machines accept one copy per call; batch copies require compatible patterns, providers, and targets — see [Batch Copies](computing-units.md#batch-copies)
+
+## Order Priority (experimental)
+Use **Order Priority** on the left toolbar of the crafting confirmation screen to enter a signed integer for this order. Manual requests default to `10`. Crafting cards and other automated requests inherit the requesting machine’s priority, or `0` if unavailable. Stock maintenance runs at `-10`.
+When ordinary and multidimensional Tianshu orders on the same ME network need the same pattern provider, higher values go first. This includes intermediate crafting steps. Ties keep the existing scheduling order. Lower-priority orders can still use other providers.
+Orders yield when they lack materials or power, are paused, only await outputs, or have used up their dispatch budget for this tick. If a provider rejects a recipe, other orders can still try to send their inputs. Materials already sent stay in the machine. For example, if a manual order for B needs A, stock maintenance can resume making A as soon as the last required batch of A has been dispatched, even while B is still in progress.

@@ -43,6 +43,7 @@ public final class BigCraftingMenus {
 
     public static BigCraftingService service(ICraftingCPU cpu) {
         if (!(cpu instanceof TimeWheelCraftingCpuPool pool)) return null;
+        if (pool.standaloneExact() != null) return pool.standaloneExact();
         var c = controller(pool.getHost());
         return c == null ? null : c.bigCrafting();
     }
@@ -57,6 +58,13 @@ public final class BigCraftingMenus {
         for (var port : grid.getActiveMachines(TianshuSupercomputerPortBlockEntity.class)) {
             var c = port.getController();
             if (port.isLinkActive() && c != null && c.bigCrafting().available()) return c.bigCrafting();
+        }
+        // Standalone hosts publish the same pool through Thunderbolt, without a Tianshu port.
+        for (var cpu : grid.getCraftingService().getCpus()) {
+            if (cpu instanceof TimeWheelCraftingCpuPool pool && pool.standaloneExact() != null
+                    && pool.getHost().getGrid() == grid && pool.standaloneExact().available()) {
+                return pool.standaloneExact();
+            }
         }
         return null;
     }

@@ -860,6 +860,9 @@ public class AE2LightningTech {
             appeng.api.networking.GridServices.register(
                     com.moakiee.ae2lt.logic.management.NetworkDeviceIndex.class,
                     com.moakiee.ae2lt.logic.management.NetworkDeviceIndex.class);
+            appeng.api.networking.GridServices.register(
+                    com.moakiee.ae2lt.crafting.runtime.ProviderOrderPriorities.class,
+                    com.moakiee.ae2lt.crafting.runtime.ProviderOrderPriorities.class);
             com.moakiee.ae2lt.crafting.big.UselessBigIntegerCompat.initialize();
             com.moakiee.thunderbolt.api.crafting.CraftingPlanningEngines.registerExactBackend(
                     com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine.ID,

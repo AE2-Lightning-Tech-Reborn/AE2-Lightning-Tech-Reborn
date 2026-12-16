@@ -1802,5 +1802,10 @@
   "ae2lt.large_factory.diag.wrong_at": " · %s should be %s @ (%s)",
   "ae2lt.large_factory.diag.issue_at": " · %s @ (%s)",
   "ae2lt.large_factory.diag.more": " · %s more issue(s) highlighted in-world.",
-  "ae2lt.large_factory.diag.missing_summary": " · Missing: %s frame(s), %s casing/rear slot(s) (ordinary mode needs >=1 Pattern or Crystal Hatch)."
+  "ae2lt.large_factory.diag.missing_summary": " · Missing: %s frame(s), %s casing/rear slot(s) (ordinary mode needs >=1 Pattern or Crystal Hatch).",
+  "gui.ae2lt.crafting_status.dispatch_failure": "Could not confirm delivery or energy use. Check the machine before cancelling to avoid sending inputs twice.",
+  "gui.ae2lt.order_priority": "Order Priority (experimental)",
+  "gui.ae2lt.order_priority.current": "Order Priority (experimental) %s",
+  "gui.ae2lt.order_priority.hint": "Higher goes first per provider",
+  "gui.ae2lt.order_priority.defaults": "Manual 10, upkeep -10"
 }

@@ -121,10 +121,7 @@ public abstract class TimeWheelCraftingCPUMenuMixin extends AEBaseMenu implement
         }
     }
 
-    @Inject(
-            method = "removed(Lnet/minecraft/world/entity/player/Player;)V",
-            at = @At("TAIL"),
-            remap = true)
+    @Inject(method = "removed(Lnet/minecraft/world/entity/player/Player;)V", at = @At("TAIL"), remap = true)
     private void thunderbolt$removed(Player player, CallbackInfo ci) {
         if (this.thunderbolt$timeWheelCpu != null) {
             this.thunderbolt$timeWheelCpu.getCraftingLogic().removeListener(cpuChangeListener);

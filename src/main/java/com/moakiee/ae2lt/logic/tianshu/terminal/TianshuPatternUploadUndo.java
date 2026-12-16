@@ -1,11 +1,10 @@
 package com.moakiee.ae2lt.logic.tianshu.terminal;
+import com.moakiee.ae2lt.AE2LightningTech;
 
 import appeng.api.inventories.InternalInventory;
 import appeng.api.networking.IGrid;
 import appeng.helpers.patternprovider.PatternContainer;
 import appeng.helpers.patternprovider.PatternProviderLogicHost;
-import com.moakiee.ae2lt.AE2LightningTech;
-import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternPayload;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternRepository;
 import java.util.List;
@@ -49,7 +48,7 @@ public final class TianshuPatternUploadUndo {
                 target.getTerminalPatternInventory().getStackInSlot(slot), uploaded.copy());
     }
 
-    public void closedLoop(TianshuSupercomputerPortBlockEntity target, ClosedLoopPatternRepository repository,
+    public void closedLoop(TianshuTerminalEndpoint target, ClosedLoopPatternRepository repository,
             ClosedLoopPatternPayload payload, ItemStack uploaded) {
         last = new ClosedLoop(target, target.getGrid(), repository, payload, uploaded.copy());
     }
@@ -103,6 +102,6 @@ public final class TianshuPatternUploadUndo {
     private sealed interface Receipt permits Provider, ClosedLoop { }
     private record Provider(PatternContainer target, IGrid grid, int slot, ItemStack liveStack, ItemStack uploaded)
             implements Receipt { }
-    private record ClosedLoop(TianshuSupercomputerPortBlockEntity target, IGrid grid, ClosedLoopPatternRepository repository,
+    private record ClosedLoop(TianshuTerminalEndpoint target, IGrid grid, ClosedLoopPatternRepository repository,
             ClosedLoopPatternPayload payload, ItemStack uploaded) implements Receipt { }
 }

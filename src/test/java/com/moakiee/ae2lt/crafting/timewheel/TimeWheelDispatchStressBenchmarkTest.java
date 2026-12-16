@@ -2,6 +2,7 @@ package com.moakiee.ae2lt.crafting.timewheel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.lang.management.ManagementFactory;
 import java.lang.reflect.Field;
@@ -16,6 +17,8 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -46,6 +49,11 @@ import appeng.crafting.inv.ListCraftingInventory;
 import appeng.hooks.ticking.TickHandler;
 import appeng.me.service.CraftingService;
 
+import com.moakiee.ae2lt.api.crafting.timewheel.TimeWheelCraftingApi;
+import com.moakiee.ae2lt.api.crafting.timewheel.TimeWheelCraftingListener;
+import com.moakiee.ae2lt.api.crafting.timewheel.TimeWheelJobContext;
+import com.moakiee.ae2lt.api.crafting.timewheel.TimeWheelFastPath;
+import com.moakiee.thunderbolt.api.crafting.batch.IBatchCraftingProvider;
 import com.moakiee.ae2lt.mixin.thunderbolt.accessor.ElapsedTimeTrackerAccessor;
 
 /**
@@ -365,9 +373,269 @@ class TimeWheelDispatchStressBenchmarkTest {
             var inventory = (ListCraftingInventory) field(logic.getClass(), "inventory").get(logic);
             assertEquals(7, count[0], "first 7 copies must remain committed");
             assertEquals(7L, logic.getWaitingFor(out), "waitingFor must match committed copies");
-            assertEquals(200L - 14L, inventory.list.get(in), "remaining inputs must be reinjected cleanly");
+            assertEquals(200L - 16L, inventory.list.get(in), "the eighth copy has unknown ownership");
+            assertTrue(logic.isJobSuspended());
+            logic.setJobSuspended(false);
+            setCurrentTick(baseTick + 2);
+            pool.tickCraftingLogic(energyStats.proxy, service);
+            assertTrue(logic.isJobSuspended());
+            assertEquals(184L, inventory.list.get(in));
             assertEquals(14.0D, energyStats.totalModulatedPower, 0.01D,
                     "energy deducted must match exactly the 7 committed copies");
+        });
+    }
+
+    @Test
+    void uncertainHandoverStopsBothFallbackAndNextTick() throws Exception {
+        withAe2TestRuntime(() -> {
+            for (int scenario = 0; scenario < 3; scenario++) {
+                var host = hostFor(emptyLevel());
+                var pool = new TimeWheelCraftingCpuPool(host, Long.MAX_VALUE, 15, Long.MAX_VALUE, true);
+                var in = new TestKey("failure_in");
+                var out = new TestKey("failure_out");
+                var pattern = simplePattern(in, 1, out, 1);
+                boolean single = scenario == 0;
+                boolean illegal = scenario == 2;
+                long copies = single ? 1L : 16L;
+                var cpu = attachJob(pool, host, 15, out, copies,
+                        Map.of(pattern, copies), Map.of(in, copies));
+                long[] offered = {0};
+                var provider = new IBatchCraftingProvider() {
+                    @Override public List<IPatternDetails> getAvailablePatterns() { return List.of(pattern); }
+                    @Override public boolean isBusy() { return false; }
+                    @Override public long getBatchCapacity(IPatternDetails details) { return single ? 1 : 8; }
+                    @Override public long pushBatch(IPatternDetails details, KeyCounter[] inputs, long count) {
+                        offered[0] += count;
+                        if (illegal) return count + 1;
+                        throw new IllegalStateException("lost receipt");
+                    }
+                };
+                var energy = new EnergyCounter();
+                var service = craftingService(Map.of(pattern, List.of(provider)), energy.proxy);
+                var logic = cpu.getCraftingLogic();
+                for (int tick = 0; tick < 2; tick++) {
+                    setCurrentTick(TickHandler.instance().getCurrentTick() + 1);
+                    pool.tickCraftingLogic(energy.proxy, service);
+                    assertTrue(logic.isJobSuspended());
+                    logic.setJobSuspended(false);
+                }
+                var inventory = (ListCraftingInventory) field(logic.getClass(), "inventory").get(logic);
+                assertEquals(single ? 1 : 8, offered[0]);
+                assertEquals(copies - offered[0], inventory.list.get(in));
+                assertEquals(0L, logic.getWaitingFor(out));
+                assertEquals(0.0D, energy.totalModulatedPower);
+                logic.cancel();
+                assertFalse(logic.isJobSuspended());
+            }
+        });
+    }
+
+    @Test
+    void nativeBatchHonorsLivePolicyAndReportsAcceptedCopiesEvenWithFailingListener() throws Exception {
+        withAe2TestRuntime(() -> {
+            var host = hostFor(emptyLevel());
+            var pool = new TimeWheelCraftingCpuPool(host, Long.MAX_VALUE, 15, Long.MAX_VALUE, true);
+            var in = new TestKey("policy_in");
+            var out = new TestKey("policy_out");
+            var pattern = simplePattern(in, 1, out, 1);
+            var cpu = attachJob(pool, host, 15, out, 8, Map.of(pattern, 8L), Map.of(in, 8L));
+            var logic = cpu.getCraftingLogic();
+            var integrations = (TimeWheelJobIntegrations) field(logic.getClass(), "integrations").get(logic);
+            integrations.start(proxy(TimeWheelJobContext.class, Map.of()), null, null);
+            long[] accepted = {0}, reported = {0}, largestOffer = {0};
+            var provider = new IBatchCraftingProvider() {
+                @Override public List<IPatternDetails> getAvailablePatterns() { return List.of(pattern); }
+                @Override public boolean isBusy() { return false; }
+                @Override public long pushBatch(IPatternDetails details, KeyCounter[] inputs, long count) {
+                    largestOffer[0] = Math.max(largestOffer[0], count);
+                    accepted[0] += count;
+                    return 0;
+                }
+            };
+            var energy = new EnergyCounter();
+            var service = craftingService(Map.of(pattern, List.of(provider)), energy.proxy);
+            boolean[] allowed = {false};
+            var policies = TimeWheelCraftingApi.dispatchPolicies();
+            var listeners = TimeWheelCraftingApi.listeners();
+            try {
+                TimeWheelCraftingApi.registerDispatchPolicy((job, candidate) -> allowed[0]);
+                TimeWheelCraftingApi.registerListener(new TimeWheelCraftingListener() {
+                    @Override public void onPatternDispatched(TimeWheelJobContext job,
+                            IPatternDetails details, ICraftingProvider actual, long copies) {
+                        assertEquals(provider, actual);
+                        assertEquals(pattern, details);
+                        reported[0] += copies;
+                        throw new IllegalStateException("listener failed after acceptance");
+                    }
+                });
+                setCurrentTick(TickHandler.instance().getCurrentTick() + 1);
+                pool.tickCraftingLogic(energy.proxy, service);
+                assertEquals(0L, accepted[0]);
+                assertEquals(0L, reported[0]);
+                allowed[0] = true;
+                for (int i = 0; i < 20 && accepted[0] == 0; i++) {
+                    setCurrentTick(TickHandler.instance().getCurrentTick() + 1);
+                    pool.tickCraftingLogic(energy.proxy, service);
+                }
+                assertEquals(8L, accepted[0]);
+                assertEquals(8L, reported[0]);
+                assertEquals(8L, logic.getWaitingFor(out));
+                assertEquals(8.0D, energy.totalModulatedPower, 0.01D);
+                try {
+                    Class.forName("com.moakiee.thunderbolt.core.crafting.batch.BatchDispatchScope");
+                    assertEquals(8L, largestOffer[0]);
+                } catch (ClassNotFoundException legacy) {
+                    assertEquals(1L, largestOffer[0]);
+                }
+            } finally {
+                field(TimeWheelCraftingApi.class, "policies").set(null, policies);
+                field(TimeWheelCraftingApi.class, "listeners").set(null, listeners);
+            }
+        });
+    }
+
+    @Test
+    void busyFastPathDoesNotDisableANativeBatchSibling() throws Exception {
+        withAe2TestRuntime(() -> {
+            var host = hostFor(emptyLevel());
+            var pool = new TimeWheelCraftingCpuPool(host, Long.MAX_VALUE, 15, 4L, false);
+            var in = new TestKey("mixed_in");
+            var out = new TestKey("mixed_out");
+            var pattern = simplePattern(in, 1, out, 1);
+            var logic = attachJob(pool, host, 15, out, 8, Map.of(pattern, 8L),
+                    Map.of(in, 8L)).getCraftingLogic();
+            var integrations = (TimeWheelJobIntegrations) field(logic.getClass(), "integrations").get(logic);
+            integrations.start(proxy(TimeWheelJobContext.class, Map.of()), null, null);
+            var busy = new IBatchCraftingProvider() {
+                @Override public List<IPatternDetails> getAvailablePatterns() { return List.of(pattern); }
+                @Override public boolean isBusy() { return true; }
+                @Override public long pushBatch(IPatternDetails details, KeyCounter[] inputs, long count) {
+                    throw new AssertionError("busy fast provider received a generic offer");
+                }
+            };
+            var offers = new ArrayList<Long>();
+            var sibling = new IBatchCraftingProvider() {
+                @Override public List<IPatternDetails> getAvailablePatterns() { return List.of(pattern); }
+                @Override public boolean isBusy() { return false; }
+                @Override public long pushBatch(IPatternDetails details, KeyCounter[] inputs, long count) {
+                    offers.add(count);
+                    return 0;
+                }
+            };
+            var energy = new EnergyCounter();
+            var service = craftingService(Map.of(pattern, List.of(busy, sibling)), energy.proxy);
+            var registry = field(TimeWheelCraftingApi.class, "fastPaths");
+            var original = registry.get(null);
+            try {
+                TimeWheelCraftingApi.registerFastPath(busy.getClass(), ignored -> null);
+                // The first tick also initializes the provider revision cache.
+                for (int i = 0; i < 2; i++) {
+                    setCurrentTick(TickHandler.instance().getCurrentTick() + 1);
+                    pool.tickCraftingLogic(energy.proxy, service);
+                }
+                assertEquals(8L, logic.getWaitingFor(out));
+                try {
+                    Class.forName("com.moakiee.thunderbolt.core.crafting.batch.BatchDispatchScope");
+                    assertEquals(List.of(4L, 4L), offers);
+                } catch (ClassNotFoundException legacy) {
+                    assertEquals(java.util.Collections.nCopies(8, 1L), offers);
+                }
+            } finally {
+                registry.set(null, original);
+            }
+        });
+    }
+
+    @Test
+    void failedPowerSimulationReturnsAllInputsAndCanResume() throws Exception {
+        withAe2TestRuntime(() -> {
+            var level = emptyLevel();
+            var host = hostFor(level);
+            var pool = new TimeWheelCraftingCpuPool(host, Long.MAX_VALUE, 15, 8L, false);
+            var in = new TestKey("simulate_in");
+            var out = new TestKey("simulate_out");
+            var pattern = simplePattern(in, 1, out, 1);
+            var logic = attachJob(pool, host, 15, out, 8, Map.of(pattern, 8L),
+                    Map.of(in, 8L)).getCraftingLogic();
+            var provider = new ICraftingProvider() {
+                @Override public List<IPatternDetails> getAvailablePatterns() { return List.of(pattern); }
+                @Override public boolean isBusy() { return false; }
+                @Override public boolean pushPattern(IPatternDetails details, KeyCounter[] inputs) { return true; }
+            };
+            var energy = new EnergyCounter();
+            var service = craftingService(Map.of(pattern, List.of(provider)), energy.proxy);
+            energy.failSimulation = true;
+            assertEquals(0, logic.executeCrafting(8, service, energy.proxy, level));
+            var inventory = (ListCraftingInventory) field(logic.getClass(), "inventory").get(logic);
+            assertTrue(logic.isJobSuspended());
+            assertEquals(8L, inventory.list.get(in));
+            assertEquals(0L, logic.getWaitingFor(out));
+            assertEquals(0L, energy.modulateCalls);
+            energy.failSimulation = false;
+            logic.setJobSuspended(false);
+            for (int tick = 0; tick < 20 && logic.getWaitingFor(out) == 0; tick++) {
+                setCurrentTick(TickHandler.instance().getCurrentTick() + 1);
+                pool.tickCraftingLogic(energy.proxy, service);
+            }
+            assertEquals(8L, logic.getWaitingFor(out));
+            assertEquals(0L, inventory.list.get(in));
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void acceptanceSurvivesAnEnergyFailureWithoutRefundOrReplay(boolean fast) throws Exception {
+        withAe2TestRuntime(() -> {
+            var level = emptyLevel();
+            var host = hostFor(level);
+            var pool = new TimeWheelCraftingCpuPool(host, Long.MAX_VALUE, 15, 3L, fast);
+            var in = new TestKey("accepted_in");
+            var out = new TestKey("accepted_out");
+            var pattern = simplePattern(in, 1, out, 1);
+            var logic = attachJob(pool, host, 15, out, 8, Map.of(pattern, 8L),
+                    Map.of(in, 8L)).getCraftingLogic();
+            var integrations = (TimeWheelJobIntegrations) field(logic.getClass(), "integrations").get(logic);
+            integrations.start(proxy(TimeWheelJobContext.class, Map.of()), null, null);
+            var offers = new ArrayList<Long>();
+            var provider = new ICraftingProvider() {
+                @Override public List<IPatternDetails> getAvailablePatterns() { return List.of(pattern); }
+                @Override public boolean isBusy() { return false; }
+                @Override public boolean pushPattern(IPatternDetails details, KeyCounter[] inputs) {
+                    offers.add(1L);
+                    return true;
+                }
+            };
+            var energy = new EnergyCounter();
+            energy.failModulation = true;
+            var service = craftingService(Map.of(pattern, List.of(provider)), energy.proxy);
+            var registry = field(TimeWheelCraftingApi.class, "fastPaths");
+            var original = registry.get(null);
+            try {
+                if (fast) TimeWheelCraftingApi.registerFastPath(provider.getClass(), ignored -> new TimeWheelFastPath() {
+                    @Override public long capacity(TimeWheelJobContext job, IPatternDetails details, KeyCounter[] inputs) {
+                        return 3;
+                    }
+                    @Override public boolean dispatch(TimeWheelJobContext job, IPatternDetails details,
+                            KeyCounter[] inputs, long copies) {
+                        offers.add(copies);
+                        return true;
+                    }
+                });
+                // The pool's discovery visit admits only one ordinary copy. Exercise a full
+                // three-copy visit first and make the pool check for retries on the next tick.
+                setCurrentTick(TickHandler.instance().getCurrentTick() + 1);
+                assertEquals(fast ? 1 : 3, logic.executeCrafting(3, service, energy.proxy, level));
+                setCurrentTick(TickHandler.instance().getCurrentTick() + 1);
+                pool.tickCraftingLogic(energy.proxy, service);
+                var inventory = (ListCraftingInventory) field(logic.getClass(), "inventory").get(logic);
+                assertEquals(fast ? List.of(3L) : List.of(1L, 1L, 1L), offers);
+                assertTrue(logic.isJobSuspended());
+                assertEquals(5L, inventory.list.get(in));
+                assertEquals(3L, logic.getWaitingFor(out));
+                assertEquals(1L, energy.modulateCalls);
+            } finally {
+                registry.set(null, original);
+            }
         });
     }
 
@@ -533,6 +801,8 @@ class TimeWheelDispatchStressBenchmarkTest {
     private static final class EnergyCounter {
         private long simulateCalls;
         private long modulateCalls;
+        private boolean failModulation;
+        private boolean failSimulation;
         private double totalModulatedPower;
         private final IEnergyService proxy;
 
@@ -546,8 +816,10 @@ class TimeWheelDispatchStressBenchmarkTest {
                             Actionable mode = (Actionable) args[1];
                             if (mode == Actionable.SIMULATE) {
                                 simulateCalls++;
+                                if (failSimulation) throw new IllegalStateException("offline");
                             } else {
                                 modulateCalls++;
+                                if (failModulation) throw new IllegalStateException("lost energy receipt");
                                 totalModulatedPower += amt;
                             }
                             return amt;

@@ -4,6 +4,12 @@ package com.moakiee.ae2lt.crafting.report;
 public interface CraftingReportMenuState {
     boolean ae2lt$shouldShowReport();
 
+    boolean ae2lt$hasOrderPriority();
+
+    int ae2lt$orderPriority();
+
+    void ae2lt$setOrderPriority(int value);
+
     long ae2lt$getCalculationNanos();
 
     UnencodedLoopSync ae2lt$getUnencodedLoops();

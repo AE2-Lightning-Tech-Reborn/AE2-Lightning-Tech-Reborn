@@ -54,7 +54,7 @@ class MixinReflectionSupportTest {
 
     @Test
     void optionalCpuMixinsUseTheHardenedLocalHelper() throws Exception {
-        for (String name : new String[] {"AdvCraftingCpuLogicMixin", "ECOCraftingCpuLogicMixin"}) {
+        for (String name : new String[] {"AdvCraftingCpuLogicMixin"}) {
             String source = java.nio.file.Files.readString(java.nio.file.Path.of(
                     "src/main/java/com/moakiee/ae2lt/mixin/thunderbolt/" + name + ".java"));
             assertTrue(source.contains("import com.moakiee.ae2lt.util.MixinReflectionSupport;"));

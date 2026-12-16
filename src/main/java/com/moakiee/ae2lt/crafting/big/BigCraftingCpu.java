@@ -1,6 +1,8 @@
 package com.moakiee.ae2lt.crafting.big;
 
 import appeng.api.config.CpuSelectionMode;
+import appeng.me.service.CraftingService;
+import com.moakiee.ae2lt.crafting.runtime.ProviderOrderPriorities;
 import appeng.api.networking.crafting.*;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.AEKey;
@@ -14,13 +16,23 @@ import net.minecraft.network.chat.Component;
 import java.util.UUID;
 
 /** A normal task row in AE2's CPU monitor, backed by one exact escrow. */
-public final class BigCraftingCpu implements ICraftingCPU, ICraftingLink {
+public final class BigCraftingCpu implements ICraftingCPU, ICraftingLink, ProviderOrderPriorities.Order {
     private final BigCraftingService service;
     private final BigCraftingJob job;
 
     BigCraftingCpu(BigCraftingService service, BigCraftingJob job) {
         this.service = service;
         this.job = job;
+    }
+
+    @Override
+    public int orderPriority() {
+        return job.orderPriority;
+    }
+
+    @Override
+    public void indexPending(ProviderOrderPriorities index, CraftingService crafting) {
+        if (isBusy()) service.indexPending(index, crafting);
     }
 
     public BigCraftingJob job() {
