@@ -110,6 +110,18 @@ public class ProviderTarget extends TargetAddress {
         return resolved;
     }
 
+    /** Dedicated crafting machines own their entire plan, even when they also support batching. */
+    @Nullable
+    final PatternProviderTarget resolveOrderedStorageTarget(ServerLevel level, IActionSource source) {
+        if (resolveAdapter(level) != AE2NativeMachineAdapter.INSTANCE) return null;
+        var blockEntity = resolveBlockEntity(level);
+        if (blockEntity == null) return null;
+        var entry = resolveNativeEntry(level, boundFace(), blockEntity);
+        long now = level.getGameTime();
+        if (entry.craftingMachine(now) != null) return null;
+        return entry.patternTarget(level, blockEntity, source, now);
+    }
+
     @Nullable
     public final PatternProviderTarget resolveStorageTarget(
             ServerLevel level,
@@ -871,7 +883,13 @@ public class ProviderTarget extends TargetAddress {
             boolean fullyInserted,
             boolean globalAbort,
             boolean requestLimited,
-            BaselineStatus baselineStatus) {
+            BaselineStatus baselineStatus,
+            boolean partialUnderOneCopy) {
+        public BatchStepResult(long ownedCopies, int attemptedCopies, boolean fullyInserted,
+                boolean globalAbort, boolean requestLimited, BaselineStatus baselineStatus) {
+            this(ownedCopies, attemptedCopies, fullyInserted, globalAbort, requestLimited, baselineStatus, false);
+        }
+
         private static final BatchStepResult EMPTY =
                 new BatchStepResult(
                         0L, 0, false, false, false, BaselineStatus.NONE);
@@ -898,7 +916,8 @@ public class ProviderTarget extends TargetAddress {
                     chunk.fullyInserted(),
                     chunk.globalAbort(),
                     requestLimited,
-                    baselineStatus);
+                    baselineStatus,
+                    chunk.partialUnderOneCopy());
         }
 
         public boolean acceptedFullChunk() {

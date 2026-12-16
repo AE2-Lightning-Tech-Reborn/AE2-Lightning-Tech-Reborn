@@ -305,7 +305,7 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
                     ? refreshDirectStorage(be, now)
                     : directStorage(be, now);
             if (direct != null) {
-                patternTarget = new DirectPatternProviderTarget(direct, source);
+                patternTarget = new DirectPatternProviderTarget(direct, source, null);
                 patternTargetSource = source;
                 patternTargetRefreshTick = ProviderCacheRefresh.next(pos, now);
                 return patternTarget;
@@ -339,7 +339,7 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
                 return null;
             }
             patternTarget = multi != null
-                    ? new DirectPatternProviderTarget(new CompositeStorage(multi), source)
+                    ? new DirectPatternProviderTarget(new CompositeStorage(multi), source, multi.keySet())
                     : new SingleTypePatternProviderTarget(firstType, firstWrapper, source);
             patternTargetSource = source;
             patternTargetRefreshTick = ProviderCacheRefresh.next(pos, now);
@@ -470,8 +470,19 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
         }
     }
 
+    private interface NativePatternTarget extends PatternProviderTarget {
+        boolean supportsType(AEKeyType type, AEKeyType acceptedType);
+    }
+
     private record DirectPatternProviderTarget(
-            MEStorage storage, IActionSource source) implements PatternProviderTarget {
+            MEStorage storage, IActionSource source, @Nullable Set<AEKeyType> supportedTypes)
+            implements NativePatternTarget {
+        @Override
+        public boolean supportsType(AEKeyType type, AEKeyType acceptedType) {
+            // Direct ME storage has no declared channels. Only trust the type already accepted.
+            return supportedTypes == null ? type == acceptedType : supportedTypes.contains(type);
+        }
+
         @Override
         public long insert(AEKey what, long amount, Actionable type) {
             return storage.insert(what, amount, type, source);
@@ -492,7 +503,12 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
     }
 
     private record SingleTypePatternProviderTarget(
-            AEKeyType keyType, MEStorage storage, IActionSource source) implements PatternProviderTarget {
+            AEKeyType keyType, MEStorage storage, IActionSource source) implements NativePatternTarget {
+        @Override
+        public boolean supportsType(AEKeyType type, AEKeyType acceptedType) {
+            return type == keyType;
+        }
+
         @Override
         public long insert(AEKey what, long amount, Actionable type) {
             if (what.getType() != keyType) {
@@ -872,6 +888,57 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
             return new PushResult(1, overflow != null ? overflow : List.of());
         }
 
+        return commitPlannedCopies(target, baseInputs, maxCopies);
+    }
+
+    /** One simulated partial fit can start one copy, but only a real insert transfers ownership. */
+    static PushResult pushPartialSingleInput(PatternProviderTarget target, PlannedInputs inputs) {
+        return inputs.keys().length == 1 ? commitPlannedCopies(target, inputs, 1) : PushResult.REJECTED;
+    }
+
+    /**
+     * Last resort for an overloaded provider after normal dispatch was rejected.
+     * Inserting A can enable B or raise its limit. Require a full prefix,
+     * an idle target and a route for every input before committing one copy.
+     */
+    static PushResult pushOrderedCopy(
+            PatternProviderTarget target, PlannedInputs inputs, Set<AEKey> patternInputs) {
+        var keys = inputs.keys();
+        var amounts = inputs.amounts();
+        if (keys.length < 2) return PushResult.REJECTED;
+
+        // In an item/fluid pair the two machines can need opposite orders,
+        // regardless of how the processing pattern was encoded.
+        long first = target.insert(keys[0], amounts[0], Actionable.SIMULATE);
+        if (first == 0 && keys.length == 2 && keys[0].getType() != keys[1].getType()
+                && target.insert(keys[1], amounts[1], Actionable.SIMULATE) == amounts[1]) {
+            inputs = new PlannedInputs(new AEKey[]{keys[1], keys[0]}, new long[]{amounts[1], amounts[0]});
+        } else {
+            if (first < amounts[0]) return PushResult.REJECTED;
+            int i = 1;
+            while (i < keys.length && target.insert(keys[i], amounts[i], Actionable.SIMULATE) == amounts[i]) {
+                i++;
+            }
+            if (i == keys.length) return PushResult.REJECTED;
+        }
+
+        if (target instanceof NativePatternTarget nativeTarget) {
+            for (var key : keys) {
+                if (!nativeTarget.supportsType(key.getType(), inputs.keys()[0].getType())) {
+                    return PushResult.REJECTED;
+                }
+            }
+        }
+        if (target.containsPatternInput(patternInputs)) return PushResult.REJECTED;
+        return commitPlannedCopies(target, inputs, 1);
+    }
+
+    private static PushResult commitPlannedCopies(
+            PatternProviderTarget target, PlannedInputs inputs, int maxCopies) {
+        var keys = inputs.keys();
+        var amounts = inputs.amounts();
+        int count = keys.length;
+        long copies = maxCopies;
         boolean insertedAny = false;
         for (int i = 0; i < count; i++) {
             long scaled = amounts[i] * copies;
