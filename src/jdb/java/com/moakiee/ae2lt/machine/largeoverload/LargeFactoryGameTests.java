@@ -580,16 +580,22 @@ public final class LargeFactoryGameTests {
                     "completed work cannot exhaust an unlimited core");
             h.assertTrue(LargeFactoryExecutor.execute(f.hatch, entry, Map.of(STONE, 1L), 1, produced -> true, false) == 0,
                     "unlimited core refuses unpaid work");
-            var provider = com.moakiee.ae2lt.integration.neoeco.NeoEcoIntegration.processingBatchProviders().apply(f.hatch);
-            long offer = 3_000_000_000L;
+            // The hatch caches available stock per tick. Direct fixture writes bypass the hatch.
             f.store.put(LightningKey.HIGH_VOLTAGE, 4096);
-            h.assertTrue(provider != null && provider.getBatchCapacity(entry.pattern) >= offer,
-                    "ECO can offer a long-sized batch to a T4 hatch");
-            long leftover = provider.pushBatch(entry.pattern, f.inputs(1), offer);
-            h.assertTrue(leftover == offer - 4096 && f.hatch.account().resources.getOrDefault(DIAMOND, 0L) == 8192
-                    && f.store.get(LightningKey.HIGH_VOLTAGE) == 0 && f.controller.energyStored() == 60_000_000 - 4096 * 20,
-                    "ECO receives the unpaid remainder and the hatch owns only the paid outputs");
-            h.succeed();
+            h.runAfterDelay(1, () -> {
+                var provider = com.moakiee.ae2lt.integration.neoeco.NeoEcoIntegration.processingBatchProviders().apply(f.hatch);
+                long offer = 3_000_000_000L;
+                h.assertTrue(provider != null && provider.getBatchCapacity(entry.pattern) >= offer,
+                        "ECO can offer a long-sized batch to a T4 hatch");
+                long leftover = provider.pushBatch(entry.pattern, f.inputs(1), offer);
+                h.assertTrue(leftover == offer - 4096, "ECO must receive the unpaid remainder, got " + leftover);
+                h.assertTrue(f.hatch.account().resources.getOrDefault(DIAMOND, 0L) == 8192,
+                        "the hatch must own the output of exactly 4096 copies");
+                h.assertTrue(f.store.get(LightningKey.HIGH_VOLTAGE) == 0, "each accepted copy costs one HV lightning");
+                h.assertTrue(f.controller.energyStored() == 60_000_000 - 4096 * 20,
+                        "only accepted copies consume FE");
+                h.succeed();
+            });
         });
     }
 
