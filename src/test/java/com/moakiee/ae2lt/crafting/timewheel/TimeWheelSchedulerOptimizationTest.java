@@ -55,7 +55,7 @@ import com.mojang.serialization.MapCodec;
 /**
  * Deterministic unit tests for Phase-2 TimeWheel CPU scheduling optimizations:
  * O(1)/O(log B) polling, lazy unschedule, reinject wake suppression vs real insert wake,
- * bounded busy backoff with early wake on output return, and adapterEpoch cache invalidation.
+ * bounded busy backoff with early wake on output return, and provider-revision cache invalidation.
  */
 class TimeWheelSchedulerOptimizationTest {
 
@@ -273,38 +273,6 @@ class TimeWheelSchedulerOptimizationTest {
 
             assertEquals(List.of(pHigh, pMid, pLow), dispatchOrder,
                     "prioritized tasks must dispatch strictly in descending priority order");
-        });
-    }
-
-    @Test
-    void adapterEpochBumpInvalidatesCrossTickNonBatchCache() throws Exception {
-        withAe2TestRuntime(() -> {
-            var level = emptyLevel();
-            var host = hostFor(level);
-            var pool = new TimeWheelCraftingCpuPool(host, Long.MAX_VALUE, 64, Long.MAX_VALUE, true);
-
-            var in = new TestKey("ep_in");
-            var out = new TestKey("ep_out");
-            var pattern = simplePattern(in, 1, out, 1);
-            var cpu = attachJob(pool, host, 64, out, 10L, Map.of(pattern, 10L), Map.of(in, 10L));
-            var logic = cpu.getCraftingLogic();
-
-            @SuppressWarnings("unchecked")
-            var nonBatch = (Set<IPatternDetails>) field(logic.getClass(), "nonBatchTasks").get(logic);
-            field(logic.getClass(), "cachedPoolAdapterEpoch").setLong(logic, pool.adapterEpoch());
-            nonBatch.add(pattern);
-            assertTrue(nonBatch.contains(pattern));
-
-            pool.bumpAdapterEpoch();
-            var energy = infiniteEnergy();
-            var service = craftingService(Map.of(pattern, List.of()), energy);
-            long base = TickHandler.instance().getCurrentTick();
-            setCurrentTick(base + 1);
-            pool.tickCraftingLogic(energy, service);
-
-            assertEquals(pool.adapterEpoch(),
-                    field(logic.getClass(), "cachedPoolAdapterEpoch").getLong(logic));
-            assertFalse(pool.adapterEpoch() == 0L);
         });
     }
 
