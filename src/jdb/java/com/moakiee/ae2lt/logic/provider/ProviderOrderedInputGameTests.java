@@ -3,6 +3,7 @@ package com.moakiee.ae2lt.logic.provider;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.function.LongSupplier;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -59,27 +60,62 @@ public final class ProviderOrderedInputGameTests {
 
     @GameTest(template = "wireless_io_empty", timeoutTicks = 160)
     public static void adjacentSingle(GameTestHelper helper) {
-        check(helper, false, false, 0);
+        check(helper, false, false, 0, 1);
     }
 
     @GameTest(template = "wireless_io_empty", timeoutTicks = 160)
     public static void adjacentBatch(GameTestHelper helper) {
-        check(helper, false, true, 0);
+        check(helper, false, true, 0, 2);
     }
 
     @GameTest(template = "wireless_io_empty", timeoutTicks = 160)
     public static void wirelessSingle(GameTestHelper helper) {
-        check(helper, true, false, 0);
+        check(helper, true, false, 0, 2);
     }
 
     @GameTest(template = "wireless_io_empty", timeoutTicks = 160)
     public static void wirelessBatch(GameTestHelper helper) {
-        check(helper, true, true, 0);
+        check(helper, true, true, 0, 7);
+    }
+
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 160)
+    public static void adjacentImmediate(GameTestHelper helper) {
+        check(helper, false, true, 0, 0);
+    }
+
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 160)
+    public static void wirelessImmediate(GameTestHelper helper) {
+        check(helper, true, true, 0, 0);
+    }
+
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 160)
+    public static void wirelessNextTick(GameTestHelper helper) {
+        check(helper, true, true, 0, 1);
+    }
+
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 160)
+    public static void wirelessSlow(GameTestHelper helper) {
+        check(helper, true, true, 0, 20);
+    }
+
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 160)
+    public static void adjacentSlow(GameTestHelper helper) {
+        check(helper, false, true, 0, 20);
+    }
+
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 520)
+    public static void adjacentBlocked(GameTestHelper helper) {
+        check(helper, false, true, 0, 400);
+    }
+
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 520)
+    public static void wirelessBlocked(GameTestHelper helper) {
+        check(helper, true, true, 0, 400);
     }
 
     @GameTest(template = "wireless_io_empty", timeoutTicks = 160)
     public static void partialSecondInputMatchesVanilla(GameTestHelper helper) {
-        check(helper, false, true, 1);
+        check(helper, false, true, 1, 7);
     }
 
     @GameTest(template = "wireless_io_empty", timeoutTicks = 100)
@@ -185,19 +221,18 @@ public final class ProviderOrderedInputGameTests {
         return (OverloadedPatternProviderBlockEntity) helper.getBlockEntity(pos);
     }
 
-    private static Machine placeMachine(GameTestHelper helper, BlockPos pos, long beforeA) {
+    private static Machine placeMachine(GameTestHelper helper, BlockPos pos, long beforeA, int delay) {
         helper.setBlock(pos.below(), Blocks.STONE);
         helper.setBlock(pos, Blocks.BELL);
-        var machine = new Machine();
-        machine.beforeA = beforeA;
+        var machine = new Machine(helper.getLevel()::getGameTime, beforeA, delay);
         MACHINES.put((BellBlockEntity) helper.getBlockEntity(pos), machine);
         return machine;
     }
 
-    private static void check(GameTestHelper helper, boolean wireless, boolean batch, int beforeA) {
+    private static void check(GameTestHelper helper, boolean wireless, boolean batch, int beforeA, int delay) {
         var pos = new BlockPos(2, 2, 2);
         var machinePos = pos.south(wireless ? 3 : 1);
-        var machine = placeMachine(helper, machinePos, beforeA);
+        var machine = placeMachine(helper, machinePos, beforeA, delay);
         var provider = placeProvider(helper, pos);
         provider.setProviderMode(wireless ? ProviderMode.WIRELESS : ProviderMode.NORMAL);
         provider.setAdaptiveBatchEnabled(batch);
@@ -212,7 +247,7 @@ public final class ProviderOrderedInputGameTests {
         provider.getExposedPatternInventory().setItemDirect(0, encoded.copy());
         if (beforeA > 0) {
             var other = pos.east(5);
-            var control = placeMachine(helper, other.south(), beforeA);
+            var control = placeMachine(helper, other.south(), beforeA, delay);
             helper.setBlock(other.east(), AEBlocks.CREATIVE_ENERGY_CELL.block());
             helper.setBlock(other, AEBlocks.PATTERN_PROVIDER.block().defaultBlockState()
                     .setValue(PatternProviderBlock.PUSH_DIRECTION, PushDirection.SOUTH));
@@ -223,7 +258,6 @@ public final class ProviderOrderedInputGameTests {
                 helper.assertTrue(vanilla.pushPattern(vanilla.getAvailablePatterns().getFirst(), control.inputs())
                         && control.first == 2 && control.second == beforeA, "vanilla first transfer");
             });
-            helper.runAfterDelay(50, () -> control.ready = true);
             helper.runAfterDelay(109, () -> {
                 helper.assertTrue(control.first == 2 && control.second == 3, "vanilla retry failed");
             });
@@ -235,15 +269,20 @@ public final class ProviderOrderedInputGameTests {
             var inputs = machine.inputs();
             if (batch) {
                 helper.assertTrue(logic.pushBatch(pattern, inputs, 64L) == 63L, "must own exactly one copy");
-                helper.assertTrue(logic.pushBatch(pattern, inputs, 63L) == 63L, "A was sent again");
+                if (delay > 0) helper.assertTrue(logic.pushBatch(pattern, inputs, 63L) == 63L, "A was sent again");
             } else {
                 helper.assertTrue(logic.pushPattern(pattern, inputs), "single copy rejected");
             }
-            helper.assertTrue(machine.first == 2 && machine.second == beforeA, "incorrect first transfer");
+            helper.assertTrue(machine.first == 2 && machine.second == (delay == 0 ? 3 : beforeA), "incorrect first transfer");
         });
-        helper.runAfterDelay(50, () -> machine.ready = true);
-        helper.runAfterDelay(110, () -> {
+        helper.runAfterDelay(110 + delay, () -> {
+            long elapsed = machine.end - machine.start;
+            System.out.println("ORDERED_TIMING wireless=" + wireless + " batch=" + batch + " delay=" + delay
+                    + " elapsed=" + elapsed + " attempts=" + machine.attempts);
             helper.assertTrue(machine.first == 2 && machine.second == 3, "missing or duplicate inputs");
+            helper.assertTrue(elapsed >= delay && elapsed <= delay + (delay > 20 ? 20 : 0), "late input: " + elapsed);
+            if (delay <= 20) helper.assertTrue(machine.attempts == delay + 1, "duplicate or skipped attempt");
+            if (delay == 400) helper.assertTrue(machine.attempts < 150, "no backoff");
             helper.succeed();
         });
     }
@@ -253,8 +292,18 @@ public final class ProviderOrderedInputGameTests {
         final AEItemKey b = AEItemKey.of(Items.COBBLESTONE);
         long first;
         long second;
-        long beforeA;
-        boolean ready;
+        final LongSupplier clock;
+        final long beforeA;
+        final int delay;
+        long start;
+        long end;
+        int attempts;
+
+        Machine(LongSupplier clock, long beforeA, int delay) {
+            this.clock = clock;
+            this.beforeA = beforeA;
+            this.delay = delay;
+        }
 
         KeyCounter[] inputs() {
             var inputs = new KeyCounter[]{new KeyCounter(), new KeyCounter()};
@@ -267,12 +316,21 @@ public final class ProviderOrderedInputGameTests {
         public long insert(AEKey key, long amount, Actionable mode, IActionSource source) {
             if (a.equals(key)) {
                 long accepted = Math.min(amount, 128 - first);
-                if (mode == Actionable.MODULATE) first += accepted;
+                if (mode == Actionable.MODULATE) {
+                    if (first == 0) start = clock.getAsLong();
+                    first += accepted;
+                }
                 return accepted;
             }
             if (b.equals(key)) {
-                long accepted = Math.min(amount, Math.max(0, (first == 2 && ready ? 3 : beforeA) - second));
-                if (mode == Actionable.MODULATE) second += accepted;
+                long now = clock.getAsLong();
+                boolean ready = first == 2 && now - start >= delay;
+                long accepted = Math.min(amount, Math.max(0, (ready ? 3 : beforeA) - second));
+                if (mode == Actionable.MODULATE) {
+                    attempts++;
+                    second += accepted;
+                    if (second == 3) end = now;
+                }
                 return accepted;
             }
             return 0;

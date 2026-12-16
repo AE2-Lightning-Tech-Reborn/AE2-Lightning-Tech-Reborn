@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.logic.provider;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashMap;
@@ -211,6 +212,38 @@ class ProviderTargetProbingTest {
             assertEquals(1, tinySlot.simulateCalls,
                     "0 < sim < amount0 proves 1 copy cannot fit atomically in a single SIMULATE");
         }
+    }
+
+    @Test
+    void singleInputFallbackOnlyOwnsOneCopyAfterRealProgress() {
+        var planned = plannedOf(patternOf(new GenericStack(IRON, 128)));
+        var slot = new CountingCapacityTarget(Map.of(IRON, 64L));
+
+        var accepted = AE2NativeMachineAdapter.pushPartialSingleInput(slot, planned);
+        assertEquals(1L, accepted.acceptedCopies());
+        assertEquals(64L, slot.inserted(IRON));
+        assertEquals(List.of(new GenericStack(IRON, 64)), accepted.overflow());
+
+        var rejected = AE2NativeMachineAdapter.pushPartialSingleInput(slot, planned);
+        assertEquals(0L, rejected.acceptedCopies());
+        assertTrue(rejected.overflow().isEmpty());
+        assertEquals(64L, slot.inserted(IRON));
+    }
+
+    @Test
+    void wirelessPartialFitOnlyStartsACopyWhenNoWholeCopyWasAccepted() {
+        var rejected = new WirelessBatchStep().push(8, 0, false, false, () -> false,
+                copies -> ProviderTarget.BatchChunk.PARTIAL_UNDER_ONE_COPY);
+        assertEquals(0L, rejected.ownedCopies());
+        assertTrue(rejected.partialUnderOneCopy());
+
+        int[] calls = {0};
+        var partialTail = new WirelessBatchStep().push(8, 0, false, false, () -> false,
+                copies -> ++calls[0] == 1 ? new ProviderTarget.BatchChunk(copies, true, false)
+                        : ProviderTarget.BatchChunk.PARTIAL_UNDER_ONE_COPY);
+        assertEquals(2, calls[0]);
+        assertEquals(1L, partialTail.ownedCopies());
+        assertFalse(partialTail.partialUnderOneCopy());
     }
 
     @Test

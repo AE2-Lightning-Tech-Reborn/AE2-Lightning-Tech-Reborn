@@ -27,6 +27,7 @@ import appeng.crafting.inv.ListCraftingInventory;
 import appeng.menu.locator.MenuLocators;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity;
 import com.moakiee.ae2lt.item.OverloadPatternItem;
+import com.moakiee.ae2lt.logic.provider.OverloadedPatternProviderLogic;
 import com.moakiee.ae2lt.logic.tianshu.terminal.ProcessingPatternEncodingType;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuEncodingMode;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuWirelessPatternEncodingTermMenuHost;
@@ -52,11 +53,14 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.items.IItemHandlerModifiable;
 
-/** Real terminal menus and Re-Avaritia machine ticks; never included in the release JAR. */
+/** Real terminal menus and compressor ticks; never included in the release JAR. */
 @GameTestHolder("ae2lt_overload_refill")
 @PrefixGameTestTemplate(false)
 public final class OverloadQuantityRefillGameTests {
@@ -308,15 +312,49 @@ public final class OverloadQuantityRefillGameTests {
 
     @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 180)
     public static void adjacentCompressorReceivesEveryTick(GameTestHelper helper) {
-        compressor(helper, false);
+        compressor(helper, false, false, false);
     }
 
     @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 180)
     public static void wirelessCompressorReceivesEveryTick(GameTestHelper helper) {
-        compressor(helper, true);
+        compressor(helper, true, false, false);
     }
 
-    private static void compressor(GameTestHelper helper, boolean wireless) {
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 500)
+    public static void adjacentNeutronBatch(GameTestHelper helper) {
+        compressor(helper, false, true, false);
+    }
+
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 500)
+    public static void wirelessNeutronBatch(GameTestHelper helper) {
+        compressor(helper, true, true, false);
+    }
+
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 1300)
+    public static void adjacentQuantumBatch(GameTestHelper helper) {
+        compressor(helper, false, true, true);
+    }
+
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 1300)
+    public static void wirelessQuantumBatch(GameTestHelper helper) {
+        compressor(helper, true, true, true);
+    }
+
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 180)
+    public static void adjacentQuantumSingle(GameTestHelper helper) {
+        compressor(helper, false, false, true);
+    }
+
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 180)
+    public static void wirelessQuantumSingle(GameTestHelper helper) {
+        compressor(helper, true, false, true);
+    }
+
+    private static void compressor(GameTestHelper helper, boolean wireless, boolean batch, boolean quantum) {
+        if (quantum && !ModList.get().isLoaded("extendedcrafting")) {
+            helper.succeed();
+            return;
+        }
         var level = helper.getLevel();
         var relative = new BlockPos(2, 2, 2);
         var pos = helper.absolutePos(relative);
@@ -325,50 +363,103 @@ public final class OverloadQuantityRefillGameTests {
                 .setValue(PatternProviderBlock.PUSH_DIRECTION, PushDirection.SOUTH));
         var provider = (OverloadedPatternProviderBlockEntity) level.getBlockEntity(pos);
         var targetPos = wireless ? pos.south(3) : pos.south();
-        var block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("avaritia:neutron_compressor"));
+        var id = quantum ? "extendedcrafting:compressor" : "avaritia:neutron_compressor";
+        var block = BuiltInRegistries.BLOCK.getOptional(ResourceLocation.parse(id)).orElseThrow();
         level.setBlockAndUpdate(targetPos, block.defaultBlockState());
+        var machine = level.getBlockEntity(targetPos);
+        IItemHandlerModifiable handler;
         try {
-            // New compressors start with every side disabled; enable their normal passive ports.
-            var machine = level.getBlockEntity(targetPos);
-            var cycle = machine.getClass().getMethod("cycleSideModeForNeutronCollector", Direction.class);
-            for (var direction : Direction.values()) cycle.invoke(machine, direction);
+            handler = (IItemHandlerModifiable) machine.getClass().getMethod("getInventory").invoke(machine);
         } catch (ReflectiveOperationException failure) {
             throw new RuntimeException(failure);
         }
+        if (quantum) {
+            // The default input limit only allows accumulation with a matching catalyst.
+            var catalyst = BuiltInRegistries.ITEM.getOptional(
+                    ResourceLocation.parse("extendedcrafting:ultimate_catalyst")).orElseThrow();
+            // Only slot 1 accepts automation. Preload slot 2 as a player would.
+            handler.setStackInSlot(2, new ItemStack(catalyst));
+            var energy = level.getCapability(Capabilities.EnergyStorage.BLOCK, targetPos, Direction.NORTH);
+            // The completion tick also requires positive stored energy after the 5M FE cost.
+            helper.assertTrue(energy != null && energy.receiveEnergy(5_000_001, false) == 5_000_001,
+                    "could not charge quantum compressor");
+        } else {
+            try {
+                // Re-Avaritia starts with every side disabled. Enable its passive ports.
+                var cycle = machine.getClass().getMethod("cycleSideModeForNeutronCollector", Direction.class);
+                for (var direction : Direction.values()) cycle.invoke(machine, direction);
+            } catch (ReflectiveOperationException failure) {
+                throw new RuntimeException(failure);
+            }
+        }
+        provider.setAdaptiveBatchEnabled(batch);
         provider.setReturnMode(OverloadedPatternProviderBlockEntity.ReturnMode.OFF);
         if (wireless) {
             provider.setProviderMode(OverloadedPatternProviderBlockEntity.ProviderMode.WIRELESS);
             helper.assertTrue(provider.addOrUpdateConnection(level.dimension(), targetPos, Direction.NORTH),
                     "compressor connected");
         }
+        // Default iron recipes need 16 stacks (last 40) or 157 stacks (last 16).
+        int recipeSize = quantum ? 10_000 : 1_000;
+        int amount = batch ? recipeSize : 100_000;
+        var singularity = BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(
+                quantum ? "extendedcrafting:singularity" : "avaritia:singularity")).orElseThrow();
         var source = PatternDetailsHelper.encodeProcessingPattern(
-                List.of(new GenericStack(AEItemKey.of(Items.STONE), 100000)),
-                List.of(new GenericStack(AEItemKey.of(Items.DIAMOND), 1)));
+                List.of(new GenericStack(AEItemKey.of(Items.IRON_INGOT), amount)),
+                List.of(new GenericStack(AEItemKey.of(singularity), 1)));
         var conversion = new PatternConversionService();
         var parsed = new Ae2PlainPatternResolver(level).resolve(source);
         var overload = conversion.createOverloadPatternStack((OverloadPatternItem) ModItems.OVERLOAD_PATTERN.get(),
                 parsed, conversion.createDefaultEncoding(parsed));
         provider.getExposedPatternInventory().setItemDirect(0, overload);
         helper.runAfterDelay(40, () -> {
-            var logic = provider.getLogic();
+            var logic = (OverloadedPatternProviderLogic) provider.getLogic();
             logic.updatePatterns();
             var pattern = logic.getAvailablePatterns().getFirst();
             var inputs = new KeyCounter[] {new KeyCounter()};
-            inputs[0].add(AEItemKey.of(Items.STONE), 100000);
-            helper.assertTrue(logic.pushPattern(pattern, inputs), "large input admitted with provider-owned remainder");
-        });
-        helper.runAfterDelay(100, () -> {
-            var machine = level.getBlockEntity(targetPos);
-            try {
-                long received = ((Number) machine.getClass().getMethod("getMaterialCount").invoke(machine)).longValue();
-                System.out.println("OVERLOAD_REFILL_OBSERVED wireless=" + wireless + " elapsed=60 material=" + received);
-                helper.assertTrue(received >= 59 * 64,
-                        "machine should receive close to one stack per tick while consuming: " + received);
-            } catch (ReflectiveOperationException failure) {
-                throw new RuntimeException(failure);
+            inputs[0].add(AEItemKey.of(Items.IRON_INGOT), amount);
+            helper.assertTrue(provider.getMainNode().isActive(), "provider offline");
+            if (batch) {
+                helper.assertTrue(logic.getBatchCapacity(pattern) > 1, "batch dispatch disabled");
+                helper.assertTrue(logic.pushBatch(pattern, inputs, 64) == 63, id + " must accept one copy");
+                helper.assertTrue(logic.pushBatch(pattern, inputs, 63) == 63, id + " took extra work");
+            } else {
+                helper.assertTrue(logic.pushPattern(pattern, inputs), "large input admitted with provider-owned remainder");
             }
-            helper.succeed();
         });
+        int sample = quantum ? 60 : 14;
+        helper.runAfterDelay(40 + sample, () -> {
+            long received = materialCount(machine);
+            System.out.println("OVERLOAD_REFILL_OBSERVED machine=" + id + " batch=" + batch
+                    + " wireless=" + wireless + " elapsed=" + sample + " material=" + received);
+            // EC looks up its recipe before copying the first stack to its material filter.
+            helper.assertTrue(received == (sample - (quantum ? 1 : 0)) * 64L,
+                    "machine missed a refill while consuming: " + received);
+            if (!batch) helper.succeed();
+        });
+        if (!batch) return;
+        int fillTicks = Math.ceilDiv(amount, 64) + (quantum ? 1 : 0);
+        helper.runAfterDelay(40 + fillTicks, () -> {
+            helper.assertTrue(materialCount(machine) == amount && handler.getStackInSlot(1).isEmpty(),
+                    id + " lost or duplicated the tail after " + fillTicks + " ticks: " + materialCount(machine));
+        });
+        helper.succeedWhen(() -> {
+            var output = handler.getStackInSlot(0);
+            helper.assertTrue(output.getCount() == 1 && output.is(singularity),
+                    id + " did not make a singularity: " + output);
+            helper.assertTrue(materialCount(machine) == 0 && handler.getStackInSlot(1).isEmpty(),
+                    id + " unexpected leftover iron");
+            System.out.println("OVERLOAD_REFILL_COMPLETE machine=" + id + " wireless=" + wireless
+                    + " fillTicks=" + fillTicks + " material=" + amount + " output=" + output);
+        });
+    }
+
+    private static long materialCount(Object machine) {
+        try {
+            return ((Number) machine.getClass().getMethod("getMaterialCount").invoke(machine)).longValue();
+        } catch (ReflectiveOperationException failure) {
+            throw new RuntimeException(failure);
+        }
     }
 
     private static long inputAmount(IPatternDetails details) {

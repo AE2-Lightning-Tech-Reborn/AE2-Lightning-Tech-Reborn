@@ -930,7 +930,13 @@ public class ProviderTarget extends TargetAddress {
             boolean fullyInserted,
             boolean globalAbort,
             boolean requestLimited,
-            BaselineStatus baselineStatus) {
+            BaselineStatus baselineStatus,
+            boolean partialUnderOneCopy) {
+        public BatchStepResult(long ownedCopies, int attemptedCopies, boolean fullyInserted,
+                boolean globalAbort, boolean requestLimited, BaselineStatus baselineStatus) {
+            this(ownedCopies, attemptedCopies, fullyInserted, globalAbort, requestLimited, baselineStatus, false);
+        }
+
         private static final BatchStepResult EMPTY =
                 new BatchStepResult(
                         0L, 0, false, false, false, BaselineStatus.NONE);
@@ -957,7 +963,8 @@ public class ProviderTarget extends TargetAddress {
                     chunk.fullyInserted(),
                     chunk.globalAbort(),
                     requestLimited,
-                    baselineStatus);
+                    baselineStatus,
+                    chunk.partialUnderOneCopy());
         }
 
         public boolean acceptedFullChunk() {

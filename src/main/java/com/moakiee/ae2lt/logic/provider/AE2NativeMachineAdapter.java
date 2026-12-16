@@ -883,6 +883,11 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
         return commitPlannedCopies(target, baseInputs, maxCopies);
     }
 
+    /** One simulated partial fit can start one copy, but only a real insert transfers ownership. */
+    static PushResult pushPartialSingleInput(PatternProviderTarget target, PlannedInputs inputs) {
+        return inputs.keys().length == 1 ? commitPlannedCopies(target, inputs, 1) : PushResult.REJECTED;
+    }
+
     /**
      * Last resort for an overloaded provider after normal dispatch was rejected.
      * Inserting A can enable B or raise its limit. Require a full prefix,

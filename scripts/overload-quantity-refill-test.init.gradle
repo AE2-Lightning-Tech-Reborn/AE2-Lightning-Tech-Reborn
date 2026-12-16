@@ -1,5 +1,5 @@
 // Native amount-editing and limited-input machine regressions.
-// Supply -Pae2ltOverloadRefillModsDir=/path/to/mods with a Re-Avaritia JAR.
+// Supply -Pae2ltOverloadRefillModsDir=/path/to/mods with Re-Avaritia and optionally Extended Crafting + Cucumber.
 allprojects {
     afterEvaluate {
         def modsDir = providers.gradleProperty('ae2ltOverloadRefillModsDir').orNull
@@ -11,7 +11,9 @@ allprojects {
             !(dep.group == null || dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics',
                     'top.theillusivec4.curios', 'de.mari_023'])
         }
-        dependencies.add('runtimeOnly', files(fileTree(modsDir) { include 'Re-Avaritia-neoforge-*.jar' }))
+        dependencies.add('runtimeOnly', files(fileTree(modsDir) {
+            include 'Re-Avaritia-neoforge-*.jar', 'ExtendedCrafting-*.jar', 'Cucumber-*.jar'
+        }))
         neoForge.runs.gameTestServer {
             systemProperty 'neoforge.enabledGameTestNamespaces', 'ae2lt_overload_refill,ae2lt'
             gameDirectory = project.layout.buildDirectory.dir('overload-quantity-refill-native').get().asFile
