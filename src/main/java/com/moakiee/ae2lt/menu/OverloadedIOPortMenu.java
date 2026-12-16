@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.menu;
 
+import com.moakiee.ae2lt.integration.neoeco.NeoEcoIntegration;
 import appeng.api.config.*;
 import appeng.api.inventories.ISegmentedInventory;
 import appeng.api.util.IConfigManager;
@@ -37,7 +38,11 @@ public class OverloadedIOPortMenu extends UpgradeableMenu<OverloadedIOPortBlockE
     @Override protected void setupConfig() {
         var cells = getHost().getSubInventory(ISegmentedInventory.CELLS);
         var type = RestrictedInputSlot.PlacableItemType.STORAGE_CELLS;
-        for (int i = 0; i < 6; i++) addSlot(new RestrictedInputSlot(type, cells, i), SlotSemantics.MACHINE_INPUT);
+        for (int i = 0; i < 6; i++) addSlot(new RestrictedInputSlot(type, cells, i) {
+            @Override public boolean mayPlace(ItemStack stack) {
+                return super.mayPlace(stack) || NeoEcoIntegration.handlesCell(stack);
+            }
+        }, SlotSemantics.MACHINE_INPUT);
         for (int i = 0; i < 6; i++) addSlot(new OutputSlot(cells, 6 + i, type.icon), SlotSemantics.MACHINE_OUTPUT);
         var filter = new AppEngSlot(getHost().getFilterInventory(), 0) {
             @Override public boolean mayPlace(ItemStack stack) {

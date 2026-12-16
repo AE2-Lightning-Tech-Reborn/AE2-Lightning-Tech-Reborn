@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.crafting.timewheel;
 
+import com.moakiee.ae2lt.integration.neoeco.NeoEcoIntegration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -369,6 +370,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
 
     public ICraftingSubmitResult trySubmitJob(IGrid grid, ICraftingPlan plan, IActionSource src,
                                               @Nullable ICraftingRequester requester) {
+        if (!NeoEcoIntegration.supportsPlan(plan)) return CraftingSubmitResult.NO_CPU_FOUND;
         var forced = EaepForcedCraftingPlanAccess.read(plan);
         if (forced == null) {
             return CraftingSubmitResult.INCOMPLETE_PLAN;
@@ -493,6 +495,8 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         borrowOptionalLoopSeeds(forced.original(), candidateJob, seedRequirements);
         this.job = candidateJob;
         ProviderOrderPriorities.ordersChanged(grid);
+        // Restored jobs may have recovery references in unloaded chunks. Only new submissions qualify.
+        NeoEcoIntegration.started(cpu.getLevel(), craftId);
         seedReturnQuota.clear();
         retainedFinalOutputs.clear();
         pendingRequesterOutputs.clear();
@@ -1664,7 +1668,8 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             var returns = provider instanceof DeferredCraftingProvider ? deferredOutputSink() : null;
             boolean accepted = returns != null
                     ? ((DeferredCraftingProvider) provider).pushPattern(pattern, inputs, returns)
-                    : provider.pushPattern(pattern, inputs);
+                    : NeoEcoIntegration.push(provider, pattern, inputs,
+                            activeDispatchJob == null ? null : activeDispatchJob.link.getCraftingID());
             if (!accepted) {
                 dispatchSchedule.recordFailure(pattern, provider);
                 return false;
@@ -2095,6 +2100,8 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             return;
         }
 
+        NeoEcoIntegration.finished(cpu.getLevel(), activeJob.link.getCraftingID(), success,
+                () -> this.job == activeJob);
         OverloadCpuStateManager.INSTANCE.clear(this);
         integrations.finish(success);
 

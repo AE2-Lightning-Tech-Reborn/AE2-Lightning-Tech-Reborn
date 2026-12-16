@@ -47,33 +47,31 @@ final class MultiblockPreviewControls {
         }
 
         void tab(GuiGraphics g, Font font, Component text, boolean active, boolean hover) {
-            background(g, active, hover);
-            // AE2 toolbar button face spans y+1..y+17 (1px top bevel, 3px bottom lip).
+            int top = background(g, active, hover);
             String label = text.getString();
-            g.drawString(font, label, x + (w - font.width(label)) / 2, y + 5, active ? ACCENT : INK, false);
-            if (active) {
-                g.fill(x + 3, bottom() - 3, right() - 3, bottom() - 2, ACCENT);
-            }
+            g.drawString(font, label, x + (w - font.width(label)) / 2, top + 5, active ? ACCENT : INK, false);
         }
 
-        void background(GuiGraphics g, boolean active, boolean hover) {
+        int background(GuiGraphics g, boolean active, boolean hover) {
+            // Match AE2 IconButton's hover offset without moving the hitbox.
+            int top = y + (hover ? 1 : 0);
             Icon bg = hover ? Icon.TOOLBAR_BUTTON_BACKGROUND_HOVER
                     : active ? Icon.TOOLBAR_BUTTON_BACKGROUND_FOCUS : Icon.TOOLBAR_BUTTON_BACKGROUND;
             // Keep the AE2 bevel at native pixel size even on wider text buttons.
-            bg.getBlitter().src(bg.x, bg.y, 3, 20).dest(x, y).blit(g);
-            bg.getBlitter().src(bg.x + 3, bg.y, 12, 20).dest(x + 3, y, w - 6, 20).blit(g);
-            bg.getBlitter().src(bg.x + 15, bg.y, 3, 20).dest(right() - 3, y).blit(g);
+            bg.getBlitter().src(bg.x, bg.y, 3, 20).dest(x, top).blit(g);
+            bg.getBlitter().src(bg.x + 3, bg.y, 12, 20).dest(x + 3, top, w - 6, 20).blit(g);
+            bg.getBlitter().src(bg.x + 15, bg.y, 3, 20).dest(right() - 3, top).blit(g);
+            if (active) {
+                g.fill(x + 3, top + h - 3, right() - 3, top + h - 2, ACCENT);
+            }
+            return top;
         }
 
         void button(GuiGraphics g, PixelIcon icon, boolean active, boolean hover, boolean enabled) {
-            background(g, active, enabled && hover);
+            int top = background(g, active && enabled, enabled && hover);
             int color = !enabled ? EDGE : active ? ACCENT : INK;
             int left = x + (w - 9) / 2;
-            int top = y + 5;
-            drawIconAt(g, icon, left, top, color);
-            if (active && enabled) {
-                g.fill(x + 3, bottom() - 3, right() - 3, bottom() - 2, ACCENT);
-            }
+            drawIconAt(g, icon, left, top + 5, color);
         }
 
         void drawIcon(GuiGraphics g, PixelIcon icon, int color) {

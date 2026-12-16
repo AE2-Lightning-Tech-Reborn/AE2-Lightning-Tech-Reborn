@@ -254,7 +254,7 @@ public class ProviderTarget extends TargetAddress {
             var blockEntity = resolveBlockEntity(level);
             return blockEntity != null
                     && AE2NativeMachineAdapter.INSTANCE.supportsBatch(
-                            level, resolveNativeEntry(level, boundFace(), blockEntity));
+                            level, resolveNativeEntry(level, boundFace(), blockEntity), pattern);
         }
         return resolvedAdapter.supportsBatch(
                 level, pos(), boundFace(), pattern);
