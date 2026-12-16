@@ -37,7 +37,6 @@ import com.moakiee.thunderbolt.CoreConfig;
  * cooldowns, probes, penalties and fairness remains outside this class.</p>
  */
 public class ProviderTarget extends TargetAddress {
-    private static final int BATCH_HISTORY_TTL = 100;
     private static final int NORMAL_GROWTH_REPROBE_INTERVAL = 60;
     private static final int NORMAL_OVERFLOW_REPROBE_COOLDOWN = 60;
     private static final int SINGLE_INPUT_DIRECT_CAP = 65_536;
@@ -254,7 +253,7 @@ public class ProviderTarget extends TargetAddress {
             var blockEntity = resolveBlockEntity(level);
             return blockEntity != null
                     && AE2NativeMachineAdapter.INSTANCE.supportsBatch(
-                            level, resolveNativeEntry(level, boundFace(), blockEntity));
+                            level, resolveNativeEntry(level, boundFace(), blockEntity), pattern);
         }
         return resolvedAdapter.supportsBatch(
                 level, pos(), boundFace(), pattern);
@@ -824,11 +823,8 @@ public class ProviderTarget extends TargetAddress {
             BooleanSupplier blocked,
             IntFunction<BatchChunk> pushChunk) {
         var pendingState = runtime.batchSteps.get(pattern);
-        boolean preferSegmentedReservoirRefill = pendingState != null
-                && pendingState.preferSegmentedReservoirRefill;
-        if (pendingState != null) {
-            pendingState.preferSegmentedReservoirRefill = false;
-        }
+        boolean preferSegmentedReservoirRefill =
+                pendingState != null && pendingState.takeSegmentedRefillPreference();
         if (maxCopies <= 0L || blocked.getAsBoolean()) {
             return BatchStepResult.EMPTY;
         }
@@ -842,486 +838,68 @@ public class ProviderTarget extends TargetAddress {
             return BatchStepResult.from(pushChunk.apply(copies), copies, maxCopies > copies);
         }
 
-        var state = runtime.batchSteps.computeIfAbsent(
-                pattern, ignored -> new BatchStepState());
-        // A new attempt tick alone changes the persisted snapshot. Compare
-        // all fields only on a repeat call during the same tick.
-        var previousState = state.lastAttemptTick == gameTick ? state.snapshot() : null;
-        state.expireIfIdle(
-                gameTick, preserveBatchHistoryOnRejection);
-        state.lastAttemptTick = gameTick;
-
-        BatchStepResult result;
-        int reservoirCapacity = state.reservoirMode && state.reservoirTailLower > 0
-                ? (int) Math.min(Integer.MAX_VALUE,
-                        2L * state.provenChunk + state.reservoirTailLower)
-                : 0;
-        if (preferSegmentedReservoirRefill && reservoirCapacity > 0
-                && maxCopies >= reservoirCapacity) {
-            // H,H,tail proves aggregate capacity, never an atomic sum request.
-            result = pushReservoirRamp(state, reservoirCapacity, gameTick,
-                    preserveBatchHistoryOnRejection, true, blocked, pushChunk);
-        } else if (!state.backingOff) {
-            result = state.reservoirMode
-                    ? pushReservoirRamp(state, maxCopies, gameTick,
-                            preserveBatchHistoryOnRejection, false, blocked, pushChunk)
-                    : pushSameTickRamp(state, maxCopies, gameTick,
-                            preserveBatchHistoryOnRejection, blocked, pushChunk);
-        } else {
-            result = pushBackoffStep(
-                    state,
-                    maxCopies,
-                    gameTick,
-                    preserveBatchHistoryOnRejection,
-                    pushChunk);
-        }
-        if (previousState == null || !previousState.equals(state.snapshot())) {
+        var state = runtime.batchSteps.computeIfAbsent(pattern, ignored -> new WirelessBatchStep());
+        // The tick is persisted too. Only a second attempt on a clean target needs a
+        // full snapshot comparison to decide whether there is anything new to save.
+        var previous = !runtime.batchHistoryDirty && state.attemptedAt(gameTick) ? state.snapshot() : null;
+        var result = state.push(maxCopies, gameTick, preserveBatchHistoryOnRejection,
+                preferSegmentedReservoirRefill, blocked, pushChunk);
+        if (previous == null || !previous.equals(state.snapshot())) {
             runtime.batchHistoryDirty = true;
         }
         return result;
     }
 
+    /** Polling a candidate must not create a persistable target/pattern pair. */
+    @Nullable
+    private WirelessBatchStep activeStep(IPatternDetails pattern, long gameTick) {
+        var state = runtime.batchSteps.get(pattern);
+        if (state != null) {
+            runtime.batchHistoryDirty |= state.expireIfIdle(gameTick, true);
+        }
+        return state;
+    }
+
     /** Aggregate H,H,tail capacity; replay only as segmented insertions. */
     final int reservoirRefillCapacity(IPatternDetails pattern, long gameTick) {
-        var state = runtime.batchSteps.get(pattern);
-        if (state == null) {
-            return 0;
-        }
-        runtime.batchHistoryDirty |= state.expireIfIdle(gameTick, true);
-        return state.reservoirMode && state.reservoirTailLower > 0
-                ? (int) Math.min(Integer.MAX_VALUE,
-                        2L * state.provenChunk + state.reservoirTailLower)
-                : 0;
+        var state = activeStep(pattern, gameTick);
+        return state == null ? 0 : state.refillCapacity();
     }
 
     final void preferSegmentedReservoirRefill(IPatternDetails pattern, boolean prefer) {
         var state = runtime.batchSteps.get(pattern);
-        if (state != null) {
-            state.preferSegmentedReservoirRefill = prefer;
-        }
-    }
-
-    private static BatchStepResult pushBackoffStep(
-            BatchStepState state,
-            long maxCopies,
-            long gameTick,
-            boolean preserveBatchHistoryOnRejection,
-            IntFunction<BatchChunk> pushChunk) {
-        int attemptedCopies = (int) Math.min(
-                Math.min((long) state.nextChunk, maxCopies),
-                Integer.MAX_VALUE);
-        boolean requestLimited = attemptedCopies < state.nextChunk;
-        var chunk = pushChunk.apply(attemptedCopies);
-        if (chunk.globalAbort()) {
-            return BatchStepResult.from(
-                    chunk, attemptedCopies, requestLimited);
-        }
-        if (chunk.ownedCopies() <= 0L) {
-            if (!preserveBatchHistoryOnRejection) {
-                state.reject(attemptedCopies, requestLimited);
-            }
-            return BatchStepResult.from(
-                    chunk, attemptedCopies, requestLimited);
-        }
-
-        if (!requestLimited) {
-            if (chunk.ownedCopies() == attemptedCopies
-                    && chunk.fullyInserted()) {
-                state.advance(attemptedCopies);
-            } else {
-                state.reject(attemptedCopies, false);
-            }
-        }
-        state.lastSuccessfulTick = gameTick;
-        return BatchStepResult.from(
-                chunk, attemptedCopies, requestLimited);
-    }
-
-    private static BatchStepResult pushSameTickRamp(
-            BatchStepState state,
-            long maxCopies,
-            long gameTick,
-            boolean preserveBatchHistoryOnRejection,
-            BooleanSupplier blocked,
-            IntFunction<BatchChunk> pushChunk) {
-        int baseline = Math.max(1, state.provenChunk);
-        int nextChunk = baseline;
-        int baselineSuccesses = 0;
-        boolean allowGrowth = !state.growthCapped;
-        long ownedCopies = 0L;
-        long attemptedCopies = 0L;
-        boolean allFullyInserted = true;
-
-        while (ownedCopies < maxCopies) {
-            if (blocked.getAsBoolean()) {
-                break;
-            }
-            long remaining = maxCopies - ownedCopies;
-            int desiredCopies = nextChunk;
-            int attemptedChunk = (int) Math.min(
-                    Math.min((long) desiredCopies, remaining),
-                    Integer.MAX_VALUE);
-            boolean requestLimited = attemptedChunk < desiredCopies;
-            attemptedCopies = Math.min(
-                    Integer.MAX_VALUE,
-                    attemptedCopies + attemptedChunk);
-            var chunk = pushChunk.apply(attemptedChunk);
-            if (chunk.globalAbort()) {
-                return new BatchStepResult(
-                        ownedCopies,
-                        (int) attemptedCopies,
-                        false,
-                        true,
-                        requestLimited,
-                        BaselineStatus.NONE);
-            }
-            if (chunk.ownedCopies() <= 0L) {
-                BaselineStatus stopStatus = baselineSuccesses == 1
-                        ? BaselineStatus.PREFIX_COMPLETE
-                        : BaselineStatus.NONE;
-                if (!preserveBatchHistoryOnRejection) {
-                    if (baselineSuccesses == 0) {
-                        if (chunk.maxFitHint() != 0) {
-                            state.reject(attemptedChunk, requestLimited);
-                        }
-                    } else if (baselineSuccesses >= 2) {
-                        state.growthCapped = true;
-                        state.nextChunk = Math.max(1, state.provenChunk);
-                        state.beginReservoirSearch(attemptedChunk);
-                    }
-                }
-                if (ownedCopies > 0L) {
-                    state.lastSuccessfulTick = gameTick;
-                }
-                return new BatchStepResult(
-                        ownedCopies,
-                        (int) attemptedCopies,
-                        false,
-                        false,
-                        requestLimited,
-                        stopStatus);
-            }
-
-            ownedCopies += chunk.ownedCopies();
-            boolean fullyInserted = chunk.ownedCopies() == attemptedChunk
-                    && chunk.fullyInserted();
-            if (!fullyInserted) {
-                allFullyInserted = false;
-                if (!preserveBatchHistoryOnRejection) {
-                    if (baselineSuccesses == 0) {
-                        state.reject(attemptedChunk, requestLimited);
-                    } else if (baselineSuccesses >= 2) {
-                        state.growthCapped = true;
-                        state.nextChunk = Math.max(1, state.provenChunk);
-                    }
-                }
-                state.lastSuccessfulTick = gameTick;
-                return new BatchStepResult(
-                        ownedCopies,
-                        (int) attemptedCopies,
-                        false,
-                        false,
-                        requestLimited,
-                        // Partial ownership/overflow is not evidence that the
-                        // second H was cleanly rejected, so it must never feed
-                        // the stable reservoir-prefix learner.
-                        BaselineStatus.NONE);
-            }
-            if (requestLimited) {
-                state.lastSuccessfulTick = gameTick;
-                return new BatchStepResult(
-                        ownedCopies,
-                        (int) attemptedCopies,
-                        allFullyInserted,
-                        false,
-                        true,
-                        BaselineStatus.NONE);
-            }
-
-            // A steady-state refill can intentionally stop after this first
-            // proven H. Refresh the physical-history lifetime before the
-            // prefix branch continues, otherwise repeated single-H refills
-            // still expire exactly 100 ticks after the original growth proof.
-            state.lastSuccessfulTick = gameTick;
-            if (baselineSuccesses < 2) {
-                baselineSuccesses++;
-                state.provenChunk = Math.max(state.provenChunk, baseline);
-                state.nextChunk = baseline;
-                if (baselineSuccesses < 2) {
-                    continue;
-                }
-                if (!allowGrowth) {
-                    state.lastSuccessfulTick = gameTick;
-                    return new BatchStepResult(
-                            ownedCopies,
-                            (int) attemptedCopies,
-                            true,
-                            false,
-                            false,
-                            BaselineStatus.COMPLETE);
-                }
-                nextChunk = saturatingDouble(baseline);
-            } else {
-                state.provenChunk = desiredCopies;
-                state.nextChunk = saturatingDouble(desiredCopies);
-                state.provenSuccesses = 1;
-                state.repeatCurrent = false;
-                state.growthCapped = false;
-                state.backingOff = false;
-                nextChunk = state.nextChunk;
-            }
-            if (desiredCopies == Integer.MAX_VALUE) {
-                break;
-            }
-        }
-
-        return new BatchStepResult(
-                ownedCopies,
-                (int) attemptedCopies,
-                allFullyInserted,
-                false,
-                false,
-                baselineSuccesses >= 2
-                        ? BaselineStatus.GROWTH_COMPLETE
-                        : BaselineStatus.NONE);
-    }
-
-    /**
-     * Replays the proven baseline twice, then spends at most one additional
-     * insertion on the non-power-of-two reservoir tail. The tail is learned
-     * between ticks; a failed insertion still ends the current tick, so no
-     * rejected chunk is hidden by an in-call binary search.
-     */
-    private static BatchStepResult pushReservoirRamp(
-            BatchStepState state,
-            long maxCopies,
-            long gameTick,
-            boolean preserveBatchHistoryOnRejection,
-            boolean refillProvenTail,
-            BooleanSupplier blocked,
-            IntFunction<BatchChunk> pushChunk) {
-        int baseline = Math.max(1, state.provenChunk);
-        long ownedCopies = 0L;
-        long attemptedCopies = 0L;
-
-        for (int baselineIndex = 0; baselineIndex < 2; baselineIndex++) {
-            if (blocked.getAsBoolean() || ownedCopies >= maxCopies) {
-                break;
-            }
-            long remaining = maxCopies - ownedCopies;
-            int attemptedChunk = (int) Math.min(
-                    Math.min((long) baseline, remaining),
-                    Integer.MAX_VALUE);
-            boolean requestLimited = attemptedChunk < baseline;
-            attemptedCopies = Math.min(
-                    Integer.MAX_VALUE, attemptedCopies + attemptedChunk);
-            var chunk = pushChunk.apply(attemptedChunk);
-            if (chunk.globalAbort()) {
-                return new BatchStepResult(
-                        ownedCopies,
-                        (int) attemptedCopies,
-                        false,
-                        true,
-                        requestLimited,
-                        BaselineStatus.NONE);
-            }
-            boolean fullyInserted = chunk.ownedCopies() == attemptedChunk
-                    && chunk.fullyInserted();
-            if (!fullyInserted) {
-                if (chunk.ownedCopies() > 0L) {
-                    ownedCopies += chunk.ownedCopies();
-                    state.lastSuccessfulTick = gameTick;
-                } else if (baselineIndex == 0
-                        && !preserveBatchHistoryOnRejection
-                        && chunk.maxFitHint() != 0) {
-                    state.backOffReservoirBaseline(baseline);
-                }
-                return new BatchStepResult(
-                        ownedCopies,
-                        (int) attemptedCopies,
-                        false,
-                        false,
-                        requestLimited,
-                        chunk.ownedCopies() <= 0L && baselineIndex == 1
-                                ? BaselineStatus.PREFIX_COMPLETE
-                                : BaselineStatus.NONE);
-            }
-            ownedCopies += chunk.ownedCopies();
-            state.lastSuccessfulTick = gameTick;
-            if (requestLimited) {
-                return new BatchStepResult(
-                        ownedCopies,
-                        (int) attemptedCopies,
-                        true,
-                        false,
-                        true,
-                        BaselineStatus.NONE);
-            }
-        }
-
-        boolean searchingTail = !refillProvenTail && state.isReservoirTailSearching();
-        // Suppression avoids repeating a failed ordinary tail probe. A timed
-        // full-reservoir refill must still replay the already proven tail;
-        // dropping it here turns H,H,tail into a short H,H success, resets
-        // cadence and restarts the rejection/learning loop.
-        int tail = refillProvenTail
-                ? state.reservoirTailLower : state.reservoirTailCandidate(gameTick);
-        if (tail <= 0 || blocked.getAsBoolean() || ownedCopies >= maxCopies) {
-            // Reaching the caller's allowance after the first proven H is a
-            // normal bounded refill, not completion of the reservoir search.
-            // Reporting GROWTH_COMPLETE here made cadence discard the stable
-            // single-H refill proof on every successful capped visit.
-            boolean completedSearch = searchingTail
-                    && tail <= 0
-                    && ownedCopies < maxCopies
-                    && !blocked.getAsBoolean();
-            return new BatchStepResult(
-                    ownedCopies,
-                    (int) attemptedCopies,
-                    true,
-                    false,
-                    false,
-                    completedSearch
-                            ? BaselineStatus.GROWTH_COMPLETE
-                            : BaselineStatus.NONE);
-        }
-
-        long remaining = maxCopies - ownedCopies;
-        int attemptedTail = (int) Math.min(
-                Math.min((long) tail, remaining),
-                Integer.MAX_VALUE);
-        boolean requestLimited = attemptedTail < tail;
-        attemptedCopies = Math.min(
-                Integer.MAX_VALUE, attemptedCopies + attemptedTail);
-        var chunk = pushChunk.apply(attemptedTail);
-        if (chunk.globalAbort()) {
-            return new BatchStepResult(
-                    ownedCopies,
-                    (int) attemptedCopies,
-                    false,
-                    true,
-                    requestLimited,
-                    BaselineStatus.NONE);
-        }
-        boolean fullyInserted = chunk.ownedCopies() == attemptedTail
-                && chunk.fullyInserted();
-        if (!requestLimited) {
-            if (fullyInserted) {
-                state.acceptReservoirTail(tail, gameTick);
-            } else if (chunk.ownedCopies() <= 0L) {
-                state.rejectReservoirTail(
-                        tail, chunk.maxFitHint(), gameTick, searchingTail);
-            }
-        }
-        if (chunk.ownedCopies() > 0L) {
-            ownedCopies += chunk.ownedCopies();
-            state.lastSuccessfulTick = gameTick;
-        }
-        return new BatchStepResult(
-                ownedCopies,
-                (int) attemptedCopies,
-                fullyInserted,
-                false,
-                requestLimited,
-                searchingTail
-                        ? BaselineStatus.GROWTH_COMPLETE
-                        : !fullyInserted && chunk.ownedCopies() <= 0L
-                                ? BaselineStatus.RESERVOIR_PREFIX_COMPLETE
-                                : BaselineStatus.NONE);
-    }
-
-    private static int saturatingDouble(int value) {
-        return value >= Integer.MAX_VALUE / 2
-                ? Integer.MAX_VALUE
-                : value * 2;
+        if (state != null) state.preferSegmentedRefill(prefer);
     }
 
     /** Returns the next physical chunk without advancing its adaptive state. */
-    final int batchStepCandidate(
-            IPatternDetails pattern, long maxCopies, long gameTick) {
-        if (maxCopies <= 0L) {
-            return 0;
-        }
-        var state = runtime.batchSteps.computeIfAbsent(
-                pattern, ignored -> new BatchStepState());
-        runtime.batchHistoryDirty |= state.expireIfIdle(gameTick, true);
-        return (int) Math.min(
-                Math.min((long) state.nextChunk, maxCopies),
-                Integer.MAX_VALUE);
+    final int batchStepCandidate(IPatternDetails pattern, long maxCopies, long gameTick) {
+        if (maxCopies <= 0L) return 0;
+        var state = activeStep(pattern, gameTick);
+        return state == null ? 1 : state.candidate(maxCopies);
     }
 
-    /**
-     * Returns the chunk whose complete insertion has already been proven.
-     * Unlike {@link #batchStepCandidate(IPatternDetails, long, long)}, this
-     * never exposes the next growth level. Dispatch uses it for steady-state
-     * reservoir refills, where one physical insertion must replenish the
-     * observed drain without starting another {@code H,H,2H} proof.
-     */
-    final int batchStepProvenChunk(
-            IPatternDetails pattern, long maxCopies, long gameTick) {
-        if (maxCopies <= 0L) {
-            return 0;
-        }
-        var state = runtime.batchSteps.computeIfAbsent(
-                pattern, ignored -> new BatchStepState());
-        runtime.batchHistoryDirty |= state.expireIfIdle(gameTick, true);
-        int proven = state.provenChunk > 0
-                ? state.provenChunk
-                : state.nextChunk;
-        return (int) Math.min(
-                Math.min((long) Math.max(1, proven), maxCopies),
-                Integer.MAX_VALUE);
+    /** A steady-state refill must never use the next unproven growth level. */
+    final int batchStepProvenChunk(IPatternDetails pattern, long maxCopies, long gameTick) {
+        if (maxCopies <= 0L) return 0;
+        var state = activeStep(pattern, gameTick);
+        return state == null ? 1 : state.proven(maxCopies);
     }
 
-    /** Keeps a learned reservoir transaction alive while the tank is full. */
-    final boolean hasReservoirBatchState(
-            IPatternDetails pattern, long gameTick) {
-        var state = runtime.batchSteps.get(pattern);
-        if (state == null) {
-            return false;
-        }
-        runtime.batchHistoryDirty |= state.expireIfIdle(gameTick, true);
-        return state.reservoirMode;
+    final boolean hasReservoirBatchState(IPatternDetails pattern, long gameTick) {
+        var state = activeStep(pattern, gameTick);
+        return state != null && state.hasReservoir();
     }
 
-    final void reopenReservoirTailAudit(
-            IPatternDetails pattern, long gameTick) {
-        var state = runtime.batchSteps.get(pattern);
-        if (state == null) {
-            return;
-        }
-        runtime.batchHistoryDirty |= state.expireIfIdle(gameTick, true);
-        if (state.reservoirMode
-                && !state.isReservoirTailSearching()
-                && state.reservoirTailSuppressed) {
-            state.reservoirTailSuppressed = false;
-            runtime.batchHistoryDirty = true;
-        }
+    final void reopenReservoirTailAudit(IPatternDetails pattern, long gameTick) {
+        var state = activeStep(pattern, gameTick);
+        if (state != null) runtime.batchHistoryDirty |= state.reopenTailAudit();
     }
 
-    /**
-     * Fair allowance available to the complete same-tick growth ramp.
-     * Dispatch supplies an equal-share upper bound, so the target may continue
-     * from {@code H, H, 2H} directly to {@code 4H, 8H, ...} without skewing a
-     * finite job toward the first targets in the pass.
-     */
-    final long batchStepRampAllowance(
-            IPatternDetails pattern, long maxCopies, long gameTick) {
-        if (maxCopies <= 0L) {
-            return 0L;
-        }
-        var state = runtime.batchSteps.computeIfAbsent(
-                pattern, ignored -> new BatchStepState());
-        runtime.batchHistoryDirty |= state.expireIfIdle(gameTick, true);
-        if (state.growthCapped) {
-            if (state.reservoirMode) {
-                return Math.min(
-                        maxCopies,
-                        state.reservoirAllowance(gameTick));
-            }
-            return batchStepCandidate(pattern, maxCopies, gameTick);
-        }
-        return maxCopies;
+    /** The caller supplies an equal-share upper bound on the complete same-tick ramp. */
+    final long batchStepRampAllowance(IPatternDetails pattern, long maxCopies, long gameTick) {
+        if (maxCopies <= 0L) return 0L;
+        var state = activeStep(pattern, gameTick);
+        return state == null ? maxCopies : state.rampAllowance(maxCopies);
     }
 
     public record BatchDispatchResult(
@@ -1345,7 +923,7 @@ public class ProviderTarget extends TargetAddress {
                 new BatchStepResult(
                         0L, 0, false, false, false, BaselineStatus.NONE);
 
-        private static BatchStepResult from(
+        static BatchStepResult from(
                 BatchChunk chunk,
                 int attemptedCopies,
                 boolean requestLimited) {
@@ -1523,6 +1101,7 @@ public class ProviderTarget extends TargetAddress {
 
     final Map<IPatternDetails, AdaptiveBatchSnapshot>
             adaptiveBatchSnapshots() {
+        if (runtime.normalBatches.isEmpty() && runtime.batchSteps.isEmpty()) return Collections.emptyMap();
         var result = new IdentityHashMap<
                 IPatternDetails, AdaptiveBatchSnapshot>();
         runtime.normalBatches.forEach((pattern, state) -> {
@@ -1554,7 +1133,7 @@ public class ProviderTarget extends TargetAddress {
         }
         if (snapshot.step() != null) {
             runtime.batchSteps.put(
-                    pattern, new BatchStepState(snapshot.step()));
+                    pattern, new WirelessBatchStep(snapshot.step()));
         }
         runtime.batchHistoryDirty = false;
     }
@@ -1642,7 +1221,7 @@ public class ProviderTarget extends TargetAddress {
         private long lastOutputReturnScanTick = Long.MIN_VALUE;
         private final IdentityHashMap<IPatternDetails, NormalBatchState> normalBatches =
                 new IdentityHashMap<>();
-        private final IdentityHashMap<IPatternDetails, BatchStepState> batchSteps =
+        private final IdentityHashMap<IPatternDetails, WirelessBatchStep> batchSteps =
                 new IdentityHashMap<>();
         private boolean batchHistoryDirty;
         private long batchLimitRulesVersion = Long.MIN_VALUE;
@@ -1681,243 +1260,6 @@ public class ProviderTarget extends TargetAddress {
             lastGrowthCapTick = Long.MIN_VALUE;
             nextGrowthProbeTick = Long.MIN_VALUE;
         }
-    }
-
-    private static final class BatchStepState {
-        private int nextChunk = 1;
-        private int provenChunk;
-        private int provenSuccesses;
-        private boolean repeatCurrent = true;
-        private boolean growthCapped;
-        private boolean backingOff;
-        private boolean reservoirMode;
-        private boolean preferSegmentedReservoirRefill;
-        private int reservoirTailLower;
-        private int reservoirTailUpperExclusive;
-        private int reservoirTailHint;
-        private boolean reservoirTailSuppressed;
-        private long lastReservoirTailAttemptTick = Long.MIN_VALUE;
-        private long lastSuccessfulTick = Long.MIN_VALUE;
-        private long lastAttemptTick = Long.MIN_VALUE;
-
-        private BatchStepState() {
-        }
-
-        private BatchStepState(BatchStepSnapshot snapshot) {
-            this.nextChunk = snapshot.nextChunk();
-            this.provenChunk = snapshot.provenChunk();
-            this.provenSuccesses = snapshot.provenSuccesses();
-            this.repeatCurrent = snapshot.repeatCurrent();
-            this.growthCapped = snapshot.growthCapped();
-            this.backingOff = snapshot.backingOff();
-            this.lastSuccessfulTick = snapshot.lastSuccessfulTick();
-            this.lastAttemptTick = snapshot.lastAttemptTick();
-            this.reservoirMode = snapshot.reservoirMode();
-            this.reservoirTailLower = snapshot.reservoirTailLower();
-            this.reservoirTailUpperExclusive = snapshot.reservoirTailUpperExclusive();
-            this.reservoirTailSuppressed = snapshot.reservoirTailSuppressed();
-            this.lastReservoirTailAttemptTick = snapshot.lastReservoirTailAttemptTick();
-        }
-
-        private BatchStepSnapshot snapshot() {
-            return new BatchStepSnapshot(
-                    nextChunk,
-                    provenChunk,
-                    provenSuccesses,
-                    repeatCurrent,
-                    growthCapped,
-                    backingOff,
-                    lastSuccessfulTick,
-                    lastAttemptTick,
-                    reservoirMode,
-                    reservoirTailLower,
-                    reservoirTailUpperExclusive,
-                    reservoirTailSuppressed,
-                    lastReservoirTailAttemptTick);
-        }
-
-        private boolean expireIfIdle(
-                long gameTick, boolean preserveAttemptHistory) {
-            long referenceTick = preserveAttemptHistory
-                    ? lastAttemptTick
-                    : lastSuccessfulTick;
-            if (referenceTick == Long.MIN_VALUE) {
-                return false;
-            }
-            boolean expired = preserveAttemptHistory
-                    ? gameTick < referenceTick
-                            || gameTick - referenceTick > BATCH_HISTORY_TTL
-                    : gameTick < referenceTick
-                            || gameTick - referenceTick >= BATCH_HISTORY_TTL;
-            if (expired) {
-                nextChunk = 1;
-                provenChunk = 0;
-                provenSuccesses = 0;
-                repeatCurrent = true;
-                growthCapped = false;
-                backingOff = false;
-                clearReservoirSearch();
-                lastSuccessfulTick = Long.MIN_VALUE;
-                lastAttemptTick = Long.MIN_VALUE;
-            }
-            return expired;
-        }
-
-        private void advance(int acceptedChunk) {
-            if (backingOff && provenChunk > 0) {
-                nextChunk = provenChunk;
-                repeatCurrent = false;
-                backingOff = false;
-                return;
-            }
-            if (acceptedChunk != provenChunk) {
-                provenChunk = acceptedChunk;
-                provenSuccesses = 1;
-            } else if (provenSuccesses < Integer.MAX_VALUE) {
-                provenSuccesses++;
-            }
-            if (growthCapped) {
-                nextChunk = provenChunk;
-                repeatCurrent = false;
-                return;
-            }
-            if (repeatCurrent) {
-                nextChunk = acceptedChunk;
-                repeatCurrent = false;
-                return;
-            }
-            nextChunk = acceptedChunk >= Integer.MAX_VALUE / 2
-                    ? Integer.MAX_VALUE
-                    : acceptedChunk * 2;
-        }
-
-        private void beginReservoirSearch(int rejectedGrowthChunk) {
-            if (provenChunk <= 0 || rejectedGrowthChunk <= 1) {
-                return;
-            }
-            reservoirMode = true;
-            reservoirTailLower = 0;
-            reservoirTailUpperExclusive = rejectedGrowthChunk;
-            reservoirTailHint = 0;
-            reservoirTailSuppressed = false;
-            lastReservoirTailAttemptTick = Long.MIN_VALUE;
-        }
-
-        private void clearReservoirSearch() {
-            reservoirMode = false;
-            reservoirTailLower = 0;
-            reservoirTailUpperExclusive = 0;
-            reservoirTailHint = 0;
-            reservoirTailSuppressed = false;
-            lastReservoirTailAttemptTick = Long.MIN_VALUE;
-        }
-
-        private void backOffReservoirBaseline(int rejectedBaseline) {
-            int smaller = Math.max(1, rejectedBaseline / 2);
-            clearReservoirSearch();
-            provenChunk = smaller;
-            provenSuccesses = 0;
-            nextChunk = smaller;
-            repeatCurrent = false;
-            growthCapped = true;
-            backingOff = false;
-        }
-
-        private int reservoirTailSearchResolution() {
-            long total = 2L * Math.max(1, provenChunk) + reservoirTailLower;
-            return Math.max(1, (int) Math.min(Integer.MAX_VALUE, total >> 7));
-        }
-
-        private boolean isReservoirTailSearching() {
-            return reservoirMode
-                    && reservoirTailUpperExclusive - reservoirTailLower
-                            > reservoirTailSearchResolution();
-        }
-
-        private int reservoirTailCandidate(long gameTick) {
-            if (!reservoirMode || reservoirTailUpperExclusive <= 1) {
-                return reservoirTailLower;
-            }
-            int gap = reservoirTailUpperExclusive - reservoirTailLower;
-            if (gap <= reservoirTailSearchResolution()) {
-                reservoirTailHint = 0;
-                if (reservoirTailSuppressed) {
-                    return 0;
-                }
-                return reservoirTailLower;
-            }
-            if (reservoirTailHint > reservoirTailLower
-                    && reservoirTailHint < reservoirTailUpperExclusive) {
-                return reservoirTailHint;
-            }
-            return reservoirTailLower + gap / 2;
-        }
-
-        private void acceptReservoirTail(int acceptedTail, long gameTick) {
-            reservoirTailLower = Math.max(
-                    reservoirTailLower, acceptedTail);
-            reservoirTailHint = 0;
-            reservoirTailSuppressed = false;
-            lastReservoirTailAttemptTick = gameTick;
-            long transactionCopies = 2L * Math.max(1, provenChunk)
-                    + reservoirTailLower;
-            if (isPositivePowerOfTwo(transactionCopies)) {
-                provenChunk = Math.max(provenChunk, acceptedTail);
-                nextChunk = Math.max(1, provenChunk);
-                growthCapped = true;
-                clearReservoirSearch();
-            }
-        }
-
-        private static boolean isPositivePowerOfTwo(long value) {
-            return value > 0L && (value & (value - 1L)) == 0L;
-        }
-
-        private void rejectReservoirTail(
-                int rejectedTail, int maxFitHint, long gameTick, boolean searching) {
-            if (searching) {
-                if (maxFitHint > 0 && maxFitHint < rejectedTail) {
-                    reservoirTailUpperExclusive = Math.min(
-                            reservoirTailUpperExclusive, maxFitHint + 1);
-                    reservoirTailHint = maxFitHint > reservoirTailLower ? maxFitHint : 0;
-                } else {
-                    reservoirTailUpperExclusive = Math.min(
-                            reservoirTailUpperExclusive, rejectedTail);
-                    reservoirTailHint = 0;
-                }
-            } else {
-                reservoirTailSuppressed = true;
-                reservoirTailHint = 0;
-            }
-            lastReservoirTailAttemptTick = gameTick;
-        }
-
-        private long reservoirAllowance(long gameTick) {
-            long baselineCopies = 2L * Math.max(1, provenChunk);
-            return Math.min(
-                    Integer.MAX_VALUE,
-                    baselineCopies + reservoirTailCandidate(gameTick));
-        }
-
-        private void reject(int rejectedChunk, boolean requestLimited) {
-            if (requestLimited) {
-                return;
-            }
-            if (provenChunk > 0 && rejectedChunk > provenChunk) {
-                growthCapped = true;
-                nextChunk = provenChunk;
-                repeatCurrent = false;
-                return;
-            }
-            nextChunk = Math.max(1, rejectedChunk / 2);
-            if (provenChunk > 0) {
-                backingOff = true;
-                repeatCurrent = false;
-            } else {
-                repeatCurrent = true;
-            }
-        }
-
     }
 
     private static final class CachedStorageTarget {

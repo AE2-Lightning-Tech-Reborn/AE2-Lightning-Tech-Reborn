@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.logic.provider;
 
+import com.moakiee.ae2lt.integration.neoeco.NeoEcoIntegration;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -556,11 +557,13 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
     public boolean supportsBatch(
             ServerLevel level, BlockPos pos, Direction face, IPatternDetails pattern) {
         var be = level.isLoaded(pos) ? level.getBlockEntity(pos) : null;
-        return resolveCraftingMachine(level, pos, face, be, level.getGameTime()) == null;
+        var machine = resolveCraftingMachine(level, pos, face, be, level.getGameTime());
+        return machine == null || NeoEcoIntegration.supportsBatch(machine, pattern);
     }
 
-    boolean supportsBatch(ServerLevel level, TargetFaceCacheEntry entry) {
-        return entry.craftingMachine(level, level.getGameTime()) == null;
+    boolean supportsBatch(ServerLevel level, TargetFaceCacheEntry entry, IPatternDetails pattern) {
+        var machine = entry.craftingMachine(level, level.getGameTime());
+        return machine == null || NeoEcoIntegration.supportsBatch(machine, pattern);
     }
 
     @Override
@@ -722,6 +725,14 @@ final class AE2NativeMachineAdapter implements MachineAdapter {
                 ? entry.craftingMachine(level, now)
                 : (be != null ? resolveCraftingMachine(level, pos, face, be, now) : null);
         if (machine != null && machine.acceptsPlans()) {
+            if (maxCopies > 1 && inputAcceptance == PatternInputAcceptance.COMPLETE_BATCH
+                    && NeoEcoIntegration.supportsBatch(machine, pattern)) {
+                if (blocking && cachedTarget != null && cachedTarget.containsPatternInput(patternInputs)) {
+                    return PushResult.REJECTED;
+                }
+                return NeoEcoIntegration.pushCopies(machine, pattern, inputs, maxCopies, face)
+                        ? new PushResult(maxCopies, List.of()) : PushResult.REJECTED;
+            }
             if (machine.pushPattern(pattern, inputs, face)) {
                 return new PushResult(1, List.of());
             }
