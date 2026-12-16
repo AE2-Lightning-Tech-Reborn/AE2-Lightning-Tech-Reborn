@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.logic.provider;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.LongSupplier;
 
@@ -95,6 +96,76 @@ public final class ProviderOrderedInputGameTests {
     @GameTest(templateNamespace = "ae2lt_overload_refill", template = "wireless_io_empty", timeoutTicks = 160)
     public static void adjacentSlow(GameTestHelper helper) {
         check(helper, false, true, 0, 20);
+    }
+
+    @GameTest(templateNamespace = "ae2lt_overload_refill", template = "wireless_io_empty", timeoutTicks = 160)
+    public static void adjacentRetryBoundary5(GameTestHelper helper) {
+        check(helper, false, true, 0, 5);
+    }
+
+    @GameTest(templateNamespace = "ae2lt_overload_refill", template = "wireless_io_empty", timeoutTicks = 160, setupTicks = 16)
+    public static void wirelessRetryBoundary5(GameTestHelper helper) {
+        check(helper, true, true, 0, 5);
+    }
+
+    @GameTest(templateNamespace = "ae2lt_overload_refill", template = "wireless_io_empty", timeoutTicks = 160)
+    public static void adjacentRetryBoundary6(GameTestHelper helper) {
+        check(helper, false, true, 0, 6);
+    }
+
+    @GameTest(templateNamespace = "ae2lt_overload_refill", template = "wireless_io_empty", timeoutTicks = 160, setupTicks = 18)
+    public static void wirelessRetryBoundary6(GameTestHelper helper) {
+        check(helper, true, true, 0, 6);
+    }
+
+    @GameTest(templateNamespace = "ae2lt_overload_refill", template = "wireless_io_empty", timeoutTicks = 160)
+    public static void adjacentRetryBoundary9(GameTestHelper helper) {
+        check(helper, false, true, 0, 9);
+    }
+
+    @GameTest(templateNamespace = "ae2lt_overload_refill", template = "wireless_io_empty", timeoutTicks = 160, setupTicks = 20)
+    public static void wirelessRetryBoundary9(GameTestHelper helper) {
+        check(helper, true, true, 0, 9);
+    }
+
+    @GameTest(templateNamespace = "ae2lt_overload_refill", template = "wireless_io_empty", timeoutTicks = 160)
+    public static void adjacentRetryBoundary11(GameTestHelper helper) {
+        check(helper, false, true, 0, 11);
+    }
+
+    @GameTest(templateNamespace = "ae2lt_overload_refill", template = "wireless_io_empty", timeoutTicks = 160, setupTicks = 22)
+    public static void wirelessRetryBoundary11(GameTestHelper helper) {
+        check(helper, true, true, 0, 11);
+    }
+
+    @GameTest(templateNamespace = "ae2lt_overload_refill", template = "wireless_io_empty", timeoutTicks = 160)
+    public static void adjacentRetryBoundary21(GameTestHelper helper) {
+        check(helper, false, true, 0, 21);
+    }
+
+    @GameTest(templateNamespace = "ae2lt_overload_refill", template = "wireless_io_empty", timeoutTicks = 160, setupTicks = 24)
+    public static void wirelessRetryBoundary21(GameTestHelper helper) {
+        check(helper, true, true, 0, 21);
+    }
+
+    @GameTest(templateNamespace = "ae2lt_overload_refill", template = "wireless_io_empty", timeoutTicks = 280)
+    public static void adjacentRetryBoundary99(GameTestHelper helper) {
+        check(helper, false, true, 0, 99);
+    }
+
+    @GameTest(templateNamespace = "ae2lt_overload_refill", template = "wireless_io_empty", timeoutTicks = 280, setupTicks = 26)
+    public static void wirelessRetryBoundary99(GameTestHelper helper) {
+        check(helper, true, true, 0, 99);
+    }
+
+    @GameTest(templateNamespace = "ae2lt_overload_refill", template = "wireless_io_empty", timeoutTicks = 280)
+    public static void adjacentRetryBoundary101(GameTestHelper helper) {
+        check(helper, false, true, 0, 101);
+    }
+
+    @GameTest(templateNamespace = "ae2lt_overload_refill", template = "wireless_io_empty", timeoutTicks = 280, setupTicks = 28)
+    public static void wirelessRetryBoundary101(GameTestHelper helper) {
+        check(helper, true, true, 0, 101);
     }
 
     @GameTest(templateNamespace = "ae2lt_overload_refill", template = "wireless_io_empty", timeoutTicks = 520)
@@ -269,9 +340,17 @@ public final class ProviderOrderedInputGameTests {
             System.out.println("ORDERED_TIMING wireless=" + wireless + " batch=" + batch + " delay=" + delay
                     + " elapsed=" + elapsed + " attempts=" + machine.attempts);
             helper.assertTrue(machine.first == 2 && machine.second == 3, "missing or duplicate inputs");
-            helper.assertTrue(elapsed >= delay && elapsed <= delay + (delay > 20 ? 20 : 0), "late input: " + elapsed);
-            if (delay <= 20) helper.assertTrue(machine.attempts == delay + 1, "duplicate or skipped attempt");
-            if (delay == 400) helper.assertTrue(machine.attempts < 150, "no backoff");
+            var expected = new ArrayList<Long>();
+            expected.add(0L);
+            for (long tick : new long[] {1, 2, 3, 4, 5, 8, 10, 15, 20, 30, 40, 50,
+                    60, 70, 80, 90, 100, 120, 140, 160, 180, 200, 220, 240, 260,
+                    280, 300, 320, 340, 360, 380, 400}) {
+                if (expected.get(expected.size() - 1) >= delay) break;
+                expected.add(tick);
+            }
+            helper.assertTrue(elapsed == expected.get(expected.size() - 1), "incorrect retry deadline: " + elapsed);
+            helper.assertTrue(machine.attemptTicks.equals(expected),
+                    "duplicate or skipped retry: " + machine.attemptTicks + ", expected " + expected);
             helper.succeed();
         });
     }
@@ -444,6 +523,7 @@ public final class ProviderOrderedInputGameTests {
         long start;
         long end;
         int attempts;
+        final List<Long> attemptTicks = new ArrayList<>();
 
         Machine(LongSupplier clock, long beforeA, int delay) {
             this.clock = clock;
@@ -474,6 +554,7 @@ public final class ProviderOrderedInputGameTests {
                 long accepted = Math.min(amount, Math.max(0, (ready ? 3 : beforeA) - second));
                 if (mode == Actionable.MODULATE) {
                     attempts++;
+                    attemptTicks.add(now - start);
                     second += accepted;
                     if (second == 3) end = now;
                 }

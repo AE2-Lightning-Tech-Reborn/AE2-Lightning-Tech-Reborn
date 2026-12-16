@@ -8,9 +8,11 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -63,5 +65,16 @@ public abstract class PatternProviderLogicMixin implements NormalProviderAdaptiv
                 && overloadedLogic.handleOverloadUnlockOnReturnedStack(genericStack)) {
             ci.cancel();
         }
+    }
+
+    @WrapMethod(method = "sendStacksOut", remap = false)
+    private boolean ae2lt$scheduleOverloadedRefill(Operation<Boolean> original) {
+        if ((Object) this instanceof OverloadedPatternProviderLogic logic) {
+            if (!logic.canRetryLocalRefill()) return false;
+            boolean progressed = original.call();
+            logic.recordLocalRefillAttempt(progressed);
+            return progressed;
+        }
+        return original.call();
     }
 }

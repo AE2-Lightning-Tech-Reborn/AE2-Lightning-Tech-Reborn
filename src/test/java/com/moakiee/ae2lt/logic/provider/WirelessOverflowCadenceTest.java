@@ -32,7 +32,7 @@ class WirelessOverflowCadenceTest {
     }
 
     @Test
-    void learnsDifferentMachinePeriodsWithoutLosingProcessingCycles() {
+    void fixedRetrySequenceKeepsCommonProcessingCyclesSupplied() {
         for (int period : new int[] {1, 2, 5, 6, 10, 20, 60}) {
             var fixture = new Fixture();
             int stock = 64;
@@ -54,8 +54,14 @@ class WirelessOverflowCadenceTest {
             System.out.println("OVERFLOW_CADENCE period=" + period + " received=" + received
                     + " possible=" + possible + " attempts=" + attempts);
             assertEquals(possible, received, "missed machine cycle, period=" + period);
-            assertTrue(attempts <= 2 * ((5000 - 200) / period + 1),
-                    "more than two polls per cycle after learning, period=" + period);
+            // Count the specified deadlines through the first one at/after a full cycle.
+            int pollsPerCycle = 0;
+            for (int deadline : new int[] {1, 2, 3, 4, 5, 8, 10, 15, 20, 30, 40, 50, 60}) {
+                pollsPerCycle++;
+                if (deadline >= period) break;
+            }
+            assertTrue(attempts <= pollsPerCycle * ((5000 - 200) / period + 1),
+                    "polling exceeded the fixed retry sequence, period=" + period);
         }
     }
 
@@ -91,7 +97,7 @@ class WirelessOverflowCadenceTest {
             fixture.attempt(tick, false);
             attempts++;
         }
-        assertTrue(attempts < 620, "bounded discovery window followed by idle polling: " + attempts);
+        assertEquals(511, attempts, "fixed deadlines followed by one poll every 20 ticks");
         long due = fixture.queue.nextDueTick();
         assertTrue(due < 10020);
         fixture.attempt(due, true);
@@ -122,6 +128,20 @@ class WirelessOverflowCadenceTest {
         fixture.attempt(2, false);
         fixture.attempt(30, true);
         assertEquals(31, fixture.queue.nextDueTick());
+    }
+
+    @Test
+    void blockedTargetsUseExactDeadlinesWithoutReopeningTheFastWindow() {
+        var fixture = new Fixture();
+        for (int tick : new int[] {1, 2, 3, 4, 5, 8, 10, 15, 20, 30, 40, 50,
+                60, 70, 80, 90, 100, 120}) {
+            assertEquals(tick, fixture.queue.nextDueTick());
+            fixture.attempt(tick, false);
+        }
+        fixture.attempt(159, false); // Missed deadlines due to the shared budget.
+        assertEquals(160, fixture.queue.nextDueTick());
+        fixture.attempt(160, true);
+        assertEquals(161, fixture.queue.nextDueTick());
     }
 
     @Test

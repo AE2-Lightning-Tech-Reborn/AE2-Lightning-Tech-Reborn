@@ -159,9 +159,8 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
     private static final int GRID_TICK_MIN = 1;
     private static final int GRID_TICK_MAX = 20;
 
-    // Keep short input delays at tick precision, then let AE2 slow down stalled targets.
-    private static final int RAPID_REFILL_TICKS = 20;
-    private int stalledRefillTicks;
+    private final RefillRetrySchedule localRefillSchedule = new RefillRetrySchedule();
+    private final RefillRetrySchedule directionalRefillSchedule = new RefillRetrySchedule();
 
     /** Cached list of valid wireless connections (shared by energy + auto-return). */
     private List<WirelessConnection> validConnectionsCache = List.of();
@@ -360,11 +359,11 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
                 if (overloadedHost.getLevel() instanceof ServerLevel serverLevel) {
                     prepareNormalTargetsForDispatch(serverLevel, patternDetails);
                 }
+                if (((PatternProviderLogicAccessor) this).getSendList().isEmpty()) localRefillSchedule.reset();
                 result = super.pushPattern(patternDetails, inputHolder);
                 if (!result) {
                     return tryOrderedNormal(patternDetails, inputHolder, cost);
                 }
-                stalledRefillTicks = 0;
                 syncPendingUnlockRule(patternDetails);
                 if (overloadedHost.getReturnMode() == ReturnMode.AUTO
                         && overloadedHost.getLevel() instanceof ServerLevel level) {
@@ -618,10 +617,12 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         var accessor = (PatternProviderLogicAccessor) this;
         var pending = accessor.getSendList();
         if (!pending.isEmpty()) {
-            stalledRefillTicks = 0;
+            localRefillSchedule.reset();
             accessor.setSendDirection(target.boundFace().getOpposite());
             // The first remainder was already tried. Later inputs may still be ready this tick.
             if (pending.size() > 1) accessor.invokeSendStacksOut();
+            // A single remainder was already attempted by the committing adapter.
+            else localRefillSchedule.progress(level.getGameTime());
         }
         alertGridTick();
     }
@@ -1209,6 +1210,7 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
                     target.setDirectionalOverflow(
                             RoutedPatternOverflow.routed(overflow));
                     pendingLocalDirectionalOverflowTarget = target;
+                    directionalRefillSchedule.reset();
                     if (!flushLocalDirectionalOverflow()) {
                         saveChanges();
                     }
@@ -1380,8 +1382,11 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         if (!(level instanceof ServerLevel serverLevel)) {
             return false;
         }
+        long gameTick = serverLevel.getGameTime();
+        if (!gridNode.isActive() || !directionalRefillSchedule.isDue(gameTick)) return false;
         var targetBlockEntity = target.resolveBlockEntity(serverLevel);
         if (targetBlockEntity == null) {
+            directionalRefillSchedule.failure(gameTick);
             return false;
         }
 
@@ -1406,6 +1411,11 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         if (overflow.isEmpty()) {
             target.clearDirectionalOverflow();
             pendingLocalDirectionalOverflowTarget = null;
+            directionalRefillSchedule.reset();
+        } else if (progressed) {
+            directionalRefillSchedule.progress(gameTick);
+        } else {
+            directionalRefillSchedule.failure(gameTick);
         }
         if (progressed) {
             autoReturn.dispatched(serverLevel, target);
@@ -1469,12 +1479,34 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
     }
 
     /**
-     * Called by the already-active block-entity ticker. This only performs an
-     * O(1) due-queue check until a retry is actually due; capability access
+     * Called by the already-active block-entity ticker. Until a refill is due,
+     * only constant-time deadline checks run. Wireless capability access
      * remains bounded by {@link #OVERFLOW_FLUSH_BUDGET}.
      */
     public void tickOverflowRetries() {
+        if (gridNode.isActive()) {
+            var accessor = (PatternProviderLogicAccessor) this;
+            if (!accessor.getSendList().isEmpty() && canRetryLocalRefill()) {
+                prepareParentSendListForDispatch(accessor);
+                accessor.invokeSendStacksOut();
+            }
+            flushLocalDirectionalOverflow();
+        }
         flushWirelessSends();
+    }
+
+    /** Shared guard for AE2's grid ticker, its initial push and the BE ticker. */
+    public boolean canRetryLocalRefill() {
+        var level = overloadedHost.getLevel();
+        return !(level instanceof ServerLevel)
+                || localRefillSchedule.isDue(level.getGameTime());
+    }
+
+    public void recordLocalRefillAttempt(boolean progressed) {
+        if (!(overloadedHost.getLevel() instanceof ServerLevel level)) return;
+        if (((PatternProviderLogicAccessor) this).getSendList().isEmpty()) localRefillSchedule.reset();
+        else if (progressed) localRefillSchedule.progress(level.getGameTime());
+        else localRefillSchedule.failure(level.getGameTime());
     }
 
     private WirelessOverflowQueue.OverflowAttemptResult flushCompactBucket(
@@ -1933,6 +1965,7 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
             PatternProviderLogicAccessor accessor) {
         if (overloadedHost.getProviderMode() != ProviderMode.NORMAL
                 || accessor.getSendList().isEmpty()
+                || !canRetryLocalRefill()
                 || !(overloadedHost.getLevel() instanceof ServerLevel level)) {
             return;
         }
@@ -2128,13 +2161,6 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
             var accessor = (PatternProviderLogicAccessor) OverloadedPatternProviderLogic.this;
             prepareParentSendListForDispatch(accessor);
             boolean parentDidWork = accessor.invokeDoWork();
-            boolean retryNextTick = false;
-            if (parentDidWork) {
-                stalledRefillTicks = 0;
-            } else if (!accessor.getSendList().isEmpty() && stalledRefillTicks < RAPID_REFILL_TICKS) {
-                stalledRefillTicks++;
-                retryNextTick = true;
-            }
             boolean localDirectionalDidWork = flushLocalDirectionalOverflow();
             flushWirelessSends();
             storage.drainOutputs(OverloadedPatternProviderLogic.this::insertStackToNetwork,
@@ -2154,7 +2180,7 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
 
             boolean parentHasWork = accessor.invokeHasWorkToDo();
             if (parentHasWork) {
-                return parentDidWork || retryNextTick ? TickRateModulation.URGENT : TickRateModulation.SLOWER;
+                return parentDidWork ? TickRateModulation.URGENT : TickRateModulation.SLOWER;
             }
             if (hasLocalDirectionalOverflow()) {
                 return localDirectionalDidWork
@@ -2218,6 +2244,8 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         }
         pendingLocalDirectionalOverflowLoad = null;
         clearWirelessOverflowState();
+        localRefillSchedule.reset();
+        directionalRefillSchedule.reset();
         normalDispatch.clear();
         wirelessDispatch.clear();
         autoReturn.clear();
@@ -2275,6 +2303,8 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
     @Override
     public void readFromNBT(CompoundTag tag) {
         super.readFromNBT(tag);
+        localRefillSchedule.reset();
+        directionalRefillSchedule.reset();
         wirelessDistributor.readFromNBT(tag);
         storage.readFromNBT(tag, returnInventory.full());
         returnPolicy.readFromNBT(tag);
