@@ -1,4 +1,13 @@
 {
+  "gui.ae2lt.crafting_error.unsupported_cpu": "この CPU はループ非対応です。対応する天枢 CPU を選択してください。",
+  "gui.ae2lt.crafting_error.wrong_tianshu": "天枢が計画と一致しません。計画に対応する天枢 CPU を選択してください。",
+  "gui.ae2lt.crafting_error.auto_loop_disabled": "自動ループを利用できません。天枢のアルゴリズムとループ設定を確認してください。",
+  "gui.ae2lt.crafting_error.settings_changed": "ループ設定が変わりました。再計算してください。",
+  "gui.ae2lt.crafting_error.members_unavailable": "ループパターンを利用できません。プロバイダーを確認して再計算してください。",
+  "gui.ae2lt.crafting_error.cpu_disconnected": "天枢がこのネットワークから切断されました。再接続して CPU を選び直してください。",
+  "gui.ae2lt.crafting_error.no_matching_cpu": "対応する天枢がありません。接続とループ設定を確認してください。",
+  "gui.ae2lt.crafting_error.selection_excluded": "天枢がこの種類の依頼を受け付けません。CPU の選択モードを変更してください。",
+  "gui.ae2lt.crafting_error.matching_cpu_too_small": "天枢のクラフトストレージが不足しています。増設するか、他の依頼の完了を待ってください。",
   "gui.ae2lt.auto_loop.toggle": "自動循環（実験的）",
   "gui.ae2lt.auto_loop.hint": "通常のパターンで循環を計画します。",
   "gui.ae2lt.auto_loop.limit": "シード倍率",

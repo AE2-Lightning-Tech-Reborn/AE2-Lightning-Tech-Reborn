@@ -415,6 +415,7 @@ neoForge {
                 sourceSet(sourceSets.wirelessPortTest)
             }
             if (providers.gradleProperty('ae2ltJdbClientProbe').isPresent()
+                    || providers.gradleProperty('ae2ltLoopReportProbe').isPresent()
                     || providers.gradleProperty('ae2ltFumoRenderClientProbe').isPresent()
                     || providers.gradleProperty('ae2ltTianshuImeClientProbe').isPresent()) {
                 sourceSet(sourceSets.jdb)
@@ -447,6 +448,25 @@ def prepareRecipeSyncFixture = tasks.register('prepareRecipeSyncFixture', Copy) 
 }
 tasks.matching { it.name == 'runRecipeSyncGameTestServer' }.configureEach {
     dependsOn prepareRecipeSyncFixture
+}
+
+if (providers.gradleProperty('ae2ltLoopReportProbe').isPresent()) {
+    sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/client/crafting/CraftingReportClientProbe.java'])
+    def probeDir = layout.buildDirectory.dir('run-loop-report').get().asFile
+    def result = new File(probeDir, 'loop-report-result.txt')
+    neoForge.runs.create('loopReportClient') {
+        client()
+        gameDirectory = probeDir
+        systemProperty 'ae2lt.loopReportProbe', 'true'
+    }
+    tasks.named('runLoopReportClient') {
+        doFirst { result.delete() }
+        doLast {
+            if (!result.isFile() || result.text != 'PASS') {
+                throw new GradleException('Loop report client checks failed. See the client log.')
+            }
+        }
+    }
 }
 
 def tianshuImeProbeEnabled = providers.gradleProperty('ae2ltTianshuImeClientProbe').isPresent()
