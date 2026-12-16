@@ -2247,7 +2247,7 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
                 overloadedHost.getLevel(),
                 currentGameTick(),
                 wirelessOverflow,
-                this::resolveRestoredOverflowConnection,
+                overloadedHost::getConnections,
                 wirelessDispatch::pauseTarget);
         if (!loaded) {
             return;
@@ -2293,16 +2293,6 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
     private boolean hasLocalDirectionalOverflow() {
         return pendingLocalDirectionalOverflowTarget != null
                 || pendingLocalDirectionalOverflowLoad != null;
-    }
-
-    private WirelessConnection resolveRestoredOverflowConnection(
-            WirelessConnection restored) {
-        for (var connection : overloadedHost.getConnections()) {
-            if (connection.equals(restored)) {
-                return connection;
-            }
-        }
-        return wirelessOverflow.adopt(restored);
     }
 
     private void clearWirelessOverflowState() {
