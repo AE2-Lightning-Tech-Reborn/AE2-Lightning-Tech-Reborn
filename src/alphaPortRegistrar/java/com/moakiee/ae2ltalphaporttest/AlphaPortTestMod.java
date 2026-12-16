@@ -1,5 +1,6 @@
 package com.moakiee.ae2ltalphaporttest;
 
+import com.moakiee.ae2lt.logic.provider.ProviderOrderedInputGameTests;
 import java.util.*;
 import java.util.function.Consumer;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -17,6 +18,31 @@ public final class AlphaPortTestMod {
     private static final DeferredRegister<Consumer<GameTestHelper>> FUNCTIONS = DeferredRegister.create(BuiltInRegistries.TEST_FUNCTION, MODID);
     private static final List<Spec> TESTS = new ArrayList<>();
     static {
+        add("adjacent_single", "ordered", 160, ProviderOrderedInputGameTests::adjacentSingle);
+        add("adjacent_batch", "ordered", 160, ProviderOrderedInputGameTests::adjacentBatch);
+        add("wireless_single", "ordered", 160, ProviderOrderedInputGameTests::wirelessSingle);
+        add("wireless_batch", "ordered", 160, ProviderOrderedInputGameTests::wirelessBatch);
+        add("adjacent_immediate", "ordered", 160, ProviderOrderedInputGameTests::adjacentImmediate);
+        add("wireless_immediate", "ordered", 160, ProviderOrderedInputGameTests::wirelessImmediate);
+        add("wireless_next_tick", "ordered", 160, ProviderOrderedInputGameTests::wirelessNextTick);
+        add("wireless_slow", "ordered", 160, ProviderOrderedInputGameTests::wirelessSlow);
+        add("adjacent_slow", "ordered", 160, ProviderOrderedInputGameTests::adjacentSlow);
+        add("adjacent_blocked", "ordered", 520, ProviderOrderedInputGameTests::adjacentBlocked);
+        add("wireless_blocked", "ordered", 520, ProviderOrderedInputGameTests::wirelessBlocked);
+        add("partial_second_input_matches_vanilla", "ordered", 160, ProviderOrderedInputGameTests::partialSecondInputMatchesVanilla);
+        add("item_only_target_must_not_take_prefix_of_fluid_pattern", "ordered", 100, ProviderOrderedInputGameTests::itemOnlyTargetMustNotTakePrefixOfFluidPattern);
+        add("casting_table", "ordered_mods", 600, ProviderOrderedInputGameTests::castingTable);
+        add("casting_basin", "ordered_mods", 1000, ProviderOrderedInputGameTests::castingBasin);
+        add("barrel_clay", "ordered_mods", 160, ProviderOrderedInputGameTests::barrelClay);
+        add("barrel_clay_item_listed_first", "ordered_mods", 160, ProviderOrderedInputGameTests::barrelClayItemListedFirst);
+        add("adjacent_compressor_receives_every_tick", "ordered_mods", 180, ProviderOrderedInputGameTests::adjacentCompressorReceivesEveryTick);
+        add("wireless_compressor_receives_every_tick", "ordered_mods", 180, ProviderOrderedInputGameTests::wirelessCompressorReceivesEveryTick);
+        add("adjacent_neutron_batch", "ordered_mods", 500, ProviderOrderedInputGameTests::adjacentNeutronBatch);
+        add("wireless_neutron_batch", "ordered_mods", 500, ProviderOrderedInputGameTests::wirelessNeutronBatch);
+        add("adjacent_quantum_batch", "ordered_mods", 1300, ProviderOrderedInputGameTests::adjacentQuantumBatch);
+        add("wireless_quantum_batch", "ordered_mods", 1300, ProviderOrderedInputGameTests::wirelessQuantumBatch);
+        add("adjacent_quantum_single", "ordered_mods", 180, ProviderOrderedInputGameTests::adjacentQuantumSingle);
+        add("wireless_quantum_single", "ordered_mods", 180, ProviderOrderedInputGameTests::wirelessQuantumSingle);
         add("large_factory_t4_neoeco_batch_receipt", "large_factory", 300,
                 com.moakiee.ae2lt.machine.largeoverload.LargeFactoryBatchGameTests::unlimitedT4AcceptsLargeBatchesWhileStillChargingRealResources);
         add("large_factory_native_ledger", "large_factory", 100,
@@ -104,6 +130,7 @@ public final class AlphaPortTestMod {
     }
     public AlphaPortTestMod(IEventBus bus) {
         FUNCTIONS.register(bus);
+        bus.addListener(ProviderOrderedInputGameTests::capabilities);
         bus.addListener(this::registerTests);
     }
     private void registerTests(RegisterGameTestsEvent event) {

@@ -157,6 +157,7 @@ sourceSets {
                 'com/moakiee/ae2lt/logic/railgun/RailgunCombatGameTests.java',
                 'com/moakiee/ae2lt/blockentity/CrystalCatalyzerFluidGameTests.java',
                 'com/moakiee/ae2lt/machine/largeoverload/LargeFactoryNativeGameTests.java',
+                'com/moakiee/ae2lt/logic/provider/ProviderOrderedInputGameTests.java',
                 'com/moakiee/ae2lt/machine/largeoverload/LargeFactoryBatchGameTests.java',
                 'com/moakiee/ae2lt/debug/AppGenProcessorGameTests.java',
                 'com/moakiee/ae2lt/debug/TianshuJdbHarness.java']
