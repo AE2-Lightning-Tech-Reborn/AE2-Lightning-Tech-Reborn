@@ -20,7 +20,7 @@ public abstract class NeoEcoLightningTransformMixin {
             at = @At(value = "INVOKE",
                     target = "Lnet/minecraft/server/level/ServerLevel;setBlockAndUpdate(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)Z",
                     remap = true),
-            require = 1)
+            require = 0)
     private static boolean ae2lt$reserveCompleteRitual(
             ServerLevel level, BlockPos targetPos, BlockState replacement, Operation<Boolean> original,
             ServerLevel strikeLevel, Vec3 strikePosition) {
