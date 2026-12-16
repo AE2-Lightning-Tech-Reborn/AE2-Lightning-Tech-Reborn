@@ -1,5 +1,8 @@
 package com.moakiee.ae2lt.logic.provider;
 
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import net.minecraft.core.BlockPos;
@@ -48,6 +51,16 @@ public abstract class TargetAddress {
             ResourceKey<Level> otherDimension,
             BlockPos otherPos) {
         return dimension.equals(otherDimension) && pos.equals(otherPos);
+    }
+
+    /**
+     * Index once per restore pass. Keep the first matching live instance, including
+     * its face, just as an ordered scan would for duplicate saved addresses.
+     */
+    static <T extends TargetAddress> Map<T, T> indexByAddress(List<T> targets) {
+        var index = HashMap.<T, T>newHashMap(targets.size());
+        for (var target : targets) index.putIfAbsent(target, target);
+        return index;
     }
 
     @Override

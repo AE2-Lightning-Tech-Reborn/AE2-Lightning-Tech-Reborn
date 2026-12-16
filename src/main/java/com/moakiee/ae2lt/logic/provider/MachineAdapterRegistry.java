@@ -70,7 +70,9 @@ public final class MachineAdapterRegistry {
     private static void preloadDispatchClasses() {
         String[] classNames = {
                 ProviderWirelessDispatch.class.getName(),
-                ProviderWirelessDispatch.class.getName() + "$ConnectionState",
+                WirelessTargetReadiness.class.getName(),
+                WirelessTargetReadiness.ConnectionState.class.getName(),
+                ColdProbeSchedule.class.getName(),
                 ProviderWirelessDispatch.class.getName() + "$GroupProbeState",
                 ProviderWirelessDispatch.class.getName() + "$BatchAttemptResult",
                 DispatchFairnessScheduler.class.getName(),
@@ -85,7 +87,7 @@ public final class MachineAdapterRegistry {
                 ProviderDispatchBudget.class.getName() + "$ServerWindow",
                 ProviderCacheRefresh.class.getName(),
                 ProviderTarget.class.getName(),
-                ProviderTarget.class.getName() + "$BatchStepState",
+                WirelessBatchStep.class.getName(),
                 ProviderTarget.class.getName() + "$BatchStepResult",
                 ProviderTarget.class.getName() + "$BatchChunk",
                 ProviderTarget.class.getName() + "$BaselineStatus",

@@ -21,6 +21,126 @@ import com.moakiee.ae2lt.logic.transfer.PeriodicWindow;
 class ProviderSchedulingTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     private static final boolean ACCEPTANCE = Boolean.getBoolean("ae2lt.provider.acceptance");
 
+    @Test
+    void overflowRestoredBeforeFirstPrepareResumesWithoutATopologyChange() {
+        for (var mode : WirelessDispatchMode.values()) {
+            var dispatch = new ProviderWirelessDispatch();
+            var machines = targets(1);
+            var target = machines.getFirst();
+            var pattern = new ProviderSchedulerRetentionTest.Pattern();
+            var queue = dispatch.overflow();
+            queue.restoreBucket(target, WirelessOverflowQueue.Bucket.fallback((short) 0, List.of()), 1);
+            dispatch.prepare(machines, 1, false);
+            assertFalse(dispatch.dispatchSingleCopy(mode, pattern, 1, false, 1,
+                    ignored -> fail(), ignored -> true, ignored -> fail()));
+            queue.remove(target);
+            dispatch.resumeTarget(target, 2);
+            dispatch.prepare(machines, 2, false);
+            assertTrue(dispatch.dispatchSingleCopy(mode, pattern, 2, false, 1, connection -> {
+                queue.restoreBucket(connection, WirelessOverflowQueue.Bucket.fallback((short) 0, List.of()), 2);
+                return WirelessPushOutcome.SUCCESS;
+            }, ignored -> true, ignored -> fail()));
+            dispatch.prepare(machines, 3, false);
+            assertFalse(dispatch.dispatchSingleCopy(mode, pattern, 3, false, 1,
+                    ignored -> fail(), ignored -> true, ignored -> fail()));
+            queue.remove(target);
+            dispatch.resumeTarget(target, 4);
+            dispatch.prepare(machines, 4, false);
+            assertTrue(dispatch.dispatchSingleCopy(mode, pattern, 4, false, 1,
+                    ignored -> WirelessPushOutcome.SUCCESS, ignored -> true, ignored -> fail()));
+            dispatch.prepare(List.of(), 5, false);
+            dispatch.resumeTarget(target, 5);
+            assertFalse(dispatch.dispatchSingleCopy(mode, pattern, 5, false, 1,
+                    ignored -> fail(), ignored -> true, ignored -> fail()));
+        }
+    }
+
+    @Test
+    void leavingFastModePreservesPhysicalCooldownDeadline() {
+        var machines = targets(1);
+        var target = machines.getFirst();
+        var readiness = new WirelessTargetReadiness(ignored -> false);
+        readiness.rebuild(machines, 10);
+        var state = readiness.existingState(target);
+        readiness.queue.remove(target);
+        state.cooldownUntil = 20;
+        readiness.scheduleAfterFailure(target, state, true);
+        readiness.advance(15, false);
+        assertTrue(readiness.queue.isEmpty());
+        readiness.advance(20, false);
+        assertTrue(readiness.queue.contains(target));
+    }
+
+    @Test
+    void longRejectionsProbeEveryPhaseWithoutBusyPolling() {
+        for (var mode : WirelessDispatchMode.values())
+            for (boolean fast : List.of(false, true))
+                for (boolean batch : List.of(false, true)) verifyProbes(mode, fast, batch);
+    }
+
+    private static void verifyProbes(WirelessDispatchMode mode, boolean fast, boolean batch) {
+        var machines = targets(1);
+        var dispatch = new ProviderWirelessDispatch();
+        var pattern = new ProviderSchedulerRetentionTest.Pattern();
+        var attempts = new ArrayList<Integer>();
+        // Until the first hit the target always rejects. One trace therefore checks all 5050
+        // periodic windows without replaying identical rejected calls thousands of times.
+        for (int tick = 0; tick <= 20_000; tick++) {
+            int now = tick;
+            dispatch.prepare(machines, tick, fast);
+            if (batch) {
+                dispatch.dispatchBatch(mode, pattern, 64, now, fast, (target, n, exploratory, preserve) -> {
+                    if (now >= 500) attempts.add(now);
+                    return new ProviderWirelessDispatch.BatchAttemptResult(0, Math.toIntExact(n),
+                            false, false, ProviderTarget.BaselineStatus.NONE, WirelessPushOutcome.SOFT_FAIL);
+                }, target -> true, target -> fail());
+            } else {
+                dispatch.dispatchSingleCopy(mode, pattern, now, fast, 1, target -> {
+                    if (now >= 500) attempts.add(now);
+                    return WirelessPushOutcome.SOFT_FAIL;
+                }, target -> true, target -> fail());
+            }
+        }
+        var scenario = mode + " fast=" + fast + " batch=" + batch;
+        assertTrue(attempts.size() <= (fast ? 2400 : 540), scenario + " calls=" + attempts.size());
+        for (int period = 1; period <= 100; period++) {
+            var hit = new java.util.BitSet(period);
+            for (int attempt : attempts) hit.set(attempt % period);
+            assertEquals(period, hit.cardinality(), scenario + " period=" + period);
+        }
+    }
+
+    @Test
+    void longBatchRejectionsCannotPinAnUnboundedOrPreviouslySuccessfulTargetToOnePhase() {
+        for (boolean unbounded : List.of(false, true)) {
+            var machines = targets(1);
+            var dispatch = new ProviderWirelessDispatch();
+            var pattern = new ProviderSchedulerRetentionTest.Pattern();
+            var attempts = new ArrayList<Integer>();
+            for (int tick = 0; tick <= 20_000; tick++) {
+                int now = tick;
+                dispatch.prepare(machines, now, false);
+                dispatch.dispatchBatch(WirelessDispatchMode.EVEN_DISTRIBUTION, pattern, 64, now, false,
+                        1, (target, n, exploratory, preserve) -> {
+                            attempts.add(now);
+                            boolean accept = !unbounded && now == 0;
+                            return new ProviderWirelessDispatch.BatchAttemptResult(accept ? n : 0, Math.toIntExact(n),
+                                    accept, false, ProviderTarget.BaselineStatus.NONE,
+                                    accept ? WirelessPushOutcome.SUCCESS : WirelessPushOutcome.SOFT_FAIL);
+                        }, target -> true, target -> fail(), target -> unbounded);
+            }
+            if (!unbounded) {
+                assertEquals(List.of(0, 1, 2, 4, 8, 16, 32, 64, 100, 200, 300), attempts.subList(0, 11));
+            }
+            assertTrue(attempts.size() <= (unbounded ? 560 : 220), "calls=" + attempts.size());
+            for (int period = 1; period <= 100; period++) {
+                var hits = new java.util.BitSet(period);
+                for (int tick : attempts) if (tick >= 500) hits.set(tick % period);
+                assertEquals(period, hits.cardinality(), "unbounded=" + unbounded + " period=" + period);
+            }
+        }
+    }
+
     @ParameterizedTest
     @CsvSource({"SINGLE_TARGET,false,false", "SINGLE_TARGET,false,true",
             "SINGLE_TARGET,true,false", "SINGLE_TARGET,true,true",
