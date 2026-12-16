@@ -24,6 +24,7 @@
   "gui.ae2lt.auto_loop.seeds": "起動用シード",
   "gui.ae2lt.auto_loop.members": "1周の実行回数",
   "gui.ae2lt.crafting_report.auto_loop.short": "自動循環",
+  "gui.ae2lt.crafting_status.dispatch_failure": "材料の受け渡しまたは電力消費を確認できません。二重投入を防ぐため、機械を確認してから注文をキャンセルしてください。",
   "gui.ae2lt.crafting_status.seed_recovery": "循環シードを回収中。再度キャンセルで強制終了",
   "gui.ae2lt.crafting_status.seed_storage_blocked": "シードを格納できません。再度キャンセルで強制終了",
   "ae2lt.tianshu.gui.adaptive_batch.on": "全体適応倍増（実験的）：ON",

@@ -131,15 +131,14 @@ public final class BigCraftingService {
 
                     public void report(PlanningDiagnosticSnapshot snapshot) {}
                 };
-        BigGraphExport export;
+        BigGraphExport.Snapshot snapshot;
         try (var ignored = PlanningCancellation.bind(context)) {
-            export = BigGraphExport.capture(grid, level, target, source);
+            snapshot = BigGraphExport.preview(grid, level, target, source);
         }
         return CompletableFuture.supplyAsync(
                 () -> {
                     try (var ignored = PlanningCancellation.bind(context)) {
-                        return BigCraftingPlanner.plan(
-                                export.graph(), target, amount, export.stock());
+                        return snapshot.plan(target, amount);
                     }
                 },
                 PLANNERS);
