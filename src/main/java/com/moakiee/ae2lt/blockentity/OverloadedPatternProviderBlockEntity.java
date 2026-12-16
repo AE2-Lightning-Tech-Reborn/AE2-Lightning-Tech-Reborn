@@ -165,7 +165,7 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
             }
             var logic = be.getOverloadedLogic();
             if (logic != null) {
-                // Overflow learns receipt intervals and keeps continuous consumers hot.
+                // Overflow retries follow their own deadlines and keep continuous consumers hot.
                 // Check the O(1) due time from the BE ticker so AE2's adaptive
                 // grid-tick SLOWER modulation cannot delay an already-due retry.
                 logic.tickOverflowRetries();
