@@ -1083,10 +1083,7 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
 
         wirelessOverflow.store(
                 conn, pattern, overflow, forceFallback, currentGameTick());
-        // Overflow changes target readiness, not wireless topology. Rebuilding
-        // the validated connection cache here would re-check up to 1024 block
-        // entities after every partial push.
-        wirelessDispatch.markDirty();
+        // Dispatch observes the bucket after the push, once the leased target is settled.
         alertGridTick();
         saveChanges();
     }
@@ -1101,8 +1098,6 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
 
         wirelessOverflow.storeRouted(
                 conn, pattern, overflow, currentGameTick());
-        // The address remains valid; only dispatch eligibility changed.
-        wirelessDispatch.markDirty();
         alertGridTick();
         saveChanges();
     }
@@ -1403,8 +1398,6 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
             if (result.removeBucket()) {
                 wirelessOverflow.remove(conn);
                 wirelessDispatch.resumeTarget(conn, gameTick);
-                // Resuming a paused target is a scheduler-state change only.
-                wirelessDispatch.markDirty();
             } else if (result.reschedule()) {
                 wirelessOverflow.reschedule(conn, bucket, gameTick, result);
             }
@@ -2280,7 +2273,7 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
                 overloadedHost.getLevel(),
                 currentGameTick(),
                 wirelessOverflow,
-                this::resolveRestoredOverflowConnection,
+                overloadedHost::getConnections,
                 wirelessDispatch::pauseTarget);
         if (!loaded) {
             return;
@@ -2326,16 +2319,6 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
     private boolean hasLocalDirectionalOverflow() {
         return pendingLocalDirectionalOverflowTarget != null
                 || pendingLocalDirectionalOverflowLoad != null;
-    }
-
-    private WirelessConnection resolveRestoredOverflowConnection(
-            WirelessConnection restored) {
-        for (var connection : overloadedHost.getConnections()) {
-            if (connection.equals(restored)) {
-                return connection;
-            }
-        }
-        return wirelessOverflow.adopt(restored);
     }
 
     private void clearWirelessOverflowState() {

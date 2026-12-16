@@ -5,7 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
-import java.util.function.Function;
+import java.util.function.Supplier;
 
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -162,7 +162,7 @@ final class WirelessOverflowPersistence {
             Level level,
             long gameTick,
             WirelessOverflowQueue overflow,
-            Function<WirelessConnection, WirelessConnection> connectionResolver,
+            Supplier<List<WirelessConnection>> liveConnections,
             Consumer<WirelessConnection> restoredConnection) {
         if (pendingBuckets.isEmpty()) {
             return false;
@@ -179,6 +179,7 @@ final class WirelessOverflowPersistence {
             }
         }
 
+        var byAddress = TargetAddress.indexByAddress(liveConnections.get());
         for (var pending : pendingBuckets) {
             Bucket bucket;
             if (pending.compactMode()) {
@@ -203,7 +204,9 @@ final class WirelessOverflowPersistence {
                 bucket = Bucket.routedFallback(
                         pending.patternId(), pending.fallback());
             }
-            var connection = connectionResolver.apply(pending.connection());
+            var connection = byAddress.get(pending.connection());
+            // Removed endpoints retain their undelivered material until they can be retried.
+            if (connection == null) connection = overflow.adopt(pending.connection());
             overflow.restoreBucket(connection, bucket, gameTick);
             restoredConnection.accept(connection);
         }

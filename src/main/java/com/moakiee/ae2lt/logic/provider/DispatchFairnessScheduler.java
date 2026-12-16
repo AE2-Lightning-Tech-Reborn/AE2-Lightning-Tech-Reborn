@@ -91,6 +91,9 @@ final class DispatchFairnessScheduler<T, P> {
             var targetState = patternState.targets.get(target);
             if (targetState != null) {
                 deactivate(patternState, targetState);
+                // Pause owns the deadline until resume. The old heap entry may be
+                // reclaimed by nextWakeTick without changing the result of resume.
+                targetState.cooldownVersion++;
             }
         }
     }
@@ -103,10 +106,12 @@ final class DispatchFairnessScheduler<T, P> {
             advanceWindow(patternState, gameTick);
             activateDueTargets(patternState, gameTick);
             var targetState = patternState.targets.get(target);
-            if (targetState != null
-                    && targetState.cooldownUntil <= gameTick
-                    && !targetState.active) {
+            if (targetState == null || targetState.active) continue;
+            if (targetState.cooldownUntil <= gameTick) {
                 activateAtCurrentAverage(patternState, targetState);
+            } else {
+                targetState.cooldownVersion++;
+                queueCooldown(patternState, targetState);
             }
         }
     }

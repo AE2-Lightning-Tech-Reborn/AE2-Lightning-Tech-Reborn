@@ -12,6 +12,8 @@ import appeng.api.crafting.IPatternDetails;
 /** Provider-specific pattern indexing and physical-prefix hints around shared refill timing. */
 final class WirelessBatchCadence<T> {
     static final int MAX_COVERAGE_TICKS = TransferCadence.MAX_COVERAGE_TICKS;
+    // A slow reservoir can need several hundred ticks to accept a whole proven chunk.
+    private static final int STALLED_AFTER_TICKS = 8 * MAX_COVERAGE_TICKS;
     private static final int CAPACITY_AUDIT_INTERVAL = 50;
     private static final int RAPID_POLL_TICKS = 2;
     private static final int RAPID_WINDOW = 4 * RAPID_POLL_TICKS;
@@ -59,6 +61,7 @@ final class WirelessBatchCadence<T> {
         state.expireIfIdle(gameTick);
         state.finishCapacityAudit(gameTick);
         state.lastSuccessDetectedSpeedup = false;
+        state.coldProbes = 0;
         state.peakAcceptedCopies = Math.max(state.peakAcceptedCopies, ownedCopies);
 
         boolean unpolledGap = idleGap > 0L
@@ -210,6 +213,10 @@ final class WirelessBatchCadence<T> {
     }
 
     int recordFailure(T target, IPatternDetails pattern, long gameTick) {
+        return recordFailure(target, pattern, gameTick, false);
+    }
+
+    int recordFailure(T target, IPatternDetails pattern, long gameTick, boolean probeWindows) {
         var state = state(target, pattern);
         state.expireIfIdle(gameTick);
         state.finishCapacityAudit(gameTick);
@@ -247,6 +254,15 @@ final class WirelessBatchCadence<T> {
                 state.rapidRefill = false;
             }
         }
+        // Store the actual scheduled delay so a normal retry is not mistaken for an early wake.
+        if (probeWindows && delay >= 40 && !state.timing.hasSuccess()) {
+            delay = ColdProbeSchedule.normal(state.coldProbes++);
+        } else if (probeWindows && delay == MAX_COVERAGE_TICKS && state.timing.hasSuccess()
+                && gameTick - state.timing.lastSuccessTick() >= STALLED_AFTER_TICKS) {
+            // A 100-tick poll refreshes the 100-tick history TTL indefinitely. After
+            // eight full missed intervals vary only the probe, keeping the learned rate.
+            delay = ColdProbeSchedule.stalled(state.coldProbes++);
+        }
         state.lastScheduledDelay = delay;
         state.nextScheduledTick = gameTick + delay;
         return delay;
@@ -282,11 +298,6 @@ final class WirelessBatchCadence<T> {
     boolean isBulkSleeping(T target, IPatternDetails pattern) {
         var state = existingState(target, pattern);
         return state != null && state.bulkInterval > 0;
-    }
-
-    boolean hasSuccess(T target, IPatternDetails pattern) {
-        var state = existingState(target, pattern);
-        return state != null && state.timing.hasSuccess();
     }
 
     boolean isLongSingleChunkAuditCandidate(T target, IPatternDetails pattern) {
@@ -418,6 +429,7 @@ final class WirelessBatchCadence<T> {
         private boolean rapidRefill;
         private long nextScheduledTick = Long.MIN_VALUE;
         private int lastScheduledDelay;
+        private int coldProbes;
         private boolean lastSuccessDetectedSpeedup;
 
         private int refillDelay(long tick, long amount, int delay,
@@ -610,6 +622,7 @@ final class WirelessBatchCadence<T> {
                 repeatCount = 0;
                 nextScheduledTick = Long.MIN_VALUE;
                 lastScheduledDelay = 0;
+                coldProbes = 0;
                 lastSuccessDetectedSpeedup = false;
                 peakAcceptedCopies = 0L;
             }

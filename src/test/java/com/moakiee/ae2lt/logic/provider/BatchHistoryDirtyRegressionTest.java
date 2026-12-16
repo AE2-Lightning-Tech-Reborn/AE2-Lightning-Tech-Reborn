@@ -88,7 +88,7 @@ class BatchHistoryDirtyRegressionTest {
 
     @Test
     void snapshotEqualityCoversEveryPersistedComponent() throws Exception {
-        var type = Class.forName(ProviderTarget.class.getName() + "$BatchStepState");
+        var type = WirelessBatchStep.class;
         var constructor = type.getDeclaredConstructor();
         constructor.setAccessible(true);
         var snapshot = type.getDeclaredMethod("snapshot");
