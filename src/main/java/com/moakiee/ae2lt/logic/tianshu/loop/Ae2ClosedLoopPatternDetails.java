@@ -269,13 +269,27 @@ public final class Ae2ClosedLoopPatternDetails
 
     @Override
     public boolean acceptsCraftingCpu(ExtendedCraftingCpuClusterHost host) {
-        return owningTianshuId != null
-                && host instanceof TianshuCraftingCpuHost tianshu
-                && owningTianshuId.equals(tianshu.getTianshuId())
-                && (!automatic() || host instanceof TianshuSupercomputerControllerBlockEntity controller
-                        && controller.allowsAutoLoop()
-                        && controller.autoLoopSettings().equals(autoSettings)
-                        && controller.membersAreAvailable(rawMembers));
+        return craftingCpuRejection(host) == null;
+    }
+
+    public enum CpuRejection {
+        UNSUPPORTED_HOST, WRONG_HOST, AUTO_LOOP_DISABLED, SETTINGS_CHANGED, MEMBERS_UNAVAILABLE
+    }
+
+    public @Nullable CpuRejection craftingCpuRejection(ExtendedCraftingCpuClusterHost host) {
+        if (!(host instanceof TianshuCraftingCpuHost tianshu)) return CpuRejection.UNSUPPORTED_HOST;
+        if (owningTianshuId == null || !owningTianshuId.equals(tianshu.getTianshuId())) {
+            return CpuRejection.WRONG_HOST;
+        }
+        if (automatic()) {
+            if (!(host instanceof TianshuSupercomputerControllerBlockEntity controller)) {
+                return CpuRejection.UNSUPPORTED_HOST;
+            }
+            if (!controller.allowsAutoLoop()) return CpuRejection.AUTO_LOOP_DISABLED;
+            if (!controller.autoLoopSettings().equals(autoSettings)) return CpuRejection.SETTINGS_CHANGED;
+            if (!controller.membersAreAvailable(rawMembers)) return CpuRejection.MEMBERS_UNAVAILABLE;
+        }
+        return null;
     }
 
     @Override

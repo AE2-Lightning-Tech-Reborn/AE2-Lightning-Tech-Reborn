@@ -20,6 +20,8 @@ public interface CraftingReportMenuState {
 
     boolean ae2lt$reachedLoopSearchLimit();
 
+    net.minecraft.network.chat.Component ae2lt$getSubmitErrorText();
+
     void ae2lt$encodeUnencodedLoop(net.minecraft.server.level.ServerPlayer player,
             com.moakiee.ae2lt.network.tianshu.EncodeUnencodedLoopPacket request);
 }
