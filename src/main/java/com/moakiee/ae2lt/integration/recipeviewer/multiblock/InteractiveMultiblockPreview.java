@@ -332,8 +332,8 @@ public final class InteractiveMultiblockPreview {
         rotate.button(g, autoRotate ? PixelIcon.PAUSE : PixelIcon.PLAY, autoRotate, rotate.contains(x, y), true);
         shell.button(g, hideShell ? PixelIcon.SHELL_HIDDEN : PixelIcon.SHELL, hideShell, shell.contains(x, y), true);
         plan.button(g, PixelIcon.PLAN, blueprint, plan.contains(x, y), true);
-        help.background(g, false, help.contains(x, y));
-        appeng.client.gui.style.Blitter.icon(Icon.HELP).dest(help.x() + 3, help.y() + 1).blit(g);
+        int helpTop = help.background(g, false, help.contains(x, y));
+        appeng.client.gui.style.Blitter.icon(Icon.HELP).dest(help.x() + 3, helpTop + 1).blit(g);
     }
 
     private void drawModel(GuiGraphicsExtractor g, Cell hovered, Block material) {
@@ -522,6 +522,9 @@ public final class InteractiveMultiblockPreview {
         }
         if (button == 2) return view.contains(x, y);
         if (button != 0 || getSlotUnderMouse(x, y).isPresent()) return false;
+        if ((down.contains(x, y) && layer == 0) || (up.contains(x, y) && layer == recipe.sizeY() - 1)) {
+            return false;
+        }
         if (simulate) return frame.contains(x, y);
 
         Rect badge = isolateBadge(Minecraft.getInstance().font);

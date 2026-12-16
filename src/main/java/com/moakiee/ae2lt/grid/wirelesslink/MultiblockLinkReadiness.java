@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.grid.wirelesslink;
 
+import com.moakiee.ae2lt.integration.neoeco.NeoEcoIntegration;
 import appeng.api.networking.GridFlags;
 import appeng.api.networking.IGridMultiblock;
 import appeng.api.networking.IGridNode;
@@ -20,6 +21,8 @@ public final class MultiblockLinkReadiness {
     }
 
     public static boolean canKeepVirtualConnection(IGridNode node) {
+        var override = NeoEcoIntegration.canLink(getOwner(node));
+        if (override != null) return override;
         Boolean formedState = getRelevantFormedState(node);
         if (Boolean.FALSE.equals(formedState)) {
             return false;
