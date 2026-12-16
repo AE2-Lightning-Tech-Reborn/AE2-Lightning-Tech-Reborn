@@ -100,6 +100,10 @@ public final class FixedInfiniteCellInventory implements StorageCell {
         return (long) Integer.MAX_VALUE * key.getAmountPerUnit();
     }
 
+    public long listingRevision() {
+        return isConsumed() ? -1 : storedKey.getAmountPerUnit();
+    }
+
     private boolean isConsumed() {
         return finiteOuter && FixedInfiniteCellItem.isResultConsumed(stack);
     }

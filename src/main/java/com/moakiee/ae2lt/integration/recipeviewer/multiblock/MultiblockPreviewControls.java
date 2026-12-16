@@ -32,7 +32,8 @@ final class MultiblockPreviewControls {
             boolean contentPressed,
             boolean enabled,
             boolean hovered) {
-        drawButtonFrame(guiGraphics, x, y, width, height, pressed, enabled, enabled && hovered);
+        y += enabled && hovered ? 1 : 0;
+        drawButtonFrame(guiGraphics, x, y, width, height, pressed && enabled, enabled, enabled && hovered);
         int color = !enabled
                 ? DISABLED_ICON_COLOR
                 : hovered ? HOVER_ICON_COLOR : ICON_COLOR;
@@ -49,6 +50,7 @@ final class MultiblockPreviewControls {
             Component label,
             boolean pressed,
             boolean hovered) {
+        y += hovered ? 1 : 0;
         drawButtonFrame(guiGraphics, x, y, width, height, pressed, true, hovered);
         String value = label.getString();
         int maxWidth = Math.max(0, width - 6);
