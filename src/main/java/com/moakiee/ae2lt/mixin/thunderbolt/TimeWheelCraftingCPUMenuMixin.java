@@ -11,6 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MenuType;
@@ -144,7 +145,12 @@ public abstract class TimeWheelCraftingCPUMenuMixin extends AEBaseMenu implement
         if (!isClientSide() && ae2lt$bigCpu != null) ae2lt$bigCpu.toggleSuspended();
         if (!isClientSide() && this.thunderbolt$timeWheelCpu != null) {
             var logic = this.thunderbolt$timeWheelCpu.getCraftingLogic();
-            logic.setJobSuspended(!logic.isJobSuspended());
+            boolean resuming = logic.isJobSuspended();
+            logic.setJobSuspended(!resuming);
+            if (resuming && logic.isJobSuspended()) {
+                getPlayer().sendOverlayMessage(Component.translatable(
+                        "gui.ae2lt.crafting_status.dispatch_failure"));
+            }
         }
     }
 

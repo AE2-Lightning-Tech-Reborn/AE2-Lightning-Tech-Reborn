@@ -17,6 +17,8 @@ public final class AlphaPortTestMod {
     private static final DeferredRegister<Consumer<GameTestHelper>> FUNCTIONS = DeferredRegister.create(BuiltInRegistries.TEST_FUNCTION, MODID);
     private static final List<Spec> TESTS = new ArrayList<>();
     static {
+        add("large_factory_t4_neoeco_batch_receipt", "large_factory", 300,
+                com.moakiee.ae2lt.machine.largeoverload.LargeFactoryBatchGameTests::unlimitedT4AcceptsLargeBatchesWhileStillChargingRealResources);
         add("large_factory_native_ledger", "large_factory", 100,
                 com.moakiee.ae2lt.machine.largeoverload.LargeFactoryNativeGameTests::ledgerKeepsNativeKeysLongAmountsAndExclusiveOwnership);
         add("large_factory_native_transactions_and_removal", "large_factory", 100,

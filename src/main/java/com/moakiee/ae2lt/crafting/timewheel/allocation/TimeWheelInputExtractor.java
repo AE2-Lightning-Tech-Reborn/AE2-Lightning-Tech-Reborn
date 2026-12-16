@@ -31,46 +31,18 @@ import com.moakiee.ae2lt.crafting.timewheel.allocation.CraftingInputAllocation.C
 public final class TimeWheelInputExtractor {
     private static final KeyCounter EMPTY_KEY_COUNTER = new KeyCounter();
     private static final KeyCounter[] EMPTY_SINGLE_SHARED = new KeyCounter[] {EMPTY_KEY_COUNTER};
-    private static final NativeBatchConstructors NATIVE_BATCH = nativeBatchConstructors();
+    private static final NativeBatchExport NATIVE_BATCH = NativeBatchExport.resolve();
 
     private TimeWheelInputExtractor() {
     }
 
-    /** Only LT's scoped batch bridge needs the library's result type. Keep the lookup cached;
-     * no changes to Thunderbolt's interfaces, result layout or dispatch rules are required. */
     static boolean canExportNativeBatch() { return NATIVE_BATCH != null; }
 
     static com.moakiee.thunderbolt.core.crafting.batch.ParallelBatchCpuHelper.BulkResult exportNativeBatch(
             BulkResult result) throws ReflectiveOperationException {
         if (NATIVE_BATCH == null) throw new IllegalStateException("native batch result is unavailable");
-        var remainders = new ArrayList<Object>();
-        if (result.remainders != null) for (var remainder : result.remainders) {
-            remainders.add(NATIVE_BATCH.remainder.newInstance(remainder.key, remainder.count, remainder.shared));
-        }
-        return NATIVE_BATCH.result.newInstance(result.scaledInputs, result.actualCopies,
-                result.scalablePerCopy, result.sharedPerBatch, List.copyOf(remainders));
+        return NATIVE_BATCH.convert(result);
     }
-
-    private static NativeBatchConstructors nativeBatchConstructors() {
-        try {
-            var resultType = com.moakiee.thunderbolt.core.crafting.batch.ParallelBatchCpuHelper.BulkResult.class;
-            var result = resultType.getDeclaredConstructor(KeyCounter[].class, long.class,
-                    KeyCounter[].class, KeyCounter[].class, List.class);
-            var remainderType = Class.forName(
-                    "com.moakiee.thunderbolt.core.crafting.batch.ParallelBatchCpuHelper$RemainderSpec",
-                    false, resultType.getClassLoader());
-            var remainder = remainderType.getDeclaredConstructor(AEKey.class, long.class, boolean.class);
-            result.setAccessible(true);
-            remainder.setAccessible(true);
-            return new NativeBatchConstructors(result, remainder);
-        } catch (ReflectiveOperationException | RuntimeException unavailable) {
-            return null;
-        }
-    }
-
-    private record NativeBatchConstructors(
-            java.lang.reflect.Constructor<com.moakiee.thunderbolt.core.crafting.batch.ParallelBatchCpuHelper.BulkResult> result,
-            java.lang.reflect.Constructor<?> remainder) { }
 
     /**
      * Resolves the first concrete copy with AE2's native substitution rules, then scales only that
@@ -684,7 +656,7 @@ public final class TimeWheelInputExtractor {
     private record ResolvedCopy(KeyCounter[] inputs, List<RemainderSpec> remainders) {
     }
 
-    private record RemainderSpec(AEKey key, long count, boolean shared) {
+    record RemainderSpec(AEKey key, long count, boolean shared) {
     }
 
     private static final class ReservedInventory implements ICraftingInventory {

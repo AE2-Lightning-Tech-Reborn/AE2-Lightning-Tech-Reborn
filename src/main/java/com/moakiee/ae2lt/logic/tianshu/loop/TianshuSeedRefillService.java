@@ -6,21 +6,22 @@ import appeng.api.stacks.KeyCounter;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.storage.MEStorage;
 import net.minecraft.network.chat.Component;
-import com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity;
+import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalEndpoint;
 import com.moakiee.thunderbolt.core.crafting.planner.Sat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** Server-authoritative implementation of the manual "refill seeds" actions. */
 public final class TianshuSeedRefillService {
-    public static RefillResult refillAll(TianshuSupercomputerPortBlockEntity target) {
+    public static RefillResult refillAll(TianshuTerminalEndpoint target) {
         if (target == null) return RefillResult.UNAVAILABLE;
         var repository = target.getClosedLoopPatternRepository();
         if (repository == null) return RefillResult.UNAVAILABLE;
         return refill(target, requirements(repository.patterns()), true);
     }
 
-    public static RefillResult refillPattern(TianshuSupercomputerPortBlockEntity target, ClosedLoopPatternPayload payload) {
+    public static RefillResult refillPattern(TianshuTerminalEndpoint target, ClosedLoopPatternPayload payload) {
+        if (target == null || payload == null) return RefillResult.UNAVAILABLE;
         return refill(target, requirements(payload), false);
     }
 
@@ -49,25 +50,23 @@ public final class TianshuSeedRefillService {
     }
 
     private static RefillResult refill(
-            TianshuSupercomputerPortBlockEntity target, Map<AEKey, Long> required, boolean returnExcess) {
+            TianshuTerminalEndpoint target, Map<AEKey, Long> required, boolean returnExcess) {
         var grid = target.getGrid();
         if (!target.isFormed() || grid == null
                 || !target.getFunctionProfile().supportsClosedLoopSeeds()) {
             return RefillResult.UNAVAILABLE;
         }
-        var controller = target.getController();
-        if (controller == null) return RefillResult.UNAVAILABLE;
         var seeds = new MEStorage() {
             @Override public long insert(AEKey key, long amount, Actionable mode, IActionSource source) {
-                return controller.insertReusableSeed(key, amount, mode);
+                return target.insertReusableSeed(key, amount, mode);
             }
             @Override public long extract(AEKey key, long amount, Actionable mode, IActionSource source) {
-                return controller.extractReusableSeed(key, amount, mode);
+                return target.extractReusableSeed(key, amount, mode);
             }
             @Override public void getAvailableStacks(KeyCounter out) {
-                out.addAll(controller.reusableSeedSnapshot());
+                out.addAll(target.reusableSeedSnapshot());
             }
-            @Override public Component getDescription() { return controller.getDisplayName(); }
+            @Override public Component getDescription() { return target.getDisplayName(); }
         };
         return reconcile(required, seeds, grid.getStorageService().getInventory(), target.getActionSource(), returnExcess);
     }

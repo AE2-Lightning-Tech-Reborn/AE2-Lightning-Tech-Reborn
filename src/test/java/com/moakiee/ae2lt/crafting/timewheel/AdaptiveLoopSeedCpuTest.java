@@ -99,6 +99,42 @@ class AdaptiveLoopSeedCpuTest extends com.moakiee.ae2lt.test.MinecraftComponents
     }
 
     @Test
+    void persistedTasksRestoreRoutedSeedsWithoutDoubleCountingTheLegacyTotal() throws Exception {
+        try (var run = new Run(16, true)) {
+            var registries = net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(
+                    net.minecraft.core.registries.BuiltInRegistries.REGISTRY);
+            var tasks = (Map<?, ?>) field(run.jobClass, "tasks").get(run.job);
+            var loop = (ExecuteLoopPattern) tasks.keySet().iterator().next();
+            var first = new UUID(0, 1);
+            var second = new UUID(0, 2);
+            var fixed = new KeyCounter();
+            var shared = new KeyCounter();
+            fixed.add(POWDER, 3);
+            shared.add(POWDER, 5);
+            var pattern = new ExecuteLoopPattern(loop.delegate(), loop.seedConsumerId(),
+                    loop.initialSeed(), loop.inputSeed(), Map.of(first, fixed), Map.of(second, shared));
+            var task = new TimeWheelTaskQueue.TaskProgress(pattern);
+            task.value = 12;
+            var item = TimeWheelTaskCodec.writeTasks(Map.of(pattern, task), registries).getCompoundOrEmpty(0);
+            assertEquals(12, item.getLongOr("#craftingProgress", 0L));
+            var restored = (ExecuteLoopPattern) TimeWheelTaskCodec.restoreTask(loop.delegate(), item, registries);
+            assertEquals(3, restored.outputSeedCredits().get(first).get(POWDER));
+            assertEquals(5, restored.sharedOutputSeedCredits().get(second).get(POWDER));
+            assertEquals(8, restored.outputSeed().get(POWDER));
+            assertEquals(24, restored.initialSeed().get(POWDER));
+
+            item.remove("#outputSeedCredits");
+            item.put("#sharedOutputSeedCredits", new net.minecraft.nbt.ListTag());
+            var empty = (ExecuteLoopPattern) TimeWheelTaskCodec.restoreTask(loop.delegate(), item, registries);
+            assertTrue(empty.outputSeed().isEmpty());
+            item.remove("#sharedOutputSeedCredits");
+            item.remove("#seedConsumer");
+            var legacy = (ExecuteLoopPattern) TimeWheelTaskCodec.restoreTask(loop.delegate(), item, registries);
+            assertEquals(8, legacy.outputSeedCredits().get(legacy.reusableSeedGroupId()).get(POWDER));
+        }
+    }
+
+    @Test
     void saveDistinguishesZeroLoansFromLegacyReturnPolicy() throws Exception {
         for (long spare : new long[] {0, 16}) {
             try (var run = new Run(spare, true)) {

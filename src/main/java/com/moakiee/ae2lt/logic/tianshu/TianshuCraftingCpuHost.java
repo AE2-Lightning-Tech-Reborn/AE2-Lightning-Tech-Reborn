@@ -1,8 +1,12 @@
 package com.moakiee.ae2lt.logic.tianshu;
 
-import java.util.UUID;
+import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalEndpoint;
+import net.minecraft.core.BlockPos;
 
-/** Stable identity exposed by the controller-owned Tianshu CPU runtime. */
-public interface TianshuCraftingCpuHost {
-    UUID getTianshuId();
+/** Identifies the CPU which owns a closed loop, independently of any port publishing it. */
+public interface TianshuCraftingCpuHost extends TianshuTerminalEndpoint {
+    boolean isCpuActive();
+
+    @Override default BlockPos getControllerPos() { return getBlockPos(); }
+    @Override default boolean isLinkActive() { return isFormed() && isCpuActive(); }
 }

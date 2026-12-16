@@ -421,7 +421,7 @@ public class TianshuPatternEncodingTermMenu extends PatternEncodingTermMenu impl
 
     /** Resolves only the machine captured when this server menu opened. */
     @Nullable
-    private com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity resolveBoundTianshu() {
+    private com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalEndpoint resolveBoundTianshu() {
         return tianshuHost.resolveTianshuTarget(boundTianshuTarget);
     }
 
@@ -1326,7 +1326,7 @@ public class TianshuPatternEncodingTermMenu extends PatternEncodingTermMenu impl
      * captured target that disappeared is never replaced implicitly with a different machine.
      */
     @Nullable
-    private com.moakiee.ae2lt.blockentity.TianshuSupercomputerPortBlockEntity resolveOrBindTianshu() {
+    private com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalEndpoint resolveOrBindTianshu() {
         var resolved = resolveBoundTianshu();
         if (resolved != null || boundTianshuTarget != null) return resolved;
         var available = tianshuHost.getAvailableTianshu();
