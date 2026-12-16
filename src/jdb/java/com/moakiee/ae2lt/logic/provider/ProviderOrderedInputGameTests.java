@@ -1,0 +1,292 @@
+package com.moakiee.ae2lt.logic.provider;
+
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.Container;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BellBlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.material.Fluids;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import appeng.api.AECapabilities;
+import appeng.api.config.Actionable;
+import appeng.api.crafting.PatternDetailsHelper;
+import appeng.api.networking.security.IActionSource;
+import appeng.api.stacks.AEFluidKey;
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.GenericStack;
+import appeng.api.stacks.KeyCounter;
+import appeng.api.storage.MEStorage;
+import appeng.block.crafting.PatternProviderBlock;
+import appeng.block.crafting.PushDirection;
+import appeng.blockentity.crafting.PatternProviderBlockEntity;
+import appeng.core.definitions.AEBlocks;
+
+import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity;
+import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.ProviderMode;
+import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.ReturnMode;
+import com.moakiee.ae2lt.registry.ModBlocks;
+
+@GameTestHolder("ae2lt")
+@PrefixGameTestTemplate(false)
+@EventBusSubscriber(modid = "ae2lt")
+public final class ProviderOrderedInputGameTests {
+    private static final Map<BellBlockEntity, Machine> MACHINES = new WeakHashMap<>();
+
+    @SubscribeEvent
+    public static void capabilities(RegisterCapabilitiesEvent event) {
+        event.registerBlockEntity(AECapabilities.ME_STORAGE, BlockEntityType.BELL,
+                (bell, face) -> face == Direction.NORTH ? MACHINES.get(bell) : null);
+    }
+
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 160)
+    public static void adjacentSingle(GameTestHelper helper) {
+        check(helper, false, false, 0);
+    }
+
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 160)
+    public static void adjacentBatch(GameTestHelper helper) {
+        check(helper, false, true, 0);
+    }
+
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 160)
+    public static void wirelessSingle(GameTestHelper helper) {
+        check(helper, true, false, 0);
+    }
+
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 160)
+    public static void wirelessBatch(GameTestHelper helper) {
+        check(helper, true, true, 0);
+    }
+
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 160)
+    public static void partialSecondInputMatchesVanilla(GameTestHelper helper) {
+        check(helper, false, true, 1);
+    }
+
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 100)
+    public static void itemOnlyTargetMustNotTakePrefixOfFluidPattern(GameTestHelper helper) {
+        var pos = new BlockPos(2, 2, 2);
+        helper.setBlock(pos.south(), Blocks.BARREL);
+        var barrel = (Container) helper.getBlockEntity(pos.south());
+        var provider = placeProvider(helper, pos);
+        provider.setAdaptiveBatchEnabled(true);
+        var item = AEItemKey.of(Items.STICK);
+        var fluid = AEFluidKey.of(Fluids.WATER);
+        provider.getExposedPatternInventory().setItemDirect(0, PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(item, 1), new GenericStack(fluid, 1000)),
+                List.of(new GenericStack(AEItemKey.of(Items.STONE), 1))));
+        helper.runAfterDelay(40, () -> {
+            helper.assertTrue(provider.getMainNode().isActive(), "provider offline");
+            var logic = (OverloadedPatternProviderLogic) provider.getLogic();
+            var inputs = new KeyCounter[]{new KeyCounter(), new KeyCounter()};
+            inputs[0].add(item, 1);
+            inputs[1].add(fluid, 1000);
+            var pattern = logic.getAvailablePatterns().getFirst();
+            helper.assertTrue(logic.pushBatch(pattern, inputs, 64) == 64 && barrel.isEmpty(),
+                    "item-only target took a mixed recipe");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 600)
+    public static void castingTable(GameTestHelper helper) {
+        checkRecipe(helper, "productivemetalworks:casting_table", "minecraft:ender_pearl",
+                "productivemetalworks:molten_blaze", 100, "minecraft:ender_eye", false);
+    }
+
+    // Three 1000 mB casts take 750 ticks to cool at the default rate.
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 1000)
+    public static void castingBasin(GameTestHelper helper) {
+        checkRecipe(helper, "productivemetalworks:casting_basin", "productivemetalworks:black_fire_bricks",
+                "productivemetalworks:molten_redstone", 1000, "productivemetalworks:black_foundry_capacitor", false);
+    }
+
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 160)
+    public static void barrelClay(GameTestHelper helper) {
+        checkRecipe(helper, "exdeorum:oak_barrel", "exdeorum:dust", "minecraft:water", 1000, "minecraft:clay", true);
+    }
+
+    @GameTest(template = "wireless_io_empty", timeoutTicks = 160)
+    public static void barrelClayItemListedFirst(GameTestHelper helper) {
+        checkRecipe(helper, "exdeorum:oak_barrel", "exdeorum:dust", "minecraft:water", 1000, "minecraft:clay", false);
+    }
+
+    // Enable real recipes with -Pae2ltJdbProbeMods=/path/to/productivemetalworks.jar:/path/to/exdeorum.jar
+    private static void checkRecipe(GameTestHelper helper, String block, String ingredient, String fluidName,
+            int amount, String result, boolean fluidFirst) {
+        var id = ResourceLocation.parse(block);
+        if (!ModList.get().isLoaded(id.getNamespace())) {
+            helper.succeed();
+            return;
+        }
+        var pos = new BlockPos(2, 2, 2);
+        var machine = helper.absolutePos(pos.south());
+        helper.setBlock(pos.south(), BuiltInRegistries.BLOCK.getOptional(id).orElseThrow());
+        var provider = placeProvider(helper, pos);
+        provider.setAdaptiveBatchEnabled(true);
+        provider.setReturnMode(ReturnMode.OFF);
+        var item = new GenericStack(AEItemKey.of(
+                BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(ingredient)).orElseThrow()), 1);
+        var fluid = new GenericStack(AEFluidKey.of(
+                BuiltInRegistries.FLUID.getOptional(ResourceLocation.parse(fluidName)).orElseThrow()), amount);
+        var output = BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(result)).orElseThrow();
+        var ordered = fluidFirst ? List.of(fluid, item) : List.of(item, fluid);
+        provider.getExposedPatternInventory().setItemDirect(0, PatternDetailsHelper.encodeProcessingPattern(
+                ordered, List.of(new GenericStack(AEItemKey.of(output), 1))));
+        var logic = (OverloadedPatternProviderLogic) provider.getLogic();
+        var sequence = helper.startSequence().thenIdle(40);
+        // Reuse the machine after two batches, then exercise ordinary single-copy dispatch.
+        for (boolean batch : new boolean[]{true, true, false}) {
+            sequence.thenExecute(() -> {
+                provider.setAdaptiveBatchEnabled(batch);
+                var inputs = new KeyCounter[]{new KeyCounter(), new KeyCounter()};
+                for (int i = 0; i < inputs.length; i++) {
+                    inputs[i].add(ordered.get(i).what(), ordered.get(i).amount());
+                }
+                var pattern = logic.getAvailablePatterns().getFirst();
+                if (batch) {
+                    helper.assertTrue(logic.pushBatch(pattern, inputs, 64) == 63, block + " rejected recipe");
+                    helper.assertTrue(logic.pushBatch(pattern, inputs, 63) == 63, block + " accepted duplicate");
+                } else {
+                    helper.assertTrue(logic.pushPattern(pattern, inputs), block + " rejected single copy");
+                }
+            }).thenWaitUntil(() -> {
+                var items = helper.getLevel().getCapability(Capabilities.ItemHandler.BLOCK, machine, Direction.NORTH);
+                helper.assertTrue(items != null && items.extractItem(0, 1, true).is(output), block + " waiting for output");
+                helper.assertTrue(items.extractItem(0, 1, false).is(output), block + " failed extraction");
+            });
+        }
+        sequence.thenSucceed();
+    }
+
+    private static OverloadedPatternProviderBlockEntity placeProvider(GameTestHelper helper, BlockPos pos) {
+        helper.setBlock(pos.east(), AEBlocks.CREATIVE_ENERGY_CELL.block());
+        helper.setBlock(pos, ModBlocks.OVERLOADED_PATTERN_PROVIDER.get().defaultBlockState()
+                .setValue(PatternProviderBlock.PUSH_DIRECTION, PushDirection.SOUTH));
+        return (OverloadedPatternProviderBlockEntity) helper.getBlockEntity(pos);
+    }
+
+    private static Machine placeMachine(GameTestHelper helper, BlockPos pos, long beforeA) {
+        helper.setBlock(pos.below(), Blocks.STONE);
+        helper.setBlock(pos, Blocks.BELL);
+        var machine = new Machine();
+        machine.beforeA = beforeA;
+        MACHINES.put((BellBlockEntity) helper.getBlockEntity(pos), machine);
+        return machine;
+    }
+
+    private static void check(GameTestHelper helper, boolean wireless, boolean batch, int beforeA) {
+        var pos = new BlockPos(2, 2, 2);
+        var machinePos = pos.south(wireless ? 3 : 1);
+        var machine = placeMachine(helper, machinePos, beforeA);
+        var provider = placeProvider(helper, pos);
+        provider.setProviderMode(wireless ? ProviderMode.WIRELESS : ProviderMode.NORMAL);
+        provider.setAdaptiveBatchEnabled(batch);
+        provider.setReturnMode(ReturnMode.OFF);
+        if (wireless) {
+            helper.assertTrue(provider.addOrUpdateConnection(helper.getLevel().dimension(),
+                    helper.absolutePos(machinePos), Direction.NORTH), "binding failed");
+        }
+        var encoded = PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(machine.a, 2), new GenericStack(machine.b, 3)),
+                List.of(new GenericStack(AEItemKey.of(Items.STONE), 1)));
+        provider.getExposedPatternInventory().setItemDirect(0, encoded.copy());
+        if (beforeA > 0) {
+            var other = pos.east(5);
+            var control = placeMachine(helper, other.south(), beforeA);
+            helper.setBlock(other.east(), AEBlocks.CREATIVE_ENERGY_CELL.block());
+            helper.setBlock(other, AEBlocks.PATTERN_PROVIDER.block().defaultBlockState()
+                    .setValue(PatternProviderBlock.PUSH_DIRECTION, PushDirection.SOUTH));
+            var vanilla = ((PatternProviderBlockEntity) helper.getBlockEntity(other)).getLogic();
+            vanilla.getPatternInv().setItemDirect(0, encoded);
+            vanilla.updatePatterns();
+            helper.runAfterDelay(39, () -> {
+                helper.assertTrue(vanilla.pushPattern(vanilla.getAvailablePatterns().getFirst(), control.inputs())
+                        && control.first == 2 && control.second == beforeA, "vanilla first transfer");
+            });
+            helper.runAfterDelay(50, () -> control.ready = true);
+            helper.runAfterDelay(109, () -> {
+                helper.assertTrue(control.first == 2 && control.second == 3, "vanilla retry failed");
+            });
+        }
+        var logic = (OverloadedPatternProviderLogic) provider.getLogic();
+        helper.runAfterDelay(40, () -> {
+            helper.assertTrue(provider.getMainNode().isActive(), "provider offline");
+            var pattern = logic.getAvailablePatterns().getFirst();
+            var inputs = machine.inputs();
+            if (batch) {
+                helper.assertTrue(logic.pushBatch(pattern, inputs, 64L) == 63L, "must own exactly one copy");
+                helper.assertTrue(logic.pushBatch(pattern, inputs, 63L) == 63L, "A was sent again");
+            } else {
+                helper.assertTrue(logic.pushPattern(pattern, inputs), "single copy rejected");
+            }
+            helper.assertTrue(machine.first == 2 && machine.second == beforeA, "incorrect first transfer");
+        });
+        helper.runAfterDelay(50, () -> machine.ready = true);
+        helper.runAfterDelay(110, () -> {
+            helper.assertTrue(machine.first == 2 && machine.second == 3, "missing or duplicate inputs");
+            helper.succeed();
+        });
+    }
+
+    private static final class Machine implements MEStorage {
+        final AEItemKey a = AEItemKey.of(Items.STICK);
+        final AEItemKey b = AEItemKey.of(Items.COBBLESTONE);
+        long first;
+        long second;
+        long beforeA;
+        boolean ready;
+
+        KeyCounter[] inputs() {
+            var inputs = new KeyCounter[]{new KeyCounter(), new KeyCounter()};
+            inputs[0].add(a, 2);
+            inputs[1].add(b, 3);
+            return inputs;
+        }
+
+        @Override
+        public long insert(AEKey key, long amount, Actionable mode, IActionSource source) {
+            if (a.equals(key)) {
+                long accepted = Math.min(amount, 128 - first);
+                if (mode == Actionable.MODULATE) first += accepted;
+                return accepted;
+            }
+            if (b.equals(key)) {
+                long accepted = Math.min(amount, Math.max(0, (first == 2 && ready ? 3 : beforeA) - second));
+                if (mode == Actionable.MODULATE) second += accepted;
+                return accepted;
+            }
+            return 0;
+        }
+
+        @Override
+        public void getAvailableStacks(KeyCounter out) {
+            if (first > 0) out.add(a, first);
+            if (second > 0) out.add(b, second);
+        }
+
+        @Override
+        public Component getDescription() {
+            return Component.literal("Ordered input test");
+        }
+    }
+}

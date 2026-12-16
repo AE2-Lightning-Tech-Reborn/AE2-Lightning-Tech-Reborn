@@ -356,15 +356,16 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
                     prepareNormalTargetsForDispatch(serverLevel, patternDetails);
                 }
                 result = super.pushPattern(patternDetails, inputHolder);
-                if (result) {
-                    syncPendingUnlockRule(patternDetails);
-                    if (overloadedHost.getReturnMode() == ReturnMode.AUTO
-                            && overloadedHost.getLevel() instanceof ServerLevel level) {
-                        // AE2 may clear sendDirection immediately after a complete push.
-                        for (var direction : activeNormalTargetDirections()) {
-                            autoReturn.dispatched(level, normalDispatch.target(
-                                    level, overloadedHost.getBlockPos(), direction));
-                        }
+                if (!result) {
+                    return tryOrderedNormal(patternDetails, inputHolder, cost);
+                }
+                syncPendingUnlockRule(patternDetails);
+                if (overloadedHost.getReturnMode() == ReturnMode.AUTO
+                        && overloadedHost.getLevel() instanceof ServerLevel level) {
+                    // AE2 may clear sendDirection immediately after a complete push.
+                    for (var direction : activeNormalTargetDirections()) {
+                        autoReturn.dispatched(level, normalDispatch.target(
+                                level, overloadedHost.getBlockPos(), direction));
                     }
                 }
             }
@@ -591,21 +592,71 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
                                     0L, ramp.globalAbort(), false);
                         }
 
-                        autoReturn.dispatched(context.level(), context.target());
-                        // PatternProviderLogic stores the direction from provider to
-                        // machine; the adapter face is the opposite side of that target.
-                        accessor.setSendDirection(
-                                context.target().boundFace().getOpposite());
-                        accessor.invokeSendStacksOut();
-                        alertGridTick();
+                        finishNormalDispatch(context.level(), context.target());
                         return new ProviderNormalDispatch.BatchAttemptResult(
                                 ramp.ownedCopies(),
                                 ramp.globalAbort(),
                                 !accessor.getSendList().isEmpty());
+                    },
+                    plannedOneCopy == null || plannedOneCopy.keys().length < 2 ? null : target -> {
+                        if (!tryOrderedCopy(serverLevel, target, pattern, patternHandle, plannedOneCopy, oneCopyCost)) {
+                            return false;
+                        }
+                        finishNormalDispatch(serverLevel, target);
+                        return true;
                     });
         } finally {
             flushPendingAdaptiveBatchSave();
         }
+    }
+
+    private void finishNormalDispatch(ServerLevel level, ProviderTarget target) {
+        autoReturn.dispatched(level, target);
+        // AE2 stores the direction from the provider to the machine.
+        var accessor = (PatternProviderLogicAccessor) this;
+        accessor.setSendDirection(target.boundFace().getOpposite());
+        accessor.invokeSendStacksOut();
+        alertGridTick();
+    }
+
+    private boolean tryOrderedNormal(IPatternDetails pattern, KeyCounter[] inputs, double cost) {
+        var accessor = (PatternProviderLogicAccessor) this;
+        if (inputs.length < 2 || !pattern.supportsPushInputsToExternalInventory()
+                || !accessor.getSendList().isEmpty() || !gridNode.isActive()
+                || getCraftingLockedReason() != LockCraftingMode.NONE
+                || !(overloadedHost.getLevel() instanceof ServerLevel level)) {
+            return false;
+        }
+        var patternHandle = patternCatalog.resolve(pattern);
+        if (patternHandle == null) return false;
+        var planned = AE2NativeMachineAdapter.planOneCopy(pattern, inputs);
+        for (var direction : activeNormalTargetDirections()) {
+            var target = normalDispatch.target(level, overloadedHost.getBlockPos(), direction);
+            if (tryOrderedCopy(level, target, pattern, patternHandle, planned, cost)) {
+                finishNormalDispatch(level, target);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Called only after a failed dispatch, outside the adaptive capacity probes. */
+    private boolean tryOrderedCopy(
+            ServerLevel level, ProviderTarget target, IPatternDetails pattern, IPatternDetails patternHandle,
+            @Nullable AE2NativeMachineAdapter.PlannedInputs planned, double cost) {
+        if (planned == null || planned.keys().length < 2) return false;
+        var storageTarget = target.resolveOrderedStorageTarget(level, wirelessSource);
+        if (storageTarget == null || isTargetBlocked(target, level, patternHandle)) return false;
+        var grid = gridNode.getGrid();
+        if (!PowerCostUtil.canAfford(grid, cost)) {
+            return false;
+        }
+        var result = AE2NativeMachineAdapter.pushOrderedCopy(
+                storageTarget, planned, ((PatternProviderLogicAccessor) this).getPatternInputs());
+        if (result.acceptedCopies() == 0) return false;
+        PowerCostUtil.consumeRaw(grid, cost);
+        acceptBatchInputs(level, target, pattern, patternHandle, result);
+        return true;
     }
 
     @Nullable
@@ -765,6 +816,13 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
                 oneCopyCost,
                 preserveBatchHistoryOnRejection);
         if (step.ownedCopies() <= 0L) {
+            if (!step.globalAbort() && step.attemptedCopies() > 0
+                    && tryOrderedCopy(targetLevel, conn, pattern, patternHandle, plannedOneCopy, oneCopyCost)) {
+                autoReturn.dispatched(targetLevel, conn);
+                return new ProviderWirelessDispatch.BatchAttemptResult(
+                        1L, step.attemptedCopies(), false, step.requestLimited(),
+                        ProviderTarget.BaselineStatus.NONE, WirelessPushOutcome.SUCCESS);
+            }
             return new ProviderWirelessDispatch.BatchAttemptResult(
                     0L,
                     step.attemptedCopies(),
@@ -934,6 +992,14 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         }
 
         PowerCostUtil.consumeRaw(grid, oneCopyCost * ownedCopies);
+        acceptBatchInputs(level, target, pattern, patternHandle, result);
+        return ProviderTarget.BatchChunk.fromPushResult(
+                copies, result, allowSingleInputPartialFit);
+    }
+
+    private void acceptBatchInputs(
+            ServerLevel level, ProviderTarget target, IPatternDetails pattern,
+            IPatternDetails patternHandle, PushResult result) {
         if (!result.overflow().isEmpty()) {
             if (target instanceof WirelessConnection connection) {
                 // Aggregated amounts do not satisfy the compact bucket's
@@ -951,9 +1017,6 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         }
 
         recordSuccessfulBatchChunk(level, target, pattern, patternHandle);
-
-        return ProviderTarget.BatchChunk.fromPushResult(
-                copies, result, allowSingleInputPartialFit);
     }
 
     private void recordSuccessfulBatchChunk(
@@ -1050,17 +1113,18 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
                 PatternInputAcceptance.VANILLA_SINGLE_COPY,
                 ((PatternProviderLogicAccessor) this).getPatternInputs(),
                 wirelessSource);
-        if (result.acceptedCopies() == 0) return WirelessPushOutcome.SOFT_FAIL;
-
-        PowerCostUtil.consumeRaw(grid, cost);
-
-        if (!result.overflow().isEmpty()) {
-            bucketOverflow(conn, pattern, result.overflow(), false);
+        if (result.acceptedCopies() == 0) {
+            if (inputs.length < 2 || !tryOrderedCopy(targetLevel, conn, pattern, patternHandle,
+                    AE2NativeMachineAdapter.planOneCopy(pattern, inputs), cost)) {
+                return WirelessPushOutcome.SOFT_FAIL;
+            }
+        } else {
+            PowerCostUtil.consumeRaw(grid, cost);
+            if (!result.overflow().isEmpty()) {
+                bucketOverflow(conn, pattern, result.overflow(), false);
+            }
+            recordSuccessfulBatchChunk(targetLevel, conn, pattern, patternHandle);
         }
-
-        ((PatternProviderLogicAccessor) this).invokeOnPushPatternSuccess(pattern);
-        syncPendingUnlockRule(pattern);
-        conn.markPatternDispatched(targetLevel, patternHandle);
         autoReturn.dispatched(targetLevel, conn);
         alertGridTick();
         return WirelessPushOutcome.SUCCESS;

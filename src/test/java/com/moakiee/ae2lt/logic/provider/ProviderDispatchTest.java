@@ -295,6 +295,32 @@ class ProviderDispatchTest {
     }
 
     @Test
+    void orderedCopyOnlyRunsAfterAllNormalTargetsRejectWithoutAborting() {
+        var dispatch = new ProviderNormalDispatch();
+        var targets = List.of(target(0), target(1));
+        for (boolean abort : List.of(false, true)) {
+            var visits = new AtomicInteger();
+            var remaining = dispatch.dispatchBatch(targets, 8,
+                    (target, share) -> {
+                        visits.incrementAndGet();
+                        return new ProviderNormalDispatch.BatchAttemptResult(0, abort, false);
+                    },
+                    target -> {
+                        assertFalse(abort);
+                        assertEquals(2, visits.get());
+                        return true;
+                    });
+            assertEquals(abort ? 8 : 7, remaining);
+            assertEquals(abort ? 1 : 2, visits.get());
+        }
+        var remaining = dispatch.dispatchBatch(targets, 8,
+                (target, share) -> new ProviderNormalDispatch.BatchAttemptResult(
+                        target == targets.getLast() ? 2 : 0, false, false),
+                target -> { throw new AssertionError("already dispatched"); });
+        assertEquals(6, remaining);
+    }
+
+    @Test
     void normalBatchEvenlySplitsAcrossAtMostSixTargets() {
         var dispatch = new ProviderNormalDispatch();
         var targets = java.util.stream.IntStream.range(0, 6)

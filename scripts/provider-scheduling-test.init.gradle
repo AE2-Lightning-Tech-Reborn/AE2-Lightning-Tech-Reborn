@@ -5,6 +5,7 @@ allprojects {
         sourceSets.jdb.java.setIncludes(returnBench
                 ? ['com/moakiee/ae2lt/debug/ProviderReturnBenchGameTests.java']
                 : ['com/moakiee/ae2lt/debug/ProviderSchedulingGameTests.java',
+                   'com/moakiee/ae2lt/logic/provider/ProviderOrderedInputGameTests.java',
                    'com/moakiee/ae2lt/logic/provider/ProviderOutputRecoveryGameTests.java'])
         configurations.runtimeOnly.dependencies.removeIf { dep ->
             !(dep.group == null || dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics',

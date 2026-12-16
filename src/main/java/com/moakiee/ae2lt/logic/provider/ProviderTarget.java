@@ -114,6 +114,18 @@ public class ProviderTarget extends TargetAddress {
         return resolved;
     }
 
+    /** Dedicated crafting machines own their entire plan, even when they also support batching. */
+    @Nullable
+    final PatternProviderTarget resolveOrderedStorageTarget(ServerLevel level, IActionSource source) {
+        if (resolveAdapter(level) != AE2NativeMachineAdapter.INSTANCE) return null;
+        var blockEntity = resolveBlockEntity(level);
+        if (blockEntity == null) return null;
+        var entry = resolveNativeEntry(level, boundFace(), blockEntity);
+        long now = level.getGameTime();
+        if (entry.craftingMachine(level, now) != null) return null;
+        return entry.patternTarget(level, blockEntity, source, now);
+    }
+
     @Nullable
     public final PatternProviderTarget resolveStorageTarget(
             ServerLevel level,
