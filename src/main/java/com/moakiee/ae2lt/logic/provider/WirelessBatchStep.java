@@ -220,7 +220,8 @@ final class WirelessBatchStep {
                         false,
                         false,
                         requestLimited,
-                        stopStatus);
+                        stopStatus,
+                        ownedCopies == 0 && chunk.partialUnderOneCopy());
             }
 
             ownedCopies += chunk.ownedCopies();
@@ -362,7 +363,8 @@ final class WirelessBatchStep {
                         requestLimited,
                         chunk.ownedCopies() <= 0L && baselineIndex == 1
                                 ? BaselineStatus.PREFIX_COMPLETE
-                                : BaselineStatus.NONE);
+                                : BaselineStatus.NONE,
+                        ownedCopies == 0 && chunk.partialUnderOneCopy());
             }
             ownedCopies += chunk.ownedCopies();
             lastSuccessfulTick = gameTick;

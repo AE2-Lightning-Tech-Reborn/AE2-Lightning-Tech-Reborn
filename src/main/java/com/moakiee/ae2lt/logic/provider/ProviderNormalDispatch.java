@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -75,6 +76,14 @@ final class ProviderNormalDispatch {
             java.util.Collection<ProviderTarget> currentTargets,
             long maxCopies,
             BatchAttempt attempt) {
+        return dispatchBatch(currentTargets, maxCopies, attempt, null);
+    }
+
+    long dispatchBatch(
+            java.util.Collection<ProviderTarget> currentTargets,
+            long maxCopies,
+            BatchAttempt attempt,
+            Predicate<ProviderTarget> orderedFallback) {
         int targetsRemaining = currentTargets.size();
         if (targetsRemaining == 0 || maxCopies <= 0L) {
             return maxCopies;
@@ -90,7 +99,14 @@ final class ProviderNormalDispatch {
                 remaining -= Math.min(remaining, result.ownedCopies);
             }
             if (result.stop || result.globalAbort) {
-                break;
+                return remaining;
+            }
+        }
+        // Prefer a target that can take all inputs. Only start a sequential
+        // transfer if every normal attempt rejected this job.
+        if (remaining == maxCopies && orderedFallback != null) {
+            for (var target : currentTargets) {
+                if (orderedFallback.test(target)) return remaining - 1;
             }
         }
         return remaining;
