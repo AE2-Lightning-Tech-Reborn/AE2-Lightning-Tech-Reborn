@@ -74,7 +74,8 @@ public final class LightningKeyClientInit {
 
     @SubscribeEvent
     public static void registerClientExtensions(RegisterClientExtensionsEvent event) {
-        event.registerItem(RailgunClientExtensions.INSTANCE, ModItems.ELECTROMAGNETIC_RAILGUN.get());
+        event.registerItem(RailgunClientExtensions.INSTANCE,
+                ModItems.ELECTROMAGNETIC_RAILGUN.get(), ModItems.TIANGONG.get());
     }
 
     @SubscribeEvent

@@ -159,6 +159,15 @@ public final class TiangongItem extends Item {
     }
 
     @Override
+    public boolean shouldCauseReequipAnimation(ItemStack oldStack, ItemStack newStack, boolean slotChanged) {
+        // Each beam payment syncs FE. Keep the muzzle steady while the same gun is held.
+        if (newStack.is(this) && Form.of(oldStack) == Form.RAILGUN && Form.of(newStack) == Form.RAILGUN) {
+            return slotChanged;
+        }
+        return super.shouldCauseReequipAnimation(oldStack, newStack, slotChanged);
+    }
+
+    @Override
     public void inventoryTick(ItemStack stack, Level level, Entity entity, int slot, boolean selected) {
         if (!level.isClientSide) PhaseEnchantments.migrate(stack);
         if (Form.of(stack) == Form.RAILGUN) Form.RAILGUN.item().inventoryTick(stack, level, entity, slot, selected);
