@@ -1,0 +1,4350 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LT 3.0 · 世界电弧加工实验室（3D 分层原型 &amp; 电弧分析仪）</title>
+<style>
+:root {
+  --bg-bench: #0b1118;
+  --bg-panel: #111a24;
+  --bg-panel-2: #16212e;
+  --bg-grid: #070c12;
+  --border: #223347;
+  --border-hi: #375575;
+  --ink: #e5eef8;
+  --ink-dim: #8aa0b8;
+  --ink-faint: #556b82;
+  --arc-a: #38bdf8;
+  --arc-b: #f59e0b;
+  --arc-c: #c084fc;
+  --arc-d: #34d399;
+  --ok: #22c55e;
+  --warn: #fb923c;
+  --err: #f43f5e;
+  --font-ui: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "Consolas", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg-bench);
+  color: var(--ink);
+  font: 13px/1.45 var(--font-ui);
+  overflow: hidden;
+}
+button, select, input, textarea {
+  font: inherit;
+  color: var(--ink);
+  background: var(--bg-panel-2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+button {
+  cursor: pointer;
+  padding: 5px 10px;
+  transition: border-color .12s, background .12s;
+}
+button:hover:not(:disabled) { border-color: var(--arc-a); background: #1c2b3d; }
+button:disabled { opacity: .38; cursor: default; }
+button.active, button[aria-pressed="true"] {
+  background: #173552;
+  border-color: var(--arc-a);
+  color: #e0f4ff;
+}
+button.btn-ok { background: #143625; border-color: var(--ok); color: #dcfce7; }
+button.btn-warn { background: #3b2412; border-color: var(--warn); color: #ffedd5; }
+button.btn-err { background: #3b1320; border-color: var(--err); color: #ffe4e6; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+#app {
+  display: grid;
+  grid-template-rows: 48px 1fr;
+  height: 100vh;
+}
+header.topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+.brand strong { font-size: 15px; letter-spacing: .02em; color: #f0f7ff; }
+.brand span { font-size: 11px; color: var(--arc-a); font-family: var(--font-mono); }
+#level-select {
+  padding: 4px 7px;
+  min-width: 185px;
+  max-width: 245px;
+  background: var(--bg-bench);
+  font-size: 12px;
+}
+.goal-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 6px;
+  border-left: 1px solid var(--border);
+}
+.goal-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: var(--bg-bench);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+  font-size: 11.5px;
+}
+.goal-pill.pass { border-color: var(--ok); background: #0f291c; color: #86efac; }
+.goal-pill.fail { border-color: var(--err); background: #2c1018; color: #fda4af; }
+.top-actions { display: flex; gap: 5px; flex-shrink: 0; }
+.top-actions button { padding: 4px 8px; font-size: 11.5px; white-space: nowrap; }
+
+.workspace {
+  display: grid;
+  grid-template-columns: 256px minmax(0, 1fr) 334px;
+  min-height: 0;
+  overflow: hidden;
+}
+@media (max-width: 1380px) {
+  .brand span { display: none; }
+  .workspace { grid-template-columns: 242px minmax(0, 1fr) 308px; }
+}
+aside.left-dock, aside.right-dock {
+  background: var(--bg-panel);
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-height: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-hi) var(--bg-bench);
+}
+aside.left-dock::-webkit-scrollbar, aside.right-dock::-webkit-scrollbar, .history-list::-webkit-scrollbar { width: 6px; height: 6px; }
+aside.left-dock::-webkit-scrollbar-track, aside.right-dock::-webkit-scrollbar-track, .history-list::-webkit-scrollbar-track { background: var(--bg-bench); }
+aside.left-dock::-webkit-scrollbar-thumb, aside.right-dock::-webkit-scrollbar-thumb, .history-list::-webkit-scrollbar-thumb { background: var(--border-hi); border-radius: 3px; }
+aside.left-dock { border-right: 1px solid var(--border); }
+aside.right-dock { border-left: 1px solid var(--border); }
+
+.sec {
+  background: var(--bg-panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 9px;
+}
+.sec-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-dim);
+  margin-bottom: 7px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(52, 80, 110, .45);
+}
+.tool-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+.tool-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 5px 7px;
+  text-align: left;
+  font-size: 11.5px;
+}
+.tool-btn .tool-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 4px;
+  white-space: nowrap;
+}
+.tool-btn .sub { font-size: 10px; color: var(--ink-dim); font-family: var(--font-mono); white-space: nowrap; }
+.tool-btn.locked-tool { opacity: .35; }
+
+.row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.row-between { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.mini-btn { padding: 3px 7px; font-size: 11px; white-space: nowrap; }
+.circuit-chip {
+  flex: 1;
+  text-align: center;
+  padding: 4px 0;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 12px;
+}
+.circuit-chip[data-cid="A"].active { border-color: var(--arc-a); color: var(--arc-a); background: rgba(56,189,248,.14); }
+.circuit-chip[data-cid="B"].active { border-color: var(--arc-b); color: var(--arc-b); background: rgba(245,158,11,.14); }
+.circuit-chip[data-cid="C"].active { border-color: var(--arc-c); color: var(--arc-c); background: rgba(192,132,252,.14); }
+.circuit-chip[data-cid="D"].active { border-color: var(--arc-d); color: var(--arc-d); background: rgba(52,211,153,.14); }
+
+/* Center Stage */
+.stage-col {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-bench);
+}
+.level-banner {
+  padding: 7px 14px;
+  background: #0f1720;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}
+.level-desc { color: var(--ink-dim); flex: 1; min-width: 0; }
+.level-desc strong { color: var(--ink); }
+
+/* Layer Control Bar (3D Slices) */
+.layer-bar {
+  padding: 5px 14px;
+  background: #0c131c;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+}
+.layer-tabs { display: flex; gap: 4px; }
+.layer-tab {
+  padding: 3px 9px;
+  font-size: 11.5px;
+  font-family: var(--font-mono);
+}
+.layer-tab.has-arc-layer { border-color: rgba(56,189,248,.55); }
+
+.canvas-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  overflow: auto;
+  padding: 12px 12px 34px;
+  background:
+    radial-gradient(circle at 50% 40%, rgba(56,189,248,0.045), transparent 65%),
+    var(--bg-bench);
+}
+.canvas-wrap.is-split {
+  display: grid;
+  grid-template-columns: repeat(var(--split-cols, 2), minmax(0, 1fr));
+  align-content: center;
+  align-items: start;
+  gap: 8px;
+  padding: 10px 10px 32px;
+}
+.board-svg {
+  display: block;
+  background: var(--bg-grid);
+  border: 1px solid var(--border-hi);
+  border-radius: 6px;
+  user-select: none;
+  cursor: crosshair;
+  max-width: 100%;
+  height: auto;
+}
+.canvas-wrap.is-split .slice-card {
+  width: 100%;
+  min-width: 0;
+}
+.canvas-wrap.is-split .board-svg {
+  width: 100%;
+  height: auto;
+}
+.slice-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+}
+.slice-title {
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--ink-dim);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.slice-card.active-slice .board-svg { border-color: var(--arc-a); box-shadow: 0 0 0 1px rgba(56,189,248,0.28); }
+.slice-card.active-slice .slice-title { color: var(--arc-a); font-weight: 700; }
+
+.diag-clickable {
+  cursor: pointer;
+  transition: background .12s, border-color .12s;
+}
+.diag-clickable:hover {
+  background: rgba(56,189,248,0.12);
+}
+.star-gold { color: #fbbf24; font-weight: 700; }
+.star-cyan { color: #34d399; font-weight: 700; }
+.star-dim { color: var(--ink-faint); }
+.metric-sub {
+  font-size: 10px;
+  font-family: var(--font-mono);
+  color: var(--ink-dim);
+  margin-top: 2px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.ev-tabs {
+  display: inline-flex;
+  gap: 3px;
+}
+.ev-tab {
+  padding: 1px 6px;
+  font-size: 10px;
+  border-radius: 3px;
+}
+.ev-tab.active {
+  background: #173a52;
+  border-color: var(--arc-a);
+  color: #e0f4ff;
+}
+
+.hover-readout {
+  position: absolute;
+  left: 14px;
+  bottom: 8px;
+  padding: 4px 9px;
+  border-radius: 4px;
+  background: rgba(11, 17, 24, 0.92);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--ink-dim);
+  pointer-events: none;
+  max-width: calc(100% - 28px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.timeline-bar {
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border);
+  padding: 8px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tick-readout {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--arc-a);
+  min-width: 96px;
+}
+.tick-strip {
+  display: flex;
+  gap: 3px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.tick-pip {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+  background: var(--bg-bench);
+  border: 1px solid var(--border);
+  color: var(--ink-dim);
+}
+.tick-pip.has-arc { border-color: rgba(56,189,248,.55); color: var(--ink); }
+.tick-pip.has-prod { background: #133122; border-color: var(--ok); color: #86efac; }
+.tick-pip.has-err { background: #36121d; border-color: var(--err); color: #fda4af; }
+.tick-pip.cur { outline: 2px solid #f8fafc; outline-offset: -1px; font-weight: 700; color: #fff; }
+
+.circuit-card {
+  padding: 7px 8px;
+  border-radius: 5px;
+  background: var(--bg-bench);
+  border: 1px solid var(--border);
+  margin-bottom: 6px;
+}
+.circuit-card:last-child { margin-bottom: 0; }
+.bar-track {
+  height: 6px;
+  background: #1a2736;
+  border-radius: 3px;
+  overflow: hidden;
+  margin: 4px 0;
+}
+.bar-fill { height: 100%; transition: width .12s; }
+.diag-line {
+  font-size: 11.5px;
+  padding: 3px 6px;
+  border-radius: 3px;
+  margin-top: 3px;
+  background: rgba(255,255,255,.03);
+  border-left: 2px solid var(--border-hi);
+  overflow-wrap: anywhere;
+}
+.diag-line.ok { border-left-color: var(--ok); color: #bbf7d0; }
+.diag-line.warn { border-left-color: var(--warn); color: #fed7aa; }
+.diag-line.err { border-left-color: var(--err); color: #fecdd3; }
+.diag-line.info { border-left-color: var(--arc-a); color: #bae6fd; }
+
+.sched-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 5px;
+}
+.sched-pill {
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  background: var(--bg-bench);
+  color: var(--ink-faint);
+}
+.sched-pill.on {
+  background: #17415e;
+  border-color: var(--arc-a);
+  color: #e0f4ff;
+  font-weight: 700;
+}
+.metric-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.metric-box {
+  background: var(--bg-bench);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 5px 7px;
+}
+.metric-box .k { font-size: 10.5px; color: var(--ink-dim); }
+.metric-box .v { font-size: 13.5px; font-weight: 700; font-family: var(--font-mono); }
+
+.history-list {
+  max-height: 185px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.recipe-ref {
+  font-size: 11px;
+  line-height: 1.42;
+  color: var(--ink-dim);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.recipe-ref b { color: var(--ink); }
+
+dialog {
+  background: var(--bg-panel);
+  color: var(--ink);
+  border: 1px solid var(--border-hi);
+  border-radius: 8px;
+  padding: 16px;
+  max-width: 580px;
+  width: 92vw;
+}
+dialog::backdrop { background: rgba(4, 8, 12, 0.72); }
+dialog textarea {
+  width: 100%;
+  height: 180px;
+  padding: 8px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  background: var(--bg-bench);
+}
+.hint-box {
+  background: #101b27;
+  border: 1px solid var(--border-hi);
+  border-radius: 5px;
+  padding: 9px 11px;
+  margin: 8px 0;
+  color: #cbd5e1;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.kbd {
+  display: inline-block;
+  padding: 0 4px;
+  border: 1px solid var(--border-hi);
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--ink);
+  background: var(--bg-bench);
+}
+@keyframes arcPulse {
+  0%, 100% { opacity: 0.9; }
+  50% { opacity: 1; }
+}
+.arc-core { animation: arcPulse .45s ease-in-out infinite; }
+@media (max-width: 1180px) {
+  html, body { overflow: auto; }
+  #app { height: auto; min-height: 100vh; }
+  .workspace { grid-template-columns: 1fr; overflow: visible; }
+  aside.left-dock, aside.right-dock { border: none; border-top: 1px solid var(--border); overflow: visible; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <strong>LT 3.0 电弧加工实验室</strong>
+      <span>3D ARC LAB v3</span>
+    </div>
+    <select id="level-select" aria-label="选择关卡或沙盒"></select>
+    <div class="goal-strip" id="goal-strip"></div>
+    <div class="top-actions">
+      <button type="button" id="btn-undo" title="撤销 (Ctrl+Z)" disabled>↶</button>
+      <button type="button" id="btn-redo" title="重做 (Ctrl+Y)" disabled>↷</button>
+      <button type="button" id="btn-clear-unlocked" title="仅清空自己放置的解锁元件">清自建</button>
+      <button type="button" id="btn-hint">提示 / 解</button>
+      <button type="button" id="btn-blueprint">蓝图</button>
+      <button type="button" id="btn-reset-level">重置</button>
+      <button type="button" id="btn-next-level" class="btn-ok" style="display:none">下一关 →</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="left-dock">
+      <div class="sec">
+        <div class="sec-title">
+          <span>元件工具</span>
+          <span class="mono" style="font-size:10px">R 旋转 · 右键擦除</span>
+        </div>
+        <div class="tool-grid" id="tool-grid"></div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-title">
+          <span>方向与立体棱镜</span>
+          <span id="dir-indicator" class="mono">→ E</span>
+        </div>
+        <div class="row" id="dir-chips"></div>
+        <div class="row" id="prism-chips" style="margin-top:6px"></div>
+        <div class="row" id="gen-circuit-row" style="margin-top:6px;display:none">
+          <span style="font-size:11px;color:var(--ink-dim)">放电器ID:</span>
+          <div class="row" id="circuit-chips" style="flex:1"></div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-title"><span>粗坯 / 成型面板配方</span></div>
+        <select id="recipe-select" style="width:100%;padding:5px 7px"></select>
+      </div>
+
+      <div class="sec" id="sandbox-templates-sec" style="display:none">
+        <div class="sec-title"><span>沙盒压测与机制模板</span></div>
+        <div class="row" id="sandbox-template-btns" style="flex-direction:column;align-items:stretch"></div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-title"><span>五档相变与拓扑反馈</span></div>
+        <div class="recipe-ref" id="recipe-ref"></div>
+      </div>
+    </aside>
+
+    <main class="stage-col">
+      <div class="level-banner">
+        <div class="level-desc" id="level-desc"></div>
+        <div class="row" id="limit-badges" style="flex-shrink:0"></div>
+      </div>
+      <div class="layer-bar" id="layer-bar">
+        <span style="color:var(--ink-dim)">高度层 (Y轴):</span>
+        <div class="layer-tabs" id="layer-tabs"></div>
+        <label class="row" style="margin-left:8px;color:var(--ink-dim)">
+          <input type="checkbox" id="chk-ghost" checked> 上下层透视
+        </label>
+        <label class="row" style="color:var(--ink-dim)">
+          <input type="checkbox" id="chk-split"> 全层并排视图
+        </label>
+        <span style="margin-left:auto;color:var(--ink-faint);font-size:11px">快捷键 <span class="kbd">[</span> <span class="kbd">]</span> 切层 · 拖动可连续刷导线</span>
+      </div>
+      <div class="canvas-wrap" id="canvas-wrap">
+        <div class="hover-readout mono" id="hover-readout">悬停格子查看路径与状态 · 左键放置/拖动刷导线 · 右键擦除</div>
+      </div>
+      <div class="timeline-bar">
+        <div class="transport">
+          <button type="button" id="btn-t0" title="回到第 0 刻">⏮ 0</button>
+          <button type="button" id="btn-prev" title="上一刻 (←)">◀</button>
+          <button type="button" id="btn-play" class="btn-ok" style="min-width:74px">▶ 播放</button>
+          <button type="button" id="btn-next" title="下一刻 (→)">▶|</button>
+          <span class="tick-readout" id="tick-readout">T 00 / 12</span>
+          <label class="row" style="font-size:11.5px;color:var(--ink-dim)">
+            速率
+            <select id="speed-select" style="padding:3px 6px">
+              <option value="700">慢速 (1.4 t/s)</option>
+              <option value="380" selected>标准 (2.6 t/s)</option>
+              <option value="160">快速 (6.2 t/s)</option>
+            </select>
+          </label>
+          <label class="row" style="font-size:11.5px;color:var(--ink-dim);margin-left:auto">
+            <input type="checkbox" id="chk-preview" checked> 候选路径预览
+          </label>
+        </div>
+        <div class="tick-strip" id="tick-strip"></div>
+      </div>
+    </main>
+
+    <aside class="right-dock">
+      <div class="sec">
+        <div class="sec-title">
+          <span>工程指标</span>
+          <span id="eval-badge" class="mono"></span>
+        </div>
+        <div class="metric-grid" id="metric-grid"></div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-title">
+          <span>选中元件 / 时序控制</span>
+          <span id="selected-coord" class="mono">未选中</span>
+        </div>
+        <div id="inspector-body" style="font-size:12px;color:var(--ink-dim)">
+          点击画布上任意格可检视受弧履历、切换活塞推头或调整红石节拍。
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-title">
+          <span>放电器与电路诊断</span>
+          <span class="mono" style="font-size:10px">点击调供电</span>
+        </div>
+        <div id="circuits-panel"></div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-title">
+          <span>电弧分析仪 · 事件诊断</span>
+          <div class="ev-tabs">
+            <button type="button" id="btn-ev-tick" class="ev-tab active">当刻</button>
+            <button type="button" id="btn-ev-all" class="ev-tab">全轮异常</button>
+          </div>
+        </div>
+        <div class="history-list" id="tick-events"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<dialog id="dlg-hint">
+  <div class="row-between" style="margin-bottom:8px">
+    <strong id="hint-title" style="font-size:15px">关卡提示与参考解</strong>
+    <button type="button" id="btn-close-hint">关闭</button>
+  </div>
+  <div class="hint-box" id="hint-text"></div>
+  <details style="margin:8px 0">
+    <summary style="cursor:pointer;color:var(--arc-a);font-size:12.5px">展开设计思路与参考解说明</summary>
+    <div class="hint-box" id="hint-solution-note"></div>
+  </details>
+  <div class="row-between" style="margin-top:12px">
+    <span style="font-size:11.5px;color:var(--ink-dim)">载入参考解将覆盖当前搭建布局</span>
+    <button type="button" id="btn-load-ref" class="btn-warn">载入参考解并运行</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-bp">
+  <div class="row-between" style="margin-bottom:8px">
+    <strong style="font-size:15px">蓝图导入 / 导出 (JSON)</strong>
+    <button type="button" id="btn-close-bp">关闭</button>
+  </div>
+  <p style="margin:0 0 8px;color:var(--ink-dim);font-size:12px">支持导出完整 3D 多层与导线蓝图 JSON，或粘贴蓝图导入。</p>
+  <textarea id="bp-text" spellcheck="false"></textarea>
+  <div class="row-between" style="margin-top:10px">
+    <span id="bp-msg" style="font-size:12px;color:var(--ok)"></span>
+    <div class="row">
+      <button type="button" id="btn-bp-copy">复制 JSON</button>
+      <button type="button" id="btn-bp-import" class="btn-ok">导入蓝图</button>
+    </div>
+  </div>
+</dialog>
+
+<script id="arc-engine">
+(function(global) {
+  'use strict';
+
+  // 3D directions: x=East/West, z=South/North, y=Up/Down (layer index)
+  const DIRS = {
+    E: { dx: 1, dy: 0, dz: 0, axis: 'X', opp: 'W', nextH: 'S', arrow: '→' },
+    S: { dx: 0, dy: 0, dz: 1, axis: 'Z', opp: 'N', nextH: 'W', arrow: '↓' },
+    W: { dx: -1, dy: 0, dz: 0, axis: 'X', opp: 'E', nextH: 'N', arrow: '←' },
+    N: { dx: 0, dy: 0, dz: -1, axis: 'Z', opp: 'S', nextH: 'E', arrow: '↑' },
+    U: { dx: 0, dy: 1, dz: 0, axis: 'Y', opp: 'D', nextH: 'U', arrow: '⊙' },
+    D: { dx: 0, dy: -1, dz: 0, axis: 'Y', opp: 'U', nextH: 'D', arrow: '⊗' }
+  };
+  const DIR_KEYS = ['E', 'S', 'W', 'N', 'U', 'D'];
+
+  // 6 bidirectional 90-degree 3D prism types
+  const PRISMS = {
+    '/':  { label: '/',  plane: 'XZ', map: { E: 'N', N: 'E', W: 'S', S: 'W' } },
+    '\\': { label: '\\', plane: 'XZ', map: { E: 'S', S: 'E', W: 'N', N: 'W' } },
+    'XU': { label: 'X↗', plane: 'XY', map: { E: 'U', U: 'E', W: 'D', D: 'W' } },
+    'XD': { label: 'X↘', plane: 'XY', map: { E: 'D', D: 'E', W: 'U', U: 'W' } },
+    'ZU': { label: 'Z↗', plane: 'ZY', map: { S: 'U', U: 'S', N: 'D', D: 'N' } },
+    'ZD': { label: 'Z↘', plane: 'ZY', map: { S: 'D', D: 'S', N: 'U', U: 'N' } }
+  };
+  const PRISM_KEYS = ['/', '\\', 'XU', 'XD', 'ZU', 'ZD'];
+
+  const CIRCUIT_IDS = ['A', 'B', 'C', 'D'];
+  const CIRCUIT_COLORS = {
+    A: '#38bdf8',
+    B: '#f59e0b',
+    C: '#c084fc',
+    D: '#34d399'
+  };
+
+  const RECIPES = {
+    alloy: {
+      id: 'alloy',
+      name: '电离合金',
+      short: '合金',
+      color: '#60a5fa',
+      desc: '单刻 L≥6 成型 → 变为【金属导体 + 低阻桥 Z=1】，可原地焊通导线合闸',
+      minLen: 6
+    },
+    crystal: {
+      id: 'crystal',
+      name: '相位晶体',
+      short: '晶体',
+      color: '#38bdf8',
+      desc: '起弧窗 1～4 刻受 L≥12 成型 → 变为【绝对绝缘体】截断支路',
+      minLen: 12,
+      minAge: 1,
+      maxAge: 4
+    },
+    core: {
+      id: 'core',
+      name: '相位核心',
+      short: '核心',
+      color: '#f59e0b',
+      desc: '同刻正交双轴 L≥12 成型 → 变为【持久电离触媒】，透弧(Z=1,U=0)并持续电离 6 邻格',
+      minLen: 12
+    },
+    resonant: {
+      id: 'resonant',
+      name: '谐振核心',
+      short: '谐振',
+      color: '#c084fc',
+      desc: '连续 2 刻单轴 4≤L≤8 预热 → L≥12 锁相 → 变为【相变折弧棱镜】(X→/, Z→\\, Y→X↗)；冷态遭长弧/多轴失谐',
+      preheatMin: 4,
+      preheatMax: 8,
+      preheatTicks: 2,
+      maxHold: 1,
+      lockLen: 12
+    },
+    celestial: {
+      id: 'celestial',
+      name: '苍穹奇点核',
+      short: '苍穹',
+      color: '#34d399',
+      desc: '连续 2 刻单轴 6≤L≤10 预热 → 同刻正交三轴(3D为X+Y+Z/单层为X+Z) L≥12 且含窗 1～4 → 【奇点绝缘体】',
+      preheatMin: 6,
+      preheatMax: 10,
+      preheatTicks: 2,
+      maxHold: 1,
+      lockLen: 12,
+      minAge: 1,
+      maxAge: 4
+    }
+  };
+
+  const BUILD_COST = {
+    wire: 1,
+    wall: 2,
+    pos: 5,
+    neg: 5,
+    prism: 8,
+    ballast: 6,
+    piston: 10,
+    feeder: 12,
+    collector: 12,
+    generator: 20,
+    prog_pos: 45,
+    deflector: 85,
+    matrix: 120,
+    blank: 0
+  };
+
+  const OFFICIAL_TYPES = new Set(['prog_pos', 'deflector', 'matrix']);
+  const MATRIX_BONUS_POWER = 48;
+  const MATRIX_BONUS_ENERGY = 80;
+  const DEFLECTOR_EXTRA_COST = 4;
+
+  const MAX_RAY_STEPS = 32;
+  const MAX_PRISM_BOUNCES = 6;
+
+  function clone(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function makeSchedule(mode, period, bits) {
+    if (mode === 'always') return { mode: 'always', period: period || 8, bits: bits || [1,1,1,1,1,1,1,1] };
+    return { mode: mode || 'cycle', period: period || (bits ? bits.length : 8), bits: (bits || []).slice() };
+  }
+
+  function isScheduleActive(sched, t) {
+    if (!sched || sched.mode === 'always') return true;
+    const bits = sched.bits || [];
+    if (bits.length === 0) return false;
+    if (sched.mode === 'once') {
+      return t >= 0 && t < bits.length && bits[t] === 1;
+    }
+    const p = Math.max(1, sched.period || bits.length);
+    return bits[t % p] === 1;
+  }
+
+  function reflectDir(dirKey, prismKind) {
+    const p = PRISMS[prismKind];
+    if (!p) return null;
+    return p.map[dirKey] || null;
+  }
+
+  function createEmptyGrid3D(layers, height, width) {
+    const cells = [];
+    for (let y = 0; y < layers; y++) {
+      const plane = [];
+      for (let z = 0; z < height; z++) {
+        const row = [];
+        for (let x = 0; x < width; x++) {
+          row.push({ block: null, feeder: null, collector: null, locked: false });
+        }
+        plane.push(row);
+      }
+      cells.push(plane);
+    }
+    return cells;
+  }
+
+  function countComponents(board) {
+    let cost = 0;
+    let officialCost = 0;
+    let footprint = 0;
+    const counts = {
+      wire: 0, wall: 0, pos: 0, neg: 0, prism: 0, ballast: 0,
+      piston: 0, feeder: 0, collector: 0, generator: 0,
+      prog_pos: 0, deflector: 0, matrix: 0, blank: 0, slots: 0
+    };
+    for (let y = 0; y < board.layers; y++) {
+      for (let z = 0; z < board.height; z++) {
+        for (let x = 0; x < board.width; x++) {
+          const c = board.cells[y][z][x];
+          if (c.block) {
+            counts[c.block.type] = (counts[c.block.type] || 0) + 1;
+            if (c.block.type !== 'blank') footprint++;
+            if (!c.locked) {
+              const bc = BUILD_COST[c.block.type] || 0;
+              cost += bc;
+              if (OFFICIAL_TYPES.has(c.block.type)) officialCost += bc;
+            }
+            if (c.block.type === 'piston' && PRISMS[c.block.head]) {
+              counts.prism++;
+              if (!c.locked) cost += BUILD_COST.prism;
+            }
+          }
+          if (c.feeder) { counts.feeder++; footprint++; if (!c.locked) cost += BUILD_COST.feeder; }
+          if (c.collector) { counts.collector++; footprint++; if (!c.locked) cost += BUILD_COST.collector; }
+          if ((c.block && c.block.type === 'blank') || c.feeder) {
+            counts.slots++;
+          }
+        }
+      }
+    }
+    const usesOfficial = (counts.prog_pos + counts.deflector + counts.matrix) > 0;
+    return { cost, officialCost, footprint, usesOfficial, counts };
+  }
+
+  // Phase 0.5: Solve physical wire + generator + matrix + T1-alloy-bridge connectivity in 3D
+  function solveConnectivity(board, items) {
+    const L = board.layers, H = board.height, W = board.width;
+    const owner = Array.from({ length: L }, () =>
+      Array.from({ length: H }, () => Array(W).fill(null))
+    );
+    const shortedCircuits = new Set();
+    const shortMessages = [];
+
+    function isConductive(x, y, z) {
+      const blk = board.cells[y][z][x].block;
+      if (blk && (blk.type === 'generator' || blk.type === 'wire' || blk.type === 'pos' || blk.type === 'prog_pos' || blk.type === 'neg' || blk.type === 'matrix')) {
+        return true;
+      }
+      const it = items[y][z][x];
+      if (it && it.kind === 'product' && it.recipe === 'alloy') {
+        return true;
+      }
+      return false;
+    }
+
+    const visited = Array.from({ length: L }, () =>
+      Array.from({ length: H }, () => Array(W).fill(false))
+    );
+
+    const perCircuitPos = { A: 0, B: 0, C: 0, D: 0 };
+    const perCircuitNeg = { A: 0, B: 0, C: 0, D: 0 };
+    const perCircuitMatrix = { A: 0, B: 0, C: 0, D: 0 };
+    const unpoweredNodes = [];
+
+    for (let y = 0; y < L; y++) {
+      for (let z = 0; z < H; z++) {
+        for (let x = 0; x < W; x++) {
+          if (visited[y][z][x] || !isConductive(x, y, z)) continue;
+          const queue = [[x, y, z]];
+          visited[y][z][x] = true;
+          const comp = [];
+          const genIds = new Set();
+
+          while (queue.length > 0) {
+            const [cx, cy, cz] = queue.shift();
+            comp.push([cx, cy, cz]);
+            const blk = board.cells[cy][cz][cx].block;
+            if (blk && blk.type === 'generator') {
+              const cfg = board.circuits[blk.circuit];
+              if (cfg && cfg.enabled) genIds.add(blk.circuit);
+            }
+            for (const dk of DIR_KEYS) {
+              const d = DIRS[dk];
+              const nx = cx + d.dx, ny = cy + d.dy, nz = cz + d.dz;
+              if (nx < 0 || ny < 0 || nz < 0 || nx >= W || ny >= L || nz >= H) continue;
+              if (!visited[ny][nz][nx] && isConductive(nx, ny, nz)) {
+                visited[ny][nz][nx] = true;
+                queue.push([nx, ny, nz]);
+              }
+            }
+          }
+
+          if (genIds.size > 1) {
+            const ids = Array.from(genIds).sort();
+            ids.forEach(id => shortedCircuits.add(id));
+            shortMessages.push(`电路短路：放电器 ${ids.join(' 与 ')} 通过导体直接相连，已保护性锁死`);
+            for (const [cx, cy, cz] of comp) owner[cy][cz][cx] = 'SHORT';
+          } else if (genIds.size === 1) {
+            const cid = Array.from(genIds)[0];
+            for (const [cx, cy, cz] of comp) {
+              owner[cy][cz][cx] = cid;
+              const blk = board.cells[cy][cz][cx].block;
+              if (blk && (blk.type === 'pos' || blk.type === 'prog_pos')) perCircuitPos[cid]++;
+              if (blk && blk.type === 'neg') perCircuitNeg[cid]++;
+              if (blk && blk.type === 'matrix') perCircuitMatrix[cid]++;
+            }
+          } else {
+            for (const [cx, cy, cz] of comp) {
+              const blk = board.cells[cy][cz][cx].block;
+              if (blk && (blk.type === 'pos' || blk.type === 'prog_pos' || blk.type === 'neg' || blk.type === 'matrix')) {
+                unpoweredNodes.push({ x: cx, y: cy, z: cz, type: blk.type });
+              }
+            }
+          }
+        }
+      }
+    }
+
+    return { owner, shortedCircuits, shortMessages, perCircuitPos, perCircuitNeg, perCircuitMatrix, unpoweredNodes };
+  }
+
+  function traceRay3D(board, sx, sy, sz, startDir, cid, items, ionized, pistonHeadGrid, ownerGrid, curTick) {
+    let cx = sx, cy = sy, cz = sz;
+    let dirKey = startDir;
+    let bounces = 0;
+    const steps = [];
+    const visitedAxis = new Set();
+
+    for (let stepIdx = 0; stepIdx < MAX_RAY_STEPS; stepIdx++) {
+      const d = DIRS[dirKey];
+      cx += d.dx; cy += d.dy; cz += d.dz;
+
+      if (cx < 0 || cy < 0 || cz < 0 || cx >= board.width || cy >= board.layers || cz >= board.height) {
+        return { valid: false, from: { x: sx, y: sy, z: sz, dir: startDir }, circuit: cid, steps, blockedAt: { x: cx - d.dx, y: cy - d.dy, z: cz - d.dz }, reason: '触及边界' };
+      }
+
+      const cell = board.cells[cy][cz][cx];
+      const item = items[cy][cz][cx];
+      const pHead = pistonHeadGrid[cy][cz][cx];
+
+      // 1. Extended piston head
+      if (pHead === 'wall') {
+        return { valid: false, from: { x: sx, y: sy, z: sz, dir: startDir }, circuit: cid, steps, blockedAt: { x: cx, y: cy, z: cz }, reason: '被活塞绝缘推头阻断' };
+      }
+      if (pHead && PRISMS[pHead]) {
+        if (bounces >= MAX_PRISM_BOUNCES) {
+          return { valid: false, from: { x: sx, y: sy, z: sz, dir: startDir }, circuit: cid, steps, blockedAt: { x: cx, y: cy, z: cz }, reason: `折弧超过上限(${MAX_PRISM_BOUNCES}次)` };
+        }
+        const outDir = reflectDir(dirKey, pHead);
+        if (!outDir) {
+          return { valid: false, from: { x: sx, y: sy, z: sz, dir: startDir }, circuit: cid, steps, blockedAt: { x: cx, y: cy, z: cz }, reason: `被活塞棱镜(${PRISMS[pHead].label})侧面阻断` };
+        }
+        steps.push({ x: cx, y: cy, z: cz, dirIn: dirKey, dirOut: outDir, axis: d.axis, kind: 'prism', prismKind: pHead, zVal: 2, unionized: 1 });
+        dirKey = outDir;
+        bounces++;
+        continue;
+      }
+
+      // 2. Dynamic products / scorched items with diverse topology feedback!
+      if (item && item.kind === 'scorched') {
+        return { valid: false, from: { x: sx, y: sy, z: sz, dir: startDir }, circuit: cid, steps, blockedAt: { x: cx, y: cy, z: cz }, reason: '被失谐废块绝缘阻断' };
+      }
+      if (item && item.kind === 'product') {
+        if (item.recipe === 'crystal' || item.recipe === 'celestial') {
+          return { valid: false, from: { x: sx, y: sy, z: sz, dir: startDir }, circuit: cid, steps, blockedAt: { x: cx, y: cy, z: cz }, reason: `被成品(${RECIPES[item.recipe].name})绝缘阻断` };
+        }
+        if (item.recipe === 'resonant') {
+          const pk = item.prismKind || '/';
+          if (bounces >= MAX_PRISM_BOUNCES) {
+            return { valid: false, from: { x: sx, y: sy, z: sz, dir: startDir }, circuit: cid, steps, blockedAt: { x: cx, y: cy, z: cz }, reason: `折弧超过上限(${MAX_PRISM_BOUNCES}次)` };
+          }
+          const outDir = reflectDir(dirKey, pk);
+          if (!outDir) {
+            return { valid: false, from: { x: sx, y: sy, z: sz, dir: startDir }, circuit: cid, steps, blockedAt: { x: cx, y: cy, z: cz }, reason: `被谐振相变棱镜(${PRISMS[pk].label})侧面阻断` };
+          }
+          steps.push({ x: cx, y: cy, z: cz, dirIn: dirKey, dirOut: outDir, axis: d.axis, kind: 'resonant_prism', prismKind: pk, zVal: 2, unionized: 1 });
+          dirKey = outDir;
+          bounces++;
+          continue;
+        }
+        if (item.recipe === 'alloy') {
+          // T1 Ionized Alloy product: constant low-Z metal bridge (Z=1, U=1 unless ionized, cost=1)
+          const vKey = `${cx},${cy},${cz},${d.axis}`;
+          if (visitedAxis.has(vKey)) return { valid: false, from: { x: sx, y: sy, z: sz, dir: startDir }, circuit: cid, steps, blockedAt: { x: cx, y: cy, z: cz }, reason: '检测到同轴自环' };
+          visitedAxis.add(vKey);
+          const isIon = ionized[cy][cz][cx];
+          steps.push({ x: cx, y: cy, z: cz, dirIn: dirKey, dirOut: dirKey, axis: d.axis, kind: 'alloy_bridge', ionized: isIon, zVal: 1, unionized: isIon ? 0 : 1 });
+          continue;
+        }
+        if (item.recipe === 'core') {
+          // T3 Phase Core product: persistent ionizing catalyst (Z=1, U=0, cost=1)
+          const vKey = `${cx},${cy},${cz},${d.axis}`;
+          if (visitedAxis.has(vKey)) return { valid: false, from: { x: sx, y: sy, z: sz, dir: startDir }, circuit: cid, steps, blockedAt: { x: cx, y: cy, z: cz }, reason: '检测到同轴自环' };
+          visitedAxis.add(vKey);
+          steps.push({ x: cx, y: cy, z: cz, dirIn: dirKey, dirOut: dirKey, axis: d.axis, kind: 'core_catalyst', ionized: true, zVal: 1, unionized: 0 });
+          continue;
+        }
+      }
+
+      // 3. Static world blocks
+      const blk = cell.block;
+      if (blk) {
+        if (blk.type === 'wall' || blk.type === 'piston' || blk.type === 'wire' || blk.type === 'generator' || blk.type === 'matrix') {
+          const nm = { wall: '绝缘体', piston: '活塞本体', wire: '高压导体', generator: '放电器本体', matrix: '瞬时放电矩阵' }[blk.type];
+          return { valid: false, from: { x: sx, y: sy, z: sz, dir: startDir }, circuit: cid, steps, blockedAt: { x: cx, y: cy, z: cz }, reason: `被${nm}阻断` };
+        }
+        if (blk.type === 'pos' || blk.type === 'prog_pos') {
+          return { valid: false, from: { x: sx, y: sy, z: sz, dir: startDir }, circuit: cid, steps, blockedAt: { x: cx, y: cy, z: cz }, reason: '撞击正极发射端' };
+        }
+        if (blk.type === 'neg') {
+          const negOwner = ownerGrid[cy][cz][cx];
+          if (negOwner === cid && blk.dir === d.opp && steps.length >= 1) {
+            let Z = 0, unionized = 0, ballastCount = 0, deflectorCount = 0;
+            for (const s of steps) {
+              Z += s.zVal;
+              unionized += s.unionized;
+              if (s.kind === 'ballast') ballastCount++;
+              if (s.kind === 'deflector_on') deflectorCount++;
+            }
+            return {
+              valid: true,
+              circuit: cid,
+              from: { x: sx, y: sy, z: sz, dir: startDir },
+              to: { x: cx, y: cy, z: cz, dir: blk.dir },
+              steps,
+              L: steps.length,
+              Z,
+              priority: deflectorCount > 0 ? 1 : 0,
+              unionizedCount: unionized,
+              ballastCount,
+              deflectorCount,
+              cost: steps.length + ballastCount + deflectorCount * DEFLECTOR_EXTRA_COST
+            };
+          }
+          const why = !negOwner ? '负极未连接导线（断电）' :
+                      negOwner === 'SHORT' ? '负极处于短路电路' :
+                      negOwner !== cid ? `撞击其他电路(${negOwner})负极` :
+                      blk.dir !== d.opp ? '负极朝向未正对来弧' : '电极紧贴无间隙(L=0)';
+          return { valid: false, from: { x: sx, y: sy, z: sz, dir: startDir }, circuit: cid, steps, blockedAt: { x: cx, y: cy, z: cz }, reason: why };
+        }
+        if (blk.type === 'prism') {
+          if (bounces >= MAX_PRISM_BOUNCES) {
+            return { valid: false, from: { x: sx, y: sy, z: sz, dir: startDir }, circuit: cid, steps, blockedAt: { x: cx, y: cy, z: cz }, reason: `折弧超过上限(${MAX_PRISM_BOUNCES}次)` };
+          }
+          const outDir = reflectDir(dirKey, blk.kind);
+          if (!outDir) {
+            return { valid: false, from: { x: sx, y: sy, z: sz, dir: startDir }, circuit: cid, steps, blockedAt: { x: cx, y: cy, z: cz }, reason: `被棱镜(${PRISMS[blk.kind].label})侧面阻断` };
+          }
+          steps.push({ x: cx, y: cy, z: cz, dirIn: dirKey, dirOut: outDir, axis: d.axis, kind: 'prism', prismKind: blk.kind, zVal: 2, unionized: 1 });
+          dirKey = outDir;
+          bounces++;
+          continue;
+        }
+        if (blk.type === 'ballast') {
+          const vKey = `${cx},${cy},${cz},${d.axis}`;
+          if (visitedAxis.has(vKey)) return { valid: false, from: { x: sx, y: sy, z: sz, dir: startDir }, circuit: cid, steps, blockedAt: { x: cx, y: cy, z: cz }, reason: '检测到同轴自环' };
+          visitedAxis.add(vKey);
+          steps.push({ x: cx, y: cy, z: cz, dirIn: dirKey, dirOut: dirKey, axis: d.axis, kind: 'ballast', zVal: 6, unionized: 1 });
+          continue;
+        }
+        if (blk.type === 'deflector') {
+          const vKey = `${cx},${cy},${cz},${d.axis}`;
+          if (visitedAxis.has(vKey)) return { valid: false, from: { x: sx, y: sy, z: sz, dir: startDir }, circuit: cid, steps, blockedAt: { x: cx, y: cy, z: cz }, reason: '检测到同轴自环' };
+          visitedAxis.add(vKey);
+          const active = isScheduleActive(blk.schedule, curTick);
+          const isIon = ionized[cy][cz][cx];
+          steps.push({
+            x: cx, y: cy, z: cz, dirIn: dirKey, dirOut: dirKey, axis: d.axis,
+            kind: active ? 'deflector_on' : 'deflector_off',
+            zVal: isIon ? 1 : 2,
+            unionized: isIon ? 0 : 1
+          });
+          continue;
+        }
+      }
+
+      // 4. Air or Blank
+      const vKey = `${cx},${cy},${cz},${d.axis}`;
+      if (visitedAxis.has(vKey)) {
+        return { valid: false, from: { x: sx, y: sy, z: sz, dir: startDir }, circuit: cid, steps, blockedAt: { x: cx, y: cy, z: cz }, reason: '检测到同轴自环' };
+      }
+      visitedAxis.add(vKey);
+      const isIon = ionized[cy][cz][cx];
+      steps.push({
+        x: cx, y: cy, z: cz, dirIn: dirKey, dirOut: dirKey, axis: d.axis,
+        kind: item ? 'blank' : 'air',
+        ionized: isIon,
+        zVal: isIon ? 1 : 2,
+        unionized: isIon ? 0 : 1
+      });
+    }
+
+    return { valid: false, from: { x: sx, y: sy, z: sz, dir: startDir }, circuit: cid, steps, blockedAt: { x: cx, y: cy, z: cz }, reason: `超出最大单弧探测距离(${MAX_RAY_STEPS}格)` };
+  }
+
+  function simulate(board, maxTicks) {
+    const L = board.layers;
+    const H = board.height;
+    const W = board.width;
+    const totalTicks = Math.max(1, maxTicks || board.maxTicks || 20);
+    const is3D = L > 1;
+
+    let items = Array.from({ length: L }, (_, y) =>
+      Array.from({ length: H }, (_, z) =>
+        Array.from({ length: W }, (_, x) => {
+          const b = board.cells[y][z][x].block;
+          if (b && b.type === 'blank') {
+            return { kind: 'blank', recipe: b.recipe, heat: 0, idleTicks: 0 };
+          }
+          return null;
+        })
+      )
+    );
+    let arcIonized = Array.from({ length: L }, () =>
+      Array.from({ length: H }, () => Array(W).fill(false))
+    );
+
+    // Initial connectivity check so connected Discharge Matrices expand initial energy cap at T=0
+    const initConn = solveConnectivity(board, items);
+    const circuitState = {};
+    for (const cid of CIRCUIT_IDS) {
+      const cfg = board.circuits[cid];
+      if (!cfg) continue;
+      const matBonusE = (initConn.perCircuitMatrix[cid] || 0) * MATRIX_BONUS_ENERGY;
+      circuitState[cid] = {
+        id: cid,
+        enabled: cfg.enabled !== false,
+        maxEnergy: cfg.maxEnergy,
+        chargeRate: cfg.chargeRate || 0,
+        maxPower: cfg.maxPower,
+        schedule: cfg.schedule,
+        energy: cfg.maxEnergy + matBonusE,
+        active: false,
+        ignitionTick: null
+      };
+    }
+
+    const harvested = { alloy: 0, crystal: 0, core: 0, resonant: 0, celestial: 0 };
+    const cellHistory = Array.from({ length: L }, () =>
+      Array.from({ length: H }, () => Array.from({ length: W }, () => []))
+    );
+    const frames = [];
+    let totalEnergySpent = 0;
+    let peakPower = 0;
+    let totalScorched = 0;
+
+    for (let t = 0; t <= totalTicks; t++) {
+      const events = [];
+      const pistonHeadGrid = Array.from({ length: L }, () =>
+        Array.from({ length: H }, () => Array(W).fill(null))
+      );
+      const pistonExtended = [];
+
+      // Phase 0a: Pistons
+      for (let y = 0; y < L; y++) {
+        for (let z = 0; z < H; z++) {
+          for (let x = 0; x < W; x++) {
+            const blk = board.cells[y][z][x].block;
+            if (!blk || blk.type !== 'piston') continue;
+            if (!isScheduleActive(blk.schedule, t)) continue;
+            const d = DIRS[blk.dir];
+            const tx = x + d.dx, ty = y + d.dy, tz = z + d.dz;
+            if (tx < 0 || ty < 0 || tz < 0 || tx >= W || ty >= L || tz >= H) continue;
+            const tCell = board.cells[ty][tz][tx];
+            const tItem = items[ty][tz][tx];
+            if ((tCell.block && tCell.block.type !== 'blank') || tItem || pistonHeadGrid[ty][tz][tx]) {
+              const msg = `活塞 (${x},${y},${z}) 伸出受阻：(${tx},${ty},${tz}) 非空`;
+              events.push({ level: 'warn', msg });
+              cellHistory[y][z][x].push({ t, level: 'warn', msg });
+            } else {
+              const head = blk.head || 'wall';
+              pistonHeadGrid[ty][tz][tx] = head;
+              pistonExtended.push({ px: x, py: y, pz: z, tx, ty, tz, dir: blk.dir, head });
+            }
+          }
+        }
+      }
+
+      // Phase 0b: Collectors
+      for (let y = 0; y < L; y++) {
+        for (let z = 0; z < H; z++) {
+          for (let x = 0; x < W; x++) {
+            const col = board.cells[y][z][x].collector;
+            if (!col || !isScheduleActive(col.schedule, t)) continue;
+            const it = items[y][z][x];
+            if (it && it.kind === 'product' && !pistonHeadGrid[y][z][x]) {
+              harvested[it.recipe]++;
+              const msg = `破坏面板 (${x},${y},${z}) 收取成品：${RECIPES[it.recipe].name}`;
+              events.push({ level: 'ok', msg });
+              cellHistory[y][z][x].push({ t, level: 'ok', msg });
+              items[y][z][x] = null;
+            }
+          }
+        }
+      }
+
+      // Phase 0c: Feeders
+      for (let y = 0; y < L; y++) {
+        for (let z = 0; z < H; z++) {
+          for (let x = 0; x < W; x++) {
+            const fdr = board.cells[y][z][x].feeder;
+            if (!fdr || !isScheduleActive(fdr.schedule, t)) continue;
+            const blk = board.cells[y][z][x].block;
+            const isSolid = blk && blk.type !== 'blank';
+            if (!isSolid && !items[y][z][x] && !pistonHeadGrid[y][z][x]) {
+              items[y][z][x] = { kind: 'blank', recipe: fdr.recipe, heat: 0, idleTicks: 0 };
+              const msg = `成型面板 (${x},${y},${z}) 补入粗坯：${RECIPES[fdr.recipe].name}`;
+              events.push({ level: 'info', msg });
+              cellHistory[y][z][x].push({ t, level: 'info', msg });
+            }
+          }
+        }
+      }
+
+      // Phase 0.5: Solve physical wire + T1 alloy conductivity & merge T3 Phase Core ionization aura
+      const conn = solveConnectivity(board, items);
+      for (const sm of conn.shortMessages) {
+        events.push({ level: 'err', msg: sm });
+      }
+
+      const effectiveIonized = arcIonized.map(pl => pl.map(r => r.slice()));
+      const coreAuraCells = Array.from({ length: L }, () =>
+        Array.from({ length: H }, () => Array(W).fill(false))
+      );
+      for (let y = 0; y < L; y++) {
+        for (let z = 0; z < H; z++) {
+          for (let x = 0; x < W; x++) {
+            const it = items[y][z][x];
+            if (it && it.kind === 'product' && it.recipe === 'core') {
+              effectiveIonized[y][z][x] = true;
+              coreAuraCells[y][z][x] = true;
+              for (const dk of DIR_KEYS) {
+                const d = DIRS[dk];
+                const nx = x + d.dx, ny = y + d.dy, nz = z + d.dz;
+                if (nx >= 0 && ny >= 0 && nz >= 0 && nx < W && ny < L && nz < H) {
+                  effectiveIonized[ny][nz][nx] = true;
+                  coreAuraCells[ny][nz][nx] = true;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // Phase 1: Raycast from all powered positive electrodes (and active programmable electrodes)
+      const allCandidates = {};
+      for (const cid of CIRCUIT_IDS) allCandidates[cid] = { open: [], blocked: [] };
+
+      for (let y = 0; y < L; y++) {
+        for (let z = 0; z < H; z++) {
+          for (let x = 0; x < W; x++) {
+            const blk = board.cells[y][z][x].block;
+            if (!blk || (blk.type !== 'pos' && blk.type !== 'prog_pos')) continue;
+            if (blk.type === 'prog_pos' && !isScheduleActive(blk.schedule, t)) continue;
+            const cid = conn.owner[y][z][x];
+            if (!cid || cid === 'SHORT') continue;
+            const cs = circuitState[cid];
+            if (!cs || !cs.enabled) continue;
+            const res = traceRay3D(board, x, y, z, blk.dir, cid, items, effectiveIonized, pistonHeadGrid, conn.owner, t);
+            if (res.valid) allCandidates[cid].open.push(res);
+            else allCandidates[cid].blocked.push(res);
+          }
+        }
+      }
+
+      // Phase 2: Route & Pay
+      const cellHits = Array.from({ length: L }, () =>
+        Array.from({ length: H }, () => Array.from({ length: W }, () => []))
+      );
+      const nextArcIonized = Array.from({ length: L }, () =>
+        Array.from({ length: H }, () => Array(W).fill(false))
+      );
+      const firedPaths = [];
+      const circuitReports = {};
+      let tickPower = 0;
+
+      for (const cid of CIRCUIT_IDS) {
+        const cs = circuitState[cid];
+        if (!cs || !cs.enabled) continue;
+        const cands = allCandidates[cid];
+        const matCount = conn.perCircuitMatrix[cid] || 0;
+        const effMaxPower = cs.maxPower + matCount * MATRIX_BONUS_POWER;
+        const effMaxEnergy = cs.maxEnergy + matCount * MATRIX_BONUS_ENERGY;
+        if (cs.energy > effMaxEnergy) cs.energy = effMaxEnergy;
+        const energyBefore = cs.energy;
+
+        if (conn.shortedCircuits.has(cid)) {
+          cs.active = false;
+          cs.ignitionTick = null;
+          circuitReports[cid] = {
+            id: cid, state: 'shorted', energyBefore, energyAfter: cs.energy,
+            effMaxPower, effMaxEnergy, matCount,
+            cost: 0, fired: [], openCount: 0, age: null,
+            status: '检测到跨电路导体短路，已保护锁死', level: 'err'
+          };
+          continue;
+        }
+
+        if (!isScheduleActive(cs.schedule, t)) {
+          cs.active = false;
+          cs.ignitionTick = null;
+          circuitReports[cid] = {
+            id: cid, state: 'off', energyBefore, energyAfter: cs.energy,
+            effMaxPower, effMaxEnergy, matCount,
+            cost: 0, fired: [], openCount: cands.open.length, age: null,
+            status: '红石关闭（停止放电并重置起弧）', level: 'info'
+          };
+          continue;
+        }
+
+        const hasAnyElectrode = cands.open.length + cands.blocked.length > 0;
+        if (!hasAnyElectrode) {
+          cs.active = false;
+          cs.ignitionTick = null;
+          circuitReports[cid] = {
+            id: cid, state: 'idle', energyBefore, energyAfter: cs.energy,
+            effMaxPower, effMaxEnergy, matCount,
+            cost: 0, fired: [], openCount: 0, age: null,
+            status: '无活跃的已连通正极发射端', level: 'info'
+          };
+          continue;
+        }
+
+        const wasCold = !cs.active;
+        let pool = cands.open;
+        let failReason = '';
+        let failLevel = 'info';
+
+        if (pool.length === 0) {
+          failReason = wasCold ? '无畅通路径，无法起弧' : '全部通路已封闭，自动熄弧';
+        } else if (wasCold) {
+          const ignitable = pool.filter(p => p.unionizedCount <= 2);
+          if (ignitable.length === 0) {
+            const minUn = Math.min(...pool.map(p => p.unionizedCount));
+            failReason = `无法冷起弧：最短通路有 ${minUn} 格未电离（需 ≤ 2 格）`;
+            failLevel = 'warn';
+            pool = [];
+          } else {
+            pool = ignitable;
+          }
+        }
+
+        let selected = [];
+        if (pool.length > 0) {
+          // Active Arc Deflectors grant top routing priority (priority=1 > 0)
+          const maxPri = Math.max(...pool.map(p => p.priority || 0));
+          const priPool = pool.filter(p => (p.priority || 0) === maxPri);
+          const minZ = Math.min(...priPool.map(p => p.Z));
+          selected = priPool.filter(p => p.Z === minZ);
+        }
+
+        let cost = 0;
+        if (selected.length > 0) {
+          cost = selected.reduce((acc, p) => acc + p.cost, 0);
+          if (cost > effMaxPower) {
+            failReason = `瞬时功率不足：并列 ${selected.length} 路共需 ${cost}/t，上限 ${effMaxPower}/t（整组熄弧）`;
+            failLevel = 'err';
+            selected = [];
+          } else if (cost > cs.energy) {
+            failReason = `储能不足：本刻需 ${cost} 点，当前余能 ${cs.energy} 点（整组熄弧）`;
+            failLevel = 'err';
+            selected = [];
+          }
+        }
+
+        if (selected.length === 0) {
+          cs.active = false;
+          cs.ignitionTick = null;
+          circuitReports[cid] = {
+            id: cid, state: 'extinguished', energyBefore, energyAfter: cs.energy,
+            effMaxPower, effMaxEnergy, matCount,
+            cost: 0, fired: [], openCount: cands.open.length, age: null,
+            status: failReason, level: failLevel
+          };
+          if (failLevel === 'err' || failLevel === 'warn') {
+            events.push({ level: failLevel, msg: `电路 ${cid}：${failReason}` });
+          }
+        } else {
+          cs.energy -= cost;
+          totalEnergySpent += cost;
+          tickPower += cost;
+          if (wasCold) {
+            cs.active = true;
+            cs.ignitionTick = t;
+          }
+          const age = t - cs.ignitionTick;
+
+          const sparkTriggered = wasCold && selected.some(p => p.L > 2 && p.unionizedCount <= 2);
+          const deflected = selected.some(p => (p.priority || 0) > 0);
+          const hysteresisLatched = !wasCold && !deflected && cands.open.some(p => p.L < selected[0].L && p.Z > selected[0].Z);
+          const tags = [];
+          if (sparkTriggered) tags.push('交叉引弧');
+          if (deflected) tags.push('偏转器强制选路');
+          if (hysteresisLatched) tags.push('电离自锁');
+          if (selected.length > 1) tags.push(`等长分流×${selected.length}`);
+
+          const lens = selected.length > 3
+            ? `${selected.length}路 (L=${selected[0].L}, Z=${selected[0].Z})`
+            : selected.map(p => `L=${p.L}(Z=${p.Z})`).join('+');
+          const status = (wasCold ? '冷起弧' : `持续放电(age=${age})`) + ` · ${lens} · 耗能 ${cost}` + (tags.length ? ` [${tags.join('/')}]` : '');
+
+          for (const p of selected) {
+            firedPaths.push({ ...p, age });
+            for (const s of p.steps) {
+              if (s.kind === 'air' || s.kind === 'blank' || s.kind === 'alloy_bridge' || s.kind === 'core_catalyst' || s.kind === 'deflector_on' || s.kind === 'deflector_off') {
+                cellHits[s.y][s.z][s.x].push({ circuit: cid, axis: s.axis, L: p.L, age, tick: t });
+                nextArcIonized[s.y][s.z][s.x] = true;
+              }
+            }
+          }
+
+          circuitReports[cid] = {
+            id: cid, state: 'firing', energyBefore, energyAfter: cs.energy,
+            effMaxPower, effMaxEnergy, matCount,
+            cost, fired: selected, openCount: cands.open.length,
+            age, sparkTriggered, deflected, hysteresisLatched, status, level: 'info'
+          };
+          if (sparkTriggered) events.push({ level: 'ok', msg: `电路 ${cid} 通过电离通道完成交叉引弧！(${lens})` });
+          if (hysteresisLatched) events.push({ level: 'info', msg: `电路 ${cid} 触发电离自锁，维持在较长热通路 (${lens})` });
+        }
+      }
+
+      if (tickPower > peakPower) peakPower = tickPower;
+
+      // Phase 3: Aggregate Hits & Judge Blanks
+      const nextItems = items.map(pl => pl.map(row => row.map(it => (it ? { ...it } : null))));
+      const freshEvents = [];
+
+      for (let y = 0; y < L; y++) {
+        for (let z = 0; z < H; z++) {
+          for (let x = 0; x < W; x++) {
+            const it = items[y][z][x];
+            if (!it || it.kind !== 'blank') continue;
+            const hits = cellHits[y][z][x];
+            const rec = RECIPES[it.recipe];
+            const posStr = is3D ? `(${x},${y},${z})` : `(${x},${z})`;
+            const hitDesc = hits.map(h => `电路${h.circuit}[${h.axis}轴 L=${h.L} age=${h.age}]`).join(' + ');
+
+            if (it.recipe === 'alloy') {
+              if (hits.length > 0) {
+                if (hits.some(h => h.L >= 6)) {
+                  nextItems[y][z][x] = { kind: 'product', recipe: 'alloy' };
+                  freshEvents.push({ x, y, z, kind: 'product', recipe: 'alloy' });
+                  const msg = `${posStr} 电离合金成型 → 转为导电金属桥（${hitDesc}）`;
+                  events.push({ level: 'ok', msg });
+                  cellHistory[y][z][x].push({ t, level: 'ok', msg });
+                } else {
+                  const msg = `${posStr} 电离合金未成型：弧长不足（需 L≥6，收到 ${hitDesc}）`;
+                  cellHistory[y][z][x].push({ t, level: 'warn', msg });
+                }
+              }
+            } else if (it.recipe === 'crystal') {
+              if (hits.length > 0) {
+                const okHit = hits.find(h => h.L >= 12 && h.age >= 1 && h.age <= 4);
+                if (okHit) {
+                  nextItems[y][z][x] = { kind: 'product', recipe: 'crystal' };
+                  freshEvents.push({ x, y, z, kind: 'product', recipe: 'crystal' });
+                  const msg = `${posStr} 相位晶体成型 → 转为绝缘体（电路${okHit.circuit} L=${okHit.L} age=${okHit.age}）`;
+                  events.push({ level: 'ok', msg });
+                  cellHistory[y][z][x].push({ t, level: 'ok', msg });
+                } else {
+                  const reasons = [];
+                  if (!hits.some(h => h.L >= 12)) reasons.push('弧长不足(需 L≥12)');
+                  else if (hits.every(h => h.age === 0)) reasons.push('处于冷起弧第 0 刻(需第 1～4 刻)');
+                  else if (hits.every(h => h.age > 4)) reasons.push(`超出黄金起弧窗(收到 age=${hits[0].age}，需 1～4 刻)`);
+                  const msg = `${posStr} 相位晶体未成型：${reasons.join('、')}（${hitDesc}）`;
+                  events.push({ level: 'warn', msg });
+                  cellHistory[y][z][x].push({ t, level: 'warn', msg });
+                }
+              }
+            } else if (it.recipe === 'core') {
+              if (hits.length > 0) {
+                const longHits = hits.filter(h => h.L >= 12);
+                const axes = new Set(longHits.map(h => h.axis));
+                if (axes.size >= 2) {
+                  nextItems[y][z][x] = { kind: 'product', recipe: 'core' };
+                  freshEvents.push({ x, y, z, kind: 'product', recipe: 'core' });
+                  const msg = `${posStr} 相位核心成型 → 转为持久电离触媒（${hitDesc}）`;
+                  events.push({ level: 'ok', msg });
+                  cellHistory[y][z][x].push({ t, level: 'ok', msg });
+                } else {
+                  const why = longHits.length === 0 ? '弧长不足(需两轴均 L≥12)' : `仅收到 ${[...axes][0]} 轴长弧，缺少正交轴`;
+                  const msg = `${posStr} 相位核心未成型：${why}（${hitDesc}）`;
+                  cellHistory[y][z][x].push({ t, level: 'warn', msg });
+                }
+              }
+            } else if (it.recipe === 'resonant' || it.recipe === 'celestial') {
+              const pMin = rec.preheatMin, pMax = rec.preheatMax;
+              if (hits.length === 0) {
+                if (it.heat === 2) {
+                  const newIdle = it.idleTicks + 1;
+                  if (newIdle > rec.maxHold) {
+                    nextItems[y][z][x].heat = 0;
+                    nextItems[y][z][x].idleTicks = 0;
+                    const msg = `${posStr} ${rec.name}粗坯激发态冷却归零`;
+                    events.push({ level: 'warn', msg });
+                    cellHistory[y][z][x].push({ t, level: 'warn', msg });
+                  } else {
+                    nextItems[y][z][x].idleTicks = newIdle;
+                    cellHistory[y][z][x].push({ t, level: 'info', msg: `${posStr} 激发态余温保持中（${newIdle}/${rec.maxHold} 刻）` });
+                  }
+                } else if (it.heat === 1) {
+                  nextItems[y][z][x].heat = 0;
+                  nextItems[y][z][x].idleTicks = 0;
+                  cellHistory[y][z][x].push({ t, level: 'warn', msg: `${posStr} 预热中断归零（需连续 2 刻）` });
+                }
+              } else {
+                const allAxes = new Set(hits.map(h => h.axis));
+                if (it.heat < 2) {
+                  if (hits.some(h => h.L >= 12) || allAxes.size >= 2) {
+                    nextItems[y][z][x] = { kind: 'scorched', recipe: it.recipe };
+                    totalScorched++;
+                    freshEvents.push({ x, y, z, kind: 'scorched', recipe: it.recipe });
+                    const why = allAxes.size >= 2 ? '冷态遭遇多轴交汇' : '冷态遭遇 L≥12 高压长弧';
+                    const msg = `${posStr} 过载失谐！${rec.name}粗坯${why}（需先以 ${pMin}～${pMax} 格单轴预热 2 刻）`;
+                    events.push({ level: 'err', msg });
+                    cellHistory[y][z][x].push({ t, level: 'err', msg });
+                  } else if (hits.some(h => h.L >= pMin && h.L <= pMax)) {
+                    const nh = it.heat + 1;
+                    nextItems[y][z][x].heat = nh;
+                    nextItems[y][z][x].idleTicks = 0;
+                    freshEvents.push({ x, y, z, kind: nh === 2 ? 'excited' : 'preheat', recipe: it.recipe });
+                    const msg = nh === 2
+                      ? `${posStr} ${rec.name}粗坯预热 2/2 完成 → 进入激发态！`
+                      : `${posStr} ${rec.name}粗坯预热 1/2（${hitDesc}）`;
+                    events.push({ level: 'info', msg });
+                    cellHistory[y][z][x].push({ t, level: 'info', msg });
+                  } else {
+                    if (it.heat === 1) nextItems[y][z][x].heat = 0;
+                    const msg = `${posStr} ${rec.name}未进入预热：弧长不在 ${pMin}～${pMax} 格区间（${hitDesc}）`;
+                    cellHistory[y][z][x].push({ t, level: 'warn', msg });
+                  }
+                } else {
+                  const longHits = hits.filter(h => h.L >= rec.lockLen);
+                  if (it.recipe === 'resonant') {
+                    if (longHits.length > 0) {
+                      const lockAxes = new Set(longHits.map(h => h.axis));
+                      const pKind = lockAxes.has('X') ? '/' : lockAxes.has('Z') ? '\\' : 'XU';
+                      nextItems[y][z][x] = { kind: 'product', recipe: 'resonant', prismKind: pKind };
+                      freshEvents.push({ x, y, z, kind: 'product', recipe: 'resonant' });
+                      const msg = `${posStr} 谐振核心锁相成型 → 极化为 ${PRISMS[pKind].label} 相变棱镜！（${hitDesc}）`;
+                      events.push({ level: 'ok', msg });
+                      cellHistory[y][z][x].push({ t, level: 'ok', msg });
+                    } else if (hits.some(h => h.L >= pMin && h.L <= pMax)) {
+                      nextItems[y][z][x].idleTicks = 0;
+                      cellHistory[y][z][x].push({ t, level: 'info', msg: `${posStr} 激发态保温续热（${hitDesc}）` });
+                    } else {
+                      const newIdle = it.idleTicks + 1;
+                      if (newIdle > rec.maxHold) { nextItems[y][z][x].heat = 0; nextItems[y][z][x].idleTicks = 0; }
+                      else nextItems[y][z][x].idleTicks = newIdle;
+                      cellHistory[y][z][x].push({ t, level: 'warn', msg: `${posStr} 激发态收到无效弧长（需 L≥12 锁相，${hitDesc}）` });
+                    }
+                  } else {
+                    // celestial: 3 axes (X+Y+Z) in 3D boards, 2 axes (X+Z) in 1-layer boards
+                    const needAxes = is3D ? 3 : 2;
+                    const longAxes = new Set(longHits.map(h => h.axis));
+                    const inWin = longHits.some(h => h.age >= 1 && h.age <= 4);
+                    if (longAxes.size >= needAxes && inWin) {
+                      nextItems[y][z][x] = { kind: 'product', recipe: 'celestial' };
+                      freshEvents.push({ x, y, z, kind: 'product', recipe: 'celestial' });
+                      const msg = `${posStr} 苍穹奇点核锁相成型！（${needAxes}轴立体交汇+黄金窗：${hitDesc}）`;
+                      events.push({ level: 'ok', msg });
+                      cellHistory[y][z][x].push({ t, level: 'ok', msg });
+                    } else if (longHits.length === 0 && hits.some(h => h.L >= pMin && h.L <= pMax)) {
+                      nextItems[y][z][x].idleTicks = 0;
+                      cellHistory[y][z][x].push({ t, level: 'info', msg: `${posStr} 苍穹粗坯激发态保温（${hitDesc}）` });
+                    } else {
+                      const why = longAxes.size < needAxes ? `缺少正交${needAxes}轴 L≥12（当前收到 ${[...longAxes].join('+') || '无'}）` : '所有长弧均不在黄金窗(age 1～4)';
+                      const msg = `${posStr} 苍穹粗坯激发态未成型：${why}（${hitDesc}）`;
+                      events.push({ level: 'warn', msg });
+                      cellHistory[y][z][x].push({ t, level: 'warn', msg });
+                      const newIdle = it.idleTicks + 1;
+                      if (newIdle > rec.maxHold) { nextItems[y][z][x].heat = 0; nextItems[y][z][x].idleTicks = 0; }
+                      else nextItems[y][z][x].idleTicks = newIdle;
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // Phase 4: Unified Writeback & Recharge
+      items = nextItems;
+      arcIonized = nextArcIonized;
+
+      for (const cid of CIRCUIT_IDS) {
+        const cs = circuitState[cid];
+        if (!cs || !cs.enabled) continue;
+        if (cs.chargeRate > 0) {
+          const effMaxE = cs.maxEnergy + (conn.perCircuitMatrix[cid] || 0) * MATRIX_BONUS_ENERGY;
+          cs.energy = Math.min(effMaxE, cs.energy + cs.chargeRate);
+          if (circuitReports[cid]) circuitReports[cid].energyRecharged = cs.energy;
+        }
+      }
+
+      const onGrid = { alloy: 0, crystal: 0, core: 0, resonant: 0, celestial: 0 };
+      for (let y = 0; y < L; y++) {
+        for (let z = 0; z < H; z++) {
+          for (let x = 0; x < W; x++) {
+            const it = items[y][z][x];
+            if (it && it.kind === 'product') onGrid[it.recipe]++;
+          }
+        }
+      }
+      const totalOutput = {};
+      for (const rk of Object.keys(RECIPES)) totalOutput[rk] = harvested[rk] + onGrid[rk];
+
+      frames.push({
+        t,
+        items: items.map(pl => pl.map(r => r.map(c => (c ? { ...c } : null)))),
+        ionized: effectiveIonized,
+        nextArcIonized: arcIonized.map(pl => pl.map(r => r.slice())),
+        coreAuraCells,
+        owner: conn.owner,
+        shortedCircuits: Array.from(conn.shortedCircuits),
+        unpoweredNodes: conn.unpoweredNodes,
+        pistonExtended,
+        candidates: allCandidates,
+        firedPaths,
+        circuitReports,
+        freshEvents,
+        events,
+        harvested: { ...harvested },
+        onGrid,
+        totalOutput,
+        tickPower,
+        totalEnergySpent,
+        peakPower,
+        totalScorched
+      });
+    }
+
+    return { frames, cellHistory, totalEnergySpent, peakPower, totalScorched };
+  }
+
+  function evaluateLevel(level, board, simResult) {
+    const comp = countComponents(board);
+    const lim = level.limits || {};
+    const violations = [];
+
+    if (lim.maxPrisms !== undefined && comp.counts.prism > lim.maxPrisms) {
+      violations.push(`折弧棱镜超限 (${comp.counts.prism}/${lim.maxPrisms})`);
+    }
+    if (lim.maxBallasts !== undefined && comp.counts.ballast > lim.maxBallasts) {
+      violations.push(`阻尼晶格超限 (${comp.counts.ballast}/${lim.maxBallasts})`);
+    }
+    if (lim.maxPistons !== undefined && comp.counts.piston > lim.maxPistons) {
+      violations.push(`活塞超限 (${comp.counts.piston}/${lim.maxPistons})`);
+    }
+    if (lim.maxSlots !== undefined && comp.counts.slots > lim.maxSlots) {
+      violations.push(`料位/粗坯数超限 (${comp.counts.slots}/${lim.maxSlots})`);
+    }
+    if (lim.noAutomation && (comp.counts.feeder > 0 || comp.counts.collector > 0)) {
+      violations.push('本关禁用自动成型/破坏面板');
+    }
+    if (lim.noOfficial && comp.usesOfficial) {
+      violations.push('本关仅限基础自建元件（禁用官方高阶设备）');
+    }
+    if (lim.noMatrix && comp.counts.matrix > 0) {
+      violations.push('本关禁用瞬时放电矩阵');
+    }
+    if (lim.maxCircuitPairs) {
+      const peakPos = { A: 0, B: 0, C: 0, D: 0 };
+      const peakNeg = { A: 0, B: 0, C: 0, D: 0 };
+      for (const f of simResult.frames) {
+        const conn = solveConnectivity(board, f.items);
+        for (const cid of Object.keys(lim.maxCircuitPairs)) {
+          if (conn.perCircuitPos[cid] > peakPos[cid]) peakPos[cid] = conn.perCircuitPos[cid];
+          if (conn.perCircuitNeg[cid] > peakNeg[cid]) peakNeg[cid] = conn.perCircuitNeg[cid];
+        }
+      }
+      for (const cid of Object.keys(lim.maxCircuitPairs)) {
+        const cap = lim.maxCircuitPairs[cid];
+        if (peakPos[cid] > cap || peakNeg[cid] > cap) {
+          violations.push(`电路 ${cid} 电极对超限 (上限 ${cap} 对)`);
+        }
+      }
+    }
+
+    const goal = level.goal;
+    if (!goal) {
+      return { passed: false, isSandbox: true, violations, comp, passTick: null };
+    }
+
+    // Support single goal { recipe, count } OR multi-recipe goals [{ recipe, count }, ...]
+    const goalsList = Array.isArray(goal.targets)
+      ? goal.targets
+      : [{ recipe: goal.recipe, count: goal.count }];
+
+    let passTick = null;
+    for (const f of simResult.frames) {
+      if (goal.noScorched && f.totalScorched > 0) break;
+      const allMet = goalsList.every(gt => {
+        const val = goal.requireHarvest ? f.harvested[gt.recipe] : f.totalOutput[gt.recipe];
+        return val >= gt.count;
+      });
+      if (allMet) {
+        passTick = f.t;
+        break;
+      }
+    }
+
+    const last = simResult.frames[simResult.frames.length - 1];
+    const scorchedFail = goal.noScorched && last.totalScorched > 0;
+    const passed = violations.length === 0 && !scorchedFail && passTick !== null;
+    const passFrame = passTick !== null ? simResult.frames[passTick] : last;
+
+    return {
+      passed,
+      isSandbox: false,
+      violations,
+      scorchedFail,
+      passTick,
+      goalsList,
+      energyAtPass: passFrame.totalEnergySpent,
+      peakAtPass: passFrame.peakPower,
+      cost: comp.cost,
+      comp
+    };
+  }
+
+  global.ArcEngine = {
+    DIRS,
+    DIR_KEYS,
+    PRISMS,
+    PRISM_KEYS,
+    CIRCUIT_IDS,
+    CIRCUIT_COLORS,
+    RECIPES,
+    BUILD_COST,
+    MAX_RAY_STEPS,
+    MAX_PRISM_BOUNCES,
+    clone,
+    makeSchedule,
+    isScheduleActive,
+    reflectDir,
+    createEmptyGrid3D,
+    countComponents,
+    solveConnectivity,
+    traceRay3D,
+    simulate,
+    evaluateLevel
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script id="arc-levels">
+(function(global) {
+  'use strict';
+  const E = global.ArcEngine;
+
+  function makeBoard(layers, width, height, maxTicks, circuits, setupFn) {
+    const cells = E.createEmptyGrid3D(layers, height, width);
+    const fullCircuits = {};
+    for (const cid of E.CIRCUIT_IDS) {
+      const c = circuits[cid];
+      if (c) {
+        fullCircuits[cid] = {
+          id: cid,
+          enabled: true,
+          maxEnergy: c.maxEnergy,
+          chargeRate: c.chargeRate || 0,
+          maxPower: c.maxPower,
+          schedule: c.schedule || E.makeSchedule('always')
+        };
+      } else {
+        fullCircuits[cid] = {
+          id: cid,
+          enabled: false,
+          maxEnergy: 80,
+          chargeRate: 0,
+          maxPower: 24,
+          schedule: E.makeSchedule('always')
+        };
+      }
+    }
+    const board = { layers, width, height, maxTicks, cells, circuits: fullCircuits };
+    if (setupFn) setupFn(board);
+    return board;
+  }
+
+  function setBlk(b, x, y, z, block, locked) {
+    b.cells[y][z][x].block = block;
+    if (locked) b.cells[y][z][x].locked = true;
+  }
+  function wirePath(b, pts, locked) {
+    for (let i = 0; i < pts.length - 1; i++) {
+      let [x1, y1, z1] = pts[i];
+      const [x2, y2, z2] = pts[i + 1];
+      while (x1 !== x2 || y1 !== y2 || z1 !== z2) {
+        if (!b.cells[y1][z1][x1].block) setBlk(b, x1, y1, z1, { type: 'wire' }, locked);
+        if (x1 !== x2) x1 += Math.sign(x2 - x1);
+        else if (y1 !== y2) y1 += Math.sign(y2 - y1);
+        else if (z1 !== z2) z1 += Math.sign(z2 - z1);
+      }
+      if (!b.cells[y2][z2][x2].block) setBlk(b, x2, y2, z2, { type: 'wire' }, locked);
+    }
+  }
+  function setWallBox(b, y, x1, z1, x2, z2, locked) {
+    for (let z = z1; z <= z2; z++) {
+      for (let x = x1; x <= x2; x++) {
+        if (x === x1 || x === x2 || z === z1 || z === z2) {
+          setBlk(b, x, y, z, { type: 'wall' }, locked);
+        }
+      }
+    }
+  }
+  function setFdr(b, x, y, z, recipe, schedule) {
+    b.cells[y][z][x].feeder = { recipe, schedule };
+  }
+  function setCol(b, x, y, z, schedule) {
+    b.cells[y][z][x].collector = { schedule };
+  }
+  const S_ALWAYS = () => E.makeSchedule('always');
+  const S_ONCE = (bits) => E.makeSchedule('once', bits.length, bits);
+  const S_CYC = (bits) => E.makeSchedule('cycle', bits.length, bits);
+
+  const LEVELS = [
+    // ================= 第一幕：基础物理与拓扑 =================
+    {
+      id: 'L01',
+      title: 'L01 · 短隙破局',
+      tag: '一幕·入门',
+      par: { ticks: 1, energy: 8, peak: 6, cost: 10, footprint: 35 },
+      desc: '电极需经高压导体连至放电器上电。第 0 刻于 2 格短隙起弧，第 1 刻用活塞封堵短隙，使电弧跳至下方 6 格支路同时转化 2 块电离合金。',
+      hint: '放电器 A 与两组电极已由高压导体连通。在 (6,1) 放一台朝南的红石活塞，设为「第 0 刻关闭、第 1 刻起伸出」，电弧便会跳到 6 格长支路一次转化两块合金！',
+      solutionNote: '第 0 刻于 (6,2)-(7,2) 起弧；第 1 刻活塞封堵短隙，电弧跳至 z=5 的 6 格通路，同时转化两块电离合金为导电金属桥。',
+      goal: { recipe: 'alloy', count: 2, requireHarvest: false, noScorched: false },
+      limits: { maxPrisms: 0, maxBallasts: 0, noAutomation: true, noOfficial: true },
+      createInitial: () => makeBoard(1, 14, 8, 6, {
+        A: { maxEnergy: 24, chargeRate: 0, maxPower: 12, schedule: S_ALWAYS() }
+      }, b => {
+        setBlk(b, 1, 0, 2, { type: 'generator', circuit: 'A' }, true);
+        setBlk(b, 5, 0, 2, { type: 'pos', dir: 'E' }, true);
+        setBlk(b, 8, 0, 2, { type: 'neg', dir: 'W' }, true);
+        setBlk(b, 3, 0, 5, { type: 'pos', dir: 'E' }, true);
+        setBlk(b, 10, 0, 5, { type: 'neg', dir: 'W' }, true);
+        setBlk(b, 6, 0, 5, { type: 'blank', recipe: 'alloy' }, true);
+        setBlk(b, 8, 0, 5, { type: 'blank', recipe: 'alloy' }, true);
+        wirePath(b, [[1,0,2],[5,0,2]], true);
+        wirePath(b, [[1,0,2],[1,0,5],[3,0,5]], true);
+        wirePath(b, [[1,0,2],[1,0,0],[12,0,0],[12,0,5],[10,0,5]], true);
+        wirePath(b, [[8,0,2],[12,0,2]], true);
+      }),
+      createSolution: () => {
+        const b = LEVELS[0].createInitial();
+        setBlk(b, 6, 0, 1, { type: 'piston', dir: 'S', head: 'wall', schedule: S_ONCE([0,1,1,1,1,1,1]) });
+        return b;
+      }
+    },
+
+    {
+      id: 'L02',
+      title: 'L02 · 电弧焊闸',
+      tag: '一幕·相变导电',
+      par: { ticks: 2, energy: 30, peak: 18, cost: 45, footprint: 65 },
+      desc: '电离合金成型后会变为【金属导体】！z=5 整排隔墙将放电器 B 与南侧晶体粗坯彻底隔离，唯一穿墙口是 (7,5) 合金粗坯。用电路 A 焊通电路 B，再自建 12 格支路产下相位晶体！',
+      hint: 'z=5 左右两侧均为锁定墙体与锁定透弧走廊，导线无法直接翻墙。第 1 刻用电路 A 的 6 格横弧将 (7,5) 烧成电离合金成品，它瞬间化作金属导体把 B 接通到南侧！在南侧自建 12 格支路并给 B 的短隙装活塞（第 2 刻封堵），即可完成 1 合金 + 1 晶体。',
+      solutionNote: 't=0 A、B 各自短隙起弧；t=1 活塞封 A 短隙，A 烧通 (7,5) 合金桥使南侧 B 母线通电；t=2 活塞封 B 短隙，刚上电的南侧 12 格支路立即接管电弧产下相位晶体！',
+      goal: { targets: [{ recipe: 'alloy', count: 1 }, { recipe: 'crystal', count: 1 }], requireHarvest: false, noScorched: false },
+      limits: { maxPrisms: 0, maxBallasts: 0, noAutomation: true, noOfficial: true },
+      createInitial: () => makeBoard(1, 16, 11, 8, {
+        A: { maxEnergy: 28, chargeRate: 0, maxPower: 12, schedule: S_ALWAYS() },
+        B: { maxEnergy: 36, chargeRate: 0, maxPower: 16, schedule: S_ALWAYS() }
+      }, b => {
+        for (let x = 0; x < 16; x++) {
+          if (x < 4 || x > 11) setBlk(b, x, 0, 5, { type: 'wall' }, true);
+          else if (x > 4 && x < 11 && x !== 7) b.cells[0][5][x].locked = true;
+        }
+        setBlk(b, 1, 0, 1, { type: 'generator', circuit: 'A' }, true);
+        setBlk(b, 2, 0, 1, { type: 'pos', dir: 'E' }, true);
+        setBlk(b, 5, 0, 1, { type: 'neg', dir: 'W' }, true);
+        setBlk(b, 4, 0, 5, { type: 'pos', dir: 'E' }, true);
+        setBlk(b, 11, 0, 5, { type: 'neg', dir: 'W' }, true);
+        wirePath(b, [[1,0,1],[2,0,1]], true);
+        wirePath(b, [[1,0,1],[1,0,0],[13,0,0],[13,0,4],[11,0,4],[11,0,5]], true);
+        wirePath(b, [[5,0,1],[5,0,0]], true);
+        wirePath(b, [[1,0,1],[1,0,4],[4,0,4],[4,0,5]], true);
+        setBlk(b, 7, 0, 5, { type: 'blank', recipe: 'alloy' }, true);
+
+        setBlk(b, 6, 0, 2, { type: 'generator', circuit: 'B' }, true);
+        setBlk(b, 7, 0, 2, { type: 'pos', dir: 'E' }, true);
+        setBlk(b, 10, 0, 2, { type: 'neg', dir: 'W' }, true);
+        wirePath(b, [[6,0,2],[7,0,2]], true);
+        wirePath(b, [[10,0,2],[10,0,3],[7,0,3],[7,0,4]], true);
+        setBlk(b, 7, 0, 8, { type: 'blank', recipe: 'crystal' }, true);
+      }),
+      createSolution: () => {
+        const b = LEVELS[1].createInitial();
+        setBlk(b, 3, 0, 2, { type: 'piston', dir: 'N', head: 'wall', schedule: S_ONCE([0,1,1,1,1,1,1,1,1]) });
+        setBlk(b, 8, 0, 1, { type: 'piston', dir: 'S', head: 'wall', schedule: S_ONCE([0,0,1,1,1,1,1,1,1]) });
+        setBlk(b, 1, 0, 8, { type: 'pos', dir: 'E' });
+        setBlk(b, 14, 0, 8, { type: 'neg', dir: 'W' });
+        wirePath(b, [[7,0,6],[7,0,7],[1,0,7],[1,0,8]]);
+        wirePath(b, [[7,0,7],[14,0,7],[14,0,8]]);
+        return b;
+      }
+    },
+
+    {
+      id: 'L03',
+      title: 'L03 · 黄金时间窗',
+      tag: '一幕·功率错峰',
+      par: { ticks: 3, energy: 41, peak: 14, cost: 43, footprint: 56 },
+      desc: '三排固定粗坯需全部转化为相位晶体（起弧窗 1～4 刻，L≥12）。电源峰值仅 16/t，请自建电极、母线与错峰方案（12/13/14 格或阻尼晶格）！',
+      hint: '三排都是 12 格会并列索取 36/t 而整组熄弧。把三排依次拉成 12、13、14 格（或在等长 12 格中嵌 0/1/2 块阻尼晶格），利用相位晶体成型后自动绝缘的特性，在 1～3 刻逐排跳弧成型！',
+      solutionNote: '参考解在左右母线间搭出 12、13、14 格三排支路，t=1..3 依次成型绝缘自动切换下一排，峰值仅 14/t。也可用 0/1/2 阻尼晶格达成同等 41 能耗与更紧占地。',
+      goal: { recipe: 'crystal', count: 3, requireHarvest: false, noScorched: false },
+      limits: { maxPrisms: 0, noAutomation: true, noOfficial: true },
+      createInitial: () => makeBoard(1, 18, 9, 8, {
+        A: { maxEnergy: 48, chargeRate: 0, maxPower: 16, schedule: S_ALWAYS() }
+      }, b => {
+        setBlk(b, 0, 0, 1, { type: 'generator', circuit: 'A' }, true);
+        setBlk(b, 7, 0, 1, { type: 'pos', dir: 'E' }, true);
+        setBlk(b, 10, 0, 1, { type: 'neg', dir: 'W' }, true);
+        wirePath(b, [[0,0,1],[7,0,1]], true);
+        wirePath(b, [[0,0,1],[0,0,8],[17,0,8],[17,0,1],[10,0,1]], true);
+        setBlk(b, 8, 0, 3, { type: 'blank', recipe: 'crystal' }, true);
+        setBlk(b, 8, 0, 5, { type: 'blank', recipe: 'crystal' }, true);
+        setBlk(b, 8, 0, 7, { type: 'blank', recipe: 'crystal' }, true);
+      }),
+      createSolution: () => {
+        const b = LEVELS[2].createInitial();
+        setBlk(b, 8, 0, 0, { type: 'piston', dir: 'S', head: 'wall', schedule: S_ONCE([0,1,1,1,1,1,1,1,1]) });
+        setBlk(b, 2, 0, 3, { type: 'pos', dir: 'E' }); setBlk(b, 15, 0, 3, { type: 'neg', dir: 'W' });
+        wirePath(b, [[0,0,3],[2,0,3]]); wirePath(b, [[15,0,3],[17,0,3]]);
+        setBlk(b, 2, 0, 5, { type: 'pos', dir: 'E' }); setBlk(b, 16, 0, 5, { type: 'neg', dir: 'W' });
+        wirePath(b, [[0,0,5],[2,0,5]]); wirePath(b, [[16,0,5],[17,0,5]]);
+        setBlk(b, 1, 0, 7, { type: 'pos', dir: 'E' }); setBlk(b, 16, 0, 7, { type: 'neg', dir: 'W' });
+        wirePath(b, [[0,0,7],[1,0,7]]); wirePath(b, [[16,0,7],[17,0,7]]);
+        return b;
+      }
+    },
+
+    {
+      id: 'L04',
+      title: 'L04 · 方寸折弧',
+      tag: '一幕·空间折弧',
+      par: { ticks: 1, energy: 16, peak: 14, cost: 55, footprint: 50 },
+      desc: '密室内部仅 7×7，任何直线都摆不下 12 格！使用 90° 折弧棱镜 (/ 与 \\) 将长弧折叠穿过相位晶体粗坯。',
+      hint: '密室左壁 (3,4) 为穿墙供电口。在密室左上接一对 2 格短隙，再在 z=4 与 z=7 放 2 块折弧棱镜把电弧折成 U 形穿过 (7,4) 粗坯，使总弧长 L≥12！',
+      solutionNote: '沿左内墙 x=4 敷设母线，经 (10,4)\\ 与 (10,7)/ 两块棱镜折出 L=14 的 U 形弧穿过 (7,4) 成型。缩紧电极位置还能将能耗进一步压到 14！',
+      goal: { recipe: 'crystal', count: 1, requireHarvest: false, noScorched: false },
+      limits: { noAutomation: true, noOfficial: true },
+      createInitial: () => makeBoard(1, 15, 9, 8, {
+        A: { maxEnergy: 32, chargeRate: 0, maxPower: 18, schedule: S_ALWAYS() }
+      }, b => {
+        setWallBox(b, 0, 3, 0, 11, 8, true);
+        setBlk(b, 3, 0, 4, { type: 'wire' }, true);
+        setBlk(b, 1, 0, 4, { type: 'generator', circuit: 'A' }, true);
+        wirePath(b, [[1,0,4],[3,0,4]], true);
+        setBlk(b, 7, 0, 4, { type: 'blank', recipe: 'crystal' }, true);
+      }),
+      createSolution: () => {
+        const b = LEVELS[3].createInitial();
+        wirePath(b, [[4,0,1],[4,0,7]]);
+        setBlk(b, 5, 0, 2, { type: 'pos', dir: 'E' });
+        setBlk(b, 8, 0, 2, { type: 'neg', dir: 'W' });
+        wirePath(b, [[4,0,2],[5,0,2]]);
+        wirePath(b, [[4,0,1],[8,0,1],[8,0,2]]);
+        setBlk(b, 6, 0, 3, { type: 'piston', dir: 'N', head: 'wall', schedule: S_ONCE([0,1,1,1,1,1,1,1,1]) });
+        setBlk(b, 4, 0, 4, { type: 'pos', dir: 'E' });
+        setBlk(b, 10, 0, 4, { type: 'prism', kind: '\\' });
+        setBlk(b, 10, 0, 7, { type: 'prism', kind: '/' });
+        setBlk(b, 4, 0, 7, { type: 'neg', dir: 'E' });
+        return b;
+      }
+    },
+
+    {
+      id: 'L05',
+      title: 'L05 · 独弧自交',
+      tag: '一幕·顿悟奇技',
+      par: { ticks: 1, energy: 15, peak: 13, cost: 68, footprint: 23 },
+      desc: '相位核心需要同刻正交双轴 L≥12 命中，但电源峰限仅 16/t（绝放不下两条 12 格弧的 24/t）！利用「单弧正交自交」破解困局！',
+      hint: '一条电弧允许垂直穿过自己走过的格子。用 3 块棱镜折出 P 字回环：从 (4,4)+E 横穿 (7,4)，经 (9,4)\\ → (9,6)/ → (7,6)\\ 折向北再次纵穿 (7,4) 入 (7,1)-S，总长仅 13 格却同刻命中 X+Z 双轴！',
+      solutionNote: '单道 L=13 自交回环在 13/t 峰值下同刻完成双轴交汇，生成的相位核心成品会立刻释放持久电离光环！',
+      goal: { recipe: 'core', count: 1, requireHarvest: false, noScorched: false },
+      limits: { noAutomation: true, noOfficial: true },
+      createInitial: () => makeBoard(1, 14, 10, 8, {
+        A: { maxEnergy: 32, chargeRate: 0, maxPower: 16, schedule: S_ALWAYS() }
+      }, b => {
+        setBlk(b, 0, 0, 1, { type: 'generator', circuit: 'A' }, true);
+        setBlk(b, 7, 0, 4, { type: 'blank', recipe: 'core' }, true);
+      }),
+      createSolution: () => {
+        const b = LEVELS[4].createInitial();
+        setBlk(b, 1, 0, 1, { type: 'pos', dir: 'E' });
+        setBlk(b, 4, 0, 1, { type: 'neg', dir: 'W' });
+        setBlk(b, 2, 0, 2, { type: 'piston', dir: 'N', head: 'wall', schedule: S_ONCE([0,1,1,1,1,1,1,1,1]) });
+        setBlk(b, 4, 0, 4, { type: 'pos', dir: 'E' });
+        setBlk(b, 9, 0, 4, { type: 'prism', kind: '\\' });
+        setBlk(b, 9, 0, 6, { type: 'prism', kind: '/' });
+        setBlk(b, 7, 0, 6, { type: 'prism', kind: '\\' });
+        setBlk(b, 7, 0, 1, { type: 'neg', dir: 'S' });
+        wirePath(b, [[0,0,1],[1,0,1]]);
+        wirePath(b, [[0,0,1],[0,0,4],[4,0,4]]);
+        wirePath(b, [[0,0,1],[0,0,0],[7,0,0],[7,0,1]]);
+        wirePath(b, [[4,0,0],[4,0,1]]);
+        return b;
+      }
+    },
+
+    // ================= 第二幕：电离物理、相变光学与 3D 升维 =================
+    {
+      id: 'L06',
+      title: 'L06 · 交叉引弧',
+      tag: '二幕·双层电离',
+      par: { ticks: 3, energy: 53, peak: 24, cost: 113, footprint: 75 },
+      desc: '禁用棱镜。双电路正交交叉需借助 Y=0 走线层立交避让防短路！电路 B 的 3 格起弧隙无法冷起弧，用电路 A 横穿其中央触发交叉引弧，再双路同步交汇！',
+      hint: '按 [ ] 切换 Y=0 走线层与 Y=1 加工层。让电路 A 的 12 格横弧第 1 刻穿过 B 间隙中央 (4,1,6) 与目标粗坯 (8,1,6)；第 2 刻 B 自动交叉引弧；第 3 刻活塞封 B 短隙跳至 x=8 纵路双轴交汇。B 的导线走 Y=0 地下立交避开 A！',
+      solutionNote: 'A 走 Y=1 外环，B 经 Y=0 地下穿行零短路；t=1 A 电离 B 间隙，t=2 B 交叉引弧，t=3 双路同步正交命中 (8,1,6) 产出相位核心。',
+      goal: { recipe: 'core', count: 1, requireHarvest: false, noScorched: false },
+      limits: { maxPrisms: 0, noAutomation: true, maxCircuitPairs: { B: 2 }, noOfficial: true },
+      createInitial: () => makeBoard(2, 17, 16, 8, {
+        A: { maxEnergy: 56, chargeRate: 0, maxPower: 14, schedule: S_ALWAYS() },
+        B: { maxEnergy: 40, chargeRate: 0, maxPower: 14, schedule: S_ALWAYS() }
+      }, b => {
+        setBlk(b, 0, 1, 2, { type: 'generator', circuit: 'A' }, true);
+        setBlk(b, 5, 1, 4, { type: 'generator', circuit: 'B' }, true);
+        setBlk(b, 4, 1, 4, { type: 'pos', dir: 'S' }, true);
+        setBlk(b, 4, 1, 8, { type: 'neg', dir: 'N' }, true);
+        setBlk(b, 8, 1, 6, { type: 'blank', recipe: 'core' }, true);
+      }),
+      createSolution: () => {
+        const b = LEVELS[5].createInitial();
+        setBlk(b, 1, 1, 2, { type: 'pos', dir: 'E' });
+        setBlk(b, 4, 1, 2, { type: 'neg', dir: 'W' });
+        setBlk(b, 2, 1, 1, { type: 'piston', dir: 'S', head: 'wall', schedule: S_ONCE([0,1,1,1,1,1,1,1,1]) });
+        setBlk(b, 1, 1, 6, { type: 'pos', dir: 'E' });
+        setBlk(b, 14, 1, 6, { type: 'neg', dir: 'W' });
+        wirePath(b, [[0,1,2],[1,1,2]]);
+        wirePath(b, [[0,1,2],[0,1,0],[4,1,0],[4,1,2]]);
+        wirePath(b, [[0,1,2],[0,1,15],[14,1,15],[14,1,6]]);
+        wirePath(b, [[0,1,6],[1,1,6]]);
+        setBlk(b, 3, 1, 5, { type: 'piston', dir: 'E', head: 'wall', schedule: S_ONCE([0,0,0,1,1,1,1,1,1]) });
+        setBlk(b, 8, 1, 0, { type: 'pos', dir: 'S' });
+        setBlk(b, 8, 1, 13, { type: 'neg', dir: 'N' });
+        wirePath(b, [[5,1,4],[5,0,4],[8,0,4],[8,0,0],[8,1,0]]);
+        wirePath(b, [[8,0,4],[8,0,13],[8,1,13]]);
+        wirePath(b, [[8,0,8],[4,0,8],[4,1,8]]);
+        return b;
+      }
+    },
+
+    {
+      id: 'L07',
+      title: 'L07 · 热路自锁',
+      tag: '二幕·电离滞回',
+      par: { ticks: 5, energy: 50, peak: 12, cost: 10, footprint: 54 },
+      desc: '中间的 8 格冷旁路 (Z=16) 仅在第 1 刻被锁定活塞封住，第 2 刻起永久敞开！利用电离自锁（12 格热通道 Z=12 < 16），在 (7,6) 同刻收补连产并回收 4 枚相位晶体！',
+      hint: '放电器与三排电极已就绪。给短隙装活塞（t≥1 伸出），再在 (7,6) 装破坏面板（t=2..5）与成型面板（t=2..4）并让放电器 A 在 t=5 停机。第 2～4 刻热路 Z=12 会牢牢压制重开的 8 格冷旁路！',
+      solutionNote: '第 1 刻 12 格通道点火电离；第 2～4 刻冷旁路重开（Z=16），但 (7,6) 同刻收成品+补新坯使热路维持 Z=12 < 16，触发电离自锁一轮连产 4 枚晶体！',
+      goal: { recipe: 'crystal', count: 4, requireHarvest: true, noScorched: false },
+      limits: { maxSlots: 1, maxPrisms: 0, maxBallasts: 0, maxPistons: 2, noOfficial: true },
+      createInitial: () => makeBoard(1, 16, 9, 8, {
+        A: { maxEnergy: 60, chargeRate: 0, maxPower: 16, schedule: S_ALWAYS() }
+      }, b => {
+        setBlk(b, 0, 0, 1, { type: 'generator', circuit: 'A' }, true);
+        setBlk(b, 6, 0, 1, { type: 'pos', dir: 'E' }, true);
+        setBlk(b, 9, 0, 1, { type: 'neg', dir: 'W' }, true);
+        setBlk(b, 3, 0, 3, { type: 'pos', dir: 'E' }, true);
+        setBlk(b, 12, 0, 3, { type: 'neg', dir: 'W' }, true);
+        for (let x = 4; x <= 11; x++) b.cells[0][3][x].locked = true;
+        setBlk(b, 4, 0, 2, { type: 'piston', dir: 'S', head: 'wall', schedule: S_ONCE([0,1,0,0,0,0,0,0,0]) }, true);
+        setBlk(b, 1, 0, 6, { type: 'pos', dir: 'E' }, true);
+        setBlk(b, 14, 0, 6, { type: 'neg', dir: 'W' }, true);
+        setBlk(b, 7, 0, 6, { type: 'blank', recipe: 'crystal' }, true);
+        wirePath(b, [[0,0,1],[6,0,1]], true);
+        wirePath(b, [[0,0,1],[0,0,8],[15,0,8],[15,0,1],[9,0,1]], true);
+        wirePath(b, [[0,0,6],[1,0,6]], true);
+        wirePath(b, [[14,0,6],[15,0,6]], true);
+        wirePath(b, [[0,0,3],[3,0,3]], true);
+        wirePath(b, [[12,0,3],[15,0,3]], true);
+      }),
+      createSolution: () => {
+        const b = LEVELS[6].createInitial();
+        setBlk(b, 7, 0, 0, { type: 'piston', dir: 'S', head: 'wall', schedule: S_ONCE([0,1,1,1,1,1,1,1,1]) });
+        setCol(b, 7, 0, 6, S_ONCE([0,0,1,1,1,1,0,0,0]));
+        setFdr(b, 7, 0, 6, 'crystal', S_ONCE([0,0,1,1,1,0,0,0,0]));
+        b.circuits.A.schedule = S_ONCE([1,1,1,1,1,0,0,0,0]);
+        return b;
+      }
+    },
+
+    {
+      id: 'L08',
+      title: 'L08 · 电离触媒自举',
+      tag: '二幕·触媒相变',
+      par: { ticks: 6, energy: 54, peak: 13, cost: 134, footprint: 68 },
+      desc: 'Y=1 层电路 B 的 3 格起弧隙被双壁封死且最多连 2 对电极！但 Y=0 正下方有一颗相位核心粗坯——用仅够一轮的电路 A 烧出相位核心并留着作【持久电离触媒】，跨层唤醒电路 B 连产回收 3 枚相位晶体！',
+      hint: '相位核心成品会向周围 6 个正交邻格（含正上方 Y+1！）永久辐射电离态！先在 Y=0 用电路 A（峰限 16/t）搭一个 3 棱镜单弧自交回环烧出 (6,0,4) 相位核心；即便电路 A 耗尽熄弧，核心也会永久把 Y=1 的 (6,1,4) 电离，使电路 B 的 3 格宽隙变为 U=2 自动冷起弧，随后连产回收 3 枚晶体！',
+      solutionNote: 't=0..1 电路 A 于 Y=0 以单弧自交 L=13 烧出 (6,0,4) 相位核心（并故意保留）；t=2 电路 A 停机，但核心持续向正上方 (6,1,4) 辐射电离场，唤醒 Y=1 的电路 B 在 3 格宽隙冷起弧；t=3..5 B 封堵宽隙，在 z=8 12 格通道上同刻收补连产 3 枚晶体，t=6 回收通关！',
+      goal: { recipe: 'crystal', count: 3, requireHarvest: true, noScorched: false },
+      limits: { maxSlots: 2, maxCircuitPairs: { B: 2 }, noOfficial: true },
+      createInitial: () => makeBoard(2, 16, 11, 10, {
+        A: { maxEnergy: 20, chargeRate: 0, maxPower: 16, schedule: S_ONCE([1,1,0,0,0,0,0,0,0,0,0]) },
+        B: { maxEnergy: 56, chargeRate: 0, maxPower: 16, schedule: S_ONCE([0,0,1,1,1,1,0,0,0,0,0]) }
+      }, b => {
+        setBlk(b, 0, 0, 1, { type: 'generator', circuit: 'A' }, true);
+        setBlk(b, 6, 0, 4, { type: 'blank', recipe: 'core' }, true);
+        setBlk(b, 10, 1, 2, { type: 'generator', circuit: 'B' }, true);
+        setBlk(b, 6, 1, 2, { type: 'pos', dir: 'S' }, true);
+        setBlk(b, 6, 1, 6, { type: 'neg', dir: 'N' }, true);
+        for (const z of [3, 4, 5]) {
+          b.cells[1][z][6].locked = true;
+          setBlk(b, 5, 1, z, { type: 'wall' }, true);
+          if (z !== 3) setBlk(b, 7, 1, z, { type: 'wall' }, true);
+        }
+        wirePath(b, [[10,1,2],[6,1,2]], true);
+        wirePath(b, [[10,1,2],[10,1,6],[6,1,6]], true);
+      }),
+      createSolution: () => {
+        const b = LEVELS[7].createInitial();
+        setBlk(b, 1, 0, 1, { type: 'pos', dir: 'E' });
+        setBlk(b, 4, 0, 1, { type: 'neg', dir: 'W' });
+        setBlk(b, 2, 0, 2, { type: 'piston', dir: 'N', head: 'wall', schedule: S_ONCE([0,1,1,1,1,1,1,1,1,1,1]) });
+        setBlk(b, 3, 0, 4, { type: 'pos', dir: 'E' });
+        setBlk(b, 8, 0, 4, { type: 'prism', kind: '\\' });
+        setBlk(b, 8, 0, 6, { type: 'prism', kind: '/' });
+        setBlk(b, 6, 0, 6, { type: 'prism', kind: '\\' });
+        setBlk(b, 6, 0, 1, { type: 'neg', dir: 'S' });
+        wirePath(b, [[0,0,1],[1,0,1]]);
+        wirePath(b, [[0,0,1],[0,0,0],[6,0,0],[6,0,1]]);
+        wirePath(b, [[4,0,0],[4,0,1]]);
+        wirePath(b, [[0,0,1],[0,0,4],[3,0,4]]);
+
+        setBlk(b, 7, 1, 3, { type: 'piston', dir: 'W', head: 'wall', schedule: S_ONCE([0,0,0,1,1,1,1,1,1,1,1]) });
+        setBlk(b, 1, 1, 8, { type: 'pos', dir: 'E' });
+        setBlk(b, 14, 1, 8, { type: 'neg', dir: 'W' });
+        wirePath(b, [[10,1,6],[15,1,6],[15,1,8],[14,1,8]]);
+        wirePath(b, [[15,1,8],[15,1,10],[1,1,10],[1,1,8]]);
+        setBlk(b, 8, 1, 8, { type: 'blank', recipe: 'crystal' });
+        setCol(b, 8, 1, 8, S_ONCE([0,0,0,0,1,1,1,0,0,0,0]));
+        setFdr(b, 8, 1, 8, 'crystal', S_ONCE([0,0,0,0,1,1,0,0,0,0,0]));
+        return b;
+      }
+    },
+
+    {
+      id: 'L09',
+      title: 'L09 · 相变棱镜',
+      tag: '二幕·状态即光学',
+      par: { ticks: 4, energy: 38, peak: 12, cost: 95, footprint: 54 },
+      desc: '谐振核心沿 Z 轴锁相成型后会原地极化为【\\ 折弧棱镜】！禁用任何自带棱镜——先两刻预热再沿 Z 轴锁相做出谐振核心，让它自己把下一刻的电弧 90° 拐向东侧烧出相位晶体！',
+      hint: '让 (7,8) 谐振粗坯与 (10,8) 晶体粗坯共用 6 格预热阴极 (12,8)-W：t=1,2 以 L=6 预热谐振粗坯（晶体忽略 L=6）；t=3 活塞封 (6,8) 让 Z 轴 12 格纵弧锁相，使 (7,8) 极化为「\\ 棱镜」；t=4 纵弧撞上谐振成品自动向东折射入 (12,8)-W，恰好构成 L=12 折弧击中 (10,8)！',
+      solutionNote: '零自带棱镜「状态即光学」：t=1,2 横向 6 格预热；t=3 Z 轴 12 格锁相把 (7,8) 变为「\\ 棱镜」；t=4 纵弧自动折向东复用原预热阴极，以 L=12、age=4 转化相位晶体！',
+      goal: { targets: [{ recipe: 'resonant', count: 1 }, { recipe: 'crystal', count: 1 }], requireHarvest: false, noScorched: true },
+      limits: { maxPrisms: 0, noAutomation: true, noOfficial: true },
+      createInitial: () => makeBoard(1, 16, 15, 8, {
+        A: { maxEnergy: 64, chargeRate: 0, maxPower: 18, schedule: S_ALWAYS() }
+      }, b => {
+        setBlk(b, 0, 0, 1, { type: 'generator', circuit: 'A' }, true);
+        setBlk(b, 7, 0, 8, { type: 'blank', recipe: 'resonant' }, true);
+        setBlk(b, 10, 0, 8, { type: 'blank', recipe: 'crystal' }, true);
+      }),
+      createSolution: () => {
+        const b = LEVELS[8].createInitial();
+        setBlk(b, 1, 0, 1, { type: 'pos', dir: 'E' });
+        setBlk(b, 4, 0, 1, { type: 'neg', dir: 'W' });
+        setBlk(b, 2, 0, 2, { type: 'piston', dir: 'N', head: 'wall', schedule: S_ONCE([0,1,1,1,1,1,1,1,1]) });
+        setBlk(b, 5, 0, 8, { type: 'pos', dir: 'E' });
+        setBlk(b, 12, 0, 8, { type: 'neg', dir: 'W' });
+        setBlk(b, 6, 0, 7, { type: 'piston', dir: 'S', head: 'wall', schedule: S_ONCE([0,0,0,1,1,1,1,1,1]) });
+        setBlk(b, 7, 0, 0, { type: 'pos', dir: 'S' });
+        setBlk(b, 7, 0, 13, { type: 'neg', dir: 'N' });
+        wirePath(b, [[0,0,1],[1,0,1]]);
+        wirePath(b, [[0,0,1],[0,0,0],[7,0,0]]);
+        wirePath(b, [[4,0,0],[4,0,1]]);
+        wirePath(b, [[0,0,1],[0,0,14],[14,0,14],[14,0,8],[12,0,8]]);
+        wirePath(b, [[0,0,8],[5,0,8]]);
+        wirePath(b, [[7,0,14],[7,0,13]]);
+        return b;
+      }
+    },
+
+    {
+      id: 'L10',
+      title: 'L10 · 脉冲与门',
+      tag: '二幕·3D三电路',
+      par: { ticks: 2, energy: 44, peak: 36, cost: 44, footprint: 79 },
+      desc: '电路 C 拥有 36/t 三排齐射强力电源，但起弧隙被锁死为【4 格宽】且电极对上限已满！A、B 峰限仅 3/t，必须用 Y=0/Y=2 立交走线驱动 A 与 B 同刻各电离一格，构成真电离与门激活电路 C！',
+      hint: '4 格空气隙的未电离格数 U=4，需至少 2 格被上一刻电离才能降至 U≤2 冷起弧！由于 A 与 B 峰限均为 3/t，单路最多射出一条 2 格短弧，绝无法独自击穿。在 Y=1 让 A（走 Y=0 回路）与 B（走 Y=2 回路）第 0 刻分别横穿 (7,1,2) 与 (7,1,4)，第 1 刻 C 自动点火；第 2 刻活塞封 C 宽隙，三排 12 格同刻 36/t 齐射产下 3 枚相位晶体！',
+      solutionNote: '三电路立体立交与门（抗单路逃课）：A、B 峰限仅 3/t 强制双路协同；t=0 A 电离 (7,1,2) 且 B 电离 (7,1,4)；t=1 C 的 4 格隙降至 U=2 自动冷起弧；t=2 活塞封 (7,1,3)，C 瞬间以 36/t 齐射一次产出 3 枚晶体！',
+      goal: { recipe: 'crystal', count: 3, requireHarvest: false, noScorched: false },
+      limits: { maxPrisms: 0, noAutomation: true, maxCircuitPairs: { C: 4 }, noOfficial: true },
+      createInitial: () => makeBoard(3, 18, 13, 6, {
+        A: { maxEnergy: 4, chargeRate: 0, maxPower: 3, schedule: S_ONCE([1,0,0,0,0,0,0]) },
+        B: { maxEnergy: 4, chargeRate: 0, maxPower: 3, schedule: S_ONCE([1,0,0,0,0,0,0]) },
+        C: { maxEnergy: 48, chargeRate: 0, maxPower: 36, schedule: S_ALWAYS() }
+      }, b => {
+        setBlk(b, 1, 0, 2, { type: 'generator', circuit: 'A' }, true);
+        setBlk(b, 1, 2, 4, { type: 'generator', circuit: 'B' }, true);
+        setBlk(b, 16, 1, 1, { type: 'generator', circuit: 'C' }, true);
+        setBlk(b, 7, 1, 1, { type: 'pos', dir: 'S' }, true);
+        setBlk(b, 7, 1, 6, { type: 'neg', dir: 'N' }, true);
+        for (let z = 2; z <= 5; z++) b.cells[1][z][7].locked = true;
+        wirePath(b, [[16,1,1],[16,1,0],[7,1,0],[7,1,1]], true);
+        wirePath(b, [[16,1,1],[16,1,12],[1,1,12],[1,1,7]], true);
+        wirePath(b, [[16,1,6],[7,1,6]], true);
+        for (const z of [7, 9, 11]) {
+          setBlk(b, 2, 1, z, { type: 'pos', dir: 'E' }, true);
+          setBlk(b, 15, 1, z, { type: 'neg', dir: 'W' }, true);
+          setBlk(b, 8, 1, z, { type: 'blank', recipe: 'crystal' }, true);
+          wirePath(b, [[1,1,z],[2,1,z]], true);
+          wirePath(b, [[15,1,z],[16,1,z]], true);
+        }
+      }),
+      createSolution: () => {
+        const b = LEVELS[9].createInitial();
+        setBlk(b, 5, 1, 2, { type: 'pos', dir: 'E' });
+        setBlk(b, 8, 1, 2, { type: 'neg', dir: 'W' });
+        wirePath(b, [[1,0,2],[5,0,2],[5,1,2]]);
+        wirePath(b, [[5,0,2],[8,0,2],[8,1,2]]);
+        setBlk(b, 5, 1, 4, { type: 'pos', dir: 'E' });
+        setBlk(b, 8, 1, 4, { type: 'neg', dir: 'W' });
+        wirePath(b, [[1,2,4],[5,2,4],[5,1,4]]);
+        wirePath(b, [[5,2,4],[8,2,4],[8,1,4]]);
+        setBlk(b, 6, 1, 3, { type: 'piston', dir: 'E', head: 'wall', schedule: S_ONCE([0,0,1,1,1,1,1]) });
+        return b;
+      }
+    },
+
+    {
+      id: 'L11',
+      title: 'L11 · 立体三轴交汇',
+      tag: '二幕·3D三轴',
+      par: { ticks: 3, energy: 57, peak: 37, cost: 190, footprint: 80 },
+      desc: '真 3D 三层空间（Y=0 底层 / Y=1 加工层 / Y=2 顶层）！3D 模式下苍穹奇点核需先 2 刻 6～10 格预热，再于起弧窗内同刻接受 X+Y+Z 三轴 L≥12 立体交汇！',
+      hint: '主层 Y=1 用粘性活塞推「/」棱镜做 2 刻 8 格预热，第 3 刻收回棱镜并以阻尼晶格配平电离差触发 X+Z 双轴齐射；电路 B 从顶层 Y=2 经「X↘」棱镜垂直穿层命中 (8,1,5) 的 Y 轴，再于底层 Y=0 经「X↗」折出完成 L=12！',
+      solutionNote: '三轴立体交汇里程碑：第 3 刻电路 A(X轴+Z轴, Z配平=23) 与电路 B(Y轴穿层, L=12) 同刻齐聚 (8,1,5) 成就首枚 3D 苍穹奇点核！',
+      goal: { recipe: 'celestial', count: 1, requireHarvest: false, noScorched: true },
+      limits: { noAutomation: true, noOfficial: true },
+      createInitial: () => makeBoard(3, 16, 12, 8, {
+        A: { maxEnergy: 80, chargeRate: 0, maxPower: 28, schedule: S_ALWAYS() },
+        B: { maxEnergy: 48, chargeRate: 0, maxPower: 16, schedule: S_ONCE([0,0,1,1,0,0,0,0,0]) }
+      }, b => {
+        setBlk(b, 8, 1, 5, { type: 'blank', recipe: 'celestial' }, true);
+        setBlk(b, 0, 1, 1, { type: 'generator', circuit: 'A' }, true);
+        setBlk(b, 15, 2, 1, { type: 'generator', circuit: 'B' }, true);
+      }),
+      createSolution: () => {
+        const b = LEVELS[10].createInitial();
+        setBlk(b, 1, 1, 1, { type: 'pos', dir: 'E' });
+        setBlk(b, 4, 1, 1, { type: 'neg', dir: 'W' });
+        setBlk(b, 2, 1, 2, { type: 'piston', dir: 'N', head: 'wall', schedule: S_ONCE([0,1,1,1,1,1,1,1,1]) });
+        setBlk(b, 11, 1, 5, { type: 'prism', kind: '\\' });
+        setBlk(b, 11, 1, 8, { type: 'neg', dir: 'N' });
+        setBlk(b, 7, 1, 7, { type: 'pos', dir: 'N' });
+        setBlk(b, 7, 1, 4, { type: 'piston', dir: 'S', head: '/', schedule: S_ONCE([0,1,1,0,0,0,0,0,0]) });
+        setBlk(b, 1, 1, 5, { type: 'pos', dir: 'E' });
+        setBlk(b, 3, 1, 5, { type: 'ballast' });
+        setBlk(b, 8, 1, 1, { type: 'pos', dir: 'S' });
+        setBlk(b, 8, 1, 10, { type: 'prism', kind: '\\' });
+        setBlk(b, 12, 1, 10, { type: 'neg', dir: 'W' });
+        wirePath(b, [[0,1,1],[1,1,1]]);
+        wirePath(b, [[0,1,1],[0,1,0],[8,1,0],[8,1,1]]);
+        wirePath(b, [[4,1,0],[4,1,1]]);
+        wirePath(b, [[0,1,1],[0,1,11],[13,1,11],[13,1,10],[12,1,10]]);
+        wirePath(b, [[0,1,5],[1,1,5]]);
+        wirePath(b, [[7,1,11],[7,1,7]]);
+        wirePath(b, [[13,1,10],[13,1,8],[11,1,8]]);
+        setBlk(b, 11, 2, 1, { type: 'pos', dir: 'E' });
+        setBlk(b, 14, 2, 1, { type: 'neg', dir: 'W' });
+        setBlk(b, 12, 2, 0, { type: 'piston', dir: 'S', head: 'wall', schedule: S_ONCE([0,0,0,1,1,1,1,1,1]) });
+        setBlk(b, 2, 2, 5, { type: 'pos', dir: 'E' });
+        setBlk(b, 8, 2, 5, { type: 'prism', kind: 'XD' });
+        setBlk(b, 8, 0, 5, { type: 'prism', kind: 'XU' });
+        setBlk(b, 3, 0, 5, { type: 'neg', dir: 'E' });
+        wirePath(b, [[15,2,1],[14,2,1]]);
+        wirePath(b, [[15,2,1],[15,2,2],[11,2,2],[11,2,1]]);
+        wirePath(b, [[11,2,2],[2,2,2],[2,2,5]]);
+        wirePath(b, [[3,2,2],[3,2,3],[3,0,3],[3,0,5]]);
+        return b;
+      }
+    },
+
+    // ================= 第三幕：稳态自动化与多流派大师冲榜（开放官方设备） =================
+    {
+      id: 'L12',
+      title: 'L12 · 防抢弧产线',
+      tag: '三幕·稳态循环',
+      par: { ticks: 11, energy: 82, peak: 14, cost: 120, footprint: 62 },
+      desc: '首个连续自动化产线与多流派冲榜关！最多 3 料位，24 刻内稳定回收 6 枚相位晶体。本关起开放官方高阶设备，短隙正极已解锁，可自由对比纯低配逐排、极客单排连流与高配矩阵齐射！',
+      hint: '流派一（标准低配）：三排 12/13/14 周期 P=6 逐排成型，第 5 刻停机批量收补；流派二（极客低配）：仅 1 排 12 格，t=2..5 同刻收补连流（造价仅 51、峰值 12/t！）；流派三（官方高配）：在母线旁接 1 台放电矩阵 + 把 (7,1) 换成可编程电极三排 12 格齐射，T6 极速通关！',
+      solutionNote: '参考解展示标准纯低配 12/13/14 逐排稳态线（T11、能耗 82、峰值 14/t、造价 120）；你可以尝试单排连流冲破造价 51，或混搭放电矩阵 + 可编程电极冲破 T6 极速！',
+      goal: { recipe: 'crystal', count: 6, requireHarvest: true, noScorched: false },
+      limits: { maxSlots: 3, maxPrisms: 0 },
+      createInitial: () => makeBoard(1, 18, 9, 24, {
+        A: { maxEnergy: 56, chargeRate: 10, maxPower: 16, schedule: S_CYC([1,1,1,1,1,0]) }
+      }, b => {
+        setBlk(b, 0, 0, 1, { type: 'generator', circuit: 'A' }, true);
+        setBlk(b, 7, 0, 1, { type: 'pos', dir: 'E' }, false);
+        setBlk(b, 10, 0, 1, { type: 'neg', dir: 'W' }, true);
+        wirePath(b, [[0,0,1],[7,0,1]], true);
+        wirePath(b, [[0,0,1],[0,0,8],[17,0,8],[17,0,1],[10,0,1]], true);
+      }),
+      createSolution: () => {
+        const b = LEVELS[11].createInitial();
+        setBlk(b, 8, 0, 0, { type: 'piston', dir: 'S', head: 'wall', schedule: S_CYC([0,1,1,1,1,0]) });
+        const rows = [{ z: 3, x1: 2, x2: 15 }, { z: 5, x1: 2, x2: 16 }, { z: 7, x1: 1, x2: 16 }];
+        for (const r of rows) {
+          setBlk(b, r.x1, 0, r.z, { type: 'pos', dir: 'E' });
+          setBlk(b, r.x2, 0, r.z, { type: 'neg', dir: 'W' });
+          wirePath(b, [[0,0,r.z],[r.x1,0,r.z]]);
+          wirePath(b, [[r.x2,0,r.z],[17,0,r.z]]);
+          setBlk(b, 8, 0, r.z, { type: 'blank', recipe: 'crystal' });
+          setCol(b, 8, 0, r.z, S_CYC([0,0,0,0,0,1]));
+          setFdr(b, 8, 0, r.z, 'crystal', S_CYC([0,0,0,0,0,1]));
+        }
+        return b;
+      }
+    },
+
+    {
+      id: 'L13',
+      title: 'L13 · 交点倍增阵',
+      tag: '三幕·稳态循环',
+      par: { ticks: 12, energy: 150, peak: 48, cost: 155, footprint: 83 },
+      desc: '禁用棱镜与放电矩阵，充能仅 10/t！最多 4 料位，16 刻内稳定自动回收 12 枚相位核心——可用总能绝不够单做 12 枚，必须用 2×2 交点倍增摊薄单位能耗！',
+      hint: '2×2 交叉网格 4 路 12 格等长分流消耗 48 点一次产出 4 枚核心（12.5/枚）。周期 P=5：t%5=0 起弧、1 齐射产 4 枚、2 断电收补、3~4 回充，每轮耗 50 回充 50 精准平衡！',
+      solutionNote: '单格做 12 枚理论耗能 ≥288 > 本关总可用能 224，数学上强制交点倍增！参考解采用纯低配 2×2 阵于 T12 回收满 12 枚（也可将已解锁的 (1,2) 正极换成可编程电极省去 1 台活塞）。',
+      goal: { recipe: 'core', count: 12, requireHarvest: true, noScorched: false },
+      limits: { maxSlots: 4, maxPrisms: 0, noMatrix: true },
+      createInitial: () => makeBoard(1, 18, 16, 16, {
+        A: { maxEnergy: 64, chargeRate: 10, maxPower: 52, schedule: S_CYC([1,1,0,0,0]) }
+      }, b => {
+        setBlk(b, 0, 0, 2, { type: 'generator', circuit: 'A' }, true);
+        setBlk(b, 1, 0, 2, { type: 'pos', dir: 'E' }, false);
+        setBlk(b, 4, 0, 2, { type: 'neg', dir: 'W' }, true);
+        wirePath(b, [[0,0,2],[1,0,2]], true);
+        wirePath(b, [[0,0,2],[0,0,15],[17,0,15],[17,0,0],[4,0,0],[4,0,2]], true);
+      }),
+      createSolution: () => {
+        const b = LEVELS[12].createInitial();
+        setBlk(b, 2, 0, 1, { type: 'piston', dir: 'S', head: 'wall', schedule: S_CYC([0,1,0,0,0]) });
+        for (const z of [6, 8]) {
+          setBlk(b, 2, 0, z, { type: 'pos', dir: 'E' });
+          setBlk(b, 15, 0, z, { type: 'neg', dir: 'W' });
+          wirePath(b, [[0,0,z],[2,0,z]]);
+          wirePath(b, [[15,0,z],[17,0,z]]);
+        }
+        for (const x of [7, 9]) {
+          setBlk(b, x, 0, 1, { type: 'pos', dir: 'S' });
+          setBlk(b, x, 0, 14, { type: 'neg', dir: 'N' });
+          wirePath(b, [[x,0,0],[x,0,1]]);
+          wirePath(b, [[x,0,14],[x,0,15]]);
+        }
+        for (const z of [6, 8]) {
+          for (const x of [7, 9]) {
+            setBlk(b, x, 0, z, { type: 'blank', recipe: 'core' });
+            setCol(b, x, 0, z, S_CYC([0,0,1,0,0]));
+            setFdr(b, x, 0, z, 'core', S_CYC([0,0,1,0,0]));
+          }
+        }
+        return b;
+      }
+    },
+
+    {
+      id: 'L14',
+      title: 'L14 · 淬火稳态线',
+      tag: '三幕·双层淬火',
+      par: { ticks: 10, energy: 52, peak: 12, cost: 126, footprint: 36 },
+      desc: '两阶段谐振淬火的连续稳态循环！最多 2 料位，24 刻内零失谐自动回收 4 枚谐振核心。切记在停机刻清走已极化为折弧棱镜的成品并安全补坯！',
+      hint: 'Y=0 可作地下走线层，Y=1 放两个共线预热料位 (7,1,5) 与 (9,1,5)！t%6=1,2 走 6 格横路同时预热两坯；t%6=3 封横路切至 U 形 12 格折弧单刻双产；t%6=4 停机并同步收走成品（清掉相变棱镜）+ 补入新坯！',
+      solutionNote: '纯低配双工位 U 形折弧同刻双产（周期 P=6）：峰值仅 12/t、单轮 26 能产 2 枚，T10 回收满 4 枚零失谐；也可将已解锁的短隙与横路正极换成可编程电极省掉两台活塞！',
+      goal: { recipe: 'resonant', count: 4, requireHarvest: true, noScorched: true },
+      limits: { maxSlots: 2 },
+      createInitial: () => makeBoard(2, 16, 11, 24, {
+        A: { maxEnergy: 64, chargeRate: 10, maxPower: 18, schedule: S_CYC([1,1,1,1,0,0]) }
+      }, b => {
+        setBlk(b, 0, 0, 1, { type: 'generator', circuit: 'A' }, true);
+        setBlk(b, 1, 1, 1, { type: 'pos', dir: 'E' }, false);
+        setBlk(b, 4, 1, 1, { type: 'neg', dir: 'W' }, true);
+        wirePath(b, [[0,0,1],[1,0,1],[1,1,1]], true);
+        wirePath(b, [[1,0,1],[4,0,1],[4,1,1]], true);
+      }),
+      createSolution: () => {
+        const b = LEVELS[13].createInitial();
+        setBlk(b, 2, 1, 0, { type: 'piston', dir: 'S', head: 'wall', schedule: S_CYC([0,1,1,1,0,0]) });
+        setBlk(b, 4, 1, 5, { type: 'pos', dir: 'E' });
+        setBlk(b, 11, 1, 5, { type: 'neg', dir: 'W' });
+        setBlk(b, 5, 1, 4, { type: 'piston', dir: 'S', head: 'wall', schedule: S_CYC([0,0,0,1,0,0]) });
+        setBlk(b, 7, 1, 1, { type: 'pos', dir: 'S' });
+        setBlk(b, 7, 1, 7, { type: 'prism', kind: '\\' });
+        setBlk(b, 9, 1, 7, { type: 'prism', kind: '/' });
+        setBlk(b, 9, 1, 2, { type: 'neg', dir: 'S' });
+        wirePath(b, [[4,0,1],[7,0,1],[7,1,1]]);
+        wirePath(b, [[7,0,1],[9,0,1],[9,0,2],[9,1,2]]);
+        wirePath(b, [[4,0,1],[4,0,5],[4,1,5]]);
+        wirePath(b, [[4,0,5],[11,0,5],[11,1,5]]);
+        for (const x of [7, 9]) {
+          setBlk(b, x, 1, 5, { type: 'blank', recipe: 'resonant' });
+          setCol(b, x, 1, 5, S_CYC([0,0,0,0,1,0]));
+          setFdr(b, x, 1, 5, 'resonant', S_CYC([0,0,0,0,1,0]));
+        }
+        return b;
+      }
+    },
+
+    {
+      id: 'L15',
+      title: 'L15 · 三元级联稳态厂',
+      tag: '三幕·大师联产',
+      par: { ticks: 10, energy: 94, peak: 25, cost: 237, footprint: 91 },
+      desc: '大师级多配方级联产线！最多 4 料位，22 刻内连续稳定回收【2×电离合金 + 2×相位晶体 + 2×相位核心】！利用合金焊闸、晶体自绝缘与双电路立交编织成一台自动交响乐机！',
+      hint: '让单台 6 刻周期产线逐拍串联三道相变：t%6=0 A 起弧；t%6=1 A 走 6 格支路烧出电离合金 → 瞬间焊通原本断开的电路 B 母线！t%6=2 刚合闸的 B 在短隙起弧，同时活塞封 A 合金支路使 A 跳至 12 格烧出相位晶体（成型自动绝缘封路！）；t%6=3 A 自动跳至 13 格核心横路，与封完短隙的 B 的 12 格纵路正交交汇产出相位核心！t%6=4 停机收料（取走合金自动复位断开 B！）并补坯！',
+      solutionNote: '整套玩法最高级的多相变级联交响曲！T1 合金导电焊闸唤醒电路 B → T2 晶体绝缘自动切路省去一台活塞 → T3 相位核心双轴跨层交汇 → 破坏面板收走合金自动拉闸复位！周期 P=6，T10 即完成全部 2+2+2 回收！',
+      goal: {
+        targets: [{ recipe: 'alloy', count: 2 }, { recipe: 'crystal', count: 2 }, { recipe: 'core', count: 2 }],
+        requireHarvest: true,
+        noScorched: false
+      },
+      limits: { maxSlots: 4 },
+      createInitial: () => makeBoard(3, 18, 13, 22, {
+        A: { maxEnergy: 64, chargeRate: 10, maxPower: 20, schedule: S_CYC([1,1,1,1,0,0]) },
+        B: { maxEnergy: 48, chargeRate: 6, maxPower: 16, schedule: S_CYC([1,1,1,1,0,0]) }
+      }, b => {
+        setBlk(b, 0, 0, 1, { type: 'generator', circuit: 'A' }, true);
+        setBlk(b, 12, 2, 1, { type: 'generator', circuit: 'B' }, true);
+      }),
+      createSolution: () => {
+        const b = LEVELS[14].createInitial();
+        // Circuit A: outer perimeter bus on Y=0 (x=0, z=0, x=15)
+        setBlk(b, 1, 1, 1, { type: 'pos', dir: 'E' });
+        setBlk(b, 4, 1, 1, { type: 'neg', dir: 'W' });
+        setBlk(b, 2, 1, 0, { type: 'piston', dir: 'S', head: 'wall', schedule: S_CYC([0,1,1,1,0,0]) });
+
+        // Alloy weld branch at z=2 (L=6): welds B vertically through (9,1,2)
+        setBlk(b, 5, 1, 2, { type: 'pos', dir: 'E' });
+        setBlk(b, 12, 1, 2, { type: 'neg', dir: 'W' });
+        setBlk(b, 6, 1, 3, { type: 'piston', dir: 'N', head: 'wall', schedule: S_CYC([0,0,1,1,0,0]) });
+        setBlk(b, 9, 1, 2, { type: 'blank', recipe: 'alloy' });
+        setCol(b, 9, 1, 2, S_CYC([0,0,0,0,1,0]));
+        setFdr(b, 9, 1, 2, 'alloy', S_CYC([0,0,0,0,1,0]));
+
+        // Crystal auto-insulating branch at z=6 (L=12)
+        setBlk(b, 2, 1, 6, { type: 'pos', dir: 'E' });
+        setBlk(b, 15, 1, 6, { type: 'neg', dir: 'W' });
+        setBlk(b, 6, 1, 6, { type: 'blank', recipe: 'crystal' });
+        setCol(b, 6, 1, 6, S_CYC([0,0,0,0,1,0]));
+        setFdr(b, 6, 1, 6, 'crystal', S_CYC([0,0,0,0,1,0]));
+
+        // Core horizontal branch at z=9 (L=13), crossing B at (11,1,9)
+        setBlk(b, 1, 1, 9, { type: 'pos', dir: 'E' });
+        setBlk(b, 15, 1, 9, { type: 'neg', dir: 'W' });
+        setBlk(b, 11, 1, 9, { type: 'blank', recipe: 'core' });
+        setCol(b, 11, 1, 9, S_CYC([0,0,0,0,1,0]));
+        setFdr(b, 11, 1, 9, 'core', S_CYC([0,0,0,0,1,0]));
+
+        wirePath(b, [[0,0,1],[0,0,0],[15,0,0],[15,0,9],[15,1,9]]);
+        wirePath(b, [[0,0,1],[1,0,1],[1,1,1]]);
+        wirePath(b, [[4,0,0],[4,0,1],[4,1,1]]);
+        wirePath(b, [[0,0,1],[0,0,9],[1,0,9],[1,1,9]]);
+        wirePath(b, [[0,0,2],[5,0,2],[5,1,2]]);
+        wirePath(b, [[15,0,2],[12,0,2],[12,1,2]]);
+        wirePath(b, [[0,0,6],[2,0,6],[2,1,6]]);
+        wirePath(b, [[15,0,6],[15,1,6]]);
+
+        // Circuit B: Y=2 top feed -> gated vertically through Alloy at (9,1,2) -> Y=0 interior bus!
+        wirePath(b, [[12,2,1],[9,2,1],[9,2,2]]);
+        setBlk(b, 7, 0, 5, { type: 'pos', dir: 'E' });
+        setBlk(b, 10, 0, 5, { type: 'neg', dir: 'W' });
+        setBlk(b, 8, 0, 6, { type: 'piston', dir: 'N', head: 'wall', schedule: S_CYC([0,0,0,1,0,0]) });
+        setBlk(b, 11, 1, 5, { type: 'pos', dir: 'S' });
+        setBlk(b, 11, 1, 12, { type: 'prism', kind: '/' });
+        setBlk(b, 5, 1, 12, { type: 'neg', dir: 'E' });
+        wirePath(b, [[9,0,2],[9,0,4],[7,0,4],[7,0,5]]);
+        wirePath(b, [[9,0,4],[11,0,4],[11,0,5],[11,1,5]]);
+        wirePath(b, [[10,0,4],[10,0,5]]);
+        wirePath(b, [[7,0,5],[5,0,5],[5,0,12],[5,1,12]]);
+        return b;
+      }
+    },
+
+    {
+      id: 'L16',
+      title: 'L16 · 立体苍穹稳态线',
+      tag: '三幕·3D终极',
+      par: { ticks: 10, energy: 114, peak: 37, cost: 214, footprint: 82 },
+      desc: '终极 3D 双电路稳态考验！单料位在 20 刻内稳定自动回收 2 枚苍穹奇点核（2 刻预热 → X+Y+Z 三轴立体锁相 + 安全复位补坯），零失谐！支持纯低配大师流或官方高配混搭！',
+      hint: '复用 L11 的 3D 三轴立体架构（A 管主层预热与 X+Z 双轴，B 跨 Y=2→1→0 管 Y 轴），全部编排为 6 刻稳态周期即可永动！亦可用可编程电极与电弧偏转器简化活塞与配平。',
+      solutionNote: '周期 P=6：t%6=0 A 起弧；1～2 A 推「/」棱镜做 8 格预热，B 在 t%6=2 于顶层起弧；t%6=3 A 收回棱镜并借阻尼配平触发 X+Z 双轴，B 同步穿层命中 Y 轴，三轴锁相成型！t%6=4 停机收料补坯，T10 回收满 2 枚！',
+      goal: { recipe: 'celestial', count: 2, requireHarvest: true, noScorched: true },
+      limits: { maxSlots: 1 },
+      createInitial: () => makeBoard(3, 16, 12, 20, {
+        A: { maxEnergy: 80, chargeRate: 10, maxPower: 28, schedule: S_CYC([1,1,1,1,0,0]) },
+        B: { maxEnergy: 48, chargeRate: 4, maxPower: 16, schedule: S_CYC([0,0,1,1,0,0]) }
+      }, b => {
+        setBlk(b, 0, 1, 1, { type: 'generator', circuit: 'A' }, true);
+        setBlk(b, 15, 2, 1, { type: 'generator', circuit: 'B' }, true);
+      }),
+      createSolution: () => {
+        const b = LEVELS[15].createInitial();
+        setBlk(b, 8, 1, 5, { type: 'blank', recipe: 'celestial' });
+        setCol(b, 8, 1, 5, S_CYC([0,0,0,0,1,0]));
+        setFdr(b, 8, 1, 5, 'celestial', S_CYC([0,0,0,0,1,0]));
+        setBlk(b, 1, 1, 1, { type: 'pos', dir: 'E' });
+        setBlk(b, 4, 1, 1, { type: 'neg', dir: 'W' });
+        setBlk(b, 2, 1, 2, { type: 'piston', dir: 'N', head: 'wall', schedule: S_CYC([0,1,1,1,0,0]) });
+        setBlk(b, 11, 1, 5, { type: 'prism', kind: '\\' });
+        setBlk(b, 11, 1, 8, { type: 'neg', dir: 'N' });
+        setBlk(b, 7, 1, 7, { type: 'pos', dir: 'N' });
+        setBlk(b, 7, 1, 4, { type: 'piston', dir: 'S', head: '/', schedule: S_CYC([0,1,1,0,0,0]) });
+        setBlk(b, 1, 1, 5, { type: 'pos', dir: 'E' });
+        setBlk(b, 3, 1, 5, { type: 'ballast' });
+        setBlk(b, 8, 1, 1, { type: 'pos', dir: 'S' });
+        setBlk(b, 8, 1, 10, { type: 'prism', kind: '\\' });
+        setBlk(b, 12, 1, 10, { type: 'neg', dir: 'W' });
+        wirePath(b, [[0,1,1],[1,1,1]]);
+        wirePath(b, [[0,1,1],[0,1,0],[8,1,0],[8,1,1]]);
+        wirePath(b, [[4,1,0],[4,1,1]]);
+        wirePath(b, [[0,1,1],[0,1,11],[13,1,11],[13,1,10],[12,1,10]]);
+        wirePath(b, [[0,1,5],[1,1,5]]);
+        wirePath(b, [[7,1,11],[7,1,7]]);
+        wirePath(b, [[13,1,10],[13,1,8],[11,1,8]]);
+        setBlk(b, 11, 2, 1, { type: 'pos', dir: 'E' });
+        setBlk(b, 14, 2, 1, { type: 'neg', dir: 'W' });
+        setBlk(b, 12, 2, 0, { type: 'piston', dir: 'S', head: 'wall', schedule: S_CYC([0,0,0,1,0,0]) });
+        setBlk(b, 2, 2, 5, { type: 'pos', dir: 'E' });
+        setBlk(b, 8, 2, 5, { type: 'prism', kind: 'XD' });
+        setBlk(b, 8, 0, 5, { type: 'prism', kind: 'XU' });
+        setBlk(b, 3, 0, 5, { type: 'neg', dir: 'E' });
+        wirePath(b, [[15,2,1],[14,2,1]]);
+        wirePath(b, [[15,2,1],[15,2,2],[11,2,2],[11,2,1]]);
+        wirePath(b, [[11,2,2],[2,2,2],[2,2,5]]);
+        wirePath(b, [[3,2,2],[3,2,3],[3,0,3],[3,0,5]]);
+        return b;
+      }
+    },
+
+    {
+      id: 'SB',
+      title: '自由沙盒 · 3D 分层压测与蓝图实验台',
+      tag: '3D 沙盒',
+      desc: '3 层立体 20×14 开放实验台，4 路放电器、全部基础元件与官方高阶设备自由组合，支持蓝图 JSON 导入导出与 5 套压测模板。',
+      hint: '点击左侧「沙盒压测与机制模板」可一键载入 4×4 交点阵、3D 晶体熔断谐振器、持久电离触媒、4 格与门与官方高配齐射对比！',
+      solutionNote: '点击右侧放电器卡片可实时编辑各电路的储能上限、充电速率、峰值功率与供电节拍。',
+      goal: null,
+      limits: {},
+      createInitial: () => makeBoard(3, 20, 14, 24, {
+        A: { maxEnergy: 240, chargeRate: 24, maxPower: 120, schedule: S_ALWAYS() },
+        B: { maxEnergy: 120, chargeRate: 16, maxPower: 64, schedule: S_ALWAYS() },
+        C: { maxEnergy: 120, chargeRate: 16, maxPower: 64, schedule: S_ALWAYS() },
+        D: { maxEnergy: 120, chargeRate: 16, maxPower: 64, schedule: S_ALWAYS() }
+      }, b => {
+        setBlk(b, 0, 1, 1, { type: 'generator', circuit: 'A' });
+      })
+    }
+  ];
+
+  const SANDBOX_TEMPLATES = [
+    {
+      name: '3D 4×4 交点倍增阵（底层走线，单刻 16 核心）',
+      build: () => makeBoard(3, 20, 14, 12, {
+        A: { maxEnergy: 200, chargeRate: 20, maxPower: 100, schedule: S_CYC([1,1,0,0,0,0]) }
+      }, b => {
+        setBlk(b, 0, 0, 1, { type: 'generator', circuit: 'A' });
+        setBlk(b, 1, 1, 1, { type: 'pos', dir: 'E' });
+        setBlk(b, 4, 1, 1, { type: 'neg', dir: 'W' });
+        setBlk(b, 2, 1, 0, { type: 'piston', dir: 'S', head: 'wall', schedule: S_CYC([0,1,0,0,0,0]) });
+        wirePath(b, [[0,0,1],[1,0,1],[1,1,1]]);
+        wirePath(b, [[1,0,1],[4,0,1],[4,1,1]]);
+        for (const z of [4, 6, 8, 10]) {
+          setBlk(b, 4, 1, z, { type: 'pos', dir: 'E' });
+          setBlk(b, 17, 1, z, { type: 'neg', dir: 'W' });
+          wirePath(b, [[4,0,1],[4,0,z],[4,1,z]]);
+          wirePath(b, [[4,0,1],[17,0,1],[17,0,z],[17,1,z]]);
+        }
+        for (const x of [7, 9, 11, 13]) {
+          setBlk(b, x, 1, 0, { type: 'pos', dir: 'S' });
+          setBlk(b, x, 1, 13, { type: 'neg', dir: 'N' });
+          wirePath(b, [[4,0,1],[x,0,1],[x,0,0],[x,1,0]]);
+          wirePath(b, [[4,0,1],[4,0,13],[x,0,13],[x,1,13]]);
+        }
+        for (const z of [4, 6, 8, 10]) {
+          for (const x of [7, 9, 11, 13]) {
+            setBlk(b, x, 1, z, { type: 'blank', recipe: 'core' });
+            setCol(b, x, 1, z, S_CYC([0,0,1,0,0,0]));
+            setFdr(b, x, 1, z, 'core', S_CYC([0,0,1,0,0,0]));
+          }
+        }
+      })
+    },
+    {
+      name: '3D 晶体熔断谐振器（B交弧熔断A预热→Y轴3D锁相）',
+      build: () => makeBoard(3, 18, 14, 10, {
+        A: { maxEnergy: 80, chargeRate: 0, maxPower: 18, schedule: S_ALWAYS() },
+        B: { maxEnergy: 40, chargeRate: 0, maxPower: 16, schedule: S_ALWAYS() }
+      }, b => {
+        setBlk(b, 0, 0, 1, { type: 'generator', circuit: 'A' });
+        setBlk(b, 1, 1, 1, { type: 'pos', dir: 'E' });
+        setBlk(b, 4, 1, 1, { type: 'neg', dir: 'W' });
+        setBlk(b, 2, 1, 0, { type: 'piston', dir: 'S', head: 'wall', schedule: S_ONCE([0,1,1,1,1,1,1,1,1,1,1]) });
+        setBlk(b, 4, 1, 6, { type: 'pos', dir: 'E' });
+        setBlk(b, 11, 1, 6, { type: 'neg', dir: 'W' });
+        setBlk(b, 5, 1, 6, { type: 'blank', recipe: 'crystal' });
+        setBlk(b, 8, 1, 6, { type: 'blank', recipe: 'resonant' });
+        setBlk(b, 2, 2, 6, { type: 'pos', dir: 'E' });
+        setBlk(b, 8, 2, 6, { type: 'prism', kind: 'XD' });
+        setBlk(b, 8, 0, 6, { type: 'prism', kind: 'XU' });
+        setBlk(b, 3, 0, 6, { type: 'neg', dir: 'E' });
+        wirePath(b, [[0,0,1],[1,0,1],[1,1,1]]);
+        wirePath(b, [[1,0,1],[4,0,1],[4,1,1]]);
+        wirePath(b, [[0,0,1],[0,0,6],[3,0,6]]);
+        wirePath(b, [[0,0,6],[0,2,6],[2,2,6]]);
+        wirePath(b, [[4,0,1],[4,0,5],[4,1,5],[4,1,6]]);
+        wirePath(b, [[4,0,1],[11,0,1],[11,0,6],[11,1,6]]);
+        setBlk(b, 6, 1, 3, { type: 'generator', circuit: 'B' });
+        setBlk(b, 6, 1, 4, { type: 'pos', dir: 'S' });
+        setBlk(b, 6, 1, 8, { type: 'neg', dir: 'N' });
+        setBlk(b, 7, 1, 5, { type: 'piston', dir: 'W', head: 'wall', schedule: S_ONCE([0,0,0,1,1,1,1,1,1,1,1]) });
+        setBlk(b, 5, 1, 0, { type: 'pos', dir: 'S' });
+        setBlk(b, 5, 1, 13, { type: 'neg', dir: 'N' });
+        wirePath(b, [[6,1,3],[6,1,4]]);
+        wirePath(b, [[6,1,3],[6,2,3],[5,2,3],[5,2,0],[5,1,0]]);
+        wirePath(b, [[6,2,3],[15,2,3],[15,2,13],[5,2,13],[5,1,13]]);
+        wirePath(b, [[6,1,8],[6,2,8],[15,2,8]]);
+      })
+    },
+    {
+      name: 'T3 相位核心持久电离触媒（永久激活跨层宽隙）',
+      build: () => makeBoard(3, 18, 12, 10, {
+        A: { maxEnergy: 48, chargeRate: 0, maxPower: 16, schedule: S_ONCE([1,1,0,0,0,0,0,0,0,0,0]) },
+        B: { maxEnergy: 48, chargeRate: 0, maxPower: 16, schedule: S_ONCE([0,0,0,1,1,1,0,0,0,0,0]) }
+      }, b => {
+        setBlk(b, 0, 1, 1, { type: 'generator', circuit: 'A' });
+        setBlk(b, 1, 1, 1, { type: 'pos', dir: 'E' });
+        setBlk(b, 4, 1, 1, { type: 'neg', dir: 'W' });
+        setBlk(b, 2, 1, 2, { type: 'piston', dir: 'N', head: 'wall', schedule: S_ONCE([0,1,1,1,1,1,1,1,1,1,1]) });
+        setBlk(b, 3, 1, 5, { type: 'pos', dir: 'E' });
+        setBlk(b, 8, 1, 5, { type: 'prism', kind: '\\' });
+        setBlk(b, 8, 1, 7, { type: 'prism', kind: '/' });
+        setBlk(b, 6, 1, 7, { type: 'prism', kind: '\\' });
+        setBlk(b, 6, 1, 2, { type: 'neg', dir: 'S' });
+        setBlk(b, 6, 1, 5, { type: 'blank', recipe: 'core' });
+        wirePath(b, [[0,1,1],[1,1,1]]);
+        wirePath(b, [[0,1,1],[0,1,5],[3,1,5]]);
+        wirePath(b, [[0,1,1],[0,1,0],[6,1,0],[6,1,2]]);
+        wirePath(b, [[4,1,1],[4,1,0]]);
+        setBlk(b, 10, 2, 3, { type: 'generator', circuit: 'B' });
+        setBlk(b, 6, 2, 3, { type: 'pos', dir: 'S' });
+        setBlk(b, 6, 2, 7, { type: 'neg', dir: 'N' });
+        wirePath(b, [[10,2,3],[6,2,3]]);
+        wirePath(b, [[10,2,3],[10,2,7],[6,2,7]]);
+      })
+    },
+    {
+      name: '4 格电离与门（A+B 双路同电离触发 C 点火）',
+      build: () => makeBoard(3, 16, 12, 8, {
+        A: { maxEnergy: 40, chargeRate: 0, maxPower: 16, schedule: S_ALWAYS() },
+        B: { maxEnergy: 40, chargeRate: 0, maxPower: 16, schedule: S_ONCE([0,0,1,1,1,1,1,1,1]) },
+        C: { maxEnergy: 40, chargeRate: 0, maxPower: 16, schedule: S_ALWAYS() }
+      }, b => {
+        setBlk(b, 11, 1, 2, { type: 'generator', circuit: 'C' });
+        setBlk(b, 7, 1, 3, { type: 'pos', dir: 'S' });
+        setBlk(b, 7, 1, 8, { type: 'neg', dir: 'N' });
+        wirePath(b, [[11,1,2],[7,1,2],[7,1,3]]);
+        wirePath(b, [[11,1,2],[11,1,8],[7,1,8]]);
+        setBlk(b, 1, 1, 4, { type: 'generator', circuit: 'A' });
+        setBlk(b, 5, 1, 4, { type: 'pos', dir: 'E' });
+        setBlk(b, 8, 1, 4, { type: 'neg', dir: 'W' });
+        wirePath(b, [[1,1,4],[5,1,4]]);
+        wirePath(b, [[1,1,4],[1,0,4],[8,0,4],[8,1,4]]);
+        setBlk(b, 1, 1, 6, { type: 'generator', circuit: 'B' });
+        setBlk(b, 5, 1, 6, { type: 'pos', dir: 'E' });
+        setBlk(b, 8, 1, 6, { type: 'neg', dir: 'W' });
+        wirePath(b, [[1,1,6],[5,1,6]]);
+        wirePath(b, [[1,1,6],[1,2,6],[8,2,6],[8,1,6]]);
+      })
+    },
+    {
+      name: '官方高配混搭对比（可编程电极+放电矩阵极速齐射）',
+      build: () => makeBoard(1, 18, 9, 24, {
+        A: { maxEnergy: 56, chargeRate: 10, maxPower: 16, schedule: S_CYC([1,1,0,0]) }
+      }, b => {
+        setBlk(b, 0, 0, 1, { type: 'generator', circuit: 'A' });
+        setBlk(b, 1, 0, 1, { type: 'matrix' });
+        setBlk(b, 7, 0, 1, { type: 'prog_pos', dir: 'E', schedule: S_CYC([1,0,0,0]) });
+        setBlk(b, 10, 0, 1, { type: 'neg', dir: 'W' });
+        wirePath(b, [[0,0,1],[7,0,1]]);
+        wirePath(b, [[0,0,1],[0,0,8],[17,0,8],[17,0,1],[10,0,1]]);
+        for (const z of [3, 5, 7]) {
+          setBlk(b, 2, 0, z, { type: 'pos', dir: 'E' });
+          setBlk(b, 15, 0, z, { type: 'neg', dir: 'W' });
+          wirePath(b, [[0,0,z],[2,0,z]]);
+          wirePath(b, [[15,0,z],[17,0,z]]);
+          setBlk(b, 8, 0, z, { type: 'blank', recipe: 'crystal' });
+          setCol(b, 8, 0, z, S_CYC([0,0,1,0]));
+          setFdr(b, 8, 0, z, 'crystal', S_CYC([0,0,1,0]));
+        }
+      })
+    }
+  ];
+
+  global.ArcLevels = { LEVELS, SANDBOX_TEMPLATES, makeBoard, wirePath };
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script id="arc-ui">
+(() => {
+  'use strict';
+  const E = window.ArcEngine;
+  const L = window.ArcLevels;
+
+  const TOOLS = [
+    { id: 'inspect', label: '检视/时序', sub: '履历与节拍', key: '1' },
+    { id: 'erase', label: '擦除工具', sub: '右键拖拽擦除', key: '2' },
+    { id: 'wire', label: '高压导体', sub: '拖拽连线 · 1', key: 'W' },
+    { id: 'pos', label: '正极 +', sub: '发射端 · 5', key: '3' },
+    { id: 'neg', label: '负极 -', sub: '接收端 · 5', key: '4' },
+    { id: 'piston', label: '红石活塞', sub: '绝缘/棱镜·10', key: '5' },
+    { id: 'prism', label: '折弧棱镜', sub: '3D折射 · 8', key: '6' },
+    { id: 'ballast', label: '阻尼晶格', sub: 'Z=6/+1能 · 6', key: '7' },
+    { id: 'wall', label: '绝缘体', sub: '阻断电弧 · 2', key: '8' },
+    { id: 'blank', label: '放置粗坯', sub: '按下方配方', key: '9' },
+    { id: 'feeder', label: '成型面板', sub: '自动补坯·12', key: 'F' },
+    { id: 'collector', label: '破坏面板', sub: '自动收料·12', key: 'C' },
+    { id: 'prog_pos', label: '可编程电极', sub: '官方时序·45', key: 'P', official: true },
+    { id: 'deflector', label: '电弧偏转器', sub: '官方优路·85', key: 'D', official: true },
+    { id: 'matrix', label: '放电矩阵', sub: '+48峰+80能·120', key: 'M', official: true },
+    { id: 'generator', label: '放电器', sub: '沙盒电源·20', key: 'G' }
+  ];
+
+  const PROGRESS_KEY = 'lt3_arc_lab_progress_v3';
+
+  function loadProgress() {
+    try {
+      const raw = window.localStorage.getItem(PROGRESS_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch { return {}; }
+  }
+
+  function saveProgress(prog) {
+    try { window.localStorage.setItem(PROGRESS_KEY, JSON.stringify(prog)); } catch {}
+  }
+
+  const state = {
+    levelIdx: 0,
+    board: null,
+    sim: null,
+    evalRes: null,
+    curTick: 0,
+    curLayer: 0,
+    showGhost: true,
+    splitView: false,
+    showPreview: true,
+    playing: false,
+    timer: null,
+    tool: 'piston',
+    genCircuit: 'A',
+    dir: 'E',
+    prismKind: '/',
+    recipe: 'crystal',
+    selectedCell: null, // {x, y, z}
+    selectedCircuit: null,
+    hoverCell: null, // {x, y, z}
+    dragging: null, // null | 'paint' | 'erase'
+    undoStack: [],
+    redoStack: [],
+    eventMode: 'tick', // 'tick' | 'all'
+    progress: loadProgress()
+  };
+
+  const $ = id => document.getElementById(id);
+
+  function pushHistory() {
+    if (!state.board) return;
+    state.undoStack.push(E.clone(state.board));
+    if (state.undoStack.length > 60) state.undoStack.shift();
+    state.redoStack = [];
+    updateHistoryButtons();
+  }
+
+  function updateHistoryButtons() {
+    const bu = $('btn-undo'), br = $('btn-redo');
+    if (bu) bu.disabled = state.undoStack.length === 0;
+    if (br) br.disabled = state.redoStack.length === 0;
+  }
+
+  function doUndo() {
+    if (state.undoStack.length === 0) return;
+    stopPlay();
+    state.redoStack.push(E.clone(state.board));
+    state.board = state.undoStack.pop();
+    updateHistoryButtons();
+    recompute();
+  }
+
+  function doRedo() {
+    if (state.redoStack.length === 0) return;
+    stopPlay();
+    state.undoStack.push(E.clone(state.board));
+    state.board = state.redoStack.pop();
+    updateHistoryButtons();
+    recompute();
+  }
+
+  function clearUnlocked() {
+    if (!state.board) return;
+    pushHistory();
+    stopPlay();
+    const b = state.board;
+    for (let y = 0; y < b.layers; y++) {
+      for (let z = 0; z < b.height; z++) {
+        for (let x = 0; x < b.width; x++) {
+          const cell = b.cells[y][z][x];
+          if (!cell.locked) {
+            cell.block = null;
+            cell.feeder = null;
+            cell.collector = null;
+          } else {
+            cell.feeder = null;
+            cell.collector = null;
+          }
+        }
+      }
+    }
+    state.curTick = 0;
+    recompute();
+  }
+
+  function computePareto(lv, ev) {
+    if (!lv.par || !ev.passed) return null;
+    const p = lv.par;
+    const dims = [
+      { key: 'ticks', label: '通关刻数', val: ev.passTick, par: p.ticks, unit: 't', fmt: v => `T${v}` },
+      { key: 'energy', label: '通关能耗', val: ev.energyAtPass, par: p.energy, unit: '', fmt: v => `${v}` },
+      { key: 'peak', label: '峰值功率', val: ev.peakAtPass, par: p.peak, unit: '/t', fmt: v => `${v}/t` },
+      { key: 'cost', label: '总造价', val: ev.cost, par: p.cost, unit: '', fmt: v => `${v}` },
+      { key: 'footprint', label: '有效占地', val: ev.comp.footprint, par: p.footprint, unit: '格', fmt: v => `${v}格` }
+    ];
+    let stars = 0, records = 0;
+    for (const d of dims) {
+      if (d.val < d.par) { d.tier = 'gold'; stars++; records++; }
+      else if (d.val <= d.par) { d.tier = 'cyan'; stars++; }
+      else { d.tier = 'dim'; }
+    }
+    return { dims, stars, records };
+  }
+
+  function refreshLevelSelectOptions() {
+    const sel = $('level-select');
+    const curVal = String(state.levelIdx);
+    sel.innerHTML = '';
+    const groups = [
+      { label: '第一幕 · 基础物理与拓扑 (L01–L05)', test: lv => /^L0[1-5]$/.test(lv.id) },
+      { label: '第二幕 · 电离物理、相变光学与 3D (L06–L11)', test: lv => /^(L0[6-9]|L10|L11)$/.test(lv.id) },
+      { label: '第三幕 · 稳态产线与多流派冲榜 (L12–L16)', test: lv => /^L1[2-6]$/.test(lv.id) },
+      { label: '自由实验台 · 3D 沙盒', test: lv => lv.id === 'SB' }
+    ];
+    for (const g of groups) {
+      const og = document.createElement('optgroup');
+      og.label = g.label;
+      L.LEVELS.forEach((lv, i) => {
+        if (!g.test(lv)) return;
+        const opt = document.createElement('option');
+        opt.value = i;
+        const rec = state.progress[lv.id];
+        const prefix = rec ? `✓[${rec.stars}★] ` : '';
+        opt.textContent = `${prefix}${lv.title} [${lv.tag}]`;
+        og.appendChild(opt);
+      });
+      if (og.children.length > 0) sel.appendChild(og);
+    }
+    sel.value = curVal;
+  }
+
+  function initSelects() {
+    refreshLevelSelectOptions();
+    $('level-select').addEventListener('change', () => loadLevel(Number($('level-select').value), false));
+
+    const rSel = $('recipe-select');
+    rSel.innerHTML = '';
+    for (const rk of Object.keys(E.RECIPES)) {
+      const rec = E.RECIPES[rk];
+      const opt = document.createElement('option');
+      opt.value = rk;
+      opt.textContent = `${rec.name} (${rec.short})`;
+      rSel.appendChild(opt);
+    }
+    rSel.value = state.recipe;
+    rSel.addEventListener('change', () => { state.recipe = rSel.value; });
+
+    $('recipe-ref').innerHTML = Object.values(E.RECIPES).map(r =>
+      `<div><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${r.color};margin-right:5px"></span><b>${r.name}</b>：${r.desc}</div>`
+    ).join('');
+
+    const sbWrap = $('sandbox-template-btns');
+    sbWrap.innerHTML = '';
+    L.SANDBOX_TEMPLATES.forEach(tpl => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.style.textAlign = 'left';
+      btn.style.fontSize = '11.5px';
+      btn.textContent = tpl.name;
+      btn.addEventListener('click', () => {
+        pushHistory();
+        stopPlay();
+        state.board = tpl.build();
+        state.curTick = 0;
+        state.curLayer = state.board.layers > 1 ? 1 : 0;
+        state.selectedCell = null;
+        recompute();
+      });
+      sbWrap.appendChild(btn);
+    });
+  }
+
+  function renderToolPalette() {
+    const lv = L.LEVELS[state.levelIdx];
+    const lim = lv.limits || {};
+    const isSB = lv.id === 'SB';
+    const is3D = state.board.layers > 1;
+
+    const grid = $('tool-grid');
+    grid.innerHTML = '';
+    for (const t of TOOLS) {
+      if (t.id === 'generator' && !isSB) continue;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tool-btn' + (state.tool === t.id ? ' active' : '');
+      let disabled = false;
+      if (t.id === 'prism' && lim.maxPrisms === 0) disabled = true;
+      if (t.id === 'ballast' && lim.maxBallasts === 0) disabled = true;
+      if ((t.id === 'feeder' || t.id === 'collector') && lim.noAutomation) disabled = true;
+      if (t.official && lim.noOfficial) disabled = true;
+      if (t.id === 'matrix' && lim.noMatrix) disabled = true;
+      if (disabled) { btn.classList.add('locked-tool'); btn.disabled = true; }
+      if (t.official && !disabled) btn.style.borderColor = state.tool === t.id ? '#f59e0b' : 'rgba(245,158,11,0.4)';
+      btn.innerHTML = `<span class="tool-head"><span>${t.label}</span><span class="kbd">${t.key}</span></span><span class="sub">${disabled ? '本关禁用' : t.sub}</span>`;
+      btn.addEventListener('click', () => {
+        state.tool = t.id;
+        renderToolPalette();
+      });
+      grid.appendChild(btn);
+    }
+
+    const dirWrap = $('dir-chips');
+    dirWrap.innerHTML = '';
+    for (const dk of E.DIR_KEYS) {
+      if (!is3D && (dk === 'U' || dk === 'D')) continue;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'mini-btn mono' + (state.dir === dk ? ' active' : '');
+      btn.textContent = `${E.DIRS[dk].arrow}${dk}`;
+      btn.addEventListener('click', () => { state.dir = dk; renderToolPalette(); });
+      dirWrap.appendChild(btn);
+    }
+
+    const pWrap = $('prism-chips');
+    pWrap.innerHTML = '';
+    for (const pk of E.PRISM_KEYS) {
+      if (!is3D && E.PRISMS[pk].plane !== 'XZ') continue;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'mini-btn mono' + (state.prismKind === pk ? ' active' : '');
+      btn.textContent = E.PRISMS[pk].label;
+      btn.disabled = lim.maxPrisms === 0;
+      btn.addEventListener('click', () => { state.prismKind = pk; state.tool = 'prism'; renderToolPalette(); });
+      pWrap.appendChild(btn);
+    }
+
+    $('dir-indicator').textContent = `${E.DIRS[state.dir].arrow} ${state.dir} · ${E.PRISMS[state.prismKind].label}`;
+    $('gen-circuit-row').style.display = (isSB && state.tool === 'generator') ? '' : 'none';
+    if (isSB) {
+      const chips = $('circuit-chips');
+      chips.innerHTML = '';
+      for (const cid of E.CIRCUIT_IDS) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'circuit-chip' + (state.genCircuit === cid ? ' active' : '');
+        btn.dataset.cid = cid;
+        btn.textContent = cid;
+        btn.addEventListener('click', () => { state.genCircuit = cid; renderToolPalette(); });
+        chips.appendChild(btn);
+      }
+    }
+    $('sandbox-templates-sec').style.display = isSB ? '' : 'none';
+  }
+
+  function renderLayerBar() {
+    const b = state.board;
+    const bar = $('layer-bar');
+    bar.style.display = b.layers > 1 ? '' : 'none';
+    if (b.layers <= 1) return;
+
+    const frame = state.sim.frames[state.curTick];
+    const tabs = $('layer-tabs');
+    tabs.innerHTML = '';
+    const layerNames = b.layers === 3 ? ['Y=0 底层', 'Y=1 主加工层', 'Y=2 顶层'] : null;
+    for (let y = 0; y < b.layers; y++) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'layer-tab' + (state.curLayer === y ? ' active' : '');
+      const hasArc = frame.firedPaths.some(fp => fp.from.y === y || fp.to.y === y || fp.steps.some(s => s.y === y));
+      if (hasArc) btn.classList.add('has-arc-layer');
+      btn.textContent = layerNames ? layerNames[y] : `Y=${y}`;
+      btn.addEventListener('click', () => {
+        state.curLayer = y;
+        renderAll();
+      });
+      tabs.appendChild(btn);
+    }
+    $('chk-ghost').checked = state.showGhost;
+    $('chk-split').checked = state.splitView;
+  }
+
+  function loadLevel(idx, useRef) {
+    stopPlay();
+    state.levelIdx = idx;
+    $('level-select').value = String(idx);
+    const lv = L.LEVELS[idx];
+    state.board = useRef && lv.createSolution ? lv.createSolution() : lv.createInitial();
+    state.undoStack = [];
+    state.redoStack = [];
+    updateHistoryButtons();
+    const firstRecipe = lv.goal && lv.goal.targets ? lv.goal.targets[0].recipe : (lv.goal && lv.goal.recipe ? lv.goal.recipe : 'crystal');
+    state.recipe = firstRecipe;
+    $('recipe-select').value = state.recipe;
+    state.curLayer = state.board.layers > 1 ? 1 : 0;
+    state.splitView = false;
+    state.selectedCell = null;
+    state.selectedCircuit = null;
+    state.curTick = 0;
+
+    if (state.board.layers === 1) {
+      if (state.dir === 'U' || state.dir === 'D') state.dir = 'E';
+      if (E.PRISMS[state.prismKind].plane !== 'XZ') state.prismKind = '/';
+    }
+
+    const lim = lv.limits || {};
+    const curToolObj = TOOLS.find(t => t.id === state.tool);
+    if ((state.tool === 'prism' && lim.maxPrisms === 0) ||
+        (state.tool === 'ballast' && lim.maxBallasts === 0) ||
+        ((state.tool === 'feeder' || state.tool === 'collector') && lim.noAutomation) ||
+        (curToolObj && curToolObj.official && lim.noOfficial) ||
+        (state.tool === 'matrix' && lim.noMatrix) ||
+        (state.tool === 'generator' && lv.id !== 'SB')) {
+      state.tool = 'piston';
+    }
+
+    recompute();
+    if (useRef) startPlay();
+  }
+
+  function recompute() {
+    const lv = L.LEVELS[state.levelIdx];
+    state.sim = E.simulate(state.board, state.board.maxTicks);
+    state.evalRes = E.evaluateLevel(lv, state.board, state.sim);
+    if (state.curTick >= state.sim.frames.length) {
+      state.curTick = state.sim.frames.length - 1;
+    }
+    if (state.evalRes.passed && lv.id !== 'SB') {
+      const pareto = computePareto(lv, state.evalRes);
+      const prev = state.progress[lv.id];
+      const nextStars = pareto ? pareto.stars : 5;
+      if (!prev || nextStars > prev.stars || state.evalRes.energyAtPass < prev.bestEnergy || state.evalRes.cost < prev.bestCost) {
+        state.progress[lv.id] = {
+          stars: Math.max(prev ? prev.stars : 0, nextStars),
+          bestTicks: Math.min(prev ? prev.bestTicks : 999, state.evalRes.passTick),
+          bestEnergy: Math.min(prev ? prev.bestEnergy : 9999, state.evalRes.energyAtPass),
+          bestCost: Math.min(prev ? prev.bestCost : 9999, state.evalRes.cost)
+        };
+        saveProgress(state.progress);
+        refreshLevelSelectOptions();
+      }
+    }
+    renderAll();
+  }
+
+  function renderAll() {
+    renderToolPalette();
+    renderLayerBar();
+    renderHeaderAndBanner();
+    renderBoardSlices();
+    renderTimeline();
+    renderMetrics();
+    renderInspector();
+    renderCircuitsPanel();
+    renderEvents();
+  }
+
+  function renderHeaderAndBanner() {
+    const lv = L.LEVELS[state.levelIdx];
+    const ev = state.evalRes;
+    const frame = state.sim.frames[state.curTick];
+    $('level-desc').innerHTML = `<strong>${lv.title}</strong> — ${lv.desc}`;
+
+    const strip = $('goal-strip');
+    const nextBtn = $('btn-next-level');
+    if (ev.isSandbox) {
+      const outs = Object.keys(E.RECIPES)
+        .filter(k => frame.totalOutput[k] > 0)
+        .map(k => `${E.RECIPES[k].short} ${frame.totalOutput[k]}`)
+        .join(' · ') || '暂无产出';
+      strip.innerHTML = `<span class="goal-pill">沙盒产出: ${outs}</span>`;
+      if (nextBtn) nextBtn.style.display = 'none';
+    } else {
+      const g = lv.goal;
+      const modeTxt = g.requireHarvest ? '回收' : '产出';
+      const cls = ev.passed ? 'pass' : (ev.scorchedFail || ev.violations.length || frame.shortedCircuits.length ? 'fail' : '');
+      const targetsTxt = ev.goalsList.map(gt => {
+        const curAtTick = g.requireHarvest ? frame.harvested[gt.recipe] : frame.totalOutput[gt.recipe];
+        return `${E.RECIPES[gt.recipe].short} ${curAtTick}/${gt.count}`;
+      }).join(' + ');
+      const pareto = computePareto(lv, ev);
+      const starStr = pareto ? ` · ${'★'.repeat(pareto.stars)}${'☆'.repeat(5 - pareto.stars)}` : '';
+      let statusTxt = ev.passed ? `✓ T${ev.passTick}${starStr}` :
+                      frame.shortedCircuits.length ? '电路短路' :
+                      ev.scorchedFail ? '失谐失败' :
+                      ev.violations.length ? '违反限制' : '进行中';
+      strip.innerHTML =
+        `<span class="goal-pill ${cls}">${modeTxt}: ${targetsTxt}</span>` +
+        `<span class="goal-pill ${cls} mono">${statusTxt}</span>`;
+      if (nextBtn) {
+        const hasNext = state.levelIdx < L.LEVELS.length - 1;
+        nextBtn.style.display = (ev.passed && hasNext) ? '' : 'none';
+      }
+    }
+
+    const lim = lv.limits || {};
+    const badges = [];
+    if (state.board.layers > 1) badges.push(`3D ${state.board.layers}层`);
+    if (lim.maxSlots !== undefined) badges.push(`料位 ${ev.comp.counts.slots}/${lim.maxSlots}`);
+    if (lim.maxPrisms === 0) badges.push('禁棱镜');
+    if (lim.maxBallasts === 0) badges.push('禁阻尼');
+    if (lim.noAutomation) badges.push('禁面板');
+    if (lim.noOfficial) badges.push('纯自建');
+    if (lim.noMatrix) badges.push('禁矩阵');
+    if (lim.maxCircuitPairs) {
+      for (const k of Object.keys(lim.maxCircuitPairs)) badges.push(`电路${k}≤${lim.maxCircuitPairs[k]}对`);
+    }
+    if (lv.goal && lv.goal.noScorched) badges.push('零失谐');
+    $('limit-badges').innerHTML = badges.map(t => `<span class="goal-pill mono" style="font-size:11px">${t}</span>`).join('');
+  }
+
+  function renderMetrics() {
+    const lv = L.LEVELS[state.levelIdx];
+    const ev = state.evalRes;
+    const frame = state.sim.frames[state.curTick];
+    const pareto = computePareto(lv, ev);
+    $('eval-badge').textContent = ev.isSandbox ? 'SANDBOX' : (ev.passed ? `PASS @T${ev.passTick} (${pareto ? pareto.stars + '★' : ''})` : 'PENDING');
+    $('eval-badge').style.color = ev.passed ? 'var(--ok)' : (ev.scorchedFail ? 'var(--err)' : 'var(--ink-dim)');
+
+    const totalOut = Object.values(frame.totalOutput).reduce((a, b) => a + b, 0);
+    const ePerItem = totalOut > 0 ? (frame.totalEnergySpent / totalOut).toFixed(1) : '—';
+    const eVal = ev.passed ? ev.energyAtPass : frame.totalEnergySpent;
+    const pVal = ev.passed ? ev.peakAtPass : frame.peakPower;
+    const buildBadge = ev.comp.usesOfficial
+      ? `<div class="diag-line warn" style="grid-column:1/-1;margin-top:0">流派：<b>官方高配混搭</b>（高阶溢价 ${ev.comp.officialCost} / 总价 ${ev.comp.cost} · 单件 ${ePerItem} E）</div>`
+      : `<div class="diag-line ok" style="grid-column:1/-1;margin-top:0">流派：<b>纯低配自建</b>（0 官方设备 · 有效占地 ${ev.comp.footprint} 格 · 单件 ${ePerItem} E）</div>`;
+
+    let cardsHtml = '';
+    if (pareto) {
+      cardsHtml = pareto.dims.map(d => {
+        const starCls = d.tier === 'gold' ? 'star-gold' : d.tier === 'cyan' ? 'star-cyan' : 'star-dim';
+        const starTxt = d.tier === 'gold' ? '★+ 破纪录' : d.tier === 'cyan' ? '★ 达标' : '○ 偏高';
+        return `<div class="metric-box"><div class="k">${d.label}</div><div class="v">${d.fmt(d.val)}</div><div class="metric-sub"><span class="${starCls}">${starTxt}</span><span>基准 ${d.fmt(d.par)}</span></div></div>`;
+      }).join('') + `<div class="metric-box"><div class="k">单位能耗</div><div class="v">${ePerItem}</div><div class="metric-sub"><span>E / 成品</span><span>${ev.comp.usesOfficial ? '高配' : '低配'}</span></div></div>`;
+    } else {
+      const par = lv.par;
+      const items = [
+        { k: '累计耗能', v: `${eVal}`, sub: par ? `基准 ≤${par.energy}` : '' },
+        { k: '峰值功率', v: `${pVal}/t`, sub: par ? `基准 ≤${par.peak}/t` : '' },
+        { k: '总造价', v: `${ev.comp.cost}`, sub: par ? `基准 ≤${par.cost}` : '' },
+        { k: '有效占地', v: `${ev.comp.footprint}格`, sub: par ? `基准 ≤${par.footprint}格` : `单件 ${ePerItem}E` }
+      ];
+      cardsHtml = items.map(m =>
+        `<div class="metric-box"><div class="k">${m.k}</div><div class="v">${m.v}</div>${m.sub ? `<div class="metric-sub"><span>${m.sub}</span></div>` : ''}</div>`
+      ).join('');
+    }
+    $('metric-grid').innerHTML = buildBadge + cardsHtml + (ev.violations.length ? `<div class="diag-line err" style="grid-column:1/-1">${ev.violations.join('；')}</div>` : '');
+  }
+
+  function renderTimeline() {
+    if (!state.sim) return;
+    const frames = state.sim.frames;
+    $('tick-readout').textContent = `T ${String(state.curTick).padStart(2, '0')} / ${frames.length - 1}`;
+    $('btn-prev').disabled = state.curTick <= 0;
+    $('btn-next').disabled = state.curTick >= frames.length - 1;
+    $('btn-play').textContent = state.playing ? '⏸ 暂停' : '▶ 播放';
+
+    const strip = $('tick-strip');
+    strip.innerHTML = '';
+    for (const f of frames) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tick-pip';
+      if (f.firedPaths.length > 0) btn.classList.add('has-arc');
+      if (f.freshEvents.some(e => e.kind === 'product')) btn.classList.add('has-prod');
+      if (f.freshEvents.some(e => e.kind === 'scorched') || f.events.some(e => e.level === 'err')) btn.classList.add('has-err');
+      if (f.t === state.curTick) btn.classList.add('cur');
+      btn.textContent = f.t;
+      btn.addEventListener('click', () => { stopPlay(); state.curTick = f.t; renderAll(); });
+      strip.appendChild(btn);
+    }
+  }
+
+  function drawPrismGlyph(p, x0, y0, r, pk, strokeCol) {
+    if (pk === '/') {
+      p.push(`<line x1="${x0-r}" y1="${y0+r}" x2="${x0+r}" y2="${y0-r}" stroke="${strokeCol}" stroke-width="3" stroke-linecap="round"/>`);
+    } else if (pk === '\\') {
+      p.push(`<line x1="${x0-r}" y1="${y0-r}" x2="${x0+r}" y2="${y0+r}" stroke="${strokeCol}" stroke-width="3" stroke-linecap="round"/>`);
+    } else {
+      const lbl = E.PRISMS[pk] ? E.PRISMS[pk].label : pk;
+      p.push(`<text x="${x0}" y="${y0+1}" text-anchor="middle" dominant-baseline="central" fill="${strokeCol}" font-size="11" font-weight="800" font-family="var(--font-mono)">${lbl}</text>`);
+    }
+  }
+
+  function buildSliceSvg(yLayer, compact) {
+    const b = state.board;
+    const frame = state.sim.frames[state.curTick];
+    const CELL = compact ? (b.width >= 18 ? 22 : 25) : (b.width >= 18 ? 34 : 39);
+    const PAD = compact ? 16 : 22;
+    const W = b.width * CELL + PAD * 2;
+    const H = b.height * CELL + PAD * 2;
+
+    const cx = x => PAD + x * CELL + CELL / 2;
+    const cz = z => PAD + z * CELL + CELL / 2;
+    const p = [];
+
+    p.push(`<defs>
+      <filter id="glow-${yLayer}" x="-30%" y="-30%" width="160%" height="160%">
+        <feGaussianBlur stdDeviation="2.4" result="blur"/>
+        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <pattern id="lock-hatch-${yLayer}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <line x1="0" y1="0" x2="0" y2="6" stroke="#334155" stroke-width="1.5"/>
+      </pattern>
+    </defs>`);
+
+    for (let x = 0; x < b.width; x++) {
+      p.push(`<text x="${cx(x)}" y="${PAD - 5}" text-anchor="middle" fill="#4f667d" font-size="${compact?8:10}" font-family="var(--font-mono)">${x}</text>`);
+    }
+    for (let z = 0; z < b.height; z++) {
+      p.push(`<text x="${PAD - 6}" y="${cz(z) + 3}" text-anchor="end" fill="#4f667d" font-size="${compact?8:10}" font-family="var(--font-mono)">${z}</text>`);
+    }
+
+    function isConnRender(x, y, z) {
+      if (x < 0 || y < 0 || z < 0 || x >= b.width || y >= b.layers || z >= b.height) return false;
+      const bl = b.cells[y][z][x].block;
+      if (bl && (bl.type === 'wire' || bl.type === 'generator' || bl.type === 'pos' || bl.type === 'prog_pos' || bl.type === 'neg' || bl.type === 'matrix')) return true;
+      const it = frame.items[y][z][x];
+      return !!(it && it.kind === 'product' && it.recipe === 'alloy');
+    }
+
+    // Base grid + ionization + core aura + ghost layers + overlays
+    for (let z = 0; z < b.height; z++) {
+      for (let x = 0; x < b.width; x++) {
+        const rx = PAD + x * CELL, rz = PAD + z * CELL;
+        const cell = b.cells[yLayer][z][x];
+        const fill = (x + z) % 2 === 0 ? '#0b1118' : '#0d141c';
+        p.push(`<rect x="${rx}" y="${rz}" width="${CELL}" height="${CELL}" fill="${fill}" stroke="#182534" stroke-width="1"/>`);
+        if (cell.locked && !cell.block) {
+          p.push(`<rect x="${rx+1}" y="${rz+1}" width="${CELL-2}" height="${CELL-2}" fill="url(#lock-hatch-${yLayer})" opacity="0.55"/>`);
+        }
+
+        // Ionization active this tick / next tick / core aura
+        if (frame.coreAuraCells[yLayer][z][x]) {
+          p.push(`<rect x="${rx+2}" y="${rz+2}" width="${CELL-4}" height="${CELL-4}" rx="3" fill="rgba(245,158,11,0.12)" stroke="rgba(245,158,11,0.35)" stroke-dasharray="2 2"/>`);
+        } else if (frame.ionized[yLayer][z][x]) {
+          p.push(`<rect x="${rx+2}" y="${rz+2}" width="${CELL-4}" height="${CELL-4}" rx="3" fill="rgba(56,189,248,0.08)" stroke="rgba(56,189,248,0.22)" stroke-dasharray="2 2"/>`);
+        }
+        if (frame.nextArcIonized[yLayer][z][x]) {
+          p.push(`<rect x="${rx+4}" y="${rz+4}" width="${CELL-8}" height="${CELL-8}" rx="2" fill="rgba(56,189,248,0.12)"/>`);
+        }
+
+        // Ghost onion-skin for adjacent Y layers
+        if (b.layers > 1 && state.showGhost && !compact) {
+          if (yLayer + 1 < b.layers) {
+            const upBlk = b.cells[yLayer + 1][z][x].block;
+            if (upBlk && upBlk.type !== 'wire') {
+              p.push(`<rect x="${rx+4}" y="${rz+4}" width="${CELL-8}" height="${CELL-8}" rx="3" fill="none" stroke="#38bdf8" stroke-opacity="0.22" stroke-dasharray="3 2"/>`);
+            }
+          }
+          if (yLayer - 1 >= 0) {
+            const dnBlk = b.cells[yLayer - 1][z][x].block;
+            if (dnBlk && dnBlk.type !== 'wire') {
+              p.push(`<rect x="${rx+6}" y="${rz+6}" width="${CELL-12}" height="${CELL-12}" rx="3" fill="none" stroke="#f59e0b" stroke-opacity="0.2" stroke-dasharray="2 2"/>`);
+            }
+          }
+        }
+
+        // Feeder & Collector badges
+        if (cell.feeder) {
+          const on = E.isScheduleActive(cell.feeder.schedule, state.curTick);
+          p.push(`<rect x="${rx+2}" y="${rz+CELL-10}" width="11" height="8" rx="2" fill="${on ? '#14532d' : '#13241c'}" stroke="${on ? '#22c55e' : '#2f5e42'}" stroke-width="0.9"/>`);
+          if (!compact) p.push(`<text x="${rx+7.5}" y="${rz+CELL-3.5}" text-anchor="middle" fill="${on ? '#86efac' : '#4b7a5e'}" font-size="7.5" font-weight="700">补</text>`);
+        }
+        if (cell.collector) {
+          const on = E.isScheduleActive(cell.collector.schedule, state.curTick);
+          p.push(`<rect x="${rx+CELL-13}" y="${rz+CELL-10}" width="11" height="8" rx="2" fill="${on ? '#78350f' : '#261c12'}" stroke="${on ? '#f59e0b' : '#6b4d24'}" stroke-width="0.9"/>`);
+          if (!compact) p.push(`<text x="${rx+CELL-7.5}" y="${rz+CELL-3.5}" text-anchor="middle" fill="${on ? '#fde68a' : '#8a6b3e'}" font-size="7.5" font-weight="700">收</text>`);
+        }
+      }
+    }
+
+    // Candidate ray preview (segments on this layer)
+    if (state.showPreview) {
+      for (const cid of E.CIRCUIT_IDS) {
+        const cands = frame.candidates[cid];
+        if (!cands) continue;
+        const col = E.CIRCUIT_COLORS[cid];
+        for (const path of cands.open) {
+          const allPts = [{ x: path.from.x, y: path.from.y, z: path.from.z }, ...path.steps, { x: path.to.x, y: path.to.y, z: path.to.z }];
+          for (let i = 0; i < allPts.length - 1; i++) {
+            const a = allPts[i], c = allPts[i + 1];
+            if (a.y === yLayer && c.y === yLayer) {
+              p.push(`<line x1="${cx(a.x)}" y1="${cz(a.z)}" x2="${cx(c.x)}" y2="${cz(c.z)}" stroke="${col}" stroke-opacity="0.22" stroke-width="2" stroke-dasharray="4 4"/>`);
+            }
+          }
+        }
+      }
+    }
+
+    // Extended pistons on this layer
+    for (const pe of frame.pistonExtended) {
+      if (pe.ty !== yLayer && pe.py !== yLayer) continue;
+      if (pe.py === yLayer && pe.ty === yLayer) {
+        p.push(`<line x1="${cx(pe.px)}" y1="${cz(pe.pz)}" x2="${cx(pe.tx)}" y2="${cz(pe.tz)}" stroke="#94a3b8" stroke-width="${compact?4:6}" stroke-linecap="round"/>`);
+      }
+      if (pe.ty === yLayer) {
+        const tx = cx(pe.tx), tz = cz(pe.tz);
+        if (E.PRISMS[pe.head]) {
+          p.push(`<rect x="${tx - CELL*0.4}" y="${tz - CELL*0.4}" width="${CELL*0.8}" height="${CELL*0.8}" rx="4" fill="#172b3e" stroke="#38bdf8" stroke-width="1.4"/>`);
+          drawPrismGlyph(p, tx, tz, CELL * 0.34, pe.head, '#7dd3fc');
+        } else {
+          p.push(`<rect x="${tx - CELL*0.38}" y="${tz - CELL*0.38}" width="${CELL*0.76}" height="${CELL*0.76}" rx="3" fill="#334155" stroke="#94a3b8" stroke-width="1.4"/>`);
+          p.push(`<line x1="${tx-5}" y1="${tz-5}" x2="${tx+5}" y2="${tz+5}" stroke="#cbd5e1" stroke-width="1.5"/>`);
+          p.push(`<line x1="${tx+5}" y1="${tz-5}" x2="${tx-5}" y2="${tz+5}" stroke="#cbd5e1" stroke-width="1.5"/>`);
+        }
+      }
+    }
+
+    // Permanent blocks & dynamic items on this layer
+    for (let z = 0; z < b.height; z++) {
+      for (let x = 0; x < b.width; x++) {
+        const cell = b.cells[yLayer][z][x];
+        const blk = cell.block;
+        const item = frame.items[yLayer][z][x];
+        const own = frame.owner[yLayer][z][x];
+        const ownCol = own === 'SHORT' ? '#f43f5e' : (own ? E.CIRCUIT_COLORS[own] : '#52667a');
+        const x0 = cx(x), z0 = cz(z);
+
+        // PCB wire bus connectors
+        if (blk && blk.type === 'wire') {
+          const wCol = own === 'SHORT' ? '#f43f5e' : (own ? E.CIRCUIT_COLORS[own] : '#475569');
+          const thick = compact ? 3 : 4.2;
+          p.push(`<circle cx="${x0}" cy="${z0}" r="${thick * 0.72}" fill="${wCol}"/>`);
+          for (const dk of ['E','W','S','N']) {
+            const d = E.DIRS[dk];
+            if (isConnRender(x + d.dx, yLayer, z + d.dz)) {
+              p.push(`<line x1="${x0}" y1="${z0}" x2="${x0 + d.dx*CELL*0.5}" y2="${z0 + d.dz*CELL*0.5}" stroke="${wCol}" stroke-width="${thick}" stroke-linecap="round"/>`);
+            }
+          }
+          // Vertical via indicator if connected Up or Down
+          const upC = isConnRender(x, yLayer + 1, z), dnC = isConnRender(x, yLayer - 1, z);
+          if (upC || dnC) {
+            p.push(`<circle cx="${x0}" cy="${z0}" r="${CELL*0.24}" fill="#080d13" stroke="${wCol}" stroke-width="1.6"/>`);
+            p.push(`<text x="${x0}" y="${z0+0.5}" text-anchor="middle" dominant-baseline="central" fill="${wCol}" font-size="${compact?7:9}" font-weight="800">${upC && dnC ? '↕' : upC ? '▲' : '▼'}</text>`);
+          }
+        } else if (blk && blk.type === 'generator') {
+          const gc = own === 'SHORT' ? '#f43f5e' : E.CIRCUIT_COLORS[blk.circuit];
+          const s = CELL * 0.42;
+          p.push(`<rect x="${x0-s}" y="${z0-s}" width="${s*2}" height="${s*2}" rx="4" fill="${gc}" fill-opacity="0.22" stroke="${gc}" stroke-width="2"/>`);
+          p.push(`<text x="${x0}" y="${z0+1}" text-anchor="middle" dominant-baseline="central" fill="#f8fafc" font-size="${compact?9:12}" font-weight="800" font-family="var(--font-mono)">⚡${blk.circuit}</text>`);
+        } else if (blk && blk.type === 'wall') {
+          p.push(`<rect x="${x0 - CELL*0.44}" y="${z0 - CELL*0.44}" width="${CELL*0.88}" height="${CELL*0.88}" rx="3" fill="${cell.locked ? '#1e293b' : '#263547'}" stroke="${cell.locked ? '#475569' : '#64748b'}" stroke-width="1.2"/>`);
+          p.push(`<line x1="${x0-CELL*0.24}" y1="${z0-CELL*0.24}" x2="${x0+CELL*0.24}" y2="${z0+CELL*0.24}" stroke="#475569" stroke-width="1.1"/>`);
+        } else if (blk && blk.type === 'prog_pos') {
+          const d = E.DIRS[blk.dir];
+          const s = CELL * 0.4;
+          const active = E.isScheduleActive(blk.schedule, state.curTick);
+          const dash = !own ? 'stroke-dasharray="3 2"' : '';
+          p.push(`<rect x="${x0-s}" y="${z0-s}" width="${s*2}" height="${s*2}" rx="4" fill="${active ? '#2b200d' : '#141820'}" stroke="${active ? '#fbbf24' : '#64748b'}" stroke-width="2" ${dash}/>`);
+          if (d.dy === 0 && active) {
+            p.push(`<line x1="${x0 + d.dx*s*0.5}" y1="${z0 + d.dz*s*0.5}" x2="${x0 + d.dx*CELL*0.48}" y2="${z0 + d.dz*CELL*0.48}" stroke="${ownCol}" stroke-width="3.6" stroke-linecap="round"/>`);
+          }
+          p.push(`<text x="${x0}" y="${z0+1}" text-anchor="middle" dominant-baseline="central" fill="${active ? '#fde68a' : '#64748b'}" font-size="${compact?8.5:10.5}" font-weight="800" font-family="var(--font-mono)">P+${active ? (own || '?') : '×'}</text>`);
+        } else if (blk && blk.type === 'deflector') {
+          const s = CELL * 0.37;
+          const active = E.isScheduleActive(blk.schedule, state.curTick);
+          p.push(`<polygon points="${x0},${z0-s} ${x0+s},${z0} ${x0},${z0+s} ${x0-s},${z0}" fill="${active ? 'rgba(245,158,11,0.28)' : '#181e28'}" stroke="${active ? '#f59e0b' : '#64748b'}" stroke-width="1.8"/>`);
+          p.push(`<text x="${x0}" y="${z0+1}" text-anchor="middle" dominant-baseline="central" fill="${active ? '#fef08a' : '#94a3b8'}" font-size="${compact?8:10}" font-weight="800">偏</text>`);
+        } else if (blk && blk.type === 'matrix') {
+          const s = CELL * 0.42;
+          p.push(`<rect x="${x0-s}" y="${z0-s}" width="${s*2}" height="${s*2}" rx="4" fill="#2e1d0b" stroke="${own === 'SHORT' ? '#f43f5e' : '#f59e0b'}" stroke-width="2" ${!own ? 'stroke-dasharray="3 2"' : ''}/>`);
+          p.push(`<text x="${x0}" y="${z0+1}" text-anchor="middle" dominant-baseline="central" fill="#fde68a" font-size="${compact?8:10.5}" font-weight="800" font-family="var(--font-mono)">M${own && own !== 'SHORT' ? own : '?'}</text>`);
+        } else if (blk && (blk.type === 'pos' || blk.type === 'neg')) {
+          const d = E.DIRS[blk.dir];
+          const s = CELL * 0.39;
+          const dash = !own ? 'stroke-dasharray="3 2"' : '';
+          p.push(`<rect x="${x0-s}" y="${z0-s}" width="${s*2}" height="${s*2}" rx="4" fill="#101c28" stroke="${ownCol}" stroke-width="${cell.locked ? 2.1 : 1.7}" ${dash}/>`);
+          if (d.dy === 0) {
+            p.push(`<line x1="${x0 + d.dx*s*0.52}" y1="${z0 + d.dz*s*0.52}" x2="${x0 + d.dx*CELL*0.48}" y2="${z0 + d.dz*CELL*0.48}" stroke="${ownCol}" stroke-width="3.6" stroke-linecap="round"/>`);
+          }
+          const lbl = `${blk.type === 'pos' ? '+' : '-'}${d.dy !== 0 ? d.arrow : (own && own !== 'SHORT' ? own : '?')}`;
+          p.push(`<text x="${x0}" y="${z0+1}" text-anchor="middle" dominant-baseline="central" fill="${ownCol}" font-size="${compact?9:12}" font-weight="800" font-family="var(--font-mono)">${lbl}</text>`);
+        } else if (blk && blk.type === 'prism') {
+          p.push(`<rect x="${x0 - CELL*0.39}" y="${z0 - CELL*0.39}" width="${CELL*0.78}" height="${CELL*0.78}" rx="4" fill="#0f2336" stroke="#38bdf8" stroke-width="1.4"/>`);
+          drawPrismGlyph(p, x0, z0, CELL * 0.33, blk.kind, '#bae6fd');
+        } else if (blk && blk.type === 'ballast') {
+          const s = CELL * 0.36;
+          p.push(`<rect x="${x0-s}" y="${z0-s}" width="${s*2}" height="${s*2}" rx="4" fill="#271c12" stroke="#d97706" stroke-width="1.5"/>`);
+          p.push(`<polyline points="${x0-8},${z0} ${x0-4},${z0-4} ${x0},${z0+4} ${x0+4},${z0-4} ${x0+8},${z0}" fill="none" stroke="#fbbf24" stroke-width="1.7" stroke-linejoin="round"/>`);
+        } else if (blk && blk.type === 'piston') {
+          const d = E.DIRS[blk.dir];
+          const s = CELL * 0.38;
+          const active = E.isScheduleActive(blk.schedule, state.curTick);
+          p.push(`<rect x="${x0-s}" y="${z0-s}" width="${s*2}" height="${s*2}" rx="4" fill="${active ? '#2b3a4a' : '#1b2633'}" stroke="${active ? '#fbbf24' : '#64748b'}" stroke-width="1.5"/>`);
+          p.push(`<text x="${x0}" y="${z0+1}" text-anchor="middle" dominant-baseline="central" fill="${active ? '#fde68a' : '#94a3b8'}" font-size="${compact?10:13}" font-weight="700">${d.arrow}</text>`);
+          if (blk.head && E.PRISMS[blk.head] && !compact) {
+            p.push(`<text x="${x0+s-4}" y="${z0-s+7}" text-anchor="middle" fill="#38bdf8" font-size="8.5" font-weight="700" font-family="var(--font-mono)">${E.PRISMS[blk.head].label}</text>`);
+          }
+        }
+
+        // Dynamic item rendering (distinct visual for each product topology!)
+        if (item) {
+          const rec = E.RECIPES[item.recipe];
+          const fresh = frame.freshEvents.find(fe => fe.x === x && fe.y === yLayer && fe.z === z);
+          if (item.kind === 'blank') {
+            const r = CELL * 0.31;
+            const excited = item.heat === 2;
+            const fill = excited ? 'rgba(251,146,60,0.34)' : item.heat === 1 ? 'rgba(251,146,60,0.16)' : '#0d1722';
+            const stroke = excited ? '#fb923c' : rec.color;
+            p.push(`<polygon points="${x0},${z0-r} ${x0+r},${z0} ${x0},${z0+r} ${x0-r},${z0}" fill="${fill}" stroke="${stroke}" stroke-width="${excited ? 2.3 : 1.6}"/>`);
+            p.push(`<text x="${x0}" y="${z0+1}" text-anchor="middle" dominant-baseline="central" fill="${stroke}" font-size="${compact?8:9.5}" font-weight="700">${rec.short.slice(0,1)}</text>`);
+            if (item.heat > 0 && !compact) {
+              p.push(`<text x="${x0}" y="${z0-r-3}" text-anchor="middle" fill="#fdba74" font-size="8.5" font-weight="700" font-family="var(--font-mono)">${item.heat === 2 ? '激发' : '热1'}</text>`);
+            }
+          } else if (item.kind === 'product') {
+            const r = CELL * 0.35;
+            if (fresh) p.push(`<rect x="${x0-r-4}" y="${z0-r-4}" width="${(r+4)*2}" height="${(r+4)*2}" rx="6" fill="none" stroke="#4ade80" stroke-width="2"/>`);
+            if (item.recipe === 'alloy') {
+              // T1 Metal Conductor Bridge: draw conductor arms!
+              for (const dk of ['E','W','S','N']) {
+                const d = E.DIRS[dk];
+                if (isConnRender(x + d.dx, yLayer, z + d.dz)) {
+                  p.push(`<line x1="${x0}" y1="${z0}" x2="${x0 + d.dx*CELL*0.5}" y2="${z0 + d.dz*CELL*0.5}" stroke="${ownCol}" stroke-width="4"/>`);
+                }
+              }
+              p.push(`<rect x="${x0-r}" y="${z0-r}" width="${r*2}" height="${r*2}" rx="3" fill="#1e3a5f" stroke="${own ? ownCol : '#60a5fa'}" stroke-width="2"/>`);
+              p.push(`<text x="${x0}" y="${z0+1}" text-anchor="middle" dominant-baseline="central" fill="#e0f2fe" font-size="${compact?8:9.5}" font-weight="800">导合</text>`);
+            } else if (item.recipe === 'resonant') {
+              // T4 Phase-Change Prism!
+              p.push(`<rect x="${x0-r}" y="${z0-r}" width="${r*2}" height="${r*2}" rx="4" fill="#3b1d5e" stroke="#c084fc" stroke-width="2"/>`);
+              drawPrismGlyph(p, x0, z0, r * 0.85, item.prismKind || '/', '#f3e8ff');
+            } else if (item.recipe === 'core') {
+              // T3 Ionizing Catalyst
+              p.push(`<circle cx="${x0}" cy="${z0}" r="${r}" fill="rgba(245,158,11,0.34)" stroke="#fbbf24" stroke-width="2"/>`);
+              p.push(`<text x="${x0}" y="${z0+1}" text-anchor="middle" dominant-baseline="central" fill="#fef3c7" font-size="${compact?8:9.5}" font-weight="800">☢核</text>`);
+            } else {
+              // T2 Crystal / T5 Celestial Insulator
+              p.push(`<rect x="${x0-r}" y="${z0-r}" width="${r*2}" height="${r*2}" rx="4" fill="${rec.color}" fill-opacity="0.34" stroke="${rec.color}" stroke-width="2"/>`);
+              p.push(`<text x="${x0}" y="${z0+1}" text-anchor="middle" dominant-baseline="central" fill="#f8fafc" font-size="${compact?8:9.5}" font-weight="800">✓${rec.short.slice(0,1)}</text>`);
+            }
+          } else if (item.kind === 'scorched') {
+            const r = CELL * 0.35;
+            p.push(`<rect x="${x0-r}" y="${z0-r}" width="${r*2}" height="${r*2}" rx="4" fill="#4c0519" stroke="#f43f5e" stroke-width="2"/>`);
+            p.push(`<text x="${x0}" y="${z0+1}" text-anchor="middle" dominant-baseline="central" fill="#fda4af" font-size="11" font-weight="800">✕</text>`);
+          }
+        }
+      }
+    }
+
+    // Fired Arcs on this layer + Vertical Y-axis pass-through portals!
+    frame.firedPaths.forEach((fp, idx) => {
+      const col = E.CIRCUIT_COLORS[fp.circuit];
+      const nodes = [{ x: fp.from.x, y: fp.from.y, z: fp.from.z }, ...fp.steps, { x: fp.to.x, y: fp.to.y, z: fp.to.z }];
+
+      // Draw contiguous in-layer segments
+      let seg = [];
+      const flushSeg = () => {
+        if (seg.length < 2) { seg = []; return; }
+        const jagPts = [];
+        for (let i = 0; i < seg.length - 1; i++) {
+          const x1 = cx(seg[i].x), y1 = cz(seg[i].z), x2 = cx(seg[i+1].x), y2 = cz(seg[i+1].z);
+          const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+          const nx = -dy / len, ny = dx / len;
+          for (let k = 0; k < 4; k++) {
+            const f = k / 4;
+            const jitter = k === 0 ? 0 : Math.sin(i * 7 + k * 3 + state.curTick * 5 + idx * 11) * (compact ? 2 : 3);
+            jagPts.push(`${(x1 + dx * f + nx * jitter).toFixed(1)},${(y1 + dy * f + ny * jitter).toFixed(1)}`);
+          }
+        }
+        const last = seg[seg.length - 1];
+        jagPts.push(`${cx(last.x).toFixed(1)},${cz(last.z).toFixed(1)}`);
+        const ptStr = jagPts.join(' ');
+        p.push(`<polyline points="${ptStr}" fill="none" stroke="${col}" stroke-opacity="0.32" stroke-width="${compact?5:7.5}" stroke-linejoin="round" stroke-linecap="round"/>`);
+        p.push(`<polyline class="arc-core" points="${ptStr}" fill="none" stroke="${col}" stroke-width="${compact?2:2.5}" stroke-linejoin="round" stroke-linecap="round" filter="url(#glow-${yLayer})"/>`);
+        p.push(`<polyline points="${ptStr}" fill="none" stroke="#fff" stroke-opacity="0.72" stroke-width="0.9" stroke-linejoin="round"/>`);
+        seg = [];
+      };
+
+      for (const nd of nodes) {
+        if (nd.y === yLayer) seg.push(nd);
+        else flushSeg();
+      }
+      flushSeg();
+
+      // Highlight Y-axis vertical crossings on this layer!
+      for (const s of fp.steps) {
+        if (s.y === yLayer && (s.dirIn === 'U' || s.dirIn === 'D' || s.dirOut === 'U' || s.dirOut === 'D')) {
+          const sx = cx(s.x), sz = cz(s.z);
+          p.push(`<circle cx="${sx}" cy="${sz}" r="${CELL*0.36}" fill="${col}" fill-opacity="0.25" stroke="${col}" stroke-width="2.2" filter="url(#glow-${yLayer})"/>`);
+          p.push(`<circle cx="${sx}" cy="${sz}" r="${CELL*0.13}" fill="#ffffff"/>`);
+          if (!compact && s.axis === 'Y') {
+            p.push(`<rect x="${sx - 26}" y="${sz + CELL*0.32}" width="52" height="12" rx="3" fill="#080d13" fill-opacity="0.92" stroke="${col}" stroke-width="0.9"/>`);
+            p.push(`<text x="${sx}" y="${sz + CELL*0.32 + 6.5}" text-anchor="middle" dominant-baseline="central" fill="${col}" font-size="8" font-weight="700" font-family="var(--font-mono)">Y轴 L${fp.L}</text>`);
+          }
+        }
+      }
+
+      // L/Z readout pill for horizontal segments on this layer
+      if (!compact) {
+        const layerSteps = fp.steps.filter(s => s.y === yLayer && s.axis !== 'Y');
+        if (layerSteps.length >= 2) {
+          const half = Math.floor(layerSteps.length / 2);
+          let pick = layerSteps[half];
+          if (frame.items[yLayer][pick.z][pick.x]) {
+            const alt = layerSteps.find(s => s.kind === 'air' && !frame.items[yLayer][s.z][s.x]);
+            if (alt) pick = alt;
+          }
+          const mx = cx(pick.x), mz = cz(pick.z) - CELL * 0.36;
+          p.push(`<rect x="${mx - 24}" y="${mz - 7}" width="48" height="13" rx="3" fill="#080d13" fill-opacity="0.9" stroke="${col}" stroke-width="0.9"/>`);
+          p.push(`<text x="${mx}" y="${mz + 0.5}" text-anchor="middle" dominant-baseline="central" fill="${col}" font-size="8.5" font-weight="700" font-family="var(--font-mono)">L${fp.L}·Z${fp.Z}</text>`);
+        }
+      }
+    });
+
+    // Selected & hover boxes
+    if (state.selectedCell && state.selectedCell.y === yLayer) {
+      const { x, z } = state.selectedCell;
+      p.push(`<rect x="${PAD + x*CELL + 1}" y="${PAD + z*CELL + 1}" width="${CELL-2}" height="${CELL-2}" rx="3" fill="none" stroke="#f8fafc" stroke-width="2"/>`);
+    }
+    if (state.hoverCell && state.hoverCell.y === yLayer) {
+      const { x, z } = state.hoverCell;
+      p.push(`<rect x="${PAD + x*CELL + 1}" y="${PAD + z*CELL + 1}" width="${CELL-2}" height="${CELL-2}" rx="3" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.45)" stroke-width="1"/>`);
+    }
+
+    return { W, H, CELL, PAD, inner: p.join('') };
+  }
+
+  function renderBoardSlices() {
+    const wrap = $('canvas-wrap');
+    const hoverEl = $('hover-readout');
+    Array.from(wrap.children).forEach(ch => { if (ch !== hoverEl) ch.remove(); });
+
+    const b = state.board;
+    const isSplit = b.layers > 1 && state.splitView;
+    wrap.classList.toggle('is-split', isSplit);
+    if (isSplit) wrap.style.setProperty('--split-cols', String(b.layers));
+    else wrap.style.removeProperty('--split-cols');
+
+    const layersToDraw = isSplit
+      ? Array.from({ length: b.layers }, (_, i) => i)
+      : [state.curLayer];
+    const compact = layersToDraw.length > 1;
+    const names = b.layers === 3 ? ['Y=0 底层', 'Y=1 主加工层', 'Y=2 顶层'] : null;
+
+    for (const yL of layersToDraw) {
+      const card = document.createElement('div');
+      card.className = 'slice-card' + (yL === state.curLayer ? ' active-slice' : '');
+      if (compact) {
+        const t = document.createElement('div');
+        t.className = 'slice-title';
+        t.textContent = names ? names[yL] : `Y=${yL}`;
+        card.appendChild(t);
+      }
+      const { W, H, CELL, PAD, inner } = buildSliceSvg(yL, compact);
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'board-svg');
+      svg.setAttribute('width', W);
+      svg.setAttribute('height', H);
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+      svg.dataset.layer = yL;
+      svg.dataset.cellSize = CELL;
+      svg.dataset.pad = PAD;
+      svg.innerHTML = inner;
+      attachSvgHandlers(svg, yL);
+      card.appendChild(svg);
+      wrap.insertBefore(card, hoverEl);
+    }
+  }
+
+  function getSvgCoord(svg, evt, yLayer) {
+    const rect = svg.getBoundingClientRect();
+    const CELL = Number(svg.dataset.cellSize) || 36;
+    const PAD = Number(svg.dataset.pad) || 22;
+    const sx = svg.viewBox.baseVal.width / rect.width;
+    const sy = svg.viewBox.baseVal.height / rect.height;
+    const x = Math.floor(((evt.clientX - rect.left) * sx - PAD) / CELL);
+    const z = Math.floor(((evt.clientY - rect.top) * sy - PAD) / CELL);
+    if (x < 0 || z < 0 || x >= state.board.width || z >= state.board.height) return null;
+    return { x, y: yLayer, z };
+  }
+
+  function attachSvgHandlers(svg, yLayer) {
+    svg.addEventListener('mousedown', e => {
+      const c = getSvgCoord(svg, e, yLayer);
+      if (!c) return;
+      state.curLayer = yLayer;
+      if (e.button === 2) {
+        state.dragging = 'erase';
+        applyToolAt(c.x, c.y, c.z, true, false);
+      } else if (e.button === 0) {
+        if (state.tool === 'wire' || state.tool === 'wall' || state.tool === 'erase') {
+          state.dragging = state.tool === 'erase' ? 'erase' : 'paint';
+        }
+        applyToolAt(c.x, c.y, c.z, false, false);
+      }
+    });
+    svg.addEventListener('contextmenu', e => e.preventDefault());
+    svg.addEventListener('mousemove', e => {
+      const c = getSvgCoord(svg, e, yLayer);
+      const changed = (!c && state.hoverCell) || (c && (!state.hoverCell || c.x !== state.hoverCell.x || c.y !== state.hoverCell.y || c.z !== state.hoverCell.z));
+      if (changed) {
+        state.hoverCell = c;
+        updateHoverReadout(c);
+        if (c && state.dragging) {
+          applyToolAt(c.x, c.y, c.z, state.dragging === 'erase', true);
+        } else {
+          renderBoardSlices();
+        }
+      }
+    });
+    svg.addEventListener('mouseleave', () => {
+      state.hoverCell = null;
+      updateHoverReadout(null);
+      renderBoardSlices();
+    });
+  }
+
+  function applyToolAt(x, y, z, isErase, isDrag) {
+    const cell = state.board.cells[y][z][x];
+    state.selectedCircuit = null;
+    state.selectedCell = { x, y, z };
+
+    if (state.tool === 'inspect' && !isErase) {
+      renderInspector();
+      renderCircuitsPanel();
+      renderBoardSlices();
+      return;
+    }
+
+    if (isErase || state.tool === 'erase') {
+      const hasAnything = (!cell.locked && cell.block) || cell.feeder || cell.collector;
+      if (!hasAnything) { renderBoardSlices(); return; }
+      if (!isDrag) pushHistory();
+      if (!cell.locked) cell.block = null;
+      cell.feeder = null;
+      cell.collector = null;
+      recompute();
+      return;
+    }
+
+    if (state.tool === 'feeder') {
+      if ((cell.block && cell.block.type !== 'blank') || (cell.locked && !cell.block)) return;
+      if (!isDrag) pushHistory();
+      cell.feeder = cell.feeder ? null : { recipe: state.recipe, schedule: E.makeSchedule('always') };
+      recompute();
+      return;
+    }
+    if (state.tool === 'collector') {
+      if ((cell.block && cell.block.type !== 'blank') || (cell.locked && !cell.block)) return;
+      if (!isDrag) pushHistory();
+      cell.collector = cell.collector ? null : { schedule: E.makeSchedule('always') };
+      recompute();
+      return;
+    }
+
+    if (cell.locked) {
+      renderInspector();
+      renderBoardSlices();
+      return;
+    }
+
+    if (!isDrag && cell.block && cell.block.type === state.tool) {
+      if (state.tool === 'pos' || state.tool === 'prog_pos' || state.tool === 'neg' || state.tool === 'piston') {
+        pushHistory();
+        const order = state.board.layers > 1 ? E.DIR_KEYS : ['E','S','W','N'];
+        cell.block.dir = order[(order.indexOf(cell.block.dir) + 1) % order.length];
+        recompute();
+        return;
+      }
+      if (state.tool === 'prism') {
+        pushHistory();
+        const pOrder = state.board.layers > 1 ? E.PRISM_KEYS : ['/','\\'];
+        cell.block.kind = pOrder[(pOrder.indexOf(cell.block.kind) + 1) % pOrder.length];
+        recompute();
+        return;
+      }
+    }
+
+    if ((state.tool === 'wire' || state.tool === 'wall') && isDrag && cell.block) return;
+    if (!isDrag) pushHistory();
+
+    if (state.tool === 'wire') {
+      cell.block = { type: 'wire' };
+      cell.feeder = null; cell.collector = null;
+    } else if (state.tool === 'generator') {
+      cell.block = { type: 'generator', circuit: state.genCircuit };
+      cell.feeder = null; cell.collector = null;
+    } else if (state.tool === 'pos' || state.tool === 'neg') {
+      cell.block = { type: state.tool, dir: state.dir };
+      cell.feeder = null; cell.collector = null;
+    } else if (state.tool === 'prog_pos') {
+      cell.block = { type: 'prog_pos', dir: state.dir, schedule: E.makeSchedule('once', 8, [1,0,0,0,0,0,0,0]) };
+      cell.feeder = null; cell.collector = null;
+    } else if (state.tool === 'deflector') {
+      cell.block = { type: 'deflector', schedule: E.makeSchedule('always') };
+      cell.feeder = null; cell.collector = null;
+    } else if (state.tool === 'matrix') {
+      cell.block = { type: 'matrix' };
+      cell.feeder = null; cell.collector = null;
+    } else if (state.tool === 'prism') {
+      cell.block = { type: 'prism', kind: state.prismKind };
+      cell.feeder = null; cell.collector = null;
+    } else if (state.tool === 'ballast') {
+      cell.block = { type: 'ballast' };
+      cell.feeder = null; cell.collector = null;
+    } else if (state.tool === 'wall') {
+      cell.block = { type: 'wall' };
+      cell.feeder = null; cell.collector = null;
+    } else if (state.tool === 'piston') {
+      cell.block = { type: 'piston', dir: state.dir, head: 'wall', schedule: E.makeSchedule('once', 8, [0,1,1,1,1,1,1,1]) };
+      cell.feeder = null; cell.collector = null;
+    } else if (state.tool === 'blank') {
+      cell.block = { type: 'blank', recipe: state.recipe };
+    }
+    recompute();
+  }
+
+  function updateHoverReadout(coord) {
+    const el = $('hover-readout');
+    if (!coord) {
+      el.textContent = '悬停格子查看路径与状态 · 左键放置/拖拽连导线 · 右键擦除 · R 旋转 · [ ] 切层 · V 并排 · Ctrl+Z 撤销';
+      return;
+    }
+    const { x, y, z } = coord;
+    const cell = state.board.cells[y][z][x];
+    const frame = state.sim.frames[state.curTick];
+    const own = frame.owner[y][z][x];
+    const parts = [state.board.layers > 1 ? `(${x}, Y${y}, ${z})` : `(${x}, ${z})`];
+    if (cell.block) {
+      if (cell.block.type === 'pos' || cell.block.type === 'prog_pos') {
+        const prefix = cell.block.type === 'prog_pos' ? 'P+' : '+';
+        if (cell.block.type === 'prog_pos' && !E.isScheduleActive(cell.block.schedule, state.curTick)) {
+          parts.push('可编程电极 [本刻休眠]');
+        } else if (!own) parts.push(`${prefix}极 未连接导线（断电）`);
+        else if (own === 'SHORT') parts.push(`${prefix}极 处于短路电路`);
+        else {
+          const cands = frame.candidates[own];
+          const openP = cands.open.find(p => p.from.x === x && p.from.y === y && p.from.z === z);
+          const blkP = cands.blocked.find(p => p.from.x === x && p.from.y === y && p.from.z === z);
+          if (openP) parts.push(`${prefix}${own} 畅通: L=${openP.L}, Z=${openP.Z}, 耗能=${openP.cost}, 未电离=${openP.unionizedCount}${openP.priority ? ', 偏转优先' : ''}`);
+          else if (blkP) parts.push(`${prefix}${own} 阻断: ${blkP.reason} (已探 ${blkP.steps.length} 格)`);
+        }
+      } else if (cell.block.type === 'neg') {
+        parts.push(own ? `-${own} (${E.DIRS[cell.block.dir].arrow})` : '负极 未连接导线（断电）');
+      } else if (cell.block.type === 'wire') {
+        parts.push(own === 'SHORT' ? '导体 [短路!]' : own ? `高压导体 (电路 ${own})` : '高压导体 (未通电)');
+      } else if (cell.block.type === 'deflector') {
+        const on = E.isScheduleActive(cell.block.schedule, state.curTick);
+        parts.push(`电弧偏转器 [官方 · ${on ? '激活:优先选路/+4能' : '休眠'}]`);
+      } else if (cell.block.type === 'matrix') {
+        parts.push(own && own !== 'SHORT' ? `放电矩阵 [电路${own} · +48峰/+80能]` : '放电矩阵 [未连电]');
+      } else if (cell.block.type === 'prism') {
+        parts.push(`折弧棱镜 (${E.PRISMS[cell.block.kind].label})`);
+      } else if (cell.block.type === 'ballast') {
+        parts.push('阻尼晶格 (Z=6, +1耗能)');
+      } else if (cell.block.type === 'piston') {
+        const on = E.isScheduleActive(cell.block.schedule, state.curTick);
+        parts.push(`红石活塞 (${E.DIRS[cell.block.dir].arrow} · 推头:${cell.block.head || 'wall'} · ${on ? '伸出' : '缩回'})`);
+      } else {
+        parts.push(cell.block.type);
+      }
+    }
+    const it = frame.items[y][z][x];
+    if (it && it.kind === 'product') {
+      const desc = { alloy: '金属导体桥(Z=1)', crystal: '绝缘体', core: '持久电离触媒', resonant: `相变棱镜(${E.PRISMS[it.prismKind||'/'].label})`, celestial: '奇点绝缘体' }[it.recipe];
+      parts.push(`成品:${E.RECIPES[it.recipe].name}[${desc}]`);
+    }
+    if (frame.coreAuraCells[y][z][x]) parts.push('核心持久电离场(Z=1,U=0)');
+    else if (frame.ionized[y][z][x]) parts.push('电离余辉(本刻Z=1)');
+    el.textContent = parts.join(' · ');
+  }
+
+  function renderScheduleEditor(title, sched, onChange) {
+    const wrap = document.createElement('div');
+    wrap.style.marginTop = '8px';
+    wrap.style.paddingTop = '7px';
+    wrap.style.borderTop = '1px solid var(--border)';
+    const top = document.createElement('div');
+    top.className = 'row-between';
+    top.innerHTML = `<span style="font-weight:600;color:var(--ink)">${title}</span>`;
+    const modeSel = document.createElement('select');
+    modeSel.style.padding = '2px 5px'; modeSel.style.fontSize = '11px';
+    modeSel.innerHTML = `<option value="always">常开</option><option value="cycle">周期节拍</option><option value="once">单次节拍</option>`;
+    modeSel.value = sched.mode;
+    modeSel.addEventListener('change', () => {
+      pushHistory();
+      sched.mode = modeSel.value;
+      if (sched.mode !== 'always') {
+        if (!sched.bits || sched.bits.length === 0) sched.bits = [0,1,1,1,1,0];
+        if (!sched.period) sched.period = sched.bits.length;
+      }
+      onChange();
+    });
+    top.appendChild(modeSel);
+    wrap.appendChild(top);
+
+    if (sched.mode !== 'always') {
+      const pRow = document.createElement('div');
+      pRow.className = 'row'; pRow.style.marginTop = '5px';
+      const curLen = sched.mode === 'once' ? Math.max(6, sched.bits.length) : (sched.period || 6);
+      pRow.innerHTML = `<span style="font-size:11px;color:var(--ink-dim)">${sched.mode === 'cycle' ? '周期' : '刻数'}</span>`;
+      const num = document.createElement('input');
+      num.type = 'number'; num.min = '2'; num.max = '32'; num.value = curLen;
+      num.style.width = '50px'; num.style.padding = '2px 4px';
+      num.addEventListener('change', () => {
+        pushHistory();
+        const nv = Math.max(2, Math.min(32, Number(num.value) || 6));
+        sched.period = nv;
+        while (sched.bits.length < nv) sched.bits.push(0);
+        sched.bits = sched.bits.slice(0, nv);
+        onChange();
+      });
+      pRow.appendChild(num);
+      const allOn = document.createElement('button');
+      allOn.type = 'button'; allOn.className = 'mini-btn'; allOn.textContent = '全开';
+      allOn.addEventListener('click', () => { pushHistory(); sched.bits = sched.bits.map(() => 1); onChange(); });
+      const allOff = document.createElement('button');
+      allOff.type = 'button'; allOff.className = 'mini-btn'; allOff.textContent = '全关';
+      allOff.addEventListener('click', () => { pushHistory(); sched.bits = sched.bits.map(() => 0); onChange(); });
+      pRow.appendChild(allOn); pRow.appendChild(allOff);
+      wrap.appendChild(pRow);
+
+      const pills = document.createElement('div');
+      pills.className = 'sched-pills';
+      const count = sched.mode === 'cycle' ? (sched.period || sched.bits.length) : sched.bits.length;
+      while (sched.bits.length < count) sched.bits.push(0);
+      for (let i = 0; i < count; i++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'sched-pill' + (sched.bits[i] ? ' on' : '');
+        btn.textContent = i;
+        btn.addEventListener('click', () => { pushHistory(); sched.bits[i] = sched.bits[i] ? 0 : 1; onChange(); });
+        pills.appendChild(btn);
+      }
+      wrap.appendChild(pills);
+    }
+    return wrap;
+  }
+
+  function renderInspector() {
+    const body = $('inspector-body');
+    const coordLbl = $('selected-coord');
+    body.innerHTML = '';
+
+    if (state.selectedCircuit) {
+      const cid = state.selectedCircuit;
+      const cfg = state.board.circuits[cid];
+      const isSB = L.LEVELS[state.levelIdx].id === 'SB';
+      coordLbl.textContent = `放电器 ${cid}`;
+      const info = document.createElement('div');
+      info.innerHTML = `<div style="color:${E.CIRCUIT_COLORS[cid]};font-weight:700;margin-bottom:4px">电路 ${cid} 放电器参数</div>` +
+        `<div class="mono" style="font-size:11.5px">储能 ${cfg.maxEnergy} · 充电 +${cfg.chargeRate}/t · 峰值 ${cfg.maxPower}/t</div>`;
+      body.appendChild(info);
+      if (isSB) {
+        const form = document.createElement('div');
+        form.className = 'row'; form.style.marginTop = '6px';
+        for (const [k, lbl] of [['maxEnergy', '储能'], ['chargeRate', '充/t'], ['maxPower', '峰/t']]) {
+          const lab = document.createElement('label');
+          lab.style.fontSize = '11px';
+          lab.innerHTML = `${lbl} <input type="number" min="0" max="999" value="${cfg[k]}" style="width:52px;padding:2px 4px">`;
+          lab.querySelector('input').addEventListener('change', e => { cfg[k] = Math.max(0, Number(e.target.value) || 0); recompute(); });
+          form.appendChild(lab);
+        }
+        body.appendChild(form);
+      }
+      body.appendChild(renderScheduleEditor('放电器红石供电时序', cfg.schedule, recompute));
+      return;
+    }
+
+    if (!state.selectedCell) {
+      coordLbl.textContent = '未选中';
+      body.textContent = '点击画布上任意格可查看受弧履历，点击活塞/面板/放电器可调节时序。';
+      return;
+    }
+
+    const { x, y, z } = state.selectedCell;
+    coordLbl.textContent = state.board.layers > 1 ? `(${x}, Y${y}, ${z})` : `(${x}, ${z})`;
+    const cell = state.board.cells[y][z][x];
+    const frame = state.sim.frames[state.curTick];
+    const item = frame.items[y][z][x];
+    const own = frame.owner[y][z][x];
+    const blk = cell.block;
+
+    const head = document.createElement('div');
+    const parts = [];
+    if (blk) {
+      let label = blk.type;
+      if (blk.type === 'wire') label = own ? `高压导体 (电路${own})` : '高压导体 (未连电)';
+      else if (blk.type === 'generator') label = `放电器 ⚡${blk.circuit}`;
+      else if (blk.type === 'wall') label = '绝缘体';
+      else if (blk.type === 'pos') label = `正极 + (${E.DIRS[blk.dir].arrow}${blk.dir}, ${own ? '电路'+own : '未通电'})`;
+      else if (blk.type === 'prog_pos') label = `可编程电极 [官方] (${E.DIRS[blk.dir].arrow}${blk.dir}, ${own ? '电路'+own : '未通电'})`;
+      else if (blk.type === 'deflector') label = '电弧偏转器 [官方] (优先选路, +4能耗)';
+      else if (blk.type === 'matrix') label = `瞬时放电矩阵 [官方] (+48峰/+80能, ${own ? '电路'+own : '未连电'})`;
+      else if (blk.type === 'neg') label = `负极 - (${E.DIRS[blk.dir].arrow}${blk.dir}, ${own ? '电路'+own : '未通电'})`;
+      else if (blk.type === 'prism') label = `折弧棱镜 (${E.PRISMS[blk.kind].label})`;
+      else if (blk.type === 'ballast') label = '阻尼晶格 (Z=6)';
+      else if (blk.type === 'piston') label = `红石活塞 (${E.DIRS[blk.dir].arrow}${blk.dir})`;
+      else if (blk.type === 'blank') label = `初始粗坯 (${E.RECIPES[blk.recipe].name})`;
+      parts.push(`<b>${label}</b>${cell.locked ? ' [锁定]' : ''}`);
+    } else parts.push('<b>空气格</b>');
+
+    if (item) {
+      const rn = E.RECIPES[item.recipe].name;
+      if (item.kind === 'blank') parts.push(`当前: ${rn}粗坯${item.heat === 2 ? ' [激发态]' : item.heat === 1 ? ' [预热 1/2]' : ''}`);
+      else if (item.kind === 'product') {
+        const topo = { alloy: '金属导体+低阻桥Z=1', crystal: '绝对绝缘体', core: '持久电离触媒', resonant: `相变棱镜(${E.PRISMS[item.prismKind||'/'].label})`, celestial: '奇点绝缘体' }[item.recipe];
+        parts.push(`当前: <span style="color:var(--ok)">成品 ${rn} [${topo}]</span>`);
+      } else if (item.kind === 'scorched') parts.push(`当前: <span style="color:var(--err)">失谐废块 (绝缘)</span>`);
+    }
+    head.innerHTML = parts.join(' · ');
+    body.appendChild(head);
+
+    if (blk && blk.type === 'piston') {
+      if (cell.locked) {
+        const ln = document.createElement('div');
+        ln.className = 'diag-line info'; ln.style.marginTop = '6px';
+        ln.textContent = '此活塞为关卡预设锁定元件。';
+        body.appendChild(ln);
+      } else {
+        const headRow = document.createElement('div');
+        headRow.className = 'row'; headRow.style.marginTop = '6px';
+        headRow.innerHTML = `<span style="font-size:11px;color:var(--ink-dim)">推头:</span>`;
+        const lim = L.LEVELS[state.levelIdx].limits || {};
+        const headChoices = [['wall', '绝缘块'], ['/', '/'], ['\\', '\\']];
+        if (state.board.layers > 1) headChoices.push(['XU','X↗'], ['XD','X↘'], ['ZU','Z↗'], ['ZD','Z↘']);
+        for (const [hv, hl] of headChoices) {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'mini-btn mono' + ((blk.head || 'wall') === hv ? ' active' : '');
+          if (hv !== 'wall' && lim.maxPrisms === 0) b.disabled = true;
+          b.textContent = hl;
+          b.addEventListener('click', () => { pushHistory(); blk.head = hv; recompute(); });
+          headRow.appendChild(b);
+        }
+        body.appendChild(headRow);
+        body.appendChild(renderScheduleEditor('活塞伸出时序', blk.schedule, recompute));
+      }
+    }
+
+    if (blk && blk.type === 'prog_pos' && !cell.locked) {
+      body.appendChild(renderScheduleEditor('可编程电极启闭时序', blk.schedule, recompute));
+    }
+    if (blk && blk.type === 'deflector' && !cell.locked) {
+      body.appendChild(renderScheduleEditor('电弧偏转器激活时序', blk.schedule, recompute));
+    }
+    if (cell.collector) body.appendChild(renderScheduleEditor('破坏面板 (收成品) 时序', cell.collector.schedule, recompute));
+    if (cell.feeder) body.appendChild(renderScheduleEditor(`成型面板 (补${E.RECIPES[cell.feeder.recipe].short}) 时序`, cell.feeder.schedule, recompute));
+
+    const hist = state.sim.cellHistory[y][z][x];
+    const hBox = document.createElement('div');
+    hBox.style.marginTop = '8px';
+    hBox.innerHTML = `<div style="font-size:11px;color:var(--ink-dim);margin-bottom:4px">单格受弧与状态履历 (${hist.length})</div>`;
+    if (hist.length === 0) {
+      hBox.innerHTML += `<div style="font-size:11px;color:var(--ink-faint)">本轮暂无状态变更记录。</div>`;
+    } else {
+      const list = document.createElement('div');
+      list.className = 'history-list';
+      for (const h of hist) {
+        const d = document.createElement('div');
+        d.className = `diag-line ${h.level} diag-clickable`;
+        d.title = `点击跳至第 ${h.t} 刻`;
+        d.textContent = `T${h.t}: ${h.msg}`;
+        d.addEventListener('click', () => { stopPlay(); state.curTick = h.t; renderAll(); });
+        list.appendChild(d);
+      }
+      hBox.appendChild(list);
+    }
+    body.appendChild(hBox);
+  }
+
+  function jumpToLocation(tick, coord) {
+    stopPlay();
+    if (tick !== null && tick !== undefined) {
+      state.curTick = Math.max(0, Math.min(state.sim.frames.length - 1, tick));
+    }
+    if (coord) {
+      state.curLayer = Math.max(0, Math.min(state.board.layers - 1, coord.y));
+      state.selectedCell = { x: coord.x, y: coord.y, z: coord.z };
+      state.selectedCircuit = null;
+    }
+    renderAll();
+  }
+
+  function parseCoordFromMsg(msg) {
+    // Matches "(x,Y1,z)" or "(x,1,z)" or "(x,z)"
+    const m3 = msg.match(/\((\d+),\s*[Yy]?(\d+),\s*(\d+)\)/);
+    if (m3) return { x: Number(m3[1]), y: Number(m3[2]), z: Number(m3[3]) };
+    const m2 = msg.match(/\((\d+),\s*(\d+)\)/);
+    if (m2) return { x: Number(m2[1]), y: 0, z: Number(m2[2]) };
+    return null;
+  }
+
+  function renderCircuitsPanel() {
+    const panel = $('circuits-panel');
+    panel.innerHTML = '';
+    const frame = state.sim.frames[state.curTick];
+    for (const cid of E.CIRCUIT_IDS) {
+      const cfg = state.board.circuits[cid];
+      if (!cfg || !cfg.enabled) continue;
+      const rep = frame.circuitReports[cid];
+      const col = E.CIRCUIT_COLORS[cid];
+      const card = document.createElement('div');
+      card.className = 'circuit-card';
+      card.style.cursor = 'pointer';
+      if (state.selectedCircuit === cid) card.style.borderColor = col;
+      const maxE = rep.effMaxEnergy || cfg.maxEnergy;
+      const maxP = rep.effMaxPower || cfg.maxPower;
+      const matTag = rep.matCount > 0 ? ` [矩阵×${rep.matCount}]` : '';
+      const pct = maxE > 0 ? Math.round((rep.energyAfter / maxE) * 100) : 0;
+      const reStr = cfg.chargeRate > 0 ? ` (+${cfg.chargeRate}/t → ${rep.energyRecharged})` : '';
+      card.innerHTML = `
+        <div class="row-between">
+          <strong style="color:${col}" class="mono">电路 ${cid}${matTag}</strong>
+          <span class="mono" style="font-size:11px">余能 ${rep.energyAfter}/${maxE}${reStr} · 峰限 ${maxP}/t</span>
+        </div>
+        <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${col}"></div></div>
+        <div class="diag-line ${rep.level}">${rep.status}</div>
+      `;
+      card.addEventListener('click', () => {
+        state.selectedCircuit = cid;
+        state.selectedCell = null;
+        renderInspector();
+        renderCircuitsPanel();
+        renderBoardSlices();
+      });
+      panel.appendChild(card);
+    }
+    if (frame.unpoweredNodes.length > 0) {
+      const first = frame.unpoweredNodes[0];
+      const warn = document.createElement('div');
+      warn.className = 'diag-line warn diag-clickable';
+      const coordStr = state.board.layers > 1 ? `(${first.x},Y${first.y},${first.z})` : `(${first.x},${first.z})`;
+      warn.textContent = `未通电节点 ×${frame.unpoweredNodes.length}：首处 ${coordStr} 未连导线（点击定位）`;
+      warn.addEventListener('click', () => jumpToLocation(state.curTick, first));
+      panel.appendChild(warn);
+    }
+  }
+
+  function renderEvents() {
+    const box = $('tick-events');
+    box.innerHTML = '';
+    const bTick = $('btn-ev-tick'), bAll = $('btn-ev-all');
+    if (bTick) bTick.classList.toggle('active', state.eventMode === 'tick');
+    if (bAll) bAll.classList.toggle('active', state.eventMode === 'all');
+
+    if (state.eventMode === 'all') {
+      const items = [];
+      for (const f of state.sim.frames) {
+        for (const e of f.events) {
+          if (e.level === 'err' || e.level === 'warn' || e.level === 'ok') {
+            items.push({ t: f.t, level: e.level, msg: e.msg });
+          }
+        }
+      }
+      if (items.length === 0) {
+        box.innerHTML = `<div style="font-size:11.5px;color:var(--ink-faint)">全轮仿真暂无产物或异常事件。</div>`;
+        return;
+      }
+      for (const it of items) {
+        const d = document.createElement('div');
+        const coord = parseCoordFromMsg(it.msg);
+        d.className = `diag-line ${it.level} diag-clickable`;
+        d.title = coord ? `点击跳至 T${it.t} 并定位格子` : `点击跳至 T${it.t}`;
+        d.textContent = `T${it.t}: ${it.msg}`;
+        d.addEventListener('click', () => jumpToLocation(it.t, coord));
+        box.appendChild(d);
+      }
+      return;
+    }
+
+    const frame = state.sim.frames[state.curTick];
+    if (frame.events.length === 0) {
+      box.innerHTML = `<div style="font-size:11.5px;color:var(--ink-faint)">第 ${state.curTick} 刻无特殊事件。</div>`;
+      return;
+    }
+    for (const e of frame.events) {
+      const d = document.createElement('div');
+      const coord = parseCoordFromMsg(e.msg);
+      d.className = `diag-line ${e.level}` + (coord ? ' diag-clickable' : '');
+      if (coord) {
+        d.title = '点击定位目标格子';
+        d.addEventListener('click', () => jumpToLocation(state.curTick, coord));
+      }
+      d.textContent = e.msg;
+      box.appendChild(d);
+    }
+  }
+
+  function startPlay() {
+    if (state.playing) return;
+    if (state.curTick >= state.sim.frames.length - 1) state.curTick = 0;
+    state.playing = true;
+    renderTimeline();
+    const step = () => {
+      if (!state.playing) return;
+      if (state.curTick < state.sim.frames.length - 1) {
+        state.curTick++;
+        renderAll();
+        state.timer = setTimeout(step, Number($('speed-select').value) || 380);
+      } else {
+        stopPlay();
+      }
+    };
+    state.timer = setTimeout(step, Number($('speed-select').value) || 380);
+  }
+
+  function stopPlay() {
+    state.playing = false;
+    if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+    renderTimeline();
+  }
+
+  function bindEvents() {
+    window.addEventListener('mouseup', () => { state.dragging = null; });
+    $('btn-t0').addEventListener('click', () => { stopPlay(); state.curTick = 0; renderAll(); });
+    $('btn-prev').addEventListener('click', () => { stopPlay(); state.curTick = Math.max(0, state.curTick - 1); renderAll(); });
+    $('btn-next').addEventListener('click', () => { stopPlay(); state.curTick = Math.min(state.sim.frames.length - 1, state.curTick + 1); renderAll(); });
+    $('btn-play').addEventListener('click', () => { if (state.playing) stopPlay(); else startPlay(); });
+    $('chk-preview').addEventListener('change', e => { state.showPreview = e.target.checked; renderBoardSlices(); });
+    $('chk-ghost').addEventListener('change', e => { state.showGhost = e.target.checked; renderBoardSlices(); });
+    $('chk-split').addEventListener('change', e => { state.splitView = e.target.checked; renderBoardSlices(); });
+    $('btn-undo').addEventListener('click', doUndo);
+    $('btn-redo').addEventListener('click', doRedo);
+    $('btn-clear-unlocked').addEventListener('click', clearUnlocked);
+    $('btn-reset-level').addEventListener('click', () => loadLevel(state.levelIdx, false));
+    $('btn-next-level').addEventListener('click', () => {
+      if (state.levelIdx < L.LEVELS.length - 1) loadLevel(state.levelIdx + 1, false);
+    });
+    $('btn-ev-tick').addEventListener('click', () => { state.eventMode = 'tick'; renderEvents(); });
+    $('btn-ev-all').addEventListener('click', () => { state.eventMode = 'all'; renderEvents(); });
+
+    $('btn-hint').addEventListener('click', () => {
+      const lv = L.LEVELS[state.levelIdx];
+      $('hint-title').textContent = `${lv.title} · 提示与参考解`;
+      $('hint-text').textContent = lv.hint;
+      $('hint-solution-note').textContent = lv.solutionNote;
+      $('btn-load-ref').style.display = lv.createSolution ? '' : 'none';
+      $('dlg-hint').showModal();
+    });
+    $('btn-close-hint').addEventListener('click', () => $('dlg-hint').close());
+    $('btn-load-ref').addEventListener('click', () => {
+      $('dlg-hint').close();
+      pushHistory();
+      const lv = L.LEVELS[state.levelIdx];
+      if (lv.createSolution) {
+        stopPlay();
+        state.board = lv.createSolution();
+        state.curTick = 0;
+        recompute();
+        startPlay();
+      }
+    });
+
+    $('btn-blueprint').addEventListener('click', () => {
+      $('bp-text').value = JSON.stringify(state.board, null, 2);
+      $('bp-msg').textContent = '';
+      $('dlg-bp').showModal();
+    });
+    $('btn-close-bp').addEventListener('click', () => $('dlg-bp').close());
+    $('btn-bp-copy').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText($('bp-text').value);
+        $('bp-msg').style.color = 'var(--ok)';
+        $('bp-msg').textContent = '已复制到剪贴板';
+      } catch {
+        $('bp-text').select();
+        document.execCommand('copy');
+        $('bp-msg').textContent = '已尝试复制';
+      }
+    });
+    $('btn-bp-import').addEventListener('click', () => {
+      try {
+        const parsed = JSON.parse($('bp-text').value);
+        if (!parsed || !parsed.cells || !parsed.circuits || !parsed.width || !parsed.height || !parsed.layers) {
+          throw new Error('蓝图缺少 3D 网格字段');
+        }
+        pushHistory();
+        stopPlay();
+        state.board = parsed;
+        state.curLayer = Math.min(state.curLayer, parsed.layers - 1);
+        state.curTick = 0;
+        state.selectedCell = null;
+        recompute();
+        $('dlg-bp').close();
+      } catch (err) {
+        $('bp-msg').style.color = 'var(--err)';
+        $('bp-msg').textContent = '导入失败：' + err.message;
+      }
+    });
+
+    window.addEventListener('keydown', e => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); doUndo(); return; }
+      if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) { e.preventDefault(); doRedo(); return; }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === ' ') { e.preventDefault(); if (state.playing) stopPlay(); else startPlay(); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); stopPlay(); state.curTick = Math.max(0, state.curTick - 1); renderAll(); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); stopPlay(); state.curTick = Math.min(state.sim.frames.length - 1, state.curTick + 1); renderAll(); }
+      else if (e.key === '0') { stopPlay(); state.curTick = 0; renderAll(); }
+      else if (e.key === '[') { if (state.curLayer > 0) { state.curLayer--; renderAll(); } }
+      else if (e.key === ']') { if (state.curLayer < state.board.layers - 1) { state.curLayer++; renderAll(); } }
+      else if (e.key === 'v' || e.key === 'V') {
+        if (state.board.layers > 1) { state.splitView = !state.splitView; renderLayerBar(); renderBoardSlices(); }
+      } else if (e.key === 'r' || e.key === 'R') {
+        const order = state.board.layers > 1 ? E.DIR_KEYS : ['E','S','W','N'];
+        const pOrder = state.board.layers > 1 ? E.PRISM_KEYS : ['/','\\'];
+        if (state.tool === 'inspect' && state.selectedCell) {
+          const sc = state.selectedCell;
+          const cell = state.board.cells[sc.y][sc.z][sc.x];
+          if (!cell.locked && cell.block) {
+            if (['pos', 'prog_pos', 'neg', 'piston'].includes(cell.block.type)) {
+              pushHistory();
+              cell.block.dir = order[(order.indexOf(cell.block.dir) + 1) % order.length];
+              recompute();
+              return;
+            }
+            if (cell.block.type === 'prism') {
+              pushHistory();
+              cell.block.kind = pOrder[(pOrder.indexOf(cell.block.kind) + 1) % pOrder.length];
+              recompute();
+              return;
+            }
+          }
+        }
+        state.dir = order[(order.indexOf(state.dir) + 1) % order.length];
+        state.prismKind = pOrder[(pOrder.indexOf(state.prismKind) + 1) % pOrder.length];
+        renderToolPalette();
+      } else {
+        const match = TOOLS.find(t => t.key.toLowerCase() === e.key.toLowerCase());
+        if (match) {
+          const lv = L.LEVELS[state.levelIdx];
+          const lim = lv.limits || {};
+          if (match.id === 'prism' && lim.maxPrisms === 0) return;
+          if (match.id === 'ballast' && lim.maxBallasts === 0) return;
+          if ((match.id === 'feeder' || match.id === 'collector') && lim.noAutomation) return;
+          if (match.id === 'generator' && lv.id !== 'SB') return;
+          if (match.official && lim.noOfficial) return;
+          if (match.id === 'matrix' && lim.noMatrix) return;
+          state.tool = match.id;
+          renderToolPalette();
+        }
+      }
+    });
+  }
+
+  const urlParams = new URLSearchParams(window.location.search);
+  initSelects();
+  bindEvents();
+  const reqLevel = urlParams.get('level');
+  const reqIdx = reqLevel ? Math.max(0, L.LEVELS.findIndex(x => x.id.toLowerCase() === reqLevel.toLowerCase())) : 0;
+  const reqRef = urlParams.get('ref') === '1';
+  loadLevel(reqIdx, false);
+  if (reqRef && L.LEVELS[reqIdx].createSolution) {
+    state.board = L.LEVELS[reqIdx].createSolution();
+    recompute();
+  }
+  if (urlParams.has('layer')) {
+    const ly = Number(urlParams.get('layer'));
+    if (!Number.isNaN(ly)) { state.curLayer = Math.max(0, Math.min(state.board.layers - 1, ly)); renderAll(); }
+  }
+  if (urlParams.get('split') === '1') { state.splitView = true; renderAll(); }
+  if (urlParams.has('tick')) {
+    const tVal = Number(urlParams.get('tick'));
+    if (!Number.isNaN(tVal)) { state.curTick = Math.max(0, Math.min(state.sim.frames.length - 1, tVal)); renderAll(); }
+  }
+})();
+</script>
+</body>
+</html>
