@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.core.Holder;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -204,7 +205,7 @@ final class PhaseRows {
             var hint = describe(levels);
             if (!existing.isEmpty()) hint.append("\n").append(tr("local_absorb", describe(existing)));
             add(Page.EQUIPMENT, module.getItem(), tr("local_add"), hint, merged == null ? -1 : 0,
-                    merged == null ? null : s.action(r -> {
+                    merged == null ? null : r -> {
                         if (!s.player.getInventory().items.contains(module) || module.isEmpty()
                                 || module.get(ModDataComponents.LOCAL_ENCHANTMENTS) != levels
                                 || !stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY).equals(existing))
@@ -218,7 +219,7 @@ final class PhaseRows {
                         module.shrink(1);
                         PhaseRuntime.clear(stack);
                         return true;
-                    }), null);
+                    }, null);
         }
     }
 
@@ -244,7 +245,7 @@ final class PhaseRows {
         return false;
     }
 
-    private static Component describe(ItemEnchantments enchants) {
+    private static MutableComponent describe(ItemEnchantments enchants) {
         var text = Component.empty();
         for (var entry : enchants.entrySet()) text.append(Enchantment.getFullname(entry.getKey(), entry.getIntValue())).append(" ");
         return text;
