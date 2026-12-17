@@ -43,6 +43,7 @@ import com.moakiee.ae2lt.item.PhaseLockProjectionItem;
 import com.moakiee.ae2lt.item.PhaseLockSubmoduleItem;
 import com.moakiee.ae2lt.item.PerfectElectroChimeCrystalItem;
 import com.moakiee.ae2lt.item.WeatherCondensateItem;
+import com.moakiee.ae2lt.tiangong.TiangongItem;
 import com.moakiee.ae2lt.item.railgun.ElectromagneticRailgunItem;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleItem;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleType;
@@ -460,6 +461,12 @@ public final class ModItems {
 
     public static final DeferredItem<Item> OVERLOAD_MODULE_BASE =
             ITEMS.registerSimpleItem("overload_module_base", new Item.Properties());
+
+    public static final DeferredItem<TiangongItem> TIANGONG = ITEMS.registerItem(
+            "tiangong", TiangongItem::new, new Item.Properties().durability(2031).setNoRepair()
+                    .component(net.minecraft.core.component.DataComponents.UNBREAKABLE,
+                            new net.minecraft.world.item.component.Unbreakable(false))
+                    .rarity(Rarity.EPIC).fireResistant());
 
     // ── Electromagnetic Railgun (终末期 BiS 武器) ─────────────────────────────
     public static final DeferredItem<ElectromagneticRailgunItem> ELECTROMAGNETIC_RAILGUN = ITEMS.registerItem(

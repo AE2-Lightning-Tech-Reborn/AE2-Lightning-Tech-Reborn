@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.registry;
 
+import com.moakiee.ae2lt.tiangong.ToolSettings;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
@@ -32,6 +33,10 @@ public final class ModDataComponents {
 
     public static final DeferredRegister.DataComponents DATA_COMPONENTS =
             DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, AE2LightningTech.MODID);
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<ToolSettings>> TIANGONG =
+            DATA_COMPONENTS.registerComponentType("tiangong", builder -> builder
+                    .networkSynchronized(ByteBufCodecs.fromCodec(ToolSettings.CODEC)));
 
     /** Display summary only; the cell UUID and world inventory retain their existing storage. */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<IndexedCellSummary>>
