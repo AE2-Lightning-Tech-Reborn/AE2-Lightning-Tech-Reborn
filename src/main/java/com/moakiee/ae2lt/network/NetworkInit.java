@@ -71,9 +71,9 @@ public final class NetworkInit {
                 FrequencyCardLinkShortcutPacket.STREAM_CODEC,
                 FrequencyCardLinkShortcutPacket::handle);
         registrar.playToServer(
-                ToggleFrequencyCardAutoConnectPacket.TYPE,
-                ToggleFrequencyCardAutoConnectPacket.STREAM_CODEC,
-                ToggleFrequencyCardAutoConnectPacket::handle);
+                CycleFrequencyCardModePacket.TYPE,
+                CycleFrequencyCardModePacket.STREAM_CODEC,
+                CycleFrequencyCardModePacket::handle);
         registrar.playToServer(
                 OpenFrequencyMenuPacket.TYPE,
                 OpenFrequencyMenuPacket.STREAM_CODEC,

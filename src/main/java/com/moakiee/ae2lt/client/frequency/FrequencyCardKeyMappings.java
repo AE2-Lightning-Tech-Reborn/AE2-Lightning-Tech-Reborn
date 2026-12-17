@@ -4,7 +4,6 @@ import org.lwjgl.glfw.GLFW;
 
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.network.FrequencyCardLinkShortcutPacket;
-import com.moakiee.ae2lt.network.ToggleFrequencyCardAutoConnectPacket;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.KeyMapping;
@@ -20,10 +19,6 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public final class FrequencyCardKeyMappings {
     private static final String CATEGORY = "key.categories.ae2lt";
 
-    private static final KeyMapping TOGGLE_AUTO_CONNECT = new KeyMapping(
-            "key.ae2lt.toggle_frequency_card_auto_connect",
-            GLFW.GLFW_KEY_UNKNOWN,
-            CATEGORY);
     private static final KeyMapping TOGGLE_LINK = new KeyMapping(
             "key.ae2lt.toggle_frequency_card_link",
             GLFW.GLFW_KEY_UNKNOWN,
@@ -34,7 +29,6 @@ public final class FrequencyCardKeyMappings {
 
     @SubscribeEvent
     public static void register(RegisterKeyMappingsEvent event) {
-        event.register(TOGGLE_AUTO_CONNECT);
         event.register(TOGGLE_LINK);
     }
 
@@ -45,9 +39,6 @@ public final class FrequencyCardKeyMappings {
 
         @SubscribeEvent
         public static void onClientTick(ClientTickEvent.Post event) {
-            while (TOGGLE_AUTO_CONNECT.consumeClick()) {
-                PacketDistributor.sendToServer(ToggleFrequencyCardAutoConnectPacket.forPreferredCard());
-            }
             while (TOGGLE_LINK.consumeClick()) {
                 var minecraft = Minecraft.getInstance();
                 if (minecraft.player == null || minecraft.level == null || minecraft.screen != null

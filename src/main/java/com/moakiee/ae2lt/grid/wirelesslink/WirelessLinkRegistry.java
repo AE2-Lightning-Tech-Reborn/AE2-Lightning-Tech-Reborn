@@ -1,7 +1,5 @@
 package com.moakiee.ae2lt.grid.wirelesslink;
 
-import com.moakiee.ae2lt.logic.world.PlayerWorldActions;
-
 import appeng.api.networking.GridHelper;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridConnection;
@@ -13,16 +11,19 @@ import appeng.api.parts.IPartHost;
 import appeng.api.parts.IPartItem;
 import appeng.blockentity.networking.ControllerBlockEntity;
 import appeng.parts.AEBasePart;
-import com.mojang.logging.LogUtils;
+import com.moakiee.ae2lt.api.frequency.FrequencyBindingHost;
 import com.moakiee.ae2lt.blockentity.OverloadedControllerBlockEntity;
 import com.moakiee.ae2lt.blockentity.WirelessOverloadedControllerBlockEntity;
 import com.moakiee.ae2lt.config.AE2LTCommonConfig;
 import com.moakiee.ae2lt.grid.FrequencyAccessLevel;
 import com.moakiee.ae2lt.grid.FrequencyDisplayName;
 import com.moakiee.ae2lt.grid.WirelessFrequencyManager;
+import com.moakiee.ae2lt.item.ManualConnectionMode.State;
 import com.moakiee.ae2lt.item.OverloadedFrequencyCardItem;
+import com.moakiee.ae2lt.logic.world.PlayerWorldActions;
 import com.moakiee.thunderbolt.api.channel.ChannelSourceRegistry;
 import com.moakiee.thunderbolt.core.channel.HighCapacityChannelSupport;
+import com.mojang.logging.LogUtils;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -35,6 +36,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -50,7 +52,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -360,61 +362,30 @@ public final class WirelessLinkRegistry extends SavedData {
         }
     }
 
-    public void queueAutoConnect(ServerPlayer player, ResourceKey<Level> dimension, BlockPos pos, @Nullable Direction side, int delayTicks) {
-        queueAutoConnect(player, dimension, pos, side, "", "", delayTicks);
-    }
-
-    public void queuePartAutoConnect(
-            ServerPlayer player,
-            ResourceKey<Level> dimension,
-            BlockPos pos,
-            Direction side,
-            String expectedPartId,
-            String expectedPartSideName,
-            int delayTicks) {
-        queueAutoConnect(
-                player,
-                dimension,
-                pos,
-                side,
-                expectedPartId,
-                expectedPartSideName,
-                delayTicks);
-    }
-
-    private void queueAutoConnect(
-            ServerPlayer player,
-            ResourceKey<Level> dimension,
-            BlockPos pos,
-            @Nullable Direction side,
-            String expectedPartId,
-            String expectedPartSideName,
-            int delayTicks) {
-        if (player.isFakePlayer() || OverloadedFrequencyCardItem.findAutoConnectCard(player).isEmpty()) {
-            return;
-        }
-        var card = OverloadedFrequencyCardItem.findAutoConnectCard(player).orElse(ItemStack.EMPTY);
-        enqueueAutoConnect(player, dimension, pos, side, expectedPartId, expectedPartSideName, delayTicks,
-                OverloadedFrequencyCardItem.getData(card).frequencyId());
+    public void queuePartAutoConnect(ServerPlayer player, BlockPos pos, Direction side,
+                                     String expectedPartId, String expectedPartSideName) {
+        if (player.isFakePlayer()) return;
+        OverloadedFrequencyCardItem.findAutoConnectCard(player).ifPresent(card ->
+                enqueueAutoConnect(player, player.serverLevel(), pos, side, expectedPartId, expectedPartSideName,
+                        OverloadedFrequencyCardItem.getData(card).frequencyId()));
     }
 
     /** Placement events authorize distant wand positions; the exact placed BE is still required at execution. */
     public void queuePlacedBlockAutoConnect(ServerPlayer player, ServerLevel level, BlockPos pos, int frequencyId) {
         if (player.isFakePlayer()) return;
-        enqueueAutoConnect(player, level.dimension(), pos, null, "", "", 2, frequencyId);
+        enqueueAutoConnect(player, level, pos, null, "", "", frequencyId);
     }
 
-    private void enqueueAutoConnect(ServerPlayer player, ResourceKey<Level> dimension, BlockPos pos,
-            @Nullable Direction side, String expectedPartId, String expectedPartSideName, int delayTicks, int frequencyId) {
-        String dim = dimension.location().toString();
+    private void enqueueAutoConnect(ServerPlayer player, ServerLevel level, BlockPos pos, @Nullable Direction side,
+                                    String expectedPartId, String expectedPartSideName, int frequencyId) {
+        String dim = level.dimension().location().toString();
         String sideName = side == null ? "" : side.getName();
         var key = new AutoConnectKey(dim, pos.asLong(), sideName);
         if (pendingAutoConnect.size() >= AUTO_CONNECT_QUEUE_LIMIT && !pendingAutoConnect.containsKey(key)) return;
-        var level = player.server.getLevel(dimension);
-        var expected = level == null || !level.isLoaded(pos) ? null : level.getBlockEntity(pos);
+        var expected = expectedPartId.isEmpty() && level.isLoaded(pos) ? level.getBlockEntity(pos) : null;
         if (expectedPartId.isEmpty() && expected == null) return;
         pendingAutoConnect.put(key, new PendingAutoConnect(player.getUUID(), dim, pos.asLong(), sideName,
-                expectedPartId, expectedPartSideName, player.server.getTickCount() + Math.max(1, delayTicks),
+                expectedPartId, expectedPartSideName, player.server.getTickCount() + 2,
                 frequencyId, expected));
     }
 
@@ -587,35 +558,46 @@ public final class WirelessLinkRegistry extends SavedData {
         }
     }
 
-    public ActionFeedback handleManualUse(
-            ServerPlayer player,
-            int frequencyId,
-            ServerLevel level,
-            BlockPos pos,
-            Direction face,
-            Vec3 hitVec) {
-        return handleManualUse(player, frequencyId, level, pos, face, hitVec,
-                net.minecraft.world.InteractionHand.MAIN_HAND);
+    public ActionFeedback handleManualUse(ServerPlayer player, int frequencyId, ServerLevel level,
+                                          BlockPos pos, Direction face, Vec3 hitVec) {
+        return prepareManualUse(player, frequencyId, level, pos, face, hitVec, InteractionHand.MAIN_HAND).toggle();
     }
 
-    public ActionFeedback handleManualUse(
-            ServerPlayer player, int frequencyId, ServerLevel level, BlockPos pos,
-            Direction face, Vec3 hitVec, net.minecraft.world.InteractionHand hand) {
-        if (!PlayerWorldActions.mayInteract(player, level, pos,
-                hand, face, hitVec)) {
-            return ActionFeedback.red("ae2lt.gui.error.no_permission");
-        }
-        var nativeFeedback = handleNativeFrequencyHost(frequencyId, level, pos);
-        if (nativeFeedback.isPresent()) {
-            return nativeFeedback.get();
+    /** For immediate use on the server thread. The decision and mutation share one physical cluster scan. */
+    public record ManualLink(State state, Supplier<ActionFeedback> action) {
+        public ActionFeedback toggle() {
+            return action.get();
         }
 
+        private static ManualLink unavailable(String key) {
+            return new ManualLink(State.UNSUPPORTED, () -> ActionFeedback.red(key));
+        }
+    }
+
+    public ManualLink prepareManualUse(ServerPlayer player, int frequencyId, ServerLevel level, BlockPos pos,
+                                       Direction face, Vec3 hitVec, InteractionHand hand) {
+        if (!PlayerWorldActions.mayInteract(player, level, pos, hand, face, hitVec)) {
+            return ManualLink.unavailable("ae2lt.gui.error.no_permission");
+        }
+        var be = level.getBlockEntity(pos);
+        if (be instanceof FrequencyBindingHost host && !(be instanceof WirelessOverloadedControllerBlockEntity)) {
+            boolean linked = host.getFrequencyId() == frequencyId || (host.getFrequencyId() <= 0
+                    && evaluateNativeHostSafety(host, frequencyId, level.getServer()) == NativeHostSafety.ALREADY_IN_FREQUENCY);
+            return new ManualLink(linked ? State.LINKED : State.MISSING,
+                    () -> useNativeHost(host, frequencyId, level, false));
+        }
         var resolution = resolveTarget(level, pos, face, hitVec);
-        if (resolution.failureKey() != null) {
-            return ActionFeedback.red(resolution.failureKey());
+        if (resolution.target() == null) return ManualLink.unavailable(resolution.failureKey());
+        var target = resolution.target();
+        var cluster = inspectCluster(target, level.getServer());
+        boolean linked = cluster.links().stream().anyMatch(link -> link.frequencyId() == frequencyId);
+        if (cluster.links().isEmpty()) {
+            var manager = WirelessFrequencyManager.get();
+            var transmitter = manager == null ? null : manager.resolveNode(frequencyId, level.getServer());
+            linked = transmitter != null && alreadyHasFrequencyChannel(target.node(), transmitter);
         }
-
-        return connectOrDisconnectTarget(player, frequencyId, level, pos, resolution.target(), false);
+        return new ManualLink(linked ? State.LINKED : State.MISSING,
+                () -> connectOrDisconnectTarget(player, frequencyId, level, pos, target, false, cluster));
     }
 
     /**
@@ -633,7 +615,7 @@ public final class WirelessLinkRegistry extends SavedData {
                 || be instanceof ControllerBlockEntity) {
             return true;
         }
-        if (be instanceof com.moakiee.ae2lt.api.frequency.FrequencyBindingHost) {
+        if (be instanceof FrequencyBindingHost) {
             return true;
         }
         if (be instanceof IPartHost) {
@@ -698,56 +680,29 @@ public final class WirelessLinkRegistry extends SavedData {
                 && link.partClassName().equals(target.partClassName());
     }
 
-    private Optional<ActionFeedback> handleNativeFrequencyHost(
-            int frequencyId,
-            ServerLevel level,
-            BlockPos pos) {
-        var be = level.getBlockEntity(pos);
-        if (!(be instanceof com.moakiee.ae2lt.api.frequency.FrequencyBindingHost host)
-                || be instanceof WirelessOverloadedControllerBlockEntity) {
-            return Optional.empty();
-        }
-
-        int currentFrequency = host.getFrequencyId();
-        if (currentFrequency == frequencyId) {
+    private ActionFeedback useNativeHost(FrequencyBindingHost host, int frequencyId, ServerLevel level, boolean automatic) {
+        int current = host.getFrequencyId();
+        if (current == frequencyId) {
+            if (automatic) return ActionFeedback.green("ae2lt.frequency_card.auto_silent_skip");
             host.clearFrequency();
-            return Optional.of(ActionFeedback.green("ae2lt.frequency_card.disconnected"));
+            return ActionFeedback.green("ae2lt.frequency_card.disconnected");
         }
-        if (currentFrequency > 0) {
-            return Optional.of(ActionFeedback.red("ae2lt.frequency_card.other_frequency"));
-        }
-
+        if (current > 0) return ActionFeedback.red("ae2lt.frequency_card.other_frequency");
         var safety = evaluateNativeHostSafety(host, frequencyId, level.getServer());
-        if (safety == NativeHostSafety.PENDING) {
-            host.setFrequency(frequencyId);
-            return Optional.of(feedbackForNativeHostSafety(safety, false, frequencyId));
-        }
-        if (safety != NativeHostSafety.READY) {
-            return Optional.of(feedbackForNativeHostSafety(safety, false, frequencyId));
-        }
-
-        host.setFrequency(frequencyId);
-        return Optional.of(ActionFeedback.green(
-                "ae2lt.frequency_card.connected",
-                frequencyDisplayName(frequencyId)));
+        if (safety == NativeHostSafety.READY || safety == NativeHostSafety.PENDING) host.setFrequency(frequencyId);
+        return feedbackForNativeHostSafety(safety, automatic, frequencyId);
     }
 
-    private ActionFeedback connectOrDisconnectTarget(
-            @Nullable ServerPlayer player,
-            int frequencyId,
-            ServerLevel level,
-            BlockPos pos,
-            LinkTarget target,
-            boolean automatic) {
-        return connectOrDisconnectTarget(player, frequencyId, level, pos, target, automatic, null);
+    private record ClusterSnapshot(Set<IGridNode> nodes, List<WirelessLink> links) {}
+
+    private ClusterSnapshot inspectCluster(LinkTarget target, MinecraftServer server) {
+        var nodes = PhysicalGridCluster.collect(target.node());
+        return new ClusterSnapshot(nodes, findLinksInCluster(nodes, server));
     }
 
     private ActionFeedback connectOrDisconnectTarget(
             @Nullable ServerPlayer player, int frequencyId, ServerLevel level, BlockPos pos,
-            LinkTarget target, boolean automatic, @Nullable Set<IGridNode> handledClusterNodes) {
-        if (handledClusterNodes != null && handledClusterNodes.contains(target.node())) {
-            return ActionFeedback.green("ae2lt.frequency_card.auto_silent_skip");
-        }
+            LinkTarget target, boolean automatic, ClusterSnapshot cluster) {
         var manager = WirelessFrequencyManager.get();
         var frequency = manager == null ? null : manager.getFrequency(frequencyId);
         if (frequency == null) {
@@ -757,9 +712,8 @@ public final class WirelessLinkRegistry extends SavedData {
                 ? FrequencyAccessLevel.BLOCKED
                 : frequency.getPlayerAccess(player);
 
-        var physicalCluster = PhysicalGridCluster.collect(target.node());
-        if (handledClusterNodes != null) handledClusterNodes.addAll(physicalCluster);
-        var clusterLinks = findLinksInCluster(physicalCluster, level.getServer());
+        var physicalCluster = cluster.nodes();
+        var clusterLinks = cluster.links();
         var sameFrequencyLinks = clusterLinks.stream()
                 .filter(link -> link.frequencyId() == frequencyId)
                 .toList();
@@ -1236,7 +1190,9 @@ public final class WirelessLinkRegistry extends SavedData {
     }
 
     private void processPendingAutoConnect(MinecraftServer server) {
+        if (pendingAutoConnect.isEmpty()) return;
         var handledClusters = new HashMap<Integer, Set<IGridNode>>();
+        var meFrequencies = new HashMap<UUID, Integer>();
         long start = System.nanoTime();
         int remaining = Math.min(AUTO_CONNECT_BATCH_SIZE, pendingAutoConnect.size());
         while (remaining-- > 0 && !pendingAutoConnect.isEmpty()
@@ -1246,12 +1202,13 @@ public final class WirelessLinkRegistry extends SavedData {
             if (entry.getValue().readyTick() > server.getTickCount()) break;
             var pending = entry.getValue();
             iterator.remove();
-            processOnePendingAutoConnect(server, pending, handledClusters);
+            processOnePendingAutoConnect(server, pending, handledClusters, meFrequencies);
         }
     }
 
     private void processOnePendingAutoConnect(MinecraftServer server, PendingAutoConnect pending,
-                                               Map<Integer, Set<IGridNode>> handledClusters) {
+                                               Map<Integer, Set<IGridNode>> handledClusters,
+                                               Map<UUID, Integer> meFrequencies) {
         var player = server.getPlayerList().getPlayer(pending.playerId());
         if (player == null) {
             return;
@@ -1259,96 +1216,52 @@ public final class WirelessLinkRegistry extends SavedData {
 
         var dim = ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(pending.dimensionId()));
         var level = server.getLevel(dim);
-        if (level == null || player.serverLevel() != level || !level.isLoaded(BlockPos.of(pending.posLong()))
+        var pos = BlockPos.of(pending.posLong());
+        if (level == null || player.serverLevel() != level || !level.isLoaded(pos)
                 || (!pending.expectsPlacedPart() && (pending.expectedBlockEntity() == null
                 || pending.expectedBlockEntity().isRemoved()
-                || level.getBlockEntity(BlockPos.of(pending.posLong())) != pending.expectedBlockEntity()))) {
+                || level.getBlockEntity(pos) != pending.expectedBlockEntity()))) {
             return;
         }
 
-        if (!matchesExpectedPlacedPart(level, BlockPos.of(pending.posLong()), pending)) {
+        if (!matchesExpectedPlacedPart(level, pos, pending)) {
             return;
         }
 
-        var stack = OverloadedFrequencyCardItem.findAutoConnectCard(player).orElse(ItemStack.EMPTY);
-        if (stack.isEmpty()) {
-            if (OverloadedFrequencyCardItem.hasMultipleAutoConnectCandidates(player)) {
+        int frequencyId = meFrequencies.computeIfAbsent(player.getUUID(), ignored -> {
+            var selection = OverloadedFrequencyCardItem.selectAutoConnectCard(player);
+            if (selection.ambiguous()) {
                 player.displayClientMessage(Component.translatable("ae2lt.frequency_card.auto_ambiguous")
                         .withStyle(ChatFormatting.RED), true);
             }
-            return;
-        }
-
-        var data = OverloadedFrequencyCardItem.getData(stack);
-        if (!data.isBound() || data.frequencyId() != pending.frequencyId()) {
-            return;
-        }
+            return selection.selected().map(card -> OverloadedFrequencyCardItem.getData(card).frequencyId()).orElse(-1);
+        });
+        if (frequencyId <= 0 || frequencyId != pending.frequencyId()) return;
 
         var manager = WirelessFrequencyManager.get();
-        var frequency = manager == null ? null : manager.getFrequency(data.frequencyId());
+        var frequency = manager == null ? null : manager.getFrequency(frequencyId);
         if (frequency == null || !frequency.canPlayerAccess(player, "")) {
             return;
         }
 
-        if (!PlayerWorldActions.mayInteract(
-                player, level, BlockPos.of(pending.posLong()))) return;
-        var nativeFeedback = autoConnectNativeFrequencyHost(level, BlockPos.of(pending.posLong()), data.frequencyId());
-        if (nativeFeedback.isPresent()) {
-            var feedback = nativeFeedback.get();
-            if (!"ae2lt.frequency_card.auto_silent_skip".equals(feedback.translationKey())
-                    && feedback.style() != ChatFormatting.GREEN) {
-                player.displayClientMessage(Component.translatable(feedback.translationKey(), feedback.args())
-                        .withStyle(feedback.style()), true);
-            }
-            return;
+        if (!PlayerWorldActions.mayInteract(player, level, pos)) return;
+        var be = level.getBlockEntity(pos);
+        ActionFeedback feedback;
+        if (be instanceof FrequencyBindingHost host && !(be instanceof WirelessOverloadedControllerBlockEntity)) {
+            feedback = useNativeHost(host, frequencyId, level, true);
+        } else {
+            var target = resolveTarget(level, pos, parseDirection(pending.sideName()), null).target();
+            if (target == null) return;
+            var handled = handledClusters.computeIfAbsent(frequencyId, ignored -> PhysicalGridCluster.newIdentityNodeSet());
+            if (handled.contains(target.node())) return;
+            var cluster = inspectCluster(target, server);
+            handled.addAll(cluster.nodes());
+            feedback = connectOrDisconnectTarget(player, frequencyId, level, pos, target, true, cluster);
         }
-
-        Direction side = parseDirection(pending.sideName());
-        var resolution = resolveTarget(level, BlockPos.of(pending.posLong()), side, null);
-        if (resolution.target() == null) {
-            return;
-        }
-
-        var feedback = connectOrDisconnectTarget(
-                player,
-                data.frequencyId(),
-                level,
-                BlockPos.of(pending.posLong()),
-                resolution.target(),
-                true,
-                handledClusters.computeIfAbsent(data.frequencyId(), ignored -> PhysicalGridCluster.newIdentityNodeSet()));
-        if (!"ae2lt.frequency_card.auto_silent_skip".equals(feedback.translationKey())
-                && feedback.style() != ChatFormatting.GREEN) {
+        if (feedback.style() != ChatFormatting.GREEN) {
             player.displayClientMessage(Component.translatable(feedback.translationKey(), feedback.args())
                     .withStyle(feedback.style()), true);
         }
-    }
-
-    private Optional<ActionFeedback> autoConnectNativeFrequencyHost(ServerLevel level, BlockPos pos, int frequencyId) {
-        var be = level.getBlockEntity(pos);
-        if (!(be instanceof com.moakiee.ae2lt.api.frequency.FrequencyBindingHost host)
-                || be instanceof WirelessOverloadedControllerBlockEntity) {
-            return Optional.empty();
-        }
-
-        int currentFrequency = host.getFrequencyId();
-        if (currentFrequency <= 0) {
-            var safety = evaluateNativeHostSafety(host, frequencyId, level.getServer());
-            if (safety == NativeHostSafety.PENDING) {
-                host.setFrequency(frequencyId);
-                return Optional.of(feedbackForNativeHostSafety(safety, true, frequencyId));
-            }
-            if (safety != NativeHostSafety.READY) {
-                return Optional.of(feedbackForNativeHostSafety(safety, true, frequencyId));
-            }
-            host.setFrequency(frequencyId);
-            return Optional.of(ActionFeedback.green(
-                    "ae2lt.frequency_card.connected",
-                    frequencyDisplayName(frequencyId)));
-        }
-        return Optional.of(currentFrequency == frequencyId
-                ? ActionFeedback.green("ae2lt.frequency_card.auto_silent_skip")
-                : ActionFeedback.red("ae2lt.frequency_card.other_frequency"));
     }
 
     private ActionFeedback feedbackForNativeHostSafety(
@@ -1391,7 +1304,7 @@ public final class WirelessLinkRegistry extends SavedData {
     }
 
     private NativeHostSafety evaluateNativeHostSafety(
-            com.moakiee.ae2lt.api.frequency.FrequencyBindingHost host,
+            FrequencyBindingHost host,
             int frequencyId,
             MinecraftServer server) {
         var manager = WirelessFrequencyManager.get();

@@ -8,8 +8,10 @@ import appeng.core.definitions.AEBlocks;
 import com.moakiee.ae2lt.blockentity.AdvancedWirelessOverloadedControllerBlockEntity;
 import com.moakiee.ae2lt.grid.FrequencySecurityLevel;
 import com.moakiee.ae2lt.grid.WirelessFrequencyManager;
+import com.moakiee.ae2lt.item.ManualConnectionMode;
 import com.moakiee.ae2lt.item.OverloadedFrequencyCardItem;
 import com.moakiee.ae2lt.menu.FrequencyMenu;
+import com.moakiee.ae2lt.network.CycleFrequencyCardModePacket;
 import com.moakiee.ae2lt.network.FrequencyCardUsePacket;
 import com.moakiee.ae2lt.network.SelectFrequencyPacket;
 import com.moakiee.ae2lt.registry.ModBlocks;
@@ -65,7 +67,8 @@ public final class FrequencyCardGameTests {
         card.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,
                 net.minecraft.world.item.component.CustomData.of(legacy));
         var migrated = OverloadedFrequencyCardItem.getData(card);
-        h.assertTrue(migrated.autoConnect() && migrated.autoConnectEnergy(), "legacy combined setting must survive migration");
+        h.assertTrue(migrated.autoConnect() && !migrated.autoConnectEnergy() && migrated.manualMode() == ManualConnectionMode.BOTH,
+                "a legacy ME setting enabled FE or changed the default mode");
         player.setItemInHand(InteractionHand.MAIN_HAND, card);
         for (boolean channels : new boolean[] {false, true}) for (boolean energy : new boolean[] {false, true}) {
             var data = migrated.withAutoConnect(channels).withAutoConnectEnergy(energy);
@@ -79,18 +82,31 @@ public final class FrequencyCardGameTests {
             h.assertTrue(rebound.autoConnect() == channels && rebound.autoConnectEnergy() == energy,
                     "rebinding reset independent preferences");
         }
-        var foreign = migrated.bindFrequency(12, "minecraft:overworld", 0, UUID.randomUUID());
+        var foreign = migrated.withAutoConnectEnergy(true).bindFrequency(12, "minecraft:overworld", 0, UUID.randomUUID());
         OverloadedFrequencyCardItem.setData(card, foreign);
         h.assertTrue(OverloadedFrequencyCardItem.findAutoConnectCard(player).isEmpty()
                 && OverloadedFrequencyCardItem.findAutoConnectEnergyCard(player).isEmpty(), "foreign card admitted automatic connections");
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), h.getLevel().registryAccess());
         try {
-            for (boolean energy : new boolean[] {false, true}) {
-                var packet = com.moakiee.ae2lt.network.ToggleFrequencyCardAutoConnectPacket.forTerminalCard(energy);
-                packet.write(buffer);
-                h.assertTrue(packet.equals(com.moakiee.ae2lt.network.ToggleFrequencyCardAutoConnectPacket.decode(buffer)),
-                        "toggle target lost in packet roundtrip");
+            for (boolean forward : new boolean[] {false, true}) {
+                var packet = new CycleFrequencyCardModePacket(InteractionHand.MAIN_HAND, forward);
+                CycleFrequencyCardModePacket.STREAM_CODEC.encode(buffer, packet);
+                h.assertTrue(packet.equals(CycleFrequencyCardModePacket.STREAM_CODEC.decode(buffer)), "mode packet roundtrip");
+                CycleFrequencyCardModePacket.handle(packet, context(player));
+                h.assertTrue(OverloadedFrequencyCardItem.getData(card).equals(foreign), "changed another owner's mode");
             }
+            OverloadedFrequencyCardItem.setData(card, migrated);
+            var next = new CycleFrequencyCardModePacket(InteractionHand.MAIN_HAND, true);
+            CycleFrequencyCardModePacket.handle(next, context(player));
+            h.assertTrue(OverloadedFrequencyCardItem.getData(card.copy()).equals(migrated.withManualMode(ManualConnectionMode.ME)),
+                    "scroll changed auto flags or lost the mode");
+            FrequencyMenu.openHeldCard(player, InteractionHand.MAIN_HAND);
+            var menu = (FrequencyMenu) player.containerMenu;
+            menu.receiveClientAction("toggleAutoConnectEnergy", null);
+            h.assertTrue(menu.isAutoConnect() && menu.isAutoConnectEnergy(), "FE switch not synchronized");
+            menu.receiveClientAction("toggleAutoConnect", null);
+            h.assertTrue(!menu.isAutoConnect() && menu.isAutoConnectEnergy()
+                    && menu.readCardData().manualMode() == ManualConnectionMode.ME, "GUI changed the wrong setting");
         } finally { buffer.release(); }
         h.succeed();
     }
@@ -146,6 +162,25 @@ public final class FrequencyCardGameTests {
                 h.assertTrue(result == net.minecraft.world.InteractionResult.FAIL
                         && OverloadedFrequencyCardItem.getData(card).equals(foreign), "non-BE clear bypassed card ownership");
             }
+        }
+        h.succeed();
+    }
+
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty")
+    public static void tooltipSeparatesModeAndPlacementFromAvailableActions(GameTestHelper h) {
+        var stack = new ItemStack(ModItems.OVERLOADED_FREQUENCY_CARD.get());
+        var lines = new ArrayList<net.minecraft.network.chat.Component>();
+        for (boolean bound : new boolean[] {false, true}) {
+            if (bound) OverloadedFrequencyCardItem.bindFrequency(stack, 12, h.getLevel().dimension(), C, UUID.randomUUID());
+            lines.clear();
+            stack.getItem().appendHoverText(stack, net.minecraft.world.item.Item.TooltipContext.EMPTY, lines,
+                    net.minecraft.world.item.TooltipFlag.NORMAL);
+            String prefix = "tooltip.ae2lt.frequency_card.";
+            h.assertTrue(findTranslation(lines.get(1), prefix + "manual") != null
+                    && findTranslation(lines.get(2), prefix + "automatic") != null
+                    && lines.size() == (bound ? 4 : 5), "incorrect compact tooltip");
+            h.assertTrue(findTranslation(lines.getLast(), prefix + "scroll") != null, "missing mode control");
+            h.assertTrue(bound || findTranslation(lines.get(3), prefix + "bind_hint") != null, "missing binding hint");
         }
         h.succeed();
     }
@@ -232,6 +267,53 @@ public final class FrequencyCardGameTests {
             });
         });
     }
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 110)
+    public static void controllerConflictDoesNotBlockFeAndRetryKeepsPower(GameTestHelper h) {
+        var f = fixture(h);
+        h.setBlock(TARGET, AEBlocks.DRIVE.block());
+        h.setBlock(TARGET.east(), AEBlocks.CONTROLLER.block());
+        var pos = h.absolutePos(TARGET);
+        var level = h.getLevel();
+        var endpoints = WirelessEnergyEndpoints.get(level.getServer());
+        h.runAfterDelay(40, () -> {
+            use(f, pos, false);
+            h.assertTrue(findTranslation(f.player.feedback, "ae2lt.frequency_card.controller_conflict") != null
+                    && endpoints.isBound(level, pos, f.frequency), "ME conflict blocked FE: " + f.player.feedback);
+            use(f, pos, false);
+            h.assertTrue(endpoints.isBound(level, pos, f.frequency), "retrying the missing ME link disconnected FE");
+            h.succeed();
+        });
+    }
+
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 110)
+    public static void manualModesFillMissingLinksBeforeDisconnectingBoth(GameTestHelper h) {
+        var f = fixture(h);
+        h.setBlock(TARGET, AEBlocks.DRIVE.block());
+        var pos = h.absolutePos(TARGET);
+        var level = h.getLevel();
+        var card = f.player.getMainHandItem();
+        var data = OverloadedFrequencyCardItem.getData(card).withAutoConnect(true).withAutoConnectEnergy(true);
+        var endpoints = WirelessEnergyEndpoints.get(level.getServer());
+        var links = com.moakiee.ae2lt.grid.wirelesslink.WirelessLinkRegistry.get(level.getServer());
+        var hit = new Vec3(pos.getX() + .5, pos.getY() + .5, pos.getZ());
+        h.runAfterDelay(40, () -> {
+            var modes = List.of(ManualConnectionMode.ME, ManualConnectionMode.BOTH, ManualConnectionMode.ME,
+                    ManualConnectionMode.BOTH, ManualConnectionMode.FE, ManualConnectionMode.BOTH, ManualConnectionMode.BOTH);
+            boolean[] me = {true, true, false, true, true, true, false};
+            boolean[] fe = {false, true, true, true, false, true, false};
+            for (int i = 0; i < modes.size(); i++) {
+                var before = data.withManualMode(modes.get(i));
+                OverloadedFrequencyCardItem.setData(card, before);
+                use(f, pos, false);
+                h.assertTrue(links.inspectTarget(level, pos, Direction.NORTH, hit).isPresent() == me[i]
+                        && endpoints.isBound(level, pos, f.frequency) == fe[i],
+                        "wrong link state after click " + i + ": " + f.player.feedback);
+                h.assertTrue(before.equals(OverloadedFrequencyCardItem.getData(card)), "right click modified card settings");
+            }
+            h.succeed();
+        });
+    }
+
     @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 110)
     public static void jadeShowsMeAndFeConnectionsIndependentlyWithoutEnergyIo(GameTestHelper h) {
         var f = fixture(h);
