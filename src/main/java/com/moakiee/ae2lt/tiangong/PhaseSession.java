@@ -36,6 +36,9 @@ public final class PhaseSession {
     UUID token;
     long revision;
     PhaseActions context;
+    PhaseExchange preview;
+    final java.util.Set<String> orderPresets = new java.util.LinkedHashSet<>();
+    final java.util.Set<net.minecraft.world.item.Item> excluded = new java.util.HashSet<>();
     String export = "";
     String confirm = "";
     Component status = Component.empty();
@@ -71,6 +74,11 @@ public final class PhaseSession {
     @SubscribeEvent
     public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) OPEN.remove(player.getUUID());
+    }
+
+    static void refreshOrders(ServerPlayer player) {
+        var session = OPEN.get(player.getUUID());
+        if (session != null && !session.wheel && !session.orderPresets.isEmpty() && session.valid()) session.send();
     }
 
     private boolean validStation() {

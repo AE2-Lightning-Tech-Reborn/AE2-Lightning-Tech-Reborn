@@ -34,6 +34,102 @@ import com.moakiee.ae2lt.registry.ModItems;
 @PrefixGameTestTemplate(false)
 public final class TiangongGameTests {
     @GameTest(template = "empty")
+    public static void exchange(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "PhaseImport"));
+        var store = PhaseStorage.get(player);
+        var bank = store.own(player);
+        var ctx = new PhaseActions(player, player.getUUID(), bank);
+        var tool = PhaseProfile.Setup.DEFAULT.tool(ToolSettings.DEFAULT.withForm(Form.RAILGUN));
+        var gun = tool.gun().withTerrain(true).withSound(false);
+        var night = ModItems.CELESTWEAVE_SUBMODULE_NIGHT_VISION.toStack();
+        var head = new PhaseProfile.Setup(ToolSettings.DEFAULT, Map.of(PhaseResolver.id(night), 1),
+                Map.of("night_vision", "true"), gun);
+        var first = new PhaseProfile.Preset("A", Gear.TOOL, Map.of(Gear.TOOL, tool, Gear.HEAD, head));
+        var second = new PhaseProfile.Preset("B", Gear.HEAD, Map.of(Gear.TOOL, tool, Gear.HEAD, head));
+        var bundle = new PhaseExchange(List.of(first, second), Map.of("g", List.of("HEAD:@night_vision")), List.of("p:A", "g:g"));
+        var decoded = PhaseExchange.parse(bundle.encode());
+        helper.assertTrue(bundle.equals(decoded) && decoded.merge(ctx.profile), "import");
+        helper.assertTrue(!decoded.merge(ctx.profile) && ctx.profile.presets.size() == 2
+                && ctx.profile.current.isEmpty(), "import does not overwrite or apply");
+        helper.assertTrue(PhaseExchange.parse("AE2LT/2/{}") == null && PhaseExchange.parse("AE2LT/1/[") == null, "bad imports");
+        var demand = PhaseOrders.demand(ctx, ctx.profile.presets).items();
+        helper.assertTrue(demand.get(ModItems.PHASE_MODULE.get()) == 2
+                && demand.get(ModItems.RAILGUN_FORM_MODULE.get()) == 1 && demand.get(night.getItem()) == 1, "shared maximum");
+        helper.assertTrue(!demand.containsKey(ModItems.ELECTROMAGNETIC_RAILGUN.get()), "no extra weapon");
+        helper.assertTrue(PhaseOrders.remaining(6, 2, 1, 1) == 2 && PhaseOrders.remaining(6, 2, 1, 3) == 0, "in flight");
+        for (int i = 2; i < 16; i++) helper.assertTrue(ctx.profile.save(
+                new PhaseProfile.Preset("P" + i, Gear.HEAD, first.targets()), -1, false), "fill");
+        helper.assertTrue(!ctx.profile.save(new PhaseProfile.Preset("P16", Gear.HEAD, first.targets()), -1, false), "limit");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void shared(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var a = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "OwnerQA"));
+        var b = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "GuestQA"));
+        var store = PhaseStorage.get(a);
+        var bank = store.own(a);
+        var board = a.getScoreboard();
+        var team = board.addPlayerTeam("phase" + a.getId());
+        board.addPlayerToTeam(a.getScoreboardName(), team);
+        board.addPlayerToTeam(b.getScoreboardName(), team);
+        try {
+            helper.assertTrue(store.access(b, a.getUUID()) == bank, "same team");
+            var registry = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+            var fortune = registry.getOrThrow(Enchantments.FORTUNE);
+            var silk = registry.getOrThrow(Enchantments.SILK_TOUCH);
+            var efficiency = registry.getOrThrow(Enchantments.EFFICIENCY);
+            var spells = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+            spells.set(fortune, 3);
+            spells.set(silk, 1);
+            spells.set(efficiency, 5);
+            var book = Items.ENCHANTED_BOOK.getDefaultInstance();
+            book.set(DataComponents.STORED_ENCHANTMENTS, spells.toImmutable());
+            bank.deposit(book);
+            bank.deposit(ModItems.TRIDENT_FORM_MODULE.toStack());
+            for (var player : List.of(a, b)) {
+                var tool = ModItems.TIANGONG.toStack();
+                tool.set(ModDataComponents.PHASE_OWNER, a.getUUID());
+                player.setItemInHand(InteractionHand.MAIN_HAND, tool);
+                var ctx = new PhaseActions(player, a.getUUID(), bank);
+                helper.assertTrue(ctx.form(Form.TRIDENT), "shared trident");
+                PhaseRuntime.refresh(player);
+                helper.assertTrue(Form.of(tool) == Form.TRIDENT, "trident exposed");
+                helper.assertTrue(ctx.form(Form.PICK), "pick");
+                var plan = ToolSettings.DEFAULT.withForm(Form.PICK).withEffects(
+                        List.of(PhaseEnchantments.key(player == a ? fortune : silk)));
+                ctx.edit(Map.of(Gear.TOOL, PhaseProfile.Setup.DEFAULT.tool(plan)));
+                PhaseRuntime.refresh(player);
+            }
+            helper.assertTrue(a.getMainHandItem().getEnchantmentLevel(fortune) == 3
+                    && b.getMainHandItem().getEnchantmentLevel(fortune) == 0
+                    && b.getMainHandItem().getEnchantmentLevel(silk) == 1, "independent selections");
+            var ctx = new PhaseActions(a, a.getUUID(), bank);
+            var f = new PhaseActions.Switch(Gear.TOOL, PhaseEnchantments.key(fortune), fortune.value().description(), true);
+            var e = new PhaseActions.Switch(Gear.TOOL, PhaseEnchantments.key(efficiency), efficiency.value().description(), false);
+            var t = new PhaseActions.Switch(Gear.TOOL, PhaseEnchantments.key(silk), silk.value().description(), false);
+            var switches = Map.of(f.id(), f, e.id(), e, t.id(), t);
+            helper.assertTrue(!ctx.toggle(List.of(f.id(), t.id()), switches).possible(), "incompatible");
+            var toggle = ctx.toggle(List.of(f.id(), e.id()), switches);
+            helper.assertTrue(toggle.possible() && toggle.on() == 1 && ctx.edit(toggle.changes()), "complete group");
+            PhaseRuntime.refresh(a);
+            helper.assertTrue(a.getMainHandItem().getEnchantmentLevel(efficiency) == 5
+                    && a.getMainHandItem().getEnchantmentLevel(fortune) == 3, "group effects");
+            board.removePlayerFromTeam(b.getScoreboardName(), team);
+            PhaseRuntime.refresh(b);
+            helper.assertTrue(b.getMainHandItem().getEnchantmentLevel(silk) == 0, "left team");
+            helper.assertTrue(bank.withdraw(a, 0), "withdraw");
+            PhaseRuntime.refresh(a);
+            helper.assertTrue(a.getMainHandItem().getEnchantmentLevel(fortune) == 0, "no stale enchantment");
+        } finally {
+            board.removePlayerTeam(team);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void switching(GameTestHelper helper) {
         var level = helper.getLevel();
         var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "PhaseSwitch"));

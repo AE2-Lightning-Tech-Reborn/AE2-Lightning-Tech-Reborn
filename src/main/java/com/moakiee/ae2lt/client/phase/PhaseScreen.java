@@ -27,6 +27,7 @@ final class PhaseScreen extends Screen {
     private int dragging = -1;
     private Row manage;
     private boolean pending;
+    private String pasted = "";
 
     PhaseScreen(View view) {
         super(view.title());
@@ -84,6 +85,19 @@ final class PhaseScreen extends Screen {
     }
 
     @Override
+    public boolean keyPressed(int key, int scan, int modifiers) {
+        if (page == Page.ORDERS && isPaste(key)) {
+            String text = minecraft.keyboardHandler.getClipboard().strip();
+            if (text.startsWith("AE2LT/") && text.length() <= 30000) {
+                pasted = text;
+                input.setValue("AE2LT/…");
+                return true;
+            }
+        }
+        return super.keyPressed(key, scan, modifiers);
+    }
+
+    @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (manage != null) {
             int index = (int) (my - height / 2.0 + 66) / LINE;
@@ -112,7 +126,13 @@ final class PhaseScreen extends Screen {
         else if (button == 1 && page == Page.PRESETS && row.alternate() >= 0) manage = row;
         else if (button == 1) send(row.alternate(), 0);
         else if ((page == Page.MINING || page == Page.WHEEL) && row.alternate() >= 0) dragging = i;
-        else send(row.click(), 0);
+        else if (page == Page.ORDERS && row.icon() == net.minecraft.world.item.Items.PAPER && !pasted.isEmpty()
+                && !pending && input.getValue().equals("AE2LT/…")) {
+            pending = true;
+            PacketDistributor.sendToServer(new PhasePackets.Request(view.session(), row.click(), false, pasted, 0));
+            pasted = "";
+            input.setValue("");
+        } else send(row.click(), 0);
         return true;
     }
 

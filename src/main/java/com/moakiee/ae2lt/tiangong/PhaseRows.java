@@ -48,6 +48,7 @@ final class PhaseRows {
             storage();
             priorities();
             modules();
+            exchange();
         }
         forms();
         effects();
@@ -89,6 +90,59 @@ final class PhaseRows {
     private void shortcut(String key, Row row) {
         shortcuts.put(key, row);
         if (!s.wheel) rows.add(row);
+    }
+
+    private void exchange() {
+        var selected = selectedPresets();
+        if (!selected.isEmpty()) {
+            var demand = PhaseOrders.demand(ctx, selected);
+            add(Page.ORDERS, Items.CRAFTING_TABLE, tr("order"), tr("order_hint"), 0,
+                    r -> PhaseOrders.order(s, selected), r -> true);
+            for (var entry : demand.items().entrySet()) {
+                var item = entry.getKey();
+                var line = PhaseOrders.line(s, selected, item, entry.getValue());
+                var label = Component.literal(s.excluded.contains(item) ? "☐ " : "☑ ")
+                        .append(item.getDescription()).append(" · ").append(tr(line.status()));
+                var details = tr("counts", line.required(), line.installed(), line.available(), line.pending(), line.amount());
+                add(Page.ORDERS, item, label, details, line.amount() == 0 ? 1 : line.status().equals("ready") ? 0 : -1,
+                        r -> { if (!s.excluded.remove(item)) s.excluded.add(item); return true; }, null);
+            }
+            for (String missing : demand.manual())
+                add(Page.ORDERS, Items.BARRIER, Component.literal(missing), tr("manual"), -1, null, null);
+        }
+        add(Page.ORDERS, Items.BOOK, tr("all_export"), tr("share_hint"), 0,
+                r -> PhaseExchange.export(s, profile.presets, true), null);
+        add(Page.ORDERS, Items.WRITABLE_BOOK, tr("custom_export"), tr("share_hint"), 0,
+                r -> !profile.custom.isEmpty() && PhaseExchange.export(s, List.of(new Preset(
+                        r.input().isBlank() || r.input().length() > 32 ? "Custom" : r.input(), s.gear, profile.custom)), false), null);
+        add(Page.ORDERS, Items.PAPER, tr("import"), tr("paste_hint"), 0,
+                r -> PhaseExchange.preview(s, r.input()), null);
+        if (s.preview != null) {
+            var preview = s.preview;
+            for (var line : preview.details(ctx)) add(Page.ORDERS, Items.MAP, line, tr("changes"), 0, null, null);
+            add(Page.ORDERS, Items.LIME_DYE, tr("confirm_import"), tr("changes"), 0, r -> {
+                if (!preview.merge(profile)) {
+                    s.status = tr("conflict");
+                    return false;
+                }
+                s.preview = null;
+                return true;
+            }, r -> { s.preview = null; return true; });
+        }
+        for (var preset : profile.presets) {
+            String name = preset.name();
+            add(Page.ORDERS, preset.icon().item(), Component.literal(name), tr("select_hint"),
+                    s.orderPresets.contains(name) ? 1 : 0, r -> {
+                        if (!s.orderPresets.remove(name)) s.orderPresets.add(name);
+                        return true;
+                    }, r -> PhaseExchange.export(s, List.of(preset), false));
+        }
+        add(Page.ORDERS, Items.KNOWLEDGE_BOOK, tr("export_selection"), tr("select_hint"), 0,
+                r -> !s.orderPresets.isEmpty() && PhaseExchange.export(s, selectedPresets(), false), null);
+    }
+
+    private List<Preset> selectedPresets() {
+        return profile.presets.stream().filter(p -> s.orderPresets.contains(p.name())).toList();
     }
 
     private void equipment() {
