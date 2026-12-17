@@ -119,6 +119,13 @@ public final class PhaseActions {
             Gear gear = member.gear();
             var old = changes.getOrDefault(gear, profile.get(gear));
             String key = member.key();
+            if (key.startsWith("affix/")) {
+                var options = new LinkedHashMap<>(old.options());
+                if (enable) options.put(key, "1");
+                else options.remove(key);
+                changes.put(gear, new Setup(old.tool(), old.modules(), options, old.gun()));
+                continue;
+            }
             if (key.startsWith("@")) {
                 var options = new LinkedHashMap<>(old.options());
                 options.put(key.substring(1), Boolean.toString(enable));
@@ -126,6 +133,14 @@ public final class PhaseActions {
                 continue;
             }
             var effects = new ArrayList<>(old.tool().enabled());
+            var minimum = new LinkedHashMap<>(old.tool().minimum());
+            if (key.startsWith("!")) {
+                if (enable) effects.remove(key);
+                else if (!effects.contains(key)) effects.add(key);
+                if (effects.size() > 128) return new Toggle(Map.of(), List.of(member.name()), on, false);
+                changes.put(gear, old.tool(old.tool().withEffects(effects)));
+                continue;
+            }
             if (enable) {
                 var enchant = index.get(key);
                 if (enchant == null) return new Toggle(Map.of(), List.of(member.name()), on, false);
@@ -137,9 +152,12 @@ public final class PhaseActions {
                     effects.remove(other);
                 }
                 if (!effects.contains(key)) effects.add(key);
+                minimum.put(key, books.getLevel(enchant));
             } else effects.remove(key);
             if (effects.size() > 128) return new Toggle(Map.of(), List.of(member.name()), on, false);
-            changes.put(gear, old.tool(old.tool().withEffects(effects)));
+            var tool = old.tool();
+            changes.put(gear, old.tool(new ToolSettings(tool.form(), tool.mining(), tool.use(), tool.a(), tool.b(),
+                    effects, minimum)));
         }
         return new Toggle(changes, disabled, on, preview(changes).valid());
     }

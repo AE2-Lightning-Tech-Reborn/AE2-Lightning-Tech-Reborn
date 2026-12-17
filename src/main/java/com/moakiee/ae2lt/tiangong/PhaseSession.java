@@ -104,6 +104,7 @@ public final class PhaseSession {
             switch (request.action()) {
                 case PhasePackets.OPEN, PhasePackets.WHEEL -> open(player, null, request.action() == PhasePackets.WHEEL);
                 case PhasePackets.RESET -> reset(player);
+                case PhasePackets.SHORTCUT -> shortcut(player, request.position());
             }
             return;
         }
@@ -139,6 +140,22 @@ public final class PhaseSession {
             OPEN.remove(player.getUUID());
             if (!ok) player.displayClientMessage(session.status, true);
         } else session.send();
+    }
+
+    private static void shortcut(ServerPlayer player, int index) {
+        if (index < 0 || index >= 8) return;
+        var s = new PhaseSession(player, null, true);
+        var store = PhaseStorage.get(player);
+        var bank = store.access(player, s.owner);
+        if (bank == null) return;
+        s.context = new PhaseActions(player, s.owner, bank);
+        var entries = new PhaseRows(s).build();
+        if (index >= entries.size()) return;
+        int action = entries.get(index).click();
+        if (action >= 0 && s.actions.get(action).test(new Request(PhasePackets.START, action, false, "", 0))) {
+            store.setDirty();
+            PhaseRuntime.refresh(player);
+        } else player.displayClientMessage(tr("failed"), true);
     }
 
     private static void reset(ServerPlayer player) {

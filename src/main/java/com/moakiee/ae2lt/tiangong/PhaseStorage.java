@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
@@ -25,7 +26,7 @@ public final class PhaseStorage extends SavedData {
     private static final Codec<UUID> ID = Codec.STRING.xmap(UUID::fromString, UUID::toString);
     private static final Codec<Bank> BANK = RecordCodecBuilder.create(i -> i.group(
             Codec.STRING.fieldOf("owner").forGetter(b -> b.ownerName),
-            ItemStack.CODEC.listOf().fieldOf("originals").forGetter(b -> b.originals),
+            Codec.either(ItemStack.CODEC, CompoundTag.CODEC).listOf().fieldOf("originals").forGetter(Bank::stored),
             Codec.unboundedMap(ID, PhaseProfile.CODEC).fieldOf("profiles").forGetter(b -> b.profiles)
     ).apply(i, Bank::new));
     private static final Codec<Map<UUID, Bank>> BANKS = Codec.unboundedMap(ID, BANK);
@@ -33,14 +34,26 @@ public final class PhaseStorage extends SavedData {
 
     public static final class Bank {
         String ownerName;
-        final List<ItemStack> originals;
+        final List<ItemStack> originals = new ArrayList<>();
+        // Keep raw records for missing optional mods until the registry can decode them again.
+        final List<CompoundTag> unavailable = new ArrayList<>();
         final Map<UUID, PhaseProfile> profiles;
         long revision;
 
-        Bank(String name, List<ItemStack> originals, Map<UUID, PhaseProfile> profiles) {
+        Bank(String name, List<Either<ItemStack, CompoundTag>> stored, Map<UUID, PhaseProfile> profiles) {
             ownerName = name;
-            this.originals = new ArrayList<>(originals);
+            for (var record : stored) {
+                record.left().ifPresent(originals::add);
+                record.right().ifPresent(unavailable::add);
+            }
             this.profiles = new LinkedHashMap<>(profiles);
+        }
+
+        private List<Either<ItemStack, CompoundTag>> stored() {
+            var result = new ArrayList<Either<ItemStack, CompoundTag>>();
+            for (var stack : originals) result.add(Either.left(stack));
+            for (var raw : unavailable) result.add(Either.right(raw));
+            return result;
         }
 
         public boolean permits(ServerPlayer player) {
@@ -53,7 +66,7 @@ public final class PhaseStorage extends SavedData {
         }
 
         boolean deposit(ItemStack stack) {
-            if (originals.size() >= CAPACITY || !accepts(stack)) return false;
+            if (originals.size() + unavailable.size() >= CAPACITY || !accepts(stack)) return false;
             if (ModItems.MYTHIC_MODULE != null && stack.is(ModItems.MYTHIC_MODULE)
                     && originals.stream().anyMatch(i -> i.is(ModItems.MYTHIC_MODULE))) return false;
             originals.add(stack.split(1));

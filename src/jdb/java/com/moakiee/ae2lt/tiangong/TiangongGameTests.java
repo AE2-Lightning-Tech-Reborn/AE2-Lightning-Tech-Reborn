@@ -8,6 +8,7 @@ import com.mojang.authlib.GameProfile;
 import io.netty.buffer.Unpooled;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
@@ -17,11 +18,13 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -129,6 +132,9 @@ public final class TiangongGameTests {
         var bundle = new PhaseExchange(List.of(first, second), Map.of("g", List.of("HEAD:@night_vision")), List.of("p:A", "g:g"));
         var decoded = PhaseExchange.parse(bundle.encode());
         helper.assertTrue(bundle.equals(decoded) && decoded.merge(ctx.profile), "import");
+        var subset = decoded.revise(second, null).revise(first, "C");
+        helper.assertTrue(subset.phases().size() == 1 && subset.wheel().contains("p:C")
+                && !subset.wheel().contains("p:A") && decoded.phases().size() == 2, "rename and omit only in preview");
         helper.assertTrue(!decoded.merge(ctx.profile) && ctx.profile.presets.size() == 2
                 && ctx.profile.current.isEmpty(), "import does not overwrite or apply");
         helper.assertTrue(PhaseExchange.parse("AE2LT/2/{}") == null && PhaseExchange.parse("AE2LT/1/[") == null, "bad imports");
@@ -196,6 +202,23 @@ public final class TiangongGameTests {
             PhaseRuntime.refresh(a);
             helper.assertTrue(a.getMainHandItem().getEnchantmentLevel(efficiency) == 5
                     && a.getMainHandItem().getEnchantmentLevel(fortune) == 3, "group effects");
+            var saved = ctx.profile.get(Gear.TOOL);
+            var preset = new PhaseProfile.Preset("Fortune", Gear.TOOL, Map.of(Gear.TOOL, saved));
+            ctx.profile.save(preset, -1, false);
+            var session = new PhaseSession(a, null, false);
+            session.context = ctx;
+            var weaker = new ItemEnchantments.Mutable(spells.toImmutable());
+            weaker.set(fortune, 2);
+            var lower = Items.ENCHANTED_BOOK.getDefaultInstance();
+            lower.set(DataComponents.STORED_ENCHANTMENTS, weaker.toImmutable());
+            var next = List.of(lower);
+            helper.assertTrue(PhaseImpact.preview(session, next).getString().contains("Fortune"), "affected preset");
+            var exchange = new PhaseExchange(List.of(preset), Map.of(), List.of());
+            helper.assertTrue(exchange.equals(PhaseExchange.parse(exchange.encode())), "minimum level round trip");
+            var result = PhaseResolver.resolve(level.registryAccess(), Gear.TOOL, a.getMainHandItem(), saved,
+                    next, PhaseEnchantments.books(next));
+            helper.assertTrue(!result.missing().isEmpty() && result.levels().getLevel(fortune) == 0
+                    && result.levels().getLevel(efficiency) == 5, "required level and unaffected entry");
             board.removePlayerFromTeam(b.getScoreboardName(), team);
             PhaseRuntime.refresh(b);
             helper.assertTrue(b.getMainHandItem().getEnchantmentLevel(silk) == 0, "left team");
@@ -228,6 +251,21 @@ public final class TiangongGameTests {
         helper.assertTrue(!ctx.apply("B", missing, false) && ctx.profile.get(Gear.TOOL).equals(b), "atomic refusal");
         helper.assertTrue(ctx.apply("B", missing, true) && ctx.profile.get(Gear.TOOL).equals(a), "partial");
         helper.assertTrue(!ctx.form(Form.MACE), "module gate");
+        ctx.profile.wheel.remove("f:shovel");
+        ctx.profile.wheel.add(0, "f:shovel");
+        PhaseSession.handle(player, new PhasePackets.Request(PhasePackets.START, PhasePackets.SHORTCUT, false, "", 0));
+        helper.assertTrue(Form.of(stack) == Form.SHOVEL, "first wheel slot");
+        for (int x = 1; x <= 2; x++) {
+            var pos = helper.absolutePos(new BlockPos(x, 2, 1));
+            level.setBlockAndUpdate(pos, Blocks.DIRT.defaultBlockState());
+            var hit = new BlockHitResult(pos.getCenter(), Direction.UP, pos, false);
+            stack.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit));
+            helper.assertTrue(level.getBlockState(pos).is(Blocks.DIRT_PATH), "path");
+        }
+        helper.assertTrue(Form.of(stack) == Form.SHOVEL && !stack.isCorrectToolForDrops(Blocks.STONE.defaultBlockState()),
+                "path keeps fixed shovel");
+        PhaseSession.handle(player, new PhasePackets.Request(PhasePackets.START, PhasePackets.RESET, false, "", 0));
+        helper.assertTrue(Form.of(stack) == Form.AUTO, "reset to default");
         var session = new PhaseSession(player, null, true);
         session.context = ctx;
         session.revision = bank.revision;
@@ -298,7 +336,12 @@ public final class TiangongGameTests {
         helper.assertTrue(profile.save(new PhaseProfile.Preset("A", Gear.TOOL, profile.current), -1, true), "save");
         profile.edit(Map.of(Gear.TOOL, PhaseProfile.Setup.DEFAULT));
         helper.assertTrue(bank.profile(second).presets.isEmpty(), "per-player presets");
+        var unknown = new CompoundTag();
+        unknown.putString("id", "missingmod:gem");
+        unknown.putInt("count", 1);
+        bank.unavailable.add(unknown);
         var copy = PhaseStorage.load(store.save(new CompoundTag(), level.registryAccess()), level.registryAccess()).own(first);
+        helper.assertTrue(copy.unavailable.equals(List.of(unknown)), "missing optional item retained");
         helper.assertTrue(copy.profile(first).presets.getFirst().targets().get(Gear.TOOL).equals(plan)
                 && copy.profile(first).selected.isEmpty(), "reload");
         var tool = ModItems.TIANGONG.toStack();

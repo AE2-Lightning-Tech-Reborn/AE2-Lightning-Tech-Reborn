@@ -54,7 +54,7 @@ public final class PhaseResolver {
         }
         if (tool.a() == 0 && stock.stream().noneMatch(s -> s.is(ModItems.CONSTANT_MINING_MODULE))) {
             missing.add(Component.translatable("ae2lt.tiangong.constant_missing"));
-            tool = new ToolSettings(tool.form(), tool.mining(), tool.use(), 1, tool.b(), tool.enabled());
+            tool = new ToolSettings(tool.form(), tool.mining(), tool.use(), 1, tool.b(), tool.enabled(), tool.minimum());
         }
         var local = stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY);
         var available = PhaseEnchantments.index(books);
@@ -65,7 +65,10 @@ public final class PhaseResolver {
                 continue;
             }
             var enchant = available.get(key);
-            if (enchant == null || retained.stream().anyMatch(old -> available.containsKey(old)
+            int minimum = tool.minimum().getOrDefault(key, 1);
+            if (enchant == null || books.getLevel(enchant) < minimum) {
+                missing.add(Component.literal(key + " ≥ " + minimum));
+            } else if (retained.stream().anyMatch(old -> available.containsKey(old)
                     && !Enchantment.areCompatible(enchant, available.get(old)))) {
                 missing.add(Component.literal(key));
             } else {

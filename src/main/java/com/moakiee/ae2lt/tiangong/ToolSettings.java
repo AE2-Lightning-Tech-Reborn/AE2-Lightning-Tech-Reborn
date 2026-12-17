@@ -1,6 +1,8 @@
 package com.moakiee.ae2lt.tiangong;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -8,7 +10,12 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.level.block.state.BlockState;
 
-public record ToolSettings(Form form, List<Form> mining, List<Form> use, int a, int b, List<String> enabled) {
+public record ToolSettings(Form form, List<Form> mining, List<Form> use, int a, int b, List<String> enabled,
+                           Map<String, Integer> minimum) {
+    public ToolSettings(Form form, List<Form> mining, List<Form> use, int a, int b, List<String> enabled) {
+        this(form, mining, use, a, b, enabled, Map.of());
+    }
+
     public static final List<Form> MINING = List.of(Form.PICK, Form.AXE, Form.SHOVEL, Form.HOE, Form.SWORD, Form.SHEARS);
     public static final List<Form> USE = List.of(Form.AXE, Form.HOE, Form.SHOVEL, Form.SHEARS, Form.WRENCH);
     public static final ToolSettings DEFAULT = new ToolSettings(Form.AUTO, MINING.subList(0, 5),
@@ -20,13 +27,20 @@ public record ToolSettings(Form form, List<Form> mining, List<Form> use, int a, 
             FORM.listOf(0, USE.size()).fieldOf("use").forGetter(ToolSettings::use),
             Codec.intRange(0, 100).fieldOf("a").forGetter(ToolSettings::a),
             Codec.intRange(0, 1200).fieldOf("b").forGetter(ToolSettings::b),
-            Codec.string(1, 160).listOf(0, 128).fieldOf("enabled").forGetter(ToolSettings::enabled)
+            Codec.string(1, 160).listOf(0, 128).fieldOf("enabled").forGetter(ToolSettings::enabled),
+            Codec.unboundedMap(Codec.string(1, 160), Codec.intRange(1, 255))
+                    .optionalFieldOf("minimum", Map.of()).forGetter(ToolSettings::minimum)
     ).apply(i, ToolSettings::new));
 
     public ToolSettings {
         mining = mining.stream().filter(MINING::contains).distinct().toList();
         use = use.stream().filter(USE::contains).distinct().toList();
         enabled = enabled.stream().distinct().toList();
+        var levels = new LinkedHashMap<String, Integer>();
+        for (var id : enabled) {
+            if (!id.startsWith("!") && minimum.containsKey(id)) levels.put(id, minimum.get(id));
+        }
+        minimum = Map.copyOf(levels);
     }
 
     public Form select(BlockState state) {
@@ -46,10 +60,10 @@ public record ToolSettings(Form form, List<Form> mining, List<Form> use, int a, 
     }
 
     public ToolSettings withForm(Form next) {
-        return new ToolSettings(next, mining, use, a, b, enabled);
+        return new ToolSettings(next, mining, use, a, b, enabled, minimum);
     }
 
     public ToolSettings withEffects(List<String> next) {
-        return new ToolSettings(form, mining, use, a, b, next);
+        return new ToolSettings(form, mining, use, a, b, next, minimum);
     }
 }

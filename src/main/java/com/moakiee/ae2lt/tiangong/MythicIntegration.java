@@ -163,6 +163,28 @@ public final class MythicIntegration {
             active.add(af);
             result.put(key, "1");
         }
+        selectGems(requested, stock, result, missing);
+        if (!result.isEmpty()) result.put(LEVEL, Integer.toString(level));
+        return result;
+    }
+
+    static int missingSlots(Map<String, String> requested, List<ItemStack> stock) {
+        var missing = new ArrayList<Component>();
+        selectGems(requested, stock, new LinkedHashMap<>(), missing);
+        return missing.size();
+    }
+
+    static List<String> missingGems(Map<String, String> requested, List<ItemStack> stock) {
+        var missing = new ArrayList<Component>();
+        selectGems(requested, stock, new LinkedHashMap<>(), missing);
+        var counts = new LinkedHashMap<String, Integer>();
+        for (var name : missing) counts.merge(name.getString(), 1, Integer::sum);
+        return counts.entrySet().stream().map(e -> e.getKey() + " ×" + e.getValue()).toList();
+    }
+
+    private static void selectGems(Map<String, String> requested, List<ItemStack> stock,
+                                   Map<String, String> result, List<Component> missing) {
+        if (requested.keySet().stream().noneMatch(k -> k.startsWith("gem/"))) return;
         var gems = new ArrayList<>(stock.stream().filter(MythicIntegration::isGem)
                 .sorted(Comparator.comparingInt(i -> UnsocketedGem.of(i).purity().ordinal())).toList());
         var unique = new HashSet<ResourceLocation>();
@@ -182,8 +204,6 @@ public final class MythicIntegration {
             }
             if (!result.containsKey(slot)) missing.add(Component.literal(wanted));
         }
-        if (!result.isEmpty()) result.put(LEVEL, Integer.toString(level));
-        return result;
     }
 
     static void publish(ItemStack stack, Map<String, String> choices) {
@@ -238,15 +258,22 @@ public final class MythicIntegration {
         return InteractionResult.PASS;
     }
 
-    static void rows(PhaseSession s, List<Row> rows) {
+    static void rows(PhaseSession s, List<Row> rows, PhaseRows menu) {
         var stock = s.context.bank.originals;
         var module = module(stock);
         if (module.isEmpty()) return;
         int level = module.getOrDefault(ModDataComponents.MYTHIC_LEVEL, 0);
         var setup = s.context.profile.get(Gear.TOOL);
+        boolean manage = s.station != null && s.player.getUUID().equals(s.owner);
+        if (!s.wheel && s.gear == Gear.TOOL) gemRows(s, rows, module, setup, level, manage);
+        if (!s.context.linked(Gear.TOOL)) return;
+        affixRows(s, menu, module, setup, level);
+    }
+
+    private static void gemRows(PhaseSession s, List<Row> rows, ItemStack module, Setup setup, int level, boolean manage) {
+        var stock = s.context.bank.originals;
         var config = setup.options();
         var form = setup.tool().form();
-        boolean manage = s.station != null && s.player.getUUID().equals(s.owner);
         int count = (int) config.keySet().stream().filter(k -> k.startsWith("gem/")).count();
         int upgrade = !manage || level >= 4 ? -1 : s.action(r -> {
             if (!s.confirm("strength", tr("strength_preview", (level + 1) * 20, (level + 2) * 20))) return false;
@@ -297,6 +324,11 @@ public final class MythicIntegration {
             rows.add(new Row(Page.MODULES, original.getItem(), title, tr("gem_hint"), instance == null ? -1 : 0,
                     add, improve, -1, -1));
         }
+    }
+
+    private static void affixRows(PhaseSession s, PhaseRows menu, ItemStack module, Setup setup, int level) {
+        var config = setup.options();
+        var form = setup.tool().form();
         var limits = limits(form);
         for (var id : AffixRegistry.INSTANCE.getKeys().stream().sorted().toList()) {
             String key = "affix/" + id;
@@ -311,7 +343,8 @@ public final class MythicIntegration {
                     .filter(af -> af.getAffix().definition().type() == type).sorted(Comparator.comparing(af -> af.affix().getId())).toList();
             var title = tr(type.getSerializedName()).copy().append(" " + selected.size() + "/" + limit + " · ")
                     .append(instance.getName(true));
-            rows.add(new Row(Page.MODULES, module.getItem(), title, Component.literal(id.toString()), on ? 1 : 0,
+            var member = new PhaseActions.Switch(Gear.TOOL, key, title, on);
+            menu.affix(member, module.getItem(), Component.literal(id.toString()),
                     s.action(r -> {
                         if (on) return edit(s, setup, key, null);
                         var next = new LinkedHashMap<>(config);
@@ -348,7 +381,7 @@ public final class MythicIntegration {
                         }
                         next.put(key, "1");
                         return save(s, setup, next);
-                    }), -1, -1, -1));
+                    }));
         }
     }
 
@@ -389,7 +422,11 @@ public final class MythicIntegration {
                     recipe.decrementInputs(input, player.level());
                     int a = left.getCount() - input.getLeft().getCount(), b = right.getCount() - input.getRight().getCount();
                     String key = "upgrade" + gemId(first) + holder.id() + PhaseResolver.id(left) + a + PhaseResolver.id(right) + b;
-                    if (!s.confirm(key, tr("gem_upgrade", output.getHoverName(), left.getHoverName(), a, right.getHoverName(), b))) return false;
+                    var next = new ArrayList<>(stock);
+                    next.set(next.indexOf(first), output);
+                    next.remove(other.get());
+                    var message = tr("gem_upgrade", output.getHoverName(), left.getHoverName(), a, right.getHoverName(), b);
+                    if (!s.confirm(key, message.copy().append(" · ").append(PhaseImpact.preview(s, next)))) return false;
                     left.shrink(a);
                     right.shrink(b);
                     stock.set(stock.indexOf(first), output);

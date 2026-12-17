@@ -18,6 +18,7 @@ public final class PhaseKeys {
     private static final String CATEGORY = "key.categories.ae2lt";
     static final KeyMapping WHEEL = new KeyMapping("key.ae2lt.phase_wheel", GLFW.GLFW_KEY_X, CATEGORY);
     static final KeyMapping CONFIG = new KeyMapping("key.ae2lt.phase_config", GLFW.GLFW_KEY_UNKNOWN, CATEGORY);
+    private static final KeyMapping[] SHORTCUTS = new KeyMapping[8];
     private static int held;
     private static boolean waiting;
 
@@ -27,6 +28,10 @@ public final class PhaseKeys {
     public static void register(RegisterKeyMappingsEvent event) {
         event.register(WHEEL);
         event.register(CONFIG);
+        for (int i = 0; i < SHORTCUTS.length; i++) {
+            SHORTCUTS[i] = new KeyMapping("key.ae2lt.phase_slot_" + (i + 1), GLFW.GLFW_KEY_UNKNOWN, CATEGORY);
+            event.register(SHORTCUTS[i]);
+        }
         PhasePackets.display = PhaseKeys::display;
     }
 
@@ -47,6 +52,10 @@ public final class PhaseKeys {
             return;
         }
         if (CONFIG.consumeClick()) open();
+        for (int i = 0; i < SHORTCUTS.length; i++) {
+            if (SHORTCUTS[i].consumeClick()) PacketDistributor.sendToServer(
+                    new PhasePackets.Request(PhasePackets.START, PhasePackets.SHORTCUT, false, "", i));
+        }
         boolean pressed = WHEEL.consumeClick();
         if (WHEEL.isDown()) {
             if (++held == 5) {

@@ -42,7 +42,8 @@ record PhaseExchange(List<Preset> phases, Map<String, List<String>> groups, List
                 for (var entry : preset.targets().entrySet()) {
                     var target = entry.getValue();
                     if (target.modules().size() > 128 || target.options().size() > 128
-                            || target.tool().enabled().stream().anyMatch(k -> k.startsWith("!"))) return null;
+                            || target.tool().enabled().stream().anyMatch(k ->
+                            net.minecraft.resources.ResourceLocation.tryParse(k.startsWith("!") ? k.substring(1) : k) == null)) return null;
                     if (entry.getKey() != Gear.TOOL && target.tool().form() != Form.AUTO) return null;
                 }
             }
@@ -51,6 +52,23 @@ record PhaseExchange(List<Preset> phases, Map<String, List<String>> groups, List
         } catch (RuntimeException invalid) {
             return null;
         }
+    }
+
+    PhaseExchange revise(Preset preset, String rename) {
+        var selected = new ArrayList<>(phases);
+        int index = selected.indexOf(preset);
+        if (index == -1) return this;
+        var layout = new ArrayList<>(wheel);
+        if (rename == null) {
+            selected.remove(index);
+            layout.removeIf(id -> id.equals("p:" + preset.name()));
+        } else {
+            String name = rename.strip();
+            if (name.isEmpty() || name.length() > 32 || phases.stream().anyMatch(p -> p.name().equals(name))) return this;
+            selected.set(index, new Preset(name, preset.icon(), preset.targets()));
+            layout.replaceAll(id -> id.equals("p:" + preset.name()) ? "p:" + name : id);
+        }
+        return new PhaseExchange(List.copyOf(selected), groups, List.copyOf(layout));
     }
 
     boolean merge(PhaseProfile profile) {
@@ -90,18 +108,33 @@ record PhaseExchange(List<Preset> phases, Map<String, List<String>> groups, List
         return true;
     }
 
-    List<Component> details(PhaseActions ctx) {
-        var list = new ArrayList<Component>();
-        for (var preset : phases) {
-            var line = Component.literal(preset.name() + " · ");
-            preset.targets().forEach((gear, setup) -> {
-                line.append(gear.item().getDescription());
-                if (gear == Gear.TOOL) line.append(" ").append(setup.tool().form().title());
-                if (!ctx.profile.get(gear).equals(setup)) line.append(" * ");
-            });
-            line.append(ctx.preview(preset.targets()).detail());
-            list.add(line);
+    static Component details(PhaseActions ctx, Preset preset) {
+        var line = PhaseSession.tr("revise").copy();
+        preset.targets().forEach((gear, setup) -> {
+            line.append("\n").append(gear.item().getDescription());
+            var old = ctx.profile.get(gear);
+            if (gear == Gear.TOOL) {
+                line.append(" ").append(old.tool().form().title()).append(" → ").append(setup.tool().form().title());
+                line.append(" (" + old.tool().a() + ", " + old.tool().b() + ") → ("
+                        + setup.tool().a() + ", " + setup.tool().b() + ")");
+            }
+            if (!old.equals(setup)) line.append(" *");
+            diff(line, old.modules(), setup.modules());
+            diff(line, old.options(), setup.options());
+            diff(line, old.tool().minimum(), setup.tool().minimum());
+            if (!old.gun().equals(setup.gun())) line.append("\n").append(setup.gun().toString());
+        });
+        return line.append("\n").append(ctx.preview(preset.targets()).detail());
+    }
+
+    private static void diff(net.minecraft.network.chat.MutableComponent text, Map<String, ?> old, Map<String, ?> next) {
+        var keys = new java.util.TreeSet<>(old.keySet());
+        keys.addAll(next.keySet());
+        for (var key : keys) {
+            if (!java.util.Objects.equals(old.get(key), next.get(key))) {
+                text.append("\n" + key + " " + (old.containsKey(key) ? old.get(key) : "—")
+                        + " → " + (next.containsKey(key) ? next.get(key) : "—"));
+            }
         }
-        return list;
     }
 }

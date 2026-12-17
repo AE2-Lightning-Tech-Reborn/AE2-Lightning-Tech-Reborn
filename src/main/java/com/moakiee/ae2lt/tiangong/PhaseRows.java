@@ -48,9 +48,9 @@ final class PhaseRows {
             storage();
             priorities();
             modules();
-            if (ModItems.MYTHIC_MODULE != null && s.gear == Gear.TOOL) MythicIntegration.rows(s, rows);
             exchange();
         }
+        if (ModItems.MYTHIC_MODULE != null) MythicIntegration.rows(s, rows, this);
         forms();
         effects();
         presets();
@@ -120,7 +120,14 @@ final class PhaseRows {
                 r -> PhaseExchange.preview(s, r.input()), null);
         if (s.preview != null) {
             var preview = s.preview;
-            for (var line : preview.details(ctx)) add(Page.ORDERS, Items.MAP, line, tr("changes"), 0, null, null);
+            for (var preset : preview.phases()) {
+                boolean conflict = profile.presets.stream().anyMatch(p -> p.name().equals(preset.name()));
+                var title = Component.literal(preset.name());
+                if (conflict) title.append(" · ").append(tr("rename"));
+                add(Page.ORDERS, Items.MAP, title, PhaseExchange.details(ctx, preset), conflict ? -1 : 0,
+                        r -> (s.preview = preview.revise(preset, r.input())) != preview,
+                        r -> (s.preview = preview.revise(preset, null)) != preview);
+            }
             add(Page.ORDERS, Items.LIME_DYE, tr("confirm_import"), tr("changes"), 0, r -> {
                 if (!preview.merge(profile)) {
                     s.status = tr("conflict");
@@ -220,12 +227,17 @@ final class PhaseRows {
                                 && ctx.bank.deposit(stack), null);
             }
         }
+        for (var raw : ctx.bank.unavailable) {
+            add(Page.STORAGE, Items.BARRIER, Component.literal(raw.getString("id")), tr("unavailable"), -1, null, null);
+        }
         for (int i = 0; i < ctx.bank.originals.size(); i++) {
             int index = i;
             var stack = ctx.bank.originals.get(i);
             var hint = describe(PhaseEnchantments.books(List.of(stack))).copy().append(tr("stock_hint"));
             add(Page.STORAGE, stack.getItem(), tr("stored", i + 1, stack.getHoverName()), hint, 1, manage ? r -> {
-                if (!s.confirm("withdraw" + index, tr("withdraw", ctx.bank.profiles.size()))) return false;
+                var next = new ArrayList<>(ctx.bank.originals);
+                next.remove(index);
+                if (!s.confirm("withdraw" + index, tr("withdraw", PhaseImpact.preview(s, next)))) return false;
                 boolean ok = ctx.bank.withdraw(s.player, index);
                 if (ok) for (var member : s.player.server.getPlayerList().getPlayers()) PhaseRuntime.refresh(member);
                 return ok;
@@ -244,7 +256,7 @@ final class PhaseRows {
             if (values.length != 2 || !values[0].matches("[0-9]{1,3}") || !values[1].matches("[0-9]{1,4}")) return false;
             int a = Integer.parseInt(values[0]), b = Integer.parseInt(values[1]);
             if (a > 100 || b > 1200) return false;
-            var next = new ToolSettings(tool.form(), tool.mining(), tool.use(), a, b, tool.enabled());
+            var next = new ToolSettings(tool.form(), tool.mining(), tool.use(), a, b, tool.enabled(), tool.minimum());
             var target = Map.of(Gear.TOOL, old.tool(next));
             if (!ctx.preview(target).valid()) s.status = ctx.preview(target).detail();
             return ctx.edit(target);
@@ -269,7 +281,7 @@ final class PhaseRows {
         if (delta != 0) move(list, form, delta);
         else if (!list.remove(form)) list.add(form);
         return ctx.edit(Map.of(Gear.TOOL, old.tool(new ToolSettings(tool.form(), mining ? list : tool.mining(),
-                mining ? tool.use() : list, tool.a(), tool.b(), tool.enabled()))));
+                mining ? tool.use() : list, tool.a(), tool.b(), tool.enabled(), tool.minimum()))));
     }
 
     private void forms() {
@@ -334,11 +346,27 @@ final class PhaseRows {
         return true;
     }
 
+    void affix(Switch member, Item icon, Component hint, int action) {
+        var key = "s:" + member.id();
+        switches.put(member.id(), member);
+        var row = new Row(Page.MODULES, icon, member.name(), hint, member.on() ? 1 : 0, action, -1,
+                pin(key), s.action(r -> membership(member, r.input())));
+        shortcuts.put(key, row);
+        if (!s.wheel && s.gear == Gear.TOOL) rows.add(row);
+    }
+
     private void effects() {
         for (var gear : Gear.values()) {
             var setup = profile.get(gear);
             var stack = ctx.equipment.getOrDefault(gear, ItemStack.EMPTY);
             if (ctx.linked(gear)) {
+                var local = stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY);
+                for (var e : local.entrySet()) {
+                    String id = "!" + PhaseEnchantments.key(e.getKey());
+                    var name = tr("local_source", Enchantment.getFullname(e.getKey(), e.getIntValue()));
+                    var toggle = new Switch(gear, id, name, !setup.tool().enabled().contains(id));
+                    switches.put(toggle.id(), toggle);
+                }
                 for (var e : ctx.books.entrySet()) {
                     String id = PhaseEnchantments.key(e.getKey());
                     var name = Enchantment.getFullname(e.getKey(), e.getIntValue());
@@ -365,19 +393,22 @@ final class PhaseRows {
         }
         var index = PhaseEnchantments.index(ctx.books);
         for (var member : switches.values()) {
+            if (member.key().startsWith("affix/")) continue;
             String key = "s:" + member.id();
             var toggle = ctx.toggle(List.of(member.id()), switches);
             boolean armor = member.key().startsWith("@");
             var gear = member.gear();
-            boolean active = armor || PhaseEnchantments.supports(gear, profile.get(gear).tool().form(), index.get(member.key()));
+            boolean local = member.key().startsWith("!");
+            boolean active = armor || local || PhaseEnchantments.supports(gear, profile.get(gear).tool().form(), index.get(member.key()));
             var hint = gear.item().getDescription().copy().append(" · ").append(tr("effect_hint"));
-            if (!armor) hint.append(" · ").append(tr("max", index.get(member.key()).value().getMaxLevel()));
+            if (!armor && !local) hint.append(" · ").append(tr("max", index.get(member.key()).value().getMaxLevel()));
             if (!toggle.disabled().isEmpty()) {
                 hint.append("\n").append(tr("disable"));
                 toggle.disabled().forEach(name -> hint.append(name).append(" "));
             }
             var title = member.name().copy();
-            if (!active) title.append(" · ").append(tr("paused"));
+            if (!active || local && member.on() && !PhaseEnchantments.index(PhaseEnchantments.effective(
+                    ctx.equipment.get(gear))).containsKey(member.key().substring(1))) title.append(" · ").append(tr("paused"));
             Row row = new Row(armor ? Page.MODULES : Page.ENCHANT, armor ? gear.item() : Items.ENCHANTED_BOOK,
                     title, hint, member.on() ? 1 : 0, s.action(r -> toggle.possible() && ctx.edit(toggle.changes())),
                     -1, pin(key), s.action(r -> membership(member, r.input())));

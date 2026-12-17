@@ -19,7 +19,7 @@ public final class PhasePackets {
     private PhasePackets() {}
 
     public static final UUID START = new UUID(0, 0);
-    public static final int OPEN = -1, WHEEL = -2, RESET = -3, CLOSE = -4;
+    public static final int OPEN = -1, WHEEL = -2, RESET = -3, CLOSE = -4, SHORTCUT = -5;
     public static Consumer<View> display = view -> {};
 
     public enum Page {
