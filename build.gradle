@@ -14,6 +14,19 @@ def githubPackagesUser = System.getenv('GITHUB_ACTOR') ?: project.findProperty('
 def githubPackagesToken = System.getenv('GITHUB_PACKAGES_TOKEN') ?: System.getenv('GITHUB_TOKEN') ?: project.findProperty('gpr.key')
 
 repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = "PhaseIntegration"
+                url = "https://api.modrinth.com/maven"
+            }
+        }
+        filter {
+            ['apotheosis', 'placebo', 'apothic-attributes', 'apothic-spawners', 'apothic-enchanting', 'patchouli'].each {
+                includeModule 'maven.modrinth', it
+            }
+        }
+    }
     mavenLocal()
     if (githubPackagesUser && githubPackagesToken) {
         maven {
@@ -616,6 +629,15 @@ def enableVeilDevRuntime = providers.gradleProperty('ae2ltEnableVeilDevRuntime')
         .toBoolean()
 
 dependencies {
+    // Optional Apotheosis 8.9.0 APIs. Only the explicit integration run loads the mods.
+    def apoth = ['apotheosis:veL1ccTb', 'placebo:B5zbSVlT', 'apothic-attributes:64fZbLnj']
+    apoth.each { compileOnly("maven.modrinth:${it}") { transitive = false } }
+    if (providers.gradleProperty('ae2ltTestApotheosis').getOrElse('false').toBoolean()) {
+        (apoth + ['patchouli:BIogJv2D', 'apothic-spawners:pWfxcfO2', 'apothic-enchanting:JAQJkLJ1']).each {
+            runtimeOnly("maven.modrinth:${it}") { transitive = false }
+        }
+    }
+
     // Thunderbolt Core — the extracted AE2 infrastructure layer (fast crafting planner,
     // channel/batch/cell/matrix algorithms). Release CI stages this exact version from
     // GitHub Release assets; local development can use publishToMavenLocal.

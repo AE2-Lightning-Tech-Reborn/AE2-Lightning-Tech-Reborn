@@ -25,6 +25,7 @@ public final class PhaseRuntime {
     private static final Map<ServerPlayer, Map<Gear, Applied>> CACHE = new WeakHashMap<>();
 
     public static void clear(ItemStack stack) {
+        stack.remove(ModDataComponents.MYTHIC_PLAN);
         stack.remove(ModDataComponents.PHASE_ARMOR);
         stack.remove(ModDataComponents.PHASE_GUN);
         stack.remove(ModDataComponents.PHASE_ENCHANTMENTS);

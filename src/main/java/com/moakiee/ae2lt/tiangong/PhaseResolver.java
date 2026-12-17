@@ -97,7 +97,12 @@ public final class PhaseResolver {
             if (count > 0) installed.put(entry.getKey(), count);
             if (count != entry.getValue()) missing.add(Component.literal(entry.getKey() + " ×" + (entry.getValue() - count)));
         }
-        var options = gear.armor() ? validateOptions(projected, registries, target.options(), missing) : Map.<String, String>of();
+        Map<String, String> options = Map.of();
+        if (gear.armor()) options = validateOptions(projected, registries, target.options(), missing);
+        if (gear == Gear.TOOL && !target.options().isEmpty()) {
+            if (ModItems.MYTHIC_MODULE != null) options = MythicIntegration.resolve(tool.form(), target.options(), stock, missing);
+            else missing.add(Component.literal("Apotheosis"));
+        }
         var actual = new Setup(tool, installed, options, target.gun());
         return new Result(actual, PhaseEnchantments.resolve(gear, tool, books, local),
                 projected.getOrDefault(ModDataComponents.CELESTWEAVE_MODULES, CelestweaveModuleContainer.EMPTY),
@@ -126,6 +131,7 @@ public final class PhaseResolver {
 
     public static Setup capture(HolderLookup.Provider registries, Gear gear, ItemStack stack, Setup base) {
         var options = new LinkedHashMap<String, String>();
+        if (gear == Gear.TOOL) options.putAll(base.options());
         if (gear.armor()) {
             for (var sub : CelestweaveArmorState.collectSubmodules(stack, registries)) {
                 options.put(sub.id(), Boolean.toString(CelestweaveArmorState.isSubmoduleEnabled(stack, sub)));
@@ -142,7 +148,10 @@ public final class PhaseResolver {
     public static void publish(HolderLookup.Provider registries, Gear gear, ItemStack stack, Result result) {
         Setup actual = result.actual();
         stack.set(ModDataComponents.PHASE_ENCHANTMENTS, result.levels());
-        if (gear == Gear.TOOL) stack.set(ModDataComponents.TIANGONG, actual.tool());
+        if (gear == Gear.TOOL) {
+            stack.set(ModDataComponents.TIANGONG, actual.tool());
+            if (ModItems.MYTHIC_MODULE != null) MythicIntegration.publish(stack, actual.options());
+        }
         if (gear.armor()) {
             stack.set(ModDataComponents.PHASE_ARMOR, result.armor());
             for (var sub : CelestweaveArmorState.collectSubmodules(stack, registries)) {

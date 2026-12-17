@@ -54,6 +54,8 @@ public final class PhaseStorage extends SavedData {
 
         boolean deposit(ItemStack stack) {
             if (originals.size() >= CAPACITY || !accepts(stack)) return false;
+            if (ModItems.MYTHIC_MODULE != null && stack.is(ModItems.MYTHIC_MODULE)
+                    && originals.stream().anyMatch(i -> i.is(ModItems.MYTHIC_MODULE))) return false;
             originals.add(stack.split(1));
             revision++;
             return true;
@@ -72,6 +74,7 @@ public final class PhaseStorage extends SavedData {
 
     public static boolean accepts(ItemStack stack) {
         return !stack.isEmpty() && (stack.is(Items.ENCHANTED_BOOK)
+                || ModItems.MYTHIC_MODULE != null && MythicIntegration.accepts(stack)
                 || stack.getItem() instanceof OverloadDeviceModuleItem
                 || stack.is(ModItems.TRIDENT_FORM_MODULE) || stack.is(ModItems.MACE_FORM_MODULE)
                 || stack.is(ModItems.RAILGUN_FORM_MODULE) || stack.is(ModItems.CONSTANT_MINING_MODULE));

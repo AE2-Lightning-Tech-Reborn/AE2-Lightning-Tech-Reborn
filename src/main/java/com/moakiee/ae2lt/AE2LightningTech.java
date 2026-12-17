@@ -332,6 +332,7 @@ public class AE2LightningTech {
                         // 电磁炮与模块
                         output.accept(ModItems.TIANGONG);
                         output.accept(ModItems.PHASE_MODULE);
+                        if (ModItems.MYTHIC_MODULE != null) output.accept(ModItems.MYTHIC_MODULE);
                         output.accept(ModItems.CONSTANT_MINING_MODULE);
                         output.accept(ModItems.TRIDENT_FORM_MODULE);
                         output.accept(ModItems.MACE_FORM_MODULE);
@@ -353,6 +354,9 @@ public class AE2LightningTech {
 
     public AE2LightningTech(IEventBus modEventBus, ModContainer modContainer) {
         AE2LTConfigMigration.runIfNeeded();
+        if (net.neoforged.fml.ModList.get().isLoaded("apotheosis")) {
+            com.moakiee.ae2lt.tiangong.MythicIntegration.register();
+        }
         WirelessPatternProviderPolicy.setMaxDistanceSupplier(
                 AE2LTCommonConfig::wirelessConnectorMaxDistance);
         // Register the external terminal when the item registry opens. AE2WTLib has registered

@@ -100,6 +100,10 @@ public final class TiangongItem extends Item {
 
     @Override
     public InteractionResult useOn(UseOnContext context) {
+        if (context.getItemInHand().has(ModDataComponents.MYTHIC_PLAN) && ModItems.MYTHIC_MODULE != null) {
+            var special = MythicIntegration.use(context);
+            if (special != InteractionResult.PASS) return special;
+        }
         ToolSettings settings = settings(context.getItemInHand());
         if (settings.form() != Form.AUTO) return settings.form().item().useOn(context);
         for (Form candidate : settings.use()) {

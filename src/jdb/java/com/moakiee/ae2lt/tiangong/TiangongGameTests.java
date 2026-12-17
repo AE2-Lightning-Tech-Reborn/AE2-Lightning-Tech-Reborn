@@ -34,6 +34,16 @@ import com.moakiee.ae2lt.registry.ModItems;
 @PrefixGameTestTemplate(false)
 public final class TiangongGameTests {
     @GameTest(template = "empty")
+    public static void mythic(GameTestHelper helper) {
+        if (ModItems.MYTHIC_MODULE == null) {
+            helper.assertTrue(!net.neoforged.fml.ModList.get().isLoaded("apotheosis"), "no optional content");
+        } else {
+            MythicChecks.test(helper);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void exchange(GameTestHelper helper) {
         var level = helper.getLevel();
         var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "PhaseImport"));

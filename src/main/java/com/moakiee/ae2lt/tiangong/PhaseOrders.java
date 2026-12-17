@@ -59,6 +59,10 @@ final class PhaseOrders {
             gear.addAll(preset.targets().keySet());
             for (var setup : preset.targets().values()) {
                 var tool = setup.tool();
+                if (ModItems.MYTHIC_MODULE != null && setup.options().keySet().stream()
+                        .anyMatch(id -> id.startsWith("gem/") || id.startsWith("affix/"))) {
+                    needed.put(ModItems.MYTHIC_MODULE.get(), 1);
+                }
                 Item required = PhaseResolver.requirement(tool.form());
                 if (required != null) needed.put(required, 1);
                 if (tool.a() == 0) needed.put(ModItems.CONSTANT_MINING_MODULE.get(), 1);

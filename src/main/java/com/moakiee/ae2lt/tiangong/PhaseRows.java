@@ -48,6 +48,7 @@ final class PhaseRows {
             storage();
             priorities();
             modules();
+            if (ModItems.MYTHIC_MODULE != null && s.gear == Gear.TOOL) MythicIntegration.rows(s, rows);
             exchange();
         }
         forms();
