@@ -1,15 +1,22 @@
 package com.moakiee.ae2lt.tiangong;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import com.mojang.authlib.GameProfile;
+
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
@@ -22,6 +29,50 @@ import com.moakiee.ae2lt.registry.ModItems;
 @GameTestHolder("ae2lt_tiangong")
 @PrefixGameTestTemplate(false)
 public final class TiangongGameTests {
+    @GameTest(template = "empty")
+    public static void storage(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var first = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "PhaseA"));
+        var second = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "PhaseB"));
+        var store = new PhaseStorage();
+        var bank = store.own(first);
+        var registry = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+        var fortune = registry.getOrThrow(Enchantments.FORTUNE);
+        var efficiency = registry.getOrThrow(Enchantments.EFFICIENCY);
+        var book = Items.ENCHANTED_BOOK.getDefaultInstance();
+        var spells = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+        spells.set(fortune, 3);
+        spells.set(efficiency, 5);
+        book.set(DataComponents.STORED_ENCHANTMENTS, spells.toImmutable());
+        book.set(DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("A+B"));
+        helper.assertTrue(bank.deposit(book) && book.isEmpty(), "deposit");
+        var profile = bank.profile(first);
+        var plan = PhaseProfile.Setup.DEFAULT.tool(ToolSettings.DEFAULT.withEffects(List.of("minecraft:fortune")));
+        profile.edit(Map.of(Gear.TOOL, plan));
+        helper.assertTrue(profile.save(new PhaseProfile.Preset("A", Gear.TOOL, profile.current), -1, true), "save");
+        profile.edit(Map.of(Gear.TOOL, PhaseProfile.Setup.DEFAULT));
+        helper.assertTrue(bank.profile(second).presets.isEmpty(), "per-player presets");
+        var copy = PhaseStorage.load(store.save(new CompoundTag(), level.registryAccess()), level.registryAccess()).own(first);
+        helper.assertTrue(copy.profile(first).presets.getFirst().targets().get(Gear.TOOL).equals(plan)
+                && copy.profile(first).selected.isEmpty(), "reload");
+        var tool = ModItems.TIANGONG.toStack();
+        tool.set(ModDataComponents.PHASE_ENCHANTMENTS, PhaseEnchantments.resolve(Gear.TOOL, plan.tool(),
+                PhaseEnchantments.books(copy.originals), ItemEnchantments.EMPTY));
+        helper.assertTrue(tool.getEnchantmentLevel(fortune) == 3 && tool.getAllEnchantments(registry).getLevel(fortune) == 3
+                && tool.getEnchantmentLevel(efficiency) == 0 && !EnchantmentHelper.hasAnyEnchantments(tool), "virtual levels");
+        helper.assertTrue(copy.withdraw(first, 0) && !copy.withdraw(first, 0), "one withdrawal");
+        var original = first.getInventory().getItem(0);
+        helper.assertTrue(original.getHoverName().getString().equals("A+B")
+                && spells.toImmutable().equals(original.get(DataComponents.STORED_ENCHANTMENTS)), "original restored");
+        var armor = ModItems.CELESTWEAVE_CORE.toStack();
+        armor.set(DataComponents.ENCHANTMENTS, spells.toImmutable());
+        PhaseEnchantments.migrate(armor);
+        PhaseEnchantments.migrate(armor);
+        helper.assertTrue(!EnchantmentHelper.hasAnyEnchantments(armor) && armor.getEnchantmentLevel(fortune) == 3,
+                "old armor migrated once");
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void mining(GameTestHelper helper) {
         var level = helper.getLevel();

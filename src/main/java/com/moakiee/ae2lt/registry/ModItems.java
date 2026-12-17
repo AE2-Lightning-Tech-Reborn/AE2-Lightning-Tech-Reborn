@@ -462,6 +462,19 @@ public final class ModItems {
     public static final DeferredItem<Item> OVERLOAD_MODULE_BASE =
             ITEMS.registerSimpleItem("overload_module_base", new Item.Properties());
 
+    public static final DeferredItem<Item> PHASE_MODULE =
+            ITEMS.registerSimpleItem("phase_module", new Item.Properties().stacksTo(16).fireResistant());
+    public static final DeferredItem<Item> CONSTANT_MINING_MODULE =
+            ITEMS.registerSimpleItem("constant_mining_module", new Item.Properties().stacksTo(16).fireResistant());
+    public static final DeferredItem<Item> TRIDENT_FORM_MODULE =
+            ITEMS.registerSimpleItem("trident_form_module", new Item.Properties().stacksTo(16).fireResistant());
+    public static final DeferredItem<Item> MACE_FORM_MODULE =
+            ITEMS.registerSimpleItem("mace_form_module", new Item.Properties().stacksTo(16).fireResistant());
+    public static final DeferredItem<Item> RAILGUN_FORM_MODULE =
+            ITEMS.registerSimpleItem("railgun_form_module", new Item.Properties().stacksTo(16).fireResistant());
+    public static final DeferredItem<Item> ENCHANTMENT_MODULE =
+            ITEMS.registerSimpleItem("enchantment_module", new Item.Properties().stacksTo(1).fireResistant());
+
     public static final DeferredItem<TiangongItem> TIANGONG = ITEMS.registerItem(
             "tiangong", TiangongItem::new, new Item.Properties().durability(2031).setNoRepair()
                     .component(net.minecraft.core.component.DataComponents.UNBREAKABLE,

@@ -1,4 +1,10 @@
 {
+  "item.ae2lt.phase_module": "相位模块",
+  "item.ae2lt.constant_mining_module": "恒时采掘模块",
+  "item.ae2lt.trident_form_module": "三叉戟形态模块",
+  "item.ae2lt.mace_form_module": "重锤形态模块",
+  "item.ae2lt.railgun_form_module": "电磁炮形态模块",
+  "item.ae2lt.enchantment_module": "附魔模块",
   "item.ae2lt.tiangong": "天工",
   "ae2lt.tiangong.hint": "主手持有时右击过载装备工作站配置相位",
   "ae2lt.tiangong.form.auto": "默认",

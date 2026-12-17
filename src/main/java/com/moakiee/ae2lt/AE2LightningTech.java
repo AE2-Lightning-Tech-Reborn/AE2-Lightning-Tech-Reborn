@@ -331,6 +331,11 @@ public class AE2LightningTech {
 
                         // 电磁炮与模块
                         output.accept(ModItems.TIANGONG);
+                        output.accept(ModItems.PHASE_MODULE);
+                        output.accept(ModItems.CONSTANT_MINING_MODULE);
+                        output.accept(ModItems.TRIDENT_FORM_MODULE);
+                        output.accept(ModItems.MACE_FORM_MODULE);
+                        output.accept(ModItems.RAILGUN_FORM_MODULE);
                         output.accept(ModItems.ELECTROMAGNETIC_RAILGUN);
                         output.accept(ModItems.RAILGUN_MODULE_CORE);
                         output.accept(ModItems.RAILGUN_MODULE_COMPUTE);

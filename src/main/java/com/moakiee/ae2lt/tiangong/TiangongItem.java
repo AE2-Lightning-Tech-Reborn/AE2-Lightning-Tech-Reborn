@@ -4,6 +4,7 @@ import java.util.List;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
@@ -20,6 +21,7 @@ import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -37,12 +39,13 @@ public final class TiangongItem extends Item {
     @SubscribeEvent
     public static void defaults(ModifyDefaultComponentsEvent event) {
         event.modify(ModItems.TIANGONG, patch -> patch.remove(DataComponents.ENCHANTMENTS));
+        event.modify(ModItems.ENCHANTMENT_MODULE, patch -> patch.remove(DataComponents.ENCHANTMENTS));
     }
 
     @SubscribeEvent
     public static void rename(AnvilUpdateEvent event) {
         var left = event.getLeft();
-        if (!(left.getItem() instanceof TiangongItem) || !event.getRight().isEmpty()) return;
+        if (!PhaseEnchantments.managed(left) || !event.getRight().isEmpty()) return;
         String name = event.getName();
         var result = left.copy();
         if (name == null || name.isBlank()) {
@@ -166,6 +169,16 @@ public final class TiangongItem extends Item {
     }
 
     @Override
+    public int getEnchantmentLevel(ItemStack stack, Holder<Enchantment> enchantment) {
+        return PhaseEnchantments.effective(stack).getLevel(enchantment);
+    }
+
+    @Override
+    public ItemEnchantments getAllEnchantments(ItemStack stack, HolderLookup.RegistryLookup<Enchantment> lookup) {
+        return PhaseEnchantments.effective(stack);
+    }
+
+    @Override
     public boolean isEnchantable(ItemStack stack) {
         return false;
     }
@@ -183,6 +196,9 @@ public final class TiangongItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         lines.add(Form.of(stack).title());
+        for (var entry : PhaseEnchantments.effective(stack).entrySet()) {
+            lines.add(Enchantment.getFullname(entry.getKey(), entry.getIntValue()));
+        }
         lines.add(Component.translatable("ae2lt.tiangong.hint"));
     }
 }

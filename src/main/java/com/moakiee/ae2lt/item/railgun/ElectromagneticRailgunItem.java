@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.item.railgun;
 
 import java.util.List;
+import com.moakiee.ae2lt.tiangong.PhaseEnchantments;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -50,6 +51,16 @@ public class ElectromagneticRailgunItem extends Item implements IMenuItem, Devic
     }
 
     @Override
+    public boolean isBookEnchantable(ItemStack stack, ItemStack book) {
+        return !PhaseEnchantments.managed(stack) && super.isBookEnchantable(stack, book);
+    }
+
+    @Override
+    public boolean supportsEnchantment(ItemStack stack, net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> enchantment) {
+        return !PhaseEnchantments.managed(stack) && super.supportsEnchantment(stack, enchantment);
+    }
+
+    @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (!RailgunStructuralCore.hasCore(stack)) {
@@ -91,6 +102,7 @@ public class ElectromagneticRailgunItem extends Item implements IMenuItem, Devic
     @Override
     public void inventoryTick(ItemStack stack, Level level, Entity entity, int slotId, boolean isSelected) {
         super.inventoryTick(stack, level, entity, slotId, isSelected);
+        if (!level.isClientSide) PhaseEnchantments.migrate(stack);
         if (level.isClientSide || !(entity instanceof Player player)) {
             return;
         }

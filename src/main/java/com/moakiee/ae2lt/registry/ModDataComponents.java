@@ -1,5 +1,8 @@
 package com.moakiee.ae2lt.registry;
 
+import java.util.UUID;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import com.moakiee.ae2lt.tiangong.ToolSettings;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -37,6 +40,26 @@ public final class ModDataComponents {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<ToolSettings>> TIANGONG =
             DATA_COMPONENTS.registerComponentType("tiangong", builder -> builder
                     .networkSynchronized(ByteBufCodecs.fromCodec(ToolSettings.CODEC)));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<UUID>> PHASE_OWNER =
+            DATA_COMPONENTS.registerComponentType("phase_owner", builder -> builder
+                    .persistent(UUIDUtil.CODEC).networkSynchronized(UUIDUtil.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<ItemEnchantments>> LOCAL_ENCHANTMENTS =
+            DATA_COMPONENTS.registerComponentType("local_enchantments", builder -> builder
+                    .persistent(ItemEnchantments.CODEC).networkSynchronized(ItemEnchantments.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<ItemEnchantments>> PHASE_ENCHANTMENTS =
+            DATA_COMPONENTS.registerComponentType("phase_enchantments", builder -> builder
+                    .networkSynchronized(ItemEnchantments.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<CelestweaveModuleContainer>> PHASE_ARMOR =
+            DATA_COMPONENTS.registerComponentType("phase_armor", builder -> builder
+                    .networkSynchronized(CelestweaveModuleContainer.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<RailgunModuleEntries>> PHASE_GUN =
+            DATA_COMPONENTS.registerComponentType("phase_gun", builder -> builder
+                    .networkSynchronized(RailgunModuleEntries.STREAM_CODEC));
 
     /** Display summary only; the cell UUID and world inventory retain their existing storage. */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<IndexedCellSummary>>

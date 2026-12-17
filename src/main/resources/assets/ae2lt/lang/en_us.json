@@ -1,4 +1,10 @@
 {
+  "item.ae2lt.phase_module": "Phase Module",
+  "item.ae2lt.constant_mining_module": "Constant Mining Module",
+  "item.ae2lt.trident_form_module": "Trident Form Module",
+  "item.ae2lt.mace_form_module": "Mace Form Module",
+  "item.ae2lt.railgun_form_module": "Railgun Form Module",
+  "item.ae2lt.enchantment_module": "Enchantment Module",
   "item.ae2lt.tiangong": "Tiangong",
   "ae2lt.tiangong.hint": "Use on an Overload Device Workbench to configure phases",
   "ae2lt.tiangong.form.auto": "Auto",
