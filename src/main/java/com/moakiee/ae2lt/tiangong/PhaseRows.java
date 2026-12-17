@@ -434,7 +434,10 @@ final class PhaseRows {
             boolean armor = member.key().startsWith("@");
             var gear = member.gear();
             boolean local = member.key().startsWith("!");
-            boolean active = armor || local || PhaseEnchantments.supports(gear, profile.get(gear).tool().form(), index.get(member.key()));
+            var localIndex = local ? PhaseEnchantments.index(PhaseEnchantments.effective(ctx.equipment.get(gear))) : Map.<String, Holder<Enchantment>>of();
+            Holder<Enchantment> enchantment = local ? localIndex.get(member.key().substring(1)) : index.get(member.key());
+            boolean active = armor || enchantment != null
+                    && PhaseEnchantments.supports(gear, profile.get(gear).tool().form(), enchantment);
             var hint = gear.item().getDescription().copy().append(" · ").append(tr("effect_hint"));
             if (!armor && !local) hint.append(" · ").append(tr("max", index.get(member.key()).value().getMaxLevel()));
             if (!toggle.disabled().isEmpty()) {

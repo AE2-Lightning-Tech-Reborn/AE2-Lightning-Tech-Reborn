@@ -3,11 +3,11 @@ package com.moakiee.ae2lt.tiangong;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.neoforged.bus.api.EventPriority;
@@ -24,6 +24,9 @@ import com.moakiee.ae2lt.registry.ModItems;
 
 @EventBusSubscriber(modid = "ae2lt")
 public final class PhaseEnchantments {
+    private static final Set<String> RAILGUN_ENCHANTMENTS = Set.of(
+            "minecraft:looting", "minecraft:silk_touch", "minecraft:fortune");
+
     private PhaseEnchantments() {}
 
     public static String key(Holder<Enchantment> enchantment) {
@@ -47,10 +50,7 @@ public final class PhaseEnchantments {
 
     public static boolean supports(Gear gear, Form form, Holder<Enchantment> enchantment) {
         if (gear == Gear.GUN || gear == Gear.TOOL && form == Form.RAILGUN) {
-            String id = key(enchantment);
-            if (id.equals("minecraft:sweeping_edge") || id.equals("minecraft:unbreaking")
-                    || id.equals("minecraft:mending")) return false;
-            return enchantment.value().isSupportedItem(Items.NETHERITE_SWORD.getDefaultInstance());
+            return RAILGUN_ENCHANTMENTS.contains(key(enchantment));
         }
         if (gear != Gear.TOOL) return enchantment.value().isSupportedItem(gear.item().getDefaultInstance());
         if (form == Form.AUTO) {
@@ -64,6 +64,8 @@ public final class PhaseEnchantments {
 
     public static ItemEnchantments resolve(Gear gear, ToolSettings tool, ItemEnchantments available, ItemEnchantments local) {
         var result = new ItemEnchantments.Mutable(local);
+        if (gear == Gear.GUN || gear == Gear.TOOL && tool.form() == Form.RAILGUN)
+            result.removeIf(enchantment -> !supports(gear, tool.form(), enchantment));
         for (String id : tool.enabled()) {
             if (id.startsWith("!")) result.removeIf(e -> key(e).equals(id.substring(1)));
         }
@@ -93,8 +95,18 @@ public final class PhaseEnchantments {
     }
 
     public static ItemEnchantments effective(ItemStack stack) {
-        return stack.getOrDefault(ModDataComponents.PHASE_ENCHANTMENTS,
+        var source = stack.getOrDefault(ModDataComponents.PHASE_ENCHANTMENTS,
                 stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY));
+        if (stack.getItem() instanceof ElectromagneticRailgunItem
+                || stack.getItem() instanceof TiangongItem && Form.of(stack) == Form.RAILGUN) {
+            var result = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+            for (var entry : source.entrySet()) {
+                if (supports(stack.getItem() instanceof TiangongItem ? Gear.TOOL : Gear.GUN,
+                        Form.RAILGUN, entry.getKey())) result.set(entry.getKey(), entry.getIntValue());
+            }
+            return result.toImmutable();
+        }
+        return source;
     }
 
     /** Returns a disposable native-enchantment view for helpers that read item components directly. */
