@@ -90,7 +90,7 @@ public final class PhaseSession {
     }
 
     boolean valid() {
-        if (player.isSpectator() || !player.isAlive() || !validStation()) return false;
+        if (player.isSpectator() || !player.isAlive() || player.hasDisconnected() || !validStation()) return false;
         if (PhaseStorage.get(player).access(player, owner) != context.bank || context.bank.revision != revision) return false;
         for (Gear slot : Gear.values()) {
             if (slot.find(player) != context.equipment.getOrDefault(slot, ItemStack.EMPTY)) return false;
@@ -115,8 +115,16 @@ public final class PhaseSession {
         }
         if (request.action() < 0 || request.action() >= session.actions.size()) return;
         if (!session.valid()) {
-            OPEN.remove(player.getUUID());
-            player.displayClientMessage(tr("stale"), true);
+            session.confirm = "";
+            session.status = tr("stale");
+            if (!session.wheel && session.validStation() && PhaseStorage.get(player).access(player, session.owner) != null) {
+                session.send();
+            } else {
+                OPEN.remove(player.getUUID());
+                player.displayClientMessage(session.status, true);
+                if (!session.wheel) PacketDistributor.sendToPlayer(player, new View(PhasePackets.START, false, false,
+                        session.status, List.of(), -1, 0, 0, ""));
+            }
             return;
         }
         session.status = Component.empty();

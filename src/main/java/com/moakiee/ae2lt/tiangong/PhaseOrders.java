@@ -44,7 +44,8 @@ final class PhaseOrders {
         @Override public IGridNode getGridNode() { return node; }
         @Override public IActionSource getActionSource() { return source; }
     }
-    private record Pending(PhaseSession session, IGrid grid, Line line, Source source, Future<ICraftingPlan> plan) {}
+    private record Pending(PhaseSession session, UUID owner, long revision, IGrid grid, Line line, Source source,
+                           Future<ICraftingPlan> plan) {}
     private record Submitted(IGrid grid, ICraftingCPU cpu, int count, UUID requester) {}
 
     private static final Map<Key, Pending> CALCULATING = new HashMap<>();
@@ -132,7 +133,7 @@ final class PhaseOrders {
             try {
                 var plan = grid.getCraftingService().beginCraftingCalculation(s.player.serverLevel(), source,
                         AEItemKey.of(item), line.amount, CalculationStrategy.REPORT_MISSING_ITEMS);
-                CALCULATING.put(key(s, item), new Pending(s, grid, line, source, plan));
+                CALCULATING.put(key(s, item), new Pending(s, s.owner, s.revision, grid, line, source, plan));
                 started++;
             } catch (RuntimeException failed) {
                 report(s.player, item, "failed");
@@ -153,7 +154,9 @@ final class PhaseOrders {
 
     private static String submit(Pending job) throws Exception {
         var session = job.session;
-        if (!session.valid() || !session.station.isActive() || session.station.getGrid() != job.grid) return "stale";
+        if (!session.owner.equals(job.owner) || session.revision != job.revision || !session.valid()
+                || session.excluded.contains(job.line.item) || !session.station.isActive()
+                || session.station.getGrid() != job.grid) return "stale";
         var plan = job.plan.get();
         if (plan.simulation()) return "ingredients";
         var item = job.line.item;

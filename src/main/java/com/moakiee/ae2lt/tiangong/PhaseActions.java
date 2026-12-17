@@ -72,6 +72,9 @@ public final class PhaseActions {
     boolean apply(String name, Map<Gear, Setup> targets, boolean force) {
         var check = preview(targets);
         if (check.allowed().isEmpty() || !force && !check.valid()) return false;
+        if (profile.selected.isEmpty() && !name.isEmpty()) {
+            for (var gear : check.allowed().keySet()) profile.custom.putIfAbsent(gear, profile.get(gear));
+        }
         profile.current.putAll(check.allowed());
         profile.selected = name;
         if (!check.valid()) player.displayClientMessage(Component.translatable("ae2lt.phase.partial", name), true);

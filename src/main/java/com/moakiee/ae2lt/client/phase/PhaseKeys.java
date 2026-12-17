@@ -63,6 +63,10 @@ public final class PhaseKeys {
     private static void display(PhasePackets.View view) {
         var mc = Minecraft.getInstance();
         if (mc.player == null) return;
+        if (view.session().equals(PhasePackets.START)) {
+            if (mc.screen instanceof PhaseScreen) mc.setScreen(null);
+            return;
+        }
         if (view.wheel()) {
             if (waiting && WHEEL.isDown() && mc.screen == null) mc.setScreen(new PhaseWheel(view));
             waiting = false;

@@ -152,7 +152,13 @@ final class PhaseRows {
             var id = entry.getKey();
             if (store.access(s.player, id) == null) continue;
             add(Page.EQUIPMENT, Items.BEACON, tr("bank", entry.getValue().ownerName), tr("bank_hint"),
-                    id.equals(ctx.owner) ? 1 : 0, r -> { s.owner = id; return true; }, null);
+                    id.equals(ctx.owner) ? 1 : 0, r -> {
+                        s.owner = id;
+                        s.orderPresets.clear();
+                        s.excluded.clear();
+                        s.preview = null;
+                        return true;
+                    }, null);
         }
         for (Gear slot : Gear.values()) {
             var stack = ctx.equipment.get(slot);
@@ -441,6 +447,7 @@ final class PhaseRows {
             add(Page.PRESETS, Items.WRITABLE_BOOK, tr("save", profile.presets.size()), tr("save_hint"), 0, r -> {
                 var targets = capture();
                 if (targets.isEmpty() || !profile.save(new Preset(r.input().strip(), s.gear, targets), -1, true)) return false;
+                targets.forEach(profile.custom::putIfAbsent);
                 profile.current.putAll(targets);
                 return true;
             }, null);

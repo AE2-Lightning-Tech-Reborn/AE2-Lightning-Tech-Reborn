@@ -14,6 +14,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
@@ -25,8 +26,22 @@ import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import appeng.api.config.Actionable;
+import appeng.api.crafting.PatternDetailsHelper;
+import appeng.api.networking.security.IActionSource;
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.GenericStack;
+import appeng.block.crafting.PatternProviderBlock;
+import appeng.block.crafting.PushDirection;
+import appeng.blockentity.storage.DriveBlockEntity;
+import appeng.core.definitions.AEBlocks;
+import appeng.core.definitions.AEItems;
+
+import com.moakiee.ae2lt.blockentity.OverloadDeviceWorkbenchBlockEntity;
+import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
+import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
 
@@ -41,6 +56,60 @@ public final class TiangongGameTests {
             MythicChecks.test(helper);
         }
         helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 320)
+    public static void order(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "PhaseOrder"));
+        var pos = new BlockPos(2, 2, 2);
+        var base = helper.absolutePos(pos);
+        helper.setBlock(pos.east(), AEBlocks.CREATIVE_ENERGY_CELL.block());
+        helper.setBlock(pos, ModBlocks.OVERLOADED_PATTERN_PROVIDER.get().defaultBlockState()
+                .setValue(PatternProviderBlock.PUSH_DIRECTION, PushDirection.SOUTH));
+        helper.setBlock(pos.west(), AEBlocks.DRIVE.block());
+        helper.setBlock(pos.below(), AEBlocks.CRAFTING_STORAGE_4K.block());
+        helper.setBlock(pos.north(), ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get());
+        helper.setBlock(pos.south(), Blocks.BARREL);
+        var drive = (DriveBlockEntity) level.getBlockEntity(base.west());
+        drive.getInternalInventory().setItemDirect(0, AEItems.ITEM_CELL_1K.stack());
+        var provider = (OverloadedPatternProviderBlockEntity) level.getBlockEntity(base);
+        var station = (OverloadDeviceWorkbenchBlockEntity) level.getBlockEntity(base.north());
+        player.setPos(base.north().above().getCenter());
+        var session = new PhaseSession(player, station, false);
+        session.context = new PhaseActions(player, player.getUUID(), PhaseStorage.get(player).own(player));
+        var presets = session.context.profile.presets;
+        presets.add(new PhaseProfile.Preset("ME", Gear.TOOL, Map.of(Gear.TOOL, PhaseProfile.Setup.DEFAULT,
+                Gear.HEAD, PhaseProfile.Setup.DEFAULT)));
+        session.orderPresets.add("ME");
+        var module = ModItems.PHASE_MODULE.get();
+        var output = AEItemKey.of(module);
+        var input = AEItemKey.of(Items.COBBLESTONE);
+        helper.runAfterDelay(40, () -> {
+            helper.assertTrue(station.isActive() && session.valid(), "station ready");
+            provider.getExposedPatternInventory().setItemDirect(0, PatternDetailsHelper.encodeProcessingPattern(
+                    List.of(new GenericStack(input, 1)), List.of(new GenericStack(output, 1))));
+            var storage = station.getGrid().getStorageService().getInventory();
+            helper.assertTrue(storage.insert(input, 4, Actionable.MODULATE, IActionSource.ofPlayer(player)) == 4, "seed");
+        });
+        helper.runAfterDelay(80, () -> {
+            helper.assertTrue(PhaseOrders.order(session, presets), "order " + PhaseOrders.line(session, presets, module, 2));
+            helper.assertTrue(!PhaseOrders.order(session, presets), "duplicate while calculating");
+        });
+        helper.runAfterDelay(180, () -> {
+            var barrel = (Container) level.getBlockEntity(base.south());
+            var line = PhaseOrders.line(session, presets, module, 2);
+            helper.assertTrue(barrel.getItem(0).is(Items.COBBLESTONE) && barrel.getItem(0).getCount() == 2
+                    && line.pending() == 2 && !PhaseOrders.order(session, presets), "delivery " + line);
+            barrel.removeItem(0, 2);
+            var storage = station.getGrid().getStorageService().getInventory();
+            helper.assertTrue(storage.insert(output, 2, Actionable.MODULATE, IActionSource.ofPlayer(player)) == 2, "return");
+        });
+        helper.runAfterDelay(250, () -> {
+            var line = PhaseOrders.line(session, presets, module, 2);
+            helper.assertTrue(line.pending() == 0 && line.available() == 2 && line.amount() == 0, "complete " + line);
+            helper.succeed();
+        });
     }
 
     @GameTest(template = "empty")
