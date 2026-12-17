@@ -10,9 +10,12 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -101,6 +104,58 @@ public final class PhaseLockMovementGameTests {
                 p -> p.travel(Vec3.ZERO), p ->
                         h.assertTrue(p.getDeltaMovement().horizontalDistance() < 0.01,
                                 "web collision must still consume movement"));
+        h.succeed();
+    }
+
+    @GameTest(templateNamespace = "ae2lt", template = "lt_empty")
+    public static void explosionCannotSendKnockbackThroughThePlayerPacket(GameTestHelper h) {
+        checkExplosion(h, false);
+    }
+
+    @GameTest(templateNamespace = "ae2lt", template = "lt_empty")
+    public static void explosionDuringAuthorizedMovementCannotChangeVelocity(GameTestHelper h) {
+        checkExplosion(h, true);
+    }
+
+    private static void checkExplosion(GameTestHelper h, boolean duringMovement) {
+        floor(h, Blocks.STONE.defaultBlockState());
+        Vec3 start = new Vec3(4.5, 1, 3.5);
+        Vec3 velocity = new Vec3(0, -0.08, 0.12);
+        var locked = player(h, start);
+        var ordinary = player(h, start);
+        locked.setDeltaMovement(velocity);
+        ordinary.setDeltaMovement(velocity);
+        var blast = new Explosion(h.getLevel(), null, locked.getX() - 1.5, locked.getY() + 0.5,
+                locked.getZ(), 1.5F, false, Explosion.BlockInteraction.KEEP);
+        // Probe players are not tracked by ServerLevel. Include both in the same real blast.
+        Consumer<ExplosionEvent.Detonate> targets = event -> {
+            if (event.getExplosion() == blast) {
+                event.getAffectedEntities().add(locked);
+                event.getAffectedEntities().add(ordinary);
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(targets);
+        try {
+            PhaseFlightMovementGuard.updatePhaseLockProtection(locked, true, false);
+            PhaseFlightMovementGuard.updatePhaseLockProtection(ordinary, false, true);
+            if (duringMovement) {
+                PhaseFlightMovementGuard.runAsSelfMovement(locked, blast::explode);
+            } else {
+                blast.explode();
+            }
+            h.assertTrue(ordinary.getDeltaMovement().x > 0 && blast.getHitPlayers().get(ordinary).x > 0,
+                    "teleport protection alone must preserve explosion knockback");
+            h.assertTrue(locked.getHealth() < locked.getMaxHealth() && locked.getHealth() == ordinary.getHealth(),
+                    "force lock must preserve explosion damage");
+            h.assertTrue(locked.getDeltaMovement().equals(velocity),
+                    "explosion changed protected velocity: " + locked.getDeltaMovement());
+            h.assertTrue(Vec3.ZERO.equals(blast.getHitPlayers().get(locked)),
+                    "explosion packet still carries knockback: " + blast.getHitPlayers().get(locked));
+        } finally {
+            NeoForge.EVENT_BUS.unregister(targets);
+            PhaseFlightMovementGuard.clear(locked);
+            PhaseFlightMovementGuard.clear(ordinary);
+        }
         h.succeed();
     }
 
