@@ -6,15 +6,16 @@
 <title>LT 3.0 · 世界电弧加工实验室（3D 分层原型 &amp; 电弧分析仪）</title>
 <style>
 :root {
-  --bg-bench: #0b1118;
-  --bg-panel: #111a24;
-  --bg-panel-2: #16212e;
-  --bg-grid: #070c12;
-  --border: #223347;
-  --border-hi: #375575;
-  --ink: #e5eef8;
-  --ink-dim: #8aa0b8;
-  --ink-faint: #556b82;
+  --bg-bench: #090e15;
+  --bg-panel: #0f1620;
+  --bg-panel-2: #151f2c;
+  --bg-panel-3: #1b2738;
+  --bg-grid: #060a10;
+  --border: rgba(148, 163, 184, 0.14);
+  --border-hi: rgba(148, 163, 184, 0.28);
+  --ink: #e8f0fa;
+  --ink-dim: #8da2b9;
+  --ink-faint: #586d84;
   --arc-a: #38bdf8;
   --arc-b: #f59e0b;
   --arc-c: #c084fc;
@@ -22,6 +23,7 @@
   --ok: #22c55e;
   --warn: #fb923c;
   --err: #f43f5e;
+  --radius: 7px;
   --font-ui: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", "Consolas", ui-monospace, monospace;
 }
@@ -33,55 +35,64 @@ html, body {
   color: var(--ink);
   font: 13px/1.45 var(--font-ui);
   overflow: hidden;
+  -webkit-font-smoothing: antialiased;
 }
 button, select, input, textarea {
   font: inherit;
   color: var(--ink);
   background: var(--bg-panel-2);
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: 6px;
 }
 button {
   cursor: pointer;
   padding: 5px 10px;
-  transition: border-color .12s, background .12s;
+  transition: border-color .14s, background .14s, color .14s;
 }
-button:hover:not(:disabled) { border-color: var(--arc-a); background: #1c2b3d; }
-button:disabled { opacity: .38; cursor: default; }
+button:hover:not(:disabled) { border-color: rgba(56, 189, 248, 0.55); background: var(--bg-panel-3); }
+button:disabled { opacity: .34; cursor: default; }
 button.active, button[aria-pressed="true"] {
-  background: #173552;
+  background: rgba(56, 189, 248, 0.16);
   border-color: var(--arc-a);
-  color: #e0f4ff;
+  color: #e6f6ff;
 }
-button.btn-ok { background: #143625; border-color: var(--ok); color: #dcfce7; }
-button.btn-warn { background: #3b2412; border-color: var(--warn); color: #ffedd5; }
-button.btn-err { background: #3b1320; border-color: var(--err); color: #ffe4e6; }
+button.btn-ok { background: rgba(34, 197, 94, 0.18); border-color: rgba(34, 197, 94, 0.65); color: #dcfce7; }
+button.btn-ok:hover:not(:disabled) { background: rgba(34, 197, 94, 0.28); border-color: var(--ok); }
+button.btn-warn { background: rgba(251, 146, 60, 0.16); border-color: rgba(251, 146, 60, 0.65); color: #ffedd5; }
+button.btn-err { background: rgba(244, 63, 94, 0.16); border-color: rgba(244, 63, 94, 0.65); color: #ffe4e6; }
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
 #app {
   display: grid;
-  grid-template-rows: 48px 1fr;
+  grid-template-rows: 46px 1fr;
   height: 100vh;
 }
 header.topbar {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 14px;
+  padding: 0 12px;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border);
   min-width: 0;
 }
 .brand {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  align-items: center;
+  gap: 7px;
   white-space: nowrap;
 }
-.brand strong { font-size: 15px; letter-spacing: .02em; color: #f0f7ff; }
-.brand span { font-size: 11px; color: var(--arc-a); font-family: var(--font-mono); }
+.brand strong { font-size: 14px; font-weight: 700; letter-spacing: .01em; color: #f4f8ff; }
+.brand span {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.12);
+  color: var(--arc-a);
+  font-family: var(--font-mono);
+}
 #level-select {
-  padding: 4px 7px;
+  padding: 4px 8px;
   min-width: 185px;
   max-width: 245px;
   background: var(--bg-bench);
@@ -94,34 +105,39 @@ header.topbar {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  padding: 0 6px;
+  padding: 0 8px;
   border-left: 1px solid var(--border);
 }
 .goal-pill {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 8px;
-  border-radius: 4px;
-  background: var(--bg-bench);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
   border: 1px solid var(--border);
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: 11px;
+  color: var(--ink-dim);
 }
-.goal-pill.pass { border-color: var(--ok); background: #0f291c; color: #86efac; }
-.goal-pill.fail { border-color: var(--err); background: #2c1018; color: #fda4af; }
-.top-actions { display: flex; gap: 5px; flex-shrink: 0; }
+.goal-pill.pass { border-color: rgba(34, 197, 94, 0.55); background: rgba(34, 197, 94, 0.12); color: #86efac; }
+.goal-pill.fail { border-color: rgba(244, 63, 94, 0.55); background: rgba(244, 63, 94, 0.14); color: #fda4af; }
+.top-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
 .top-actions button { padding: 4px 8px; font-size: 11.5px; white-space: nowrap; }
+.btn-group { display: inline-flex; }
+.btn-group button { border-radius: 0; }
+.btn-group button:first-child { border-radius: 6px 0 0 6px; }
+.btn-group button:last-child { border-radius: 0 6px 6px 0; border-left: none; }
 
 .workspace {
   display: grid;
-  grid-template-columns: 256px minmax(0, 1fr) 334px;
+  grid-template-columns: 240px minmax(0, 1fr) 316px;
   min-height: 0;
   overflow: hidden;
 }
 @media (max-width: 1380px) {
   .brand span { display: none; }
-  .workspace { grid-template-columns: 242px minmax(0, 1fr) 308px; }
+  .workspace { grid-template-columns: 224px minmax(0, 1fr) 294px; }
 }
 aside.left-dock, aside.right-dock {
   background: var(--bg-panel);
@@ -129,47 +145,56 @@ aside.left-dock, aside.right-dock {
   padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 10px;
   min-height: 0;
   scrollbar-width: thin;
-  scrollbar-color: var(--border-hi) var(--bg-bench);
+  scrollbar-color: var(--border-hi) transparent;
 }
-aside.left-dock::-webkit-scrollbar, aside.right-dock::-webkit-scrollbar, .history-list::-webkit-scrollbar { width: 6px; height: 6px; }
-aside.left-dock::-webkit-scrollbar-track, aside.right-dock::-webkit-scrollbar-track, .history-list::-webkit-scrollbar-track { background: var(--bg-bench); }
+aside.left-dock::-webkit-scrollbar, aside.right-dock::-webkit-scrollbar, .history-list::-webkit-scrollbar { width: 5px; height: 5px; }
+aside.left-dock::-webkit-scrollbar-track, aside.right-dock::-webkit-scrollbar-track, .history-list::-webkit-scrollbar-track { background: transparent; }
 aside.left-dock::-webkit-scrollbar-thumb, aside.right-dock::-webkit-scrollbar-thumb, .history-list::-webkit-scrollbar-thumb { background: var(--border-hi); border-radius: 3px; }
 aside.left-dock { border-right: 1px solid var(--border); }
 aside.right-dock { border-left: 1px solid var(--border); }
 
 .sec {
-  background: var(--bg-panel-2);
+  background: rgba(21, 31, 44, 0.65);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 8px 9px;
+  border-radius: var(--radius);
+  padding: 9px 10px;
 }
 .sec-title {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--ink-dim);
-  margin-bottom: 7px;
-  padding-bottom: 4px;
-  border-bottom: 1px solid rgba(52, 80, 110, .45);
+  margin-bottom: 8px;
 }
+.tool-group-label {
+  grid-column: 1 / -1;
+  font-size: 10px;
+  letter-spacing: .04em;
+  color: var(--ink-faint);
+  padding: 4px 2px 1px;
+  margin-top: 2px;
+  border-top: 1px solid rgba(148, 163, 184, 0.09);
+}
+.tool-group-label:first-child { border-top: none; margin-top: 0; padding-top: 0; }
 .tool-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 5px;
+  gap: 4px;
 }
 .tool-btn {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  gap: 1px;
   padding: 5px 7px;
   text-align: left;
   font-size: 11.5px;
+  background: rgba(9, 14, 21, 0.55);
 }
 .tool-btn .tool-head {
   display: flex;
@@ -179,8 +204,12 @@ aside.right-dock { border-left: 1px solid var(--border); }
   gap: 4px;
   white-space: nowrap;
 }
-.tool-btn .sub { font-size: 10px; color: var(--ink-dim); font-family: var(--font-mono); white-space: nowrap; }
-.tool-btn.locked-tool { opacity: .35; }
+.tool-btn .sub { font-size: 9.5px; color: var(--ink-faint); font-family: var(--font-mono); white-space: nowrap; }
+.tool-btn.active .sub { color: #93d5fd; }
+.tool-btn.locked-tool { opacity: .28; }
+.context-box { display: flex; flex-direction: column; gap: 7px; }
+.context-row { display: flex; flex-direction: column; gap: 4px; }
+.context-label { font-size: 10.5px; color: var(--ink-dim); display: flex; justify-content: space-between; }
 
 .row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .row-between { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
@@ -208,33 +237,34 @@ aside.right-dock { border-left: 1px solid var(--border); }
   background: var(--bg-bench);
 }
 .level-banner {
-  padding: 7px 14px;
-  background: #0f1720;
+  padding: 6px 14px;
+  background: rgba(15, 22, 32, 0.72);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   font-size: 12px;
 }
-.level-desc { color: var(--ink-dim); flex: 1; min-width: 0; }
-.level-desc strong { color: var(--ink); }
+.level-desc { color: var(--ink-dim); flex: 1; min-width: 0; line-height: 1.4; }
+.level-desc strong { color: var(--ink); font-weight: 600; }
 
 /* Layer Control Bar (3D Slices) */
 .layer-bar {
   padding: 5px 14px;
-  background: #0c131c;
+  background: rgba(9, 14, 21, 0.85);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   font-size: 11.5px;
 }
 .layer-tabs { display: flex; gap: 4px; }
 .layer-tab {
-  padding: 3px 9px;
-  font-size: 11.5px;
+  padding: 2px 9px;
+  font-size: 11px;
   font-family: var(--font-mono);
+  border-radius: 999px;
 }
 .layer-tab.has-arc-layer { border-color: rgba(56,189,248,.55); }
 
@@ -243,12 +273,12 @@ aside.right-dock { border-left: 1px solid var(--border); }
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
   overflow: auto;
-  padding: 12px 12px 34px;
+  padding: 14px 14px 36px;
   background:
-    radial-gradient(circle at 50% 40%, rgba(56,189,248,0.045), transparent 65%),
+    radial-gradient(circle at 50% 42%, rgba(56,189,248,0.05), transparent 62%),
     var(--bg-bench);
 }
 .canvas-wrap.is-split {
@@ -256,31 +286,26 @@ aside.right-dock { border-left: 1px solid var(--border); }
   grid-template-columns: repeat(var(--split-cols, 2), minmax(0, 1fr));
   align-content: center;
   align-items: start;
-  gap: 8px;
-  padding: 10px 10px 32px;
+  gap: 10px;
+  padding: 12px 12px 34px;
 }
 .board-svg {
   display: block;
   background: var(--bg-grid);
-  border: 1px solid var(--border-hi);
-  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 8px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
   user-select: none;
   cursor: crosshair;
   max-width: 100%;
   height: auto;
 }
-.canvas-wrap.is-split .slice-card {
-  width: 100%;
-  min-width: 0;
-}
-.canvas-wrap.is-split .board-svg {
-  width: 100%;
-  height: auto;
-}
+.canvas-wrap.is-split .slice-card { width: 100%; min-width: 0; }
+.canvas-wrap.is-split .board-svg { width: 100%; height: auto; }
 .slice-card {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   align-items: center;
   max-width: 100%;
   min-width: 0;
@@ -293,51 +318,36 @@ aside.right-dock { border-left: 1px solid var(--border); }
   align-items: center;
   gap: 6px;
 }
-.slice-card.active-slice .board-svg { border-color: var(--arc-a); box-shadow: 0 0 0 1px rgba(56,189,248,0.28); }
+.slice-card.active-slice .board-svg { border-color: var(--arc-a); box-shadow: 0 0 0 1px rgba(56,189,248,0.28), 0 8px 28px rgba(0,0,0,0.35); }
 .slice-card.active-slice .slice-title { color: var(--arc-a); font-weight: 700; }
 
-.diag-clickable {
-  cursor: pointer;
-  transition: background .12s, border-color .12s;
-}
-.diag-clickable:hover {
-  background: rgba(56,189,248,0.12);
-}
+.diag-clickable { cursor: pointer; transition: background .12s, border-color .12s; }
+.diag-clickable:hover { background: rgba(56,189,248,0.12); }
 .star-gold { color: #fbbf24; font-weight: 700; }
 .star-cyan { color: #34d399; font-weight: 700; }
 .star-dim { color: var(--ink-faint); }
 .metric-sub {
-  font-size: 10px;
+  font-size: 9.5px;
   font-family: var(--font-mono);
-  color: var(--ink-dim);
-  margin-top: 2px;
+  color: var(--ink-faint);
+  margin-top: 1px;
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
-.ev-tabs {
-  display: inline-flex;
-  gap: 3px;
-}
-.ev-tab {
-  padding: 1px 6px;
-  font-size: 10px;
-  border-radius: 3px;
-}
-.ev-tab.active {
-  background: #173a52;
-  border-color: var(--arc-a);
-  color: #e0f4ff;
-}
+.ev-tabs { display: inline-flex; gap: 3px; }
+.ev-tab { padding: 2px 7px; font-size: 10.5px; border-radius: 4px; }
+.ev-tab.active { background: rgba(56,189,248,0.18); border-color: var(--arc-a); color: #e0f4ff; }
 
 .hover-readout {
   position: absolute;
-  left: 14px;
+  left: 50%;
+  transform: translateX(-50%);
   bottom: 8px;
-  padding: 4px 9px;
-  border-radius: 4px;
-  background: rgba(11, 17, 24, 0.92);
-  border: 1px solid var(--border);
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(15, 22, 32, 0.9);
+  border: 1px solid var(--border-hi);
   font-size: 11px;
   color: var(--ink-dim);
   pointer-events: none;
@@ -355,66 +365,90 @@ aside.right-dock { border-left: 1px solid var(--border); }
   flex-direction: column;
   gap: 7px;
 }
-.transport {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
+.transport { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .tick-readout {
   font-family: var(--font-mono);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--arc-a);
-  min-width: 96px;
+  min-width: 86px;
 }
-.tick-strip {
-  display: flex;
-  gap: 3px;
-  overflow-x: auto;
-  padding-bottom: 2px;
-}
+.tick-strip { display: flex; gap: 3px; overflow-x: auto; padding-bottom: 1px; }
 .tick-pip {
   min-width: 24px;
-  height: 24px;
+  height: 22px;
   padding: 0 4px;
-  font-size: 11px;
+  font-size: 10.5px;
   font-family: var(--font-mono);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 3px;
+  border-radius: 4px;
   background: var(--bg-bench);
   border: 1px solid var(--border);
   color: var(--ink-dim);
 }
-.tick-pip.has-arc { border-color: rgba(56,189,248,.55); color: var(--ink); }
-.tick-pip.has-prod { background: #133122; border-color: var(--ok); color: #86efac; }
-.tick-pip.has-err { background: #36121d; border-color: var(--err); color: #fda4af; }
+.tick-pip.has-arc { border-color: rgba(56,189,248,.5); color: var(--ink); }
+.tick-pip.has-prod { background: rgba(34,197,94,0.16); border-color: rgba(34,197,94,0.65); color: #86efac; }
+.tick-pip.has-err { background: rgba(244,63,94,0.18); border-color: rgba(244,63,94,0.7); color: #fda4af; }
 .tick-pip.cur { outline: 2px solid #f8fafc; outline-offset: -1px; font-weight: 700; color: #fff; }
 
-.circuit-card {
-  padding: 7px 8px;
-  border-radius: 5px;
+/* Right Dock Tabs */
+.dock-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
   background: var(--bg-bench);
   border: 1px solid var(--border);
-  margin-bottom: 6px;
+  border-radius: var(--radius);
+}
+.dock-tab {
+  position: relative;
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-dim);
+  border-radius: 5px;
+}
+.dock-tab:hover { background: rgba(255,255,255,0.04); color: var(--ink); border-color: transparent; }
+.dock-tab.active {
+  background: var(--bg-panel-2);
+  border-color: var(--border-hi);
+  color: #f0f7ff;
+}
+.tab-dot {
+  display: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--err);
+  margin-left: 5px;
+  vertical-align: middle;
+}
+.tab-dot.show { display: inline-block; }
+.tab-dot.warn { background: var(--warn); }
+.tab-pane { display: none; flex-direction: column; gap: 10px; }
+.tab-pane.active { display: flex; }
+
+.circuit-card {
+  padding: 8px 9px;
+  border-radius: 6px;
+  background: rgba(9, 14, 21, 0.65);
+  border: 1px solid var(--border);
+  margin-bottom: 7px;
 }
 .circuit-card:last-child { margin-bottom: 0; }
-.bar-track {
-  height: 6px;
-  background: #1a2736;
-  border-radius: 3px;
-  overflow: hidden;
-  margin: 4px 0;
-}
+.bar-track { height: 5px; background: rgba(148,163,184,0.14); border-radius: 999px; overflow: hidden; margin: 5px 0; }
 .bar-fill { height: 100%; transition: width .12s; }
 .diag-line {
   font-size: 11.5px;
-  padding: 3px 6px;
-  border-radius: 3px;
-  margin-top: 3px;
-  background: rgba(255,255,255,.03);
+  padding: 4px 7px;
+  border-radius: 4px;
+  margin-top: 4px;
+  background: rgba(255,255,255,.025);
   border-left: 2px solid var(--border-hi);
   overflow-wrap: anywhere;
 }
@@ -423,12 +457,7 @@ aside.right-dock { border-left: 1px solid var(--border); }
 .diag-line.err { border-left-color: var(--err); color: #fecdd3; }
 .diag-line.info { border-left-color: var(--arc-a); color: #bae6fd; }
 
-.sched-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
-  margin-top: 5px;
-}
+.sched-pills { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 5px; }
 .sched-pill {
   width: 24px;
   height: 22px;
@@ -438,40 +467,36 @@ aside.right-dock { border-left: 1px solid var(--border); }
   background: var(--bg-bench);
   color: var(--ink-faint);
 }
-.sched-pill.on {
-  background: #17415e;
-  border-color: var(--arc-a);
-  color: #e0f4ff;
-  font-weight: 700;
-}
+.sched-pill.on { background: rgba(56,189,248,0.22); border-color: var(--arc-a); color: #e0f4ff; font-weight: 700; }
+
 .metric-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
 }
 .metric-box {
-  background: var(--bg-bench);
+  background: rgba(9, 14, 21, 0.65);
   border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 5px 7px;
+  border-radius: 5px;
+  padding: 4px 6px;
 }
-.metric-box .k { font-size: 10.5px; color: var(--ink-dim); }
-.metric-box .v { font-size: 13.5px; font-weight: 700; font-family: var(--font-mono); }
+.metric-box .k { font-size: 9.5px; color: var(--ink-dim); white-space: nowrap; }
+.metric-box .v { font-size: 12.5px; font-weight: 700; font-family: var(--font-mono); line-height: 1.25; }
 
 .history-list {
-  max-height: 185px;
+  max-height: 260px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 .recipe-ref {
-  font-size: 11px;
-  line-height: 1.42;
+  font-size: 12px;
+  line-height: 1.55;
   color: var(--ink-dim);
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 8px;
 }
 .recipe-ref b { color: var(--ink); }
 
@@ -479,12 +504,13 @@ dialog {
   background: var(--bg-panel);
   color: var(--ink);
   border: 1px solid var(--border-hi);
-  border-radius: 8px;
-  padding: 16px;
-  max-width: 580px;
+  border-radius: 10px;
+  padding: 18px;
+  max-width: 600px;
   width: 92vw;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
 }
-dialog::backdrop { background: rgba(4, 8, 12, 0.72); }
+dialog::backdrop { background: rgba(4, 8, 12, 0.72); backdrop-filter: blur(2px); }
 dialog textarea {
   width: 100%;
   height: 180px;
@@ -494,10 +520,10 @@ dialog textarea {
   background: var(--bg-bench);
 }
 .hint-box {
-  background: #101b27;
-  border: 1px solid var(--border-hi);
-  border-radius: 5px;
-  padding: 9px 11px;
+  background: rgba(9, 14, 21, 0.7);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 12px;
   margin: 8px 0;
   color: #cbd5e1;
   font-size: 12.5px;
@@ -509,9 +535,9 @@ dialog textarea {
   border: 1px solid var(--border-hi);
   border-radius: 3px;
   font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--ink);
-  background: var(--bg-bench);
+  font-size: 9.5px;
+  color: var(--ink-dim);
+  background: rgba(9, 14, 21, 0.8);
 }
 @keyframes arcPulse {
   0%, 100% { opacity: 0.9; }
@@ -530,17 +556,20 @@ dialog textarea {
 <div id="app">
   <header class="topbar">
     <div class="brand">
-      <strong>LT 3.0 电弧加工实验室</strong>
-      <span>3D ARC LAB v3</span>
+      <strong>电弧加工实验室</strong>
+      <span>LT 3.0</span>
     </div>
     <select id="level-select" aria-label="选择关卡或沙盒"></select>
     <div class="goal-strip" id="goal-strip"></div>
     <div class="top-actions">
-      <button type="button" id="btn-undo" title="撤销 (Ctrl+Z)" disabled>↶</button>
-      <button type="button" id="btn-redo" title="重做 (Ctrl+Y)" disabled>↷</button>
-      <button type="button" id="btn-clear-unlocked" title="仅清空自己放置的解锁元件">清自建</button>
+      <div class="btn-group">
+        <button type="button" id="btn-undo" title="撤销 (Ctrl+Z)" disabled>↶</button>
+        <button type="button" id="btn-redo" title="重做 (Ctrl+Y)" disabled>↷</button>
+      </div>
+      <button type="button" id="btn-recipes" title="查看五档相变配方与快捷键">配方图鉴</button>
       <button type="button" id="btn-hint">提示 / 解</button>
       <button type="button" id="btn-blueprint">蓝图</button>
+      <button type="button" id="btn-clear-unlocked" title="仅清空自己放置的解锁元件">清自建</button>
       <button type="button" id="btn-reset-level">重置</button>
       <button type="button" id="btn-next-level" class="btn-ok" style="display:none">下一关 →</button>
     </div>
@@ -550,38 +579,40 @@ dialog textarea {
     <aside class="left-dock">
       <div class="sec">
         <div class="sec-title">
-          <span>元件工具</span>
-          <span class="mono" style="font-size:10px">R 旋转 · 右键擦除</span>
+          <span>元件工具箱</span>
+          <span class="mono" style="font-size:10px;color:var(--ink-faint)">R 旋转 · 右键擦除</span>
         </div>
         <div class="tool-grid" id="tool-grid"></div>
       </div>
 
-      <div class="sec">
+      <div class="sec" id="tool-context-sec">
         <div class="sec-title">
-          <span>方向与立体棱镜</span>
-          <span id="dir-indicator" class="mono">→ E</span>
+          <span>当前工具参数</span>
+          <span id="dir-indicator" class="mono" style="font-size:11px;color:var(--arc-a)">→ E</span>
         </div>
-        <div class="row" id="dir-chips"></div>
-        <div class="row" id="prism-chips" style="margin-top:6px"></div>
-        <div class="row" id="gen-circuit-row" style="margin-top:6px;display:none">
-          <span style="font-size:11px;color:var(--ink-dim)">放电器ID:</span>
-          <div class="row" id="circuit-chips" style="flex:1"></div>
+        <div class="context-box">
+          <div class="context-row" id="ctx-dir-row">
+            <span class="context-label"><span>发射 / 推头朝向</span><span class="mono">R 切换</span></span>
+            <div class="row" id="dir-chips"></div>
+          </div>
+          <div class="context-row" id="ctx-prism-row">
+            <span class="context-label"><span>折弧棱镜角度</span></span>
+            <div class="row" id="prism-chips"></div>
+          </div>
+          <div class="context-row" id="ctx-recipe-row">
+            <span class="context-label"><span>粗坯 / 补料配方</span></span>
+            <select id="recipe-select" style="width:100%;padding:5px 7px"></select>
+          </div>
+          <div class="context-row" id="gen-circuit-row" style="display:none">
+            <span class="context-label"><span>放电器电路 ID</span></span>
+            <div class="row" id="circuit-chips"></div>
+          </div>
         </div>
-      </div>
-
-      <div class="sec">
-        <div class="sec-title"><span>粗坯 / 成型面板配方</span></div>
-        <select id="recipe-select" style="width:100%;padding:5px 7px"></select>
       </div>
 
       <div class="sec" id="sandbox-templates-sec" style="display:none">
-        <div class="sec-title"><span>沙盒压测与机制模板</span></div>
+        <div class="sec-title"><span>3D 沙盒模板</span></div>
         <div class="row" id="sandbox-template-btns" style="flex-direction:column;align-items:stretch"></div>
-      </div>
-
-      <div class="sec">
-        <div class="sec-title"><span>五档相变与拓扑反馈</span></div>
-        <div class="recipe-ref" id="recipe-ref"></div>
       </div>
     </aside>
 
@@ -591,36 +622,33 @@ dialog textarea {
         <div class="row" id="limit-badges" style="flex-shrink:0"></div>
       </div>
       <div class="layer-bar" id="layer-bar">
-        <span style="color:var(--ink-dim)">高度层 (Y轴):</span>
+        <span style="color:var(--ink-dim)">高度层:</span>
         <div class="layer-tabs" id="layer-tabs"></div>
-        <label class="row" style="margin-left:8px;color:var(--ink-dim)">
-          <input type="checkbox" id="chk-ghost" checked> 上下层透视
+        <label class="row" style="margin-left:6px;color:var(--ink-dim);cursor:pointer">
+          <input type="checkbox" id="chk-ghost" checked> 上下透视
         </label>
-        <label class="row" style="color:var(--ink-dim)">
-          <input type="checkbox" id="chk-split"> 全层并排视图
+        <label class="row" style="color:var(--ink-dim);cursor:pointer">
+          <input type="checkbox" id="chk-split"> 并排全层
         </label>
-        <span style="margin-left:auto;color:var(--ink-faint);font-size:11px">快捷键 <span class="kbd">[</span> <span class="kbd">]</span> 切层 · 拖动可连续刷导线</span>
+        <span style="margin-left:auto;color:var(--ink-faint);font-size:10.5px"><span class="kbd">[</span><span class="kbd">]</span> 切层 · <span class="kbd">V</span> 并排</span>
       </div>
       <div class="canvas-wrap" id="canvas-wrap">
-        <div class="hover-readout mono" id="hover-readout">悬停格子查看路径与状态 · 左键放置/拖动刷导线 · 右键擦除</div>
+        <div class="hover-readout mono" id="hover-readout">悬停格子查看状态 · 左键放置/拖拽连线 · 右键擦除</div>
       </div>
       <div class="timeline-bar">
         <div class="transport">
-          <button type="button" id="btn-t0" title="回到第 0 刻">⏮ 0</button>
+          <button type="button" id="btn-t0" title="回到第 0 刻 (0)">⏮</button>
           <button type="button" id="btn-prev" title="上一刻 (←)">◀</button>
           <button type="button" id="btn-play" class="btn-ok" style="min-width:74px">▶ 播放</button>
           <button type="button" id="btn-next" title="下一刻 (→)">▶|</button>
           <span class="tick-readout" id="tick-readout">T 00 / 12</span>
-          <label class="row" style="font-size:11.5px;color:var(--ink-dim)">
-            速率
-            <select id="speed-select" style="padding:3px 6px">
-              <option value="700">慢速 (1.4 t/s)</option>
-              <option value="380" selected>标准 (2.6 t/s)</option>
-              <option value="160">快速 (6.2 t/s)</option>
-            </select>
-          </label>
-          <label class="row" style="font-size:11.5px;color:var(--ink-dim);margin-left:auto">
-            <input type="checkbox" id="chk-preview" checked> 候选路径预览
+          <select id="speed-select" aria-label="播放速率" style="padding:4px 7px;font-size:11.5px">
+            <option value="700">慢速</option>
+            <option value="380" selected>标准</option>
+            <option value="160">快速</option>
+          </select>
+          <label class="row" style="font-size:11.5px;color:var(--ink-dim);margin-left:auto;cursor:pointer">
+            <input type="checkbox" id="chk-preview" checked> 候选光路
           </label>
         </div>
         <div class="tick-strip" id="tick-strip"></div>
@@ -629,44 +657,64 @@ dialog textarea {
 
     <aside class="right-dock">
       <div class="sec">
-        <div class="sec-title">
+        <div class="sec-title" style="margin-bottom:6px">
           <span>工程指标</span>
           <span id="eval-badge" class="mono"></span>
         </div>
         <div class="metric-grid" id="metric-grid"></div>
       </div>
 
-      <div class="sec">
-        <div class="sec-title">
-          <span>选中元件 / 时序控制</span>
-          <span id="selected-coord" class="mono">未选中</span>
+      <div class="dock-tabs" role="tablist">
+        <button type="button" class="dock-tab active" id="tab-btn-diag" role="tab" aria-selected="true">电路 · 诊断<span class="tab-dot" id="diag-dot"></span></button>
+        <button type="button" class="dock-tab" id="tab-btn-inspect" role="tab" aria-selected="false">检视 · 时序</button>
+      </div>
+
+      <div class="tab-pane active" id="tab-pane-diag">
+        <div class="sec">
+          <div class="sec-title">
+            <span>放电器状态</span>
+            <span class="mono" style="font-size:10px;color:var(--ink-faint)">点击调供电</span>
+          </div>
+          <div id="circuits-panel"></div>
         </div>
-        <div id="inspector-body" style="font-size:12px;color:var(--ink-dim)">
-          点击画布上任意格可检视受弧履历、切换活塞推头或调整红石节拍。
+
+        <div class="sec">
+          <div class="sec-title">
+            <span>电弧分析仪事件</span>
+            <div class="ev-tabs">
+              <button type="button" id="btn-ev-tick" class="ev-tab active">当刻</button>
+              <button type="button" id="btn-ev-all" class="ev-tab">全轮异常</button>
+            </div>
+          </div>
+          <div class="history-list" id="tick-events"></div>
         </div>
       </div>
 
-      <div class="sec">
-        <div class="sec-title">
-          <span>放电器与电路诊断</span>
-          <span class="mono" style="font-size:10px">点击调供电</span>
-        </div>
-        <div id="circuits-panel"></div>
-      </div>
-
-      <div class="sec">
-        <div class="sec-title">
-          <span>电弧分析仪 · 事件诊断</span>
-          <div class="ev-tabs">
-            <button type="button" id="btn-ev-tick" class="ev-tab active">当刻</button>
-            <button type="button" id="btn-ev-all" class="ev-tab">全轮异常</button>
+      <div class="tab-pane" id="tab-pane-inspect">
+        <div class="sec">
+          <div class="sec-title">
+            <span>选中元件 / 时序控制</span>
+            <span id="selected-coord" class="mono">未选中</span>
+          </div>
+          <div id="inspector-body" style="font-size:12px;color:var(--ink-dim)">
+            在画布上点击任意元件或空位，可查看受弧履历、切换活塞推头或编辑红石时序。
           </div>
         </div>
-        <div class="history-list" id="tick-events"></div>
       </div>
     </aside>
   </div>
 </div>
+
+<dialog id="dlg-recipes">
+  <div class="row-between" style="margin-bottom:10px">
+    <strong style="font-size:15px">五档相变配方与快捷操作</strong>
+    <button type="button" id="btn-close-recipes">关闭</button>
+  </div>
+  <div class="recipe-ref" id="recipe-ref"></div>
+  <div class="hint-box" style="margin-top:12px;font-size:11.5px">
+    <b>常用快捷键</b>：<span class="kbd">Space</span> 播放/暂停 · <span class="kbd">←</span>/<span class="kbd">→</span> 逐刻步进 · <span class="kbd">R</span> 旋转朝向/棱镜 · <span class="kbd">[</span>/<span class="kbd">]</span> 切换高度层 · <span class="kbd">V</span> 全层并排 · <span class="kbd">Ctrl+Z</span>/<span class="kbd">Y</span> 撤销重做 · <b>右键</b>快速擦除
+  </div>
+</dialog>
 
 <dialog id="dlg-hint">
   <div class="row-between" style="margin-bottom:8px">
@@ -2767,22 +2815,22 @@ dialog textarea {
   const L = window.ArcLevels;
 
   const TOOLS = [
-    { id: 'inspect', label: '检视/时序', sub: '履历与节拍', key: '1' },
-    { id: 'erase', label: '擦除工具', sub: '右键拖拽擦除', key: '2' },
-    { id: 'wire', label: '高压导体', sub: '拖拽连线 · 1', key: 'W' },
-    { id: 'pos', label: '正极 +', sub: '发射端 · 5', key: '3' },
-    { id: 'neg', label: '负极 -', sub: '接收端 · 5', key: '4' },
-    { id: 'piston', label: '红石活塞', sub: '绝缘/棱镜·10', key: '5' },
-    { id: 'prism', label: '折弧棱镜', sub: '3D折射 · 8', key: '6' },
-    { id: 'ballast', label: '阻尼晶格', sub: 'Z=6/+1能 · 6', key: '7' },
-    { id: 'wall', label: '绝缘体', sub: '阻断电弧 · 2', key: '8' },
-    { id: 'blank', label: '放置粗坯', sub: '按下方配方', key: '9' },
-    { id: 'feeder', label: '成型面板', sub: '自动补坯·12', key: 'F' },
-    { id: 'collector', label: '破坏面板', sub: '自动收料·12', key: 'C' },
-    { id: 'prog_pos', label: '可编程电极', sub: '官方时序·45', key: 'P', official: true },
-    { id: 'deflector', label: '电弧偏转器', sub: '官方优路·85', key: 'D', official: true },
-    { id: 'matrix', label: '放电矩阵', sub: '+48峰+80能·120', key: 'M', official: true },
-    { id: 'generator', label: '放电器', sub: '沙盒电源·20', key: 'G' }
+    { id: 'inspect', label: '检视/时序', sub: '履历与节拍', key: '1', group: '操作' },
+    { id: 'erase', label: '擦除工具', sub: '右键拖拽擦除', key: '2', group: '操作' },
+    { id: 'wire', label: '高压导体', sub: '拖拽连线 · 1', key: 'W', group: '基础电路与介质' },
+    { id: 'pos', label: '正极 +', sub: '发射端 · 5', key: '3', group: '基础电路与介质' },
+    { id: 'neg', label: '负极 -', sub: '接收端 · 5', key: '4', group: '基础电路与介质' },
+    { id: 'prism', label: '折弧棱镜', sub: '3D折射 · 8', key: '6', group: '基础电路与介质' },
+    { id: 'ballast', label: '阻尼晶格', sub: 'Z=6/+1能 · 6', key: '7', group: '基础电路与介质' },
+    { id: 'wall', label: '绝缘体', sub: '阻断电弧 · 2', key: '8', group: '基础电路与介质' },
+    { id: 'blank', label: '放置粗坯', sub: '按配方放置', key: '9', group: '自动化与物料' },
+    { id: 'piston', label: '红石活塞', sub: '绝缘/棱镜·10', key: '5', group: '自动化与物料' },
+    { id: 'feeder', label: '成型面板', sub: '自动补坯·12', key: 'F', group: '自动化与物料' },
+    { id: 'collector', label: '破坏面板', sub: '自动收料·12', key: 'C', group: '自动化与物料' },
+    { id: 'prog_pos', label: '可编程电极', sub: '官方时序·45', key: 'P', group: '官方高阶设备', official: true },
+    { id: 'deflector', label: '电弧偏转器', sub: '官方优路·85', key: 'D', group: '官方高阶设备', official: true },
+    { id: 'matrix', label: '放电矩阵', sub: '+48峰+80能·120', key: 'M', group: '官方高阶设备', official: true },
+    { id: 'generator', label: '放电器', sub: '沙盒电源·20', key: 'G', group: '官方高阶设备' }
   ];
 
   const PROGRESS_KEY = 'lt3_arc_lab_progress_v3';
@@ -2822,8 +2870,24 @@ dialog textarea {
     undoStack: [],
     redoStack: [],
     eventMode: 'tick', // 'tick' | 'all'
+    rightTab: 'diag', // 'diag' | 'inspect'
     progress: loadProgress()
   };
+
+  function setRightTab(tab) {
+    state.rightTab = tab === 'inspect' ? 'inspect' : 'diag';
+    const bDiag = $('tab-btn-diag'), bIns = $('tab-btn-inspect');
+    const pDiag = $('tab-pane-diag'), pIns = $('tab-pane-inspect');
+    if (bDiag && bIns && pDiag && pIns) {
+      const isDiag = state.rightTab === 'diag';
+      bDiag.classList.toggle('active', isDiag);
+      bDiag.setAttribute('aria-selected', String(isDiag));
+      bIns.classList.toggle('active', !isDiag);
+      bIns.setAttribute('aria-selected', String(!isDiag));
+      pDiag.classList.toggle('active', isDiag);
+      pIns.classList.toggle('active', !isDiag);
+    }
+  }
 
   const $ = id => document.getElementById(id);
 
@@ -2978,8 +3042,16 @@ dialog textarea {
 
     const grid = $('tool-grid');
     grid.innerHTML = '';
+    let lastGroup = null;
     for (const t of TOOLS) {
       if (t.id === 'generator' && !isSB) continue;
+      if (t.group !== lastGroup) {
+        lastGroup = t.group;
+        const lbl = document.createElement('div');
+        lbl.className = 'tool-group-label';
+        lbl.textContent = t.group;
+        grid.appendChild(lbl);
+      }
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'tool-btn' + (state.tool === t.id ? ' active' : '');
@@ -2990,7 +3062,7 @@ dialog textarea {
       if (t.official && lim.noOfficial) disabled = true;
       if (t.id === 'matrix' && lim.noMatrix) disabled = true;
       if (disabled) { btn.classList.add('locked-tool'); btn.disabled = true; }
-      if (t.official && !disabled) btn.style.borderColor = state.tool === t.id ? '#f59e0b' : 'rgba(245,158,11,0.4)';
+      if (t.official && !disabled) btn.style.borderColor = state.tool === t.id ? '#f59e0b' : 'rgba(245,158,11,0.35)';
       btn.innerHTML = `<span class="tool-head"><span>${t.label}</span><span class="kbd">${t.key}</span></span><span class="sub">${disabled ? '本关禁用' : t.sub}</span>`;
       btn.addEventListener('click', () => {
         state.tool = t.id;
@@ -3024,8 +3096,16 @@ dialog textarea {
       pWrap.appendChild(btn);
     }
 
-    $('dir-indicator').textContent = `${E.DIRS[state.dir].arrow} ${state.dir} · ${E.PRISMS[state.prismKind].label}`;
-    $('gen-circuit-row').style.display = (isSB && state.tool === 'generator') ? '' : 'none';
+    const needDir = ['pos', 'neg', 'piston', 'prog_pos'].includes(state.tool);
+    const needPrism = state.tool === 'prism';
+    const needRecipe = state.tool === 'blank' || state.tool === 'feeder';
+    const needGen = isSB && state.tool === 'generator';
+    $('ctx-dir-row').style.display = needDir ? '' : 'none';
+    $('ctx-prism-row').style.display = needPrism ? '' : 'none';
+    $('ctx-recipe-row').style.display = needRecipe ? '' : 'none';
+    $('gen-circuit-row').style.display = needGen ? '' : 'none';
+    $('tool-context-sec').style.display = (needDir || needPrism || needRecipe || needGen) ? '' : 'none';
+    $('dir-indicator').textContent = needPrism ? E.PRISMS[state.prismKind].label : (needDir ? `${E.DIRS[state.dir].arrow} ${state.dir}` : (needGen ? `电路 ${state.genCircuit}` : (E.RECIPES[state.recipe]?.name || '')));
     if (isSB) {
       const chips = $('circuit-chips');
       chips.innerHTML = '';
@@ -3701,6 +3781,7 @@ dialog textarea {
     state.selectedCell = { x, y, z };
 
     if (state.tool === 'inspect' && !isErase) {
+      setRightTab('inspect');
       renderInspector();
       renderCircuitsPanel();
       renderBoardSlices();
@@ -4057,6 +4138,7 @@ dialog textarea {
       state.curLayer = Math.max(0, Math.min(state.board.layers - 1, coord.y));
       state.selectedCell = { x: coord.x, y: coord.y, z: coord.z };
       state.selectedCircuit = null;
+      setRightTab('inspect');
     }
     renderAll();
   }
@@ -4099,6 +4181,7 @@ dialog textarea {
       card.addEventListener('click', () => {
         state.selectedCircuit = cid;
         state.selectedCell = null;
+        setRightTab('inspect');
         renderInspector();
         renderCircuitsPanel();
         renderBoardSlices();
@@ -4122,6 +4205,13 @@ dialog textarea {
     const bTick = $('btn-ev-tick'), bAll = $('btn-ev-all');
     if (bTick) bTick.classList.toggle('active', state.eventMode === 'tick');
     if (bAll) bAll.classList.toggle('active', state.eventMode === 'all');
+    const dot = $('diag-dot');
+    if (dot) {
+      const curF = state.sim.frames[state.curTick];
+      const hasErr = curF.events.some(e => e.level === 'err');
+      const hasWarn = !hasErr && (curF.events.some(e => e.level === 'warn') || curF.unpoweredNodes.length > 0);
+      dot.className = 'tab-dot' + (hasErr ? ' show' : (hasWarn ? ' show warn' : ''));
+    }
 
     if (state.eventMode === 'all') {
       const items = [];
@@ -4208,6 +4298,10 @@ dialog textarea {
     });
     $('btn-ev-tick').addEventListener('click', () => { state.eventMode = 'tick'; renderEvents(); });
     $('btn-ev-all').addEventListener('click', () => { state.eventMode = 'all'; renderEvents(); });
+    $('tab-btn-diag').addEventListener('click', () => setRightTab('diag'));
+    $('tab-btn-inspect').addEventListener('click', () => setRightTab('inspect'));
+    $('btn-recipes').addEventListener('click', () => $('dlg-recipes').showModal());
+    $('btn-close-recipes').addEventListener('click', () => $('dlg-recipes').close());
 
     $('btn-hint').addEventListener('click', () => {
       const lv = L.LEVELS[state.levelIdx];
