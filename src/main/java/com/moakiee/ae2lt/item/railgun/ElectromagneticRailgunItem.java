@@ -45,6 +45,12 @@ public class ElectromagneticRailgunItem extends Item implements IMenuItem, Devic
         super(properties);
     }
 
+    public static boolean active(ItemStack stack) {
+        return stack.getItem() instanceof ElectromagneticRailgunItem
+                || stack.getItem() instanceof com.moakiee.ae2lt.tiangong.TiangongItem
+                && com.moakiee.ae2lt.tiangong.Form.of(stack) == com.moakiee.ae2lt.tiangong.Form.RAILGUN;
+    }
+
     @Override
     public DeviceKind deviceKind() {
         return DeviceKind.RAILGUN;
@@ -144,8 +150,7 @@ public class ElectromagneticRailgunItem extends Item implements IMenuItem, Devic
         //   2 modules → +3 / tick (3× speed)
         // Thresholds (RailgunDefaults.CHARGE_TICKS_TIER1/2/3) stay fixed in
         // "charge units"; only the rate of accumulation changes.
-        RailgunModuleEntries mods = stack.getOrDefault(
-                ModDataComponents.RAILGUN_MODULE_ENTRIES.get(), RailgunModuleEntries.EMPTY);
+        RailgunModuleEntries mods = RailgunModuleStorage.effective(stack);
         long step = 1L + RailgunFireService.countAccelerationModules(mods);
         stack.set(ModDataComponents.RAILGUN_CHARGE_TICKS.get(), current + step);
     }
@@ -158,7 +163,7 @@ public class ElectromagneticRailgunItem extends Item implements IMenuItem, Devic
         }
         long charged = stack.getOrDefault(ModDataComponents.RAILGUN_CHARGE_TICKS.get(), 0L);
         stack.remove(ModDataComponents.RAILGUN_CHARGE_TICKS.get());
-        RailgunModuleEntries mods = stack.getOrDefault(ModDataComponents.RAILGUN_MODULE_ENTRIES.get(), RailgunModuleEntries.EMPTY);
+        RailgunModuleEntries mods = RailgunModuleStorage.effective(stack);
         RailgunChargeTier tier = RailgunFireService.tierForCharge(charged, mods);
         if (tier == RailgunChargeTier.HV) {
             return;
@@ -204,9 +209,7 @@ public class ElectromagneticRailgunItem extends Item implements IMenuItem, Devic
     }
 
     private static boolean hasOverloadCoreModule(ItemStack stack) {
-        return stack.getOrDefault(
-                ModDataComponents.RAILGUN_MODULE_ENTRIES.get(),
-                RailgunModuleEntries.EMPTY).hasCore();
+        return RailgunModuleStorage.effective(stack).hasCore();
     }
 
     private static RailgunChargeTier chargingCostTier(long current) {

@@ -23,12 +23,42 @@ import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
+import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
 
 @GameTestHolder("ae2lt_tiangong")
 @PrefixGameTestTemplate(false)
 public final class TiangongGameTests {
+    @GameTest(template = "empty")
+    public static void projection(GameTestHelper helper) {
+        var registry = helper.getLevel().registryAccess();
+        var helmet = ModItems.CELESTWEAVE_OCULUS.toStack();
+        var night = ModItems.CELESTWEAVE_SUBMODULE_NIGHT_VISION.toStack();
+        var plan = new PhaseProfile.Setup(ToolSettings.DEFAULT, Map.of(PhaseResolver.id(night), 1),
+                Map.of(), PhaseProfile.Setup.DEFAULT.gun());
+        var result = PhaseResolver.resolve(registry, Gear.HEAD, helmet, plan, List.of(night), ItemEnchantments.EMPTY);
+        helper.assertTrue(result.missing().isEmpty(), "shared night vision");
+        PhaseResolver.publish(registry, Gear.HEAD, helmet, result);
+        var sub = CelestweaveArmorState.collectSubmodules(helmet, registry).getFirst();
+        helper.assertTrue(CelestweaveArmorState.uninstallOneModule(helmet, registry, sub.id()).isEmpty(), "no extra module");
+        PhaseRuntime.clear(helmet);
+        helper.assertTrue(CelestweaveArmorState.collectSubmodules(helmet, registry).isEmpty(), "detach");
+        var tool = ModItems.TIANGONG.toStack();
+        var gun = plan.tool().withForm(Form.RAILGUN);
+        var stock = List.of(ModItems.RAILGUN_FORM_MODULE.toStack());
+        var target = PhaseProfile.Setup.DEFAULT.tool(gun);
+        var unlocked = PhaseResolver.resolve(registry, Gear.TOOL, tool, target, stock, ItemEnchantments.EMPTY);
+        PhaseResolver.publish(registry, Gear.TOOL, tool, unlocked);
+        helper.assertTrue(RailgunModuleStorage.effective(tool).hasCore()
+                && RailgunModuleStorage.INSTANCE.uninstallOne(tool, "core").isEmpty(), "gun core cannot be extracted");
+        var missing = PhaseResolver.resolve(registry, Gear.TOOL, tool, target, List.of(), ItemEnchantments.EMPTY);
+        helper.assertTrue(missing.actual().tool().form() == Form.AUTO && !missing.missing().isEmpty()
+                && target.tool().form() == Form.RAILGUN, "lost form");
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void storage(GameTestHelper helper) {
         var level = helper.getLevel();

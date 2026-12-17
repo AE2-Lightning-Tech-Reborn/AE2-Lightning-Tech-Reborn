@@ -115,7 +115,7 @@ public record DeviceStatusModel(
 
         boolean powered = DeviceHubDisplayRules.powerAvailable(stored, gridReachable, appFlux);
 
-        var entries = RailgunModuleStorage.entryData(railgun);
+        var entries = RailgunModuleStorage.effective(railgun);
         boolean hasStructuralCore = RailgunStructuralCore.hasCore(railgun);
         List<ModuleInfo> modules = new ArrayList<>();
         if (entries.hasCore()) {

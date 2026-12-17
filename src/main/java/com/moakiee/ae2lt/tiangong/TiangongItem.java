@@ -159,6 +159,11 @@ public final class TiangongItem extends Item {
     }
 
     @Override
+    public void inventoryTick(ItemStack stack, Level level, Entity entity, int slot, boolean selected) {
+        if (Form.of(stack) == Form.RAILGUN) Form.RAILGUN.item().inventoryTick(stack, level, entity, slot, selected);
+    }
+
+    @Override
     public void onUseTick(Level level, LivingEntity user, ItemStack stack, int remaining) {
         Form.of(stack).item().onUseTick(level, user, stack, remaining);
     }

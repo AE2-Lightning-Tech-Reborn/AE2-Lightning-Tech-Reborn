@@ -45,7 +45,9 @@ public final class RailgunStructuralCore {
     }
 
     public static boolean hasCore(ItemStack railgun) {
-        return isValidCore(getCore(railgun));
+        return isValidCore(getCore(railgun)) || railgun != null
+                && railgun.getItem() instanceof com.moakiee.ae2lt.tiangong.TiangongItem
+                && com.moakiee.ae2lt.tiangong.Form.of(railgun) == com.moakiee.ae2lt.tiangong.Form.RAILGUN;
     }
 
     public static boolean canInstallCore(ItemStack railgun, ItemStack candidateCore) {

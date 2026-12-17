@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.logic.railgun;
 
+import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -82,7 +83,7 @@ public final class RailgunFireService {
             sendFail(player, "ae2lt.railgun.structural_core_required");
             return;
         }
-        RailgunModuleEntries mods = stack.getOrDefault(ModDataComponents.RAILGUN_MODULE_ENTRIES.get(), RailgunModuleEntries.EMPTY);
+        RailgunModuleEntries mods = RailgunModuleStorage.effective(stack);
         if (!mods.hasCore()) {
             sendFail(player, "ae2lt.railgun.core_required");
             return;

@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.logic.railgun;
 
+import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -106,7 +107,7 @@ public final class RailgunBeamService {
                 continue;
             }
             ItemStack stack = player.getItemInHand(s.hand);
-            if (!(stack.getItem() instanceof ElectromagneticRailgunItem)) {
+            if (!ElectromagneticRailgunItem.active(stack)) {
                 it.remove();
                 broadcastStop(player);
                 continue;
@@ -138,7 +139,7 @@ public final class RailgunBeamService {
             RailgunFireService.sendFail(player, "ae2lt.railgun.structural_core_required");
             return false;
         }
-        RailgunModuleEntries mods = stack.getOrDefault(ModDataComponents.RAILGUN_MODULE_ENTRIES.get(), RailgunModuleEntries.EMPTY);
+        RailgunModuleEntries mods = RailgunModuleStorage.effective(stack);
         var bound = RailgunBinding.resolve(stack, player);
         if (!bound.success()) {
             RailgunFireService.sendFail(player, RailgunBinding.failKey(bound.failure()));

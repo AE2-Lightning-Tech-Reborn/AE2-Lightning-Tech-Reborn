@@ -1,4 +1,5 @@
 {
+  "ae2lt.tiangong.constant_missing": "Missing Constant Mining Module, a becomes 1",
   "item.ae2lt.phase_module": "Phase Module",
   "item.ae2lt.constant_mining_module": "Constant Mining Module",
   "item.ae2lt.trident_form_module": "Trident Form Module",

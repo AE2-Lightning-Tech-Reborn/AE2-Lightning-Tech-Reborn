@@ -491,7 +491,7 @@ public class AE2LightningTech {
         event.registerItem(
                 Capabilities.EnergyStorage.ITEM,
                 (stack, context) -> RailgunEnergyBuffer.asEnergyStorage(stack),
-                ModItems.ELECTROMAGNETIC_RAILGUN.get());
+                ModItems.ELECTROMAGNETIC_RAILGUN.get(), ModItems.TIANGONG.get());
 
         event.registerItem(
                 Capabilities.EnergyStorage.ITEM,

@@ -218,10 +218,10 @@ public final class RailgunVisuals {
     }
 
     private static HumanoidArm holdingArm(Player player) {
-        if (player.getMainHandItem().getItem() instanceof ElectromagneticRailgunItem) {
+        if (ElectromagneticRailgunItem.active(player.getMainHandItem())) {
             return player.getMainArm();
         }
-        if (player.getOffhandItem().getItem() instanceof ElectromagneticRailgunItem) {
+        if (ElectromagneticRailgunItem.active(player.getOffhandItem())) {
             return player.getMainArm().getOpposite();
         }
         return player.getUsedItemHand() == InteractionHand.OFF_HAND

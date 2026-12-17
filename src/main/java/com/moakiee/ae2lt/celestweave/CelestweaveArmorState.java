@@ -232,6 +232,11 @@ public final class CelestweaveArmorState {
         return 0;
     }
 
+    private static List<ItemStack> effectiveModules(ItemStack armor, HolderLookup.Provider registries) {
+        var phase = armor.get(ModDataComponents.PHASE_ARMOR);
+        return phase == null ? loadModuleStacks(armor, registries) : phase.modules();
+    }
+
     public static List<CelestweaveArmorSubmodule> collectSubmodules(ItemStack armor, HolderLookup.Provider registries) {
         return collectInstalledSubmoduleEntries(armor, registries).stream()
                 .map(InstalledSubmodule::submodule)
@@ -266,11 +271,13 @@ public final class CelestweaveArmorState {
     }
 
     public static boolean isSubmoduleInstalled(ItemStack armor, HolderLookup.Provider registries, String submoduleId) {
-        return getInstalledAmount(armor, registries, submoduleId) > 0;
+        return isSubmoduleInstalled(armor, submoduleId);
     }
 
     public static boolean isSubmoduleInstalled(ItemStack armor, String submoduleId) {
-        return ArmorPersistentData.hasInstalledSubmodule(armor, submoduleId);
+        var phase = armor.get(ModDataComponents.PHASE_ARMOR);
+        if (phase == null) return ArmorPersistentData.hasInstalledSubmodule(armor, submoduleId);
+        return phase.modules().stream().anyMatch(stack -> resolveSubmoduleId(stack).equals(submoduleId));
     }
 
     public static boolean isSubmoduleEnabled(ItemStack armor, CelestweaveArmorSubmodule submodule) {
@@ -611,7 +618,7 @@ public final class CelestweaveArmorState {
             ItemStack armor,
             HolderLookup.Provider registries) {
         var result = new ArrayList<InstalledSubmodule>();
-        for (var stack : loadModuleStacks(armor, registries)) {
+        for (var stack : effectiveModules(armor, registries)) {
             if (!(stack.getItem() instanceof CelestweaveArmorSubmoduleItem provider)) {
                 continue;
             }

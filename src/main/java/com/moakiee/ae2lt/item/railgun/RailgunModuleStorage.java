@@ -142,6 +142,11 @@ public final class RailgunModuleStorage implements DeviceModuleStorage {
         return entryData(device).capabilities();
     }
 
+    /** Gameplay only. Installation and dismantling always read the physical entries. */
+    public static RailgunModuleEntries effective(ItemStack device) {
+        return device.getOrDefault(ModDataComponents.PHASE_GUN, entryData(device));
+    }
+
     public static RailgunModuleEntries entryData(ItemStack device) {
         return device.getOrDefault(
                 ModDataComponents.RAILGUN_MODULE_ENTRIES.get(),
