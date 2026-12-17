@@ -145,6 +145,9 @@ public final class TiangongItem extends Item {
     @Override
     public void postHurtEnemy(ItemStack stack, LivingEntity target, LivingEntity attacker) {
         Form.of(stack).item().postHurtEnemy(stack, target, attacker);
+        if (ModItems.MYTHIC_MODULE != null && stack.has(ModDataComponents.MYTHIC_PLAN)) {
+            MythicIntegration.attack(stack, attacker, target);
+        }
     }
 
     @Override

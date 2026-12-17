@@ -27,7 +27,6 @@ import com.moakiee.ae2lt.tiangong.PhasePackets.Row;
 import com.moakiee.ae2lt.tiangong.PhaseProfile.Preset;
 import com.moakiee.ae2lt.tiangong.PhaseProfile.Setup;
 
-
 final class PhaseRows {
     private final PhaseSession s;
     private final PhaseActions ctx;

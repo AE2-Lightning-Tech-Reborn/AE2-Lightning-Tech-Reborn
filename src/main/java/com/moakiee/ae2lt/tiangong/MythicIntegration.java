@@ -1,5 +1,7 @@
 package com.moakiee.ae2lt.tiangong;
 
+import static com.moakiee.ae2lt.tiangong.PhaseSession.tr;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -14,10 +16,14 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.context.UseOnContext;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.AttributeTooltipContext;
 import net.neoforged.neoforge.event.enchanting.GetEnchantmentLevelEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.items.ItemStackHandler;
@@ -28,10 +34,14 @@ import dev.shadowsoffire.apotheosis.affix.AffixInstance;
 import dev.shadowsoffire.apotheosis.affix.AffixRegistry;
 import dev.shadowsoffire.apotheosis.affix.AffixType;
 import dev.shadowsoffire.apotheosis.affix.AttributeAffix;
+import dev.shadowsoffire.apotheosis.affix.effect.CleavingAffix;
 import dev.shadowsoffire.apotheosis.affix.effect.EnchantmentAffix;
 import dev.shadowsoffire.apotheosis.affix.effect.EnlightenedAffix;
+import dev.shadowsoffire.apotheosis.affix.effect.ExecutingAffix;
+import dev.shadowsoffire.apotheosis.affix.effect.MobEffectAffix;
 import dev.shadowsoffire.apotheosis.affix.effect.MultiAttrAffix;
 import dev.shadowsoffire.apotheosis.affix.effect.StoneformingAffix;
+import dev.shadowsoffire.apotheosis.affix.effect.ThunderstruckAffix;
 import dev.shadowsoffire.apotheosis.loot.LootCategory;
 import dev.shadowsoffire.apotheosis.loot.LootRule;
 import dev.shadowsoffire.apotheosis.loot.RarityRegistry;
@@ -41,6 +51,7 @@ import dev.shadowsoffire.apotheosis.socket.gem.Purity;
 import dev.shadowsoffire.apotheosis.socket.gem.UnsocketedGem;
 import dev.shadowsoffire.apotheosis.socket.gem.bonus.AttributeBonus;
 import dev.shadowsoffire.apotheosis.socket.gem.bonus.EnchantmentBonus;
+import dev.shadowsoffire.apotheosis.socket.gem.bonus.MobEffectBonus;
 import dev.shadowsoffire.apotheosis.socket.gem.bonus.MultiAttrBonus;
 import dev.shadowsoffire.apotheosis.socket.gem.bonus.special.AllStatsBonus;
 import dev.shadowsoffire.apotheosis.socket.gem.bonus.special.LeechBlockBonus;
@@ -54,17 +65,16 @@ import com.moakiee.ae2lt.tiangong.PhasePackets.Page;
 import com.moakiee.ae2lt.tiangong.PhasePackets.Row;
 import com.moakiee.ae2lt.tiangong.PhaseProfile.Setup;
 
-import static com.moakiee.ae2lt.tiangong.PhaseSession.tr;
-
 /** Optional bridge. Project only public gameplay callbacks, never socket contents or salvageable affixes. */
 public final class MythicIntegration {
     private static final ResourceLocation MYTHIC = ResourceLocation.fromNamespaceAndPath("apotheosis", "mythic");
     private static final int SLOTS = 5;
     private static final String LEVEL = "mythic_level";
     private static final Set<Class<?>> AFFIXES = Set.of(AttributeAffix.class, MultiAttrAffix.class, EnchantmentAffix.class,
-            EnlightenedAffix.class, StoneformingAffix.class);
+            EnlightenedAffix.class, StoneformingAffix.class, CleavingAffix.class, ExecutingAffix.class,
+            MobEffectAffix.class, ThunderstruckAffix.class);
     private static final Set<Class<?>> BONUSES = Set.of(AttributeBonus.class, MultiAttrBonus.class, AllStatsBonus.class,
-            EnchantmentBonus.class, LeechBlockBonus.class);
+            EnchantmentBonus.class, LeechBlockBonus.class, MobEffectBonus.class);
 
     private MythicIntegration() {}
 
@@ -248,6 +258,16 @@ public final class MythicIntegration {
                 a -> a.onBlockBreak(player, event.getLevel(), event.getPos(), event.getState()));
     }
 
+    static void attack(ItemStack stack, LivingEntity attacker, LivingEntity target) {
+        if (attacker.level().isClientSide()) return;
+        effects(stack, g -> g.doPostAttack(attacker, target), a -> a.doPostAttack(attacker, target));
+    }
+
+    private static AttributeTooltipContext tooltip(PhaseSession session) {
+        var player = session.player;
+        return AttributeTooltipContext.of(player, Item.TooltipContext.of(player.level()), TooltipFlag.NORMAL);
+    }
+
     static InteractionResult use(UseOnContext context) {
         var instances = new ArrayList<AffixInstance>();
         effects(context.getItemInHand(), g -> {}, instances::add);
@@ -276,7 +296,16 @@ public final class MythicIntegration {
         var form = setup.tool().form();
         int count = (int) config.keySet().stream().filter(k -> k.startsWith("gem/")).count();
         int upgrade = !manage || level >= 4 ? -1 : s.action(r -> {
-            if (!s.confirm("strength", tr("strength_preview", (level + 1) * 20, (level + 2) * 20))) return false;
+            var preview = tr("strength_preview", (level + 1) * 20, (level + 2) * 20).copy();
+            for (var key : config.keySet()) {
+                if (!key.startsWith("affix/")) continue;
+                var current = affix(form, key, level);
+                var upgraded = affix(form, key, level + 1);
+                if (current == null || upgraded == null) continue;
+                preview.append("\n").append(current.getDescription(tooltip(s))).append(" → ")
+                        .append(upgraded.getDescription(tooltip(s)));
+            }
+            if (!s.confirm("strength", preview)) return false;
             int slot = s.player.getInventory().findSlotMatchingItem(Apoth.Items.GODFORGED_PEARL.value().getDefaultInstance());
             if (slot < 0 || module.getOrDefault(ModDataComponents.MYTHIC_LEVEL, 0) != level) return false;
             s.player.getInventory().removeItem(slot, 1);
@@ -321,7 +350,9 @@ public final class MythicIntegration {
             var title = original.getHoverName().copy().append(" ×" + total);
             if (instance == null) title.append(" · ").append(tr("unsupported"));
             int improve = !manage || total < 2 ? -1 : s.action(r -> improve(s, original));
-            rows.add(new Row(Page.MODULES, original.getItem(), title, tr("gem_hint"), instance == null ? -1 : 0,
+            var hint = tr("gem_hint").copy();
+            if (instance != null) hint.append("\n").append(instance.getSocketBonusTooltip(tooltip(s)));
+            rows.add(new Row(Page.MODULES, original.getItem(), title, hint, instance == null ? -1 : 0,
                     add, improve, -1, -1));
         }
     }
@@ -344,7 +375,7 @@ public final class MythicIntegration {
             var title = tr(type.getSerializedName()).copy().append(" " + selected.size() + "/" + limit + " · ")
                     .append(instance.getName(true));
             var member = new PhaseActions.Switch(Gear.TOOL, key, title, on);
-            menu.affix(member, module.getItem(), Component.literal(id.toString()),
+            menu.affix(member, module.getItem(), instance.getDescription(tooltip(s)),
                     s.action(r -> {
                         if (on) return edit(s, setup, key, null);
                         var next = new LinkedHashMap<>(config);

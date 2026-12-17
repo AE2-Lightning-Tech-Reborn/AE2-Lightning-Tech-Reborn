@@ -1,27 +1,33 @@
 package com.moakiee.ae2lt.tiangong;
 
 import java.util.List;
-import java.util.UUID;
-import com.mojang.authlib.GameProfile;
-import net.minecraft.core.BlockPos;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.SmithingRecipeInput;
-import net.neoforged.neoforge.common.util.FakePlayerFactory;
-import dev.shadowsoffire.apotheosis.affix.reforging.ReforgingMenu;
-import dev.shadowsoffire.apotheosis.affix.augmenting.AugmentingMenu;
-import dev.shadowsoffire.apotheosis.socket.WithdrawalRecipe;
 import java.util.Map;
+import java.util.UUID;
 
-import dev.shadowsoffire.apotheosis.Apoth;
-import dev.shadowsoffire.apotheosis.socket.gem.GemRegistry;
-import dev.shadowsoffire.apotheosis.socket.gem.Purity;
+import com.mojang.authlib.GameProfile;
+
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.SmithingRecipeInput;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
 
+import dev.shadowsoffire.apotheosis.Apoth;
+import dev.shadowsoffire.apotheosis.affix.augmenting.AugmentingMenu;
+import dev.shadowsoffire.apotheosis.affix.reforging.ReforgingMenu;
+import dev.shadowsoffire.apotheosis.socket.WithdrawalRecipe;
+import dev.shadowsoffire.apotheosis.socket.gem.GemRegistry;
+import dev.shadowsoffire.apotheosis.socket.gem.Purity;
+
+import com.moakiee.ae2lt.blockentity.OverloadDeviceWorkbenchBlockEntity;
+import com.moakiee.ae2lt.registry.ModBlocks;
+import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
 
 final class MythicChecks {
@@ -66,17 +72,37 @@ final class MythicChecks {
         var input = new SmithingRecipeInput(ItemStack.EMPTY, tool, Apoth.Items.SIGIL_OF_WITHDRAWAL.value().getDefaultInstance());
         helper.assertTrue(!new WithdrawalRecipe().matches(input, level), "withdrawal guard");
 
-        var session = new PhaseSession(player, null, false);
+        tool.set(ModDataComponents.PHASE_OWNER, player.getUUID());
+        player.setItemInHand(InteractionHand.MAIN_HAND, tool);
+        level.setBlockAndUpdate(pos, ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get().defaultBlockState());
+        var station = (OverloadDeviceWorkbenchBlockEntity) level.getBlockEntity(pos);
+        var session = new PhaseSession(player, station, false);
         var bank = new PhaseStorage().own(player);
         session.context = new PhaseActions(player, player.getUUID(), bank);
         bank.deposit(gem.copy());
         bank.deposit(gem.copy());
+        bank.deposit(ModItems.MYTHIC_MODULE.toStack());
+        session.context.profile.edit(Map.of(Gear.TOOL, setup));
+        var rows = new java.util.ArrayList<PhasePackets.Row>();
+        MythicIntegration.rows(session, rows, new PhaseRows(session));
+        helper.assertTrue(rows.size() >= 3 && rows.getFirst().click() >= 0, "gem and affix previews");
+        helper.assertTrue(!session.actions.get(rows.getFirst().click()).test(
+                new PhasePackets.Request(PhasePackets.START, 0, false, "", 0))
+                && session.confirm.equals("strength"), "strength preview");
+        player.getInventory().add(Apoth.Items.GODFORGED_PEARL.value().getDefaultInstance());
+        helper.assertTrue(session.actions.get(rows.getFirst().click()).test(
+                new PhasePackets.Request(PhasePackets.START, 0, false, "", 0))
+                && bank.originals.getLast().get(ModDataComponents.MYTHIC_LEVEL) == 1
+                && player.getInventory().countItem(Apoth.Items.GODFORGED_PEARL.value()) == 0, "strength cost");
+        bank.originals.removeLast();
         player.getInventory().add(new ItemStack(Apoth.Items.GEM_DUST.value(), 5));
         player.getInventory().add(Apoth.Items.ARCANE_SANDS.value().getDefaultInstance());
         var original = bank.originals.getFirst();
         helper.assertTrue(!MythicIntegration.improve(session, original) && bank.originals.size() == 2, "preview");
         helper.assertTrue(MythicIntegration.improve(session, original) && bank.originals.size() == 1
                 && bank.originals.getFirst().get(Apoth.Components.PURITY) == Purity.NORMAL
-                && player.getInventory().isEmpty(), "upgrade cost and output");
+                && player.getMainHandItem() == tool
+                && player.getInventory().countItem(Apoth.Items.GEM_DUST.value()) == 0
+                && player.getInventory().countItem(Apoth.Items.ARCANE_SANDS.value()) == 0, "upgrade cost and output");
     }
 }

@@ -10,9 +10,11 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 
-import com.moakiee.ae2lt.registry.ModBlocks;
-import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.blockentity.OverloadDeviceWorkbenchBlockEntity;
+import com.moakiee.ae2lt.registry.ModBlocks;
+import com.moakiee.ae2lt.registry.ModDataComponents;
+import com.moakiee.ae2lt.registry.ModItems;
+import com.moakiee.ae2lt.tiangong.Form;
 import com.moakiee.ae2lt.tiangong.PhaseSession;
 
 @EventBusSubscriber(modid = "ae2lt", value = Dist.CLIENT)
@@ -51,7 +53,25 @@ public final class PhaseClientProbe {
             case 1 -> {
                 if (!equipped || !(mc.screen instanceof PhaseScreen screen)) return;
                 Screenshot.grab(mc.gameDirectory, "gear.png", mc.getMainRenderTarget(), ignored -> {});
+                stage = 10;
+                wait = 5;
+            }
+            case 10, 11 -> {
+                if (!(mc.screen instanceof PhaseScreen screen)) return;
+                int x = (screen.width - Math.min(screen.width - 12, 476)) / 2 + 115;
+                int y = (screen.height - Math.min(screen.height - 12, 326)) / 2 + 82;
+                screen.mouseClicked(x, y, 1);
+                wait = 16;
+                stage++;
+            }
+            case 12 -> {
+                if (!(mc.screen instanceof PhaseScreen screen)) return;
+                if (!mc.player.getUUID().equals(mc.player.getMainHandItem().get(ModDataComponents.PHASE_OWNER))) {
+                    finish(mc, "Phase module not installed");
+                    return;
+                }
                 screen.onClose();
+                stage = 1;
                 wait = 12;
                 stage++;
             }
@@ -63,6 +83,7 @@ public final class PhaseClientProbe {
             case 3 -> {
                 if (!(mc.screen instanceof PhaseWheel wheel)) return;
                 Screenshot.grab(mc.gameDirectory, "wheel.png", mc.getMainRenderTarget(), ignored -> {});
+                wheel.mouseMoved(wheel.width / 2.0, wheel.height / 2.0 - 65);
                 wheel.mouseScrolled(0, 0, 0, -1);
                 wait = 12;
                 stage++;
@@ -70,12 +91,16 @@ public final class PhaseClientProbe {
             case 4 -> {
                 if (!(mc.screen instanceof PhaseWheel wheel)) return;
                 Screenshot.grab(mc.gameDirectory, "page2.png", mc.getMainRenderTarget(), ignored -> {});
-                wheel.onClose();
+                wheel.mouseClicked(0, 0, 1);
+                wheel.mouseScrolled(0, 0, 0, -1);
+                wheel.mouseReleased(0, 0, 1);
+                wheel.keyReleased(PhaseKeys.WHEEL.getKey().getValue(), 0, 0);
                 PhaseKeys.WHEEL.setDown(false);
                 wait = 12;
                 stage++;
             }
-            default -> finish(mc, "PASS");
+            default -> finish(mc, Form.of(mc.player.getMainHandItem()) == Form.AUTO && mc.screen == null
+                    ? "PASS" : "Unavailable form changed the tool or left the wheel open");
         }
     }
 
