@@ -24,8 +24,7 @@ import com.moakiee.ae2lt.registry.ModItems;
 
 @EventBusSubscriber(modid = "ae2lt")
 public final class PhaseEnchantments {
-    private static final Set<String> RAILGUN_ENCHANTMENTS = Set.of(
-            "minecraft:looting", "minecraft:silk_touch", "minecraft:fortune");
+    private static final Set<String> RAILGUN_ENCHANTMENTS = Set.of("minecraft:looting");
 
     private PhaseEnchantments() {}
 
