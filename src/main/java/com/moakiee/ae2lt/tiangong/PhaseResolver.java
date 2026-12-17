@@ -47,12 +47,12 @@ public final class PhaseResolver {
                                  List<ItemStack> stock, ItemEnchantments books) {
         var missing = new ArrayList<Component>();
         ToolSettings tool = target.tool();
-        Item required = requirement(tool.form());
+        Item required = gear == Gear.TOOL ? requirement(tool.form()) : null;
         if (required != null && stock.stream().noneMatch(s -> s.is(required))) {
             missing.add(required.getDescription());
             tool = tool.withForm(Form.AUTO);
         }
-        if (tool.a() == 0 && stock.stream().noneMatch(s -> s.is(ModItems.CONSTANT_MINING_MODULE))) {
+        if (gear == Gear.TOOL && tool.a() == 0 && stock.stream().noneMatch(s -> s.is(ModItems.CONSTANT_MINING_MODULE))) {
             missing.add(Component.translatable("ae2lt.tiangong.constant_missing"));
             tool = new ToolSettings(tool.form(), tool.mining(), tool.use(), 1, tool.b(), tool.enabled(), tool.minimum());
         }
@@ -102,8 +102,8 @@ public final class PhaseResolver {
         }
         Map<String, String> options = Map.of();
         if (gear.armor()) options = validateOptions(projected, registries, target.options(), missing);
-        if (gear == Gear.TOOL && !target.options().isEmpty()) {
-            if (ModItems.MYTHIC_MODULE != null) options = MythicIntegration.resolve(tool.form(), target.options(), stock, missing);
+        if ((gear == Gear.TOOL || gear == Gear.GUN) && !target.options().isEmpty()) {
+            if (ModItems.MYTHIC_MODULE != null) options = MythicIntegration.resolve(gear, tool, target.options(), stock, missing);
             else missing.add(Component.literal("Apotheosis"));
         }
         var actual = new Setup(tool, installed, options, target.gun());
@@ -134,7 +134,7 @@ public final class PhaseResolver {
 
     public static Setup capture(HolderLookup.Provider registries, Gear gear, ItemStack stack, Setup base) {
         var options = new LinkedHashMap<String, String>();
-        if (gear == Gear.TOOL) options.putAll(base.options());
+        if (gear == Gear.TOOL || gear == Gear.GUN) options.putAll(base.options());
         if (gear.armor()) {
             for (var sub : CelestweaveArmorState.collectSubmodules(stack, registries)) {
                 options.put(sub.id(), Boolean.toString(CelestweaveArmorState.isSubmoduleEnabled(stack, sub)));
@@ -151,9 +151,10 @@ public final class PhaseResolver {
     public static void publish(HolderLookup.Provider registries, Gear gear, ItemStack stack, Result result) {
         Setup actual = result.actual();
         stack.set(ModDataComponents.PHASE_ENCHANTMENTS, result.levels());
-        if (gear == Gear.TOOL) {
-            stack.set(ModDataComponents.TIANGONG, actual.tool());
-            if (ModItems.MYTHIC_MODULE != null) MythicIntegration.publish(stack, actual.options());
+        if (gear == Gear.TOOL) stack.set(ModDataComponents.TIANGONG, actual.tool());
+        if (gear == Gear.TOOL || gear == Gear.GUN) {
+            if (ModItems.MYTHIC_MODULE != null)
+                MythicIntegration.publish(stack, gear, actual.tool(), actual.options());
         }
         if (gear.armor()) {
             stack.set(ModDataComponents.PHASE_ARMOR, result.armor());

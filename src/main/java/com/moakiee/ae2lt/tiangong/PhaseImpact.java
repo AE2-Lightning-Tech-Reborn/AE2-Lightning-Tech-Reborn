@@ -25,12 +25,13 @@ final class PhaseImpact {
             return new Stock(originals, amounts, levels);
         }
 
-        int missing(Setup setup) {
+        int missing(Gear gear, Setup setup) {
             var tool = setup.tool();
             int count = 0;
-            var item = PhaseResolver.requirement(tool.form());
+            var item = gear == Gear.TOOL ? PhaseResolver.requirement(tool.form()) : null;
             if (item != null && originals.stream().noneMatch(s -> s.is(item))) count++;
-            if (tool.a() == 0 && originals.stream().noneMatch(s -> s.is(ModItems.CONSTANT_MINING_MODULE))) count++;
+            if (gear == Gear.TOOL && tool.a() == 0
+                    && originals.stream().noneMatch(s -> s.is(ModItems.CONSTANT_MINING_MODULE))) count++;
             for (var entry : setup.modules().entrySet()) {
                 count += Math.max(0, entry.getValue() - amounts.getOrDefault(entry.getKey(), 0));
             }
@@ -40,7 +41,7 @@ final class PhaseImpact {
             if (ModItems.MYTHIC_MODULE != null && setup.options().keySet().stream()
                     .anyMatch(k -> k.startsWith("affix/") || k.startsWith("gem/"))) {
                 if (originals.stream().noneMatch(s -> s.is(ModItems.MYTHIC_MODULE))) count++;
-                count += MythicIntegration.missingSlots(setup.options(), originals);
+                count += MythicIntegration.missingSlots(gear, setup.tool(), setup.options(), originals);
             }
             return count;
         }
@@ -64,7 +65,8 @@ final class PhaseImpact {
             for (var preset : profile.presets) targets.put(Component.literal(preset.name()), preset.targets());
             for (var target : targets.entrySet()) {
                 for (var entry : target.getValue().entrySet()) {
-                    int lost = after.missing(entry.getValue()) - before.missing(entry.getValue());
+                    int lost = after.missing(entry.getKey(), entry.getValue())
+                            - before.missing(entry.getKey(), entry.getValue());
                     if (lost <= 0) continue;
                     if (++total <= 16) text.append("\n" + name + " · ").append(target.getKey()).append(" · ")
                             .append(entry.getKey().item().getDescription()).append(" −" + lost);

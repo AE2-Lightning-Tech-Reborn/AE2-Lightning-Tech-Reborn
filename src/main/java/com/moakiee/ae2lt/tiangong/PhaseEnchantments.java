@@ -7,6 +7,7 @@ import java.util.Map;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.neoforged.bus.api.EventPriority;
@@ -45,10 +46,16 @@ public final class PhaseEnchantments {
     }
 
     public static boolean supports(Gear gear, Form form, Holder<Enchantment> enchantment) {
+        if (gear == Gear.GUN || gear == Gear.TOOL && form == Form.RAILGUN) {
+            String id = key(enchantment);
+            if (id.equals("minecraft:sweeping_edge") || id.equals("minecraft:unbreaking")
+                    || id.equals("minecraft:mending")) return false;
+            return enchantment.value().isSupportedItem(Items.NETHERITE_SWORD.getDefaultInstance());
+        }
         if (gear != Gear.TOOL) return enchantment.value().isSupportedItem(gear.item().getDefaultInstance());
         if (form == Form.AUTO) {
             for (Form candidate : ToolSettings.MINING) {
-                if (candidate != Form.SWORD && candidate.item().getDefaultInstance().supportsEnchantment(enchantment)) return true;
+                if (candidate.item().getDefaultInstance().supportsEnchantment(enchantment)) return true;
             }
             return false;
         }
@@ -74,10 +81,13 @@ public final class PhaseEnchantments {
     }
 
     public static void migrate(ItemStack stack) {
-        if (!legacy(stack)) return;
+        if (!legacy(stack) && !(stack.getItem() instanceof TiangongItem)) return;
         var old = stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
-        if (!old.isEmpty() && !stack.has(ModDataComponents.LOCAL_ENCHANTMENTS)) {
-            stack.set(ModDataComponents.LOCAL_ENCHANTMENTS, old);
+        if (!old.isEmpty()) {
+            var merged = new ItemEnchantments.Mutable(
+                    stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY));
+            for (var entry : old.entrySet()) merged.upgrade(entry.getKey(), entry.getIntValue());
+            stack.set(ModDataComponents.LOCAL_ENCHANTMENTS, merged.toImmutable());
             stack.remove(DataComponents.ENCHANTMENTS);
         }
     }
@@ -87,26 +97,28 @@ public final class PhaseEnchantments {
                 stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY));
     }
 
+    /** Returns a disposable native-enchantment view for helpers that read item components directly. */
+    public static ItemStack attackSource(ItemStack stack) {
+        if (stack.isEmpty() || !legacy(stack) && !(stack.getItem() instanceof TiangongItem)) return stack;
+        var source = stack.copy();
+        var enchantments = effective(stack);
+        if (enchantments.isEmpty()) source.remove(DataComponents.ENCHANTMENTS);
+        else source.set(DataComponents.ENCHANTMENTS, enchantments);
+        return source;
+    }
+
     public static boolean managed(ItemStack stack) {
         return stack.getItem() instanceof TiangongItem || stack.is(ModItems.ENCHANTMENT_MODULE)
-                || legacy(stack) && (stack.has(ModDataComponents.LOCAL_ENCHANTMENTS) || stack.has(ModDataComponents.PHASE_OWNER));
+                || legacy(stack) && (stack.has(ModDataComponents.LOCAL_ENCHANTMENTS)
+                || stack.has(ModDataComponents.PHASE_OWNER) || stack.has(DataComponents.ENCHANTMENTS));
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void apply(GetEnchantmentLevelEvent event) {
         var stack = event.getStack();
-        if (!legacy(stack)) return;
+        if (!legacy(stack) && !(stack.getItem() instanceof TiangongItem)) return;
         for (var entry : effective(stack).entrySet()) {
             if (event.isTargetting(entry.getKey())) event.getEnchantments().upgrade(entry.getKey(), entry.getIntValue());
-        }
-    }
-
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void filter(GetEnchantmentLevelEvent event) {
-        var stack = event.getStack();
-        if (stack.getItem() instanceof TiangongItem) {
-            var enabled = effective(stack);
-            event.getEnchantments().removeIf(enchant -> enabled.getLevel(enchant) == 0);
         }
     }
 

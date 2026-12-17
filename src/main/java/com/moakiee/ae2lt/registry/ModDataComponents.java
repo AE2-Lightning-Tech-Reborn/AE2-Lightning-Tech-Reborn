@@ -68,6 +68,14 @@ public final class ModDataComponents {
             DATA_COMPONENTS.registerComponentType("mythic_level", builder -> builder.persistent(Codec.intRange(0, 4))
                     .networkSynchronized(ByteBufCodecs.VAR_INT));
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> MYTHIC_SOCKET_BASE =
+            DATA_COMPONENTS.registerComponentType("mythic_socket_base", builder -> builder
+                    .persistent(Codec.intRange(0, 4)).networkSynchronized(ByteBufCodecs.VAR_INT));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> MYTHIC_SOCKET_MODIFIER =
+            DATA_COMPONENTS.registerComponentType("mythic_socket_modifier", builder -> builder
+                    .persistent(Codec.intRange(-4, 1)).networkSynchronized(ByteBufCodecs.VAR_INT));
+
     /** Display summary only; the cell UUID and world inventory retain their existing storage. */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<IndexedCellSummary>>
             INFINITE_CELL_SUMMARY = DATA_COMPONENTS.registerComponentType("infinite_cell_summary", builder -> builder

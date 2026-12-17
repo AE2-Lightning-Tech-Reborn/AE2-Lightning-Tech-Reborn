@@ -354,9 +354,6 @@ public class AE2LightningTech {
 
     public AE2LightningTech(IEventBus modEventBus, ModContainer modContainer) {
         AE2LTConfigMigration.runIfNeeded();
-        if (net.neoforged.fml.ModList.get().isLoaded("apotheosis")) {
-            com.moakiee.ae2lt.tiangong.MythicIntegration.register();
-        }
         WirelessPatternProviderPolicy.setMaxDistanceSupplier(
                 AE2LTCommonConfig::wirelessConnectorMaxDistance);
         // Register the external terminal when the item registry opens. AE2WTLib has registered

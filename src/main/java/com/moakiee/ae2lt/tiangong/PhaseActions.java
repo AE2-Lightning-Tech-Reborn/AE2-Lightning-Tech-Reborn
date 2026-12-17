@@ -121,7 +121,7 @@ public final class PhaseActions {
             String key = member.key();
             if (key.startsWith("affix/")) {
                 var options = new LinkedHashMap<>(old.options());
-                if (enable) options.put(key, "1");
+                if (enable) options.put(key, "max");
                 else options.remove(key);
                 changes.put(gear, new Setup(old.tool(), old.modules(), options, old.gun()));
                 continue;

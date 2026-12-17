@@ -58,15 +58,17 @@ final class PhaseOrders {
         var spells = PhaseEnchantments.index(ctx.books);
         for (var preset : selected) {
             gear.addAll(preset.targets().keySet());
-            for (var setup : preset.targets().values()) {
+            for (var target : preset.targets().entrySet()) {
+                var setup = target.getValue();
                 var tool = setup.tool();
                 if (ModItems.MYTHIC_MODULE != null && setup.options().keySet().stream()
                         .anyMatch(id -> id.startsWith("gem/") || id.startsWith("affix/"))) {
                     needed.put(ModItems.MYTHIC_MODULE.get(), 1);
                 }
-                Item required = PhaseResolver.requirement(tool.form());
+                Item required = target.getKey() == Gear.TOOL ? PhaseResolver.requirement(tool.form()) : null;
                 if (required != null) needed.put(required, 1);
-                if (tool.a() == 0) needed.put(ModItems.CONSTANT_MINING_MODULE.get(), 1);
+                if (target.getKey() == Gear.TOOL && tool.a() == 0)
+                    needed.put(ModItems.CONSTANT_MINING_MODULE.get(), 1);
                 for (var key : tool.enabled()) {
                     if (key.startsWith("!")) continue;
                     int min = tool.minimum().getOrDefault(key, 1);
@@ -74,7 +76,10 @@ final class PhaseOrders {
                 }
                 var gems = setup.options().entrySet().stream().filter(e -> e.getKey().startsWith("gem/"))
                         .map(Map.Entry::getValue).toList();
-                if (ModItems.MYTHIC_MODULE != null) manual.addAll(MythicIntegration.missingGems(setup.options(), ctx.bank.originals));
+                if (ModItems.MYTHIC_MODULE != null) manual.addAll(MythicIntegration.missingGems(
+                        target.getKey(), setup.tool(), setup.options(), ctx.bank.originals));
+                if (ModItems.MYTHIC_MODULE != null) manual.addAll(MythicIntegration.missingAffixRanks(
+                        target.getKey(), setup.tool(), setup.options(), ctx.bank.originals));
                 else if (!gems.isEmpty() || setup.options().keySet().stream().anyMatch(id -> id.startsWith("affix/"))) {
                     manual.add("Apotheosis");
                     manual.addAll(gems);

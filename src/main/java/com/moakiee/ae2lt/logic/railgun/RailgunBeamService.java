@@ -15,6 +15,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -40,6 +41,7 @@ import com.moakiee.ae2lt.network.railgun.RailgunBeamChainFxPacket;
 import com.moakiee.ae2lt.network.railgun.RailgunBeamUpdatePacket;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModDamageTypes;
+import com.moakiee.ae2lt.tiangong.PhaseEnchantments;
 
 /**
  * State machine for the held-left-click beam. One {@link BeamState} per
@@ -235,10 +237,18 @@ public final class RailgunBeamService {
             DamageSource ds = beamDamageSource(level, player, profile.ehv());
             if (target instanceof LivingEntity primary) {
                 chainAnchor = primary;
+                ItemStack attackSource = PhaseEnchantments.attackSource(stack);
+                double attributeBonus = RailgunFireService.attackAttributeDamageBonus(player, stack);
+                float modifiedDamage = EnchantmentHelper.modifyDamage(level, attackSource, primary, ds,
+                        (float) (ctx.firstDamage() + attributeBonus));
                 double armorReduction = DamageContext.effectiveArmorReduction(primary);
                 double finalDamage = DamageContext.finalDamage(
-                        ctx.firstDamage(), ctx.bypassRatio(), armorReduction);
-                primary.hurt(ds, (float) finalDamage);
+                        modifiedDamage, ctx.bypassRatio(), armorReduction);
+                boolean hurt = primary.hurt(ds, (float) finalDamage);
+                if (hurt) {
+                    EnchantmentHelper.doPostAttackEffectsWithItemSource(level, primary, ds, attackSource);
+                    RailgunFireService.applyWeaponKnockback(level, player, attackSource, primary, ds);
+                }
                 if (primary.isAlive() && RailgunDefaults.PARALYSIS_DURATION_TICKS > 0) {
                     primary.addEffect(new net.minecraft.world.effect.MobEffectInstance(
                             com.moakiee.ae2lt.registry.ModMobEffects.ELECTROMAGNETIC_PARALYSIS,

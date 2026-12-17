@@ -100,10 +100,6 @@ public final class TiangongItem extends Item {
 
     @Override
     public InteractionResult useOn(UseOnContext context) {
-        if (context.getItemInHand().has(ModDataComponents.MYTHIC_PLAN) && ModItems.MYTHIC_MODULE != null) {
-            var special = MythicIntegration.use(context);
-            if (special != InteractionResult.PASS) return special;
-        }
         ToolSettings settings = settings(context.getItemInHand());
         if (settings.form() != Form.AUTO) return settings.form().item().useOn(context);
         for (Form candidate : settings.use()) {
@@ -145,9 +141,6 @@ public final class TiangongItem extends Item {
     @Override
     public void postHurtEnemy(ItemStack stack, LivingEntity target, LivingEntity attacker) {
         Form.of(stack).item().postHurtEnemy(stack, target, attacker);
-        if (ModItems.MYTHIC_MODULE != null && stack.has(ModDataComponents.MYTHIC_PLAN)) {
-            MythicIntegration.attack(stack, attacker, target);
-        }
     }
 
     @Override
@@ -167,6 +160,7 @@ public final class TiangongItem extends Item {
 
     @Override
     public void inventoryTick(ItemStack stack, Level level, Entity entity, int slot, boolean selected) {
+        if (!level.isClientSide) PhaseEnchantments.migrate(stack);
         if (Form.of(stack) == Form.RAILGUN) Form.RAILGUN.item().inventoryTick(stack, level, entity, slot, selected);
     }
 

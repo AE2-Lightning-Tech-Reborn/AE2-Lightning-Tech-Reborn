@@ -15,6 +15,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 import com.moakiee.ae2lt.registry.ModDataComponents;
+import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.tiangong.PhaseProfile.Setup;
 
 @EventBusSubscriber(modid = "ae2lt")
@@ -26,6 +27,7 @@ public final class PhaseRuntime {
 
     public static void clear(ItemStack stack) {
         stack.remove(ModDataComponents.MYTHIC_PLAN);
+        if (ModItems.MYTHIC_MODULE != null) MythicIntegration.clearProjection(stack);
         stack.remove(ModDataComponents.PHASE_ARMOR);
         stack.remove(ModDataComponents.PHASE_GUN);
         stack.remove(ModDataComponents.PHASE_ENCHANTMENTS);

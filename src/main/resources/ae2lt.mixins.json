@@ -6,6 +6,9 @@
   "mixins": [
     "MythicWorkbenchSlotMixin",
     "MythicSmithingMixin",
+    "MythicSalvagingMixin",
+    "MythicLootCategoryMixin",
+    "MythicGemCacheMixin",
     "TiangongShearsMixin",
     "TiangongWrenchMixin",
     "mmcr.PatternBatchPlanningMixin",

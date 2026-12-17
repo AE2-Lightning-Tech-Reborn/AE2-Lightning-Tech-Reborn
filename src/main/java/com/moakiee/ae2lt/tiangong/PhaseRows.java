@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.core.Holder;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -186,26 +187,61 @@ final class PhaseRows {
             add(Page.EQUIPMENT, ModItems.ENCHANTMENT_MODULE.get(), tr("local"), tr("local_hint"), 1, r -> {
                 var module = ModItems.ENCHANTMENT_MODULE.toStack();
                 module.set(ModDataComponents.LOCAL_ENCHANTMENTS, local);
-                if (!stack.has(ModDataComponents.LOCAL_ENCHANTMENTS) || !s.give(module)) return false;
+                if (!java.util.Objects.equals(stack.get(ModDataComponents.LOCAL_ENCHANTMENTS), local)
+                        || !s.give(module)) return false;
                 stack.remove(ModDataComponents.LOCAL_ENCHANTMENTS);
                 PhaseRuntime.clear(stack);
                 return true;
             }, null);
-        } else if (s.gear != Gear.TOOL) {
-            for (var module : s.player.getInventory().items) {
-                if (!module.is(ModItems.ENCHANTMENT_MODULE) || !module.has(ModDataComponents.LOCAL_ENCHANTMENTS)) continue;
-                var levels = module.get(ModDataComponents.LOCAL_ENCHANTMENTS);
-                add(Page.EQUIPMENT, module.getItem(), tr("local_add"), describe(levels), 0, r -> {
-                    if (stack.has(ModDataComponents.LOCAL_ENCHANTMENTS) || !s.player.getInventory().items.contains(module)
-                            || module.isEmpty() || module.get(ModDataComponents.LOCAL_ENCHANTMENTS) != levels
-                            || levels.keySet().stream().anyMatch(e -> !PhaseEnchantments.supports(s.gear, Form.AUTO, e))) return false;
-                    stack.set(ModDataComponents.LOCAL_ENCHANTMENTS, levels);
-                    module.shrink(1);
-                    PhaseRuntime.clear(stack);
-                    return true;
-                }, null);
-            }
         }
+        Form form = s.gear == Gear.TOOL ? profile.get(Gear.TOOL).tool().form() : Form.AUTO;
+        var existing = stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY);
+        for (var module : s.player.getInventory().items) {
+            if (!module.is(ModItems.ENCHANTMENT_MODULE) || !module.has(ModDataComponents.LOCAL_ENCHANTMENTS)) continue;
+            var levels = module.get(ModDataComponents.LOCAL_ENCHANTMENTS);
+            if (levels == null || levels.isEmpty()) continue;
+            var merged = mergeLocal(s.gear, form, existing, levels);
+            var hint = describe(levels);
+            if (!existing.isEmpty()) hint.append("\n").append(tr("local_absorb", describe(existing)));
+            add(Page.EQUIPMENT, module.getItem(), tr("local_add"), hint, merged == null ? -1 : 0,
+                    merged == null ? null : s.action(r -> {
+                        if (!s.player.getInventory().items.contains(module) || module.isEmpty()
+                                || module.get(ModDataComponents.LOCAL_ENCHANTMENTS) != levels
+                                || !stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY).equals(existing))
+                            return false;
+                        var combined = mergeLocal(s.gear, form, existing, levels);
+                        if (combined == null) {
+                            s.status = tr("local_conflict");
+                            return false;
+                        }
+                        stack.set(ModDataComponents.LOCAL_ENCHANTMENTS, combined);
+                        module.shrink(1);
+                        PhaseRuntime.clear(stack);
+                        return true;
+                    }), null);
+        }
+    }
+
+    private static ItemEnchantments mergeLocal(Gear gear, Form form, ItemEnchantments existing,
+                                               ItemEnchantments incoming) {
+        var combined = new LinkedHashMap<Holder<Enchantment>, Integer>();
+        for (var entry : existing.entrySet()) combined.put(entry.getKey(), entry.getIntValue());
+        for (var entry : incoming.entrySet()) {
+            var enchantment = entry.getKey();
+            if (!supportsModule(gear, form, enchantment)) return null;
+            combined.merge(enchantment, entry.getIntValue(), Math::max);
+        }
+        var result = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+        combined.forEach((enchantment, level) -> result.set(enchantment, level));
+        return result.toImmutable();
+    }
+
+    private static boolean supportsModule(Gear gear, Form form, Holder<Enchantment> enchantment) {
+        if (gear != Gear.TOOL) return PhaseEnchantments.supports(gear, form, enchantment);
+        for (Form candidate : Form.values()) {
+            if (candidate != Form.AUTO && PhaseEnchantments.supports(gear, candidate, enchantment)) return true;
+        }
+        return false;
     }
 
     private static Component describe(ItemEnchantments enchants) {
@@ -351,7 +387,7 @@ final class PhaseRows {
         var row = new Row(Page.MODULES, icon, member.name(), hint, member.on() ? 1 : 0, action, -1,
                 pin(key), s.action(r -> membership(member, r.input())));
         shortcuts.put(key, row);
-        if (!s.wheel && s.gear == Gear.TOOL) rows.add(row);
+        if (!s.wheel && s.gear == member.gear()) rows.add(row);
     }
 
     private void effects() {
