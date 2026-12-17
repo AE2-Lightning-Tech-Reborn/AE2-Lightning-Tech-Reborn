@@ -1,0 +1,73 @@
+package com.moakiee.ae2lt.client.phase;
+
+import org.lwjgl.glfw.GLFW;
+
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+import com.moakiee.ae2lt.tiangong.PhasePackets;
+
+@EventBusSubscriber(modid = "ae2lt", value = Dist.CLIENT)
+public final class PhaseKeys {
+    private static final String CATEGORY = "key.categories.ae2lt";
+    static final KeyMapping WHEEL = new KeyMapping("key.ae2lt.phase_wheel", GLFW.GLFW_KEY_X, CATEGORY);
+    static final KeyMapping CONFIG = new KeyMapping("key.ae2lt.phase_config", GLFW.GLFW_KEY_UNKNOWN, CATEGORY);
+    private static int held;
+    private static boolean waiting;
+
+    private PhaseKeys() {}
+
+    @SubscribeEvent
+    public static void register(RegisterKeyMappingsEvent event) {
+        event.register(WHEEL);
+        event.register(CONFIG);
+        PhasePackets.display = PhaseKeys::display;
+    }
+
+    public static void open() {
+        request(PhasePackets.OPEN);
+    }
+
+    private static void request(int action) {
+        PacketDistributor.sendToServer(new PhasePackets.Request(PhasePackets.START, action, false, "", 0));
+    }
+
+    @SubscribeEvent
+    public static void tick(ClientTickEvent.Post event) {
+        var mc = Minecraft.getInstance();
+        if (mc.player == null || mc.screen != null) {
+            held = 0;
+            waiting = false;
+            return;
+        }
+        if (CONFIG.consumeClick()) open();
+        boolean pressed = WHEEL.consumeClick();
+        if (WHEEL.isDown()) {
+            if (++held == 5) {
+                waiting = true;
+                request(PhasePackets.WHEEL);
+            }
+        } else {
+            if ((pressed || held > 0) && held < 5) request(PhasePackets.RESET);
+            held = 0;
+            waiting = false;
+        }
+    }
+
+    private static void display(PhasePackets.View view) {
+        var mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        if (view.wheel()) {
+            if (waiting && WHEEL.isDown() && mc.screen == null) mc.setScreen(new PhaseWheel(view));
+            waiting = false;
+        } else if (mc.screen instanceof PhaseScreen screen) {
+            screen.update(view);
+        } else if (mc.screen == null) mc.setScreen(new PhaseScreen(view));
+    }
+}

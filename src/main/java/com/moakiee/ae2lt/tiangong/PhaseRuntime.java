@@ -48,7 +48,7 @@ public final class PhaseRuntime {
             var stack = gear.find(player);
             var last = cache == null ? null : cache.get(gear);
             if (last != null && last.stack() != stack) {
-                clear(last.stack());
+                if (last.stack().has(ModDataComponents.PHASE_ENCHANTMENTS)) clear(last.stack());
                 cache.remove(gear);
                 last = null;
             }

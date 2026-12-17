@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import com.mojang.authlib.GameProfile;
+import io.netty.buffer.Unpooled;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -12,6 +13,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
@@ -31,6 +33,45 @@ import com.moakiee.ae2lt.registry.ModItems;
 @GameTestHolder("ae2lt_tiangong")
 @PrefixGameTestTemplate(false)
 public final class TiangongGameTests {
+    @GameTest(template = "empty")
+    public static void switching(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "PhaseSwitch"));
+        var stack = ModItems.TIANGONG.toStack();
+        player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        stack.set(ModDataComponents.PHASE_OWNER, player.getUUID());
+        var bank = PhaseStorage.get(player).own(player);
+        var ctx = new PhaseActions(player, player.getUUID(), bank);
+        var a = PhaseProfile.Setup.DEFAULT.tool(ToolSettings.DEFAULT.withForm(Form.SWORD));
+        var b = PhaseProfile.Setup.DEFAULT.tool(ToolSettings.DEFAULT.withForm(Form.HOE));
+        ctx.edit(Map.of(Gear.TOOL, a));
+        ctx.profile.save(new PhaseProfile.Preset("A", Gear.TOOL, Map.of(Gear.TOOL, a)), -1, true);
+        ctx.edit(Map.of(Gear.TOOL, b));
+        helper.assertTrue(ctx.apply("A", Map.of(Gear.TOOL, a), false) && ctx.profile.get(Gear.TOOL).equals(a), "apply A");
+        helper.assertTrue(ctx.apply("", ctx.profile.custom, false) && ctx.profile.get(Gear.TOOL).equals(b), "restore custom");
+        var missing = Map.of(Gear.TOOL, a, Gear.HEAD, PhaseProfile.Setup.DEFAULT);
+        helper.assertTrue(!ctx.apply("B", missing, false) && ctx.profile.get(Gear.TOOL).equals(b), "atomic refusal");
+        helper.assertTrue(ctx.apply("B", missing, true) && ctx.profile.get(Gear.TOOL).equals(a), "partial");
+        helper.assertTrue(!ctx.form(Form.MACE), "module gate");
+        var session = new PhaseSession(player, null, true);
+        session.context = ctx;
+        session.revision = bank.revision;
+        var rows = new PhaseRows(session).build();
+        helper.assertTrue(rows.size() == Form.values().length, "wheel without placeholders");
+        var buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), level.registryAccess());
+        try {
+            var msg = new PhasePackets.View(UUID.randomUUID(), true, false, stack.getHoverName(), rows, 1, 2, 3, "");
+            PhasePackets.View.CODEC.encode(buf, msg);
+            helper.assertTrue(PhasePackets.View.CODEC.decode(buf).rows().size() == rows.size(), "wire format");
+        } finally {
+            buf.release();
+        }
+        helper.assertTrue(session.valid(), "session");
+        player.setItemInHand(InteractionHand.MAIN_HAND, stack.copy());
+        helper.assertTrue(!session.valid(), "same-looking replacement");
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void projection(GameTestHelper helper) {
         var registry = helper.getLevel().registryAccess();

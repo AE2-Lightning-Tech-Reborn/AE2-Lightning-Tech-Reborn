@@ -65,6 +65,11 @@ public final class DeviceHubKeyMappings {
             }
 
             while (OPEN_CONFIG.consumeClick()) {
+                if (minecraft.player.getMainHandItem().is(com.moakiee.ae2lt.registry.ModItems.TIANGONG)
+                        || minecraft.player.getOffhandItem().is(com.moakiee.ae2lt.registry.ModItems.TIANGONG)) {
+                    com.moakiee.ae2lt.client.phase.PhaseKeys.open();
+                    continue;
+                }
                 if (minecraft.hitResult instanceof EntityHitResult hit
                         && hit.getEntity() instanceof LivingEntity wearer
                         && ArmorWearer.isOwnedBy(wearer, minecraft.player)

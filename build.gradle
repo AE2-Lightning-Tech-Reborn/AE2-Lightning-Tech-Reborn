@@ -182,6 +182,13 @@ neoForge {
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
+        tiangongClient {
+            client()
+            gameDirectory = project.file('build/tiangong-client')
+            systemProperty 'ae2lt.phaseProbe', 'true'
+            programArguments.addAll '--username', 'PhaseQA', '--quickPlaySingleplayer', 'PhaseQA'
+        }
+
         tiangongGameTestServer {
             type = "gameTestServer"
             gameDirectory = project.file('build/tiangong-gametest')
@@ -411,6 +418,25 @@ neoForge {
         }
     }
 
+}
+
+tasks.matching { it.name == 'runTiangongClient' }.configureEach {
+    def seed = layout.buildDirectory.file('tiangong-gametest/world/level.dat')
+    def target = layout.buildDirectory.file('tiangong-client/saves/PhaseQA/level.dat')
+    def options = layout.buildDirectory.file('tiangong-client/options.txt')
+    def report = layout.buildDirectory.file('tiangong-client/phase-result.txt')
+    doFirst {
+        if (!target.get().asFile.isFile()) {
+            if (!seed.get().asFile.isFile()) throw new GradleException('Run runTiangongGameTestServer first.')
+            target.get().asFile.parentFile.mkdirs()
+            java.nio.file.Files.copy(seed.get().asFile.toPath(), target.get().asFile.toPath())
+        }
+        options.get().asFile.setText('onboardAccessibility:false\npauseOnLostFocus:false\nrenderDistance:4\nsimulationDistance:2\nmaxFps:60\ntutorialStep:none\nlang:zh_cn\n', 'UTF-8')
+        report.get().asFile.setText('RUNNING', 'UTF-8')
+    }
+    doLast {
+        if (report.get().asFile.text != 'PASS') throw new GradleException(report.get().asFile.text)
+    }
 }
 
 // Seed metadata is copied only into a dedicated QA save; no source-world chunks or player data are used.
