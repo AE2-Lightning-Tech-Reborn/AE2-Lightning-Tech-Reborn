@@ -64,6 +64,9 @@ public final class ModDataComponents {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<CustomData>> MYTHIC_PLAN =
             DATA_COMPONENTS.registerComponentType("mythic_plan", builder -> builder.networkSynchronized(CustomData.STREAM_CODEC));
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<CustomData>> PHASE_SUMMARY =
+            DATA_COMPONENTS.registerComponentType("phase_summary", builder -> builder.networkSynchronized(CustomData.STREAM_CODEC));
+
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> MYTHIC_LEVEL =
             DATA_COMPONENTS.registerComponentType("mythic_level", builder -> builder.persistent(Codec.intRange(0, 4))
                     .networkSynchronized(ByteBufCodecs.VAR_INT));

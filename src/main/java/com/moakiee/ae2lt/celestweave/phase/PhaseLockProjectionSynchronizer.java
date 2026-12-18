@@ -207,7 +207,9 @@ final class PhaseLockProjectionSynchronizer {
     private static boolean isMirrored(DataComponentType<?> type) {
         return type != ModDataComponents.PHASE_OWNER.get()
                 && type != ModDataComponents.LOCAL_ENCHANTMENTS.get()
+                && type != ModDataComponents.PHASE_ENCHANTMENTS.get()
                 && type != ModDataComponents.PHASE_ARMOR.get()
+                && type != ModDataComponents.PHASE_SUMMARY.get()
                 && type != ModDataComponents.CELESTWEAVE_STRUCTURAL_CORE.get()
                 && type != ModDataComponents.CELESTWEAVE_ENERGY_BUFFER.get()
                 && type != ModDataComponents.CELESTWEAVE_MODULES.get()

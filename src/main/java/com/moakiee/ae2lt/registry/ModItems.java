@@ -464,8 +464,9 @@ public final class ModItems {
 
     public static final DeferredItem<Item> MYTHIC_MODULE =
             net.neoforged.fml.ModList.get() != null && net.neoforged.fml.ModList.get().isLoaded("apotheosis")
-                    // Its socket components are set in TiangongItem.defaults: they are not registered yet here.
-                    ? ITEMS.registerSimpleItem("mythic_module", new Item.Properties().stacksTo(1).fireResistant()) : null;
+                    ? ITEMS.register("mythic_module", () -> new Item(new Item.Properties().stacksTo(1).fireResistant()
+                            .component(ModDataComponents.MYTHIC_SOCKET_BASE.get(), 4)
+                            .component(ModDataComponents.MYTHIC_SOCKET_MODIFIER.get(), 0))) : null;
     public static final DeferredItem<Item> PHASE_MODULE =
             ITEMS.registerSimpleItem("phase_module", new Item.Properties().stacksTo(16).fireResistant());
     public static final DeferredItem<Item> CONSTANT_MINING_MODULE =

@@ -84,6 +84,7 @@ public final class TiangongGameTests {
         player.setPos(base.north().above().getCenter());
         var session = new PhaseSession(player, station, false);
         session.context = new PhaseActions(player, session.owner, session.bank());
+        PhaseSession.registerForTest(session);
         var presets = session.context.profile.presets;
         presets.add(new PhaseProfile.Preset("ME", Gear.TOOL, Map.of(Gear.TOOL, PhaseProfile.Setup.DEFAULT,
                 Gear.HEAD, PhaseProfile.Setup.DEFAULT)));
@@ -114,6 +115,272 @@ public final class TiangongGameTests {
         helper.runAfterDelay(250, () -> {
             var line = PhaseOrders.line(session, presets, module, 2);
             helper.assertTrue(line.pending() == 0 && line.available() == 2 && line.amount() == 0, "complete " + line);
+            PhaseSession.close(session);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void tooltipAndDegradation(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "TooltipQA"));
+        var store = PhaseStorage.get(player);
+        var bank = store.own(player);
+        var registry = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+        var fortune = registry.getOrThrow(Enchantments.FORTUNE);
+        var protection = registry.getOrThrow(Enchantments.PROTECTION);
+
+        // Deposit Fortune III book and Trident module.
+        var book = Items.ENCHANTED_BOOK.getDefaultInstance();
+        var bookEnch = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+        bookEnch.set(fortune, 3);
+        bookEnch.set(protection, 4);
+        book.set(DataComponents.STORED_ENCHANTMENTS, bookEnch.toImmutable());
+        bank.deposit(book);
+        bank.deposit(ModItems.TRIDENT_FORM_MODULE.toStack());
+        bank.deposit(ModItems.CELESTWEAVE_SUBMODULE_NIGHT_VISION.toStack());
+
+        // Equip linked Tiangong, linked Celestweave Oculus (with local Protection II), and linked Railgun.
+        var tool = ModItems.TIANGONG.toStack();
+        tool.set(ModDataComponents.PHASE_OWNER, player.getUUID());
+        player.setItemInHand(InteractionHand.MAIN_HAND, tool);
+
+        var helmet = ModItems.CELESTWEAVE_OCULUS.toStack();
+        var localProt = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+        localProt.set(protection, 2);
+        helmet.set(DataComponents.ENCHANTMENTS, localProt.toImmutable());
+        helmet.set(ModDataComponents.PHASE_OWNER, player.getUUID());
+        player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, helmet);
+
+        var railgun = ModItems.ELECTROMAGNETIC_RAILGUN.toStack();
+        railgun.set(ModDataComponents.PHASE_OWNER, player.getUUID());
+        player.setItemInHand(InteractionHand.OFF_HAND, railgun);
+
+        var ctx = new PhaseActions(player, player.getUUID(), bank);
+        var toolDesired = PhaseProfile.Setup.DEFAULT.tool(
+                new ToolSettings(Form.TRIDENT, ToolSettings.MINING, ToolSettings.USE, 2, 0,
+                        List.of("minecraft:fortune"), Map.of("minecraft:fortune", 3)));
+        var headDesired = new PhaseProfile.Setup(
+                new ToolSettings(Form.AUTO, ToolSettings.MINING, ToolSettings.USE, 2, 0,
+                        List.of("minecraft:protection"), Map.of("minecraft:protection", 4)),
+                Map.of(PhaseResolver.id(ModItems.CELESTWEAVE_SUBMODULE_NIGHT_VISION.toStack()), 1),
+                Map.of("night_vision", "true"),
+                PhaseProfile.Setup.DEFAULT.gun());
+        helper.assertTrue(ctx.edit(Map.of(Gear.TOOL, toolDesired, Gear.HEAD, headDesired)), "edit both");
+        ctx.profile.save(new PhaseProfile.Preset("Raid", Gear.TOOL, Map.of(Gear.TOOL, toolDesired, Gear.HEAD, headDesired)), -1, true);
+        PhaseRuntime.refresh(player);
+
+        // Verify Tooltip distinguishes owned vs shared and displays binding/phase & station-only hint.
+        var tipCtx = net.minecraft.world.item.Item.TooltipContext.of(level);
+        var toolTips = new java.util.ArrayList<net.minecraft.network.chat.Component>();
+        tool.getItem().appendHoverText(tool, tipCtx, toolTips, net.minecraft.world.item.TooltipFlag.NORMAL);
+        String toolText = toolTips.stream().map(net.minecraft.network.chat.Component::getString)
+                .reduce("", (a, b) -> a + "\n" + b);
+        helper.assertTrue(toolText.contains("TooltipQA") && toolText.contains("Raid"), "tool tooltip base/phase: " + toolText);
+        helper.assertTrue(toolTips.stream().anyMatch(c -> c.getString().contains("ae2lt.phase.tooltip.shared")
+                || c.toString().contains("ae2lt.phase.tooltip.shared")), "tool shared section");
+        helper.assertTrue(toolTips.stream().anyMatch(c -> c.toString().contains("ae2lt.phase.tooltip.station_only")),
+                "tool station-only hint");
+
+        var headTips = new java.util.ArrayList<net.minecraft.network.chat.Component>();
+        helmet.getItem().appendHoverText(helmet, tipCtx, headTips, net.minecraft.world.item.TooltipFlag.NORMAL);
+        helper.assertTrue(headTips.stream().anyMatch(c -> c.toString().contains("ae2lt.phase.tooltip.owned")),
+                "helmet owned section");
+        helper.assertTrue(headTips.stream().anyMatch(c -> c.toString().contains("ae2lt.phase.tooltip.shared")),
+                "helmet shared section");
+        helper.assertTrue(headTips.stream().anyMatch(c -> c.toString().contains("ae2lt.phase.tooltip.station_only")),
+                "helmet station-only hint");
+
+        var gunTips = new java.util.ArrayList<net.minecraft.network.chat.Component>();
+        railgun.getItem().appendHoverText(railgun, tipCtx, gunTips, net.minecraft.world.item.TooltipFlag.NORMAL);
+        helper.assertTrue(gunTips.stream().anyMatch(c -> c.toString().contains("ae2lt.phase.tooltip.shared")),
+                "railgun shared section");
+        helper.assertTrue(gunTips.stream().anyMatch(c -> c.toString().contains("ae2lt.phase.tooltip.station_only")),
+                "railgun station-only hint");
+
+        // Withdraw Trident module -> runtime degrades to AUTO, but profile.current MUST preserve TRIDENT!
+        int tridentIdx = -1;
+        for (int i = 0; i < bank.originals.size(); i++) {
+            if (bank.originals.get(i).is(ModItems.TRIDENT_FORM_MODULE)) { tridentIdx = i; break; }
+        }
+        helper.assertTrue(tridentIdx >= 0 && bank.withdraw(player, tridentIdx), "withdraw trident");
+        PhaseRuntime.recordDegradedAfterChange(level.getServer(), player.getUUID(), bank);
+        PhaseRuntime.refresh(player);
+        helper.assertTrue(Form.of(tool) == Form.AUTO, "runtime degraded to AUTO");
+        helper.assertTrue(ctx.profile.get(Gear.TOOL).tool().form() == Form.TRIDENT,
+                "profile.current preserved declared TRIDENT instead of being wiped by refresh");
+        helper.assertTrue(ctx.profile.custom.get(Gear.TOOL).tool().form() == Form.TRIDENT,
+                "profile.custom preserved declared TRIDENT");
+
+        // Re-deposit Trident module -> runtime restores TRIDENT seamlessly and restock notification runs cleanly.
+        helper.assertTrue(bank.deposit(ModItems.TRIDENT_FORM_MODULE.toStack()), "re-deposit trident");
+        PhaseRuntime.refresh(player);
+        PhaseRuntime.notifyRestored(level.getServer(), player.getUUID(), bank);
+        helper.assertTrue(Form.of(tool) == Form.TRIDENT, "runtime restored TRIDENT after restock");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void crossVersionAndAntiDupe(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "EdgeQA"));
+        var store = PhaseStorage.get(player);
+        var bank = store.own(player);
+        var tool = ModItems.TIANGONG.toStack();
+        tool.set(ModDataComponents.PHASE_OWNER, player.getUUID());
+        player.setItemInHand(InteractionHand.MAIN_HAND, tool);
+        var ctx = new PhaseActions(player, player.getUUID(), bank);
+
+        // 1. Cross-version unknown form (spear) import -> preserved, no wheel form entry, no order, Shift falls back to AUTO.
+        String spearPayload = PhaseExchange.PREFIX + """
+                {"phases":[{"name":"SpearPreset","icon":"TOOL","targets":{"TOOL":{"tool":{"form":"spear","mining":["pick"],"use":["axe"],"a":2,"b":0,"enabled":[]},"modules":{},"options":{},"gun":{"terrain":false,"pvp":false,"sound":true,"chain_damage":true,"execution_mode":"normal","charged_splash":true,"ehv_beam":false}}}}],"groups":{},"wheel":["f:spear","p:SpearPreset"]}
+                """.trim();
+        var parsed = PhaseExchange.parse(spearPayload);
+        helper.assertTrue(parsed != null && !parsed.wheel().contains("f:spear") && parsed.merge(ctx.profile), "spear import");
+        var spearPreset = ctx.profile.presets.getFirst();
+        helper.assertTrue(spearPreset.targets().get(Gear.TOOL).tool().hasUnsupportedForm(), "spear marked unsupported");
+        var spearDemand = PhaseOrders.demand(ctx, List.of(spearPreset));
+        helper.assertTrue(!spearDemand.items().containsKey(ModItems.TRIDENT_FORM_MODULE.get())
+                && !spearDemand.items().containsKey(ModItems.MACE_FORM_MODULE.get())
+                && !spearDemand.items().containsKey(ModItems.RAILGUN_FORM_MODULE.get()), "no form module order for spear");
+        helper.assertTrue(!ctx.apply("SpearPreset", spearPreset.targets(), false), "normal apply refuses unsupported spear");
+        helper.assertTrue(ctx.apply("SpearPreset", spearPreset.targets(), true), "shift force apply falls back to AUTO");
+        PhaseRuntime.refresh(player);
+        helper.assertTrue(Form.of(tool) == Form.AUTO, "forced spear applied as AUTO");
+
+        // 2. Missing equipment body listed separately in PhaseOrders.demand().missingGear().
+        var armorPreset = new PhaseProfile.Preset("ArmorNeed", Gear.HEAD, Map.of(Gear.HEAD, PhaseProfile.Setup.DEFAULT));
+        var armorDemand = PhaseOrders.demand(ctx, List.of(armorPreset));
+        helper.assertTrue(armorDemand.missingGear().containsKey(ModItems.CELESTWEAVE_OCULUS.get())
+                && !armorDemand.items().containsKey(ModItems.CELESTWEAVE_OCULUS.get()), "missing gear body separated");
+
+        // 3. Full inventory withdraw guard: original must remain in bank and never vanish or dupe.
+        var book = Items.ENCHANTED_BOOK.getDefaultInstance();
+        helper.assertTrue(bank.deposit(book), "deposit book");
+        int countBefore = bank.originals.size();
+        for (int i = 0; i < player.getInventory().items.size(); i++) {
+            if (player.getInventory().items.get(i).isEmpty()) {
+                player.getInventory().items.set(i, new net.minecraft.world.item.ItemStack(Items.STONE, 64));
+            }
+        }
+        helper.assertTrue(!bank.withdraw(player, countBefore - 1), "full inventory refuses withdraw");
+        helper.assertTrue(bank.originals.size() == countBefore, "original preserved when inventory full");
+
+        // 4. Phase module and Enchantment module cannot be deposited into shared stock.
+        helper.assertTrue(!PhaseStorage.accepts(ModItems.PHASE_MODULE.toStack()), "phase module not depositable");
+        helper.assertTrue(!PhaseStorage.accepts(ModItems.ENCHANTMENT_MODULE.toStack()), "enchantment module not depositable");
+
+        // 5. Grindstone OnPlaceItem & OnTakeItem reject managed gear.
+        var placeEvt = new net.neoforged.neoforge.event.GrindstoneEvent.OnPlaceItem(tool, net.minecraft.world.item.ItemStack.EMPTY, 0);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(placeEvt);
+        helper.assertTrue(placeEvt.isCanceled(), "grindstone place canceled for Tiangong");
+        @SuppressWarnings("removal")
+        var takeEvt = new net.neoforged.neoforge.event.GrindstoneEvent.OnTakeItem(tool, net.minecraft.world.item.ItemStack.EMPTY, 0);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(takeEvt);
+        helper.assertTrue(takeEvt.isCanceled(), "grindstone take canceled for Tiangong");
+
+        // 6. Bank capacity 128 cap rejects the 129th original without consuming it.
+        var capBank = new PhaseStorage().own(player);
+        for (int i = 0; i < PhaseStorage.CAPACITY; i++) {
+            helper.assertTrue(capBank.deposit(Items.ENCHANTED_BOOK.getDefaultInstance()), "fill cap " + i);
+        }
+        var overflow = Items.ENCHANTED_BOOK.getDefaultInstance();
+        helper.assertTrue(!capBank.deposit(overflow) && overflow.getCount() == 1, "129th original rejected cleanly");
+
+        // 7. Save/overwrite diff preview lists updated and keep-current gears.
+        var diffOut = net.minecraft.network.chat.Component.empty();
+        var oldTargets = Map.of(
+                Gear.TOOL, PhaseProfile.Setup.DEFAULT.tool(ToolSettings.DEFAULT.withForm(Form.PICK)),
+                Gear.HEAD, PhaseProfile.Setup.DEFAULT);
+        var newTargets = Map.of(
+                Gear.TOOL, PhaseProfile.Setup.DEFAULT.tool(ToolSettings.DEFAULT.withForm(Form.SWORD)));
+        PhaseExchange.appendTargetDiff(diffOut, oldTargets, newTargets, true);
+        helper.assertTrue(diffOut.toString().contains("ae2lt.phase.keep_current"), "diff marks unselected gear keep_current");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 260)
+    public static void orderConcurrencyAndCancel(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var owner = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "OrderOwner"));
+        var guest = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "OrderGuest"));
+        var pos = new BlockPos(2, 2, 2);
+        var base = helper.absolutePos(pos);
+        helper.setBlock(pos.east(), AEBlocks.CREATIVE_ENERGY_CELL.block());
+        helper.setBlock(pos, ModBlocks.OVERLOADED_PATTERN_PROVIDER.get().defaultBlockState()
+                .setValue(PatternProviderBlock.PUSH_DIRECTION, PushDirection.SOUTH));
+        helper.setBlock(pos.west(), AEBlocks.DRIVE.block());
+        helper.setBlock(pos.below(), AEBlocks.CRAFTING_STORAGE_4K.block());
+        helper.setBlock(pos.below().east(), AEBlocks.CRAFTING_STORAGE_4K.block());
+        helper.setBlock(pos.north(), ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get());
+        helper.setBlock(pos.south(), Blocks.BARREL);
+        var drive = (DriveBlockEntity) level.getBlockEntity(base.west());
+        drive.getInternalInventory().setItemDirect(0, AEItems.ITEM_CELL_1K.stack());
+        var provider = (OverloadedPatternProviderBlockEntity) level.getBlockEntity(base);
+        var station = (OverloadDeviceWorkbenchBlockEntity) level.getBlockEntity(base.north());
+        owner.setPos(base.north().above().getCenter());
+        guest.setPos(base.north().above().getCenter());
+
+        // Both players work at the same workstation, so they share its bank.
+        var sOwner = new PhaseSession(owner, station, false);
+        sOwner.context = new PhaseActions(owner, sOwner.owner, sOwner.bank());
+        PhaseSession.registerForTest(sOwner);
+
+        var sGuest = new PhaseSession(guest, station, false);
+        sGuest.context = new PhaseActions(guest, sGuest.owner, sGuest.bank());
+        helper.assertTrue(sGuest.owner.equals(sOwner.owner) && sGuest.context.bank == sOwner.context.bank, "one bank");
+        PhaseSession.registerForTest(sGuest);
+
+        var tridentSetup = PhaseProfile.Setup.DEFAULT.tool(ToolSettings.DEFAULT.withForm(Form.TRIDENT));
+        var preset = new PhaseProfile.Preset("Trident", Gear.TOOL, Map.of(Gear.TOOL, tridentSetup));
+        sOwner.context.profile.presets.add(preset);
+        sGuest.context.profile.presets.add(preset);
+        sOwner.orderPresets.add("Trident");
+        sGuest.orderPresets.add("Trident");
+        // Exclude phase module so we isolate shared Trident module + opt-in Tiangong gear body.
+        sOwner.excluded.add(ModItems.PHASE_MODULE.get());
+        sGuest.excluded.add(ModItems.PHASE_MODULE.get());
+
+        var trident = ModItems.TRIDENT_FORM_MODULE.get();
+        var tiangong = ModItems.TIANGONG.get();
+        var cobble = AEItemKey.of(Items.COBBLESTONE);
+        helper.runAfterDelay(40, () -> {
+            helper.assertTrue(station.isActive() && sOwner.valid() && sGuest.valid(), "station and both sessions valid");
+            provider.getExposedPatternInventory().setItemDirect(0, PatternDetailsHelper.encodeProcessingPattern(
+                    List.of(new GenericStack(cobble, 1)), List.of(new GenericStack(AEItemKey.of(trident), 1))));
+            provider.getExposedPatternInventory().setItemDirect(1, PatternDetailsHelper.encodeProcessingPattern(
+                    List.of(new GenericStack(cobble, 1)), List.of(new GenericStack(AEItemKey.of(tiangong), 1))));
+            var storage = station.getGrid().getStorageService().getInventory();
+            helper.assertTrue(storage.insert(cobble, 8, Actionable.MODULATE, IActionSource.ofPlayer(owner)) == 8, "seed cobble");
+        });
+        helper.runAfterDelay(70, () -> {
+            // Gear body is unchecked by default -> only shared trident module orders; guest concurrent order deduplicates.
+            helper.assertTrue(!PhaseOrders.isSelectedForOrder(sOwner, tiangong, true), "gear body unchecked by default");
+            helper.assertTrue(PhaseOrders.order(sOwner, List.of(preset)), "owner orders shared trident");
+            helper.assertTrue(!PhaseOrders.order(sGuest, List.of(preset)), "guest deduplicated on shared trident");
+            // Opt-in missing gear body on guest: personal scope allows independent ordering, then close cancels stale calc.
+            sGuest.includedGear.add(tiangong);
+            helper.assertTrue(PhaseOrders.order(sGuest, List.of(preset)), "guest opts in missing gear body");
+            PhaseSession.close(sGuest);
+        });
+        helper.runAfterDelay(150, () -> {
+            var line = PhaseOrders.line(sOwner, List.of(preset), trident, 1, false);
+            helper.assertTrue(line.pending() == 1, "owner trident job running: " + line);
+            // Guest's cancelled session must NOT have submitted the gear body job.
+            long gunJobs = station.getGrid().getCraftingService().getCpus().stream()
+                    .filter(cpu -> cpu.getJobStatus() != null && cpu.getJobStatus().crafting() != null
+                            && cpu.getJobStatus().crafting().what().equals(AEItemKey.of(tiangong)))
+                    .count();
+            helper.assertTrue(gunJobs == 0, "closed session cancelled pending gear body calculation");
+            // Cancel the active CPU job -> pruneSubmitted releases pending remainder immediately.
+            for (var cpu : station.getGrid().getCraftingService().getCpus()) {
+                if (cpu.isBusy()) cpu.cancelJob();
+            }
+            PhaseOrders.pruneSubmitted();
+            var afterCancel = PhaseOrders.line(sOwner, List.of(preset), trident, 1, false);
+            helper.assertTrue(afterCancel.pending() == 0 && afterCancel.amount() == 1,
+                    "CPU cancel recalculates remainder: " + afterCancel);
+            PhaseSession.close(sOwner);
             helper.succeed();
         });
     }
@@ -460,7 +727,7 @@ public final class TiangongGameTests {
         player.setItemInHand(InteractionHand.MAIN_HAND, tool);
         helper.assertTrue(!EnchantmentHelper.canStoreEnchantments(tool), "direct enchantment");
         var pos = helper.absolutePos(BlockPos.ZERO);
-        int[][] cases = {{2, 0, 3, 6, 100}, {2, 4, 7, 10, 104}, {0, 5, 5, 5, 5}, {0, 0, 2, 2, 2}, {1, 0, 2, 3, 50}};
+        int[][] cases = {{2, 0, 3, 6, 100}, {2, 4, 7, 10, 104}, {0, 5, 5, 5, 5}, {0, 0, 1, 1, 1}, {1, 0, 2, 3, 50}};
         for (int[] row : cases) {
             tool.set(ModDataComponents.TIANGONG, new ToolSettings(Form.AUTO, ToolSettings.MINING,
                     List.of(), row[0], row[1], List.of()));

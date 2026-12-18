@@ -92,6 +92,7 @@ public abstract class BaseCelestweaveArmorItem extends ArmorItem implements Devi
         long current = ArmorEnergyBuffer.read(stack, level == null ? null : level.registryAccess());
         long capacity = ArmorEnergyBuffer.capacity(stack, level == null ? null : level.registryAccess());
         tooltip.add(EnergyText.storedFe(current, capacity));
+        com.moakiee.ae2lt.tiangong.PhaseTooltip.append(stack, context, tooltip);
         tooltip.add(Component.translatable("ae2lt.celestweave.tooltip.workbench"));
         tooltip.add(DeviceHubTooltip.openConfigHint());
     }

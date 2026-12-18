@@ -49,9 +49,6 @@ public final class TiangongItem extends Item {
     public static void defaults(ModifyDefaultComponentsEvent event) {
         event.modify(ModItems.TIANGONG, patch -> patch.remove(DataComponents.ENCHANTMENTS));
         event.modify(ModItems.ENCHANTMENT_MODULE, patch -> patch.remove(DataComponents.ENCHANTMENTS));
-        if (ModItems.MYTHIC_MODULE != null) event.modify(ModItems.MYTHIC_MODULE, patch -> patch
-                .set(ModDataComponents.MYTHIC_SOCKET_BASE.get(), 4)
-                .set(ModDataComponents.MYTHIC_SOCKET_MODIFIER.get(), 0));
     }
 
     @SubscribeEvent
@@ -249,9 +246,7 @@ public final class TiangongItem extends Item {
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         lines.add(Form.of(stack).title());
         if (Form.of(stack) == Form.TRIDENT) lines.add(Component.translatable("ae2lt.tiangong.thrown"));
-        for (var entry : PhaseEnchantments.effective(stack).entrySet()) {
-            lines.add(Enchantment.getFullname(entry.getKey(), entry.getIntValue()));
-        }
+        PhaseTooltip.append(stack, context, lines);
         lines.add(Component.translatable("ae2lt.tiangong.hint"));
     }
 }

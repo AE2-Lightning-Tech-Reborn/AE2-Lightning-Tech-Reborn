@@ -77,21 +77,48 @@ public final class PhaseActions {
         }
         profile.current.putAll(check.allowed());
         profile.selected = name;
-        if (!check.valid()) player.displayClientMessage(Component.translatable("ae2lt.phase.partial", name), true);
+        if (!check.valid()) {
+            PhaseRuntime.markDegraded(player, owner, name);
+            player.displayClientMessage(Component.translatable("ae2lt.phase.partial", name), true);
+        } else {
+            PhaseRuntime.clearDegraded(player, owner, name);
+        }
         return true;
     }
 
     boolean edit(Map<Gear, Setup> changes) {
         var check = preview(changes);
-        if (!check.valid()) return false;
-        profile.edit(check.allowed());
+        if (check.valid()) {
+            profile.edit(check.allowed());
+            return true;
+        }
+        // When the player's current setup is already degraded (e.g. a teammate temporarily withdrew an
+        // unrelated book or module), still allow edits that introduce no new missing requirements,
+        // without erasing the untouched declared requirements.
+        if (check.allowed().size() != changes.size()) return false;
+        var currentSubset = new LinkedHashMap<Gear, Setup>();
+        for (Gear gear : changes.keySet()) currentSubset.put(gear, profile.get(gear));
+        var before = preview(currentSubset);
+        if (before.missing().isEmpty() || !coveredBy(check.missing(), before.missing())) return false;
+        profile.edit(changes);
+        return true;
+    }
+
+    private static boolean coveredBy(List<Component> after, List<Component> before) {
+        var counts = new LinkedHashMap<String, Integer>();
+        for (var item : before) counts.merge(item.getString(), 1, Integer::sum);
+        for (var item : after) {
+            int left = counts.getOrDefault(item.getString(), 0);
+            if (left <= 0) return false;
+            counts.put(item.getString(), left - 1);
+        }
         return true;
     }
 
     boolean form(Form form) {
         if (!usable(Gear.TOOL)) return false;
         var old = profile.get(Gear.TOOL);
-        if (old.tool().form() == form) return true;
+        if (old.tool().form() == form && !old.tool().hasUnsupportedForm()) return true;
         boolean ok = edit(Map.of(Gear.TOOL, old.tool(old.tool().withForm(form))));
         if (ok) player.displayClientMessage(form.title(), true);
         return ok;

@@ -198,19 +198,37 @@ final class PhaseRows {
         if (!selected.isEmpty()) {
             var demand = PhaseOrders.demand(ctx, selected);
             line(Page.ORDERS, "order", Items.CRAFTING_TABLE, tr("order")).hint(tr("order_hint"))
-                    .click(r -> PhaseOrders.order(s, selected)).button("refresh", r -> true).add();
+                    .click(r -> PhaseOrders.order(s, selected)).button("refresh", r -> {
+                        PhaseOrders.pruneSubmitted();
+                        return true;
+                    }).add();
             for (var entry : demand.items().entrySet()) {
                 var item = entry.getKey();
-                var status = PhaseOrders.line(s, selected, item, entry.getValue());
+                var status = PhaseOrders.line(s, selected, item, entry.getValue(), false);
                 line(Page.ORDERS, "order", item, item.getDescription().copy().append(" · ").append(tr(status.status())))
                         .hint(tr("counts", status.required(), status.installed(), status.available(), status.pending(), status.amount()))
                         .state(status.amount() == 0 ? 1 : status.status().equals("ready") ? 0 : -1)
                         .check(!s.excluded.contains(item))
                         .click(r -> { if (!s.excluded.remove(item)) s.excluded.add(item); return true; }).add();
             }
+            for (var entry : demand.missingGear().entrySet()) {
+                var item = entry.getKey();
+                var status = PhaseOrders.line(s, selected, item, entry.getValue(), true);
+                boolean checked = s.includedGear.contains(item);
+                line(Page.ORDERS, "order", item, tr("gear_body").copy().append(" · ").append(item.getDescription())
+                        .append(" · ").append(tr(status.status())))
+                        .hint(tr("gear_order_hint").copy().append("\n").append(tr("counts", status.required(),
+                                status.installed(), status.available(), status.pending(), status.amount())))
+                        .state(status.amount() == 0 ? 1 : checked && status.status().equals("ready") ? 0 : -1)
+                        .check(checked)
+                        .click(r -> { if (!s.includedGear.remove(item)) s.includedGear.add(item); return true; }).add();
+            }
             for (String missing : demand.manual())
                 line(Page.ORDERS, "order", Items.BARRIER, Component.literal(missing)).hint(tr("manual")).state(-1).add();
         }
+        if (!profile.custom.isEmpty())
+            line(Page.ORDERS, "pick", Items.BOOK, tr("custom")).hint(tr("select_custom_hint")).check(s.orderCustom)
+                    .click(r -> { s.orderCustom = !s.orderCustom; return true; }).add();
         for (var preset : profile.presets) {
             String name = preset.name();
             line(Page.ORDERS, "pick", preset.icon().item(), Component.literal(name)).hint(tr("select_hint"))
@@ -222,7 +240,8 @@ final class PhaseRows {
             line(Page.ORDERS, "pick", Items.BOOK, tr("no_presets")).hint(tr("save_hint")).add();
         line(Page.ORDERS, "share", Items.KNOWLEDGE_BOOK, tr("export_selection")).hint(tr("share_hint"))
                 .state(s.orderPresets.isEmpty() ? -1 : 0)
-                .click(r -> !s.orderPresets.isEmpty() && PhaseExchange.export(s, selectedPresets(), false)).add();
+                .click(r -> !s.orderPresets.isEmpty() && PhaseExchange.export(s,
+                        profile.presets.stream().filter(p -> s.orderPresets.contains(p.name())).toList(), false)).add();
         line(Page.ORDERS, "share", Items.BOOK, tr("all_export")).hint(tr("share_hint"))
                 .click(r -> PhaseExchange.export(s, profile.presets, true)).add();
         line(Page.ORDERS, "share", Items.WRITABLE_BOOK, tr("custom_export")).hint(tr("share_hint"))
@@ -235,12 +254,45 @@ final class PhaseRows {
             var preview = s.preview;
             for (var preset : preview.phases()) {
                 boolean conflict = profile.presets.stream().anyMatch(p -> p.name().equals(preset.name()));
+                boolean overwrite = preview.overwritePhases().contains(preset.name());
                 var title = Component.literal(preset.name());
-                if (conflict) title.append(" · ").append(tr("name_taken"));
-                line(Page.ORDERS, "incoming", Items.MAP, title).hint(PhaseExchange.details(ctx, preset))
-                        .state(conflict ? -1 : 0)
-                        .button("rename", Input.NAME, r -> (s.preview = preview.revise(preset, r.input())) != preview)
-                        .button("remove", r -> (s.preview = preview.revise(preset, null)) != preview).add();
+                if (conflict) title.append(" · ").append(tr(overwrite ? "import_overwrite" : "import_conflict"));
+                var line = line(Page.ORDERS, "incoming", Items.MAP, title)
+                        .hint(PhaseExchange.details(ctx, preset, conflict, overwrite))
+                        .state(conflict && !overwrite ? -1 : overwrite ? 1 : 0);
+                if (conflict) line.toggle(overwrite, r -> {
+                    s.preview = preview.toggleOverwritePhase(preset.name());
+                    return true;
+                });
+                line.button("rename", Input.NAME, r -> {
+                    var revised = preview.revise(preset, r.input().strip());
+                    if (revised == preview) return false;
+                    s.preview = revised;
+                    return true;
+                }).button("remove", r -> (s.preview = preview.revise(preset, null)) != preview).add();
+            }
+            for (var group : preview.groups().entrySet()) {
+                String groupName = group.getKey();
+                var existing = profile.groups.get(groupName);
+                boolean conflict = existing != null && !existing.equals(group.getValue());
+                if (!conflict) continue;
+                boolean overwrite = preview.overwriteGroups().contains(groupName);
+                var title = tr("group_conflict", groupName).copy()
+                        .append(" · ").append(tr(overwrite ? "import_overwrite" : "import_conflict"));
+                var hint = tr(overwrite ? "revise_overwrite_on" : "revise_conflict").copy()
+                        .append("\n").append(Component.literal(String.join(", ", group.getValue())));
+                line(Page.ORDERS, "incoming", Items.REDSTONE_TORCH, title).hint(hint).state(overwrite ? 1 : -1)
+                        .toggle(overwrite, r -> {
+                            s.preview = preview.toggleOverwriteGroup(groupName);
+                            return true;
+                        })
+                        .button("rename", Input.NAME, r -> {
+                            var revised = preview.reviseGroup(groupName, r.input().strip());
+                            if (revised == preview) return false;
+                            s.preview = revised;
+                            return true;
+                        })
+                        .button("remove", r -> (s.preview = preview.reviseGroup(groupName, null)) != preview).add();
             }
             line(Page.ORDERS, "incoming", Items.LIME_DYE, tr("confirm_import")).hint(tr("changes")).click(r -> {
                 if (!preview.merge(profile)) {
@@ -254,14 +306,18 @@ final class PhaseRows {
     }
 
     private List<Preset> selectedPresets() {
-        return profile.presets.stream().filter(p -> s.orderPresets.contains(p.name())).toList();
+        return s.selectedOrderPresets();
     }
 
     private void switchBank(UUID id) {
+        PhaseOrders.cancelSession(s);
         s.owner = id;
         s.orderPresets.clear();
+        s.orderCustom = false;
         s.excluded.clear();
+        s.includedGear.clear();
         s.preview = null;
+        s.expandedGemType = "";
     }
 
     private void equipment() {
@@ -408,17 +464,22 @@ final class PhaseRows {
     private void storage() {
         boolean manage = s.manages();
         for (int i = 0; i < ctx.bank.originals.size(); i++) {
-            int index = i;
             var stack = ctx.bank.originals.get(i);
             var line = line(Page.STORAGE, "stored", stack.getItem(), stack.getHoverName())
                     .hint(describe(PhaseEnchantments.books(List.of(stack)))).state(1);
             if (manage) line.button("withdraw", r -> {
+                // Rows are built before the click arrives; find the original again instead of trusting its index.
                 var next = new ArrayList<>(ctx.bank.originals);
-                next.remove(index);
-                if (!s.confirm("withdraw" + index, tr("withdraw", stack.getHoverName(), PhaseImpact.preview(s, next))))
-                    return false;
-                boolean ok = ctx.bank.withdraw(s.player, index);
-                if (ok) for (var member : s.player.server.getPlayerList().getPlayers()) PhaseRuntime.refresh(member);
+                int at = ctx.bank.originals.indexOf(stack);
+                if (at < 0) return false;
+                next.remove(at);
+                if (!s.confirm("withdraw" + System.identityHashCode(stack),
+                        tr("withdraw", stack.getHoverName(), PhaseImpact.preview(s, next)))) return false;
+                boolean ok = ctx.bank.withdraw(s.player, at);
+                if (ok) {
+                    PhaseRuntime.recordDegradedAfterChange(s.player.server, ctx.owner, ctx.bank);
+                    for (var member : s.player.server.getPlayerList().getPlayers()) PhaseRuntime.refresh(member);
+                }
                 return ok;
             });
             line.add();
@@ -440,8 +501,15 @@ final class PhaseRows {
             line(Page.STORAGE, "inventory", stack.getItem(),
                     stack.getHoverName().copy().append(stack.getCount() > 1 ? " ×" + stack.getCount() : ""))
                     .hint(describe(PhaseEnchantments.books(List.of(stack))))
-                    .button("deposit", r -> s.player.getInventory().items.contains(stack)
-                            && ItemStack.matches(copy, stack) && ctx.bank.deposit(stack)).add();
+                    .button("deposit", r -> {
+                        boolean ok = s.player.getInventory().items.contains(stack) && ItemStack.matches(copy, stack)
+                                && ctx.bank.deposit(stack);
+                        if (ok) {
+                            for (var member : s.player.server.getPlayerList().getPlayers()) PhaseRuntime.refresh(member);
+                            PhaseRuntime.notifyRestored(s.player.server, ctx.owner, ctx.bank);
+                        }
+                        return ok;
+                    }).add();
         }
         if (rows.stream().noneMatch(row -> row.section().equals("inventory")))
             line(Page.STORAGE, "inventory", Items.BUNDLE, tr("nothing_to_store")).hint(tr("stock_hint")).add();
@@ -688,8 +756,11 @@ final class PhaseRows {
         if (!s.wheel) {
             var scope = Component.empty();
             for (Gear gear : s.selected) scope.append(gear.item().getDescription()).append(" ");
+            var saveHint = tr("save_hint", scope).copy();
+            var saveTargets = capture();
+            if (!saveTargets.isEmpty()) PhaseExchange.appendTargetDiff(saveHint, profile.custom, saveTargets, true);
             line(Page.PRESETS, "current", Items.WRITABLE_BOOK, tr("save", profile.presets.size(), PhaseProfile.LIMIT))
-                    .hint(tr("save_hint", scope)).state(profile.presets.size() >= PhaseProfile.LIMIT ? -1 : 0)
+                    .hint(saveHint).state(profile.presets.size() >= PhaseProfile.LIMIT ? -1 : 0)
                     .click(Input.NAME, r -> {
                         var targets = capture();
                         if (targets.isEmpty() || !profile.save(new Preset(r.input().strip(), s.gear, targets), -1, true)) return false;
@@ -732,8 +803,11 @@ final class PhaseRows {
             case 4 -> move(profile.presets, preset, -1);
             case 5 -> move(profile.presets, preset, 1);
             case 6 -> {
-                if (!s.confirm("overwrite" + index, tr("confirm_overwrite", preset.name()))) yield false;
                 var targets = capture();
+                if (targets.isEmpty()) yield false;
+                var diffPreview = tr("confirm_overwrite", preset.name()).copy();
+                PhaseExchange.appendTargetDiff(diffPreview, preset.targets(), targets, true);
+                if (!s.confirm("overwrite" + index, diffPreview)) yield false;
                 if (!profile.save(new Preset(preset.name(), preset.icon(), targets), index, true)) yield false;
                 profile.current.putAll(targets);
                 yield true;

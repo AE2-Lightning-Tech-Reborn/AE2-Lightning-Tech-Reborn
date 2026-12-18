@@ -1,4 +1,4 @@
-package com.moakiee.ae2lt.mixin;
+package com.moakiee.ae2lt.mixin.apotheosis;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import org.spongepowered.asm.mixin.Mixin;

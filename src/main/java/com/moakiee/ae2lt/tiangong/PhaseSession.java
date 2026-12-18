@@ -38,13 +38,17 @@ public final class PhaseSession {
     PhaseActions context;
     PhaseExchange preview;
     final java.util.Set<String> orderPresets = new java.util.LinkedHashSet<>();
+    boolean orderCustom;
     final java.util.Set<net.minecraft.world.item.Item> excluded = new java.util.HashSet<>();
+    final java.util.Set<net.minecraft.world.item.Item> includedGear = new java.util.HashSet<>();
     String export = "";
     String confirm = "";
     /** The action waiting for confirmation and the request that asked for it. */
     private Predicate<Request> pendingAction;
     private Request pendingRequest;
     Component prompt = Component.empty();
+    String expandedGemType = "";
+    boolean filterCompatibleGems;
     Component status = Component.empty();
     boolean failed;
 
@@ -71,10 +75,37 @@ public final class PhaseSession {
     }
 
     public static void open(ServerPlayer player, OverloadDeviceWorkbenchBlockEntity station, boolean wheel) {
+        var previous = OPEN.remove(player.getUUID());
+        if (previous != null) PhaseOrders.cancelSession(previous);
         var session = new PhaseSession(player, station, wheel);
         if (!session.validStation() || player.isSpectator()) return;
         OPEN.put(player.getUUID(), session);
         session.send();
+    }
+
+    static boolean isOpen(PhaseSession session) {
+        return session != null && OPEN.get(session.player.getUUID()) == session;
+    }
+
+    static void registerForTest(PhaseSession session) {
+        OPEN.put(session.player.getUUID(), session);
+    }
+
+    static void close(PhaseSession session) {
+        if (session == null) return;
+        if (OPEN.get(session.player.getUUID()) == session) OPEN.remove(session.player.getUUID());
+        PhaseOrders.cancelSession(session);
+    }
+
+    List<PhaseProfile.Preset> selectedOrderPresets() {
+        var list = new ArrayList<PhaseProfile.Preset>();
+        if (orderCustom && !context.profile.custom.isEmpty()) {
+            list.add(new PhaseProfile.Preset("__custom__", gear, context.profile.custom));
+        }
+        for (var preset : context.profile.presets) {
+            if (orderPresets.contains(preset.name())) list.add(preset);
+        }
+        return list;
     }
 
     static Component tr(String key, Object... args) {
@@ -83,12 +114,17 @@ public final class PhaseSession {
 
     @SubscribeEvent
     public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) OPEN.remove(player.getUUID());
+        if (event.getEntity() instanceof ServerPlayer player) {
+            var session = OPEN.remove(player.getUUID());
+            if (session != null) PhaseOrders.cancelSession(session);
+        }
     }
 
     static void refreshOrders(ServerPlayer player) {
         var session = OPEN.get(player.getUUID());
-        if (session != null && !session.wheel && !session.orderPresets.isEmpty() && session.valid()) session.send();
+        if (session != null && !session.wheel && (!session.orderPresets.isEmpty() || session.orderCustom) && session.valid()) {
+            session.send();
+        }
     }
 
     private boolean validStation() {
@@ -143,12 +179,12 @@ public final class PhaseSession {
         var session = OPEN.get(player.getUUID());
         if (session == null || session.player != player || !session.token.equals(request.session())) return;
         if (request.action() == PhasePackets.CLOSE) {
-            OPEN.remove(player.getUUID());
+            close(session);
             return;
         }
         if (request.action() == PhasePackets.ASSEMBLY) {
             if (session.wheel || !session.validStation()) return;
-            OPEN.remove(player.getUUID());
+            close(session);
             PacketDistributor.sendToPlayer(player, View.closed(Component.empty()));
             if (session.station != null) {
                 session.station.openMenu(player, appeng.menu.locator.MenuLocators.forBlockEntity(session.station));
@@ -180,7 +216,7 @@ public final class PhaseSession {
             if (!session.wheel && session.validStation() && session.bank() != null) {
                 session.send();
             } else {
-                OPEN.remove(player.getUUID());
+                close(session);
                 player.displayClientMessage(session.status, true);
                 if (!session.wheel) PacketDistributor.sendToPlayer(player, View.closed(session.status));
             }
@@ -208,7 +244,7 @@ public final class PhaseSession {
             PhaseRuntime.refresh(player);
         } else if (!asking && session.status.getString().isEmpty()) session.status = tr("failed");
         if (session.wheel) {
-            OPEN.remove(player.getUUID());
+            close(session);
             if (!ok) player.displayClientMessage(asking ? session.prompt : session.status, true);
         } else session.send();
     }
@@ -258,7 +294,7 @@ public final class PhaseSession {
         var store = PhaseStorage.get(player);
         var bank = bank();
         if (bank == null) {
-            OPEN.remove(player.getUUID());
+            close(this);
             if (!wheel) PacketDistributor.sendToPlayer(player, View.closed(tr("stale")));
             return;
         }
@@ -313,6 +349,8 @@ public final class PhaseSession {
 
     boolean give(ItemStack stack) {
         var inventory = player.getInventory();
-        return (inventory.getFreeSlot() >= 0 || inventory.getSlotWithRemainingSpace(stack) >= 0) && inventory.add(stack);
+        var copy = stack.copy();
+        return (inventory.getFreeSlot() >= 0 || inventory.getSlotWithRemainingSpace(copy) >= 0)
+                && inventory.add(copy) && copy.isEmpty();
     }
 }

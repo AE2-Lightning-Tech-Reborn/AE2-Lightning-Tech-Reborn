@@ -133,7 +133,7 @@ public final class MythicIntegration {
         return gem.gem().getId() + "@" + gem.purity().ordinal();
     }
 
-    private static GemInstance gem(Form form, String id, int slot) {
+    static GemInstance gem(Form form, String id, int slot) {
         if (id == null) return null;
         int split = id.lastIndexOf('@');
         if (split <= 0 || !id.substring(split + 1).matches("[0-5]")) return null;
@@ -355,6 +355,45 @@ public final class MythicIntegration {
         }
     }
 
+    /** Appends active shared mythic gem & affix summary lines into Tiangong / Railgun tooltips. */
+    static void appendTooltipSummary(ItemStack stack, Item.TooltipContext context, List<Component> out) {
+        int sockets = stack.getOrDefault(Apoth.Components.SOCKETS, 0);
+        int activeGems = 0;
+        var gemNames = new ArrayList<Component>();
+        var socketed = stack.get(Apoth.Components.SOCKETED_GEMS);
+        if (socketed != null) {
+            for (var gemStack : socketed.nonEmptyItems()) {
+                activeGems++;
+                gemNames.add(gemStack.getHoverName());
+            }
+        }
+        var affixNames = new ArrayList<Component>();
+        var affixes = AffixHelper.getAffixes(stack);
+        float maxLevel = 0f;
+        if (!affixes.isEmpty()) {
+            for (var entry : affixes.entrySet().stream()
+                    .sorted(Comparator.comparing(e -> e.getKey().getId().toString())).toList()) {
+                var af = entry.getValue();
+                if (af == null) continue;
+                if (af.level() > maxLevel) maxLevel = af.level();
+                affixNames.add(af.getName(true));
+            }
+        }
+        if (activeGems > 0 || !affixNames.isEmpty()) {
+            int percent = maxLevel > 0f ? Math.clamp(Math.round(maxLevel * 100f / Affix.STANDARD_MAX_LEVEL), 20, 100) : 0;
+            int displaySockets = Math.max(sockets, activeGems);
+            out.add(Component.literal("  ")
+                    .append(tr("tooltip.mythic_header", percent, activeGems, displaySockets, affixNames.size()))
+                    .withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE));
+            for (var g : gemNames) {
+                out.add(Component.literal("    ").append(g).withStyle(net.minecraft.ChatFormatting.AQUA));
+            }
+            for (var a : affixNames) {
+                out.add(Component.literal("    ").append(a).withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE));
+            }
+        }
+    }
+
     private static AttributeTooltipContext tooltip(PhaseSession session) {
         var player = session.player;
         return AttributeTooltipContext.of(player, Item.TooltipContext.of(player.level()), TooltipFlag.NORMAL);
@@ -402,6 +441,8 @@ public final class MythicIntegration {
             s.player.getInventory().removeItem(slot, 1);
             module.set(ModDataComponents.MYTHIC_LEVEL, level + 1);
             s.context.bank.revision++;
+            for (var member : s.player.server.getPlayerList().getPlayers()) PhaseRuntime.refresh(member);
+            PhaseRuntime.notifyRestored(s.player.server, s.owner, s.context.bank);
             return true;
         };
         menu.line(Page.MODULES, "myth", module.getItem(), tr("myth", (level + 1) * 20, count, sockets))
@@ -425,6 +466,8 @@ public final class MythicIntegration {
             s.player.getInventory().removeItem(sigil, 1);
             module.set(ModDataComponents.MYTHIC_SOCKET_MODIFIER, socketModifier + 1);
             s.context.bank.revision++;
+            for (var member : s.player.server.getPlayerList().getPlayers()) PhaseRuntime.refresh(member);
+            PhaseRuntime.notifyRestored(s.player.server, s.owner, s.context.bank);
             return true;
         };
         menu.line(Page.MODULES, "myth", Apoth.Items.SIGIL_OF_SOCKETING.value(), tr("socket_count", sockets, SLOTS))
@@ -443,41 +486,79 @@ public final class MythicIntegration {
             menu.line(Page.MODULES, "sockets", Apoth.Items.GEM.value(), label).hint(tr("gem_remove"))
                     .state(locked || instance == null ? 0 : 1).button("remove", r -> edit(s, setup, key, null)).add();
         }
-        var seen = new HashSet<String>();
+
+        // Group gems in storage by gem type, then expand purities for the selected type.
+        var byType = new LinkedHashMap<ResourceLocation, List<ItemStack>>();
         for (var original : stock) {
             if (!isGem(original)) continue;
-            String id = gemId(original);
-            if (!seen.add(id)) continue;
-            int total = (int) stock.stream().filter(MythicIntegration::isGem).filter(g -> gemId(g).equals(id)).count();
-            var instance = knownGem(id, 0) ? gem(form, id, 0) : null;
-            int free = 0;
-            while (free < sockets && config.containsKey("gem/" + free)) free++;
-            boolean full = free == sockets;
-            // The button's position is the socket to replace; 0 takes the first free one.
-            Predicate<Request> add = instance == null || sockets == 0 ? null : r -> {
-                int slot = 0;
-                while (slot < sockets && config.containsKey("gem/" + slot)) slot++;
-                if (r.position() > 0 || slot == sockets) {
-                    if (r.position() < 1 || r.position() > sockets) {
-                        s.status = tr("gem_replace", sockets);
-                        return false;
+            var typeId = UnsocketedGem.of(original).gem().getId();
+            byType.computeIfAbsent(typeId, k -> new ArrayList<>()).add(original);
+        }
+        int free = 0;
+        while (free < sockets && config.containsKey("gem/" + free)) free++;
+        boolean full = free == sockets;
+        menu.line(Page.MODULES, "gems", Items.HOPPER, tr("gem_filter")).hint(tr("gem_filter_hint"))
+                .check(s.filterCompatibleGems)
+                .click(r -> { s.filterCompatibleGems = !s.filterCompatibleGems; return true; }).add();
+        for (var groupEntry : byType.entrySet()) {
+            var typeId = groupEntry.getKey();
+            var stacks = groupEntry.getValue();
+            boolean anyCompatible = stacks.stream().anyMatch(st -> gem(form, gemId(st), 0) != null);
+            if (s.filterCompatibleGems && !anyCompatible) continue;
+            var distinctPurities = new LinkedHashMap<String, ItemStack>();
+            stacks.stream()
+                    .sorted(Comparator.comparingInt((ItemStack st) -> UnsocketedGem.of(st).purity().ordinal()).reversed())
+                    .forEach(st -> distinctPurities.putIfAbsent(gemId(st), st));
+            String typeKey = typeId.toString();
+            boolean expanded = typeKey.equals(s.expandedGemType) || distinctPurities.size() == 1;
+            if (distinctPurities.size() > 1) {
+                var representative = distinctPurities.values().iterator().next();
+                var groupName = Component.translatable(representative.getDescriptionId());
+                var title = Component.literal(expanded ? "▾ " : "▸ ")
+                        .append(groupName).append(" ×" + stacks.size())
+                        .append(" (" + distinctPurities.size() + ")");
+                if (!anyCompatible) title.append(" · ").append(tr("unsupported"));
+                menu.line(Page.MODULES, "gems", representative.getItem(), title).hint(tr("gem_group_hint"))
+                        .state(anyCompatible ? (expanded ? 1 : 0) : -1)
+                        .click(r -> {
+                            s.expandedGemType = expanded ? "" : typeKey;
+                            return true;
+                        }).add();
+            }
+            if (!expanded) continue;
+            for (var purityEntry : distinctPurities.entrySet()) {
+                String id = purityEntry.getKey();
+                var original = purityEntry.getValue();
+                int total = (int) stacks.stream().filter(g -> gemId(g).equals(id)).count();
+                var instance = knownGem(id, 0) ? gem(form, id, 0) : null;
+                if (s.filterCompatibleGems && instance == null) continue;
+                // The button's position is the socket to replace; 0 takes the first free one.
+                Predicate<Request> add = instance == null || sockets == 0 ? null : r -> {
+                    int slot = 0;
+                    while (slot < sockets && config.containsKey("gem/" + slot)) slot++;
+                    if (r.position() > 0 || slot == sockets) {
+                        if (r.position() < 1 || r.position() > sockets) {
+                            s.status = tr("gem_replace", sockets);
+                            return false;
+                        }
+                        slot = r.position() - 1;
+                        if (config.containsKey("gem/" + slot)
+                                && !s.confirm("replace" + id + slot, tr("replace_confirm", slot + 1))) return false;
                     }
-                    slot = r.position() - 1;
-                    if (config.containsKey("gem/" + slot)
-                            && !s.confirm("replace" + id + slot, tr("replace_confirm", slot + 1))) return false;
-                }
-                return edit(s, setup, "gem/" + slot, id);
-            };
-            var title = original.getHoverName().copy().append(" ×" + total);
-            if (instance == null) title.append(" · ").append(knownGem(id, 0) ? tr("paused") : tr("unsupported"));
-            Predicate<Request> improve = !manage || total < 2 ? null : r -> improve(s, original);
-            var hint = tr("gem_hint").copy();
-            if (instance != null) hint.append("\n").append(instance.getSocketBonusTooltip(tooltip(s)));
-            var line = menu.line(Page.MODULES, "gems", original.getItem(), title).hint(hint)
-                    .state(instance == null ? -1 : 0);
-            if (add != null && !full) line.button("socket_gem", add);
-            if (add != null && full) for (int n = 1; n <= sockets; n++) line.menu("slot", n, add);
-            line.button("improve", improve).add();
+                    return edit(s, setup, "gem/" + slot, id);
+                };
+                var prefix = distinctPurities.size() > 1 ? "  " : "";
+                var title = Component.literal(prefix).append(original.getHoverName()).append(" ×" + total);
+                if (instance == null) title.append(" · ").append(knownGem(id, 0) ? tr("paused") : tr("unsupported"));
+                Predicate<Request> improve = !manage || total < 2 ? null : r -> improve(s, original);
+                var hint = tr("gem_hint").copy();
+                if (instance != null) hint.append("\n").append(instance.getSocketBonusTooltip(tooltip(s)));
+                var line = menu.line(Page.MODULES, "gems", original.getItem(), title).hint(hint)
+                        .state(instance == null ? -1 : 0);
+                if (add != null && !full) line.button("socket_gem", add);
+                if (add != null && full) for (int n = 1; n <= sockets; n++) line.menu("slot", n, add);
+                line.button("improve", improve).add();
+            }
         }
     }
 
@@ -538,15 +619,15 @@ public final class MythicIntegration {
                         if (selected.size() >= limit && selected.stream().noneMatch(conflicts::contains)) {
                             int replace = 0;
                             if (limit > 1) {
-                                var choices = tr("choose").copy();
-                                for (int n = 0; n < selected.size(); n++)
-                                    choices.append(" " + (n + 1) + " ").append(selected.get(n).getName(true));
-                                if (!input.matches("replace:[1-9]")
-                                        || Integer.parseInt(input.substring(8)) > selected.size()) {
+                                if (replaceSelection && Integer.parseInt(input.substring(8)) <= selected.size()) {
+                                    replace = Integer.parseInt(input.substring(8)) - 1;
+                                } else {
+                                    var choices = tr("choose").copy();
+                                    for (int n = 0; n < selected.size(); n++)
+                                        choices.append(" " + (n + 1) + " ").append(selected.get(n).getName(true));
                                     s.status = choices;
                                     return false;
                                 }
-                                replace = Integer.parseInt(input.substring(8)) - 1;
                             }
                             var old = selected.get(replace);
                             next.remove("affix/" + old.affix().getId());
@@ -629,6 +710,9 @@ public final class MythicIntegration {
                     stock.set(stock.indexOf(first), output);
                     stock.remove(other.get());
                     s.context.bank.revision++;
+                    PhaseRuntime.recordDegradedAfterChange(player.getServer(), s.owner, s.context.bank);
+                    for (var member : player.getServer().getPlayerList().getPlayers()) PhaseRuntime.refresh(member);
+                    PhaseRuntime.notifyRestored(player.getServer(), s.owner, s.context.bank);
                     return true;
                 }
             }

@@ -66,12 +66,47 @@ final class MythicChecks {
         level.setBlockAndUpdate(pos, Apoth.Blocks.REFORGING_TABLE.value().defaultBlockState());
         var reforge = new ReforgingMenu(1, player.getInventory(), pos);
         helper.assertTrue(!reforge.getSlot(0).mayPlace(tool) && reforge.getSlot(0).mayPlace(Items.DIAMOND_SWORD.getDefaultInstance()),
-                "reforge guard");
+                "reforge guard Tiangong");
+        // Linked Celestweave armor and Railgun (even unlinked) must be protected from reforging, augmenting,
+        // smithing, and salvaging recipes, while unlinked armor stays normal.
+        var unlinkedHelm = ModItems.CELESTWEAVE_OCULUS.toStack();
+        var linkedHelm = ModItems.CELESTWEAVE_OCULUS.toStack();
+        linkedHelm.set(ModDataComponents.PHASE_OWNER, player.getUUID());
+        var unlinkedGun = ModItems.ELECTROMAGNETIC_RAILGUN.toStack();
+        var linkedGun = ModItems.ELECTROMAGNETIC_RAILGUN.toStack();
+        linkedGun.set(ModDataComponents.PHASE_OWNER, player.getUUID());
+        helper.assertTrue(reforge.getSlot(0).mayPlace(unlinkedHelm), "unlinked armor allowed in reforge");
+        helper.assertTrue(!reforge.getSlot(0).mayPlace(linkedHelm), "linked armor blocked in reforge");
+        helper.assertTrue(!reforge.getSlot(0).mayPlace(unlinkedGun), "unlinked railgun blocked in reforge");
+        helper.assertTrue(!reforge.getSlot(0).mayPlace(linkedGun), "linked railgun blocked in reforge");
         level.setBlockAndUpdate(pos, Apoth.Blocks.AUGMENTING_TABLE.value().defaultBlockState());
         var augment = new AugmentingMenu(2, player.getInventory(), pos);
-        helper.assertTrue(!augment.getSlot(0).mayPlace(tool), "augment guard");
+        helper.assertTrue(!augment.getSlot(0).mayPlace(tool), "augment guard Tiangong");
+        helper.assertTrue(!augment.getSlot(0).mayPlace(linkedHelm), "augment guard linked armor");
+        helper.assertTrue(!augment.getSlot(0).mayPlace(unlinkedGun), "augment guard unlinked railgun");
+        helper.assertTrue(!augment.getSlot(0).mayPlace(linkedGun), "augment guard linked railgun");
         var input = new SmithingRecipeInput(ItemStack.EMPTY, tool, Apoth.Items.SIGIL_OF_WITHDRAWAL.value().getDefaultInstance());
-        helper.assertTrue(!new WithdrawalRecipe().matches(input, level), "withdrawal guard");
+        helper.assertTrue(!new WithdrawalRecipe().matches(input, level), "withdrawal guard Tiangong");
+        var armorInput = new SmithingRecipeInput(ItemStack.EMPTY, linkedHelm, Apoth.Items.SIGIL_OF_WITHDRAWAL.value().getDefaultInstance());
+        helper.assertTrue(!new WithdrawalRecipe().matches(armorInput, level), "withdrawal guard linked armor");
+        var gunInput = new SmithingRecipeInput(ItemStack.EMPTY, unlinkedGun, Apoth.Items.SIGIL_OF_WITHDRAWAL.value().getDefaultInstance());
+        helper.assertTrue(!new WithdrawalRecipe().matches(gunInput, level), "withdrawal guard railgun");
+        var sockInput = new SmithingRecipeInput(ItemStack.EMPTY, linkedHelm, Apoth.Items.SIGIL_OF_SOCKETING.value().getDefaultInstance());
+        helper.assertTrue(!new dev.shadowsoffire.apotheosis.socket.AddSocketsRecipe(
+                net.minecraft.world.item.crafting.Ingredient.of(Apoth.Items.SIGIL_OF_SOCKETING.value()), 3)
+                .matches(sockInput, level), "add sockets guard linked armor");
+        var maliceInput = new SmithingRecipeInput(ItemStack.EMPTY, linkedHelm, Apoth.Items.SIGIL_OF_MALICE.value().getDefaultInstance());
+        helper.assertTrue(!new dev.shadowsoffire.apotheosis.recipe.MaliceRecipe().matches(maliceInput, level),
+                "malice guard linked armor");
+        var salvage = new dev.shadowsoffire.apotheosis.affix.salvaging.SalvagingRecipe(
+                net.minecraft.world.item.crafting.Ingredient.of(tool.getItem(), linkedHelm.getItem(), unlinkedGun.getItem()),
+                List.of());
+        helper.assertTrue(!salvage.matches(new net.minecraft.world.item.crafting.SingleRecipeInput(tool), level),
+                "salvaging guard Tiangong");
+        helper.assertTrue(!salvage.matches(new net.minecraft.world.item.crafting.SingleRecipeInput(linkedHelm), level),
+                "salvaging guard linked armor");
+        helper.assertTrue(!salvage.matches(new net.minecraft.world.item.crafting.SingleRecipeInput(unlinkedGun), level),
+                "salvaging guard railgun");
 
         tool.set(ModDataComponents.PHASE_OWNER, player.getUUID());
         player.setItemInHand(InteractionHand.MAIN_HAND, tool);
@@ -84,10 +119,26 @@ final class MythicChecks {
         bank.deposit(gem.copy());
         bank.deposit(ModItems.MYTHIC_MODULE.toStack());
         session.context.profile.edit(Map.of(Gear.TOOL, setup));
-        var menu = new PhaseRows(session);
-        MythicIntegration.rows(session, menu);
-        var rows = menu.rows;
-        helper.assertTrue(rows.size() >= 3 && !rows.getFirst().buttons().isEmpty(), "gem and affix previews");
+
+        // Verify Tooltip includes mythic gem & affix summary when mythic plan is published.
+        var pub = PhaseResolver.resolve(registry, Gear.TOOL, tool, setup.tool(base.withForm(Form.PICK)), bank.originals, levels.toImmutable());
+        PhaseResolver.publish(registry, Gear.TOOL, tool, pub);
+        PhaseTooltip.publishSummary(tool, "GemQA", "", false);
+        var tips = new java.util.ArrayList<net.minecraft.network.chat.Component>();
+        tool.getItem().appendHoverText(tool, net.minecraft.world.item.Item.TooltipContext.of(level), tips, net.minecraft.world.item.TooltipFlag.NORMAL);
+        helper.assertTrue(tips.stream().anyMatch(c -> c.toString().contains("ae2lt.phase.tooltip.mythic_header")),
+                "Tiangong tooltip shows mythic gem/affix summary");
+
+        // Every view numbers its actions afresh, as the session does when it sends one.
+        java.util.function.Supplier<List<PhasePackets.Row>> mythic = () -> {
+            session.actions.clear();
+            var menu = new PhaseRows(session);
+            MythicIntegration.rows(session, menu);
+            return menu.rows;
+        };
+        var press = new PhasePackets.Request(PhasePackets.START, 0, false, "", 0);
+        var rows = mythic.get();
+        helper.assertTrue(rows.size() >= 4 && !rows.getFirst().buttons().isEmpty(), "gem and affix previews");
         int upgrade = rows.getFirst().buttons().getFirst().action();
         helper.assertTrue(rows.stream().anyMatch(row -> row.section().equals("affix")
                 && row.buttons().stream().anyMatch(button -> button.label().equals("rank") && button.menu())),
@@ -100,7 +151,135 @@ final class MythicChecks {
                 new PhasePackets.Request(PhasePackets.START, 0, false, "", 0))
                 && bank.originals.getLast().get(ModDataComponents.MYTHIC_LEVEL) == 1
                 && player.getInventory().countItem(Apoth.Items.GODFORGED_PEARL.value()) == 0, "strength cost");
-        bank.originals.removeLast();
+
+        // Verify concurrent/stale strength upgrade does not consume a second pearl once level already advanced.
+        player.getInventory().add(Apoth.Items.GODFORGED_PEARL.value().getDefaultInstance());
+        helper.assertTrue(!session.actions.get(upgrade).test(press)
+                && player.getInventory().countItem(Apoth.Items.GODFORGED_PEARL.value()) == 1,
+                "stale strength action refuses double spend");
+        player.getInventory().removeItem(
+                player.getInventory().findSlotMatchingItem(Apoth.Items.GODFORGED_PEARL.value().getDefaultInstance()), 1);
+
+        // Verify Railgun mythic affix rank selection, looting-only enchantment rule, and tooltip summary.
+        var looting = enchantments.getOrThrow(Enchantments.LOOTING);
+        var gunLevels = new ItemEnchantments.Mutable(levels.toImmutable());
+        gunLevels.set(looting, 3);
+        var gunSetup = new PhaseProfile.Setup(
+                ToolSettings.DEFAULT.withEffects(List.of("minecraft:looting", "minecraft:sharpness")),
+                Map.of(),
+                Map.of("affix/apotheosis:melee/attribute/violent", "rank:2",
+                        "affix/apotheosis:generic/telepathic", "max",
+                        "gem/0", id),
+                setup.gun());
+        var gunRes = PhaseResolver.resolve(registry, Gear.GUN, linkedGun, gunSetup, bank.originals, gunLevels.toImmutable());
+        helper.assertTrue(gunRes.missing().isEmpty(), "railgun mythic resolve " + gunRes.missing());
+        PhaseResolver.publish(registry, Gear.GUN, linkedGun, gunRes);
+        PhaseTooltip.publishSummary(linkedGun, "GemQA", "", false);
+        helper.assertTrue(linkedGun.getEnchantmentLevel(looting) == 3 && linkedGun.getEnchantmentLevel(sharpness) == 0,
+                "railgun restricts enchantments to looting");
+        var gunTips = new java.util.ArrayList<net.minecraft.network.chat.Component>();
+        linkedGun.getItem().appendHoverText(linkedGun, net.minecraft.world.item.Item.TooltipContext.of(level), gunTips,
+                net.minecraft.world.item.TooltipFlag.NORMAL);
+        helper.assertTrue(gunTips.stream().anyMatch(c -> c.toString().contains("ae2lt.phase.tooltip.mythic_header")),
+                "Railgun tooltip shows mythic gem/affix summary");
+
+        // Verify 4->5 socket upgrade with Sigil of Socketing, locked 5th slot before upgrade,
+        // click-to-replace flow for full sockets (no manual slot number typing required),
+        // gem type grouping with purity expansion, and compatible-form gem filter.
+        var compatibleGems = new java.util.ArrayList<ItemStack>();
+        for (var holder : GemRegistry.INSTANCE.getValues().stream()
+                .sorted(java.util.Comparator.comparing(g -> GemRegistry.INSTANCE.getKey(g).toString())).toList()) {
+            var stack = GemRegistry.INSTANCE.holder(holder).get().toStack(Purity.NORMAL);
+            if (MythicIntegration.gem(Form.SWORD, MythicIntegration.gemId(stack), 0) != null) {
+                compatibleGems.add(stack);
+                if (compatibleGems.size() == 6) break;
+            }
+        }
+        helper.assertTrue(compatibleGems.size() == 6, "found 6 sword-compatible gems: " + compatibleGems.size());
+        for (var g : compatibleGems) bank.deposit(g.copy());
+        // Also deposit a second purity of the 6th gem to verify type grouping & expansion.
+        var sixthFlawed = dev.shadowsoffire.apotheosis.socket.gem.UnsocketedGem.of(compatibleGems.get(5))
+                .gem().get().toStack(Purity.FLAWED);
+        bank.deposit(sixthFlawed);
+        String oId = MythicIntegration.gemId(compatibleGems.get(5));
+        var fullSlots = new java.util.LinkedHashMap<String, String>();
+        for (int i = 0; i < 5; i++) fullSlots.put("gem/" + i, MythicIntegration.gemId(compatibleGems.get(i)));
+        session.context.profile.edit(Map.of(Gear.TOOL, new PhaseProfile.Setup(
+                ToolSettings.DEFAULT.withForm(Form.SWORD), Map.of(), fullSlots, setup.gun())));
+        var groupedRows = mythic.get();
+        // Default 4 sockets -> 5th slot shows socket_locked; upgrade with Sigil of Socketing unlocks 5/5.
+        helper.assertTrue(groupedRows.stream().anyMatch(r -> r.title().toString().contains("ae2lt.phase.socket_locked")),
+                "5th gem slot locked before sigil upgrade");
+        int socket = groupedRows.stream().filter(r -> r.title().toString().contains("ae2lt.phase.socket_count"))
+                .findFirst().orElseThrow().buttons().getFirst().action();
+        player.getInventory().add(Apoth.Items.SIGIL_OF_SOCKETING.value().getDefaultInstance());
+        helper.assertTrue(!session.actions.get(socket).test(press) && session.confirm.equals("socket4"),
+                "socket upgrade preview");
+        helper.assertTrue(session.actions.get(socket).test(press)
+                && MythicIntegration.socketCount(bank.originals.stream()
+                        .filter(st -> st.is(ModItems.MYTHIC_MODULE)).findFirst().orElseThrow()) == 5
+                && player.getInventory().countItem(Apoth.Items.SIGIL_OF_SOCKETING.value()) == 0,
+                "sigil upgrades sockets 4->5");
+
+        // After the fifth socket opens it is no longer locked, and the two purities of the sixth gem form a group.
+        groupedRows = mythic.get();
+        helper.assertTrue(groupedRows.stream().noneMatch(r -> r.title().toString().contains("ae2lt.phase.socket_locked")),
+                "5th gem slot unlocked after sigil upgrade");
+        var groupRow = groupedRows.stream().filter(r -> r.title().getString().startsWith("▸ ")).findFirst();
+        helper.assertTrue(groupRow.isPresent(), "multi-purity gem is grouped by type");
+        helper.assertTrue(session.actions.get(groupRow.get().action()).test(press), "expand gem type group");
+
+        // With all five sockets taken, the gem offers one menu entry per socket and asks before it replaces.
+        String sixthName = compatibleGems.get(5).getHoverName().getString();
+        var otherRow = mythic.get().stream()
+                .filter(r -> r.title().getString().startsWith("  ") && r.title().getString().contains(sixthName))
+                .findFirst().orElseThrow();
+        var slots = otherRow.buttons().stream().filter(button -> button.label().equals("slot")).toList();
+        helper.assertTrue(slots.size() == 5 && slots.stream().allMatch(PhasePackets.Button::menu)
+                && otherRow.buttons().stream().noneMatch(button -> button.label().equals("socket_gem")),
+                "full sockets offer a slot menu");
+        var first = new PhasePackets.Request(PhasePackets.START, 0, false, "", slots.getFirst().position());
+        helper.assertTrue(!session.actions.get(slots.getFirst().action()).test(first)
+                && !oId.equals(session.context.profile.get(Gear.TOOL).options().get("gem/0")), "replacing asks first");
+        helper.assertTrue(session.actions.get(slots.getFirst().action()).test(first)
+                && oId.equals(session.context.profile.get(Gear.TOOL).options().get("gem/0")), "gem/0 replaced");
+
+        var filterToggle = mythic.get().stream()
+                .filter(r -> r.title().toString().contains("ae2lt.phase.gem_filter")).findFirst().orElseThrow();
+        helper.assertTrue(filterToggle.check() == 0 && session.actions.get(filterToggle.action()).test(press)
+                && session.filterCompatibleGems, "gem filter toggled on");
+
+        // An affix type that is full offers the active affixes of that type as replacement targets.
+        java.util.function.Supplier<List<PhasePackets.Row>> affixes = () -> {
+            session.actions.clear();
+            return new PhaseRows(session).build().stream()
+                    .filter(r -> r.page() == PhasePackets.Page.MODULES && r.section().equals("affix")).toList();
+        };
+        if (affixes.get().stream().filter(r -> r.title().getString().contains(" 0/3 · ")).count() >= 4) {
+            for (int step = 0; step < 3; step++) {
+                var next = affixes.get().stream()
+                        .filter(r -> r.check() == 0 && r.title().getString().contains("/3 · ")).findFirst();
+                if (next.isEmpty()) break;
+                session.actions.get(next.get().action()).test(press);
+            }
+            var fourth = affixes.get().stream()
+                    .filter(r -> r.check() == 0 && r.title().getString().contains(" 3/3 · ")).findFirst();
+            if (fourth.isPresent()) {
+                var before = java.util.Set.copyOf(session.context.profile.get(Gear.TOOL).options().keySet());
+                var replace = fourth.get().buttons().stream().filter(b -> b.label().equals("replace")).toList();
+                helper.assertTrue(replace.size() == 3 && replace.stream().allMatch(PhasePackets.Button::menu),
+                        "full affix type offers replacement targets");
+                helper.assertTrue(!session.actions.get(fourth.get().action()).test(press)
+                        && before.equals(session.context.profile.get(Gear.TOOL).options().keySet()),
+                        "a plain click on a full type changes nothing");
+                helper.assertTrue(session.actions.get(replace.getFirst().action()).test(press), "replace an affix");
+                var after = session.context.profile.get(Gear.TOOL).options().keySet();
+                helper.assertTrue(after.size() == before.size() && !after.equals(before), "affix replaced cleanly");
+            }
+        }
+
+        // Clean up extra test gems before purity upgrade check.
+        bank.originals.removeIf(s -> s.is(ModItems.MYTHIC_MODULE) || MythicIntegration.isGem(s) && !MythicIntegration.gemId(s).equals(id));
         player.getInventory().add(new ItemStack(Apoth.Items.GEM_DUST.value(), 5));
         player.getInventory().add(Apoth.Items.ARCANE_SANDS.value().getDefaultInstance());
         var original = bank.originals.getFirst();
