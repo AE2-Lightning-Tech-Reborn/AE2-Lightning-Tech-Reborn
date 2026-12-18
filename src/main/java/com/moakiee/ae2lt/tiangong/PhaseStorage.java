@@ -77,8 +77,9 @@ public final class PhaseStorage extends SavedData {
         boolean withdraw(ServerPlayer player, int index) {
             if (index < 0 || index >= originals.size()) return false;
             var original = originals.get(index);
-            if (player.getInventory().getFreeSlot() < 0 && player.getInventory().getSlotWithRemainingSpace(original) < 0) return false;
-            if (!player.getInventory().add(original.copy())) return false;
+            var copy = original.copy();
+            if (player.getInventory().getFreeSlot() < 0 && player.getInventory().getSlotWithRemainingSpace(copy) < 0) return false;
+            if (!player.getInventory().add(copy) || !copy.isEmpty()) return false;
             originals.remove(index);
             revision++;
             return true;
@@ -90,7 +91,8 @@ public final class PhaseStorage extends SavedData {
                 || ModItems.MYTHIC_MODULE != null && MythicIntegration.accepts(stack)
                 || stack.getItem() instanceof OverloadDeviceModuleItem
                 || stack.is(ModItems.TRIDENT_FORM_MODULE) || stack.is(ModItems.MACE_FORM_MODULE)
-                || stack.is(ModItems.RAILGUN_FORM_MODULE) || stack.is(ModItems.CONSTANT_MINING_MODULE));
+                || stack.is(ModItems.RAILGUN_FORM_MODULE) || stack.is(ModItems.CONSTANT_MINING_MODULE))
+                && !stack.is(ModItems.ENCHANTMENT_MODULE) && !stack.is(ModItems.PHASE_MODULE);
     }
 
     public static PhaseStorage get(ServerPlayer player) {

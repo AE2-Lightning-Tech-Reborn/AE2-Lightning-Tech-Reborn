@@ -13,12 +13,12 @@ import com.moakiee.ae2lt.celestweave.phase.CelestweaveEquipmentAccess;
 import com.moakiee.ae2lt.registry.ModItems;
 
 public enum Gear {
-    TOOL(ModItems.TIANGONG, null),
-    HEAD(ModItems.CELESTWEAVE_OCULUS, EquipmentSlot.HEAD),
-    CHEST(ModItems.CELESTWEAVE_CORE, EquipmentSlot.CHEST),
-    LEGS(ModItems.CELESTWEAVE_CONDUIT, EquipmentSlot.LEGS),
-    FEET(ModItems.CELESTWEAVE_STRIDE, EquipmentSlot.FEET),
-    GUN(ModItems.ELECTROMAGNETIC_RAILGUN, null);
+    TOOL(() -> ModItems.TIANGONG.get(), null),
+    HEAD(() -> ModItems.CELESTWEAVE_OCULUS.get(), EquipmentSlot.HEAD),
+    CHEST(() -> ModItems.CELESTWEAVE_CORE.get(), EquipmentSlot.CHEST),
+    LEGS(() -> ModItems.CELESTWEAVE_CONDUIT.get(), EquipmentSlot.LEGS),
+    FEET(() -> ModItems.CELESTWEAVE_STRIDE.get(), EquipmentSlot.FEET),
+    GUN(() -> ModItems.ELECTROMAGNETIC_RAILGUN.get(), null);
 
     private final Supplier<? extends Item> item;
     private final EquipmentSlot slot;

@@ -124,6 +124,17 @@ public final class PhaseEnchantments {
                 || stack.has(ModDataComponents.PHASE_OWNER) || stack.has(DataComponents.ENCHANTMENTS));
     }
 
+    /**
+     * Returns true if Apotheosis external smithing / augmenting / reforging / salvaging operations
+     * must be blocked on this stack (Tiangong and Railgun always; Celestweave armor whenever linked
+     * to a phase base).
+     */
+    public static boolean mythicProtected(ItemStack stack) {
+        return !stack.isEmpty() && (stack.getItem() instanceof TiangongItem
+                || stack.getItem() instanceof ElectromagneticRailgunItem
+                || stack.getItem() instanceof BaseCelestweaveArmorItem && stack.has(ModDataComponents.PHASE_OWNER));
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void apply(GetEnchantmentLevelEvent event) {
         var stack = event.getStack();
@@ -140,6 +151,11 @@ public final class PhaseEnchantments {
 
     @SubscribeEvent
     public static void grindstone(GrindstoneEvent.OnPlaceItem event) {
+        if (managed(event.getTopItem()) || managed(event.getBottomItem())) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void grindstoneTake(GrindstoneEvent.OnTakeItem event) {
         if (managed(event.getTopItem()) || managed(event.getBottomItem())) event.setCanceled(true);
     }
 }

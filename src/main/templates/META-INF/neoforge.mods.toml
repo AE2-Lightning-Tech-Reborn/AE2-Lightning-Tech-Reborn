@@ -60,6 +60,11 @@ config = "${mod_id}.mekanism.mixins.json"
 [[mixins]]
 config = "${mod_id}.appflux.mixins.json"
 
+# Optional Apotheosis protection hooks for phase-managed equipment.
+# The config plugin disables every mixin in it when Apotheosis is absent.
+[[mixins]]
+config = "${mod_id}.apotheosis.mixins.json"
+
 # The [[accessTransformers]] block allows you to declare where your AT file is.
 # If this block is omitted, a fallback attempt will be made to load an AT from META-INF/accesstransformer.cfg
 #[[accessTransformers]]
