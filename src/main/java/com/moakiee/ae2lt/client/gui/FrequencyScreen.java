@@ -1004,7 +1004,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
             int badgeRgb = popupIsStranger || popupMemberAccess.getFormatting().getColor() == null
                     ? 0xFF555555
                     : (0xFF000000 | popupMemberAccess.getFormatting().getColor());
-            g.fill(startX, 40, startX + 6, 46, 0xFF202430);
+            g.fill(startX, 40, startX + 6, 46, 0xFF262626);
             g.fill(startX + 1, 41, startX + 5, 45, badgeRgb);
             g.drawString(font, fitted, startX + 10, 39, textColor(), false);
         }
@@ -1105,10 +1105,10 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
                     imageWidth - 18, textColor());
             boolean chAuto = freqMenu().isAutoConnect();
             boolean feAuto = freqMenu().isAutoConnectEnergy();
-            g.fill(13, 152, 17, 156, chAuto ? (0xFF000000 | COL_GREEN) : 0xFF5A6075);
+            g.fill(13, 152, 17, 156, chAuto ? (0xFF000000 | COL_GREEN) : 0xFF555555);
             drawFlatFitted(g, Component.translatable("ae2lt.gui.home.auto_channel_" + (chAuto ? "on" : "off")),
                     20, 150, 68, chAuto ? COL_GREEN : textColor());
-            g.fill(125, 152, 129, 156, feAuto ? (0xFF000000 | COL_GREEN) : 0xFF5A6075);
+            g.fill(125, 152, 129, 156, feAuto ? (0xFF000000 | COL_GREEN) : 0xFF555555);
             drawFlatFitted(g, Component.translatable("ae2lt.gui.home.auto_energy_"
                             + (!OverloadedFrequencyCardItem.isAutoConnectEnergyAvailable() ? "unavailable" : feAuto ? "on" : "off")),
                     132, 150, 68, feAuto ? COL_GREEN : textColor());
@@ -1159,7 +1159,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         if (badgeColor != null) {
             int bx = rightX - 9;
             int by = y + 1;
-            g.fill(bx, by, bx + 6, by + 6, 0xFF202430);
+            g.fill(bx, by, bx + 6, by + 6, 0xFF262626);
             g.fill(bx + 1, by + 1, bx + 5, by + 5, badgeColor);
         }
         g.drawString(font, fitted, rightX, y, valueColor, false);
@@ -1168,7 +1168,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         }
         if (divider) {
             int divY = y + (step == 16 ? 12 : 11);
-            g.fill(12, divY, GUI_WIDTH - 12, divY + 1, 0xFF878FA5);
+            g.fill(12, divY, GUI_WIDTH - 12, divY + 1, 0xFF7A7A7A);
         }
     }
 
@@ -1188,7 +1188,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
             int labelPrefixW = font.width(Component.translatable("ae2lt.gui.frequency.current").append(": "));
             drawFlat(g, Component.translatable("ae2lt.gui.frequency.current").append(": "), leftX, 37, textColor());
             int swatchX = leftX + labelPrefixW;
-            g.fill(swatchX, 38, swatchX + 6, 44, 0xFF202430);
+            g.fill(swatchX, 38, swatchX + 6, 44, 0xFF262626);
             g.fill(swatchX + 1, 39, swatchX + 5, 43, 0xFF000000 | (current.color() & 0xFFFFFF));
             drawFlatFitted(g, current.name(), swatchX + 9, 37, Math.max(20, rightX - swatchX - 16), textColor());
         } else {
@@ -1245,7 +1245,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
                 Blitter.texture("guis/text_field.png", 128, 128).src(1, 12, w, 12).dest(bx + x, by).blit(g);
             }
             Blitter.texture("guis/text_field.png", 128, 128).src(127, 12, 1, 12).dest(bx + bw - 1, by).blit(g);
-            drawFlatFitted(g, getSecurityLabel(editSecurity), bx + 2, by + 2, INPUT_MAX_WIDTH - 8, 0xFFA0A4B8);
+            drawFlatFitted(g, getSecurityLabel(editSecurity), bx + 2, by + 2, INPUT_MAX_WIDTH - 8, 0xFFAEAEAE);
         }
         drawFlat(g, Component.translatable("ae2lt.gui.frequency.color").append(":"), 13, 111, textColor());
 
@@ -1464,7 +1464,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
             int textX = x + 6;
             if (styleColor != null) {
                 int rgb = 0xFF000000 | styleColor.getValue();
-                g.fill(x + 6, y + (h - 6) / 2, x + 12, y + (h - 6) / 2 + 6, 0xFF202430);
+                g.fill(x + 6, y + (h - 6) / 2, x + 12, y + (h - 6) / 2 + 6, 0xFF262626);
                 g.fill(x + 7, y + (h - 6) / 2 + 1, x + 11, y + (h - 6) / 2 + 5, rgb);
                 textX = x + 16;
             }

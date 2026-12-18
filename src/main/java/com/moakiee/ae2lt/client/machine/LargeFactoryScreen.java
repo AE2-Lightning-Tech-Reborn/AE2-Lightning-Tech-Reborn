@@ -350,9 +350,11 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
                 + (issue.problem().startsWith("missing_") ? issue.expected() : issue.position().toShortString()));
     }
     private static void drawInsetPanel(GuiGraphics graphics, int x, int y, int width, int height) {
-        graphics.fill(x, y, x + width, y + height, 0xFFF2F2F2);
-        graphics.fill(x + 1, y + 1, x + width - 1, y + height - 1, 0xFF9A9FB4);
-        graphics.fill(x + 1, y + 1, x + width - 1, y + 2, 0xFF686C80);
+        graphics.fill(x, y, x + width, y + height, 0xFF373737);
+        graphics.fill(x + 1, y + 1, x + width, y + height, 0xFFFFFFFF);
+        graphics.fill(x + width - 1, y, x + width, y + 1, 0xFF8B8B8B);
+        graphics.fill(x, y + height - 1, x + 1, y + height, 0xFF8B8B8B);
+        graphics.fill(x + 1, y + 1, x + width - 1, y + height - 1, 0xFF9E9E9E);
     }
     private List<Component> statusLines() {
         var s = menu.snapshot;

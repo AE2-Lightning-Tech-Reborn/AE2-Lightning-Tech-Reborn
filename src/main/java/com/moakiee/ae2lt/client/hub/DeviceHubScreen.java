@@ -39,7 +39,7 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
     private static final int GUI_HEIGHT = 223;
 
     private static final int TEXT_ON_DARK_BG = 0xFFFFFFFF;
-    private static final int ROW_DIVIDER = 0xFF878DA4;
+    private static final int ROW_DIVIDER = 0xFF7A7A7A;
     private static final int BUTTON_TEXT = TEXT_ON_DARK_BG;
 
     private static final int TAB_COUNT = 5;

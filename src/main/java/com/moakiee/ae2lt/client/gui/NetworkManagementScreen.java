@@ -39,7 +39,7 @@ import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 
 public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagementMenu> {
-    private static final int COL_MUTED = 0xFF4A5068;
+    private static final int COL_MUTED = 0xFF555555;
     private static final int COL_RATE = 0xFF144673;
     private static final int COL_LOADED = 0xFF1C6B34;
     private static final int COL_UNLOADED = 0xFF8F2B23;

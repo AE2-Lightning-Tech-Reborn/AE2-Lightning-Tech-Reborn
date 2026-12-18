@@ -81,6 +81,6 @@ public final class RailgunHudRenderer {
     }
 
     private static void drawTierPip(GuiGraphics gfx, int x, int y, boolean lit, int litColor) {
-        gfx.fill(x, y, x + 2, y + 3, lit ? litColor : 0x55202430);
+        gfx.fill(x, y, x + 2, y + 3, lit ? litColor : 0x55262626);
     }
 }
