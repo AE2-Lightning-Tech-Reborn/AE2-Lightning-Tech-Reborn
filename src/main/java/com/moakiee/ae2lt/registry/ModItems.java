@@ -86,6 +86,9 @@ public final class ModItems {
     public static final DeferredItem<RisingItem> FIRMAMENT_ALLOY_INGOT =
             ITEMS.registerItem("firmament_alloy_ingot", RisingItem::new, new Item.Properties());
 
+    public static final DeferredItem<Item> FIRMAMENT_ALLOY_NUGGET =
+            ITEMS.registerSimpleItem("firmament_alloy_nugget", new Item.Properties());
+
     public static final DeferredItem<RisingItem> FIRMAMENT_ESSENCE =
             ITEMS.registerItem("firmament_essence", RisingItem::new, new Item.Properties());
 
@@ -121,6 +124,9 @@ public final class ModItems {
 
     public static final DeferredItem<Item> OVERLOAD_ALLOY =
             ITEMS.registerSimpleItem("overload_alloy", new Item.Properties());
+
+    public static final DeferredItem<Item> OVERLOAD_ALLOY_NUGGET =
+            ITEMS.registerSimpleItem("overload_alloy_nugget", new Item.Properties());
 
     public static final DeferredItem<Item> OVERLOAD_ALLOY_BLANK =
             ITEMS.registerSimpleItem("overload_alloy_blank", new Item.Properties());

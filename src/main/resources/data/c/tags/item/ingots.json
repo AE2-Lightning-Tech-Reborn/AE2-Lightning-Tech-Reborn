@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
-    "#c:ingots/overload_alloy"
+    "#c:ingots/overload_alloy",
+    "#c:ingots/firmament"
   ]
 }
