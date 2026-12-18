@@ -9,6 +9,7 @@ import com.moakiee.ae2lt.integration.jei.category.MultiblockStructureCategory;
 import com.moakiee.ae2lt.integration.jei.multiblock.InteractiveMultiblockWidget;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.InteractiveMultiblockPreview;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipe;
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.lowdragmc.lowdraglib.gui.widget.SceneWidget;
 import mezz.jei.common.Internal;
 import mezz.jei.gui.recipes.RecipeGuiLogic;
@@ -42,7 +43,10 @@ public final class JeiMultiblockLayoutClientProbe {
         try {
             if (ticks > 100) {
                 if (!sceneChecked) return;
-                if (sceneFailure != null) throw new AssertionError("LDLib scene probe", sceneFailure);
+                if (sceneFailure != null) {
+                    sceneFailure.printStackTrace();
+                    throw new AssertionError("LDLib scene probe", sceneFailure);
+                }
                 if (cleanFrames < 2) return;
                 var screenshotPath = Path.of("screenshots/multiblock-layout-verified.png");
                 Files.createDirectories(screenshotPath.getParent());
@@ -75,7 +79,8 @@ public final class JeiMultiblockLayoutClientProbe {
             org.lwjgl.glfw.GLFW.glfwSetCursorPos(mc.getWindow().getWindow(), 10, 10);
         } catch (Throwable failure) {
             failure.printStackTrace();
-            try { Files.writeString(Path.of("multiblock-layout-result.txt"), "FAIL: " + failure); }
+            try { Files.writeString(Path.of("multiblock-layout-result.txt"), "FAIL: " + failure
+                    + (sceneFailure == null ? "" : "\nScene cause: " + sceneFailure)); }
             catch (Exception ignored) { }
             done = true;
             mc.setScreen(null);
@@ -94,8 +99,17 @@ public final class JeiMultiblockLayoutClientProbe {
         var graphics = event.getGuiGraphics();
         graphics.pose().pushPose();
         try {
+            var layouts = field(event.getScreen(), "layouts");
+            var rendered = (List<?>) field(layouts, "recipeLayoutsWithButtons");
+            require(!rendered.isEmpty(), "JEI must render a structure layout");
+            var recipeLayout = ((RecipeLayoutWithButtons<?>) rendered.get(0)).recipeLayout();
+            var widgets = (List<?>) field(recipeLayout, "allWidgets");
+            sceneWidget = (InteractiveMultiblockWidget) widgets.stream()
+                    .filter(InteractiveMultiblockWidget.class::isInstance).findFirst().orElseThrow();
+            graphics.pose().translate(recipeLayout.getRect().getX(), recipeLayout.getRect().getY(), 0);
             var preview = (InteractiveMultiblockPreview) field(sceneWidget, "preview");
-            var adapter = field(preview, "scene");
+            var camera = field(preview, "camera");
+            var adapter = field(camera, "scene");
             var scene = (SceneWidget) field(adapter, "scene");
             var recipe = (MultiblockStructureRecipe) field(preview, "recipe");
             require(scene.getRenderer() != null, "LDLib renderer must initialize on the client");
@@ -103,27 +117,31 @@ public final class JeiMultiblockLayoutClientProbe {
                     "orthographic projection must have a positive range");
             double diameter = Math.sqrt(recipe.sizeX() * recipe.sizeX()
                     + recipe.sizeY() * recipe.sizeY() + recipe.sizeZ() * recipe.sizeZ());
-            double aspect = ((int) field(preview, "viewWidth") - 2.0)
-                    / ((int) field(preview, "viewHeight") - 2.0);
+            var view = field(preview, "view");
+            double aspect = ((int) field(view, "w") - 2.0)
+                    / ((int) field(view, "h") - 2.0);
             double horizontalRange = 2 * scene.getRange() * scene.getZoom();
             require(horizontalRange >= diameter && horizontalRange / aspect >= diameter,
                     "default camera must fit the complete structure in both viewport dimensions");
-            preview.drawWidget(graphics, 100, 80);
+            double mouseX = (int) field(view, "x") + (int) field(view, "w") / 2.0;
+            double mouseY = (int) field(view, "y") + (int) field(view, "h") / 2.0;
+            preview.drawWidget(graphics, mouseX, mouseY);
             graphics.flush();
-            requireVisibleStructure((int) field(preview, "viewWidth"), (int) field(preview, "viewHeight"));
+            requireVisibleStructure(graphics, view, recipeLayout.getRect().getX(), recipeLayout.getRect().getY());
             float yaw = scene.getRotationPitch();
             float pitch = scene.getRotationYaw();
-            require(preview.handleMouseDragged(100, 80, 0, 12, 7), "viewport rotation event");
-            require(Math.abs(scene.getRotationPitch() - yaw - 12) < 0.001F, "LDLib azimuth mapping");
-            require(Math.abs(scene.getRotationYaw() - pitch - 7) < 0.001F, "LDLib elevation mapping");
+            require(preview.handleMouseDragged(mouseX, mouseY, 0, 12, 7), "viewport rotation event");
+            require(Math.abs(scene.getRotationPitch() - yaw - 12 * 0.8F) < 0.001F, "LDLib azimuth mapping");
+            require(Math.abs(scene.getRotationYaw() - pitch - 7 * 0.8F) < 0.001F, "LDLib elevation mapping");
             float zoom = scene.getZoom();
-            require(preview.handleMouseScrolled(100, 80, 0, 1), "viewport zoom event");
+            require(preview.handleMouseScrolled(mouseX, mouseY, 0, 1), "viewport zoom event");
             require(scene.getZoom() < zoom, "scroll must zoom in");
             var center = new org.joml.Vector3f(scene.getCenter());
-            require(preview.handleMouseDragged(100, 80, 2, 10, 5), "viewport pan event");
+            require(preview.handleMouseDragged(mouseX, mouseY, 2, 10, 5), "viewport pan event");
             require(center.distanceSquared(scene.getCenter()) > 0, "pan must move the camera center");
-            require(preview.handleMouseClick(40, 18, 0, false), "hide-shell control");
-            preview.drawWidget(graphics, 100, 80);
+            click(preview, field(preview, "shell"));
+            require((boolean) field(preview, "hideShell"), "hide-shell control must toggle");
+            preview.drawWidget(graphics, mouseX, mouseY);
             int shells = 0;
             for (var cell : recipe.cells()) {
                 if (cell.state().isAir()) continue;
@@ -132,9 +150,9 @@ public final class JeiMultiblockLayoutClientProbe {
                 if (cell.shell()) shells++;
             }
             require(shells > 0, "probe recipe must exercise shell hiding");
-            require(preview.handleMouseClick(40, 18, 0, false), "show-shell control");
-            require(preview.handleMouseClick(58, 18, 0, false), "layer-mode control");
-            preview.drawWidget(graphics, 100, 80);
+            click(preview, field(preview, "shell"));
+            click(preview, field(field(preview, "layout"), "modeUpTo"));
+            preview.drawWidget(graphics, mouseX, mouseY);
             int layer = (int) field(preview, "layer");
             for (var cell : recipe.cells()) {
                 if (cell.state().isAir()) continue;
@@ -142,25 +160,51 @@ public final class JeiMultiblockLayoutClientProbe {
                                 == (cell.localPos().getY() > layer),
                         "layer filtering must also update the picking world");
             }
+            var rail = field(preview, "rail");
+            require(preview.handleMouseScrolled((int) field(rail, "x") + 2,
+                    (int) field(rail, "y") + 2, 0, -1), "layer scroll event");
+            require((int) field(preview, "layer") == layer - 1, "scroll must select the previous layer");
+            preview.drawWidget(graphics, mouseX, mouseY);
         } catch (Throwable failure) {
             sceneFailure = failure;
+            failure.printStackTrace();
+            try {
+                Files.writeString(Path.of("multiblock-layout-result.txt"),
+                        "FAIL: " + failure + "\n" + java.util.Arrays.toString(failure.getStackTrace()) + "\n");
+            } catch (Exception reportFailure) {
+                failure.addSuppressed(reportFailure);
+            }
         } finally {
             graphics.pose().popPose();
             sceneChecked = true;
         }
     }
 
-    private static void requireVisibleStructure(int width, int height) {
+    private static void click(InteractiveMultiblockPreview preview, Object rect) throws Exception {
+        double x = (int) field(rect, "x") + (int) field(rect, "w") / 2.0;
+        double y = (int) field(rect, "y") + (int) field(rect, "h") / 2.0;
+        require(preview.handleMouseClick(x, y, 0, true), "JEI simulated press must capture the control");
+        require(preview.handleMouseClick(x, y, 0, false), "JEI committed click must activate the control");
+    }
+
+    private static void requireVisibleStructure(net.minecraft.client.gui.GuiGraphics graphics,
+            Object view, int originX, int originY) throws Exception {
         var mc = Minecraft.getInstance();
         double scale = mc.getWindow().getGuiScale();
         int colored = 0;
+        int x = (int) field(view, "x");
+        int y = (int) field(view, "y");
+        int width = (int) field(view, "w");
+        int height = (int) field(view, "h");
         try (var screenshot = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
-            // Inspect only the viewport interior, excluding its border, toolbar and material list.
-            for (int y = (int) (34 * scale); y < (31 + height - 3) * scale; y++) {
-                for (int x = (int) (5 * scale); x < (2 + width - 3) * scale; x++) {
-                    int pixel = screenshot.getPixelRGBA(x, y);
-                    if ((pixel & 255) > 48 || ((pixel >>> 8) & 255) > 48
-                            || ((pixel >>> 16) & 255) > 48) colored++;
+            GuiSprite.MULTIBLOCK_VIEW.draw(graphics, x, y, width, height);
+            graphics.flush();
+            try (var empty = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+                // Inspect only the viewport interior, excluding its border, toolbar and material list.
+                for (int py = (int) ((originY + y + 3) * scale); py < (originY + y + height - 3) * scale; py++) {
+                    for (int px = (int) ((originX + x + 3) * scale); px < (originX + x + width - 3) * scale; px++) {
+                        if (screenshot.getPixelRGBA(px, py) != empty.getPixelRGBA(px, py)) colored++;
+                    }
                 }
             }
         }

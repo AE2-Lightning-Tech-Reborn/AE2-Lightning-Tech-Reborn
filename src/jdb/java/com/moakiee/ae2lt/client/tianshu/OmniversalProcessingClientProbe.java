@@ -6,16 +6,20 @@ import com.moakiee.ae2lt.logic.tianshu.terminal.ProcessingPatternPayload;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
+import appeng.blockentity.networking.WirelessAccessPointBlockEntity;
 import appeng.client.gui.widgets.NumberEntryWidget;
+import appeng.items.tools.powered.WirelessTerminalItem;
 import appeng.menu.locator.MenuLocators;
 import appeng.menu.me.common.GridInventoryEntry;
 import com.moakiee.ae2lt.integration.useless.UselessModClientTransfer;
 import com.moakiee.ae2lt.integration.useless.UselessModCompat;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuEncodingMode;
 import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
+import com.moakiee.ae2lt.menu.TianshuWirelessPatternEncodingTermMenu;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.sorrowmist.useless.compat.jei.AdvancedAlloyFurnaceRecipeCategory;
 import com.sorrowmist.useless.content.recipe.AlloyFurnaceRecipeCatalog;
+import de.mari_023.ae2wtlib.terminal.IUniversalWirelessTerminalItem;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -26,6 +30,8 @@ import mezz.jei.api.recipe.transfer.IRecipeTransferError;
 import mezz.jei.api.runtime.IJeiRuntime;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
@@ -38,6 +44,7 @@ public final class OmniversalProcessingClientProbe {
 
     private static int phase, ticks;
     private static boolean done, wireless;
+    private static volatile int wirelessServerMenuId = -1;
     @net.minecraftforge.eventbus.api.SubscribeEvent
     public static void tick(net.minecraftforge.event.TickEvent.ClientTickEvent event) {
         if (event.phase != net.minecraftforge.event.TickEvent.Phase.END || done || !Boolean.getBoolean("ae2lt.omniversalProcessingProbe")) return;
@@ -50,6 +57,8 @@ public final class OmniversalProcessingClientProbe {
         if (runtime == null) return;
         if (report.startsWith("FAILED:")) { finish(report); return; }
         try {
+            if ((phase == 1 || phase == 10) && !terminalReady(mc)) return;
+            if ((phase == 2 || phase == 11) && !ordinaryDraftReady(mc)) return;
             System.out.println("OMNI_QA phase " + phase);
             switch (phase++) {
                 case 0 -> { mc.options.guiScale().set(2); mc.resizeDisplay(); openTerminal(false); }
@@ -74,6 +83,23 @@ public final class OmniversalProcessingClientProbe {
             }
         } catch (Throwable e) { e.printStackTrace(); finish("FAILED: " + e); }
     }
+
+    private static boolean terminalReady(Minecraft mc) {
+        return mc.screen instanceof TianshuPatternEncodingTermScreen<?> screen
+                && screen.getMenu() == mc.player.containerMenu
+                && (wireless ? screen.getMenu() instanceof TianshuWirelessPatternEncodingTermMenu
+                        && screen.getMenu().containerId == wirelessServerMenuId
+                        : !(screen.getMenu() instanceof TianshuWirelessPatternEncodingTermMenu));
+    }
+
+    private static boolean ordinaryDraftReady(Minecraft mc) {
+        if (!terminalReady(mc)) return false;
+        var menu = (TianshuPatternEncodingTermMenu) mc.player.containerMenu;
+        var draftInput = menu.getProcessingInputSlots()[0].getItem();
+        return menu.tianshuMode == TianshuEncodingMode.PROCESSING && draftInput.is(Items.SAND)
+                && draftInput.getCount() == 3 && menu.getProcessingInputSlots()[0].isActive();
+    }
+
     private static void finish(String result) {
         done = true;
         try { Files.writeString(Minecraft.getInstance().gameDirectory.toPath().resolve("omniversal-processing-probe.txt"), result); }
@@ -91,32 +117,61 @@ public final class OmniversalProcessingClientProbe {
         var server = Minecraft.getInstance().getSingleplayerServer();
         if (server == null) return "server not ready";
         server.execute(() -> {
-            var player = server.getPlayerList().getPlayers().get(0);
-            player.closeContainer();
-            if (wireless) {
-                var item = ModItems.TIANSHU_WIRELESS_PATTERN_ENCODING_TERMINAL.get();
-                var terminal = new ItemStack(item);
-                terminal.getOrCreateTag().putDouble("internalCurrentPower", 1000000.0);
-                appeng.items.tools.powered.WirelessTerminalItem.LINKABLE_HANDLER.link(terminal, net.minecraft.core.GlobalPos.of(player.level().dimension(), new net.minecraft.core.BlockPos(0,100,-1)));
-                player.getInventory().setItem(0, terminal);
-                player.inventoryMenu.broadcastChanges();
-                ((de.mari_023.ae2wtlib.terminal.IUniversalWirelessTerminalItem)item).open(player, terminal, MenuLocators.forInventorySlot(0), false);
-            } else {
-                com.moakiee.ae2lt.debug.OmniversalTerminalClientProbe.setup(player);
+            try {
+                var player = server.getPlayerList().getPlayers().get(0);
+                player.closeContainer();
+                if (wireless) {
+                    var accessPos = new BlockPos(0, 100, -1);
+                    var entity = player.serverLevel().getBlockEntity(accessPos);
+                    require(entity instanceof WirelessAccessPointBlockEntity, "wireless access point exists");
+                    var accessPoint = (WirelessAccessPointBlockEntity) entity;
+                    require(accessPoint.isPowered() && accessPoint.isActive() && accessPoint.getGrid() != null,
+                            "wireless access point is powered and active");
+                    double range = accessPoint.getRange();
+                    require(player.onGround() && player.distanceToSqr(accessPos.getX() + 0.5,
+                            accessPos.getY() + 0.5, accessPos.getZ() + 0.5) < range * range,
+                            "player has footing within wireless access point range");
+                    var item = ModItems.TIANSHU_WIRELESS_PATTERN_ENCODING_TERMINAL.get();
+                    var wirelessItem = (IUniversalWirelessTerminalItem) item;
+                    var terminal = new ItemStack(item);
+                    terminal.getOrCreateTag().putDouble("internalCurrentPower", 1000000.0);
+                    WirelessTerminalItem.LINKABLE_HANDLER.link(terminal, GlobalPos.of(player.level().dimension(), accessPos));
+                    player.getInventory().setItem(0, terminal);
+                    player.inventoryMenu.broadcastChanges();
+                    require(wirelessItem.getLinkedGrid(terminal, player.level(), player) == accessPoint.getGrid(),
+                            "wireless terminal is bound to the powered access point grid");
+                    require(wirelessItem.open(player, terminal, MenuLocators.forInventorySlot(0), false)
+                                    && player.containerMenu instanceof TianshuWirelessPatternEncodingTermMenu,
+                            "real wireless open installs server menu");
+                    wirelessServerMenuId = player.containerMenu.containerId;
+                } else {
+                    com.moakiee.ae2lt.debug.OmniversalTerminalClientProbe.setup(player);
+                }
+                report = "opening " + (wireless ? "wireless" : "wired");
+            } catch (Throwable error) {
+                error.printStackTrace();
+                report = "FAILED: " + error;
             }
-            report = "opening " + (wireless ? "wireless" : "wired");
         });
         return "queued terminal";
     }
 
     public static String seedOrdinaryDraft() {
-        var server = Minecraft.getInstance().getSingleplayerServer();
+        var mc = Minecraft.getInstance();
+        var server = mc.getSingleplayerServer();
+        int clientMenuId = mc.player.containerMenu.containerId;
         server.execute(() -> {
-            var menu = (TianshuPatternEncodingTermMenu) server.getPlayerList().getPlayers().get(0).containerMenu;
-            menu.setTianshuMode(TianshuEncodingMode.PROCESSING);
-            menu.getProcessingInputSlots()[0].set(new ItemStack(Items.SAND, 3));
-            menu.broadcastChanges();
-            report = "seeded ordinary sand x3";
+            try {
+                var menu = (TianshuPatternEncodingTermMenu) server.getPlayerList().getPlayers().get(0).containerMenu;
+                require(menu.containerId == clientMenuId, "server and client have the same open Tianshu menu");
+                menu.setTianshuMode(TianshuEncodingMode.PROCESSING);
+                menu.getProcessingInputSlots()[0].set(new ItemStack(Items.SAND, 3));
+                menu.broadcastChanges();
+                report = "seeded ordinary sand x3";
+            } catch (Throwable error) {
+                error.printStackTrace();
+                report = "FAILED: " + error;
+            }
         });
         return "queued ordinary draft";
     }

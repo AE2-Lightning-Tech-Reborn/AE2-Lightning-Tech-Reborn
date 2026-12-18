@@ -63,7 +63,9 @@ public final class CraftingReportClientProbe {
 
     @SubscribeEvent
     public static void tick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !Boolean.getBoolean("ae2lt.craftReportProbe") || done) return;
+        if (event.phase != TickEvent.Phase.END || done) return;
+        if (Boolean.getBoolean("ae2lt.planningStabilityProbe")) { planningTick(); return; }
+        if (!Boolean.getBoolean("ae2lt.craftReportProbe")) return;
         var mc = Minecraft.getInstance();
         mc.options.pauseOnLostFocus = false;
         if (mc.player == null || mc.getSingleplayerServer() == null || ++ticks % 30 != 0) return;
@@ -94,6 +96,7 @@ public final class CraftingReportClientProbe {
                             used, new KeyCounter(), new KeyCounter(), Map.of(treePattern(), 1L))));
                     mc.player.containerMenu = menu;
                     set(menu, "ae2lt$showReport", true);
+                    set(menu, "ae2lt$planningStatus", "FEASIBLE");
                     mc.setScreen(new appeng.client.gui.me.crafting.CraftConfirmScreen(menu,
                             mc.player.getInventory(), Component.empty(),
                             StyleManager.loadStyleDoc("/screens/craft_confirm.json")));
@@ -167,10 +170,53 @@ public final class CraftingReportClientProbe {
                     require(mc.screen == report && menu.retries == 1, "retry did not return to report and submit");
                 }
                 case 9 -> {
+                    var host = new com.moakiee.ae2lt.blockentity.TianshuPatternStorageBlockEntity(
+                            BlockPos.ZERO, com.moakiee.ae2lt.registry.ModBlocks.CLOSED_LOOP_PATTERN_STORAGE.get().defaultBlockState());
+                    host.setLevel(mc.level);
+                    var warehouse = new com.moakiee.ae2lt.menu.TianshuPatternStorageMenu(42, mc.player.getInventory(), host);
+                    var seed = AEItemKey.of(Items.DIAMOND);
+                    var raw = AEItemKey.of(Items.REDSTONE);
+                    var output = AEItemKey.of(Items.PAPER);
+                    var member = appeng.api.crafting.PatternDetailsHelper.encodeProcessingPattern(
+                            new GenericStack[]{new GenericStack(seed, 1), new GenericStack(raw, 1)},
+                            new GenericStack[]{new GenericStack(seed, 1), new GenericStack(output, 1)});
+                    var payload = new com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternPayload(
+                            List.of(new com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopMemberPattern(
+                                    com.moakiee.ae2lt.overload.runtime.pattern.SourcePatternSnapshot.fromItemStack(member, mc.level.registryAccess()), 1)),
+                            List.of(new GenericStack(seed, 1)), List.of(new GenericStack(raw, 1)),
+                            List.of(new GenericStack(output, 1)), 1, 1, true);
+                    var item = (com.moakiee.ae2lt.item.ClosedLoopPatternItem) com.moakiee.ae2lt.registry.ModItems.CLOSED_LOOP_PATTERN.get();
+                    var stack = item.createStack(payload, mc.level.registryAccess());
+                    warehouse.getSlots(appeng.menu.SlotSemantics.ENCODED_PATTERN).get(0).set(stack);
+                    require(item.getOutput(stack).is(Items.PAPER), "warehouse preview did not use the native closed-loop output");
+                    mc.player.containerMenu = warehouse;
+                    mc.setScreen(new com.moakiee.ae2lt.client.tianshu.TianshuPatternStorageScreen(
+                            warehouse, mc.player.getInventory(), Component.translatable("ae2lt.tianshu.pattern_storage.title")));
+                }
+                case 10 -> {
+                    capture("pattern-storage.png");
+                    var key = AEItemKey.of(Items.PAPER);
+                    var loops = java.util.stream.IntStream.rangeClosed(1, 26)
+                            .mapToObj(copies -> new com.moakiee.ae2lt.crafting.report.UnencodedLoopSync.Loop(
+                                    List.of(new GenericStack(AEItemKey.of(Items.DIAMOND), copies)), List.of(),
+                                    List.of(new GenericStack(key, copies)), List.of())).toList();
+                    var entry = new com.moakiee.ae2lt.crafting.report.UnencodedLoopSync.Entry(key, loops.size(), loops);
+                    mc.player.containerMenu = menu;
+                    mc.setScreen(new UnencodedLoopScreen(report,
+                            new com.moakiee.ae2lt.crafting.report.UnencodedLoopSync(List.of(entry)), entry));
+                }
+                case 11 -> {
+                    var next = (Button) field(mc.screen, "nextCandidate").get(mc.screen);
+                    for (int i = 0; i < 25; i++) next.onPress();
+                    require(intField(mc.screen, "candidate") == 25, "last closed-loop candidate was unreachable");
+                }
+                case 12 -> {
+                    capture("closed-loop-candidate-26.png");
                     Files.writeString(mc.gameDirectory.toPath().resolve("report-result.txt"),
                             "PASS: native server menu initial capture, missing x2, frozen replan 100->80->75, "
                                     + "fresh request reset; medium=210px/5 rows, 4 style buttons, "
-                                    + "optional Crafting Tree routing, JEI item/fluid bookmarks, native missing popup and retry.");
+                                    + "optional Crafting Tree routing, JEI item/fluid bookmarks, native missing popup and retry; "
+                                    + "AE2 pattern warehouse background/output preview and all 26 closed-loop candidates.");
                     done = true;
                     com.moakiee.ae2lt.debug.CoverageClientSequence.finish("craftReportProbe");
                 }
@@ -184,6 +230,137 @@ public final class CraftingReportClientProbe {
             done = true;
             mc.stop();
         }
+    }
+
+    private static int planningCase;
+    private static final String[][] PLANNING_CASES = {
+        {"INCOMPLETE", "DEADLINE_EXHAUSTED", "deadline"},
+        {"INCOMPLETE", "GRAPH_WORK_LIMIT", "limited"},
+        {"CANCELLED", "USER_CANCELLED", "cancelled"},
+        {"INTERNAL_ERROR", "INTERNAL_EXCEPTION", "internal_error"},
+        {"UNSUPPORTED", "NUMERIC_RANGE_UNSUPPORTED", "unsupported"},
+        {"PROVEN_INFEASIBLE", "PROVEN_RAW_SHORTAGE", "proven_shortage"},
+        {"INCOMPLETE", "LEGACY_UNCLASSIFIED", "unclassified"},
+        {"FEASIBLE", "", ""},
+        {"FEASIBLE", "DEADLINE_EXHAUSTED", "feasible_limited"},
+        {"NEW_STATUS", "", "unclassified"}
+    };
+
+    /** Actual rendering and transformed menu methods, using controlled terminal outcomes. */
+    private static void planningTick() {
+        var mc = Minecraft.getInstance();
+        mc.options.pauseOnLostFocus = false;
+        if (mc.player == null || mc.getSingleplayerServer() == null || ++ticks % 30 != 0) return;
+        try {
+            if (serverFailure != null) throw new AssertionError("server planning checks", serverFailure);
+            if (phase == 0) {
+                mc.options.guiScale().set(2);
+                mc.getWindow().setWindowed(960, 720);
+                mc.resizeDisplay();
+                mc.getSingleplayerServer().execute(() -> {
+                    try { planningServerChecks(mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID())); serverPassed = true; }
+                    catch (Throwable error) { serverFailure = error; }
+                });
+                phase++;
+            } else if (phase == 1) {
+                if (!serverPassed) return;
+                menu = new UiMenu(mc.player.getInventory());
+                menu.noCPU = false;
+                menu.setPlan(ThunderboltCraftingPlanSummary.fromPlan(new CraftingPlan(
+                        new GenericStack(AEItemKey.of(Items.IRON_INGOT), 1), 8, false, false,
+                        new KeyCounter(), new KeyCounter(), new KeyCounter(), Map.of())));
+                set(menu, "ae2lt$showReport", true);
+                mc.player.containerMenu = menu;
+                mc.setScreen(new appeng.client.gui.me.crafting.CraftConfirmScreen(menu, mc.player.getInventory(),
+                        Component.empty(), StyleManager.loadStyleDoc("/screens/craft_confirm.json")));
+                phase++;
+            } else if (planningCase < PLANNING_CASES.length) {
+                require(mc.screen instanceof AE2LtCraftConfirmScreen, "report routing failed");
+                report = (AE2LtCraftConfirmScreen) mc.screen;
+                var entry = PLANNING_CASES[planningCase];
+                // First tick applies wire values; second tick inspects the rendered frame.
+                if (phase == 2) {
+                    set(menu, "ae2lt$planningStatus", entry[0]);
+                    set(menu, "ae2lt$planningReasons", entry[1]);
+                    set(menu, "ae2lt$planningRevision", (long) planningCase + 1);
+                    phase = 3;
+                } else {
+                    var start = ((com.moakiee.ae2lt.mixin.client.CraftConfirmScreenAccessor) (Object) report).ae2lt$getStart();
+                    require(start.active == entry[0].equals("FEASIBLE"), "incorrect start eligibility for " + entry[0]);
+                    var overrides = (Map<?, ?>) field(report, "textOverrides").get(report);
+                    var actual = (appeng.client.gui.TextOverride) overrides.get("cpu_status");
+                    String expected = entry[2].isEmpty() ? "" : Component.translatable(
+                            "gui.ae2lt.crafting_report.planning." + entry[2]).getString();
+                    if (!expected.isEmpty()) require(actual != null && actual.getContent().getString().equals(expected),
+                            "wrong rendered status " + entry[2]);
+                    if (!expected.isEmpty()) require(mc.font.width(expected) <= 202, "planning message exceeds report width");
+                    capture("planning-" + planningCase + ".png");
+                    var retry = (Button) field(report, "replan").get(report);
+                    require(retry.visible != entry[0].equals("FEASIBLE"), "incorrect replan visibility");
+                    if (planningCase == 0) {
+                        require(retry.active, "replan was disabled after deadline");
+                        report.mouseClicked(retry.getX() + 2, retry.getY() + 2, 0);
+                        require(menu.replans == 1 && !retry.active, "replan click did not route or suppress duplicate clicks");
+                    }
+                    planningCase++;
+                    phase = 2;
+                }
+            } else {
+                Files.writeString(mc.gameDirectory.toPath().resolve("planning-result.txt"),
+                        "PASS: 10 rendered terminal states, start gating, GuiSync fields 30102/30103/30104; "
+                        + "transformed server menu failure, replacement cancellation, stale result rejection and recovery.\n");
+                done = true;
+                mc.stop();
+            }
+        } catch (Throwable error) {
+            error.printStackTrace();
+            try { Files.writeString(mc.gameDirectory.toPath().resolve("planning-result.txt"), "FAIL: " + error); }
+            catch (Exception ignored) {}
+            done = true;
+            mc.stop();
+        }
+    }
+
+    private static void planningServerChecks(ServerPlayer player) throws Exception {
+        var host = new Host(null);
+        host.setLevel(player.serverLevel());
+        var tested = new CraftConfirmMenu(19, player.getInventory(), host);
+        set(tested, "ae2lt$showReport", true);
+        var poll = CraftConfirmMenu.class.getDeclaredMethod("ae2lt$readPlanningOutcome");
+        poll.setAccessible(true);
+        var old = new CompletableFuture<ICraftingPlan>();
+        tested.setJob(old);
+        var failure = new com.moakiee.thunderbolt.api.crafting.PlanningFailureException(
+                com.moakiee.ae2lt.crafting.report.CraftingPlanningFailurePresentation.outcome(
+                        com.moakiee.thunderbolt.api.crafting.PlanningOutcome.Status.INCOMPLETE,
+                        com.moakiee.thunderbolt.api.crafting.PlanningOutcome.Reason.DEADLINE_EXHAUSTED), "controlled");
+        tested.setJob(CompletableFuture.failedFuture(failure));
+        require(old.isCancelled(), "setJob failed to cancel prior calculation");
+        poll.invoke(tested);
+        var state = (com.moakiee.ae2lt.crafting.report.CraftingReportMenuState) tested;
+        require(state.ae2lt$getPlanningOutcome().reasons().contains(
+                com.moakiee.thunderbolt.api.crafting.PlanningOutcome.Reason.DEADLINE_EXHAUSTED), "typed failure lost");
+        require(field(tested, "job").get(tested) == null, "native generic failure path was not retired");
+        tested.startJob(); // Host has no grid: reaching native submission would fail this probe.
+        long firstRevision = state.ae2lt$getPlanningRevision();
+        var result = proxy(com.moakiee.thunderbolt.api.crafting.ExactCraftingPlan.class, (name, args) -> switch (name) {
+            case "planningOutcome" -> new com.moakiee.thunderbolt.api.crafting.PlanningOutcome(
+                    com.moakiee.thunderbolt.api.crafting.PlanningOutcome.Status.FEASIBLE, java.util.Set.of());
+            default -> null;
+        });
+        tested.setJob(CompletableFuture.completedFuture(result));
+        poll.invoke(tested);
+        require(state.ae2lt$getPlanningRevision() > firstRevision, "replacement did not advance revision");
+        require(state.ae2lt$getPlanningOutcome().status() == com.moakiee.thunderbolt.api.crafting.PlanningOutcome.Status.FEASIBLE,
+                "failure recovery lost the new result");
+        require(!old.complete(result), "cancelled old result revived");
+        require(state.ae2lt$getPlanningOutcome().status() == com.moakiee.thunderbolt.api.crafting.PlanningOutcome.Status.FEASIBLE,
+                "late old result overwrote new state");
+        tested.setJob(new CompletableFuture<>());
+        poll.invoke(tested);
+        require(state.ae2lt$getPlanningOutcome() == null, "new pending job retained prior success");
+        tested.startJob();
+        tested.removed(player);
     }
 
     private static void serverChecks(ServerPlayer player) throws Exception {
@@ -211,6 +388,10 @@ public final class CraftingReportClientProbe {
                 var requester = (ICraftingSimulationRequester) args[1];
                 var snapshot = new NetworkCraftingSimulationState(storageService, requester.getActionSource());
                 observed[0] = snapshot.extract(iron, Long.MAX_VALUE, Actionable.SIMULATE);
+                com.moakiee.thunderbolt.core.crafting.algorithm.CraftingAlgorithmCalculationStatus.diagnosticSink(requester)
+                        .accept(new com.moakiee.thunderbolt.api.crafting.PlanningDiagnosticSnapshot("finishing", Map.of(),
+                                new com.moakiee.thunderbolt.api.crafting.PlanningOutcome(
+                                        com.moakiee.thunderbolt.api.crafting.PlanningOutcome.Status.FEASIBLE, java.util.Set.of())));
                 yield CompletableFuture.completedFuture(plan);
             }
             case "submitJob" -> {
@@ -228,6 +409,9 @@ public final class CraftingReportClientProbe {
         require(reads[0] == 1 && observed[0] == 100, "initial stock capture");
         set(serverMenu, "ae2lt$showReport", true);
         set(serverMenu, "result", plan);
+        var poll = CraftConfirmMenu.class.getDeclaredMethod("ae2lt$readPlanningOutcome");
+        poll.setAccessible(true);
+        poll.invoke(serverMenu);
         extractable[0] = 80;
         serverMenu.startJob();
         serverMenu.startJob();
@@ -236,6 +420,7 @@ public final class CraftingReportClientProbe {
         require(reads[0] == 1 && observed[0] == 80, "frozen replan read live stock or deducted retry twice");
         set(serverMenu, "ae2lt$showReport", true);
         set(serverMenu, "result", plan);
+        poll.invoke(serverMenu);
         missing[0] = 5;
         extractable[0] = 75;
         serverMenu.startJob();
@@ -250,11 +435,11 @@ public final class CraftingReportClientProbe {
             var simulation = new CraftingPlan(new GenericStack(iron, 1), 8, true, false,
                     new KeyCounter(), new KeyCounter(), deficit, Map.of());
             set(serverMenu, "result", simulation);
+            var beforeForce = submitted[0];
             serverMenu.getClass().getMethod("eap$clientSetForceCraftStart", boolean.class).invoke(serverMenu, true);
             serverMenu.startJob();
-            var forced = com.moakiee.ae2lt.integration.eaep.EaepForcedCraftingPlanAccess.read(submitted[0]);
-            require(forced != null && forced.original() == simulation && forced.manualMissing().get(iron) == 3,
-                    "EAEP force-start did not retain the original plan and missing inputs");
+            require(submitted[0] == beforeForce,
+                    "managed planning accepted an unclassified/replaced simulation via force-start");
             require(field(serverMenu, "result").get(serverMenu) == simulation,
                     "EAEP force-start did not restore the menu's original simulation");
         }
@@ -356,8 +541,10 @@ public final class CraftingReportClientProbe {
 
     private static final class UiMenu extends CraftConfirmMenu {
         int retries;
+        int replans;
         UiMenu(Inventory inventory) { super(18, inventory, new Host(null)); }
         @Override public void startJob() { clearError(); retries++; }
+        @Override public void replan() { replans++; }
         @Override public void removed(Player player) { }
     }
 }

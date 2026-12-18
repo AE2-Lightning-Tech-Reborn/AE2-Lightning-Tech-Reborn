@@ -1,0 +1,42 @@
+// Separate native EMI profile, run after the phase-flight GameTests create a disposable seed.
+allprojects {
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes(['**/EmiMultiblockClientProbe.java'])
+        def fixtureClasses = layout.buildDirectory.dir('classes/java/emi-multiblock-client')
+        sourceSets.jdb.output.classesDirs.setFrom(fixtureClasses)
+        tasks.named('compileJdbJava').configure { destinationDirectory.set(fixtureClasses) }
+        configurations.runtimeOnly.dependencies.removeAll { dep ->
+            !(dep.group in ['com.moakiee.thunderbolt', 'appeng', 'org.appliedenergistics', 'dev.emi',
+                            'io.github.llamalad7'] || (dep.group == 'maven.modrinth' && dep.name == 'ldlib'))
+        }
+        sourceSets.jdb.compileClasspath += configurations.runtimeClasspath
+        def probeDirectory = project.file('build/emi-multiblock-client')
+        minecraft.runs.client {
+            workingDirectory probeDirectory
+            property 'ae2lt.emiMultiblockProbe', 'true'
+            property 'forge.logging.console.level', 'info'
+            args '--quickPlaySingleplayer', 'EmiMultiblockQA', '--width', '1100', '--height', '800'
+            mods { ae2lt { source sourceSets.jdb } }
+        }
+        tasks.matching { it.name == 'runClient' }.configureEach {
+            doFirst {
+                new File(probeDirectory, 'emi-multiblock-result.txt').delete()
+                def clientWorld = new File(probeDirectory, 'saves/EmiMultiblockQA')
+                if (!clientWorld.isDirectory()) {
+                    def sourceWorld = project.file('build/phase-flight-lock-forge/world')
+                    if (!sourceWorld.isDirectory()) throw new GradleException('Run the phase flight GameTests first.')
+                    project.copy { from sourceWorld; into clientWorld }
+                }
+                new File(probeDirectory, 'options.txt').text = 'onboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\nrenderDistance:3\nguiScale:2\n'
+                def config = new File(probeDirectory, 'config')
+                config.mkdirs()
+                new File(config, 'emi.css').text = '#dev { dev-mode: false; }\n'
+            }
+            doLast {
+                def result = new File(probeDirectory, 'emi-multiblock-result.txt')
+                if (!result.isFile() || !result.text.startsWith('PASS:'))
+                    throw new GradleException('EMI probe failed: ' + (result.isFile() ? result.text : 'no result'))
+            }
+        }
+    }
+}

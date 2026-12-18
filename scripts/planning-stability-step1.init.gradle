@@ -1,0 +1,103 @@
+// Step 1 diagnostics only. No production budgets, dependency versions or sources are changed.
+allprojects {
+    beforeEvaluate { p ->
+        p.layout.buildDirectory.set(p.file('build/planning-stability-step1'))
+        def artifact = 'thunderbolt-reborn-forge-1.20.1-gtl'
+        def original = p.file("build/planning-stability-step1/inputs/core-gtl-unfixed-6fd69676/maven/com/moakiee/thunderbolt/${artifact}/2.0.4")
+        def hash = { f -> java.security.MessageDigest.getInstance('SHA-256').digest(f.bytes).encodeHex().toString() }
+        if (hash(new File(original, artifact + '-2.0.4.jar')) !=
+                '6c7ea1423871dc0de7161b5f012d5f36106fd17bd517767f4bae6c7e9663d37a' ||
+                hash(new File(original, artifact + '-2.0.4.pom')) !=
+                '2c3ac6233cecc889b96fa645aafcb04c80cc2072a176a1b7400e6fb84c4a1b3d')
+            throw new GradleException('Core baseline input hash mismatch')
+        // Unique diagnostic version prevents a same-coordinate development build from replacing
+        // or borrowing a shared ForgeGradle remapping cache entry. JAR bytes stay identical.
+        def pinnedVersion = '2.0.4-step1-6fd69676'
+        def repo = p.file('build/planning-stability-step1/fixed-maven')
+        def target = new File(repo, "com/moakiee/thunderbolt/${artifact}/${pinnedVersion}")
+        target.mkdirs()
+        new File(target, "${artifact}-${pinnedVersion}.jar").bytes = new File(original, artifact + '-2.0.4.jar').bytes
+        new File(target, "${artifact}-${pinnedVersion}.pom").text =
+                new File(original, artifact + '-2.0.4.pom').text.replace('<version>2.0.4</version>', "<version>${pinnedVersion}</version>")
+        p.ext.thunderbolt_version = pinnedVersion
+        p.repositories.maven {
+            name = 'Step1FixedCore'
+            url = repo.toURI()
+            content { includeModule('com.moakiee.thunderbolt', artifact) }
+        }
+    }
+    afterEvaluate {
+        sourceSets.test.java.srcDir 'src/planningTest/java'
+        sourceSets.test.resources.srcDir 'src/planningTest/resources'
+        // Forge 47 filters by template namespace (not GameTestHolder). Stage the same five
+        // assertions with a private template namespace so unrelated vanilla-template tests do not run.
+        def gameSources = project.file('build/planning-stability-step1/game-fixture-src')
+        def gameSource = new File(gameSources, 'com/moakiee/ae2lt/debug/planning/PlanningOptimizationGameTests.java')
+        gameSource.parentFile.mkdirs()
+        gameSource.text = project.file('src/jdb/java/com/moakiee/ae2lt/debug/planning/PlanningOptimizationGameTests.java')
+                .text.replace('templateNamespace = "minecraft"', 'templateNamespace = "ae2lt_planning"')
+        def gameResources = project.file('build/planning-stability-step1/game-fixture-resources')
+        def template = new File(gameResources, 'data/ae2lt_planning/structures/bastion/mobs/empty.nbt')
+        template.parentFile.mkdirs()
+        template.bytes = project.file('src/jdb/resources/data/ae2lt_machine_recharge/structures/empty.nbt').bytes
+        sourceSets.jdb.java.setSrcDirs([gameSources])
+        sourceSets.jdb.java.setIncludes(['**/debug/planning/PlanningOptimizationGameTests.java'])
+        sourceSets.jdb.resources.setSrcDirs([gameResources])
+        // These five fixtures do not use the unrelated Industrial Foregoing jdb-only API.
+        sourceSets.jdb.compileClasspath = sourceSets.main.output + sourceSets.main.compileClasspath
+        minecraft.runs.gameTestServer {
+            workingDirectory project.file('build/planning-stability-step1/gametest')
+            property 'forge.enabledGameTestNamespaces', 'ae2lt_planning'
+            property 'forge.logging.console.level', 'info'
+            mods { ae2lt { source sourceSets.jdb } }
+        }
+        tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+            doLast {
+                def log = project.file('build/planning-stability-step1/gametest/logs/latest.log').text
+                if (!(log =~ /All 5 required tests passed/).find())
+                    throw new GradleException('The five transformed planning GameTests did not all execute and pass')
+            }
+        }
+        sourceSets.test.java.setIncludes([
+                '**/PlanningStabilityBaselineTest.java',
+                '**/ExclusiveCraftingPlanningTest.java', '**/ExclusivePlanningContextTest.java',
+                '**/TianshuPlanningBoundaryTest.java', '**/BigCraftingPlanningPolicyTest.java',
+                '**/BigCraftingPlanBytesTest.java', '**/CraftingReportStartStateTest.java',
+                '**/CraftingReportInventoryTest.java', '**/CraftingReportPresentationContractTest.java',
+                '**/MinecraftTestBootstrap.java'])
+        tasks.named('test').configure {
+            outputs.upToDateWhen { false }
+            maxParallelForks = 1
+            systemProperty 'ae2lt.planningEvidence', layout.buildDirectory.dir('evidence').get().asFile.absolutePath
+            testLogging { events 'failed', 'skipped'; showStandardStreams = true }
+        }
+        tasks.register('planningBaselineDependencies') {
+            doLast {
+                def dir = layout.buildDirectory.dir('evidence').get().asFile
+                dir.mkdirs()
+                def hash = { f ->
+                    def md = java.security.MessageDigest.getInstance('SHA-256')
+                    f.withInputStream { stream ->
+                        byte[] bytes = new byte[65536]
+                        int n
+                        while ((n = stream.read(bytes)) != -1) md.update(bytes, 0, n)
+                    }
+                    md.digest().encodeHex().toString()
+                }
+                def rows = []
+                ['compileClasspath', 'runtimeClasspath', 'testRuntimeClasspath'].each { name ->
+                    configurations.getByName(name).resolvedConfiguration.resolvedArtifacts.each { a ->
+                        rows << [configuration: name, coordinate: a.moduleVersion.id.toString(),
+                                 file: a.file.name, bytes: a.file.length(), sha256: hash(a.file)]
+                    }
+                }
+                new File(dir, 'dependencies.json').text = groovy.json.JsonOutput.prettyPrint(
+                        groovy.json.JsonOutput.toJson(rows.sort { a, b ->
+                            (a.configuration + a.coordinate) <=> (b.configuration + b.coordinate) }))
+                // Machine-local classpath stays in ignored build output, never in the handoff.
+                new File(dir, 'test-classpath.txt').text = sourceSets.test.runtimeClasspath.asPath
+                println 'Planning baseline dependency manifest: ' + rows.size() + ' resolved artifacts'
+            }
+        }
+    }
+}

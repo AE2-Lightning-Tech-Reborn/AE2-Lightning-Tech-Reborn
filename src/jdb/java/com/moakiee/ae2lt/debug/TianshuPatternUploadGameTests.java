@@ -32,6 +32,7 @@ import net.minecraftforge.common.util.FakePlayerFactory;
 @net.minecraftforge.gametest.GameTestHolder("ae2lt_upload_retention")
 @net.minecraftforge.gametest.PrefixGameTestTemplate(false)
 public final class TianshuPatternUploadGameTests {
+    private static final org.slf4j.Logger LOG = com.mojang.logging.LogUtils.getLogger();
     @net.minecraft.gametest.framework.GameTest(templateNamespace = "ae2lt_upload_retention", template = "workstation_test", timeoutTicks = 150)
     public static void wiredFullTargetRetainsEncodedPattern(GameTestHelper helper) {
         fullTarget(helper, false);
@@ -191,8 +192,12 @@ public final class TianshuPatternUploadGameTests {
             check(helper, a.uploadState == 1 && source.isEmpty() && !target.isEmpty(), "Alice upload succeeds");
             b.undoLastUpload();
             check(helper, source.isEmpty() && !target.isEmpty(), "Bob cannot undo Alice's receipt");
+            a.removed(alice);
+            a = new TianshuPatternEncodingTermMenu(33, alice.getInventory(), terminal);
+            alice.containerMenu = a;
             a.undoLastUpload();
-            check(helper, ItemStack.matches(first, source.getStackInSlot(0)) && target.isEmpty(), "Alice reclaims original paid pattern");
+            check(helper, ItemStack.matches(first, source.getStackInSlot(0)) && target.isEmpty(),
+                    "Alice reclaims the paid pattern after reopening the terminal");
             a.undoLastUpload();
             check(helper, source.getStackInSlot(0).getCount() == 1 && target.isEmpty(), "repeated undo cannot duplicate");
 
@@ -240,11 +245,16 @@ public final class TianshuPatternUploadGameTests {
             level.setBlockAndUpdate(cable.east(), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
             a.undoLastUpload();
             check(helper, source.isEmpty(), "removed target cannot materialize another pattern");
+            var receipt = com.moakiee.ae2lt.logic.tianshu.terminal.TianshuPatternUploadUndo.forPlayer(alice);
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(
+                    new net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent(alice));
+            check(helper, com.moakiee.ae2lt.logic.tianshu.terminal.TianshuPatternUploadUndo.forPlayer(alice) != receipt,
+                    "logout clears the player receipt even when the same player object is retained by the fixture");
             a.removed(alice);
             b.removed(bob);
             alice.containerMenu = alice.inventoryMenu;
             bob.containerMenu = bob.inventoryMenu;
-            System.out.println("TIANSHU_MULTIPLAYER_UNDO_PASS");
+            LOG.info("TIANSHU_MULTIPLAYER_UNDO_PASS");
             helper.succeed();
         });
     }
@@ -304,7 +314,7 @@ public final class TianshuPatternUploadGameTests {
                     "another player's logical replacement cannot be undone by an old receipt");
             menu.removed(player);
             player.containerMenu = player.inventoryMenu;
-            System.out.println("TIANSHU_CLOSED_LOOP_UNDO_PASS");
+        LOG.info("TIANSHU_CLOSED_LOOP_UNDO_PASS");
             helper.succeed();
         });
     }

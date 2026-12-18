@@ -174,7 +174,7 @@ public final class TianshuUploadAliasClientProbe {
                     net.minecraft.client.Screenshot.grab(mc.gameDirectory, (wireless ? "wireless" : "wired") + "-alias-management.png", mc.getMainRenderTarget(), ignored -> {});
                     var list = (TianshuUploadAliasManagementScreen<?>) mc.screen;
                     list.init(mc, 270, 190);
-                    require((int) field(list, "listTop") + (int) field(list, "rows") * (int) field(list, "rowHeight") <= 170 - 73,
+                    require((int) field(list, "listTop") + (int) field(list, "rows") * (int) field(list, "rowHeight") <= 170 - 99,
                             "narrow management list does not overlap footer");
                     require(((Button) field(list, "exportAliases")).getY() + 20 <= 190, "narrow clipboard controls remain reachable");
                     list.init(mc, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
@@ -287,7 +287,7 @@ public final class TianshuUploadAliasClientProbe {
     private static void openAutomaticPicker() throws Exception {
         var terminal = (TianshuPatternEncodingTermScreen<?>) Minecraft.getInstance().screen;
         TianshuRecipeTransferContext.publish(terminal.getMenu(), FIRST, "", List.of("minecraft:*"), List.of("minecraft:furnace"));
-        switchScreen(terminal, new TianshuUploadTargetScreen<>(terminal, false));
+        terminal.getMenu().encodeAndUploadDirectly();
     }
 
     private static void openTerminal() {
@@ -367,7 +367,8 @@ public final class TianshuUploadAliasClientProbe {
         var priorMode = AE2LTClientConfig.uploadMatchMode();
         AE2LTClientConfig.setUploadMatchMode(com.moakiee.ae2lt.config.TianshuUploadMatchMode.ANY_MATCH);
         var full = machineTarget(net.minecraft.world.item.Items.FURNACE, "Full furnace", 0);
-        menu.receiveUploadTargets(List.of(full), 9000);
+        var pending = menu.requestUploadTargets();
+        menu.receiveUploadTargets(List.of(full), 9000, pending);
         input(editor, "alias").setValue("");
         editor.containerTick();
         clickFirstAliasProvider();
@@ -382,7 +383,20 @@ public final class TianshuUploadAliasClientProbe {
         editor = (TianshuUploadAliasEditScreen<?>) mc.screen;
         var furnace = machineTarget(net.minecraft.world.item.Items.FURNACE,
                 net.minecraft.world.item.Items.FURNACE.getDescription().getString(), 9);
-        menu.receiveUploadTargets(List.of(furnace), 9001);
+        var request = TianshuUploadTargetScreen.class.getDeclaredField("targetRequest");
+        request.setAccessible(true);
+        int requested = request.getInt(editor);
+        int revision = menu.getUploadTargetsRevision();
+        require(requested > 0, "new picker asks for a correlated target list");
+        menu.receiveUploadTargets(List.of(full), 9001, requested == 1 ? Integer.MAX_VALUE : requested - 1);
+        menu.receiveUploadTargets(List.of(full), 9001, 0);
+        com.moakiee.ae2lt.client.ClientNetworkPacketHandlers.handleUploadTargetsSync(
+                new com.moakiee.ae2lt.network.tianshu.UploadTargetsSyncPacket(menu.containerId + 1, 9001, List.of(full), requested));
+        require(menu.getUploadTargetsRevision() == revision, "stale, unsolicited and wrong menu target lists ignored");
+        menu.receiveUploadTargets(List.of(furnace), 9001, requested);
+        menu.receiveUploadTargets(List.of(full), 9001, requested);
+        require(menu.getUploadTargetsRevision() == revision + 1 && menu.hasReceivedUploadTargets(requested),
+                "current response accepted exactly once");
         input(editor, "source").setValue(FIRST);
         input(editor, "alias").setValue("");
         editor.containerTick();
@@ -390,7 +404,7 @@ public final class TianshuUploadAliasClientProbe {
         require(input(editor, "alias").getValue().equals("minecraft:furnace"), "default provider fills exact machine ID");
         require(java.util.Objects.equals(saved, AE2LTClientConfig.findUploadAlias(FIRST)), "new selection still waits for confirm");
         require(menu.uploadState == uploadState, "picker never uploads while editing");
-        menu.receiveUploadTargets(originalTargets, 9002);
+        menu.receiveUploadTargets(originalTargets, 9002, 0);
         menu.requestUploadTargets();
         AE2LTClientConfig.setUploadMatchMode(priorMode);
         report.append("Alias provider picker: PASS full providers, machine IDs, draft selection, explicit cancel, no automatic upload\n");
@@ -419,6 +433,11 @@ public final class TianshuUploadAliasClientProbe {
         require(AE2LTClientConfig.uploadMatchMode() == off, "cycle off");
         pressLabel(settings, TianshuUploadAliasScreen.text("title").getString());
         list = (TianshuUploadAliasManagementScreen<?>) mc.screen;
+        press(list, "autoUpload");
+        require(AE2LTClientConfig.uploadMatchMode() == off.next(), "management changes the shared upload mode");
+        press(list, "autoUpload");
+        press(list, "autoUpload");
+        require(AE2LTClientConfig.uploadMatchMode() == off, "management returns to off");
         String expectedExport = com.moakiee.ae2lt.config.UploadAliasClipboard.exportAliases(AE2LTClientConfig.uploadAliases());
         String exported = "";
         for (int attempt = 0; attempt < 30; attempt++) {
@@ -523,7 +542,7 @@ public final class TianshuUploadAliasClientProbe {
         var mc = Minecraft.getInstance();
         var menu = terminal.getMenu();
         TianshuRecipeTransferContext.publish(menu, FIRST, "", List.of("default"));
-        var upload = new TianshuUploadTargetScreen<>(terminal, true);
+        var upload = new TianshuUploadTargetScreen<>(terminal);
         switchScreen(terminal, upload);
         invoke(upload, "openAliasManagement");
         var management = mc.screen;
@@ -538,7 +557,7 @@ public final class TianshuUploadAliasClientProbe {
         mc.screen.onClose();
         require(mc.screen == upload, "upload return path");
         require(input(upload, "aliasField").getValue().equals("new alias"), "return refreshes current source alias");
-        require((boolean) field(upload, "directUploadAttempted"), "return disarms direct upload");
+        require(!menu.hasPendingDirectUpload() && !menu.hasTriggeredUploadAck(), "return disarms direct upload");
         upload.containerTick();
         require(!(boolean) field(upload, "awaitingUpload"), "return does not upload");
         upload.onClose();

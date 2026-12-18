@@ -21,7 +21,7 @@ import com.moakiee.ae2lt.registry.ModSounds;
 public final class RailgunChargeLoopSound extends AbstractTickableSoundInstance {
 
     private static final int FADE_TICKS = 4;
-    private static final float TARGET_VOLUME = 0.7F;
+    private static final float TARGET_VOLUME = 0.65F;
 
     private final LocalPlayer player;
     private boolean active = true;

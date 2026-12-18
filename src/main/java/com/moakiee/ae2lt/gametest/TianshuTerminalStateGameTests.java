@@ -21,6 +21,7 @@ import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import net.minecraftforge.registries.ForgeRegistries;
 
+import appeng.api.upgrades.IUpgradeableItem;
 import appeng.blockentity.networking.CableBusBlockEntity;
 import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEItems;
@@ -94,6 +95,25 @@ public final class TianshuTerminalStateGameTests {
         } else {
             WirelessHosts.verify(helper);
         }
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty")
+    public static void linkShortcutUsesBoundTerminalCardWithoutAllowingToggle(GameTestHelper helper) {
+        var player = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.randomUUID(), "LinkShortcut"));
+        var terminal = AEItems.WIRELESS_TERMINAL.stack();
+        var card = ModItems.OVERLOADED_FREQUENCY_CARD.get().getDefaultInstance();
+        OverloadedFrequencyCardItem.setData(card, OverloadedFrequencyCardData.empty()
+                .bindFrequency(42, null, 0, player.getUUID()).withAutoConnect(false));
+        ((IUpgradeableItem) terminal.getItem()).getUpgrades(terminal).setItemDirect(0, card);
+        player.getInventory().setItem(9, terminal);
+
+        var selected = OverloadedFrequencyCardItem.selectLinkCard(player).selected();
+        helper.assertTrue(selected.isPresent() && OverloadedFrequencyCardItem.getData(selected.get()).frequencyId() == 42,
+                "Manual link must find the bound terminal card even when automatic linking is off");
+        helper.assertTrue(OverloadedFrequencyCardItem.selectToggleCard(player).selected().isEmpty(),
+                "Toggle must not select a terminal upgrade snapshot");
+        player.getInventory().clearContent();
         helper.succeed();
     }
 

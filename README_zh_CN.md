@@ -4,7 +4,7 @@
 
 这是 [Applied Energistics 2](https://github.com/AppliedEnergistics/Applied-Energistics-2) 的附属模组，添加闪电能源、进阶机器和过载 ME 网络组件。
 
-> 必需依赖 AE2 与 雷电核心：重生 · 适用于 Minecraft 1.20.1 / Forge 47.1.47+
+> 必需依赖 AE2 与雷电核心：重生 · Minecraft 1.20.1 · 默认构建：Forge 47.3.10
 
 本分支是持续维护的 Forge 1.20.1 GTL 移植，包含按 GTLCore 是否加载启用的兼容层。主项目面向更新的 Minecraft 与 NeoForge；在 1.20.1 API 能支持的范围内，本分支会同步其行为修复和功能改进。
 
@@ -25,7 +25,7 @@
 | 模组 | 要求 |
 |------|------|
 | Minecraft 1.20.1 | 必需 |
-| Forge 47.1.47+ | 必需 |
+| Forge 47.1.47+ | 声明的运行下限 |
 | Applied Energistics 2 15.4.10+ | 必需 |
 | 雷电核心：重生 GTL 2.0.4 至 `<2.1.0` | 必需 |
 | JEI 或 EMI、Jade | 可选联动 |
@@ -34,22 +34,22 @@
 
 所有可选联动均已隔离，不安装时不应影响正常启动。
 
-搭配 Useless Mod 20.2.4.10 时，需使用 Forge 47.3.10+ 和 LDLib `>=1.0.52.a,<1.0.53`。默认开发依赖保持 GTL 基线；验证该可选联动时应使用匹配的依赖配置。
+默认使用 Forge 47.3.10 构建，声明的运行范围保留 `[47.1.47,)`。搭配 Useless Mod 20.2.4.10 时，需使用 Forge 47.3.10+ 和 LDLib `>=1.0.52.a,<1.0.53`，不要沿用默认 GTL 的 LDLib 基线。
 
-雷电核心应使用其 `1.20.1_GTL` 分支中保留合成规划注入、包含批次准入 API 和默认 Radium NBT 兼容修复的配套构建，Maven 坐标为 `com.moakiee.thunderbolt:thunderbolt-reborn-forge-1.20.1-gtl:2.0.4`。开发构建前，请将该配套构建发布到 Maven 本地仓库，项目会优先从 `mavenLocal()` 解析。GTL 与普通 Forge 构建须使用各自的构件坐标，避免覆盖彼此的映射缓存。
+默认构建从仓库内的 Maven 目录读取[雷电核心 GTL](diagnostics/core-upstream-20261213/README.md)，坐标为 `com.moakiee.thunderbolt:thunderbolt-reborn-forge-1.20.1-gtl-upstream-20261213:2.0.4`。Gradle 会校验 JAR 和 POM 的 SHA-256，无需手动发布到本地 Maven 仓库。客户端和专服请安装同一份配套核心，具体版本和校验值见[双端验收记录](diagnostics/gtl-aggregate-20261218.md)。
 
 ## 构建
 
-使用 Java 17 并执行：
+请使用 Java 17 在仓库根目录构建并运行测试。
 
 ```powershell
-.\gradlew.bat test build
+.\gradlew.bat jarJar reobfJarJar check
 ```
 
-默认构建的可发布制品位于 `build/libs/ae2lt-forge-1.20.1-gtl-2.1.3-beta1.jar`。
+默认构建的可发布制品位于 `build/libs/ae2lt-forge-1.20.1-gtl-2.1.3-beta3.jar`。
 带 `-slim.jar` 后缀的是开发中间制品，不应对外发布。
 
-该构建使用 GTL 网络协议 `15`，客户端与服务端需同时更新。
+该构建使用 GTL 网络协议 `17`，客户端与服务端需同时更新。
 
 ## 公开 API
 

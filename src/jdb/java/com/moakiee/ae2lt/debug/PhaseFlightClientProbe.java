@@ -1,6 +1,8 @@
 package com.moakiee.ae2lt.debug;
 
 import java.util.Set;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import appeng.api.config.Actionable;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.storage.StorageCells;
@@ -34,6 +36,8 @@ public final class PhaseFlightClientProbe {
     private static volatile boolean ready;
     private static volatile Throwable failure;
     private static boolean done;
+    private static boolean resumeRequested;
+    private static volatile boolean modesSaved;
     private static double hoverY;
     private static Vec3 stoppedAt;
     private static final BlockPos AP=new BlockPos(4,100,4);
@@ -58,6 +62,10 @@ public final class PhaseFlightClientProbe {
             }
             check(++ticks<2400,"Client phase test timed out at phase="+phase);
             if(failure!=null)throw new AssertionError("Server check failed",failure);
+            if (Boolean.getBoolean("ae2lt.phaseClientResume")) {
+                verifySavedModes(mc);
+                return;
+            }
             if(wait-->0)return;
             switch(phase) {
                 case 0 -> {
@@ -127,15 +135,67 @@ public final class PhaseFlightClientProbe {
                 case 14 -> {
                     check(mc.player.getItemBySlot(EquipmentSlot.CHEST).is(ModItems.CELESTWEAVE_CORE.get())
                             &&mc.player.getItemBySlot(EquipmentSlot.LEGS).is(ModItems.CELESTWEAVE_CONDUIT.get()),"Unlock did not restore both real armor slots");
-                    System.out.println("PHASE_CLIENT_QA PASS: real double-jump takeoff; client/server wall traversal; locked ability intent; shift+space hover; ground crouch; phase OFF; dimension round-trip synchronization; last-source removal; private armor unlock.");
-                    done=true;releaseKeys();mc.setScreen(null);mc.stop();
+                    server(() -> {
+                        var armor = player().getItemBySlot(EquipmentSlot.LEGS);
+                        for (var mode : PhaseFlightMode.values()) {
+                            var saved = armor.copy();
+                            PhaseFlightSubmodule.INSTANCE.setConfig(saved,
+                                    PhaseFlightSubmodule.PHASE_MODE_CONFIG_KEY, mode.toTag());
+                            player().getInventory().setItem(mode.ordinal(), saved);
+                        }
+                        player().getServer().getPlayerList().saveAll();
+                        modesSaved = true;
+                    });
+                    wait = 25;
+                }
+                case 15 -> {
+                    if (!modesSaved) return;
+                    finish("PASS: real double-jump takeoff; client/server wall traversal; locked ability intent; shift+space hover; ground crouch; phase OFF; dimension round-trip synchronization; last-source removal; private armor unlock; three modes saved for restart.");
                 }
             }
             phase++;
         } catch(Throwable t) {
             t.printStackTrace();System.out.println("PHASE_CLIENT_QA FAIL phase="+phase+": "+t);
-            done=true;releaseKeys();mc.setScreen(null);mc.stop();
+            finish("FAIL: phase=" + phase + " " + t);
         }
+    }
+    private static void verifySavedModes(Minecraft mc) {
+        if (!resumeRequested) {
+            resumeRequested = true;
+            server(() -> {
+                for (var mode : PhaseFlightMode.values()) {
+                    var armor = player().getInventory().getItem(mode.ordinal());
+                    check(armor.is(ModItems.CELESTWEAVE_CONDUIT.get()), "Saved armor missing for " + mode);
+                    check(PhaseFlightSubmodule.selectedPhaseMode(armor) == mode,
+                            "Server loaded a different phase mode for " + mode);
+                }
+                ready = true;
+            });
+        }
+        if (!ready) return;
+        for (var mode : PhaseFlightMode.values()) {
+            var armor = mc.player.getInventory().getItem(mode.ordinal());
+            check(armor.is(ModItems.CELESTWEAVE_CONDUIT.get()), "Client did not receive saved armor for " + mode);
+            check(PhaseFlightSubmodule.selectedPhaseMode(armor) == mode,
+                    "Client loaded a different phase mode for " + mode);
+        }
+        finish("PASS: ALL, CREATIVE_FLIGHT_ONLY and OFF survived a full game restart and synchronized to the client.");
+    }
+
+    private static void finish(String result) {
+        var mc = Minecraft.getInstance();
+        var name = Boolean.getBoolean("ae2lt.phaseClientResume")
+                ? "phase-resume-result.txt" : "phase-client-result.txt";
+        try {
+            Files.writeString(Path.of(name), result + "\n");
+        } catch (java.io.IOException failure) {
+            failure.printStackTrace();
+        }
+        System.out.println("PHASE_CLIENT_QA " + result);
+        done = true;
+        releaseKeys();
+        mc.setScreen(null);
+        mc.stop();
     }
     private static void changeDimension(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension) {
         var p=player();var target=p.getServer().getLevel(dimension);

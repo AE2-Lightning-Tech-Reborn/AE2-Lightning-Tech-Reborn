@@ -36,8 +36,9 @@ public final class WirelessEnergyGridService implements IGridService, IGridServi
         UUID id = claims.get(node);
         if (id != null) data.putUUID(CLAIM, id);
         // GTM/LDLib also saves nodes off-thread. Only the existing claim is safe to export there.
-        var server = node.getLevel().getServer();
-        if (!server.isSameThread()) return;
+        var level = node.getLevel();
+        var server = level == null ? null : level.getServer();
+        if (server == null || !server.isSameThread()) return;
         // AE2 calls saveNodeData before removing a migrating node from its old grid.
         var current = budget(server.getTickCount());
         WirelessEnergyLedger.get(server).registerBudget(current);

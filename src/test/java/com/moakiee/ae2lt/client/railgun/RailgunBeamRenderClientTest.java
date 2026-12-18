@@ -58,12 +58,12 @@ final class RailgunBeamRenderClientTest {
         String source = Files.readString(Path.of(
                 "src/main/java/com/moakiee/ae2lt/client/railgun/RailgunBeamRenderClient.java"));
 
-        assertTrue(source.contains("addBeam(bb, matrix, g.origin, g.endpoint, pulse, smoothTime, s.ehv)"));
-        assertTrue(source.contains("addEndpointGlow(bb, matrix, g.endpoint, camPos, pulse, s.ehv)"));
-        assertTrue(source.contains("ehv ? 1.00F : 0.22F, ehv ? 0.30F : 0.58F, ehv ? 0.60F : 1.00F"));
-        assertTrue(source.contains("ehv ? 1.00F : 0.52F, ehv ? 0.50F : 0.88F, ehv ? 0.75F : 1.00F"));
-        assertTrue(source.contains("ehv ? 1.00F : 0.95F, ehv ? 0.80F : 1.00F, ehv ? 0.90F : 1.00F"));
-        assertTrue(source.contains("ehv ? 1.00F : 0.65F, ehv ? 0.65F : 0.90F, ehv ? 0.80F : 1.00F"));
+        assertTrue(source.contains("addBeam(bb, matrix, g.origin, g.endpoint, camPos, pulse, smoothTime, s.ehv)"));
+        assertTrue(source.contains("addEndpointGlow(bb, matrix, g.endpoint, camPos, pulse, smoothTime, s.ehv)"));
+        assertTrue(source.contains("outerR = ehv ? 1.00F : 0.14F, outerG = ehv ? 0.18F : 0.56F, outerB = ehv ? 0.56F : 1.00F"));
+        assertTrue(source.contains("midR   = ehv ? 1.00F : 0.44F, midG   = ehv ? 0.48F : 0.88F, midB   = ehv ? 0.78F : 1.00F"));
+        assertTrue(source.contains("coreR  = ehv ? 1.00F : 0.94F, coreG  = ehv ? 0.90F : 0.99F, coreB  = ehv ? 0.96F : 1.00F"));
+        assertTrue(source.contains("outerR = ehv ? 1.00F : 0.24F, outerG = ehv ? 0.24F : 0.72F, outerB = ehv ? 0.62F : 1.00F"));
         assertTrue(source.contains("if (s.ehv)"));
         assertTrue(source.contains("RailgunArcRenderer.spawnImpactSpark(fromArc, toArc, lifetime)"));
         assertTrue(source.contains("RailgunArcRenderer.spawnBeamSpark(fromArc, toArc, lifetime)"));

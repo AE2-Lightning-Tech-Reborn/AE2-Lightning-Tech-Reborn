@@ -1,0 +1,40 @@
+// Actual railgun charging, firing, OpenAL playback and reload in a disposable client.
+allprojects {
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes(['**/RailgunResourcesClientProbe.java'])
+        def fixtureClasses = layout.buildDirectory.dir('classes/java/railgun-resources-client')
+        sourceSets.jdb.output.classesDirs.setFrom(fixtureClasses)
+        tasks.named('compileJdbJava').configure { destinationDirectory.set(fixtureClasses) }
+        configurations.runtimeOnly.dependencies.removeAll { dep ->
+            !(dep.group in ['com.moakiee.thunderbolt', 'appeng', 'org.appliedenergistics', 'mezz.jei',
+                            'io.github.llamalad7'] || (dep.group == 'maven.modrinth' && dep.name == 'ldlib'))
+        }
+        def probeDirectory = project.file('build/railgun-resources-client-forge')
+        def clientWorld = new File(probeDirectory, 'saves/RailgunResourcesQA')
+        def resultName = 'railgun-resources-result.txt'
+        minecraft.runs.client {
+            workingDirectory probeDirectory
+            property 'ae2lt.railgunResourcesProbe', 'true'
+            property 'forge.logging.console.level', 'info'
+            args '--quickPlaySingleplayer', 'RailgunResourcesQA', '--width', '1100', '--height', '800'
+            mods { ae2lt { source sourceSets.jdb } }
+        }
+        tasks.matching { it.name == 'runClient' }.configureEach {
+            doFirst {
+                new File(probeDirectory, resultName).delete()
+                if (!clientWorld.isDirectory()) {
+                    def sourceWorld = project.file('build/phase-flight-lock-forge/world')
+                    if (!sourceWorld.isDirectory()) throw new GradleException('Run the phase flight GameTests first.')
+                    project.copy { from sourceWorld; into clientWorld }
+                }
+                def options = new File(probeDirectory, 'options.txt')
+                if (!options.exists()) options.text = 'onboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\nrenderDistance:3\n'
+            }
+            doLast {
+                def result = new File(probeDirectory, resultName)
+                if (!result.isFile() || !result.text.startsWith('PASS:'))
+                    throw new GradleException('Railgun resource client probe failed: ' + (result.isFile() ? result.text : 'no result'))
+            }
+        }
+    }
+}

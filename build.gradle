@@ -17,6 +17,33 @@ plugins {
 
 apply plugin: 'org.spongepowered.mixin'
 
+// Ordinary compile, test and runtime use the same fixed implementation as acceptance.
+// The step-3 API-only artifact is available only through its explicit compatibility init.
+// Integration init scripts and explicit alternative coordinates remain authoritative.
+def planningCoreArtifact = 'thunderbolt-reborn-forge-1.20.1-gtl-upstream-20261213'
+def planningCoreInputs = file('diagnostics/core-upstream-20261213')
+def planningCoreMaven = new File(planningCoreInputs, 'maven')
+if (thunderbolt_version == '2.0.4'
+        && thunderbolt_artifact_id in ['thunderbolt-reborn-forge-1.20.1-gtl', planningCoreArtifact]) {
+    def moduleDirectory = new File(planningCoreMaven,
+            "com/moakiee/thunderbolt/${planningCoreArtifact}/2.0.4")
+    def fixedCore = new groovy.json.JsonSlurper().parse(new File(planningCoreInputs, 'manifest.json'))
+    ['jar', 'pom'].each { extension ->
+        def expected = fixedCore.artifacts[extension].sha256
+        def artifactFile = new File(moduleDirectory, "${planningCoreArtifact}-2.0.4.${extension}")
+        if (!artifactFile.isFile()) throw new GradleException("Missing fixed planning input: ${artifactFile.name}")
+        def actual = java.security.MessageDigest.getInstance('SHA-256')
+                .digest(artifactFile.bytes).encodeHex().toString()
+        if (actual != expected) throw new GradleException("Fixed planning input hash mismatch: ${artifactFile.name}")
+    }
+    ext.thunderbolt_artifact_id = planningCoreArtifact
+    repositories.maven {
+        name = 'FixedPlanningImplementation'
+        url = planningCoreMaven.toURI()
+        content { includeModule('com.moakiee.thunderbolt', planningCoreArtifact) }
+    }
+}
+
 group = mod_group_id
 def releaseTag = System.getenv('TAG')?.trim()
 version = releaseTag?.startsWith('1.20.1-') ? releaseTag.substring('1.20.1-'.length()) : (releaseTag ?: mod_version)
@@ -205,6 +232,26 @@ mixin {
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 repositories {
+    // ForgeGradle's bundled Maven view can be incomplete even when its remapping
+    // cache already contains the exact requested artifacts. Read that cache in
+    // place; never copy it into, or overwrite, the shared bundled repository.
+    def mappedCache = new File(gradle.gradleUserHomeDir, 'caches/forge_gradle/deobf_dependencies')
+    if (mappedCache.isDirectory()) {
+        maven {
+            name = 'ForgeGradleMappedCache'
+            url = mappedCache.toURI()
+            metadataSources {
+                mavenPom()
+                artifact()
+            }
+            content {
+                // Original release coordinates still use the repositories below.
+                // Keep the mapping suffix and classifiers (notably Veil's slim jar).
+                includeVersionByRegex('.*', '.*', '.+_mapped_' +
+                        java.util.regex.Pattern.quote("${mapping_channel}_${mapping_version}"))
+            }
+        }
+    }
     ivy {
         name = 'UselessModReleases'
         url = 'https://github.com/SorrowMist/UselessMod/releases/download'

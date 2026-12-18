@@ -1,0 +1,61 @@
+// ./gradlew -I scripts/gui-background-client-test.init.gradle -PguiProbeSeed=<test world>/level.dat runClient
+allprojects {
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes(['**/GuiBackgroundClientProbe.java'])
+        configurations.runtimeOnly.dependencies.removeIf { dep ->
+            !(dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics'] || (dep.group == 'maven.modrinth' && dep.name == 'ldlib'))
+        }
+        def scale = providers.gradleProperty('guiProbeScale').getOrElse('2').toInteger()
+        def directory = layout.buildDirectory.dir("gui-background-client/scale-${scale}").get().asFile
+        def report = new File(directory, 'result.txt')
+        def overrideColor = 0xff31a6e4 as int
+        minecraft.runs.client {
+            workingDirectory directory
+            property 'forge.logging.console.level', 'info'
+            property 'ae2lt.guiBackgroundProbe', 'true'
+            property 'ae2lt.guiBackgroundReport', report.absolutePath
+            property 'ae2lt.guiBackgroundOverrideProbe', 'true'
+            property 'ae2lt.guiBackgroundOverrideColor', '0xff31a6e4'
+            args '--username', 'GuiQA', '--quickPlaySingleplayer', 'GuiQA',
+                    '--width', '1200', '--height', '900'
+            mods { ae2lt { source sourceSets.jdb } }
+        }
+        def seed = project.file(providers.gradleProperty('guiProbeSeed')
+                .getOrElse('build/pattern-storage-gametest/world/level.dat'))
+        def prepare = tasks.register('prepareGuiBackgroundProbeWorld') {
+            doLast {
+                if (!seed.isFile()) throw new GradleException('Provide -PguiProbeSeed=<test world>/level.dat')
+                def target = new File(directory, 'saves/GuiQA/level.dat')
+                target.parentFile.mkdirs()
+                if (!target.exists()) java.nio.file.Files.copy(seed.toPath(), target.toPath())
+                def pack = new File(directory, 'resourcepacks/gui-background-probe')
+                new File(pack, 'assets/ae2lt/textures/gui/sprites/frequency').mkdirs()
+                new File(pack, 'pack.mcmeta').text = '{"pack":{"pack_format":15,"description":"GUI background probe"}}'
+                def image = new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+                for (int y = 0; y < image.height; y++) {
+                    for (int x = 0; x < image.width; x++) image.setRGB(x, y, overrideColor)
+                }
+                javax.imageio.ImageIO.write(image, 'png', new File(pack,
+                        'assets/ae2lt/textures/gui/sprites/frequency/card.png'))
+                new File(directory, 'options.txt').text = """onboardAccessibility:false
+tutorialStep:none
+pauseOnLostFocus:false
+renderDistance:3
+lang:zh_cn
+guiScale:${scale}
+resourcePacks:["vanilla","mod_resources","file/gui-background-probe"]
+incompatibleResourcePacks:[]
+"""
+                report.text = 'RUNNING'
+            }
+        }
+        tasks.matching { it.name == 'runClient' }.configureEach {
+            dependsOn prepare
+            doLast {
+                if (!report.isFile() || !report.text.startsWith('PASS:')) {
+                    throw new GradleException("GUI probe failed, inspect ${report}")
+                }
+            }
+        }
+    }
+}

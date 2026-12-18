@@ -30,7 +30,8 @@ public record RailgunFirePacket(
         int tier,
         boolean isMax,
         boolean soundEnabled,
-        float impactRadius) {
+        float impactRadius,
+        boolean impactSoundPlayedOnServer) {
 public void write(FriendlyByteBuf buf) {
         buf.writeUUID(shooterId);
         buf.writeDouble(from.x); buf.writeDouble(from.y); buf.writeDouble(from.z);
@@ -43,6 +44,7 @@ public void write(FriendlyByteBuf buf) {
         buf.writeBoolean(isMax);
         buf.writeBoolean(soundEnabled);
         buf.writeFloat(impactRadius);
+        buf.writeBoolean(impactSoundPlayedOnServer);
     }
 
     public static RailgunFirePacket decode(FriendlyByteBuf buf) {
@@ -58,7 +60,13 @@ public void write(FriendlyByteBuf buf) {
         boolean isMax = buf.readBoolean();
         boolean soundEnabled = buf.readBoolean();
         float impactRadius = buf.readFloat();
-        return new RailgunFirePacket(shooterId, from, first, path, tier, isMax, soundEnabled, impactRadius);
+        boolean impactSoundPlayedOnServer = buf.readBoolean();
+        return new RailgunFirePacket(
+                shooterId, from, first, path, tier, isMax, soundEnabled, impactRadius, impactSoundPlayedOnServer);
+    }
+
+    public boolean shouldPlayImpactSoundLocally() {
+        return soundEnabled && isMax && !impactSoundPlayedOnServer;
     }
 
     public static void handle(RailgunFirePacket p, Supplier<NetworkEvent.Context> ctxSup) {

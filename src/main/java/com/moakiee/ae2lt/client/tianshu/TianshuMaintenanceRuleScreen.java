@@ -10,6 +10,7 @@ import appeng.client.gui.Icon;
 import com.moakiee.ae2lt.client.gui.AE2Button;
 import appeng.client.gui.widgets.AECheckbox;
 import appeng.client.gui.widgets.AETextField;
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import appeng.client.gui.widgets.Scrollbar;
 import appeng.client.gui.widgets.TabButton;
 import appeng.core.localization.ButtonToolTips;
@@ -204,8 +205,9 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
             var entry = draft.reserves.get(index);
             boolean hovered = mouseY >= y && mouseY < y + ROW_HEIGHT - 1
                     && mouseX >= LIST_LEFT && mouseX < LIST_RIGHT;
-            graphics.fill(LIST_LEFT, y, LIST_RIGHT, y + ROW_HEIGHT - 1,
-                    hovered ? 0x553B719F : (row & 1) == 0 ? 0x1EFFFFFF : 0x12000000);
+            var background = hovered ? GuiSprite.TIANSHU_ROW_HOVER
+                    : (row & 1) == 0 ? GuiSprite.TIANSHU_ROW_EVEN : GuiSprite.TIANSHU_ROW_ODD;
+            background.overlay(graphics, LIST_LEFT, y, LIST_RIGHT - LIST_LEFT, ROW_HEIGHT - 1);
             int indent = Math.min(4, entry.depth) * 4;
             graphics.renderItem(entry.key.wrapForDisplayOrFilter(), 11 + indent, y + 1);
             graphics.drawString(font,

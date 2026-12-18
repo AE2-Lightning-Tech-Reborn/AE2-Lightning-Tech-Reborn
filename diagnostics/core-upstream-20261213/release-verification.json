@@ -1,0 +1,19 @@
+{
+  "pinned": {
+    "sha256": "8670fe8183f3d8ae4db69c27cce4be5663a3e46df6707b33c0a5172f23d0edb8",
+    "entryCount": 588,
+    "maximumClassMajorVersion": 61
+  },
+  "rebuilt": {
+    "sha256": "875909254fb1c862ad6f974fa31fd0a40c69f87ee3f313c6641e510300a8c8f9",
+    "entryCount": 588,
+    "maximumClassMajorVersion": 61,
+    "entryDifferencesFromPinned": []
+  },
+  "releaseVerified": {
+    "sha256": "8670fe8183f3d8ae4db69c27cce4be5663a3e46df6707b33c0a5172f23d0edb8",
+    "entryCount": 588,
+    "maximumClassMajorVersion": 61,
+    "entryDifferencesFromPinned": []
+  }
+}

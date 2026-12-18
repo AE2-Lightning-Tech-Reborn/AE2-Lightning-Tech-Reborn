@@ -27,6 +27,7 @@ public final class RailgunClientSessionState {
         RailgunBeamRenderClient.reset();
         RailgunArcRenderer.clear();
         RailgunShockwaveRenderer.clear();
+        RailgunChargeRenderer.clear();
         RailgunCameraShake.clear();
     }
 }

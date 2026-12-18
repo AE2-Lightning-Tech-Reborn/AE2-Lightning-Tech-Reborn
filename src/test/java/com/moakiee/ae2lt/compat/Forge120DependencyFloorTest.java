@@ -28,9 +28,9 @@ class Forge120DependencyFloorTest {
     }
 
     @Test
-    void forgeFloorMatchesRuntimeWithAdvancedAeLivingBreatheEvent() throws Exception {
+    void forgeBuildVersionIsIndependentOfDeclaredRuntimeFloor() throws Exception {
         var properties = properties();
-        assertEquals("47.1.47", properties.getProperty("forge_version"));
+        assertEquals("47.3.10", properties.getProperty("forge_version"));
         assertEquals("[47.1.47,)", properties.getProperty("forge_version_range"));
     }
 

@@ -4,6 +4,7 @@ import appeng.core.definitions.AEParts;
 import appeng.api.config.Actionable;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.storage.StorageCells;
+import appeng.api.storage.cells.StorageCell;
 import com.moakiee.ae2lt.me.key.LightningKey;
 import appeng.api.orientation.RelativeSide;
 import appeng.util.SettingsFrom;
@@ -34,6 +35,19 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 public final class MiningFactoryGameTests {
     private static final BlockPos POS = new BlockPos(2, 2, 2);
     static MiningFactoryBlockEntity fixture(GameTestHelper h, ItemStack tool, int count, int energy) {
+        return fixture(h, tool, count, energy, seededLightningCell(h));
+    }
+
+    private static StorageCell seededLightningCell(GameTestHelper h) {
+        var cell = StorageCells.getCellInventory(new ItemStack(ModItems.LIGHTNING_STORAGE_COMPONENT_II.get()), null);
+        h.assertTrue(cell != null, "Native lightning cell missing");
+        h.assertTrue(cell.insert(LightningKey.HIGH_VOLTAGE, 1000, Actionable.MODULATE, IActionSource.empty()) == 1000,
+                "Failed to seed 1000 lightning");
+        return cell;
+    }
+
+    private static MiningFactoryBlockEntity fixture(GameTestHelper h, ItemStack tool, int count, int energy,
+                                                    StorageCell cell) {
         h.setBlock(POS, ModBlocks.MINING_FACTORY.get());
         MiningFactoryBlockEntity be = (MiningFactoryBlockEntity) h.getBlockEntity(POS);
         be.getInventory().setStackInSlot(0, new ItemStack(Items.IRON_ORE, count));
@@ -50,10 +64,9 @@ public final class MiningFactoryGameTests {
         } catch (ReflectiveOperationException e) {
             throw new AssertionError(e);
         }
-        var cell = StorageCells.getCellInventory(new ItemStack(ModItems.LIGHTNING_STORAGE_COMPONENT_II.get()), null);
-        h.assertTrue(cell != null, "Native lightning cell missing");
-        h.assertTrue(cell.insert(LightningKey.HIGH_VOLTAGE, 1000, Actionable.MODULATE, IActionSource.ofMachine(be)) == 1000, "Failed to seed 1000 lightning");
-        be.getMainNode().getGrid().getStorageService().addGlobalStorageProvider(mounts -> mounts.mount(cell, 0));
+        var grid = be.getMainNode().getGrid();
+        h.assertTrue(grid != null, "Mining fixture grid was not initialized");
+        grid.getStorageService().addGlobalStorageProvider(mounts -> mounts.mount(cell, 0));
         return be;
     }
     static void completeCycle(GameTestHelper h, MiningFactoryBlockEntity be, Runnable assertions) {
@@ -572,27 +585,53 @@ public final class MiningFactoryGameTests {
 
     @GameTest(template = "empty")
     public static void unfinishedProgressPersistsWithoutChargingOrSkippingTicks(GameTestHelper h) {
-        var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 64, 1_000_000);
+        var cell = seededLightningCell(h);
+        var be = fixture(h, new ItemStack(Items.DIAMOND_PICKAXE), 64, 1_000_000, cell);
+        long start = h.getLevel().getGameTime();
         be.processTick();
+        assertUnchargedCycle(h, be, 1);
         h.runAfterDelay(2, () -> {
+            h.assertTrue(h.getLevel().getGameTime() == start + 2, "Expected the third server tick");
             be.processTick();
-            h.assertTrue(be.getProgressTicks() == 3 && output(be, Items.RAW_IRON) == 0, "Expected unfinished cycle");
+            assertUnchargedCycle(h, be, 3);
+            var grid = be.getMainNode().getGrid();
             var saved = be.saveWithFullMetadata();
             be.clearContent();
             be.load(saved);
-            h.assertTrue(be.getProgressTicks() == 3 && be.getInventory().getStackInSlot(0).getCount() == 64, "Reload lost progress or input");
+            var reloadedGrid = be.getMainNode().getGrid();
+            h.assertTrue(reloadedGrid != null, "Reload did not leave a grid for the fixture");
+            if (reloadedGrid != grid) {
+                // AE2 may rebuild the grid on load. The synthetic provider belongs to the old grid.
+                reloadedGrid.getStorageService().addGlobalStorageProvider(mounts -> mounts.mount(cell, 0));
+            }
+            assertUnchargedCycle(h, be, 3);
             be.processTick();
-            h.assertTrue(output(be, Items.RAW_IRON) == 0, "Reload processed twice on the same tick");
+            assertUnchargedCycle(h, be, 3);
         });
         h.runAfterDelay(3, () -> {
+            h.assertTrue(h.getLevel().getGameTime() == start + 3, "Expected the fourth server tick");
             be.processTick();
-            h.assertTrue(be.getProgressTicks() == 4 && output(be, Items.RAW_IRON) == 0, "Reload shortened the cycle");
+            assertUnchargedCycle(h, be, 4);
         });
         h.runAfterDelay(4, () -> {
+            h.assertTrue(h.getLevel().getGameTime() == start + 4, "Expected the fifth server tick");
             be.processTick();
-            h.assertTrue(output(be, Items.RAW_IRON) == 64 && be.getInventory().getStackInSlot(1).getDamageValue() == 64, "Resumed cycle failed to commit once");
+            be.processTick();
+            h.assertTrue(be.getProgressTicks() == 0 && be.getInventory().getStackInSlot(0).isEmpty()
+                    && output(be, Items.RAW_IRON) == 64 && be.getInventory().getStackInSlot(1).getDamageValue() == 64
+                    && be.getEnergyStorage().getEnergyStored() == 1_000_000 - 64 * 256
+                    && be.getAvailableLightning() == 999, "Resumed cycle failed to commit exactly once");
             h.succeed();
         });
+    }
+
+    private static void assertUnchargedCycle(GameTestHelper h, MiningFactoryBlockEntity be, int progress) {
+        h.assertTrue(be.getProgressTicks() == progress, "Expected unfinished progress " + progress
+                + ", got " + be.getProgressTicks() + " (" + be.getStatus() + ")");
+        h.assertTrue(be.getInventory().getStackInSlot(0).getCount() == 64
+                && be.getInventory().getStackInSlot(1).getDamageValue() == 0
+                && be.getEnergyStorage().getEnergyStored() == 1_000_000 && be.getAvailableLightning() == 1000
+                && output(be, Items.RAW_IRON) == 0, "Unfinished cycle changed input, tool, energy, lightning or output");
     }
 
     @GameTest(template = "empty")

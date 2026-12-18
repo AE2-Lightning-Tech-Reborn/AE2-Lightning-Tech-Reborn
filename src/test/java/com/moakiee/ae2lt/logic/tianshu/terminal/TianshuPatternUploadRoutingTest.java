@@ -87,8 +87,9 @@ class TianshuPatternUploadRoutingTest {
         String matrixStorage = Files.readString(Path.of(
                 "src/main/java/com/moakiee/ae2lt/blockentity/MatrixPatternStorageBlockEntity.java"));
 
-        assertTrue(screen.contains(
-                "new TianshuUploadTargetScreen<>(this, directUploadRequested)"));
+        assertTrue(screen.contains("new TianshuUploadTargetScreen<>(this)"));
+        assertTrue(screen.contains("!menu.hasFreshDirectUploadTargets()"),
+                "automatic target selection must wait for the matching reply");
         assertTrue(menu.contains(
                 "!= TianshuPatternUploadRouting.Route.PROCESSING_PROVIDER"));
         assertTrue(matrixStorage.contains(

@@ -10,6 +10,8 @@ public enum PhaseFlightMode {
     CREATIVE_FLIGHT_ONLY("creative_flight_only", 2),
     OFF("off", 0);
 
+    public static final PhaseFlightMode DEFAULT = CREATIVE_FLIGHT_ONLY;
+
     private final String id;
     private final byte serializedValue;
 
@@ -38,14 +40,15 @@ public enum PhaseFlightMode {
         if (tag instanceof ByteTag byteTag) {
             return switch (byteTag.getAsByte()) {
                 case 0 -> OFF;
+                case 1 -> ALL;
                 case 2 -> CREATIVE_FLIGHT_ONLY;
-                default -> ALL;
+                default -> DEFAULT;
             };
         }
         if (tag instanceof StringTag stringTag) {
             return fromId(stringTag.getAsString());
         }
-        return ALL;
+        return DEFAULT;
     }
 
     public static PhaseFlightMode fromId(String id) {
@@ -56,6 +59,6 @@ public enum PhaseFlightMode {
                 }
             }
         }
-        return ALL;
+        return DEFAULT;
     }
 }

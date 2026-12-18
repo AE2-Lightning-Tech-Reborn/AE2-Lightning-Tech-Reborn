@@ -74,13 +74,13 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
     private int defaultAliasIndex = -1;
     private int focusedIndex = -1;
     private int requestedRevision;
+    private final int targetRequest;
     private boolean queryRefresh = true;
     private boolean awaitingTargets = true;
     private boolean awaitingUpload;
     private boolean uploadFailed;
     private boolean updatingAliasField;
     private boolean configuredAliasInserted;
-    private boolean directUploadAttempted;
     private boolean initialAliasSelectionPending;
     private String aliasBeforeManagement;
     private String configuredAlias = "";
@@ -88,11 +88,6 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
     private Component uploadTargetName = Component.empty();
 
     public TianshuUploadTargetScreen(AEBaseScreen<M> parent) {
-        this(parent, false);
-    }
-
-    public TianshuUploadTargetScreen(
-            AEBaseScreen<M> parent, boolean directUploadRequested) {
         this(parent, STYLE, false);
     }
 
@@ -150,12 +145,11 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
 
         if (aliasEditor) {
             uploadMenu.cancelPendingClientUpload();
-            directUploadAttempted = true;
             defaultAliases.clear();
         }
 
         requestedRevision = uploadMenu.getUploadTargetsRevision();
-        uploadMenu.requestUploadTargets();
+        targetRequest = uploadMenu.requestUploadTargets();
     }
 
     private void setConfiguredAlias(String alias) {
@@ -236,7 +230,7 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
         super.containerTick();
         if (uploadMenu.getUploadTargetsRevision() != requestedRevision) {
             requestedRevision = uploadMenu.getUploadTargetsRevision();
-            awaitingTargets = false;
+            if (uploadMenu.hasReceivedUploadTargets(targetRequest)) awaitingTargets = false;
             queryRefresh = true;
         }
         if (awaitingUpload && uploadMenu.uploadState == 1) {
@@ -252,7 +246,7 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
         }
         if (awaitingUpload && uploadMenu.uploadState == 3) {
             awaitingUpload = false;
-            uploadFailed = true;
+            showUploadFailure();
             requestedRevision = uploadMenu.getUploadTargetsRevision();
             queryRefresh = true;
         }
@@ -261,7 +255,6 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
             queryRefresh = false;
             rebuildDefaultAliasTooltip();
             rebuildFilteredTargets();
-            tryDirectUpload();
         }
     }
 
@@ -292,17 +285,6 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
 
     private static boolean matches(TianshuUploadTargetData target, String query) {
         return TianshuUploadTargetMatcher.matches(target, query);
-    }
-
-    private void tryDirectUpload() {
-        if (aliasEditor || directUploadAttempted || awaitingTargets || awaitingUpload) {
-            return;
-        }
-        directUploadAttempted = true;
-        var selected = TianshuUploadTargetMatcher.automaticCandidate(uploadMenu.getUploadTargets(),
-                AE2LTClientConfig.uploadMatchMode(),
-                AE2LTClientConfig.findUploadAlias(sourceField.getValue()), aliasField.getValue(), machineIds);
-        if (selected != null) select(new IndexedTarget(-1, selected), true);
     }
 
     @Override
@@ -520,27 +502,32 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
         returnToParent();
     }
 
-    private void select(IndexedTarget selected) { select(selected, false); }
-
-    private void select(IndexedTarget selected, boolean automatic) {
+    private void select(IndexedTarget selected) {
         if (aliasEditor) {
             bindAliasFromTarget(selected);
             return;
         }
-        if (selected.target().availableSlots() <= 0) {
-            uploadFailed = true;
+        if (awaitingTargets || selected.target().availableSlots() <= 0) {
+            showUploadFailure();
             return;
         }
         awaitingUpload = true;
         uploadFailed = false;
         uploadTargetName = selected.target().group().name().copy();
-        uploadMenu.uploadTianshuPatternToTarget(selected.target().group(), automatic);
+        uploadMenu.uploadTianshuPatternToTarget(selected.target().group());
+    }
+
+    private void showUploadFailure() {
+        uploadFailed = true;
+        if (minecraft.player != null) {
+            minecraft.player.displayClientMessage(
+                    Component.translatable("ae2lt.tianshu.upload.failed"), false);
+        }
     }
 
     private void addMapping() {
         if (awaitingUpload) return;
         uploadMenu.cancelPendingClientUpload();
-        directUploadAttempted = true;
         initialAliasSelectionPending = false;
         String source = sourceField.getValue().strip();
         String alias = aliasField.getValue().strip();
@@ -580,7 +567,6 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
 
     private void openAliasManagement() {
         if (awaitingUpload) return;
-        directUploadAttempted = true;
         initialAliasSelectionPending = false;
         aliasBeforeManagement = AE2LTClientConfig.findUploadAlias(sourceField.getValue());
         switchToScreen(new TianshuUploadAliasManagementScreen<>(this, sourceField.getValue(), aliasField.getValue()));

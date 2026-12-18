@@ -40,6 +40,7 @@ final class EmiInteractiveMultiblockWidget extends Widget
     private Screen ownerScreen;
     private float screenOriginX;
     private float screenOriginY;
+    private boolean pendingSelection;
 
     EmiInteractiveMultiblockWidget(MultiblockStructureRecipe recipe, int width, int height) {
         this.recipe = recipe;
@@ -89,6 +90,13 @@ final class EmiInteractiveMultiblockWidget extends Widget
 
     @Override
     public boolean mouseClicked(int mouseX, int mouseY, int button) {
+        // EMI dispatches clicks on press. Wait for release before inspecting a cell so
+        // a camera drag leaves the current selection alone, as it does in JEI.
+        boolean handled = preview.handleMouseClick(mouseX, mouseY, button, true);
+        pendingSelection = button == 0 && preview.inViewport(mouseX, mouseY);
+        if (pendingSelection) {
+            return handled;
+        }
         SlotWidget slot = preview.getSlotUnderMouse(mouseX, mouseY)
                 .map(this::slotFor)
                 .orElse(null);
@@ -108,6 +116,18 @@ final class EmiInteractiveMultiblockWidget extends Widget
 
     boolean handleMouseDragged(int mouseX, int mouseY, int button, double dragX, double dragY) {
         return preview.handleMouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    static void releaseSelection(Screen screen, double mouseX, double mouseY) {
+        var widget = activeWidget.get();
+        if (widget != null && widget.ownerScreen == screen && widget.pendingSelection) {
+            widget.pendingSelection = false;
+            double x = mouseX - widget.screenOriginX;
+            double y = mouseY - widget.screenOriginY;
+            if (widget.preview.inViewport(x, y)) {
+                widget.preview.handleMouseClick(x, y, 0, false);
+            }
+        }
     }
 
     boolean handleMouseScrolled(int mouseX, int mouseY, double scrollX, double scrollY) {
@@ -161,7 +181,7 @@ final class EmiInteractiveMultiblockWidget extends Widget
     public void drawMaterialSlot(GuiGraphics guiGraphics, int index, int x, int y) {
         var material = recipe.materials().get(index);
         SlotWidget slot = new SlotWidget(EmiStack.of(material.block()), x, y)
-                .appendTooltip(Component.translatable("jei.ae2lt.multiblock.count", material.count()));
+                .appendTooltip(Component.translatable("jei.ae2lt.multiblock.total", material.count()));
         if (!material.note().getString().isEmpty()) {
             slot.appendTooltip(material.note());
         }

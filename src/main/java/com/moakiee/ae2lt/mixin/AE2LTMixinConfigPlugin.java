@@ -48,6 +48,9 @@ public final class AE2LTMixinConfigPlugin implements IMixinConfigPlugin {
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         int separator = mixinClassName.lastIndexOf('.');
         String simpleName = separator >= 0 ? mixinClassName.substring(separator + 1) : mixinClassName;
+        if (mixinClassName.startsWith("com.moakiee.ae2lt.mixin.nativetree.")) {
+            return supportsNativeTreeCounting();
+        }
         if (simpleName.equals("ForgeFluxNetworkTelemetryMixin")) return isModLoaded("appflux") && isModLoaded("fluxnetworks");
         if (simpleName.equals("OmniUpgradesAE2CompatMixin")) return isModLoaded("omni_upgrades");
         String requiredMod = REQUIRED_MODS.get(simpleName);
@@ -55,6 +58,17 @@ public final class AE2LTMixinConfigPlugin implements IMixinConfigPlugin {
             return true;
         }
         return isTargetPresent(requiredMod, targetClassName);
+    }
+
+    private static boolean supportsNativeTreeCounting() {
+        var loadingMods = LoadingModList.get();
+        if (loadingMods == null) return false;
+        var ae2 = loadingMods.getModFileById("ae2");
+        var gtl = loadingMods.getModFileById("gtlcore");
+        return ae2 != null && ae2.getMods().stream().anyMatch(mod -> mod.getModId().equals("ae2")
+                && mod.getVersion().toString().equals("15.4.10"))
+                && (gtl == null || gtl.getMods().stream().anyMatch(mod -> mod.getModId().equals("gtlcore")
+                        && mod.getVersion().toString().equals("1.2.3.0-fix8")));
     }
 
     private static boolean isModLoaded(String modId) {

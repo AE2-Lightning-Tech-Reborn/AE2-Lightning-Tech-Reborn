@@ -470,7 +470,18 @@ public final class OmniversalTerminalGameTests {
                         "Full furnace retains the paid encoded pattern");
                 helper.assertTrue(storage.getAvailableStacks().get(AEItemKey.of(AEItems.BLANK_PATTERN)) == 6,
                         "Failed upload must not also refund the retained item");
-                menu.selectOmniversalPattern(UselessModCompat.icon());
+                var previousDraft = menu.omniversalDraft;
+                var icon = UselessModCompat.icon();
+                helper.assertTrue(!icon.isEmpty() && !UselessModCompat.isOmniversalPattern(icon), "Fixture uses the ordinary icon");
+                menu.selectOmniversalPattern(icon);
+                helper.assertTrue(menu.omniversalDraft.equals(previousDraft), "Ordinary icon does not trigger selection");
+                var unbound = pattern.copy();
+                var dataType = com.sorrowmist.useless.core.component.UComponents.OMNIVERSAL_PATTERN_DATA.get();
+                helper.assertTrue(ComponentAccess.remove(unbound, dataType) != null
+                                && UselessModCompat.isOmniversalPattern(unbound)
+                                && ProcessingPatternPayload.read(unbound) != null,
+                        "Fixture removes only the binding from the native pattern");
+                menu.selectOmniversalPattern(unbound);
                 helper.assertTrue(menu.omniversalDraft.isEmpty(), "Invalid selection clears the previous binding");
                 int ack = menu.triggeredUploadAck;
                 menu.encode();

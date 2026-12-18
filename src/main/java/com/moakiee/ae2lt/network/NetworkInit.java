@@ -14,6 +14,7 @@ import com.moakiee.ae2lt.network.railgun.RailgunRecoilFxPacket;
 import com.moakiee.ae2lt.network.tianshu.MaintenanceEditorSyncPacket;
 import com.moakiee.ae2lt.network.tianshu.MaintenanceSummarySyncPacket;
 import com.moakiee.ae2lt.network.tianshu.ClosedLoopResultPagePacket;
+import com.moakiee.ae2lt.network.tianshu.EncodeUnencodedLoopPacket;
 import com.moakiee.ae2lt.network.tianshu.OpenMaintenanceEditorPacket;
 import com.moakiee.ae2lt.network.tianshu.RequestClosedLoopResultPagePacket;
 import com.moakiee.ae2lt.network.tianshu.RequestUploadTargetsPacket;
@@ -42,7 +43,9 @@ public final class NetworkInit {
     // Version 13 adds the omniversal pattern selection packet.
     // Version 14 requires executable exact reports in native AE2 confirmation packets.
     // Version 15 appends remote device management packets.
-    private static final String PROTOCOL_VERSION = "15";
+    // Version 16 correlates upload target queries and replies.
+    // Version 17 appends closed-loop candidate encoding requests.
+    private static final String PROTOCOL_VERSION = "17";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             id("main"),
             () -> PROTOCOL_VERSION,
@@ -419,6 +422,13 @@ public final class NetworkInit {
         CHANNEL.registerMessage(nextPacketId++, NetworkManagementSyncPacket.class,
                 (p, b) -> p.write(b), NetworkManagementSyncPacket::decode,
                 NetworkManagementSyncPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(
+                nextPacketId++,
+                EncodeUnencodedLoopPacket.class,
+                EncodeUnencodedLoopPacket::write,
+                EncodeUnencodedLoopPacket::decode,
+                EncodeUnencodedLoopPacket::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
     }
 
     public static ResourceLocation id(String path) {

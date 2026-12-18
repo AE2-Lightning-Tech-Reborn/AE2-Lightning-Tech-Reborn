@@ -19,6 +19,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod.EventBusSubscriber;
 import net.minecraftforge.event.RegisterCommandsEvent;
@@ -66,6 +67,7 @@ public final class OmniversalTerminalClientProbe {
         private static int setup(ServerPlayer player) {
             var level = player.serverLevel();
             BlockPos cable = new BlockPos(0, 100, 0);
+            level.setBlockAndUpdate(cable.south(2), Blocks.STONE.defaultBlockState());
             player.teleportTo(.5, 101, 2.5);
             player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
             level.setBlockAndUpdate(cable.north(), AEBlocks.WIRELESS_ACCESS_POINT.block().defaultBlockState());

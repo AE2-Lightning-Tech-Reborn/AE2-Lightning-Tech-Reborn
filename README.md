@@ -4,7 +4,7 @@
 
 An [Applied Energistics 2](https://github.com/AppliedEnergistics/Applied-Energistics-2) addon that introduces a lightning energy system, advanced machines, and overloaded network components.
 
-> Requires AE2 and Thunderbolt Core Reborn · Built for Minecraft 1.20.1 / Forge 47.1.47+
+> Requires AE2 and Thunderbolt Core Reborn · Minecraft 1.20.1 · Default build: Forge 47.3.10
 
 This branch is the maintained Forge 1.20.1 GTL port, including a compatibility layer enabled when GTLCore is loaded. The primary project targets newer Minecraft and NeoForge versions; behavior changes are ported back where the 1.20.1 APIs support them.
 
@@ -25,7 +25,7 @@ This branch is the maintained Forge 1.20.1 GTL port, including a compatibility l
 | Mod | Requirement |
 |-----|-------------|
 | Minecraft 1.20.1 | Required |
-| Forge 47.1.47+ | Required |
+| Forge 47.1.47+ | Declared runtime minimum |
 | Applied Energistics 2 15.4.10+ | Required |
 | Thunderbolt Core Reborn GTL 2.0.4 to `<2.1.0` | Required |
 | JEI or EMI, Jade | Optional integration |
@@ -34,22 +34,22 @@ This branch is the maintained Forge 1.20.1 GTL port, including a compatibility l
 
 Optional integrations are isolated and are not required for normal startup.
 
-Useless Mod 20.2.4.10 requires Forge 47.3.10+ and LDLib `>=1.0.52.a,<1.0.53` when used with this addon. The default development dependencies remain on the GTL baseline; use a matching dependency profile for this optional integration.
+The default build uses Forge 47.3.10; the declared runtime range remains `[47.1.47,)`. Useless Mod 20.2.4.10 requires Forge 47.3.10+ and LDLib `>=1.0.52.a,<1.0.53` when used with this addon. Use that dependency profile for this optional integration instead of the default GTL LDLib baseline.
 
-Use the matching Thunderbolt build from its `1.20.1_GTL` branch with crafting-planner injection, prepared batch admission, and the default Radium NBT compatibility fix. The Maven coordinate is `com.moakiee.thunderbolt:thunderbolt-reborn-forge-1.20.1-gtl:2.0.4`. Before a development build, publish the matching dependency to your local Maven repository; this project resolves `mavenLocal()` first. Keep the GTL artifact coordinate separate from ordinary Forge builds so their mapped caches cannot overwrite one another.
+The default build resolves [Thunderbolt Core Reborn GTL](diagnostics/core-upstream-20261213/README.md) from the Maven repository included here. Gradle verifies the JAR and POM for `com.moakiee.thunderbolt:thunderbolt-reborn-forge-1.20.1-gtl-upstream-20261213:2.0.4` against their SHA-256 hashes. No local Maven publication is required. For deployment, use the matching Core JAR on both sides. See the [tested versions and checksums](diagnostics/gtl-aggregate-20261218.md).
 
 ## Build
 
-Use Java 17 and run:
+Run the build and tests from the repository root with Java 17.
 
 ```powershell
-.\gradlew.bat test build
+.\gradlew.bat jarJar reobfJarJar check
 ```
 
-The default build's distributable artifact is `build/libs/ae2lt-forge-1.20.1-gtl-2.1.3-beta1.jar`.
+The default build's distributable artifact is `build/libs/ae2lt-forge-1.20.1-gtl-2.1.3-beta3.jar`.
 The `-slim.jar` artifact is an intermediate development artifact and must not be distributed.
 
-This build uses GTL network protocol `15`; update clients and servers together.
+Update clients and servers together for GTL network protocol `17`.
 
 ## Public API
 

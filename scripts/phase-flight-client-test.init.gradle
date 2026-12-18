@@ -1,0 +1,43 @@
+// Run normally, then with -PphaseProbeResume=true to verify the saved player inventory.
+allprojects {
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes(['**/PhaseFlightClientProbe.java'])
+        def fixtureClasses = layout.buildDirectory.dir('classes/java/phase-flight-client')
+        sourceSets.jdb.output.classesDirs.setFrom(fixtureClasses)
+        tasks.named('compileJdbJava').configure { destinationDirectory.set(fixtureClasses) }
+        configurations.runtimeOnly.dependencies.removeAll { dep ->
+            !(dep.group in ['com.moakiee.thunderbolt', 'appeng', 'org.appliedenergistics', 'mezz.jei',
+                            'io.github.llamalad7'] || (dep.group == 'maven.modrinth' && dep.name == 'ldlib'))
+        }
+        def probeDirectory = project.file('build/phase-flight-client-forge')
+        def clientWorld = new File(probeDirectory, 'saves/PhaseFlightQA')
+        def resume = providers.gradleProperty('phaseProbeResume').getOrElse('false')
+        def resultName = resume == 'true' ? 'phase-resume-result.txt' : 'phase-client-result.txt'
+        minecraft.runs.client {
+            workingDirectory probeDirectory
+            property 'ae2lt.phaseClientProbe', 'true'
+            property 'ae2lt.phaseClientResume', resume
+            property 'forge.logging.console.level', 'info'
+            args '--quickPlaySingleplayer', 'PhaseFlightQA', '--width', '1100', '--height', '800'
+            mods { ae2lt { source sourceSets.jdb } }
+        }
+        tasks.matching { it.name == 'runClient' }.configureEach {
+            doFirst {
+                new File(probeDirectory, resultName).delete()
+                if (!clientWorld.isDirectory()) {
+                    if (resume == 'true') throw new GradleException('Run the movement probe before resuming its world.')
+                    def sourceWorld = project.file('build/phase-flight-lock-forge/world')
+                    if (!sourceWorld.isDirectory()) throw new GradleException('Run the phase flight GameTests first.')
+                    project.copy { from sourceWorld; into clientWorld }
+                }
+                def options = new File(probeDirectory, 'options.txt')
+                if (!options.exists()) options.text = 'onboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\nrenderDistance:3\n'
+            }
+            doLast {
+                def result = new File(probeDirectory, resultName)
+                if (!result.isFile() || !result.text.startsWith('PASS:'))
+                    throw new GradleException('Phase flight client probe failed: ' + (result.isFile() ? result.text : 'no result'))
+            }
+        }
+    }
+}

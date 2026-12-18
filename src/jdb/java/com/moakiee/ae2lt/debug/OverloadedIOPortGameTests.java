@@ -560,16 +560,197 @@ public final class OverloadedIOPortGameTests {
         });
     }
     @GameTest(template="pigmee_station_empty",timeoutTicks=200)
+    public static void partitionedCellFindsLastKeyOnFirstCycle(GameTestHelper h) {
+        fixture(h, be -> {
+            var network = new Store();
+            BuiltInRegistries.ITEM.stream().filter(i -> i != Items.AIR).limit(1000)
+                    .forEach(i -> network.amounts.put(AEItemKey.of(i), 123L));
+            mount(be, network);
+            var ordered = new ArrayList<AEKey>();
+            for (var entry : be.getMainNode().getGrid().getStorageService().getCachedInventory()) {
+                ordered.add(entry.getKey());
+            }
+            var target = ordered.get(ordered.size()-1);
+            var stack = AEItems.ITEM_CELL_256K.stack();
+            var config = ((ICellWorkbenchItem) stack.getItem()).getConfigInventory(stack);
+            config.setStack(0, new GenericStack(target, 1));
+            setMode(be, OperationMode.FILL, FullnessMode.HALF);
+            be.getInternalInventory().setItemDirect(0, stack);
+            tick(be);
+            var cell = StorageCells.getCellInventory(stack, null);
+            h.assertTrue(cell.getAvailableStacks().get(target) == 123 && network.amounts.size() == 999,
+                    "precise partition reaches the thousandth key in one cycle");
+            h.assertTrue(network.extractCalls == 2, "only the target is simulated and extracted");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template="pigmee_station_empty",timeoutTicks=160)
+    public static void fillIntersectsPartitionAndFilter(GameTestHelper h) {
+        fixture(h, be -> {
+            var network = new Store();
+            var dirt = AEItemKey.of(Items.DIRT);
+            var coal = AEItemKey.of(Items.COAL);
+            for (var key : List.of(STONE, dirt, coal)) network.amounts.put(key, 50L);
+            mount(be, network);
+            var stack = AEItems.ITEM_CELL_1K.stack();
+            var config = ((ICellWorkbenchItem) stack.getItem()).getConfigInventory(stack);
+            config.setStack(0, new GenericStack(STONE, 1));
+            config.setStack(1, new GenericStack(dirt, 1));
+            be.getFilterInventory().setItemDirect(0, filter(false, false, dirt, coal));
+            setMode(be, OperationMode.FILL, FullnessMode.HALF);
+            be.getInternalInventory().setItemDirect(0, stack);
+            tick(be);
+            h.assertTrue(network.amounts.equals(Map.of(STONE, 50L, coal, 50L))
+                    && StorageCells.getCellInventory(stack, null).getAvailableStacks().get(dirt) == 50,
+                    "only the intersection enters the real cell");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template="pigmee_station_empty",timeoutTicks=160)
+    public static void fuzzyFillFindsVariantsOnce(GameTestHelper h) {
+        fixture(h, be -> {
+            var network = new Store();
+            var pick = new ItemStack(Items.DIAMOND_PICKAXE);
+            var pristine = AEItemKey.of(pick.copy());
+            pick.setDamageValue(25);
+            var damaged = AEItemKey.of(pick);
+            for (var key : List.of(STONE, pristine, damaged)) network.amounts.put(key, 10L);
+            mount(be, network);
+            var destination = new Store();
+            be.getFilterInventory().setItemDirect(0, filter(false, true, pristine, damaged));
+            setMode(be, OperationMode.FILL, FullnessMode.HALF);
+            be.getInternalInventory().setItemDirect(0, cell(destination));
+            tick(be);
+            h.assertTrue(destination.amounts.equals(Map.of(pristine, 10L, damaged, 10L))
+                    && network.extractCalls == 4, "overlapping fuzzy candidates are deduplicated");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template="pigmee_station_empty",timeoutTicks=160)
+    public static void fillSharesProbeAndTransferLimitsAcrossAllInputs(GameTestHelper h) {
+        fixture(h, be -> {
+            var network = new Store();
+            BuiltInRegistries.ITEM.stream().filter(i -> i != Items.AIR).limit(100)
+                    .forEach(i -> network.amounts.put(AEItemKey.of(i), 10 * BASE_CAP));
+            mount(be, network);
+            setMode(be, OperationMode.FILL, FullnessMode.HALF);
+            var cells = new ArrayList<Store>();
+            for (int slot = 0; slot < 6; slot++) {
+                var destination = new Store();
+                destination.insert = false;
+                cells.add(destination);
+                be.getInternalInventory().setItemDirect(slot, cell(destination));
+            }
+            tick(be);
+            h.assertTrue(cells.stream().mapToInt(c -> c.probes).sum() == 256
+                    && cells.stream().allMatch(c -> c.probes == 42 || c.probes == 43)
+                    && network.extractCalls == 0 && be.getLastBatches() == 0,
+                    "six cells share local probes fairly without spending any network batches");
+            cells.forEach(c -> c.insert = true);
+            h.runAfterDelay(5, () -> {
+                tick(be);
+                h.assertTrue(cells.stream().filter(c -> !c.amounts.isEmpty()).count() == 4
+                        && cells.stream().flatMap(c -> c.amounts.values().stream()).mapToLong(Long::longValue).sum()
+                        == 4 * BASE_CAP, "only four capped batches across six cells");
+            });
+            h.runAfterDelay(15, () -> {
+                tick(be);
+                var received = new HashMap<AEKey, Long>();
+                for (var cell : cells) {
+                    h.assertTrue(cell.amounts.values().stream().mapToLong(Long::longValue).sum() == 2 * BASE_CAP,
+                            "three four-batch rounds must give each slot two batches");
+                    cell.amounts.forEach((key, amount) -> received.merge(key, amount, Long::sum));
+                }
+                h.assertTrue(network.amounts.size() == 100, "no test key should be depleted");
+                network.amounts.forEach((key, remaining) -> h.assertTrue(
+                        remaining + received.getOrDefault(key, 0L) == 10 * BASE_CAP,
+                        "fill changed the total quantity of " + key));
+                h.succeed();
+            });
+        });
+    }
+
+    @GameTest(template="pigmee_station_empty",timeoutTicks=160)
+    public static void fillResumesAtPowerBlockedKeyBeforeHalfEjection(GameTestHelper h) {
+        h.setBlock(POS, ModBlocks.OVERLOADED_IO_PORT.get());
+        h.setBlock(POS.below(), AEBlocks.ENERGY_CELL.block());
+        var battery = (appeng.blockentity.networking.EnergyCellBlockEntity) h.getBlockEntity(POS.below());
+        battery.injectAEPower(10_000, Actionable.MODULATE);
+        var be = (OverloadedIOPortBlockEntity) h.getBlockEntity(POS);
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(be.getMainNode().isActive(), "finite energy network boots"))
+                .thenExecute(() -> {
+                    var network = new Store();
+                    network.amounts.put(STONE, 100L);
+                    network.amounts.put(AEItemKey.of(Items.DIRT), 100L);
+                    mount(be, network);
+                    var grid = be.getMainNode().getGrid();
+                    var keys = grid.getStorageService().getCachedInventory().iterator();
+                    keys.next();
+                    var destination = new Store();
+                    destination.only = keys.next().getKey();
+                    setMode(be, OperationMode.FILL, FullnessMode.HALF);
+                    be.getInternalInventory().setItemDirect(0, cell(destination));
+                    var energy = grid.getEnergyService();
+                    energy.extractAEPower(energy.getStoredPower(), Actionable.MODULATE, PowerMultiplier.ONE);
+                    tick(be);
+                    h.assertTrue(be.getStatus() == OverloadedIOPortBlockEntity.Status.NO_POWER
+                            && !be.getInternalInventory().getStackInSlot(0).isEmpty()
+                            && destination.amounts.isEmpty() && network.amounts.size() == 2,
+                            "power loss keeps the last key pending without ejecting the cell");
+                    int blockedProbes = destination.probes;
+                    battery.injectAEPower(10_000, Actionable.MODULATE);
+                    h.runAfterDelay(5, () -> {
+                        tick(be);
+                        h.assertTrue(destination.amounts.equals(Map.of(destination.only, 100L))
+                                && destination.probes == blockedProbes + 3 && network.amounts.size() == 1,
+                                "resumes on the blocked key without repeating the rejected prefix");
+                        h.succeed();
+                    });
+                });
+    }
+
+    @GameTest(template="pigmee_station_empty",timeoutTicks=160)
+    public static void fillRetriesCappedKeyAndContinuesScanning(GameTestHelper h) {
+        fixture(h, be -> {
+            var network = new Store();
+            BuiltInRegistries.ITEM.stream().filter(i -> i != Items.AIR).limit(800)
+                    .forEach(i -> network.amounts.put(AEItemKey.of(i), 3 * BASE_CAP));
+            mount(be, network);
+            var destination = new Store();
+            var keys = be.getMainNode().getGrid().getStorageService().getCachedInventory();
+            destination.only = keys.iterator().next().getKey();
+            setMode(be, OperationMode.FILL, FullnessMode.HALF);
+            be.getInternalInventory().setItemDirect(0, cell(destination));
+            tick(be);
+            h.assertTrue(destination.amounts.getOrDefault(destination.only, 0L) == BASE_CAP, "first capped batch");
+            h.runAfterDelay(5, () -> {
+                tick(be);
+                h.assertTrue(destination.amounts.get(destination.only) == 2 * BASE_CAP && destination.probes == 516,
+                        "retry consumes one probe and leaves the remaining probes for the cursor");
+            });
+            h.runAfterDelay(10, () -> {
+                tick(be);
+                h.assertTrue(destination.amounts.get(destination.only) == 3 * BASE_CAP && destination.probes == 774,
+                        "capped key keeps progressing while the scan continues");
+                h.succeed();
+            });
+        });
+    }
+
+    @GameTest(template="pigmee_station_empty",timeoutTicks=200)
     public static void blockedPrefixEventuallyReachesLateNetworkKey(GameTestHelper h) {
         fixture(h,be->{
             for(int i=0;i<4;i++)be.getUpgrades().setItemDirect(i,AEItems.SPEED_CARD.stack());
-            var network=new Store();BuiltInRegistries.ITEM.stream().filter(i->i!=Items.AIR).limit(36)
+            var network=new Store();BuiltInRegistries.ITEM.stream().filter(i->i!=Items.AIR).limit(300)
                     .forEach(i->network.amounts.put(AEItemKey.of(i),123L));mount(be,network);
             var ordered=new ArrayList<AEKey>();for(var e:be.getMainNode().getGrid().getStorageService().getCachedInventory())ordered.add(e.getKey());
             var destination=new Store();destination.only=ordered.get(ordered.size() - 1);
             setMode(be,OperationMode.FILL,FullnessMode.HALF);be.getInternalInventory().setItemDirect(0,cell(destination));tick(be);
             h.assertTrue(!be.getInternalInventory().getStackInSlot(0).isEmpty(),"budget exhaustion cannot prematurely eject HALF cell");
-            h.assertTrue(destination.probes==4,"rejected keys spend all four base attempts");
+            h.assertTrue(destination.probes==256 && network.extractCalls==0,"256 local rejections without network extraction");
             h.runAfterDelay(60,()->{h.assertTrue(destination.amounts.getOrDefault(destination.only,0L)==123,"late key reached through rejected prefix");h.succeed();});
         });
     }
@@ -638,7 +819,7 @@ public final class OverloadedIOPortGameTests {
     public static void newlyArrivedTypeIsCheckedBeforeHalfEjection(GameTestHelper h) {
         fixture(h,be->{
             for(int i=0;i<4;i++)be.getUpgrades().setItemDirect(i,AEItems.SPEED_CARD.stack());
-            var network=new Store();BuiltInRegistries.ITEM.stream().filter(i->i!=Items.AIR && i!=Items.DIAMOND).limit(12)
+            var network=new Store();BuiltInRegistries.ITEM.stream().filter(i->i!=Items.AIR && i!=Items.DIAMOND).limit(300)
                     .forEach(i->network.amounts.put(AEItemKey.of(i),123L));mount(be,network);
             var destination=new Store();destination.only=AEItemKey.of(Items.DIAMOND);
             setMode(be,OperationMode.FILL,FullnessMode.HALF);be.getInternalInventory().setItemDirect(0,cell(destination));tick(be);
@@ -731,15 +912,15 @@ public final class OverloadedIOPortGameTests {
         });
     }
     @GameTest(template="pigmee_station_empty",timeoutTicks=160)
-    public static void rejectedKeysSpendMatrixBudgetWithoutPrematureHalfEjection(GameTestHelper h) {
+    public static void matrixScanStopsAt1024BeforeHalfEjection(GameTestHelper h) {
         fixture(h,be->{
             be.getMatrixInventory().setItemDirect(0,new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get(),8));
-            var network=new Store();BuiltInRegistries.ITEM.stream().filter(i->i!=Items.AIR).limit(20)
+            var network=new Store();BuiltInRegistries.ITEM.stream().filter(i->i!=Items.AIR).limit(1050)
                     .forEach(i->network.amounts.put(AEItemKey.of(i),123L));mount(be,network);
             var ordered=new ArrayList<AEKey>();for(var e:be.getMainNode().getGrid().getStorageService().getCachedInventory())ordered.add(e.getKey());
             var destination=new Store();destination.only=ordered.get(ordered.size()-1);setMode(be,OperationMode.FILL,FullnessMode.HALF);
             be.getInternalInventory().setItemDirect(0,cell(destination));tick(be);
-            h.assertTrue(destination.probes==16 && destination.amounts.isEmpty() && !be.getInternalInventory().getStackInSlot(0).isEmpty(),"sixteen rejected types exhaust budget without completing HALF");
+            h.assertTrue(destination.probes==1024 && destination.amounts.isEmpty() && !be.getInternalInventory().getStackInSlot(0).isEmpty(),"1024 rejected types exhaust budget without completing HALF");
             h.runAfterDelay(5,()->{tick(be);
                 h.assertTrue(destination.amounts.getOrDefault(destination.only,0L)==123 && !be.getInternalInventory().getStackInSlot(0).isEmpty(),"next round reaches late key and retains a progressing HALF cell");h.succeed();});
         });

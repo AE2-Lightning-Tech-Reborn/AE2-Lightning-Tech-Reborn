@@ -34,6 +34,9 @@ final class LdlibMultiblockScene {
 
     private float framedZoom = 8.0F;
     private int visibleKey = Integer.MIN_VALUE;
+    private Set<BlockPos> visiblePositions = Set.of();
+    private BlockPos focusedPosition;
+    private net.minecraft.world.level.block.Block highlightedBlock;
 
     LdlibMultiblockScene(MultiblockStructureRecipe recipe, int width, int height) {
         TrackedDummyWorld world = new TrackedDummyWorld();
@@ -88,9 +91,10 @@ final class LdlibMultiblockScene {
         if (renderer == null) {
             return;
         }
-        if (visibleKey != this.visibleKey) {
+        Set<BlockPos> visible = new HashSet<>(visiblePositions);
+        if (visibleKey != this.visibleKey || !visible.equals(this.visiblePositions)) {
             this.visibleKey = visibleKey;
-            Set<BlockPos> visible = new HashSet<>(visiblePositions);
+            this.visiblePositions = visible;
             Set<BlockPos> hidden = new HashSet<>(cells.keySet());
             hidden.removeAll(visible);
             // LDLib 1's blocked set only skips drawing. Picking and face culling read the world.
@@ -142,6 +146,21 @@ final class LdlibMultiblockScene {
                 right.y * dragX * move + up.y * dragY * move,
                 right.z * dragX * move + up.z * dragY * move);
         scene.setCenter(center);
+    }
+
+    void focus(MultiblockStructureRecipe.Cell cell, net.minecraft.world.level.block.Block highlight) {
+        BlockPos position = cell == null ? null : cell.localPos();
+        if (java.util.Objects.equals(position, focusedPosition) && highlight == highlightedBlock) {
+            return;
+        }
+        focusedPosition = position;
+        highlightedBlock = highlight;
+        var highlighted = cells.values().stream()
+                .filter(candidate -> candidate.localPos().equals(position)
+                        || highlight != null && candidate.state().is(highlight))
+                .map(MultiblockStructureRecipe.Cell::localPos)
+                .toList();
+        scene.setRenderedCore(highlighted);
     }
 
     void resetCamera() {

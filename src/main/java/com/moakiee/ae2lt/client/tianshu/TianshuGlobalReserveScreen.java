@@ -7,6 +7,7 @@ import appeng.api.client.AEKeyRendering;
 import appeng.client.gui.AESubScreen;
 import appeng.client.gui.Icon;
 import appeng.client.gui.widgets.AETextField;
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import appeng.client.gui.widgets.Scrollbar;
 import appeng.client.gui.widgets.TabButton;
 import appeng.core.localization.ButtonToolTips;
@@ -261,8 +262,9 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
             var summary = entries.get(index).summary();
             boolean hovered = localMouseX >= LIST_LEFT && localMouseX < LIST_RIGHT
                     && localMouseY >= y && localMouseY < y + ROW_HEIGHT - 1;
-            graphics.fill(LIST_LEFT, y, LIST_RIGHT, y + ROW_HEIGHT - 1,
-                    hovered ? 0x553B719F : (row & 1) == 0 ? 0x1EFFFFFF : 0x12000000);
+            var background = hovered ? GuiSprite.TIANSHU_ROW_HOVER
+                    : (row & 1) == 0 ? GuiSprite.TIANSHU_ROW_EVEN : GuiSprite.TIANSHU_ROW_ODD;
+            background.overlay(graphics, LIST_LEFT, y, LIST_RIGHT - LIST_LEFT, ROW_HEIGHT - 1);
             graphics.fill(12, y + 8, 16, y + 12, badgeColor(summary));
             graphics.renderItem(summary.key().wrapForDisplayOrFilter(), 18, y + 2);
             graphics.drawString(font,

@@ -258,7 +258,8 @@ public final class RailgunFireService {
                 hits,
                 effectivePulseRadius,
                 impactRadius,
-                settings.soundEnabled());
+                settings.soundEnabled(),
+                settings.terrainDestruction() && AE2LTCommonConfig.railgunTerrainDestructionEnabled());
     }
 
     public static void applyAll(ServerLevel level, ServerPlayer player, List<RailgunChainResolver.Hit> hits, DamageContext ctx) {
@@ -350,7 +351,7 @@ public final class RailgunFireService {
     private static void broadcastFire(ServerLevel level, ServerPlayer player, Vec3 from, Vec3 firstHit,
                                       RailgunChargeTier tier, List<RailgunChainResolver.Hit> hits,
                                       double effectivePulseRadius, double impactRadius,
-                                      boolean soundEnabled) {
+                                      boolean soundEnabled, boolean impactSoundPlayedOnServer) {
         List<Vec3> chainPath = new ArrayList<>();
         Vec3 prev = firstHit;
         for (var h : hits) {
@@ -372,7 +373,8 @@ public final class RailgunFireService {
             impactR = Math.max(impactR, effectivePulseRadius);
         }
         var pkt = new RailgunFirePacket(
-                player.getUUID(), from, firstHit, chainPath, tier.ordinal(), tier.isMax(), soundEnabled, (float) impactR);
+                player.getUUID(), from, firstHit, chainPath, tier.ordinal(), tier.isMax(), soundEnabled,
+                (float) impactR, impactSoundPlayedOnServer);
         NetworkHandler.sendToTrackingChunk(level, player.chunkPosition(), pkt);
     }
 

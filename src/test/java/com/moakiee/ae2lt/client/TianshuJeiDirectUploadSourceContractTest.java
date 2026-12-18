@@ -44,6 +44,6 @@ class TianshuJeiDirectUploadSourceContractTest {
         assertTrue(closeRecipeViewer >= 0 && openPicker > closeRecipeViewer,
                 "ambiguous JEI uploads must replace the restored parent with the picker immediately");
         assertTrue(terminalScreen.contains(
-                "switchToScreen(new TianshuUploadTargetScreen<>(this, true))"));
+                "switchToScreen(new TianshuUploadTargetScreen<>(this))"));
     }
 }

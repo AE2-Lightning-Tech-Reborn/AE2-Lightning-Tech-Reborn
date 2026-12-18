@@ -13,6 +13,7 @@ import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuEncodingMode;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuPatternTerminalHost;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalState;
 import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
+import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
@@ -32,6 +33,15 @@ public final class TianshuPatternEncodingTerminalPart extends PatternEncodingTer
             MODEL_BASE, MODEL_ON, MODEL_STATUS_HAS_CHANNEL);
 
     private final TianshuTerminalState terminalState = new TianshuTerminalState();
+    private UUID recipeContextId;
+
+    public UUID recipeContextId() {
+        if (recipeContextId == null) {
+            recipeContextId = UUID.randomUUID();
+            markForSave();
+        }
+        return recipeContextId;
+    }
 
     public TianshuPatternEncodingTerminalPart(IPartItem<?> partItem) {
         super(partItem);
@@ -121,11 +131,13 @@ public final class TianshuPatternEncodingTerminalPart extends PatternEncodingTer
     public void readFromNBT(CompoundTag data) {
         super.readFromNBT(data);
         terminalState.read(data, TianshuTerminalState.NbtFormat.PART);
+        recipeContextId = data.hasUUID("ae2ltRecipeContextId") ? data.getUUID("ae2ltRecipeContextId") : null;
     }
 
     @Override
     public void writeToNBT(CompoundTag data) {
         super.writeToNBT(data);
         terminalState.write(data, TianshuTerminalState.NbtFormat.PART);
+        if (recipeContextId != null) data.putUUID("ae2ltRecipeContextId", recipeContextId);
     }
 }

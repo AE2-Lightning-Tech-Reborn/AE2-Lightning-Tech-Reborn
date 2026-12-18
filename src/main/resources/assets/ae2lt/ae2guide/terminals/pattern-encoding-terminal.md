@@ -30,7 +30,7 @@ Only two features require a formed Tianshu Supercomputer: uploading closed-loop 
 
 The terminal never rebinds to a different Tianshu while it stays open. If the locked Tianshu goes offline or unforms, the related actions simply fail; close and reopen the terminal to pick a target again.
 
-The Closed-Loop Pattern Storage installed in the bound Tianshu's cooling-compatible positions appears as an extra pattern inventory in the terminal's network-content list. The entry is shown only while the structure is formed and its port is online. Each Closed-Loop Pattern Storage provides **36** closed-loop pattern slots, and installed storages add up. Closed-loop patterns can be taken out of the list for inspection or editing; returning them to the storage requires the terminal's upload function.
+The Closed-Loop Pattern Storage installed in the bound Tianshu's cooling-compatible positions appears as an extra pattern inventory in the terminal's network-content list. The entry is shown only while the structure is formed and its port is online. Each Closed-Loop Pattern Storage provides **36** closed-loop pattern slots, and installed storages add up. Take patterns from the list for inspection or editing and use the terminal's upload function to return them remotely. You can also right-click the storage block to insert or remove closed-loop patterns directly, even when the Tianshu is offline or unformed.
 
 <a name="processing-patterns"></a>
 

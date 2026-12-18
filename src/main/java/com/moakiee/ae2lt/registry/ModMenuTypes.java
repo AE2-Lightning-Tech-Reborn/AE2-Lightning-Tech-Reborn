@@ -23,6 +23,7 @@ import com.moakiee.ae2lt.menu.PigmeeSynthesisStationMenu;
 import com.moakiee.ae2lt.menu.TeslaCoilMenu;
 import com.moakiee.ae2lt.menu.TianshuSupercomputerControllerMenu;
 import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
+import com.moakiee.ae2lt.menu.TianshuPatternStorageMenu;
 import com.moakiee.ae2lt.menu.TianshuWirelessPatternEncodingTermMenu;
 import com.moakiee.ae2lt.menu.TianshuSeedStorageMenu;
 import com.moakiee.ae2lt.menu.VoidCellMenu;
@@ -62,6 +63,10 @@ public final class ModMenuTypes {
     public static final RegistryObject<MenuType<TianshuSeedStorageMenu>>
             TIANSHU_SEED_STORAGE = MENU_TYPES.register(
                     "closed_loop_seed_storage", () -> TianshuSeedStorageMenu.TYPE);
+
+    public static final RegistryObject<MenuType<TianshuPatternStorageMenu>>
+            TIANSHU_PATTERN_STORAGE = MENU_TYPES.register(
+                    "closed_loop_pattern_storage", () -> TianshuPatternStorageMenu.TYPE);
 
     public static final RegistryObject<MenuType<OverloadPatternEncoderMenu>>
             OVERLOAD_PATTERN_ENCODER = MENU_TYPES.register(

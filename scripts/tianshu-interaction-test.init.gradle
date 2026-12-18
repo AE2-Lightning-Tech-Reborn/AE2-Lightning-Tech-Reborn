@@ -1,0 +1,23 @@
+// Consume step 1's immutable Core artifact without excluding ForgeGradle's generated mapped repo.
+gradle.beforeProject { project ->
+    def diagnostic = (project.findProperty('tianshuDiagnosticCore') ?: 'false').toBoolean()
+    def artifact = diagnostic ? 'thunderbolt-reborn-forge-1.20.1-gtl-timeout-v1-6fd69676'
+            : 'thunderbolt-reborn-forge-1.20.1-gtl-tianshu-contract-v1-5926ab84'
+    def expectedHash = diagnostic ? '264bfa52cca1c23f02b66a62ef8169d32f05998bd09d709520fd39050dcebc75'
+            : '45aef6aa6106ff5fde47857a3cce2da3b144aa8ef17a93e6928a18fc094994f1'
+    def location = project.findProperty('thunderboltContractRepo')
+    if (!location || project.findProperty('thunderbolt_artifact_id') != artifact
+            || project.findProperty('thunderbolt_version') != '2.0.4') {
+        throw new GradleException('Select the fixed tianshu contract repository, artifact and version')
+    }
+    def jar = new File(location.toString(), "com/moakiee/thunderbolt/${artifact}/2.0.4/${artifact}-2.0.4.jar")
+    def sha = java.security.MessageDigest.getInstance('SHA-256').digest(jar.bytes).encodeHex().toString()
+    if (sha != expectedHash) {
+        throw new GradleException('Frozen Core artifact hash mismatch')
+    }
+    project.repositories.maven {
+        name = 'TianshuInteractionContract'
+        url = project.uri(location)
+        content { includeVersion('com.moakiee.thunderbolt', artifact, '2.0.4') }
+    }
+}

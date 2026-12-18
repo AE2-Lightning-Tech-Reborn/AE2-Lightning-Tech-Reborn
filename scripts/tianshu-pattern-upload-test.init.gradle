@@ -2,7 +2,7 @@
 allprojects {
     afterEvaluate {
         sourceSets.jdb.java.destinationDirectory.set(layout.buildDirectory.dir('classes/java/tianshuPatternUploadGameTest'))
-        sourceSets.jdb.java.setIncludes(['**/TianshuPatternUploadGameTests.java'])
+        sourceSets.jdb.java.setIncludes(['**/TianshuPatternUploadGameTests.java', '**/TianshuJdbHarness.java'])
         minecraft.runs.gameTestServer {
             workingDirectory project.layout.buildDirectory.dir('tianshu-pattern-upload-gametest').get().asFile
             property 'forge.enabledGameTestNamespaces', 'ae2lt_upload_retention'

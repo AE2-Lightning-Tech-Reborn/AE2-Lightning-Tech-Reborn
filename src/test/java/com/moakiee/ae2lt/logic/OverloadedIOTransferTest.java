@@ -83,9 +83,61 @@ class OverloadedIOTransferTest {
         assertEquals(7, source.count);
     }
 
+    @Test
+    void fillRejectsLocallyBeforeCheckingNetworkOrPower() {
+        var network = new Storage(20, 20) {
+            @Override
+            public long extract(AEKey key, long amount, Actionable mode, IActionSource action) {
+                throw new AssertionError("A full cell must not probe network storage");
+            }
+        };
+        var cell = new Storage(5, 5);
+        var result = OverloadedIOTransfer.fill(network, cell, AEItemKey.of(Items.STONE),
+                IActionSource.empty(), (amount, mode, multiplier) -> { throw new AssertionError("No payment"); }, 12);
+        assertEquals(new OverloadedIOTransfer.Result(0, 0, false), result);
+    }
+
+    @Test
+    void fillCanRetryTheSameKeyAfterPowerReturns() {
+        var network = new Storage(20, 20);
+        var cell = new Storage(0, 20);
+        var key = AEItemKey.of(Items.STONE);
+        var blocked = OverloadedIOTransfer.fill(network, cell, key, IActionSource.empty(),
+                (amount, mode, multiplier) -> 0, 12);
+        assertEquals(new OverloadedIOTransfer.Result(0, 0, true), blocked);
+        assertEquals(20, network.count);
+        assertEquals(0, cell.count);
+
+        var resumed = OverloadedIOTransfer.fill(network, cell, key, IActionSource.empty(),
+                (amount, mode, multiplier) -> amount, 12);
+        assertEquals(new OverloadedIOTransfer.Result(12, 0, false), resumed);
+        assertEquals(8, network.count);
+        assertEquals(12, cell.count);
+    }
+
+    @Test
+    void fillRefundsOnlyTheRejectedPartAndReportsAnyUnreturnedAmount() {
+        for (long refundLimit : new long[]{7, 4, 0}) {
+            var network = new Storage(20, 20);
+            network.commitLimit = refundLimit;
+            var cell = new Storage(0, 20);
+            cell.commitLimit = 5;
+            var result = OverloadedIOTransfer.fill(network, cell, AEItemKey.of(Items.STONE),
+                    IActionSource.empty(), (amount, mode, multiplier) -> amount, 12);
+
+            assertEquals(5, cell.count);
+            assertEquals(cell.count, result.inserted());
+            assertEquals(8 + refundLimit, network.count);
+            assertEquals(7 - refundLimit, result.remainder());
+            assertEquals(20, network.count + cell.count + result.remainder());
+            assertFalse(result.powerBlocked());
+        }
+    }
+
     private static class Storage implements MEStorage {
         long count;
         final long capacity;
+        long commitLimit = Long.MAX_VALUE;
 
         Storage(long count, long capacity) {
             this.count = count;
@@ -101,7 +153,10 @@ class OverloadedIOTransferTest {
         @Override
         public long insert(AEKey key, long amount, Actionable mode, IActionSource action) {
             long accepted = Math.min(amount, capacity - count);
-            if (mode == Actionable.MODULATE) count += accepted;
+            if (mode == Actionable.MODULATE) {
+                accepted = Math.min(accepted, commitLimit);
+                count += accepted;
+            }
             return accepted;
         }
 

@@ -1,0 +1,52 @@
+{
+  "snapshotSha256": "28cf548a8661399571f73da9dcda544f352786d3e06eff1f6375c42ff0e6732d",
+  "normalizedProductionJavaMatches": 291,
+  "normalization": "CRLF to LF; historical manifest hashes preserve original snapshot bytes",
+  "frozenWholeFiles": {
+    "src/main/java/com/moakiee/thunderbolt/api/crafting/PlanningOutcome.java": {
+      "snapshotSha256": "452b54343119ddb47a8c2b0a31c5051eca516d45c93fed0be9daac5df11cf565",
+      "normalizedSha256": "452b54343119ddb47a8c2b0a31c5051eca516d45c93fed0be9daac5df11cf565"
+    },
+    "src/main/java/com/moakiee/thunderbolt/api/crafting/PlanningFailureException.java": {
+      "snapshotSha256": "e4711a5e4dcc2ed501b5f67435d0ce74b9a52ce4d94ee5793eddf6e86737cef8",
+      "normalizedSha256": "e4711a5e4dcc2ed501b5f67435d0ce74b9a52ce4d94ee5793eddf6e86737cef8"
+    },
+    "src/main/java/com/moakiee/thunderbolt/api/crafting/PlanningDiagnosticSnapshot.java": {
+      "snapshotSha256": "a0b53742d61b6b1ea391cde6d0975b1423690bdf627f6f629e4fc1eadf6fd98e",
+      "normalizedSha256": "bdbe8946e0b25fae9b7e8106f66873d5f931dd6b2fc24890c9870edf414a43ee"
+    },
+    "src/main/java/com/moakiee/thunderbolt/api/crafting/PlanningExitException.java": {
+      "snapshotSha256": "819e689ae949648c1b7947fe6316865031067c85759482fa6169a2c98c38ea4c",
+      "normalizedSha256": "7686707e95d1a02963e87ad0dc786dfbc760174886556889505dae2d28208fba"
+    },
+    "src/main/java/com/moakiee/thunderbolt/api/crafting/PlanningAttempt.java": {
+      "snapshotSha256": "9f2ae3c7e2e794cac4f14aebb3358c0ea7151ed6a97c1d4413344e4a929c006f",
+      "normalizedSha256": "0fd514aa46df7a1594a59dabe11dfeeae24384525b07142b0525d9be61f75c15"
+    },
+    "src/main/java/com/moakiee/thunderbolt/api/crafting/PlanningAttemptContext.java": {
+      "snapshotSha256": "e4f84460b1e35ad980120cd27b3a3a3cc880aa7fc008c243165897dd53778c6e",
+      "normalizedSha256": "b21c3da39747665d724fd653be90355d554f7ed059e5c98227a3e4231accbfc7"
+    },
+    "src/main/java/com/moakiee/thunderbolt/api/crafting/ExactCraftingBackend.java": {
+      "snapshotSha256": "0f1a18a7f0d46007a2727dbd5ffffaa8015c9809a2b4cd635172b72da8661576",
+      "normalizedSha256": "4168c87840faa14a04fa994cd0f4a33e3f8b6b64918ca7943061a7bd0c9cd1e9"
+    },
+    "src/main/java/com/moakiee/thunderbolt/api/crafting/ExactCraftingPlan.java": {
+      "snapshotSha256": "13e473cad55878fa335babac439227f7743d268781fcbb79fe620f8d0256014d",
+      "normalizedSha256": "bc9067b9cc3b42e5309c395ad9109896977c40ea166f575fa52dd6e6996eda6c"
+    },
+    "src/main/java/com/moakiee/thunderbolt/core/crafting/algorithm/CraftingAlgorithmCalculationStatus.java": {
+      "snapshotSha256": "a58461db4d10d858646342756fde775347f0768d62b137484300090def03bce3",
+      "normalizedSha256": "486af7e454ae8cde47fb40f7f59c6cca50623c9e63c9df38f9726ae9495bb0c4"
+    }
+  },
+  "frozenSections": [
+    {
+      "file": "src/main/java/com/moakiee/thunderbolt/core/crafting/big/BigCraftingPlanner.java",
+      "start": "    public record Result<K>(",
+      "endExclusive": "    public static <K> Result<K> plan(",
+      "normalization": "UTF-8 LF",
+      "sha256": "c8350ecd6bd3a21ed61aefd078b602479bbb0cd22e05a6d29cb77255796a0590"
+    }
+  ]
+}

@@ -35,7 +35,6 @@ import mezz.jei.api.gui.handlers.IGuiClickableArea;
 import mezz.jei.api.gui.handlers.IGuiContainerHandler;
 import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.registration.IGuiHandlerRegistration;
-import mezz.jei.api.registration.IModIngredientRegistration;
 import mezz.jei.api.registration.IRecipeCatalystRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
@@ -77,16 +76,6 @@ public class JEIPlugin implements IModPlugin {
     public void onRuntimeUnavailable() {
         JeiBookmarkAccessImpl.clearRuntime();
         com.moakiee.ae2lt.client.compat.JeiRecipeTransferMetadata.setRuntime(null);
-    }
-
-    @Override
-    public void registerIngredients(IModIngredientRegistration registration) {
-        // 1.20.1 JEI has no ingredient codec parameter (added in 1.21).
-        registration.register(
-                LightningJeiIngredients.TYPE,
-                LightningJeiIngredients.INGREDIENTS,
-                LightningJeiIngredients.HELPER,
-                LightningJeiIngredients.RENDERER);
     }
 
     @Override

@@ -127,6 +127,8 @@ public class TianshuPatternEncodingTermMenu extends PatternEncodingTermMenu impl
     public int triggeredUploadAck;
     @GuiSync(146)
     public boolean canUndoUpload;
+    @GuiSync(147)
+    public String recipeContextTerminalId = "";
     /** 0=none, 1=member cannot be decoded, 2=other invalid closed-loop declaration. */
     @GuiSync(125)
     public int closedLoopEncodeState;
@@ -194,14 +196,17 @@ public class TianshuPatternEncodingTermMenu extends PatternEncodingTermMenu impl
     private ItemStack lastAutoUploadContents = ItemStack.EMPTY;
     private List<TianshuUploadTargetData> uploadTargetGroups = List.of();
     private int uploadTargetsRevision;
+    private static final java.util.concurrent.atomic.AtomicInteger UPLOAD_REQUEST_SEQUENCE =
+            new java.util.concurrent.atomic.AtomicInteger();
+    private int uploadTargetRequestId;
+    private int receivedUploadTargetRequestId;
     private boolean pendingTriggeredUpload;
     private boolean pendingDirectUpload;
     private int pendingTriggeredUploadUntil;
     private int expectedTriggeredUploadAck;
     private boolean directUploadTargetsRequested;
-    private int expectedDirectUploadTargetRevision;
-    private final com.moakiee.ae2lt.logic.tianshu.terminal.TianshuPatternUploadUndo uploadUndo =
-            new com.moakiee.ae2lt.logic.tianshu.terminal.TianshuPatternUploadUndo();
+    private int expectedDirectUploadTargetRequestId;
+    private final com.moakiee.ae2lt.logic.tianshu.terminal.TianshuPatternUploadUndo uploadUndo;
     /** Prevents a committed encoding result from being mistaken for a manually inserted pattern. */
     private boolean ae2EncodingInProgress;
     /** Exact encoded stack that still represents one blank pattern extracted by this menu. */
@@ -224,6 +229,17 @@ public class TianshuPatternEncodingTermMenu extends PatternEncodingTermMenu impl
             MenuType<?> type, int id, Inventory inventory, TianshuPatternTerminalHost host) {
         super(type, id, inventory, host, true);
         this.tianshuHost = host;
+        this.uploadUndo = com.moakiee.ae2lt.logic.tianshu.terminal.TianshuPatternUploadUndo.forPlayer(inventory.player);
+        if (isServerSide()) {
+            if (host instanceof com.moakiee.ae2lt.part.TianshuPatternEncodingTerminalPart part) {
+                recipeContextTerminalId = part.recipeContextId().toString();
+            } else if (host instanceof appeng.api.implementations.menuobjects.ItemMenuHost itemHost) {
+                var tag = itemHost.getItemStack().getOrCreateTag();
+                String key = "ae2ltRecipeContextId";
+                if (!tag.hasUUID(key)) tag.putUUID(key, java.util.UUID.randomUUID());
+                recipeContextTerminalId = tag.getUUID(key).toString();
+            }
+        }
         this.maintenanceSession = new TianshuMaintenanceSession(this, this::resolveBoundTianshu,
                 () -> tianshuSelectionRevision, action -> sendClientAction("maintenanceAction", action));
         omniversalInputs = appeng.util.ConfigInventory.configStacks(null, getProcessingInputSlots().length, this::persistOmniversalSlots, true);
@@ -379,7 +395,6 @@ public class TianshuPatternEncodingTermMenu extends PatternEncodingTermMenu impl
     @Override
     public void removed(Player player) {
         if (isServerSide()) {
-            uploadUndo.clear();
             lastAutoUploadPattern = lastAutoUploadContents = ItemStack.EMPTY;
             if (closedLoopDraftDirty && tianshuMode == TianshuEncodingMode.CLOSED_LOOP) {
                 rebuildClosedLoopDraft();
@@ -436,7 +451,7 @@ public class TianshuPatternEncodingTermMenu extends PatternEncodingTermMenu impl
     public boolean hasFreshDirectUploadTargets() {
         return isClientSide()
                 && directUploadTargetsRequested
-                && uploadTargetsRevision != expectedDirectUploadTargetRevision;
+                && receivedUploadTargetRequestId == expectedDirectUploadTargetRequestId;
     }
 
     /**
@@ -445,11 +460,10 @@ public class TianshuPatternEncodingTermMenu extends PatternEncodingTermMenu impl
      * every provider as unwritable when the result slot was initially empty.
      */
     public boolean requestDirectUploadTargetsAfterEncoding() {
-        if (!isClientSide() || !hasPendingDirectUpload() || !hasTriggeredUploadAck()) return false;
+        if (!isClientSide() || !hasTriggeredUploadAck()) return false;
         if (!directUploadTargetsRequested) {
-            expectedDirectUploadTargetRevision = uploadTargetsRevision;
             directUploadTargetsRequested = true;
-            requestUploadTargets();
+            expectedDirectUploadTargetRequestId = requestUploadTargetsWithId();
         }
         return true;
     }
@@ -472,6 +486,8 @@ public class TianshuPatternEncodingTermMenu extends PatternEncodingTermMenu impl
     public void clearClientUploadSelectionState() {
         if (!isClientSide()) return;
         cancelPendingClientUpload();
+        uploadTargetRequestId = 0;
+        receivedUploadTargetRequestId = 0;
         uploadTargetGroups = List.of();
         uploadTargetsRevision++;
     }
@@ -1321,24 +1337,45 @@ public class TianshuPatternEncodingTermMenu extends PatternEncodingTermMenu impl
         broadcastChanges();
     }
 
-    public void requestUploadTargets() {
+    public int requestUploadTargets() {
+        return requestUploadTargetsWithId();
+    }
+
+    private int requestUploadTargetsWithId() {
         if (isClientSide()) {
-            PacketSender.sendToServer(new RequestUploadTargetsPacket(containerId));
+            uploadTargetRequestId = UPLOAD_REQUEST_SEQUENCE.updateAndGet(previous -> previous == Integer.MAX_VALUE ? 1 : previous + 1);
+            PacketSender.sendToServer(new RequestUploadTargetsPacket(containerId, uploadTargetRequestId));
         }
+        return uploadTargetRequestId;
     }
 
     public void sendUploadTargets(ServerPlayer player) {
+        sendUploadTargets(player, 0);
+    }
+
+    public void sendUploadTargets(ServerPlayer player, int requestId) {
         if (!isServerSide() || player == null) return;
         refreshUploadTargetsNow();
         PacketSender.sendToPlayer(player,
-                new UploadTargetsSyncPacket(containerId, boundUploadRevision, uploadTargetGroups));
+                new UploadTargetsSyncPacket(containerId, boundUploadRevision, uploadTargetGroups, requestId));
     }
 
-    public void receiveUploadTargets(List<TianshuUploadTargetData> targets, int revision) {
+    public void receiveUploadTargets(List<TianshuUploadTargetData> targets, int revision, int requestId) {
         if (!isClientSide()) return;
+        if (requestId == 0) {
+            if (uploadTargetRequestId != 0 || directUploadTargetsRequested) return;
+        } else {
+            if (requestId != uploadTargetRequestId) return;
+            uploadTargetRequestId = 0;
+            receivedUploadTargetRequestId = requestId;
+        }
         boundUploadRevision = revision;
         uploadTargetGroups = targets == null ? List.of() : List.copyOf(targets);
         uploadTargetsRevision++;
+    }
+
+    public boolean hasReceivedUploadTargets(int requestId) {
+        return requestId > 0 && receivedUploadTargetRequestId == requestId;
     }
 
     public List<TianshuUploadTargetData> getUploadTargets() {

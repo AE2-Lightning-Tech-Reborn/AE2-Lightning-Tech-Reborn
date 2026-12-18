@@ -24,6 +24,8 @@ import appeng.menu.SlotSemantics;
 import appeng.menu.me.common.GridInventoryEntry;
 import appeng.parts.encoding.EncodingMode;
 import appeng.api.stacks.AEItemKey;
+import com.moakiee.ae2lt.config.AE2LTClientConfig;
+import com.moakiee.ae2lt.config.TianshuUploadMatchMode;
 import com.moakiee.ae2lt.logic.tianshu.terminal.ProcessingPatternEncodingType;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuEncodingMode;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuPatternUploadRouting;
@@ -212,13 +214,7 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
             modePanels.get(mode).setVisible(modeSelected);
         }
         modeTabs.forEach((mode, button) -> button.setSelected(mode == selected));
-        if (menu.hasTriggeredUploadAck()
-                && TianshuRecipeTransferContext.isEncodingResultReady(
-                        menu, firstEncodedPattern())
-                && menu.consumeTriggeredUpload()) {
-            openUploadScreen(menu.consumeDirectUploadRequest());
-            return;
-        }
+        if (tryTriggeredUpload()) return;
         boolean processing = selected == TianshuEncodingMode.PROCESSING;
         boolean shifted = hasShiftDown();
         processingModeButtons.forEach(control -> {
@@ -269,33 +265,45 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
                 .map(Slot::getItem).filter(item -> !item.isEmpty()).findFirst().orElse(ItemStack.EMPTY);
     }
 
-    private void openUploadScreen(boolean directUploadRequested) {
+    private boolean tryTriggeredUpload() {
+        if (!menu.hasTriggeredUploadAck()) return false;
         var stack = firstEncodedPattern();
-        if (stack.isEmpty()) return;
-        // The server is authoritative for validating a closed-loop payload. Routing by the
-        // item type here keeps the shared upload button responsive even when the client cannot
-        // decode a registry-backed payload and lets the server report a proper upload failure.
-        if (stack.getItem() instanceof ClosedLoopPatternItem
-                || com.moakiee.ae2lt.integration.useless.UselessModCompat.isOmniversalPattern(stack)) {
-            menu.uploadEncodedPattern();
-            return;
-        }
-        var route = minecraft.level != null
+        if (!TianshuRecipeTransferContext.isEncodingResultReady(menu, stack)) return false;
+        var route = stack.getItem() instanceof ClosedLoopPatternItem
+                ? TianshuPatternUploadRouting.Route.CLOSED_LOOP_STORAGE
+                : minecraft.level != null
                 ? TianshuPatternUploadRouting.classify(stack, minecraft.level)
                 : TianshuPatternUploadRouting.Route.INVALID;
+        var autoTarget = route == TianshuPatternUploadRouting.Route.PROCESSING_PROVIDER
+                && AE2LTClientConfig.uploadMatchMode() != TianshuUploadMatchMode.OFF;
+        if (autoTarget && (!menu.requestDirectUploadTargetsAfterEncoding() || !menu.hasFreshDirectUploadTargets())) return false;
+        var target = autoTarget ? TianshuDirectUploadClient.automaticTarget(menu) : null;
+        if (!menu.consumeTriggeredUpload()) return false;
+        menu.consumeDirectUploadRequest();
         switch (route) {
-            case CLOSED_LOOP_STORAGE, CRAFTING_ASSEMBLER, OMNIVERSAL_FURNACE -> menu.uploadEncodedPattern();
-            case PROCESSING_PROVIDER -> switchToScreen(
-                    new TianshuUploadTargetScreen<>(this, directUploadRequested));
+            case OMNIVERSAL_FURNACE -> menu.uploadEncodedPattern();
+            case CLOSED_LOOP_STORAGE, CRAFTING_ASSEMBLER -> {
+                menu.uploadEncodedPattern();
+                TianshuDirectUploadClient.awaitResult(menu, null);
+            }
+            case PROCESSING_PROVIDER -> {
+                if (target != null) {
+                    menu.uploadTianshuPatternToTarget(target.group(), true);
+                    TianshuDirectUploadClient.awaitResult(menu, target.group().name());
+                } else {
+                    switchToScreen(new TianshuUploadTargetScreen<>(this));
+                }
+            }
             case INVALID -> { }
         }
+        return true;
     }
 
     /** Opens the provider picker immediately after a recipe viewer restores this parent screen. */
     public boolean openDirectUploadFallback() {
         if (!menu.consumeTriggeredUpload()) return false;
         if (!menu.consumeDirectUploadRequest()) return false;
-        switchToScreen(new TianshuUploadTargetScreen<>(this, true));
+        switchToScreen(new TianshuUploadTargetScreen<>(this));
         return true;
     }
 
@@ -483,6 +491,12 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
         public GridInventoryEntry getEntry() {
             return repo.hasPower() ? findNetworkBlankPatternEntry() : null;
         }
+    }
+
+    @Override
+    public void removed() {
+        TianshuRecipeTransferContext.remember(menu);
+        super.removed();
     }
 
     @Override

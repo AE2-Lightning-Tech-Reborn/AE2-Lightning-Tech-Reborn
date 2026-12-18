@@ -151,6 +151,7 @@ public final class MultiblockStructureRecipes {
                 MatrixMultiblockTemplate.SIZE_X,
                 MatrixMultiblockTemplate.SIZE_Y,
                 MatrixMultiblockTemplate.SIZE_Z,
+                MatrixMultiblockTemplate.CONTROLLER_LOCAL,
                 cells,
                 materialOrder);
     }
@@ -263,6 +264,7 @@ public final class MultiblockStructureRecipes {
                 TianshuMultiblockTemplate.SIZE,
                 TianshuMultiblockTemplate.SIZE,
                 TianshuMultiblockTemplate.SIZE,
+                TianshuMultiblockTemplate.CONTROLLER,
                 cells,
                 materialOrder);
     }

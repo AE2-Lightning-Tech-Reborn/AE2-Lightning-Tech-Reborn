@@ -106,7 +106,8 @@ class ResearchNoteBookOpeningSourceContractTest {
                 "SelectOmniversalPatternPacket",
                 "ReturnToDeviceManagementPacket",
                 "NetworkManagementRequestPacket",
-                "NetworkManagementSyncPacket");
+                "NetworkManagementSyncPacket",
+                "EncodeUnencodedLoopPacket");
         // Match complete registrations, including inline and fully qualified names,
         // so every discriminator and its own direction participate in the contract.
         var matcher = Pattern.compile(
@@ -121,7 +122,7 @@ class ResearchNoteBookOpeningSourceContractTest {
             directions.put(matcher.group(1), matcher.group(2));
         }
 
-        assertTrue(network.contains("PROTOCOL_VERSION = \"15\""));
+        assertTrue(network.contains("PROTOCOL_VERSION = \"17\""));
         assertEquals(expectedOrder, actualOrder,
                 "Existing packet discriminators must remain stable and new packets must stay last");
         assertEquals("PLAY_TO_CLIENT", directions.get("OpenResearchNotePacket"));
@@ -134,6 +135,7 @@ class ResearchNoteBookOpeningSourceContractTest {
         assertEquals("PLAY_TO_SERVER", directions.get("ReturnToDeviceManagementPacket"));
         assertEquals("PLAY_TO_SERVER", directions.get("NetworkManagementRequestPacket"));
         assertEquals("PLAY_TO_CLIENT", directions.get("NetworkManagementSyncPacket"));
+        assertEquals("PLAY_TO_SERVER", directions.get("EncodeUnencodedLoopPacket"));
     }
 
     private static String source(String path) throws Exception {

@@ -1,0 +1,64 @@
+// Start runServer and runClient in separate JVMs with the same -PclientPairPort=<loopback port>.
+allprojects {
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes(['**/ClientDedicatedServerProbe.java', '**/ClientDedicatedMenuProbe.java'])
+        def fixtureClasses = layout.buildDirectory.dir('classes/java/client-dedicated')
+        sourceSets.jdb.output.classesDirs.setFrom(fixtureClasses)
+        tasks.named('compileJdbJava').configure { destinationDirectory.set(fixtureClasses) }
+        configurations.runtimeOnly.dependencies.removeAll { dep ->
+            !(dep.group in ['com.moakiee.thunderbolt', 'appeng', 'org.appliedenergistics', 'mezz.jei',
+                            'io.github.llamalad7'] || (dep.group == 'maven.modrinth' && dep.name == 'ldlib')
+                            || (dep.group == 'curse.maven' && (dep.name.startsWith('applied-flux-') || dep.name.startsWith('glodium-'))))
+        }
+        def port = providers.gradleProperty('clientPairPort').getOrElse('25585').toInteger()
+        def runName = providers.gradleProperty('clientPairRun').getOrElse('manual')
+        if (!(runName ==~ /[A-Za-z0-9_-]+/)) throw new GradleException('Invalid isolated client pair run name')
+        def base = project.file('build/client-dedicated/' + runName)
+        def server = new File(base, 'server')
+        def client = new File(base, 'client')
+        minecraft.runs.server {
+            workingDirectory server
+            jvmArgs '-Xms512m', '-Xmx2g'
+            property 'ae2lt.clientDedicatedServerProbe', 'true'
+            property 'forge.logging.console.level', 'info'
+            mods { ae2lt { source sourceSets.jdb } }
+        }
+        minecraft.runs.client {
+            workingDirectory client
+            jvmArgs '-Xms512m', '-Xmx3g'
+            property 'ae2lt.clientDedicatedMenuProbe', 'true'
+            property 'ae2lt.clientPairAddress', '127.0.0.1:' + port
+            property 'forge.logging.console.level', 'info'
+            args '--quickPlayMultiplayer', '127.0.0.1:' + port, '--width', '1100', '--height', '800'
+            mods { ae2lt { source sourceSets.jdb } }
+        }
+        tasks.matching { it.name == 'runServer' }.configureEach {
+            standardInput = System.in
+            doFirst {
+                server.mkdirs()
+                new File(server, 'client-dedicated-server-result.txt').delete()
+                def world = new File(server, 'world')
+                if (!world.isDirectory()) {
+                    def sourceWorld = project.file('build/phase-flight-lock-forge/world')
+                    if (!sourceWorld.isDirectory()) throw new GradleException('Run the phase flight GameTests first.')
+                    project.copy { from sourceWorld; into world }
+                }
+                new File(server, 'eula.txt').text = 'eula=true\n'
+                new File(server, 'server.properties').text = "server-ip=127.0.0.1\nserver-port=${port}\nonline-mode=false\nlevel-name=world\nview-distance=3\nsimulation-distance=3\nallow-flight=true\nenable-rcon=false\nenable-query=false\n"
+            }
+        }
+        tasks.matching { it.name == 'runClient' }.configureEach {
+            doFirst {
+                client.mkdirs()
+                new File(client, 'client-dedicated-result.txt').delete()
+                def options = new File(client, 'options.txt')
+                if (!options.exists()) options.text = 'onboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\nrenderDistance:3\n'
+            }
+            doLast {
+                def result = new File(client, 'client-dedicated-result.txt')
+                if (!result.isFile() || !result.text.startsWith('PASS:'))
+                    throw new GradleException('Dedicated client probe failed: ' + (result.isFile() ? result.text : 'no result'))
+            }
+        }
+    }
+}

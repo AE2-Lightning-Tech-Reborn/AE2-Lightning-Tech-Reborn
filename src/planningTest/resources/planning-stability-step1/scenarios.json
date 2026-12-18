@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "purpose": "Opt-in AE2LT step 1 deterministic planning baseline; no production budget override",
+  "seed": 0,
+  "budget": {"entry": "BigCraftingService.preview", "deadlineSeconds": 3, "startsBeforeCapture": true},
+  "rules": {
+    "keys": "Distinct exact keys node/0..node/N and raw; no fuzzy alternatives, returns, cycles or byproducts",
+    "chain": "For i=0..depth-1, recipe/i consumes 1 node/(i+1), produces 1 node/i; node/depth is raw stock",
+    "wide": "Each branch/i consumes 1 raw/i. Four reduction layers group consecutive nodes in chunks of at most 18, padded by unary layers as needed; final output is target. All widths have path depth 5 and fan-in at most 18",
+    "wide-unbounded": "Adversarial API-only control: a single root recipe consumes every branch/i; not encodable by this repo's 18-slot UI. Preserve as robustness evidence, not user-problem reproduction",
+    "stock": "chain: node/depth=requested amount; wide: each raw/i=requested amount; target stock=0",
+    "assertions": "Exact target amount; no missing materials; verified executable program; backing stock unchanged; no MODULATE calls",
+    "repeat": "Two passes in one fresh JUnit JVM; only the first actual planner call is cold; fresh graph and stock per case",
+    "selection": "Record actual selected engine; do not silently substitute algorithms or change request quantities"
+  },
+  "quantity": {
+    "shape": "chain",
+    "depth": 1,
+    "amounts": ["1", "64", "4096", "2147483648", "9223372036854775807", "9223372036854775808", "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"]
+  },
+  "depth": {"shape": "chain", "amount": "1", "depths": [1, 8, 64, 256, 1024, 4096, 16384]},
+  "width": {"shape": "wide", "amount": "1", "widths": [1, 8, 32, 128, 512, 2048, 8192]},
+  "adversarial": {"shape": "wide-unbounded", "amount": "1", "widths": [8192]},
+  "controls": [
+    "missing raw stock on the smallest graph (known infeasible control)",
+    "cancel an in-flight request, then replan from the same unchanged stock",
+    "expire the existing deadline without increasing it; retain raw exception and final presentation key",
+    "inject a named internal error at capture, then replan from clean inputs",
+    "supersede a request and observe that its late callback cannot replace the newer result"
+  ],
+  "status": "Fixed diagnostic matrix; execution status is recorded separately in the step-1 report"
+}

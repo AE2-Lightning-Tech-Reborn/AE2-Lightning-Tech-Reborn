@@ -1,0 +1,409 @@
+{
+  "date": "2026-12-13",
+  "java": "Eclipse Adoptium 17",
+  "target": {
+    "minecraft": "1.20.1",
+    "forge": "47.3.10"
+  },
+  "runs": {
+    "coreFull": {
+      "status": "passed",
+      "command": "test build generatePomFileForMavenJavaPublication",
+      "testTasks": {
+        "cpSatColdRefinementTest": {
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "skips": []
+        },
+        "externalPlannerBoundaryTest": {
+          "tests": 38,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "skips": []
+        },
+        "materialDagColdReplayTest": {
+          "tests": 20,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "skips": []
+        },
+        "materialDagColdReplenishmentTest": {
+          "tests": 2,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "skips": []
+        },
+        "materialDagLargeGraphTest": {
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "skips": []
+        },
+        "planningLifecycleTimingTest": {
+          "tests": 5,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "skips": []
+        },
+        "test": {
+          "tests": 1722,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 3,
+          "skips": [
+            {
+              "case": "com.moakiee.thunderbolt.compat.extendedaeplus.ExtendedAePlusSuperMatrixBatchBridgeTest.realScaledPatternPreservesNestedCopiesAndPropagatesSubmissionFailure()",
+              "reason": "Assumption failed: Optional EAEP artifact not supplied"
+            },
+            {
+              "case": "com.moakiee.thunderbolt.compat.useless.UselessBatchAdapterTest.installedPublicApiMatchesBridgeSignatures()",
+              "reason": "Assumption failed: assumption is not true"
+            },
+            {
+              "case": "com.moakiee.thunderbolt.integration.jei.GtlJeiOrderTargetTest.fixedFix3InputStillHasExactlyOneSendAndOneCancellation()",
+              "reason": "Assumption failed: fixed GTLCore runtime artifact was not supplied"
+            }
+          ]
+        }
+      }
+    },
+    "coreFreshReconstruction": {
+      "status": "passed",
+      "command": "python scripts/rebuild-core-upstream.py",
+      "testTasks": {
+        "cpSatColdRefinementTest": {
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "skips": []
+        },
+        "externalPlannerBoundaryTest": {
+          "tests": 38,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "skips": []
+        },
+        "materialDagColdReplayTest": {
+          "tests": 20,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "skips": []
+        },
+        "materialDagColdReplenishmentTest": {
+          "tests": 2,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "skips": []
+        },
+        "materialDagLargeGraphTest": {
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "skips": []
+        },
+        "planningLifecycleTimingTest": {
+          "tests": 5,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "skips": []
+        },
+        "test": {
+          "tests": 1722,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 3,
+          "skips": [
+            {
+              "case": "com.moakiee.thunderbolt.compat.extendedaeplus.ExtendedAePlusSuperMatrixBatchBridgeTest.realScaledPatternPreservesNestedCopiesAndPropagatesSubmissionFailure()",
+              "reason": "Assumption failed: Optional EAEP artifact not supplied"
+            },
+            {
+              "case": "com.moakiee.thunderbolt.compat.useless.UselessBatchAdapterTest.installedPublicApiMatchesBridgeSignatures()",
+              "reason": "Assumption failed: assumption is not true"
+            },
+            {
+              "case": "com.moakiee.thunderbolt.integration.jei.GtlJeiOrderTargetTest.fixedFix3InputStillHasExactlyOneSendAndOneCancellation()",
+              "reason": "Assumption failed: fixed GTLCore runtime artifact was not supplied"
+            }
+          ]
+        }
+      }
+    },
+    "ae2ltBase": {
+      "status": "passed",
+      "command": "test build adaptiveBatchStress",
+      "testTasks": {
+        "adaptiveBatchStress": {
+          "tests": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "skips": []
+        },
+        "test": {
+          "tests": 1990,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 14,
+          "skips": [
+            {
+              "case": "com.moakiee.ae2lt.compat.Forge120OptionalApiContractTest.apotheosisBoonUsesForgeRegistryResources()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.compat.Forge120OptionalApiContractTest.silentGearRetainedToolApiExists()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.compat.Forge120OptionalApiContractTest.extendedAePlusHasUploadApiButNoLattraItems()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.compat.Forge120OptionalApiContractTest.thunderboltBatchResolverHasCrossTickContract()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.compat.Forge120OptionalApiContractTest.advancedAeUsesForgeArrayEncoderAndInheritedSparseAccessors()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.compat.Forge120OptionalApiContractTest.recipeViewerAndJadeUse120Apis()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.compat.Forge120OptionalApiContractTest.veilForgeShaderBridgeSignatureExists()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.compat.Forge120OptionalApiContractTest.wtlibHasNativeTerminalAndMagnetApis()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.compat.Forge120OptionalApiContractTest.forgeEnergyBridgesHaveExpectedLongAndFloatingLongApis()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.compat.Forge120OptionalApiContractTest.bloodMagicHarvestAnointmentContractExists()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.integration.eaep.EaepActualJarContractTest.realWrapperPreservesLoopSeedsAndCpuAdmissionRestrictions()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.integration.eaep.EaepActualJarContractTest.realWrapperRetainsOriginalPlanAndDetachedManualMissingSnapshot()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.integration.eaep.EaepActualJarContractTest.realPacketAndMenuCapabilityMatchTheOptionalBridge()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.integration.eaep.EaepActualJarContractTest.forcedWrapperCannotHideAnExactPreviewFromTheCpu()",
+              "reason": "disabled by opt-in system-property condition"
+            }
+          ]
+        }
+      }
+    },
+    "ae2ltStep4Integration": {
+      "status": "passed",
+      "command": "-I scripts/gtl-regression-test.init.gradle test build adaptiveBatchStress compileJdbJava -Pae2ltRegressionSuite=exact --max-workers=2",
+      "testTasks": {
+        "adaptiveBatchStress": {
+          "tests": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "skips": []
+        },
+        "test": {
+          "tests": 1991,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 14,
+          "skips": [
+            {
+              "case": "com.moakiee.ae2lt.compat.Forge120OptionalApiContractTest.apotheosisBoonUsesForgeRegistryResources()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.compat.Forge120OptionalApiContractTest.silentGearRetainedToolApiExists()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.compat.Forge120OptionalApiContractTest.extendedAePlusHasUploadApiButNoLattraItems()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.compat.Forge120OptionalApiContractTest.thunderboltBatchResolverHasCrossTickContract()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.compat.Forge120OptionalApiContractTest.advancedAeUsesForgeArrayEncoderAndInheritedSparseAccessors()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.compat.Forge120OptionalApiContractTest.recipeViewerAndJadeUse120Apis()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.compat.Forge120OptionalApiContractTest.veilForgeShaderBridgeSignatureExists()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.compat.Forge120OptionalApiContractTest.wtlibHasNativeTerminalAndMagnetApis()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.compat.Forge120OptionalApiContractTest.forgeEnergyBridgesHaveExpectedLongAndFloatingLongApis()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.compat.Forge120OptionalApiContractTest.bloodMagicHarvestAnointmentContractExists()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.integration.eaep.EaepActualJarContractTest.realWrapperPreservesLoopSeedsAndCpuAdmissionRestrictions()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.integration.eaep.EaepActualJarContractTest.realWrapperRetainsOriginalPlanAndDetachedManualMissingSnapshot()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.integration.eaep.EaepActualJarContractTest.realPacketAndMenuCapabilityMatchTheOptionalBridge()",
+              "reason": "disabled by opt-in system-property condition"
+            },
+            {
+              "case": "com.moakiee.ae2lt.integration.eaep.EaepActualJarContractTest.forcedWrapperCannotHideAnExactPreviewFromTheCpu()",
+              "reason": "disabled by opt-in system-property condition"
+            }
+          ]
+        }
+      }
+    },
+    "coreGtlTarget": {
+      "status": "passed",
+      "command": "test --tests '*GtlJeiOrderTargetTest' -PterminalOrderTargetJar=<fixed GTLCore JAR>",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "input": {
+        "name": "gtlcore-1.2.3.3-fix3.jar",
+        "sha256": "6dae8e3f6b9b495b8c7c368f8a6e019d3dec182b06d14ff159d5e18f61b97a51"
+      },
+      "resolvesPriorFullSuiteSkip": "GtlJeiOrderTargetTest.fixedFix3InputStillHasExactlyOneSendAndOneCancellation"
+    },
+    "coreExclusionReleaseCheck": {
+      "status": "passed",
+      "command": "verifyReleaseJar, also executed by both final Core build tasks"
+    },
+    "coreJointPruningFocused": {
+      "status": "passed",
+      "command": "test --tests '*FeasibleConsumptionOptimizerTest'",
+      "tests": 47,
+      "failures": 0,
+      "skipped": 0
+    },
+    "rebuildTextNormalizationRecheck": {
+      "status": "passed",
+      "command": "python scripts/rebuild-core-upstream.py",
+      "patchHashNormalization": "CRLF to LF",
+      "sourceTextNormalization": "manifest sourceTextExtensions",
+      "releaseEntryPayloadsEqual": true
+    }
+  },
+  "performance": [
+    {
+      "test": "FastCraftingPlannerCatalogCacheTest.repeatedRequestsCompareRequestLocalAndRevisionedCatalogScans",
+      "requests": 1024,
+      "catalogKeys": 3,
+      "requestLocalEnumerations": 1024,
+      "cachedEnumerations": 1,
+      "result": "equal key lists"
+    },
+    {
+      "test": "FastCraftingPlannerCatalogCacheTest.concurrentReadsAcrossTwoAlternatingServicesScanEachNetworkOnceAndIsolateByproducts",
+      "threads": 4,
+      "tasks": 16,
+      "roundsPerTask": 64,
+      "networks": 2,
+      "enumerationsPerNetwork": 1
+    },
+    {
+      "test": "FeasibleConsumptionOptimizerTest.sharedOreIsAggregatedAfterAllowingForIntermediateStockAndBatchRounding",
+      "rawStockCases": [
+        11,
+        12
+      ],
+      "oracleCallsForWithheldProjection": [
+        0,
+        1
+      ],
+      "assertion": "Provable shortage avoids an oracle call; feasible projection remains eligible."
+    },
+    {
+      "test": "CoreUpstreamArtifactContractTest.jointProductionSharesOutputsAndPreservesTheStockLedger",
+      "requestedOutputs": 8,
+      "weightedExecutions": 32,
+      "optimizationOracleProbes": 1,
+      "optimizationImprovements": 1,
+      "usedStock": {
+        "ore": 24,
+        "exact": 8,
+        "alternate": 8
+      },
+      "retainedMainStock": 8
+    }
+  ],
+  "unexecuted": [
+    "Real GTL modpack gameplay, real client/server loading, planning JDB runtime probe and actual GameTest execution. Exact-planning JDB sources compiled successfully.",
+    "Full BigExecutionRecovery depends on four later planner interfaces and is deferred. Compatible joint-production prerequisites and shortage pruning are included."
+  ],
+  "warnings": [
+    "Existing optional Mixin AP target lookup and deprecated API warnings remain in AE2LT compile output.",
+    "Core and AE2LT opt-in optional-artifact tests retain their recorded skips.",
+    "Raw rebuilt JAR SHA differs through ZIP metadata. All 588 entry payloads match the pinned release byte for byte."
+  ],
+  "staticCompatibility": {
+    "baselineEvidence": "baseline-verification.json",
+    "releaseEvidence": "release-verification.json",
+    "pythonRebuildScript": "py_compile passed",
+    "javaMaximumClassMajorVersion": 61,
+    "coreSourceFilesVerified": 584,
+    "neoEcoRegistrationAndFixtures": "removed",
+    "exactJdbCompiledGameTests": 2
+  },
+  "revalidation": {
+    "date": "2026-12-16",
+    "coreReconstructionTestBuild": "passed",
+    "ae2ltCoreArtifactContractTest": "passed",
+    "ae2ltTestBuild": "passed",
+    "compileJdbJava": "passed",
+    "artifactComparison": {
+      "pinnedJarSha256": "8670fe8183f3d8ae4db69c27cce4be5663a3e46df6707b33c0a5172f23d0edb8",
+      "pinnedJarHashMatchesManifest": true,
+      "pomSha256": "ea45dc0360b3a19e0e8c2f0461699189e1a4331f567cda8b74857d5bdadad829",
+      "pomHashMatchesManifest": true,
+      "pinnedEntries": 588,
+      "rebuiltEntries": 588,
+      "entryDifferences": 0
+    },
+    "gitDiffCheck": "passed"
+  }
+}
