@@ -765,11 +765,9 @@ public final class WirelessEnergyBoundaryGameTests {
     @GameTest(template = "wireless_io_empty", batch = "energy_boundary_fallbackbudgetdoesnotthrottlewirelessfe", timeoutTicks = 120)
     public static void fallbackBudgetDoesNotThrottleWirelessFe(GameTestHelper h) {
         ready(h, f -> {
-            f.bind(h); f.fill(100000); int old = WirelessEnergySettings.networkFe.get();
-            try {
-                WirelessEnergySettings.networkFe.set(0); f.tick(h);
-                h.assertTrue(f.machine.received > 4096, "fallback budget still throttles wireless output");
-            } finally { WirelessEnergySettings.networkFe.set(old); }
+            f.controller.setFeToAeEnabled(false);
+            f.bind(h); f.fill(100000); f.tick(h);
+            h.assertTrue(f.machine.received > 4096, "disabled fallback throttles wireless output");
             h.succeed();
         });
     }

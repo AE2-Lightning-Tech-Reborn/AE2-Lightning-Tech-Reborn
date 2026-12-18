@@ -91,6 +91,9 @@ public final class RemoteDeviceClientProbe {
                         level.setBlockAndUpdate(FAR.east(8), BuiltInRegistries.BLOCK.get(
                                 net.minecraft.resources.ResourceLocation.parse("extendedae:wireless_connect")).defaultBlockState());
                         level.setBlockAndUpdate(FAR.east(10), ModBlocks.OVERLOADED_IO_PORT.get().defaultBlockState());
+                        level.setBlockAndUpdate(FAR.east(12), ModBlocks.LIGHTNING_COLLECTOR.get().defaultBlockState());
+                        var pigmee = BuiltInRegistries.BLOCK.get(net.minecraft.resources.ResourceLocation.parse("pigmeecraft:pigmee_pattern_provider"));
+                        if (pigmee != Blocks.AIR) level.setBlockAndUpdate(FAR.east(14), pigmee.defaultBlockState());
                         var frequency = WirelessFrequencyManager.get().createFrequency(player, "Remote Config QA", 0xffffff, FrequencySecurityLevel.PRIVATE, "");
                         ((AdvancedWirelessOverloadedControllerBlockEntity)level.getBlockEntity(C)).setFrequency(frequency.getId());
                     });
@@ -103,8 +106,10 @@ public final class RemoteDeviceClientProbe {
                     GridHelper.createConnection(controller.getActionableNode(), ((InterfaceBlockEntity)nether.getBlockEntity(FAR)).getActionableNode());
                     GridHelper.createConnection(controller.getActionableNode(), PartHelper.getPart(level, FAR.east(2), Direction.SOUTH).getGridNode());
                     GridHelper.createConnection(controller.getActionableNode(), ((appeng.api.networking.security.IActionHost)level.getBlockEntity(FAR.east(4))).getActionableNode());
-                    for (int offset : new int[]{6, 8, 10})
+                    for (int offset : new int[]{6, 8, 10, 12, 14}) {
+                        if (level.getBlockEntity(FAR.east(offset)) == null) continue;
                         GridHelper.createConnection(controller.getActionableNode(), ((appeng.api.networking.security.IActionHost)level.getBlockEntity(FAR.east(offset))).getActionableNode());
+                    }
                     mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID())
                             .setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
                 });
@@ -236,7 +241,51 @@ public final class RemoteDeviceClientProbe {
                 }
                 case 48 -> {
                     require(searchValue().equals("ae2lt:overloaded_io_port"), "overloaded IO port return view");
-                    capture("remote-native-menus-return.png"); finish(null); return;
+                    capture("remote-native-menus-return.png"); search("ae2lt:lightning_collector");
+                }
+                case 49 -> { require(snapshot().devices() == 1, "frequency-capable native device search"); row(0); }
+                case 50 -> { row(1); click(tr("configure")); }
+                case 51 -> {
+                    require(nativeMenu() instanceof com.moakiee.ae2lt.menu.LightningCollectorMenu,
+                            "frequency-capable device opened frequency UI instead of its native menu");
+                    capture("remote-lightning-collector.png"); click(tr("return_devices"));
+                }
+                case 52 -> {
+                    if (BuiltInRegistries.BLOCK.containsKey(net.minecraft.resources.ResourceLocation.parse("pigmeecraft:pigmee_pattern_provider")))
+                        search("pigmeecraft:pigmee_pattern_provider");
+                    else phase = 55;
+                }
+                case 53 -> { require(snapshot().devices() == 1, "Pigmee provider search"); row(0); }
+                case 54 -> { row(1); click(tr("configure")); }
+                case 55 -> {
+                    require(nativeMenu().getClass().getSimpleName().equals("PigmeePatternProviderMenu"), "wrong Pigmee provider menu");
+                    require(mc.level.getBlockEntity(FAR.east(14)) == null, "Pigmee client chunk stayed unloaded");
+                    capture("remote-pigmee-provider.png"); click(tr("return_devices"));
+                }
+                case 56 -> {
+                    if (BuiltInRegistries.BLOCK.containsKey(net.minecraft.resources.ResourceLocation.parse("pigmeecraft:pigmee_pattern_provider")))
+                        require(searchValue().equals("pigmeecraft:pigmee_pattern_provider"), "Pigmee return view");
+                    click(tr("view.energy"));
+                }
+                case 57 -> {
+                    var menu = ((NetworkManagementScreen)mc.screen).getMenu();
+                    require(menu.hasFeToAe && menu.canEditFeToAe && menu.feToAeEnabled, "default-enabled toggle not synchronized");
+                    var toggle = (Button)field(NetworkManagementScreen.class, "feToAeButton");
+                    require(toggle.visible && toggle.active && toggle.getX() + toggle.getWidth() <= mc.screen.width,
+                            "conversion toggle is outside screen");
+                    capture("controller-fe-to-ae-enabled.png"); clickButton(toggle);
+                }
+                case 58 -> {
+                    require(!((NetworkManagementScreen)mc.screen).getMenu().feToAeEnabled, "toggle off not synchronized");
+                    server(() -> require(!((AdvancedWirelessOverloadedControllerBlockEntity)mc.getSingleplayerServer().overworld()
+                            .getBlockEntity(C)).isFeToAeEnabled(), "toggle off did not reach controller"));
+                    capture("controller-fe-to-ae-disabled.png"); clickButton((Button)field(NetworkManagementScreen.class, "feToAeButton"));
+                }
+                case 59 -> {
+                    require(((NetworkManagementScreen)mc.screen).getMenu().feToAeEnabled, "toggle on not synchronized");
+                    server(() -> require(((AdvancedWirelessOverloadedControllerBlockEntity)mc.getSingleplayerServer().overworld()
+                            .getBlockEntity(C)).isFeToAeEnabled(), "toggle on did not reach controller"));
+                    finish(null); return;
                 }
             }
             phase++;
@@ -286,7 +335,7 @@ public final class RemoteDeviceClientProbe {
     private static void server(Runnable action) { Minecraft.getInstance().getSingleplayerServer().execute(() -> { try { action.run(); } catch (Throwable t) { failure = t; } }); }
     private static void require(boolean condition, String message) { if (!condition) throw new AssertionError(message); }
     private static void finish(Throwable problem) {
-        done = true; String result = problem == null ? "REMOTE_DEVICE_CLIENT_PASS: native remote and cross-dimension configuration, priority edits, panel face, LT provider, controller submenu, inline tree expansion/collapse, retained pages, stale response rejection, top frequency settings, IO port, ExtendedAE wireless connector and overloaded IO port native GUI round-trips"
+        done = true; String result = problem == null ? "REMOTE_DEVICE_CLIENT_PASS: native remote and cross-dimension configuration, priority edits, panel face, LT provider, controller submenu, inline tree expansion/collapse, retained pages, stale response rejection, top frequency settings, IO port, ExtendedAE wireless connector, overloaded IO port, frequency-capable native menu and optional Pigmee provider GUI round-trips, FE-to-AE toggle synchronization"
                 : "REMOTE_DEVICE_CLIENT_FAIL phase=" + phase + ": " + problem;
         System.out.println(result); if (problem != null) problem.printStackTrace();
         try { java.nio.file.Files.writeString(Minecraft.getInstance().gameDirectory.toPath().resolve("remote-device-result.txt"), result); } catch (Exception ignored) {}

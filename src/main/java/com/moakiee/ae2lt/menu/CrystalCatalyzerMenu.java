@@ -161,6 +161,7 @@ public class CrystalCatalyzerMenu extends RedstoneMachineMenu<CrystalCatalyzerBl
 
     @Override
     public boolean stillValid(Player player) {
+        if (getLocator() instanceof com.moakiee.ae2lt.logic.management.RemoteDeviceLocator remote) return remote.valid(player);
         if (host.isRemoved() || host.getLevel() == null) {
             return false;
         }

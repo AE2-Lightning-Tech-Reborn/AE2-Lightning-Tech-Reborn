@@ -50,7 +50,7 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
     private static final DecimalFormat RATE = new DecimalFormat("#,##0.##");
     private final AETextField search;
     private final Scrollbar scrollbar;
-    private final AE2Button sortButton, directionButton, groupButton, windowButton, disconnectButton, configureButton;
+    private final AE2Button sortButton, directionButton, groupButton, windowButton, disconnectButton, configureButton, feToAeButton;
     private final TabButton managementTab;
     private final java.util.EnumMap<ManagementMode, AE2Button> modeButtons = new java.util.EnumMap<>(ManagementMode.class);
     private final RowButton[] rowButtons = new RowButton[ManagementQuery.PAGE_SIZE];
@@ -130,6 +130,8 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
             if (!awaitingResponse && !energy() && row != null && row.canConfigure()) menu.clientConfigure(row.id());
         });
         configureButton.setTooltip(Tooltip.create(tr("configure_help")));
+        feToAeButton = widgets.addButton("fe_to_ae", Component.empty(), () -> menu.clientSetFeToAe(!menu.feToAeEnabled));
+        feToAeButton.setTooltip(Tooltip.create(tr("fe_to_ae_help")));
         for (int i = 0; i < rowButtons.length; i++) {
             final int index = i;
             rowButtons[i] = new RowButton(() -> select(index));
@@ -309,6 +311,9 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
         var selectedRow = selection();
         disconnectButton.visible = energy();
         disconnectButton.active = !awaitingResponse && selectedRow != null && selectedRow.canDisconnect();
+        feToAeButton.visible = energy() && menu.hasFeToAe;
+        feToAeButton.active = menu.canEditFeToAe;
+        feToAeButton.setMessage(tr(menu.feToAeEnabled ? "fe_to_ae_on" : "fe_to_ae_off"));
         configureButton.visible = !energy();
         configureButton.active = !awaitingResponse && !energy() && selectedRow != null && !selectedRow.group() && selectedRow.canConfigure();
         for (int i = 0; i < rowButtons.length; i++) {
