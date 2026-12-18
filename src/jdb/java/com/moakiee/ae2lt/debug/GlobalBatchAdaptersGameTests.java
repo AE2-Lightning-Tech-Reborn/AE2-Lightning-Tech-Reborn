@@ -11,6 +11,7 @@ import appeng.api.networking.storage.IStorageService;
 import appeng.api.stacks.*;
 import appeng.crafting.inv.ListCraftingInventory;
 import appeng.me.service.CraftingService;
+import com.moakiee.ae2lt.integration.gtlcore.GtlBatchDispatch;
 import com.moakiee.thunderbolt.api.crafting.batch.*;
 import com.moakiee.thunderbolt.compat.extendedaeplus.ExtendedAePlusBatchAdapter;
 import com.moakiee.thunderbolt.core.crafting.batch.*;
@@ -48,6 +49,34 @@ public final class GlobalBatchAdaptersGameTests {
     @GameTest(template = "empty")
     public static void throwingPushStopsWithoutRefundOrOrdinaryReplay(GameTestHelper helper) {
         run(helper, BatchCpuAccounting.Mode.SUCCESSFUL_DISPATCH, false, 8, true);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void gtlAdmissionPrecedesDirectBatchAndSettlesOnlyTheReceipt(GameTestHelper helper) {
+        var pattern = new Pattern();
+        var endpoint = new Endpoint(new Provider(pattern), 3, false);
+        endpoint.admission = 8;
+        for (boolean nativeOwned : List.of(true, false)) {
+            var energy = (IEnergyService) Proxy.newProxyInstance(IEnergyService.class.getClassLoader(),
+                    new Class<?>[] {IEnergyService.class}, (owner, method, args) -> args[0]);
+            var service = new CraftingService(proxy(IGrid.class), proxy(IStorageService.class), energy) {
+                @Override public Iterable<ICraftingProvider> getProviders(IPatternDetails details) { return List.of(endpoint); }
+            };
+            var inventory = new ListCraftingInventory(key -> {});
+            inventory.insert(AEItemKey.of(Items.STONE), 8, Actionable.MODULATE);
+            var job = new Job(helper.getLevel(), pattern);
+            GtlBatchDispatch.Adapter admission = (provider, details, view) -> nativeOwned
+                    ? null : GtlBatchDispatch.capacityChecked(endpoint);
+            var result = BatchExecutor.runBatchOnly(1, BatchCpuAccounting.Mode.SUCCESSFUL_DISPATCH,
+                    service, energy, job, inventory, new HashMap<>(), () -> {}, Map.of(), 1, 8,
+                    false, null, admission);
+            long accepted = nativeOwned ? 0 : 3;
+            helper.assertTrue(endpoint.calls == (nativeOwned ? 0 : 1), "direct batch cannot bypass the GTL decision");
+            helper.assertTrue(inventory.list.get(AEItemKey.of(Items.STONE)) == 8 - accepted, "refund only the remainder");
+            helper.assertTrue(job.task.count == 8 - accepted && result.dispatchedCopies() == accepted, "count the receipt");
+            helper.assertTrue(job.waitingFor.list.get(AEItemKey.of(Items.SAND)) == accepted * 2, "expect only accepted outputs");
+        }
         helper.succeed();
     }
 

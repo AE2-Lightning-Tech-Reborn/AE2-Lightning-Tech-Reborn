@@ -6,6 +6,8 @@ import com.moakiee.ae2lt.logic.wireless.WirelessConnectionRange;
 
 import com.moakiee.ae2lt.logic.batch.SubmissionHistory;
 import com.moakiee.ae2lt.logic.batch.BatchSnapshots;
+import com.moakiee.ae2lt.integration.gtlcore.GTLCoreCompat;
+import com.moakiee.ae2lt.integration.gtlcore.GtlBatchDispatch;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -59,6 +61,8 @@ import com.moakiee.ae2lt.logic.provider.WirelessOverflowQueue.Bucket;
 import com.moakiee.ae2lt.mixin.PatternProviderLogicAccessor;
 
 import com.moakiee.thunderbolt.api.crafting.batch.IBatchCraftingProvider;
+import com.moakiee.thunderbolt.api.crafting.batch.BatchJobView;
+import com.moakiee.thunderbolt.api.crafting.batch.PreparedBatch;
 import com.moakiee.ae2lt.api.lightning.batch.LightningBatchProvider;
 
 /**
@@ -397,6 +401,62 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
     }
 
     @Override
+    public @Nullable PreparedBatch prepareBatch(IPatternDetails pattern, KeyCounter[] inputs, long requested,
+            BatchJobView job) {
+        if (!GTLCoreCompat.isLoaded() || !GtlBatchDispatch.isExactProcessingPattern(pattern)) return null;
+        var input = GtlBatchDispatch.singleInput(inputs);
+        if (input == null) return null;
+        long capacity = preparedTargetCapacity(pattern, input, requested);
+        var template = capacity > 0 ? GtlBatchDispatch.copyInputs(inputs) : inputs;
+        return GtlBatchDispatch.bounded(capacity, () -> preparedTargetCapacity(pattern, input, capacity),
+                offer -> overloadedHost.getProviderMode() == ProviderMode.WIRELESS
+                        ? pushWirelessBatch(pattern, template, offer, input)
+                        : pushNormalBatch(pattern, template, offer, PatternInputAcceptance.COMPLETE_BATCH, input));
+    }
+
+    private long preparedTargetCapacity(IPatternDetails pattern, GenericStack input, long requested) {
+        if (requested <= 0 || isBusy() || !canUseAdaptiveBatch(pattern) || !gridNode.isActive()
+                || getCraftingLockedReason() != LockCraftingMode.NONE
+                || !(overloadedHost.getLevel() instanceof ServerLevel level)) return 0;
+        var handle = patternCatalog.resolve(pattern);
+        if (handle == null || !wirelessOverflow.isEmpty()) return 0;
+
+        long capacity = 0;
+        if (overloadedHost.getProviderMode() == ProviderMode.WIRELESS) {
+            for (var connection : getOrRefreshValidConnections(level, level.getGameTime())) {
+                var remote = level.getServer().getLevel(connection.dimension());
+                if (remote == null || !remote.isLoaded(connection.pos())) continue;
+                capacity = Math.max(capacity, provenTargetCapacity(new BatchTargetContext(remote, connection),
+                        pattern, handle, input, requested));
+            }
+        } else {
+            for (var direction : activeNormalTargetDirections()) {
+                var target = resolveNormalBatchTarget(level, direction, pattern);
+                if (target != null) capacity = Math.max(capacity,
+                        provenTargetCapacity(target, pattern, handle, input, requested));
+            }
+        }
+        return capacity;
+    }
+
+    private long provenTargetCapacity(BatchTargetContext context, IPatternDetails pattern,
+            IPatternDetails handle, GenericStack input, long requested) {
+        var target = context.target();
+        var level = context.level();
+        if (target.resolveAdapter(level) != AE2NativeMachineAdapter.INSTANCE
+                || !target.supportsBatch(level, pattern) || !target.canAccept(level, pattern, wirelessSource)
+                || isBatchTargetBlocked(context, handle)) return 0;
+        var storage = target.resolveStorageTarget(level, wirelessSource);
+        if (storage == null) return 0;
+        long limit = Math.min(Math.min(Integer.MAX_VALUE, target.batchCopyLimit(level)),
+                Math.min(requested, Long.MAX_VALUE / input.amount()));
+        if (limit <= 0) return 0;
+        long affordable = PowerCostUtil.maxAffordable(gridNode.getGrid(), input.what(), limit * input.amount());
+        long complete = storage.insert(input.what(), affordable, Actionable.SIMULATE) / input.amount();
+        return Math.min(limit, Math.max(0L, complete));
+    }
+
+    @Override
     public BatchCapability inspect(BatchRequest request) {
         var rejection = validateExternalRequest(request);
         if (rejection != RejectionReason.NONE) return BatchCapability.rejected(rejection);
@@ -500,6 +560,11 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
             KeyCounter[] oneCopyTemplate,
             long maxCraft,
             PatternInputAcceptance inputAcceptance) {
+        return pushNormalBatch(pattern, oneCopyTemplate, maxCraft, inputAcceptance, null);
+    }
+
+    private long pushNormalBatch(IPatternDetails pattern, KeyCounter[] oneCopyTemplate, long maxCraft,
+            PatternInputAcceptance inputAcceptance, @Nullable GenericStack admissionInput) {
         var accessor = (PatternProviderLogicAccessor) this;
         var patternHandle = patternCatalog.resolve(pattern);
         if (hasLocalDirectionalOverflow()
@@ -546,6 +611,10 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
                         return new ProviderNormalDispatch.BatchAttemptResult(
                                 0L, false, false);
                     }
+                    if (admissionInput != null) {
+                        share = provenTargetCapacity(context, pattern, patternHandle, admissionInput, share);
+                        if (share == 0) return new ProviderNormalDispatch.BatchAttemptResult(0L, false, false);
+                    }
                     autoReturn.beforeDispatch(context.level(), context.target());
                     var ramp = dispatchNormalBatchRamp(
                             context,
@@ -588,6 +657,11 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
             IPatternDetails pattern,
             KeyCounter[] oneCopyTemplate,
             long maxCraft) {
+        return pushWirelessBatch(pattern, oneCopyTemplate, maxCraft, null);
+    }
+
+    private long pushWirelessBatch(IPatternDetails pattern, KeyCounter[] oneCopyTemplate, long maxCraft,
+            @Nullable GenericStack admissionInput) {
         wirelessOverflow.refreshBackpressure();
         var patternHandle = patternCatalog.resolve(pattern);
         if (wirelessOverflow.isBackpressured()
@@ -615,7 +689,7 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
 
         return pushWirelessBatchTargets(
                 pattern, patternHandle, oneCopyTemplate, maxCraft,
-                server, gameTick, fastMode, dispatchMode);
+                server, gameTick, fastMode, dispatchMode, admissionInput);
     }
 
     private long pushWirelessBatchTargets(
@@ -626,7 +700,8 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
             net.minecraft.server.MinecraftServer server,
             long gameTick,
             boolean fastMode,
-            WirelessDispatchMode dispatchMode) {
+            WirelessDispatchMode dispatchMode,
+            @Nullable GenericStack admissionInput) {
         double oneCopyCost = PowerCostUtil.totalCost(oneCopyTemplate);
         return wirelessDispatch.dispatchBatch(
                 dispatchMode,
@@ -646,7 +721,7 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
                             oneCopyCost,
                             preserveBatchHistoryOnRejection,
                             connection,
-                            server);
+                            server, admissionInput);
                     return new ProviderWirelessDispatch.BatchAttemptResult(
                             result.ownedCopies(),
                             result.attemptedCopies(),
@@ -667,7 +742,8 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
             double oneCopyCost,
             boolean preserveBatchHistoryOnRejection,
             WirelessConnection conn,
-            net.minecraft.server.MinecraftServer server) {
+            net.minecraft.server.MinecraftServer server,
+            @Nullable GenericStack admissionInput) {
         if (wirelessOverflow.contains(conn)) {
             return BatchTargetDispatchResult.rejected(
                     WirelessPushOutcome.SOFT_FAIL);
@@ -687,6 +763,10 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         if (isBatchTargetBlocked(context, patternHandle)) {
             return BatchTargetDispatchResult.rejected(
                     WirelessPushOutcome.SOFT_FAIL);
+        }
+        if (admissionInput != null) {
+            maxCraft = provenTargetCapacity(context, pattern, patternHandle, admissionInput, maxCraft);
+            if (maxCraft == 0) return BatchTargetDispatchResult.rejected(WirelessPushOutcome.SOFT_FAIL);
         }
         autoReturn.beforeDispatch(targetLevel, conn);
         var step = dispatchWirelessBatchStep(

@@ -63,6 +63,9 @@ import com.moakiee.thunderbolt.api.crafting.batch.BatchTaskHandle;
 import com.moakiee.ae2lt.crafting.timewheel.allocation.TimeWheelInputExtractor;
 import com.moakiee.ae2lt.crafting.timewheel.allocation.ExecutionInputAllocator;
 import com.moakiee.ae2lt.crafting.timewheel.allocation.TimeWheelBatchInputAllocation;
+import com.moakiee.ae2lt.integration.gtlcore.GTLCoreCompat;
+import com.moakiee.ae2lt.integration.gtlcore.GtlBatchDispatch;
+import com.moakiee.ae2lt.integration.gtlcore.GtlNativePatternDispatch;
 import com.moakiee.ae2lt.crafting.timewheel.allocation.ExecutionTaskInputs;
 import com.moakiee.thunderbolt.core.crafting.batch.TickProviderDispatchSchedule;
 import com.moakiee.ae2lt.crafting.runtime.api.CraftingTaskPriorities;
@@ -579,6 +582,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
 
         beginStatusChangeBatch();
         try {
+            boolean gtlLoaded = GTLCoreCompat.isLoaded();
             while (job == activeJob && !activeJob.link.isCanceled()
                     && usedOps < maxOps && usedCopies < copyLimit && probes < probeBudget) {
                 var details = pollDueTask(activeJob);
@@ -610,22 +614,24 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                     int remainingOps = maxOps - usedOps;
                     long remainingCopies = copyLimit == Long.MAX_VALUE
                             ? Long.MAX_VALUE : copyLimit - usedCopies;
-                    var batchResult = runBatchForTask(
-                            details,
-                            remainingOps,
-                            remainingCopies,
-                            craftingService,
-                            energyService,
-                            dispatchSchedule, batchAdapters);
-                    if (batchResult.consumedCpuOps() > 0) {
-                        tickBudget.consume(batchResult.consumedCpuOps(), batchResult.dispatchedCopies());
-                        usedOps += batchResult.consumedCpuOps();
-                        usedCopies = saturatingAdd(usedCopies, batchResult.dispatchedCopies());
+                    long nativeCopies = gtlLoaded ? pushGtlNative(activeJob, details, task.value, remainingCopies,
+                            craftingService, energyService, dispatchSchedule) : 0;
+                    if (activeJob.link.isCanceled()) break;
+                    var batchResult = nativeCopies > 0 ? BatchExecutor.BatchRunResult.EMPTY : runBatchForTask(
+                            details, remainingOps, remainingCopies, craftingService, energyService,
+                            dispatchSchedule, gtlLoaded ? (GtlBatchDispatch.Adapter) batchAdapters::adaptForGtl : batchAdapters);
+                    int dispatches = nativeCopies > 0 ? 1 : batchResult.consumedCpuOps();
+                    long copies = nativeCopies > 0 ? nativeCopies : batchResult.dispatchedCopies();
+                    if (dispatches > 0) {
+                        tickBudget.consume(dispatches, copies);
+                        usedOps += dispatches;
+                        usedCopies = saturatingAdd(usedCopies, copies);
                         preferTaskWhilePending(activeJob, details);
                         rescheduleIfStillPending(activeJob, details, 0);
                         transaction.accounted();
                         continue;
                     }
+                    if (activeJob.link.isCanceled()) break;
 
                     int ordinaryBudget = (int) Math.min(remainingOps, remainingCopies);
                     var bulk = pushBulkForTask(
@@ -735,13 +741,68 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         }
     }
 
+    private long pushGtlNative(TimeWheelJob activeJob, IPatternDetails details, long pending, long copyBudget,
+            CraftingService service, IEnergyService energy, TickProviderDispatchSchedule schedule) {
+        long requested = Math.min(pending, copyBudget);
+        if (requested < 2 || !GtlBatchDispatch.isExactProcessingPattern(details)
+                || hasAmbiguousOverloadOutput(details)) return 0;
+        var stock = reservedCraftingInventory(details);
+        for (var target : providersForSinglePush(service, details, schedule)) {
+            var provider = target.provider();
+            if (provider.isBusy()) continue;
+            long copies = GtlNativePatternDispatch.operations(provider, details, requested, stock,
+                    key -> Long.MAX_VALUE - activeJob.waitingFor.list.get(key));
+            if (copies < 2) continue;
+
+            var outputs = new KeyCounter();
+            KeyCounter[] inputs;
+            try {
+                inputs = GtlNativePatternDispatch.extract(details, stock, outputs, copies);
+            } catch (Throwable failure) {
+                scratchBatchJobView.bind(activeJob, details).failDispatch("GTL_NATIVE_EXTRACTION_FAILED", failure);
+                return 0;
+            }
+            if (inputs == null) continue;
+
+            boolean owned = false;
+            try {
+                double power = GtlNativePatternDispatch.power(inputs, copies);
+                if (!Double.isFinite(power)
+                        || energy.extractAEPower(power, Actionable.SIMULATE, PowerMultiplier.CONFIG) < power - 0.01) {
+                    continue;
+                }
+                owned = true;
+                if (!provider.pushPattern(target.pattern(), inputs)) {
+                    owned = false;
+                    schedule.recordFailure(target.pattern(), provider);
+                    continue;
+                }
+
+                energy.extractAEPower(power, Actionable.MODULATE, PowerMultiplier.CONFIG);
+                for (var output : outputs) {
+                    insertWaitingFor(activeJob, output.getKey(), output.getLongValue());
+                }
+                consumeTaskCopies(activeJob, details, copies);
+                schedule.recordSuccess(target.pattern(), provider);
+                cpu.markDirty();
+                return copies;
+            } catch (Throwable failure) {
+                scratchBatchJobView.bind(activeJob, details).failDispatch("GTL_NATIVE_DISPATCH_FAILED", failure);
+                return 0;
+            } finally {
+                if (!owned) CraftingCpuHelper.reinjectPatternInputs(stock, inputs);
+            }
+        }
+        return 0;
+    }
+
     private BatchExecutor.BatchRunResult runBatchForTask(IPatternDetails details,
                                                          int remainingOps,
                                                          long remainingCopies,
                                                          CraftingService craftingService,
                                                          IEnergyService energyService,
                                                          TickProviderDispatchSchedule dispatchSchedule,
-                                                         BatchProviderAdapterContext batchAdapters) {
+                                                         BatchProviderAdapter batchAdapters) {
         var activeJob = this.job;
         if (activeJob == null) {
             return BatchExecutor.BatchRunResult.EMPTY;
@@ -3643,6 +3704,17 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         @Override
         public UUID craftingId() {
             return activeJob.link.getCraftingID();
+        }
+
+        @Override
+        public void failDispatch(String reason, Throwable cause) {
+            if (!GTLCoreCompat.isLoaded()) {
+                DeferredCraftingProvider.Job.super.failDispatch(reason, cause);
+                return;
+            }
+            activeJob.link.cancel();
+            cpu.markDirty();
+            AELog.warn("[ae2lt] Time wheel canceled after dispatch failure: %s. %s", reason, cause);
         }
 
         @Override

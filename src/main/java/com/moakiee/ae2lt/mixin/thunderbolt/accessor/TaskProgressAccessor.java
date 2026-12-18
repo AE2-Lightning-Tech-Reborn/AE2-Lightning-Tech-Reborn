@@ -8,4 +8,7 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface TaskProgressAccessor {
     @Accessor("value")
     long ae2lt$getValue();
+
+    @Accessor("value")
+    void ae2lt$setValue(long value);
 }

@@ -2,6 +2,8 @@ package com.moakiee.ae2lt.compat;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
+import com.moakiee.ae2lt.integration.gtlcore.GtlBatchDispatch;
+import com.moakiee.ae2lt.integration.gtlcore.GtlNativePatternDispatch;
 import com.moakiee.thunderbolt.api.crafting.batch.BatchJobView;
 import com.moakiee.thunderbolt.api.crafting.batch.BatchProviderAdapter;
 import com.moakiee.thunderbolt.api.crafting.batch.BatchProviderResolver;
@@ -77,6 +79,14 @@ public final class BatchProviderAdapterContext implements BatchProviderAdapter {
             if (endpoint != null) return endpoint;
         }
         return fallback == null ? null : resolve(fallback, provider, pattern, job);
+    }
+
+    public @Nullable IBatchCraftingProvider adaptForGtl(
+            ICraftingProvider provider, IPatternDetails pattern, BatchJobView job) {
+        if (GtlNativePatternDispatch.ownership(provider, pattern) != GtlNativePatternDispatch.Ownership.NOT_NATIVE
+                || !GtlNativePatternDispatch.isSafeGenericPattern(pattern)) return null;
+        var endpoint = adapt(provider, pattern, job);
+        return endpoint == null ? null : GtlBatchDispatch.capacityChecked(endpoint);
     }
 
     private @Nullable IBatchCraftingProvider resolve(BatchProviderAdapter adapter,

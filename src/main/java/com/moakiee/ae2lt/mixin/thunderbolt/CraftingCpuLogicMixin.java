@@ -9,20 +9,28 @@ import org.spongepowered.asm.mixin.injection.Inject;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.Level;
 
 import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
+import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
+import appeng.crafting.execution.CraftingCpuLogic;
 import appeng.crafting.execution.ExecutingCraftingJob;
+import appeng.crafting.inv.ICraftingInventory;
 import appeng.crafting.inv.ListCraftingInventory;
+import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
+import appeng.me.service.CraftingService;
 
 import com.moakiee.thunderbolt.core.crafting.support.CraftingPatternDelegates;
 import com.moakiee.ae2lt.mixin.thunderbolt.accessor.CraftingCpuLogicAccessor;
@@ -30,6 +38,9 @@ import com.moakiee.thunderbolt.core.crafting.support.FinalOutputProgress;
 import com.moakiee.ae2lt.mixin.thunderbolt.accessor.ElapsedTimeTrackerAccessor;
 import com.moakiee.ae2lt.mixin.thunderbolt.accessor.ExecutingCraftingJobAccessor;
 import com.moakiee.ae2lt.integration.gtlcore.GTLCoreCompat;
+import com.moakiee.ae2lt.integration.gtlcore.GtlNativePatternDispatch;
+import com.moakiee.ae2lt.integration.gtlcore.GtlNativePatternDispatch.Extraction;
+import com.moakiee.ae2lt.integration.gtlcore.GtlCpuBatchDispatch;
 import com.moakiee.ae2lt.overload.runtime.cpu.InsertContext;
 import com.moakiee.ae2lt.overload.runtime.cpu.OverloadClaimResult;
 import com.moakiee.ae2lt.overload.runtime.cpu.OverloadCpuInsertSupport;
@@ -49,6 +60,59 @@ public abstract class CraftingCpuLogicMixin {
     @Unique
     @Nullable
     private InsertContext ae2lt$insertContext;
+
+    @Unique
+    private GtlCpuBatchDispatch ae2lt$gtlBatchDispatch;
+
+    @Unique
+    private GtlNativePatternDispatch.LegacyProviders ae2lt$legacyProviders;
+
+    @WrapOperation(method = "executeCrafting", at = @At(value = "INVOKE",
+            target = "Lappeng/me/service/CraftingService;getProviders"
+                    + "(Lappeng/api/crafting/IPatternDetails;)Ljava/lang/Iterable;"), require = 0)
+    private Iterable<ICraftingProvider> ae2lt$separateLegacyExtractionGroups(CraftingService service,
+            IPatternDetails pattern, Operation<Iterable<ICraftingProvider>> original) {
+        var providers = original.call(service, pattern);
+        if (!GtlNativePatternDispatch.usesLegacyProcessingLoop(pattern)) return providers;
+        if (ae2lt$legacyProviders == null) ae2lt$legacyProviders = new GtlNativePatternDispatch.LegacyProviders();
+        return ae2lt$legacyProviders.forExtraction(pattern, providers);
+    }
+
+    @Inject(method = "executeCrafting", at = @At(value = "INVOKE", ordinal = 0,
+            target = "Lorg/gtlcore/gtlcore/mixin/ae2/logic/ExecutingCraftingJobAccessor;getTasks()Ljava/util/Map;"),
+            cancellable = true, require = 0, expect = 0)
+    private void ae2lt$dispatchGtlBatch(int budget, CraftingService service, IEnergyService energy,
+            Level level, CallbackInfoReturnable<Integer> result) {
+        if (!GTLCoreCompat.isLoaded()) return;
+        if (ae2lt$gtlBatchDispatch == null) ae2lt$gtlBatchDispatch = new GtlCpuBatchDispatch();
+        var logic = (CraftingCpuLogic) (Object) this;
+        int consumed = ae2lt$gtlBatchDispatch.runOrdinary(logic, budget, service, energy, level, cluster::markDirty);
+        if (consumed > 0) result.setReturnValue(consumed);
+    }
+
+    @WrapOperation(method = "executeCrafting", at = @At(value = "INVOKE",
+            target = "Lorg/gtlcore/gtlcore/integration/ae2/AEUtils;extractForProcessingPattern"
+                    + "(Lappeng/api/crafting/IPatternDetails;Lappeng/crafting/inv/ICraftingInventory;Lappeng/api/stacks/KeyCounter;J)[Lappeng/api/stacks/KeyCounter;"),
+            require = 0, expect = 0)
+    private KeyCounter[] ae2lt$captureNativeExtraction(IPatternDetails pattern, ICraftingInventory inventory,
+            KeyCounter outputs, long copies, Operation<KeyCounter[]> original,
+            @Share("ae2lt$nativeExtraction") LocalRef<Extraction> extraction) {
+        var inputs = original.call(pattern, inventory, outputs, copies);
+        extraction.set(inputs == null || copies <= 1 ? null : new Extraction(inputs, copies));
+        return inputs;
+    }
+
+    @WrapOperation(method = "executeCrafting", at = @At(value = "INVOKE",
+            target = "Lorg/gtlcore/gtlcore/integration/ae2/AEUtils;extractForProcessingPattern"
+                    + "(Lappeng/crafting/pattern/AEProcessingPattern;Lappeng/crafting/inv/ICraftingInventory;Lappeng/api/stacks/KeyCounter;J)[Lappeng/api/stacks/KeyCounter;"),
+            require = 0, expect = 0)
+    private KeyCounter[] ae2lt$captureLegacyExtraction(AEProcessingPattern pattern, ICraftingInventory inventory,
+            KeyCounter outputs, long copies, Operation<KeyCounter[]> original,
+            @Share("ae2lt$nativeExtraction") LocalRef<Extraction> extraction) {
+        var inputs = original.call(pattern, inventory, outputs, copies);
+        extraction.set(inputs == null || copies <= 1 ? null : new Extraction(inputs, copies));
+        return inputs;
+    }
 
     @Inject(method = "insert", at = @At("HEAD"))
     private void ae2lt$beginInsertContext(AEKey what, long amount, Actionable type,
@@ -154,7 +218,8 @@ public abstract class CraftingCpuLogicMixin {
             expect = 0
     )
     private boolean ae2lt$registerOverloadExpectedOutputs(ICraftingProvider provider, IPatternDetails details,
-                                                          KeyCounter[] inputHolder, Operation<Boolean> original) {
+            KeyCounter[] inputHolder, Operation<Boolean> original,
+            @Share("ae2lt$nativeExtraction") LocalRef<Extraction> extraction) {
         var logic = (appeng.crafting.execution.CraftingCpuLogic) (Object) this;
         var providerDetails = CraftingPatternDelegates.forProviderLookup(details);
         var overloadDetails = providerDetails instanceof OverloadedProviderOnlyPatternDetails overload
@@ -185,9 +250,6 @@ public abstract class CraftingCpuLogicMixin {
             return false;
         }
 
-        // One push can stand for several crafting operations under GTLCore's pattern auto-expand,
-        // which scales both the inputs consumed and the outputs that come back.
-        long pushedCopies = GTLCoreCompat.pushedCopies(logic, provider, details);
         boolean pushed = original.call(provider, details, inputHolder);
         if (pushed) {
             var job = ((CraftingCpuLogicAccessor) logic).ae2lt$getJob();
@@ -201,7 +263,7 @@ public abstract class CraftingCpuLogicMixin {
                     overloadDetails.overloadPatternDetailsView(),
                     java.util.Arrays.asList(details.getOutputs()),
                     finalOutputKey,
-                    pushedCopies);
+                    Extraction.pushedCopies(extraction.get(), inputHolder));
         }
         return pushed;
     }
