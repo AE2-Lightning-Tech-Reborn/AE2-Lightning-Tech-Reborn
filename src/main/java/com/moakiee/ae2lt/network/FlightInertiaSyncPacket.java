@@ -17,7 +17,8 @@ public record FlightInertiaSyncPacket(
         boolean flightControlActive,
         boolean flying,
         PhaseFlightMode phaseMode,
-        boolean flightLockEnabled)
+        boolean flightLockEnabled,
+        boolean elytraEnabled)
         implements CustomPacketPayload {
 
     public static final Type<FlightInertiaSyncPacket> TYPE =
@@ -38,6 +39,7 @@ public record FlightInertiaSyncPacket(
                 buf.readBoolean(),
                 buf.readBoolean(),
                 buf.readEnum(PhaseFlightMode.class),
+                buf.readBoolean(),
                 buf.readBoolean());
     }
 
@@ -48,6 +50,7 @@ public record FlightInertiaSyncPacket(
         buf.writeBoolean(flying);
         buf.writeEnum(phaseMode);
         buf.writeBoolean(flightLockEnabled);
+        buf.writeBoolean(elytraEnabled);
     }
 
     public static void handle(FlightInertiaSyncPacket payload, IPayloadContext context) {
@@ -55,7 +58,8 @@ public record FlightInertiaSyncPacket(
             CelestweaveArmorState.setClientFlightSettings(
                     payload.armorId(),
                     payload.inertiaEnabled(),
-                    payload.phaseMode());
+                    payload.phaseMode(),
+                    payload.elytraEnabled());
             var player = context.player();
             if (payload.flightControlActive() || payload.flightLockEnabled()) {
                 PhaseFlightPlayerState.activate(player);

@@ -1,0 +1,40 @@
+// Isolated server and client regression for night-vision fog and both flight options.
+allprojects {
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes(['**/NightVisionArmorGameTests.java',
+                '**/VisionFlightOptionsGameTests.java', '**/VisionFlightOptionsClientProbe.java'])
+        configurations.runtimeOnly.dependencies.removeIf { dep ->
+            !(dep.group == null || dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics',
+                    'de.mari_023', 'top.theillusivec4.curios'])
+        }
+        neoForge.runs.gameTestServer {
+            gameDirectory = layout.buildDirectory.dir('vision-flight-options-gametest').get().asFile
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'ae2lt'
+        }
+        def clientDir = layout.buildDirectory.dir('vision-flight-options-client').get().asFile
+        neoForge.runs.client {
+            gameDirectory = clientDir
+            systemProperty 'ae2lt.visionFlightOptionsProbe', 'true'
+            programArguments.addAll '--username', 'VisionFlightQA', '--quickPlaySingleplayer', 'VisionFlightQA'
+        }
+        tasks.named('runClient') {
+            doFirst {
+                new File(clientDir, 'vision-flight-options-probe.txt').delete()
+                def world = new File(clientDir, 'saves/VisionFlightQA/level.dat')
+                if (!world.exists()) {
+                    def seed = layout.buildDirectory.file('vision-flight-options-gametest/world/level.dat').get().asFile
+                    if (!seed.exists()) throw new GradleException('Run runGameTestServer first to create the isolated world seed.')
+                    world.parentFile.mkdirs()
+                    java.nio.file.Files.copy(seed.toPath(), world.toPath())
+                }
+                new File(clientDir, 'options.txt').text = 'onboardAccessibility:false\npauseOnLostFocus:false\nrenderDistance:4\nsimulationDistance:5\nmaxFps:60\ntutorialStep:none\n'
+            }
+            doLast {
+                def report = new File(clientDir, 'vision-flight-options-probe.txt')
+                if (!report.exists() || !report.text.startsWith('VISION_FLIGHT_OPTIONS_PASS')) {
+                    throw new GradleException('Client probe failed. Inspect ' + report)
+                }
+            }
+        }
+    }
+}
