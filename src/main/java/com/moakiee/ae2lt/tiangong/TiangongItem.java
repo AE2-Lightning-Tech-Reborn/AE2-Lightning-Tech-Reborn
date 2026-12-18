@@ -211,9 +211,7 @@ public final class TiangongItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         lines.add(Form.of(stack).title());
-        for (var entry : PhaseEnchantments.effective(stack).entrySet()) {
-            lines.add(Enchantment.getFullname(entry.getKey(), entry.getIntValue()));
-        }
+        PhaseTooltip.append(stack, context, lines);
         lines.add(Component.translatable("ae2lt.tiangong.hint"));
     }
 }

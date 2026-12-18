@@ -28,7 +28,7 @@ final class PhaseImpact {
         int missing(Gear gear, Setup setup) {
             var tool = setup.tool();
             int count = 0;
-            var item = gear == Gear.TOOL ? PhaseResolver.requirement(tool.form()) : null;
+            var item = gear == Gear.TOOL && !tool.hasUnsupportedForm() ? PhaseResolver.requirement(tool.form()) : null;
             if (item != null && originals.stream().noneMatch(s -> s.is(item))) count++;
             if (gear == Gear.TOOL && tool.a() == 0
                     && originals.stream().noneMatch(s -> s.is(ModItems.CONSTANT_MINING_MODULE))) count++;

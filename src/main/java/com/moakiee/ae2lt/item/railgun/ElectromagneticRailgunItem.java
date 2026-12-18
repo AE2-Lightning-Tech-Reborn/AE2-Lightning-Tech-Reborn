@@ -184,6 +184,7 @@ public class ElectromagneticRailgunItem extends Item implements IMenuItem, Devic
         long current = RailgunEnergyBuffer.read(stack);
         long capacity = RailgunEnergyBuffer.capacity(stack);
         tooltip.add(EnergyText.storedFe(current, capacity));
+        com.moakiee.ae2lt.tiangong.PhaseTooltip.append(stack, context, tooltip);
         tooltip.add(DeviceHubTooltip.openConfigHint());
     }
 

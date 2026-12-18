@@ -47,6 +47,10 @@ public final class PhaseResolver {
                                  List<ItemStack> stock, ItemEnchantments books) {
         var missing = new ArrayList<Component>();
         ToolSettings tool = target.tool();
+        if (gear == Gear.TOOL && tool.hasUnsupportedForm()) {
+            missing.add(Component.translatable("ae2lt.phase.unsupported_form", tool.unsupportedForm()));
+            tool = tool.withForm(Form.AUTO);
+        }
         Item required = gear == Gear.TOOL ? requirement(tool.form()) : null;
         if (required != null && stock.stream().noneMatch(s -> s.is(required))) {
             missing.add(required.getDescription());
@@ -133,8 +137,7 @@ public final class PhaseResolver {
     }
 
     public static Setup capture(HolderLookup.Provider registries, Gear gear, ItemStack stack, Setup base) {
-        var options = new LinkedHashMap<String, String>();
-        if (gear == Gear.TOOL || gear == Gear.GUN) options.putAll(base.options());
+        var options = new LinkedHashMap<String, String>(base.options());
         if (gear.armor()) {
             for (var sub : CelestweaveArmorState.collectSubmodules(stack, registries)) {
                 options.put(sub.id(), Boolean.toString(CelestweaveArmorState.isSubmoduleEnabled(stack, sub)));

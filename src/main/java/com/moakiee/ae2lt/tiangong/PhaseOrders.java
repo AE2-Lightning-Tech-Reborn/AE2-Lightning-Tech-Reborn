@@ -4,8 +4,10 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Future;
 
@@ -37,15 +39,15 @@ import com.moakiee.ae2lt.tiangong.PhaseProfile.Preset;
 final class PhaseOrders {
     private PhaseOrders() {}
 
-    record Demand(Map<Item, Integer> items, List<String> manual) {}
-    record Line(Item item, int required, int installed, int available, int pending, int amount, String status) {}
+    record Demand(Map<Item, Integer> items, Map<Item, Integer> missingGear, List<String> manual) {}
+    record Line(Item item, int required, int installed, int available, int pending, int amount, String status, boolean gearBody) {}
     private record Key(UUID scope, Item item) {}
     private record Source(IGridNode node, IActionSource source) implements ICraftingSimulationRequester {
         @Override public IGridNode getGridNode() { return node; }
         @Override public IActionSource getActionSource() { return source; }
     }
     private record Pending(PhaseSession session, UUID owner, long revision, IGrid grid, Line line, Source source,
-                           Future<ICraftingPlan> plan) {}
+                           Future<ICraftingPlan> plan, List<Preset> snapshotPresets) {}
     private record Submitted(IGrid grid, ICraftingCPU cpu, int count, UUID requester) {}
 
     private static final Map<Key, Pending> CALCULATING = new HashMap<>();
@@ -53,7 +55,8 @@ final class PhaseOrders {
 
     static Demand demand(PhaseActions ctx, List<Preset> selected) {
         Map<Item, Integer> needed = new LinkedHashMap<>();
-        var manual = new java.util.LinkedHashSet<String>();
+        Map<Item, Integer> missingGear = new LinkedHashMap<>();
+        var manual = new LinkedHashSet<String>();
         var gear = EnumSet.noneOf(Gear.class);
         var spells = PhaseEnchantments.index(ctx.books);
         for (var preset : selected) {
@@ -65,7 +68,9 @@ final class PhaseOrders {
                         .anyMatch(id -> id.startsWith("gem/") || id.startsWith("affix/"))) {
                     needed.put(ModItems.MYTHIC_MODULE.get(), 1);
                 }
-                Item required = target.getKey() == Gear.TOOL ? PhaseResolver.requirement(tool.form()) : null;
+                // Cross-version unsupported forms (e.g. spear on 1.21.1) do not generate missing orders.
+                Item required = target.getKey() == Gear.TOOL && !tool.hasUnsupportedForm()
+                        ? PhaseResolver.requirement(tool.form()) : null;
                 if (required != null) needed.put(required, 1);
                 if (target.getKey() == Gear.TOOL && tool.a() == 0)
                     needed.put(ModItems.CONSTANT_MINING_MODULE.get(), 1);
@@ -93,34 +98,52 @@ final class PhaseOrders {
             }
         }
         for (var slot : gear) {
-            if (!ctx.equipment.containsKey(slot)) manual.add(BuiltInRegistries.ITEM.getKey(slot.item()).toString());
+            if (!ctx.equipment.containsKey(slot)) {
+                missingGear.put(slot.item(), 1);
+            }
         }
         if (!gear.isEmpty()) needed.put(ModItems.PHASE_MODULE.get(), gear.size());
-        return new Demand(needed, List.copyOf(manual));
+        return new Demand(needed, missingGear, List.copyOf(manual));
     }
 
     static int remaining(int need, int have, int stock, int pending) {
         return Math.max(0, need - have - stock - pending);
     }
 
-    private static Key key(PhaseSession s, Item item) {
-        return new Key(item == ModItems.PHASE_MODULE.get() ? s.player.getUUID() : s.owner, item);
+    private static boolean isPersonal(Item item, boolean gearBody) {
+        return gearBody || item == ModItems.PHASE_MODULE.get();
+    }
+
+    private static Key key(PhaseSession s, Item item, boolean gearBody) {
+        return new Key(isPersonal(item, gearBody) ? s.player.getUUID() : s.owner, item);
     }
 
     static Line line(PhaseSession s, List<Preset> presets, Item item, int required) {
-        boolean personal = item == ModItems.PHASE_MODULE.get();
-        int installed = personal ? (int) presets.stream().flatMap(p -> p.targets().keySet().stream())
-                .distinct().filter(s.context::linked).count()
-                : (int) s.context.bank.originals.stream().filter(stack -> stack.is(item)).count();
+        return line(s, presets, item, required, false);
+    }
+
+    static Line line(PhaseSession s, List<Preset> presets, Item item, int required, boolean gearBody) {
+        boolean personal = isPersonal(item, gearBody);
+        int installed;
+        if (gearBody) {
+            installed = s.context.equipment.values().stream().anyMatch(st -> st.is(item)) ? 1 : 0;
+        } else if (personal) {
+            installed = (int) presets.stream().flatMap(p -> p.targets().keySet().stream())
+                    .distinct().filter(s.context::linked).count();
+        } else {
+            installed = (int) s.context.bank.originals.stream().filter(stack -> stack.is(item)).count();
+        }
         int stock = 0;
         for (ItemStack stack : s.player.getInventory().items) {
-            if (ItemStack.isSameItemSameComponents(stack, item.getDefaultInstance())) stock += stack.getCount();
+            if (gearBody ? stack.is(item) : ItemStack.isSameItemSameComponents(stack, item.getDefaultInstance())) {
+                stock += stack.getCount();
+            }
         }
         var grid = s.station != null && s.station.isActive() ? s.station.getGrid() : null;
-        var request = key(s, item);
+        var request = key(s, item, gearBody);
         var queued = CALCULATING.get(request);
         var submitted = SUBMITTED.get(request);
-        int pending = queued != null ? queued.line.amount : submitted != null ? submitted.count : 0;
+        int pending = (queued != null ? queued.line.amount : 0) + (submitted != null ? submitted.count : 0);
         String status = "offline";
         if (grid != null) {
             var ae = AEItemKey.of(item);
@@ -129,34 +152,62 @@ final class PhaseOrders {
             status = grid.getCraftingService().isCraftable(ae) ? "ready" : "pattern";
         }
         int amount = remaining(required, installed, stock, pending);
-        if (pending > 0) status = queued != null ? "calculating" : "submitted";
+        if (pending > 0 && amount == 0) status = queued != null ? "calculating" : "submitted";
         else if (amount == 0) status = "enough";
-        return new Line(item, required, installed, stock, pending, amount, status);
+        return new Line(item, required, installed, stock, pending, amount, status, gearBody);
+    }
+
+    static boolean isSelectedForOrder(PhaseSession s, Item item, boolean gearBody) {
+        return gearBody ? s.includedGear.contains(item) : !s.excluded.contains(item);
     }
 
     static boolean order(PhaseSession s, List<Preset> presets) {
-        if (s.station == null || !s.station.isActive() || !s.valid()) return false;
+        if (s.station == null || !s.station.isActive() || !s.valid() || presets.isEmpty()) return false;
         var grid = s.station.getGrid();
         var node = s.station.getActionableNode();
         if (grid == null || node == null || !node.isActive()) return false;
+        var demand = demand(s.context, presets);
+        var snapshotPresets = List.copyOf(presets);
         int started = 0;
-        for (var entry : demand(s.context, presets).items.entrySet()) {
+        started += startBatch(s, grid, node, snapshotPresets, demand.items(), false);
+        started += startBatch(s, grid, node, snapshotPresets, demand.missingGear(), true);
+        s.status = PhaseSession.tr("started", started);
+        return started > 0;
+    }
+
+    private static int startBatch(PhaseSession s, IGrid grid, IGridNode node, List<Preset> presets,
+                                  Map<Item, Integer> map, boolean gearBody) {
+        int started = 0;
+        for (var entry : map.entrySet()) {
             Item item = entry.getKey();
-            if (s.excluded.contains(item)) continue;
-            var line = line(s, presets, item, entry.getValue());
+            if (!isSelectedForOrder(s, item, gearBody)) continue;
+            var requestKey = key(s, item, gearBody);
+            // Never overwrite an in-flight calculation for the same scope+item (concurrent players or double click).
+            if (CALCULATING.containsKey(requestKey)) continue;
+            var line = line(s, presets, item, entry.getValue(), gearBody);
             if (line.amount == 0 || !line.status.equals("ready")) continue;
             var source = new Source(node, IActionSource.ofPlayer(s.player));
             try {
                 var plan = grid.getCraftingService().beginCraftingCalculation(s.player.serverLevel(), source,
                         AEItemKey.of(item), line.amount, CalculationStrategy.REPORT_MISSING_ITEMS);
-                CALCULATING.put(key(s, item), new Pending(s, s.owner, s.revision, grid, line, source, plan));
+                CALCULATING.put(requestKey, new Pending(s, s.owner, s.revision, grid, line, source, plan, presets));
                 started++;
             } catch (RuntimeException failed) {
                 report(s.player, item, "failed");
             }
         }
-        s.status = PhaseSession.tr("started", started);
-        return started > 0;
+        return started;
+    }
+
+    /** Cancels pending calculations started by a session when it closes or switches base. */
+    static void cancelSession(PhaseSession session) {
+        CALCULATING.entrySet().removeIf(entry -> {
+            if (entry.getValue().session == session) {
+                entry.getValue().plan.cancel(false);
+                return true;
+            }
+            return false;
+        });
     }
 
     private static void report(ServerPlayer player, Item item, String result) {
@@ -170,15 +221,21 @@ final class PhaseOrders {
 
     private static String submit(Pending job) throws Exception {
         var session = job.session;
-        if (!session.owner.equals(job.owner) || session.revision != job.revision || !session.valid()
-                || session.excluded.contains(job.line.item) || !session.station.isActive()
-                || session.station.getGrid() != job.grid) return "stale";
+        var item = job.line.item;
+        boolean gearBody = job.line.gearBody;
+        if (!PhaseSession.isOpen(session) || !session.owner.equals(job.owner) || session.revision != job.revision
+                || !session.valid() || !isSelectedForOrder(session, item, gearBody)
+                || !session.station.isActive() || session.station.getGrid() != job.grid) {
+            return "stale";
+        }
         var plan = job.plan.get();
         if (plan.simulation()) return "ingredients";
-        var item = job.line.item;
-        var selected = session.context.profile.presets.stream().filter(p -> session.orderPresets.contains(p.name())).toList();
-        int required = demand(session.context, selected).items.getOrDefault(item, 0);
-        if (required < 1 || line(session, selected, item, required).amount != job.line.amount) return "stale";
+        var currentSelected = session.selectedOrderPresets();
+        var demand = demand(session.context, currentSelected);
+        int required = (gearBody ? demand.missingGear() : demand.items()).getOrDefault(item, 0);
+        if (required < 1 || line(session, currentSelected, item, required, gearBody).amount != job.line.amount) {
+            return "stale";
+        }
         var service = job.grid.getCraftingService();
         var existing = service.getCpus().stream().filter(cpu -> matches(cpu, item)).toList();
         var submitted = service.submitJob(plan, null, null, true, job.source.source);
@@ -189,14 +246,16 @@ final class PhaseOrders {
             };
         }
         var target = service.getCpus().stream().filter(cpu -> !existing.contains(cpu) && matches(cpu, item)).findFirst();
-        SUBMITTED.put(key(session, item), new Submitted(job.grid, target.orElse(null), job.line.amount, session.player.getUUID()));
+        var reqKey = key(session, item, gearBody);
+        // Merge in-flight count if an earlier order for the same scope+item is still active on another CPU.
+        var prev = SUBMITTED.get(reqKey);
+        int totalCount = job.line.amount + (prev != null && prev.grid == job.grid ? prev.count : 0);
+        SUBMITTED.put(reqKey, new Submitted(job.grid, target.orElse(null), totalCount, session.player.getUUID()));
         return "submitted";
     }
 
-    @SubscribeEvent
-    public static void tick(ServerTickEvent.Post event) {
-        if (event.getServer().getTickCount() % 10 != 0) return;
-        if (SUBMITTED.isEmpty() && CALCULATING.isEmpty()) return;
+    /** Clears finished or cancelled CPU orders immediately (used on tick and in tests). */
+    static Set<UUID> pruneSubmitted() {
         var refresh = new java.util.HashSet<UUID>();
         SUBMITTED.entrySet().removeIf(e -> {
             var active = e.getValue();
@@ -206,6 +265,14 @@ final class PhaseOrders {
             if (finished) refresh.add(active.requester);
             return finished;
         });
+        return refresh;
+    }
+
+    @SubscribeEvent
+    public static void tick(ServerTickEvent.Post event) {
+        if (event.getServer().getTickCount() % 10 != 0) return;
+        if (SUBMITTED.isEmpty() && CALCULATING.isEmpty()) return;
+        var refresh = pruneSubmitted();
         for (var key : new ArrayList<>(CALCULATING.keySet())) {
             var job = CALCULATING.get(key);
             if (!job.plan.isDone()) continue;

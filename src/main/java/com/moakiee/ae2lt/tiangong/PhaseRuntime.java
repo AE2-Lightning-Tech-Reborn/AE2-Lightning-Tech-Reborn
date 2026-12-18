@@ -1,11 +1,16 @@
 package com.moakiee.ae2lt.tiangong;
 
 import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
@@ -22,8 +27,10 @@ import com.moakiee.ae2lt.tiangong.PhaseProfile.Setup;
 public final class PhaseRuntime {
     private PhaseRuntime() {}
 
-    private record Applied(ItemStack stack, UUID owner, long revision, Setup setup, Object physical, Object core) {}
+    private record Applied(ItemStack stack, UUID owner, long revision, Setup setup, String selected, Object physical, Object core) {}
     private static final Map<ServerPlayer, Map<Gear, Applied>> CACHE = new WeakHashMap<>();
+    /** Tracks degraded saved presets per player & base so restocking prompts re-apply without auto-switching. */
+    private static final Map<UUID, Map<UUID, Set<String>>> DEGRADED_PRESETS = new HashMap<>();
 
     public static void clear(ItemStack stack) {
         stack.remove(ModDataComponents.MYTHIC_PLAN);
@@ -31,18 +38,88 @@ public final class PhaseRuntime {
         stack.remove(ModDataComponents.PHASE_ARMOR);
         stack.remove(ModDataComponents.PHASE_GUN);
         stack.remove(ModDataComponents.PHASE_ENCHANTMENTS);
+        stack.remove(ModDataComponents.PHASE_SUMMARY);
         stack.remove(ModDataComponents.TIANGONG);
         stack.remove(ModDataComponents.RAILGUN_CHARGE_TICKS);
     }
 
     @SubscribeEvent
     public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) CACHE.remove(player);
+        if (event.getEntity() instanceof ServerPlayer player) {
+            CACHE.remove(player);
+            DEGRADED_PRESETS.remove(player.getUUID());
+        }
     }
 
     @SubscribeEvent
     public static void tick(PlayerTickEvent.Pre event) {
         if (event.getEntity() instanceof ServerPlayer player) refresh(player);
+    }
+
+    /**
+     * Records a preset as currently degraded (e.g., via Shift force-apply or stock removal)
+     * so that when stock is later restored we can notify the player to re-apply it.
+     */
+    static void markDegraded(ServerPlayer player, UUID owner, String presetName) {
+        if (presetName == null || presetName.isEmpty()) return;
+        DEGRADED_PRESETS
+                .computeIfAbsent(player.getUUID(), id -> new HashMap<>())
+                .computeIfAbsent(owner, id -> new LinkedHashSet<>())
+                .add(presetName);
+    }
+
+    static void clearDegraded(ServerPlayer player, UUID owner, String presetName) {
+        if (presetName == null || presetName.isEmpty()) return;
+        var byOwner = DEGRADED_PRESETS.get(player.getUUID());
+        if (byOwner == null) return;
+        var set = byOwner.get(owner);
+        if (set != null) set.remove(presetName);
+    }
+
+    /**
+     * Called after stock is deposited or upgraded in a bank. Checks every online member's
+     * previously degraded saved presets and prompts them if any are now fully restorable,
+     * without automatically switching their active configuration.
+     */
+    static void notifyRestored(net.minecraft.server.MinecraftServer server, UUID owner, PhaseStorage.Bank bank) {
+        for (var member : server.getPlayerList().getPlayers()) {
+            if (!member.getUUID().equals(owner) && !bank.permits(member)) continue;
+            var profile = bank.profiles.get(member.getUUID());
+            if (profile == null) continue;
+            var ctx = new PhaseActions(member, owner, bank);
+            var degraded = DEGRADED_PRESETS.getOrDefault(member.getUUID(), Map.of()).get(owner);
+            var readyNames = new java.util.ArrayList<String>();
+            if (degraded != null && !degraded.isEmpty()) {
+                for (var preset : profile.presets) {
+                    if (!degraded.contains(preset.name())) continue;
+                    if (ctx.preview(preset.targets()).valid()) {
+                        readyNames.add(preset.name());
+                    }
+                }
+                readyNames.forEach(degraded::remove);
+            }
+            if (!readyNames.isEmpty()) {
+                member.sendSystemMessage(Component.translatable("ae2lt.phase.restored_hint", String.join(", ", readyNames)));
+            }
+        }
+    }
+
+    /**
+     * Captures any saved presets that became missing requirements after stock withdrawal/upgrade,
+     * so subsequent restocking can prompt the affected players to re-apply.
+     */
+    static void recordDegradedAfterChange(net.minecraft.server.MinecraftServer server, UUID owner, PhaseStorage.Bank bank) {
+        for (var member : server.getPlayerList().getPlayers()) {
+            if (!member.getUUID().equals(owner) && !bank.permits(member)) continue;
+            var profile = bank.profiles.get(member.getUUID());
+            if (profile == null) continue;
+            var ctx = new PhaseActions(member, owner, bank);
+            for (var preset : profile.presets) {
+                if (!ctx.preview(preset.targets()).valid()) {
+                    markDegraded(member, owner, preset.name());
+                }
+            }
+        }
     }
 
     public static void refresh(ServerPlayer player) {
@@ -51,7 +128,9 @@ public final class PhaseRuntime {
             var stack = gear.find(player);
             var last = cache == null ? null : cache.get(gear);
             if (last != null && last.stack() != stack) {
-                if (last.stack().has(ModDataComponents.PHASE_ENCHANTMENTS)) clear(last.stack());
+                if (last.stack().has(ModDataComponents.PHASE_ENCHANTMENTS) || last.stack().has(ModDataComponents.PHASE_SUMMARY)) {
+                    clear(last.stack());
+                }
                 cache.remove(gear);
                 last = null;
             }
@@ -59,14 +138,16 @@ public final class PhaseRuntime {
             PhaseEnchantments.migrate(stack);
             UUID owner = stack.get(ModDataComponents.PHASE_OWNER);
             if (owner == null && gear != Gear.TOOL) {
-                if (last != null || stack.has(ModDataComponents.PHASE_ENCHANTMENTS)) clear(stack);
+                if (last != null || stack.has(ModDataComponents.PHASE_ENCHANTMENTS) || stack.has(ModDataComponents.PHASE_SUMMARY)) {
+                    clear(stack);
+                }
                 if (cache != null) cache.remove(gear);
                 continue;
             }
             var store = PhaseStorage.get(player);
             var bank = owner == null ? store.own(player) : store.access(player, owner);
             if (bank == null) {
-                if (stack.has(ModDataComponents.PHASE_ENCHANTMENTS)) clear(stack);
+                if (stack.has(ModDataComponents.PHASE_ENCHANTMENTS) || stack.has(ModDataComponents.PHASE_SUMMARY)) clear(stack);
                 if (cache != null) cache.remove(gear);
                 continue;
             }
@@ -76,19 +157,23 @@ public final class PhaseRuntime {
                     : stack.get(ModDataComponents.RAILGUN_MODULE_ENTRIES);
             Object core = gear.armor() ? stack.get(ModDataComponents.CELESTWEAVE_STRUCTURAL_CORE)
                     : stack.get(ModDataComponents.RAILGUN_STRUCTURAL_CORE);
-            if (last != null && java.util.Objects.equals(owner, last.owner()) && last.revision() == bank.revision
-                    && last.setup() == desired && last.physical() == physical && last.core() == core
+            if (last != null && Objects.equals(owner, last.owner()) && last.revision() == bank.revision
+                    && last.setup() == desired && Objects.equals(last.selected(), profile.selected)
+                    && last.physical() == physical && last.core() == core
                     && stack.has(ModDataComponents.PHASE_ENCHANTMENTS)) continue;
             List<ItemStack> stock = owner == null ? List.of() : bank.originals;
             ItemEnchantments books = PhaseEnchantments.books(stock);
             var result = PhaseResolver.resolve(player.registryAccess(), gear, stack, desired, stock, books);
             PhaseResolver.publish(player.registryAccess(), gear, stack, result);
-            if (owner != null && !desired.equals(result.actual())) {
-                profile.current.put(gear, result.actual());
-                store.setDirty();
+            // Never overwrite profile.current or profile.custom with degraded result.actual():
+            // keep the player's declared requirements intact while publishing only the effective runtime components.
+            boolean degraded = !result.missing().isEmpty();
+            if (degraded && !profile.selected.isEmpty() && owner != null) {
+                markDegraded(player, owner, profile.selected);
             }
+            PhaseTooltip.publishSummary(stack, owner == null ? "" : bank.ownerName, profile.selected, degraded);
             if (cache == null) cache = CACHE.computeIfAbsent(player, key -> new EnumMap<>(Gear.class));
-            cache.put(gear, new Applied(stack, owner, bank.revision, profile.get(gear),
+            cache.put(gear, new Applied(stack, owner, bank.revision, desired, profile.selected,
                     gear.armor() ? stack.get(ModDataComponents.CELESTWEAVE_MODULES) : physical, core));
         }
     }
