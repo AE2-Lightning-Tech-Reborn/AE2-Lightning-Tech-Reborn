@@ -110,3 +110,40 @@
 | 资源与产物 | 19 份变更 JSON 解析通过。JAR 内含天工、工作站界面、模型和装配配方，未打包调试探针。 |
 
 构建产物 `ae2lt-2.1.6-alpha.jar` 的 SHA-256 为 `0771527DE077A94697BAF6C8B1D6C7A3FFB24CE32E716F141349D7572026172A`。
+
+## 第十批 · 功能补全、交互可用性、Mixin 隔离与并发/防刷物复核
+
+基于 `origin/feat/tiangong-1.21.1`（`7ecccbfd`，含原生 Apotheosis 组件直投、4/5 孔神化符石升级、词缀 1–5 级独立指定与电磁炮神话强化/掠夺限定）对照两份设计方案完成非美术项收口：
+
+### 功能与交互完善
+
+- **Tooltip 来源区分**：新增 `PhaseTooltip`，天工、苍穹织雷四件护甲与独立电磁炮统一区分「装备自有」与「相位共享」，共享项标注「仅可在相位装备工作站管理」；天工与电磁炮额外展示绑定基态、当前相位、缺件标记及基于 Apotheosis 原生组件的生效共享宝石与词缀摘要。`PhaseLockProjectionSynchronizer` 排除 `PHASE_ENCHANTMENTS` 与 `PHASE_SUMMARY` 镜像。
+- **缺件保留原始需求与补齐提示**：修复 `PhaseRuntime.refresh` 在缺件时覆写 `profile.current` 的问题，原件取走仅降级运行时投影；`PhaseResolver.capture` 保留降级前的 `base.options()`。新增 `DEGRADED_PRESETS` 跟踪，补存原件、升级强化等级或升级宝石槽数后，对可恢复的已保存相位发送提示，不自动切换装备。
+- **剪贴板跨版本与冲突处理**：`ToolSettings.CODEC` 兼容跨版本未知形态（如 `spear`），解析时降级为 `Form.AUTO` 并保留原形态名用于展示与往返，不生成独立轮盘形态项与形态模块订单，Shift 强制应用回退默认形态。导入预览支持对重名相位与内容冲突的组合逐项选择「覆盖」「改名」或「移除」，16 相位上限下允许显式覆盖同名相位。
+- **ME 缺件清单与异步下单**：缺失装备本体单列为默认不勾选的可选下单行（个人作用域）。修复并发下单覆盖、关闭会话或切换基态遗留过期计算任务、以及 CPU 取消后余量未及时释放问题；原件仓取回回调改为按对象引用实时定位下标，消除列表变动后的越界或误取风险。
+- **工作站交互优化**：满槽宝石（4/4 或 5/5，未解锁槽位保持锁定不可替换）与满额多选词缀均支持在列表中直接点选目标替换（兼容 `replace:N` 与槽号输入兜底）；宝石仓支持按种类分组展开纯度及「仅当前形态可用」筛选；保存与覆盖相位展示逐装备配置差异（未勾选装备标注保持当前）。
+- **防刷物边界与启动修复**：`PhaseEnchantments.mythicProtected` 覆盖天工、电磁炮及已绑定相位的苍穹护甲，统一拦截 Apotheosis 重铸台、强化台、6 类铁匠台神化配方与回收台；补齐砂轮 `GrindstoneEvent.OnTakeItem` 拦截、原件仓拒收 `PHASE_MODULE`/`ENCHANTMENT_MODULE` 及满背包取回校验。修复远端 `ModItems.MYTHIC_MODULE` 在静态初始化阶段过早 `.get()` 未绑定 `MYTHIC_SOCKET_BASE` 导致的加载期 NPE。
+
+### Mixin 兼容性审查结论
+
+| Mixin | 目标与方式 | 结论 |
+| --- | --- | --- |
+| `TiangongShearsMixin` | `CanItemPerformAbility#test`（`@ModifyReturnValue`） | NeoForge 无带方块上下文的能力事件，保留核心配置并串联原返回值。 |
+| `TiangongWrenchMixin` | `InteractionUtil` 静态扳手检查（`@ModifyReturnValue`） | AE2 无公开动态扳手扩展点，保留核心配置并串联原返回值。 |
+| `MythicWorkbenchSlotMixin`（已移除） | 原针对 `AugmentingMenu$1`、`ReforgingMenu$1` 匿名内部类参数修改 | 过于脆弱，已删除并替换为公开方法切入点。 |
+| `MythicAugmentingMenuMixin`、`MythicReforgingMenuMixin`、`MythicReforgingResultSlotMixin` | 迁入 `ae2lt.apotheosis.mixins.json`，对 `addSlot`（ordinal 0）用 `@WrapOperation` 包装为 `MythicGuardedSlot`（位于非 Mixin 包 `com.moakiee.ae2lt.tiangong`），并在 `clickMenuButton`/`slotsChanged`/`mayPickup` 复核 | 消除对 `$1` 匿名子类依赖，完整串联 `original.call(...)`，防界面开启后状态变更绕过。 |
+| `MythicSmithingMixin`、`MythicSalvagingMixin`、`MythicLootCategoryMixin`、`MythicGemCacheMixin` | 全部迁入 `ae2lt.apotheosis.mixins.json`，均标 `@Pseudo`、`remap = false`、`require = 0` 并使用 `@ModifyReturnValue` | 由 `ApotheosisMixinPlugin` 按 `apotheosis` 模组存在性门控；无神化环境完全跳过零警告，有神化环境 7 个 Mixin 全部洁净注入。 |
+
+### 按《天工》第 11 节跳过的内容
+
+- 苍穹织雷护甲的 Apotheosis 神化词缀/宝石投影（护甲已有独立的模块与参数投影体系，且 `AttributeToggleAffix` 等强绑定原版装备槽扫描；仅接入已绑定护甲的外部神化加工防刷物保护）。
+- 依赖原生弓箭/投射物实体事件的电磁炮词缀（投射物、节庆等）及强制 `BOOTS` 类别的 `AttributeToggleAffix`。
+
+### 最终验证记录
+
+| 环境 | 结果 |
+| --- | --- |
+| 1.21.1，NeoForge 21.1.235，神化 8.9.0 | 11 项 GameTest 全部通过（含 4/5 孔升级、电磁炮神话词缀与独立等级、点选替换、宝石分组筛选、防回收/重铸/强化/铁匠台与并发珍珠升级），7 个神化 Mixin 与 2 个天工 Mixin 零 WARN/ERROR。 |
+| 1.21.1，NeoForge 21.1.220，无神化 | 11 项 GameTest 全部通过（含 Tooltip、降级保留、跨版本 `spear`、128 满容、满背包取回、双人并发 ME 下单/取消/过期计算），7 个神化 Mixin 由插件零报错跳过。 |
+| 独立客户端 `runTiangongClient` | `phase-result.txt` 返回 `PASS`，工作站与轮盘交互正常，无天工/神化 Mixin 警告。 |
+| 默认环境 `test build` | 300 个测试套件、1,922 项测试，1,917 项通过、5 项跳过、0 失败、0 错误；变更 JSON 全部解析通过。 |
