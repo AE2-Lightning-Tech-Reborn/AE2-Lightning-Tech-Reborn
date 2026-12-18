@@ -25,6 +25,7 @@ import com.moakiee.ae2lt.network.hub.DeviceHubActionPacket;
 import com.moakiee.ae2lt.celestweave.BaseCelestweaveArmorItem;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
+import com.moakiee.ae2lt.client.phase.PhaseEntry;
 
 public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
 
@@ -168,6 +169,7 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
         if (!hasDevice) {
             gfx.drawString(font, Component.translatable("ae2lt.device_hub.no_device"),
                     leftPos + STATUS_X, topPos + STATUS_Y + 9, TEXT_ON_DARK_BG, false);
+            renderPhaseEntry(gfx, mouseX, mouseY);
             renderTabTooltips(gfx, mouseX, mouseY, tabMask);
             renderTooltip(gfx, mouseX, mouseY);
             return;
@@ -182,8 +184,18 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
             renderModuleConfig(gfx, mouseX, mouseY);
         }
 
+        renderPhaseEntry(gfx, mouseX, mouseY);
         renderTabTooltips(gfx, mouseX, mouseY, tabMask);
         renderTooltip(gfx, mouseX, mouseY);
+    }
+
+    /** Phases are set up at a workstation; the hub only offers them once some gear is attached. */
+    private boolean phaseEntry() {
+        return !menu.isEntityEquipment() && PhaseEntry.linked(minecraft.player);
+    }
+
+    private void renderPhaseEntry(GuiGraphics gfx, int mouseX, int mouseY) {
+        if (phaseEntry()) PhaseEntry.render(gfx, font, leftPos + GUI_WIDTH, topPos + TAB_HEIGHT, mouseX, mouseY);
     }
 
     @Override
@@ -500,6 +512,11 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button != 0) {
             return super.mouseClicked(mouseX, mouseY, button);
+        }
+        if (phaseEntry() && PhaseEntry.hovered(leftPos + GUI_WIDTH, topPos + TAB_HEIGHT, mouseX, mouseY)) {
+            playClick();
+            com.moakiee.ae2lt.client.phase.PhaseKeys.open();
+            return true;
         }
 
         int tabMask = menu.getTabAvailability();

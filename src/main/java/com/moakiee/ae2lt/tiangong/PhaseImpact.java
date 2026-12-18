@@ -56,8 +56,7 @@ final class PhaseImpact {
         for (var member : bank.profiles.entrySet()) {
             var id = member.getKey();
             var online = session.player.server.getPlayerList().getPlayer(id);
-            var name = id.equals(session.owner) ? bank.ownerName
-                    : online == null ? id.toString().substring(0, 8) : online.getScoreboardName();
+            var name = online == null ? id.toString().substring(0, 8) : online.getScoreboardName();
             var profile = member.getValue();
             var targets = new java.util.LinkedHashMap<Component, Map<Gear, Setup>>();
             targets.put(PhaseSession.tr("current"), profile.current);

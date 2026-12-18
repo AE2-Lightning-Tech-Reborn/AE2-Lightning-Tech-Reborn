@@ -26,12 +26,17 @@ public final class PhaseRuntime {
     private static final Map<ServerPlayer, Map<Gear, Applied>> CACHE = new WeakHashMap<>();
 
     public static void clear(ItemStack stack) {
+        suspend(stack);
+        stack.remove(ModDataComponents.TIANGONG);
+    }
+
+    /** Drops what the bank lends but keeps the chosen form, so the tool still shows it outside the hand. */
+    private static void suspend(ItemStack stack) {
         stack.remove(ModDataComponents.MYTHIC_PLAN);
         if (ModItems.MYTHIC_MODULE != null) MythicIntegration.clearProjection(stack);
         stack.remove(ModDataComponents.PHASE_ARMOR);
         stack.remove(ModDataComponents.PHASE_GUN);
         stack.remove(ModDataComponents.PHASE_ENCHANTMENTS);
-        stack.remove(ModDataComponents.TIANGONG);
         stack.remove(ModDataComponents.RAILGUN_CHARGE_TICKS);
     }
 
@@ -51,7 +56,7 @@ public final class PhaseRuntime {
             var stack = gear.find(player);
             var last = cache == null ? null : cache.get(gear);
             if (last != null && last.stack() != stack) {
-                if (last.stack().has(ModDataComponents.PHASE_ENCHANTMENTS)) clear(last.stack());
+                if (last.stack().has(ModDataComponents.PHASE_ENCHANTMENTS)) suspend(last.stack());
                 cache.remove(gear);
                 last = null;
             }
@@ -64,7 +69,7 @@ public final class PhaseRuntime {
                 continue;
             }
             var store = PhaseStorage.get(player);
-            var bank = owner == null ? store.own(player) : store.access(player, owner);
+            var bank = owner == null ? store.own(player) : store.access(player, owner, true);
             if (bank == null) {
                 if (stack.has(ModDataComponents.PHASE_ENCHANTMENTS)) clear(stack);
                 if (cache != null) cache.remove(gear);

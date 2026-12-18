@@ -14,6 +14,7 @@ import net.minecraft.world.item.ItemStack;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.menu.OverloadDeviceWorkbenchMenu;
 import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
+import com.moakiee.ae2lt.client.phase.PhaseEntry;
 
 public class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen<OverloadDeviceWorkbenchMenu> {
 
@@ -230,7 +231,13 @@ public class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen<Overl
         renderBackground(gfx, mouseX, mouseY, partialTick);
         super.render(gfx, mouseX, mouseY, partialTick);
         renderModuleRowTooltip(gfx, mouseX, mouseY);
+        if (phaseEntry()) PhaseEntry.render(gfx, font, leftPos + GUI_WIDTH, topPos, mouseX, mouseY);
         renderTooltip(gfx, mouseX, mouseY);
+    }
+
+    /** An ordinary workstation shows nothing about phases until there is something to manage. */
+    private boolean phaseEntry() {
+        return menu.phaseStocked != 0 || PhaseEntry.carried(minecraft.player);
     }
 
     @Override
@@ -242,6 +249,10 @@ public class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen<Overl
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0 && phaseEntry() && PhaseEntry.hovered(leftPos + GUI_WIDTH, topPos, mouseX, mouseY)) {
+            menu.openPhase();
+            return true;
+        }
         if (button == 0 && handleModuleListClick(mouseX, mouseY)) {
             return true;
         }

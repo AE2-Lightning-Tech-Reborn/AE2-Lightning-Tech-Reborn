@@ -84,14 +84,19 @@ final class MythicChecks {
         bank.deposit(gem.copy());
         bank.deposit(ModItems.MYTHIC_MODULE.toStack());
         session.context.profile.edit(Map.of(Gear.TOOL, setup));
-        var rows = new java.util.ArrayList<PhasePackets.Row>();
-        MythicIntegration.rows(session, rows, new PhaseRows(session));
-        helper.assertTrue(rows.size() >= 3 && rows.getFirst().click() >= 0, "gem and affix previews");
-        helper.assertTrue(!session.actions.get(rows.getFirst().click()).test(
+        var menu = new PhaseRows(session);
+        MythicIntegration.rows(session, menu);
+        var rows = menu.rows;
+        helper.assertTrue(rows.size() >= 3 && !rows.getFirst().buttons().isEmpty(), "gem and affix previews");
+        int upgrade = rows.getFirst().buttons().getFirst().action();
+        helper.assertTrue(rows.stream().anyMatch(row -> row.section().equals("affix")
+                && row.buttons().stream().anyMatch(button -> button.label().equals("rank") && button.menu())),
+                "affix ranks are menu entries");
+        helper.assertTrue(!session.actions.get(upgrade).test(
                 new PhasePackets.Request(PhasePackets.START, 0, false, "", 0))
                 && session.confirm.equals("strength"), "strength preview");
         player.getInventory().add(Apoth.Items.GODFORGED_PEARL.value().getDefaultInstance());
-        helper.assertTrue(session.actions.get(rows.getFirst().click()).test(
+        helper.assertTrue(session.actions.get(upgrade).test(
                 new PhasePackets.Request(PhasePackets.START, 0, false, "", 0))
                 && bank.originals.getLast().get(ModDataComponents.MYTHIC_LEVEL) == 1
                 && player.getInventory().countItem(Apoth.Items.GODFORGED_PEARL.value()) == 0, "strength cost");

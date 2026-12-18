@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -41,7 +42,7 @@ import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.item.railgun.ElectromagneticRailgunItem;
 import com.moakiee.ae2lt.tiangong.PhasePackets.Page;
-import com.moakiee.ae2lt.tiangong.PhasePackets.Row;
+import com.moakiee.ae2lt.tiangong.PhasePackets.Request;
 import com.moakiee.ae2lt.tiangong.PhaseProfile.Setup;
 
 /** Optional projection of phase selections into Apotheosis' native item components. */
@@ -359,7 +360,7 @@ public final class MythicIntegration {
         return AttributeTooltipContext.of(player, Item.TooltipContext.of(player.level()), TooltipFlag.NORMAL);
     }
 
-    static void rows(PhaseSession s, List<Row> rows, PhaseRows menu) {
+    static void rows(PhaseSession s, PhaseRows menu) {
         Gear gear = s.gear;
         if (gear != Gear.TOOL && gear != Gear.GUN) return;
         var stock = s.context.bank.originals;
@@ -367,13 +368,13 @@ public final class MythicIntegration {
         if (module.isEmpty()) return;
         int level = module.getOrDefault(ModDataComponents.MYTHIC_LEVEL, 0);
         var setup = s.context.profile.get(gear);
-        boolean manage = s.station != null && s.player.getUUID().equals(s.owner);
-        if (!s.wheel) gemRows(s, rows, module, gear, setup, level, manage);
+        boolean manage = s.manages();
+        if (!s.wheel) gemRows(s, menu, module, gear, setup, level, manage);
         if (!s.context.linked(gear)) return;
         affixRows(s, menu, module, gear, setup, level);
     }
 
-    private static void gemRows(PhaseSession s, List<Row> rows, ItemStack module, Gear gear, Setup setup,
+    private static void gemRows(PhaseSession s, PhaseRows menu, ItemStack module, Gear gear, Setup setup,
                                 int level, boolean manage) {
         var stock = s.context.bank.originals;
         var config = setup.options();
@@ -381,7 +382,7 @@ public final class MythicIntegration {
         int sockets = socketCount(module);
         int count = (int) config.keySet().stream().filter(k -> k.matches("gem/[0-4]"))
                 .filter(k -> Integer.parseInt(k.substring(4)) < sockets).count();
-        int upgrade = !manage || level >= 4 ? -1 : s.action(r -> {
+        Predicate<Request> upgrade = !manage || level >= 4 ? null : r -> {
             var preview = tr("strength_preview", (level + 1) * 20, (level + 2) * 20).copy();
             for (var key : config.keySet()) {
                 if (!key.startsWith("affix/")) continue;
@@ -402,12 +403,13 @@ public final class MythicIntegration {
             module.set(ModDataComponents.MYTHIC_LEVEL, level + 1);
             s.context.bank.revision++;
             return true;
-        });
-        rows.add(new Row(Page.MODULES, module.getItem(), tr("myth", (level + 1) * 20, count, sockets),
-                tr(level == 4 ? "max_strength" : "strength_hint"), 1, upgrade, -1, -1, -1));
+        };
+        menu.line(Page.MODULES, "myth", module.getItem(), tr("myth", (level + 1) * 20, count, sockets))
+                .hint(tr(level == 4 ? "max_strength" : manage ? "strength_hint" : "strength_station")).state(1)
+                .button("upgrade", upgrade).add();
         int socketBase = module.getOrDefault(ModDataComponents.MYTHIC_SOCKET_BASE, BASE_SOCKETS);
         int socketModifier = module.getOrDefault(ModDataComponents.MYTHIC_SOCKET_MODIFIER, 0);
-        int socketUpgrade = !manage || sockets >= SLOTS ? -1 : s.action(r -> {
+        Predicate<Request> socketUpgrade = !manage || sockets >= SLOTS ? null : r -> {
             int sigil = s.player.getInventory().findSlotMatchingItem(
                     Apoth.Items.SIGIL_OF_SOCKETING.value().getDefaultInstance());
             if (sigil < 0) {
@@ -424,10 +426,9 @@ public final class MythicIntegration {
             module.set(ModDataComponents.MYTHIC_SOCKET_MODIFIER, socketModifier + 1);
             s.context.bank.revision++;
             return true;
-        });
-        rows.add(new Row(Page.MODULES, Apoth.Items.SIGIL_OF_SOCKETING.value(),
-                tr("socket_count", sockets, SLOTS), tr("socket_upgrade_hint"), sockets == SLOTS ? 1 : 0,
-                socketUpgrade, -1, -1, -1));
+        };
+        menu.line(Page.MODULES, "myth", Apoth.Items.SIGIL_OF_SOCKETING.value(), tr("socket_count", sockets, SLOTS))
+                .hint(tr("socket_upgrade_hint")).state(sockets == SLOTS ? 1 : 0).button("socket", socketUpgrade).add();
         for (int i = 0; i < SLOTS; i++) {
             String key = "gem/" + i;
             if (!config.containsKey(key)) continue;
@@ -439,9 +440,8 @@ public final class MythicIntegration {
             boolean locked = i >= sockets;
             if (locked) label.append(" · ").append(tr("socket_locked"));
             else if (instance == null) label.append(" · ").append(tr("paused"));
-            rows.add(new Row(Page.MODULES, Apoth.Items.GEM.value(), label, tr("gem_remove"),
-                    locked || instance == null ? 0 : 1,
-                    s.action(r -> edit(s, setup, key, null)), -1, -1, -1));
+            menu.line(Page.MODULES, "sockets", Apoth.Items.GEM.value(), label).hint(tr("gem_remove"))
+                    .state(locked || instance == null ? 0 : 1).button("remove", r -> edit(s, setup, key, null)).add();
         }
         var seen = new HashSet<String>();
         for (var original : stock) {
@@ -450,26 +450,34 @@ public final class MythicIntegration {
             if (!seen.add(id)) continue;
             int total = (int) stock.stream().filter(MythicIntegration::isGem).filter(g -> gemId(g).equals(id)).count();
             var instance = knownGem(id, 0) ? gem(form, id, 0) : null;
-            int add = instance == null || sockets == 0 ? -1 : s.action(r -> {
+            int free = 0;
+            while (free < sockets && config.containsKey("gem/" + free)) free++;
+            boolean full = free == sockets;
+            // The button's position is the socket to replace; 0 takes the first free one.
+            Predicate<Request> add = instance == null || sockets == 0 ? null : r -> {
                 int slot = 0;
                 while (slot < sockets && config.containsKey("gem/" + slot)) slot++;
-                if (slot == sockets) {
-                    if (!r.input().matches("[1-5]") || Integer.parseInt(r.input()) > sockets) {
+                if (r.position() > 0 || slot == sockets) {
+                    if (r.position() < 1 || r.position() > sockets) {
                         s.status = tr("gem_replace", sockets);
                         return false;
                     }
-                    slot = Integer.parseInt(r.input()) - 1;
-                    if (!s.confirm("replace" + id + slot, tr("replace_confirm", slot + 1))) return false;
+                    slot = r.position() - 1;
+                    if (config.containsKey("gem/" + slot)
+                            && !s.confirm("replace" + id + slot, tr("replace_confirm", slot + 1))) return false;
                 }
                 return edit(s, setup, "gem/" + slot, id);
-            });
+            };
             var title = original.getHoverName().copy().append(" ×" + total);
             if (instance == null) title.append(" · ").append(knownGem(id, 0) ? tr("paused") : tr("unsupported"));
-            int improve = !manage || total < 2 ? -1 : s.action(r -> improve(s, original));
+            Predicate<Request> improve = !manage || total < 2 ? null : r -> improve(s, original);
             var hint = tr("gem_hint").copy();
             if (instance != null) hint.append("\n").append(instance.getSocketBonusTooltip(tooltip(s)));
-            rows.add(new Row(Page.MODULES, original.getItem(), title, hint, instance == null ? -1 : 0,
-                    add, improve, -1, -1));
+            var line = menu.line(Page.MODULES, "gems", original.getItem(), title).hint(hint)
+                    .state(instance == null ? -1 : 0);
+            if (add != null && !full) line.button("socket_gem", add);
+            if (add != null && full) for (int n = 1; n <= sockets; n++) line.menu("slot", n, add);
+            line.button("improve", improve).add();
         }
     }
 
@@ -496,8 +504,7 @@ public final class MythicIntegration {
             var member = new PhaseActions.Switch(gear, key, title, on);
             var hint = instance.getDescription(tooltip(s)).copy().append("\n")
                     .append(tr("affix_level_hint", maximum));
-            menu.affix(member, module.getItem(), hint,
-                    s.action(r -> {
+            Predicate<Request> choose = r -> {
                         String input = r.input().strip();
                         boolean explicitRank = input.matches("[1-5]");
                         boolean replaceSelection = input.matches("replace:[1-9]");
@@ -552,8 +559,27 @@ public final class MythicIntegration {
                         }
                         next.put(key, explicitRank ? "rank:" + input : "max");
                         return save(s, setup, next);
-                    }));
+                    };
+            boolean crowded = !on && limit > 1 && selected.size() >= limit;
+            if (crowded) for (int n = 0; n < selected.size(); n++)
+                hint.append("\n" + (n + 1) + " · ").append(selected.get(n).getName(true));
+            var line = menu.line(Page.MODULES, "affix", module.getItem(), title).hint(hint)
+                    .click(r -> choose.test(with(r, "")));
+            for (int n = 1; n <= maximum; n++) {
+                String value = Integer.toString(n);
+                line.menu("rank", n, r -> choose.test(with(r, value)));
+            }
+            line.menu("rank_max", 0, r -> choose.test(with(r, "max")));
+            if (crowded) for (int n = 1; n <= selected.size(); n++) {
+                String value = "replace:" + n;
+                line.menu("replace", n, r -> choose.test(with(r, value)));
+            }
+            menu.effect(member, line);
         }
+    }
+
+    private static Request with(Request request, String input) {
+        return new Request(request.session(), request.action(), request.shift(), input, 0);
     }
 
     private static boolean edit(PhaseSession s, Setup setup, String key, String value) {

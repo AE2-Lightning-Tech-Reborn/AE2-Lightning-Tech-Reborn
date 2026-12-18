@@ -34,6 +34,8 @@ import com.moakiee.ae2lt.registry.ModBlocks;
 public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
         implements InternalInventoryHost, IWirelessAccessPoint {
     private static final String TAG_DEVICE_INV = "DeviceInv";
+    private static final String TAG_PHASE_BANK = "PhaseBank";
+    @Nullable private java.util.UUID phaseBank;
 
     private final AppEngInternalInventory deviceInventory = new AppEngInternalInventory(this, 1, 1) {
         @Override
@@ -45,6 +47,57 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
     public OverloadDeviceWorkbenchBlockEntity(BlockPos pos, BlockState blockState) {
         super(ModBlockEntities.OVERLOAD_DEVICE_WORKBENCH.get(), pos, blockState);
         getMainNode().setIdlePowerUsage(0.0D);
+    }
+
+    /** The phase bank kept by this workstation when its grid has no overload frequency. */
+    public java.util.UUID phaseBank() {
+        if (phaseBank == null) {
+            phaseBank = java.util.UUID.randomUUID();
+            saveChanges();
+        }
+        return phaseBank;
+    }
+
+    @Nullable
+    public java.util.UUID phaseBankOrNull() {
+        return phaseBank;
+    }
+
+    /** The overload frequency of this workstation's grid, or 0. */
+    public int phaseFrequency() {
+        var grid = getMainNode().getGrid();
+        int found = 0;
+        if (grid == null) return found;
+        // AE2 indexes machines by exact class.
+        for (var type : List.of(WirelessOverloadedControllerBlockEntity.class,
+                AdvancedWirelessOverloadedControllerBlockEntity.class)) {
+            for (var controller : grid.getMachines(type)) {
+                int id = controller.getFrequencyId();
+                if (id > 0 && (found == 0 || id < found)) found = id;
+            }
+        }
+        return found;
+    }
+
+    // The bank outlives the block: a dismantled workstation carries its id to wherever it is placed next.
+    @Override
+    public void exportSettings(appeng.util.SettingsFrom mode, net.minecraft.core.component.DataComponentMap.Builder builder,
+                               @Nullable Player player) {
+        super.exportSettings(mode, builder, player);
+        if (mode == appeng.util.SettingsFrom.DISMANTLE_ITEM && phaseBank != null) {
+            builder.set(com.moakiee.ae2lt.registry.ModDataComponents.PHASE_OWNER, phaseBank);
+        }
+    }
+
+    @Override
+    public void importSettings(appeng.util.SettingsFrom mode, net.minecraft.core.component.DataComponentMap input,
+                               @Nullable Player player) {
+        super.importSettings(mode, input, player);
+        var id = input.get(com.moakiee.ae2lt.registry.ModDataComponents.PHASE_OWNER.get());
+        if (mode == appeng.util.SettingsFrom.DISMANTLE_ITEM && id != null) {
+            phaseBank = id;
+            saveChanges();
+        }
     }
 
     public AppEngInternalInventory getDeviceInventory() {
@@ -227,12 +280,14 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
     public void saveAdditional(CompoundTag data, HolderLookup.Provider registries) {
         super.saveAdditional(data, registries);
         deviceInventory.writeToNBT(data, TAG_DEVICE_INV, registries);
+        if (phaseBank != null) data.putUUID(TAG_PHASE_BANK, phaseBank);
     }
 
     @Override
     public void loadTag(CompoundTag data, HolderLookup.Provider registries) {
         super.loadTag(data, registries);
         deviceInventory.readFromNBT(data, TAG_DEVICE_INV, registries);
+        phaseBank = data.hasUUID(TAG_PHASE_BANK) ? data.getUUID(TAG_PHASE_BANK) : null;
         bindInsertedDevice();
     }
 

@@ -4,8 +4,10 @@ import static com.moakiee.ae2lt.tiangong.PhaseSession.tr;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Predicate;
 
 import net.minecraft.network.chat.Component;
@@ -23,17 +25,21 @@ import com.moakiee.ae2lt.item.railgun.RailgunSettings;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.tiangong.PhaseActions.Switch;
+import com.moakiee.ae2lt.tiangong.PhasePackets.Button;
+import com.moakiee.ae2lt.tiangong.PhasePackets.Input;
 import com.moakiee.ae2lt.tiangong.PhasePackets.Page;
 import com.moakiee.ae2lt.tiangong.PhasePackets.Request;
 import com.moakiee.ae2lt.tiangong.PhasePackets.Row;
+import com.moakiee.ae2lt.tiangong.PhasePackets.Slot;
 import com.moakiee.ae2lt.tiangong.PhaseProfile.Preset;
 import com.moakiee.ae2lt.tiangong.PhaseProfile.Setup;
 
+/** Builds one view of the phase screen. Every row carries the actions the client may send back. */
 final class PhaseRows {
     private final PhaseSession s;
     private final PhaseActions ctx;
     private final PhaseProfile profile;
-    private final List<Row> rows = new ArrayList<>();
+    final List<Row> rows = new ArrayList<>();
     private final Map<String, Row> shortcuts = new LinkedHashMap<>();
     private final Map<String, Switch> switches = new LinkedHashMap<>();
 
@@ -41,6 +47,69 @@ final class PhaseRows {
         s = session;
         ctx = session.context;
         profile = ctx.profile;
+    }
+
+    /** One row under construction. */
+    final class Line {
+        private final Page page;
+        private final String section;
+        private final Item icon;
+        private final Component title;
+        private Component hint = Component.empty();
+        private int state, check = -1, toggle = -1, move = -1;
+        private Button click;
+        private final List<Button> buttons = new ArrayList<>();
+
+        private Line(Page page, String section, Item icon, Component title) {
+            this.page = page;
+            this.section = section;
+            this.icon = icon;
+            this.title = title;
+        }
+
+        Line hint(Component text) { hint = text; return this; }
+        Line state(int value) { state = value; return this; }
+        Line check(boolean on) { check = on ? 1 : 0; return this; }
+        Line move(Predicate<Request> handler) { move = s.action(handler); return this; }
+
+        Line click(Predicate<Request> handler) { return click(Input.NONE, handler); }
+
+        Line click(Input input, Predicate<Request> handler) {
+            if (handler != null) click = new Button("", s.action(handler), input, 0, false, false);
+            return this;
+        }
+
+        /** A checkbox with its own action, for rows whose click does something else. */
+        Line toggle(boolean on, Predicate<Request> handler) {
+            check = on ? 1 : 0;
+            toggle = s.action(handler);
+            return this;
+        }
+
+        Line button(String label, Predicate<Request> handler) { return button(label, Input.NONE, handler); }
+
+        Line button(String label, Input input, Predicate<Request> handler) {
+            if (handler != null) buttons.add(new Button(label, s.action(handler), input, 0, false, false));
+            return this;
+        }
+
+        Line button(Button button) { buttons.add(button); return this; }
+
+        /** An entry of the row's overflow menu. The label is formatted with {@code position}. */
+        Line menu(String label, int position, Predicate<Request> handler) {
+            buttons.add(new Button(label, s.action(handler), Input.NONE, position, false, true));
+            return this;
+        }
+
+        Row row() {
+            return new Row(page, section, icon, title, hint, state, check, click, toggle, move, List.copyOf(buttons));
+        }
+
+        void add() { rows.add(row()); }
+    }
+
+    Line line(Page page, String section, Item icon, Component title) {
+        return new Line(page, section, icon, title);
     }
 
     List<Row> build() {
@@ -51,7 +120,7 @@ final class PhaseRows {
             modules();
             exchange();
         }
-        if (ModItems.MYTHIC_MODULE != null) MythicIntegration.rows(s, rows, this);
+        if (ModItems.MYTHIC_MODULE != null) MythicIntegration.rows(s, this);
         forms();
         effects();
         presets();
@@ -59,37 +128,67 @@ final class PhaseRows {
         if (s.wheel) rows.clear();
         for (String key : profile.wheel) {
             var row = shortcuts.get(key);
-            if (row == null) row = new Row(Page.WHEEL, Items.BARRIER, Component.literal(key), tr("missing"), -1, -1, -1, -1, -1);
-            int move = s.action(r -> move(profile.wheel, key, r.position()));
-            rows.add(new Row(Page.WHEEL, row.icon(), row.title(), row.hint(), row.state(), row.click(),
-                    move, pin(key), -1));
+            var line = row == null
+                    ? line(Page.WHEEL, "wheel", Items.BARRIER, Component.literal(key)).hint(tr("missing")).state(-1)
+                    : line(Page.WHEEL, "wheel", row.icon(), row.title()).hint(row.hint()).state(row.state());
+            if (row != null) line.click = row.click();
+            line.move(r -> move(profile.wheel, key, r.position()))
+                    .button("unpin", r -> profile.wheel.remove(key)).add();
         }
+        if (!s.wheel && profile.wheel.isEmpty())
+            line(Page.WHEEL, "wheel", Items.COMPASS, tr("wheel_empty")).hint(tr("wheel_empty_hint")).add();
         return rows;
+    }
+
+    /** The equipment strip above every page. */
+    List<Slot> gear() {
+        var result = new ArrayList<Slot>();
+        if (s.wheel) return result;
+        for (Gear slot : Gear.values()) {
+            var stack = ctx.equipment.get(slot);
+            int state = stack == null ? -1 : ctx.linked(slot) ? 1 : 0;
+            result.add(new Slot(slot.item(), slot.item().getDescription().copy().append(" · ").append(tr(status(slot))),
+                    state, slot == s.gear, s.selected.contains(slot),
+                    s.action(r -> { s.gear = slot; return true; }),
+                    s.action(r -> { if (!s.selected.remove(slot)) s.selected.add(slot); return true; })));
+        }
+        return result;
+    }
+
+    /** Carries over what a player set up in a bank whose originals move here. Existing entries win. */
+    private void adopt(PhaseProfile old) {
+        if (old == profile) return;
+        old.current.forEach(profile.current::putIfAbsent);
+        old.custom.forEach(profile.custom::putIfAbsent);
+        for (var preset : old.presets) profile.save(preset, -1, false);
+        old.groups.forEach(profile.groups::putIfAbsent);
+    }
+
+    private String status(Gear slot) {
+        var stack = ctx.equipment.get(slot);
+        return stack == null ? "absent" : ctx.linked(slot) ? "linked"
+                : stack.has(ModDataComponents.PHASE_OWNER) ? "other" : "unlinked";
     }
 
     private static <T> boolean move(List<T> list, T value, int delta) {
         int old = list.indexOf(value);
-        if (old < 0) return false;
-        int to = Math.clamp(old + (delta == 0 ? -1 : delta), 0, list.size() - 1);
+        if (old < 0 || delta == 0) return false;
+        int to = Math.clamp(old + delta, 0, list.size() - 1);
+        if (to == old) return false;
         list.remove(old);
         list.add(to, value);
         return true;
     }
 
-    private void add(Page page, Item icon, Component label, Component hint, int state,
-                     Predicate<Request> primary, Predicate<Request> secondary) {
-        rows.add(new Row(page, icon, label, hint, state, primary == null ? -1 : s.action(primary),
-                secondary == null ? -1 : s.action(secondary), -1, -1));
-    }
-
-    private int pin(String key) {
-        return s.action(r -> {
+    private Button pin(String key) {
+        return new Button("pin", s.action(r -> {
             if (profile.wheel.remove(key)) return true;
             return profile.wheel.size() < 128 && profile.wheel.add(key);
-        });
+        }), Input.NONE, 0, profile.wheel.contains(key), false);
     }
 
-    private void shortcut(String key, Row row) {
+    private void shortcut(String key, Line line) {
+        var row = line.button(pin(key)).row();
         shortcuts.put(key, row);
         if (!s.wheel) rows.add(row);
     }
@@ -98,102 +197,156 @@ final class PhaseRows {
         var selected = selectedPresets();
         if (!selected.isEmpty()) {
             var demand = PhaseOrders.demand(ctx, selected);
-            add(Page.ORDERS, Items.CRAFTING_TABLE, tr("order"), tr("order_hint"), 0,
-                    r -> PhaseOrders.order(s, selected), r -> true);
+            line(Page.ORDERS, "order", Items.CRAFTING_TABLE, tr("order")).hint(tr("order_hint"))
+                    .click(r -> PhaseOrders.order(s, selected)).button("refresh", r -> true).add();
             for (var entry : demand.items().entrySet()) {
                 var item = entry.getKey();
-                var line = PhaseOrders.line(s, selected, item, entry.getValue());
-                var label = Component.literal(s.excluded.contains(item) ? "☐ " : "☑ ")
-                        .append(item.getDescription()).append(" · ").append(tr(line.status()));
-                var details = tr("counts", line.required(), line.installed(), line.available(), line.pending(), line.amount());
-                add(Page.ORDERS, item, label, details, line.amount() == 0 ? 1 : line.status().equals("ready") ? 0 : -1,
-                        r -> { if (!s.excluded.remove(item)) s.excluded.add(item); return true; }, null);
+                var status = PhaseOrders.line(s, selected, item, entry.getValue());
+                line(Page.ORDERS, "order", item, item.getDescription().copy().append(" · ").append(tr(status.status())))
+                        .hint(tr("counts", status.required(), status.installed(), status.available(), status.pending(), status.amount()))
+                        .state(status.amount() == 0 ? 1 : status.status().equals("ready") ? 0 : -1)
+                        .check(!s.excluded.contains(item))
+                        .click(r -> { if (!s.excluded.remove(item)) s.excluded.add(item); return true; }).add();
             }
             for (String missing : demand.manual())
-                add(Page.ORDERS, Items.BARRIER, Component.literal(missing), tr("manual"), -1, null, null);
+                line(Page.ORDERS, "order", Items.BARRIER, Component.literal(missing)).hint(tr("manual")).state(-1).add();
         }
-        add(Page.ORDERS, Items.BOOK, tr("all_export"), tr("share_hint"), 0,
-                r -> PhaseExchange.export(s, profile.presets, true), null);
-        add(Page.ORDERS, Items.WRITABLE_BOOK, tr("custom_export"), tr("share_hint"), 0,
-                r -> !profile.custom.isEmpty() && PhaseExchange.export(s, List.of(new Preset(
-                        r.input().isBlank() || r.input().length() > 32 ? "Custom" : r.input(), s.gear, profile.custom)), false), null);
-        add(Page.ORDERS, Items.PAPER, tr("import"), tr("paste_hint"), 0,
-                r -> PhaseExchange.preview(s, r.input()), null);
+        for (var preset : profile.presets) {
+            String name = preset.name();
+            line(Page.ORDERS, "pick", preset.icon().item(), Component.literal(name)).hint(tr("select_hint"))
+                    .check(s.orderPresets.contains(name))
+                    .click(r -> { if (!s.orderPresets.remove(name)) s.orderPresets.add(name); return true; })
+                    .button("copy", r -> PhaseExchange.export(s, List.of(preset), false)).add();
+        }
+        if (profile.presets.isEmpty())
+            line(Page.ORDERS, "pick", Items.BOOK, tr("no_presets")).hint(tr("save_hint")).add();
+        line(Page.ORDERS, "share", Items.KNOWLEDGE_BOOK, tr("export_selection")).hint(tr("share_hint"))
+                .state(s.orderPresets.isEmpty() ? -1 : 0)
+                .click(r -> !s.orderPresets.isEmpty() && PhaseExchange.export(s, selectedPresets(), false)).add();
+        line(Page.ORDERS, "share", Items.BOOK, tr("all_export")).hint(tr("share_hint"))
+                .click(r -> PhaseExchange.export(s, profile.presets, true)).add();
+        line(Page.ORDERS, "share", Items.WRITABLE_BOOK, tr("custom_export")).hint(tr("share_hint"))
+                .click(Input.NAME, r -> !profile.custom.isEmpty() && PhaseExchange.export(s, List.of(new Preset(
+                        r.input().isBlank() || r.input().length() > 32 ? "Custom" : r.input().strip(), s.gear,
+                        profile.custom)), false)).add();
+        line(Page.ORDERS, "share", Items.PAPER, tr("import")).hint(tr("paste_hint"))
+                .click(Input.PASTE, r -> PhaseExchange.preview(s, r.input())).add();
         if (s.preview != null) {
             var preview = s.preview;
             for (var preset : preview.phases()) {
                 boolean conflict = profile.presets.stream().anyMatch(p -> p.name().equals(preset.name()));
                 var title = Component.literal(preset.name());
-                if (conflict) title.append(" · ").append(tr("rename"));
-                add(Page.ORDERS, Items.MAP, title, PhaseExchange.details(ctx, preset), conflict ? -1 : 0,
-                        r -> (s.preview = preview.revise(preset, r.input())) != preview,
-                        r -> (s.preview = preview.revise(preset, null)) != preview);
+                if (conflict) title.append(" · ").append(tr("name_taken"));
+                line(Page.ORDERS, "incoming", Items.MAP, title).hint(PhaseExchange.details(ctx, preset))
+                        .state(conflict ? -1 : 0)
+                        .button("rename", Input.NAME, r -> (s.preview = preview.revise(preset, r.input())) != preview)
+                        .button("remove", r -> (s.preview = preview.revise(preset, null)) != preview).add();
             }
-            add(Page.ORDERS, Items.LIME_DYE, tr("confirm_import"), tr("changes"), 0, r -> {
+            line(Page.ORDERS, "incoming", Items.LIME_DYE, tr("confirm_import")).hint(tr("changes")).click(r -> {
                 if (!preview.merge(profile)) {
                     s.status = tr("conflict");
                     return false;
                 }
                 s.preview = null;
                 return true;
-            }, r -> { s.preview = null; return true; });
+            }).button("discard", r -> { s.preview = null; return true; }).add();
         }
-        for (var preset : profile.presets) {
-            String name = preset.name();
-            add(Page.ORDERS, preset.icon().item(), Component.literal(name), tr("select_hint"),
-                    s.orderPresets.contains(name) ? 1 : 0, r -> {
-                        if (!s.orderPresets.remove(name)) s.orderPresets.add(name);
-                        return true;
-                    }, r -> PhaseExchange.export(s, List.of(preset), false));
-        }
-        add(Page.ORDERS, Items.KNOWLEDGE_BOOK, tr("export_selection"), tr("select_hint"), 0,
-                r -> !s.orderPresets.isEmpty() && PhaseExchange.export(s, selectedPresets(), false), null);
     }
 
     private List<Preset> selectedPresets() {
         return profile.presets.stream().filter(p -> s.orderPresets.contains(p.name())).toList();
     }
 
+    private void switchBank(UUID id) {
+        s.owner = id;
+        s.orderPresets.clear();
+        s.excluded.clear();
+        s.preview = null;
+    }
+
     private void equipment() {
         var store = PhaseStorage.get(s.player);
-        for (var entry : store.banks.entrySet()) {
-            var id = entry.getKey();
-            if (store.access(s.player, id) == null) continue;
-            add(Page.EQUIPMENT, Items.BEACON, tr("bank", entry.getValue().ownerName), tr("bank_hint"),
-                    id.equals(ctx.owner) ? 1 : 0, r -> {
-                        s.owner = id;
-                        s.orderPresets.clear();
-                        s.excluded.clear();
-                        s.preview = null;
-                        return true;
-                    }, null);
+        var shared = ctx.bank.frequency(s.player.server);
+        boolean personal = ctx.owner.equals(s.player.getUUID());
+        if (s.station != null) {
+            line(Page.EQUIPMENT, "bank", shared != null ? ModItems.OVERLOADED_FREQUENCY_CARD.get() : Items.BEACON,
+                    shared != null ? tr("bank_frequency", ctx.bank.ownerName) : tr("bank_station", ctx.bank.ownerName))
+                    .hint(tr(shared == null ? "bank_station_hint" : s.manages() ? "bank_frequency_hint" : "bank_member_hint"))
+                    .state(1).add();
+            // Originals stored before banks moved to workstations, or left behind by a deleted frequency.
+            var sources = new LinkedHashSet<UUID>();
+            sources.add(s.player.getUUID());
+            // This workstation's own bank is left behind once its grid joins a frequency.
+            if (s.station.phaseBankOrNull() != null) sources.add(s.station.phaseBankOrNull());
+            for (var stack : ctx.equipment.values()) {
+                var link = stack.get(ModDataComponents.PHASE_OWNER);
+                var linked = link == null ? null : store.banks.get(link);
+                if (linked != null && linked.frequency > 0 && linked.frequency(s.player.server) == null) sources.add(link);
+            }
+            for (var id : sources) {
+                var source = store.banks.get(id);
+                if (source == null || source == ctx.bank || source.originals.isEmpty() || !s.manages()) continue;
+                int count = source.originals.size();
+                line(Page.EQUIPMENT, "bank", Items.CHEST_MINECART, tr("adopt", source.ownerName, count))
+                        .hint(tr("adopt_hint")).button("adopt", r -> {
+                            if (source.originals.size() != count
+                                    || ctx.bank.originals.size() + ctx.bank.unavailable.size() + count > PhaseStorage.CAPACITY) {
+                                s.status = tr("adopt_full");
+                                return false;
+                            }
+                            if (!s.confirm("adopt" + id, tr("adopt_confirm", count))) return false;
+                            ctx.bank.originals.addAll(source.originals);
+                            source.originals.clear();
+                            adopt(source.profile(s.player));
+                            ctx.bank.revision++;
+                            source.revision++;
+                            return true;
+                        }).add();
+            }
+        } else {
+            var reachable = new LinkedHashSet<UUID>();
+            reachable.add(s.player.getUUID());
+            for (var stack : ctx.equipment.values()) {
+                var link = stack.get(ModDataComponents.PHASE_OWNER);
+                if (link != null && store.access(s.player, link, true) != null) reachable.add(link);
+            }
+            for (var id : reachable) {
+                var bank = store.access(s.player, id, true);
+                var title = id.equals(s.player.getUUID()) ? tr("bank_personal")
+                        : bank.frequency(s.player.server) != null ? tr("bank_frequency", bank.ownerName)
+                        : tr("bank_station", bank.ownerName);
+                line(Page.EQUIPMENT, "bank", Items.BEACON, title).hint(tr("bank_hint"))
+                        .state(id.equals(ctx.owner) ? 1 : 0)
+                        .click(id.equals(ctx.owner) ? null : r -> { switchBank(id); return true; }).add();
+            }
         }
         for (Gear slot : Gear.values()) {
             var stack = ctx.equipment.get(slot);
             boolean linked = ctx.linked(slot);
-            String state = stack == null ? "absent" : linked ? "linked" : stack.has(ModDataComponents.PHASE_OWNER) ? "other" : "unlinked";
-            add(Page.EQUIPMENT, slot.item(), Component.literal(s.selected.contains(slot) ? "☑ " : "☐ ")
-                    .append(slot.item().getDescription()).append(" · ").append(tr(state)), tr("equipment_hint"),
-                    slot == s.gear ? 1 : 0, r -> {
-                        if (r.shift()) {
-                            if (!s.selected.remove(slot)) s.selected.add(slot);
-                        } else s.gear = slot;
-                        return true;
-                    }, s.station == null || stack == null ? null : r -> s.attach(slot));
+            var line = line(Page.EQUIPMENT, "gear", slot.item(),
+                    slot.item().getDescription().copy().append(" · ").append(tr(status(slot))))
+                    .hint(tr(s.station == null ? "equipment_hub_hint" : "equipment_hint"))
+                    .state(stack == null ? -1 : linked ? 1 : 0)
+                    .toggle(s.selected.contains(slot), r -> { if (!s.selected.remove(slot)) s.selected.add(slot); return true; })
+                    .click(r -> { s.gear = slot; return true; });
+            if (s.station != null && stack != null && !personal)
+                line.button(stack.has(ModDataComponents.PHASE_OWNER) ? "detach" : "attach", r -> s.attach(slot));
+            line.add();
         }
         var stack = ctx.equipment.get(s.gear);
         if (s.station == null || stack == null) return;
         var local = stack.get(ModDataComponents.LOCAL_ENCHANTMENTS);
         if (local != null) {
-            add(Page.EQUIPMENT, ModItems.ENCHANTMENT_MODULE.get(), tr("local"), tr("local_hint"), 1, r -> {
-                var module = ModItems.ENCHANTMENT_MODULE.toStack();
-                module.set(ModDataComponents.LOCAL_ENCHANTMENTS, local);
-                if (!java.util.Objects.equals(stack.get(ModDataComponents.LOCAL_ENCHANTMENTS), local)
-                        || !s.give(module)) return false;
-                stack.remove(ModDataComponents.LOCAL_ENCHANTMENTS);
-                PhaseRuntime.clear(stack);
-                return true;
-            }, null);
+            line(Page.EQUIPMENT, "local", ModItems.ENCHANTMENT_MODULE.get(), tr("local", s.gear.item().getDescription()))
+                    .hint(describe(local).append("\n").append(tr("local_hint"))).state(1).button("take", r -> {
+                        var module = ModItems.ENCHANTMENT_MODULE.toStack();
+                        module.set(ModDataComponents.LOCAL_ENCHANTMENTS, local);
+                        if (!java.util.Objects.equals(stack.get(ModDataComponents.LOCAL_ENCHANTMENTS), local)
+                                || !s.give(module)) return false;
+                        stack.remove(ModDataComponents.LOCAL_ENCHANTMENTS);
+                        PhaseRuntime.clear(stack);
+                        return true;
+                    }).add();
         }
         Form form = s.gear == Gear.TOOL ? profile.get(Gear.TOOL).tool().form() : Form.AUTO;
         var existing = stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY);
@@ -204,8 +357,9 @@ final class PhaseRows {
             var merged = mergeLocal(s.gear, form, existing, levels);
             var hint = describe(levels);
             if (!existing.isEmpty()) hint.append("\n").append(tr("local_absorb", describe(existing)));
-            add(Page.EQUIPMENT, module.getItem(), tr("local_add"), hint, merged == null ? -1 : 0,
-                    merged == null ? null : r -> {
+            if (merged == null) hint.append("\n").append(tr("local_conflict"));
+            line(Page.EQUIPMENT, "local", module.getItem(), tr("local_add", s.gear.item().getDescription())).hint(hint)
+                    .state(merged == null ? -1 : 0).button("install", merged == null ? null : r -> {
                         if (!s.player.getInventory().items.contains(module) || module.isEmpty()
                                 || module.get(ModDataComponents.LOCAL_ENCHANTMENTS) != levels
                                 || !stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY).equals(existing))
@@ -219,7 +373,7 @@ final class PhaseRows {
                         module.shrink(1);
                         PhaseRuntime.clear(stack);
                         return true;
-                    }, null);
+                    }).add();
         }
     }
 
@@ -252,61 +406,73 @@ final class PhaseRows {
     }
 
     private void storage() {
-        boolean manage = s.station != null && ctx.owner.equals(s.player.getUUID());
-        if (manage) {
-            for (var stack : s.player.getInventory().items) {
-                if (!PhaseStorage.accepts(stack)) continue;
-                var copy = stack.copy();
-                add(Page.STORAGE, stack.getItem(), tr("deposit", stack.getHoverName(), stack.getCount()),
-                        describe(PhaseEnchantments.books(List.of(stack))), 0,
-                        r -> s.player.getInventory().items.contains(stack) && ItemStack.matches(copy, stack)
-                                && ctx.bank.deposit(stack), null);
-            }
-        }
-        for (var raw : ctx.bank.unavailable) {
-            add(Page.STORAGE, Items.BARRIER, Component.literal(raw.getString("id")), tr("unavailable"), -1, null, null);
-        }
+        boolean manage = s.manages();
         for (int i = 0; i < ctx.bank.originals.size(); i++) {
             int index = i;
             var stack = ctx.bank.originals.get(i);
-            var hint = describe(PhaseEnchantments.books(List.of(stack))).copy().append(tr("stock_hint"));
-            add(Page.STORAGE, stack.getItem(), tr("stored", i + 1, stack.getHoverName()), hint, 1, manage ? r -> {
+            var line = line(Page.STORAGE, "stored", stack.getItem(), stack.getHoverName())
+                    .hint(describe(PhaseEnchantments.books(List.of(stack)))).state(1);
+            if (manage) line.button("withdraw", r -> {
                 var next = new ArrayList<>(ctx.bank.originals);
                 next.remove(index);
-                if (!s.confirm("withdraw" + index, tr("withdraw", PhaseImpact.preview(s, next)))) return false;
+                if (!s.confirm("withdraw" + index, tr("withdraw", stack.getHoverName(), PhaseImpact.preview(s, next))))
+                    return false;
                 boolean ok = ctx.bank.withdraw(s.player, index);
                 if (ok) for (var member : s.player.server.getPlayerList().getPlayers()) PhaseRuntime.refresh(member);
                 return ok;
-            } : null, null);
+            });
+            line.add();
         }
-        if (rows.stream().noneMatch(row -> row.page() == Page.STORAGE)) {
-            add(Page.STORAGE, Items.CHEST, tr("empty"), tr("stock_hint"), 0, null, null);
+        for (var raw : ctx.bank.unavailable) {
+            line(Page.STORAGE, "stored", Items.BARRIER, Component.literal(raw.getString("id")))
+                    .hint(tr("unavailable")).state(-1).add();
         }
+        if (ctx.bank.originals.isEmpty() && ctx.bank.unavailable.isEmpty())
+            line(Page.STORAGE, "stored", Items.CHEST, tr("empty")).hint(tr("stock_hint")).add();
+        if (!manage) {
+            line(Page.STORAGE, "inventory", Items.BARRIER, tr(s.station == null ? "storage_hub" : "storage_member"))
+                    .hint(tr("stock_hint")).add();
+            return;
+        }
+        for (var stack : s.player.getInventory().items) {
+            if (!PhaseStorage.accepts(stack)) continue;
+            var copy = stack.copy();
+            line(Page.STORAGE, "inventory", stack.getItem(),
+                    stack.getHoverName().copy().append(stack.getCount() > 1 ? " ×" + stack.getCount() : ""))
+                    .hint(describe(PhaseEnchantments.books(List.of(stack))))
+                    .button("deposit", r -> s.player.getInventory().items.contains(stack)
+                            && ItemStack.matches(copy, stack) && ctx.bank.deposit(stack)).add();
+        }
+        if (rows.stream().noneMatch(row -> row.section().equals("inventory")))
+            line(Page.STORAGE, "inventory", Items.BUNDLE, tr("nothing_to_store")).hint(tr("stock_hint")).add();
     }
 
     private void priorities() {
         var old = profile.get(Gear.TOOL);
         var tool = old.tool();
-        add(Page.MINING, Items.CLOCK, tr("time", tool.a(), tool.b()), tr("time_hint"), 0, r -> {
-            var values = r.input().trim().split("[,， ]+");
-            if (values.length != 2 || !values[0].matches("[0-9]{1,3}") || !values[1].matches("[0-9]{1,4}")) return false;
-            int a = Integer.parseInt(values[0]), b = Integer.parseInt(values[1]);
-            if (a > 100 || b > 1200) return false;
-            var next = new ToolSettings(tool.form(), tool.mining(), tool.use(), a, b, tool.enabled(), tool.minimum());
-            var target = Map.of(Gear.TOOL, old.tool(next));
-            if (!ctx.preview(target).valid()) s.status = ctx.preview(target).detail();
-            return ctx.edit(target);
-        }, null);
+        line(Page.MINING, "time", Items.CLOCK, tr("time", tool.a(), tool.b())).hint(tr("time_hint"))
+                .click(Input.TIME, r -> {
+                    var values = r.input().trim().split("[,， ]+");
+                    if (values.length != 2 || !values[0].matches("[0-9]{1,3}") || !values[1].matches("[0-9]{1,4}")) return false;
+                    int a = Integer.parseInt(values[0]), b = Integer.parseInt(values[1]);
+                    if (a > 100 || b > 1200) return false;
+                    var next = new ToolSettings(tool.form(), tool.mining(), tool.use(), a, b, tool.enabled(), tool.minimum());
+                    var target = Map.of(Gear.TOOL, old.tool(next));
+                    if (!ctx.preview(target).valid()) s.status = ctx.preview(target).detail();
+                    return ctx.edit(target);
+                }).add();
         for (boolean mining : List.of(true, false)) {
             var order = mining ? tool.mining() : tool.use();
             var all = new ArrayList<>(order);
             for (Form form : mining ? ToolSettings.MINING : ToolSettings.USE) if (!all.contains(form)) all.add(form);
             for (Form form : all) {
                 boolean on = order.contains(form);
-                var label = tr(mining ? "mine" : "use", form.title(), on ? order.indexOf(form) + 1 : "–");
-                add(Page.MINING, form.item(), label, tr("priority_hint"), on ? 1 : 0,
-                        r -> reorder(mining, form, 0, old), !on ? null
-                                : r -> reorder(mining, form, r.position() == 0 ? -1 : r.position(), old));
+                var title = form.title().copy();
+                if (on) title = Component.literal((order.indexOf(form) + 1) + " · ").append(title);
+                var line = line(Page.MINING, mining ? "mine" : "use", form.item(), title).hint(tr("priority_hint"))
+                        .check(on).click(r -> reorder(mining, form, 0, old));
+                if (on) line.move(r -> r.position() != 0 && reorder(mining, form, r.position(), old));
+                line.add();
             }
         }
     }
@@ -314,8 +480,9 @@ final class PhaseRows {
     private boolean reorder(boolean mining, Form form, int delta, Setup old) {
         var tool = old.tool();
         var list = new ArrayList<>(mining ? tool.mining() : tool.use());
-        if (delta != 0) move(list, form, delta);
-        else if (!list.remove(form)) list.add(form);
+        if (delta != 0) {
+            if (!move(list, form, delta)) return false;
+        } else if (!list.remove(form)) list.add(form);
         return ctx.edit(Map.of(Gear.TOOL, old.tool(new ToolSettings(tool.form(), mining ? list : tool.mining(),
                 mining ? tool.use() : list, tool.a(), tool.b(), tool.enabled(), tool.minimum()))));
     }
@@ -325,9 +492,9 @@ final class PhaseRows {
         for (Form form : Form.values()) {
             String key = "f:" + form.getSerializedName();
             var check = ctx.preview(Map.of(Gear.TOOL, tool.tool(tool.tool().withForm(form))));
-            shortcut(key, new Row(Page.MINING, form == Form.AUTO ? Gear.TOOL.item() : form.item(), form.title(), check.detail(),
-                    !check.valid() ? -1 : tool.tool().form() == form ? 1 : 0, s.action(r -> ctx.form(form)),
-                    -1, pin(key), -1));
+            shortcut(key, line(Page.MINING, "form", form == Form.AUTO ? Gear.TOOL.item() : form.item(), form.title())
+                    .hint(check.detail()).state(!check.valid() ? -1 : tool.tool().form() == form ? 1 : 0)
+                    .click(r -> ctx.form(form)));
         }
     }
 
@@ -344,9 +511,10 @@ final class PhaseRows {
             if (!seen.add(id)) continue;
             int count = setup.modules().getOrDefault(id, 0);
             long total = ctx.bank.originals.stream().filter(i -> i.is(stack.getItem())).count();
-            add(Page.MODULES, stack.getItem(), tr("module", stack.getHoverName(), count, total), tr("module_hint"),
-                    ctx.linked(gear) ? count > 0 ? 1 : 0 : -1,
-                    r -> adjustModule(setup, id, count + 1), r -> adjustModule(setup, id, count - 1));
+            line(Page.MODULES, "modules", stack.getItem(), tr("module", stack.getHoverName(), count, total))
+                    .hint(tr("module_hint")).state(ctx.linked(gear) ? count > 0 ? 1 : 0 : -1)
+                    .button("less", count == 0 ? null : r -> adjustModule(setup, id, count - 1))
+                    .button("more", r -> adjustModule(setup, id, count + 1)).add();
         }
         if (!gear.armor()) {
             var gun = setup.gun();
@@ -356,13 +524,14 @@ final class PhaseRows {
             gun("beam", gun.ehvBeamEnabled(), gun.withEhvBeam(!gun.ehvBeamEnabled()));
             gun("pvp", gun.pvp(), gun.withPvp(!gun.pvp()));
             gun("terrain", gun.terrainDestruction(), gun.withTerrain(!gun.terrainDestruction()));
-            add(Page.MODULES, Gear.GUN.item(), tr("execution", gun.executionMode().name()), tr("gun_hint"), 0,
-                    r -> setGun(gun.withExecutionMode(gun.executionMode().next())), null);
+            line(Page.MODULES, "gun", Gear.GUN.item(), tr("execution", gun.executionMode().name())).hint(tr("gun_hint"))
+                    .click(r -> setGun(gun.withExecutionMode(gun.executionMode().next()))).add();
         }
     }
 
     private void gun(String name, boolean on, RailgunSettings next) {
-        add(Page.MODULES, Gear.GUN.item(), tr(name), tr("gun_hint"), on ? 1 : 0, r -> setGun(next), null);
+        line(Page.MODULES, "gun", Gear.GUN.item(), tr(name)).hint(tr("gun_hint")).check(on).state(on ? 1 : 0)
+                .click(r -> setGun(next)).add();
     }
 
     private boolean setGun(RailgunSettings next) {
@@ -382,11 +551,12 @@ final class PhaseRows {
         return true;
     }
 
-    void affix(Switch member, Item icon, Component hint, int action) {
+    /** A switch that can join groups and the wheel. Its row goes on {@code page} for the selected gear. */
+    void effect(Switch member, Line line) {
         var key = "s:" + member.id();
         switches.put(member.id(), member);
-        var row = new Row(Page.MODULES, icon, member.name(), hint, member.on() ? 1 : 0, action, -1,
-                pin(key), s.action(r -> membership(member, r.input())));
+        var row = line.check(member.on()).state(member.on() ? 1 : line.state)
+                .button("group", Input.NAME, r -> membership(member, r.input())).button(pin(key)).row();
         shortcuts.put(key, row);
         if (!s.wheel && s.gear == member.gear()) rows.add(row);
     }
@@ -399,8 +569,8 @@ final class PhaseRows {
                 var local = stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY);
                 for (var e : local.entrySet()) {
                     String id = "!" + PhaseEnchantments.key(e.getKey());
-                    var name = tr("local_source", Enchantment.getFullname(e.getKey(), e.getIntValue()));
-                    var toggle = new Switch(gear, id, name, !setup.tool().enabled().contains(id));
+                    var toggle = new Switch(gear, id, Enchantment.getFullname(e.getKey(), e.getIntValue()),
+                            !setup.tool().enabled().contains(id));
                     switches.put(toggle.id(), toggle);
                 }
                 for (var e : ctx.books.entrySet()) {
@@ -419,18 +589,18 @@ final class PhaseRows {
                     if (!config.editable()) continue;
                     var current = config.currentChoice();
                     var value = current == null ? Component.literal(config.value().toString()) : current.label();
-                    add(Page.MODULES, gear.item(), config.label().copy().append(" · ").append(value), sub.name(), 0, r -> {
+                    line(Page.MODULES, "options", gear.item(), sub.name().copy().append(" · ").append(config.label())
+                            .append(" · ").append(value)).hint(tr("option_hint")).click(r -> {
                         var options = new LinkedHashMap<>(setup.options());
                         options.put(sub.id() + "/" + config.key(), config.nextValue().toString());
                         return ctx.edit(Map.of(gear, new Setup(setup.tool(), setup.modules(), options, setup.gun())));
-                    }, null);
+                    }).add();
                 }
             }
         }
         var index = PhaseEnchantments.index(ctx.books);
-        for (var member : switches.values()) {
+        for (var member : List.copyOf(switches.values())) {
             if (member.key().startsWith("affix/")) continue;
-            String key = "s:" + member.id();
             var toggle = ctx.toggle(List.of(member.id()), switches);
             boolean armor = member.key().startsWith("@");
             var gear = member.gear();
@@ -439,7 +609,7 @@ final class PhaseRows {
             Holder<Enchantment> enchantment = local ? localIndex.get(member.key().substring(1)) : index.get(member.key());
             boolean active = armor || enchantment != null
                     && PhaseEnchantments.supports(gear, profile.get(gear).tool().form(), enchantment);
-            var hint = gear.item().getDescription().copy().append(" · ").append(tr("effect_hint"));
+            var hint = gear.item().getDescription().copy();
             if (!armor && !local) hint.append(" · ").append(tr("max", index.get(member.key()).value().getMaxLevel()));
             if (!toggle.disabled().isEmpty()) {
                 hint.append("\n").append(tr("disable"));
@@ -448,14 +618,13 @@ final class PhaseRows {
             var title = member.name().copy();
             if (!active || local && member.on() && !PhaseEnchantments.index(PhaseEnchantments.effective(
                     ctx.equipment.get(gear))).containsKey(member.key().substring(1))) title.append(" · ").append(tr("paused"));
-            Row row = new Row(armor ? Page.MODULES : Page.ENCHANT, armor ? gear.item() : Items.ENCHANTED_BOOK,
-                    title, hint, member.on() ? 1 : 0, s.action(r -> toggle.possible() && ctx.edit(toggle.changes())),
-                    -1, pin(key), s.action(r -> membership(member, r.input())));
-            shortcuts.put(key, row);
-            if (s.gear == gear && !s.wheel) rows.add(row);
+            effect(member, line(armor ? Page.MODULES : Page.ENCHANT, armor ? "armor" : local ? "local" : "shared",
+                    armor ? gear.item() : local ? ModItems.ENCHANTMENT_MODULE.get() : Items.ENCHANTED_BOOK, title)
+                    .hint(hint).click(r -> toggle.possible() && ctx.edit(toggle.changes())));
         }
         if (!s.wheel && rows.stream().noneMatch(row -> row.page() == Page.ENCHANT))
-            add(Page.ENCHANT, Items.ENCHANTED_BOOK, tr("empty"), tr("effect_hint"), 0, null, null);
+            line(Page.ENCHANT, "shared", Items.ENCHANTED_BOOK, tr(ctx.linked(s.gear) ? "no_books" : "not_linked"))
+                    .hint(tr("empty")).add();
     }
 
     private boolean membership(Switch member, String input) {
@@ -488,17 +657,20 @@ final class PhaseRows {
                 else hint.append("\n").append(member.gear().item().getDescription()).append(" · ").append(member.name());
             }
             toggle.disabled().forEach(c -> hint.append("\n").append(tr("disable")).append(c));
-            shortcut(key, new Row(Page.GROUPS, Items.REDSTONE_TORCH,
-                    Component.literal(name + "  " + toggle.on() + "/" + ids.size()).append(" · ").append(tr(all ? "turn_off" : "turn_on")),
-                    hint, !toggle.possible() ? -1 : all ? 1 : 0, s.action(r -> toggle.possible() && ctx.edit(toggle.changes())),
-                    s.action(r -> {
-                        if (!s.confirm(key, tr("confirm_delete"))) return false;
-                        profile.groups.remove(name);
-                        profile.wheel.remove(key);
-                        return true;
-                    }), pin(key), -1));
+            var line = line(Page.GROUPS, "groups", Items.REDSTONE_TORCH,
+                    Component.literal(name + "  " + toggle.on() + "/" + ids.size())).hint(hint)
+                    .state(!toggle.possible() ? -1 : all ? 1 : 0)
+                    .click(r -> toggle.possible() && ctx.edit(toggle.changes()));
+            line.buttons.add(new Button("delete", s.action(r -> {
+                if (!s.confirm(key, tr("confirm_delete", name))) return false;
+                profile.groups.remove(name);
+                profile.wheel.remove(key);
+                return true;
+            }), Input.NONE, 0, false, true));
+            shortcut(key, line);
         }
-        if (profile.groups.isEmpty()) add(Page.GROUPS, Items.REDSTONE_TORCH, tr("new_group"), tr("effect_hint"), 0, null, null);
+        if (profile.groups.isEmpty() && !s.wheel)
+            line(Page.GROUPS, "groups", Items.REDSTONE_TORCH, tr("no_groups")).hint(tr("new_group")).add();
     }
 
     private Map<Gear, Setup> capture() {
@@ -514,26 +686,38 @@ final class PhaseRows {
 
     private void presets() {
         if (!s.wheel) {
-            add(Page.PRESETS, Items.WRITABLE_BOOK, tr("save", profile.presets.size()), tr("save_hint"), 0, r -> {
-                var targets = capture();
-                if (targets.isEmpty() || !profile.save(new Preset(r.input().strip(), s.gear, targets), -1, true)) return false;
-                targets.forEach(profile.custom::putIfAbsent);
-                profile.current.putAll(targets);
-                return true;
-            }, null);
-            add(Page.PRESETS, Items.BOOK, tr("custom"), tr("custom_hint"), profile.selected.isEmpty() ? 1 : 0,
-                    r -> ctx.apply("", profile.custom, false), null);
+            var scope = Component.empty();
+            for (Gear gear : s.selected) scope.append(gear.item().getDescription()).append(" ");
+            line(Page.PRESETS, "current", Items.WRITABLE_BOOK, tr("save", profile.presets.size(), PhaseProfile.LIMIT))
+                    .hint(tr("save_hint", scope)).state(profile.presets.size() >= PhaseProfile.LIMIT ? -1 : 0)
+                    .click(Input.NAME, r -> {
+                        var targets = capture();
+                        if (targets.isEmpty() || !profile.save(new Preset(r.input().strip(), s.gear, targets), -1, true)) return false;
+                        targets.forEach(profile.custom::putIfAbsent);
+                        profile.current.putAll(targets);
+                        return true;
+                    }).add();
+            line(Page.PRESETS, "current", Items.BOOK, tr("custom")).hint(tr("custom_hint"))
+                    .state(profile.selected.isEmpty() ? 1 : 0).click(r -> ctx.apply("", profile.custom, false)).add();
         }
         for (var preset : profile.presets) {
             String key = "p:" + preset.name();
             var check = ctx.preview(preset.targets());
             var hint = check.detail().copy();
             for (var gear : check.allowed().keySet()) hint.append(gear.item().getDescription()).append(" ");
-            hint.append("\n").append(tr(check.valid() ? "preset_hint" : "force_hint"));
-            shortcut(key, new Row(Page.PRESETS, preset.icon().item(), Component.literal(preset.name()), hint,
-                    !check.valid() ? -1 : profile.selected.equals(preset.name()) ? 1 : 0,
-                    s.action(r -> ctx.apply(preset.name(), preset.targets(), r.shift())),
-                    s.action(r -> manage(preset, r)), pin(key), -1));
+            if (!check.valid()) hint.append("\n").append(tr("force_hint"));
+            // The wheel sends Shift with its release; the screen has a button for it.
+            var line = line(Page.PRESETS, "saved", preset.icon().item(), Component.literal(preset.name())).hint(hint)
+                    .state(!check.valid() ? -1 : profile.selected.equals(preset.name()) ? 1 : 0)
+                    .click(r -> ctx.apply(preset.name(), preset.targets(), r.shift()));
+            if (!check.valid() && !check.allowed().isEmpty())
+                line.button("force", r -> ctx.apply(preset.name(), preset.targets(), true));
+            int manage = s.action(r -> manage(preset, r));
+            String[] names = {"rename", "copy", "icon", "up", "down", "overwrite", "delete"};
+            for (int i = 0; i < names.length; i++) {
+                line.buttons.add(new Button(names[i], manage, i < 2 ? Input.NAME : Input.NONE, i + 1, false, true));
+            }
+            shortcut(key, line);
         }
     }
 
@@ -546,15 +730,16 @@ final class PhaseRows {
             case 2 -> profile.save(new Preset(name, preset.icon(), preset.targets()), -1, false);
             case 3 -> profile.save(new Preset(preset.name(), s.gear, preset.targets()), index, false);
             case 4 -> move(profile.presets, preset, -1);
-            case 5 -> {
-                if (!s.confirm("overwrite" + index, tr("confirm_overwrite"))) yield false;
+            case 5 -> move(profile.presets, preset, 1);
+            case 6 -> {
+                if (!s.confirm("overwrite" + index, tr("confirm_overwrite", preset.name()))) yield false;
                 var targets = capture();
                 if (!profile.save(new Preset(preset.name(), preset.icon(), targets), index, true)) yield false;
                 profile.current.putAll(targets);
                 yield true;
             }
-            case 6 -> {
-                if (!s.confirm("delete" + index, tr("confirm_delete"))) yield false;
+            case 7 -> {
+                if (!s.confirm("delete" + index, tr("confirm_delete", preset.name()))) yield false;
                 profile.delete(index);
                 yield true;
             }

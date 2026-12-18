@@ -39,7 +39,7 @@ public final class PhaseActions {
     boolean usable(Gear gear) {
         if (linked(gear)) return true;
         var stack = equipment.get(gear);
-        return gear == Gear.TOOL && stack != null && !stack.has(ModDataComponents.PHASE_OWNER) && owner.equals(player.getUUID());
+        return gear == Gear.TOOL && stack != null && !stack.has(ModDataComponents.PHASE_OWNER);
     }
 
     record Preview(Map<Gear, Setup> allowed, List<Component> missing) {

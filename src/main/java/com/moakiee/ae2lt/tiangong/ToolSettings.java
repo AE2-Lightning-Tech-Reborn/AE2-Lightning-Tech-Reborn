@@ -55,8 +55,13 @@ public record ToolSettings(Form form, List<Form> mining, List<Form> use, int a, 
         return form == candidate || form == Form.AUTO && use.contains(candidate);
     }
 
+    /** Constant mining takes at least two ticks, so it never breaks every block in a single tick. */
+    public static int ticks(int a, int b, double hardness) {
+        return Math.max(a == 0 ? 2 : 1, (int) Math.ceil(hardness * a + b));
+    }
+
     public int ticks(double hardness) {
-        return Math.max(1, (int) Math.ceil(hardness * a + b));
+        return ticks(a, b, hardness);
     }
 
     public ToolSettings withForm(Form next) {

@@ -17,7 +17,7 @@ final class PhaseWheel extends Screen {
     private boolean done;
 
     PhaseWheel(View view) {
-        super(view.title());
+        super(view.phase());
         this.view = view;
     }
 
@@ -65,7 +65,7 @@ final class PhaseWheel extends Screen {
     }
 
     private void release() {
-        finish(selected < 0 ? PhasePackets.CLOSE : view.rows().get(8 * page + selected).click());
+        finish(selected < 0 ? PhasePackets.CLOSE : view.rows().get(8 * page + selected).action());
     }
 
     private void finish(int action) {
@@ -113,6 +113,6 @@ final class PhaseWheel extends Screen {
             var text = row.title().copy();
             if (!row.hint().getString().isBlank()) text.append("\n").append(row.hint());
             g.renderTooltip(font, font.split(text, Math.min(210, width - 34)), mx, my);
-        } else g.drawCenteredString(font, view.title(), cx, 9, 0xffd6edfc);
+        } else g.drawCenteredString(font, view.phase(), cx, 9, 0xffd6edfc);
     }
 }

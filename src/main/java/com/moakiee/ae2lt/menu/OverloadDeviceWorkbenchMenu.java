@@ -66,6 +66,9 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
     public int railgunDevice;
     @GuiSync(8)
     public int moduleUnitCount;
+    /** 1 when this workstation's phase bank holds originals. */
+    @GuiSync(9)
+    public int phaseStocked;
     public static final int INSTALL_TICKS = 20;
 
     private static final List<SlotSemantic> STRUCTURAL_SEMANTICS = List.of(
@@ -105,6 +108,7 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
 
         registerClientAction("uninstallModuleAtIndex", Integer.class, this::handleUninstallAt);
         registerClientAction("uninstallAllOfIndex", Integer.class, this::handleUninstallAllAt);
+        registerClientAction("openPhase", this::openPhase);
 
         updateSnapshot();
     }
@@ -280,8 +284,19 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
         }
     }
 
+    public void openPhase() {
+        if (isClientSide()) {
+            sendClientAction("openPhase");
+        } else if (getPlayer() instanceof net.minecraft.server.level.ServerPlayer player) {
+            player.closeContainer();
+            com.moakiee.ae2lt.tiangong.PhaseSession.open(player, host, false);
+        }
+    }
+
     private void updateSnapshot() {
         gridConnected = host.isActive() ? 1 : 0;
+        phaseStocked = getPlayer() instanceof net.minecraft.server.level.ServerPlayer player
+                && com.moakiee.ae2lt.tiangong.PhaseStorage.get(player).stocked(host) ? 1 : 0;
         var device = host.getInstalledDevice();
         var adapter = host.currentAdapter();
         devicePresent = adapter == null ? 0 : 1;

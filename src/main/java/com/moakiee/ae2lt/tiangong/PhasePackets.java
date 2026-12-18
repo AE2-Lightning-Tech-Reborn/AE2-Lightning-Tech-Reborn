@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import org.jetbrains.annotations.Nullable;
+
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
@@ -22,46 +24,131 @@ public final class PhasePackets {
     public static final int OPEN = -1, WHEEL = -2, RESET = -3, CLOSE = -4, SHORTCUT = -5;
     public static Consumer<View> display = view -> {};
 
+    public static final int CANCEL = -6, CONFIRM = -7;
+    /** Leaves the phase screen for the workstation's assembly screen, or for the device hub. */
+    public static final int ASSEMBLY = -8;
+
     public enum Page {
         EQUIPMENT, STORAGE, MINING, MODULES, ENCHANT, PRESETS, GROUPS, WHEEL, ORDERS
     }
 
-    public record Row(Page page, Item icon, Component title, Component hint, int state,
-                      int click, int alternate, int pin, int group) {
+    /** What the client asks the player for before it sends a button's action. */
+    public enum Input {
+        NONE, NAME, NUMBER, TIME, PASTE
+    }
+
+    /**
+     * @param label    language key suffix under {@code ae2lt.phase.b.}; empty for a row's own click
+     * @param position sent back unchanged, for handlers shared by several buttons
+     * @param active   drawn highlighted, e.g. an entry already on the wheel
+     * @param menu     always listed in the row's overflow menu
+     */
+    public record Button(String label, int action, Input input, int position, boolean active, boolean menu) {
         private void write(RegistryFriendlyByteBuf buf) {
-            buf.writeEnum(page);
-            buf.writeVarInt(Item.getId(icon));
-            ComponentSerialization.STREAM_CODEC.encode(buf, title);
-            ComponentSerialization.STREAM_CODEC.encode(buf, hint);
-            buf.writeInt(state).writeInt(click).writeInt(alternate).writeInt(pin).writeInt(group);
+            buf.writeUtf(label);
+            buf.writeInt(action);
+            buf.writeEnum(input);
+            buf.writeInt(position).writeBoolean(active).writeBoolean(menu);
         }
 
-        private static Row read(RegistryFriendlyByteBuf buf) {
-            return new Row(buf.readEnum(Page.class), Item.byId(buf.readVarInt()),
-                    ComponentSerialization.STREAM_CODEC.decode(buf), ComponentSerialization.STREAM_CODEC.decode(buf),
-                    buf.readInt(), buf.readInt(), buf.readInt(), buf.readInt(), buf.readInt());
+        private static Button read(RegistryFriendlyByteBuf buf) {
+            return new Button(buf.readUtf(), buf.readInt(), buf.readEnum(Input.class), buf.readInt(),
+                    buf.readBoolean(), buf.readBoolean());
         }
     }
 
-    public record View(UUID session, boolean wheel, boolean station, Component title, List<Row> rows,
+    /**
+     * @param section language key suffix under {@code ae2lt.phase.section.}; rows are grouped under it
+     * @param state   -1 unavailable, 0 neutral, 1 active
+     * @param check   -1 no checkbox, 0 unchecked, 1 checked
+     * @param click   the row's own action, or null
+     * @param toggle  action of the checkbox when it differs from {@code click}, else -1
+     * @param move    reorder action taking a signed distance in {@code position}, or -1
+     */
+    public record Row(Page page, String section, Item icon, Component title, Component hint, int state, int check,
+                      @Nullable Button click, int toggle, int move, List<Button> buttons) {
+        public int action() {
+            return click == null ? -1 : click.action();
+        }
+
+        private void write(RegistryFriendlyByteBuf buf) {
+            buf.writeEnum(page);
+            buf.writeUtf(section);
+            buf.writeVarInt(Item.getId(icon));
+            ComponentSerialization.STREAM_CODEC.encode(buf, title);
+            ComponentSerialization.STREAM_CODEC.encode(buf, hint);
+            buf.writeInt(state).writeInt(check).writeInt(toggle).writeInt(move);
+            buf.writeBoolean(click != null);
+            if (click != null) click.write(buf);
+            buf.writeCollection(buttons, (out, button) -> button.write(buf));
+        }
+
+        private static Row read(RegistryFriendlyByteBuf buf) {
+            var page = buf.readEnum(Page.class);
+            var section = buf.readUtf();
+            var icon = Item.byId(buf.readVarInt());
+            var title = ComponentSerialization.STREAM_CODEC.decode(buf);
+            var hint = ComponentSerialization.STREAM_CODEC.decode(buf);
+            int state = buf.readInt(), check = buf.readInt(), toggle = buf.readInt(), move = buf.readInt();
+            var click = buf.readBoolean() ? Button.read(buf) : null;
+            return new Row(page, section, icon, title, hint, state, check, click, toggle, move,
+                    buf.readList(in -> Button.read(buf)));
+        }
+    }
+
+    /** One equipment position in the strip above every page. */
+    public record Slot(Item icon, Component name, int state, boolean current, boolean scoped, int select, int scope) {
+        private void write(RegistryFriendlyByteBuf buf) {
+            buf.writeVarInt(Item.getId(icon));
+            ComponentSerialization.STREAM_CODEC.encode(buf, name);
+            buf.writeInt(state).writeBoolean(current).writeBoolean(scoped).writeInt(select).writeInt(scope);
+        }
+
+        private static Slot read(RegistryFriendlyByteBuf buf) {
+            return new Slot(Item.byId(buf.readVarInt()), ComponentSerialization.STREAM_CODEC.decode(buf),
+                    buf.readInt(), buf.readBoolean(), buf.readBoolean(), buf.readInt(), buf.readInt());
+        }
+    }
+
+    /**
+     * @param status result of the last action; {@code failed} tells whether it was refused
+     * @param prompt non-empty when the last action waits for the player to confirm it
+     */
+    public record View(UUID session, boolean wheel, boolean station, Component bank, Component phase,
+                       Component status, boolean failed, Component prompt, List<Slot> gear, List<Row> rows,
                        int custom, int a, int b, String clipboard) implements CustomPacketPayload {
         static final Type<View> TYPE = new Type<>(NetworkInit.id("phase_view"));
         static final StreamCodec<RegistryFriendlyByteBuf, View> CODEC = StreamCodec.ofMember(View::write, View::read);
+
+        /** Tells the client to close its phase screen. */
+        static View closed(Component status) {
+            return new View(START, false, false, Component.empty(), Component.empty(), status, true,
+                    Component.empty(), List.of(), List.of(), -1, 0, 0, "");
+        }
 
         @Override public Type<View> type() { return TYPE; }
 
         private void write(RegistryFriendlyByteBuf buf) {
             buf.writeUUID(session);
             buf.writeBoolean(wheel).writeBoolean(station);
-            ComponentSerialization.STREAM_CODEC.encode(buf, title);
+            for (var text : List.of(bank, phase, status, prompt)) ComponentSerialization.STREAM_CODEC.encode(buf, text);
+            buf.writeBoolean(failed);
+            buf.writeCollection(gear, (out, slot) -> slot.write(buf));
             buf.writeCollection(rows, (out, row) -> row.write(buf));
             buf.writeInt(custom).writeInt(a).writeInt(b);
             buf.writeUtf(clipboard);
         }
 
         private static View read(RegistryFriendlyByteBuf buf) {
-            return new View(buf.readUUID(), buf.readBoolean(), buf.readBoolean(),
-                    ComponentSerialization.STREAM_CODEC.decode(buf), buf.readList(in -> Row.read(buf)),
+            var session = buf.readUUID();
+            boolean wheel = buf.readBoolean(), station = buf.readBoolean();
+            var bank = ComponentSerialization.STREAM_CODEC.decode(buf);
+            var phase = ComponentSerialization.STREAM_CODEC.decode(buf);
+            var status = ComponentSerialization.STREAM_CODEC.decode(buf);
+            var prompt = ComponentSerialization.STREAM_CODEC.decode(buf);
+            boolean failed = buf.readBoolean();
+            return new View(session, wheel, station, bank, phase, status, failed, prompt,
+                    buf.readList(in -> Slot.read(buf)), buf.readList(in -> Row.read(buf)),
                     buf.readInt(), buf.readInt(), buf.readInt(), buf.readUtf());
         }
     }

@@ -39,7 +39,7 @@ public final class ModDataComponents {
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<ToolSettings>> TIANGONG =
             DATA_COMPONENTS.registerComponentType("tiangong", builder -> builder
-                    .networkSynchronized(ByteBufCodecs.fromCodec(ToolSettings.CODEC)));
+                    .persistent(ToolSettings.CODEC).networkSynchronized(ByteBufCodecs.fromCodec(ToolSettings.CODEC)));
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<UUID>> PHASE_OWNER =
             DATA_COMPONENTS.registerComponentType("phase_owner", builder -> builder

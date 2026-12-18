@@ -43,6 +43,9 @@ import appeng.core.definitions.AEItems;
 import com.moakiee.ae2lt.blockentity.OverloadDeviceWorkbenchBlockEntity;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
+import com.moakiee.ae2lt.grid.FrequencySecurityLevel;
+import com.moakiee.ae2lt.grid.WirelessFrequency;
+import com.moakiee.ae2lt.grid.WirelessFrequencyManager;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModDataComponents;
@@ -80,7 +83,7 @@ public final class TiangongGameTests {
         var station = (OverloadDeviceWorkbenchBlockEntity) level.getBlockEntity(base.north());
         player.setPos(base.north().above().getCenter());
         var session = new PhaseSession(player, station, false);
-        session.context = new PhaseActions(player, player.getUUID(), PhaseStorage.get(player).own(player));
+        session.context = new PhaseActions(player, session.owner, session.bank());
         var presets = session.context.profile.presets;
         presets.add(new PhaseProfile.Preset("ME", Gear.TOOL, Map.of(Gear.TOOL, PhaseProfile.Setup.DEFAULT,
                 Gear.HEAD, PhaseProfile.Setup.DEFAULT)));
@@ -155,13 +158,17 @@ public final class TiangongGameTests {
         var a = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "OwnerQA"));
         var b = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "GuestQA"));
         var store = PhaseStorage.get(a);
-        var bank = store.own(a);
-        var board = a.getScoreboard();
-        var team = board.addPlayerTeam("phase" + a.getId());
-        board.addPlayerToTeam(a.getScoreboardName(), team);
-        board.addPlayerToTeam(b.getScoreboardName(), team);
+        var manager = WirelessFrequencyManager.get(level.getServer());
+        var frequency = manager.createFrequency(a, "PhaseQA", 0x80d9ef, FrequencySecurityLevel.PRIVATE, "");
+        helper.assertTrue(frequency != null, "frequency");
+        var shared = PhaseStorage.frequencyBank(frequency.getId());
+        var bank = store.bank(shared, frequency.getName(), frequency.getId());
         try {
-            helper.assertTrue(store.access(b, a.getUUID()) == bank, "same team");
+            helper.assertTrue(store.access(a, shared) == bank && store.access(b, shared) == null, "members only");
+            helper.assertTrue(store.access(b, a.getUUID()) == null, "no bank by player");
+            frequency.enrollAsUser(b);
+            helper.assertTrue(store.access(b, shared) == bank && !frequency.getPlayerAccess(b).isManager()
+                    && frequency.getPlayerAccess(a).isManager(), "member uses, owner manages");
             var registry = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
             var fortune = registry.getOrThrow(Enchantments.FORTUNE);
             var silk = registry.getOrThrow(Enchantments.SILK_TOUCH);
@@ -176,9 +183,9 @@ public final class TiangongGameTests {
             bank.deposit(ModItems.TRIDENT_FORM_MODULE.toStack());
             for (var player : List.of(a, b)) {
                 var tool = ModItems.TIANGONG.toStack();
-                tool.set(ModDataComponents.PHASE_OWNER, a.getUUID());
+                tool.set(ModDataComponents.PHASE_OWNER, shared);
                 player.setItemInHand(InteractionHand.MAIN_HAND, tool);
-                var ctx = new PhaseActions(player, a.getUUID(), bank);
+                var ctx = new PhaseActions(player, shared, bank);
                 helper.assertTrue(ctx.form(Form.TRIDENT), "shared trident");
                 PhaseRuntime.refresh(player);
                 helper.assertTrue(Form.of(tool) == Form.TRIDENT, "trident exposed");
@@ -191,7 +198,7 @@ public final class TiangongGameTests {
             helper.assertTrue(a.getMainHandItem().getEnchantmentLevel(fortune) == 3
                     && b.getMainHandItem().getEnchantmentLevel(fortune) == 0
                     && b.getMainHandItem().getEnchantmentLevel(silk) == 1, "independent selections");
-            var ctx = new PhaseActions(a, a.getUUID(), bank);
+            var ctx = new PhaseActions(a, shared, bank);
             var f = new PhaseActions.Switch(Gear.TOOL, PhaseEnchantments.key(fortune), fortune.value().description(), true);
             var e = new PhaseActions.Switch(Gear.TOOL, PhaseEnchantments.key(efficiency), efficiency.value().description(), false);
             var t = new PhaseActions.Switch(Gear.TOOL, PhaseEnchantments.key(silk), silk.value().description(), false);
@@ -219,15 +226,67 @@ public final class TiangongGameTests {
                     next, PhaseEnchantments.books(next));
             helper.assertTrue(!result.missing().isEmpty() && result.levels().getLevel(fortune) == 0
                     && result.levels().getLevel(efficiency) == 5, "required level and unaffected entry");
-            board.removePlayerFromTeam(b.getScoreboardName(), team);
+            helper.assertTrue(frequency.changeMembership(a, b.getUUID(), WirelessFrequency.MEMBERSHIP_CANCEL)
+                    == WirelessFrequency.RESPONSE_SUCCESS, "remove member");
             PhaseRuntime.refresh(b);
-            helper.assertTrue(b.getMainHandItem().getEnchantmentLevel(silk) == 0, "left team");
+            helper.assertTrue(b.getMainHandItem().getEnchantmentLevel(silk) == 0
+                    && Form.of(b.getMainHandItem()) == Form.AUTO, "left frequency");
             helper.assertTrue(bank.withdraw(a, 0), "withdraw");
             PhaseRuntime.refresh(a);
             helper.assertTrue(a.getMainHandItem().getEnchantmentLevel(fortune) == 0, "no stale enchantment");
+            // Without a frequency the bank is the workstation's, and follows gear attached there.
+            var pos = new BlockPos(1, 2, 1);
+            helper.setBlock(pos, ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get());
+            var station = (OverloadDeviceWorkbenchBlockEntity) level.getBlockEntity(helper.absolutePos(pos));
+            var local = store.station(station);
+            helper.assertTrue(!local.equals(shared) && local.equals(store.station(station))
+                    && store.access(b, local) == null, "workstation bank");
+            b.getMainHandItem().set(ModDataComponents.PHASE_OWNER, local);
+            helper.assertTrue(store.access(b, local) == store.banks.get(local), "attached gear");
+            var visit = new PhaseSession(b, station, false);
+            visit.context = new PhaseActions(b, visit.owner, visit.bank());
+            helper.assertTrue(visit.owner.equals(local) && visit.manages(), "workstation session");
+            var kept = net.minecraft.core.component.DataComponentMap.builder();
+            station.exportSettings(appeng.util.SettingsFrom.DISMANTLE_ITEM, kept, b);
+            helper.assertTrue(local.equals(kept.build().get(ModDataComponents.PHASE_OWNER.get())), "bank survives a move");
         } finally {
-            board.removePlayerTeam(team);
+            manager.deleteFrequency(frequency.getId(), level.getServer());
         }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void trident(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "PhaseThrow"));
+        player.setPos(helper.absolutePos(new BlockPos(2, 3, 2)).getCenter());
+        var registry = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+        var levels = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+        levels.set(registry.getOrThrow(Enchantments.LOYALTY), 3);
+        levels.set(registry.getOrThrow(Enchantments.IMPALING), 5);
+        var tool = ModItems.TIANGONG.toStack();
+        tool.set(ModDataComponents.TIANGONG, ToolSettings.DEFAULT.withForm(Form.TRIDENT));
+        tool.set(ModDataComponents.PHASE_OWNER, player.getUUID());
+        tool.set(ModDataComponents.PHASE_ENCHANTMENTS, levels.toImmutable());
+        player.setItemInHand(InteractionHand.MAIN_HAND, tool);
+        tool.releaseUsing(level, player, tool.getUseDuration(player) - 20);
+        var thrown = level.getEntitiesOfClass(net.minecraft.world.entity.projectile.ThrownTrident.class,
+                player.getBoundingBox().inflate(4), entity -> entity.getOwner() == player);
+        helper.assertTrue(thrown.size() == 1 && player.getMainHandItem() == tool && tool.getCount() == 1
+                && tool.has(ModDataComponents.PHASE_OWNER), "the tool stays in hand");
+        var projection = thrown.getFirst();
+        helper.assertTrue(projection.pickup == net.minecraft.world.entity.projectile.AbstractArrow.Pickup.DISALLOWED
+                && !projection.getPickupItemStackOrigin().is(ModItems.TIANGONG)
+                && projection.getPickupItemStackOrigin().getEnchantmentLevel(registry.getOrThrow(Enchantments.IMPALING)) == 5
+                && projection.getPickupItemStackOrigin().getEnchantmentLevel(registry.getOrThrow(Enchantments.LOYALTY)) == 0,
+                "projection carries the effects and cannot be collected");
+        projection.discard();
+        // The form is saved with the item, so the tool shows it outside the hand and after a reload.
+        var saved = tool.save(level.registryAccess());
+        var loaded = net.minecraft.world.item.ItemStack.parse(level.registryAccess(), saved).orElseThrow();
+        helper.assertTrue(Form.of(loaded) == Form.TRIDENT && !loaded.has(ModDataComponents.PHASE_ENCHANTMENTS),
+                "form persists, borrowed effects do not");
+        player.setItemInHand(InteractionHand.MAIN_HAND, net.minecraft.world.item.ItemStack.EMPTY);
         helper.succeed();
     }
 
@@ -273,9 +332,21 @@ public final class TiangongGameTests {
         helper.assertTrue(rows.size() == Form.values().length, "wheel without placeholders");
         var buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), level.registryAccess());
         try {
-            var msg = new PhasePackets.View(UUID.randomUUID(), true, false, stack.getHoverName(), rows, 1, 2, 3, "");
+            var page = new PhaseSession(player, null, false);
+            page.context = ctx;
+            var builder = new PhaseRows(page);
+            var full = builder.build();
+            var gear = builder.gear();
+            helper.assertTrue(gear.size() == Gear.values().length && gear.getFirst().current()
+                    && full.stream().anyMatch(row -> row.buttons().stream().anyMatch(PhasePackets.Button::menu))
+                    && full.stream().anyMatch(row -> row.move() >= 0)
+                    && full.stream().noneMatch(row -> row.section().isEmpty()), "sectioned rows with visible actions");
+            var msg = new PhasePackets.View(UUID.randomUUID(), false, false, stack.getHoverName(), stack.getHoverName(),
+                    stack.getHoverName(), true, stack.getHoverName(), gear, full, 1, 2, 3, "");
             PhasePackets.View.CODEC.encode(buf, msg);
-            helper.assertTrue(PhasePackets.View.CODEC.decode(buf).rows().size() == rows.size(), "wire format");
+            var decoded = PhasePackets.View.CODEC.decode(buf);
+            helper.assertTrue(decoded.rows().equals(full) && decoded.gear().equals(gear) && decoded.failed()
+                    && buf.readableBytes() == 0, "wire format");
         } finally {
             buf.release();
         }
@@ -340,7 +411,26 @@ public final class TiangongGameTests {
         unknown.putString("id", "missingmod:gem");
         unknown.putInt("count", 1);
         bank.unavailable.add(unknown);
-        var copy = PhaseStorage.load(store.save(new CompoundTag(), level.registryAccess()), level.registryAccess()).own(first);
+        var written = store.save(new CompoundTag(), level.registryAccess());
+        // One bank and one player's profile go bad; everything else must load and the bad data must survive.
+        var broken = new CompoundTag();
+        broken.putString("owner", "Broken");
+        broken.putString("originals", "not a list");
+        var lost = UUID.randomUUID().toString();
+        var noOwner = new CompoundTag();
+        noOwner.putInt("frequency", 3);
+        written.getCompound("banks").put(lost, noOwner);
+        var badProfile = new CompoundTag();
+        badProfile.putString("presets", "not a list");
+        written.getCompound("banks").getCompound(first.getUUID().toString()).getCompound("profiles")
+                .put(second.getUUID().toString(), badProfile);
+        var reloaded = PhaseStorage.load(written, level.registryAccess());
+        var again = reloaded.save(new CompoundTag(), level.registryAccess());
+        helper.assertTrue(reloaded.unreadable.containsKey(lost) && noOwner.equals(again.getCompound("unreadable").get(lost))
+                && badProfile.equals(again.getCompound("banks").getCompound(first.getUUID().toString())
+                .getCompound("unreadable_profiles").get(second.getUUID().toString())), "unreadable records kept");
+        helper.assertTrue(PhaseStorage.load(again, level.registryAccess()).unreadable.containsKey(lost), "kept again");
+        var copy = reloaded.own(first);
         helper.assertTrue(copy.unavailable.equals(List.of(unknown)), "missing optional item retained");
         helper.assertTrue(copy.profile(first).presets.getFirst().targets().get(Gear.TOOL).equals(plan)
                 && copy.profile(first).selected.isEmpty(), "reload");
@@ -370,7 +460,7 @@ public final class TiangongGameTests {
         player.setItemInHand(InteractionHand.MAIN_HAND, tool);
         helper.assertTrue(!EnchantmentHelper.canStoreEnchantments(tool), "direct enchantment");
         var pos = helper.absolutePos(BlockPos.ZERO);
-        int[][] cases = {{2, 0, 3, 6, 100}, {2, 4, 7, 10, 104}, {0, 5, 5, 5, 5}};
+        int[][] cases = {{2, 0, 3, 6, 100}, {2, 4, 7, 10, 104}, {0, 5, 5, 5, 5}, {0, 0, 2, 2, 2}, {1, 0, 2, 3, 50}};
         for (int[] row : cases) {
             tool.set(ModDataComponents.TIANGONG, new ToolSettings(Form.AUTO, ToolSettings.MINING,
                     List.of(), row[0], row[1], List.of()));

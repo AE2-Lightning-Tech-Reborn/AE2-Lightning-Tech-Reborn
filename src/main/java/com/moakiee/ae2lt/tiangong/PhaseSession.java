@@ -41,7 +41,12 @@ public final class PhaseSession {
     final java.util.Set<net.minecraft.world.item.Item> excluded = new java.util.HashSet<>();
     String export = "";
     String confirm = "";
+    /** The action waiting for confirmation and the request that asked for it. */
+    private Predicate<Request> pendingAction;
+    private Request pendingRequest;
+    Component prompt = Component.empty();
     Component status = Component.empty();
+    boolean failed;
 
     PhaseSession(ServerPlayer player, OverloadDeviceWorkbenchBlockEntity station, boolean wheel) {
         this.player = player;
@@ -49,12 +54,17 @@ public final class PhaseSession {
         this.wheel = wheel;
         var equipment = Gear.equipped(player);
         gear = equipment.keySet().stream().findFirst().orElse(Gear.TOOL);
+        var store = PhaseStorage.get(player);
         owner = player.getUUID();
-        for (var stack : equipment.values()) {
-            var link = stack.get(ModDataComponents.PHASE_OWNER);
-            if (link != null && PhaseStorage.get(player).access(player, link) != null) {
-                owner = link;
-                break;
+        if (station != null) {
+            owner = store.station(station);
+        } else {
+            for (var stack : equipment.values()) {
+                var link = stack.get(ModDataComponents.PHASE_OWNER);
+                if (link != null && store.access(player, link, true) != null) {
+                    owner = link;
+                    break;
+                }
             }
         }
         selected.add(gear);
@@ -89,9 +99,26 @@ public final class PhaseSession {
                 && PlayerWorldActions.mayConfigure(player, player.serverLevel(), pos);
     }
 
+    /** The bank this session may open: a workstation gives its own, a hub follows the gear. */
+    PhaseStorage.Bank bank() {
+        var store = PhaseStorage.get(player);
+        if (station == null) return store.access(player, owner);
+        if (!owner.equals(store.station(station))) return null;
+        var bank = store.banks.get(owner);
+        var shared = bank == null ? null : bank.frequency(player.server);
+        return shared != null && !shared.getPlayerAccess(player).canUse() ? null : bank;
+    }
+
+    /** Originals are stored and taken out at a workstation; a frequency bank needs its managers. */
+    boolean manages() {
+        if (station == null) return false;
+        var shared = context.bank.frequency(player.server);
+        return shared == null || shared.getPlayerAccess(player).isManager();
+    }
+
     boolean valid() {
         if (player.isSpectator() || !player.isAlive() || player.hasDisconnected() || !validStation()) return false;
-        if (PhaseStorage.get(player).access(player, owner) != context.bank || context.bank.revision != revision) return false;
+        if (bank() != context.bank || context.bank.revision != revision) return false;
         for (Gear slot : Gear.values()) {
             if (slot.find(player) != context.equipment.getOrDefault(slot, ItemStack.EMPTY)) return false;
         }
@@ -102,7 +129,12 @@ public final class PhaseSession {
         if (player.isSpectator() || !player.isAlive()) return;
         if (request.session().equals(PhasePackets.START)) {
             switch (request.action()) {
-                case PhasePackets.OPEN, PhasePackets.WHEEL -> open(player, null, request.action() == PhasePackets.WHEEL);
+                case PhasePackets.OPEN, PhasePackets.WHEEL -> {
+                    // The device hub's phase button arrives here with the hub still open.
+                    if (request.action() == PhasePackets.OPEN && player.containerMenu != player.inventoryMenu)
+                        player.closeContainer();
+                    open(player, null, request.action() == PhasePackets.WHEEL);
+                }
                 case PhasePackets.RESET -> reset(player);
                 case PhasePackets.SHORTCUT -> shortcut(player, request.position());
             }
@@ -114,31 +146,70 @@ public final class PhaseSession {
             OPEN.remove(player.getUUID());
             return;
         }
-        if (request.action() < 0 || request.action() >= session.actions.size()) return;
+        if (request.action() == PhasePackets.ASSEMBLY) {
+            if (session.wheel || !session.validStation()) return;
+            OPEN.remove(player.getUUID());
+            PacketDistributor.sendToPlayer(player, View.closed(Component.empty()));
+            if (session.station != null) {
+                session.station.openMenu(player, appeng.menu.locator.MenuLocators.forBlockEntity(session.station));
+            } else {
+                com.moakiee.ae2lt.menu.hub.DeviceHubHost.open(player, switch (session.gear) {
+                    case HEAD -> 0;
+                    case LEGS -> 2;
+                    case FEET -> 3;
+                    case GUN -> 4;
+                    default -> 1;
+                });
+            }
+            return;
+        }
+        if (request.action() == PhasePackets.CANCEL) {
+            session.confirm = "";
+            session.status = Component.empty();
+            session.failed = false;
+            session.send();
+            return;
+        }
+        boolean confirmed = request.action() == PhasePackets.CONFIRM;
+        if (confirmed ? session.confirm.isEmpty() || session.pendingAction == null
+                : request.action() < 0 || request.action() >= session.actions.size()) return;
         if (!session.valid()) {
             session.confirm = "";
             session.status = tr("stale");
-            if (!session.wheel && session.validStation() && PhaseStorage.get(player).access(player, session.owner) != null) {
+            session.failed = true;
+            if (!session.wheel && session.validStation() && session.bank() != null) {
                 session.send();
             } else {
                 OPEN.remove(player.getUUID());
                 player.displayClientMessage(session.status, true);
-                if (!session.wheel) PacketDistributor.sendToPlayer(player, new View(PhasePackets.START, false, false,
-                        session.status, List.of(), -1, 0, 0, ""));
+                if (!session.wheel) PacketDistributor.sendToPlayer(player, View.closed(session.status));
             }
             return;
         }
         session.status = Component.empty();
-        String previous = session.confirm;
-        boolean ok = session.actions.get(request.action()).test(request);
-        if (session.confirm.equals(previous)) session.confirm = "";
+        session.prompt = Component.empty();
+        String previous = confirmed ? session.confirm : "";
+        // Page numbers change with every view, so a confirmation runs the action that asked for it.
+        var handler = confirmed ? session.pendingAction : session.actions.get(request.action());
+        var asked = confirmed ? session.pendingRequest : request;
+        session.confirm = previous;
+        boolean ok = handler.test(asked);
+        boolean asking = !session.confirm.isEmpty() && !session.confirm.equals(previous);
+        if (asking) {
+            session.pendingAction = handler;
+            session.pendingRequest = asked;
+        } else {
+            session.confirm = "";
+            session.pendingAction = null;
+        }
+        session.failed = !ok && !asking;
         if (ok) {
             PhaseStorage.get(player).setDirty();
             PhaseRuntime.refresh(player);
-        } else if (session.status.getString().isEmpty()) session.status = tr("failed");
+        } else if (!asking && session.status.getString().isEmpty()) session.status = tr("failed");
         if (session.wheel) {
             OPEN.remove(player.getUUID());
-            if (!ok) player.displayClientMessage(session.status, true);
+            if (!ok) player.displayClientMessage(asking ? session.prompt : session.status, true);
         } else session.send();
     }
 
@@ -146,12 +217,12 @@ public final class PhaseSession {
         if (index < 0 || index >= 8) return;
         var s = new PhaseSession(player, null, true);
         var store = PhaseStorage.get(player);
-        var bank = store.access(player, s.owner);
+        var bank = s.bank();
         if (bank == null) return;
         s.context = new PhaseActions(player, s.owner, bank);
         var entries = new PhaseRows(s).build();
         if (index >= entries.size()) return;
-        int action = entries.get(index).click();
+        int action = entries.get(index).action();
         if (action >= 0 && s.actions.get(action).test(new Request(PhasePackets.START, action, false, "", 0))) {
             store.setDirty();
             PhaseRuntime.refresh(player);
@@ -163,17 +234,18 @@ public final class PhaseSession {
         if (tool.isEmpty() || Form.of(tool) == Form.AUTO) return;
         var id = tool.getOrDefault(ModDataComponents.PHASE_OWNER, player.getUUID());
         var store = PhaseStorage.get(player);
-        var bank = store.access(player, id);
+        var bank = store.access(player, id, true);
         if (bank != null && new PhaseActions(player, id, bank).form(Form.AUTO)) {
             store.setDirty();
             PhaseRuntime.refresh(player);
         }
     }
 
+    /** Returns true once the player has confirmed {@code id}; until then the client shows {@code message}. */
     boolean confirm(String id, Component message) {
         if (confirm.equals(id)) return true;
         confirm = id;
-        status = message;
+        prompt = message;
         return false;
     }
 
@@ -184,23 +256,32 @@ public final class PhaseSession {
 
     void send() {
         var store = PhaseStorage.get(player);
-        store.own(player);
-        var bank = store.access(player, owner);
-        if (bank == null) return;
+        var bank = bank();
+        if (bank == null) {
+            OPEN.remove(player.getUUID());
+            if (!wheel) PacketDistributor.sendToPlayer(player, View.closed(tr("stale")));
+            return;
+        }
         context = new PhaseActions(player, owner, bank);
         revision = bank.revision;
         token = UUID.randomUUID();
         actions.clear();
-        var rows = new PhaseRows(this).build();
+        var builder = new PhaseRows(this);
+        var rows = builder.build();
         var profile = context.profile;
         var tool = profile.get(Gear.TOOL).tool();
-        var title = Component.literal(bank.ownerName + "  /  ").append(gear.item().getDescription()).append("  /  ")
-                .append(profile.selected.isEmpty() ? tr("custom") : Component.literal(profile.selected));
-        if (!status.getString().isEmpty()) title = status.copy();
         int custom = action(r -> context.apply("", profile.custom, false));
-        PacketDistributor.sendToPlayer(player, new View(token, wheel, station != null, title, rows, custom,
-                tool.a(), tool.b(), export));
+        // The client repeats the confirmed request itself, so it needs that request's new action number.
+        var ask = confirm.isEmpty() ? Component.empty() : prompt;
+        PacketDistributor.sendToPlayer(player, new View(token, wheel, station != null, bankName(bank),
+                profile.selected.isEmpty() ? tr("custom") : Component.literal(profile.selected),
+                status, failed, ask, builder.gear(), rows, custom, tool.a(), tool.b(), export));
         export = "";
+    }
+
+    private Component bankName(PhaseStorage.Bank bank) {
+        if (bank.frequency(player.server) != null) return tr("bank_frequency", bank.ownerName);
+        return owner.equals(player.getUUID()) ? tr("bank_personal") : tr("bank_station", bank.ownerName);
     }
 
     boolean attach(Gear slot) {
@@ -218,7 +299,7 @@ public final class PhaseSession {
             if (!confirm("attach" + slot, tr("confirm_attach"))) return false;
             var module = com.moakiee.ae2lt.registry.ModItems.PHASE_MODULE.get();
             int index = player.getInventory().findSlotMatchingItem(module.getDefaultInstance());
-            if (index < 0 || store.access(player, owner) == null) return false;
+            if (index < 0 || bank() == null) return false;
             player.getInventory().removeItem(index, 1);
             stack.set(ModDataComponents.PHASE_OWNER, owner);
             if (slot == Gear.TOOL) stack.set(appeng.api.ids.AEComponents.WIRELESS_LINK_TARGET,

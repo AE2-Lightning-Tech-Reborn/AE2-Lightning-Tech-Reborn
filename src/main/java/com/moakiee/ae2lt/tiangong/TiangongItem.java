@@ -20,7 +20,16 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.stats.Stats;
+import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.ThrownTrident;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -40,6 +49,9 @@ public final class TiangongItem extends Item {
     public static void defaults(ModifyDefaultComponentsEvent event) {
         event.modify(ModItems.TIANGONG, patch -> patch.remove(DataComponents.ENCHANTMENTS));
         event.modify(ModItems.ENCHANTMENT_MODULE, patch -> patch.remove(DataComponents.ENCHANTMENTS));
+        if (ModItems.MYTHIC_MODULE != null) event.modify(ModItems.MYTHIC_MODULE, patch -> patch
+                .set(ModDataComponents.MYTHIC_SOCKET_BASE.get(), 4)
+                .set(ModDataComponents.MYTHIC_SOCKET_MODIFIER.get(), 0));
     }
 
     @SubscribeEvent
@@ -180,7 +192,32 @@ public final class TiangongItem extends Item {
 
     @Override
     public void releaseUsing(ItemStack stack, Level level, LivingEntity user, int remaining) {
+        if (Form.of(stack) == Form.TRIDENT && user instanceof Player player
+                && EnchantmentHelper.getTridentSpinAttackStrength(stack, player) <= 0) {
+            if (getUseDuration(stack, user) - remaining >= 10) throwProjection(stack, level, player);
+            return;
+        }
         Form.of(stack).item().releaseUsing(stack, level, user, remaining);
+    }
+
+    /**
+     * A vanilla throw sends the whole stack away, and with it the phase module and everything the
+     * bank lends. The tool stays in hand instead and a trident that cannot be picked up flies.
+     */
+    private static void throwProjection(ItemStack stack, Level level, Player player) {
+        player.awardStat(Stats.ITEM_USED.get(stack.getItem()));
+        if (level.isClientSide) return;
+        var levels = new ItemEnchantments.Mutable(PhaseEnchantments.effective(stack));
+        // Nothing has to come back, and a returning trident would hand its item to the thrower.
+        levels.removeIf(enchantment -> enchantment.is(Enchantments.LOYALTY));
+        var projection = new ItemStack(Items.TRIDENT);
+        EnchantmentHelper.setEnchantments(projection, levels.toImmutable());
+        var thrown = new ThrownTrident(level, player, projection);
+        thrown.shootFromRotation(player, player.getXRot(), player.getYRot(), 0, 2.5F, 1);
+        thrown.pickup = AbstractArrow.Pickup.DISALLOWED;
+        level.addFreshEntity(thrown);
+        level.playSound(null, thrown, EnchantmentHelper.pickHighestLevel(stack, EnchantmentEffectComponents.TRIDENT_SOUND)
+                .orElse(SoundEvents.TRIDENT_THROW).value(), SoundSource.PLAYERS, 1, 1);
     }
 
     @Override
@@ -211,6 +248,7 @@ public final class TiangongItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         lines.add(Form.of(stack).title());
+        if (Form.of(stack) == Form.TRIDENT) lines.add(Component.translatable("ae2lt.tiangong.thrown"));
         for (var entry : PhaseEnchantments.effective(stack).entrySet()) {
             lines.add(Enchantment.getFullname(entry.getKey(), entry.getIntValue()));
         }
