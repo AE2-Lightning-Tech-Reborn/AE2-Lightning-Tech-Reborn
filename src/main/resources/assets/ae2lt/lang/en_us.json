@@ -1064,6 +1064,8 @@
   "block.ae2lt.phase_change_cooling_unit": "Tianshu Supercomputer Cooling Unit",
   "block.ae2lt.tianshu_supercomputer_glass": "Tianshu Supercomputer Glass",
   "block.ae2lt.tianshu_supercomputer_controller": "Tianshu Supercomputer Controller",
+  "tooltip.ae2lt.creative_pigmee.perch": "They say it loves to sit on a CPU and watch the stars,",
+  "tooltip.ae2lt.creative_pigmee.dream": "and spacetime may shift because of it.",
   "block.ae2lt.tianshu_supercomputer_port": "Tianshu Supercomputer Port",
   "ae2lt.tianshu.cpu_name": "Tianshu Supercomputer",
   "ae2lt.tianshu.formed": "Tianshu Supercomputer formed (%s)",

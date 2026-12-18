@@ -1064,6 +1064,8 @@
   "block.ae2lt.phase_change_cooling_unit": "天枢超算冷却单元",
   "block.ae2lt.tianshu_supercomputer_glass": "天枢超算玻璃",
   "block.ae2lt.tianshu_supercomputer_controller": "天枢超算控制器",
+  "tooltip.ae2lt.creative_pigmee.perch": "据说它最喜欢坐在 CPU 上看星星，",
+  "tooltip.ae2lt.creative_pigmee.dream": "时空或许会因此发生变化。",
   "block.ae2lt.tianshu_supercomputer_port": "天枢超算端口",
   "ae2lt.tianshu.cpu_name": "天枢超算",
   "ae2lt.tianshu.formed": "天枢超算已成形（%s）",

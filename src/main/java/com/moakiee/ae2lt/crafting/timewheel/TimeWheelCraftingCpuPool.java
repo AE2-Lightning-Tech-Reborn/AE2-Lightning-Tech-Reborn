@@ -39,6 +39,7 @@ import appeng.hooks.ticking.TickHandler;
 import com.moakiee.ae2lt.crafting.big.BigCraftingService;
 import com.moakiee.ae2lt.crafting.runtime.CraftingExecutionState;
 import com.moakiee.ae2lt.crafting.runtime.CraftingTickBudget;
+import com.moakiee.ae2lt.integration.pigmeecraft.CreativePigmeeCrafting;
 import com.moakiee.thunderbolt.api.crafting.batch.BatchProviderAdapter;
 import com.moakiee.thunderbolt.core.crafting.batch.TickProviderDispatchSchedule;
 import com.moakiee.thunderbolt.core.crafting.plan.LoopCraftingPlan;
@@ -56,6 +57,7 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
     private static final String TAG_ID = "id";
     private static final String TAG_RESERVED_BYTES = "reservedBytes";
     private static final String TAG_STATE = "state";
+    private static final String TAG_CREATIVE_BOOST = "creativeBoost";
 
     private final TimeWheelCraftingCpuPoolHost host;
     @Nullable private final BigCraftingService standaloneExact;
@@ -65,6 +67,12 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
     private int sharedCoProcessors;
     private long maxCopiesPerTick;
     private boolean unboundedBatch;
+    /** Limits without the creative pigmee, kept while it lends {@link CreativePigmeeCrafting#BOOST}. */
+    private long baseStorage;
+    private int baseCoProcessors;
+    private long baseCopiesPerTick;
+    private boolean baseUnboundedBatch;
+    private boolean creativeBoost;
     private boolean fastPlanningEnabled = true;
     private long remainingStorage;
     private boolean cpuListChanged;
@@ -95,6 +103,7 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         this.maxCopiesPerTick = Math.max(1L, maxCopiesPerTick);
         this.unboundedBatch = unboundedBatch;
         this.remainingStorage = totalStorage;
+        rememberBaseLimits();
         Ae2LtTimeWheelCraftingCpuLogic.preloadSubmitClasses();
     }
 
@@ -143,8 +152,53 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         this.maxCopiesPerTick = Math.max(1L, maxCopiesPerTick);
         this.unboundedBatch = unboundedBatch;
         this.remainingStorage = totalStorage;
+        rememberBaseLimits();
+        this.creativeBoost = false;
         this.cpuListChanged = true;
         host.markCpuDirty();
+    }
+
+    private void rememberBaseLimits() {
+        baseStorage = totalStorage;
+        baseCoProcessors = sharedCoProcessors;
+        baseCopiesPerTick = maxCopiesPerTick;
+        baseUnboundedBatch = unboundedBatch;
+    }
+
+    /**
+     * A creative pigmee on an ordinary pigmee unit lends it unlimited storage and multidimensional
+     * parallelism. Taking the doll away cancels the orders that no longer fit.
+     */
+    private void refreshCreativeBoost() {
+        boolean boost = CreativePigmeeCrafting.boosted(host);
+        if (boost == creativeBoost) return;
+        setCreativeBoost(boost);
+        for (var entry : activeCpus.values()) {
+            entry.cpu().setLimits(sharedCoProcessors, maxCopiesPerTick, unboundedBatch);
+        }
+        if (!boost) {
+            long left = totalStorage;
+            for (var entry : List.copyOf(activeCpus.values())) {
+                if (entry.reservedBytes() <= left) {
+                    left -= entry.reservedBytes();
+                } else {
+                    entry.cpu().cancelJob();
+                }
+            }
+            removeDrainedCpus();
+        }
+        recalculateRemainingStorage();
+        cpuListChanged = true;
+        host.markCpuDirty();
+    }
+
+    private void setCreativeBoost(boolean boost) {
+        var lent = CreativePigmeeCrafting.BOOST;
+        creativeBoost = boost;
+        totalStorage = boost ? lent.storageBytes() : baseStorage;
+        sharedCoProcessors = boost ? lent.coProcessors() : baseCoProcessors;
+        maxCopiesPerTick = boost ? Math.max(1L, lent.maxCopiesPerTick()) : baseCopiesPerTick;
+        unboundedBatch = boost ? lent.unboundedBatch() : baseUnboundedBatch;
     }
 
     @Override
@@ -180,6 +234,7 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
 
     private long tickCraftingLogicGuarded(IEnergyService energyService, CraftingService craftingService) {
         resolvePendingLoad();
+        refreshCreativeBoost();
         var latestChange = new long[] {Long.MIN_VALUE};
         int successfulDispatchBudget = sharedCoProcessors >= Integer.MAX_VALUE - 1
                 ? Integer.MAX_VALUE : sharedCoProcessors + 1;
@@ -356,7 +411,8 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
             return CraftingSubmitResult.successful(service.cpu());
         }
         boolean infiniteStorage = hasInfiniteStorage();
-        long reservedBytes = infiniteStorage ? 0L : Math.max(0L, plan.bytes());
+        // A boosted unit still records the real size, so losing the boost can tell what no longer fits.
+        long reservedBytes = infiniteStorage && !creativeBoost ? 0L : Math.max(0L, plan.bytes());
         if (!infiniteStorage && reservedBytes > remainingStorage) {
             return CraftingSubmitResult.CPU_TOO_SMALL;
         }
@@ -445,10 +501,13 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         }
         if (!cpuList.isEmpty()) {
             tag.put(TAG_CPUS, cpuList);
+            if (creativeBoost) tag.putBoolean(TAG_CREATIVE_BOOST, true);
         }
     }
 
     public void readFromNBT(CompoundTag tag, HolderLookup.Provider registries) {
+        // Orders saved under a boost keep it until the first tick can look for the doll.
+        setCreativeBoost(tag.getBoolean(TAG_CREATIVE_BOOST));
         resetCpuPool();
         cpuListChanged = false;
 
@@ -466,7 +525,8 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
                 id = UUID.randomUUID();
             }
             boolean infiniteStorage = hasInfiniteStorage();
-            long reservedBytes = infiniteStorage ? 0L : Math.max(0L, entryTag.getLong(TAG_RESERVED_BYTES));
+            long reservedBytes = infiniteStorage && !creativeBoost
+                    ? 0L : Math.max(0L, entryTag.getLong(TAG_RESERVED_BYTES));
             long cpuStorage = infiniteStorage ? Long.MAX_VALUE : reservedBytes;
             var cpu = new TimeWheelCraftingCPU(
                     host, cpuStorage, sharedCoProcessors, maxCopiesPerTick, unboundedBatch);

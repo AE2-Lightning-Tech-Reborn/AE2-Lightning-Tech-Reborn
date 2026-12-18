@@ -11,6 +11,7 @@ import appeng.api.stacks.AEKey;
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
 import com.moakiee.ae2lt.crafting.runtime.CraftingExecutionState;
 import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCpuPoolHost;
+import com.moakiee.ae2lt.integration.pigmeecraft.CreativePigmeeCrafting;
 import com.moakiee.ae2lt.logic.tianshu.CpuInternalCoreProfile;
 import com.moakiee.ae2lt.crafting.runtime.CraftingTickBudget;
 import com.moakiee.thunderbolt.api.crafting.*;
@@ -227,18 +228,22 @@ public final class BigCraftingService {
                 return;
             }
             if (job.waitingForMaterials()) return;
+            // A timed batch in an older save was accepted before the doll was placed.
+            if (job.readyAt >= 0) {
+                if (now < job.readyAt) return;
+                if (job.streamingBlock) job.commitMatrixStep();
+                else job.commitBlock();
+                changed();
+            }
+            if (!job.returning && CreativePigmeeCrafting.active(host)) {
+                if (!job.settleRemaining()) return;
+                changed();
+            }
+        }
+        if (!job.returning) {
             var matrices = new MatrixTargets();
             var exactTargets = new UselessBigIntegerCompat.Discovery(host.getGrid());
             while (!job.returning && !job.suspended && !job.dispatchFailed) {
-                // Old saves may contain an already accepted timed matrix batch. Complete it once,
-                // preserving its deadline; new matrix dispatches settle below in this same tick.
-                if (job.readyAt >= 0) {
-                    if (now < job.readyAt) return;
-                    if (job.streamingBlock) job.commitMatrixStep();
-                    else job.commitBlock();
-                    changed();
-                    continue;
-                }
                 if (job.streamingBlock && job.advanceStreaming()) {
                     rejectedProviders.clear();
                     changed();
@@ -329,7 +334,7 @@ public final class BigCraftingService {
 
     private boolean readyForProvider(BigCraftingJob order) {
         return job == order && order != null && !order.returning && !order.suspended
-                && !order.dispatchFailed && order.readyAt < 0 && available()
+                && !order.dispatchFailed && order.readyAt < 0 && available() && !CreativePigmeeCrafting.active(host)
                 && host.getLevel() != null && !budget.exhausted(host.getLevel().getGameTime())
                 && order.acceptedStep < order.current().steps().size()
                 && order.remainingStepCopies().signum() > 0;

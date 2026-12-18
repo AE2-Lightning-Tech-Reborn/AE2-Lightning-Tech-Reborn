@@ -593,7 +593,7 @@ public final class TianshuDispatchOptimizationGameTests {
         }
     }
 
-    private record TianshuFixture(
+    record TianshuFixture(
             TianshuSupercomputerControllerBlockEntity controller,
             TianshuSupercomputerPortBlockEntity port) {}
 
@@ -601,7 +601,7 @@ public final class TianshuDispatchOptimizationGameTests {
             PatternProviderBlockEntity provider,
             Container barrel) {}
 
-    private static TianshuFixture buildTianshu(ServerLevel level, BlockPos cpuPos, boolean multidimensional) {
+    static TianshuFixture buildTianshu(ServerLevel level, BlockPos cpuPos, boolean multidimensional) {
         var facing = Direction.NORTH;
         for (int x = 0; x < 7; x++) {
             for (int y = 0; y < 7; y++) {
