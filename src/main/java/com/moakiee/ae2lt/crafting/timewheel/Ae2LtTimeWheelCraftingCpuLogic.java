@@ -94,7 +94,6 @@ import com.moakiee.thunderbolt.core.crafting.plan.LoopCraftingPlan;
 import com.moakiee.thunderbolt.core.crafting.planner.Sat;
 import com.moakiee.ae2lt.integration.eaep.EaepForcedCraftingPlanAccess;
 import com.moakiee.ae2lt.integration.neoeco.NeoEcoIntegration;
-import com.moakiee.ae2lt.api.crafting.IndeterminateSubmissionException;
 import com.moakiee.ae2lt.api.crafting.timewheel.TimeWheelCraftingApi;
 import com.moakiee.ae2lt.api.crafting.timewheel.TimeWheelFastPath;
 import com.moakiee.ae2lt.api.crafting.timewheel.TimeWheelJobContext;
@@ -1464,6 +1463,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
 
         TimeWheelInputExtractor.BulkResult result = null;
         long dispatchedCopies = 0L;
+        long uncertainCopies = 0L;
         int operations = 0;
         try {
             for (var resolved : providersForSinglePush(craftingService, details, dispatchSchedule)) {
@@ -1515,18 +1515,16 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 boolean accepted;
                 try {
                     accepted = fastPath.dispatch(context, resolved.pattern(), oneCopy, copies);
-                } catch (IndeterminateSubmissionException uncertain) {
-                    AELog.warn("[ae2lt] Time-wheel fast path %s reported an uncertain handover of %s copies; "
-                            + "treating them as dispatched. %s", fastPath, copies, uncertain);
-                    accepted = true;
-                } catch (RuntimeException uncertain) {
-                    // Ownership may already have moved. Never refund, or the batch could exist twice.
-                    AELog.warn("[ae2lt] Time-wheel fast path %s threw during dispatch of %s copies; "
-                            + "treating them as dispatched. %s", fastPath, copies, uncertain);
-                    accepted = true;
+                } catch (RuntimeException | LinkageError uncertain) {
+                    // Only untouched copies may return to inventory. No output receipt exists for this slice.
+                    uncertainCopies = copies;
+                    TimeWheelInputExtractor.markDispatched(result, copies);
+                    failDispatch(activeJob, details, "AMBIGUOUS_FAST_PATH_HANDOVER", provider, uncertain);
+                    break;
                 }
                 if (!accepted) {
-                    dispatchSchedule.recordFailure(resolved.pattern(), provider);
+                    // A batch-only fast path can decline a single copy that pushPattern accepts.
+                    // Keep this provider eligible for ordinary dispatch in the same tick.
                     continue;
                 }
                 // Ownership has moved. The finally block may refund only untouched copies,
@@ -1545,7 +1543,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             }
         } finally {
             if (result != null) {
-                long leftover = result.actualCopies - dispatchedCopies;
+                long leftover = result.actualCopies - dispatchedCopies - uncertainCopies;
                 if (leftover > 0) {
                     var toReturn = result;
                     runSuppressingRollbackWake(() ->

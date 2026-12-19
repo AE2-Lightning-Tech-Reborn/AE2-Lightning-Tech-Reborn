@@ -23,7 +23,7 @@ public interface TimeWheelFastPath {
      * @return {@code true} once the provider owns the whole batch; {@code false} if it rejected the
      *         batch without keeping anything, in which case the CPU restores the inputs
      * @throws com.moakiee.ae2lt.api.crafting.IndeterminateSubmissionException if ownership is
-     *         unknown. The CPU then treats the batch as dispatched and never refunds it.
+     *         unknown. The CPU suspends the job and retains the unresolved inputs without crediting outputs.
      */
     boolean dispatch(TimeWheelJobContext job, IPatternDetails pattern, KeyCounter[] oneCopy, long copies);
 }

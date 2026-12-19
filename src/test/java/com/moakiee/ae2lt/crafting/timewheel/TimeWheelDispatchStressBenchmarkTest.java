@@ -546,6 +546,83 @@ class TimeWheelDispatchStressBenchmarkTest {
         });
     }
 
+    @ParameterizedTest
+    @ValueSource(longs = {1, 2})
+    void batchOnlyFastPathAllowsOrdinarySingleCopyOnSameProvider(long copies) throws Exception {
+        withAe2TestRuntime(() -> {
+            var level = emptyLevel();
+            var host = hostFor(level);
+            var pool = new TimeWheelCraftingCpuPool(host, Long.MAX_VALUE, 15, 2L, true);
+            var in = new TestKey("furnace_in");
+            var out = new TestKey("furnace_out");
+            var pattern = simplePattern(in, 64, out, 64);
+            long amount = 64L * copies;
+            var cpu = attachJob(pool, host, 15, out, amount, Map.of(pattern, copies), Map.of(in, amount));
+            var logic = cpu.getCraftingLogic();
+            var integrations = (TimeWheelJobIntegrations) field(logic.getClass(), "integrations").get(logic);
+            integrations.start(proxy(TimeWheelJobContext.class, Map.of()), null, null);
+
+            class Furnace implements ICraftingProvider, TimeWheelFastPath {
+                final List<Long> fastOffers = new ArrayList<>();
+                int ordinaryPushes;
+
+                @Override
+                public List<IPatternDetails> getAvailablePatterns() {
+                    return List.of(pattern);
+                }
+
+                @Override
+                public boolean isBusy() {
+                    return false;
+                }
+
+                @Override
+                public long capacity(TimeWheelJobContext job, IPatternDetails details, KeyCounter[] inputs) {
+                    return Integer.MAX_VALUE;
+                }
+
+                @Override
+                public boolean dispatch(
+                        TimeWheelJobContext job,
+                        IPatternDetails details,
+                        KeyCounter[] inputs,
+                        long count
+                ) {
+                    assertEquals(64L, inputs[0].get(in));
+                    fastOffers.add(count);
+                    return count > 1;
+                }
+
+                @Override
+                public boolean pushPattern(IPatternDetails details, KeyCounter[] inputs) {
+                    assertEquals(64L, inputs[0].get(in));
+                    ordinaryPushes++;
+                    return true;
+                }
+            }
+
+            var furnace = new Furnace();
+            var energy = new EnergyCounter();
+            var service = craftingService(Map.of(pattern, List.of(furnace)), energy.proxy);
+            var registry = field(TimeWheelCraftingApi.class, "fastPaths");
+            var original = registry.get(null);
+            try {
+                TimeWheelCraftingApi.registerFastPath(Furnace.class, provider -> provider);
+                setCurrentTick(TickHandler.instance().getCurrentTick() + 1);
+                int operations = logic.executeCrafting(2, service, energy.proxy, level);
+                assertEquals(List.of(copies), furnace.fastOffers);
+                assertEquals(copies == 1 ? 1 : 0, furnace.ordinaryPushes);
+                assertEquals(1, operations);
+                var inventory = (ListCraftingInventory) field(logic.getClass(), "inventory").get(logic);
+                assertEquals(0L, inventory.list.get(in));
+                assertEquals(amount, logic.getWaitingFor(out));
+                assertEquals(1L, energy.modulateCalls);
+            } finally {
+                registry.set(null, original);
+            }
+        });
+    }
+
     @Test
     void failedPowerSimulationReturnsAllInputsAndCanResume() throws Exception {
         withAe2TestRuntime(() -> {
