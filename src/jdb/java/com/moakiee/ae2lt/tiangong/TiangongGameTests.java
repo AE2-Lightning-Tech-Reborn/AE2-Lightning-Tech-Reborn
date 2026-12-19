@@ -148,7 +148,8 @@ public final class TiangongGameTests {
         var helmet = ModItems.CELESTWEAVE_OCULUS.toStack();
         var localProt = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
         localProt.set(protection, 2);
-        helmet.set(DataComponents.ENCHANTMENTS, localProt.toImmutable());
+        // An installed enchantment module holds the helmet's own enchantments.
+        helmet.set(ModDataComponents.LOCAL_ENCHANTMENTS, localProt.toImmutable());
         helmet.set(ModDataComponents.PHASE_OWNER, player.getUUID());
         player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, helmet);
 
@@ -710,12 +711,36 @@ public final class TiangongGameTests {
         var original = first.getInventory().getItem(0);
         helper.assertTrue(original.getHoverName().getString().equals("A+B")
                 && spells.toImmutable().equals(original.get(DataComponents.STORED_ENCHANTMENTS)), "original restored");
+        // Without an enchantment module armor is enchanted the vanilla way, attached to a bank or not.
         var armor = ModItems.CELESTWEAVE_CORE.toStack();
         armor.set(DataComponents.ENCHANTMENTS, spells.toImmutable());
+        armor.set(ModDataComponents.PHASE_OWNER, first.getUUID());
+        PhaseEnchantments.migrate(armor);
+        var grind = new net.neoforged.neoforge.event.GrindstoneEvent.OnPlaceItem(armor, net.minecraft.world.item.ItemStack.EMPTY, 0);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(grind);
+        helper.assertTrue(EnchantmentHelper.hasAnyEnchantments(armor) && !PhaseEnchantments.managed(armor)
+                && armor.getItem().isEnchantable(armor) && !grind.isCanceled()
+                && armor.getEnchantmentLevel(fortune) == 3, "vanilla enchantments stay vanilla");
+        // With a module the enchantments live in it, out of the grindstone's reach.
+        armor.set(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY);
         PhaseEnchantments.migrate(armor);
         PhaseEnchantments.migrate(armor);
-        helper.assertTrue(!EnchantmentHelper.hasAnyEnchantments(armor) && armor.getEnchantmentLevel(fortune) == 3,
-                "old armor migrated once");
+        grind = new net.neoforged.neoforge.event.GrindstoneEvent.OnPlaceItem(armor, net.minecraft.world.item.ItemStack.EMPTY, 0);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(grind);
+        helper.assertTrue(!EnchantmentHelper.hasAnyEnchantments(armor) && armor.getEnchantmentLevel(fortune) == 3
+                && PhaseEnchantments.managed(armor) && !armor.getItem().isEnchantable(armor) && grind.isCanceled(),
+                "a module takes over the enchantments");
+        // Books merge as on an anvil: equal levels add up, an excluded enchantment is refused.
+        var silkTouch = registry.getOrThrow(Enchantments.SILK_TOUCH);
+        var more = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+        more.set(fortune, 2);
+        more.set(silkTouch, 1);
+        var base = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+        base.set(fortune, 2);
+        var joined = PhaseEnchantments.combine(base.toImmutable(), more.toImmutable(), e -> true, false);
+        helper.assertTrue(joined != null && joined.getLevel(fortune) == 3 && joined.getLevel(silkTouch) == 0
+                && PhaseEnchantments.combine(base.toImmutable(), more.toImmutable(), e -> true, true) == null
+                && PhaseEnchantments.combine(joined, base.toImmutable(), e -> true, false) == null, "anvil rules");
         helper.succeed();
     }
 

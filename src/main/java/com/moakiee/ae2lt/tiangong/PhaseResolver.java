@@ -111,7 +111,8 @@ public final class PhaseResolver {
             else missing.add(Component.literal("Apotheosis"));
         }
         var actual = new Setup(tool, installed, options, target.gun());
-        return new Result(actual, PhaseEnchantments.resolve(gear, tool, books, local),
+        return new Result(actual, PhaseEnchantments.resolve(gear, tool, books, local,
+                stack.getOrDefault(net.minecraft.core.component.DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY)),
                 projected.getOrDefault(ModDataComponents.CELESTWEAVE_MODULES, CelestweaveModuleContainer.EMPTY),
                 RailgunModuleStorage.entryData(projected), missing);
     }

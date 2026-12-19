@@ -414,9 +414,12 @@ final class PhaseRows {
         var stack = ctx.equipment.get(s.gear);
         if (stack == null) return;
         var local = stack.get(ModDataComponents.LOCAL_ENCHANTMENTS);
+        var gearName = s.gear.item().getDescription();
+        java.util.function.Predicate<Holder<Enchantment>> fits = enchantment -> supportsModule(s.gear, enchantment);
         if (local != null) {
-            line(Page.EQUIPMENT, "local", ModItems.ENCHANTMENT_MODULE.get(), tr("local", s.gear.item().getDescription()))
-                    .hint(describe(local).append("\n").append(tr("local_hint"))).state(1).button("take", r -> {
+            line(Page.EQUIPMENT, "local", ModItems.ENCHANTMENT_MODULE.get(), tr("local", gearName))
+                    .hint((local.isEmpty() ? tr("local_empty").copy() : describe(local)).append("\n").append(tr("local_hint")))
+                    .state(1).button("take", r -> {
                         var module = ModItems.ENCHANTMENT_MODULE.toStack();
                         module.set(ModDataComponents.LOCAL_ENCHANTMENTS, local);
                         if (!java.util.Objects.equals(stack.get(ModDataComponents.LOCAL_ENCHANTMENTS), local)
@@ -425,29 +428,47 @@ final class PhaseRows {
                         PhaseRuntime.clear(stack);
                         return true;
                     }).add();
+            // Books go into the installed module by the anvil's rules.
+            for (var book : s.player.getInventory().items) {
+                var spells = book.is(Items.ENCHANTED_BOOK) ? book.get(net.minecraft.core.component.DataComponents.STORED_ENCHANTMENTS) : null;
+                if (spells == null || spells.isEmpty()) continue;
+                var merged = PhaseEnchantments.combine(local, spells, fits, false);
+                var hint = describe(spells).append("\n").append(tr(merged == null ? "local_conflict" : "local_store_hint"));
+                line(Page.EQUIPMENT, "local", book.getItem(), tr("local_store", describe(spells))).hint(hint)
+                        .state(merged == null ? -1 : 0).button("store", merged == null ? null : r -> {
+                            if (!s.player.getInventory().items.contains(book) || book.isEmpty()
+                                    || book.get(net.minecraft.core.component.DataComponents.STORED_ENCHANTMENTS) != spells
+                                    || !local.equals(stack.get(ModDataComponents.LOCAL_ENCHANTMENTS))) return false;
+                            stack.set(ModDataComponents.LOCAL_ENCHANTMENTS, merged);
+                            book.shrink(1);
+                            PhaseRuntime.clear(stack);
+                            return true;
+                        }).add();
+            }
         }
-        Form form = s.gear == Gear.TOOL ? profile.get(Gear.TOOL).tool().form() : Form.AUTO;
-        var existing = stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY);
+        // Installing a module moves what the gear carries into it; from then on only the module is enchanted.
+        var carried = stack.getOrDefault(net.minecraft.core.component.DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
+        var held = new ItemEnchantments.Mutable(local == null ? ItemEnchantments.EMPTY : local);
+        for (var entry : carried.entrySet()) held.upgrade(entry.getKey(), entry.getIntValue());
+        var existing = held.toImmutable();
         for (var module : s.player.getInventory().items) {
-            if (!module.is(ModItems.ENCHANTMENT_MODULE) || !module.has(ModDataComponents.LOCAL_ENCHANTMENTS)) continue;
+            if (!module.is(ModItems.ENCHANTMENT_MODULE)) continue;
             var levels = module.get(ModDataComponents.LOCAL_ENCHANTMENTS);
-            if (levels == null || levels.isEmpty()) continue;
-            var merged = mergeLocal(s.gear, form, existing, levels);
-            var hint = describe(levels);
+            var incoming = levels == null ? ItemEnchantments.EMPTY : levels;
+            var merged = PhaseEnchantments.combine(existing, incoming, fits, true);
+            var hint = incoming.isEmpty() ? tr("local_empty").copy() : describe(incoming);
             if (!existing.isEmpty()) hint.append("\n").append(tr("local_absorb", describe(existing)));
-            if (merged == null) hint.append("\n").append(tr("local_conflict"));
-            line(Page.EQUIPMENT, "local", module.getItem(), tr("local_add", s.gear.item().getDescription())).hint(hint)
+            hint.append("\n").append(tr(merged == null ? "local_conflict" : "local_install_hint"));
+            line(Page.EQUIPMENT, "local", module.getItem(), tr("local_add", gearName)).hint(hint)
                     .state(merged == null ? -1 : 0).button("install", merged == null ? null : r -> {
                         if (!s.player.getInventory().items.contains(module) || module.isEmpty()
                                 || module.get(ModDataComponents.LOCAL_ENCHANTMENTS) != levels
-                                || !stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY).equals(existing))
-                            return false;
-                        var combined = mergeLocal(s.gear, form, existing, levels);
-                        if (combined == null) {
-                            s.status = tr("local_conflict");
-                            return false;
-                        }
-                        stack.set(ModDataComponents.LOCAL_ENCHANTMENTS, combined);
+                                || !java.util.Objects.equals(stack.get(ModDataComponents.LOCAL_ENCHANTMENTS), local)
+                                || !carried.equals(stack.getOrDefault(net.minecraft.core.component.DataComponents.ENCHANTMENTS,
+                                        ItemEnchantments.EMPTY))) return false;
+                        stack.set(ModDataComponents.LOCAL_ENCHANTMENTS, merged);
+                        if (!carried.isEmpty())
+                            stack.set(net.minecraft.core.component.DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
                         module.shrink(1);
                         PhaseRuntime.clear(stack);
                         return true;
@@ -455,22 +476,9 @@ final class PhaseRows {
         }
     }
 
-    private static ItemEnchantments mergeLocal(Gear gear, Form form, ItemEnchantments existing,
-                                               ItemEnchantments incoming) {
-        var combined = new LinkedHashMap<Holder<Enchantment>, Integer>();
-        for (var entry : existing.entrySet()) combined.put(entry.getKey(), entry.getIntValue());
-        for (var entry : incoming.entrySet()) {
-            var enchantment = entry.getKey();
-            if (!supportsModule(gear, form, enchantment)) return null;
-            combined.merge(enchantment, entry.getIntValue(), Math::max);
-        }
-        var result = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
-        combined.forEach((enchantment, level) -> result.set(enchantment, level));
-        return result.toImmutable();
-    }
-
-    private static boolean supportsModule(Gear gear, Form form, Holder<Enchantment> enchantment) {
-        if (gear != Gear.TOOL) return PhaseEnchantments.supports(gear, form, enchantment);
+    /** Whether some form of this gear can use the enchantment. */
+    private static boolean supportsModule(Gear gear, Holder<Enchantment> enchantment) {
+        if (gear != Gear.TOOL) return PhaseEnchantments.supports(gear, Form.AUTO, enchantment);
         for (Form candidate : Form.values()) {
             if (candidate != Form.AUTO && PhaseEnchantments.supports(gear, candidate, enchantment)) return true;
         }

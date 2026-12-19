@@ -62,6 +62,15 @@ public final class PhaseEnchantments {
     }
 
     public static ItemEnchantments resolve(Gear gear, ToolSettings tool, ItemEnchantments available, ItemEnchantments local) {
+        return resolve(gear, tool, available, local, ItemEnchantments.EMPTY);
+    }
+
+    /**
+     * @param fixed enchantments the item carries itself, which stay whatever the bank offers; a bank
+     *              enchantment that excludes one of them is left out, as an anvil would refuse it
+     */
+    public static ItemEnchantments resolve(Gear gear, ToolSettings tool, ItemEnchantments available,
+                                           ItemEnchantments local, ItemEnchantments fixed) {
         var result = new ItemEnchantments.Mutable(local);
         if (gear == Gear.GUN || gear == Gear.TOOL && tool.form() == Form.RAILGUN)
             result.removeIf(enchantment -> !supports(gear, tool.form(), enchantment));
@@ -71,6 +80,8 @@ public final class PhaseEnchantments {
         for (var entry : available.entrySet()) {
             var enchant = entry.getKey();
             if (!tool.enabled().contains(key(enchant)) || !supports(gear, tool.form(), enchant)) continue;
+            if (fixed.keySet().stream().anyMatch(old -> !old.equals(enchant) && !Enchantment.areCompatible(old, enchant)))
+                continue;
             result.removeIf(old -> !old.equals(enchant) && !Enchantment.areCompatible(old, enchant));
             result.upgrade(enchant, entry.getIntValue());
         }
@@ -81,8 +92,39 @@ public final class PhaseEnchantments {
         return stack.getItem() instanceof BaseCelestweaveArmorItem || stack.getItem() instanceof ElectromagneticRailgunItem;
     }
 
+    /**
+     * Adds enchantments the way an anvil does: an unsupported one or one that excludes what is already
+     * there is refused, equal levels add up to the next one, otherwise the higher level stays.
+     *
+     * @param strict refuse everything when one entry is refused
+     * @return the result, or null when refused or, unless strict, when nothing would change
+     */
+    public static ItemEnchantments combine(ItemEnchantments base, ItemEnchantments incoming,
+                                           java.util.function.Predicate<Holder<Enchantment>> supported, boolean strict) {
+        var result = new ItemEnchantments.Mutable(base);
+        boolean changed = false;
+        for (var entry : incoming.entrySet()) {
+            var enchant = entry.getKey();
+            boolean fits = supported.test(enchant) && result.keySet().stream()
+                    .allMatch(old -> old.equals(enchant) || Enchantment.areCompatible(old, enchant));
+            if (!fits) {
+                if (strict) return null;
+                continue;
+            }
+            int now = result.getLevel(enchant), level = entry.getIntValue();
+            int next = now == level ? Math.min(now + 1, Math.max(now, enchant.value().getMaxLevel())) : Math.max(now, level);
+            if (next != now) {
+                result.set(enchant, next);
+                changed = true;
+            }
+        }
+        return changed || strict ? result.toImmutable() : null;
+    }
+
+    /** The tool, and gear with an enchantment module, keep their enchantments in the module's component. */
     public static void migrate(ItemStack stack) {
-        if (!legacy(stack) && !(stack.getItem() instanceof TiangongItem)) return;
+        if (!(stack.getItem() instanceof TiangongItem) && !(legacy(stack) && stack.has(ModDataComponents.LOCAL_ENCHANTMENTS)))
+            return;
         var old = stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
         if (!old.isEmpty()) {
             var merged = new ItemEnchantments.Mutable(
@@ -112,16 +154,23 @@ public final class PhaseEnchantments {
     public static ItemStack attackSource(ItemStack stack) {
         if (stack.isEmpty() || !legacy(stack) && !(stack.getItem() instanceof TiangongItem)) return stack;
         var source = stack.copy();
-        var enchantments = effective(stack);
+        // What the item carries itself counts too, as it does for the enchantment level event.
+        var merged = new ItemEnchantments.Mutable(stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY));
+        for (var entry : effective(stack).entrySet()) merged.upgrade(entry.getKey(), entry.getIntValue());
+        var enchantments = merged.toImmutable();
         if (enchantments.isEmpty()) source.remove(DataComponents.ENCHANTMENTS);
         else source.set(DataComponents.ENCHANTMENTS, enchantments);
         return source;
     }
 
+    /**
+     * Whether the enchanting table, anvil and grindstone must leave this stack alone. The tool takes its
+     * enchantments from modules only. Armor and the railgun are enchanted the vanilla way until an
+     * enchantment module is installed; the module then holds their enchantments.
+     */
     public static boolean managed(ItemStack stack) {
         return stack.getItem() instanceof TiangongItem || stack.is(ModItems.ENCHANTMENT_MODULE)
-                || legacy(stack) && (stack.has(ModDataComponents.LOCAL_ENCHANTMENTS)
-                || stack.has(ModDataComponents.PHASE_OWNER) || stack.has(DataComponents.ENCHANTMENTS));
+                || legacy(stack) && stack.has(ModDataComponents.LOCAL_ENCHANTMENTS);
     }
 
     /**

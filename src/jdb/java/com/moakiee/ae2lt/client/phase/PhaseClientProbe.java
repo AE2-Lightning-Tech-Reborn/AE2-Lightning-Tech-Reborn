@@ -28,7 +28,7 @@ public final class PhaseClientProbe {
     private static final String[] STATION = {"EQUIPMENT", "STORAGE", "ORDERS"};
     private static final String[] CONFIG = {"PRESETS", "MINING", "MODULES", "ENCHANT", "GROUPS", "WHEEL"};
     private static final String[] MOVED = {"MINING", "MODULES", "ENCHANT", "PRESETS", "GROUPS", "WHEEL"};
-    private static int ticks, stage, wait, page;
+    private static int ticks, stage, wait, page, sub;
     private static volatile boolean equipped;
 
     private static void shot(Minecraft mc, String name) {
@@ -68,6 +68,15 @@ public final class PhaseClientProbe {
                     player.setItemInHand(InteractionHand.OFF_HAND, ModItems.ELECTROMAGNETIC_RAILGUN.toStack());
                     player.getInventory().add(ModItems.PHASE_MODULE.toStack());
                     player.getInventory().add(ModItems.MACE_FORM_MODULE.toStack());
+                    // An empty enchantment module and a book to store in it once it is installed.
+                    player.getInventory().add(ModItems.ENCHANTMENT_MODULE.toStack());
+                    var book = net.minecraft.world.item.Items.ENCHANTED_BOOK.getDefaultInstance();
+                    var spells = new net.minecraft.world.item.enchantment.ItemEnchantments.Mutable(
+                            net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY);
+                    spells.set(player.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+                            .getOrThrow(net.minecraft.world.item.enchantment.Enchantments.EFFICIENCY), 3);
+                    book.set(net.minecraft.core.component.DataComponents.STORED_ENCHANTMENTS, spells.toImmutable());
+                    player.getInventory().add(book);
                     var be = (OverloadDeviceWorkbenchBlockEntity) player.level().getBlockEntity(pos);
                     PhaseSession.open(player, be, false);
                     equipped = true;
@@ -102,6 +111,43 @@ public final class PhaseClientProbe {
                 if (!mc.player.getMainHandItem().has(ModDataComponents.PHASE_OWNER)) {
                     finish(mc, "Phase module not installed");
                     return;
+                }
+                // Install the empty enchantment module, then store the book in it.
+                // The module rows are at the end of the list, below what fits on the page.
+                if (sub == 0) {
+                    for (int i = 0; i < 8; i++) screen.mouseScrolled(0, 0, 0, -1);
+                    sub = -1;
+                    wait = 4;
+                    return;
+                }
+                if (sub == -1) {
+                    if (!screen.hit("b:install:")) finish(mc, "No enchantment module to install");
+                    sub = 1;
+                    wait = 12;
+                    return;
+                }
+                if (sub == 1) {
+                    // The book's row was added below the module's.
+                    for (int i = 0; i < 8; i++) screen.mouseScrolled(0, 0, 0, -1);
+                    sub = -2;
+                    wait = 4;
+                    return;
+                }
+                if (sub == -2) {
+                    shot(mc, "station_module");
+                    if (!screen.hit("b:store:")) finish(mc, "No book to store");
+                    sub = 2;
+                    wait = 12;
+                    return;
+                }
+                if (sub == 2) {
+                    var held = mc.player.getMainHandItem().get(ModDataComponents.LOCAL_ENCHANTMENTS);
+                    if (held == null || held.isEmpty() || screen.hit("b:store:")) {
+                        finish(mc, "Book was not stored in the module");
+                        return;
+                    }
+                    shot(mc, "station_book");
+                    sub = 3;
                 }
                 if (page > 0) shot(mc, "station_" + STATION[page - 1].toLowerCase(java.util.Locale.ROOT));
                 if (page < STATION.length) {
