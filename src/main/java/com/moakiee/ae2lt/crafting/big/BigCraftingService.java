@@ -11,7 +11,6 @@ import appeng.api.stacks.AEKey;
 import com.moakiee.ae2lt.blockentity.TianshuSupercomputerControllerBlockEntity;
 import com.moakiee.ae2lt.crafting.runtime.CraftingExecutionState;
 import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCpuPoolHost;
-import com.moakiee.ae2lt.integration.pigmeecraft.CreativePigmeeCrafting;
 import com.moakiee.ae2lt.logic.tianshu.CpuInternalCoreProfile;
 import com.moakiee.ae2lt.crafting.runtime.CraftingTickBudget;
 import com.moakiee.thunderbolt.api.crafting.*;
@@ -228,14 +227,14 @@ public final class BigCraftingService {
                 return;
             }
             if (job.waitingForMaterials()) return;
-            // A timed batch in an older save was accepted before the doll was placed.
+            // Honor a previously accepted timed batch before switching execution modes.
             if (job.readyAt >= 0) {
                 if (now < job.readyAt) return;
                 if (job.streamingBlock) job.commitMatrixStep();
                 else job.commitBlock();
                 changed();
             }
-            if (!job.returning && CreativePigmeeCrafting.active(host)) {
+            if (!job.returning && host.isInstantCraftingEnabled()) {
                 if (!job.settleRemaining()) return;
                 changed();
             }
@@ -334,7 +333,7 @@ public final class BigCraftingService {
 
     private boolean readyForProvider(BigCraftingJob order) {
         return job == order && order != null && !order.returning && !order.suspended
-                && !order.dispatchFailed && order.readyAt < 0 && available() && !CreativePigmeeCrafting.active(host)
+                && !order.dispatchFailed && order.readyAt < 0 && available() && !host.isInstantCraftingEnabled()
                 && host.getLevel() != null && !budget.exhausted(host.getLevel().getGameTime())
                 && order.acceptedStep < order.current().steps().size()
                 && order.remainingStepCopies().signum() > 0;

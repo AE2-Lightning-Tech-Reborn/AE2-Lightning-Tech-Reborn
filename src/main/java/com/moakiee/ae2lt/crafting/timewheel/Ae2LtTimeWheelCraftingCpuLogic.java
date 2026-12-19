@@ -67,7 +67,6 @@ import com.moakiee.ae2lt.crafting.timewheel.allocation.ExecutionInputAllocator;
 import com.moakiee.ae2lt.crafting.timewheel.allocation.TimeWheelBatchInputAllocation;
 import com.moakiee.ae2lt.crafting.timewheel.allocation.ExecutionTaskInputs;
 import com.moakiee.ae2lt.crafting.timewheel.allocation.InstantCraftingBalance;
-import com.moakiee.ae2lt.integration.pigmeecraft.CreativePigmeeCrafting;
 import com.moakiee.thunderbolt.core.crafting.batch.TickProviderDispatchSchedule;
 import com.moakiee.ae2lt.crafting.runtime.api.CraftingTaskPriorities;
 import com.moakiee.ae2lt.crafting.runtime.api.DeferredCraftingProvider;
@@ -621,7 +620,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     private boolean beginPhysicalSchedulingTick(long now) {
         if (physicalMaintenanceTick == now) {
             return this.job != null && this.pendingJobTag == null && cpu.isActive()
-                    && !CreativePigmeeCrafting.active(cpu.getHost());
+                    && !cpu.getHost().isInstantCraftingEnabled();
         }
         resolvePendingLoad();
         if (this.pendingJobTag != null) {
@@ -656,7 +655,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
 
         var activeJob = this.job;
         if (activeJob.softCancelling) {
-            if (!activeJob.tasks.isEmpty() && CreativePigmeeCrafting.active(cpu.getHost())) {
+            if (!activeJob.tasks.isEmpty() && cpu.getHost().isInstantCraftingEnabled()) {
                 settleInstantly(activeJob);
                 finishSoftCancelIfReady(activeJob);
                 physicalMaintenanceTick = now;
@@ -700,7 +699,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 return false;
             }
         }
-        if (!activeJob.suspended && !activeJob.tasks.isEmpty() && CreativePigmeeCrafting.active(cpu.getHost())) {
+        if (!activeJob.suspended && !activeJob.tasks.isEmpty() && cpu.getHost().isInstantCraftingEnabled()) {
             physicalMaintenanceTick = now;
             if (!settleInstantly(activeJob)) return false;
         }
@@ -825,7 +824,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         try {
             long now = TickHandler.instance().getCurrentTick();
             standaloneDispatchSchedule.beginTick(now);
-            if (job != null && CreativePigmeeCrafting.active(cpu.getHost())) {
+            if (job != null && cpu.getHost().isInstantCraftingEnabled()) {
                 beginPhysicalSchedulingTick(now);
                 return 0;
             }
@@ -2644,7 +2643,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         if (job != activeJob) return;
         if (delivered > 0) {
             finishCompletedFinalOutput(activeJob, finalKey, delivered);
-            if (!CreativePigmeeCrafting.active(cpu.getHost())) {
+            if (!cpu.getHost().isInstantCraftingEnabled()) {
                 AELog.warn(
                         "[ae2lt] Recovered %d terminal final-output units from CPU inventory for crafting job %s.",
                         delivered, activeJob.link.getCraftingID());
@@ -2909,7 +2908,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     void indexPending(ProviderOrderPriorities index, CraftingService crafting) {
         var order = job;
         if (order == null || order.suspended || order.softCancelling || order.link.isCanceled()
-                || CreativePigmeeCrafting.active(cpu.getHost())) return;
+                || cpu.getHost().isInstantCraftingEnabled()) return;
         for (var entry : order.tasks.entrySet()) {
             var details = entry.getKey();
             var task = entry.getValue();
