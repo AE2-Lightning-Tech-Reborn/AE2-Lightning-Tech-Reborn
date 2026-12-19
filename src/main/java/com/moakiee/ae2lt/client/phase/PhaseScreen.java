@@ -1,18 +1,35 @@
 package com.moakiee.ae2lt.client.phase;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
+import org.joml.Vector2i;
 import org.lwjgl.glfw.GLFW;
 
+import appeng.client.Point;
+import appeng.client.gui.style.BackgroundGenerator;
+import appeng.client.gui.style.PaletteColor;
+import appeng.client.gui.style.ScreenStyle;
+import appeng.client.gui.style.StyleManager;
+import appeng.client.gui.widgets.AETextField;
+import appeng.client.gui.widgets.Scrollbar;
+import appeng.core.AppEng;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.neoforged.neoforge.network.PacketDistributor;
 
+import com.moakiee.ae2lt.celestweave.BaseCelestweaveArmorItem;
+import com.moakiee.ae2lt.client.gui.GuiSprite;
+import com.moakiee.ae2lt.client.widgets.SmallScrollbarTrack;
+import com.moakiee.ae2lt.item.railgun.ElectromagneticRailgunItem;
 import com.moakiee.ae2lt.tiangong.PhasePackets;
 import com.moakiee.ae2lt.tiangong.PhasePackets.Button;
 import com.moakiee.ae2lt.tiangong.PhasePackets.Input;
@@ -22,24 +39,31 @@ import com.moakiee.ae2lt.tiangong.PhasePackets.View;
 import com.moakiee.ae2lt.tiangong.ToolSettings;
 
 /**
- * The phase screen of the overload equipment: an equipment strip, pages of sectioned rows whose
- * actions are all visible buttons, and dialogs for text input and confirmation.
+ * The phase screen in AE2's look. Opened at a workstation it lists what moves items; opened from
+ * the equipment it lists the phase settings. Either way: an equipment strip, pages of sectioned
+ * rows whose actions are visible buttons, and dialogs for text input and confirmation.
  */
 final class PhaseScreen extends Screen {
-    private static final int CYAN = 0xff80d9ef, TEXT = 0xffd5e7f2, DIM = 0xff8fa9bd;
-    private static final int GOOD = 0xff83e6be, BAD = 0xfffc8389;
-    private static final int LINE = 22, HEADER = 13;
+    private static final ResourceLocation CHECKBOX = AppEng.makeId("textures/guis/checkbox.png");
+    private static final ResourceLocation BUTTON = AppEng.makeId("button");
+    private static final ResourceLocation BUTTON_LIT = AppEng.makeId("button_highlighted");
+    // The recessed panel of the device hub texture.
+    private static final int INSET = 0xff9a9fb4, INSET_RIM = 0xfff2f2f2, INSET_SHADE = 0xff696d88, DIVIDER = 0xff878da4;
+    private static final int ON_INSET = 0xffffffff, GOOD = 0xff1c6b34, LINKED = 0xff3fae5a, HOVER_TEXT = 0xff517497;
+    private static final int UNAVAILABLE = 0xffd9dbe4;
+    private static final int ROW = 17, TAB = 14, SIDE = 70;
 
     /** A clickable area of the current frame. Later ones lie on top. */
-    private record Hit(String id, int x, int y, int w, int h, boolean clipped, Runnable run, Component tip) {}
+    private record Hit(String id, int x, int y, int w, int h, Runnable run, Component tip) {}
 
+    private final ScreenStyle style = StyleManager.loadStyleDoc("/screens/common/common.json");
+    private final Scrollbar bar = new Scrollbar(Scrollbar.SMALL);
     private final List<Hit> hits = new ArrayList<>();
     private View view;
-    private Page page = Page.EQUIPMENT;
-    private EditBox search, entry;
-    private int left, top, w, h, listTop, listBottom;
-    private int scroll, overflow;
-    private boolean pending;
+    private Page page;
+    private AETextField search, entry;
+    private int left, top, w, h, listLeft, listRight, listTop, lines;
+    private boolean pending, dragging;
     private Row menu;
     private int menuX, menuY;
     private Button asking;
@@ -48,10 +72,16 @@ final class PhaseScreen extends Screen {
     PhaseScreen(View view) {
         super(tr(view.station() ? "station" : "hub"));
         this.view = view;
+        page = pages().isEmpty() ? Page.EQUIPMENT : pages().getFirst();
     }
 
     static Component tr(String key, Object... args) {
         return Component.translatable("ae2lt.phase." + key, args);
+    }
+
+    /** Whether this is the workstation's screen, as opposed to the equipment's phase settings. */
+    boolean station() {
+        return view.station();
     }
 
     void update(View next) {
@@ -61,25 +91,45 @@ final class PhaseScreen extends Screen {
         menu = null;
         asking = null;
         note = Component.empty();
+        if (!pages().contains(page) && !pages().isEmpty()) page = pages().getFirst();
+    }
+
+    /** The pages this view has rows for, in the order of {@link Page}. */
+    private List<Page> pages() {
+        var list = new ArrayList<Page>();
+        for (var value : Page.values()) {
+            if (view.rows().stream().anyMatch(row -> row.page() == value)) list.add(value);
+        }
+        return list;
+    }
+
+    private int color(PaletteColor color) {
+        return style.getColor(color).toARGB();
     }
 
     @Override
     protected void init() {
-        w = Math.min(width - 12, 480);
-        h = Math.min(height - 12, 330);
+        w = Math.min(width - 8, 340);
+        h = Math.min(height - 8, 232);
         left = (width - w) / 2;
         top = (height - h) / 2;
-        listTop = top + 50;
-        listBottom = top + h - 22;
+        listLeft = left + 8 + SIDE + 6;
+        listRight = left + w - 18;
+        listTop = top + 44;
+        lines = Math.max(1, (top + h - 24 - listTop) / ROW);
         String filter = search == null ? "" : search.getValue();
-        int x = left + 84 + 6 * 24 + 4;
-        search = addWidget(new EditBox(font, x, top + 27, left + w - 10 - x, 16, tr("search")));
-        search.setHint(tr("search"));
+        int x = listLeft + 6 * 20 + 4;
+        search = addWidget(new AETextField(style, font, x, top + 23, Math.min(126, left + w - 8 - x), 12));
+        search.setBordered(false);
+        search.setPlaceholder(tr("search"));
         search.setValue(filter);
-        search.setResponder(v -> scroll = 0);
-        entry = addWidget(new EditBox(font, width / 2 - 100, height / 2 - 4, 200, 16, tr("name")));
+        search.setResponder(v -> bar.setCurrentScroll(0));
+        entry = addWidget(new AETextField(style, font, width / 2 - 63, height / 2, 126, 12));
+        entry.setBordered(false);
         entry.setMaxLength(32);
         entry.visible = asking != null;
+        bar.setPosition(new Point(left + w - 15, listTop));
+        bar.setHeight(lines * ROW);
     }
 
     private boolean modal() {
@@ -141,8 +191,7 @@ final class PhaseScreen extends Screen {
     private Hit under(double mx, double my) {
         for (int i = hits.size() - 1; i >= 0; i--) {
             var hit = hits.get(i);
-            if (mx >= hit.x() && mx < hit.x() + hit.w() && my >= hit.y() && my < hit.y() + hit.h()
-                    && (!hit.clipped() || my >= listTop && my < listBottom)) return hit;
+            if (mx >= hit.x() && mx < hit.x() + hit.w() && my >= hit.y() && my < hit.y() + hit.h()) return hit;
         }
         return null;
     }
@@ -154,19 +203,36 @@ final class PhaseScreen extends Screen {
             setFocused(search);
             return true;
         }
+        if (!modal() && bar.getBounds().contains((int) mx, (int) my)
+                && bar.onMouseDown(new Point((int) mx, (int) my), button)) {
+            dragging = true;
+            return true;
+        }
         var hit = under(mx, my);
         if (!modal()) setFocused(null);
         if (hit != null && button == 0) {
-            minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
-                    net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1));
+            minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1));
             hit.run().run();
         }
         return true;
     }
 
     @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        if (dragging) bar.onMouseDrag(new Point((int) mx, (int) my), button);
+        return true;
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        if (dragging) bar.onMouseUp(new Point((int) mx, (int) my), button);
+        dragging = false;
+        return true;
+    }
+
+    @Override
     public boolean mouseScrolled(double x, double y, double dx, double dy) {
-        if (!modal()) scroll = Math.clamp(scroll + (dy > 0 ? -LINE : LINE), 0, overflow);
+        if (!modal()) bar.setCurrentScroll(bar.getCurrentScroll() + (dy > 0 ? -1 : 1));
         return true;
     }
 
@@ -192,37 +258,56 @@ final class PhaseScreen extends Screen {
         return super.keyPressed(key, scan, modifiers);
     }
 
-    private List<Row> entries() {
+    /** The lines of the current page: a section name, then its rows. Each takes one line of the list. */
+    private List<Object> entries() {
         String filter = search.getValue().toLowerCase(Locale.ROOT);
-        var list = new ArrayList<Row>();
         var sections = new ArrayList<String>();
+        var shown = new ArrayList<Row>();
         for (var row : view.rows()) {
             if (row.page() != page || !filter.isEmpty()
                     && !row.title().getString().toLowerCase(Locale.ROOT).contains(filter)) continue;
-            list.add(row);
+            shown.add(row);
             if (!sections.contains(row.section())) sections.add(row.section());
         }
         // Rows of one section may arrive apart; show each section once, in order of first appearance.
-        list.sort(Comparator.comparingInt(row -> sections.indexOf(row.section())));
+        var list = new ArrayList<Object>();
+        for (var section : sections) {
+            list.add(section);
+            for (var row : shown) if (row.section().equals(section)) list.add(row);
+        }
         return list;
     }
 
-    private void area(String id, int x, int y, int width, int height, boolean clipped, Runnable run, Component tip) {
-        hits.add(new Hit(id, x, y, width, height, clipped, run, tip));
+    private void area(String id, int x, int y, int width, int height, Runnable run, Component tip) {
+        hits.add(new Hit(id, x, y, width, height, run, tip));
     }
 
-    private boolean inside(int mx, int my, int x, int y, int width, int height) {
+    private static boolean inside(int mx, int my, int x, int y, int width, int height) {
         return mx >= x && mx < x + width && my >= y && my < y + height;
     }
 
-    /** Draws a labelled button and returns its width. */
-    private int button(GuiGraphics g, String id, int x, int y, Component label, int color, boolean active,
-                       boolean clipped, int mx, int my, Runnable run) {
-        int width = font.width(label) + 8;
-        boolean hover = inside(mx, my, x, y, width, 14) && (!clipped || my >= listTop && my < listBottom);
-        g.fill(x, y, x + width, y + 14, hover ? 0xff3f7396 : active ? 0xff2f6f7f : 0xff24405a);
-        g.drawString(font, label, x + 4, y + 3, color, false);
-        area(id, x, y, width, 14, clipped, run, null);
+    private static void inset(GuiGraphics g, int x, int y, int width, int height) {
+        g.fill(x - 1, y - 1, x + width + 1, y + height + 1, INSET_RIM);
+        g.fill(x, y, x + width, y + height, INSET);
+        g.fill(x, y, x + width, y + 1, INSET_SHADE);
+    }
+
+    private String fit(Component text, int width) {
+        String full = text.getString();
+        if (width <= 0) return "";
+        if (font.width(full) <= width) return full;
+        return font.plainSubstrByWidth(full, Math.max(0, width - font.width("..."))) + "...";
+    }
+
+    /** Draws an AE2 button {@code width} wide, or as wide as its label when that is 0. Returns the width. */
+    private int button(GuiGraphics g, String id, int x, int y, int width, Component label, boolean lit, int text,
+                       int mx, int my, Runnable run) {
+        if (width == 0) width = font.width(label) + 10;
+        boolean hover = inside(mx, my, x, y, width, 14);
+        g.blitSprite(hover || lit ? BUTTON_LIT : BUTTON, x, y, width, 14);
+        String shown = fit(label, width - 6);
+        g.drawString(font, shown, x + (width - font.width(shown)) / 2, y + 3, hover ? HOVER_TEXT : text, false);
+        area(id, x, y, width, 14, run, null);
         return width;
     }
 
@@ -241,6 +326,16 @@ final class PhaseScreen extends Screen {
         return tr("examples", ToolSettings.ticks(a, b, 1.5), ToolSettings.ticks(a, b, 3), ToolSettings.ticks(a, b, 50));
     }
 
+    /** The device hub only opens for armor and the railgun. */
+    private boolean hub() {
+        var player = minecraft.player;
+        for (var slot : new EquipmentSlot[] {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+            if (player.getItemBySlot(slot).getItem() instanceof BaseCelestweaveArmorItem) return true;
+        }
+        return player.getMainHandItem().getItem() instanceof ElectromagneticRailgunItem
+                || player.getOffhandItem().getItem() instanceof ElectromagneticRailgunItem;
+    }
+
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
         super.render(g, mouseX, mouseY, partial);
@@ -248,140 +343,149 @@ final class PhaseScreen extends Screen {
         boolean modal = modal();
         // The page below a dialog neither highlights nor reacts.
         int mx = modal ? -1 : mouseX, my = modal ? -1 : mouseY;
-        g.fill(left, top, left + w, top + h, 0xff0e1a2b);
-        g.fill(left, top, left + w, top + 2, CYAN);
-        g.fill(left + 80, top + 22, left + w - 5, top + h - 5, 0xff14263a);
-        g.drawString(font, title, left + 8, top + 8, CYAN);
-        var phase = tr("phase_now", view.phase());
-        int phaseWidth = Math.min(font.width(phase), w / 3);
-        g.drawString(font, font.substrByWidth(phase, phaseWidth).getString(), left + w - 8 - phaseWidth, top + 8, GOOD);
-        g.drawString(font, font.substrByWidth(view.bank(), w - 100 - phaseWidth).getString(), left + 85, top + 8, TEXT);
-        area("bank", left + 85, top + 4, w - 100 - phaseWidth, 14, false, () -> {}, view.bank());
+        int dark = color(PaletteColor.DEFAULT_TEXT_COLOR);
+        BackgroundGenerator.draw(w, h, g, left, top);
+        g.drawString(font, title, left + 8, top + 7, dark, false);
+        var corner = view.station() ? view.bank() : tr("phase_now", view.phase());
+        String shown = fit(corner, w - 24 - font.width(title));
+        g.drawString(font, shown, left + w - 8 - font.width(shown), top + 7, dark, false);
+        area("bank", left + w - 8 - font.width(shown), top + 4, font.width(shown), 12, () -> {}, view.bank());
 
-        int step = Math.min(24, (h - 54) / Page.values().length);
-        for (var tab : Page.values()) {
-            int y = top + 26 + step * tab.ordinal();
-            boolean hover = inside(mx, my, left + 5, y, 73, step - 2);
-            if (tab == page || hover) g.fill(left + 5, y, left + 78, y + step - 2, tab == page ? 0xff23435e : 0xff1a3148);
-            if (tab == page) g.fill(left + 5, y, left + 7, y + step - 2, CYAN);
-            g.drawString(font, tr(tab.name().toLowerCase(Locale.ROOT)), left + 11, y + (step - 10) / 2, tab == page ? CYAN : TEXT);
-            area("tab:" + tab.name(), left + 5, y, 73, step - 2, false, () -> {
-                page = tab;
-                scroll = 0;
-                search.setValue("");
-            }, null);
-        }
-        // Back to the assembly screen of the workstation, or to the device hub.
-        var back = tr(view.station() ? "to_assembly" : "to_hub");
-        boolean backHover = inside(mx, my, left + 5, top + h - 23, 73, 16);
-        g.fill(left + 5, top + h - 23, left + 78, top + h - 7, backHover ? 0xff3f7396 : 0xff24405a);
-        g.drawCenteredString(font, back, left + 41, top + h - 19, TEXT);
-        area("back", left + 5, top + h - 23, 73, 16, false, () -> send(PhasePackets.ASSEMBLY, "", 0), null);
-
-        for (int i = 0; i < view.gear().size(); i++) {
-            var slot = view.gear().get(i);
-            int x = left + 84 + 24 * i, y = top + 25;
-            int color = slot.state() < 0 ? 0xff5a6d7e : slot.state() > 0 ? GOOD : TEXT;
-            g.fill(x, y, x + 22, y + 20, slot.current() ? CYAN : color);
-            g.fill(x + 1, y + 1, x + 21, y + 19, slot.current() ? 0xff24546b : inside(mx, my, x, y, 22, 20) ? 0xff2c4e68 : 0xff192f47);
-            g.renderItem(slot.icon().getDefaultInstance(), x + 3, y + 2);
-            g.pose().pushPose();
-            g.pose().translate(0, 0, 200);
-            g.fill(x + 14, y + 1, x + 21, y + 8, 0xff0e1a2b);
-            g.fill(x + 15, y + 2, x + 20, y + 7, slot.scoped() ? GOOD : 0xff33485c);
-            g.pose().popPose();
-            var tip = slot.name().copy().append("\n").append(tr("slot_tip"));
-            area("gear:" + i, x, y, 22, 20, false, () -> send(slot.select(), "", 0), tip);
-            area("scope:" + i, x + 13, y, 9, 9, false, () -> send(slot.scope(), "", 0),
-                    tr(slot.scoped() ? "scope_on" : "scope_off"));
-        }
+        sidebar(g, mx, my, dark);
+        strip(g, mx, my, dark);
         search.render(g, mouseX, mouseY, partial);
 
         var list = entries();
-        int x0 = left + 84, x1 = left + w - 11;
-        g.enableScissor(x0, listTop, left + w - 5, listBottom);
-        int y = listTop - scroll;
-        String section = null;
-        for (var row : list) {
-            if (!row.section().equals(section)) {
-                section = row.section();
-                g.drawString(font, tr("section." + section), x0 + 2, y + 3, DIM, false);
-                g.fill(x0 + font.width(tr("section." + section)) + 7, y + 7, x1, y + 8, 0xff24405a);
-                y += HEADER;
+        inset(g, listLeft, listTop, listRight - listLeft, lines * ROW);
+        bar.setRange(0, Math.max(0, list.size() - lines), 1);
+        int first = bar.getCurrentScroll();
+        for (int i = 0; i < lines && first + i < list.size(); i++) {
+            int y = listTop + i * ROW;
+            if (list.get(first + i) instanceof Row row) row(g, row, y, mx, my);
+            else {
+                g.fill(listLeft, y + (i == 0 ? 1 : 0), listRight, y + ROW, DIVIDER);
+                g.drawString(font, tr("section." + list.get(first + i)), listLeft + 4, y + 5, ON_INSET, false);
             }
-            if (y + LINE > listTop && y < listBottom) row(g, row, x0, x1, y, mx, my);
-            y += LINE;
         }
-        g.disableScissor();
-        int content = y + scroll - listTop, visible = listBottom - listTop;
-        overflow = Math.max(0, content - visible);
-        scroll = Math.min(scroll, overflow);
-        if (overflow > 0) {
-            int bar = Math.max(12, visible * visible / content);
-            int at = listTop + (visible - bar) * scroll / overflow;
-            g.fill(left + w - 9, at, left + w - 7, at + bar, CYAN);
+        if (list.isEmpty()) {
+            var none = tr("nothing");
+            g.drawString(font, none, (listLeft + listRight - font.width(none)) / 2, listTop + 20, ON_INSET, false);
         }
-        if (list.isEmpty()) g.drawCenteredString(font, tr("nothing"), (x0 + x1) / 2, listTop + 20, DIM);
+        SmallScrollbarTrack.draw(g, bar, 0, 0);
+        bar.drawForegroundLayer(g, bar.getBounds(), new Point(mouseX, mouseY));
 
         var footer = footer();
         boolean failed = !note.getString().isEmpty() || view.failed() && !view.status().getString().isEmpty();
         boolean result = !view.status().getString().isEmpty();
-        g.drawString(font, font.substrByWidth(footer, w - 97).getString(), left + 86, top + h - 17,
-                failed ? BAD : result ? GOOD : DIM);
-        area("footer", left + 84, top + h - 21, w - 95, 14, false, () -> {}, footer);
+        g.drawString(font, fit(footer, left + w - 8 - listLeft), listLeft, top + h - 17,
+                failed ? color(PaletteColor.ERROR) : result ? GOOD : dark, false);
+        area("footer", listLeft, top + h - 20, left + w - 8 - listLeft, 14, () -> {}, footer);
 
         if (modal) {
             hits.clear();
             g.pose().pushPose();
             g.pose().translate(0, 0, 400);
-            g.fill(left, top, left + w, top + h, 0xb0081320);
-            if (asking != null) ask(g, mouseX, mouseY, partial);
-            else if (menu != null) menu(g, mouseX, mouseY);
-            else confirm(g, mouseX, mouseY);
+            GuiSprite.FREQUENCY_DIMMER.overlay(g, left + 2, top + 2, w - 4, h - 4);
+            if (asking != null) ask(g, mouseX, mouseY, partial, dark);
+            else if (menu != null) menu(g, mouseX, mouseY, dark);
+            else confirm(g, mouseX, mouseY, dark);
             g.pose().popPose();
         }
         var hit = under(mouseX, mouseY);
         if (hit != null && hit.tip() != null && !hit.tip().getString().isBlank())
-            g.renderTooltip(font, font.split(hit.tip(), Math.min(width - 40, 250)), mouseX, mouseY);
+            g.renderTooltip(font, font.split(hit.tip(), Math.min(width - 40, 200)), below(hit), mouseX, mouseY);
     }
 
-    private void row(GuiGraphics g, Row row, int x0, int x1, int y, int mx, int my) {
-        boolean hover = inside(mx, my, x0, y, x1 - x0, LINE - 1) && my >= listTop && my < listBottom;
-        int color = row.state() < 0 ? BAD : row.state() > 0 ? GOOD : TEXT;
+    /** Puts a tooltip under the area it describes, or above it near the bottom, so it never covers that area. */
+    private static ClientTooltipPositioner below(Hit hit) {
+        return (screenWidth, screenHeight, mouseX, mouseY, tipWidth, tipHeight) -> {
+            int x = Math.clamp(mouseX + 8, 4, Math.max(4, screenWidth - tipWidth - 4));
+            int y = hit.y() + hit.h() + 4;
+            if (y + tipHeight > screenHeight - 4) y = Math.max(4, hit.y() - tipHeight - 4);
+            return new Vector2i(x, y);
+        };
+    }
+
+    /** The pages, and the ways out of this screen. */
+    private void sidebar(GuiGraphics g, int mx, int my, int dark) {
+        var tabs = pages();
+        int x = left + 8, y = top + 22;
+        inset(g, x, y, SIDE, tabs.size() * TAB + 1);
+        for (int i = 0; i < tabs.size(); i++) {
+            var tab = tabs.get(i);
+            int at = y + 1 + i * TAB;
+            if (tab == page) GuiSprite.HUB_ROW_SELECTED.overlay(g, x, at, SIDE, TAB);
+            else if (inside(mx, my, x, at, SIDE, TAB)) GuiSprite.HUB_ROW_HOVER.overlay(g, x, at, SIDE, TAB);
+            if (tab == page) g.fill(x, at, x + 2, at + TAB, color(PaletteColor.SELECTION_COLOR));
+            g.drawString(font, fit(tr(tab.name().toLowerCase(Locale.ROOT)), SIDE - 8), x + 5, at + 3, ON_INSET, false);
+            area("tab:" + tab.name(), x, at, SIDE, TAB, () -> {
+                page = tab;
+                bar.setCurrentScroll(0);
+                search.setValue("");
+            }, null);
+        }
+        int at = top + h - 8 - 14;
+        if (view.station()) {
+            // Settings are made from the equipment; the workstation only handles items.
+            button(g, "back", x, at, SIDE, tr("to_assembly"), false, dark, mx, my, () -> send(PhasePackets.ASSEMBLY, "", 0));
+            button(g, "config", x, at - 16, SIDE, tr("to_config"), false, dark, mx, my, () -> send(PhasePackets.CONFIG, "", 0));
+        } else if (hub()) {
+            button(g, "back", x, at, SIDE, tr("to_hub"), false, dark, mx, my, () -> send(PhasePackets.ASSEMBLY, "", 0));
+        }
+    }
+
+    /** The equipment the rows below apply to. */
+    private void strip(GuiGraphics g, int mx, int my, int dark) {
+        for (int i = 0; i < view.gear().size(); i++) {
+            var slot = view.gear().get(i);
+            int x = listLeft + 20 * i, y = top + 20;
+            if (slot.current()) g.fill(x - 1, y - 1, x + 19, y + 19, dark);
+            GuiSprite.MULTIBLOCK_SLOT.draw(g, x, y, 18, 18);
+            if (slot.current() || inside(mx, my, x, y, 18, 18))
+                g.fill(x + 1, y + 1, x + 17, y + 17, color(PaletteColor.SELECTION_COLOR));
+            g.renderItem(slot.icon().getDefaultInstance(), x + 1, y + 1);
+            g.pose().pushPose();
+            g.pose().translate(0, 0, 200);
+            // Equipment that is not carried is greyed out; equipment attached to a bank gets a pip.
+            if (slot.state() < 0) g.fill(x + 1, y + 1, x + 17, y + 17, 0xa0c6c8d4);
+            if (slot.state() > 0) {
+                g.fill(x + 12, y + 12, x + 17, y + 17, dark);
+                g.fill(x + 13, y + 13, x + 16, y + 16, LINKED);
+            }
+            g.pose().popPose();
+            area("gear:" + i, x, y, 18, 18, () -> send(slot.select(), "", 0), slot.name());
+        }
+    }
+
+    private void row(GuiGraphics g, Row row, int y, int mx, int my) {
+        int x0 = listLeft, x1 = listRight;
         boolean clickable = row.click() != null;
-        g.fill(x0, y, x1, y + LINE - 1, hover && clickable ? 0xff2c4e68 : 0xff192f47);
-        g.fill(x0, y + 2, x0 + 2, y + LINE - 3, color);
+        if (row.state() > 0) GuiSprite.HUB_ROW_SELECTED.overlay(g, x0, y, x1 - x0, ROW - 1);
+        else if (clickable && inside(mx, my, x0, y, x1 - x0, ROW - 1)) GuiSprite.HUB_ROW_HOVER.overlay(g, x0, y, x1 - x0, ROW - 1);
+        if (row.state() != 0) g.fill(x0, y, x0 + 2, y + ROW - 1, row.state() > 0 ? LINKED : color(PaletteColor.ERROR));
+        g.fill(x0, y + ROW - 1, x1, y + ROW, DIVIDER);
         var tip = row.title().copy();
         if (!row.hint().getString().isBlank()) tip.append("\n").append(row.hint());
-        area("row:" + row.title().getString(), x0, y, x1 - x0, LINE - 1, true, () -> press(row.click()), tip);
-        int x = x0 + 6;
-        if (row.check() >= 0) {
-            g.fill(x, y + 5, x + 11, y + 16, clickable || row.toggle() >= 0 ? CYAN : 0xff5a6d7e);
-            g.fill(x + 1, y + 6, x + 10, y + 15, 0xff0e1a2b);
-            if (row.check() > 0) g.fill(x + 3, y + 8, x + 8, y + 13, GOOD);
-            if (row.toggle() >= 0) area("check:" + row.title().getString(), x - 2, y, 15, LINE - 1, true,
-                    () -> send(row.toggle(), "", 0), null);
-            x += 15;
-        }
-        g.renderItem(row.icon().getDefaultInstance(), x, y + 2);
-        x += 20;
-        int right = x1 - 3;
+        area("row:" + row.title().getString(), x0, y, x1 - x0, ROW - 1, () -> press(row.click()), tip);
+        g.renderItem(row.icon().getDefaultInstance(), x0 + 4, y);
+        int x = x0 + 23, right = x1 - 3;
+        int dark = color(PaletteColor.DEFAULT_TEXT_COLOR);
         if (row.buttons().stream().anyMatch(Button::menu)) {
-            right -= font.width("⋯") + 8;
+            right -= font.width("⋯") + 10;
             int at = right;
-            button(g, "menu:" + row.title().getString(), at, y + 4, Component.literal("⋯"), TEXT, false, true, mx, my, () -> {
+            button(g, "menu:" + row.title().getString(), at, y + 1, 0, Component.literal("⋯"), false, dark, mx, my, () -> {
                 menu = row;
                 menuX = at;
-                menuY = y + 18;
+                menuY = y + ROW;
             });
             right -= 2;
         }
         if (row.move() >= 0) {
             for (int delta : new int[] {1, -1}) {
                 var arrow = Component.literal(delta < 0 ? "▲" : "▼");
-                right -= font.width(arrow) + 8;
-                button(g, (delta < 0 ? "up:" : "down:") + row.title().getString(), right, y + 4, arrow, CYAN, false,
-                        true, mx, my, () -> send(row.move(), "", delta));
+                right -= font.width(arrow) + 10;
+                button(g, (delta < 0 ? "up:" : "down:") + row.title().getString(), right, y + 1, 0, arrow, false, dark,
+                        mx, my, () -> send(row.move(), "", delta));
                 right -= 2;
             }
         }
@@ -389,36 +493,42 @@ final class PhaseScreen extends Screen {
             var action = row.buttons().get(i);
             if (action.menu()) continue;
             var text = label(action);
-            right -= font.width(text) + 8;
-            button(g, "b:" + action.label() + ":" + row.title().getString(), right, y + 4, text, action.active() ? GOOD : CYAN, action.active(), true,
+            right -= font.width(text) + 10;
+            button(g, "b:" + action.label() + ":" + row.title().getString(), right, y + 1, 0, text, action.active(), dark,
                     mx, my, () -> press(action));
             right -= 2;
         }
-        g.drawString(font, font.substrByWidth(row.title(), Math.max(0, right - x - 4)).getString(), x, y + 7, color, false);
+        if (row.check() >= 0) {
+            // AE2's switch, as on the device hub.
+            right -= 22;
+            g.blit(CHECKBOX, right, y + 2, 0, row.check() > 0 ? 40 : 28, 22, 12, 64, 64);
+            if (row.toggle() >= 0) area("check:" + row.title().getString(), right, y + 1, 22, 14,
+                    () -> send(row.toggle(), "", 0), null);
+            right -= 2;
+        }
+        g.drawString(font, fit(row.title(), right - x - 2), x, y + 4,
+                row.state() < 0 ? UNAVAILABLE : ON_INSET, false);
     }
 
-    private int dialog(GuiGraphics g, List<net.minecraft.util.FormattedCharSequence> lines, int extra) {
-        int height = 22 + lines.size() * 10 + extra + 24;
-        int y = (this.height - height) / 2, x = width / 2 - 120;
-        g.fill(x - 1, y - 1, x + 241, y + height + 1, CYAN);
-        g.fill(x, y, x + 240, y + height, 0xff14263a);
-        for (int i = 0; i < lines.size(); i++) g.drawString(font, lines.get(i), x + 10, y + 10 + 10 * i, TEXT, false);
+    private int dialog(GuiGraphics g, List<FormattedCharSequence> text, int extra, int dark) {
+        int height = 18 + text.size() * 10 + extra + 24;
+        int y = (this.height - height) / 2, x = width / 2 - 110;
+        BackgroundGenerator.draw(220, height, g, x, y);
+        for (int i = 0; i < text.size(); i++) g.drawString(font, text.get(i), x + 10, y + 9 + 10 * i, dark, false);
         return y + height - 22;
     }
 
-    private void choices(GuiGraphics g, int y, int mx, int my, Runnable accept, Runnable cancel) {
-        var ok = tr("b.confirm");
-        var no = tr("b.cancel");
-        button(g, "confirm", width / 2 - font.width(ok) - 14, y, ok, GOOD, true, false, mx, my, accept);
-        button(g, "cancel", width / 2 + 6, y, no, TEXT, false, false, mx, my, cancel);
+    private void choices(GuiGraphics g, int y, int mx, int my, int dark, Runnable accept, Runnable cancel) {
+        button(g, "confirm", width / 2 - 54, y, 50, tr("b.confirm"), false, dark, mx, my, accept);
+        button(g, "cancel", width / 2 + 4, y, 50, tr("b.cancel"), false, dark, mx, my, cancel);
     }
 
-    private void confirm(GuiGraphics g, int mx, int my) {
-        int y = dialog(g, font.split(view.prompt(), 220), 0);
-        choices(g, y, mx, my, () -> send(PhasePackets.CONFIRM, "", 0), () -> send(PhasePackets.CANCEL, "", 0));
+    private void confirm(GuiGraphics g, int mx, int my, int dark) {
+        int y = dialog(g, font.split(view.prompt(), 200), 0, dark);
+        choices(g, y, mx, my, dark, () -> send(PhasePackets.CONFIRM, "", 0), () -> send(PhasePackets.CANCEL, "", 0));
     }
 
-    private void ask(GuiGraphics g, int mx, int my, float partial) {
+    private void ask(GuiGraphics g, int mx, int my, float partial, int dark) {
         var button = asking;
         var text = tr("ask." + button.input().name().toLowerCase(Locale.ROOT)).copy();
         if (button.input() == Input.TIME) {
@@ -430,27 +540,28 @@ final class PhaseScreen extends Screen {
             }
             text.append("\n").append(examples(a, b));
         }
-        var lines = font.split(text, 220);
-        int y = dialog(g, lines, 24);
-        entry.setX(width / 2 - 100);
-        entry.setY(y - 26);
+        int y = dialog(g, font.split(text, 200), 20, dark);
+        entry.setX(width / 2 - 63);
+        entry.setY(y - 20);
         entry.render(g, mx, my, partial);
-        choices(g, y, mx, my, this::submit, this::closeEntry);
+        choices(g, y, mx, my, dark, this::submit, this::closeEntry);
     }
 
-    private void menu(GuiGraphics g, int mx, int my) {
+    private void menu(GuiGraphics g, int mx, int my, int dark) {
         var items = menu.buttons().stream().filter(Button::menu).toList();
         int width = 60;
         for (var item : items) width = Math.max(width, font.width(label(item)) + 12);
-        int x = Math.min(menuX, left + w - width - 4), y = Math.min(menuY, top + h - 16 * items.size() - 4);
-        area("dismiss", 0, 0, this.width, height, false, () -> menu = null, null);
-        g.fill(x - 1, y - 1, x + width + 1, y + 16 * items.size() + 1, CYAN);
+        int height = 13 * items.size();
+        int x = Math.min(menuX, left + w - width - 8), y = Math.min(menuY, top + h - height - 8);
+        area("dismiss", 0, 0, this.width, this.height, () -> menu = null, null);
+        BackgroundGenerator.draw(width + 8, height + 8, g, x - 4, y - 4);
         for (int i = 0; i < items.size(); i++) {
             var item = items.get(i);
-            int at = y + 16 * i;
-            g.fill(x, at, x + width, at + 16, inside(mx, my, x, at, width, 16) ? 0xff346487 : 0xff1c354e);
-            g.drawString(font, label(item), x + 6, at + 4, item.label().equals("delete") ? BAD : TEXT, false);
-            area("m:" + item.label() + (item.position() == 0 ? "" : item.position()), x, at, width, 16, false,
+            int at = y + 13 * i;
+            if (inside(mx, my, x, at, width, 13)) g.fill(x, at, x + width, at + 13, color(PaletteColor.SELECTION_COLOR));
+            g.drawString(font, label(item), x + 4, at + 3,
+                    item.label().equals("delete") ? color(PaletteColor.ERROR) : dark, false);
+            area("m:" + item.label() + (item.position() == 0 ? "" : item.position()), x, at, width, 13,
                     () -> press(item), null);
         }
     }

@@ -78,6 +78,8 @@ public class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen<Overl
     private static final int ARROW_PROGRESS_VISIBLE_WIDTH = 16;
 
     private int scrollOffset = 0;
+    private com.moakiee.ae2lt.client.gui.SideButtonBar sideButtons;
+    private net.minecraft.client.gui.components.Button phaseButton;
 
     public OverloadDeviceWorkbenchScreen(OverloadDeviceWorkbenchMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
@@ -88,8 +90,23 @@ public class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen<Overl
     }
 
     @Override
+    protected void init() {
+        super.init();
+        sideButtons = new com.moakiee.ae2lt.client.gui.SideButtonBar(leftPos, topPos);
+        phaseButton = addRenderableWidget(sideButtons.add(PhaseEntry.button("ae2lt.phase.entry", menu::openPhase)));
+        phaseButton.visible = phaseEntry();
+    }
+
+    /** The phase button, for recipe viewers to keep clear; null while it is hidden. */
+    public net.minecraft.client.renderer.Rect2i phaseButtonArea() {
+        return phaseButton != null && phaseButton.visible ? PhaseEntry.area(phaseButton) : null;
+    }
+
+    @Override
     protected void renderBg(GuiGraphics gfx, float partialTick, int mouseX, int mouseY) {
         gfx.blit(TEXTURE, leftPos, topPos, 0, 0, GUI_WIDTH, GUI_HEIGHT, TEXTURE_WIDTH, TEXTURE_HEIGHT);
+        phaseButton.visible = phaseEntry();
+        if (phaseButton.visible) sideButtons.renderBackground(gfx);
         renderStatusArea(gfx);
         renderInstallProgress(gfx);
         renderModuleList(gfx, mouseX, mouseY);
@@ -231,7 +248,6 @@ public class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen<Overl
         renderBackground(gfx, mouseX, mouseY, partialTick);
         super.render(gfx, mouseX, mouseY, partialTick);
         renderModuleRowTooltip(gfx, mouseX, mouseY);
-        if (phaseEntry()) PhaseEntry.render(gfx, font, leftPos + GUI_WIDTH, topPos, mouseX, mouseY);
         renderTooltip(gfx, mouseX, mouseY);
     }
 
@@ -249,10 +265,6 @@ public class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen<Overl
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && phaseEntry() && PhaseEntry.hovered(leftPos + GUI_WIDTH, topPos, mouseX, mouseY)) {
-            menu.openPhase();
-            return true;
-        }
         if (button == 0 && handleModuleListClick(mouseX, mouseY)) {
             return true;
         }

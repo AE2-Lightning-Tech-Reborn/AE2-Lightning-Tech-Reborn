@@ -129,18 +129,31 @@ final class MythicChecks {
         helper.assertTrue(tips.stream().anyMatch(c -> c.toString().contains("ae2lt.phase.tooltip.mythic_header")),
                 "Tiangong tooltip shows mythic gem/affix summary");
 
+        // The workstation upgrades the module and refines gems; sockets and affixes are chosen from the equipment.
+        var config = new PhaseSession(player, null, false);
+        config.context = session.context;
         // Every view numbers its actions afresh, as the session does when it sends one.
-        java.util.function.Supplier<List<PhasePackets.Row>> mythic = () -> {
-            session.actions.clear();
-            var menu = new PhaseRows(session);
-            MythicIntegration.rows(session, menu);
+        java.util.function.Function<PhaseSession, List<PhasePackets.Row>> mythic = from -> {
+            from.actions.clear();
+            var menu = new PhaseRows(from);
+            MythicIntegration.rows(from, menu);
             return menu.rows;
         };
         var press = new PhasePackets.Request(PhasePackets.START, 0, false, "", 0);
-        var rows = mythic.get();
-        helper.assertTrue(rows.size() >= 4 && !rows.getFirst().buttons().isEmpty(), "gem and affix previews");
+        var rows = mythic.apply(session);
+        helper.assertTrue(rows.size() >= 4 && !rows.getFirst().buttons().isEmpty()
+                && rows.stream().allMatch(row -> row.page() == PhasePackets.Page.FORGE)
+                && rows.stream().noneMatch(row -> row.section().equals("affix") || row.section().equals("sockets")
+                        || row.buttons().stream().anyMatch(button -> button.label().equals("socket_gem"))),
+                "the workstation lists only what costs items");
         int upgrade = rows.getFirst().buttons().getFirst().action();
-        helper.assertTrue(rows.stream().anyMatch(row -> row.section().equals("affix")
+        var chosen = mythic.apply(config);
+        helper.assertTrue(chosen.stream().allMatch(row -> row.page() == PhasePackets.Page.MODULES)
+                && chosen.stream().noneMatch(row -> row.buttons().stream().anyMatch(button ->
+                        button.label().equals("upgrade") || button.label().equals("socket")
+                                || button.label().equals("improve"))),
+                "the equipment's settings spend nothing");
+        helper.assertTrue(chosen.stream().anyMatch(row -> row.section().equals("affix")
                 && row.buttons().stream().anyMatch(button -> button.label().equals("rank") && button.menu())),
                 "affix ranks are menu entries");
         helper.assertTrue(!session.actions.get(upgrade).test(
@@ -206,11 +219,11 @@ final class MythicChecks {
         for (int i = 0; i < 5; i++) fullSlots.put("gem/" + i, MythicIntegration.gemId(compatibleGems.get(i)));
         session.context.profile.edit(Map.of(Gear.TOOL, new PhaseProfile.Setup(
                 ToolSettings.DEFAULT.withForm(Form.SWORD), Map.of(), fullSlots, setup.gun())));
-        var groupedRows = mythic.get();
+        var groupedRows = mythic.apply(config);
         // Default 4 sockets -> 5th slot shows socket_locked; upgrade with Sigil of Socketing unlocks 5/5.
         helper.assertTrue(groupedRows.stream().anyMatch(r -> r.title().toString().contains("ae2lt.phase.socket_locked")),
                 "5th gem slot locked before sigil upgrade");
-        int socket = groupedRows.stream().filter(r -> r.title().toString().contains("ae2lt.phase.socket_count"))
+        int socket = mythic.apply(session).stream().filter(r -> r.title().toString().contains("ae2lt.phase.socket_count"))
                 .findFirst().orElseThrow().buttons().getFirst().action();
         player.getInventory().add(Apoth.Items.SIGIL_OF_SOCKETING.value().getDefaultInstance());
         helper.assertTrue(!session.actions.get(socket).test(press) && session.confirm.equals("socket4"),
@@ -222,16 +235,16 @@ final class MythicChecks {
                 "sigil upgrades sockets 4->5");
 
         // After the fifth socket opens it is no longer locked, and the two purities of the sixth gem form a group.
-        groupedRows = mythic.get();
+        groupedRows = mythic.apply(config);
         helper.assertTrue(groupedRows.stream().noneMatch(r -> r.title().toString().contains("ae2lt.phase.socket_locked")),
                 "5th gem slot unlocked after sigil upgrade");
         var groupRow = groupedRows.stream().filter(r -> r.title().getString().startsWith("▸ ")).findFirst();
         helper.assertTrue(groupRow.isPresent(), "multi-purity gem is grouped by type");
-        helper.assertTrue(session.actions.get(groupRow.get().action()).test(press), "expand gem type group");
+        helper.assertTrue(config.actions.get(groupRow.get().action()).test(press), "expand gem type group");
 
         // With all five sockets taken, the gem offers one menu entry per socket and asks before it replaces.
         String sixthName = compatibleGems.get(5).getHoverName().getString();
-        var otherRow = mythic.get().stream()
+        var otherRow = mythic.apply(config).stream()
                 .filter(r -> r.title().getString().startsWith("  ") && r.title().getString().contains(sixthName))
                 .findFirst().orElseThrow();
         var slots = otherRow.buttons().stream().filter(button -> button.label().equals("slot")).toList();
@@ -239,20 +252,20 @@ final class MythicChecks {
                 && otherRow.buttons().stream().noneMatch(button -> button.label().equals("socket_gem")),
                 "full sockets offer a slot menu");
         var first = new PhasePackets.Request(PhasePackets.START, 0, false, "", slots.getFirst().position());
-        helper.assertTrue(!session.actions.get(slots.getFirst().action()).test(first)
+        helper.assertTrue(!config.actions.get(slots.getFirst().action()).test(first)
                 && !oId.equals(session.context.profile.get(Gear.TOOL).options().get("gem/0")), "replacing asks first");
-        helper.assertTrue(session.actions.get(slots.getFirst().action()).test(first)
+        helper.assertTrue(config.actions.get(slots.getFirst().action()).test(first)
                 && oId.equals(session.context.profile.get(Gear.TOOL).options().get("gem/0")), "gem/0 replaced");
 
-        var filterToggle = mythic.get().stream()
+        var filterToggle = mythic.apply(config).stream()
                 .filter(r -> r.title().toString().contains("ae2lt.phase.gem_filter")).findFirst().orElseThrow();
-        helper.assertTrue(filterToggle.check() == 0 && session.actions.get(filterToggle.action()).test(press)
-                && session.filterCompatibleGems, "gem filter toggled on");
+        helper.assertTrue(filterToggle.check() == 0 && config.actions.get(filterToggle.action()).test(press)
+                && config.filterCompatibleGems, "gem filter toggled on");
 
         // An affix type that is full offers the active affixes of that type as replacement targets.
         java.util.function.Supplier<List<PhasePackets.Row>> affixes = () -> {
-            session.actions.clear();
-            return new PhaseRows(session).build().stream()
+            config.actions.clear();
+            return new PhaseRows(config).build().stream()
                     .filter(r -> r.page() == PhasePackets.Page.MODULES && r.section().equals("affix")).toList();
         };
         if (affixes.get().stream().filter(r -> r.title().getString().contains(" 0/3 · ")).count() >= 4) {
@@ -260,7 +273,7 @@ final class MythicChecks {
                 var next = affixes.get().stream()
                         .filter(r -> r.check() == 0 && r.title().getString().contains("/3 · ")).findFirst();
                 if (next.isEmpty()) break;
-                session.actions.get(next.get().action()).test(press);
+                config.actions.get(next.get().action()).test(press);
             }
             var fourth = affixes.get().stream()
                     .filter(r -> r.check() == 0 && r.title().getString().contains(" 3/3 · ")).findFirst();
@@ -269,10 +282,10 @@ final class MythicChecks {
                 var replace = fourth.get().buttons().stream().filter(b -> b.label().equals("replace")).toList();
                 helper.assertTrue(replace.size() == 3 && replace.stream().allMatch(PhasePackets.Button::menu),
                         "full affix type offers replacement targets");
-                helper.assertTrue(!session.actions.get(fourth.get().action()).test(press)
+                helper.assertTrue(!config.actions.get(fourth.get().action()).test(press)
                         && before.equals(session.context.profile.get(Gear.TOOL).options().keySet()),
                         "a plain click on a full type changes nothing");
-                helper.assertTrue(session.actions.get(replace.getFirst().action()).test(press), "replace an affix");
+                helper.assertTrue(config.actions.get(replace.getFirst().action()).test(press), "replace an affix");
                 var after = session.context.profile.get(Gear.TOOL).options().keySet();
                 helper.assertTrue(after.size() == before.size() && !after.equals(before), "affix replaced cleanly");
             }

@@ -11,6 +11,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 
 import com.moakiee.ae2lt.blockentity.OverloadDeviceWorkbenchBlockEntity;
+import com.moakiee.ae2lt.client.hub.DeviceHubScreen;
 import com.moakiee.ae2lt.client.machine.OverloadDeviceWorkbenchScreen;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModDataComponents;
@@ -18,15 +19,26 @@ import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.tiangong.Form;
 import com.moakiee.ae2lt.tiangong.PhaseSession;
 
-/** Walks the phase screen through its buttons, dialogs and pages, then the wheel. */
+/**
+ * Walks the workstation's phase screen, the assembly screen, the equipment's phase settings and the
+ * device hub through their buttons, dialogs and pages, then the wheel.
+ */
 @EventBusSubscriber(modid = "ae2lt", value = Dist.CLIENT)
 public final class PhaseClientProbe {
-    private static final String[] PAGES = {"STORAGE", "MINING", "MODULES", "ENCHANT", "PRESETS", "GROUPS", "WHEEL", "ORDERS"};
+    private static final String[] STATION = {"EQUIPMENT", "STORAGE", "ORDERS"};
+    private static final String[] CONFIG = {"PRESETS", "MINING", "MODULES", "ENCHANT", "GROUPS", "WHEEL"};
+    private static final String[] MOVED = {"MINING", "MODULES", "ENCHANT", "PRESETS", "GROUPS", "WHEEL"};
     private static int ticks, stage, wait, page;
     private static volatile boolean equipped;
 
     private static void shot(Minecraft mc, String name) {
         Screenshot.grab(mc.gameDirectory, name + ".png", mc.getMainRenderTarget(), ignored -> {});
+    }
+
+    /** Clicks the middle of an area with the mouse, so the screen's own event routing is what gets tested. */
+    private static boolean click(net.minecraft.client.gui.screens.Screen screen, net.minecraft.client.renderer.Rect2i area) {
+        return area != null && screen.mouseClicked(area.getX() + area.getWidth() / 2.0,
+                area.getY() + area.getHeight() / 2.0, 0);
     }
 
     @SubscribeEvent
@@ -52,6 +64,8 @@ public final class PhaseClientProbe {
                     player.getInventory().clearContent();
                     player.serverLevel().setBlockAndUpdate(pos, ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get().defaultBlockState());
                     player.setItemInHand(InteractionHand.MAIN_HAND, ModItems.TIANGONG.toStack());
+                    // The device hub opens for armor and the railgun, not for the tool alone.
+                    player.setItemInHand(InteractionHand.OFF_HAND, ModItems.ELECTROMAGNETIC_RAILGUN.toStack());
                     player.getInventory().add(ModItems.PHASE_MODULE.toStack());
                     player.getInventory().add(ModItems.MACE_FORM_MODULE.toStack());
                     var be = (OverloadDeviceWorkbenchBlockEntity) player.level().getBlockEntity(pos);
@@ -62,14 +76,23 @@ public final class PhaseClientProbe {
             }
             case 1 -> {
                 if (!equipped || screen == null) return;
-                shot(mc, "gear");
+                shot(mc, "station_equipment");
+                // A workstation handles items only; settings have moved to the equipment.
+                for (var moved : MOVED) {
+                    if (screen.hit("tab:" + moved)) {
+                        finish(mc, "Workstation still shows " + moved);
+                        return;
+                    }
+                }
                 // The attach button asks first; nothing may change until the dialog is confirmed.
-                if (!screen.hit("b:attach:")) finish(mc, "No attach button");
+                // The railgun in the other hand has an attach button of its own.
+                if (!screen.hit("b:attach:" + mc.player.getMainHandItem().getHoverName().getString()))
+                    finish(mc, "No attach button");
                 else next(16);
             }
             case 2 -> {
                 if (screen == null) return;
-                shot(mc, "confirm");
+                shot(mc, "station_confirm");
                 if (mc.player.getMainHandItem().has(ModDataComponents.PHASE_OWNER)) finish(mc, "Attached without confirmation");
                 else if (!screen.hit("confirm")) finish(mc, "No confirmation dialog");
                 else next(16);
@@ -80,13 +103,17 @@ public final class PhaseClientProbe {
                     finish(mc, "Phase module not installed");
                     return;
                 }
-                if (page < PAGES.length) {
-                    if (page > 0) shot(mc, PAGES[page - 1].toLowerCase(java.util.Locale.ROOT));
-                    screen.hit("tab:" + PAGES[page++]);
+                if (page > 0) shot(mc, "station_" + STATION[page - 1].toLowerCase(java.util.Locale.ROOT));
+                if (page < STATION.length) {
+                    if (!screen.hit("tab:" + STATION[page])) {
+                        finish(mc, "Workstation lacks " + STATION[page]);
+                        return;
+                    }
+                    page++;
                     wait = 8;
                     return;
                 }
-                shot(mc, "orders");
+                page = 0;
                 screen.hit("tab:STORAGE");
                 next(8);
             }
@@ -97,60 +124,97 @@ public final class PhaseClientProbe {
             }
             case 5 -> {
                 if (screen == null) return;
-                shot(mc, "stored");
+                shot(mc, "station_stored");
+                if (!screen.hit("back")) finish(mc, "No way back to assembly");
+                else next(20);
+            }
+            case 6 -> {
+                if (!(mc.screen instanceof OverloadDeviceWorkbenchScreen assembly)) return;
+                shot(mc, "assembly");
+                // The toolbar button of the assembly screen leads back to the workstation's phase screen.
+                if (!click(assembly, assembly.phaseButtonArea())) finish(mc, "No phase button on the assembly screen");
+                else next(20);
+            }
+            case 7 -> {
+                if (screen == null || !screen.station()) return;
+                if (!screen.hit("config")) finish(mc, "No way to the phase settings");
+                else next(20);
+            }
+            case 8 -> {
+                if (screen == null || screen.station()) return;
+                if (page > 0) shot(mc, "config_" + CONFIG[page - 1].toLowerCase(java.util.Locale.ROOT));
+                if (page == 0) {
+                    for (var kept : STATION) {
+                        if (screen.hit("tab:" + kept)) {
+                            finish(mc, "Phase settings show " + kept);
+                            return;
+                        }
+                    }
+                }
+                if (page < CONFIG.length) {
+                    if (!screen.hit("tab:" + CONFIG[page])) {
+                        finish(mc, "Phase settings lack " + CONFIG[page]);
+                        return;
+                    }
+                    page++;
+                    wait = 8;
+                    return;
+                }
                 screen.hit("tab:PRESETS");
                 next(8);
             }
-            case 6 -> {
+            case 9 -> {
                 // Saving asks for a name in a dialog of its own.
                 if (screen == null) return;
                 if (!screen.hit("row:保存")) finish(mc, "No save row");
                 else next(6);
             }
-            case 7 -> {
+            case 10 -> {
                 if (screen == null) return;
                 for (char c : "QA".toCharArray()) screen.charTyped(c, 0);
-                shot(mc, "ask");
+                shot(mc, "config_ask");
                 screen.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER, 0, 0);
                 next(16);
             }
-            case 8 -> {
+            case 11 -> {
                 if (screen == null) return;
                 if (!screen.hit("menu:QA")) finish(mc, "Phase was not saved");
                 else next(6);
             }
-            case 9 -> {
+            case 12 -> {
                 if (screen == null) return;
-                shot(mc, "menu");
+                shot(mc, "config_menu");
                 screen.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE, 0, 0);
                 next(6);
             }
-            case 10 -> {
+            case 13 -> {
                 if (screen == null) return;
-                if (!screen.hit("back")) finish(mc, "No way back to assembly");
+                if (!screen.hit("back")) finish(mc, "No way to the device hub");
                 else next(20);
             }
-            case 11 -> {
-                if (!(mc.screen instanceof OverloadDeviceWorkbenchScreen)) return;
-                shot(mc, "assembly");
-                next(6);
+            case 14 -> {
+                if (!(mc.screen instanceof DeviceHubScreen hub)) return;
+                shot(mc, "hub");
+                if (!click(hub, hub.phaseButtonArea())) finish(mc, "No phase button on the device hub");
+                else next(20);
             }
-            case 12 -> {
-                mc.player.closeContainer();
+            case 15 -> {
+                if (screen == null || screen.station()) return;
+                screen.onClose();
                 next(12);
             }
-            case 13 -> {
+            case 16 -> {
                 PhaseKeys.WHEEL.setDown(true);
                 next(25);
             }
-            case 14 -> {
+            case 17 -> {
                 if (!(mc.screen instanceof PhaseWheel wheel)) return;
                 shot(mc, "wheel");
                 wheel.mouseMoved(wheel.width / 2.0, wheel.height / 2.0 - 65);
                 wheel.mouseScrolled(0, 0, 0, -1);
                 next(12);
             }
-            case 15 -> {
+            case 18 -> {
                 if (!(mc.screen instanceof PhaseWheel wheel)) return;
                 shot(mc, "page2");
                 // The mace module was deposited above, so the first entry of this page works now.

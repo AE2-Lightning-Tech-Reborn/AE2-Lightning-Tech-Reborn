@@ -1,21 +1,30 @@
 package com.moakiee.ae2lt.client.phase;
 
-import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 import com.moakiee.ae2lt.celestweave.BaseCelestweaveArmorItem;
+import com.moakiee.ae2lt.client.widgets.ItemIconButton;
 import com.moakiee.ae2lt.item.railgun.ElectromagneticRailgunItem;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
 
-/** The side tab that leads from the assembly screen and the device hub to the phase screen. */
+/** The toolbar button that leads from the assembly screen and the device hub to the phase screen. */
 public final class PhaseEntry {
-    private static final int WIDTH = 22, HEIGHT = 22;
-
     private PhaseEntry() {}
+
+    /** An AE2 toolbar button; the caller docks it in a {@code SideButtonBar}. */
+    public static Button button(String tooltip, Runnable open) {
+        return new ItemIconButton(ModItems.PHASE_MODULE.get(), Component.translatable(tooltip), b -> open.run());
+    }
+
+    /** What recipe viewers must keep clear so the button stays visible and clickable. */
+    public static Rect2i area(Button button) {
+        return new Rect2i(button.getX() - 4, button.getY() - 4, button.getWidth() + 6, button.getHeight() + 8);
+    }
 
     private static boolean gear(ItemStack stack) {
         return stack.is(ModItems.TIANGONG) || stack.getItem() instanceof BaseCelestweaveArmorItem
@@ -40,18 +49,5 @@ public final class PhaseEntry {
     /** Some equipment of the player is attached to a phase bank. */
     public static boolean linked(Player player) {
         return any(player, stack -> gear(stack) && stack.has(ModDataComponents.PHASE_OWNER));
-    }
-
-    public static boolean hovered(int x, int y, double mouseX, double mouseY) {
-        return mouseX >= x && mouseX < x + WIDTH && mouseY >= y + 4 && mouseY < y + 4 + HEIGHT;
-    }
-
-    /** Draws the tab against the right edge of a screen whose top right corner is at x, y. */
-    public static void render(GuiGraphics gfx, Font font, int x, int y, int mouseX, int mouseY) {
-        boolean hover = hovered(x, y, mouseX, mouseY);
-        gfx.fill(x, y + 4, x + WIDTH, y + 4 + HEIGHT, 0xff80d9ef);
-        gfx.fill(x, y + 5, x + WIDTH - 1, y + 3 + HEIGHT, hover ? 0xff2c4e68 : 0xff14263a);
-        gfx.renderItem(ModItems.PHASE_MODULE.toStack(), x + 2, y + 7);
-        if (hover) gfx.renderTooltip(font, Component.translatable("ae2lt.phase.entry"), mouseX, mouseY);
     }
 }

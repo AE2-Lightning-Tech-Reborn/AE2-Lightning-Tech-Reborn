@@ -27,9 +27,15 @@ public final class PhasePackets {
     public static final int CANCEL = -6, CONFIRM = -7;
     /** Leaves the phase screen for the workstation's assembly screen, or for the device hub. */
     public static final int ASSEMBLY = -8;
+    /** Leaves the workstation's phase screen for the equipment's phase settings. */
+    public static final int CONFIG = -9;
 
+    /**
+     * A workstation shows the pages that move items: {@code EQUIPMENT} to {@code ORDERS}. The phase
+     * settings of the equipment show the rest. The client lists the pages that have rows.
+     */
     public enum Page {
-        EQUIPMENT, STORAGE, MINING, MODULES, ENCHANT, PRESETS, GROUPS, WHEEL, ORDERS
+        EQUIPMENT, STORAGE, FORGE, ORDERS, PRESETS, MINING, MODULES, ENCHANT, GROUPS, WHEEL
     }
 
     /** What the client asks the player for before it sends a button's action. */
@@ -97,16 +103,16 @@ public final class PhasePackets {
     }
 
     /** One equipment position in the strip above every page. */
-    public record Slot(Item icon, Component name, int state, boolean current, boolean scoped, int select, int scope) {
+    public record Slot(Item icon, Component name, int state, boolean current, int select) {
         private void write(RegistryFriendlyByteBuf buf) {
             buf.writeVarInt(Item.getId(icon));
             ComponentSerialization.STREAM_CODEC.encode(buf, name);
-            buf.writeInt(state).writeBoolean(current).writeBoolean(scoped).writeInt(select).writeInt(scope);
+            buf.writeInt(state).writeBoolean(current).writeInt(select);
         }
 
         private static Slot read(RegistryFriendlyByteBuf buf) {
             return new Slot(Item.byId(buf.readVarInt()), ComponentSerialization.STREAM_CODEC.decode(buf),
-                    buf.readInt(), buf.readBoolean(), buf.readBoolean(), buf.readInt(), buf.readInt());
+                    buf.readInt(), buf.readBoolean(), buf.readInt());
         }
     }
 

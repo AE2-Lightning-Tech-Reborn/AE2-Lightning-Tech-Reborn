@@ -409,7 +409,8 @@ public final class MythicIntegration {
         var setup = s.context.profile.get(gear);
         boolean manage = s.manages();
         if (!s.wheel) gemRows(s, menu, module, gear, setup, level, manage);
-        if (!s.context.linked(gear)) return;
+        // Affixes are chosen from the equipment; the workstation only handles what costs items.
+        if (s.station != null || !s.context.linked(gear)) return;
         affixRows(s, menu, module, gear, setup, level);
     }
 
@@ -419,6 +420,9 @@ public final class MythicIntegration {
         var config = setup.options();
         var form = formFor(gear, setup.tool());
         int sockets = socketCount(module);
+        // At a workstation these rows upgrade the module and refine gems; elsewhere they socket them.
+        boolean forge = s.station != null;
+        var page = forge ? Page.FORGE : Page.MODULES;
         int count = (int) config.keySet().stream().filter(k -> k.matches("gem/[0-4]"))
                 .filter(k -> Integer.parseInt(k.substring(4)) < sockets).count();
         Predicate<Request> upgrade = !manage || level >= 4 ? null : r -> {
@@ -445,7 +449,7 @@ public final class MythicIntegration {
             PhaseRuntime.notifyRestored(s.player.server, s.owner, s.context.bank);
             return true;
         };
-        menu.line(Page.MODULES, "myth", module.getItem(), tr("myth", (level + 1) * 20, count, sockets))
+        menu.line(page, "myth", module.getItem(), tr("myth", (level + 1) * 20, count, sockets))
                 .hint(tr(level == 4 ? "max_strength" : manage ? "strength_hint" : "strength_station")).state(1)
                 .button("upgrade", upgrade).add();
         int socketBase = module.getOrDefault(ModDataComponents.MYTHIC_SOCKET_BASE, BASE_SOCKETS);
@@ -470,11 +474,12 @@ public final class MythicIntegration {
             PhaseRuntime.notifyRestored(s.player.server, s.owner, s.context.bank);
             return true;
         };
-        menu.line(Page.MODULES, "myth", Apoth.Items.SIGIL_OF_SOCKETING.value(), tr("socket_count", sockets, SLOTS))
-                .hint(tr("socket_upgrade_hint")).state(sockets == SLOTS ? 1 : 0).button("socket", socketUpgrade).add();
+        menu.line(page, "myth", Apoth.Items.SIGIL_OF_SOCKETING.value(), tr("socket_count", sockets, SLOTS))
+                .hint(tr(forge ? "socket_upgrade_hint" : "strength_station")).state(sockets == SLOTS ? 1 : 0)
+                .button("socket", socketUpgrade).add();
         for (int i = 0; i < SLOTS; i++) {
             String key = "gem/" + i;
-            if (!config.containsKey(key)) continue;
+            if (forge || !config.containsKey(key)) continue;
             String id = config.get(key);
             var instance = gem(form, id, i);
             var name = stock.stream().filter(MythicIntegration::isGem).filter(g -> gemId(g).equals(id))
@@ -497,7 +502,7 @@ public final class MythicIntegration {
         int free = 0;
         while (free < sockets && config.containsKey("gem/" + free)) free++;
         boolean full = free == sockets;
-        menu.line(Page.MODULES, "gems", Items.HOPPER, tr("gem_filter")).hint(tr("gem_filter_hint"))
+        menu.line(page, "gems", Items.HOPPER, tr("gem_filter")).hint(tr("gem_filter_hint"))
                 .check(s.filterCompatibleGems)
                 .click(r -> { s.filterCompatibleGems = !s.filterCompatibleGems; return true; }).add();
         for (var groupEntry : byType.entrySet()) {
@@ -518,7 +523,7 @@ public final class MythicIntegration {
                         .append(groupName).append(" ×" + stacks.size())
                         .append(" (" + distinctPurities.size() + ")");
                 if (!anyCompatible) title.append(" · ").append(tr("unsupported"));
-                menu.line(Page.MODULES, "gems", representative.getItem(), title).hint(tr("gem_group_hint"))
+                menu.line(page, "gems", representative.getItem(), title).hint(tr("gem_group_hint"))
                         .state(anyCompatible ? (expanded ? 1 : 0) : -1)
                         .click(r -> {
                             s.expandedGemType = expanded ? "" : typeKey;
@@ -551,12 +556,12 @@ public final class MythicIntegration {
                 var title = Component.literal(prefix).append(original.getHoverName()).append(" ×" + total);
                 if (instance == null) title.append(" · ").append(knownGem(id, 0) ? tr("paused") : tr("unsupported"));
                 Predicate<Request> improve = !manage || total < 2 ? null : r -> improve(s, original);
-                var hint = tr("gem_hint").copy();
+                var hint = tr(forge ? "gem_forge_hint" : "gem_hint").copy();
                 if (instance != null) hint.append("\n").append(instance.getSocketBonusTooltip(tooltip(s)));
-                var line = menu.line(Page.MODULES, "gems", original.getItem(), title).hint(hint)
+                var line = menu.line(page, "gems", original.getItem(), title).hint(hint)
                         .state(instance == null ? -1 : 0);
-                if (add != null && !full) line.button("socket_gem", add);
-                if (add != null && full) for (int n = 1; n <= sockets; n++) line.menu("slot", n, add);
+                if (!forge && add != null && !full) line.button("socket_gem", add);
+                if (!forge && add != null && full) for (int n = 1; n <= sockets; n++) line.menu("slot", n, add);
                 line.button("improve", improve).add();
             }
         }

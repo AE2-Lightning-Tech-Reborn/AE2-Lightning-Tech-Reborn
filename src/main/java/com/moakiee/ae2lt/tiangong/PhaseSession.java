@@ -182,6 +182,11 @@ public final class PhaseSession {
             close(session);
             return;
         }
+        if (request.action() == PhasePackets.CONFIG) {
+            if (session.wheel || session.station == null) return;
+            open(player, null, false);
+            return;
+        }
         if (request.action() == PhasePackets.ASSEMBLY) {
             if (session.wheel || !session.validStation()) return;
             close(session);

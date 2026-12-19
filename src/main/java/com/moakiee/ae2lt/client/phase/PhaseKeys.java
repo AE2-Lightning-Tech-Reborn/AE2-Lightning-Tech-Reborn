@@ -79,8 +79,8 @@ public final class PhaseKeys {
         if (view.wheel()) {
             if (waiting && WHEEL.isDown() && mc.screen == null) mc.setScreen(new PhaseWheel(view));
             waiting = false;
-        } else if (mc.screen instanceof PhaseScreen screen) {
+        } else if (mc.screen instanceof PhaseScreen screen && screen.station() == view.station()) {
             screen.update(view);
-        } else if (mc.screen == null) mc.setScreen(new PhaseScreen(view));
+        } else if (mc.screen == null || mc.screen instanceof PhaseScreen) mc.setScreen(new PhaseScreen(view));
     }
 }
