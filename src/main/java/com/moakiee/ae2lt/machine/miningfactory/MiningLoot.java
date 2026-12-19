@@ -8,19 +8,24 @@ import com.moakiee.ae2lt.compat.mining.ApothicMiningLoot;
 import com.moakiee.ae2lt.compat.mining.BloodMagicMiningTool;
 import com.moakiee.ae2lt.compat.mining.SilentGearMiningTool;
 import net.minecraft.core.BlockPos;
-
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-
-
+import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** Loot-table evaluation only: no placed blocks, break events or tool mineBlock callbacks. */
 public final class MiningLoot {
+    private static final TagKey<Item> TINKERS_DURABILITY =
+            ItemTags.create(new ResourceLocation("tconstruct", "modifiable/durability"));
+
     private MiningLoot() {}
 
     public static boolean isPlane(ItemStack stack) {
@@ -97,6 +102,7 @@ public final class MiningLoot {
         ItemStack remainingTool = copyTool(installed);
         boolean plane = isPlane(installed);
         boolean damagesTool = !plane && state.getDestroySpeed(level, origin) != 0;
+        boolean tinkersTool = damagesTool && remainingTool.is(TINKERS_DURABILITY);
         var anointments = plane ? null : BloodMagicMiningTool.read(remainingTool);
         if (anointments != null) count = anointments.limit(count);
         int groups = Math.min(count, sampleBudget);
@@ -110,9 +116,12 @@ public final class MiningLoot {
             int actual = plane ? requested : 0;
             for (; actual < requested && isTool(remainingTool) && canHarvest(state, remainingTool); actual++) {
                 if (damagesTool) {
-                    // Cheap per-block durability evaluation preserves Unbreaking and stops at breakage.
-                    int damage = remainingTool.getItem() instanceof net.minecraft.world.item.SwordItem ? 2 : 1;
-                    if (remainingTool.hurt(damage, level.random, null)) {
+                    int damage = remainingTool.getItem() instanceof SwordItem ? 2 : 1;
+                    if (tinkersTool) {
+                        // Tinkers accepts a null holder and returns zero after applying its own modifiers.
+                        damage = remainingTool.getItem().damageItem(remainingTool, damage, null, ignored -> {});
+                    }
+                    if (damage > 0 && remainingTool.hurt(damage, level.random, null)) {
                         remainingTool.shrink(1);
                         remainingTool.setDamageValue(0);
                     }
