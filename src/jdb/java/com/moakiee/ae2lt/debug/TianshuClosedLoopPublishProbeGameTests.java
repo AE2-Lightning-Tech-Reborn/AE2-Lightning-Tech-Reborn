@@ -144,7 +144,7 @@ public final class TianshuClosedLoopPublishProbeGameTests {
         var storage = (TianshuPatternStorageBlockEntity) level.getBlockEntity((BlockPos) cooling.invoke(null, pos, direction, 0));
 
         var mdir = Direction.EAST;
-        var matrixPos = pos.offset(14, 0, 0);
+        var matrixPos = pos.offset(0, 0, 30);
         BlockPos patternPos = null;
         var portLocal = new BlockPos(6, 5, 3);
         for (var entry : com.moakiee.ae2lt.logic.craft.MatrixMultiblockTemplate.entries()) {
@@ -185,6 +185,7 @@ public final class TianshuClosedLoopPublishProbeGameTests {
         patterns.getInventory().setStackInSlot(0, enc);
         final var fMatrixPortPos = com.moakiee.ae2lt.logic.craft.MatrixMultiblockScanner.worldPos(matrixPos, portLocal, mdir);
         helper.runAfterDelay(10, () -> {
+            controller.scanNow();
             matrix.scanAndForm(net.neoforged.neoforge.common.util.FakePlayerFactory.getMinecraft(level));
             log("matrix formed=" + matrix.isFormed() + " tianshu formed=" + controller.isFormed());
             var mport = (com.moakiee.ae2lt.blockentity.MatrixPortBlockEntity) level.getBlockEntity(fMatrixPortPos);
