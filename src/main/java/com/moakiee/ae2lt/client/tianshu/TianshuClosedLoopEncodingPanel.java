@@ -19,6 +19,7 @@ import appeng.client.gui.widgets.AETextField;
 import appeng.client.gui.widgets.ActionButton;
 import appeng.client.gui.widgets.IconButton;
 import appeng.client.gui.widgets.Scrollbar;
+import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 import com.moakiee.ae2lt.item.ClosedLoopPatternItem;
 import com.moakiee.ae2lt.logic.tianshu.terminal.SeedRefillSync;
 import com.moakiee.ae2lt.menu.Ae2ltSlotSemantics;
@@ -329,19 +330,15 @@ final class TianshuClosedLoopEncodingPanel implements ICompositeWidget {
     }
 
     private int statusColor() {
-        if (menu.uploadState != 0) return menu.uploadState == 1 ? 0x228822 : 0xAA2222;
+        var style = screen.getStyle();
+        int error = style.getColor(PaletteColor.ERROR).toARGB();
+        if (menu.uploadState != 0) return menu.uploadState == 1 ? AE2GuiPalette.accent(style, 0x228822) : error;
         return switch (menu.seedRefillSync.state()) {
-            case SeedRefillSync.STATE_COMPLETE -> 0x228822;
-            case SeedRefillSync.STATE_NETWORK_MISSING -> 0xAA7700;
-            case SeedRefillSync.STATE_STORAGE_BLOCKED, SeedRefillSync.STATE_RETURN_BLOCKED,
-                    SeedRefillSync.STATE_MIXED -> 0xAA2222;
-            case SeedRefillSync.STATE_UNAVAILABLE -> 0xAA2222;
-            default -> switch (menu.closedLoopDraftStatus) {
-                case VALID, ENCODED -> 0x228822;
-                case EMPTY, NO_CANDIDATE -> screen.getStyle().getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
-                case MISSING_PRIMARY_OUTPUT -> 0xAA7700;
-                default -> 0xAA2222;
-            };
+            case SeedRefillSync.STATE_NONE ->
+                    TianshuClosedLoopPatternConfigScreen.draftStatusColor(style, menu.closedLoopDraftStatus);
+            case SeedRefillSync.STATE_COMPLETE -> AE2GuiPalette.accent(style, 0x228822);
+            case SeedRefillSync.STATE_NETWORK_MISSING -> AE2GuiPalette.accent(style, 0xAA7700);
+            default -> error;
         };
     }
 

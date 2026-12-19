@@ -23,6 +23,7 @@ import appeng.menu.me.common.GridInventoryEntry;
 import appeng.parts.encoding.EncodingMode;
 import appeng.api.stacks.AEItemKey;
 import guideme.PageAnchor;
+import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 import com.moakiee.ae2lt.logic.tianshu.terminal.ProcessingPatternEncodingType;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuEncodingMode;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuPatternUploadRouting;
@@ -38,7 +39,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
@@ -254,9 +255,8 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
         button.visible = visible;
         button.active = enabled;
         boolean armed = menu.processingEncodingType.includes(type);
-        button.setMessage(Component.translatable(
-                "ae2lt.tianshu.terminal.encoding." + key + ".short")
-                .withStyle(armed ? ChatFormatting.GREEN : ChatFormatting.WHITE));
+        var label = Component.translatable("ae2lt.tianshu.terminal.encoding." + key + ".short");
+        button.setMessage(armed ? label.withStyle(ChatFormatting.GREEN) : label);
         button.setTooltip(Tooltip.create(Component.translatable(
                 "ae2lt.tianshu.terminal.encoding." + key + (armed ? ".armed" : ""))));
     }
@@ -532,7 +532,7 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
     private record ProcessingMultiplierButton(AE2Button button, int factor, int shiftedFactor) {
     }
 
-    private static final class CompactAE2Button extends AE2Button {
+    private final class CompactAE2Button extends AE2Button {
         private static final float TEXT_SCALE = 0.65F;
 
         private CompactAE2Button(Component message, Button.OnPress onPress) {
@@ -540,24 +540,12 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
         }
 
         @Override
-        protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        protected void renderButtonText(GuiGraphics graphics, Font font, int margin, int color, int yOffset) {
             var message = getMessage();
-            setMessage(Component.empty());
-            super.renderWidget(graphics, mouseX, mouseY, partialTick);
-            setMessage(message);
-
-            var font = Minecraft.getInstance().font;
-            int color;
-            int yOffset;
-            if (!active) {
-                color = 0xFF413F54;
-                yOffset = -1;
-            } else if (isHovered()) {
-                color = 0xFF517497;
-                yOffset = 0;
-            } else {
-                color = 0xFFF2F2F2;
-                yOffset = 1;
+            // AE2 supplies the native button foreground and press offset. The disabled and
+            // highlighted sprites use dark lettering in the stock theme.
+            if (!active || isHovered()) {
+                color = AE2GuiPalette.accent(getStyle(), color);
             }
 
             float virtualWidth = getWidth() / TEXT_SCALE;

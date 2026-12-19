@@ -13,6 +13,7 @@ import appeng.client.gui.widgets.AETextField;
 import appeng.client.gui.widgets.Scrollbar;
 import appeng.client.gui.widgets.TabButton;
 import appeng.core.localization.ButtonToolTips;
+import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.InventoryMaintenanceBadge;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.InventoryMaintenanceStatus;
@@ -200,6 +201,7 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
     private void drawTopology(GuiGraphics graphics, int mouseX, int mouseY) {
         int start = scrollbar.getCurrentScroll();
         int end = Math.min(draft.reserves.size(), start + VISIBLE_ROWS);
+        int text = style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
         for (int index = start; index < end; index++) {
             int row = index - start;
             int y = FIRST_ROW_Y + row * ROW_HEIGHT;
@@ -213,13 +215,13 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
             graphics.renderItem(entry.key.wrapForDisplayOrFilter(), 11 + indent, y + 1);
             graphics.drawString(font,
                     font.plainSubstrByWidth(entry.key.getDisplayName().getString(), 69 - indent),
-                    31 + indent, y + 4, entry.craftable ? style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB() : style.getColor(PaletteColor.ERROR).toARGB(), false);
+                    31 + indent, y + 4, entry.craftable ? text : style.getColor(PaletteColor.ERROR).toARGB(), false);
             drawRightAligned(graphics, Component.literal(compactAmount(entry.key, entry.storedAmount)),
-                    125, y + 4, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB());
+                    125, y + 4, text);
             drawRightAligned(graphics, reserveText(entry.globalAmount, entry.globalMode),
-                    158, y + 4, entry.globalAmount == 0L ? style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB() : 0x245E91);
+                    158, y + 4, entry.globalAmount == 0L ? text : AE2GuiPalette.accent(style, 0x245E91));
             drawRightAligned(graphics, reserveText(entry.ruleAmount, entry.ruleMode),
-                    185, y + 4, entry.ruleAmount == 0L ? style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB() : 0x794D91);
+                    185, y + 4, entry.ruleAmount == 0L ? text : AE2GuiPalette.accent(style, 0x794D91));
         }
     }
 
@@ -382,12 +384,12 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
         return "ae2lt.tianshu.maintenance.status." + status.name().toLowerCase(Locale.ROOT);
     }
 
-    private static int statusColor(InventoryMaintenanceStatus status) {
+    private int statusColor(InventoryMaintenanceStatus status) {
         return switch (InventoryMaintenanceBadge.from(status)) {
-            case GREEN -> 0x2B8E43;
-            case YELLOW -> 0x9B6A16;
-            case RED -> 0xB2353B;
-            case GRAY -> 0x6E7379;
+            case GREEN -> AE2GuiPalette.accent(style, 0x2B8E43);
+            case YELLOW -> AE2GuiPalette.accent(style, 0x9B6A16);
+            case RED -> style.getColor(PaletteColor.ERROR).toARGB();
+            case GRAY -> style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
         };
     }
 
@@ -630,7 +632,8 @@ public final class TianshuMaintenanceRuleScreen<M extends MEStorageMenu & Tiansh
                                 33, y + 4, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
                         String stock = compactAmount(variant.key(), variant.storedAmount());
                         graphics.drawString(font, stock, 185 - font.width(stock), y + 4,
-                                variant.craftable() ? 0x2F6D3C : style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
+                                variant.craftable() ? AE2GuiPalette.accent(style, 0x2F6D3C)
+                                        : style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
                     }
                 } else {
                     var emptyText = Component.translatable(
