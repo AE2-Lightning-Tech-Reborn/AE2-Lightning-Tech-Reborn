@@ -24,11 +24,15 @@ public abstract class LightningBoltOriginMixin implements NaturalLightningOrigin
 
     @Override
     public boolean ae2lt$isNaturalWeatherLightning() {
-        return ((LightningBolt) (Object) this).getEntityData().get(ae2lt$naturalWeatherLightning);
+        SynchedEntityData data = ((LightningBolt) (Object) this).getEntityData();
+        return data.hasItem(ae2lt$naturalWeatherLightning) && data.get(ae2lt$naturalWeatherLightning);
     }
 
     @Override
     public void ae2lt$setNaturalWeatherLightning(boolean natural) {
-        ((LightningBolt) (Object) this).getEntityData().set(ae2lt$naturalWeatherLightning, natural);
+        SynchedEntityData data = ((LightningBolt) (Object) this).getEntityData();
+        if (data.hasItem(ae2lt$naturalWeatherLightning)) {
+            data.set(ae2lt$naturalWeatherLightning, natural);
+        }
     }
 }
