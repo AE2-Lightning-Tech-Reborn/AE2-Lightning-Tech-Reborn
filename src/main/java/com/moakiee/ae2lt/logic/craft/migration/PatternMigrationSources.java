@@ -1,6 +1,8 @@
 package com.moakiee.ae2lt.logic.craft.migration;
 
 import appeng.api.inventories.InternalInventory;
+import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingPatternBusBlockEntity;
+import com.sorrowmist.useless.compat.neoecoae.compact.entity.CompactF9BlockEntity;
 import appeng.api.networking.IGridNode;
 import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
 import appeng.blockentity.crafting.MolecularAssemblerBlockEntity;
@@ -58,15 +60,10 @@ final class PatternMigrationSources {
                     : () -> MigrationReflection.call(owner, "getCluster") == cluster && eaeBusy(cluster);
         }
         if (MigrationReflection.isType(type, COMPACT_F9)) {
-            return () -> {
-                Object network = MigrationReflection.call(owner, "compactNetworkCluster");
-                return network != null && ecoBusy(network);
-            };
+            return Compact.probe(owner);
         }
         if (MigrationReflection.isType(type, ECO_BUS)) {
-            Object controller = MigrationReflection.call(owner, "getCraftingController");
-            return controller == null ? null : () -> MigrationReflection.call(owner, "getCraftingController") == controller
-                    && ecoBusy(controller);
+            return Eco.probe(owner);
         }
         if (MigrationReflection.isType(type, EAE_ASSEMBLER)) return () -> eaeCrafterBusy(owner);
         if (owner instanceof MatrixPatternStorageBlockEntity storage) {
@@ -116,25 +113,10 @@ final class PatternMigrationSources {
         if (!seen.add(owner)) return List.of();
 
         if (MigrationReflection.isType(type, COMPACT_F9)) {
-            Object network = MigrationReflection.call(owner, "compactNetworkCluster");
-            Object exposedBus = MigrationReflection.field(owner, "exposedBus");
-            if (network == null || exposedBus == null) return List.of();
-            Object provider = MigrationReflection.call(owner, "compactPatternProvider");
-            BooleanSupplier attached = () -> MigrationReflection.field(owner, "exposedBus") == exposedBus
-                    && MigrationReflection.call(owner, "compactNetworkCluster") == network;
-            BooleanSupplier busy = () -> !attached.getAsBoolean() || ecoBusy(network);
-            var result = new ArrayList<PatternMigrationSource>();
-            for (var bus : (List<?>) MigrationReflection.call(provider, "buses"))
-                addEcoBus(owner, node, bus, attached, busy, result);
-            return result;
+            return Compact.sources(owner, node);
         }
         if (MigrationReflection.isType(type, ECO_BUS)) {
-            Object originalController = MigrationReflection.call(owner, "getCraftingController");
-            if (originalController == null) return List.of();
-            BooleanSupplier attached = () -> MigrationReflection.call(owner, "getCraftingController") == originalController;
-            var result = new ArrayList<PatternMigrationSource>();
-            addEcoBus(owner, node, owner, attached, () -> !attached.getAsBoolean() || ecoBusy(originalController), result);
-            return result;
+            return Eco.sources(owner, node);
         }
         if (owner instanceof MatrixPatternStorageBlockEntity storage) {
             var inventory = storage.getTerminalPatternInventory();
@@ -181,28 +163,68 @@ final class PatternMigrationSources {
         return List.of();
     }
 
-    private static void addEcoBus(Object owner, IGridNode node, Object bus, BooleanSupplier attached,
-            BooleanSupplier busy, List<PatternMigrationSource> result) {
-        boolean physicalApi = MigrationReflection.hasMethod(bus, "getPatternSlotInventory");
-        String inventoryMethod = physicalApi ? "getPatternSlotInventory" : "getTerminalPatternInventory";
-        var inventory = (InternalInventory) MigrationReflection.call(bus, inventoryMethod);
-        Object physical = MigrationReflection.field(bus, "inventory");
-        if (!(physical instanceof AppEngInternalInventory)
-                || !inventory.getClass().getName().equals(ECO_BUS + "$EffectivePatternInventory")) {
-            throw new IllegalStateException("No certified ECO physical inventory adapter");
+    private static final class Eco {
+        static BooleanSupplier probe(Object owner) {
+            var bus = (ECOCraftingPatternBusBlockEntity) owner;
+            var controller = bus.getCraftingController();
+            return controller == null ? null : () -> bus.getCraftingController() == controller
+                    && controller.getRunningThreadCount() > 0;
         }
-        boolean batching = MigrationReflection.hasMethod(bus, "beginPatternBatch")
-                && MigrationReflection.hasMethod(bus, "endPatternBatch");
-        result.add(source(owner, node, inventory,
-                () -> attached.getAsBoolean() && MigrationReflection.field(bus, "inventory") == physical
-                        ? (InternalInventory) MigrationReflection.call(bus, inventoryMethod) : null,
-                busy, 0, 0, inventory.size(), false,
-                () -> { if (batching) MigrationReflection.call(bus, "beginPatternBatch"); },
-                () -> { if (batching) MigrationReflection.call(bus, "endPatternBatch"); }));
+
+        static List<PatternMigrationSource> sources(Object owner, IGridNode node) {
+            var bus = (ECOCraftingPatternBusBlockEntity) owner;
+            var controller = bus.getCraftingController();
+            if (controller == null) {
+                return List.of();
+            }
+            BooleanSupplier attached = () -> bus.getCraftingController() == controller;
+            BooleanSupplier busy = () -> !attached.getAsBoolean() || controller.getRunningThreadCount() > 0;
+            return List.of(busSource(owner, node, bus, attached, busy));
+        }
+
+        static PatternMigrationSource busSource(
+                Object owner,
+                IGridNode node,
+                ECOCraftingPatternBusBlockEntity bus,
+                BooleanSupplier attached,
+                BooleanSupplier busy
+        ) {
+            var slots = bus.getPatternSlotInventory();
+            return source(
+                    owner, node, slots,
+                    () -> attached.getAsBoolean() ? bus.getPatternSlotInventory() : null,
+                    busy, 0, 0, slots.size(), false,
+                    bus::beginPatternBatch, bus::endPatternBatch
+            );
+        }
     }
 
-    private static boolean ecoBusy(Object controller) {
-        return ((Number) MigrationReflection.call(controller, "getRunningThreadCount")).longValue() > 0;
+    private static final class Compact {
+        static BooleanSupplier probe(Object owner) {
+            var host = (CompactF9BlockEntity) owner;
+            return () -> {
+                var network = host.compactNetworkCluster();
+                return network != null && network.getRunningThreadCount() > 0;
+            };
+        }
+
+        static List<PatternMigrationSource> sources(Object owner, IGridNode node) {
+            var host = (CompactF9BlockEntity) owner;
+            var network = host.compactNetworkCluster();
+            var buses = host.compactPatternProvider().buses();
+            if (network == null || buses.isEmpty()) {
+                return List.of();
+            }
+
+            BooleanSupplier attached = () -> host.compactNetworkCluster() == network
+                    && !host.compactPatternProvider().isEmpty();
+            BooleanSupplier busy = () -> !attached.getAsBoolean() || network.getRunningThreadCount() > 0;
+            var result = new ArrayList<PatternMigrationSource>();
+            for (var bus : buses) {
+                result.add(Eco.busSource(owner, node, bus, attached, busy));
+            }
+            return result;
+        }
     }
 
     private void addEaePattern(Object owner, IGridNode anchor, List<PatternMigrationSource> result) {
