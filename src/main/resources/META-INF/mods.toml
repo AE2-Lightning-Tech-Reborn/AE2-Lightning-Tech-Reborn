@@ -111,6 +111,20 @@ ordering = "AFTER"
 side = "CLIENT"
 
 [[dependencies."${mod_id}"]]
+modId = "neoecoae"
+mandatory = false
+versionRange = "[20.5.12,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies."${mod_id}"]]
+modId = "useless_mod"
+mandatory = false
+versionRange = "[20.2.5.6,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies."${mod_id}"]]
 modId = "thunderbolt"
 mandatory = true
 versionRange = "${thunderbolt_version_range}"

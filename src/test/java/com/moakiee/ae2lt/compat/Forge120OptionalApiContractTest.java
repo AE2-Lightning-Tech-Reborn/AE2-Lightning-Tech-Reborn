@@ -15,13 +15,13 @@ import org.objectweb.asm.tree.ClassNode;
 @EnabledIfSystemProperty(named = "ae2lt.apiAudit.enabled", matches = "true")
 class Forge120OptionalApiContractTest {
     @Test
-    void neoEcoForgeReleaseHasOrdinaryCpuButNoAllocatedFacade() throws Exception {
+    void neoEcoForgeReleaseProvidesCpuAndAllocatedBatches() throws Exception {
         var prefix = "cn/dancingsnow/neoecoae/api/me/";
         exists("neoeco", prefix + "ECOCraftingCPULogic.class");
-        missing("neoeco", prefix + "ECOFastPathFacade.class");
-        missing("neoeco", prefix + "ECOFastPathFacade$Reservation.class");
-        missing("neoeco", prefix + "ECOFastPathFacade$EnergyAccount.class");
-        missing("neoeco", prefix + "provider/ECOFastPathDispatchProvider.class");
+        exists("neoeco", prefix + "ECOFastPathFacade.class");
+        exists("neoeco", prefix + "ECOFastPathFacade$Reservation.class");
+        exists("neoeco", prefix + "ECOFastPathFacade$EnergyAccount.class");
+        exists("neoeco", prefix + "provider/ECOFastPathDispatchProvider.class");
         method("neoeco", prefix + "ECOCraftingCPULogic", "writeToNBT",
                 "(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/core/HolderLookup$Provider;)V", false);
         method("neoeco", prefix + "ECOCraftingCPULogic", "readFromNBT",
@@ -169,10 +169,6 @@ class Forge120OptionalApiContractTest {
 
     private static void exists(String id, String entry) throws IOException {
         try (var jar = jar(id)) { assertNotNull(jar.getEntry(entry), id + ": " + entry); }
-    }
-
-    private static void missing(String id, String entry) throws IOException {
-        try (var jar = jar(id)) { assertNull(jar.getEntry(entry), id + " now has " + entry + "; re-audit support"); }
     }
 
     private static ClassNode read(String id, String name) throws IOException {

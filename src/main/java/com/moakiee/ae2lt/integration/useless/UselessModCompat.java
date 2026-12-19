@@ -3,6 +3,7 @@ package com.moakiee.ae2lt.integration.useless;
 import appeng.api.stacks.GenericStack;
 import appeng.helpers.patternprovider.PatternContainer;
 import com.moakiee.ae2lt.logic.tianshu.terminal.OmniversalPatternDraft;
+import com.sorrowmist.useless.core.config.ConfigManager;
 import java.util.List;
 import java.util.function.Supplier;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -46,7 +47,10 @@ public final class UselessModCompat {
         return call(() -> UselessModPatternBridge.recipeGeneration(), -1L);
     }
 
-    /** Called by the optional JEI mixin with the viewer's exact catalog entry. */
+    public static boolean autoUploadEnabled() {
+        return call(() -> ConfigManager.isOmniversalPatternAutoUploadEnabled(), false);
+    }
+
     public static boolean isViewerRecipe(Object entry) {
         return call(() -> UselessModPatternBridge.isViewerRecipe(entry), false);
     }

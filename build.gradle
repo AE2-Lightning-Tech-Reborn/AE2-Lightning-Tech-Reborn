@@ -170,13 +170,21 @@ mixin {
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 repositories {
-    ivy {
-        name = 'UselessModReleases'
-        url = 'https://github.com/SorrowMist/UselessMod/releases/download'
-        patternLayout { artifact '[revision]/[artifact]-[revision].[ext]' }
-        metadataSources { artifact() }
-        content { includeModule 'com.sorrowmist.useless', 'useless_mod' }
+    def optionalRelease = { String groupId, String artifactId, String repo, String property ->
+        def localJar = providers.gradleProperty(property)
+        ivy {
+            name = artifactId + 'Releases'
+            url = localJar.isPresent() ? file(localJar.get()).parentFile.toURI()
+                    : uri("https://github.com/" + repo + "/releases/download")
+            patternLayout {
+                artifact(localJar.isPresent() ? file(localJar.get()).name : '[revision]/[artifact]-[revision].[ext]')
+            }
+            metadataSources { artifact() }
+            content { includeModule groupId, artifactId }
+        }
     }
+    optionalRelease('com.sorrowmist.useless', 'useless_mod', 'SorrowMist/UselessMod', 'uselessCompileJar')
+    optionalRelease('cn.dancingsnow', 'neoecoae', 'DancingSnow0517/NeoECOAEExtension', 'neoEcoCompileJar')
     mavenLocal()
     if (githubPackagesUser && githubPackagesToken) {
         maven {
@@ -250,6 +258,10 @@ repositories {
 
 dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+    compileOnly fg.deobf("cn.dancingsnow:neoecoae:20.5.12-beta")
+    // ECO pattern buses implement LDLib's synchronization interfaces.
+    def ldlib = providers.gradleProperty("ldlibCompileJar")
+    compileOnly(ldlib.isPresent() ? files(ldlib.get()) : "maven.modrinth:B1CBVXHX:YSOP0G6O")
     compileOnly fg.deobf("com.sorrowmist.useless:useless_mod:${useless_version}")
     if ((findProperty('enable_useless_runtime') ?: 'false').toBoolean()) {
         runtimeOnly fg.deobf("com.sorrowmist.useless:useless_mod:${useless_version}")

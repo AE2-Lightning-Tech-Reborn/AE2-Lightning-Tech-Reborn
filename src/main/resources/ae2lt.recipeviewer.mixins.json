@@ -15,8 +15,7 @@
     "emi.EmiRecipeTransferResultAccessor",
     "jeisupply.JeiWirelessSupplyMixin",
     "jeisupply.JeiWirelessSupplyServiceMixin",
-    "jei.JeiRecipesGuiAccessor",
-    "useless.OmniversalPatternJeiTransferMixin"
+    "jei.JeiRecipesGuiAccessor"
   ],
   "injectors": {
     "defaultRequire": 0

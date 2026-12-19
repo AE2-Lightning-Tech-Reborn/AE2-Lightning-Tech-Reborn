@@ -114,11 +114,11 @@ class NeoEcoAllocatedApiTest {
 
     @Test
     @EnabledIfSystemProperty(named = "ae2lt.apiAudit.enabled", matches = "true")
-    void actualForgeReleaseHasNoAllocatedBridge() throws Exception {
+    void actualForgeReleaseSupportsAllocatedBatches() throws Exception {
         var jar = Path.of(System.getProperty("ae2lt.apiAudit.neoeco"));
         try (var loader = new URLClassLoader(new URL[]{jar.toUri().toURL()}, getClass().getClassLoader())) {
             assertNotNull(loader.getResource("cn/dancingsnow/neoecoae/api/me/ECOCraftingCPULogic.class"));
-            assertNull(loadApi(loader));
+            assertNotNull(loadApi(loader));
         }
     }
 

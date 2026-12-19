@@ -2381,11 +2381,20 @@ public class TianshuPatternEncodingTermMenu extends PatternEncodingTermMenu impl
             omniversalStatus = "ae2lt.tianshu.omniversal.encoded";
             uploadState = 0;
             rememberAutoUploadPattern(inventory.getStackInSlot(0));
-            triggeredUploadAck++;
+            acknowledgeOmniversalEncoding();
         } finally {
             ae2EncodingInProgress = false;
             if (staged) returnStagedBlankPatternToNetwork();
             broadcastChanges();
+        }
+    }
+
+    private void acknowledgeOmniversalEncoding() {
+        if (UselessModCompat.autoUploadEnabled()) {
+            uploadEncodedPattern();
+        }
+        if (uploadState != 1) {
+            triggeredUploadAck++;
         }
     }
 

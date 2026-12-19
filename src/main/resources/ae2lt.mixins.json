@@ -19,7 +19,6 @@
     "InscriberProcessorRecipeLoaderMixin",
     "ServerLevelMixin",
     "LightningBoltOriginMixin",
-    "neoecoae.NeoEcoLightningTransformMixin",
     "WirelessTerminalCoverageMixin",
     "WirelessEnergyTargetRemovalMixin",
     "WirelessEnergyMachineTickMixin",
