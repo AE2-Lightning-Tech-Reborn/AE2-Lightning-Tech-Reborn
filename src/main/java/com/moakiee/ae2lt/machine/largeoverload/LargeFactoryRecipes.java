@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.machine.largeoverload;
 
+import cn.dancingsnow.neoecoae.recipe.IntegratedWorkingStationRecipe;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
@@ -8,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.lang.ref.WeakReference;
 import java.util.WeakHashMap;
+import java.util.function.Predicate;
 import net.minecraft.world.item.crafting.RecipeType;
 
 import appeng.api.config.PowerUnits;
@@ -31,6 +33,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod.EventBusSubscriber;
 import net.minecraftforge.event.TagsUpdatedEvent;
 import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fml.ModList;
 
 import static com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRecipeAccess.Process.*;
 
@@ -220,27 +223,43 @@ public final class LargeFactoryRecipes {
             energy = recipe.energyPerCycle();
             lightning = LargeFactoryLightningCost.ordinary(recipe.lightningTier(), recipe.lightningCost());
             catalyst = recipe::catalystMatches;
+        } else if (process == INTEGRATED_WORKSTATION) {
+            if (!ModList.get().isLoaded("neoecoae")
+                    || !(r instanceof IntegratedWorkingStationRecipe recipe)) {
+                return null;
+            }
+            for (var input : recipe.inputItems()) {
+                inputs.add(item(input.ingredient(), input.count()));
+            }
+            var fluid = recipe.inputFluid();
+            if (fluid != null && fluid.amount() > 0) {
+                Predicate<FluidStack> ingredient = fluid.ingredient()::test;
+                inputs.add(new LargeFactoryRecipe.Requirement(
+                        key -> key instanceof AEFluidKey fluidKey && ingredient.test(fluidKey.toStack(1)),
+                        fluid.amount()
+                ));
+            }
+            outputs = outputs(List.of(recipe.itemOutput()), recipe.fluidOutput());
+            energy = aeEnergyToFE(recipe.energy(), true);
         } else {
             String expected = switch (process) {
-                case INTEGRATED_WORKSTATION -> "cn.dancingsnow.neoecoae.recipe.IntegratedWorkingStationRecipe";
                 case CRYSTAL_AGGREGATOR -> "io.github.lounode.ae2cs.common.recipe.crystal_aggregator.CrystalAggregatorRecipe";
                 case CRYSTAL_PULVERIZER -> "io.github.lounode.ae2cs.common.recipe.crystal_pulverizer.CrystalPulverizerRecipe";
                 case CIRCUIT_ETCHER -> "io.github.lounode.ae2cs.common.recipe.circuit_etcher.CircuitEtcherRecipe";
                 default -> "";
             };
-            if (!r.getClass().getName().equals(expected)) throw new IllegalArgumentException("unrecognized recipe implementation");
-            if (process == INTEGRATED_WORKSTATION) {
-                for (Object value : (List<?>) call(r, "inputItems")) inputs.add(sized(value));
-                var fluid = call(r, "inputFluid");
-                if (fluid != null && ((Number) call(fluid, "amount")).intValue() > 0) inputs.add(fluid(fluid));
-                outputs = outputs(List.of((ItemStack) call(r, "itemOutput")), (FluidStack) call(r, "fluidOutput"));
-                energy = aeEnergyToFE(((Number) call(r, "energy")).longValue(), true);
-            } else {
-                if (process == CRYSTAL_PULVERIZER) inputs.add(sized(call(r, "input")));
-                else for (Object value : (List<?>) call(r, "required")) inputs.add(sized(value));
-                outputs = outputs(List.of((ItemStack) call(r, "result")), FluidStack.EMPTY);
-                energy = aeEnergyToFE(((Number) call(r, "energyCost")).longValue(), false);
+            if (!r.getClass().getName().equals(expected)) {
+                throw new IllegalArgumentException("unrecognized recipe implementation");
             }
+            if (process == CRYSTAL_PULVERIZER) {
+                inputs.add(sized(call(r, "input")));
+            } else {
+                for (Object value : (List<?>) call(r, "required")) {
+                    inputs.add(sized(value));
+                }
+            }
+            outputs = outputs(List.of((ItemStack) call(r, "result")), FluidStack.EMPTY);
+            energy = aeEnergyToFE(((Number) call(r, "energyCost")).longValue(), false);
         }
         if (inputs.isEmpty() || outputs.isEmpty()) {
             return null;
@@ -300,19 +319,6 @@ public final class LargeFactoryRecipes {
     }
     private static LargeFactoryRecipe.Requirement item(Ingredient ingredient, long count) {
         return new LargeFactoryRecipe.Requirement(k -> k instanceof AEItemKey item && ingredient.test(item.toStack()), count);
-    }
-    private static LargeFactoryRecipe.Requirement fluid(Object sized) throws ReflectiveOperationException {
-        Object ingredient = call(sized, "ingredient");
-        var test = ingredient.getClass().getMethod("test", FluidStack.class);
-        long amount = ((Number) call(sized, "amount")).longValue();
-        return new LargeFactoryRecipe.Requirement(key -> {
-            if (!(key instanceof AEFluidKey fluid)) return false;
-            try {
-                return Boolean.TRUE.equals(test.invoke(ingredient, fluid.toStack(1)));
-            } catch (ReflectiveOperationException failure) {
-                return false;
-            }
-        }, amount);
     }
     private static LargeFactoryRecipe.Requirement exact(AEKey key, long amount) {
         return new LargeFactoryRecipe.Requirement(key::equals, amount);
