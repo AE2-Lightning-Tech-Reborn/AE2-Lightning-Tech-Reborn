@@ -75,6 +75,8 @@ public final class AlphaPortTestMod {
         add("wireless_access_point_binding", "wireless_binding", 100, com.moakiee.ae2lt.debug.TianshuCraftingGameTests::wirelessAccessPointBinding);
         add("upload_wired_full_target_retains_encoded_pattern", "upload", 150, com.moakiee.ae2lt.debug.TianshuPatternUploadGameTests::wiredFullTargetRetainsEncodedPattern);
         add("upload_wireless_full_target_retains_encoded_pattern", "upload", 150, com.moakiee.ae2lt.debug.TianshuPatternUploadGameTests::wirelessFullTargetRetainsEncodedPattern);
+        add("clprobe_matrix", "clprobe", 300, helper -> { try { com.moakiee.ae2lt.debug.TianshuClosedLoopPublishProbeGameTests.publishViaMatrix(helper); } catch (Exception e) { throw new RuntimeException(e); } });
+        add("clprobe_publish", "clprobe", 200, helper -> { try { com.moakiee.ae2lt.debug.TianshuClosedLoopPublishProbeGameTests.publish(helper); } catch (Exception e) { throw new RuntimeException(e); } });
         add("seed_reconcile_through_real_controller_and_me_network", "seed", 200, helper -> { try { com.moakiee.ae2lt.debug.TianshuSeedRefillGameTests.reconcileThroughRealControllerAndMeNetwork(helper); } catch (Exception e) { throw new RuntimeException(e); } });
         add("quantum_pattern_menu_survives_stale_bridge", "quantum", 100, helper -> { try { com.moakiee.ae2lt.debug.TianshuQuantumBridgeGameTests.patternMenuSurvivesStaleBridge(helper); } catch (Exception e) { throw new RuntimeException(e); } });
         add("quantum_crafting_menu_survives_stale_bridge", "quantum", 100, helper -> { try { com.moakiee.ae2lt.debug.TianshuQuantumBridgeGameTests.craftingMenuSurvivesStaleBridge(helper); } catch (Exception e) { throw new RuntimeException(e); } });
@@ -148,7 +150,7 @@ public final class AlphaPortTestMod {
         for (var spec : TESTS) {
             String groupFilter = System.getProperty("ae2lt.alphaPortTestGroup", "");
             if (!groupFilter.isEmpty() && !groupFilter.equals(spec.group)) continue;
-            var template = java.util.Set.of("workstation", "seed", "quantum", "upload", "wireless_binding").contains(spec.group) ? Identifier.fromNamespaceAndPath("ae2lt", "workstation_test") : Identifier.fromNamespaceAndPath(switch (spec.group) {
+            var template = java.util.Set.of("workstation", "seed", "clprobe", "quantum", "upload", "wireless_binding").contains(spec.group) ? Identifier.fromNamespaceAndPath("ae2lt", "workstation_test") : Identifier.fromNamespaceAndPath(switch (spec.group) {
                 case "appgen" -> "ae2lt_alpha_port";
                 case "fluid" -> "ae2lt_catalyzer";
                 case "railgun" -> "ae2lt_railgun";

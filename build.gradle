@@ -153,6 +153,7 @@ sourceSets {
                 'com/moakiee/ae2lt/debug/TianshuCellScrollFixture.java',
                 'com/moakiee/ae2lt/debug/JeiWirelessSupplyGameTests.java',
                 'com/moakiee/ae2lt/debug/TianshuSeedRefillGameTests.java',
+                'com/moakiee/ae2lt/debug/TianshuClosedLoopPublishProbeGameTests.java',
                 'com/moakiee/ae2lt/debug/TianshuQuantumBridgeGameTests.java',
                 'com/moakiee/ae2lt/logic/railgun/RailgunCombatGameTests.java',
                 'com/moakiee/ae2lt/blockentity/CrystalCatalyzerFluidGameTests.java',
