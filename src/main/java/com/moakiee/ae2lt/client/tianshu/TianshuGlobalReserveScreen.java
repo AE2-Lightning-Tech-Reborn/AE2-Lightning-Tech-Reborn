@@ -12,6 +12,7 @@ import appeng.client.gui.widgets.Scrollbar;
 import appeng.client.gui.widgets.TabButton;
 import appeng.core.localization.ButtonToolTips;
 import appeng.core.localization.GuiText;
+import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.InventoryMaintenanceBadge;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.InventoryMaintenanceStatus;
@@ -282,7 +283,8 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
                     ? compactAmount(summary.key(), summary.upperThreshold())
                     : formatReserve(summary.globalReserve());
             drawRightAligned(graphics, finalValue, VALUE_COLUMN_RIGHT, y + 6,
-                    view == View.RESERVES && summary.globalReserve() != 0L ? 0x245E91 : style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB());
+                    view == View.RESERVES && summary.globalReserve() != 0L
+                            ? AE2GuiPalette.accent(style, 0x245E91) : style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB());
         }
 
         if (!menu.isMaintenanceAvailable()) {
@@ -640,7 +642,8 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
                                 33, y + 4, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
                         String stock = compactAmount(variant.key(), variant.storedAmount());
                         graphics.drawString(font, stock, 185 - font.width(stock), y + 4,
-                                variant.craftable() ? 0x2F6D3C : style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
+                                variant.craftable() ? AE2GuiPalette.accent(style, 0x2F6D3C)
+                                        : style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
                     }
                 } else {
                     var emptyText = Component.translatable(

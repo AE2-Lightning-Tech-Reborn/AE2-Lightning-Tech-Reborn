@@ -274,7 +274,7 @@ final class MultiblockPartsPanel {
             int textY = icon.y() + 5;
             drawFit(g, font, name(entry.block()), row.x() + 24, textY, qtyX - (row.x() + 24) - 4,
                     isolated ? ACCENT : INK);
-            g.drawString(font, qty, qtyX, textY, isolated ? ACCENT : ACTIVE, false);
+            g.drawString(font, qty, qtyX, textY, textColor(isolated ? ACCENT : ACTIVE), false);
         }
     }
 
@@ -288,7 +288,7 @@ final class MultiblockPartsPanel {
         backRect.draw(g, hoverBack ? GuiSprite.MULTIBLOCK_BADGE_HOVER : GuiSprite.MULTIBLOCK_BADGE);
         Icon.BACK.getBlitter().dest(backRect.x() + 1, backRect.y()).blit(g);
         drawFit(g, font, backLabel, backRect.x() + 17, backRect.y() + 4, backRect.w() - 20, ACCENT);
-        g.drawString(font, details, detailsX, header.y() + 4, MUTED, false);
+        g.drawString(font, details, detailsX, header.y() + 4, textColor(MUTED), false);
     }
 
     private void drawDetailsBody(GuiGraphics g, Font font) {
@@ -312,7 +312,7 @@ final class MultiblockPartsPanel {
         drawFit(g, font, position(selected).getString(), padX, topY + 26, body.w() - 10, ACCENT);
 
         boolean fixed = alternatives.isEmpty() && !allowsAir();
-        g.drawString(font, tr(fixed ? "fixed" : "replacements"), padX, topY + 41, fixed ? MUTED : INK, false);
+        g.drawString(font, tr(fixed ? "fixed" : "replacements"), padX, topY + 41, textColor(fixed ? MUTED : INK), false);
         for (int i = 0; i < alternatives.size(); i++) {
             var rect = slot(i);
             if (rect.bottom() <= body.bottom()) {
@@ -334,7 +334,7 @@ final class MultiblockPartsPanel {
             g.fill(padX, ruleY - 3, body.right() - 5, ruleY - 2, DIVIDER);
         }
         for (int i = scroll; i < Math.min(rules.size(), scroll + capacity); i++) {
-            g.drawString(font, rules.get(i), padX, ruleY + (i - scroll) * step, MUTED, false);
+            g.drawString(font, rules.get(i), padX, ruleY + (i - scroll) * step, textColor(MUTED), false);
         }
     }
 

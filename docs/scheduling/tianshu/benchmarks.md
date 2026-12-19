@@ -4,6 +4,8 @@
 
 测试环境：Minecraft 1.21.1、NeoForge 21.1.220、Java 21。以下命令均在仓库根目录 PowerShell 执行。
 
+当前天枢不再为普通 AE2 样板供应器提供自适应倍增。下方普通供应器阵列的 ON 数据记录于该功能移除之前，只作为历史结果保留，不能代表当前实现。复现命令已按当前代码整理，S1/S2 现在测量普通供应器的单份推送路径，无法重现历史 ON 对照数据。S3 使用过载样板供应器，其自适应倍增仍可用。页面中的性能数字均是各自记录时的快照，本次改动后没有重跑性能压测。
+
 ## 复现命令
 
 ```powershell
@@ -13,23 +15,22 @@
   --tests 'com.moakiee.ae2lt.crafting.timewheel.*'
 .\gradlew.bat --offline adaptiveBatchStress --rerun '-PproviderAcceptance=true'
 
-# 2. L3 真实世界 GameTest（天枢调度 + 无线整单交付 14 项 + 大整数订单 24 项）
+# 2. L3 真实世界 GameTest（天枢调度 + 无线整单交付 13 项 + 大整数订单 24 项）
 .\gradlew.bat --offline --no-configuration-cache -I scripts/tianshu-dispatch-test.init.gradle runGameTestServer
 .\gradlew.bat --offline --no-configuration-cache -I scripts/bigint-gametest.init.gradle runGameTestServer
 
 # 3. L4 20 TPS 限速专用服五档压测（S1/S2 普通供应器阵列）
-.\gradlew.bat --offline --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S1 -PtianshuNormalBatch=false -PtianshuBgMs=10 -PtianshuProviders=32 -PtianshuControlTicks=1200 -PtianshuWarmupTicks=200 -PtianshuSampleTicks=1400 runServer
-.\gradlew.bat --offline --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S1 -PtianshuNormalBatch=true  -PtianshuBgMs=10 -PtianshuProviders=32 -PtianshuControlTicks=1200 -PtianshuWarmupTicks=200 -PtianshuSampleTicks=1400 runServer
-.\gradlew.bat --offline --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S1 -PtianshuNormalBatch=true  -PtianshuBgMs=30 -PtianshuProviders=32 -PtianshuControlTicks=1200 -PtianshuWarmupTicks=200 -PtianshuSampleTicks=1400 runServer
-.\gradlew.bat --offline --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S2 -PtianshuNormalBatch=true  -PtianshuBgMs=40 -PtianshuBlockedJobs=40 -PtianshuFastJobs=8 -PtianshuControlTicks=1200 -PtianshuWarmupTicks=200 -PtianshuSampleTicks=1400 runServer
-.\gradlew.bat --offline --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S2 -PtianshuNormalBatch=true  -PtianshuBgMs=47 -PtianshuBlockedJobs=40 -PtianshuFastJobs=8 -PtianshuControlTicks=1200 -PtianshuWarmupTicks=200 -PtianshuSampleTicks=1400 runServer
-.\gradlew.bat --offline --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S2 -PtianshuNormalBatch=true  -PtianshuBgMs=55 -PtianshuBlockedJobs=40 -PtianshuFastJobs=8 -PtianshuControlTicks=1200 -PtianshuWarmupTicks=200 -PtianshuSampleTicks=1400 runServer
+.\gradlew.bat --offline --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S1 -PtianshuBgMs=10 -PtianshuProviders=32 -PtianshuControlTicks=1200 -PtianshuWarmupTicks=200 -PtianshuSampleTicks=1400 runServer
+.\gradlew.bat --offline --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S1 -PtianshuBgMs=30 -PtianshuProviders=32 -PtianshuControlTicks=1200 -PtianshuWarmupTicks=200 -PtianshuSampleTicks=1400 runServer
+.\gradlew.bat --offline --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S2 -PtianshuBgMs=40 -PtianshuBlockedJobs=40 -PtianshuFastJobs=8 -PtianshuControlTicks=1200 -PtianshuWarmupTicks=200 -PtianshuSampleTicks=1400 runServer
+.\gradlew.bat --offline --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S2 -PtianshuBgMs=47 -PtianshuBlockedJobs=40 -PtianshuFastJobs=8 -PtianshuControlTicks=1200 -PtianshuWarmupTicks=200 -PtianshuSampleTicks=1400 runServer
+.\gradlew.bat --offline --no-configuration-cache -I scripts/tianshu-dedicated-server-bench.init.gradle -PtianshuScenario=S2 -PtianshuBgMs=55 -PtianshuBlockedJobs=40 -PtianshuFastJobs=8 -PtianshuControlTicks=1200 -PtianshuWarmupTicks=200 -PtianshuSampleTicks=1400 runServer
 
 # 4. L4 20 TPS 限速专用服五档压测（S3 无线产线联调：4×64=256 台机器，供应器投料 + 接口独立回收）
 foreach ($load in 10, 30, 40, 47, 55) {
     .\gradlew.bat --offline --console=plain --no-configuration-cache `
       -I scripts/tianshu-dedicated-server-bench.init.gradle `
-      '-PtianshuScenario=S3' '-PtianshuNormalBatch=true' `
+      '-PtianshuScenario=S3' `
       '-PtianshuProviders=4' '-PtianshuTargets=64' "-PtianshuBgMs=$load" `
       '-PtianshuSetupTicks=120' '-PtianshuControlTicks=1200' `
       '-PtianshuWarmupTicks=200' '-PtianshuSampleTicks=1400' runServer
@@ -48,9 +49,11 @@ foreach ($load in 10, 30, 40, 47, 55) {
 | **L2 S1 单大单**（100,000 份，普通单推） | 17.45 ms/t · 19.70 MB/t · 100,000 扣电 | **~3.1 ms/t** · **13.38 MB/t** · **22 扣电** | 耗时 **-82%+** · 分配 **-32%** · 扣电 **-99.98%** |
 | **L2 S2 48 并发阻塞**（40 慢机 + 8 高速） | 2.14 ms/t · 1.09 MB/t · 5,000 空探 | **0.32 ms/t** · **0.57 MB/t** · **600 空探**（含交错窗口 760） | 耗时 **-85%** · 分配 **-48%** · 空探 **-88%** |
 | **L2 S3 512 任务共享原料停泊** | 436.71 ms/t · 193.92 MB/t · 3,932,160 误唤醒 | **0.20–0.30 ms/t** · **0.12 MB/t** · **0 误唤醒** | **>1,400× 加速** · 分配 **-99.94%** · **0 误唤醒** |
-| **L3 真实世界 GameTest** | — | **`tianshu-dispatch-test` 14/14**（含 4 组无线整单 2,049 交付）+ **`bigint-gametest` 24/24** | 隔离、热切换、NBT、闭环单份兜底与无线回收全绿 |
+| **L3 真实世界 GameTest** | — | **`tianshu-dispatch-test` 13/13**（含 4 组无线整单交付）+ **`bigint-gametest` 24/24** | 过载开关、注册适配器、订单优先级、旧 NBT 状态与无线回收全绿 |
 
-## 2. L4 20 TPS 专用服五档终验：普通供应器阵列（S1 / S2）
+## 2. 历史数据：普通供应器阵列曾开启自适应倍增（S1 / S2）
+
+本节数据是在普通供应器全局倍增仍存在时采集的。当前 S1/S2 代码不再包含该发配模式，ON 吞吐与 TPS 结果不可用于推断当前表现。
 
 参数：`setup=120 / control=1200 / warmup=200 / sample=1400`（32/48 台原版 `PatternProviderBlockEntity` + `Barrel`，`OverloadedController` 脊柱；第 60 tick 预热 1 份剥离一次性类加载）：
 
@@ -84,8 +87,8 @@ foreach ($load in 10, 30, 40, 47, 55) {
 ## 已验证未采纳的实验与收口边界
 
 - **同 tick `planOneCopy` 1-slot 引用缓存（已回退）**：S1 `bytesMean` 仅 -1.24%、S2 多样板 miss 反增 +1.5%，收益不足以抵消引用状态复杂度。
-- **无全局适配器时跳过 `TianshuNormalProviderBatchAdapter` tick 缓存（已回退）**：S1/S2 稳态 `meanDelta` 与 `bytesMean` 均在噪声内（<1%）无净改善。
+- **无全局适配器时跳过局部 tick 缓存（历史实验，已回退）**：S1/S2 稳态 `meanDelta` 与 `bytesMean` 均在噪声内（<1%）无净改善。
 - **物理边际边界**：
-  1. 普通供应器倍增开启时，扣除夹具 `stepExternalMachines`（0.23–0.67 ms）后天枢调度与局部适配器层净耗时已压至 **< 0.05–0.10 ms/tick**；剩余 ~1.09 MB/t（S1）/ ~580 KB/t（S2）分配下沉至 AE2 `ExternalStorageFacade` 与原版 `Barrel` 27 格 `ItemStack` 插入边界。
+  1. 普通供应器倍增开启时，扣除夹具 `stepExternalMachines`（0.23–0.67 ms）后天枢调度与局部适配器层净耗时已压至 **< 0.05–0.10 ms/tick**；剩余 ~1.09 MB/t（S1）/ ~580 KB/t（S2）分配下沉至 AE2 `ExternalStorageFacade` 与原版 `Barrel` 27 格 `ItemStack` 插入边界。这是历史测量结果。
   2. 256 台机器无线全速产线扣除模拟机器夹具（~0.12 ms/t）后净业务均值增量仅约 **0.21–0.29 ms/tick**。
-  3. 倍增关闭时单份 `pushPattern` 的分配中 >94% 来自 AE2 原版 `ICraftingProvider.pushPattern(pattern, KeyCounter[])` 公共 ABI 边界，开启开关后分配降低 98.6%。
+  3. 倍增关闭时单份 `pushPattern` 的分配中 >94% 来自 AE2 原版 `ICraftingProvider.pushPattern(pattern, KeyCounter[])` 公共 ABI 边界，开启开关后分配降低 98.6%。该 S1/S2 比较为历史数据。

@@ -223,7 +223,7 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
             for (int i = 0; i < rows.size() && i < 6; i++) {
                 var row = rows.get(i);
                 int rowY = ENTRY_PANEL_Y + 3 + i * ENTRY_ROW_H;
-                int rowColor = row.enabled() ? color : 0xFF777777;
+                int rowColor = row.enabled() ? color : style.getColor(PaletteColor.MUTED_TEXT_COLOR).toARGB();
                 Component statusText = fit(text("status." + row.status()), 54);
                 int statusW = font.width(statusText);
                 Component nameText = fit(row.output().what().getDisplayName(), Math.max(36, 146 - statusW - 4));

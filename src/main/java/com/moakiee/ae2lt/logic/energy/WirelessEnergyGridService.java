@@ -81,14 +81,32 @@ public final class WirelessEnergyGridService implements IGridService, IGridServi
     }
     /** Conservative maintenance allowance, shared with all output and request attempts. */
     long maintenanceReserveFe() {
-        if (grid == null || !WirelessEnergySettings.runningNetworkFeFallback.get()
+        if (grid == null
                 || !grid.getEnergyService().isNetworkPowered()
-                || !grid.getActiveMachines(com.moakiee.ae2lt.blockentity.AdvancedWirelessOverloadedControllerBlockEntity.class)
-                        .iterator().hasNext()) return 0;
+                || !hasEnabledController()) return 0;
         double rate = appeng.api.config.PowerUnit.FE.convertTo(appeng.api.config.PowerUnit.AE, 1);
         double raw = appeng.api.config.PowerMultiplier.CONFIG.multiply(Math.max(.1, grid.getEnergyService().getIdlePowerUsage()));
         if (!(rate > 0) || !Double.isFinite(rate) || !(raw > 0) || !Double.isFinite(raw)) return Long.MAX_VALUE;
-        return new AeEnergyBalance("0", () -> {}).neededFe(raw, rate);
+        // Normal AE, including energy shared through an overlay grid, takes priority.
+        // Do not count the FE fallback itself as normal power in this read-only check.
+        double normal = WirelessAeFallback.simulateNormalAe(grid, raw);
+        if (!Double.isFinite(normal) || normal < 0) return Long.MAX_VALUE;
+        if (normal >= raw) return 0;
+        return new AeEnergyBalance("0", () -> {}).neededFe(raw - normal, rate);
+    }
+    private boolean hasEnabledController() {
+        if (grid == null) return false;
+        for (var controller : grid.getActiveMachines(com.moakiee.ae2lt.blockentity.AdvancedWirelessOverloadedControllerBlockEntity.class)) {
+            if (!controller.isRemoved() && controller.isFeToAeEnabled()) return true;
+        }
+        return false;
+    }
+    long previewFallback(long tick, long request, int targetLimit, boolean maintenance) {
+        var current = budget != null && budget.tick == tick ? budget : new EnergyTickBudget(tick);
+        return current.previewVisits(request, targetLimit, !maintenance && hasEnabledController() ? 1 : 0);
+    }
+    long reserveFallback(long tick, long request, int targetLimit, boolean maintenance) {
+        return budget(tick).reserveVisits(request, targetLimit, !maintenance && hasEnabledController() ? 1 : 0);
     }
     long preview(long tick, long request, long feLimit, int targetLimit) {
         if (topologyPaused(tick)) return 0;

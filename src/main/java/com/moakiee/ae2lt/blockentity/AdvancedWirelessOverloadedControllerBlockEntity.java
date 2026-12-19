@@ -1,6 +1,8 @@
 package com.moakiee.ae2lt.blockentity;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -14,6 +16,29 @@ import com.moakiee.ae2lt.registry.ModBlocks;
  * unlimited per-receiver channel capacity (INF edge in max-flow).
  */
 public class AdvancedWirelessOverloadedControllerBlockEntity extends WirelessOverloadedControllerBlockEntity {
+
+    private static final String FE_TO_AE_ENABLED = "FeToAeEnabled";
+    private boolean feToAeEnabled = true;
+
+    public boolean isFeToAeEnabled() { return feToAeEnabled; }
+
+    public void setFeToAeEnabled(boolean enabled) {
+        if (feToAeEnabled == enabled) return;
+        feToAeEnabled = enabled;
+        setChanged();
+    }
+
+    @Override
+    public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
+        tag.putBoolean(FE_TO_AE_ENABLED, feToAeEnabled);
+    }
+
+    @Override
+    public void loadTag(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadTag(tag, registries);
+        feToAeEnabled = !tag.contains(FE_TO_AE_ENABLED) || tag.getBoolean(FE_TO_AE_ENABLED);
+    }
 
     public AdvancedWirelessOverloadedControllerBlockEntity(BlockPos pos, BlockState blockState) {
         super(ModBlockEntities.ADVANCED_WIRELESS_OVERLOADED_CONTROLLER.get(), pos, blockState);

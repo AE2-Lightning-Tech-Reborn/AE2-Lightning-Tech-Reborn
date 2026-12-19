@@ -39,7 +39,7 @@
     "ServerPlayerUndyingMixin",
     "ServerPlayerPhaseMovementMixin",
     "EntityPhaseMovementMixin",
-    "mobgrindingutils.EntityConveyorPhaseLockMixin",
+    "BlockStatePhaseMovementMixin",
     "CommandsPhaseTeleportMixin",
     "PlayerMayFlyMixin",
     "PlayerPhaseFlightMixin",

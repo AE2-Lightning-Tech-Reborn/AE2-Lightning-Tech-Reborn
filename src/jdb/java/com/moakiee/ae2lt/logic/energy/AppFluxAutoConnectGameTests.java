@@ -1,11 +1,11 @@
 package com.moakiee.ae2lt.logic.energy;
 
+import com.moakiee.ae2lt.item.ManualConnectionMode;
 import com.moakiee.ae2lt.item.OverloadedFrequencyCardItem;
-import com.moakiee.ae2lt.network.ToggleFrequencyCardAutoConnectPacket;
+import com.moakiee.ae2lt.network.CycleFrequencyCardModePacket;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.mojang.authlib.GameProfile;
-import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -38,13 +38,16 @@ public final class AppFluxAutoConnectGameTests {
                     case "enqueueWork" -> { ((Runnable) args[0]).run(); yield java.util.concurrent.CompletableFuture.completedFuture(null); }
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
-        var toggleFe = new ToggleFrequencyCardAutoConnectPacket(Optional.of(InteractionHand.MAIN_HAND), false, true);
-        ToggleFrequencyCardAutoConnectPacket.handle(toggleFe, context);
-        h.assertTrue(OverloadedFrequencyCardItem.getData(card).autoConnectEnergy() && !OverloadedFrequencyCardItem.getData(card).autoConnect(), "FE enable changed ME or failed");
-        h.assertTrue(OverloadedFrequencyCardItem.findAutoConnectEnergyCard(player).isPresent(), "enabled FE card not selected with AppFlux");
-        ToggleFrequencyCardAutoConnectPacket.handle(ToggleFrequencyCardAutoConnectPacket.forHand(InteractionHand.MAIN_HAND), context);
-        ToggleFrequencyCardAutoConnectPacket.handle(toggleFe, context);
-        h.assertTrue(!OverloadedFrequencyCardItem.getData(card).autoConnectEnergy() && OverloadedFrequencyCardItem.getData(card).autoConnect(), "FE disable changed ME or failed");
+        var data = OverloadedFrequencyCardItem.getData(card).withAutoConnectEnergy(true);
+        OverloadedFrequencyCardItem.setData(card, data);
+        var packet = new CycleFrequencyCardModePacket(InteractionHand.MAIN_HAND, true);
+        for (var mode : ManualConnectionMode.values()) {
+            CycleFrequencyCardModePacket.handle(packet, context);
+            h.assertTrue(OverloadedFrequencyCardItem.getData(card).equals(data.withManualMode(mode)),
+                    "mode cycling changed automatic settings");
+            h.assertTrue(OverloadedFrequencyCardItem.findAutoConnectEnergyCard(player).isPresent()
+                    && OverloadedFrequencyCardItem.findAutoConnectCard(player).isEmpty(), "manual mode affected placement");
+        }
         h.succeed();
     }
 }

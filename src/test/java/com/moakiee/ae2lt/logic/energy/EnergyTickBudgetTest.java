@@ -4,6 +4,23 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 
 class EnergyTickBudgetTest {
+    @Test void fallbackHasNoPerTickFeAmountQuotaAndSimulationDoesNotSpendVisits() {
+        var b = new EnergyTickBudget(1);
+        for (int i = 0; i < 100; i++) assertEquals(Long.MAX_VALUE, b.previewVisits(Long.MAX_VALUE, 3, 1));
+        assertEquals(Long.MAX_VALUE, b.reserveVisits(Long.MAX_VALUE, 3, 1));
+        assertEquals(Long.MAX_VALUE, b.reserveVisits(Long.MAX_VALUE, 3, 1));
+        assertEquals(0, b.reserveVisits(1, 3, 1));
+        assertEquals(Long.MAX_VALUE, b.reserveVisits(Long.MAX_VALUE, 3, 0));
+        assertEquals(0, b.reserveVisits(1, 3, 0));
+    }
+    @Test void fallbackIoVisitsRemainSharedAcrossSplitAndMerge() {
+        var a = new EnergyTickBudget(1); var b = new EnergyTickBudget(1);
+        a.reserveVisits(Long.MAX_VALUE, 3, 0); b.merge(a);
+        assertEquals(Long.MAX_VALUE, b.reserveVisits(Long.MAX_VALUE, 3, 0));
+        a.merge(b); a.merge(b);
+        assertEquals(Long.MAX_VALUE, a.reserveVisits(Long.MAX_VALUE, 3, 0));
+        assertEquals(0, b.reserveVisits(1, 3, 0));
+    }
     @Test void ordinaryWorkLeavesBothFeAndVisitForMaintenance() {
         var b = new EnergyTickBudget(1);
         assertEquals(1, b.reserve(1, 100, 3, 20, 1));

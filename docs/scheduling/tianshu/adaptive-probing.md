@@ -1,8 +1,8 @@
 # 自适应倍增探测机制
 
-[返回总览](README.md) · [CPU 调度机制](cpu-scheduling.md) · [普通供应器自适应倍增](normal-provider-adaptive-batch.md) · [基准复现与结果](benchmarks.md)
+[返回总览](README.md) · [CPU 调度机制](cpu-scheduling.md) · [基准复现与结果](benchmarks.md)
 
-本机制统一服务于过载样板供应器普通/无线模式以及天枢普通样板供应器自适应倍增，核心实现位于 [PushResult.java](../../../src/main/java/com/moakiee/ae2lt/logic/provider/PushResult.java)、[AE2NativeMachineAdapter.java](../../../src/main/java/com/moakiee/ae2lt/logic/provider/AE2NativeMachineAdapter.java)、[ProviderTarget.java](../../../src/main/java/com/moakiee/ae2lt/logic/provider/ProviderTarget.java) 与 [OverloadedPatternProviderLogic.java](../../../src/main/java/com/moakiee/ae2lt/logic/provider/OverloadedPatternProviderLogic.java)。
+本机制服务于过载样板供应器的普通/无线模式，核心实现位于 [PushResult.java](../../../src/main/java/com/moakiee/ae2lt/logic/provider/PushResult.java)、[AE2NativeMachineAdapter.java](../../../src/main/java/com/moakiee/ae2lt/logic/provider/AE2NativeMachineAdapter.java)、[ProviderTarget.java](../../../src/main/java/com/moakiee/ae2lt/logic/provider/ProviderTarget.java) 与 [OverloadedPatternProviderLogic.java](../../../src/main/java/com/moakiee/ae2lt/logic/provider/OverloadedPatternProviderLogic.java)。天枢对普通 AE2 供应器不再自建倍增适配。
 
 ## 一、透出精确容量提示 `maxFitHint` 与 `partialUnderOneCopy`
 

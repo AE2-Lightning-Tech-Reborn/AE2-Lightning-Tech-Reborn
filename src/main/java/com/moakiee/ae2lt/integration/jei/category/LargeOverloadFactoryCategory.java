@@ -13,7 +13,9 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AmountFormat;
 import appeng.api.stacks.GenericStack;
+import appeng.client.gui.style.PaletteColor;
 import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 import com.moakiee.ae2lt.client.gui.LargeStackCountRenderer;
 import com.moakiee.ae2lt.integration.jei.compat.ae2jeiintegration.AE2JeiIntegrationCompat;
 import com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryDisplayRecipe;
@@ -95,7 +97,6 @@ public final class LargeOverloadFactoryCategory implements IRecipeCategory<Large
 
     private static final int ENERGY_TEXT_Y = 68;
     private static final int LIGHTNING_TEXT_Y = 79;
-    private static final int TEXT_COLOR = 0xFF404040;
     private static final String AE2_JEI_INTEGRATION_MODID = "ae2jeiintegration";
 
     private final IDrawable icon;
@@ -469,21 +470,24 @@ public final class LargeOverloadFactoryCategory implements IRecipeCategory<Large
         }
 
         var font = Minecraft.getInstance().font;
+        var style = AE2GuiPalette.common();
+        int textColor = style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
+        int badgeColor = AE2GuiPalette.accent(style, 0xFF2A5B84);
         if (recipe.inputs().size() > MAX_VISIBLE_INPUTS) {
             String badge = "+" + (recipe.inputs().size() - MAX_VISIBLE_INPUTS);
-            guiGraphics.drawString(font, badge, 66, 52, 0xFF2A5B84, false);
+            guiGraphics.drawString(font, badge, 66, 52, badgeColor, false);
         }
         if (recipe.outputs().size() > MAX_VISIBLE_OUTPUTS) {
             String badge = "+" + (recipe.outputs().size() - MAX_VISIBLE_OUTPUTS);
-            guiGraphics.drawString(font, badge, 142 - font.width(badge) / 2, 54, 0xFF2A5B84, false);
+            guiGraphics.drawString(font, badge, 142 - font.width(badge) / 2, 54, badgeColor, false);
         }
 
         Component energyText = Component.translatable(
                 "jei.ae2lt.overload_processing.energy", compactEnergy(recipe.energy()));
-        guiGraphics.drawString(font, energyText, (WIDTH - font.width(energyText)) / 2, ENERGY_TEXT_Y, TEXT_COLOR, false);
+        guiGraphics.drawString(font, energyText, (WIDTH - font.width(energyText)) / 2, ENERGY_TEXT_Y, textColor, false);
 
         Component lightningText = lightningText(recipe);
-        guiGraphics.drawString(font, lightningText, (WIDTH - font.width(lightningText)) / 2, LIGHTNING_TEXT_Y, TEXT_COLOR, false);
+        guiGraphics.drawString(font, lightningText, (WIDTH - font.width(lightningText)) / 2, LIGHTNING_TEXT_Y, textColor, false);
     }
 
     @Override

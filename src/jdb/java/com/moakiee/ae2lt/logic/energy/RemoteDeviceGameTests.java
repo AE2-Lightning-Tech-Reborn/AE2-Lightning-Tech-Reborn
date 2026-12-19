@@ -45,6 +45,78 @@ public final class RemoteDeviceGameTests {
             List.of(new ManagementQuery.Token("interface", List.of())), 2, false, 1, 0);
 
     @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 100)
+    public static void frequencyBindingDeviceOpensNativeMenu(GameTestHelper h) {
+        standaloneMenu(h, ModBlocks.LIGHTNING_COLLECTOR.get(), com.moakiee.ae2lt.menu.LightningCollectorMenu.TYPE);
+    }
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 100)
+    public static void remoteMiningFactoryOpensNativeMenu(GameTestHelper h) {
+        standaloneMenu(h, ModBlocks.MINING_FACTORY.get(), com.moakiee.ae2lt.menu.MiningFactoryMenu.TYPE);
+    }
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 100)
+    public static void remoteLightningAssemblyChamberOpensNativeMenu(GameTestHelper h) {
+        standaloneMenu(h, ModBlocks.LIGHTNING_ASSEMBLY_CHAMBER.get(), com.moakiee.ae2lt.menu.LightningAssemblyChamberMenu.TYPE);
+    }
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 100)
+    public static void remoteLightningSimulationChamberOpensNativeMenu(GameTestHelper h) {
+        standaloneMenu(h, ModBlocks.LIGHTNING_SIMULATION_CHAMBER.get(), com.moakiee.ae2lt.menu.LightningSimulationChamberMenu.TYPE);
+    }
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 100)
+    public static void remoteOverloadProcessingFactoryOpensNativeMenu(GameTestHelper h) {
+        standaloneMenu(h, ModBlocks.OVERLOAD_PROCESSING_FACTORY.get(), com.moakiee.ae2lt.menu.OverloadProcessingFactoryMenu.TYPE);
+    }
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 100)
+    public static void remoteTeslaCoilOpensNativeMenu(GameTestHelper h) {
+        standaloneMenu(h, ModBlocks.TESLA_COIL.get(), com.moakiee.ae2lt.menu.TeslaCoilMenu.TYPE);
+    }
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 100)
+    public static void remoteAtmosphericIonizerOpensNativeMenu(GameTestHelper h) {
+        standaloneMenu(h, ModBlocks.ATMOSPHERIC_IONIZER.get(), com.moakiee.ae2lt.menu.AtmosphericIonizerMenu.TYPE);
+    }
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 100)
+    public static void remoteCrystalCatalyzerOpensNativeMenu(GameTestHelper h) {
+        standaloneMenu(h, ModBlocks.CRYSTAL_CATALYZER.get(), com.moakiee.ae2lt.menu.CrystalCatalyzerMenu.TYPE);
+    }
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 100)
+    public static void remoteOverloadDeviceWorkbenchOpensNativeMenu(GameTestHelper h) {
+        standaloneMenu(h, ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get(), com.moakiee.ae2lt.menu.OverloadDeviceWorkbenchMenu.TYPE);
+    }
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 100)
+    public static void remoteOverloadedPowerSupplyOpensNativeMenu(GameTestHelper h) {
+        if (ModBlocks.OVERLOADED_POWER_SUPPLY == null) { h.succeed(); return; }
+        standaloneMenu(h, ModBlocks.OVERLOADED_POWER_SUPPLY.get(), com.moakiee.ae2lt.menu.OverloadedPowerSupplyMenu.TYPE);
+    }
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 100)
+    public static void pigmeeProviderOpensNativeMenuWhenInstalled(GameTestHelper h) {
+        var id = net.minecraft.resources.ResourceLocation.parse("pigmeecraft:pigmee_pattern_provider");
+        if (!net.minecraft.core.registries.BuiltInRegistries.BLOCK.containsKey(id)) {
+            if (Boolean.getBoolean("ae2lt.requirePigmeeRemoteTest")) throw new AssertionError("Pigmee provider missing");
+            h.succeed(); return;
+        }
+        var block = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(id);
+        var menu = net.minecraft.core.registries.BuiltInRegistries.MENU.get(id);
+        h.assertTrue(menu != null, "Pigmee provider menu missing");
+        standaloneMenu(h, block, menu);
+    }
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 100)
+    public static void controllerToggleRequiresLiveMenuAndFrequencyAccess(GameTestHelper h) {
+        var f = base(h);
+        h.runAfterDelay(40, () -> {
+            f.menu.setFeToAe(false);
+            h.assertTrue(!f.host.isFeToAeEnabled(), "menu did not disable fallback");
+            h.runAfterDelay(2, () -> {
+                f.frequency.setSecurity(FrequencySecurityLevel.PRIVATE);
+                f.menu.setFeToAe(true);
+                h.assertTrue(!f.host.isFeToAeEnabled(), "revoked user changed controller setting");
+                h.runAfterDelay(2, () -> {
+                    f.frequency.setSecurity(FrequencySecurityLevel.PUBLIC);
+                    f.player.containerMenu = f.player.inventoryMenu;
+                    f.menu.setFeToAe(true);
+                    h.assertTrue(!f.host.isFeToAeEnabled(), "stale menu changed setting"); h.succeed();
+                });
+            });
+        });
+    }
+    @GameTest(templateNamespace = "ae2lt", template = "wireless_io_empty", timeoutTicks = 100)
     public static void nativeIoPortWithoutSubmenuHostOpensRemotely(GameTestHelper h) {
         standaloneMenu(h, AEBlocks.IO_PORT.block(), appeng.menu.implementations.IOPortMenu.TYPE);
     }
@@ -194,6 +266,17 @@ public final class RemoteDeviceGameTests {
         var targetPos = h.absolutePos(TARGET);
         var pos = new BlockPos(targetPos.getX(), 80, targetPos.getZ());
         nether.setChunkForced(pos.getX() >> 4, pos.getZ() >> 4, true);
+        // GameTest can advance hundreds of ticks while the Nether's neighboring chunks
+        // are still generating. AE2 only runs its first-tick callbacks in ticking chunks.
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++)
+            nether.getChunk((pos.getX() >> 4) + x, (pos.getZ() >> 4) + z);
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(appeng.util.Platform.areBlockEntitiesTicking(nether, pos),
+                        "waiting for the forced Nether chunk to tick"))
+                .thenExecute(() -> checkRemoteReceiver(h, f, nether, pos));
+    }
+
+    private static void checkRemoteReceiver(GameTestHelper h, Fixture f, ServerLevel nether, BlockPos pos) {
         nether.setBlockAndUpdate(pos, ModBlocks.WIRELESS_RECEIVER.get().defaultBlockState());
         h.getLevel().setBlockAndUpdate(pos, ModBlocks.WIRELESS_RECEIVER.get().defaultBlockState());
         var remote = (com.moakiee.ae2lt.blockentity.WirelessReceiverBlockEntity) nether.getBlockEntity(pos);

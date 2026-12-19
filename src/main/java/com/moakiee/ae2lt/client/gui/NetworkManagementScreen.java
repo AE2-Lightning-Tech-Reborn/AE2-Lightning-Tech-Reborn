@@ -43,14 +43,13 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
     private static final int COL_MUTED = 0xFF4A5068;
     private static final int COL_RATE = 0xFF144673;
     private static final int COL_LOADED = 0xFF1C6B34;
-    private static final int COL_UNLOADED = 0xFF8F2B23;
 
     private static final String[] WINDOWS = {"1t", "1s", "5s", "30s", "1min"};
     private static final String[] SORTS = {"name", "dimension", "type", "distance", "power"};
     private static final DecimalFormat RATE = new DecimalFormat("#,##0.##");
     private final AETextField search;
     private final Scrollbar scrollbar;
-    private final AE2Button sortButton, directionButton, groupButton, windowButton, disconnectButton, configureButton;
+    private final AE2Button sortButton, directionButton, groupButton, windowButton, disconnectButton, configureButton, feToAeButton;
     private final TabButton managementTab;
     private final java.util.EnumMap<ManagementMode, AE2Button> modeButtons = new java.util.EnumMap<>(ManagementMode.class);
     private final RowButton[] rowButtons = new RowButton[ManagementQuery.PAGE_SIZE];
@@ -130,6 +129,8 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
             if (!awaitingResponse && !energy() && row != null && row.canConfigure()) menu.clientConfigure(row.id());
         });
         configureButton.setTooltip(Tooltip.create(tr("configure_help")));
+        feToAeButton = widgets.addButton("fe_to_ae", Component.empty(), () -> menu.clientSetFeToAe(!menu.feToAeEnabled));
+        feToAeButton.setTooltip(Tooltip.create(tr("fe_to_ae_help")));
         for (int i = 0; i < rowButtons.length; i++) {
             final int index = i;
             rowButtons[i] = new RowButton(() -> select(index));
@@ -309,6 +310,9 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
         var selectedRow = selection();
         disconnectButton.visible = energy();
         disconnectButton.active = !awaitingResponse && selectedRow != null && selectedRow.canDisconnect();
+        feToAeButton.visible = energy() && menu.hasFeToAe;
+        feToAeButton.active = menu.canEditFeToAe;
+        feToAeButton.setMessage(tr(menu.feToAeEnabled ? "fe_to_ae_on" : "fe_to_ae_off"));
         configureButton.visible = !energy();
         configureButton.active = !awaitingResponse && !energy() && selectedRow != null && !selectedRow.group() && selectedRow.canConfigure();
         for (int i = 0; i < rowButtons.length; i++) {
@@ -345,7 +349,8 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
             graphics.drawString(font, msg, wellCenterX - font.width(msg) / 2, wellCenterY, textColor(), false);
         } else if (!error.isEmpty()) {
             Component msg = Component.translatable("ae2lt.wireless_energy." + error);
-            graphics.drawString(font, msg, wellCenterX - font.width(msg) / 2, wellCenterY, COL_UNLOADED, false);
+            graphics.drawString(font, msg, wellCenterX - font.width(msg) / 2, wellCenterY,
+                    style.getColor(PaletteColor.ERROR).toARGB(), false);
         } else if (snapshot != null && snapshot.rows().isEmpty()) {
             Component msg = tr("empty");
             graphics.drawString(font, msg, wellCenterX - font.width(msg) / 2, wellCenterY, textColor(), false);
@@ -467,9 +472,13 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
             boolean power = displayedView != null && displayedView.mode() == ManagementMode.ENERGY;
             String right = row.group() ? "×" + row.count() : power ? compactRate(row.rates()[window]) + " FE/t"
                     : row.kind().equals("connection") ? tr("state." + row.state()).getString() : "";
-            int rightColor = row.group() ? textColor()
-                    : power ? (row.rates()[window] > 0 ? COL_RATE : textColor())
-                    : row.state().equals("loaded") ? COL_LOADED : COL_UNLOADED;
+            int rightColor = textColor();
+            if (!row.group() && power && row.rates()[window] > 0) {
+                rightColor = AE2GuiPalette.accent(style, COL_RATE);
+            } else if (!row.group() && !power) {
+                rightColor = row.state().equals("loaded") ? AE2GuiPalette.accent(style, COL_LOADED)
+                        : style.getColor(PaletteColor.ERROR).toARGB();
+            }
             int rightX = x + width - 5 - font.width(right);
             int leftMaxW = right.isEmpty() ? (x + width - textX - 4) : Math.max(24, rightX - textX - 6);
             graphics.drawString(font, fit(name, leftMaxW), textX, y + 2, textColor(), false);

@@ -227,18 +227,22 @@ public final class BigCraftingService {
                 return;
             }
             if (job.waitingForMaterials()) return;
+            // Honor a previously accepted timed batch before switching execution modes.
+            if (job.readyAt >= 0) {
+                if (now < job.readyAt) return;
+                if (job.streamingBlock) job.commitMatrixStep();
+                else job.commitBlock();
+                changed();
+            }
+            if (!job.returning && host.isInstantCraftingEnabled()) {
+                if (!job.settleRemaining()) return;
+                changed();
+            }
+        }
+        if (!job.returning) {
             var matrices = new MatrixTargets();
             var exactTargets = new UselessBigIntegerCompat.Discovery(host.getGrid());
             while (!job.returning && !job.suspended && !job.dispatchFailed) {
-                // Old saves may contain an already accepted timed matrix batch. Complete it once,
-                // preserving its deadline; new matrix dispatches settle below in this same tick.
-                if (job.readyAt >= 0) {
-                    if (now < job.readyAt) return;
-                    if (job.streamingBlock) job.commitMatrixStep();
-                    else job.commitBlock();
-                    changed();
-                    continue;
-                }
                 if (job.streamingBlock && job.advanceStreaming()) {
                     rejectedProviders.clear();
                     changed();
@@ -329,7 +333,7 @@ public final class BigCraftingService {
 
     private boolean readyForProvider(BigCraftingJob order) {
         return job == order && order != null && !order.returning && !order.suspended
-                && !order.dispatchFailed && order.readyAt < 0 && available()
+                && !order.dispatchFailed && order.readyAt < 0 && available() && !host.isInstantCraftingEnabled()
                 && host.getLevel() != null && !budget.exhausted(host.getLevel().getGameTime())
                 && order.acceptedStep < order.current().steps().size()
                 && order.remainingStepCopies().signum() > 0;
@@ -382,8 +386,6 @@ public final class BigCraftingService {
                 if (job.returning || job.dispatchFailed) return false;
             }
         }
-        var pool = host.getTimeWheelCraftingCpuPool();
-        var normalProviderBatch = pool != null ? pool.normalProviderBatchEngine() : null;
         // Keep refusals visible to controllers that tick before this one on the next turn.
         if (!rejectedProviders.isEmpty()) rejectedProviders.clear();
         var priorities = ProviderOrderPriorities.find(host.getGrid(), nativeCrafting, job.orderPriority);
@@ -394,8 +396,7 @@ public final class BigCraftingService {
                     host.getLevel(), host.getGrid().getEnergyService(), this::changed)) return true;
             if (job.returning || job.dispatchFailed) return false;
             long received = providerDispatcher.dispatch(job, recipe, details, provider,
-                    host.getLevel(), host.getGrid().getEnergyService(), now, this::changed,
-                    normalProviderBatch);
+                    host.getLevel(), host.getGrid().getEnergyService(), now, this::changed);
             if (job.returning || job.dispatchFailed) return false;
             if (received > 0) return true;
             rejectedProviders.add(provider);

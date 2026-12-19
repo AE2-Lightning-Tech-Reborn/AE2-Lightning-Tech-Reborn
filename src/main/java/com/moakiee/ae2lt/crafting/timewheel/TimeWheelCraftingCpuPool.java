@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -39,6 +40,7 @@ import appeng.hooks.ticking.TickHandler;
 import com.moakiee.ae2lt.crafting.big.BigCraftingService;
 import com.moakiee.ae2lt.crafting.runtime.CraftingExecutionState;
 import com.moakiee.ae2lt.crafting.runtime.CraftingTickBudget;
+import com.moakiee.ae2lt.logic.tianshu.CpuInternalCoreProfile;
 import com.moakiee.thunderbolt.api.crafting.batch.BatchProviderAdapter;
 import com.moakiee.thunderbolt.core.crafting.batch.TickProviderDispatchSchedule;
 import com.moakiee.thunderbolt.core.crafting.plan.LoopCraftingPlan;
@@ -56,22 +58,29 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
     private static final String TAG_ID = "id";
     private static final String TAG_RESERVED_BYTES = "reservedBytes";
     private static final String TAG_STATE = "state";
+    private static final String TAG_TEMPORARY_LIMITS = "creativeBoost";
 
     private final TimeWheelCraftingCpuPoolHost host;
     @Nullable private final BigCraftingService standaloneExact;
     private final Map<UUID, PoolEntry> activeCpus = new LinkedHashMap<>();
 
-    private long totalStorage;
-    private int sharedCoProcessors;
-    private long maxCopiesPerTick;
-    private boolean unboundedBatch;
+    private record Limits(long storage, int coProcessors, long copiesPerTick, boolean unbounded) {
+        Limits {
+            if (storage < 0L) throw new IllegalArgumentException("Total crafting storage must not be negative.");
+            if (coProcessors < 0) throw new IllegalArgumentException("Shared co-processors must not be negative.");
+            copiesPerTick = Math.max(1L, copiesPerTick);
+        }
+    }
+
+    private Limits baseLimits;
+    private Limits limits;
+    @Nullable private CpuInternalCoreProfile temporaryProfile;
+    private boolean recheckTemporaryLimits;
     private boolean fastPlanningEnabled = true;
     private long remainingStorage;
     private boolean cpuListChanged;
-    private boolean normalProviderAdaptiveBatchEnabled;
-    @Nullable
-    private TianshuNormalProviderBatchAdapter normalProviderBatchAdapter;
-    private long adapterEpoch;
+    private final TianshuGlobalBatchProviderAdapter globalBatchProviderAdapter =
+            new TianshuGlobalBatchProviderAdapter();
     private final CraftingExecutionState execution = new CraftingExecutionState();
     private final CraftingTickBudget tickBudget = new CraftingTickBudget();
     private final TickProviderDispatchSchedule dispatchSchedule = new TickProviderDispatchSchedule();
@@ -83,20 +92,11 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
                                     int sharedCoProcessors,
                                     long maxCopiesPerTick,
                                     boolean unboundedBatch) {
-        if (totalStorage < 0L) {
-            throw new IllegalArgumentException("Total crafting storage must not be negative.");
-        }
-        if (sharedCoProcessors < 0) {
-            throw new IllegalArgumentException("Shared co-processors must not be negative.");
-        }
         this.host = host;
         var profile = host == null ? null : host.standaloneExactProfile();
         this.standaloneExact = profile == null ? null : new BigCraftingService(host, () -> profile);
-        this.totalStorage = totalStorage;
-        this.sharedCoProcessors = sharedCoProcessors;
-        this.maxCopiesPerTick = Math.max(1L, maxCopiesPerTick);
-        this.unboundedBatch = unboundedBatch;
-        this.remainingStorage = totalStorage;
+        baseLimits = limits = new Limits(totalStorage, sharedCoProcessors, maxCopiesPerTick, unboundedBatch);
+        remainingStorage = totalStorage;
         Ae2LtTimeWheelCraftingCpuLogic.preloadSubmitClasses();
     }
 
@@ -123,45 +123,8 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         fastPlanningEnabled = enabled;
     }
 
-    public long adapterEpoch() {
-        return adapterEpoch;
-    }
-
-    public void bumpAdapterEpoch() {
-        adapterEpoch++;
-    }
-
-    public boolean isNormalProviderAdaptiveBatchEnabled() {
-        return normalProviderAdaptiveBatchEnabled;
-    }
-
-    public void setNormalProviderAdaptiveBatchEnabled(boolean enabled) {
-        if (this.normalProviderAdaptiveBatchEnabled != enabled) {
-            this.normalProviderAdaptiveBatchEnabled = enabled;
-            if (!enabled && normalProviderBatchAdapter != null) {
-                normalProviderBatchAdapter.clearTickCaches();
-            }
-            bumpAdapterEpoch();
-        }
-    }
-
-    @Nullable
-    public BatchProviderAdapter localBatchAdapter() {
-        if (!normalProviderAdaptiveBatchEnabled) {
-            return null;
-        }
-        var adapter = normalProviderBatchAdapter;
-        if (adapter == null) {
-            adapter = new TianshuNormalProviderBatchAdapter();
-            normalProviderBatchAdapter = adapter;
-        }
-        return adapter;
-    }
-
-    @Nullable
-    public com.moakiee.ae2lt.logic.provider.NormalProviderAdaptiveBatchEngine normalProviderBatchEngine() {
-        var adapter = (TianshuNormalProviderBatchAdapter) localBatchAdapter();
-        return adapter != null ? adapter.engine() : null;
+    public BatchProviderAdapter batchProviderAdapter() {
+        return globalBatchProviderAdapter;
     }
 
     public void reconfigure(long totalStorage,
@@ -171,18 +134,35 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         if (!activeCpus.isEmpty()) {
             throw new IllegalStateException("Cannot reconfigure a time-wheel CPU pool with retained state.");
         }
-        if (totalStorage < 0L) {
-            throw new IllegalArgumentException("Total crafting storage must not be negative.");
-        }
-        if (sharedCoProcessors < 0) {
-            throw new IllegalArgumentException("Shared co-processors must not be negative.");
-        }
-        this.totalStorage = totalStorage;
-        this.sharedCoProcessors = sharedCoProcessors;
-        this.maxCopiesPerTick = Math.max(1L, maxCopiesPerTick);
-        this.unboundedBatch = unboundedBatch;
-        this.remainingStorage = totalStorage;
+        baseLimits = limits = new Limits(totalStorage, sharedCoProcessors, maxCopiesPerTick, unboundedBatch);
+        remainingStorage = totalStorage;
+        temporaryProfile = null;
+        recheckTemporaryLimits = false;
         this.cpuListChanged = true;
+        host.markCpuDirty();
+    }
+
+    private void refreshLimits() {
+        var profile = host.temporaryCpuProfile();
+        if (!recheckTemporaryLimits && Objects.equals(profile, temporaryProfile)) return;
+        temporaryProfile = profile;
+        recheckTemporaryLimits = false;
+        limits = profile == null ? baseLimits : new Limits(profile.storageBytes(), profile.coProcessors(),
+                profile.maxCopiesPerTick(), profile.unboundedBatch());
+        long left = limits.storage();
+        for (var entry : List.copyOf(activeCpus.values())) {
+            entry.cpu().setLimits(hasInfiniteStorage() ? Long.MAX_VALUE : entry.reservedBytes(),
+                    limits.coProcessors(), limits.copiesPerTick(), limits.unbounded());
+            if (hasInfiniteStorage()) continue;
+            if (entry.reservedBytes() <= left) {
+                left -= entry.reservedBytes();
+            } else {
+                entry.cpu().cancelJob();
+            }
+        }
+        removeDrainedCpus();
+        recalculateRemainingStorage();
+        cpuListChanged = true;
         host.markCpuDirty();
     }
 
@@ -219,32 +199,30 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
 
     private long tickCraftingLogicGuarded(IEnergyService energyService, CraftingService craftingService) {
         resolvePendingLoad();
+        refreshLimits();
         var latestChange = new long[] {Long.MIN_VALUE};
-        int successfulDispatchBudget = sharedCoProcessors >= Integer.MAX_VALUE - 1
-                ? Integer.MAX_VALUE : sharedCoProcessors + 1;
+        int successfulDispatchBudget = limits.coProcessors() >= Integer.MAX_VALUE - 1
+                ? Integer.MAX_VALUE : limits.coProcessors() + 1;
         long now = TickHandler.instance().getCurrentTick();
         tickBudget.begin(now, successfulDispatchBudget, Long.MAX_VALUE);
         dispatchSchedule.beginTick(now);
-        if (normalProviderBatchAdapter != null) {
-            normalProviderBatchAdapter.beginTick(now);
-        }
+        globalBatchProviderAdapter.beginTick(now);
 
         var scheduledCpus = this.scheduledCpusScratch;
         scheduledCpus.clear();
-        long perCpuCopyCap = unboundedBatch ? Long.MAX_VALUE : maxCopiesPerTick;
+        long perCpuCopyCap = limits.unbounded() ? Long.MAX_VALUE : limits.copiesPerTick();
         for (var entry : activeCpus.values()) {
             var scheduled = entry.scheduled;
             scheduled.remainingCopies = perCpuCopyCap;
             scheduledCpus.add(scheduled);
         }
 
-        long currentAdapterEpoch = this.adapterEpoch;
-        var currentLocalAdapter = localBatchAdapter();
+        var currentBatchProviderAdapter = batchProviderAdapter();
         try {
             ProductiveDispatchScheduler.DispatchWorker<ScheduledCpu> worker = (scheduled, allowance) -> {
                 if (scheduled.remainingCopies <= 0L) return 0;
                 var usage = tickScheduledCpu(scheduled, allowance, energyService, craftingService,
-                        now, currentLocalAdapter, currentAdapterEpoch);
+                        now, currentBatchProviderAdapter);
                 latestChange[0] = Math.max(latestChange[0],
                         scheduled.entry.cpu().getCraftingLogic().getWaitingKeysModifiedOnTick());
                 return usage.successfulDispatches();
@@ -285,8 +263,7 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
             IEnergyService energyService,
             CraftingService craftingService,
             long now,
-            @Nullable BatchProviderAdapter localAdapter,
-            long currentAdapterEpoch) {
+            @Nullable BatchProviderAdapter localAdapter) {
         var logic = scheduled.entry.cpu().getCraftingLogic();
         int before = logic.successfulDispatchesInTick(now);
         try {
@@ -297,8 +274,7 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
                     scheduled.remainingCopies,
                     dispatchSchedule,
                     now,
-                    localAdapter,
-                    currentAdapterEpoch);
+                    localAdapter);
             if (scheduled.remainingCopies != Long.MAX_VALUE) {
                 scheduled.remainingCopies = Math.max(
                         0L,
@@ -400,7 +376,8 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
             return CraftingSubmitResult.successful(service.cpu());
         }
         boolean infiniteStorage = hasInfiniteStorage();
-        long reservedBytes = infiniteStorage ? 0L : Math.max(0L, plan.bytes());
+        // Keep real reservations when the host can return to finite storage.
+        long reservedBytes = infiniteStorage && baseLimits.storage() == Long.MAX_VALUE ? 0L : Math.max(0L, plan.bytes());
         if (!infiniteStorage && reservedBytes > remainingStorage) {
             return CraftingSubmitResult.CPU_TOO_SMALL;
         }
@@ -408,10 +385,10 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         var id = UUID.randomUUID();
         long cpuStorage = infiniteStorage ? Long.MAX_VALUE : reservedBytes;
         var cpu = new TimeWheelCraftingCPU(
-                host, cpuStorage, sharedCoProcessors, maxCopiesPerTick, unboundedBatch);
+                host, cpuStorage, limits.coProcessors(), limits.copiesPerTick(), limits.unbounded());
         var entry = new PoolEntry(id, reservedBytes, cpu);
         activeCpus.put(id, entry);
-        remainingStorage -= reservedBytes;
+        if (!infiniteStorage) remainingStorage -= reservedBytes;
 
         var result = cpu.submitJob(grid, plan, src, requester);
         if (!result.successful()) {
@@ -489,10 +466,15 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         }
         if (!cpuList.isEmpty()) {
             tag.put(TAG_CPUS, cpuList);
+            if (temporaryProfile != null || recheckTemporaryLimits) tag.putBoolean(TAG_TEMPORARY_LIMITS, true);
         }
     }
 
     public void readFromNBT(CompoundTag tag, HolderLookup.Provider registries) {
+        // The host may not have a level yet. Recheck saved reservations on its first tick.
+        limits = baseLimits;
+        temporaryProfile = null;
+        recheckTemporaryLimits = tag.getBoolean(TAG_TEMPORARY_LIMITS);
         resetCpuPool();
         cpuListChanged = false;
 
@@ -510,10 +492,10 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
                 id = UUID.randomUUID();
             }
             boolean infiniteStorage = hasInfiniteStorage();
-            long reservedBytes = infiniteStorage ? 0L : Math.max(0L, entryTag.getLong(TAG_RESERVED_BYTES));
+            long reservedBytes = Math.max(0L, entryTag.getLong(TAG_RESERVED_BYTES));
             long cpuStorage = infiniteStorage ? Long.MAX_VALUE : reservedBytes;
             var cpu = new TimeWheelCraftingCPU(
-                    host, cpuStorage, sharedCoProcessors, maxCopiesPerTick, unboundedBatch);
+                    host, cpuStorage, limits.coProcessors(), limits.copiesPerTick(), limits.unbounded());
             cpu.readFromNBT(entryTag.getCompound(TAG_STATE), registries);
             activeCpus.put(id, new PoolEntry(id, reservedBytes, cpu));
         }
@@ -550,7 +532,7 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
     private void resetCpuPool() {
         activeCpus.clear();
         clearIdleAdapterCaches();
-        remainingStorage = totalStorage;
+        remainingStorage = limits.storage();
     }
 
     public void invalidate(Level level, BlockPos pos, List<ItemStack> drops) {
@@ -580,24 +562,24 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
     }
 
     public long getTotalStorage() {
-        return totalStorage;
+        return limits.storage();
     }
 
     public boolean hasInfiniteStorage() {
-        return totalStorage == Long.MAX_VALUE;
+        return limits.storage() == Long.MAX_VALUE;
     }
 
     @Override
     public int getCoProcessors() {
-        return sharedCoProcessors;
+        return limits.coProcessors();
     }
 
     public long getMaxCopiesPerTick() {
-        return maxCopiesPerTick;
+        return limits.copiesPerTick();
     }
 
     public boolean hasUnboundedBatch() {
-        return unboundedBatch;
+        return limits.unbounded();
     }
 
     @Nullable
@@ -636,13 +618,17 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
     }
 
     private void clearIdleAdapterCaches() {
-        if (activeCpus.isEmpty() && normalProviderBatchAdapter != null) {
-            normalProviderBatchAdapter.clearTickCaches();
+        if (activeCpus.isEmpty()) {
+            globalBatchProviderAdapter.clearTickCaches();
         }
     }
 
     private void recalculateRemainingStorage() {
-        long remaining = totalStorage;
+        if (hasInfiniteStorage()) {
+            remainingStorage = Long.MAX_VALUE;
+            return;
+        }
+        long remaining = limits.storage();
         for (var entry : activeCpus.values()) {
             long reserved = entry.reservedBytes();
             remaining = reserved >= remaining ? 0L : remaining - reserved;

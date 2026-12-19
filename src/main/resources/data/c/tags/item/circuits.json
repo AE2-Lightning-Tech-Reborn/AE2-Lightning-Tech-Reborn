@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "#c:circuits/overload",
+    "#c:circuits/unoverloaded",
+    "#c:circuits/ultimate"
+  ]
+}

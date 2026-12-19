@@ -71,9 +71,9 @@ public final class NetworkInit {
                 FrequencyCardLinkShortcutPacket.STREAM_CODEC,
                 FrequencyCardLinkShortcutPacket::handle);
         registrar.playToServer(
-                ToggleFrequencyCardAutoConnectPacket.TYPE,
-                ToggleFrequencyCardAutoConnectPacket.STREAM_CODEC,
-                ToggleFrequencyCardAutoConnectPacket::handle);
+                CycleFrequencyCardModePacket.TYPE,
+                CycleFrequencyCardModePacket.STREAM_CODEC,
+                CycleFrequencyCardModePacket::handle);
         registrar.playToServer(
                 OpenFrequencyMenuPacket.TYPE,
                 OpenFrequencyMenuPacket.STREAM_CODEC,
@@ -137,7 +137,7 @@ public final class NetworkInit {
                 CelestweaveSubmoduleActivePacket.TYPE,
                 CelestweaveSubmoduleActivePacket.STREAM_CODEC,
                 CelestweaveSubmoduleActivePacket::handle);
-        registrar.playToClient(
+        registrar.versioned("flight-settings-2").playToClient(
                 FlightInertiaSyncPacket.TYPE,
                 FlightInertiaSyncPacket.STREAM_CODEC,
                 FlightInertiaSyncPacket::handle);

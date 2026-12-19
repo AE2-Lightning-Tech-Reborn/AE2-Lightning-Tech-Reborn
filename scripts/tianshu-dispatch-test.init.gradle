@@ -1,4 +1,4 @@
-// Real-world GameTests for Phase-3 Tianshu normal-provider adaptive batching and isolation.
+// Real-world GameTests for Tianshu dispatch, registered batch adapters, and overloaded providers.
 // ./gradlew --no-configuration-cache -I scripts/tianshu-dispatch-test.init.gradle runGameTestServer
 allprojects {
     afterEvaluate {

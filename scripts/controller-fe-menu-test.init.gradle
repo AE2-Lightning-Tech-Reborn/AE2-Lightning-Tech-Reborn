@@ -1,0 +1,13 @@
+// Apply after wireless-energy-test.init.gradle for the controller conversion and native-menu regressions.
+allprojects {
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes([
+                'com/moakiee/ae2lt/logic/energy/WirelessAeFallbackGameTests.java',
+                'com/moakiee/ae2lt/logic/energy/RemoteDeviceGameTests.java'])
+        neoForge.runs.gameTestServer {
+            gameDirectory = project.layout.buildDirectory.dir('controller-fe-menu-gametest').get().asFile
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'ae2lt,ae2lt_management'
+            systemProperty 'ae2lt.requirePigmeeRemoteTest', providers.gradleProperty('requirePigmeeRemoteTest').getOrElse('false')
+        }
+    }
+}
