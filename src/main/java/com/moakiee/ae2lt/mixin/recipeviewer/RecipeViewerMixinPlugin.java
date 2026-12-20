@@ -17,6 +17,7 @@ public final class RecipeViewerMixinPlugin implements IMixinConfigPlugin {
     private boolean jeiSupplyPresent;
     private boolean jeiLegacyTransfer;
     private boolean jeiButtonController;
+    private boolean jeiDecoratesCustomRenderers;
     private boolean modernJeiLayouts;
 
     @Override
@@ -33,6 +34,7 @@ public final class RecipeViewerMixinPlugin implements IMixinConfigPlugin {
     void configureJeiTransfer(net.minecraftforge.forgespi.language.IModFileInfo jei, boolean wirelessLibraryPresent) {
         jeiPresent = jei != null;
         jeiButtonController = jeiAtLeast(jei, 15, 68);
+        jeiDecoratesCustomRenderers = jeiAtLeast(jei, 15, 75);
         jeiSupplyPresent = jeiPresent && wirelessLibraryPresent;
         // JEI 15.57 introduced RecipeTransferService and IRecipeTransferContext on 1.20.1.
         jeiLegacyTransfer = jeiSupplyPresent && !jeiAtLeast(jei, 15, 57);
@@ -66,6 +68,7 @@ public final class RecipeViewerMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.endsWith(".jei.JeiItemCountDecorationMixin")) return jeiDecoratesCustomRenderers;
         if (mixinClassName.endsWith(".jei.JeiMultiblockLayoutMixin")) return jeiPresent && !modernJeiLayouts;
         if (mixinClassName.endsWith(".jei.JeiModernMultiblockLayoutMixin")) return jeiPresent && modernJeiLayouts;
         if (mixinClassName.endsWith(".jeisupply.JeiWirelessSupplyMixin")) return jeiLegacyTransfer;
