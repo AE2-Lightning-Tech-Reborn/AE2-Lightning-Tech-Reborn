@@ -960,4 +960,135 @@ public final class TiangongGameTests {
         }
         helper.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void abilitiesUninstallAndHigherTierSatisfaction(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var lookup = level.registryAccess();
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "UxEdgeQA"));
+        var tool = ModItems.TIANGONG.toStack();
+
+        // 1. AUTO mining abilities follow mining() independently of use(); axe disables shield.
+        tool.set(ModDataComponents.TIANGONG, new ToolSettings(Form.AUTO,
+                List.of(Form.PICK, Form.AXE, Form.SWORD), List.of(Form.SHEARS), 2, 0, List.of()));
+        helper.assertTrue(tool.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.PICKAXE_DIG), "auto pick dig");
+        helper.assertTrue(tool.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.AXE_DIG), "auto axe dig without use()");
+        helper.assertTrue(tool.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SWORD_DIG), "auto sword dig");
+        helper.assertTrue(!tool.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SHOVEL_DIG), "auto shovel off");
+        helper.assertTrue(!tool.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SHEARS_DIG), "use shears must not leak dig");
+        helper.assertTrue(!tool.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.AXE_STRIP), "mining axe must not leak strip");
+        helper.assertTrue(!tool.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SWORD_SWEEP), "auto must not expose sweep");
+        tool.set(ModDataComponents.TIANGONG, ToolSettings.DEFAULT.withForm(Form.AXE));
+        helper.assertTrue(tool.canDisableShield(Items.SHIELD.getDefaultInstance(), player, player), "axe disables shield");
+        tool.set(ModDataComponents.TIANGONG, ToolSettings.DEFAULT.withForm(Form.PICK));
+        helper.assertTrue(!tool.canDisableShield(Items.SHIELD.getDefaultInstance(), player, player), "pick does not disable shield");
+
+        // 2. Uninstalling a physical module from Tiangong clears stale projected components.
+        var railForm = ModItems.RAILGUN_FORM_MODULE.toStack();
+        helper.assertTrue(TiangongModuleStorage.INSTANCE.installOne(tool, railForm), "install railgun form");
+        var gunPlan = PhaseProfile.Setup.DEFAULT.tool(ToolSettings.DEFAULT.withForm(Form.RAILGUN));
+        var gunResolved = PhaseResolver.resolve(lookup, Gear.TOOL, tool, gunPlan, List.of(railForm), ItemEnchantments.EMPTY);
+        PhaseResolver.publish(lookup, Gear.TOOL, tool, gunResolved);
+        helper.assertTrue(tool.has(ModDataComponents.PHASE_GUN), "railgun projection published");
+        helper.assertTrue(!TiangongModuleStorage.INSTANCE.uninstallOne(tool, TiangongModuleEntries.id(railForm)).isEmpty(), "uninstall form");
+        helper.assertTrue(!tool.has(ModDataComponents.PHASE_GUN) && !tool.has(ModDataComponents.TIANGONG), "stale projection cleared");
+
+        // 3. Unbound armor physical modules satisfy preset requirements; higher-tier bank modules satisfy lower tiers.
+        var chest = ModItems.CELESTWEAVE_CORE.toStack();
+        var matrix = ModItems.CELESTWEAVE_SUBMODULE_MATRIX_SHIELD.toStack();
+        var multi = ModItems.CELESTWEAVE_SUBMODULE_MULTIDIMENSIONAL_PROTECTION.toStack();
+        helper.assertTrue(CelestweaveArmorState.installOneModule(chest, lookup, matrix), "install physical matrix shield");
+        var chestSetup = new PhaseProfile.Setup(ToolSettings.DEFAULT,
+                Map.of(PhaseResolver.id(matrix), 1), Map.of(), RailgunSettings.DEFAULT);
+        var physicalCheck = PhaseResolver.resolve(lookup, Gear.CHEST, chest, chestSetup, List.of(), ItemEnchantments.EMPTY);
+        helper.assertTrue(physicalCheck.missing().isEmpty(), "physical module satisfies preset: " + physicalCheck.missing());
+
+        var boundChest = ModItems.CELESTWEAVE_CORE.toStack();
+        var bank = PhaseStorage.get(player).own(player);
+        var owner = UUID.randomUUID();
+        var sharedBank = PhaseStorage.get(player).bank(owner, "TierQA", 0);
+        sharedBank.deposit(multi.copy());
+        boundChest.set(ModDataComponents.PHASE_OWNER, owner);
+        var tierCheck = PhaseResolver.resolve(lookup, Gear.CHEST, boundChest, chestSetup, sharedBank.originals, ItemEnchantments.EMPTY);
+        helper.assertTrue(tierCheck.missing().isEmpty(), "higher tier satisfies lower tier: " + tierCheck.missing());
+
+        var tierSession = new PhaseSession(player, null, false);
+        tierSession.context = new PhaseActions(player, owner, sharedBank);
+        var tierLine = PhaseOrders.line(tierSession, List.of(), matrix.getItem(), 1, false);
+        helper.assertTrue(tierLine.installed() == 1 && tierLine.amount() == 0, "order counts higher tier: " + tierLine);
+        helper.assertTrue(PhaseImpact.preview(tierSession, List.of()).getString().contains("0")
+                || !sharedBank.originals.isEmpty(), "impact helper ran cleanly");
+        var impactProfile = sharedBank.profile(player);
+        impactProfile.presets.add(new PhaseProfile.Preset("Shield", Gear.CHEST, Map.of(Gear.CHEST, chestSetup)));
+        helper.assertTrue(PhaseImpact.preview(tierSession, List.of()).getString().contains("Shield"),
+                "removing higher tier flags preset expecting lower tier");
+
+        // 4. PhaseSession.attach pre-validates missing phase module and full inventory without confirming.
+        var stationPos = new BlockPos(1, 2, 1);
+        helper.setBlock(stationPos, ModBlocks.PHASE_DEVICE_WORKBENCH.get());
+        var station = (OverloadDeviceWorkbenchBlockEntity) level.getBlockEntity(helper.absolutePos(stationPos));
+        player.setPos(helper.absolutePos(stationPos).above().getCenter());
+        var freshTool = ModItems.TIANGONG.toStack();
+        station.getDeviceInventory().setItemDirect(0, freshTool);
+        var stationSession = new PhaseSession(player, station, false);
+        stationSession.context = new PhaseActions(player, stationSession.owner, stationSession.bank(), false);
+        stationSession.context.stationDevice(Gear.TOOL, freshTool);
+        player.getInventory().clearContent();
+        helper.assertTrue(!stationSession.attach(Gear.TOOL) && stationSession.confirm.isEmpty()
+                && stationSession.status.toString().contains("ae2lt.phase.phase_module_missing"),
+                "missing phase module fails before confirm: " + stationSession.status);
+
+        freshTool.set(ModDataComponents.PHASE_OWNER, stationSession.owner);
+        for (int i = 0; i < player.getInventory().items.size(); i++) {
+            player.getInventory().items.set(i, new ItemStack(Items.STONE, 64));
+        }
+        helper.assertTrue(!stationSession.attach(Gear.TOOL) && stationSession.confirm.isEmpty()
+                && stationSession.status.toString().contains("ae2lt.phase.workbench.no_room"),
+                "full inventory detach fails before confirm: " + stationSession.status);
+        player.getInventory().clearContent();
+
+        // 5. Shift + shortcut force-applies incomplete phase; preset menu cycles icon and toggles includeForm.
+        var boundTool = ModItems.TIANGONG.toStack();
+        boundTool.set(ModDataComponents.PHASE_OWNER, player.getUUID());
+        player.setItemInHand(InteractionHand.MAIN_HAND, boundTool);
+        var personalProfile = bank.profile(player);
+        var partialSetup = PhaseProfile.Setup.DEFAULT.tool(ToolSettings.DEFAULT.withForm(Form.MACE));
+        personalProfile.presets.add(new PhaseProfile.Preset("ForceKey", Gear.TOOL, Map.of(Gear.TOOL, partialSetup), true));
+        personalProfile.wheel.clear();
+        personalProfile.wheel.add("p:ForceKey");
+        PhaseSession.handle(player, new PhasePackets.Request(PhasePackets.START, PhasePackets.SHORTCUT, false, "", 0));
+        helper.assertTrue(!personalProfile.selected.equals("ForceKey"), "plain shortcut refuses incomplete preset");
+        PhaseSession.handle(player, new PhasePackets.Request(PhasePackets.START, PhasePackets.SHORTCUT, true, "", 0));
+        helper.assertTrue(personalProfile.selected.equals("ForceKey"), "shift shortcut force-applies incomplete preset");
+
+        var cfgSession = new PhaseSession(player, null, false);
+        cfgSession.context = new PhaseActions(player, player.getUUID(), bank);
+        var presetRows = new PhaseRows(cfgSession).build().stream()
+                .filter(r -> r.page() == PhasePackets.Page.PRESETS && r.section().equals("saved")).toList();
+        var savedRow = presetRows.getFirst();
+        var iconBtn = savedRow.buttons().stream().filter(b -> b.label().equals("icon")).findFirst().orElseThrow();
+        helper.assertTrue(cfgSession.actions.get(iconBtn.action()).test(
+                new PhasePackets.Request(PhasePackets.START, iconBtn.action(), false, "", iconBtn.position()))
+                && personalProfile.presets.getFirst().icon() != Gear.TOOL, "icon cycles to next gear");
+        cfgSession.actions.clear();
+        var refreshedRow = new PhaseRows(cfgSession).build().stream()
+                .filter(r -> r.page() == PhasePackets.Page.PRESETS && r.section().equals("saved")).findFirst().orElseThrow();
+        var toggleBtn = refreshedRow.buttons().stream().filter(b -> b.label().equals("toggle_form_on")).findFirst().orElseThrow();
+        helper.assertTrue(cfgSession.actions.get(toggleBtn.action()).test(
+                new PhasePackets.Request(PhasePackets.START, toggleBtn.action(), false, "", toggleBtn.position()))
+                && !personalProfile.presets.getFirst().includeForm(), "toggle_form switches includeForm");
+
+        // 6. DeviceHub chargedSplash edit survives PhaseRuntime.refresh without rollback.
+        var railgun = ModItems.ELECTROMAGNETIC_RAILGUN.toStack();
+        railgun.set(ModDataComponents.PHASE_OWNER, player.getUUID());
+        player.setItemInHand(InteractionHand.OFF_HAND, railgun);
+        var initialSplash = RailgunSettings.DEFAULT.chargedSplash();
+        railgun.set(ModDataComponents.RAILGUN_SETTINGS.get(), RailgunSettings.DEFAULT.withChargedSplash(!initialSplash));
+        PhaseRuntime.hubEdited(player, railgun);
+        PhaseRuntime.refresh(player);
+        helper.assertTrue(railgun.get(ModDataComponents.RAILGUN_SETTINGS.get()).chargedSplash() == !initialSplash,
+                "hubEdited chargedSplash persists across refresh");
+
+        helper.succeed();
+    }
 }
