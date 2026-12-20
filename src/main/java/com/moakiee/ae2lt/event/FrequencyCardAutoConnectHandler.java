@@ -1,18 +1,19 @@
 package com.moakiee.ae2lt.event;
 
-import com.moakiee.ae2lt.logic.world.PlayerWorldActions;
-
 import appeng.api.implementations.parts.ICablePart;
 import appeng.api.parts.IPartItem;
 import appeng.parts.PartPlacement;
 import appeng.util.InteractionUtil;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.grid.wirelesslink.WirelessLinkRegistry;
+import com.moakiee.ae2lt.item.FrequencyCardCandidateSelector.AutoFrequencies;
+import com.moakiee.ae2lt.item.FrequencyCardConnections;
 import com.moakiee.ae2lt.item.OverloadedFrequencyCardItem;
 import com.moakiee.ae2lt.item.TerminalCardAccess;
+import com.moakiee.ae2lt.logic.energy.WirelessEnergyAdmissions;
+import com.moakiee.ae2lt.logic.world.PlayerWorldActions;
 import com.moakiee.ae2lt.network.FrequencyCardUsePacket;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
@@ -37,53 +38,38 @@ public final class FrequencyCardAutoConnectHandler {
             return;
         }
         var registry = WirelessLinkRegistry.get();
-        if (registry == null) {
-            return;
-        }
-
         var level = levelAccessor.getLevel();
         ServerPlayer player = event.getEntity() instanceof ServerPlayer p && !p.isFakePlayer() ? p : null;
-        var meCard = player == null ? ItemStack.EMPTY
-                : OverloadedFrequencyCardItem.findAutoConnectCard(player).orElse(ItemStack.EMPTY);
-        var feCard = player == null ? ItemStack.EMPTY
-                : OverloadedFrequencyCardItem.findAutoConnectEnergyCard(player).orElse(ItemStack.EMPTY);
-        int meFrequency = meCard.isEmpty() ? -1 : OverloadedFrequencyCardItem.getData(meCard).frequencyId();
-        int feFrequency = feCard.isEmpty() ? -1 : OverloadedFrequencyCardItem.getData(feCard).frequencyId();
+        var frequencies = player == null ? AutoFrequencies.NONE : OverloadedFrequencyCardItem.placementFrequencies(player);
         if (event instanceof BlockEvent.EntityMultiPlaceEvent multi) {
             // The inherited event position is only the first snapshot. Wands may report the entire placement here.
             var seen = new java.util.HashSet<BlockPos>();
             for (var snapshot : multi.getReplacedBlockSnapshots()) {
                 if (seen.size() >= 8192) break;
                 if (snapshot.getLevel() == level && seen.add(snapshot.getPos())) {
-                    queuePlacedBlock(registry, player, level, snapshot.getPos(), meFrequency, feFrequency);
+                    queuePlacedBlock(registry, player, level, snapshot.getPos(), frequencies);
                 }
             }
         } else {
-            queuePlacedBlock(registry, player, level, event.getPos(), meFrequency, feFrequency);
+            queuePlacedBlock(registry, player, level, event.getPos(), frequencies);
         }
     }
 
     /** Compatibility entry for tools whose placement event precedes the actual world edit. */
     public static void onSuccessfulPlacement(ServerPlayer player, ServerLevel level, BlockPos pos) {
-        var registry = WirelessLinkRegistry.get();
-        if (registry == null || player.isFakePlayer()) return;
-        var meCard = OverloadedFrequencyCardItem.findAutoConnectCard(player).orElse(ItemStack.EMPTY);
-        var feCard = OverloadedFrequencyCardItem.findAutoConnectEnergyCard(player).orElse(ItemStack.EMPTY);
-        queuePlacedBlock(registry, player, level, pos,
-                meCard.isEmpty() ? -1 : OverloadedFrequencyCardItem.getData(meCard).frequencyId(),
-                feCard.isEmpty() ? -1 : OverloadedFrequencyCardItem.getData(feCard).frequencyId());
+        if (player.isFakePlayer()) return;
+        queuePlacedBlock(WirelessLinkRegistry.get(), player, level, pos,
+                OverloadedFrequencyCardItem.placementFrequencies(player));
     }
 
     private static void queuePlacedBlock(WirelessLinkRegistry registry, ServerPlayer player, ServerLevel level,
-                                        BlockPos pos, int meFrequency, int feFrequency) {
+                                         BlockPos pos, AutoFrequencies frequencies) {
         if (!level.isLoaded(pos)) return;
-        if (registry.isPotentialLinkTarget(level, pos)) {
+        if (registry != null && registry.isPotentialLinkTarget(level, pos)) {
             registry.queueClusterTopologyChange(level, pos);
-            if (player != null && meFrequency > 0) registry.queuePlacedBlockAutoConnect(player, level, pos, meFrequency);
+            if (frequencies.me() > 0) registry.queuePlacedBlockAutoConnect(player, level, pos, frequencies.me());
         }
-        if (player != null && feFrequency > 0) {
-            com.moakiee.ae2lt.logic.energy.WirelessEnergyAdmissions.placed(player, level, pos, feFrequency);
-        }
+        if (frequencies.fe() > 0) WirelessEnergyAdmissions.placed(player, level, pos, frequencies.fe());
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -130,15 +116,7 @@ public final class FrequencyCardAutoConnectHandler {
         }
     }
 
-    /**
-     * Lets a frequency card installed inside a wireless terminal link devices by
-     * right-clicking them while holding the terminal — mirroring the held-card
-     * behaviour. When the held item is a terminal carrying a bound card and the
-     * clicked block is an AE2 network target, the interaction is intercepted
-     * (so neither the device's nor the terminal's GUI opens) and the link/unlink
-     * is performed server-side. Runs before {@link #onRightClickBlock}; a
-     * terminal is never an {@link IPartItem}, so the two handlers never overlap.
-     */
+    /** Leave the terminal and block GUIs alone when the selected mode cannot act on this target. */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onTerminalCardRightClick(PlayerInteractEvent.RightClickBlock event) {
         if (PlayerWorldActions.isCheckingInteraction()) return;
@@ -151,37 +129,22 @@ public final class FrequencyCardAutoConnectHandler {
             return;
         }
         ItemStack card = TerminalCardAccess.findCard(held);
-        if (card.isEmpty() || !OverloadedFrequencyCardItem.getData(card).isBound()) {
-            return;
-        }
-        if (!(player.level() instanceof ServerLevel level)) {
-            return;
-        }
+        var face = event.getFace();
+        if (card.isEmpty() || face == null || !(player.level() instanceof ServerLevel level)) return;
+        var data = OverloadedFrequencyCardItem.getData(card);
         var pos = event.getPos();
-        var registry = WirelessLinkRegistry.get(level.getServer());
-        if (registry == null || (!registry.isPotentialLinkTarget(level, pos)
-                && (event.getFace() == null || !com.moakiee.ae2lt.logic.energy.WirelessEnergyEndpoints.get(level.getServer())
-                        .isPotentialTarget(level, pos, event.getFace())))) {
-            return;
-        }
-
-        // Take over the interaction: prevent the clicked AE2 device (or the
-        // terminal's own use) from opening a GUI, then run the link/unlink.
+        if (!data.isBound() || !FrequencyCardConnections.canTarget(data, level, pos, face)) return;
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.SUCCESS);
-
-        var face = event.getFace();
-        if (face == null) {
-            return;
-        }
         FrequencyCardUsePacket.tryLinkWithCard(
-                player, event.getHand(), card, level, pos, face, event.getHitVec().getLocation());
+                player, event.getHand(), card, level, pos, face, event.getHitVec().getLocation(), false);
     }
 
     @SubscribeEvent
     public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
         if (PlayerWorldActions.isCheckingInteraction()) return;
-        if (!(event.getEntity() instanceof ServerPlayer player)) {
+        if (!(event.getEntity() instanceof ServerPlayer player)
+                || !(player.level() instanceof ServerLevel level)) {
             return;
         }
         if (!(event.getItemStack().getItem() instanceof IPartItem<?> partItem)) {
@@ -193,7 +156,7 @@ public final class FrequencyCardAutoConnectHandler {
         }
         var placement = PartPlacement.getPartPlacement(
                 player,
-                player.level(),
+                level,
                 event.getItemStack(),
                 event.getPos(),
                 clickedFace,
@@ -201,44 +164,12 @@ public final class FrequencyCardAutoConnectHandler {
         if (placement == null) {
             return;
         }
-        var target = toAutoConnectTarget(event.getPos(), clickedFace, placement);
         var registry = WirelessLinkRegistry.get();
-        if (registry != null) {
-            if (player.level() instanceof ServerLevel level) {
-                registry.queueClusterTopologyChange(level, target.pos());
-            }
-            var partId = IPartItem.getId(partItem);
-            var expectedPartSideName = FrequencyCardAutoConnectTarget.placedPartStorageSideName(
-                    target.side().getName(),
-                    ICablePart.class.isAssignableFrom(partItem.getPartClass()));
-            registry.queuePartAutoConnect(
-                    player,
-                    player.level().dimension(),
-                    target.pos(),
-                    target.side(),
-                    partId.toString(),
-                    expectedPartSideName,
-                    2);
-        }
-    }
-
-    static PartAutoConnectTarget toAutoConnectTarget(
-            BlockPos clickedPos,
-            Direction clickedSide,
-            PartPlacement.Placement placement) {
-        var target = FrequencyCardAutoConnectTarget.fromPartPlacement(
-                new FrequencyCardAutoConnectTarget.GridPos(clickedPos.getX(), clickedPos.getY(), clickedPos.getZ()),
-                clickedSide.getName(),
-                new FrequencyCardAutoConnectTarget.GridPos(
-                        placement.pos().getX(),
-                        placement.pos().getY(),
-                        placement.pos().getZ()),
-                placement.side().getName());
-        return new PartAutoConnectTarget(
-                new BlockPos(target.pos().x(), target.pos().y(), target.pos().z()),
-                Direction.byName(target.sideName()));
-    }
-
-    record PartAutoConnectTarget(BlockPos pos, Direction side) {
+        if (registry == null) return;
+        var target = FrequencyCardAutoConnectTarget.fromPartPlacement(placement,
+                ICablePart.class.isAssignableFrom(partItem.getPartClass()));
+        registry.queueClusterTopologyChange(level, target.pos());
+        registry.queuePartAutoConnect(player, target.pos(), target.side(),
+                IPartItem.getId(partItem).toString(), target.storageSideName());
     }
 }
