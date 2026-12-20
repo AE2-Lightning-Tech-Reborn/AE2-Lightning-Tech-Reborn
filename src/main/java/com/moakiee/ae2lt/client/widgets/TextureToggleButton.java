@@ -37,6 +37,11 @@ public class TextureToggleButton extends IconButton {
     private final Listener listener;
 
     private int stateIndex;
+    private ResourceLocation toolbarTexture;
+
+    public void setToolbarTexture(ResourceLocation texture) {
+        toolbarTexture = texture;
+    }
 
     public TextureToggleButton(ButtonType type, Listener listener) {
         super(btn -> listener.onChange(0));
@@ -129,12 +134,18 @@ public class TextureToggleButton extends IconButton {
             return;
         }
 
-        // This calls AE2 1.20.1's native IconButton renderer, including its
-        // focus outline and exact 16x16 toolbar footprint.
-        boolean wasActive = this.active;
-        this.active = true; // Native backgrounds do not dim when a button is disabled.
-        super.renderWidget(guiGraphics, mouseX, mouseY, partialTick);
-        this.active = wasActive;
+        int iconY = getY();
+        if (toolbarTexture != null) {
+            int y = getY() + (isHovered() ? 1 : 0);
+            int u = isHovered() ? 18 : isFocused() ? 36 : 0;
+            guiGraphics.blit(toolbarTexture, getX() - 1, y, u, 8, 18, 20, 64, 64);
+            iconY = y + 1;
+        } else {
+            boolean wasActive = this.active;
+            this.active = true;
+            super.renderWidget(guiGraphics, mouseX, mouseY, partialTick);
+            this.active = wasActive;
+        }
 
         if (this.textures.isEmpty()) {
             return;
@@ -145,7 +156,7 @@ public class TextureToggleButton extends IconButton {
         if (!this.active) {
             blitter.opacity(0.5f);
         }
-        blitter.dest(getX(), getY()).blit(guiGraphics);
+        blitter.dest(getX(), iconY).blit(guiGraphics);
     }
 
     @Override

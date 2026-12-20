@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.client.tianshu;
 
+import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.block.TianshuSupercomputerControllerBlock;
 import com.moakiee.ae2lt.client.machine.MultiblockControllerScreen;
 import com.moakiee.ae2lt.client.multiblock.MultiblockPreviewScreen;
@@ -22,13 +23,14 @@ import java.util.Locale;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.Direction;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.world.entity.player.Inventory;
-import appeng.client.gui.Icon;
-import appeng.client.gui.widgets.TabButton;
+
 import appeng.core.sync.network.NetworkHandler;
 import appeng.core.sync.packets.SwitchGuisPacket;
 import appeng.menu.implementations.PriorityMenu;
@@ -36,6 +38,9 @@ import appeng.menu.implementations.PriorityMenu;
 public class TianshuSupercomputerControllerScreen
         extends MultiblockControllerScreen<TianshuSupercomputerControllerMenu> {
 
+    private static final ResourceLocation SIDE_BAR = new ResourceLocation(
+            AE2LightningTech.MODID, "textures/guis/tianshu_controller_sides.png"
+    );
     private static final EnumMap<CpuMainCoreTier, Long> STORAGE_LIMITS = new EnumMap<>(CpuMainCoreTier.class);
 
     private TextureToggleButton adaptiveBatchButton;
@@ -46,6 +51,11 @@ public class TianshuSupercomputerControllerScreen
     public TianshuSupercomputerControllerScreen(
             TianshuSupercomputerControllerMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, "tianshu_supercomputer_controller", 22);
+    }
+
+    @Override
+    protected ResourceLocation sideBarTexture() {
+        return SIDE_BAR;
     }
 
     @Override
@@ -100,13 +110,18 @@ public class TianshuSupercomputerControllerScreen
         addToSideBar(adaptiveBatchButton);
 
         var cpuPriorityLabel = Component.translatable("ae2lt.tianshu.gui.cpu_priority");
-        var priority = new TabButton(
-                Icon.WRENCH,
-                cpuPriorityLabel,
-                ignored -> NetworkHandler.instance().sendToServer(
-                        SwitchGuisPacket.openSubMenu(PriorityMenu.TYPE)));
+        var priority = new Button(
+                leftPos + imageWidth, topPos, 20, 20, cpuPriorityLabel,
+                ignored -> NetworkHandler.instance().sendToServer(SwitchGuisPacket.openSubMenu(PriorityMenu.TYPE)),
+                message -> message.get()
+        ) {
+            @Override
+            protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+                int u = isFocused() ? 20 : 0;
+                graphics.blit(SIDE_BAR, getX(), getY(), u, 28, 20, 20, 64, 64);
+            }
+        };
         priority.setTooltip(Tooltip.create(cpuPriorityLabel));
-        priority.setPosition(leftPos + imageWidth, topPos);
         addRenderableWidget(priority);
     }
 

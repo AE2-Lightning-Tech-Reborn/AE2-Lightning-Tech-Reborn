@@ -40,7 +40,11 @@ public abstract class MultiblockControllerScreen<T extends AbstractContainerMenu
     @Override
     protected void init() {
         super.init();
-        sideButtons = new SideButtonBar(leftPos, topPos);
+        sideButtons = new SideButtonBar(leftPos, topPos, sideBarTexture());
+    }
+
+    protected ResourceLocation sideBarTexture() {
+        return null;
     }
 
     /** Docks {@code button} in the left side bar and registers it as a widget. */
