@@ -1,12 +1,12 @@
 package com.moakiee.ae2lt.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
@@ -27,15 +27,16 @@ import com.moakiee.ae2lt.celestweave.PhaseWingFlight;
 /** Guards the two lowest-level mutation paths used by force and coordinate based movers. */
 @Mixin(Entity.class)
 public abstract class EntityPhaseMovementMixin {
-    @Inject(method = "isCrouching", at = @At("HEAD"), cancellable = true)
-    private void ae2lt$exposePhaseFlightCrouchChord(CallbackInfoReturnable<Boolean> cir) {
-        if ((Object) this instanceof Player player
+    @ModifyReturnValue(method = "isCrouching", at = @At("RETURN"))
+    private boolean ae2lt$exposePhaseFlightCrouchChord(boolean original) {
+        if (original) {
+            return true;
+        }
+        return (Object) this instanceof Player player
                 && PhaseFlightControlRules.isCrouchChord(
                         PhaseWingFlight.canUse(player),
                         PhaseFlightPlayerState.isJumpHeld(player),
-                        player.isShiftKeyDown())) {
-            cir.setReturnValue(true);
-        }
+                        player.isShiftKeyDown());
     }
 
     @WrapOperation(
