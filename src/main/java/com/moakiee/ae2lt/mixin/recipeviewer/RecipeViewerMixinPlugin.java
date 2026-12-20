@@ -3,6 +3,7 @@ package com.moakiee.ae2lt.mixin.recipeviewer;
 import java.util.List;
 import java.util.Set;
 
+import org.apache.maven.artifact.versioning.DefaultArtifactVersion;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
@@ -15,6 +16,7 @@ public final class RecipeViewerMixinPlugin implements IMixinConfigPlugin {
     private boolean jeiPresent;
     private boolean emiPresent;
     private boolean jeiSupplyPresent;
+    private boolean jeiDecoratesCustomRenderers;
     private boolean uselessJeiPresent;
     private String mixinPackage;
 
@@ -30,6 +32,13 @@ public final class RecipeViewerMixinPlugin implements IMixinConfigPlugin {
     void configureJeiTransfer(net.neoforged.neoforgespi.language.IModFileInfo jei) {
         jeiPresent = jei != null;
         jeiSupplyPresent = jeiPresent;
+        jeiDecoratesCustomRenderers = jeiAtLeast(jei, 31, 18);
+    }
+
+    private static boolean jeiAtLeast(net.neoforged.neoforgespi.language.IModFileInfo jei, int major, int minor) {
+        if (jei == null || jei.getMods().isEmpty()) return false;
+        return jei.getMods().getFirst().getVersion()
+                .compareTo(new DefaultArtifactVersion(major + "." + minor + ".0")) >= 0;
     }
 
     void configureOptionalViewers(boolean emi, boolean uselessJei) {
@@ -45,6 +54,7 @@ public final class RecipeViewerMixinPlugin implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         if (getClass().getClassLoader().getResource(mixinClassName.replace('.', '/') + ".class") == null) return false;
+        if (mixinClassName.endsWith(".jei.JeiItemCountDecorationMixin")) return jeiDecoratesCustomRenderers;
         if (mixinClassName.endsWith(".jei.JeiMultiblockLayoutMixin")
                 || mixinClassName.endsWith(".jei.JeiRecipeTransferButtonControllerMixin")) return jeiSupplyPresent;
         if (mixinClassName.endsWith(".jeisupply.JeiWirelessSupplyServiceMixin")) {
