@@ -19,6 +19,8 @@ import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import com.moakiee.ae2lt.client.gui.GuiSprite;
+import com.moakiee.ae2lt.config.AE2LTClientConfig;
+import com.moakiee.ae2lt.tiangong.Gear;
 import com.moakiee.ae2lt.tiangong.PhasePackets;
 import com.moakiee.ae2lt.tiangong.PhasePackets.Button;
 import com.moakiee.ae2lt.tiangong.PhasePackets.Page;
@@ -54,7 +56,7 @@ final class PhaseScreen extends Screen {
         super(tr(view.station() ? "station" : "hub"));
         this.view = view;
         pages = pages(view);
-        page = pages.isEmpty() ? Page.EQUIPMENT : pages.getFirst();
+        page = initialPage();
         presets.update(view, true);
         statusTicks = 100;
     }
@@ -124,6 +126,23 @@ final class PhaseScreen extends Screen {
         return Items.AIR;
     }
 
+    private Gear configurableGear() {
+        for (var slot : view.gear()) {
+            if (slot.current() && slot.state() >= 0) return Gear.of(slot.icon().getDefaultInstance());
+        }
+        return null;
+    }
+
+    private Page initialPage() {
+        var gear = configurableGear();
+        if (gear != null) {
+            var saved = AE2LTClientConfig.equipmentPage(gear);
+            if (pages.contains(saved)) return saved;
+            if (gear == Gear.TOOL && pages.contains(Page.FORMS)) return Page.FORMS;
+        }
+        return pages.isEmpty() ? Page.EQUIPMENT : pages.getFirst();
+    }
+
     void update(View next) {
         boolean changedBank = !view.bank().equals(next.bank());
         boolean changedGear = currentGear(view) != currentGear(next);
@@ -138,9 +157,9 @@ final class PhaseScreen extends Screen {
         if (getFocused() == entry || modal()) setFocused(null);
         if (!view.clipboard().isEmpty()) minecraft.keyboardHandler.setClipboard(view.clipboard());
         pages = pages(view);
-        if (!pages.contains(page) && !pages.isEmpty()) {
+        if (changedGear || !pages.contains(page)) {
             setFocused(null);
-            navigate(pages.getFirst());
+            page = initialPage();
         }
         if (changedGear || changedBank) clearSearch();
         if (mining != null) mining.update(view);
@@ -187,6 +206,8 @@ final class PhaseScreen extends Screen {
         if (page == Page.MINING && mining != null && mining.editing()) mining.commit();
         setFocused(null);
         page = tab;
+        var gear = configurableGear();
+        if (gear != null) AE2LTClientConfig.rememberEquipmentPage(gear, tab);
         note = null;
         clearSearch();
     }

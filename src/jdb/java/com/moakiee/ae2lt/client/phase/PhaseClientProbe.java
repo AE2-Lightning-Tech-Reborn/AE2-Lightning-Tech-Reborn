@@ -22,12 +22,14 @@ import com.moakiee.ae2lt.blockentity.OverloadDeviceWorkbenchBlockEntity;
 import com.moakiee.ae2lt.client.hub.DeviceHubKeyMappings;
 import com.moakiee.ae2lt.client.hub.DeviceHubScreen;
 import com.moakiee.ae2lt.client.machine.OverloadDeviceWorkbenchScreen;
+import com.moakiee.ae2lt.config.AE2LTClientConfig;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.tiangong.Form;
 import com.moakiee.ae2lt.tiangong.Gear;
 import com.moakiee.ae2lt.tiangong.ModuleInventory;
+import com.moakiee.ae2lt.tiangong.PhasePackets.Page;
 import com.moakiee.ae2lt.tiangong.PhaseProfile;
 import com.moakiee.ae2lt.tiangong.PhaseStorage;
 import com.moakiee.ae2lt.tiangong.PhaseStorageMenu;
@@ -354,6 +356,7 @@ public final class PhaseClientProbe {
             }
             case 8 -> {
                 if (mc.screen != null || !mc.player.getMainHandItem().is(ModItems.TIANGONG)) return;
+                AE2LTClientConfig.rememberEquipmentPage(Gear.TOOL, Page.FORMS);
                 KeyMapping.click(DeviceHubKeyMappings.OPEN_CONFIG.getKey());
                 sub = 0;
                 next(16);
@@ -361,6 +364,10 @@ public final class PhaseClientProbe {
             case 9 -> {
                 if (screen == null || screen.station()) {
                     if (mc.screen != null) finish(mc, "Equipment hotkey opened " + mc.screen.getClass().getSimpleName());
+                    return;
+                }
+                if (page == 0 && !screen.hit("forms:form")) {
+                    finish(mc, "Tiangong did not open its forms page");
                     return;
                 }
                 if (page == 2) {
@@ -597,7 +604,7 @@ public final class PhaseClientProbe {
             }
             case 29 -> {
                 if (screen == null) return;
-                if (!screen.hit("tab:PRESETS")) finish(mc, "Full preset list unavailable");
+                if (!screen.hit("row:P9")) finish(mc, "Reopening did not restore the presets page");
                 else next(8);
             }
             case 30 -> {
