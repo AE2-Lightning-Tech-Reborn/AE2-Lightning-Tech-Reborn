@@ -92,10 +92,10 @@ public final class NetworkInit {
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(
                 nextPacketId++,
-                ToggleFrequencyCardAutoConnectPacket.class,
+                CycleFrequencyCardModePacket.class,
                 (pkt, buf) -> pkt.write(buf),
-                ToggleFrequencyCardAutoConnectPacket::decode,
-                ToggleFrequencyCardAutoConnectPacket::handle,
+                CycleFrequencyCardModePacket::decode,
+                CycleFrequencyCardModePacket::handle,
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(nextPacketId++, FrequencyCardLinkShortcutPacket.class,
                 (pkt, buf) -> pkt.write(buf), FrequencyCardLinkShortcutPacket::decode,

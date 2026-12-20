@@ -7,22 +7,22 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
 class FrequencyCardAutoConnectPolicyContractTest {
+    private static String registrySource() throws java.io.IOException {
+        return Files.readString(Path.of("src/main/java/com/moakiee/ae2lt/grid/wirelesslink/WirelessLinkRegistry.java"))
+                .replace("\r\n", "\n");
+    }
+
     @Test
     void queueRejectsFakePlayersAndPlayersWithoutAnEnabledAutoCard() throws Exception {
-        String registry = Files.readString(Path.of(
-                "src/main/java/com/moakiee/ae2lt/grid/wirelesslink/WirelessLinkRegistry.java"))
-                .replace("\r\n", "\n");
+        String registry = registrySource();
 
         assertTrue(registry.contains(
-                "player instanceof FakePlayer\n"
-                        + "                || OverloadedFrequencyCardItem.findAutoConnectCard(player).isEmpty()"));
+                "if (player instanceof FakePlayer) return;\n        OverloadedFrequencyCardItem.findAutoConnectCard(player).ifPresent("));
     }
 
     @Test
     void automaticControllerConflictsAreSilentButManualConflictsRemainVisible() throws Exception {
-        String registry = Files.readString(Path.of(
-                "src/main/java/com/moakiee/ae2lt/grid/wirelesslink/WirelessLinkRegistry.java"))
-                .replace("\r\n", "\n");
+        String registry = registrySource();
 
         String automaticSkip = "automatic\n"
                 + "                    ? ActionFeedback.green(\"ae2lt.frequency_card.auto_silent_skip\")\n"
@@ -33,11 +33,9 @@ class FrequencyCardAutoConnectPolicyContractTest {
 
     @Test
     void delayedPartTasksVerifyThePartThatWasActuallyPlaced() throws Exception {
-        String registry = Files.readString(Path.of(
-                "src/main/java/com/moakiee/ae2lt/grid/wirelesslink/WirelessLinkRegistry.java"))
-                .replace("\r\n", "\n");
+        String registry = registrySource();
 
-        assertTrue(registry.contains("matchesExpectedPlacedPart(level, BlockPos.of(pending.posLong()), pending)"));
+        assertTrue(registry.contains("matchesExpectedPlacedPart(level, pos, pending)"));
         assertTrue(registry.contains("pending.expectedPartId().equals(partId(part))"));
     }
 }

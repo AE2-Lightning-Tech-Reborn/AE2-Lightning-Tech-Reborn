@@ -524,11 +524,8 @@ public class FrequencyMenu extends AEBaseMenu implements ISubMenu {
                     if (usesLocalConnectionList()) SyncFrequencyDetailPacket.sendInitialConnectionsIfNeeded(cardPlayer, real);
                 }
             }
+            autoConnectSlot.set(cardData.autoConnect() ? 1 : 0);
             autoConnectEnergySlot.set(cardData.autoConnectEnergy() ? 1 : 0);
-            int autoConnect = cardData.autoConnect() ? 1 : 0;
-            if (autoConnectSlot.get() != autoConnect) {
-                autoConnectSlot.set(autoConnect);
-            }
             if (--channelRefreshCountdown <= 0) {
                 channelRefreshCountdown = CHANNEL_REFRESH_INTERVAL;
                 int active = readCardLinkActive(real);
@@ -820,7 +817,6 @@ public class FrequencyMenu extends AEBaseMenu implements ISubMenu {
             return;
         }
         if (updateCard(data -> energy ? data.toggleAutoConnectEnergy() : data.toggleAutoConnect())) {
-            autoConnectSlot.set(readCardData().autoConnect() ? 1 : 0);
             broadcastChanges();
         }
     }

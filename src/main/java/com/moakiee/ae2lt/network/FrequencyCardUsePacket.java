@@ -1,13 +1,15 @@
 package com.moakiee.ae2lt.network;
 
-import com.moakiee.ae2lt.logic.world.PlayerWorldActions;
-
 import com.moakiee.ae2lt.blockentity.AdvancedWirelessOverloadedControllerBlockEntity;
 import com.moakiee.ae2lt.blockentity.WirelessOverloadedControllerBlockEntity;
 import com.moakiee.ae2lt.grid.FrequencyDisplayName;
 import com.moakiee.ae2lt.grid.WirelessFrequencyManager;
-import com.moakiee.ae2lt.grid.wirelesslink.WirelessLinkRegistry;
+import com.moakiee.ae2lt.item.FrequencyCardConnections;
 import com.moakiee.ae2lt.item.OverloadedFrequencyCardItem;
+import com.moakiee.ae2lt.item.TerminalCardAccess;
+import com.moakiee.ae2lt.logic.energy.AppFluxBridge;
+import com.moakiee.ae2lt.logic.energy.WirelessEnergyEndpoints;
+import com.moakiee.ae2lt.logic.world.PlayerWorldActions;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -16,6 +18,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 public record FrequencyCardUsePacket(
         InteractionHand hand,
@@ -68,14 +74,14 @@ public record FrequencyCardUsePacket(
         var stack = player.getItemInHand(hand);
         if (!(stack.getItem() instanceof OverloadedFrequencyCardItem)) {
             if (!bulkPower || shiftDown || player.isShiftKeyDown()) return;
-            stack = com.moakiee.ae2lt.item.TerminalCardAccess.findCard(stack);
+            stack = TerminalCardAccess.findCard(stack);
             if (stack.isEmpty()) return;
         }
 
-        var be = level.getBlockEntity(pos);
+        var hit = new Vec3(hitX, hitY, hitZ);
         if (shiftDown || player.isShiftKeyDown()) {
-            if (!PlayerWorldActions.mayInteract(player, level, pos,
-                    hand, face, new net.minecraft.world.phys.Vec3(hitX, hitY, hitZ))) return;
+            if (!PlayerWorldActions.mayInteract(player, level, pos, hand, face, hit)) return;
+            var be = level.getBlockEntity(pos);
             var data = OverloadedFrequencyCardItem.getData(stack);
             if (data.isBound() && !data.canBeUsedBy(player.getUUID())) {
                 message(player, "ae2lt.frequency_card.card_owner_mismatch", ChatFormatting.RED);
@@ -91,41 +97,16 @@ public record FrequencyCardUsePacket(
             return;
         }
 
-        tryLinkWithCard(player, hand, stack, level, pos, face,
-                new net.minecraft.world.phys.Vec3(hitX, hitY, hitZ), bulkPower);
+        tryLinkWithCard(player, hand, stack, level, pos, face, hit, bulkPower);
     }
 
-    /**
-     * Performs the non-shift "connect/disconnect target" action for a frequency
-     * card against the block at {@code pos}, displaying the resulting feedback on
-     * the player's action bar. Shared by the held-card right-click (this packet)
-     * and the terminal-held right-click handler, so a card installed inside a
-     * wireless terminal links exactly like a card held in hand.
-     */
-    public static void tryLinkWithCard(
-            ServerPlayer player,
-            net.minecraft.world.item.ItemStack card,
-            ServerLevel level,
-            BlockPos pos,
-            Direction face,
-            net.minecraft.world.phys.Vec3 hitVec) {
-        tryLinkWithCard(player, card, level, pos, face, hitVec, false);
+    public static void tryLinkWithCard(ServerPlayer player, ItemStack card, ServerLevel level,
+                                       BlockPos pos, Direction face, Vec3 hitVec) {
+        tryLinkWithCard(player, InteractionHand.MAIN_HAND, card, level, pos, face, hitVec, false);
     }
 
-    public static void tryLinkWithCard(ServerPlayer player, net.minecraft.world.item.ItemStack card,
-            ServerLevel level, BlockPos pos, Direction face, net.minecraft.world.phys.Vec3 hitVec, boolean bulkPower) {
-        tryLinkWithCard(player, InteractionHand.MAIN_HAND, card, level, pos, face, hitVec, bulkPower);
-    }
-
-    public static void tryLinkWithCard(ServerPlayer player, InteractionHand hand,
-            net.minecraft.world.item.ItemStack card, ServerLevel level, BlockPos pos, Direction face,
-            net.minecraft.world.phys.Vec3 hitVec) {
-        tryLinkWithCard(player, hand, card, level, pos, face, hitVec, false);
-    }
-
-    public static void tryLinkWithCard(ServerPlayer player, InteractionHand hand,
-            net.minecraft.world.item.ItemStack card, ServerLevel level, BlockPos pos, Direction face,
-            net.minecraft.world.phys.Vec3 hitVec, boolean bulkPower) {
+    public static void tryLinkWithCard(ServerPlayer player, InteractionHand hand, ItemStack card,
+                                       ServerLevel level, BlockPos pos, Direction face, Vec3 hitVec, boolean bulkPower) {
         if (!validInteraction(player, level, pos, face, hitVec)
                 || !PlayerWorldActions.mayInteract(player, level, pos, hand, face, hitVec)) return;
         var data = OverloadedFrequencyCardItem.getData(card);
@@ -145,45 +126,21 @@ public record FrequencyCardUsePacket(
             return;
         }
 
-        var links = WirelessLinkRegistry.get(level.getServer());
-        var energy = com.moakiee.ae2lt.logic.energy.WirelessEnergyEndpoints.get(level.getServer());
         if (bulkPower) {
-            var result = energy.toggleConnected(player, data.frequencyId(), level, pos, face,
-                    completed -> displayBulkResult(player, completed));
+            if (!AppFluxBridge.canUseEnergyHandler()) {
+                message(player, "ae2lt.wireless_energy.unavailable", ChatFormatting.YELLOW);
+                return;
+            }
+            var result = WirelessEnergyEndpoints.get(level.getServer()).toggleConnected(
+                    player, data.frequencyId(), level, pos, face, completed -> displayBulkResult(player, completed));
             displayBulkResult(player, result);
             return;
         }
-        boolean aeTarget = links.isPotentialLinkTarget(level, pos);
-        var inputFace = energy.findInputFace(level, pos, face);
-        boolean feTarget = inputFace != null
-                || energy.isBound(level, pos, data.frequencyId());
-        if (!feTarget) {
-            var feedback = links.handleManualUse(player, data.frequencyId(), level, pos, face, hitVec, hand);
-            player.displayClientMessage(Component.translatable(feedback.translationKey(), feedback.args()).withStyle(feedback.style()), true);
-            return;
-        }
-        boolean bind = !energy.isBound(level, pos, data.frequencyId());
-        Component aeFeedback = Component.empty();
-        if (aeTarget) {
-            var feedback = links.handleManualUse(player, data.frequencyId(), level, pos, face, hitVec, hand);
-            aeFeedback = Component.translatable(feedback.translationKey(), feedback.args()).withStyle(feedback.style());
-            if (feedback.style() == ChatFormatting.RED) {
-                player.displayClientMessage(aeFeedback, true);
-                return;
-            }
-            // A physical grid already on this frequency has no ME link to toggle; toggle its FE independently.
-            if (!feedback.translationKey().equals("ae2lt.frequency_card.already_in_frequency")) {
-                bind = !feedback.translationKey().startsWith("ae2lt.frequency_card.disconnected");
-            }
-        }
-        String result = energy.setBound(player, data.frequencyId(), level, pos, inputFace == null ? face : inputFace, bind);
-        Component feFeedback = Component.translatable("ae2lt.wireless_energy." + result)
-                .withStyle(result.equals("connected") || result.equals("disconnected") ? ChatFormatting.GREEN : ChatFormatting.YELLOW);
-        player.displayClientMessage(aeTarget ? Component.empty().append(aeFeedback).append(" | FE: ").append(feFeedback) : feFeedback, true);
+        player.displayClientMessage(FrequencyCardConnections.toggle(player, hand, data, level, pos, face, hitVec), true);
     }
 
     private static void displayBulkResult(ServerPlayer player,
-                                          com.moakiee.ae2lt.logic.energy.WirelessEnergyEndpoints.BulkResult result) {
+                                          WirelessEnergyEndpoints.BulkResult result) {
         var style = result.skipped() > 0 && result.changed() + result.unchanged() == 0 ? ChatFormatting.RED
                 : result.skipped() > 0 || result.unloaded() ? ChatFormatting.YELLOW : ChatFormatting.GREEN;
         Component feedback = result.error().isEmpty()
@@ -206,24 +163,24 @@ public record FrequencyCardUsePacket(
     }
 
     private static boolean validInteraction(ServerPlayer player, ServerLevel level, BlockPos pos, Direction face,
-                                             net.minecraft.world.phys.Vec3 hit) {
+                                             Vec3 hit) {
         if (player.serverLevel() != level || player.isSpectator() || !player.mayBuild()
-                || !level.isLoaded(pos) || !level.mayInteract(player, pos) || !com.moakiee.ae2lt.logic.world.PlayerWorldActions.withinReach(player, pos)
+                || !level.isLoaded(pos) || !level.mayInteract(player, pos) || !PlayerWorldActions.withinReach(player, pos)
                 || face == null || !Double.isFinite(hit.x) || !Double.isFinite(hit.y) || !Double.isFinite(hit.z)
                 || hit.x < pos.getX() - 0.001 || hit.x > pos.getX() + 1.001
                 || hit.y < pos.getY() - 0.001 || hit.y > pos.getY() + 1.001
                 || hit.z < pos.getZ() - 0.001 || hit.z > pos.getZ() + 1.001) return false;
         var start = player.getEyePosition();
         var end = hit.add(hit.subtract(start).normalize().scale(0.01));
-        var actual = level.clip(new net.minecraft.world.level.ClipContext(start, end,
-                net.minecraft.world.level.ClipContext.Block.OUTLINE, net.minecraft.world.level.ClipContext.Fluid.NONE, player));
-        return actual.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK
+        var actual = level.clip(new ClipContext(start, end,
+                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
+        return actual.getType() == HitResult.Type.BLOCK
                 && actual.getBlockPos().equals(pos) && actual.getDirection() == face;
     }
 
     private static void bindController(
             ServerPlayer player,
-            net.minecraft.world.item.ItemStack stack,
+            ItemStack stack,
             ServerLevel level,
             AdvancedWirelessOverloadedControllerBlockEntity controller) {
         int frequencyId = controller.getFrequencyId();

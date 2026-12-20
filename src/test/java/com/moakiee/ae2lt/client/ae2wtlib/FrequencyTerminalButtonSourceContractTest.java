@@ -56,15 +56,4 @@ class FrequencyTerminalButtonSourceContractTest {
         assertFalse(source.contains("pendingAutoConnect"));
         assertFalse(source.contains("SYNC_GRACE_TICKS"));
     }
-
-    @Test
-    void serverToggleUpdatesTheUpgradeInventoryOwnedByTheOpenMenu() throws Exception {
-        String source = Files.readString(Path.of(
-                "src/main/java/com/moakiee/ae2lt/network/ToggleFrequencyCardAutoConnectPacket.java"));
-
-        assertTrue(source.contains("aeMenu.getTarget() instanceof ItemMenuHost terminalHost"));
-        assertTrue(source.contains("var upgrades = terminalHost.getUpgrades()"));
-        assertTrue(source.contains("TerminalCardAccess.updateCard(upgrades"));
-        assertFalse(source.contains("TerminalCardAccess.updateCard(terminal,"));
-    }
 }

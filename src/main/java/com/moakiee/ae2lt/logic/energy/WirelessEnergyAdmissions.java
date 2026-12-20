@@ -3,6 +3,7 @@ package com.moakiee.ae2lt.logic.energy;
 import com.moakiee.ae2lt.grid.WirelessFrequencyManager;
 import com.moakiee.ae2lt.item.OverloadedFrequencyCardItem;
 import java.util.ArrayDeque;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -42,7 +43,7 @@ public final class WirelessEnergyAdmissions extends SavedData {
         Attempt(UUID generation, UUID actor, WirelessEnergyEndpoints.Location location, int frequency, Direction face) {
             this.generation = generation; this.actor = actor; this.location = location; this.frequency = frequency; this.face = face;
         }
-        boolean requireNearby = true;
+        boolean fromPlacement;
         boolean pending() { return state == State.QUEUED || state == State.WAITING; }
         View view() { return new View(generation, state, offered, accepted, frequency); }
     }
@@ -68,35 +69,27 @@ public final class WirelessEnergyAdmissions extends SavedData {
     }
     public static void stop() { instance = null; owner = null; }
 
-    /** Event-only entry: capture the placed instance now, never resolve an old placement against a replacement later. */
-    public static void placed(ServerPlayer player, ServerLevel level, BlockPos pos) {
-        if ((player instanceof net.minecraftforge.common.util.FakePlayer)) return;
-        var card = OverloadedFrequencyCardItem.findAutoConnectEnergyCard(player);
-        if (card.isEmpty()) return;
-        var data = OverloadedFrequencyCardItem.getData(card.get());
-        if (data.isBound() && data.canBeUsedBy(player.getUUID())) placed(player, level, pos, data.frequencyId());
-    }
     /** Only call for positions reported by an accepted player placement event. */
     public static void placed(ServerPlayer player, ServerLevel level, BlockPos pos, int frequency) {
-        if (!(player instanceof net.minecraftforge.common.util.FakePlayer)) get(level.getServer()).queue(player, frequency, level, pos, null, false);
+        if (!(player instanceof net.minecraftforge.common.util.FakePlayer)) get(level.getServer()).queue(player, frequency, level, pos, null, true);
     }
     /** Package-visible so the server GameTests can use a fake player without enabling fake-player placement hooks. */
     void queue(ServerPlayer player, int frequency, ServerLevel level, BlockPos pos, @Nullable Direction preferred) {
-        queue(player, frequency, level, pos, preferred, true);
+        queue(player, frequency, level, pos, preferred, false);
     }
     private void queue(ServerPlayer player, int frequency, ServerLevel level, BlockPos pos,
-                       @Nullable Direction preferred, boolean requireNearby) {
+                       @Nullable Direction preferred, boolean fromPlacement) {
         if (!AppFluxBridge.canUseEnergyHandler()) return;
         var location = new WirelessEnergyEndpoints.Location(level.dimension(), pos);
         if (historyIncomplete || attempts.containsKey(location) || attempts.size() >= WORLD_LIMIT
                 || WirelessEnergyEndpoints.get(level.getServer()).hasEndpoint(location)
-                || !allowed(player, frequency, level, pos, requireNearby)) return;
+                || !allowed(player, frequency, level, pos, !fromPlacement)) return;
         var be = WirelessEnergyEndpoints.loadedBlockEntity(level, pos);
         if (be == null) return;
         Direction selected = null;
         IEnergyStorage target = null;
         // Placement callbacks defer capability resolution until initialization has completed.
-        if (requireNearby) {
+        if (!fromPlacement) {
             for (var face : preferred == null ? Direction.values() : new Direction[] { preferred }) {
                 var cap = WirelessEnergyEndpoints.energyInput(level, pos, face);
                 if (cap != null && cap.canReceive()) { selected = face; target = cap; break; }
@@ -105,7 +98,7 @@ public final class WirelessEnergyAdmissions extends SavedData {
         // Placement events precede onPlace/neighbour notifications. The same BE
         // may expose or replace its FE capability only after initialization.
         var a = new Attempt(UUID.randomUUID(), player.getUUID(), location, frequency, selected);
-        a.expected = be; a.capability = target; a.player = player; a.requireNearby = requireNearby;
+        a.expected = be; a.capability = target; a.player = player; a.fromPlacement = fromPlacement;
         attempts.put(location, a); pending.addLast(a); observing.put(be, a); setDirty();
     }
     private static boolean allowed(ServerPlayer player, int frequency, ServerLevel level, BlockPos pos, boolean requireNearby) {
@@ -170,11 +163,13 @@ public final class WirelessEnergyAdmissions extends SavedData {
             // Finish probes promptly even when thousands of new placements are queued behind them.
             int waitingVisits = Math.min(VISITS_PER_TICK, waiting.size());
             int visits = waitingVisits + Math.min(VISITS_PER_TICK - waitingVisits, pending.size());
+            if (visits == 0) return;
+            var feFrequencies = new HashMap<UUID, Integer>();
             long start = System.nanoTime();
             for (int i = 0; i < visits && (i == 0 || System.nanoTime() - start < 2_000_000L); i++) {
                 var a = i < waitingVisits ? waiting.removeFirst() : pending.removeFirst();
                 if (attempts.get(a.location) != a || !a.pending()) continue;
-                try { visit(server, a); }
+                try { visit(server, a, feFrequencies); }
                 catch (RuntimeException e) {
                     finish(a, State.FAILED);
                     com.mojang.logging.LogUtils.getLogger().warn("Automatic FE admission {} failed; no replay allowed", a.generation, e);
@@ -186,7 +181,7 @@ public final class WirelessEnergyAdmissions extends SavedData {
     private boolean currentPlacement(MinecraftServer server, Attempt a) {
         var level = server.getLevel(a.location.dimension());
         return attempts.get(a.location) == a && a.pending() && level != null
-                && allowed(a.player, a.frequency, level, a.location.pos(), a.requireNearby)
+                && allowed(a.player, a.frequency, level, a.location.pos(), !a.fromPlacement)
                 && !a.expected.isRemoved() && WirelessEnergyEndpoints.loadedBlockEntity(level, a.location.pos()) == a.expected
                 && !WirelessEnergyEndpoints.get(server).hasEndpoint(a.location);
     }
@@ -195,7 +190,7 @@ public final class WirelessEnergyAdmissions extends SavedData {
         return currentPlacement(server, a) && a.capability != null
                 && WirelessEnergyEndpoints.energyInput(level, a.location.pos(), a.face) == a.capability;
     }
-    private void visit(MinecraftServer server, Attempt a) {
+    private void visit(MinecraftServer server, Attempt a, Map<UUID, Integer> feFrequencies) {
         var level = server.getLevel(a.location.dimension());
         if (!currentPlacement(server, a)) { finish(a, State.UNVERIFIED); return; }
         if (a.expires == 0) {
@@ -208,6 +203,13 @@ public final class WirelessEnergyAdmissions extends SavedData {
             finish(a, State.UNVERIFIED);
             return;
         }
+        // Recheck the FE preference once per placing player per tick, including the tick that binds the endpoint.
+        if (a.fromPlacement && feFrequencies.computeIfAbsent(a.actor, ignored ->
+                OverloadedFrequencyCardItem.findAutoConnectEnergyCard(a.player)
+                        .map(card -> OverloadedFrequencyCardItem.getData(card).frequencyId()).orElse(-1)) != a.frequency) {
+            finish(a, State.UNVERIFIED);
+            return;
+        }
         if (a.state == State.WAITING) {
             if (!current(server, a)) { finish(a, State.UNVERIFIED); return; }
             if (a.serial <= a.inputSerial) return;
@@ -216,7 +218,7 @@ public final class WirelessEnergyAdmissions extends SavedData {
             if (stored.getAsLong() == 0) { feedback(a, "auto_no_stored_energy"); finish(a, State.NO_STORED_ENERGY); return; }
             // Called in ServerTick.Post, after the observed dimension's BE tick phase.
             String result = WirelessEnergyEndpoints.get(server).setBound(a.player, a.frequency, level, a.location.pos(), a.face,
-                    true, "automatic", a.requireNearby, a.expected);
+                    true, "automatic", !a.fromPlacement, a.expected);
             finish(a, result.equals("connected") ? State.ACCEPTED : State.UNVERIFIED);
             return;
         }

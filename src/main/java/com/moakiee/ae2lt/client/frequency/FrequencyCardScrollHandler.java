@@ -1,9 +1,10 @@
 package com.moakiee.ae2lt.client.frequency;
-import com.moakiee.ae2lt.network.NetworkInit;
 
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.item.OverloadedFrequencyCardItem;
-import com.moakiee.ae2lt.network.ToggleFrequencyCardAutoConnectPacket;
+import com.moakiee.ae2lt.logic.energy.AppFluxBridge;
+import com.moakiee.ae2lt.network.CycleFrequencyCardModePacket;
+import com.moakiee.ae2lt.network.NetworkInit;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.InteractionHand;
@@ -28,18 +29,13 @@ public final class FrequencyCardScrollHandler {
             return;
         }
 
-        InteractionHand hand = null;
-        if (player.getMainHandItem().getItem() instanceof OverloadedFrequencyCardItem) {
-            hand = InteractionHand.MAIN_HAND;
-        } else if (player.getOffhandItem().getItem() instanceof OverloadedFrequencyCardItem) {
-            hand = InteractionHand.OFF_HAND;
-        }
-
-        if (hand == null) {
+        for (var hand : InteractionHand.values()) {
+            var card = OverloadedFrequencyCardItem.heldCard(player.getItemInHand(hand));
+            if (card.isEmpty()) continue;
+            if (!OverloadedFrequencyCardItem.getData(card).manualMode().canCycle(AppFluxBridge.canUseEnergyHandler())) return;
+            NetworkInit.sendToServer(new CycleFrequencyCardModePacket(hand, event.getScrollDelta() > 0));
+            event.setCanceled(true);
             return;
         }
-
-        NetworkInit.sendToServer(ToggleFrequencyCardAutoConnectPacket.forHand(hand));
-        event.setCanceled(true);
     }
 }
