@@ -39,7 +39,7 @@ final class MythicChecks {
         var levels = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
         levels.set(fortune, 3);
         levels.set(sharpness, 2);
-        var tool = ModItems.TIANGONG.toStack();
+        var tool = TiangongGameTests.equippedWithCore(Gear.TOOL);
         var gem = GemRegistry.INSTANCE.holder(ResourceLocation.parse("apotheosis:overworld/earth")).get().toStack(Purity.FLAWED);
         var stock = List.of(ModItems.MYTHIC_MODULE.toStack(), gem, gem.copy());
         var id = MythicIntegration.gemId(gem);
@@ -70,10 +70,10 @@ final class MythicChecks {
         // Linked Celestweave armor and Railgun (even unlinked) must be protected from reforging, augmenting,
         // smithing, and salvaging recipes, while unlinked armor stays normal.
         var unlinkedHelm = ModItems.CELESTWEAVE_OCULUS.toStack();
-        var linkedHelm = ModItems.CELESTWEAVE_OCULUS.toStack();
+        var linkedHelm = TiangongGameTests.equippedWithCore(Gear.HEAD);
         linkedHelm.set(ModDataComponents.PHASE_OWNER, player.getUUID());
         var unlinkedGun = ModItems.ELECTROMAGNETIC_RAILGUN.toStack();
-        var linkedGun = ModItems.ELECTROMAGNETIC_RAILGUN.toStack();
+        var linkedGun = TiangongGameTests.equippedWithCore(Gear.GUN);
         linkedGun.set(ModDataComponents.PHASE_OWNER, player.getUUID());
         helper.assertTrue(reforge.getSlot(0).mayPlace(unlinkedHelm), "unlinked armor allowed in reforge");
         helper.assertTrue(!reforge.getSlot(0).mayPlace(linkedHelm), "linked armor blocked in reforge");

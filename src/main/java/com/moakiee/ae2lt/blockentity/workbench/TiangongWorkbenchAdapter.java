@@ -5,7 +5,6 @@ import java.util.function.Predicate;
 
 import net.minecraft.core.HolderLookup;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 import appeng.api.stacks.AEKey;
@@ -18,7 +17,7 @@ import com.moakiee.ae2lt.device.network.RailgunNetworkBinding;
 import com.moakiee.ae2lt.tiangong.PhaseEnchantments;
 import com.moakiee.ae2lt.tiangong.TiangongModuleStorage;
 
-public final class TiangongWorkbenchAdapter implements DeviceWorkbenchAdapter {
+public final class TiangongWorkbenchAdapter extends HandheldWorkbenchAdapter {
     public static final TiangongWorkbenchAdapter INSTANCE = new TiangongWorkbenchAdapter();
 
     private static final DeviceEnergyBuffer NO_ENERGY = new DeviceEnergyBuffer() {
@@ -35,7 +34,6 @@ public final class TiangongWorkbenchAdapter implements DeviceWorkbenchAdapter {
     @Override public DeviceModuleStorage moduleStorage() { return TiangongModuleStorage.INSTANCE; }
     @Override public DeviceEnergyBuffer energyBuffer() { return NO_ENERGY; }
     @Override public DeviceNetworkBinding networkBinding() { return RailgunNetworkBinding.INSTANCE; }
-    @Override public List<StructuralSlotSpec> structuralSlots() { return List.of(); }
 
     @Override
     public Predicate<ItemStack> moduleInputValidator(ItemStack device, HolderLookup.Provider registries) {
@@ -69,25 +67,6 @@ public final class TiangongWorkbenchAdapter implements DeviceWorkbenchAdapter {
 
     @Override public String moduleTypeId(ItemStack stack) { return TiangongModuleStorage.INSTANCE.moduleTypeId(stack); }
     @Override public int maxInstallAmount(ItemStack stack) { return TiangongModuleStorage.INSTANCE.maxInstallAmount(stack); }
-    @Override public ItemStack getStructuralSlot(ItemStack device, HolderLookup.Provider registries, StructuralSlotSpec spec) {
-        return ItemStack.EMPTY;
-    }
-    @Override public void setStructuralSlot(ItemStack device, HolderLookup.Provider registries, StructuralSlotSpec spec,
-                                            ItemStack stack) {}
-    @Override public ItemStack removeStructuralSlot(ItemStack device, HolderLookup.Provider registries,
-                                                     StructuralSlotSpec spec, int amount) {
-        return ItemStack.EMPTY;
-    }
-    @Override public boolean canPlaceStructural(ItemStack device, HolderLookup.Provider registries, StructuralSlotSpec spec,
-                                                ItemStack stack) {
-        return false;
-    }
-
-    @Override
-    public boolean mayPickupStructural(ItemStack device, HolderLookup.Provider registries, StructuralSlotSpec spec,
-                                       Player player, ItemStack carried) {
-        return false;
-    }
 
     @Override
     public void onDeviceInserted(ItemStack device) {

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
 import com.moakiee.ae2lt.device.DeviceKind;
@@ -11,6 +12,7 @@ import com.moakiee.ae2lt.device.capability.DeviceCapability;
 import com.moakiee.ae2lt.device.module.DeviceModuleStorage;
 import com.moakiee.ae2lt.celestweave.ArmorEnergyModuleItem;
 import com.moakiee.ae2lt.registry.ModDataComponents;
+import com.moakiee.ae2lt.registry.ModItems;
 
 public final class RailgunModuleStorage implements DeviceModuleStorage {
     public static final RailgunModuleStorage INSTANCE = new RailgunModuleStorage();
@@ -36,7 +38,8 @@ public final class RailgunModuleStorage implements DeviceModuleStorage {
 
     @Override
     public boolean canInstallOne(ItemStack device, ItemStack candidate) {
-        if (candidate == null || candidate.isEmpty()) {
+        if (candidate == null || candidate.isEmpty() || !RailgunStructuralCore.hasCore(device)
+                || device.has(ModDataComponents.PHASE_OWNER)) {
             return false;
         }
         if (candidate.getItem() instanceof ArmorEnergyModuleItem energyModule) {
@@ -49,9 +52,6 @@ public final class RailgunModuleStorage implements DeviceModuleStorage {
         }
 
         var entries = entryData(device);
-        if (!RailgunStructuralCore.hasCore(device)) {
-            return false;
-        }
         if ((module.moduleType() == RailgunModuleType.OVERLOAD_EXECUTION
                 || module.moduleType() == RailgunModuleType.MULTIDIMENSIONAL_EXECUTION)
                 && entries.hasAnyExecution()) {
@@ -145,6 +145,12 @@ public final class RailgunModuleStorage implements DeviceModuleStorage {
     /** Gameplay only. Installation and dismantling always read the physical entries. */
     public static RailgunModuleEntries effective(ItemStack device) {
         return device.getOrDefault(ModDataComponents.PHASE_GUN, entryData(device));
+    }
+
+    public static Component missingCoreModuleMessage(ItemStack device) {
+        return device.has(ModDataComponents.PHASE_OWNER)
+                ? Component.translatable("ae2lt.phase.gun_core_missing", ModItems.RAILGUN_MODULE_CORE.get().getDescription())
+                : Component.translatable("ae2lt.railgun.core_required");
     }
 
     public static RailgunModuleEntries entryData(ItemStack device) {

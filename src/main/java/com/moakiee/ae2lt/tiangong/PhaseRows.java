@@ -20,6 +20,7 @@ import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
+import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
 import com.moakiee.ae2lt.item.railgun.RailgunSettings;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
@@ -119,7 +120,6 @@ final class PhaseRows {
         }
         if (s.station != null) {
             equipment();
-            storage();
             if (ModItems.MYTHIC_MODULE != null) MythicIntegration.rows(s, this);
             orders();
             return rows;
@@ -132,7 +132,12 @@ final class PhaseRows {
         forms();
         effects();
         if (!s.wheel && rows.stream().noneMatch(row -> row.page() == Page.MODULES || row.page() == Page.ENCHANT)) {
-            line(Page.MODULES, "modules", s.gear.item(), tr(ctx.equipment.isEmpty() ? "equip_first" : "no_settings")).add();
+            var device = ctx.equipment.get(s.gear);
+            if (device != null && !s.gear.hasCore(device)) {
+                line(Page.MODULES, "modules", ModItems.ULTIMATE_OVERLOAD_CORE.get(), tr("core_first")).state(-1).add();
+            } else {
+                line(Page.MODULES, "modules", s.gear.item(), tr(ctx.equipment.isEmpty() ? "equip_first" : "no_settings")).add();
+            }
         }
         presets();
         if (!s.wheel) {
@@ -203,7 +208,9 @@ final class PhaseRows {
 
     private String status(Gear slot) {
         var stack = ctx.equipment.get(slot);
-        return stack == null ? "absent" : ctx.usable(slot) && stack.has(ModDataComponents.PHASE_OWNER) ? "linked"
+        if (stack == null) return "absent";
+        if (!slot.hasCore(stack)) return "core_first";
+        return ctx.usable(slot) && stack.has(ModDataComponents.PHASE_OWNER) ? "linked"
                 : stack.has(ModDataComponents.PHASE_OWNER) ? "other" : "unlinked";
     }
 
@@ -391,7 +398,6 @@ final class PhaseRows {
 
     private void equipment() {
         var store = PhaseStorage.get(s.player);
-        boolean personal = ctx.owner.equals(s.player.getUUID());
         {
             // Originals stored before banks moved to workstations, or left behind by a deleted frequency.
             var sources = new LinkedHashSet<UUID>();
@@ -444,13 +450,21 @@ final class PhaseRows {
             return;
         }
         boolean bound = stack.has(ModDataComponents.PHASE_OWNER);
+        if (!slot.hasCore(stack)) {
+            line(Page.EQUIPMENT, "gear", ModItems.ULTIMATE_OVERLOAD_CORE.get(), tr("core_first"))
+                    .hint(tr("equipment_install_hint")).state(-1).add();
+            if (bound) line(Page.EQUIPMENT, "gear", ModItems.PHASE_MODULE.get(), tr("equipment_uninstall"))
+                    .hint(tr("equipment_uninstall_hint")).add();
+            else physicalModules(Page.EQUIPMENT, stack);
+            return;
+        }
         boolean blocked = !bound && PhaseSession.hasEntityModules(stack, s.player.registryAccess());
-        var link = line(Page.EQUIPMENT, "gear", stack.getItem(), stack.getHoverName().copy().append(" · ")
+        line(Page.EQUIPMENT, "gear", stack.getItem(), stack.getHoverName().copy().append(" · ")
                 .append(tr(blocked ? "remove_first" : bound ? ctx.linked(slot) ? "bound" : "equipment_other_phase" : "unlinked")))
                 .hint(tr(bound ? "equipment_phase_modules_hint" : "equipment_entity_modules_hint"))
-                .state(blocked ? -1 : ctx.linked(slot) ? 1 : 0);
-        if (!personal && !blocked) link.button(bound ? "detach" : "attach", request -> s.attach(slot));
-        link.add();
+                .state(blocked ? -1 : ctx.linked(slot) ? 1 : 0).add();
+        line(Page.EQUIPMENT, "gear", ModItems.PHASE_MODULE.get(), tr(bound ? "equipment_uninstall" : "equipment_install"))
+                .hint(tr(blocked ? "remove_first" : bound ? "equipment_uninstall_hint" : "equipment_install_hint")).add();
         if (ctx.linked(slot)) projectedModules(Page.EQUIPMENT);
         else if (!bound) physicalModules(Page.EQUIPMENT, stack);
     }
@@ -475,141 +489,30 @@ final class PhaseRows {
             if (item.is(ModItems.ENCHANTMENT_MODULE) || !s.gear.armor() && ModuleInventory.mythic(item)
                     || s.gear == Gear.TOOL && TiangongModuleStorage.INSTANCE.maxInstallAmount(item) > 0) modules.add(item);
         }
-        if (modules.isEmpty()) line(page, "projected", Items.CHEST, tr("empty")).add();
+        if (s.gear == Gear.GUN && !projection.gun().hasCore()) {
+            line(page, "projected", ModItems.RAILGUN_MODULE_CORE.get(), RailgunModuleStorage.missingCoreModuleMessage(stack)).state(-1).add();
+        } else if (modules.isEmpty()) line(page, "projected", Items.CHEST, tr("empty")).add();
         for (var item : modules) {
             line(page, "projected", item.getItem(), item.getHoverName().copy().append(" ×" + item.getCount()))
                     .hint(tr("equipment_phase_modules_hint")).state(1).add();
         }
     }
 
-    private static MutableComponent describe(ItemEnchantments enchants) {
-        var text = Component.empty();
-        for (var entry : enchants.entrySet()) text.append(Enchantment.getFullname(entry.getKey(), entry.getIntValue())).append(" ");
-        return text;
-    }
-
-    private void storage() {
-        boolean manage = s.manages();
-        if (!s.managedModule.isEmpty() && manage) {
-            moduleContents(s.managedModule);
-            return;
-        }
-        for (int i = 0; i < ctx.bank.originals.size(); i++) {
-            var stack = ctx.bank.originals.get(i);
-            var name = stack.getHoverName().copy();
-            if (ModuleInventory.managed(stack)) name.append(" · " + ModuleInventory.contents(stack).size());
-            var line = line(Page.STORAGE, "stored", stack.getItem(), name)
-                    .hint(describe(PhaseEnchantments.books(List.of(stack)))).state(1);
-            if (manage && ModuleInventory.managed(stack)) line.button("manage", request -> {
-                if (!ctx.bank.originals.contains(stack)) return false;
-                s.managedModule = stack;
-                return true;
-            });
-            if (manage) line.button("withdraw", r -> {
-                // Rows are built before the click arrives; find the original again instead of trusting its index.
-                var next = new ArrayList<>(ctx.bank.originals);
-                int at = ctx.bank.originals.indexOf(stack);
-                if (at < 0) return false;
-                next.remove(at);
-                if (!s.confirm("withdraw" + System.identityHashCode(stack),
-                        tr("withdraw", stack.getHoverName(), PhaseImpact.preview(s, next)))) return false;
-                boolean ok = ctx.bank.withdraw(s.player, at);
-                if (ok) {
-                    PhaseRuntime.recordDegradedAfterChange(s.player.server, ctx.owner, ctx.bank);
-                    for (var member : s.player.server.getPlayerList().getPlayers()) PhaseRuntime.refresh(member);
-                }
-                return ok;
-            });
-            line.add();
-        }
-        for (var raw : ctx.bank.unavailable) {
-            line(Page.STORAGE, "stored", Items.BARRIER, Component.literal(raw.getString("id")))
-                    .hint(tr("unavailable")).state(-1).add();
-        }
-        if (ctx.bank.originals.isEmpty() && ctx.bank.unavailable.isEmpty())
-            line(Page.STORAGE, "stored", Items.CHEST, tr("empty")).hint(tr("stock_hint")).add();
-        if (!manage) {
-            line(Page.STORAGE, "inventory", Items.BARRIER, tr("storage_member"))
-                    .hint(tr("stock_hint")).add();
-            return;
-        }
-        for (var stack : s.player.getInventory().items) {
-            if (!PhaseStorage.accepts(stack)) continue;
-            if (!ctx.bank.canDeposit(stack)) {
-                line(Page.STORAGE, "inventory", stack.getItem(), stack.getHoverName().copy().append(" · ").append(tr("limit")))
-                        .state(-1).add();
-                continue;
-            }
-            var copy = stack.copy();
-            line(Page.STORAGE, "inventory", stack.getItem(),
-                    stack.getHoverName().copy().append(stack.getCount() > 1 ? " ×" + stack.getCount() : ""))
-                    .hint(describe(PhaseEnchantments.books(List.of(stack))))
-                    .button("deposit", r -> {
-                        boolean ok = s.player.getInventory().items.contains(stack) && ItemStack.matches(copy, stack)
-                                && ctx.bank.deposit(stack);
-                        if (ok) {
-                            for (var member : s.player.server.getPlayerList().getPlayers()) PhaseRuntime.refresh(member);
-                            PhaseRuntime.notifyRestored(s.player.server, ctx.owner, ctx.bank);
-                        }
-                        return ok;
-                    }).add();
-        }
-        if (rows.stream().noneMatch(row -> row.section().equals("inventory")))
-            line(Page.STORAGE, "inventory", Items.BUNDLE, tr("nothing_to_store")).hint(tr("stock_hint")).add();
-    }
-
-    private void moduleContents(ItemStack module) {
-        var items = ModuleInventory.contents(module);
-        line(Page.STORAGE, "stored", module.getItem(), module.getHoverName().copy().append(" · " + items.size()))
-                .button("back", request -> { s.managedModule = ItemStack.EMPTY; return true; }).add();
-        for (int index = 0; index < items.size(); index++) {
-            int slot = index;
-            var item = items.get(slot);
-            var label = item.is(Items.ENCHANTED_BOOK) ? describe(PhaseEnchantments.books(List.of(item))) : item.getHoverName();
-            line(Page.STORAGE, "contents", item.getItem(), label).hint(item.getHoverName()).button("withdraw", request -> {
-                if (!s.manages() || !ctx.bank.originals.contains(module)) return false;
-                var next = new ArrayList<>(items);
-                next.remove(slot);
-                var preview = new ArrayList<>(ctx.bank.originals);
-                var changed = module.copy();
-                ModuleInventory.setContents(changed, next);
-                preview.set(preview.indexOf(module), changed);
-                if (!s.confirm("take:" + slot, tr("withdraw", label, PhaseImpact.preview(s, preview))) || !s.give(item)) return false;
-                ModuleInventory.setContents(module, next);
-                ctx.bank.revision++;
-                PhaseRuntime.recordDegradedAfterChange(s.player.server, ctx.owner, ctx.bank);
-                return true;
-            }).add();
-        }
-        for (var item : s.player.getInventory().items) {
-            if (!ModuleInventory.accepts(module, item)) continue;
-            var copy = item.copy();
-            var label = item.is(Items.ENCHANTED_BOOK) ? describe(PhaseEnchantments.books(List.of(item))) : item.getHoverName();
-            line(Page.STORAGE, "inventory", item.getItem(), label).hint(item.getHoverName()).button("store", request -> {
-                if (!s.manages() || !ctx.bank.originals.contains(module) || !s.player.getInventory().items.contains(item)
-                        || !ItemStack.matches(copy, item) || !ModuleInventory.insert(module, item)) return false;
-                ctx.bank.revision++;
-                PhaseRuntime.notifyRestored(s.player.server, ctx.owner, ctx.bank);
-                return true;
-            }).add();
-        }
-        if (rows.stream().noneMatch(row -> row.section().equals("inventory")))
-            line(Page.STORAGE, "inventory", Items.BUNDLE, tr("nothing_to_store")).add();
-    }
+    double minimumA = ToolSettings.BASE_A;
 
     private void priorities() {
         var old = ctx.current(Gear.TOOL);
         var tool = old.tool();
-        boolean constant = ctx.stock(Gear.TOOL).stream().anyMatch(item -> item.is(ModItems.CONSTANT_MINING_MODULE));
-        line(Page.MINING, "time", Items.CLOCK, tr("time", tool.a(), tool.b())).hint(tr("time_hint")).check(constant)
+        minimumA = PhaseResolver.minimumA(ctx);
+        line(Page.MINING, "time", Items.CLOCK, tr("time", ToolSettings.formatA(Math.max(tool.a(), minimumA)), tool.b()))
+                .hint(tr("time_hint")).check(minimumA == 0)
                 .click(Input.TIME, r -> {
-                    var values = r.input().trim().split("[,， ]+");
-                    if (values.length != 2 || !values[0].matches("[0-9]{1,3}") || !values[1].matches("[0-9]{1,4}")) return false;
-                    int a = Integer.parseInt(values[0]), b = Integer.parseInt(values[1]);
-                    if (a > 100 || b > 1200 || a == 0 && !constant) return false;
-                    var next = new ToolSettings(tool.form(), tool.mining(), tool.use(), a, b, tool.enabled(), tool.minimum());
+                    if (!old.equals(ctx.current(Gear.TOOL))) return false;
+                    var next = tool.parseTime(r.input(), PhaseResolver.minimumA(ctx));
+                    if (next == null) return false;
                     var target = Map.of(Gear.TOOL, old.tool(next));
-                    if (!ctx.preview(target).valid()) s.status = ctx.preview(target).detail();
+                    var check = ctx.preview(target);
+                    if (!check.valid()) s.status = check.detail();
                     return ctx.edit(target);
                 }).add();
         for (boolean mining : List.of(true, false)) {
@@ -885,7 +788,7 @@ final class PhaseRows {
             result.append(gear.item().getDescription());
             if (gear == Gear.TOOL) {
                 result.append(" · ").append(includeForm ? tool.form().title() : tr("keep_current"));
-                result.append("\n").append(tr("time", tool.a(), tool.b()));
+                result.append("\n").append(tr("time", ToolSettings.formatA(tool.a()), tool.b()));
             }
             for (String id : tool.enabled()) {
                 if (id.startsWith("!")) continue;

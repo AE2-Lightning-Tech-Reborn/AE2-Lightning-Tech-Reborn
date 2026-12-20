@@ -103,7 +103,10 @@ final class PhaseOrders {
                 missingGear.put(slot.item(), 1);
             }
         }
-        if (!gear.isEmpty()) needed.put(ModItems.PHASE_MODULE.get(), gear.size());
+        if (!gear.isEmpty()) {
+            needed.put(ModItems.ULTIMATE_OVERLOAD_CORE.get(), gear.size());
+            needed.put(ModItems.PHASE_MODULE.get(), gear.size());
+        }
         return new Demand(needed, missingGear, List.copyOf(manual));
     }
 
@@ -112,7 +115,7 @@ final class PhaseOrders {
     }
 
     private static boolean isPersonal(Item item, boolean gearBody) {
-        return gearBody || item == ModItems.PHASE_MODULE.get();
+        return gearBody || item == ModItems.PHASE_MODULE.get() || item == ModItems.ULTIMATE_OVERLOAD_CORE.get();
     }
 
     private static Key key(PhaseSession s, Item item, boolean gearBody) {
@@ -130,7 +133,8 @@ final class PhaseOrders {
             installed = s.context.equipment.values().stream().anyMatch(st -> st.is(item)) ? 1 : 0;
         } else if (personal) {
             installed = (int) presets.stream().flatMap(p -> p.targets().keySet().stream())
-                    .distinct().filter(s.context::linked).count();
+                    .distinct().filter(gear -> item == ModItems.ULTIMATE_OVERLOAD_CORE.get()
+                            ? gear.hasCore(s.context.equipment.getOrDefault(gear, ItemStack.EMPTY)) : s.context.linked(gear)).count();
         } else {
             installed = (int) s.context.bank.originals.stream().filter(stack -> stack.is(item)).count();
         }

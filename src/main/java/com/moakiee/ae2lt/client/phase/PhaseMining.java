@@ -2,6 +2,7 @@ package com.moakiee.ae2lt.client.phase;
 
 import static com.moakiee.ae2lt.client.phase.PhaseScreen.tr;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 import appeng.client.gui.widgets.AETextField;
@@ -19,8 +20,12 @@ final class PhaseMining {
         final AETextField field;
         final String key;
         final int maximum;
-        int minimum;
-        int original;
+        final boolean decimal;
+        double minimum;
+        double original;
+        double displayed;
+        String displayedText;
+        String minimumText;
         int trackLeft;
         int trackWidth;
 
@@ -28,33 +33,56 @@ final class PhaseMining {
             this.field = field;
             this.key = key;
             this.maximum = maximum;
-            field.setMaxLength(18);
-            field.setFilter(text -> text.matches("-?[0-9]*"));
+            decimal = maximum == 1;
+            field.setMaxLength(decimal ? 26 : 18);
+            field.setFilter(text -> text.matches(decimal ? "-?[0-9]*[.]?[0-9]*" : "-?[0-9]*"));
         }
 
-        void load(int number, int minimum, boolean keepInput) {
+        String format(double number) {
+            return decimal ? ToolSettings.formatA(number) : Integer.toString((int) number);
+        }
+
+        void load(double number, double minimum, boolean keepInput) {
             this.minimum = minimum;
             original = Math.clamp(number, minimum, maximum);
+            minimumText = format(minimum);
             if (!keepInput) reset();
         }
 
+        void show(double number) {
+            displayed = number;
+            displayedText = format(number);
+            field.setValue(displayedText);
+        }
+
         void reset() {
-            field.setValue(Integer.toString(original));
+            show(original);
         }
 
-        int value() {
+        double value() {
             var text = field.getValue();
-            if (text.isEmpty() || text.equals("-")) return original;
-            return Math.clamp(Long.parseLong(text), minimum, maximum);
+            if (text.isEmpty() || text.equals("-") || text.equals(".") || text.equals("-.")) return original;
+            if (text.equals(displayedText)) return Math.clamp(displayed, minimum, maximum);
+            if (text.equals(minimumText)) return minimum;
+            return Math.clamp(Double.parseDouble(text), minimum, maximum);
         }
 
-        double span() {
-            return Math.log1p(maximum - minimum);
+        double scale() {
+            return decimal ? (minimum == 0 ? 0.01 : minimum) : 1;
+        }
+
+        double fraction(double number) {
+            return Math.log1p((number - minimum) / scale()) / Math.log1p((maximum - minimum) / scale());
         }
 
         void slide(double mouseX) {
             double fraction = Math.clamp((mouseX - trackLeft) / trackWidth, 0.0, 1.0);
-            field.setValue(Integer.toString(minimum + (int) Math.round(Math.expm1(span() * fraction))));
+            if (fraction == 0) show(minimum);
+            else if (fraction == 1) show(maximum);
+            else {
+                double value = minimum + scale() * Math.expm1(Math.log1p((maximum - minimum) / scale()) * fraction);
+                show(decimal ? value : Math.round(value));
+            }
         }
     }
 
@@ -67,14 +95,14 @@ final class PhaseMining {
 
     PhaseMining(PhaseScreen screen) {
         this.screen = screen;
-        hardness = new Parameter(screen.field(), "hardness", 100);
-        fixed = new Parameter(screen.field(), "fixed", 1200);
+        hardness = new Parameter(screen.field(), "hardness", 1);
+        fixed = new Parameter(screen.field(), "fixed", ToolSettings.MAX_B);
     }
 
     void update(View view) {
         row = view.rows().stream().filter(item -> item.page() == Page.MINING && item.section().equals("time"))
                 .findFirst().orElse(null);
-        hardness.load(view.a(), row != null && row.check() == 1 ? 0 : 1, hardness.field.isFocused() || dragging == hardness);
+        hardness.load(view.a(), view.minimumA(), hardness.field.isFocused() || dragging == hardness);
         fixed.load(view.b(), 0, fixed.field.isFocused() || dragging == fixed);
         if (submitAfterUpdate && editing()) commit();
         submitAfterUpdate = false;
@@ -98,12 +126,12 @@ final class PhaseMining {
 
     void commit() {
         screen.setFocused(null);
-        int coefficient = hardness.value();
-        int ticks = fixed.value();
-        hardness.field.setValue(Integer.toString(coefficient));
-        fixed.field.setValue(Integer.toString(ticks));
+        double coefficient = hardness.value();
+        int ticks = (int) fixed.value();
+        hardness.show(coefficient);
+        fixed.show(ticks);
         if (row != null && (coefficient != hardness.original || ticks != fixed.original)) {
-            screen.send(row.action(), coefficient + "," + ticks, 0);
+            screen.send(row.action(), BigDecimal.valueOf(coefficient).toPlainString() + "," + ticks, 0);
         }
     }
 
@@ -157,17 +185,17 @@ final class PhaseMining {
     private void control(PhaseUi ui, GuiGraphics graphics, Parameter parameter, int left, int top, int width, int height) {
         ui.panel(graphics, left, top, width, height);
         var label = tr("ui." + parameter.key);
-        ui.text(graphics, label, left + 7, top + 5, width - 79, PhaseUi.TEXT);
+        String limits = parameter.minimumText + " – " + parameter.maximum;
+        ui.text(graphics, label, left + 7, top + 5, width - ui.font.width(limits) - 19, PhaseUi.TEXT);
         if (row != null) ui.area("parameter:" + parameter.key, left + 5, top + 2, width - 10, 13, null, row.hint());
-        String limits = parameter.minimum + " – " + parameter.maximum;
         graphics.drawString(ui.font, limits, left + width - ui.font.width(limits) - 7, top + 5, PhaseUi.MUTED, false);
         int center = top + (height + 13) / 2;
         parameter.trackLeft = left + 11;
-        parameter.trackWidth = width - 76;
+        int fieldWidth = parameter.decimal ? 68 : 46;
+        parameter.trackWidth = width - fieldWidth - 30;
         int start = parameter.trackLeft;
         int end = start + parameter.trackWidth;
-        int thumb = start + (int) Math.round(Math.log1p(parameter.value() - parameter.minimum)
-                / parameter.span() * parameter.trackWidth);
+        int thumb = start + (int) Math.round(parameter.fraction(parameter.value()) * parameter.trackWidth);
         graphics.fill(start - 3, center - 2, end + 3, center + 3, 0xffcfd4e2);
         graphics.fill(start - 3, center - 2, end + 3, center + 2, PhaseUi.HEADER);
         graphics.fill(start - 2, center - 1, thumb, center + 1, PhaseUi.ACCENT);
@@ -179,16 +207,18 @@ final class PhaseMining {
             dragging = parameter;
             parameter.slide(ui.mouseX);
         }, null);
-        ui.field(graphics, parameter.field, left + width - 52, center - 6, 46);
+        ui.field(graphics, parameter.field, left + width - fieldWidth - 6, center - 6, fieldWidth);
     }
 
     private void sample(PhaseUi ui, GuiGraphics graphics, Item item, double resistance, int left, int center, int width) {
-        int ticks = ToolSettings.ticks(hardness.value(), fixed.value(), resistance);
+        double coefficient = hardness.value();
+        int totalFixed = (int) fixed.value();
+        int ticks = ToolSettings.ticks(coefficient, totalFixed, resistance);
         String value = ticks + " t";
         int start = left + (width - 20 - ui.font.width(value)) / 2;
         graphics.renderItem(item.getDefaultInstance(), start, center - 8);
         graphics.drawString(ui.font, value, start + 20, center - 4, PhaseUi.TEXT, false);
         ui.area("preview:" + resistance, left, center - 9, width, 18, null,
-                tr("ui.example", item.getDescription(), resistance, hardness.value(), fixed.value(), ticks));
+                tr("ui.example", item.getDescription(), resistance, hardness.format(coefficient), totalFixed, ticks));
     }
 }

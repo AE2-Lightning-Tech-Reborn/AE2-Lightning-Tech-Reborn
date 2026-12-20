@@ -56,7 +56,7 @@ public final class ModuleInventory {
     }
 
     public static void setContents(ItemStack module, List<ItemStack> items) {
-        if (items.isEmpty()) module.remove(ModDataComponents.MODULE_CONTENTS);
+        if (items.stream().allMatch(ItemStack::isEmpty)) module.remove(ModDataComponents.MODULE_CONTENTS);
         else module.set(ModDataComponents.MODULE_CONTENTS, ItemContainerContents.fromItems(items));
     }
 
@@ -87,7 +87,8 @@ public final class ModuleInventory {
     }
 
     public static boolean canInstall(ItemStack device, ItemStack module) {
-        if (device.isEmpty() || device.has(ModDataComponents.PHASE_OWNER) || !managed(module)) return false;
+        var gear = Gear.of(device);
+        if (gear == null || !gear.hasCore(device) || device.has(ModDataComponents.PHASE_OWNER) || !managed(module)) return false;
         if (mythic(module)) return (device.is(ModItems.TIANGONG) || device.is(ModItems.ELECTROMAGNETIC_RAILGUN))
                 && installed(device).stream().noneMatch(ModuleInventory::mythic);
         return enchantmentModule(device).isEmpty();

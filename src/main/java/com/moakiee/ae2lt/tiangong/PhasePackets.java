@@ -27,6 +27,7 @@ public final class PhasePackets {
     public static final int CANCEL = -6, CONFIRM = -7;
     /** Leaves the phase screen for the workstation's assembly screen, or for the device hub. */
     public static final int ASSEMBLY = -8;
+    public static final int STORAGE = -9;
 
     /**
      * A workstation shows the pages that move items: {@code EQUIPMENT} to {@code ORDERS}. The phase
@@ -120,9 +121,16 @@ public final class PhasePackets {
      */
     public record View(UUID session, boolean wheel, boolean station, Component bank, Component phase,
                        Component status, boolean failed, Component prompt, List<Slot> gear, List<Row> rows,
-                       List<Row> forms, int custom, int a, int b, String clipboard) implements CustomPacketPayload {
+                       List<Row> forms, int custom, double a, int b, double minimumA, String clipboard) implements CustomPacketPayload {
         static final Type<View> TYPE = new Type<>(NetworkInit.id("phase_view"));
         static final StreamCodec<RegistryFriendlyByteBuf, View> CODEC = StreamCodec.ofMember(View::write, View::read);
+
+        public View(UUID session, boolean wheel, boolean station, Component bank, Component phase,
+                    Component status, boolean failed, Component prompt, List<Slot> gear, List<Row> rows,
+                    List<Row> forms, int custom, double a, int b, String clipboard) {
+            this(session, wheel, station, bank, phase, status, failed, prompt, gear, rows, forms,
+                    custom, a, b, ToolSettings.BASE_A, clipboard);
+        }
 
         /** Tells the client to close its phase screen. */
         static View closed(Component status) {
@@ -140,7 +148,7 @@ public final class PhasePackets {
             buf.writeCollection(gear, (out, slot) -> slot.write(buf));
             buf.writeCollection(rows, (out, row) -> row.write(buf));
             buf.writeCollection(forms, (out, row) -> row.write(buf));
-            buf.writeInt(custom).writeInt(a).writeInt(b);
+            buf.writeInt(custom).writeDouble(a).writeInt(b).writeDouble(minimumA);
             buf.writeUtf(clipboard);
         }
 
@@ -154,7 +162,8 @@ public final class PhasePackets {
             boolean failed = buf.readBoolean();
             return new View(session, wheel, station, bank, phase, status, failed, prompt,
                     buf.readList(in -> Slot.read(buf)), buf.readList(in -> Row.read(buf)),
-                    buf.readList(in -> Row.read(buf)), buf.readInt(), buf.readInt(), buf.readInt(), buf.readUtf());
+                    buf.readList(in -> Row.read(buf)), buf.readInt(), buf.readDouble(), buf.readInt(),
+                    buf.readDouble(), buf.readUtf());
         }
     }
 
@@ -176,7 +185,20 @@ public final class PhasePackets {
         }
     }
 
+    record StorageWarning(int container, Component message) implements CustomPacketPayload {
+        static final Type<StorageWarning> TYPE = new Type<>(NetworkInit.id("phase_storage_warning"));
+        static final StreamCodec<RegistryFriendlyByteBuf, StorageWarning> CODEC = StreamCodec.composite(
+                net.minecraft.network.codec.ByteBufCodecs.VAR_INT, StorageWarning::container,
+                ComponentSerialization.STREAM_CODEC, StorageWarning::message, StorageWarning::new);
+
+        @Override public Type<StorageWarning> type() { return TYPE; }
+    }
+
     public static void register(PayloadRegistrar registrar) {
+        registrar.playToClient(StorageWarning.TYPE, StorageWarning.CODEC, (packet, ctx) -> ctx.enqueueWork(() -> {
+            if (ctx.player().containerMenu instanceof PhaseStorageMenu menu && menu.containerId == packet.container())
+                menu.showWarning(packet.message());
+        }));
         registrar.playToServer(Request.TYPE, Request.CODEC, (packet, ctx) -> ctx.enqueueWork(() -> {
             if (ctx.player() instanceof ServerPlayer player) PhaseSession.handle(player, packet);
         }));

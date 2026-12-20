@@ -17,6 +17,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
@@ -50,6 +51,7 @@ import com.moakiee.ae2lt.grid.WirelessFrequencyManager;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
 import com.moakiee.ae2lt.item.railgun.RailgunSettings;
 import com.moakiee.ae2lt.item.railgun.RailgunStructuralCore;
+import com.moakiee.ae2lt.menu.OverloadDeviceWorkbenchMenu;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
@@ -57,9 +59,105 @@ import com.moakiee.ae2lt.registry.ModItems;
 @GameTestHolder("ae2lt_tiangong")
 @PrefixGameTestTemplate(false)
 public final class TiangongGameTests {
+    static ItemStack equippedWithCore(Gear gear) {
+        var stack = gear.item().getDefaultInstance();
+        if (gear.armor()) {
+            com.moakiee.ae2lt.celestweave.state.ArmorPersistentData.setStructuralCore(stack, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
+        } else {
+            RailgunStructuralCore.setCore(stack, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
+        }
+        return stack;
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 180)
+    public static void allEquipmentNeedsARealCoreBeforeModules(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var lookup = level.registryAccess();
+        var pos = new BlockPos(2, 2, 2);
+        helper.setBlock(pos, ModBlocks.PHASE_DEVICE_WORKBENCH.get());
+        helper.setBlock(pos.east(), ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get());
+        var station = (OverloadDeviceWorkbenchBlockEntity) level.getBlockEntity(helper.absolutePos(pos));
+        var ordinary = (OverloadDeviceWorkbenchBlockEntity) level.getBlockEntity(helper.absolutePos(pos.east()));
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "PhaseCore"));
+        player.setPos(station.getBlockPos().above().getCenter());
+        var store = PhaseStorage.get(player);
+        var owner = store.station(station);
+        var bank = store.banks.get(owner);
+        bank.deposit(ModItems.RAILGUN_MODULE_CORE.toStack());
+        bank.deposit(ModItems.ENERGY_MODULE_T1.toStack());
+        bank.deposit(ModItems.MACE_FORM_MODULE.toStack());
+        var core = ModItems.ULTIMATE_OVERLOAD_CORE.toStack();
+        core.set(DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("Core QA"));
+        var phase = ModItems.PHASE_MODULE.toStack();
+        for (var gear : Gear.values()) {
+            int start = 1 + gear.ordinal() * (OverloadDeviceWorkbenchMenu.INSTALL_TICKS + 1);
+            var device = gear.item().getDefaultInstance();
+            var module = gear == Gear.TOOL ? ModItems.MACE_FORM_MODULE.toStack() : ModItems.ENERGY_MODULE_T1.toStack();
+            helper.runAfterDelay(start, () -> {
+                player.getInventory().clearContent();
+                station.getDeviceInventory().setItemDirect(0, device);
+                var menu = new OverloadDeviceWorkbenchMenu(1, player.getInventory(), station);
+                player.containerMenu = menu;
+                var input = menu.slots.stream().filter(menu::isInputSlot).findFirst().orElseThrow();
+                helper.assertTrue(!menu.hasCoreInstalled() && !input.mayPlace(phase) && !input.mayPlace(module)
+                        && !input.mayPlace(ModItems.ENCHANTMENT_MODULE.toStack()) && !menu.getSlot(1).mayPlace(phase),
+                        gear + " refuses every module without a structural core");
+                var first = menu.getSlots(appeng.menu.SlotSemantics.PLAYER_INVENTORY).getFirst();
+                player.getInventory().setItem(9, core.copy());
+                menu.quickMoveStack(player, first.index);
+                menu.broadcastChanges();
+                helper.assertTrue(menu.hasCoreInstalled() && ItemStack.matches(core, menu.getSlot(1).getItem())
+                        && !first.hasItem() && input.mayPlace(module) && input.mayPlace(phase), gear + " accepts either path");
+                helper.assertTrue(station.installOneModule(lookup, module) && !input.mayPlace(phase)
+                        && !menu.getSlot(1).mayPickup(player), gear + " physical module blocks binding and core removal");
+                helper.assertTrue(ItemStack.matches(station.uninstallOneModule(lookup, station.moduleTypeId(module)), module),
+                        gear + " physical module can be removed");
+                player.getInventory().setItem(9, phase.copy());
+                menu.quickMoveStack(player, first.index);
+                helper.assertTrue(menu.installingPhase() && !first.hasItem(), gear + " shift-click uses the input slot");
+            });
+            for (int tick = 1; tick <= OverloadDeviceWorkbenchMenu.INSTALL_TICKS; tick++) {
+                int elapsed = tick;
+                helper.runAfterDelay(start + elapsed, () -> {
+                    var menu = (OverloadDeviceWorkbenchMenu) player.containerMenu;
+                    menu.broadcastChanges();
+                    if (elapsed < OverloadDeviceWorkbenchMenu.INSTALL_TICKS) return;
+                    helper.assertTrue(owner.equals(device.get(ModDataComponents.PHASE_OWNER)) && !menu.inputOccupied()
+                            && !menu.getSlot(1).mayPickup(player) && menu.quickMoveStack(player, 1).isEmpty()
+                            && !station.canInstallOneModule(lookup, module) && menu.getInstalledModuleList().size() == 1,
+                            gear + " keeps the core and binds only the phase module");
+                    var target = gear == Gear.TOOL ? PhaseProfile.Setup.DEFAULT.tool(ToolSettings.DEFAULT.withForm(Form.MACE))
+                            : PhaseProfile.Setup.DEFAULT;
+                    var result = PhaseResolver.resolve(lookup, gear, device, target, bank.originals, ItemEnchantments.EMPTY);
+                    PhaseResolver.publish(lookup, gear, device, result);
+                    boolean effective = switch (gear) {
+                        case TOOL -> Form.of(device) == Form.MACE && !RailgunModuleStorage.effective(device).hasCore();
+                        case GUN -> RailgunModuleStorage.effective(device).hasCore();
+                        default -> device.get(ModDataComponents.PHASE_ARMOR).modules().stream()
+                                .anyMatch(item -> item.is(ModItems.ENERGY_MODULE_T1));
+                    };
+                    helper.assertTrue(effective && !PhaseSession.hasEntityModules(device, lookup), gear + " projection only");
+                    station.getDeviceInventory().setItemDirect(0, ItemStack.EMPTY);
+                    ordinary.getDeviceInventory().setItemDirect(0, device);
+                    var plain = new OverloadDeviceWorkbenchMenu(2, player.getInventory(), ordinary);
+                    player.containerMenu = plain;
+                    uninstallPhase(plain, false);
+                    helper.assertTrue(gear.hasCore(device) && !device.has(ModDataComponents.PHASE_OWNER)
+                            && !device.has(ModDataComponents.PHASE_ARMOR) && !device.has(ModDataComponents.PHASE_GUN)
+                            && !ordinary.canInstallOneModule(lookup, phase) && player.getInventory().countItem(phase.getItem()) == 1
+                            && bank.originals.size() == 3, gear + " ordinary workbench returns just the phase module");
+                    helper.assertTrue(ItemStack.matches(plain.quickMoveStack(player, 1), core) && !gear.hasCore(device)
+                            && player.getInventory().countItem(core.getItem()) == 1, gear + " returns original core last");
+                    ordinary.getDeviceInventory().setItemDirect(0, ItemStack.EMPTY);
+                    if (gear.ordinal() == Gear.values().length - 1) helper.succeed();
+                });
+            }
+        }
+    }
+
     @GameTest(template = "empty")
     public static void ordinaryTiangongModulesArePhysicalAndExclusiveWithPhase(GameTestHelper helper) {
-        var tool = ModItems.TIANGONG.toStack();
+        var tool = equippedWithCore(Gear.TOOL);
         var storage = TiangongModuleStorage.INSTANCE;
         var formModule = ModItems.TRIDENT_FORM_MODULE.toStack();
         helper.assertTrue(storage.canInstallOne(tool, formModule), "inventory module can be installed on Tiangong");
@@ -96,7 +194,244 @@ public final class TiangongGameTests {
         helper.assertTrue(!storage.canInstallOne(tool, ModItems.CONSTANT_MINING_MODULE.toStack()),
                 "phase-bound Tiangong refuses physical module installation");
         helper.assertTrue(!storage.canInstallOne(tool, ModItems.PHASE_MODULE.toStack()),
-                "phase module uses the dedicated attachment path");
+                "a second phase module cannot enter physical storage");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void phaseModuleAssemblyRoundTrip(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var pos = new BlockPos(2, 2, 2);
+        helper.setBlock(pos, ModBlocks.PHASE_DEVICE_WORKBENCH.get());
+        var station = (OverloadDeviceWorkbenchBlockEntity) level.getBlockEntity(helper.absolutePos(pos));
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "PhaseInstall"));
+        var other = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "PhaseRace"));
+        player.setPos(station.getBlockPos().above().getCenter());
+        other.setPos(player.position());
+        var original = ModItems.PHASE_MODULE.toStack();
+        original.set(DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("Phase QA"));
+        var tool = equippedWithCore(Gear.TOOL);
+        station.getDeviceInventory().setItemDirect(0, tool);
+        var menu = new OverloadDeviceWorkbenchMenu(1, player.getInventory(), station);
+        var rival = new OverloadDeviceWorkbenchMenu(2, other.getInventory(), station);
+        player.containerMenu = menu;
+        other.containerMenu = rival;
+        player.getInventory().setItem(9, original.copyWithCount(2));
+        menu.quickMoveStack(player, menu.getSlots(appeng.menu.SlotSemantics.PLAYER_INVENTORY).getFirst().index);
+        var input = rival.slots.stream().filter(rival::isInputSlot).findFirst().orElseThrow();
+        helper.assertTrue(menu.inputOccupied() && player.getInventory().getItem(9).getCount() == 1
+                && input.safeInsert(ModItems.PHASE_MODULE.toStack()).isEmpty(), "shift and manual input take one each");
+        for (int tick = 1; tick <= OverloadDeviceWorkbenchMenu.INSTALL_TICKS; tick++) {
+            int elapsed = tick;
+            helper.runAfterDelay(elapsed, () -> {
+                menu.broadcastChanges();
+                menu.broadcastChanges();
+                rival.broadcastChanges();
+                if (elapsed < OverloadDeviceWorkbenchMenu.INSTALL_TICKS) {
+                    helper.assertTrue(menu.installProgress == elapsed && !tool.has(ModDataComponents.PHASE_OWNER),
+                            "extra broadcasts cannot skip installation ticks");
+                    return;
+                }
+                var store = PhaseStorage.get(player);
+                helper.assertTrue(store.station(station).equals(tool.get(ModDataComponents.PHASE_OWNER))
+                        && !menu.inputOccupied() && !rival.inputOccupied()
+                        && other.getInventory().countItem(ModItems.PHASE_MODULE.get()) == 1, "only one installer wins");
+                var restored = ItemStack.parse(level.registryAccess(), tool.save(level.registryAccess())).orElseThrow();
+                station.getDeviceInventory().setItemDirect(0, restored);
+                menu.broadcastChanges();
+                var row = menu.getInstalledModuleList().getFirst();
+                helper.assertTrue(menu.moduleTypeCount == 1 && menu.moduleUnitCount == 1
+                        && menu.getModuleMaxInstallAmount(row) == 1 && ItemStack.matches(original, row)
+                        && !station.canInstallOneModule(level.registryAccess(), ModItems.MACE_FORM_MODULE.toStack()),
+                        "only the physical phase module survives reload, with its components");
+                uninstallPhase(rival, true);
+                helper.assertTrue(restored.has(ModDataComponents.PHASE_OWNER), "stale device rejected");
+                uninstallPhase(menu, false);
+                uninstallPhase(menu, true);
+                helper.assertTrue(!restored.has(ModDataComponents.PHASE_OWNER) && menu.getInstalledModuleList().isEmpty()
+                        && ItemStack.matches(player.getInventory().getItem(9), original.copyWithCount(2))
+                        && other.getInventory().countItem(ModItems.PHASE_MODULE.get()) == 1, "exactly one original returned");
+                helper.succeed();
+            });
+        }
+    }
+
+    @GameTest(template = "empty")
+    public static void ordinaryWorkbenchRemovesPhaseModuleWithoutInstallingOrCopyingProjections(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var pos = new BlockPos(2, 2, 2);
+        helper.setBlock(pos, ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get());
+        helper.setBlock(pos.east(), ModBlocks.PHASE_DEVICE_WORKBENCH.get());
+        var plain = (OverloadDeviceWorkbenchBlockEntity) level.getBlockEntity(helper.absolutePos(pos));
+        var station = (OverloadDeviceWorkbenchBlockEntity) level.getBlockEntity(helper.absolutePos(pos.east()));
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "PhaseLegacy"));
+        player.setPos(plain.getBlockPos().above().getCenter());
+        var gun = ModItems.ELECTROMAGNETIC_RAILGUN.toStack();
+        plain.getDeviceInventory().setItemDirect(0, gun);
+        helper.assertTrue(!plain.canInstallOneModule(level.registryAccess(), ModItems.PHASE_MODULE.toStack()),
+                "ordinary workbench cannot install phase modules");
+        var store = PhaseStorage.get(player);
+        var owner = store.station(station);
+        var bank = store.banks.get(owner);
+        bank.deposit(ModItems.RAILGUN_MODULE_CORE.toStack());
+        gun.set(ModDataComponents.PHASE_OWNER, owner);
+        PhaseResolver.publish(level.registryAccess(), Gear.GUN, gun, PhaseResolver.resolve(level.registryAccess(),
+                Gear.GUN, gun, PhaseProfile.Setup.DEFAULT, bank.originals, ItemEnchantments.EMPTY));
+        var ordinary = new OverloadDeviceWorkbenchMenu(1, player.getInventory(), plain);
+        player.containerMenu = ordinary;
+        helper.assertTrue(ordinary.moduleTypeCount == 1 && ordinary.getInstalledModuleList().getFirst().is(ModItems.PHASE_MODULE)
+                && gun.has(ModDataComponents.PHASE_OWNER) && !RailgunStructuralCore.hasCore(gun)
+                && !RailgunModuleStorage.effective(gun).hasCore() && !ordinary.getSlot(1).hasItem()
+                && ordinary.getSlot(1).mayPlace(ModItems.ULTIMATE_OVERLOAD_CORE.toStack()),
+                "legacy binding without a core is inactive and allows repair or removal");
+        uninstallPhase(ordinary, true);
+        uninstallPhase(ordinary, false);
+        helper.assertTrue(!gun.has(ModDataComponents.PHASE_OWNER) && !RailgunStructuralCore.hasCore(gun)
+                && !gun.has(ModDataComponents.PHASE_GUN) && ordinary.getInstalledModuleList().isEmpty()
+                && !plain.canInstallOneModule(level.registryAccess(), ModItems.PHASE_MODULE.toStack())
+                && plain.phaseBankOrNull() == null && bank.originals.size() == 1
+                && player.getInventory().countItem(ModItems.PHASE_MODULE.get()) == 1
+                && player.getInventory().countItem(ModItems.RAILGUN_MODULE_CORE.get()) == 0,
+                "ordinary removal returns just the phase module and does not create a bank");
+        player.getInventory().clearContent();
+        plain.getDeviceInventory().setItemDirect(0, ItemStack.EMPTY);
+        gun.set(ModDataComponents.PHASE_OWNER, owner);
+        station.getDeviceInventory().setItemDirect(0, gun);
+        var repair = new OverloadDeviceWorkbenchMenu(2, player.getInventory(), station);
+        player.containerMenu = repair;
+        helper.assertTrue(repair.getSlot(1).safeInsert(ModItems.ULTIMATE_OVERLOAD_CORE.toStack()).isEmpty()
+                && RailgunStructuralCore.hasCore(gun) && owner.equals(gun.get(ModDataComponents.PHASE_OWNER)),
+                "installing a real core preserves the legacy binding");
+        var session = new PhaseSession(player, station, false);
+        session.context = new PhaseActions(player, owner, bank, false);
+        session.context.stationDevice(Gear.GUN, gun);
+        var preview = new PhaseRows(session).build().stream().filter(row -> row.page() == PhasePackets.Page.EQUIPMENT).toList();
+        helper.assertTrue(preview.stream().anyMatch(row -> row.icon() == ModItems.RAILGUN_MODULE_CORE.get())
+                && preview.stream().allMatch(row -> row.action() < 0 && row.buttons().isEmpty()),
+                "equipment tab previews projections without attachment actions");
+        var menu = new OverloadDeviceWorkbenchMenu(2, player.getInventory(), station);
+        player.containerMenu = menu;
+        var manager = WirelessFrequencyManager.get(level.getServer());
+        var other = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "PhasePrivate"));
+        var frequency = manager.createFrequency(other, "PhasePrivateQA", 0x80d9ef, FrequencySecurityLevel.PRIVATE, "");
+        helper.assertTrue(frequency != null, "private frequency created");
+        try {
+            var privateId = PhaseStorage.frequencyBank(frequency.getId());
+            store.bank(privateId, frequency.getName(), frequency.getId());
+            gun.set(ModDataComponents.PHASE_OWNER, privateId);
+            menu.broadcastChanges();
+            uninstallPhase(menu, true);
+            helper.assertTrue(privateId.equals(gun.get(ModDataComponents.PHASE_OWNER)), "linked bank permission checked");
+        } finally {
+            manager.deleteFrequency(frequency.getId(), level.getServer());
+        }
+        gun.set(ModDataComponents.PHASE_OWNER, owner);
+        menu.broadcastChanges();
+        for (int slot = 0; slot < 36; slot++) player.getInventory().setItem(slot, new ItemStack(Items.STONE, 64));
+        uninstallPhase(menu, true);
+        helper.assertTrue(gun.has(ModDataComponents.PHASE_OWNER), "no room means no removal");
+        player.getInventory().setItem(9, ItemStack.EMPTY);
+        player.setPos(station.getBlockPos().above(12).getCenter());
+        uninstallPhase(menu, true);
+        helper.assertTrue(gun.has(ModDataComponents.PHASE_OWNER), "remote removal rejected");
+        player.setPos(station.getBlockPos().above().getCenter());
+        uninstallPhase(menu, true);
+        uninstallPhase(menu, true);
+        helper.assertTrue(!gun.has(ModDataComponents.PHASE_OWNER) && !gun.has(ModDataComponents.PHASE_GUN)
+                && !gun.has(ModDataComponents.PHASE_ENCHANTMENTS) && RailgunStructuralCore.hasCore(gun)
+                && player.getInventory().countItem(ModItems.PHASE_MODULE.get()) == 1
+                && player.getInventory().countItem(ModItems.RAILGUN_MODULE_CORE.get()) == 0 && bank.originals.size() == 1,
+                "shift removal returns one legacy module and clears only the projection");
+        helper.succeed();
+    }
+
+    private static void uninstallPhase(OverloadDeviceWorkbenchMenu menu, boolean all) {
+        var request = new OverloadDeviceWorkbenchMenu.RowRequest(menu.revision, 0, all);
+        menu.receiveClientAction("uninstall", new com.google.gson.Gson().toJson(request));
+    }
+
+    private static PhaseStorageMenu storageMenu(net.minecraft.server.level.ServerPlayer player,
+                                                OverloadDeviceWorkbenchBlockEntity station, int parent) {
+        var session = new PhaseSession(player, station, false);
+        session.context = new PhaseActions(player, session.owner, session.bank(), false);
+        PhaseSession.registerForTest(session);
+        PhaseSession.close(session);
+        var bank = session.context.bank;
+        var module = parent < 0 ? ItemStack.EMPTY : bank.originals.get(parent);
+        int size = parent < 0 ? bank.slotCount() : PhaseStorage.CAPACITY;
+        int usable = parent < 0 ? size - bank.unavailable.size() : size;
+        var menu = new PhaseStorageMenu(1, player.getInventory(), session, module, parent, 0, size, usable, session.manages());
+        player.containerMenu = menu;
+        return menu;
+    }
+
+    @GameTest(template = "empty")
+    public static void bankSlotsPreserveOriginalsAndRejectStaleTransfers(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var pos = new BlockPos(2, 2, 2);
+        helper.setBlock(pos, ModBlocks.PHASE_DEVICE_WORKBENCH.get());
+        var station = (OverloadDeviceWorkbenchBlockEntity) level.getBlockEntity(helper.absolutePos(pos));
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "PhaseSlots"));
+        var other = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "PhaseSlots2"));
+        player.setPos(station.getBlockPos().above().getCenter());
+        other.setPos(player.position());
+        var store = PhaseStorage.get(player);
+        var owner = store.station(station);
+        var bank = store.banks.get(owner);
+        var menu = storageMenu(player, station, -1);
+        var inventory = player.getInventory();
+        inventory.setItem(9, ModItems.MACE_FORM_MODULE.toStack(2));
+        menu.clicked(menu.size(), 0, ClickType.QUICK_MOVE, player);
+        helper.assertTrue(inventory.getItem(9).getCount() == 1 && bank.originals.size() == 1
+                && menu.used() == 1, "shift respects the per-type limit");
+        menu.setCarried(ModItems.PHASE_MODULE.toStack());
+        menu.clicked(2, 0, ClickType.PICKUP, player);
+        helper.assertTrue(menu.getCarried().is(ModItems.PHASE_MODULE) && menu.used() == 1, "no phase module in bank");
+        menu.setCarried(ModItems.ENCHANTMENT_MODULE.toStack());
+        menu.clicked(125, 0, ClickType.PICKUP, player);
+        helper.assertTrue(menu.getCarried().isEmpty() && bank.position(1) == 125, "place in last page");
+        var rival = storageMenu(other, station, -1);
+        var nested = storageMenu(player, station, 1);
+        var book = Items.ENCHANTED_BOOK.getDefaultInstance();
+        var levels = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+        var efficiency = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.EFFICIENCY);
+        levels.set(efficiency, 3);
+        book.set(DataComponents.STORED_ENCHANTMENTS, levels.toImmutable());
+        book.set(DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("Slot QA"));
+        nested.setCarried(book.copy());
+        nested.clicked(43, 0, ClickType.PICKUP, player);
+        helper.assertTrue(nested.getCarried().isEmpty() && nested.used() == 1 && !rival.stillValid(other),
+                "editing a module invalidates another viewer's snapshot");
+        rival.clicked(125, 0, ClickType.QUICK_MOVE, other);
+        helper.assertTrue(other.getInventory().countItem(ModItems.ENCHANTMENT_MODULE.get()) == 0 && bank.originals.size() == 2,
+                "stale viewer cannot take the old module");
+        var copy = PhaseStorage.load(store.save(new CompoundTag(), level.registryAccess()), level.registryAccess()).banks.get(owner);
+        helper.assertTrue(copy.position(1) == 125 && ItemStack.matches(book, ModuleInventory.contents(copy.originals.get(1)).getFirst()),
+                "slots and intact book survive a reload");
+        var reopened = storageMenu(player, station, 1);
+        helper.assertTrue(ItemStack.matches(book, reopened.getSlot(43).getItem()), "nested slot stays put");
+        var current = PhaseProfile.Setup.DEFAULT.tool(ToolSettings.DEFAULT.withEffects(List.of(PhaseEnchantments.key(efficiency))));
+        bank.profile(player).current.put(Gear.TOOL, current);
+        reopened.clicked(43, 0, ClickType.PICKUP, player);
+        helper.assertTrue(reopened.used() == 1 && reopened.getCarried().isEmpty()
+                && reopened.clickMenuButton(player, PhaseStorageMenu.CANCEL), "affected withdrawal is cancellable");
+        reopened.clicked(43, 0, ClickType.QUICK_MOVE, player);
+        helper.assertTrue(reopened.clickMenuButton(player, PhaseStorageMenu.CONFIRM) && reopened.used() == 0
+                && !reopened.clickMenuButton(player, PhaseStorageMenu.CONFIRM) && inventory.countItem(Items.ENCHANTED_BOOK) == 1
+                && !bank.originals.get(1).has(ModDataComponents.MODULE_CONTENTS), "confirmed withdrawal exactly once");
+        var full = storageMenu(player, station, -1);
+        for (int index = 0; index < 36; index++) inventory.setItem(index, new ItemStack(Items.STONE, 64));
+        full.clicked(0, 0, ClickType.QUICK_MOVE, player);
+        helper.assertTrue(full.used() == 2 && bank.originals.size() == 2, "full backpack cannot consume an original");
+        full.clicked(0, 0, ClickType.PICKUP, player);
+        helper.assertTrue(full.getCarried().is(ModItems.MACE_FORM_MODULE) && bank.originals.size() == 1,
+                "cursor can take a module even when inventory is full");
+        full.clicked(90, 0, ClickType.PICKUP, player);
+        helper.assertTrue(full.getCarried().isEmpty() && bank.position(0) == 90 && bank.position(1) == 125,
+                "rearranging slots does not shift other originals");
+        player.setPos(station.getBlockPos().above(16).getCenter());
+        full.clicked(90, 0, ClickType.PICKUP, player);
+        helper.assertTrue(full.getCarried().isEmpty() && bank.originals.size() == 2, "distance rechecked on click");
         helper.succeed();
     }
 
@@ -187,11 +522,11 @@ public final class TiangongGameTests {
         bank.deposit(ModItems.CELESTWEAVE_SUBMODULE_NIGHT_VISION.toStack());
 
         // Equip linked Tiangong, linked Celestweave Oculus (with local Protection II), and linked Railgun.
-        var tool = ModItems.TIANGONG.toStack();
+        var tool = equippedWithCore(Gear.TOOL);
         tool.set(ModDataComponents.PHASE_OWNER, player.getUUID());
         player.setItemInHand(InteractionHand.MAIN_HAND, tool);
 
-        var helmet = ModItems.CELESTWEAVE_OCULUS.toStack();
+        var helmet = equippedWithCore(Gear.HEAD);
         var localProt = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
         localProt.set(protection, 2);
         // An installed enchantment module holds the helmet's own enchantments.
@@ -199,7 +534,7 @@ public final class TiangongGameTests {
         helmet.set(ModDataComponents.PHASE_OWNER, player.getUUID());
         player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, helmet);
 
-        var railgun = ModItems.ELECTROMAGNETIC_RAILGUN.toStack();
+        var railgun = equippedWithCore(Gear.GUN);
         railgun.set(ModDataComponents.PHASE_OWNER, player.getUUID());
         player.setItemInHand(InteractionHand.OFF_HAND, railgun);
 
@@ -273,7 +608,7 @@ public final class TiangongGameTests {
         var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "EdgeQA"));
         var store = PhaseStorage.get(player);
         var bank = store.own(player);
-        var tool = ModItems.TIANGONG.toStack();
+        var tool = equippedWithCore(Gear.TOOL);
         tool.set(ModDataComponents.PHASE_OWNER, player.getUUID());
         player.setItemInHand(InteractionHand.MAIN_HAND, tool);
         var ctx = new PhaseActions(player, player.getUUID(), bank);
@@ -388,6 +723,8 @@ public final class TiangongGameTests {
         // Exclude phase module so we isolate shared Trident module + opt-in Tiangong gear body.
         sOwner.excluded.add(ModItems.PHASE_MODULE.get());
         sGuest.excluded.add(ModItems.PHASE_MODULE.get());
+        sOwner.excluded.add(ModItems.ULTIMATE_OVERLOAD_CORE.get());
+        sGuest.excluded.add(ModItems.ULTIMATE_OVERLOAD_CORE.get());
 
         var trident = ModItems.TRIDENT_FORM_MODULE.get();
         var tiangong = ModItems.TIANGONG.get();
@@ -457,7 +794,7 @@ public final class TiangongGameTests {
                 && ctx.profile.current.isEmpty(), "import does not overwrite or apply");
         helper.assertTrue(PhaseExchange.parse("AE2LT/2/{}") == null && PhaseExchange.parse("AE2LT/1/[") == null, "bad imports");
         var demand = PhaseOrders.demand(ctx, ctx.profile.presets).items();
-        helper.assertTrue(demand.get(ModItems.PHASE_MODULE.get()) == 2
+        helper.assertTrue(demand.get(ModItems.PHASE_MODULE.get()) == 2 && demand.get(ModItems.ULTIMATE_OVERLOAD_CORE.get()) == 2
                 && demand.get(ModItems.RAILGUN_FORM_MODULE.get()) == 1 && demand.get(night.getItem()) == 1, "shared maximum");
         helper.assertTrue(!demand.containsKey(ModItems.ELECTROMAGNETIC_RAILGUN.get()), "no extra weapon");
         helper.assertTrue(PhaseOrders.remaining(6, 2, 1, 1) == 2 && PhaseOrders.remaining(6, 2, 1, 3) == 0, "in flight");
@@ -497,7 +834,7 @@ public final class TiangongGameTests {
             bank.deposit(withBook(book));
             bank.deposit(ModItems.TRIDENT_FORM_MODULE.toStack());
             for (var player : List.of(a, b)) {
-                var tool = ModItems.TIANGONG.toStack();
+                var tool = equippedWithCore(Gear.TOOL);
                 tool.set(ModDataComponents.PHASE_OWNER, shared);
                 player.setItemInHand(InteractionHand.MAIN_HAND, tool);
                 var ctx = new PhaseActions(player, shared, bank);
@@ -579,7 +916,7 @@ public final class TiangongGameTests {
         var levels = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
         levels.set(registry.getOrThrow(Enchantments.LOYALTY), 3);
         levels.set(registry.getOrThrow(Enchantments.IMPALING), 5);
-        var tool = ModItems.TIANGONG.toStack();
+        var tool = equippedWithCore(Gear.TOOL);
         tool.set(ModDataComponents.TIANGONG, ToolSettings.DEFAULT.withForm(Form.TRIDENT));
         tool.set(ModDataComponents.PHASE_OWNER, player.getUUID());
         tool.set(ModDataComponents.PHASE_ENCHANTMENTS, levels.toImmutable());
@@ -609,7 +946,7 @@ public final class TiangongGameTests {
     public static void switching(GameTestHelper helper) {
         var level = helper.getLevel();
         var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "PhaseSwitch"));
-        var stack = ModItems.TIANGONG.toStack();
+        var stack = equippedWithCore(Gear.TOOL);
         player.setItemInHand(InteractionHand.MAIN_HAND, stack);
         stack.set(ModDataComponents.PHASE_OWNER, player.getUUID());
         var bank = PhaseStorage.get(player).own(player);
@@ -696,13 +1033,13 @@ public final class TiangongGameTests {
         helper.assertTrue(ModuleInventory.insert(module, book) && book.isEmpty(), "store two independent books");
         helper.assertTrue(PhaseEnchantments.books(List.of(module)).getLevel(efficiency) == 4,
                 "two efficiency IV books never combine");
-        var tool = ModItems.TIANGONG.toStack();
+        var tool = equippedWithCore(Gear.TOOL);
         helper.assertTrue(TiangongModuleStorage.INSTANCE.installOne(tool, module), "install full module");
         var restored = ItemStack.parse(lookup, tool.save(lookup)).orElseThrow();
         var returned = TiangongModuleStorage.INSTANCE.uninstallOne(restored, PhaseResolver.id(module));
         helper.assertTrue(ModuleInventory.contents(returned).size() == 2 && ModuleInventory.installed(restored).isEmpty(),
                 "uninstall preserves both original books");
-        var armor = ModItems.CELESTWEAVE_CORE.toStack();
+        var armor = equippedWithCore(Gear.CHEST);
         var low = ModItems.CELESTWEAVE_SUBMODULE_MATRIX_SHIELD.toStack();
         var high = ModItems.CELESTWEAVE_SUBMODULE_MULTIDIMENSIONAL_PROTECTION.toStack();
         var first = ModItems.ENERGY_MODULE_T1.toStack();
@@ -735,8 +1072,8 @@ public final class TiangongGameTests {
         var store = PhaseStorage.get(player);
         var owner = UUID.randomUUID();
         var bank = store.bank(owner, "Workshop", 0);
-        var tool = ModItems.TIANGONG.toStack();
-        var gun = ModItems.ELECTROMAGNETIC_RAILGUN.toStack();
+        var tool = equippedWithCore(Gear.TOOL);
+        var gun = equippedWithCore(Gear.GUN);
         tool.set(ModDataComponents.PHASE_OWNER, owner);
         gun.set(ModDataComponents.RAILGUN_SETTINGS, RailgunSettings.DEFAULT.withSound(false));
         player.setItemInHand(InteractionHand.MAIN_HAND, tool);
@@ -779,22 +1116,49 @@ public final class TiangongGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void phaseRailgunRequiresBothThePhysicalCoreAndBankModule(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "GunCoreQA"));
+        var bank = PhaseStorage.get(player).own(player);
+        var gun = ModItems.ELECTROMAGNETIC_RAILGUN.toStack();
+        gun.set(ModDataComponents.PHASE_OWNER, player.getUUID());
+        player.setItemInHand(InteractionHand.MAIN_HAND, gun);
+        helper.assertTrue(bank.deposit(ModItems.RAILGUN_MODULE_CORE.toStack()), "stock the firing module");
+        var hand = InteractionHand.MAIN_HAND;
+        PhaseRuntime.refresh(player);
+        helper.assertTrue(!gun.has(ModDataComponents.PHASE_GUN) && !gun.use(level, player, hand).getResult().consumesAction(),
+                "a legacy link cannot replace a physical structural core");
+        RailgunStructuralCore.setCore(gun, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
+        PhaseRuntime.refresh(player);
+        helper.assertTrue(gun.use(level, player, hand).getResult().consumesAction() && player.isUsingItem()
+                && RailgunModuleStorage.entryData(gun).entries().isEmpty(), "a bank module enables charging without a local module");
+        player.stopUsingItem();
+        helper.assertTrue(bank.withdraw(player, 0), "withdraw the bank's original");
+        PhaseRuntime.refresh(player);
+        helper.assertTrue(!gun.use(level, player, hand).getResult().consumesAction() && !player.isUsingItem()
+                && RailgunStructuralCore.hasCore(gun) && !RailgunModuleStorage.effective(gun).hasCore(),
+                "withdrawing the firing module disables charging but keeps the structural core");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void projectedRailgunAndPhysicalBooks(GameTestHelper helper) {
         var lookup = helper.getLevel().registryAccess();
-        var gun = ModItems.ELECTROMAGNETIC_RAILGUN.toStack();
+        var gun = equippedWithCore(Gear.GUN);
         gun.set(ModDataComponents.PHASE_OWNER, UUID.randomUUID());
         var stock = List.of(ModItems.RAILGUN_MODULE_CORE.toStack(), ModItems.RAILGUN_MODULE_COMPUTE.toStack(),
                 ModItems.RAILGUN_MODULE_COMPUTE.toStack(), ModItems.RAILGUN_MODULE_OVERLOAD_EXECUTION.toStack(),
                 ModItems.RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION.toStack());
         var result = PhaseResolver.resolve(lookup, Gear.GUN, gun, PhaseProfile.Setup.DEFAULT, stock, ItemEnchantments.EMPTY);
         PhaseResolver.publish(lookup, Gear.GUN, gun, result);
-        helper.assertTrue(RailgunStructuralCore.hasCore(gun) && RailgunStructuralCore.removeCore(gun, 1).isEmpty()
+        helper.assertTrue(RailgunStructuralCore.hasCore(gun) && RailgunModuleStorage.effective(gun).hasCore()
                 && RailgunModuleStorage.entryData(gun).entries().isEmpty() && result.gun().hasMultidimensionalExecution()
-                && !result.gun().hasOverloadExecution(), "gun uses the highest tier without an extractable core");
+                && !result.gun().hasOverloadExecution(), "gun uses the highest tier without installing the projected modules");
         PhaseRuntime.clear(gun);
-        helper.assertTrue(!RailgunStructuralCore.hasCore(gun), "suspended gun has no virtual core");
+        helper.assertTrue(RailgunStructuralCore.hasCore(gun) && !RailgunModuleStorage.effective(gun).hasCore(),
+                "suspending the projection leaves only the structural core");
         var player = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.randomUUID(), "BookChoices"));
-        var tool = ModItems.TIANGONG.toStack();
+        var tool = equippedWithCore(Gear.TOOL);
         player.setItemInHand(InteractionHand.MAIN_HAND, tool);
         var registry = lookup.lookupOrThrow(Registries.ENCHANTMENT);
         var fortune = registry.getOrThrow(Enchantments.FORTUNE);
@@ -826,7 +1190,7 @@ public final class TiangongGameTests {
     @GameTest(template = "empty")
     public static void projection(GameTestHelper helper) {
         var registry = helper.getLevel().registryAccess();
-        var helmet = ModItems.CELESTWEAVE_OCULUS.toStack();
+        var helmet = equippedWithCore(Gear.HEAD);
         var night = ModItems.CELESTWEAVE_SUBMODULE_NIGHT_VISION.toStack();
         var plan = new PhaseProfile.Setup(ToolSettings.DEFAULT, Map.of(PhaseResolver.id(night), 1),
                 Map.of(), PhaseProfile.Setup.DEFAULT.gun());
@@ -837,7 +1201,7 @@ public final class TiangongGameTests {
         helper.assertTrue(CelestweaveArmorState.uninstallOneModule(helmet, registry, sub.id()).isEmpty(), "no extra module");
         PhaseRuntime.clear(helmet);
         helper.assertTrue(CelestweaveArmorState.collectSubmodules(helmet, registry).isEmpty(), "detach");
-        var tool = ModItems.TIANGONG.toStack();
+        var tool = equippedWithCore(Gear.TOOL);
         var gun = plan.tool().withForm(Form.RAILGUN);
         var stock = List.of(ModItems.RAILGUN_FORM_MODULE.toStack());
         var target = PhaseProfile.Setup.DEFAULT.tool(gun);
@@ -901,7 +1265,7 @@ public final class TiangongGameTests {
         helper.assertTrue(copy.unavailable.equals(List.of(unknown)), "missing optional item retained");
         helper.assertTrue(copy.profile(first).presets.getFirst().targets().get(Gear.TOOL).equals(plan)
                 && copy.profile(first).selected.isEmpty(), "reload");
-        var tool = ModItems.TIANGONG.toStack();
+        var tool = equippedWithCore(Gear.TOOL);
         tool.set(ModDataComponents.PHASE_ENCHANTMENTS, PhaseEnchantments.resolve(Gear.TOOL, plan.tool(),
                 PhaseEnchantments.books(copy.originals), ItemEnchantments.EMPTY));
         helper.assertTrue(tool.getEnchantmentLevel(fortune) == 3 && tool.getAllEnchantments(registry).getLevel(fortune) == 3
@@ -911,7 +1275,7 @@ public final class TiangongGameTests {
         helper.assertTrue(original.getHoverName().getString().equals("A+B")
                 && spells.toImmutable().equals(original.get(DataComponents.STORED_ENCHANTMENTS)), "original restored");
         // Without an enchantment module armor is enchanted the vanilla way, attached to a bank or not.
-        var armor = ModItems.CELESTWEAVE_CORE.toStack();
+        var armor = equippedWithCore(Gear.CHEST);
         armor.set(DataComponents.ENCHANTMENTS, spells.toImmutable());
         armor.set(ModDataComponents.PHASE_OWNER, first.getUUID());
         PhaseEnchantments.migrate(armor);
@@ -933,28 +1297,130 @@ public final class TiangongGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void miningEfficiency(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var registries = level.registryAccess();
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "MiningQA"));
+        var tool = equippedWithCore(Gear.TOOL);
+        tool.set(ModDataComponents.PHASE_OWNER, player.getUUID());
+        player.setItemInHand(InteractionHand.MAIN_HAND, tool);
+        var efficiency = registries.lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.EFFICIENCY);
+        String key = PhaseEnchantments.key(efficiency);
+        var levels = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+        levels.set(efficiency, 5);
+        var book = Items.ENCHANTED_BOOK.getDefaultInstance();
+        book.set(DataComponents.STORED_ENCHANTMENTS, levels.toImmutable());
+        var bank = PhaseStorage.get(player).own(player);
+        helper.assertTrue(bank.deposit(withBook(book.copy())), "deposit efficiency V");
+        var context = new PhaseActions(player, player.getUUID(), bank);
+        helper.assertTrue(PhaseResolver.minimumA(context) == 1.0 / 9, "a book alone does not unlock speed");
+        var enabled = new ToolSettings(Form.PICK, ToolSettings.MINING, ToolSettings.USE,
+                ToolSettings.BASE_A, 0, List.of(key), Map.of(key, 5));
+        helper.assertTrue(context.edit(Map.of(Gear.TOOL, PhaseProfile.Setup.DEFAULT.tool(enabled))), "enable efficiency");
+        var session = new PhaseSession(player, null, false);
+        session.context = context;
+        var builder = new PhaseRows(session);
+        var time = builder.build().stream().filter(row -> row.page() == PhasePackets.Page.MINING).findFirst().orElseThrow();
+        double lower = 1.0 / 35;
+        helper.assertTrue(builder.minimumA == lower, "effective V sets the mining page lower bound");
+        var action = session.actions.get(time.action());
+        for (String invalid : List.of("0,0", "0.02,0", "1.1,1", "NaN,3", ".25,4.5", ".25,1201")) {
+            helper.assertTrue(!action.test(new PhasePackets.Request(PhasePackets.START, time.action(), false, invalid, 0)),
+                    "server must reject " + invalid);
+        }
+        helper.assertTrue(action.test(new PhasePackets.Request(PhasePackets.START, time.action(), false, lower + ",0", 0)),
+                "exact fractional boundary accepted");
+        PhaseRuntime.refresh(player);
+        var requested = context.current(Gear.TOOL);
+        var pos = helper.absolutePos(BlockPos.ZERO);
+        var state = Blocks.OBSIDIAN.defaultBlockState();
+        float progress = state.getDestroyProgress(player, level, pos);
+        helper.assertTrue(tool.getEnchantmentLevel(efficiency) == 5 && TiangongItem.settings(tool).a() == lower
+                && progress * 43 >= 1 && progress * 42 < 1, "efficiency must not be applied twice");
+        tool.remove(ModDataComponents.PHASE_ENCHANTMENTS);
+        float suspended = state.getDestroyProgress(player, level, pos);
+        helper.assertTrue(suspended * 167 >= 1 && suspended * 166 < 1, "suspended projection cannot lend efficiency");
+        PhaseRuntime.refresh(player);
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), registries);
+        try {
+            var label = tool.getHoverName();
+            var view = new PhasePackets.View(UUID.randomUUID(), false, false, label, label, label, false, label,
+                    List.of(), List.of(time), List.of(), -1, lower, 1200, builder.minimumA, "");
+            PhasePackets.View.CODEC.encode(buffer, view);
+            var decoded = PhasePackets.View.CODEC.decode(buffer);
+            helper.assertTrue(decoded.a() == lower && decoded.minimumA() == lower && decoded.b() == 1200
+                    && buffer.readableBytes() == 0, "decimal mining view round trip");
+        } finally {
+            buffer.release();
+        }
+        helper.assertTrue(context.form(Form.SWORD), "pause mining enchantments");
+        PhaseRuntime.refresh(player);
+        helper.assertTrue(TiangongItem.settings(tool).a() == ToolSettings.BASE_A && tool.getEnchantmentLevel(efficiency) == 0,
+                "unsupported form restores ordinary limit");
+        helper.assertTrue(context.form(Form.PICK), "resume mining enchantments");
+        PhaseRuntime.refresh(player);
+        helper.assertTrue(TiangongItem.settings(tool).a() == lower, "form switch preserves requested a");
+        helper.assertTrue(context.edit(Map.of(Gear.TOOL, requested.tool(requested.tool().withEffects(List.of())))),
+                "turn off efficiency");
+        PhaseRuntime.refresh(player);
+        helper.assertTrue(TiangongItem.settings(tool).a() == ToolSettings.BASE_A, "disabled book is not effective");
+        helper.assertTrue(context.edit(Map.of(Gear.TOOL, requested)) && bank.withdraw(player, 0), "remove book");
+        PhaseRuntime.refresh(player);
+        helper.assertTrue(TiangongItem.settings(tool).a() == ToolSettings.BASE_A && context.current(Gear.TOOL).equals(requested),
+                "missing book only clamps runtime");
+        var weakerLevels = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+        weakerLevels.set(efficiency, 3);
+        var weaker = book.copy();
+        weaker.set(DataComponents.STORED_ENCHANTMENTS, weakerLevels.toImmutable());
+        helper.assertTrue(book.get(DataComponents.STORED_ENCHANTMENTS).getLevel(efficiency) == 5, "original book stays V");
+        helper.assertTrue(bank.deposit(withBook(weaker)), "deposit weaker book");
+        PhaseRuntime.refresh(player);
+        helper.assertTrue(TiangongItem.settings(tool).a() == ToolSettings.BASE_A, "below required level is inactive");
+        helper.assertTrue(bank.withdraw(player, 0) && bank.deposit(withBook(book)), "restore efficiency V");
+        PhaseRuntime.refresh(player);
+        helper.assertTrue(TiangongItem.settings(tool).a() == lower, "restocking recomputes from requested a");
+        var physical = equippedWithCore(Gear.TOOL);
+        physical.set(ModDataComponents.LOCAL_ENCHANTMENTS, weakerLevels.toImmutable());
+        var local = requested.tool(requested.tool().withEffects(List.of()));
+        var active = PhaseResolver.resolve(registries, Gear.TOOL, physical, local, List.of(), ItemEnchantments.EMPTY);
+        var muted = PhaseResolver.resolve(registries, Gear.TOOL, physical, local.tool(local.tool().withEffects(List.of("!" + key))),
+                List.of(), ItemEnchantments.EMPTY);
+        helper.assertTrue(active.mining().a() == 1.0 / 19 && muted.mining().a() == ToolSettings.BASE_A,
+                "local efficiency follows its own switch");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void mining(GameTestHelper helper) {
         var level = helper.getLevel();
         var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "TiangongQA"));
-        var tool = ModItems.TIANGONG.toStack();
+        var tool = equippedWithCore(Gear.TOOL);
         player.setItemInHand(InteractionHand.MAIN_HAND, tool);
         helper.assertTrue(!EnchantmentHelper.canStoreEnchantments(tool), "direct enchantment");
         var pos = helper.absolutePos(BlockPos.ZERO);
-        int[][] cases = {{2, 0, 3, 6, 100}, {2, 4, 7, 10, 104}, {0, 5, 5, 5, 5}, {0, 0, 1, 1, 1}, {1, 0, 2, 3, 50}};
-        for (int[] row : cases) {
-            tool.set(ModDataComponents.TIANGONG, new ToolSettings(Form.AUTO, ToolSettings.MINING,
-                    List.of(), row[0], row[1], List.of()));
-            int i = 2;
+        record Timing(double coefficient, int fixed, int stone, int deepslate, int obsidian) {}
+        for (var timing : List.of(new Timing(1.0 / 9, 0, 5, 10, 167), new Timing(.25, 4, 16, 27, 379),
+                new Timing(0, 5, 5, 5, 5), new Timing(0, 0, 1, 1, 1), new Timing(1, 1200, 1245, 1290, 2700))) {
+            var settings = ToolSettings.DEFAULT.withTime(timing.coefficient(), timing.fixed());
+            var stock = timing.coefficient() == 0 ? List.of(ModItems.CONSTANT_MINING_MODULE.toStack()) : List.<ItemStack>of();
+            var result = PhaseResolver.resolve(level.registryAccess(), Gear.TOOL, tool,
+                    PhaseProfile.Setup.DEFAULT.tool(settings), stock, ItemEnchantments.EMPTY);
+            PhaseResolver.publish(level.registryAccess(), Gear.TOOL, tool, result);
+            var expected = List.of(timing.stone(), timing.deepslate(), timing.obsidian()).iterator();
             for (Block block : List.of(Blocks.STONE, Blocks.DEEPSLATE, Blocks.OBSIDIAN)) {
+                int ticks = expected.next();
                 float progress = block.defaultBlockState().getDestroyProgress(player, level, pos);
-                helper.assertTrue(Math.abs(progress * row[i++] - 1) < .0001, "progress " + block + " " + progress);
+                helper.assertTrue(progress * ticks >= 1 && progress * (ticks - 1) < 1, "progress " + block + " " + progress);
             }
         }
+        var locked = PhaseResolver.resolve(level.registryAccess(), Gear.TOOL, tool,
+                PhaseProfile.Setup.DEFAULT.tool(ToolSettings.DEFAULT.withTime(0, 3)), List.of(), ItemEnchantments.EMPTY);
+        helper.assertTrue(!locked.missing().isEmpty() && locked.mining().a() == 1.0 / 9, "constant module removed");
         tool.set(ModDataComponents.TIANGONG, ToolSettings.DEFAULT.withForm(Form.SHOVEL));
         helper.assertTrue(!tool.isCorrectToolForDrops(Blocks.STONE.defaultBlockState()), "fixed shovel");
         for (Form first : List.of(Form.SHEARS, Form.HOE)) {
             var order = first == Form.SHEARS ? List.of(first, Form.HOE) : List.of(first, Form.SHEARS);
-            tool.set(ModDataComponents.TIANGONG, new ToolSettings(Form.AUTO, order, List.of(), 2, 0, List.of()));
+            tool.set(ModDataComponents.TIANGONG, new ToolSettings(Form.AUTO, order, List.of(), ToolSettings.BASE_A, 0, List.of()));
             var loot = Block.getDrops(Blocks.OAK_LEAVES.defaultBlockState(), level, pos, null, player, tool);
             helper.assertTrue(loot.stream().anyMatch(s -> s.is(Items.OAK_LEAVES)) == (first == Form.SHEARS), "loot " + first);
         }

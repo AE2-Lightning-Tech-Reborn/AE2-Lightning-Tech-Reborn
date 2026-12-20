@@ -230,8 +230,8 @@ record PhaseExchange(List<Preset> phases, Map<String, List<String>> groups, List
                         ? Component.translatable("ae2lt.phase.unsupported_form", setup.tool().unsupportedForm())
                         : setup.tool().form().title();
                 line.append(" ").append(old.tool().form().title()).append(" → ").append(newFormLabel);
-                line.append(" (" + old.tool().a() + ", " + old.tool().b() + ") → ("
-                        + setup.tool().a() + ", " + setup.tool().b() + ")");
+                line.append(" (" + ToolSettings.formatA(old.tool().a()) + ", " + old.tool().b() + ") → ("
+                        + ToolSettings.formatA(setup.tool().a()) + ", " + setup.tool().b() + ")");
             }
             if (!old.equals(setup)) line.append(" *");
             diff(line, old.modules(), setup.modules());

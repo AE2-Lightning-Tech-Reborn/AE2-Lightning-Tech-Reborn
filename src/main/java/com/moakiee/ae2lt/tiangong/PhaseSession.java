@@ -8,7 +8,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Predicate;
 
-import net.minecraft.core.GlobalPos;
+import org.jetbrains.annotations.Nullable;
+
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -49,7 +50,6 @@ public final class PhaseSession {
     Component prompt = Component.empty();
     String expandedGemType = "";
     boolean filterCompatibleGems;
-    ItemStack managedModule = ItemStack.EMPTY;
     private ItemStack device = ItemStack.EMPTY;
     private ItemStack deviceSnapshot = ItemStack.EMPTY;
     private final PhaseStorage.Bank forge;
@@ -126,7 +126,6 @@ public final class PhaseSession {
             gear = target == null ? Gear.TOOL : target;
             context.stationDevice(target, device);
             manager = manages();
-            if (!bank.originals.contains(managedModule)) managedModule = ItemStack.EMPTY;
         }
         revision = bank.revision;
     }
@@ -229,6 +228,18 @@ public final class PhaseSession {
         if (session == null || session.player != player || !session.token.equals(request.session())) return;
         if (request.action() == PhasePackets.CLOSE) {
             close(session);
+            return;
+        }
+        if (request.action() == PhasePackets.STORAGE) {
+            if (session.station == null || session.localForge() || session.wheel || !session.confirm.isEmpty()
+                    || player.containerMenu != player.inventoryMenu || !session.valid()) {
+                close(session);
+                PacketDistributor.sendToPlayer(player, View.closed(tr("stale")));
+                return;
+            }
+            close(session);
+            session.actions.clear();
+            PhaseStorageMenu.open(session, -1, 0);
             return;
         }
         if (request.action() == PhasePackets.ASSEMBLY) {
@@ -369,62 +380,52 @@ public final class PhaseSession {
         var ask = confirm.isEmpty() ? Component.empty() : prompt;
         PacketDistributor.sendToPlayer(player, new View(token, wheel, station != null, bankName(bank),
                 profile.selected.isEmpty() ? tr("custom") : Component.literal(profile.selected),
-                status, failed, ask, builder.gear(), rows, forms, custom, tool.a(), tool.b(), export));
+                status, failed, ask, builder.gear(), rows, forms, custom,
+                Math.max(tool.a(), builder.minimumA), tool.b(), builder.minimumA, export));
         export = "";
     }
 
-    private Component bankName(PhaseStorage.Bank bank) {
+    Component bankName(PhaseStorage.Bank bank) {
         if (localForge()) return forge.originals.getFirst().getHoverName();
         if (bank.frequency(player.server) != null) return tr("bank_frequency", bank.ownerName);
         return owner.equals(player.getUUID()) ? tr("bank_personal") : tr("bank_station", bank.ownerName);
     }
 
-    boolean attach(Gear slot) {
-        var stack = context.equipment.get(slot);
-        if (station == null || !station.isPhaseWorkbench() || localForge() || stack == null
-                || station.getInstalledDevice() != stack || Gear.of(stack) != slot) return false;
-        var link = stack.get(ModDataComponents.PHASE_OWNER);
-        if (link != null) {
-            if (!confirm("detach" + slot, tr("confirm_detach"))) return false;
-            var module = com.moakiee.ae2lt.registry.ModItems.PHASE_MODULE.toStack();
-            if (!give(module)) return false;
-            stack.remove(ModDataComponents.PHASE_OWNER);
-            PhaseRuntime.clear(stack);
-        } else {
-            if (hasEntityModules(stack, player.registryAccess())) return false;
-            if (!confirm("attach" + slot, tr("confirm_attach"))) return false;
-            var module = com.moakiee.ae2lt.registry.ModItems.PHASE_MODULE.get();
-            int index = player.getInventory().findSlotMatchingItem(module.getDefaultInstance());
-            if (index < 0 || bank() == null) return false;
-            player.getInventory().removeItem(index, 1);
-            stack.set(ModDataComponents.PHASE_OWNER, owner);
-            if (slot == Gear.TOOL) stack.set(appeng.api.ids.AEComponents.WIRELESS_LINK_TARGET,
-                    GlobalPos.of(player.level().dimension(), station.getBlockPos()));
-            var initial = PhaseResolver.capture(player.registryAccess(), slot, stack, PhaseProfile.Setup.DEFAULT);
-            context.profile.current.putIfAbsent(slot, initial);
-            context.profile.custom.putIfAbsent(slot, initial);
-        }
-        station.saveChangedInventory(station.getDeviceInventory());
-        return true;
+    public static boolean canAccessModule(ServerPlayer player, OverloadDeviceWorkbenchBlockEntity station) {
+        if (station.getLevel() != player.level() || station.isRemoved() || !player.isAlive()
+                || player.isSpectator() || player.hasDisconnected() || !player.canInteractWithBlock(station.getBlockPos(), 0)
+                || player.level().getBlockEntity(station.getBlockPos()) != station
+                || !PlayerWorldActions.mayConfigure(player, player.serverLevel(), station.getBlockPos())) return false;
+        var link = station.getInstalledDevice().get(ModDataComponents.PHASE_OWNER);
+        if (link == null) return true;
+        var store = PhaseStorage.get(player);
+        return !store.banks.containsKey(link) || store.access(player, link, true) != null;
+    }
+
+    @Nullable
+    public static UUID moduleBank(ServerPlayer player, OverloadDeviceWorkbenchBlockEntity station) {
+        if (!station.isPhaseWorkbench() || !canAccessModule(player, station)) return null;
+        var store = PhaseStorage.get(player);
+        var owner = store.station(station);
+        var shared = store.banks.get(owner).frequency(player.server);
+        return shared == null || shared.getPlayerAccess(player).canUse() ? owner : null;
+    }
+
+    public static void initializeModuleProfile(ServerPlayer player, UUID owner, ItemStack device) {
+        var store = PhaseStorage.get(player);
+        var profile = store.banks.get(owner).profile(player);
+        var slot = Gear.of(device);
+        var initial = PhaseResolver.capture(player.registryAccess(), slot, device, PhaseProfile.Setup.DEFAULT);
+        profile.current.putIfAbsent(slot, initial);
+        profile.custom.putIfAbsent(slot, initial);
+        store.setDirty();
     }
 
     public static boolean hasEntityModules(ItemStack stack, net.minecraft.core.HolderLookup.Provider registries) {
         var adapter = com.moakiee.ae2lt.blockentity.workbench.DeviceWorkbenchAdapters.get(stack).orElse(null);
-        if (adapter != null) {
-            if (!adapter.listModuleEntries(stack, registries).isEmpty()) return true;
-            for (var spec : adapter.structuralSlots()) {
-                if (!adapter.getStructuralSlot(stack, registries, spec).isEmpty()) return true;
-            }
-        }
+        if (adapter != null && !adapter.listModuleEntries(stack, registries).isEmpty()) return true;
         return stack.has(ModDataComponents.LOCAL_ENCHANTMENTS)
                 || stack.has(ModDataComponents.EQUIPPED_ENCHANTMENT_MODULE)
                 || stack.has(ModDataComponents.EQUIPPED_MYTHIC_MODULE);
-    }
-
-    boolean give(ItemStack stack) {
-        var inventory = player.getInventory();
-        var copy = stack.copy();
-        return (inventory.getFreeSlot() >= 0 || inventory.getSlotWithRemainingSpace(copy) >= 0)
-                && inventory.add(copy) && copy.isEmpty();
     }
 }

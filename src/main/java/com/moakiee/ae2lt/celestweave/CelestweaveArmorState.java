@@ -101,7 +101,8 @@ public final class CelestweaveArmorState {
     }
 
     public static boolean canInstallModule(ItemStack armor, HolderLookup.Provider registries, ItemStack candidate) {
-        if (candidate == null || candidate.isEmpty()) {
+        if (candidate == null || candidate.isEmpty() || !hasCore(armor, registries)
+                || armor.has(ModDataComponents.PHASE_OWNER)) {
             return false;
         }
         if (candidate.getItem() instanceof ArmorEnergyModuleItem energyModule) {

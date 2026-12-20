@@ -49,6 +49,7 @@ final class PhaseProjection {
 
     static Map<String, Integer> install(HolderLookup.Provider registries, Gear gear, ItemStack projected,
                                          List<ItemStack> stock) {
+        if (gear == Gear.TOOL && !RailgunModuleStorage.entryData(projected).hasCore()) return Map.of();
         var installed = new LinkedHashMap<String, Integer>();
         var candidates = stock.stream().filter(item -> item.getItem() instanceof OverloadDeviceModuleItem)
                 .sorted(Comparator.comparingLong(PhaseProjection::priority).reversed().thenComparing(PhaseResolver::id))

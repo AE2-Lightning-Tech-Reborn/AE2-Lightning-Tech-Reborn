@@ -141,6 +141,13 @@ public final class PhaseRuntime {
             }
             if (stack.isEmpty()) continue;
             PhaseEnchantments.migrate(stack);
+            if (!gear.hasCore(stack)) {
+                if (last != null || stack.has(ModDataComponents.PHASE_ENCHANTMENTS) || stack.has(ModDataComponents.PHASE_SUMMARY)
+                        || stack.has(ModDataComponents.PHASE_ARMOR) || stack.has(ModDataComponents.PHASE_GUN)
+                        || stack.has(ModDataComponents.TIANGONG) || stack.has(ModDataComponents.MYTHIC_PLAN)) clear(stack);
+                if (cache != null) cache.remove(gear);
+                continue;
+            }
             UUID owner = stack.get(ModDataComponents.PHASE_OWNER);
             var store = PhaseStorage.get(player);
             var personal = owner == null ? store.banks.get(player.getUUID()) : null;

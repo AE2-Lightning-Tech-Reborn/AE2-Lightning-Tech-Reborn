@@ -69,7 +69,8 @@ final class PhaseScreen extends Screen {
 
     private static List<Page> pages(View view) {
         return (view.station() ? STATION : SETTINGS).stream()
-                .filter(tab -> tab == Page.MODULES || view.rows().stream().anyMatch(row -> row.page() == tab)).toList();
+                .filter(tab -> tab == Page.MODULES || view.rows().stream().anyMatch(row ->
+                        row.page() == (tab == Page.STORAGE ? Page.EQUIPMENT : tab))).toList();
     }
 
     boolean hit(String id) {
@@ -126,7 +127,6 @@ final class PhaseScreen extends Screen {
     void update(View next) {
         boolean changedBank = !view.bank().equals(next.bank());
         boolean changedGear = currentGear(view) != currentGear(next);
-        boolean managing = managing(view) != managing(next);
         view = next;
         pending = false;
         note = null;
@@ -141,7 +141,7 @@ final class PhaseScreen extends Screen {
             setFocused(null);
             navigate(pages.getFirst());
         }
-        if (changedGear || changedBank || managing) clearSearch();
+        if (changedGear || changedBank) clearSearch();
         if (mining != null) mining.update(view);
         presets.update(view, changedBank);
         dialogScroll.setCurrentScroll(0);
@@ -172,11 +172,6 @@ final class PhaseScreen extends Screen {
         else send(PhasePackets.ASSEMBLY, "", 0);
     }
 
-    private static boolean managing(View view) {
-        return view.rows().stream().anyMatch(row -> row.page() == Page.STORAGE
-                && row.buttons().stream().anyMatch(button -> button.label().equals("back")));
-    }
-
     void clearSearch() {
         list.reset();
         presets.reset();
@@ -184,6 +179,10 @@ final class PhaseScreen extends Screen {
     }
 
     private void navigate(Page tab) {
+        if (tab == Page.STORAGE) {
+            send(PhasePackets.STORAGE, "", 0);
+            return;
+        }
         if (page == Page.MINING && mining != null && mining.editing()) mining.commit();
         setFocused(null);
         page = tab;

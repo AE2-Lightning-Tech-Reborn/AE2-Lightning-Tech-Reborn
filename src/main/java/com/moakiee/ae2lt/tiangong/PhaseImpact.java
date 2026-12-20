@@ -48,6 +48,10 @@ final class PhaseImpact {
     }
 
     static Component preview(PhaseSession session, List<ItemStack> next) {
+        return preview(session, next, false);
+    }
+
+    static Component preview(PhaseSession session, List<ItemStack> next, boolean onlyAffected) {
         var bank = session.context.bank;
         var before = Stock.of(bank.originals);
         var after = Stock.of(next);
@@ -72,6 +76,6 @@ final class PhaseImpact {
                 }
             }
         }
-        return PhaseSession.tr("affected", total).copy().append(text);
+        return total == 0 && onlyAffected ? Component.empty() : PhaseSession.tr("affected", total).copy().append(text);
     }
 }

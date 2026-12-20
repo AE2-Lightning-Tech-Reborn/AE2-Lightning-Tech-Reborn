@@ -117,6 +117,7 @@ public final class ArmorProtectionGameTests {
     public static void projectedProtectionUsesTheHighestTierAndKeepsTheSwitch(GameTestHelper helper) {
         var lookup = helper.getLevel().registryAccess();
         var armor = ModItems.CELESTWEAVE_CORE.toStack();
+        CelestweaveArmorState.setSlot(armor, lookup, CelestweaveArmorState.SLOT_CORE, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
         armor.set(ModDataComponents.PHASE_OWNER, UUID.randomUUID());
         var low = ModItems.CELESTWEAVE_SUBMODULE_MATRIX_SHIELD.toStack();
         var high = ModItems.CELESTWEAVE_SUBMODULE_PHASE_SHIELD.toStack();
@@ -125,8 +126,8 @@ public final class ArmorProtectionGameTests {
         var empty = net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY;
         var initial = PhaseResolver.resolve(lookup, Gear.CHEST, armor, PhaseProfile.Setup.DEFAULT, stock, empty);
         PhaseResolver.publish(lookup, Gear.CHEST, armor, initial);
-        require(CelestweaveArmorState.hasCore(armor, lookup) && !armor.has(ModDataComponents.CELESTWEAVE_STRUCTURAL_CORE)
-                && CelestweaveArmorState.loadModuleStacks(armor, lookup).isEmpty(), "projection created extractable parts");
+        require(CelestweaveArmorState.hasCore(armor, lookup)
+                && CelestweaveArmorState.loadModuleStacks(armor, lookup).isEmpty(), "projection changed the core or installed modules");
         ArmorEnergyBuffer.write(armor, lookup, CAP);
         var player = equip(helper, armor);
         network(helper, armor, 4096);
