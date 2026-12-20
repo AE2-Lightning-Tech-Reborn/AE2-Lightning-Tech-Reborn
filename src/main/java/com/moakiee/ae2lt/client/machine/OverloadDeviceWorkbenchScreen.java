@@ -17,6 +17,7 @@ import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 import appeng.client.gui.style.PaletteColor;
+import appeng.client.gui.widgets.AE2Button;
 
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
@@ -80,21 +81,26 @@ public class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen<Overl
     private static final int SCROLLBAR_THUMB_HEIGHT = 15;
     private static final int SCROLLBAR_THUMB_HOVER_HEIGHT = 14;
 
-    private static final int ARROW_PROGRESS_X = 8;
-    private static final int ARROW_PROGRESS_Y = 97;
-    private static final int ARROW_PROGRESS_WIDTH = 28;
-    private static final int ARROW_PROGRESS_HEIGHT = 38;
-    private static final int ARROW_PROGRESS_SRC_X = 180;
-    private static final int ARROW_PROGRESS_SRC_Y = 48;
-    private static final int ARROW_PROGRESS_VISIBLE_OFFSET_X = 9;
-    private static final int ARROW_PROGRESS_VISIBLE_WIDTH = 16;
+    private static final int ARROW_X = 17;
+    private static final int ARROW_Y = 99;
+    private static final int ARROW_WIDTH = 16;
+    private static final int ARROW_HEIGHT = 23;
+    private static final int ARROW_SHAFT_WIDTH = 6;
+    private static final int ARROW_SHAFT_COMPACT_HEIGHT = 4;
+    private static final int ARROW_HEAD_SRC_Y = 110;
+    private static final int ARROW_HEAD_HEIGHT = 12;
+    private static final int ARROW_COMPACT_Y = 94;
+    private static final int ARROW_COMPACT_HEAD_Y = 98;
+    private static final int ARROW_PROGRESS_SRC_X = 189;
+    private static final int ARROW_PROGRESS_SRC_Y = 51;
+    private static final int ARROW_PROGRESS_HEAD_SRC_Y = 62;
 
     private static final int PANEL_COLOR = 0xFFCBCCD4;
-    private static final int ACTION_X = 4;
-    private static final int ACTION_Y = 97;
+    private static final int ACTION_X = 5;
+    private static final int ACTION_Y = 96;
     private static final int FORGE_Y = 118;
     private static final int SEARCH_MARGIN = 25;
-    private static final int ACTION_WIDTH = 36;
+    private static final int ACTION_WIDTH = 34;
     private static final int ACTION_HEIGHT = 18;
 
     private int visibleRows = VISIBLE_ROWS;
@@ -144,7 +150,7 @@ public class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen<Overl
         manageButton = actionButton("manage", ACTION_Y, this::manageSelected);
         backButton = actionButton("back", ACTION_Y, menu::back);
         forgeButton = actionButton("forge", FORGE_Y, menu::openForge);
-        if (shrink > 0) forgeButton.setPosition(leftPos + 128, topPos + 23);
+        if (shrink > 0) forgeButton.setPosition(leftPos + 130, topPos + 22);
         updateRows();
     }
 
@@ -153,9 +159,10 @@ public class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen<Overl
     }
 
     private Button actionButton(String key, int buttonY, Runnable action) {
-        return addRenderableWidget(Button.builder(text(key), button -> action.run())
-                .bounds(leftPos + ACTION_X, topPos + buttonY, ACTION_WIDTH, ACTION_HEIGHT)
-                .tooltip(Tooltip.create(text(key + "_hint"))).build());
+        var button = new AE2Button(leftPos + ACTION_X, topPos + buttonY, ACTION_WIDTH, ACTION_HEIGHT,
+                text(key), ignored -> action.run());
+        button.setTooltip(Tooltip.create(text(key + "_hint")));
+        return addRenderableWidget(button);
     }
 
     private void updateRows() {
@@ -222,13 +229,19 @@ public class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen<Overl
             gfx.fill(leftPos + 7, topPos + 43, leftPos + 36, topPos + 70, PANEL_COLOR);
         }
         boolean bound = menu.getSlot(0).getItem().has(ModDataComponents.PHASE_OWNER);
-        if (!managed.isEmpty() || manageButton.visible || cut > 0 || bound) {
+        boolean compactArrow = visibleRows <= 3;
+        if (!managed.isEmpty() || manageButton.visible || compactArrow || bound) {
             gfx.fill(leftPos + 7, topPos + 95, leftPos + 38, topPos + Math.min(138, split + 2), PANEL_COLOR);
-            if (!bound && cut > 0 && managed.isEmpty() && !manageButton.visible)
-                gfx.blit(TEXTURE, leftPos + 8, topPos + 94, 8, 97, 28, 25, TEXTURE_WIDTH, TEXTURE_HEIGHT);
+            if (!bound && compactArrow && managed.isEmpty() && !manageButton.visible) {
+                gfx.blit(TEXTURE, leftPos + ARROW_X, topPos + ARROW_COMPACT_Y,
+                        ARROW_X, ARROW_Y, ARROW_SHAFT_WIDTH, ARROW_SHAFT_COMPACT_HEIGHT,
+                        TEXTURE_WIDTH, TEXTURE_HEIGHT);
+                gfx.blit(TEXTURE, leftPos + ARROW_X, topPos + ARROW_COMPACT_HEAD_Y,
+                        ARROW_X, ARROW_HEAD_SRC_Y, ARROW_WIDTH, ARROW_HEAD_HEIGHT,
+                        TEXTURE_WIDTH, TEXTURE_HEIGHT);
+            }
         }
         if (bound && !menu.inputOccupied()) {
-            gfx.fill(leftPos + 7, topPos + 71, leftPos + 36, topPos + 95, PANEL_COLOR);
             gfx.renderItem(ModItems.PHASE_MODULE.toStack(), leftPos + 13, topPos + 74);
         }
         renderStatusArea(gfx);
@@ -241,7 +254,7 @@ public class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen<Overl
         int y = topPos + STATUS_Y;
 
         if (!managed.isEmpty()) {
-            int space = forgeButton.visible && visibleRows < VISIBLE_ROWS ? 81 : 120;
+            int space = forgeButton.visible && visibleRows < VISIBLE_ROWS ? 82 : 120;
             gfx.drawString(font, truncate(font, managed.getHoverName().getString(), space), x, y, TEXT_ON_DARK_BG, false);
             gfx.drawString(font, truncate(font, inputHint().getString(), space),
                     x, y + STATUS_SECOND_LINE_Y, TEXT_ON_DARK_BG, false);
@@ -273,13 +286,22 @@ public class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen<Overl
         }
 
         double ratio = (double) menu.installProgress / OverloadDeviceWorkbenchMenu.INSTALL_TICKS;
-        int visible = Math.max(1, (int) Math.ceil(ARROW_PROGRESS_VISIBLE_WIDTH * ratio));
-        int filled = Math.min(ARROW_PROGRESS_WIDTH, ARROW_PROGRESS_VISIBLE_OFFSET_X + visible);
-        boolean compact = visibleRows < VISIBLE_ROWS;
-        gfx.blit(TEXTURE, leftPos + ARROW_PROGRESS_X, topPos + (compact ? 94 : ARROW_PROGRESS_Y),
-                ARROW_PROGRESS_SRC_X, ARROW_PROGRESS_SRC_Y,
-                filled, compact ? 25 : ARROW_PROGRESS_HEIGHT,
-                TEXTURE_WIDTH, TEXTURE_HEIGHT);
+        int visible = Math.clamp((int) Math.ceil(ARROW_WIDTH * ratio), 1, ARROW_WIDTH);
+        if (visibleRows <= 3) {
+            gfx.blit(TEXTURE, leftPos + ARROW_X, topPos + ARROW_COMPACT_Y,
+                    ARROW_PROGRESS_SRC_X, ARROW_PROGRESS_SRC_Y,
+                    Math.min(ARROW_SHAFT_WIDTH, visible), ARROW_SHAFT_COMPACT_HEIGHT,
+                    TEXTURE_WIDTH, TEXTURE_HEIGHT);
+            gfx.blit(TEXTURE, leftPos + ARROW_X, topPos + ARROW_COMPACT_HEAD_Y,
+                    ARROW_PROGRESS_SRC_X, ARROW_PROGRESS_HEAD_SRC_Y,
+                    visible, ARROW_HEAD_HEIGHT,
+                    TEXTURE_WIDTH, TEXTURE_HEIGHT);
+        } else {
+            gfx.blit(TEXTURE, leftPos + ARROW_X, topPos + ARROW_Y,
+                    ARROW_PROGRESS_SRC_X, ARROW_PROGRESS_SRC_Y,
+                    visible, ARROW_HEIGHT,
+                    TEXTURE_WIDTH, TEXTURE_HEIGHT);
+        }
     }
 
     private void renderModuleList(GuiGraphics gfx, int mouseX, int mouseY) {
@@ -313,8 +335,13 @@ public class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen<Overl
             int rowTextColor = highlighted ? AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR) : TEXT_ON_DARK_BG;
             int amountX = REMOVE_BUTTON_X;
             if (managed.isEmpty()) {
-                int cap = menu.getModuleMaxInstallAmount(stack);
-                String amount = cap > 0 ? "x" + stack.getCount() + "/" + cap : "x" + stack.getCount();
+                String amount;
+                if (menu.canManage(stack)) {
+                    amount = ModuleInventory.contents(stack).size() + "/" + PhaseStorage.CAPACITY;
+                } else {
+                    int cap = menu.getModuleMaxInstallAmount(stack);
+                    amount = cap > 0 ? "x" + stack.getCount() + "/" + cap : "x" + stack.getCount();
+                }
                 amountX -= font.width(amount) + 4;
                 gfx.drawString(font, amount, leftPos + amountX, rowY + MODULE_TEXT_Y_OFFSET, rowTextColor, false);
             }
@@ -483,7 +510,13 @@ public class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen<Overl
         if (index < 0) return;
         var stack = rows.get(index);
         if (!overRemove(index, mouseX, mouseY)) {
-            gfx.renderTooltip(font, stack, mouseX, mouseY);
+            if (managed.isEmpty() && menu.canManage(stack)) {
+                var lines = new java.util.ArrayList<>(getTooltipFromItem(minecraft, stack));
+                lines.add(text("manage_short").copy().withStyle(net.minecraft.ChatFormatting.GRAY));
+                gfx.renderComponentTooltip(font, lines, mouseX, mouseY);
+            } else {
+                gfx.renderTooltip(font, stack, mouseX, mouseY);
+            }
             return;
         }
         var returned = managed.isEmpty() && !hasShiftDown() ? stack.copyWithCount(1) : stack;

@@ -5,7 +5,6 @@ import static com.moakiee.ae2lt.client.phase.PhaseScreen.tr;
 import java.util.List;
 import java.util.Locale;
 
-import appeng.client.gui.style.BackgroundGenerator;
 import appeng.client.gui.widgets.AETextField;
 import appeng.client.gui.widgets.Scrollbar;
 import net.minecraft.Util;
@@ -96,7 +95,6 @@ final class PhasePresets {
         int first = ui.scroll(graphics, names, left, listTop, column, available, shown.size() - visible);
         for (int index = 0; index < visible && first + index < shown.size(); index++) {
             int line = listTop + index * PhaseUi.ROW;
-            if (index % 2 != 0) graphics.fill(left, line, left + listWidth, line + PhaseUi.ROW, PhaseUi.STRIPE);
             choice(ui, graphics, shown.get(first + index), left, line, listWidth);
         }
         if (shown.isEmpty()) {
@@ -108,7 +106,7 @@ final class PhasePresets {
             }
         }
         boolean enabled = save != null && save.state() >= 0 && save.action() >= 0;
-        var add = Component.literal("+   " + saved.size() + " / " + PhaseProfile.LIMIT);
+        var add = tr("ui.new_preset", saved.size(), PhaseProfile.LIMIT);
         ui.button(graphics, "newPreset", left, bottom - PhaseUi.BUTTON, column, add, false,
                 enabled ? () -> screen.newPreset(save) : null, enabled ? save.hint() : tr("ui.limit", PhaseProfile.LIMIT));
         if (selected != null) preview(ui, graphics, left + column + 7, top, width - column - 7, height);
@@ -117,10 +115,13 @@ final class PhasePresets {
     private void choice(PhaseUi ui, GuiGraphics graphics, Row row, int left, int top, int width) {
         String name = row.title().getString();
         boolean menu = row.buttons().stream().anyMatch(Button::menu);
-        int room = width - (menu ? 19 : 0);
-        ui.row(graphics, left, top, width, PhaseUi.ROW, row == selected, row.state());
-        graphics.renderItem(row.icon().getDefaultInstance(), left + 3, top + 1);
-        ui.text(graphics, row.title(), left + 21, top + 5, room - 23, row.state() < 0 ? PhaseUi.WARNING : PhaseUi.TEXT);
+        int room = width - (menu ? 21 : 0);
+        boolean light = ui.row(graphics, left, top, width, PhaseUi.ROW, row == selected, row.state());
+        graphics.renderItem(row.icon().getDefaultInstance(), left + 4, top + 2);
+        int textColor = row.state() < 0
+                ? (light ? PhaseUi.WARNING_LIGHT : PhaseUi.WARNING)
+                : (light ? PhaseUi.INK : PhaseUi.TEXT);
+        ui.text(graphics, row.title(), left + 22, top + 6, room - 24, textColor);
         ui.area("row:" + name, left, top, room, PhaseUi.ROW, () -> {
             long now = Util.getMillis();
             if (row == lastClick && now - lastTime < 300) {
@@ -131,10 +132,10 @@ final class PhasePresets {
                 selected = lastClick = row;
                 lastTime = now;
             }
-        }, ui.font.width(row.title()) > room - 23 ? row.title() : null);
+        }, ui.font.width(row.title()) > room - 24 ? row.title() : null);
         if (menu) {
-            int anchor = left + width - 18;
-            ui.button(graphics, "menu:" + name, anchor, top + 1, 17, Component.literal("…"), false, () -> {
+            int anchor = left + width - 20;
+            ui.button(graphics, "menu:" + name, anchor, top + 2, 18, Component.literal("…"), false, () -> {
                 if (selected != row) details.setCurrentScroll(0);
                 selected = row;
                 lastClick = null;
@@ -145,31 +146,32 @@ final class PhasePresets {
 
     private void preview(PhaseUi ui, GuiGraphics graphics, int left, int top, int width, int height) {
         var row = selected;
-        ui.panel(graphics, left, top, width, height);
-        graphics.fill(left, top, left + width, top + 21, PhaseUi.HEADER);
+        ui.panel(graphics, left, top, width, PhaseUi.ROW);
+        ui.headerBar(graphics, left, top, width, PhaseUi.ROW);
         graphics.renderItem(row.icon().getDefaultInstance(), left + 4, top + 2);
         var badge = tr(row.state() < 0 ? "ui.incomplete" : row.state() > 0 ? "section.current" : "ui.details");
         int badgeWidth = Math.min(width / 2, ui.font.width(badge) + 6);
-        ui.text(graphics, badge, left + width - badgeWidth, top + 6, badgeWidth - 3,
+        ui.text(graphics, badge, left + width - badgeWidth - 2, top + 6, badgeWidth - 3,
                 row.state() < 0 ? PhaseUi.WARNING : row.state() > 0 ? PhaseUi.ACTIVE : PhaseUi.ACCENT);
-        ui.text(graphics, row.title(), left + 23, top + 6, width - badgeWidth - 26, PhaseUi.TEXT);
-        ui.area("preview", left, top, width, 21, null, row.title());
+        ui.text(graphics, row.title(), left + 23, top + 6, width - badgeWidth - 28, PhaseUi.TEXT);
+        ui.area("preview", left, top, width, PhaseUi.ROW, null, row.title());
         var actions = row.buttons().stream().filter(button -> !button.menu()).toList();
-        int bottom = top + height - 20;
-        int actionTop = actions.isEmpty() ? bottom : bottom - 18;
-        ui.paragraph(graphics, details, row.hint(), left + 4, top + 25, width - 8, actionTop - top - 30);
-        int position = left + 3;
-        int remaining = width - 6;
+        int bottom = top + height - PhaseUi.BUTTON;
+        int actionTop = actions.isEmpty() ? bottom : bottom - PhaseUi.BUTTON - 3;
+        int listTop = top + PhaseUi.ROW + 5;
+        ui.paragraph(graphics, details, row.hint(), left, listTop, width, actionTop - 5 - listTop);
+        int position = left;
+        int remaining = width;
         for (int index = 0; index < actions.size(); index++) {
             var button = actions.get(index);
-            int space = remaining - (actions.size() - index - 1) * 2;
-            int size = index == actions.size() - 1 ? space : Math.min(ui.font.width(screen.label(button)) + 9,
+            int space = remaining - (actions.size() - index - 1) * 3;
+            int size = index == actions.size() - 1 ? space : Math.min(ui.font.width(screen.label(button)) + 10,
                     space - (actions.size() - index - 1) * 35);
             screen.action(graphics, row, button, position, actionTop, size);
-            position += size + 2;
-            remaining -= size + 2;
+            position += size + 3;
+            remaining -= size + 3;
         }
-        ui.button(graphics, "applyPreset", left + 3, bottom, width - 6, tr("ui.apply"), true,
+        ui.button(graphics, "applyPreset", left, bottom, width, tr("ui.apply"), false,
                 row.click() == null ? null : () -> screen.press(row.click()), null);
     }
 
@@ -215,16 +217,16 @@ final class PhasePresets {
     }
 
     void dialog(PhaseUi ui, GuiGraphics graphics, AETextField entry, int left, int top, int width) {
-        BackgroundGenerator.draw(width, 176, graphics, left, top);
+        ui.frame(graphics, left, top, width, 176);
         ui.text(graphics, tr("ui.create"), left + 9, top + 8, width - 18, ui.dark);
-        graphics.fill(left + 8, top + 20, left + width - 8, top + 21, PhaseUi.RULE);
-        int fields = left + 82;
-        ui.text(graphics, tr("name"), left + 10, top + 29, 69, ui.dark);
-        ui.field(graphics, entry, fields, top + 27, Math.min(126, width - 93));
-        ui.text(graphics, tr("ui.icon"), left + 10, top + 52, 69, ui.dark);
+        ui.rule(graphics, left + 8, top + 20, width - 16);
+        int fields = left + 74;
+        ui.text(graphics, tr("name"), left + 10, top + 29, 61, ui.dark);
+        ui.field(graphics, entry, fields, top + 27, Math.min(126, width - 84));
+        ui.text(graphics, tr("ui.icon"), left + 10, top + 52, 61, ui.dark);
         var scope = tr("section.scope");
-        ui.text(graphics, scope, left + 10, top + 79, 69, ui.dark);
-        ui.area("scopeLabel", left + 9, top + 74, 70, 18, null, scope.copy().append("\n").append(tr("scope_hint")));
+        ui.text(graphics, scope, left + 10, top + 79, 61, ui.dark);
+        ui.area("scopeLabel", left + 9, top + 74, 62, 18, null, scope.copy().append("\n").append(tr("scope_hint")));
         for (int index = 0; index < draft.icons.size(); index++) {
             int option = index;
             var slot = draft.icons.get(index);
@@ -238,14 +240,15 @@ final class PhasePresets {
             ui.slot(graphics, "scope:" + index, fields + index * 22, top + 74, row.icon(), checked, checked,
                     () -> draft.mask ^= bit, row.title());
         }
-        ui.checkbox(graphics, left + 10, top + 101, draft.includeForm);
-        ui.text(graphics, tr("save_form"), left + 37, top + 103, width - 47, ui.dark);
-        ui.area("saveForm", left + 9, top + 99, width - 18, 16, () -> draft.includeForm = !draft.includeForm,
+        ui.rule(graphics, left + 8, top + 97, width - 16);
+        ui.checkbox(graphics, left + 10, top + 104, draft.includeForm);
+        ui.text(graphics, tr("save_form"), left + 37, top + 106, width - 47, ui.dark);
+        ui.area("saveForm", left + 9, top + 102, width - 18, 16, () -> draft.includeForm = !draft.includeForm,
                 ui.font.width(tr("save_form")) > width - 47 ? tr("save_form") : null);
         var hint = valid() ? tr("ui.save_source") : tr("ui.no_scope");
         var lines = ui.font.split(hint, width - 20);
         for (int index = 0; index < Math.min(2, lines.size()); index++) {
-            graphics.drawString(ui.font, lines.get(index), left + 10, top + 121 + index * 11,
+            graphics.drawString(ui.font, lines.get(index), left + 10, top + 124 + index * 11,
                     valid() ? ui.dark : ui.error, false);
         }
     }

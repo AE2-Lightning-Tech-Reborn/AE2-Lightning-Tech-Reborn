@@ -165,7 +165,13 @@ final class PhaseWheel extends Screen {
         if (done) return;
         done = true;
         boolean force = target != null && target.preset() && hasShiftDown();
-        int action = target != null && (!target.blocked() || force) ? target.action() : PhasePackets.CLOSE;
+        boolean blocked = target != null && target.blocked() && !force;
+        int action = target != null && !blocked ? target.action() : PhasePackets.CLOSE;
+        if (blocked && minecraft != null && minecraft.player != null) {
+            Component hint = target.preset() ? PhaseScreen.tr("radial.shift")
+                    : target.missing().isBlank() ? PhaseScreen.tr("missing") : Component.literal(target.missing());
+            minecraft.player.displayClientMessage(hint, true);
+        }
         PacketDistributor.sendToServer(new PhasePackets.Request(view.session(), action, force, "", 0));
         super.onClose();
     }
@@ -258,7 +264,7 @@ final class PhaseWheel extends Screen {
         int size = compact ? 6 : sector.form() && radius < 96 ? 7 : 8;
         int reach = middle + 2;
         if (sector.form()) reach = Math.max(reach, Math.min(83, radius - 14));
-        boolean label = !sector.form() && radius >= 90;
+        boolean label = !sector.form() && radius >= 80;
         int iconX = (int) Math.round(horizontal * reach);
         int iconY = (int) Math.round(vertical * reach) - (label ? size - 2 : 0);
         graphics.pose().pushPose();
@@ -282,19 +288,25 @@ final class PhaseWheel extends Screen {
         caption(graphics, current.getString(), 0, -radius - 19, width - 24, CURRENT);
         String selection = pointed == null
                 ? PhaseScreen.tr("radial.release", PhaseKeys.WHEEL.getTranslatedKeyMessage()).getString()
-                : PhaseScreen.tr(pointed.form() ? "section.form" : "presets").getString() + "  ·  "
+                : PhaseScreen.tr(pointed.form() ? "section.form" : "phase_label").getString() + "  ·  "
                         + pointed.title().getString();
         if (pointed != null && pointed.blocked()) {
             String detail = pointed.missing().isBlank() ? PhaseScreen.tr("missing").getString() : pointed.missing();
             selection += "   !  " + detail;
         }
-        caption(graphics, selection, 0, radius + 5, width - 24, pointed == null ? TEXT : accent(pointed, shift));
         String counter = pages > 1 ? PhaseScreen.tr("radial.page", (page + 1) + " / " + pages).getString() : "";
         if (pointed != null && pointed.preset() && (pointed.blocked() || shift)) {
             if (!counter.isEmpty()) counter += "    ·    ";
             counter += PhaseScreen.tr(shift ? "radial.partial" : "radial.shift").getString();
         }
-        if (!counter.isEmpty()) caption(graphics, counter, 0, radius + 17, width - 24, shift ? PARTIAL : TEXT);
+        boolean tightBottom = height / 2 + radius + 27 > height - 22;
+        if (tightBottom && !counter.isEmpty()) {
+            caption(graphics, selection + "   ·   " + counter, 0, radius + 4, width - 24,
+                    shift ? PARTIAL : pointed == null ? TEXT : accent(pointed, shift));
+        } else {
+            caption(graphics, selection, 0, radius + 5, width - 24, pointed == null ? TEXT : accent(pointed, shift));
+            if (!counter.isEmpty()) caption(graphics, counter, 0, radius + 17, width - 24, shift ? PARTIAL : TEXT);
+        }
     }
 
     private void caption(GuiGraphics graphics, String text, int center, int top, int limit, int color) {

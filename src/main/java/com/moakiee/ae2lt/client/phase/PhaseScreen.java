@@ -5,7 +5,6 @@ import java.util.Locale;
 
 import org.lwjgl.glfw.GLFW;
 
-import appeng.client.gui.style.BackgroundGenerator;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.style.StyleManager;
 import appeng.client.gui.widgets.AETextField;
@@ -42,6 +41,7 @@ final class PhaseScreen extends Screen {
     private AETextField search, entry;
     private int left, top, panelWidth, panelHeight, navWidth, contentLeft, contentWidth;
     private boolean pending;
+    private int pendingTicks;
     private Item nextGear;
     private boolean returning;
     private Button asking;
@@ -129,6 +129,7 @@ final class PhaseScreen extends Screen {
         boolean managing = managing(view) != managing(next);
         view = next;
         pending = false;
+        pendingTicks = 0;
         note = null;
         statusTicks = 100;
         asking = null;
@@ -198,6 +199,7 @@ final class PhaseScreen extends Screen {
     void send(int action, String input, int position) {
         if (action == -1 || pending) return;
         pending = true;
+        pendingTicks = 0;
         PacketDistributor.sendToServer(new PhasePackets.Request(view.session(), action, hasShiftDown(), input, position));
     }
 
@@ -215,10 +217,14 @@ final class PhaseScreen extends Screen {
 
     void action(GuiGraphics graphics, Row row, Button button, int left, int top, int width) {
         ui.button(graphics, "b:" + button.label() + ":" + row.title().getString(), left, top, width, label(button),
-                button.active(), () -> press(button), null);
+                button.active(), () -> press(row, button), null);
     }
 
     void press(Button button) {
+        press(menu, button);
+    }
+
+    private void press(Row row, Button button) {
         if (button == null || pending) return;
         menu = null;
         switch (button.input()) {
@@ -230,8 +236,16 @@ final class PhaseScreen extends Screen {
             }
             default -> {
                 asking = button;
-                entry.setValue("");
+                String initial = "";
+                if (button.input() == PhasePackets.Input.NAME && button.label().equals("rename") && row != null) {
+                    String raw = row.title().getString();
+                    String[] parts = raw.split(" · ");
+                    initial = row.section().equals("incoming") && row.icon() == Items.REDSTONE_TORCH && parts.length > 1
+                            ? parts[1] : parts[0];
+                }
+                entry.setValue(initial);
                 setFocused(entry);
+                if (!initial.isEmpty()) entry.selectAll();
             }
         }
     }
@@ -350,6 +364,9 @@ final class PhaseScreen extends Screen {
         else if (page != Page.MINING && key == GLFW.GLFW_KEY_F && hasControlDown()) {
             setFocused(search);
             search.selectAll();
+        } else if (com.moakiee.ae2lt.client.hub.DeviceHubKeyMappings.OPEN_CONFIG.matches(key, scan)
+                || minecraft.options.keyInventory.matches(key, scan)) {
+            onClose();
         } else return super.keyPressed(key, scan, modifiers);
         return true;
     }
@@ -383,17 +400,17 @@ final class PhaseScreen extends Screen {
     private void navigation(GuiGraphics graphics, int bodyTop, int bodyHeight) {
         int start = left + 8;
         int step = Math.min(22, bodyHeight / Math.max(1, pages.size()));
-        ui.panel(graphics, start, bodyTop, navWidth, step * Math.max(1, pages.size()));
+        ui.panel(graphics, start, bodyTop, navWidth, bodyHeight);
         for (int index = 0; index < pages.size(); index++) {
             var tab = pages.get(index);
             int line = bodyTop + index * step;
-            if (index % 2 != 0) graphics.fill(start, line, start + navWidth, line + step, PhaseUi.STRIPE);
-            ui.row(graphics, start, line, navWidth, step, tab == page, 0);
-            graphics.renderItem(icon(tab).getDefaultInstance(), start + 4, line + (step - 16) / 2);
+            boolean light = ui.row(graphics, start, line, navWidth, step, tab == page, 0);
+            graphics.renderItem(icon(tab).getDefaultInstance(), start + 5, line + (step - 16) / 2);
             var label = tabLabel(tab);
-            ui.text(graphics, label, start + 23, line + (step - 8) / 2, navWidth - 25, PhaseUi.TEXT);
+            ui.text(graphics, label, start + 24, line + (step - 8) / 2, navWidth - 27,
+                    light ? PhaseUi.INK : PhaseUi.TEXT);
             ui.area("tab:" + tab.name(), start, line, navWidth, step, () -> navigate(tab),
-                    font.width(label) > navWidth - 25 ? label : null);
+                    font.width(label) > navWidth - 27 ? label : null);
         }
         boolean hub = view.gear().stream().anyMatch(slot -> slot.icon() != com.moakiee.ae2lt.registry.ModItems.TIANGONG.get());
         ui.button(graphics, "back", start, top + panelHeight - 23, navWidth,
@@ -440,13 +457,17 @@ final class PhaseScreen extends Screen {
         graphics.drawString(font, right, offset, top + 8, ui.dark, false);
         ui.area("bank", offset, top + 5, font.width(right), 14, null,
                 station() ? view.bank() : corner.copy().append("\n").append(view.bank()));
-        graphics.fill(left + 8, top + 20, left + panelWidth - 8, top + 21, PhaseUi.RULE);
-        graphics.fill(left + 8, top + 21, left + panelWidth - 8, top + 22, 0xffe9eaf1);
+        ui.rule(graphics, left + 8, top + 20, panelWidth - 16);
     }
 
     @Override
     public void tick() {
         super.tick();
+        if (pending && ++pendingTicks >= 60) {
+            pending = false;
+            pendingTicks = 0;
+            note = tr("stale");
+        }
         if (statusTicks > 0 && !modal()) statusTicks--;
     }
 
@@ -457,7 +478,8 @@ final class PhaseScreen extends Screen {
                 : tr("footer_" + page.name().toLowerCase(Locale.ROOT));
         int line = top + panelHeight - 23;
         int color = failed ? ui.error : result ? 0xff245f3e : ui.dark;
-        graphics.fill(contentLeft, line + 3, contentLeft + 2, line + 13, result || failed ? color : PhaseUi.SELECTED);
+        var bar = failed ? GuiSprite.COMMON_ACCENT_RED : result ? GuiSprite.COMMON_ACCENT_EMERALD : GuiSprite.COMMON_ACCENT_BLUE;
+        bar.draw(graphics, contentLeft, line + 3, 2, 10);
         ui.text(graphics, status, contentLeft + 6, line + 4, contentWidth - 7, color);
         ui.area("footer", contentLeft, line, contentWidth, 16, null,
                 font.width(status) > contentWidth - 7 || status.getString().contains("\n") ? status : null);
@@ -468,7 +490,7 @@ final class PhaseScreen extends Screen {
         super.render(graphics, mouseX, mouseY, partial);
         boolean modal = modal();
         ui.begin(modal ? -1 : mouseX, modal ? -1 : mouseY, partial);
-        BackgroundGenerator.draw(panelWidth, panelHeight, graphics, left, top);
+        ui.frame(graphics, left, top, panelWidth, panelHeight);
         header(graphics);
         int bodyTop = top + 26;
         int bodyHeight = panelHeight - 55;
@@ -485,7 +507,7 @@ final class PhaseScreen extends Screen {
             ui.begin(mouseX, mouseY, partial);
             graphics.pose().pushPose();
             graphics.pose().translate(0, 0, 400);
-            GuiSprite.FREQUENCY_DIMMER.overlay(graphics, left + 2, top + 2, panelWidth - 4, panelHeight - 4);
+            GuiSprite.COMMON_DIMMER.overlay(graphics, left + 2, top + 2, panelWidth - 4, panelHeight - 4);
             if (asking != null) input(graphics);
             else if (menu != null) overflow(graphics);
             else message(graphics);
@@ -501,17 +523,19 @@ final class PhaseScreen extends Screen {
     }
 
     private void input(GuiGraphics graphics) {
-        int dialogWidth = Math.min(258, panelWidth - 12);
+        int dialogWidth = Math.min(presets.creating() ? 226 : 216, panelWidth - 12);
         int start = (width - dialogWidth) / 2;
         int dialogHeight = presets.creating() ? 176 : 72;
         int line = (height - dialogHeight) / 2;
         if (presets.creating()) {
             presets.dialog(ui, graphics, entry, start, line, dialogWidth);
         } else {
-            BackgroundGenerator.draw(dialogWidth, dialogHeight, graphics, start, line);
+            ui.frame(graphics, start, line, dialogWidth, dialogHeight);
             var title = tr("ask." + asking.input().name().toLowerCase(Locale.ROOT));
-            ui.text(graphics, title, start + 10, line + 9, dialogWidth - 20, ui.dark);
-            ui.field(graphics, entry, width / 2 - 63, line + 26, 126);
+            ui.text(graphics, title, start + 10, line + 8, dialogWidth - 20, ui.dark);
+            ui.rule(graphics, start + 8, line + 19, dialogWidth - 16);
+            int fieldWidth = Math.min(126, dialogWidth - 20);
+            ui.field(graphics, entry, start + (dialogWidth - fieldWidth) / 2, line + 27, fieldWidth);
         }
         choices(graphics, line + dialogHeight - 24, tr(presets.creating() ? "ui.save" : "b.confirm"),
                 entry.getValue().isBlank() || !presets.valid() ? null : this::submit, this::closeEntry);
@@ -522,10 +546,13 @@ final class PhaseScreen extends Screen {
         int start = (width - dialogWidth) / 2;
         var message = reading != null ? reading : view.prompt();
         int lines = font.split(message, dialogWidth - 30).size();
-        int dialogHeight = Math.clamp(lines * 11 + 47, 66, panelHeight - 12);
+        int dialogHeight = Math.clamp(lines * 11 + 66, 86, panelHeight - 12);
         int line = (height - dialogHeight) / 2;
-        BackgroundGenerator.draw(dialogWidth, dialogHeight, graphics, start, line);
-        ui.paragraph(graphics, dialogScroll, message, start + 9, line + 9, dialogWidth - 18, dialogHeight - 39);
+        ui.frame(graphics, start, line, dialogWidth, dialogHeight);
+        ui.text(graphics, tr(reading != null ? "ui.details" : "ui.confirm_title"),
+                start + 10, line + 8, dialogWidth - 20, ui.dark);
+        ui.rule(graphics, start + 8, line + 19, dialogWidth - 16);
+        ui.paragraph(graphics, dialogScroll, message, start + 9, line + 26, dialogWidth - 18, dialogHeight - 56);
         if (reading != null) {
             ui.button(graphics, "cancel", width / 2 - 39, line + dialogHeight - 24, 78, tr("ui.close"), false,
                     () -> reading = null, null);
@@ -537,26 +564,43 @@ final class PhaseScreen extends Screen {
 
     private void overflow(GuiGraphics graphics) {
         var actions = menu.buttons().stream().filter(Button::menu).toList();
-        int visible = Math.min(actions.size(), (panelHeight - 18) / PhaseUi.BUTTON);
-        int menuWidth = 86;
-        for (var button : actions) menuWidth = Math.max(menuWidth, font.width(label(button)) + 14);
-        menuWidth = Math.min(menuWidth, panelWidth - 30);
+        int itemHeight = 18;
+        int visible = Math.min(actions.size(), Math.max(1, (panelHeight - 36) / itemHeight));
+        int menuWidth = 92;
+        for (var button : actions) menuWidth = Math.max(menuWidth, font.width(label(button)) + 26);
+        menuWidth = Math.min(menuWidth, panelWidth - 36);
         int totalWidth = menuWidth + (actions.size() > visible ? 10 : 0);
-        int menuHeight = visible * PhaseUi.BUTTON;
-        int start = Math.clamp(menuLeft, left + 8, left + panelWidth - totalWidth - 8);
-        int line = Math.clamp(menuTop, top + 8, top + panelHeight - menuHeight - 8);
+        int menuHeight = visible * itemHeight;
+        int start = Math.clamp(menuLeft, left + 12, left + panelWidth - totalWidth - 12);
+        int line = Math.clamp(menuTop, top + 24, top + panelHeight - menuHeight - 12);
         ui.area("dismiss", 0, 0, width, height, () -> menu = null, null);
-        BackgroundGenerator.draw(totalWidth + 10, menuHeight + 10, graphics, start - 5, line - 5);
+        ui.frame(graphics, start - 6, line - 6, totalWidth + 12, menuHeight + 12);
+        ui.panel(graphics, start, line, totalWidth, menuHeight);
         int first = ui.scroll(graphics, dialogScroll, start, line, totalWidth, menuHeight, actions.size() - visible);
         for (int index = 0; index < visible; index++) {
             var button = actions.get(first + index);
-            int at = line + index * PhaseUi.BUTTON;
-            boolean hover = ui.over(start, at, menuWidth, PhaseUi.BUTTON);
-            if (hover || button.active()) graphics.fill(start, at, start + menuWidth, at + PhaseUi.BUTTON, 0xffa7c9e9);
-            ui.text(graphics, label(button), start + 6, at + 4, menuWidth - 10,
-                    button.label().equals("delete") ? ui.error : ui.dark);
+            int at = line + index * itemHeight;
+            boolean danger = button.label().equals("delete");
+            boolean hover = ui.over(start, at, menuWidth, itemHeight);
+            (hover ? GuiSprite.COMMON_ROW_HOVER : GuiSprite.COMMON_ROW_NORMAL)
+                    .draw(graphics, start, at, menuWidth, itemHeight);
+            if (index > 0 && danger) ui.divider(graphics, start, at, menuWidth);
+            if (danger) {
+                GuiSprite.COMMON_ACCENT_RED.draw(graphics, start, at, 2, itemHeight);
+            } else if (button.active()) {
+                (hover ? GuiSprite.COMMON_ACCENT_EMERALD : GuiSprite.COMMON_ACCENT_GREEN)
+                        .draw(graphics, start, at, 2, itemHeight);
+            }
+            if (button.active()) {
+                graphics.drawString(font, "✓", start + menuWidth - 12, at + (itemHeight - 8) / 2,
+                        hover ? PhaseUi.ACTIVE_LIGHT : PhaseUi.ACTIVE, false);
+            }
+            int textColor = danger
+                    ? (hover ? PhaseUi.WARNING_LIGHT : PhaseUi.WARNING)
+                    : (hover ? PhaseUi.INK : PhaseUi.TEXT);
+            ui.text(graphics, label(button), start + 8, at + (itemHeight - 8) / 2, menuWidth - 22, textColor);
             ui.area("m:" + button.label() + (button.position() == 0 ? "" : button.position()), start, at,
-                    menuWidth, PhaseUi.BUTTON, () -> press(button), null);
+                    menuWidth, itemHeight, () -> press(button), null);
         }
     }
 

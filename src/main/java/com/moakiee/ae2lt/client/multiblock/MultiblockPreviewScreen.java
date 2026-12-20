@@ -262,7 +262,7 @@ public final class MultiblockPreviewScreen extends Screen implements Interactive
     }
 
     private void drawSlot(GuiGraphics graphics, Block block, int x, int y) {
-        GuiSprite.MULTIBLOCK_SLOT.draw(graphics, x, y, 18, 18);
+        GuiSprite.COMMON_SLOT.draw(graphics, x, y, 18, 18);
         graphics.renderItem(new ItemStack(block), x + 1, y + 1);
     }
 }

@@ -975,7 +975,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
     }
 
     private void drawModalBackdrop(GuiGraphics g, int panelX, int panelY, int panelW, int panelH) {
-        GuiSprite.FREQUENCY_DIMMER.overlay(g, leftPos + 2, topPos + 18, GUI_WIDTH - 4, imageHeight - 21);
+        GuiSprite.COMMON_DIMMER.overlay(g, leftPos + 2, topPos + 18, GUI_WIDTH - 4, imageHeight - 21);
         BackgroundGenerator.draw(panelW, panelH, g, panelX, panelY);
         GuiSprite.FREQUENCY_MODAL_TITLE.draw(g, panelX + 8, panelY + 8, panelW - 16, 18);
     }

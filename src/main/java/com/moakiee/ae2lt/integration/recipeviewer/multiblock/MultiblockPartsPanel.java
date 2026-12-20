@@ -300,7 +300,7 @@ final class MultiblockPartsPanel {
         Block block = selected.state().getBlock();
         Rect mainSlot = slot(-1);
         if (selected.state().isAir()) {
-            mainSlot.draw(g, GuiSprite.MULTIBLOCK_SLOT);
+            mainSlot.draw(g, GuiSprite.COMMON_SLOT);
             mainSlot.label(g, font, "+", ACCENT);
         } else {
             slots.drawSelectedBlockSlot(g, block, mainSlot.x(), mainSlot.y());
@@ -322,7 +322,7 @@ final class MultiblockPartsPanel {
         if (allowsAir()) {
             Rect air = slot(alternatives.size());
             if (air.bottom() <= body.bottom()) {
-                air.draw(g, GuiSprite.MULTIBLOCK_SLOT);
+                air.draw(g, GuiSprite.COMMON_SLOT);
                 air.label(g, font, "+", ACCENT);
             }
         }

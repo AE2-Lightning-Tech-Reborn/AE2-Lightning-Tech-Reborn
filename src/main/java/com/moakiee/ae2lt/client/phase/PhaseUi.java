@@ -6,8 +6,10 @@ import java.util.List;
 import org.joml.Vector2i;
 
 import appeng.client.Point;
+import appeng.client.gui.Icon;
 import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.style.ScreenStyle;
+import appeng.client.gui.widgets.AE2Button;
 import appeng.client.gui.widgets.AETextField;
 import appeng.client.gui.widgets.Scrollbar;
 import appeng.core.AppEng;
@@ -22,20 +24,24 @@ import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.client.widgets.SmallScrollbarTrack;
 
 final class PhaseUi {
-    static final int TEXT = 0xfff9fbff;
-    static final int MUTED = 0xffd5d9e6;
-    static final int ACTIVE = 0xff70e6b0;
-    static final int ACCENT = 0xff91d6ff;
-    static final int WARNING = 0xffffa89b;
-    static final int PANEL = 0xff747f99;
-    static final int STRIPE = 0xff697690;
-    static final int HEADER = 0xff505d79;
-    static final int SELECTED = 0xff405c82;
-    static final int RULE = 0xffa6adbf;
-    static final int ROW = 19;
+    static final int TEXT = 0xffffffff;
+    static final int INK = 0xff102840;
+    static final int MUTED = 0xffe2e6f2;
+    static final int MUTED_LIGHT = 0xff364b66;
+    static final int ACTIVE = 0xff5ee8a8;
+    static final int ACTIVE_LIGHT = 0xff146638;
+    static final int ACCENT = 0xff9cd8ff;
+    static final int WARNING = 0xffffd8d0;
+    static final int WARNING_LIGHT = 0xff8f221b;
+    static final int ROW = 20;
     static final int BUTTON = 16;
+    private static final int BUTTON_TEXT_NORMAL = 0xfff2f2f2;
+    private static final int BUTTON_TEXT_HOVER = 0xff517497;
+    private static final int BUTTON_TEXT_DISABLED = 0xff413f54;
+    private static final int TAB_TEXT_ACTIVE = 0xff1f426e;
     private static final ResourceLocation NORMAL = AppEng.makeId("button");
     private static final ResourceLocation LIT = AppEng.makeId("button_highlighted");
+    private static final ResourceLocation DISABLED = AppEng.makeId("button_disabled");
     private static final ResourceLocation CHECKBOX = AppEng.makeId("textures/guis/checkbox.png");
 
     record Hit(String id, Rect2i box, Runnable run, Component tip) {}
@@ -93,8 +99,8 @@ final class PhaseUi {
         var hit = under(mouseX, mouseY);
         if (hit == null || hit.tip() == null || hit.tip().getString().isBlank()) return;
         var lines = font.split(hit.tip(), Math.min(238, graphics.guiWidth() - 18));
-        if (lines.size() > 3) {
-            lines = new ArrayList<>(lines.subList(0, 2));
+        if (lines.size() > 8) {
+            lines = new ArrayList<>(lines.subList(0, 7));
             lines.add(PhaseScreen.tr("ui.read_more").getVisualOrderText());
         }
         var box = hit.box();
@@ -106,17 +112,51 @@ final class PhaseUi {
         }, mouseX, mouseY);
     }
 
-    void panel(GuiGraphics graphics, int left, int top, int width, int height) {
-        graphics.fill(left - 1, top - 1, left + width + 1, top + height + 1, 0xfff3f4fa);
-        graphics.fill(left - 1, top - 1, left + width, top + height, 0xff59617c);
-        graphics.fill(left, top, left + width, top + height, PANEL);
+    void frame(GuiGraphics graphics, int left, int top, int width, int height) {
+        GuiSprite.COMMON_FRAME.draw(graphics, left, top, width, height);
     }
 
-    void row(GuiGraphics graphics, int left, int top, int width, int height, boolean selected, int state) {
-        if (selected) graphics.fill(left, top, left + width, top + height, SELECTED);
-        else if (over(left, top, width, height)) GuiSprite.HUB_ROW_HOVER.overlay(graphics, left, top, width, height);
-        if (state != 0 || selected) graphics.fill(left, top, left + 2, top + height,
-                state < 0 ? WARNING : state > 0 ? ACTIVE : ACCENT);
+    void rule(GuiGraphics graphics, int left, int y, int width) {
+        GuiSprite.COMMON_RULE.draw(graphics, left, y, width, 2);
+    }
+
+    void panel(GuiGraphics graphics, int left, int top, int width, int height) {
+        GuiSprite.COMMON_PANEL.draw(graphics, left - 1, top - 1, width + 2, height + 2);
+    }
+
+    void well(GuiGraphics graphics, int left, int top, int width, int height) {
+        GuiSprite.COMMON_WELL.draw(graphics, left - 1, top - 1, width + 2, height + 2);
+    }
+
+    void headerBar(GuiGraphics graphics, int left, int top, int width, int height) {
+        GuiSprite.COMMON_HEADER.draw(graphics, left, top, width, height);
+    }
+
+    boolean row(GuiGraphics graphics, int left, int top, int width, int height, boolean selected, int state) {
+        boolean hover = over(left, top, width, height);
+        boolean light = selected || hover;
+        var bg = hover ? GuiSprite.COMMON_ROW_HOVER
+                : selected ? GuiSprite.COMMON_ROW_SELECTED : GuiSprite.COMMON_ROW_NORMAL;
+        bg.draw(graphics, left, top, width, height);
+        if (state != 0 || selected) {
+            var bar = state < 0 ? GuiSprite.COMMON_ACCENT_RED
+                    : state > 0 ? (light ? GuiSprite.COMMON_ACCENT_EMERALD : GuiSprite.COMMON_ACCENT_GREEN)
+                    : GuiSprite.COMMON_ACCENT_BLUE;
+            bar.draw(graphics, left, top, 2, height);
+        }
+        return light;
+    }
+
+    void divider(GuiGraphics graphics, int left, int y, int width) {
+        GuiSprite.COMMON_DIVIDER.draw(graphics, left, y, width, 1);
+    }
+
+    void vDivider(GuiGraphics graphics, int x, int top, int height) {
+        GuiSprite.COMMON_DIVIDER.draw(graphics, x, top, 1, height);
+    }
+
+    void sliderThumb(GuiGraphics graphics, int centerX, int centerY, boolean active) {
+        graphics.blitSprite(active ? LIT : NORMAL, centerX - 4, centerY - 7, 8, 14);
     }
 
     String fit(Component text, int width) {
@@ -136,15 +176,43 @@ final class PhaseUi {
         graphics.drawString(font, shown, left + (width - font.width(shown)) / 2, top, color, false);
     }
 
-    void button(GuiGraphics graphics, String id, int left, int top, int width, Component label, boolean lit,
+    void button(GuiGraphics graphics, String id, int left, int top, int width, Component label, boolean marked,
                 Runnable run, Component tip) {
         boolean hover = run != null && over(left, top, width, BUTTON);
-        graphics.blitSprite(hover || lit ? LIT : NORMAL, left, top, width, BUTTON);
-        if (run == null) GuiSprite.HUB_BUTTON_DISABLED.overlay(graphics, left, top, width, BUTTON);
-        if (lit) graphics.fill(left + 2, top + BUTTON - 3, left + width - 2, top + BUTTON - 2, 0xff407caa);
-        centered(graphics, label, left + 3, top + 4, width - 6,
-                run == null ? 0xff72788b : hover ? 0xff315886 : dark);
+        graphics.blitSprite(run == null ? DISABLED : hover ? LIT : NORMAL, left, top, width, BUTTON);
+        if (marked) {
+            (hover ? GuiSprite.COMMON_ACCENT_BLUE : GuiSprite.COMMON_ACCENT_GREEN)
+                    .draw(graphics, left + 3, top + BUTTON - 3, width - 6, 2);
+        }
+        int textColor = run == null ? BUTTON_TEXT_DISABLED : hover ? BUTTON_TEXT_HOVER : BUTTON_TEXT_NORMAL;
+        int yOffset = run == null ? -1 : hover ? 0 : 1;
+        AE2Button.renderButtonText(graphics, font, label, left + 2, top, left + width - 2, top + BUTTON,
+                yOffset, textColor);
         area(id, left, top, width, BUTTON, run, tip == null && font.width(label) > width - 6 ? label : tip);
+    }
+
+    void tabButton(GuiGraphics graphics, String id, int left, int top, int width, Component label, boolean selected,
+                   Runnable run, Component tip) {
+        boolean hover = run != null && over(left, top, width, BUTTON);
+        boolean lit = selected || hover;
+        graphics.blitSprite(run == null ? DISABLED : lit ? LIT : NORMAL, left, top, width, BUTTON);
+        if (selected) GuiSprite.COMMON_ACCENT_BLUE.draw(graphics, left + 2, top + BUTTON - 3, width - 4, 2);
+        int textColor = run == null ? BUTTON_TEXT_DISABLED
+                : selected ? TAB_TEXT_ACTIVE : hover ? BUTTON_TEXT_HOVER : BUTTON_TEXT_NORMAL;
+        int yOffset = run == null ? -1 : lit ? 0 : 1;
+        AE2Button.renderButtonText(graphics, font, label, left + 2, top, left + width - 2, top + BUTTON,
+                yOffset, textColor);
+        area(id, left, top, width, BUTTON, run, tip == null && font.width(label) > width - 6 ? label : tip);
+    }
+
+    void iconButton(GuiGraphics graphics, String id, int left, int top, int width, Icon icon, Runnable run,
+                    Component tip) {
+        boolean hover = run != null && over(left, top, width, BUTTON);
+        graphics.blitSprite(run == null ? DISABLED : hover ? LIT : NORMAL, left, top, width, BUTTON);
+        icon.getBlitter()
+                .dest(left + (width - icon.width) / 2, top + (BUTTON - icon.height) / 2)
+                .blit(graphics);
+        area(id, left, top, width, BUTTON, run, tip);
     }
 
     void checkbox(GuiGraphics graphics, int left, int top, boolean checked) {
@@ -153,26 +221,27 @@ final class PhaseUi {
 
     void slot(GuiGraphics graphics, String id, int left, int top, Item icon, boolean selected, boolean marked,
               Runnable run, Component tip) {
-        if (selected) graphics.fill(left - 1, top - 1, left + 19, top + 19, 0xff34567e);
-        GuiSprite.MULTIBLOCK_SLOT.draw(graphics, left, top, 18, 18);
-        if (selected || over(left, top, 18, 18)) {
-            graphics.fill(left + 1, top + 1, left + 17, top + 17, selected ? 0xffa5daff : 0xffccdcef);
+        if (selected) {
+            GuiSprite.COMMON_SLOT_SELECTED.draw(graphics, left - 1, top - 1, 20, 20);
+        } else {
+            (over(left, top, 18, 18) ? GuiSprite.COMMON_SLOT_HOVER : GuiSprite.COMMON_SLOT)
+                    .draw(graphics, left, top, 18, 18);
         }
         graphics.renderItem(icon.getDefaultInstance(), left + 1, top + 1);
         if (marked) {
             graphics.pose().pushPose();
             graphics.pose().translate(0, 0, 200);
-            graphics.fill(left + 12, top + 12, left + 18, top + 18, dark);
-            graphics.fill(left + 13, top + 13, left + 17, top + 17, ACTIVE);
+            GuiSprite.COMMON_SLOT_BADGE.draw(graphics, left + 12, top + 12, 6, 6);
             graphics.pose().popPose();
         }
         area(id, left, top, 18, 18, run, tip);
     }
 
     void field(GuiGraphics graphics, AETextField field, int left, int top, int width) {
+        int clamped = Math.min(126, width);
         field.move(new Point(left, top));
-        if (field.getTooltipArea().getWidth() != width) {
-            field.resize(width, 12);
+        if (field.getTooltipArea().getWidth() != clamped) {
+            field.resize(clamped, 12);
             field.moveCursorTo(field.getCursorPosition(), true);
         }
         field.render(graphics, mouseX, mouseY, partial);
@@ -194,10 +263,17 @@ final class PhaseUi {
         var lines = font.split(text, width - 12);
         if (lines.size() > visible) lines = font.split(text, width - 22);
         boolean overflow = lines.size() > visible;
-        panel(graphics, left, top, width - (overflow ? 10 : 0), height);
+        int boxWidth = width - (overflow ? 10 : 0);
+        well(graphics, left, top, boxWidth, height);
         int first = scroll(graphics, bar, left, top, width, height, lines.size() - visible);
         for (int index = 0; index < visible && first + index < lines.size(); index++) {
-            graphics.drawString(font, lines.get(first + index), left + 6, top + 5 + index * 11, TEXT, false);
+            var line = lines.get(first + index);
+            int y = top + 5 + index * 11;
+            if (font.width(line) == 0) {
+                divider(graphics, left + 6, y + 4, boxWidth - 12);
+            } else {
+                graphics.drawString(font, line, left + 6, y, TEXT, false);
+            }
         }
     }
 

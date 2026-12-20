@@ -52,14 +52,17 @@ public final class PhaseKeys {
         }
         for (int i = 0; i < SHORTCUTS.length; i++) {
             if (SHORTCUTS[i].consumeClick()) PacketDistributor.sendToServer(
-                    new PhasePackets.Request(PhasePackets.START, PhasePackets.SHORTCUT, false, "", i));
+                    new PhasePackets.Request(PhasePackets.START, PhasePackets.SHORTCUT,
+                            net.minecraft.client.gui.screens.Screen.hasShiftDown(), "", i));
         }
         boolean pressed = false;
         while (WHEEL.consumeClick()) pressed = true;
         if (WHEEL.isDown()) {
             if (held < HOLD_TICKS && ++held == HOLD_TICKS) {
-                waiting = true;
-                request(PhasePackets.WHEEL);
+                if (PhaseEntry.equipped(mc.player)) {
+                    waiting = true;
+                    request(PhasePackets.WHEEL);
+                }
             }
         } else {
             if ((pressed || held > 0) && held < HOLD_TICKS) request(PhasePackets.RESET);

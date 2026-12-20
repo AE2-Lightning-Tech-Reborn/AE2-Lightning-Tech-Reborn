@@ -446,7 +446,7 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
             boolean rowSelected = row.id().equals(selected);
             var background = rowSelected
                     ? (hovered ? GuiSprite.NETWORK_ROW_SELECTED_HOVER : GuiSprite.NETWORK_ROW_SELECTED)
-                    : (hovered ? GuiSprite.NETWORK_ROW_HOVER : GuiSprite.NETWORK_ROW_NORMAL);
+                    : (hovered ? GuiSprite.COMMON_ROW_HOVER : GuiSprite.COMMON_ROW_NORMAL);
             background.draw(graphics, x, y, width, height);
 
             boolean tree = displayedView != null && displayedView.mode() != ManagementMode.ENERGY && displayedView.grouped();
