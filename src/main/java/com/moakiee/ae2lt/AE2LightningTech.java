@@ -100,7 +100,13 @@ import com.moakiee.ae2lt.me.cell.VoidCellHandler;
 
 import com.moakiee.ae2lt.logic.provider.MachineAdapterRegistry;
 import com.moakiee.ae2lt.logic.craft.BatchPatternEligibility;
+import com.moakiee.ae2lt.crafting.big.TianshuExactCraftingBackend;
+import com.moakiee.ae2lt.logic.tianshu.loop.AutoLoopPlanning;
 import com.moakiee.thunderbolt.CoreConfig;
+import com.moakiee.thunderbolt.api.crafting.CraftingPlanningEngines;
+import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltPlanningEngine;
+import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine;
+import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV3PlanningEngine;
 import com.moakiee.thunderbolt.core.crafting.batch.BatchExecutor;
 import com.moakiee.thunderbolt.api.channel.ChannelSourceRegistry;
 import com.moakiee.ae2lt.api.patternprovider.WirelessPatternProviderPolicy;
@@ -853,7 +859,7 @@ public class AE2LightningTech {
         FrequencyApi.setProvider(new FrequencyApiBridge());
         BatchExecutor.registerBatchEligibilityRule(BatchPatternEligibility::isEligible);
         event.enqueueWork(() -> {
-            com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine.registerLoopFallback(
+            com.moakiee.thunderbolt.core.crafting.planner.ThunderboltPlanningEngine.registerLoopFallback(
                     com.moakiee.ae2lt.logic.tianshu.loop.AutoLoopPlanning::capture);
             com.moakiee.ae2lt.logic.management.RemoteDeviceLocator.register();
             com.moakiee.ae2lt.event.FloatingMatterBrewingHandler.register();
@@ -864,6 +870,9 @@ public class AE2LightningTech {
                     com.moakiee.ae2lt.crafting.runtime.ProviderOrderPriorities.class,
                     com.moakiee.ae2lt.crafting.runtime.ProviderOrderPriorities.class);
             com.moakiee.ae2lt.crafting.big.UselessBigIntegerCompat.initialize();
+            com.moakiee.thunderbolt.api.crafting.CraftingPlanningEngines.registerExactBackend(
+                    com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV3PlanningEngine.ID,
+                    com.moakiee.ae2lt.crafting.big.TianshuExactCraftingBackend.INSTANCE);
             com.moakiee.thunderbolt.api.crafting.CraftingPlanningEngines.registerExactBackend(
                     com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine.ID,
                     com.moakiee.ae2lt.crafting.big.TianshuExactCraftingBackend.INSTANCE);

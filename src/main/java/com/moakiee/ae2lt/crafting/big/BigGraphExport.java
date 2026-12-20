@@ -134,8 +134,8 @@ public record BigGraphExport(
             return new BigGraphExport(builder.build(), stock, patterns.size());
         }
 
-        BigCraftingPlanner.Result<AEKey> plan(AEKey target, BigInteger amount) {
-            var result = BigCraftingPlanner.plan(export(target).graph(), target, amount, stock);
+        BigCraftingPlanner.Result<AEKey> plan(AEKey target, BigInteger amount, boolean useV3) {
+            var result = BigCraftingPlanner.plan(export(target).graph(), target, amount, stock, useV3);
             if (!truncated || result.executable() || !result.verified()) return result;
             return new BigCraftingPlanner.Result<>(result.program(), result.missing(), false, result.diagnostic());
         }

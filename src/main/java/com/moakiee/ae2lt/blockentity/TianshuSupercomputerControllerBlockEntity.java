@@ -40,7 +40,7 @@ import com.moakiee.thunderbolt.core.crafting.support.CraftingProviderChangeTrack
 import com.moakiee.thunderbolt.core.crafting.loop.ReusableSeedPattern;
 import com.moakiee.thunderbolt.api.crafting.ConfigurableCraftingAlgorithmProvider;
 import com.moakiee.thunderbolt.api.crafting.DefaultCraftingAlgorithmProviderState;
-import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine;
+import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltPlanningEngine;
 import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCpuPool;
 import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCpuPoolHost;
 import java.util.IdentityHashMap;
@@ -209,7 +209,7 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
     private AutoLoopSettings autoLoopSettings = AutoLoopSettings.DEFAULT;
     private final DefaultCraftingAlgorithmProviderState algorithmProvider =
             new DefaultCraftingAlgorithmProviderState(
-                    ThunderboltV2PlanningEngine.ID, BigCraftingPlanningPolicy.selectablePrivateEngines(),
+                    BigCraftingPlanningPolicy.DEFAULT_ENGINE, BigCraftingPlanningPolicy.selectablePrivateEngines(),
                     0, this::algorithmProviderChanged);
 
     public TianshuSupercomputerControllerBlockEntity(BlockPos pos, BlockState state) {
@@ -341,7 +341,7 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
 
     public boolean allowsAutoLoop() {
         return autoLoopSettings.enabled()
-                && ThunderboltV2PlanningEngine.ID.equals(algorithmProvider.getSelectedAlgorithm());
+                && ThunderboltPlanningEngine.supportsAutoLoop(algorithmProvider.getSelectedAlgorithm());
     }
 
     public ConfigurableCraftingAlgorithmProvider getCraftingAlgorithmProvider() {

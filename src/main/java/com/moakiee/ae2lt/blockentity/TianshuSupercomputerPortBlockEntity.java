@@ -20,9 +20,10 @@ import com.moakiee.ae2lt.logic.tianshu.TianshuFunctionProfile;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternRepository;
 import com.moakiee.ae2lt.logic.tianshu.maintenance.TianshuInventoryMaintenanceService;
 import com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCpuPoolProvider;
+import com.moakiee.ae2lt.crafting.big.BigCraftingPlanningPolicy;
 import com.moakiee.thunderbolt.api.crafting.CraftingAlgorithmProvider;
 import com.moakiee.thunderbolt.api.crafting.CraftingAlgorithmSelection;
-import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine;
+import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltPlanningEngine;
 import com.moakiee.thunderbolt.core.crafting.algorithm.menu.CraftingAlgorithmProviderMenu;
 import com.moakiee.thunderbolt.core.crafting.algorithm.menu.CraftingAlgorithmProviderMenuHost;
 
@@ -119,7 +120,7 @@ public class TianshuSupercomputerPortBlockEntity extends AENetworkBlockEntity
 
     @Override
     public ResourceLocation getProvidedAlgorithm() {
-        return ThunderboltV2PlanningEngine.ID;
+        return BigCraftingPlanningPolicy.DEFAULT_ENGINE;
     }
 
     public boolean canProvideCraftingAlgorithm() {
@@ -171,7 +172,7 @@ public class TianshuSupercomputerPortBlockEntity extends AENetworkBlockEntity
     @Override
     public void setAutoLoopSettings(AutoLoopSettings settings) {
         var controller = getController();
-        if (controller != null && ThunderboltV2PlanningEngine.ID.equals(getSelectedAlgorithm())) {
+        if (controller != null && ThunderboltPlanningEngine.supportsAutoLoop(getSelectedAlgorithm())) {
             controller.setAutoLoopSettings(settings);
         }
     }
