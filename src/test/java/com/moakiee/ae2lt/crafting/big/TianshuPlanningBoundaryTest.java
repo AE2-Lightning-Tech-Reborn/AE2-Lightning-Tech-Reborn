@@ -21,8 +21,12 @@ import com.moakiee.thunderbolt.api.crafting.DefaultCraftingAlgorithmProviderStat
 import com.moakiee.thunderbolt.api.crafting.ICraftingPlanningService;
 import com.moakiee.thunderbolt.api.crafting.PlanningChoice;
 import com.moakiee.thunderbolt.core.crafting.algorithm.CraftingPlanningService;
+import com.moakiee.thunderbolt.core.crafting.algorithm.menu.AutoLoopSettings;
 import com.moakiee.thunderbolt.core.crafting.planner.CpSatPlanningEngine;
+import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltPlanningEngine;
 import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine;
+import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV3PlanningEngine;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.BeforeAll;
@@ -33,14 +37,16 @@ import java.util.List;
 import java.util.Set;
 
 class TianshuPlanningBoundaryTest {
-    private static final PlanningChoice TIANSHU = PlanningChoice.engine(ThunderboltV2PlanningEngine.ID);
+    private static final PlanningChoice TIANSHU = PlanningChoice.engine(ThunderboltV3PlanningEngine.ID);
+    private static final PlanningChoice V2 = PlanningChoice.engine(ThunderboltV2PlanningEngine.ID);
     private static final PlanningChoice ECO = PlanningChoice.engine(BigCraftingPlanningPolicy.ECO_PLANNER);
     private static final PlanningChoice OTHER = PlanningChoice.engine(
             ResourceLocation.fromNamespaceAndPath("ae2lt_test", "other_planner"));
 
     @BeforeAll
     static void registerPrivateEngines() {
-        for (var choice : List.of(TIANSHU, ECO, OTHER)) {
+        ThunderboltPlanningEngine.register();
+        for (var choice : List.of(ECO, OTHER)) {
             CraftingPlanningEngines.register(proxy(CraftingPlanningEngine.class, (method, args) -> switch (method) {
                 case "id" -> choice.engineId();
                 case "getName" -> Component.literal(choice.engineId().toString());
@@ -85,6 +91,32 @@ class TianshuPlanningBoundaryTest {
         var choices = List.of(PlanningChoice.engine(CpSatPlanningEngine.ID), PlanningChoice.VANILLA);
         var grid = grid(ImmutableSet.of(pool), choices);
         assertSame(grid, BigCraftingMenus.planningContext(host(grid)).grid());
+    }
+
+    @Test
+    void switchingPlannerChangesTheNextRequestAndSurvivesReload() throws Exception {
+        var service = new CraftingPlanningService(grid(ImmutableSet.of(), null));
+        var port = eligiblePort();
+        addProvider(service, port);
+        var algorithms = CraftingPlanningEngines.selectableFor(port.getProvidedAlgorithms());
+        assertEquals(TIANSHU.engineId(), port.getProvidedAlgorithm());
+        assertEquals(TIANSHU.engineId(), port.getSelectedAlgorithm());
+        assertTrue(algorithms.containsAll(List.of(TIANSHU.engineId(), V2.engineId(), ECO.engineId())));
+        assertTrue(algorithms.indexOf(TIANSHU.engineId()) < algorithms.indexOf(V2.engineId()));
+        for (var choice : List.of(V2, TIANSHU)) {
+            port.setSelection(new CraftingAlgorithmSelection(choice.engineId(), 17));
+            assertEquals(List.of(choice, PlanningChoice.VANILLA), service.resolve());
+            assertTrue(BigCraftingPlanningPolicy.enabled(true, service.resolve()));
+            var loops = new AutoLoopSettings(true, choice == V2 ? 16 : 32);
+            port.setAutoLoopSettings(loops);
+            assertEquals(loops, port.autoLoopSettings());
+            var saved = new CompoundTag();
+            port.controller.provider.writeToNBT(saved);
+            var restored = eligiblePort();
+            restored.controller.provider.readFromNBT(saved);
+            assertEquals(port.snapshot(), restored.snapshot());
+            assertEquals(17, restored.getPriority());
+        }
     }
 
     @Test
@@ -161,7 +193,7 @@ class TianshuPlanningBoundaryTest {
     private static TestPort eligiblePort() throws Exception {
         var port = allocateBlockEntity(TestPort.class);
         var controller = allocateBlockEntity(TestController.class);
-        controller.provider = new DefaultCraftingAlgorithmProviderState(TIANSHU.engineId(),
+        controller.provider = new DefaultCraftingAlgorithmProviderState(BigCraftingPlanningPolicy.DEFAULT_ENGINE,
                 BigCraftingPlanningPolicy.selectablePrivateEngines(), 0, () -> {});
         controller.cpuActive = true;
         port.controller = controller;
@@ -186,10 +218,13 @@ class TianshuPlanningBoundaryTest {
     private static final class TestController extends TianshuSupercomputerControllerBlockEntity {
         private DefaultCraftingAlgorithmProviderState provider;
         private boolean cpuActive;
+        private AutoLoopSettings loops = AutoLoopSettings.DEFAULT;
 
         private TestController() { super(null, null); }
 
         @Override public boolean isCpuActive() { return cpuActive; }
+        @Override public AutoLoopSettings autoLoopSettings() { return loops; }
+        @Override public void setAutoLoopSettings(AutoLoopSettings settings) { loops = settings; }
         @Override public DefaultCraftingAlgorithmProviderState getCraftingAlgorithmProvider() { return provider; }
         @Override public int getCraftingAlgorithmPriority() { return provider.getPriority(); }
     }
