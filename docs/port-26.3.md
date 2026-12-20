@@ -1,6 +1,6 @@
 # AE2 Lightning Tech：Minecraft 26.3
 
-Minecraft 26.3 版本使用 Java 25 和 NeoForge 26.3.0.119。客户端与服务端安装 `ae2lt-2.1.6-beta+26.3.jar`、`thunderbolt-2.0.5-beta+26.3.jar`，以及对应版本的 AE2 和 GuideME。
+Minecraft 26.3 版本使用 Java 25 和 NeoForge 26.3.0.119。客户端与服务端安装 `ae2lt-2.2.0-alpha+26.3.jar`、`thunderbolt-2.1.0-alpha+26.3.jar`，以及对应版本的 AE2 和 GuideME。
 
 ## 依赖与构建
 
@@ -12,7 +12,7 @@ Minecraft 26.3 版本使用 Java 25 和 NeoForge 26.3.0.119。客户端与服务
 | JEI | 31.25.0.136 |
 | Curios | 17.0.2+26.3 |
 
-LT 默认读取同级 `Thunderbolt-Core-Reborn/build/libs` 中的 Core JAR。其他目录布局可传 `-Pthunderbolt_local_jar=<完整 JAR 路径>`。先构建 Core，再构建 LT；Mekanism 原生源码和本地 Maven 安装步骤见[构建说明](build-native.zh-CN.md)。
+LT 默认读取同级 `thunderbolt/build/libs` 中的 Core JAR。其他目录布局可传 `-Pthunderbolt_local_jar=<完整 JAR 路径>`。先构建 Core，再构建 LT；Mekanism 原生源码和本地 Maven 安装步骤见[构建说明](build-native.zh-CN.md)。
 
 Mekanism 联动按上游 `26.3` 分支的 `03ddc82a27eece35f8201f2d90f888614316ecfd` 构建，使用原生资源容器和激光事务接口。游戏中安装 Mekanism 后启用机器输出、激光充能和护甲防护联动。
 
