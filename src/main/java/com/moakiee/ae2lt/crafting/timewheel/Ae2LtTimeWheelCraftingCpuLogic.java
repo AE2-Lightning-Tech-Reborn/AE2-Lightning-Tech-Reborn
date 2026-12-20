@@ -150,7 +150,6 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     private final Set<IPatternDetails> batchExhaustedThisTick = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<IPatternDetails> batchSucceededThisTick = Collections.newSetFromMap(new IdentityHashMap<>());
     private long cachedProviderRevision = Long.MIN_VALUE;
-    private long cachedPoolAdapterEpoch = Long.MIN_VALUE;
     private long cachedOverloadedToggleEpoch = Long.MIN_VALUE;
     private final KeyCounter scratchExpectedOutputs = new KeyCounter();
     private final KeyCounter scratchExpectedContainerItems = new KeyCounter();
@@ -591,8 +590,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 maxCopies,
                 dispatchSchedule,
                 TickHandler.instance().getCurrentTick(),
-                null,
-                0L);
+                null);
     }
 
     TickUsage tickCraftingLogic(IEnergyService energyService,
@@ -601,8 +599,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                                 long maxCopies,
                                 TickProviderDispatchSchedule dispatchSchedule,
                                 long now,
-                                @Nullable BatchProviderAdapter localAdapter,
-                                long adapterEpoch) {
+                                @Nullable BatchProviderAdapter localAdapter) {
         if (!execution.tryEnter()) return TickUsage.EMPTY;
         try {
             return dispatchPhysicalQuantum(
@@ -612,8 +609,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                     maxCopies,
                     dispatchSchedule,
                     now,
-                    localAdapter,
-                    adapterEpoch);
+                    localAdapter);
         } finally {
             execution.leave();
         }
@@ -732,8 +728,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                                               int maxOps, long maxCopies,
                                               TickProviderDispatchSchedule dispatchSchedule,
                                               long now,
-                                              @Nullable BatchProviderAdapter localAdapter,
-                                              long adapterEpoch) {
+                                              @Nullable BatchProviderAdapter localAdapter) {
         if (!beginPhysicalSchedulingTick(now)) {
             return TickUsage.EMPTY;
         }
@@ -770,8 +765,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 level,
                 dispatchSchedule,
                 now,
-                localAdapter,
-                adapterEpoch);
+                localAdapter);
     }
 
     public int executeCrafting(int maxOps, CraftingService craftingService, IEnergyService energyService,
@@ -788,8 +782,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                     level,
                     standaloneDispatchSchedule,
                     now,
-                    null,
-                    0L).successfulDispatches();
+                    null).successfulDispatches();
         } finally {
             execution.leave();
             finishPhysicalSchedulingTick();
@@ -803,8 +796,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                                               Level level,
                                               TickProviderDispatchSchedule dispatchSchedule,
                                               long now,
-                                              @Nullable BatchProviderAdapter localAdapter,
-                                              long adapterEpoch) {
+                                              @Nullable BatchProviderAdapter localAdapter) {
         var activeJob = this.job;
         if (activeJob == null || activeJob.suspended || maxOps <= 0 || requestedCopyLimit <= 0L) {
             return TickUsage.EMPTY;
@@ -891,8 +883,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                             craftingService,
                             energyService,
                             dispatchSchedule,
-                            localAdapter,
-                            adapterEpoch);
+                            localAdapter);
                     if (batchResult.consumedCpuOps() > 0) {
                         resetBusyBackoff(task);
                         tickBudget.consume(batchResult.consumedCpuOps(), batchResult.dispatchedCopies());
@@ -1097,7 +1088,6 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         nonBatchTasks.clear();
         batchExhaustedThisTick.clear();
         cachedProviderRevision = Long.MIN_VALUE;
-        cachedPoolAdapterEpoch = Long.MIN_VALUE;
         cachedOverloadedToggleEpoch = Long.MIN_VALUE;
     }
 
@@ -1107,8 +1097,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                                                          CraftingService craftingService,
                                                          IEnergyService energyService,
                                                          TickProviderDispatchSchedule dispatchSchedule,
-                                                         @Nullable BatchProviderAdapter localAdapter,
-                                                         long adapterEpoch) {
+                                                         @Nullable BatchProviderAdapter localAdapter) {
         var activeJob = this.job;
         if (activeJob == null) {
             return BatchExecutor.BatchRunResult.EMPTY;
@@ -1119,13 +1108,11 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         long currentOverloadedEpoch =
                 com.moakiee.ae2lt.logic.provider.OverloadedPatternProviderLogic.adaptiveBatchToggleEpoch();
         if (currentRevision != cachedProviderRevision
-                || adapterEpoch != cachedPoolAdapterEpoch
                 || currentOverloadedEpoch != cachedOverloadedToggleEpoch) {
             nonBatchTasks.clear();
             batchExhaustedThisTick.clear();
             batchSucceededThisTick.clear();
             cachedProviderRevision = currentRevision;
-            cachedPoolAdapterEpoch = adapterEpoch;
             cachedOverloadedToggleEpoch = currentOverloadedEpoch;
         }
         // Overload outputs must be registered per dispatched pattern so returned variants can be
@@ -1145,7 +1132,6 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             return BatchExecutor.BatchRunResult.EMPTY;
         }
 
-        var tianshuAdapter = localAdapter instanceof TianshuNormalProviderBatchAdapter adapter ? adapter : null;
         var view = scratchBatchJobView.bind(activeJob, details);
         var hooks = TimeWheelBatchHooks.open(dispatchSchedule, view, details, integrations);
         if (hooks == null) return BatchExecutor.BatchRunResult.EMPTY;
@@ -1189,7 +1175,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             recordLoopPatternDispatch(
                     details, result.dispatchedCopies(), sharedSeedBatch);
         }
-        if (!result.sawBatchProvider() && tianshuAdapter == null && !hooks.filtersProviders()) {
+        if (!result.sawBatchProvider() && !hooks.filtersProviders()) {
             nonBatchTasks.add(details);
         } else if (!result.sawBatchProvider() || !result.shouldRetryBatchThisTick()) {
             batchExhaustedThisTick.add(details);

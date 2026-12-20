@@ -68,10 +68,8 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
     private boolean fastPlanningEnabled = true;
     private long remainingStorage;
     private boolean cpuListChanged;
-    private boolean normalProviderAdaptiveBatchEnabled;
-    @Nullable
-    private TianshuNormalProviderBatchAdapter normalProviderBatchAdapter;
-    private long adapterEpoch;
+    private final TianshuGlobalBatchProviderAdapter globalBatchProviderAdapter =
+            new TianshuGlobalBatchProviderAdapter();
     private final CraftingExecutionState execution = new CraftingExecutionState();
     private final CraftingTickBudget tickBudget = new CraftingTickBudget();
     private final TickProviderDispatchSchedule dispatchSchedule = new TickProviderDispatchSchedule();
@@ -123,45 +121,8 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         fastPlanningEnabled = enabled;
     }
 
-    public long adapterEpoch() {
-        return adapterEpoch;
-    }
-
-    public void bumpAdapterEpoch() {
-        adapterEpoch++;
-    }
-
-    public boolean isNormalProviderAdaptiveBatchEnabled() {
-        return normalProviderAdaptiveBatchEnabled;
-    }
-
-    public void setNormalProviderAdaptiveBatchEnabled(boolean enabled) {
-        if (this.normalProviderAdaptiveBatchEnabled != enabled) {
-            this.normalProviderAdaptiveBatchEnabled = enabled;
-            if (!enabled && normalProviderBatchAdapter != null) {
-                normalProviderBatchAdapter.clearTickCaches();
-            }
-            bumpAdapterEpoch();
-        }
-    }
-
-    @Nullable
-    public BatchProviderAdapter localBatchAdapter() {
-        if (!normalProviderAdaptiveBatchEnabled) {
-            return null;
-        }
-        var adapter = normalProviderBatchAdapter;
-        if (adapter == null) {
-            adapter = new TianshuNormalProviderBatchAdapter();
-            normalProviderBatchAdapter = adapter;
-        }
-        return adapter;
-    }
-
-    @Nullable
-    public com.moakiee.ae2lt.logic.provider.NormalProviderAdaptiveBatchEngine normalProviderBatchEngine() {
-        var adapter = (TianshuNormalProviderBatchAdapter) localBatchAdapter();
-        return adapter != null ? adapter.engine() : null;
+    public BatchProviderAdapter batchProviderAdapter() {
+        return globalBatchProviderAdapter;
     }
 
     public void reconfigure(long totalStorage,
@@ -225,9 +186,7 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
         long now = TickHandler.instance().getCurrentTick();
         tickBudget.begin(now, successfulDispatchBudget, Long.MAX_VALUE);
         dispatchSchedule.beginTick(now);
-        if (normalProviderBatchAdapter != null) {
-            normalProviderBatchAdapter.beginTick(now);
-        }
+        globalBatchProviderAdapter.beginTick(now);
 
         var scheduledCpus = this.scheduledCpusScratch;
         scheduledCpus.clear();
@@ -238,13 +197,12 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
             scheduledCpus.add(scheduled);
         }
 
-        long currentAdapterEpoch = this.adapterEpoch;
-        var currentLocalAdapter = localBatchAdapter();
+        var currentBatchProviderAdapter = batchProviderAdapter();
         try {
             ProductiveDispatchScheduler.DispatchWorker<ScheduledCpu> worker = (scheduled, allowance) -> {
                 if (scheduled.remainingCopies <= 0L) return 0;
                 var usage = tickScheduledCpu(scheduled, allowance, energyService, craftingService,
-                        now, currentLocalAdapter, currentAdapterEpoch);
+                        now, currentBatchProviderAdapter);
                 latestChange[0] = Math.max(latestChange[0],
                         scheduled.entry.cpu().getCraftingLogic().getWaitingKeysModifiedOnTick());
                 return usage.successfulDispatches();
@@ -285,8 +243,7 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
             IEnergyService energyService,
             CraftingService craftingService,
             long now,
-            @Nullable BatchProviderAdapter localAdapter,
-            long currentAdapterEpoch) {
+            @Nullable BatchProviderAdapter localAdapter) {
         var logic = scheduled.entry.cpu().getCraftingLogic();
         int before = logic.successfulDispatchesInTick(now);
         try {
@@ -297,8 +254,7 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
                     scheduled.remainingCopies,
                     dispatchSchedule,
                     now,
-                    localAdapter,
-                    currentAdapterEpoch);
+                    localAdapter);
             if (scheduled.remainingCopies != Long.MAX_VALUE) {
                 scheduled.remainingCopies = Math.max(
                         0L,
@@ -636,8 +592,8 @@ public final class TimeWheelCraftingCpuPool implements ExtendedCraftingCpuCluste
     }
 
     private void clearIdleAdapterCaches() {
-        if (activeCpus.isEmpty() && normalProviderBatchAdapter != null) {
-            normalProviderBatchAdapter.clearTickCaches();
+        if (activeCpus.isEmpty()) {
+            globalBatchProviderAdapter.clearTickCaches();
         }
     }
 

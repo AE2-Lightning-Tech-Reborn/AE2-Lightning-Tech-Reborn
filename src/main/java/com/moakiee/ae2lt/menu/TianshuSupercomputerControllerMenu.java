@@ -38,7 +38,6 @@ public class TianshuSupercomputerControllerMenu extends AEBaseMenu {
     private final DataSlot parallelism = DataSlot.standalone();
     private final DataSlot capped = DataSlot.standalone();
     private final DataSlot issue = DataSlot.standalone();
-    private final DataSlot adaptiveBatchNormalProviders = DataSlot.standalone();
     private final DataSlot[] storage = {DataSlot.standalone(), DataSlot.standalone(),
             DataSlot.standalone(), DataSlot.standalone()};
     private final DataSlot[] maxCopiesPerTick = {DataSlot.standalone(), DataSlot.standalone(),
@@ -66,7 +65,6 @@ public class TianshuSupercomputerControllerMenu extends AEBaseMenu {
         setMaxCopiesPerTick(buf.readLong());
         capped.set(buf.readBoolean() ? 1 : 0);
         issue.set(buf.readVarInt());
-        adaptiveBatchNormalProviders.set(buf.readBoolean() ? 1 : 0);
     }
 
     public static void writeExtraData(
@@ -84,7 +82,6 @@ public class TianshuSupercomputerControllerMenu extends AEBaseMenu {
         buf.writeLong(profile.maxCopiesPerTick());
         buf.writeBoolean(profile.parallelCapped());
         buf.writeVarInt(host.getPrimaryIssueOrdinal());
-        buf.writeBoolean(host.isAdaptiveBatchNormalProvidersEnabled());
     }
 
     @Override
@@ -105,7 +102,6 @@ public class TianshuSupercomputerControllerMenu extends AEBaseMenu {
         parallelism.set(profile.parallelism());
         capped.set(profile.parallelCapped() ? 1 : 0);
         issue.set(host.getPrimaryIssueOrdinal());
-        adaptiveBatchNormalProviders.set(host.isAdaptiveBatchNormalProvidersEnabled() ? 1 : 0);
         setStorage(profile.storageBytes());
         setMaxCopiesPerTick(profile.maxCopiesPerTick());
     }
@@ -115,7 +111,6 @@ public class TianshuSupercomputerControllerMenu extends AEBaseMenu {
         addDataSlot(amplifierUnits);
         addDataSlot(closedLoopPatternStorages); addDataSlot(closedLoopSeedStorages);
         addDataSlot(parallelism); addDataSlot(capped); addDataSlot(issue);
-        addDataSlot(adaptiveBatchNormalProviders);
         for (var slot : storage) addDataSlot(slot);
         for (var slot : maxCopiesPerTick) addDataSlot(slot);
     }
@@ -143,9 +138,6 @@ public class TianshuSupercomputerControllerMenu extends AEBaseMenu {
     public int getSuccessfulDispatchesPerTick() { return parallelism.get(); }
     public boolean isCapped() { return capped.get() != 0; }
     public int getIssue() { return issue.get(); }
-    public boolean isAdaptiveBatchNormalProvidersEnabled() {
-        return adaptiveBatchNormalProviders.get() != 0;
-    }
     public long getStorageBytes() {
         long value = 0L;
         for (int i = 0; i < 4; i++) value |= (long) (storage[i].get() & 0xFFFF) << (i * 16);

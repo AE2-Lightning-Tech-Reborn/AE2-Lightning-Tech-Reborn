@@ -382,8 +382,6 @@ public final class BigCraftingService {
                 if (job.returning || job.dispatchFailed) return false;
             }
         }
-        var pool = host.getTimeWheelCraftingCpuPool();
-        var normalProviderBatch = pool != null ? pool.normalProviderBatchEngine() : null;
         // Keep refusals visible to controllers that tick before this one on the next turn.
         if (!rejectedProviders.isEmpty()) rejectedProviders.clear();
         var priorities = ProviderOrderPriorities.find(host.getGrid(), nativeCrafting, job.orderPriority);
@@ -395,8 +393,7 @@ public final class BigCraftingService {
                     host.getCpuLevel(), host.getGrid().getEnergyService(), this::changed)) return true;
             if (job.returning || job.dispatchFailed) return false;
             long received = providerDispatcher.dispatch(job, recipe, details, provider,
-                    host.getCpuLevel(), host.getGrid().getEnergyService(), now, this::changed,
-                    normalProviderBatch);
+                    host.getCpuLevel(), host.getGrid().getEnergyService(), now, this::changed);
             if (job.returning || job.dispatchFailed) return false;
             if (received > 0) return true;
             rejectedProviders.add(provider);
