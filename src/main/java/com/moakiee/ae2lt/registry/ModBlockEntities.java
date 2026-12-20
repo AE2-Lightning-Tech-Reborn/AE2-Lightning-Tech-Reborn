@@ -246,7 +246,8 @@ public final class ModBlockEntities {
                     "overload_device_workbench",
                     () -> BlockEntityType.Builder.of(
                             OverloadDeviceWorkbenchBlockEntity::new,
-                            ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get())
+                            ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get(),
+                            ModBlocks.PHASE_DEVICE_WORKBENCH.get())
                             .build(null));
 
     private ModBlockEntities() {

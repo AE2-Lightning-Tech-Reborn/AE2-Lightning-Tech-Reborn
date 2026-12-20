@@ -11,7 +11,6 @@ import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.machine.miningfactory.MiningFactoryInventory;
 import com.moakiee.ae2lt.client.machine.MachineOutputConfigScreen;
 import com.moakiee.ae2lt.client.machine.OverloadProcessingFactoryScreen;
-import com.moakiee.ae2lt.client.machine.OverloadProcessingFactoryOutputConfigScreen;
 import com.moakiee.ae2lt.menu.OverloadProcessingFactoryMenu;
 import com.moakiee.ae2lt.blockentity.OverloadProcessingFactoryBlockEntity;
 import appeng.api.orientation.RelativeSide;
@@ -208,10 +207,10 @@ public final class MiningFactoryClientProbe {
                 case 12 -> {
                     require(mc.screen instanceof OverloadProcessingFactoryScreen, "Original overload factory screen failed");
                     var parent = (OverloadProcessingFactoryScreen) mc.screen;
-                    parent.switchToScreen(new OverloadProcessingFactoryOutputConfigScreen(parent));
+                    parent.switchToScreen(parent.createOutputConfigScreen());
                 }
                 case 13 -> {
-                    require(mc.screen instanceof OverloadProcessingFactoryOutputConfigScreen,
+                    require(mc.screen instanceof MachineOutputConfigScreen,
                             "Original factory shared output screen failed: " + mc.screen);
                     ((OverloadProcessingFactoryMenu) mc.player.containerMenu).clientToggleOutputSide(RelativeSide.TOP);
                 }
@@ -219,7 +218,7 @@ public final class MiningFactoryClientProbe {
                     require(((OverloadProcessingFactoryMenu) mc.player.containerMenu).isOutputSideEnabled(RelativeSide.TOP),
                             "Original factory output-side packet regressed");
                     capture("overload-factory-shared-output-config.png");
-                    ((OverloadProcessingFactoryOutputConfigScreen) mc.screen).onClose();
+                    ((MachineOutputConfigScreen<?, ?>) mc.screen).onClose();
                     report("PASS: five-tick progress sync and compact factory UI; matrix shift-click and parallel sync; tool/input/output transfers; 4096-count sync; auto-export toggle, side selection, clear, actual chest insertion and return to parent; original Overload Processing Factory shared output screen and packets verified.");
                 }
                 case 15 -> { finished = true; mc.stop(); }

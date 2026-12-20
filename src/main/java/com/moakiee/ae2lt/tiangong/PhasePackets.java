@@ -1,0 +1,207 @@
+package com.moakiee.ae2lt.tiangong;
+
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+import org.jetbrains.annotations.Nullable;
+
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.Item;
+import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+
+import com.moakiee.ae2lt.network.NetworkInit;
+
+public final class PhasePackets {
+    private PhasePackets() {}
+
+    public static final UUID START = new UUID(0, 0);
+    public static final int OPEN = -1, WHEEL = -2, RESET = -3, CLOSE = -4, SHORTCUT = -5;
+    public static Consumer<View> display = view -> {};
+
+    public static final int CANCEL = -6, CONFIRM = -7;
+    /** Leaves the phase screen for the workstation's assembly screen, or for the device hub. */
+    public static final int ASSEMBLY = -8;
+    public static final int STORAGE = -9;
+
+    /**
+     * A workstation shows the pages that move items: {@code EQUIPMENT} to {@code ORDERS}. The phase
+     * settings of the equipment show the rest. The client lists the pages that have rows.
+     */
+    public enum Page {
+        EQUIPMENT, STORAGE, FORGE, ORDERS, MODULES, ENCHANT, FORMS, MINING, PRESETS, GROUPS, WHEEL, SHARE
+    }
+
+    /** What the client asks the player for before it sends a button's action. */
+    public enum Input {
+        NONE, NAME, NUMBER, TIME, PASTE
+    }
+
+    /**
+     * @param label    language key suffix under {@code ae2lt.phase.b.}; empty for a row's own click
+     * @param position sent back unchanged, for handlers shared by several buttons
+     * @param active   drawn highlighted, e.g. an entry already on the wheel
+     * @param menu     always listed in the row's overflow menu
+     */
+    public record Button(String label, int action, Input input, int position, boolean active, boolean menu) {
+        private void write(RegistryFriendlyByteBuf buf) {
+            buf.writeUtf(label);
+            buf.writeInt(action);
+            buf.writeEnum(input);
+            buf.writeInt(position).writeBoolean(active).writeBoolean(menu);
+        }
+
+        private static Button read(RegistryFriendlyByteBuf buf) {
+            return new Button(buf.readUtf(), buf.readInt(), buf.readEnum(Input.class), buf.readInt(),
+                    buf.readBoolean(), buf.readBoolean());
+        }
+    }
+
+    /**
+     * @param section language key suffix under {@code ae2lt.phase.section.}; rows are grouped under it
+     * @param state   -1 unavailable, 0 neutral, 1 active
+     * @param check   -1 no checkbox, 0 unchecked, 1 checked
+     * @param click   the row's own action, or null
+     * @param toggle  action of the checkbox when it differs from {@code click}, else -1
+     * @param move    reorder action taking a signed distance in {@code position}, or -1
+     */
+    public record Row(Page page, String section, Item icon, Component title, Component hint, int state, int check,
+                      @Nullable Button click, int toggle, int move, List<Button> buttons) {
+        public int action() {
+            return click == null ? -1 : click.action();
+        }
+
+        private void write(RegistryFriendlyByteBuf buf) {
+            buf.writeEnum(page);
+            buf.writeUtf(section);
+            buf.writeVarInt(Item.getId(icon));
+            ComponentSerialization.STREAM_CODEC.encode(buf, title);
+            ComponentSerialization.STREAM_CODEC.encode(buf, hint);
+            buf.writeInt(state).writeInt(check).writeInt(toggle).writeInt(move);
+            buf.writeBoolean(click != null);
+            if (click != null) click.write(buf);
+            buf.writeCollection(buttons, (out, button) -> button.write(buf));
+        }
+
+        private static Row read(RegistryFriendlyByteBuf buf) {
+            var page = buf.readEnum(Page.class);
+            var section = buf.readUtf();
+            var icon = Item.byId(buf.readVarInt());
+            var title = ComponentSerialization.STREAM_CODEC.decode(buf);
+            var hint = ComponentSerialization.STREAM_CODEC.decode(buf);
+            int state = buf.readInt(), check = buf.readInt(), toggle = buf.readInt(), move = buf.readInt();
+            var click = buf.readBoolean() ? Button.read(buf) : null;
+            return new Row(page, section, icon, title, hint, state, check, click, toggle, move,
+                    buf.readList(in -> Button.read(buf)));
+        }
+    }
+
+    /** One equipment position in the strip above every page. */
+    public record Slot(Item icon, Component name, int state, boolean current, int select) {
+        private void write(RegistryFriendlyByteBuf buf) {
+            buf.writeVarInt(Item.getId(icon));
+            ComponentSerialization.STREAM_CODEC.encode(buf, name);
+            buf.writeInt(state).writeBoolean(current).writeInt(select);
+        }
+
+        private static Slot read(RegistryFriendlyByteBuf buf) {
+            return new Slot(Item.byId(buf.readVarInt()), ComponentSerialization.STREAM_CODEC.decode(buf),
+                    buf.readInt(), buf.readBoolean(), buf.readInt());
+        }
+    }
+
+    /**
+     * @param status result of the last action; {@code failed} tells whether it was refused
+     * @param prompt non-empty when the last action waits for the player to confirm it
+     */
+    public record View(UUID session, boolean wheel, boolean station, Component bank, Component phase,
+                       Component status, boolean failed, Component prompt, List<Slot> gear, List<Row> rows,
+                       List<Row> forms, int custom, double a, int b, double minimumA, String clipboard) implements CustomPacketPayload {
+        static final Type<View> TYPE = new Type<>(NetworkInit.id("phase_view"));
+        static final StreamCodec<RegistryFriendlyByteBuf, View> CODEC = StreamCodec.ofMember(View::write, View::read);
+
+        public View(UUID session, boolean wheel, boolean station, Component bank, Component phase,
+                    Component status, boolean failed, Component prompt, List<Slot> gear, List<Row> rows,
+                    List<Row> forms, int custom, double a, int b, String clipboard) {
+            this(session, wheel, station, bank, phase, status, failed, prompt, gear, rows, forms,
+                    custom, a, b, ToolSettings.BASE_A, clipboard);
+        }
+
+        /** Tells the client to close its phase screen. */
+        static View closed(Component status) {
+            return new View(START, false, false, Component.empty(), Component.empty(), status, true,
+                    Component.empty(), List.of(), List.of(), List.of(), -1, 0, 0, "");
+        }
+
+        @Override public Type<View> type() { return TYPE; }
+
+        private void write(RegistryFriendlyByteBuf buf) {
+            buf.writeUUID(session);
+            buf.writeBoolean(wheel).writeBoolean(station);
+            for (var text : List.of(bank, phase, status, prompt)) ComponentSerialization.STREAM_CODEC.encode(buf, text);
+            buf.writeBoolean(failed);
+            buf.writeCollection(gear, (out, slot) -> slot.write(buf));
+            buf.writeCollection(rows, (out, row) -> row.write(buf));
+            buf.writeCollection(forms, (out, row) -> row.write(buf));
+            buf.writeInt(custom).writeDouble(a).writeInt(b).writeDouble(minimumA);
+            buf.writeUtf(clipboard);
+        }
+
+        private static View read(RegistryFriendlyByteBuf buf) {
+            var session = buf.readUUID();
+            boolean wheel = buf.readBoolean(), station = buf.readBoolean();
+            var bank = ComponentSerialization.STREAM_CODEC.decode(buf);
+            var phase = ComponentSerialization.STREAM_CODEC.decode(buf);
+            var status = ComponentSerialization.STREAM_CODEC.decode(buf);
+            var prompt = ComponentSerialization.STREAM_CODEC.decode(buf);
+            boolean failed = buf.readBoolean();
+            return new View(session, wheel, station, bank, phase, status, failed, prompt,
+                    buf.readList(in -> Slot.read(buf)), buf.readList(in -> Row.read(buf)),
+                    buf.readList(in -> Row.read(buf)), buf.readInt(), buf.readDouble(), buf.readInt(),
+                    buf.readDouble(), buf.readUtf());
+        }
+    }
+
+    public record Request(UUID session, int action, boolean shift, String input, int position) implements CustomPacketPayload {
+        static final Type<Request> TYPE = new Type<>(NetworkInit.id("phase_request"));
+        static final StreamCodec<RegistryFriendlyByteBuf, Request> CODEC = StreamCodec.ofMember(Request::write, Request::read);
+
+        @Override public Type<Request> type() { return TYPE; }
+
+        private void write(RegistryFriendlyByteBuf buf) {
+            buf.writeUUID(session);
+            buf.writeInt(action).writeBoolean(shift);
+            buf.writeUtf(input);
+            buf.writeInt(position);
+        }
+
+        private static Request read(RegistryFriendlyByteBuf buf) {
+            return new Request(buf.readUUID(), buf.readInt(), buf.readBoolean(), buf.readUtf(), buf.readInt());
+        }
+    }
+
+    record StorageWarning(int container, Component message) implements CustomPacketPayload {
+        static final Type<StorageWarning> TYPE = new Type<>(NetworkInit.id("phase_storage_warning"));
+        static final StreamCodec<RegistryFriendlyByteBuf, StorageWarning> CODEC = StreamCodec.composite(
+                net.minecraft.network.codec.ByteBufCodecs.VAR_INT, StorageWarning::container,
+                ComponentSerialization.STREAM_CODEC, StorageWarning::message, StorageWarning::new);
+
+        @Override public Type<StorageWarning> type() { return TYPE; }
+    }
+
+    public static void register(PayloadRegistrar registrar) {
+        registrar.playToClient(StorageWarning.TYPE, StorageWarning.CODEC, (packet, ctx) -> ctx.enqueueWork(() -> {
+            if (ctx.player().containerMenu instanceof PhaseStorageMenu menu && menu.containerId == packet.container())
+                menu.showWarning(packet.message());
+        }));
+        registrar.playToServer(Request.TYPE, Request.CODEC, (packet, ctx) -> ctx.enqueueWork(() -> {
+            if (ctx.player() instanceof ServerPlayer player) PhaseSession.handle(player, packet);
+        }));
+        registrar.playToClient(View.TYPE, View.CODEC, (packet, ctx) -> ctx.enqueueWork(() -> display.accept(packet)));
+    }
+}

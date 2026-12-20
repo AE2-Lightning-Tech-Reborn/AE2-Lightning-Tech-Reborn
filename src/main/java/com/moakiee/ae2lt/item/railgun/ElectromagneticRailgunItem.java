@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.item.railgun;
 
 import java.util.List;
+import com.moakiee.ae2lt.tiangong.PhaseEnchantments;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -44,9 +45,25 @@ public class ElectromagneticRailgunItem extends Item implements IMenuItem, Devic
         super(properties);
     }
 
+    public static boolean active(ItemStack stack) {
+        return stack.getItem() instanceof ElectromagneticRailgunItem
+                || stack.getItem() instanceof com.moakiee.ae2lt.tiangong.TiangongItem
+                && com.moakiee.ae2lt.tiangong.Form.of(stack) == com.moakiee.ae2lt.tiangong.Form.RAILGUN;
+    }
+
     @Override
     public DeviceKind deviceKind() {
         return DeviceKind.RAILGUN;
+    }
+
+    @Override
+    public boolean isBookEnchantable(ItemStack stack, ItemStack book) {
+        return !PhaseEnchantments.managed(stack) && super.isBookEnchantable(stack, book);
+    }
+
+    @Override
+    public boolean supportsEnchantment(ItemStack stack, net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> enchantment) {
+        return !PhaseEnchantments.managed(stack) && super.supportsEnchantment(stack, enchantment);
     }
 
     @Override
@@ -61,8 +78,7 @@ public class ElectromagneticRailgunItem extends Item implements IMenuItem, Devic
         }
         if (!hasOverloadCoreModule(stack)) {
             if (!level.isClientSide) {
-                player.displayClientMessage(
-                        Component.translatable("ae2lt.railgun.core_required"), true);
+                player.displayClientMessage(RailgunModuleStorage.missingCoreModuleMessage(stack), true);
             }
             return InteractionResultHolder.fail(stack);
         }
@@ -91,6 +107,7 @@ public class ElectromagneticRailgunItem extends Item implements IMenuItem, Devic
     @Override
     public void inventoryTick(ItemStack stack, Level level, Entity entity, int slotId, boolean isSelected) {
         super.inventoryTick(stack, level, entity, slotId, isSelected);
+        if (!level.isClientSide) PhaseEnchantments.migrate(stack);
         if (level.isClientSide || !(entity instanceof Player player)) {
             return;
         }
@@ -113,7 +130,7 @@ public class ElectromagneticRailgunItem extends Item implements IMenuItem, Devic
         if (!hasOverloadCoreModule(stack)) {
             stack.remove(ModDataComponents.RAILGUN_CHARGE_TICKS.get());
             player.stopUsingItem();
-            player.displayClientMessage(Component.translatable("ae2lt.railgun.core_required"), true);
+            player.displayClientMessage(RailgunModuleStorage.missingCoreModuleMessage(stack), true);
             return;
         }
         long current = stack.getOrDefault(ModDataComponents.RAILGUN_CHARGE_TICKS.get(), 0L);
@@ -132,8 +149,7 @@ public class ElectromagneticRailgunItem extends Item implements IMenuItem, Devic
         //   2 modules → +3 / tick (3× speed)
         // Thresholds (RailgunDefaults.CHARGE_TICKS_TIER1/2/3) stay fixed in
         // "charge units"; only the rate of accumulation changes.
-        RailgunModuleEntries mods = stack.getOrDefault(
-                ModDataComponents.RAILGUN_MODULE_ENTRIES.get(), RailgunModuleEntries.EMPTY);
+        RailgunModuleEntries mods = RailgunModuleStorage.effective(stack);
         long step = 1L + RailgunFireService.countAccelerationModules(mods);
         stack.set(ModDataComponents.RAILGUN_CHARGE_TICKS.get(), current + step);
     }
@@ -146,7 +162,7 @@ public class ElectromagneticRailgunItem extends Item implements IMenuItem, Devic
         }
         long charged = stack.getOrDefault(ModDataComponents.RAILGUN_CHARGE_TICKS.get(), 0L);
         stack.remove(ModDataComponents.RAILGUN_CHARGE_TICKS.get());
-        RailgunModuleEntries mods = stack.getOrDefault(ModDataComponents.RAILGUN_MODULE_ENTRIES.get(), RailgunModuleEntries.EMPTY);
+        RailgunModuleEntries mods = RailgunModuleStorage.effective(stack);
         RailgunChargeTier tier = RailgunFireService.tierForCharge(charged, mods);
         if (tier == RailgunChargeTier.HV) {
             return;
@@ -167,6 +183,7 @@ public class ElectromagneticRailgunItem extends Item implements IMenuItem, Devic
         long current = RailgunEnergyBuffer.read(stack);
         long capacity = RailgunEnergyBuffer.capacity(stack);
         tooltip.add(EnergyText.storedFe(current, capacity));
+        com.moakiee.ae2lt.tiangong.PhaseTooltip.append(stack, context, tooltip);
         tooltip.add(DeviceHubTooltip.openConfigHint());
     }
 
@@ -192,9 +209,7 @@ public class ElectromagneticRailgunItem extends Item implements IMenuItem, Devic
     }
 
     private static boolean hasOverloadCoreModule(ItemStack stack) {
-        return stack.getOrDefault(
-                ModDataComponents.RAILGUN_MODULE_ENTRIES.get(),
-                RailgunModuleEntries.EMPTY).hasCore();
+        return RailgunModuleStorage.effective(stack).hasCore();
     }
 
     private static RailgunChargeTier chargingCostTier(long current) {

@@ -262,10 +262,10 @@ final class MultiblockPartsPanel {
             row.draw(g, active ? GuiSprite.MULTIBLOCK_SELECTED : row.contains(x, y) ? GuiSprite.MULTIBLOCK_HOVER
                     : i % 2 == 0 ? GuiSprite.MULTIBLOCK_ROW : GuiSprite.MULTIBLOCK_ALTERNATE);
             if (active) {
-                g.fill(row.x(), row.y(), row.x() + 2, row.bottom() - 1, ACCENT);
+                GuiSprite.COMMON_ACCENT_BLUE.draw(g, row.x(), row.y(), 2, row.h() - 1);
             }
             if (i < end - 1) {
-                g.fill(row.x() + 2, row.bottom() - 1, row.right() - 2, row.bottom(), DIVIDER);
+                GuiSprite.COMMON_DIVIDER.draw(g, row.x() + 2, row.bottom() - 1, row.w() - 4, 1);
             }
             Rect icon = slot(i);
             slots.drawMaterialSlot(g, entry.slot(), icon.x(), icon.y());
@@ -295,12 +295,12 @@ final class MultiblockPartsPanel {
         int padX = body.x() + 5;
         int topY = body.y();
         GuiSprite.MULTIBLOCK_HEADER.draw(g, body.x(), topY, body.w(), DETAIL_CARD_H);
-        g.fill(body.x(), topY + DETAIL_CARD_H, body.right(), topY + DETAIL_CARD_H + 1, DIVIDER);
+        GuiSprite.COMMON_DIVIDER.draw(g, body.x(), topY + DETAIL_CARD_H, body.w(), 1);
 
         Block block = selected.state().getBlock();
         Rect mainSlot = slot(-1);
         if (selected.state().isAir()) {
-            mainSlot.draw(g, GuiSprite.MULTIBLOCK_SLOT);
+            mainSlot.draw(g, GuiSprite.COMMON_SLOT);
             mainSlot.label(g, font, "+", ACCENT);
         } else {
             slots.drawSelectedBlockSlot(g, block, mainSlot.x(), mainSlot.y());
@@ -322,7 +322,7 @@ final class MultiblockPartsPanel {
         if (allowsAir()) {
             Rect air = slot(alternatives.size());
             if (air.bottom() <= body.bottom()) {
-                air.draw(g, GuiSprite.MULTIBLOCK_SLOT);
+                air.draw(g, GuiSprite.COMMON_SLOT);
                 air.label(g, font, "+", ACCENT);
             }
         }
@@ -331,7 +331,7 @@ final class MultiblockPartsPanel {
         }
         int ruleY = rulesTop();
         if (!fixed && !rules.isEmpty()) {
-            g.fill(padX, ruleY - 3, body.right() - 5, ruleY - 2, DIVIDER);
+            GuiSprite.COMMON_DIVIDER.draw(g, padX, ruleY - 3, body.right() - 5 - padX, 1);
         }
         for (int i = scroll; i < Math.min(rules.size(), scroll + capacity); i++) {
             g.drawString(font, rules.get(i), padX, ruleY + (i - scroll) * step, textColor(MUTED), false);

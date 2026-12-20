@@ -26,11 +26,13 @@ import appeng.menu.SlotSemantics;
 import com.moakiee.ae2lt.client.gui.LargeStackCountRenderer;
 import com.moakiee.ae2lt.client.gui.LightningStatusIconWidget;
 import com.moakiee.ae2lt.client.gui.LightningStatusLines;
+import com.moakiee.ae2lt.client.widgets.MachineEnergyBar;
+import com.moakiee.ae2lt.client.widgets.MachineProgressBar;
 import com.moakiee.ae2lt.menu.LightningSimulationChamberMenu;
 
 public class LightningSimulationChamberScreen extends AEBaseScreen<LightningSimulationChamberMenu> {
-    private final LightningSimulationEnergyBar energyBar;
-    private final LightningSimulationProcessWidget processWidget;
+    private final MachineEnergyBar energyBar;
+    private final MachineProgressBar processWidget;
     private final ToggleButton autoExportButton;
     private final ActionButton configureOutputButton;
 
@@ -49,10 +51,17 @@ public class LightningSimulationChamberScreen extends AEBaseScreen<LightningSimu
 
         addToLeftToolbar(FrequencyBindingClient.createToolbarButton(menu));
 
-        this.processWidget = new LightningSimulationProcessWidget(menu, style.getImage("processOverlay"));
+        this.processWidget = new MachineProgressBar(
+                menu::getProgress,
+                style.getImage("processOverlay"),
+                MachineProgressBar.FillMode.SPLIT_VERTICAL_STAGED);
         widgets.add("processArea", processWidget);
 
-        this.energyBar = new LightningSimulationEnergyBar(menu, style.getImage("energyBar"));
+        this.energyBar = new MachineEnergyBar(
+                menu::getStoredEnergy,
+                menu::getEnergyCapacity,
+                style.getImage("energyBar"),
+                "ae2lt.gui.lightning_simulation.energy.tooltip");
         widgets.add("energyBar", energyBar);
 
         widgets.add("lightningStatus", new LightningStatusIconWidget(() -> List.of(
@@ -81,10 +90,19 @@ public class LightningSimulationChamberScreen extends AEBaseScreen<LightningSimu
 
         this.configureOutputButton = new ActionButton(
                 ActionItems.COG,
-                () -> switchToScreen(new LightningSimulationOutputConfigScreen(this)));
+                () -> switchToScreen(createOutputConfigScreen()));
         this.configureOutputButton.setMessage(
                 Component.translatable("ae2lt.gui.lightning_simulation.configure_output"));
         addToLeftToolbar(this.configureOutputButton);
+    }
+
+    public MachineOutputConfigScreen<LightningSimulationChamberMenu, LightningSimulationChamberScreen> createOutputConfigScreen() {
+        return new MachineOutputConfigScreen<>(
+                this,
+                Component.translatable("block.ae2lt.lightning_simulation_room"),
+                Component.translatable("ae2lt.gui.lightning_simulation.output_config"),
+                "ae2lt.gui.lightning_simulation.output_side.clear",
+                "ae2lt.gui.lightning_simulation.output_side");
     }
 
     @Override

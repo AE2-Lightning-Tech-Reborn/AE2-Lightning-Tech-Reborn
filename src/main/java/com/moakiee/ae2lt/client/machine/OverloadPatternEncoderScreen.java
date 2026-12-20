@@ -15,9 +15,10 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 
 import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
+import com.moakiee.ae2lt.client.widgets.Ae2ScrollbarWidget;
 import com.moakiee.ae2lt.menu.OverloadPatternEncoderMenu;
 import com.moakiee.ae2lt.overload.runtime.model.MatchMode;
-import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 
 /**
  * Client-side screen for the overload pattern encoder.
@@ -44,10 +45,6 @@ public class OverloadPatternEncoderScreen extends AbstractContainerScreen<Overlo
     private static final int TRACK_X = 45;
     private static final int TRACK_Y = 21;
     private static final int TRACK_HEIGHT = 69;
-    private static final int SLIDER_U = 177;
-    private static final int SLIDER_V = 29;
-    private static final int SLIDER_WIDTH = 7;
-    private static final int SLIDER_HEIGHT = 15;
     private static final int SLOT_U = 177;
     private static final int SLOT_V = 0;
     private static final int SLOT_SIZE = 18;
@@ -62,7 +59,7 @@ public class OverloadPatternEncoderScreen extends AbstractContainerScreen<Overlo
     private static final int VISIBLE_ROWS = 3;
 
     private int scrollOffset;
-    private boolean draggingScrollbar;
+    private Ae2ScrollbarWidget scrollbar;
 
     public OverloadPatternEncoderScreen(OverloadPatternEncoderMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
@@ -75,6 +72,11 @@ public class OverloadPatternEncoderScreen extends AbstractContainerScreen<Overlo
     @Override
     protected void init() {
         super.init();
+        scrollbar = Ae2ScrollbarWidget.small(
+                leftPos + TRACK_X - 1, topPos + TRACK_Y, TRACK_HEIGHT,
+                buildEntries().size(), VISIBLE_ROWS, scrollOffset, false,
+                offset -> scrollOffset = offset);
+        addRenderableWidget(scrollbar);
         clampScroll();
     }
 
@@ -82,13 +84,15 @@ public class OverloadPatternEncoderScreen extends AbstractContainerScreen<Overlo
     protected void containerTick() {
         super.containerTick();
         clampScroll();
+        if (scrollbar != null) {
+            scrollbar.tick();
+        }
     }
 
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
         graphics.blit(TEXTURE, leftPos, topPos, 0, 0, imageWidth, imageHeight, TEXTURE_SIZE, TEXTURE_SIZE);
         renderEntries(graphics, mouseX, mouseY);
-        renderScrollbar(graphics);
     }
 
     @Override
@@ -107,12 +111,6 @@ public class OverloadPatternEncoderScreen extends AbstractContainerScreen<Overlo
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0) {
-            if (isWithinScrollbar(mouseX, mouseY)) {
-                draggingScrollbar = true;
-                updateScrollFromMouse(mouseY);
-                return true;
-            }
-
             var entry = getEntryAt(mouseX, mouseY);
             if (entry != null && isWithinEntrySwitch(mouseX, mouseY, entry.row())) {
                 toggleEntry(entry);
@@ -124,8 +122,7 @@ public class OverloadPatternEncoderScreen extends AbstractContainerScreen<Overlo
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (draggingScrollbar) {
-            updateScrollFromMouse(mouseY);
+        if (scrollbar != null && scrollbar.drag(mouseX, mouseY, button)) {
             return true;
         }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
@@ -133,14 +130,15 @@ public class OverloadPatternEncoderScreen extends AbstractContainerScreen<Overlo
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        draggingScrollbar = false;
+        if (scrollbar != null) {
+            scrollbar.mouseReleased(mouseX, mouseY, button);
+        }
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (isWithinPanel(mouseX, mouseY) && maxScrollOffset() > 0) {
-            scrollOffset = Mth.clamp(scrollOffset - (int) Math.signum(scrollY), 0, maxScrollOffset());
+        if (isWithinPanel(mouseX, mouseY) && scrollbar != null && scrollbar.handleScroll(scrollY)) {
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
@@ -178,17 +176,6 @@ public class OverloadPatternEncoderScreen extends AbstractContainerScreen<Overlo
     private void renderModeSwitch(GuiGraphics graphics, int x, int y, MatchMode mode) {
         int v = mode.ignoresComponents() ? 40 : 28;
         graphics.blit(CHECKBOX_TEXTURE, x, y, 0, v, ENTRY_SWITCH_WIDTH, ENTRY_SWITCH_HEIGHT, CHECKBOX_TEXTURE_SIZE, CHECKBOX_TEXTURE_SIZE);
-    }
-
-    private void renderScrollbar(GuiGraphics graphics) {
-        if (maxScrollOffset() <= 0) {
-            graphics.blit(TEXTURE, leftPos + TRACK_X - 1, topPos + TRACK_Y, SLIDER_U, SLIDER_V, SLIDER_WIDTH, SLIDER_HEIGHT, TEXTURE_SIZE, TEXTURE_SIZE);
-            return;
-        }
-
-        int sliderTravel = TRACK_HEIGHT - SLIDER_HEIGHT;
-        int sliderY = topPos + TRACK_Y + Math.round((scrollOffset / (float) maxScrollOffset()) * sliderTravel);
-        graphics.blit(TEXTURE, leftPos + TRACK_X - 1, sliderY, SLIDER_U, SLIDER_V, SLIDER_WIDTH, SLIDER_HEIGHT, TEXTURE_SIZE, TEXTURE_SIZE);
     }
 
     private void renderEntryTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
@@ -266,19 +253,13 @@ public class OverloadPatternEncoderScreen extends AbstractContainerScreen<Overlo
         }
     }
 
-    private void updateScrollFromMouse(double mouseY) {
-        if (maxScrollOffset() <= 0) {
-            scrollOffset = 0;
-            return;
-        }
-
-        float progress = (float) ((mouseY - (topPos + TRACK_Y) - SLIDER_HEIGHT / 2.0) / (TRACK_HEIGHT - SLIDER_HEIGHT));
-        progress = Mth.clamp(progress, 0.0f, 1.0f);
-        scrollOffset = Math.round(progress * maxScrollOffset());
-    }
-
     private void clampScroll() {
-        scrollOffset = Mth.clamp(scrollOffset, 0, maxScrollOffset());
+        int max = maxScrollOffset();
+        scrollOffset = Mth.clamp(scrollOffset, 0, max);
+        if (scrollbar != null) {
+            scrollbar.setRange(0, max, 1);
+            scrollbar.setCurrentScroll(scrollOffset);
+        }
     }
 
     private int maxScrollOffset() {
@@ -287,10 +268,6 @@ public class OverloadPatternEncoderScreen extends AbstractContainerScreen<Overlo
 
     private boolean isWithinPanel(double mouseX, double mouseY) {
         return isWithin(mouseX, mouseY, leftPos + PANEL_X, topPos + PANEL_Y, PANEL_WIDTH, PANEL_HEIGHT);
-    }
-
-    private boolean isWithinScrollbar(double mouseX, double mouseY) {
-        return isWithin(mouseX, mouseY, leftPos + TRACK_X - 1, topPos + TRACK_Y, SLIDER_WIDTH, TRACK_HEIGHT);
     }
 
     private boolean isWithinEntrySwitch(double mouseX, double mouseY, int row) {

@@ -28,6 +28,12 @@ public final class AE2LTEmiPlugin implements EmiPlugin {
         }
     };
 
+    private static void exclude(net.minecraft.client.renderer.Rect2i area,
+                                java.util.function.Consumer<dev.emi.emi.api.widget.Bounds> areas) {
+        if (area != null) areas.accept(new dev.emi.emi.api.widget.Bounds(
+                area.getX(), area.getY(), area.getWidth(), area.getHeight()));
+    }
+
     @Override
     public void register(EmiRegistry registry) {
         EmiMultiblockInputEvents.register();
@@ -39,6 +45,10 @@ public final class AE2LTEmiPlugin implements EmiPlugin {
                 TianshuWirelessPatternEncodingTermMenu.TYPE,
                 new TianshuEmiEncodePatternHandler<>(TianshuWirelessPatternEncodingTermMenu.class));
         AE2LTEmiCategories.register(registry);
+        registry.addExclusionArea(com.moakiee.ae2lt.client.machine.OverloadDeviceWorkbenchScreen.class,
+                (screen, areas) -> exclude(screen.phaseButtonArea(), areas));
+        registry.addExclusionArea(com.moakiee.ae2lt.client.hub.DeviceHubScreen.class,
+                (screen, areas) -> exclude(screen.phaseButtonArea(), areas));
         registry.addCategory(MULTIBLOCK_STRUCTURE);
         registry.addWorkstation(
                 MULTIBLOCK_STRUCTURE,

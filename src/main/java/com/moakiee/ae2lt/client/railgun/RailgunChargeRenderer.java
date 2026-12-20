@@ -129,7 +129,7 @@ public final class RailgunChargeRenderer {
         return player != null
                 && player.isAlive()
                 && player.isUsingItem()
-                && player.getUseItem().getItem() instanceof ElectromagneticRailgunItem;
+                && ElectromagneticRailgunItem.active(player.getUseItem());
     }
 
     private static void renderBarrelCharge(BufferBuilder bb, org.joml.Matrix4f matrix,

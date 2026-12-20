@@ -5,6 +5,7 @@ import appeng.client.gui.widgets.ActionButton;
 import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuLocators;
 import com.moakiee.ae2lt.client.machine.*;
+import com.moakiee.ae2lt.client.widgets.MachineOutputSideButton;
 import com.moakiee.ae2lt.menu.*;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import java.nio.file.Files;
@@ -102,10 +103,10 @@ public final class MachineOutputConfigClientProbe {
                 case 2 -> {
                     parent = mc.screen;
                     Screen output = switch (machine) {
-                        case 0 -> new CrystalCatalyzerOutputConfigScreen((CrystalCatalyzerScreen) parent);
-                        case 1 -> new LightningAssemblyOutputConfigScreen((LightningAssemblyChamberScreen) parent);
-                        case 2 -> new LightningSimulationOutputConfigScreen((LightningSimulationChamberScreen) parent);
-                        default -> new OverloadProcessingFactoryOutputConfigScreen((OverloadProcessingFactoryScreen) parent);
+                        case 0 -> ((CrystalCatalyzerScreen) parent).createOutputConfigScreen();
+                        case 1 -> ((LightningAssemblyChamberScreen) parent).createOutputConfigScreen();
+                        case 2 -> ((LightningSimulationChamberScreen) parent).createOutputConfigScreen();
+                        default -> ((OverloadProcessingFactoryScreen) parent).createOutputConfigScreen();
                     };
                     parentSlotPositions = mc.player.containerMenu.slots.stream()
                             .map(slot -> new int[] {slot.x, slot.y}).toArray(int[][]::new);
@@ -113,7 +114,7 @@ public final class MachineOutputConfigClientProbe {
                     requireHiddenSlots(mc);
                     mc.resizeDisplay();
                     requireHiddenSlots(mc);
-                    require(output.children().stream().filter(OverloadProcessingFactoryOutputButton.class::isInstance).count() == 6,
+                    require(output.children().stream().filter(MachineOutputSideButton.class::isInstance).count() == 6,
                             "Expected six output side buttons");
                     previousFront = menu(mc).isOutputSideEnabled(RelativeSide.FRONT);
                     frontButton(mc).onPress();
@@ -162,9 +163,9 @@ public final class MachineOutputConfigClientProbe {
         }
     }
 
-    private static OverloadProcessingFactoryOutputButton frontButton(Minecraft mc) {
-        return mc.screen.children().stream().filter(OverloadProcessingFactoryOutputButton.class::isInstance)
-                .map(OverloadProcessingFactoryOutputButton.class::cast)
+    private static MachineOutputSideButton frontButton(Minecraft mc) {
+        return mc.screen.children().stream().filter(MachineOutputSideButton.class::isInstance)
+                .map(MachineOutputSideButton.class::cast)
                 .filter(button -> button.getTooltipMessage().getFirst().getString().equals(
                         Component.translatable("gui.tooltips.ae2.SideFront").getString())).findFirst().orElseThrow();
     }
