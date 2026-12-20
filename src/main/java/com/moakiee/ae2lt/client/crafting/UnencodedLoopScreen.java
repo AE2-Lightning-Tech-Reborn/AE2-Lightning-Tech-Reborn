@@ -67,12 +67,12 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
     private static final float FIT_MARGIN = 14;
     private static final double DRAG_THRESHOLD = 3;
 
-    // Light palette built from the crafting report texture's slate greys and the mod's lightning blue.
-    private static final int GRID = 0xFFD3D6E0;
-    private static final int LEGEND_BAR = 0xFFE3E5EC;
-    private static final int SHADOW = 0x22413F54;
-    private static final int EDGE = 0xFF878FA5;
-    private static final int MUTED = 0xFF696D88;
+    // Light palette built from the crafting report texture's neutral grays and the mod's lightning blue.
+    private static final int GRID = 0xFFD0D0D0;
+    private static final int LEGEND_BAR = 0xFFDBDBDB;
+    private static final int SHADOW = 0x22000000;
+    private static final int EDGE = 0xFF7A7A7A;
+    private static final int MUTED = 0xFF666666;
     private static final int ACCENT = 0xFF1864AB;
     private static final int SEED = 0xFFD9383A;
     private static final int EXTERNAL = 0xFF7B64C8;
@@ -80,13 +80,13 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
     private static final int BYPRODUCT = 0xFFC48A1C;
     private static final int RETURN = 0xFF2B8FB3;
     private static final int LOOP_BLUE = 0xFF3D7CC9;
-    private static final int STEP = 0xFF696D88;
+    private static final int STEP = 0xFF666666;
     private static final int REGION_FILL = 0xFFE4ECF8;
     private static final int REGION_HEADER = 0xFFD2E0F4;
     private static final int REGION_BORDER = 0xFF9DBCE4;
 
-    // ECO PatternUploadScreen-style row folding palette adapted to AE2LT slate tones.
-    private static final int LIST_TREE_LINE = 0xFF7D8198;
+    // ECO PatternUploadScreen-style row folding palette adapted to vanilla neutral tones.
+    private static final int LIST_TREE_LINE = 0xFF777777;
     private static final int STATUS_OK = 0xFF3C9A62;
     private static final int STATUS_REFILL = 0xFF3D7CC9;
     private static final int STATUS_PARTIAL = 0xFFC48A1C;

@@ -110,7 +110,7 @@ public abstract class MultiblockControllerScreen<T extends AbstractContainerMenu
     protected void markHeatRange(GuiGraphics graphics, double low, double high) {
         for (double edge : new double[] {low, high}) {
             int marker = 18 + (int) Math.round(BAR_WIDTH * edge);
-            graphics.fill(marker, 103, marker + 1, 110, 0xFFF2F2F2);
+            graphics.fill(marker, 103, marker + 1, 110, 0xFFFFFFFF);
         }
     }
 
