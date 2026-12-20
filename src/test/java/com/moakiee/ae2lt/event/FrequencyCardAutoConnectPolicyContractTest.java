@@ -17,7 +17,8 @@ class FrequencyCardAutoConnectPolicyContractTest {
         String registry = registrySource();
 
         assertTrue(registry.contains(
-                "if (player.isFakePlayer()) return;\n        OverloadedFrequencyCardItem.findAutoConnectCard(player).ifPresent("));
+                "if (player.isFakePlayer() || !(player.level() instanceof ServerLevel level)) return;\n"
+                        + "        OverloadedFrequencyCardItem.findAutoConnectCard(player).ifPresent("));
     }
 
     @Test

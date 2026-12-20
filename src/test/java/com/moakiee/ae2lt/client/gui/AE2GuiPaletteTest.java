@@ -59,8 +59,9 @@ class AE2GuiPaletteTest {
                 }
                 """);
 
+        var reloadListener = StyleManager.getReloadListener();
         try (var resources = new ReloadableResourceManager(PackType.CLIENT_RESOURCES)) {
-            StyleManager.initialize(resources);
+            resources.registerReloadListener(reloadListener);
             reload(resources, pack);
             assertEquals(0xFFEDF2FF, AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR));
             assertEquals(0xFFEDF2FF, AE2GuiPalette.accent(AE2GuiPalette.common(), SUCCESS));
@@ -84,7 +85,7 @@ class AE2GuiPaletteTest {
             assertEquals(0xFF413F54, AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR));
             assertEquals(SUCCESS, AE2GuiPalette.accent(AE2GuiPalette.common(), SUCCESS));
         } finally {
-            StyleManager.initialize(ResourceManager.Empty.INSTANCE);
+            reloadListener.onResourceManagerReload(ResourceManager.Empty.INSTANCE);
         }
     }
 
@@ -98,13 +99,25 @@ class AE2GuiPaletteTest {
     }
 
     private static PackResources jarPack(String mod, String screen) throws Exception {
-        var url = AE2GuiPaletteTest.class.getResource("/assets/ae2/screens/" + screen);
-        var jar = (JarURLConnection) url.openConnection();
-        var metadata = new Pack.Metadata(Component.empty(), PackCompatibility.COMPATIBLE, FeatureFlagSet.of(), List.of());
-        return new FilePackResources.FileResourcesSupplier(Path.of(jar.getJarFileURL().toURI()))
-                .openResources(location(mod), metadata)
-                .findFirst()
-                .orElseThrow();
+        var resourcePath = "assets/ae2/screens/" + screen;
+        var url = AE2GuiPaletteTest.class.getClassLoader().getResource(resourcePath);
+        if (url == null) {
+            throw new IllegalStateException("Missing classpath resource: " + resourcePath);
+        }
+        var connection = url.openConnection();
+        if (connection instanceof JarURLConnection jar) {
+            var metadata = new Pack.Metadata(Component.empty(), PackCompatibility.COMPATIBLE, FeatureFlagSet.of(), List.of());
+            return new FilePackResources.FileResourcesSupplier(Path.of(jar.getJarFileURL().toURI()))
+                    .openResources(location(mod), metadata)
+                    .findFirst()
+                    .orElseThrow();
+        }
+        var resourceFile = Path.of(url.toURI());
+        var root = resourceFile;
+        for (int i = 0; i < resourcePath.split("/").length; i++) {
+            root = root.getParent();
+        }
+        return new PathPackResources(location(mod), root);
     }
 
     private static PackLocationInfo location(String id) {
