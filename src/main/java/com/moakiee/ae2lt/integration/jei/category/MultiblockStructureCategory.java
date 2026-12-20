@@ -84,9 +84,9 @@ public final class MultiblockStructureCategory implements IRecipeCategory<Multib
             IRecipeLayoutBuilder builder,
             MultiblockStructureRecipe recipe,
             IFocusGroup focuses) {
-        // Index every block associated with this structure as an output as well as a
-        // catalyst, so JEI's recipe key (R) can open the same preview as its uses key (U).
-        builder.addInvisibleIngredients(RecipeIngredientRole.OUTPUT)
+        // A multiblock consumes its construction blocks. Index them as inputs so JEI's
+        // uses key (U) opens this construction page from each required block.
+        builder.addInvisibleIngredients(RecipeIngredientRole.INPUT)
                 .addItemStacks(recipe.focusStacks());
 
         List<MultiblockStructureRecipe.MaterialEntry> materials = recipe.materials();
@@ -96,7 +96,7 @@ public final class MultiblockStructureCategory implements IRecipeCategory<Multib
             ItemStack transferStack = displayStack.copy();
             transferStack.setCount(material.count());
 
-            builder.addSlot(RecipeIngredientRole.CATALYST)
+            builder.addSlot(RecipeIngredientRole.INPUT)
                     .setSlotName(InteractiveMultiblockWidget.MATERIAL_SLOT_PREFIX + i)
                     .setStandardSlotBackground()
                     .addItemStack(displayStack)
