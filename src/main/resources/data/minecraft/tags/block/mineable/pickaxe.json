@@ -8,6 +8,8 @@
     },
     "ae2lt:overload_machine_frame",
     "ae2lt:overload_crystal_block",
+    "ae2lt:overload_alloy_block",
+    "ae2lt:firmament_alloy_block",
     "ae2lt:lightning_collector",
     "ae2lt:lightning_simulation_room",
     "ae2lt:lightning_assembly_chamber",

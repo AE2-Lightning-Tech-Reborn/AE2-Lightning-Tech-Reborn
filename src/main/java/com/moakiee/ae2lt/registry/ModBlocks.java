@@ -121,6 +121,13 @@ public final class ModBlocks {
             .forceSolidOn()
             .requiresCorrectToolForDrops();
 
+    private static final Supplier<BlockBehaviour.Properties> ALLOY_BLOCK_PROPERTIES = () -> BlockBehaviour.Properties.of()
+            .mapColor(MapColor.METAL)
+            .strength(5.0F, 6.0F)
+            .sound(SoundType.METAL)
+            .forceSolidOn()
+            .requiresCorrectToolForDrops();
+
     private static final Supplier<BlockBehaviour.Properties> FIRMAMENT_CONVERSION_CORE_PROPERTIES = () -> BlockBehaviour.Properties.of()
             .mapColor(MapColor.COLOR_CYAN)
             .strength(-1.0F, 3600000.0F)
@@ -147,6 +154,12 @@ public final class ModBlocks {
 
     public static final DeferredBlock<Block> OVERLOAD_CRYSTAL_BLOCK =
             registerBlock("overload_crystal_block", () -> new Block(registeredProperties(OVERLOAD_CRYSTAL_BLOCK_PROPERTIES.get())));
+
+    public static final DeferredBlock<Block> OVERLOAD_ALLOY_BLOCK =
+            registerBlock("overload_alloy_block", () -> new Block(registeredProperties(ALLOY_BLOCK_PROPERTIES.get())));
+
+    public static final DeferredBlock<Block> FIRMAMENT_ALLOY_BLOCK =
+            registerBlock("firmament_alloy_block", () -> new Block(registeredProperties(ALLOY_BLOCK_PROPERTIES.get())));
 
     public static final DeferredBlock<Block> SILICON_BLOCK =
             registerBlock(

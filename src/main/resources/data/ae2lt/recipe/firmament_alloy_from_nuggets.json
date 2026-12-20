@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "NNN",
+    "NNN",
+    "NNN"
+  ],
+  "key": {
+    "N": "#c:nuggets/firmament"
+  },
+  "result": {
+    "id": "ae2lt:firmament_alloy_ingot",
+    "count": 1
+  }
+}
