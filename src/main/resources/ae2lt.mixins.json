@@ -60,6 +60,7 @@
     "ControllerValidatorMixin",
     "big.BigTerminalMenuMixin",
     "big.BigCraftAmountMenuMixin",
+    "big.BigCraftAmountBroadcastMixin",
     "big.BigCraftingStatusEntryMixin",
     "big.BigCpuListEntryMixin",
     "TianshuStonecutterMenuMixin",
