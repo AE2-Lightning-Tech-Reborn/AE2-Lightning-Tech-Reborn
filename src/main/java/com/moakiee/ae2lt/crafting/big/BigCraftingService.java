@@ -17,6 +17,7 @@ import com.moakiee.thunderbolt.api.crafting.*;
 import com.moakiee.thunderbolt.compat.neoeco.NeoEcoFastPathCompat;
 import com.moakiee.thunderbolt.core.crafting.big.*;
 import com.moakiee.thunderbolt.core.crafting.planner.PlanningCancellation;
+import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV3PlanningEngine;
 import com.moakiee.thunderbolt.core.storage.big.*;
 
 import net.minecraft.core.HolderLookup;
@@ -131,6 +132,7 @@ public final class BigCraftingService {
 
                     public void report(PlanningDiagnosticSnapshot snapshot) {}
                 };
+        boolean useV3 = CraftingPlanningEngines.isSelected(grid, ThunderboltV3PlanningEngine.ID);
         BigGraphExport.Snapshot snapshot;
         try (var ignored = PlanningCancellation.bind(context)) {
             snapshot = BigGraphExport.preview(grid, level, target, source);
@@ -138,7 +140,7 @@ public final class BigCraftingService {
         return CompletableFuture.supplyAsync(
                 () -> {
                     try (var ignored = PlanningCancellation.bind(context)) {
-                        return snapshot.plan(target, amount);
+                        return snapshot.plan(target, amount, useV3);
                     }
                 },
                 PLANNERS);

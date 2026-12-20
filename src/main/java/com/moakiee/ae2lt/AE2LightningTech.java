@@ -87,7 +87,13 @@ import com.moakiee.ae2lt.me.cell.FixedInfiniteCellHandler;
 
 import com.moakiee.ae2lt.logic.provider.MachineAdapterRegistry;
 import com.moakiee.ae2lt.logic.craft.BatchPatternEligibility;
+import com.moakiee.ae2lt.crafting.big.TianshuExactCraftingBackend;
+import com.moakiee.ae2lt.logic.tianshu.loop.AutoLoopPlanning;
 import com.moakiee.thunderbolt.CoreConfig;
+import com.moakiee.thunderbolt.api.crafting.CraftingPlanningEngines;
+import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltPlanningEngine;
+import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine;
+import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV3PlanningEngine;
 import com.moakiee.thunderbolt.core.crafting.batch.BatchExecutor;
 import com.moakiee.thunderbolt.api.channel.ChannelSourceRegistry;
 import com.moakiee.ae2lt.api.patternprovider.WirelessPatternProviderPolicy;
@@ -762,11 +768,9 @@ public class AE2LightningTech {
         BatchExecutor.registerBatchEligibilityRule(BatchPatternEligibility::isEligible);
         event.enqueueWork(() -> {
             com.moakiee.ae2lt.compat.mmcr.MmcrBatchIntegration.initialize();
-            com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine.registerLoopFallback(
-                    com.moakiee.ae2lt.logic.tianshu.loop.AutoLoopPlanning::capture);
-            com.moakiee.thunderbolt.api.crafting.CraftingPlanningEngines.registerExactBackend(
-                    com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine.ID,
-                    com.moakiee.ae2lt.crafting.big.TianshuExactCraftingBackend.INSTANCE);
+            ThunderboltPlanningEngine.registerLoopFallback(AutoLoopPlanning::capture);
+            CraftingPlanningEngines.registerExactBackend(ThunderboltV3PlanningEngine.ID, TianshuExactCraftingBackend.INSTANCE);
+            CraftingPlanningEngines.registerExactBackend(ThunderboltV2PlanningEngine.ID, TianshuExactCraftingBackend.INSTANCE);
             com.moakiee.ae2lt.logic.management.RemoteDeviceLocator.register();
             appeng.api.networking.GridServices.register(
                     com.moakiee.ae2lt.logic.management.NetworkDeviceIndex.class,
