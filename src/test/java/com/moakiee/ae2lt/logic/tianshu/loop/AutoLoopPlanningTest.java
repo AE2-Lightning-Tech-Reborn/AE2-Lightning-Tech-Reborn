@@ -22,6 +22,7 @@ import com.moakiee.thunderbolt.api.crafting.PlanningDiagnosticSnapshot;
 import com.moakiee.thunderbolt.api.crafting.PlanningRequest;
 import com.moakiee.thunderbolt.core.crafting.algorithm.menu.AutoLoopSettings;
 import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine;
+import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV3PlanningEngine;
 import com.moakiee.thunderbolt.core.crafting.planner.V2LoopFallback;
 import java.lang.reflect.Proxy;
 import java.util.List;
@@ -33,6 +34,8 @@ import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class AutoLoopPlanningTest extends com.moakiee.ae2lt.test.MinecraftComponentsTestBase {
     private ClosedLoopAdaptiveSeedPatternTest.Fixture fixture;
@@ -108,10 +111,11 @@ class AutoLoopPlanningTest extends com.moakiee.ae2lt.test.MinecraftComponentsTes
         return new AutoLoopPlanning.Host(UUID.randomUUID(), new AutoLoopSettings(true, 64), Map.of(fixture.seed(), seeds));
     }
 
-    @Test
-    void ordinaryFailureRetriesWithRealMacroAndReusesItAcrossProbes() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void ordinaryFailureRetriesWithRealMacroAndReusesItAcrossProbes(boolean v3) {
         var request = request(8, 1000, fixture.raw());
-        var engine = ThunderboltV2PlanningEngine.INSTANCE;
+        var engine = v3 ? ThunderboltV3PlanningEngine.INSTANCE : ThunderboltV2PlanningEngine.INSTANCE;
         try (var disabled = engine.createSession(request, null, context)) {
             assertNull(disabled.attempt(8000, false, context).plan());
         }
