@@ -2,6 +2,7 @@ package com.moakiee.ae2lt.tiangong;
 
 import java.util.List;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
@@ -44,6 +45,8 @@ import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.device.DeviceItem;
 import com.moakiee.ae2lt.device.DeviceKind;
+import com.moakiee.ae2lt.logic.railgun.RailgunEnergyBuffer;
+import com.moakiee.ae2lt.util.EnergyText;
 
 @EventBusSubscriber(modid = "ae2lt")
 public final class TiangongItem extends Item implements DeviceItem {
@@ -105,13 +108,21 @@ public final class TiangongItem extends Item implements DeviceItem {
         if (settings.form() != Form.AUTO) {
             return settings.form().item().canPerformAction(stack, ability);
         }
-        if (ability == ItemAbilities.SHEARS_DIG) {
-            return settings.mining().contains(Form.SHEARS);
-        }
+        if (ability == ItemAbilities.PICKAXE_DIG) return settings.mining().contains(Form.PICK);
+        if (ability == ItemAbilities.AXE_DIG) return settings.mining().contains(Form.AXE);
+        if (ability == ItemAbilities.SHOVEL_DIG) return settings.mining().contains(Form.SHOVEL);
+        if (ability == ItemAbilities.HOE_DIG) return settings.mining().contains(Form.HOE);
+        if (ability == ItemAbilities.SWORD_DIG) return settings.mining().contains(Form.SWORD);
+        if (ability == ItemAbilities.SHEARS_DIG) return settings.mining().contains(Form.SHEARS);
         for (Form form : settings.use()) {
             if (form.item().canPerformAction(stack, ability)) return true;
         }
         return false;
+    }
+
+    @Override
+    public boolean canDisableShield(ItemStack stack, ItemStack shield, LivingEntity entity, LivingEntity attacker) {
+        return Form.of(stack).item().canDisableShield(stack, shield, entity, attacker);
     }
 
     @Override
@@ -250,10 +261,39 @@ public final class TiangongItem extends Item implements DeviceItem {
     }
 
     @Override
+    public boolean isBarVisible(ItemStack stack) {
+        return Form.of(stack) == Form.RAILGUN;
+    }
+
+    @Override
+    public int getBarWidth(ItemStack stack) {
+        long capacity = RailgunEnergyBuffer.capacity(stack);
+        if (capacity <= 0L) {
+            return 0;
+        }
+        double filled = (double) RailgunEnergyBuffer.read(stack) / (double) capacity;
+        return net.minecraft.util.Mth.clamp((int) Math.round(filled * 13), 0, 13);
+    }
+
+    @Override
+    public int getBarColor(ItemStack stack) {
+        return net.minecraft.util.Mth.hsvToRgb(1 / 3.0F, 1.0F, 1.0F);
+    }
+
+    @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
-        lines.add(Form.of(stack).title());
-        if (Form.of(stack) == Form.TRIDENT) lines.add(Component.translatable("ae2lt.tiangong.thrown"));
+        var settings = settings(stack);
+        var form = settings.form();
+        lines.add(form.title());
+        if (form == Form.RAILGUN) {
+            lines.add(EnergyText.storedFe(RailgunEnergyBuffer.read(stack), RailgunEnergyBuffer.capacity(stack)));
+        }
+        if (form == Form.TRIDENT) lines.add(Component.translatable("ae2lt.tiangong.thrown"));
+        lines.add(Component.translatable("ae2lt.phase.time", settings.a(), settings.b()).withStyle(ChatFormatting.GRAY));
         PhaseTooltip.append(stack, context, lines);
-        lines.add(Component.translatable("ae2lt.tiangong.hint"));
+        lines.add(Component.translatable("ae2lt.tiangong.hint",
+                Component.keybind("key.ae2lt.open_config").withStyle(ChatFormatting.YELLOW),
+                Component.keybind("key.ae2lt.phase_wheel").withStyle(ChatFormatting.YELLOW))
+                .withStyle(ChatFormatting.GRAY));
     }
 }

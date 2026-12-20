@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import net.minecraft.core.HolderLookup;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import com.moakiee.ae2lt.celestweave.ArmorEnergyModuleItem;
@@ -28,9 +29,23 @@ final class PhaseProjection {
         if (stack.getItem() instanceof ArmorEnergyModuleItem energy) return energy.armorCapacityFe();
         if (stack.is(ModItems.CELESTWEAVE_SUBMODULE_PHASE_FLIGHT)
                 || stack.is(ModItems.RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION)) return 2;
+        if (stack.is(ModItems.CELESTWEAVE_SUBMODULE_FLIGHT)
+                || stack.is(ModItems.RAILGUN_MODULE_OVERLOAD_EXECUTION)) return 1;
         if (stack.getItem() instanceof OverloadDeviceModuleItem module)
             return ArmorMitigationRules.priority(module.moduleTypeId(stack));
         return 0;
+    }
+
+    static boolean satisfies(ItemStack candidate, Item required) {
+        if (candidate == null || candidate.isEmpty() || required == null) return false;
+        if (candidate.is(required)) return true;
+        if (candidate.getItem() instanceof OverloadDeviceModuleItem candMod
+                && required instanceof OverloadDeviceModuleItem reqMod) {
+            var requiredStack = required.getDefaultInstance();
+            return family(candMod.moduleTypeId(candidate)).equals(family(reqMod.moduleTypeId(requiredStack)))
+                    && priority(candidate) >= priority(requiredStack);
+        }
+        return false;
     }
 
     static String family(String id) {

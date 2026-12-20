@@ -474,6 +474,7 @@ public class DeviceHubMenu extends AbstractContainerMenu {
         railgun.set(
                 ModDataComponents.RAILGUN_SETTINGS.get(),
                 s.withChargedSplash(!s.chargedSplash()));
+        PhaseRuntime.hubEdited(player, railgun);
     }
 
     public void cycleSelectedModuleConfig(int optionIndex) {

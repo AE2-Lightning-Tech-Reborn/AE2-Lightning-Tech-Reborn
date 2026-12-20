@@ -70,6 +70,7 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
             if (entry.getCount() == 1) entries.remove(index);
             else entry.shrink(1);
             device.set(ModDataComponents.TIANGONG_MODULES, new TiangongModuleEntries(entries));
+            PhaseRuntime.clear(device);
             return removed;
         }
         return ItemStack.EMPTY;
@@ -87,6 +88,7 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
             if (!typeId.equals(TiangongModuleEntries.id(entry))) continue;
             entries.remove(index);
             device.set(ModDataComponents.TIANGONG_MODULES, new TiangongModuleEntries(entries));
+            PhaseRuntime.clear(device);
             return entry;
         }
         return ItemStack.EMPTY;

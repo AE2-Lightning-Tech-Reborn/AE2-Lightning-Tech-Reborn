@@ -4,8 +4,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.tiangong.PhaseProfile.Setup;
@@ -33,7 +36,12 @@ final class PhaseImpact {
             if (gear == Gear.TOOL && tool.a() == 0
                     && originals.stream().noneMatch(s -> s.is(ModItems.CONSTANT_MINING_MODULE))) count++;
             for (var entry : setup.modules().entrySet()) {
-                count += Math.max(0, entry.getValue() - amounts.getOrDefault(entry.getKey(), 0));
+                var key = ResourceLocation.tryParse(entry.getKey());
+                var requiredItem = key == null ? null : BuiltInRegistries.ITEM.get(key);
+                int available = requiredItem != null && requiredItem != Items.AIR
+                        ? (int) originals.stream().filter(stack -> PhaseProjection.satisfies(stack, requiredItem)).count()
+                        : amounts.getOrDefault(entry.getKey(), 0);
+                count += Math.max(0, entry.getValue() - available);
             }
             for (var id : tool.enabled()) {
                 if (!id.startsWith("!") && levels.getOrDefault(id, 0) < tool.minimum().getOrDefault(id, 1)) count++;

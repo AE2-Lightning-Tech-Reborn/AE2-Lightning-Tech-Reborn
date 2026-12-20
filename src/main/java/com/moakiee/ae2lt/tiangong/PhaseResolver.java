@@ -10,6 +10,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 
@@ -75,7 +76,7 @@ public final class PhaseResolver {
                 missing.add(PhaseEnchantments.label(registries, key, minimum));
             } else if (retained.stream().anyMatch(old -> available.containsKey(old)
                     && !Enchantment.areCompatible(enchant, available.get(old)))) {
-                missing.add(Component.literal(key));
+                missing.add(PhaseEnchantments.label(registries, key, minimum));
             } else {
                 retained.add(key);
             }
@@ -95,19 +96,25 @@ public final class PhaseResolver {
                 RailgunModuleStorage.INSTANCE.installOne(projected, ModItems.RAILGUN_MODULE_CORE.toStack());
             }
         }
-        var installed = PhaseProjection.install(registries, gear, projected, stock);
-        for (var requiredModule : target.modules().keySet()) {
-            if (installed.containsKey(requiredModule)) continue;
+        PhaseProjection.install(registries, gear, projected, stock);
+        var effectiveInstalled = gear.armor()
+                ? CelestweaveArmorState.loadModuleStacks(projected, registries)
+                : RailgunModuleStorage.entryData(projected).entries();
+        for (var reqEntry : target.modules().entrySet()) {
+            String requiredModule = reqEntry.getKey();
+            int requiredCount = reqEntry.getValue();
             var key = net.minecraft.resources.ResourceLocation.tryParse(requiredModule);
             var item = key == null ? null : BuiltInRegistries.ITEM.get(key);
-            if (item instanceof com.moakiee.ae2lt.device.module.OverloadDeviceModuleItem module) {
-                var family = PhaseProjection.family(module.moduleTypeId(item.getDefaultInstance()));
-                boolean found = stock.stream().anyMatch(other -> installed.containsKey(id(other))
-                        && other.getItem() instanceof com.moakiee.ae2lt.device.module.OverloadDeviceModuleItem candidate
-                        && family.equals(PhaseProjection.family(candidate.moduleTypeId(other))));
-                if (found) continue;
+            if (item != null && item != Items.AIR) {
+                int satisfied = 0;
+                for (var mod : effectiveInstalled) {
+                    if (PhaseProjection.satisfies(mod, item)) satisfied += mod.getCount();
+                }
+                if (satisfied >= requiredCount) continue;
+                missing.add(item.getDescription());
+            } else {
+                missing.add(Component.literal(requiredModule));
             }
-            missing.add(Component.literal(requiredModule));
         }
         Map<String, String> options = Map.of();
         if (gear.armor()) options = validateOptions(projected, registries, target.options(), missing);
@@ -139,9 +146,37 @@ public final class PhaseResolver {
             }
         }
         normalized.forEach((key, value) -> {
-            if (!actual.containsKey(key)) missing.add(Component.literal(key + " = " + value));
+            if (!actual.containsKey(key)) missing.add(missingOptionLabel(stack, registries, key, value));
         });
         return actual;
+    }
+
+    private static Component missingOptionLabel(ItemStack stack, HolderLookup.Provider registries,
+                                                String key, String value) {
+        int split = key.indexOf('/');
+        String family = split < 0 ? key : key.substring(0, split);
+        String optionKey = split < 0 ? "" : key.substring(split + 1);
+        for (var sub : CelestweaveArmorState.collectSubmodules(stack, registries)) {
+            if (!PhaseProjection.family(sub.id()).equals(family)) continue;
+            if (optionKey.isEmpty()) return sub.name();
+            for (var config : sub.getConfigs(stack)) {
+                if (config.key().equals(optionKey)) {
+                    for (var choice : config.choices()) {
+                        if (choice.value().toString().equals(value)) {
+                            return sub.name().copy().append(" · ").append(config.label()).append(" = ").append(choice.label());
+                        }
+                    }
+                    return sub.name().copy().append(" · ").append(config.label()).append(" = ").append(value);
+                }
+            }
+        }
+        Component label = switch (family) {
+            case "protection" -> Component.translatable("item.ae2lt.module_matrix_shield");
+            case "flight" -> Component.translatable("item.ae2lt.module_flight");
+            case "execution" -> Component.translatable("item.ae2lt.railgun_module_overload_execution");
+            default -> Component.literal(family);
+        };
+        return optionKey.isEmpty() ? label : label.copy().append(" · " + optionKey + " = " + value);
     }
 
     public static Setup capture(HolderLookup.Provider registries, Gear gear, ItemStack stack, Setup base) {

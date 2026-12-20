@@ -333,6 +333,7 @@ public class AE2LightningTech {
                         // 电磁炮与模块
                         output.accept(ModItems.TIANGONG);
                         output.accept(ModItems.PHASE_MODULE);
+                        output.accept(ModItems.ENCHANTMENT_MODULE);
                         if (ModItems.MYTHIC_MODULE != null) output.accept(ModItems.MYTHIC_MODULE);
                         output.accept(ModItems.CONSTANT_MINING_MODULE);
                         output.accept(ModItems.TRIDENT_FORM_MODULE);

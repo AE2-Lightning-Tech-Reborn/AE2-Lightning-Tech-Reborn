@@ -182,6 +182,9 @@ public final class PhaseRuntime {
                 stack.remove(ModDataComponents.PHASE_ARMOR);
                 stack.remove(ModDataComponents.PHASE_GUN);
             }
+            if (gear.armor()) {
+                com.moakiee.ae2lt.celestweave.CelestweaveArmorState.syncFlightSettingsToClient(player);
+            }
             // Never overwrite profile.current or profile.custom with degraded result.actual():
             // keep the player's declared requirements intact while publishing only the effective runtime components.
             boolean degraded = !result.missing().isEmpty();
