@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>LT 3.0 · 世界电弧加工实验室（3D 分层原型 &amp; 电弧分析仪）</title>
+<title>LT 3.0 · 世界电弧加工实验室（v4 精简直觉版 &amp; 电弧分析仪）</title>
 <style>
 :root {
   --bg-bench: #090e15;
@@ -529,6 +529,40 @@ dialog textarea {
   font-size: 12.5px;
   line-height: 1.55;
 }
+.rule-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.rule-card {
+  background: rgba(9, 14, 21, 0.78);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 9px 10px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+.rule-card b {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 12px;
+  color: var(--arc-a);
+}
+.surge-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: rgba(56, 189, 248, 0.2);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  color: #e0f2fe;
+}
+@media (max-width: 680px) {
+  .rule-cards { grid-template-columns: 1fr; }
+}
 .kbd {
   display: inline-block;
   padding: 0 4px;
@@ -566,7 +600,7 @@ dialog textarea {
         <button type="button" id="btn-undo" title="撤销 (Ctrl+Z)" disabled>↶</button>
         <button type="button" id="btn-redo" title="重做 (Ctrl+Y)" disabled>↷</button>
       </div>
-      <button type="button" id="btn-recipes" title="查看五档相变配方与快捷键">配方图鉴</button>
+      <button type="button" id="btn-recipes" title="查看三条核心定律、五档相变配方与快捷键">规则 · 配方</button>
       <button type="button" id="btn-hint">提示 / 解</button>
       <button type="button" id="btn-blueprint">蓝图</button>
       <button type="button" id="btn-clear-unlocked" title="仅清空自己放置的解锁元件">清自建</button>
@@ -705,10 +739,24 @@ dialog textarea {
   </div>
 </div>
 
-<dialog id="dlg-recipes">
+<dialog id="dlg-recipes" style="max-width:680px">
   <div class="row-between" style="margin-bottom:10px">
-    <strong style="font-size:15px">五档相变配方与快捷操作</strong>
+    <strong style="font-size:15px">三条核心定律 · 五档相变配方（v4 精简版）</strong>
     <button type="button" id="btn-close-recipes">关闭</button>
+  </div>
+  <div class="rule-cards">
+    <div class="rule-card">
+      <b>① 冷起弧最多跳 2 格冷空气</b>
+      熄灭态只能击穿 <b>冷格 ≤ 2</b> 的通路（已电离的格不算冷格）。点着后进入拉弧态，可顺畅跳往任意长度通路。
+    </div>
+    <div class="rule-card">
+      <b>② 阻力选路 · 能耗 = 格数</b>
+      电弧永远走<b>总阻力 R 最小</b>的路：冷格 <b>R=2</b>，电离/合金/核心 <b>R=1</b>，高阻晶格 <b>R=6</b>。基础耗能一律 <b>1 格 = 1 能</b>（偏转器激活 +4）。
+    </div>
+    <div class="rule-card">
+      <b>③ 弧长三刻度 · 过载脉冲</b>
+      <b>1–2 格</b>点火短隙 · <b>4–8 格</b>温弧（预热/合金） · <b>≥12 格</b>高能长弧。点火后 <b>1～4 刻</b>为亮白粗弧<b>「过载脉冲」</b>，可烧相位晶体。
+    </div>
   </div>
   <div class="recipe-ref" id="recipe-ref"></div>
   <div class="hint-box" style="margin-top:12px;font-size:11.5px">
@@ -788,15 +836,15 @@ dialog textarea {
       name: '电离合金',
       short: '合金',
       color: '#60a5fa',
-      desc: '单刻 L≥6 成型 → 变为【金属导体 + 低阻桥 Z=1】，可原地焊通导线合闸',
-      minLen: 6
+      desc: '温弧及以上（L≥4）单刻成型 → 变为【金属导体 + 低阻桥 R=1】，可原地焊通导线合闸',
+      minLen: 4
     },
     crystal: {
       id: 'crystal',
       name: '相位晶体',
       short: '晶体',
       color: '#38bdf8',
-      desc: '起弧窗 1～4 刻受 L≥12 成型 → 变为【绝对绝缘体】截断支路',
+      desc: '过载脉冲（点火后 1～4 刻）+ 长弧（L≥12）成型 → 变为【绝对绝缘体】自动切路',
       minLen: 12,
       minAge: 1,
       maxAge: 4
@@ -806,7 +854,7 @@ dialog textarea {
       name: '相位核心',
       short: '核心',
       color: '#f59e0b',
-      desc: '同刻正交双轴 L≥12 成型 → 变为【持久电离触媒】，透弧(Z=1,U=0)并持续电离 6 邻格',
+      desc: '正交双轴同刻长弧（L≥12）成型 → 变为【永久电离触媒】，自身与 6 邻格永久 R=1、0 冷格',
       minLen: 12
     },
     resonant: {
@@ -814,11 +862,11 @@ dialog textarea {
       name: '谐振核心',
       short: '谐振',
       color: '#c084fc',
-      desc: '连续 2 刻单轴 4≤L≤8 预热 → L≥12 锁相 → 变为【相变折弧棱镜】(X→/, Z→\\, Y→X↗)；冷态遭长弧/多轴失谐',
+      desc: '温弧（4～8 格）单轴预热 2 刻（保温 2 刻）→ 单轴长弧（L≥12）锁相 → 变为【相变折弧棱镜】(X→/, Z→\\, Y→X↗)；未预热遭长弧/多轴冷淬失谐',
       preheatMin: 4,
       preheatMax: 8,
       preheatTicks: 2,
-      maxHold: 1,
+      maxHold: 2,
       lockLen: 12
     },
     celestial: {
@@ -826,14 +874,12 @@ dialog textarea {
       name: '苍穹奇点核',
       short: '苍穹',
       color: '#34d399',
-      desc: '连续 2 刻单轴 6≤L≤10 预热 → 同刻正交三轴(3D为X+Y+Z/单层为X+Z) L≥12 且含窗 1～4 → 【奇点绝缘体】',
-      preheatMin: 6,
-      preheatMax: 10,
+      desc: '温弧（4～8 格）单轴预热 2 刻（保温 2 刻）→ 同刻正交三轴(3D 为 X+Y+Z / 单层为 X+Z) 长弧（L≥12）锁相 → 【奇点绝缘体】',
+      preheatMin: 4,
+      preheatMax: 8,
       preheatTicks: 2,
-      maxHold: 1,
-      lockLen: 12,
-      minAge: 1,
-      maxAge: 4
+      maxHold: 2,
+      lockLen: 12
     }
   };
 
@@ -1135,11 +1181,12 @@ dialog textarea {
               steps,
               L: steps.length,
               Z,
+              R: Z,
               priority: deflectorCount > 0 ? 1 : 0,
               unionizedCount: unionized,
               ballastCount,
               deflectorCount,
-              cost: steps.length + ballastCount + deflectorCount * DEFLECTOR_EXTRA_COST
+              cost: steps.length + deflectorCount * DEFLECTOR_EXTRA_COST
             };
           }
           const why = !negOwner ? '负极未连接导线（断电）' :
@@ -1442,7 +1489,7 @@ dialog textarea {
           const ignitable = pool.filter(p => p.unionizedCount <= 2);
           if (ignitable.length === 0) {
             const minUn = Math.min(...pool.map(p => p.unionizedCount));
-            failReason = `无法冷起弧：最短通路有 ${minUn} 格未电离（需 ≤ 2 格）`;
+            failReason = `无法冷起弧：最短通路有 ${minUn} 格冷空气（冷起弧最多跳 2 格）`;
             failLevel = 'warn';
             pool = [];
           } else {
@@ -1504,16 +1551,18 @@ dialog textarea {
           if (hysteresisLatched) tags.push('电离自锁');
           if (selected.length > 1) tags.push(`等长分流×${selected.length}`);
 
+          const isSurge = age >= 1 && age <= 4;
           const lens = selected.length > 3
-            ? `${selected.length}路 (L=${selected[0].L}, Z=${selected[0].Z})`
-            : selected.map(p => `L=${p.L}(Z=${p.Z})`).join('+');
-          const status = (wasCold ? '冷起弧' : `持续放电(age=${age})`) + ` · ${lens} · 耗能 ${cost}` + (tags.length ? ` [${tags.join('/')}]` : '');
+            ? `${selected.length}路 (L=${selected[0].L}, 阻力R=${selected[0].Z})`
+            : selected.map(p => `L=${p.L}(R=${p.Z})`).join('+');
+          const modeLabel = wasCold ? '点火引弧' : (isSurge ? `⚡过载脉冲 ${age}/4` : `稳态拉弧(第${age}刻)`);
+          const status = `${modeLabel} · ${lens} · 耗能 ${cost}` + (tags.length ? ` [${tags.join('/')}]` : '');
 
           for (const p of selected) {
-            firedPaths.push({ ...p, age });
+            firedPaths.push({ ...p, age, isSurge });
             for (const s of p.steps) {
               if (s.kind === 'air' || s.kind === 'blank' || s.kind === 'alloy_bridge' || s.kind === 'core_catalyst' || s.kind === 'deflector_on' || s.kind === 'deflector_off') {
-                cellHits[s.y][s.z][s.x].push({ circuit: cid, axis: s.axis, L: p.L, age, tick: t });
+                cellHits[s.y][s.z][s.x].push({ circuit: cid, axis: s.axis, L: p.L, age, isSurge, tick: t });
                 nextArcIonized[s.y][s.z][s.x] = true;
               }
             }
@@ -1523,7 +1572,7 @@ dialog textarea {
             id: cid, state: 'firing', energyBefore, energyAfter: cs.energy,
             effMaxPower, effMaxEnergy, matCount,
             cost, fired: selected, openCount: cands.open.length,
-            age, sparkTriggered, deflected, hysteresisLatched, status, level: 'info'
+            age, isSurge, sparkTriggered, deflected, hysteresisLatched, status, level: 'info'
           };
           if (sparkTriggered) events.push({ level: 'ok', msg: `电路 ${cid} 通过电离通道完成交叉引弧！(${lens})` });
           if (hysteresisLatched) events.push({ level: 'info', msg: `电路 ${cid} 触发电离自锁，维持在较长热通路 (${lens})` });
@@ -1544,35 +1593,35 @@ dialog textarea {
             const hits = cellHits[y][z][x];
             const rec = RECIPES[it.recipe];
             const posStr = is3D ? `(${x},${y},${z})` : `(${x},${z})`;
-            const hitDesc = hits.map(h => `电路${h.circuit}[${h.axis}轴 L=${h.L} age=${h.age}]`).join(' + ');
+            const hitDesc = hits.map(h => `电路${h.circuit}[${h.axis}轴 L=${h.L}${h.isSurge ? ` 过载${h.age}/4` : h.age === 0 ? ' 引弧' : ' 稳态'}]`).join(' + ');
 
             if (it.recipe === 'alloy') {
               if (hits.length > 0) {
-                if (hits.some(h => h.L >= 6)) {
+                if (hits.some(h => h.L >= rec.minLen)) {
                   nextItems[y][z][x] = { kind: 'product', recipe: 'alloy' };
                   freshEvents.push({ x, y, z, kind: 'product', recipe: 'alloy' });
                   const msg = `${posStr} 电离合金成型 → 转为导电金属桥（${hitDesc}）`;
                   events.push({ level: 'ok', msg });
                   cellHistory[y][z][x].push({ t, level: 'ok', msg });
                 } else {
-                  const msg = `${posStr} 电离合金未成型：弧长不足（需 L≥6，收到 ${hitDesc}）`;
+                  const msg = `${posStr} 电离合金未成型：弧长不足（需温弧及以上 L≥${rec.minLen}，收到 ${hitDesc}）`;
                   cellHistory[y][z][x].push({ t, level: 'warn', msg });
                 }
               }
             } else if (it.recipe === 'crystal') {
               if (hits.length > 0) {
-                const okHit = hits.find(h => h.L >= 12 && h.age >= 1 && h.age <= 4);
+                const okHit = hits.find(h => h.L >= 12 && h.isSurge);
                 if (okHit) {
                   nextItems[y][z][x] = { kind: 'product', recipe: 'crystal' };
                   freshEvents.push({ x, y, z, kind: 'product', recipe: 'crystal' });
-                  const msg = `${posStr} 相位晶体成型 → 转为绝缘体（电路${okHit.circuit} L=${okHit.L} age=${okHit.age}）`;
+                  const msg = `${posStr} 相位晶体成型 → 转为绝对绝缘体（电路${okHit.circuit} L=${okHit.L} 过载${okHit.age}/4）`;
                   events.push({ level: 'ok', msg });
                   cellHistory[y][z][x].push({ t, level: 'ok', msg });
                 } else {
                   const reasons = [];
-                  if (!hits.some(h => h.L >= 12)) reasons.push('弧长不足(需 L≥12)');
-                  else if (hits.every(h => h.age === 0)) reasons.push('处于冷起弧第 0 刻(需第 1～4 刻)');
-                  else if (hits.every(h => h.age > 4)) reasons.push(`超出黄金起弧窗(收到 age=${hits[0].age}，需 1～4 刻)`);
+                  if (!hits.some(h => h.L >= 12)) reasons.push('弧长不足(需长弧 L≥12)');
+                  else if (hits.every(h => h.age === 0)) reasons.push('刚点火引弧(需过载脉冲 1～4 刻)');
+                  else if (hits.every(h => h.age > 4)) reasons.push(`过载脉冲已结束(当前第 ${hits[0].age} 刻为稳态弧，需熄弧重启)`);
                   const msg = `${posStr} 相位晶体未成型：${reasons.join('、')}（${hitDesc}）`;
                   events.push({ level: 'warn', msg });
                   cellHistory[y][z][x].push({ t, level: 'warn', msg });
@@ -1661,21 +1710,20 @@ dialog textarea {
                       cellHistory[y][z][x].push({ t, level: 'warn', msg: `${posStr} 激发态收到无效弧长（需 L≥12 锁相，${hitDesc}）` });
                     }
                   } else {
-                    // celestial: 3 axes (X+Y+Z) in 3D boards, 2 axes (X+Z) in 1-layer boards
+                    // celestial: 3 axes (X+Y+Z) in 3D boards, 2 axes (X+Z) in 1-layer boards (no extra surge window needed)
                     const needAxes = is3D ? 3 : 2;
                     const longAxes = new Set(longHits.map(h => h.axis));
-                    const inWin = longHits.some(h => h.age >= 1 && h.age <= 4);
-                    if (longAxes.size >= needAxes && inWin) {
+                    if (longAxes.size >= needAxes) {
                       nextItems[y][z][x] = { kind: 'product', recipe: 'celestial' };
                       freshEvents.push({ x, y, z, kind: 'product', recipe: 'celestial' });
-                      const msg = `${posStr} 苍穹奇点核锁相成型！（${needAxes}轴立体交汇+黄金窗：${hitDesc}）`;
+                      const msg = `${posStr} 苍穹奇点核锁相成型！（${needAxes}轴立体交汇：${hitDesc}）`;
                       events.push({ level: 'ok', msg });
                       cellHistory[y][z][x].push({ t, level: 'ok', msg });
                     } else if (longHits.length === 0 && hits.some(h => h.L >= pMin && h.L <= pMax)) {
                       nextItems[y][z][x].idleTicks = 0;
                       cellHistory[y][z][x].push({ t, level: 'info', msg: `${posStr} 苍穹粗坯激发态保温（${hitDesc}）` });
                     } else {
-                      const why = longAxes.size < needAxes ? `缺少正交${needAxes}轴 L≥12（当前收到 ${[...longAxes].join('+') || '无'}）` : '所有长弧均不在黄金窗(age 1～4)';
+                      const why = `缺少正交${needAxes}轴长弧 L≥12（当前收到 ${[...longAxes].join('+') || '无'}）`;
                       const msg = `${posStr} 苍穹粗坯激发态未成型：${why}（${hitDesc}）`;
                       events.push({ level: 'warn', msg });
                       cellHistory[y][z][x].push({ t, level: 'warn', msg });
@@ -1754,7 +1802,7 @@ dialog textarea {
       violations.push(`折弧棱镜超限 (${comp.counts.prism}/${lim.maxPrisms})`);
     }
     if (lim.maxBallasts !== undefined && comp.counts.ballast > lim.maxBallasts) {
-      violations.push(`阻尼晶格超限 (${comp.counts.ballast}/${lim.maxBallasts})`);
+      violations.push(`高阻晶格超限 (${comp.counts.ballast}/${lim.maxBallasts})`);
     }
     if (lim.maxPistons !== undefined && comp.counts.piston > lim.maxPistons) {
       violations.push(`活塞超限 (${comp.counts.piston}/${lim.maxPistons})`);
@@ -2010,12 +2058,12 @@ dialog textarea {
 
     {
       id: 'L03',
-      title: 'L03 · 黄金时间窗',
+      title: 'L03 · 过载脉冲窗',
       tag: '一幕·功率错峰',
       par: { ticks: 3, energy: 41, peak: 14, cost: 43, footprint: 56 },
-      desc: '三排固定粗坯需全部转化为相位晶体（起弧窗 1～4 刻，L≥12）。电源峰值仅 16/t，请自建电极、母线与错峰方案（12/13/14 格或阻尼晶格）！',
-      hint: '三排都是 12 格会并列索取 36/t 而整组熄弧。把三排依次拉成 12、13、14 格（或在等长 12 格中嵌 0/1/2 块阻尼晶格），利用相位晶体成型后自动绝缘的特性，在 1～3 刻逐排跳弧成型！',
-      solutionNote: '参考解在左右母线间搭出 12、13、14 格三排支路，t=1..3 依次成型绝缘自动切换下一排，峰值仅 14/t。也可用 0/1/2 阻尼晶格达成同等 41 能耗与更紧占地。',
+      desc: '三排固定粗坯需全部转化为相位晶体（过载脉冲 1～4 刻 + 长弧 L≥12）。电源峰值仅 16/t，请自建电极、母线与错峰方案（12/13/14 格或高阻晶格）！',
+      hint: '三排都是 12 格会并列索取 36/t 而整组熄弧。把三排依次拉成 12、13、14 格（或在等长 12 格中嵌 0/1/2 块高阻晶格，不加额外能耗！），利用相位晶体成型后自动绝缘的特性，在过载脉冲 1～3 刻逐排跳弧成型！',
+      solutionNote: '参考解在左右母线间搭出 12、13、14 格三排支路，t=1..3 依次成型绝缘自动切换下一排，峰值仅 14/t。若用 0/1/2 块高阻晶格（不加耗能）更可将总能耗压至 38、峰值压至 12/t！',
       goal: { recipe: 'crystal', count: 3, requireHarvest: false, noScorched: false },
       limits: { maxPrisms: 0, noAutomation: true, noOfficial: true },
       createInitial: () => makeBoard(1, 18, 9, 8, {
@@ -2159,9 +2207,9 @@ dialog textarea {
       title: 'L07 · 热路自锁',
       tag: '二幕·电离滞回',
       par: { ticks: 5, energy: 50, peak: 12, cost: 10, footprint: 54 },
-      desc: '中间的 8 格冷旁路 (Z=16) 仅在第 1 刻被锁定活塞封住，第 2 刻起永久敞开！利用电离自锁（12 格热通道 Z=12 < 16），在 (7,6) 同刻收补连产并回收 4 枚相位晶体！',
-      hint: '放电器与三排电极已就绪。给短隙装活塞（t≥1 伸出），再在 (7,6) 装破坏面板（t=2..5）与成型面板（t=2..4）并让放电器 A 在 t=5 停机。第 2～4 刻热路 Z=12 会牢牢压制重开的 8 格冷旁路！',
-      solutionNote: '第 1 刻 12 格通道点火电离；第 2～4 刻冷旁路重开（Z=16），但 (7,6) 同刻收成品+补新坯使热路维持 Z=12 < 16，触发电离自锁一轮连产 4 枚晶体！',
+      desc: '中间的 8 格冷旁路（阻力 R=16）仅在第 1 刻被锁定活塞封住，第 2 刻起永久敞开！利用电离自锁（12 格热通道阻力 R=12 < 16），在 (7,6) 同刻收补连产并回收 4 枚相位晶体！',
+      hint: '放电器与三排电极已就绪。给短隙装活塞（t≥1 伸出），再在 (7,6) 装破坏面板（t=2..5）与成型面板（t=2..4）并让放电器 A 在 t=5 停机。第 2～4 刻热路 R=12 会牢牢压制重开的 8 格冷旁路！',
+      solutionNote: '第 1 刻 12 格通道点火电离；第 2～4 刻冷旁路重开（R=16），但 (7,6) 同刻收成品+补新坯使热路维持 R=12 < 16，触发电离自锁在过载脉冲内连产 4 枚晶体！',
       goal: { recipe: 'crystal', count: 4, requireHarvest: true, noScorched: false },
       limits: { maxSlots: 1, maxPrisms: 0, maxBallasts: 0, maxPistons: 2, noOfficial: true },
       createInitial: () => makeBoard(1, 16, 9, 8, {
@@ -2200,7 +2248,7 @@ dialog textarea {
       tag: '二幕·触媒相变',
       par: { ticks: 6, energy: 54, peak: 13, cost: 134, footprint: 68 },
       desc: 'Y=1 层电路 B 的 3 格起弧隙被双壁封死且最多连 2 对电极！但 Y=0 正下方有一颗相位核心粗坯——用仅够一轮的电路 A 烧出相位核心并留着作【持久电离触媒】，跨层唤醒电路 B 连产回收 3 枚相位晶体！',
-      hint: '相位核心成品会向周围 6 个正交邻格（含正上方 Y+1！）永久辐射电离态！先在 Y=0 用电路 A（峰限 16/t）搭一个 3 棱镜单弧自交回环烧出 (6,0,4) 相位核心；即便电路 A 耗尽熄弧，核心也会永久把 Y=1 的 (6,1,4) 电离，使电路 B 的 3 格宽隙变为 U=2 自动冷起弧，随后连产回收 3 枚晶体！',
+      hint: '相位核心成品会向周围 6 个正交邻格（含正上方 Y+1！）永久辐射电离态！先在 Y=0 用电路 A（峰限 16/t）搭一个 3 棱镜单弧自交回环烧出 (6,0,4) 相位核心；即便电路 A 耗尽熄弧，核心也会永久把 Y=1 的 (6,1,4) 电离，使电路 B 的 3 格宽隙变为冷格 2 自动冷起弧，随后连产回收 3 枚晶体！',
       solutionNote: 't=0..1 电路 A 于 Y=0 以单弧自交 L=13 烧出 (6,0,4) 相位核心（并故意保留）；t=2 电路 A 停机，但核心持续向正上方 (6,1,4) 辐射电离场，唤醒 Y=1 的电路 B 在 3 格宽隙冷起弧；t=3..5 B 封堵宽隙，在 z=8 12 格通道上同刻收补连产 3 枚晶体，t=6 回收通关！',
       goal: { recipe: 'crystal', count: 3, requireHarvest: true, noScorched: false },
       limits: { maxSlots: 2, maxCircuitPairs: { B: 2 }, noOfficial: true },
@@ -2255,7 +2303,7 @@ dialog textarea {
       par: { ticks: 4, energy: 38, peak: 12, cost: 95, footprint: 54 },
       desc: '谐振核心沿 Z 轴锁相成型后会原地极化为【\\ 折弧棱镜】！禁用任何自带棱镜——先两刻预热再沿 Z 轴锁相做出谐振核心，让它自己把下一刻的电弧 90° 拐向东侧烧出相位晶体！',
       hint: '让 (7,8) 谐振粗坯与 (10,8) 晶体粗坯共用 6 格预热阴极 (12,8)-W：t=1,2 以 L=6 预热谐振粗坯（晶体忽略 L=6）；t=3 活塞封 (6,8) 让 Z 轴 12 格纵弧锁相，使 (7,8) 极化为「\\ 棱镜」；t=4 纵弧撞上谐振成品自动向东折射入 (12,8)-W，恰好构成 L=12 折弧击中 (10,8)！',
-      solutionNote: '零自带棱镜「状态即光学」：t=1,2 横向 6 格预热；t=3 Z 轴 12 格锁相把 (7,8) 变为「\\ 棱镜」；t=4 纵弧自动折向东复用原预热阴极，以 L=12、age=4 转化相位晶体！',
+      solutionNote: '零自带棱镜「状态即光学」：t=1,2 横向 6 格温弧预热；t=3 Z 轴 12 格锁相把 (7,8) 变为「\\ 棱镜」；t=4 纵弧自动折向东复用原预热阴极，以 L=12 过载脉冲(4/4) 转化相位晶体！',
       goal: { targets: [{ recipe: 'resonant', count: 1 }, { recipe: 'crystal', count: 1 }], requireHarvest: false, noScorched: true },
       limits: { maxPrisms: 0, noAutomation: true, noOfficial: true },
       createInitial: () => makeBoard(1, 16, 15, 8, {
@@ -2291,8 +2339,8 @@ dialog textarea {
       tag: '二幕·3D三电路',
       par: { ticks: 2, energy: 44, peak: 36, cost: 44, footprint: 79 },
       desc: '电路 C 拥有 36/t 三排齐射强力电源，但起弧隙被锁死为【4 格宽】且电极对上限已满！A、B 峰限仅 3/t，必须用 Y=0/Y=2 立交走线驱动 A 与 B 同刻各电离一格，构成真电离与门激活电路 C！',
-      hint: '4 格空气隙的未电离格数 U=4，需至少 2 格被上一刻电离才能降至 U≤2 冷起弧！由于 A 与 B 峰限均为 3/t，单路最多射出一条 2 格短弧，绝无法独自击穿。在 Y=1 让 A（走 Y=0 回路）与 B（走 Y=2 回路）第 0 刻分别横穿 (7,1,2) 与 (7,1,4)，第 1 刻 C 自动点火；第 2 刻活塞封 C 宽隙，三排 12 格同刻 36/t 齐射产下 3 枚相位晶体！',
-      solutionNote: '三电路立体立交与门（抗单路逃课）：A、B 峰限仅 3/t 强制双路协同；t=0 A 电离 (7,1,2) 且 B 电离 (7,1,4)；t=1 C 的 4 格隙降至 U=2 自动冷起弧；t=2 活塞封 (7,1,3)，C 瞬间以 36/t 齐射一次产出 3 枚晶体！',
+      hint: '4 格空气隙有 4 格冷空气，需至少 2 格被上一刻电离才能降至冷格 ≤ 2 冷起弧！由于 A 与 B 峰限均为 3/t，单路最多射出一条 2 格短弧，绝无法独自击穿。在 Y=1 让 A（走 Y=0 回路）与 B（走 Y=2 回路）第 0 刻分别横穿 (7,1,2) 与 (7,1,4)，第 1 刻 C 自动点火；第 2 刻活塞封 C 宽隙，三排 12 格同刻 36/t 齐射产下 3 枚相位晶体！',
+      solutionNote: '三电路立体立交与门（抗单路逃课）：A、B 峰限仅 3/t 强制双路协同；t=0 A 电离 (7,1,2) 且 B 电离 (7,1,4)；t=1 C 的 4 格隙降至冷格 2 自动冷起弧；t=2 活塞封 (7,1,3)，C 瞬间以 36/t 齐射一次产出 3 枚晶体！',
       goal: { recipe: 'crystal', count: 3, requireHarvest: false, noScorched: false },
       limits: { maxPrisms: 0, noAutomation: true, maxCircuitPairs: { C: 4 }, noOfficial: true },
       createInitial: () => makeBoard(3, 18, 13, 6, {
@@ -2336,10 +2384,10 @@ dialog textarea {
       id: 'L11',
       title: 'L11 · 立体三轴交汇',
       tag: '二幕·3D三轴',
-      par: { ticks: 3, energy: 57, peak: 37, cost: 190, footprint: 80 },
-      desc: '真 3D 三层空间（Y=0 底层 / Y=1 加工层 / Y=2 顶层）！3D 模式下苍穹奇点核需先 2 刻 6～10 格预热，再于起弧窗内同刻接受 X+Y+Z 三轴 L≥12 立体交汇！',
-      hint: '主层 Y=1 用粘性活塞推「/」棱镜做 2 刻 8 格预热，第 3 刻收回棱镜并以阻尼晶格配平电离差触发 X+Z 双轴齐射；电路 B 从顶层 Y=2 经「X↘」棱镜垂直穿层命中 (8,1,5) 的 Y 轴，再于底层 Y=0 经「X↗」折出完成 L=12！',
-      solutionNote: '三轴立体交汇里程碑：第 3 刻电路 A(X轴+Z轴, Z配平=23) 与电路 B(Y轴穿层, L=12) 同刻齐聚 (8,1,5) 成就首枚 3D 苍穹奇点核！',
+      par: { ticks: 3, energy: 56, peak: 36, cost: 190, footprint: 80 },
+      desc: '真 3D 三层空间（Y=0 底层 / Y=1 加工层 / Y=2 顶层）！3D 模式下苍穹奇点核需先 2 刻温弧（4～8 格）预热，再同刻接受 X+Y+Z 三轴长弧（L≥12）立体交汇！',
+      hint: '主层 Y=1 用粘性活塞推「/」棱镜做 2 刻 8 格温弧预热，第 3 刻收回棱镜并以高阻晶格配平电离差触发 X+Z 双轴齐射；电路 B 从顶层 Y=2 经「X↘」棱镜垂直穿层命中 (8,1,5) 的 Y 轴，再于底层 Y=0 经「X↗」折出完成 L=12！',
+      solutionNote: '三轴立体交汇里程碑：第 3 刻电路 A(X轴+Z轴, 阻力R配平=23) 与电路 B(Y轴穿层, L=12) 同刻齐聚 (8,1,5) 成就首枚 3D 苍穹奇点核！',
       goal: { recipe: 'celestial', count: 1, requireHarvest: false, noScorched: true },
       limits: { noAutomation: true, noOfficial: true },
       createInitial: () => makeBoard(3, 16, 12, 8, {
@@ -2589,10 +2637,10 @@ dialog textarea {
       id: 'L16',
       title: 'L16 · 立体苍穹稳态线',
       tag: '三幕·3D终极',
-      par: { ticks: 10, energy: 114, peak: 37, cost: 214, footprint: 82 },
-      desc: '终极 3D 双电路稳态考验！单料位在 20 刻内稳定自动回收 2 枚苍穹奇点核（2 刻预热 → X+Y+Z 三轴立体锁相 + 安全复位补坯），零失谐！支持纯低配大师流或官方高配混搭！',
+      par: { ticks: 10, energy: 112, peak: 36, cost: 214, footprint: 82 },
+      desc: '终极 3D 双电路稳态考验！单料位在 20 刻内稳定自动回收 2 枚苍穹奇点核（2 刻温弧预热 → X+Y+Z 三轴立体锁相 + 安全复位补坯），零失谐！支持纯低配大师流或官方高配混搭！',
       hint: '复用 L11 的 3D 三轴立体架构（A 管主层预热与 X+Z 双轴，B 跨 Y=2→1→0 管 Y 轴），全部编排为 6 刻稳态周期即可永动！亦可用可编程电极与电弧偏转器简化活塞与配平。',
-      solutionNote: '周期 P=6：t%6=0 A 起弧；1～2 A 推「/」棱镜做 8 格预热，B 在 t%6=2 于顶层起弧；t%6=3 A 收回棱镜并借阻尼配平触发 X+Z 双轴，B 同步穿层命中 Y 轴，三轴锁相成型！t%6=4 停机收料补坯，T10 回收满 2 枚！',
+      solutionNote: '周期 P=6：t%6=0 A 起弧；1～2 A 推「/」棱镜做 8 格温弧预热，B 在 t%6=2 于顶层起弧；t%6=3 A 收回棱镜并借高阻晶格配平触发 X+Z 双轴，B 同步穿层命中 Y 轴，三轴锁相成型！t%6=4 停机收料补坯，T10 回收满 2 枚！',
       goal: { recipe: 'celestial', count: 2, requireHarvest: true, noScorched: true },
       limits: { maxSlots: 1 },
       createInitial: () => makeBoard(3, 16, 12, 20, {
@@ -2821,7 +2869,7 @@ dialog textarea {
     { id: 'pos', label: '正极 +', sub: '发射端 · 5', key: '3', group: '基础电路与介质' },
     { id: 'neg', label: '负极 -', sub: '接收端 · 5', key: '4', group: '基础电路与介质' },
     { id: 'prism', label: '折弧棱镜', sub: '3D折射 · 8', key: '6', group: '基础电路与介质' },
-    { id: 'ballast', label: '阻尼晶格', sub: 'Z=6/+1能 · 6', key: '7', group: '基础电路与介质' },
+    { id: 'ballast', label: '高阻晶格', sub: '阻力R=6 · 6', key: '7', group: '基础电路与介质' },
     { id: 'wall', label: '绝缘体', sub: '阻断电弧 · 2', key: '8', group: '基础电路与介质' },
     { id: 'blank', label: '放置粗坯', sub: '按配方放置', key: '9', group: '自动化与物料' },
     { id: 'piston', label: '红石活塞', sub: '绝缘/棱镜·10', key: '5', group: '自动化与物料' },
@@ -2833,11 +2881,11 @@ dialog textarea {
     { id: 'generator', label: '放电器', sub: '沙盒电源·20', key: 'G', group: '官方高阶设备' }
   ];
 
-  const PROGRESS_KEY = 'lt3_arc_lab_progress_v3';
+  const PROGRESS_KEY = 'lt3_arc_lab_progress_v4';
 
   function loadProgress() {
     try {
-      const raw = window.localStorage.getItem(PROGRESS_KEY);
+      const raw = window.localStorage.getItem(PROGRESS_KEY) || window.localStorage.getItem('lt3_arc_lab_progress_v3');
       return raw ? JSON.parse(raw) : {};
     } catch { return {}; }
   }
@@ -3267,7 +3315,7 @@ dialog textarea {
     if (state.board.layers > 1) badges.push(`3D ${state.board.layers}层`);
     if (lim.maxSlots !== undefined) badges.push(`料位 ${ev.comp.counts.slots}/${lim.maxSlots}`);
     if (lim.maxPrisms === 0) badges.push('禁棱镜');
-    if (lim.maxBallasts === 0) badges.push('禁阻尼');
+    if (lim.maxBallasts === 0) badges.push('禁高阻');
     if (lim.noAutomation) badges.push('禁面板');
     if (lim.noOfficial) badges.push('纯自建');
     if (lim.noMatrix) badges.push('禁矩阵');
@@ -3630,9 +3678,14 @@ dialog textarea {
         const last = seg[seg.length - 1];
         jagPts.push(`${cx(last.x).toFixed(1)},${cz(last.z).toFixed(1)}`);
         const ptStr = jagPts.join(' ');
-        p.push(`<polyline points="${ptStr}" fill="none" stroke="${col}" stroke-opacity="0.32" stroke-width="${compact?5:7.5}" stroke-linejoin="round" stroke-linecap="round"/>`);
-        p.push(`<polyline class="arc-core" points="${ptStr}" fill="none" stroke="${col}" stroke-width="${compact?2:2.5}" stroke-linejoin="round" stroke-linecap="round" filter="url(#glow-${yLayer})"/>`);
-        p.push(`<polyline points="${ptStr}" fill="none" stroke="#fff" stroke-opacity="0.72" stroke-width="0.9" stroke-linejoin="round"/>`);
+        const isSurge = !!fp.isSurge;
+        const haloW = compact ? (isSurge ? 6.5 : 4.2) : (isSurge ? 10 : 6.2);
+        const coreW = compact ? (isSurge ? 2.5 : 1.7) : (isSurge ? 3.2 : 2.1);
+        const whiteW = isSurge ? 1.45 : 0.7;
+        const whiteOp = isSurge ? 0.92 : 0.55;
+        p.push(`<polyline points="${ptStr}" fill="none" stroke="${col}" stroke-opacity="${isSurge ? 0.42 : 0.25}" stroke-width="${haloW}" stroke-linejoin="round" stroke-linecap="round"/>`);
+        p.push(`<polyline class="arc-core" points="${ptStr}" fill="none" stroke="${col}" stroke-width="${coreW}" stroke-linejoin="round" stroke-linecap="round" filter="url(#glow-${yLayer})"/>`);
+        p.push(`<polyline points="${ptStr}" fill="none" stroke="#fff" stroke-opacity="${whiteOp}" stroke-width="${whiteW}" stroke-linejoin="round"/>`);
         seg = [];
       };
 
@@ -3655,7 +3708,7 @@ dialog textarea {
         }
       }
 
-      // L/Z readout pill for horizontal segments on this layer
+      // L/R readout pill for horizontal segments on this layer
       if (!compact) {
         const layerSteps = fp.steps.filter(s => s.y === yLayer && s.axis !== 'Y');
         if (layerSteps.length >= 2) {
@@ -3666,8 +3719,10 @@ dialog textarea {
             if (alt) pick = alt;
           }
           const mx = cx(pick.x), mz = cz(pick.z) - CELL * 0.36;
-          p.push(`<rect x="${mx - 24}" y="${mz - 7}" width="48" height="13" rx="3" fill="#080d13" fill-opacity="0.9" stroke="${col}" stroke-width="0.9"/>`);
-          p.push(`<text x="${mx}" y="${mz + 0.5}" text-anchor="middle" dominant-baseline="central" fill="${col}" font-size="8.5" font-weight="700" font-family="var(--font-mono)">L${fp.L}·Z${fp.Z}</text>`);
+          const tagTxt = `${fp.isSurge ? '⚡' : ''}L${fp.L}·R${fp.Z}`;
+          const pillW = fp.isSurge ? 56 : 48;
+          p.push(`<rect x="${mx - pillW/2}" y="${mz - 7}" width="${pillW}" height="13" rx="3" fill="#080d13" fill-opacity="0.92" stroke="${fp.isSurge ? '#e0f2fe' : col}" stroke-width="${fp.isSurge ? 1.15 : 0.9}"/>`);
+          p.push(`<text x="${mx}" y="${mz + 0.5}" text-anchor="middle" dominant-baseline="central" fill="${fp.isSurge ? '#f0f9ff' : col}" font-size="8.5" font-weight="700" font-family="var(--font-mono)">${tagTxt}</text>`);
         }
       }
     });
@@ -3898,7 +3953,7 @@ dialog textarea {
           const cands = frame.candidates[own];
           const openP = cands.open.find(p => p.from.x === x && p.from.y === y && p.from.z === z);
           const blkP = cands.blocked.find(p => p.from.x === x && p.from.y === y && p.from.z === z);
-          if (openP) parts.push(`${prefix}${own} 畅通: L=${openP.L}, Z=${openP.Z}, 耗能=${openP.cost}, 未电离=${openP.unionizedCount}${openP.priority ? ', 偏转优先' : ''}`);
+          if (openP) parts.push(`${prefix}${own} 畅通: 长度L=${openP.L}, 阻力R=${openP.Z}, 耗能=${openP.cost}, 冷格=${openP.unionizedCount}${openP.priority ? ', 偏转优先' : ''}`);
           else if (blkP) parts.push(`${prefix}${own} 阻断: ${blkP.reason} (已探 ${blkP.steps.length} 格)`);
         }
       } else if (cell.block.type === 'neg') {
@@ -3913,7 +3968,7 @@ dialog textarea {
       } else if (cell.block.type === 'prism') {
         parts.push(`折弧棱镜 (${E.PRISMS[cell.block.kind].label})`);
       } else if (cell.block.type === 'ballast') {
-        parts.push('阻尼晶格 (Z=6, +1耗能)');
+        parts.push('高阻晶格 (阻力R=6, 不加耗能)');
       } else if (cell.block.type === 'piston') {
         const on = E.isScheduleActive(cell.block.schedule, state.curTick);
         parts.push(`红石活塞 (${E.DIRS[cell.block.dir].arrow} · 推头:${cell.block.head || 'wall'} · ${on ? '伸出' : '缩回'})`);
@@ -3923,11 +3978,11 @@ dialog textarea {
     }
     const it = frame.items[y][z][x];
     if (it && it.kind === 'product') {
-      const desc = { alloy: '金属导体桥(Z=1)', crystal: '绝缘体', core: '持久电离触媒', resonant: `相变棱镜(${E.PRISMS[it.prismKind||'/'].label})`, celestial: '奇点绝缘体' }[it.recipe];
+      const desc = { alloy: '金属导体桥(R=1)', crystal: '绝缘体', core: '永久电离触媒', resonant: `相变棱镜(${E.PRISMS[it.prismKind||'/'].label})`, celestial: '奇点绝缘体' }[it.recipe];
       parts.push(`成品:${E.RECIPES[it.recipe].name}[${desc}]`);
     }
-    if (frame.coreAuraCells[y][z][x]) parts.push('核心持久电离场(Z=1,U=0)');
-    else if (frame.ionized[y][z][x]) parts.push('电离余辉(本刻Z=1)');
+    if (frame.coreAuraCells[y][z][x]) parts.push('核心永久电离场(R=1, 0冷格)');
+    else if (frame.ionized[y][z][x]) parts.push('电离余辉(本刻R=1, 0冷格)');
     el.textContent = parts.join(' · ');
   }
 
@@ -4055,7 +4110,7 @@ dialog textarea {
       else if (blk.type === 'matrix') label = `瞬时放电矩阵 [官方] (+48峰/+80能, ${own ? '电路'+own : '未连电'})`;
       else if (blk.type === 'neg') label = `负极 - (${E.DIRS[blk.dir].arrow}${blk.dir}, ${own ? '电路'+own : '未通电'})`;
       else if (blk.type === 'prism') label = `折弧棱镜 (${E.PRISMS[blk.kind].label})`;
-      else if (blk.type === 'ballast') label = '阻尼晶格 (Z=6)';
+      else if (blk.type === 'ballast') label = '高阻晶格 (阻力R=6, 不加耗能)';
       else if (blk.type === 'piston') label = `红石活塞 (${E.DIRS[blk.dir].arrow}${blk.dir})`;
       else if (blk.type === 'blank') label = `初始粗坯 (${E.RECIPES[blk.recipe].name})`;
       parts.push(`<b>${label}</b>${cell.locked ? ' [锁定]' : ''}`);
@@ -4065,7 +4120,7 @@ dialog textarea {
       const rn = E.RECIPES[item.recipe].name;
       if (item.kind === 'blank') parts.push(`当前: ${rn}粗坯${item.heat === 2 ? ' [激发态]' : item.heat === 1 ? ' [预热 1/2]' : ''}`);
       else if (item.kind === 'product') {
-        const topo = { alloy: '金属导体+低阻桥Z=1', crystal: '绝对绝缘体', core: '持久电离触媒', resonant: `相变棱镜(${E.PRISMS[item.prismKind||'/'].label})`, celestial: '奇点绝缘体' }[item.recipe];
+        const topo = { alloy: '金属导体+低阻桥R=1', crystal: '绝对绝缘体', core: '永久电离触媒', resonant: `相变棱镜(${E.PRISMS[item.prismKind||'/'].label})`, celestial: '奇点绝缘体' }[item.recipe];
         parts.push(`当前: <span style="color:var(--ok)">成品 ${rn} [${topo}]</span>`);
       } else if (item.kind === 'scorched') parts.push(`当前: <span style="color:var(--err)">失谐废块 (绝缘)</span>`);
     }
@@ -4170,9 +4225,10 @@ dialog textarea {
       const matTag = rep.matCount > 0 ? ` [矩阵×${rep.matCount}]` : '';
       const pct = maxE > 0 ? Math.round((rep.energyAfter / maxE) * 100) : 0;
       const reStr = cfg.chargeRate > 0 ? ` (+${cfg.chargeRate}/t → ${rep.energyRecharged})` : '';
+      const surgeTag = rep.isSurge ? ` <span class="surge-badge">⚡过载 ${rep.age}/4</span>` : '';
       card.innerHTML = `
         <div class="row-between">
-          <strong style="color:${col}" class="mono">电路 ${cid}${matTag}</strong>
+          <strong style="color:${col}" class="mono">电路 ${cid}${matTag}${surgeTag}</strong>
           <span class="mono" style="font-size:11px">余能 ${rep.energyAfter}/${maxE}${reStr} · 峰限 ${maxP}/t</span>
         </div>
         <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${col}"></div></div>
