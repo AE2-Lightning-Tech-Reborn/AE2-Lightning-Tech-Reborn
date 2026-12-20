@@ -5,6 +5,8 @@ import java.util.Locale;
 
 import org.lwjgl.glfw.GLFW;
 
+import com.mojang.blaze3d.platform.InputConstants;
+
 import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.style.StyleManager;
 import appeng.client.gui.widgets.AETextField;
@@ -47,6 +49,7 @@ final class PhaseScreen extends Screen {
     private Item nextGear;
     private boolean returning;
     private Button asking;
+    private PhaseShortcutDialog shortcut;
     private Row menu;
     private int menuLeft, menuTop;
     private Component reading, note;
@@ -151,6 +154,8 @@ final class PhaseScreen extends Screen {
         pendingTicks = 0;
         note = null;
         statusTicks = 100;
+        if (shortcut != null && !next.failed() && !changedBank) shortcut.accepted();
+        shortcut = null;
         asking = null;
         menu = null;
         reading = null;
@@ -213,7 +218,7 @@ final class PhaseScreen extends Screen {
     }
 
     private boolean modal() {
-        return asking != null || menu != null || reading != null || !view.prompt().getString().isEmpty();
+        return shortcut != null || asking != null || menu != null || reading != null || !view.prompt().getString().isEmpty();
     }
 
     void send(int action, String input, int position) {
@@ -231,13 +236,19 @@ final class PhaseScreen extends Screen {
         dialogScroll.setCurrentScroll(0);
     }
 
+    private boolean bound(Button button) {
+        return button.label().equals("pin") && button.active() && !PhaseKeys.shortcut(button.position() - 1).isUnbound();
+    }
+
     Component label(Button button) {
+        if (bound(button)) return PhaseKeys.shortcut(button.position() - 1).getTranslatedKeyMessage();
         return tr("b." + button.label(), button.position());
     }
 
     void action(GuiGraphics graphics, Row row, Button button, int left, int top, int width) {
+        boolean marked = button.label().equals("pin") ? bound(button) : button.active();
         ui.button(graphics, "b:" + button.label() + ":" + row.title().getString(), left, top, width, label(button),
-                button.active(), () -> press(row, button), null);
+                marked, () -> press(row, button), null);
     }
 
     void press(Button button) {
@@ -247,6 +258,11 @@ final class PhaseScreen extends Screen {
     private void press(Row row, Button button) {
         if (button == null || pending) return;
         menu = null;
+        if (button.label().equals("pin")) {
+            shortcut = new PhaseShortcutDialog(view.rows(), row, button);
+            setFocused(null);
+            return;
+        }
         switch (button.input()) {
             case NONE -> send(button.action(), "", button.position());
             case PASTE -> {
@@ -298,6 +314,10 @@ final class PhaseScreen extends Screen {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (pending) return true;
+        if (shortcut != null && button >= 2) {
+            shortcut.capture(InputConstants.Type.MOUSE.getOrCreate(button));
+            return true;
+        }
         if (asking != null && entry.isMouseOver(mouseX, mouseY)) {
             setFocused(entry);
             entry.mouseClicked(mouseX, mouseY, button);
@@ -359,7 +379,11 @@ final class PhaseScreen extends Screen {
             }
             return true;
         }
-        if (asking != null) {
+        if (shortcut != null) {
+            if (escape) shortcut = null;
+            else if (enter) shortcut.submit(this);
+            else shortcut.keyPressed(key, scan);
+        } else if (asking != null) {
             if (enter) submit();
             else if (escape) closeEntry();
             else entry.keyPressed(key, scan, modifiers);
@@ -485,6 +509,7 @@ final class PhaseScreen extends Screen {
         super.tick();
         if (pending && ++pendingTicks >= 60) {
             pending = false;
+            shortcut = null;
             pendingTicks = 0;
             note = tr("stale");
         }
@@ -528,7 +553,9 @@ final class PhaseScreen extends Screen {
             graphics.pose().pushPose();
             graphics.pose().translate(0, 0, 400);
             GuiSprite.COMMON_DIMMER.overlay(graphics, left + 2, top + 2, panelWidth - 4, panelHeight - 4);
-            if (asking != null) input(graphics);
+            if (shortcut != null) shortcut.draw(ui, graphics, width / 2, this.height / 2, Math.min(298, panelWidth - 12),
+                    () -> shortcut.submit(this), () -> shortcut = null);
+            else if (asking != null) input(graphics);
             else if (menu != null) overflow(graphics);
             else message(graphics);
             if (!pending) ui.tooltip(graphics);

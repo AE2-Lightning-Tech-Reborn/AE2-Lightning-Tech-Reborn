@@ -12,12 +12,13 @@ import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import com.moakiee.ae2lt.tiangong.PhasePackets;
+import com.moakiee.ae2lt.tiangong.PhaseProfile;
 
 @EventBusSubscriber(modid = "ae2lt", value = Dist.CLIENT)
 public final class PhaseKeys {
     private static final String CATEGORY = "key.categories.ae2lt";
     static final KeyMapping WHEEL = new KeyMapping("key.ae2lt.phase_wheel", GLFW.GLFW_KEY_X, CATEGORY);
-    private static final KeyMapping[] SHORTCUTS = new KeyMapping[8];
+    private static final KeyMapping[] SHORTCUTS = new KeyMapping[PhaseProfile.SHORTCUTS];
     private static final int HOLD_TICKS = 5;
     private static int held;
     private static boolean waiting;
@@ -32,6 +33,10 @@ public final class PhaseKeys {
             event.register(SHORTCUTS[i]);
         }
         PhasePackets.display = PhaseKeys::display;
+    }
+
+    static KeyMapping shortcut(int index) {
+        return SHORTCUTS[index];
     }
 
     public static void open() {

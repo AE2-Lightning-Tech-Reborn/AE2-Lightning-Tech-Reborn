@@ -366,6 +366,17 @@ public final class PhaseClientProbe {
                     if (mc.screen != null) finish(mc, "Equipment hotkey opened " + mc.screen.getClass().getSimpleName());
                     return;
                 }
+                if (page == 0 && sub < 2) {
+                    if (sub == 0 && (!screen.hit("forms:form") || !screen.hit("gear:1"))
+                            || sub == 1 && (screen.hit("forms:form") || !screen.hit("gear:0"))) {
+                        finish(mc, "Tool and gun did not open their respective pages");
+                        return;
+                    }
+                    sub++;
+                    wait = 12;
+                    return;
+                }
+                if (page == 0) sub = 0;
                 if (page == 0 && !screen.hit("forms:form")) {
                     finish(mc, "Tiangong did not open its forms page");
                     return;
@@ -482,6 +493,37 @@ public final class PhaseClientProbe {
             }
             case 13 -> {
                 if (screen == null) return;
+                if (sub == 6) {
+                    if (!screen.hit("b:pin:QA")) {
+                        finish(mc, "Missing preset shortcut button");
+                        return;
+                    }
+                } else if (sub == 7) {
+                    screen.keyPressed(PhaseKeys.WHEEL.getKey().getValue(), 0, 0);
+                } else if (sub == 8) {
+                    if (screen.hit("confirm")) {
+                        finish(mc, "Conflicting wheel key was accepted");
+                        return;
+                    }
+                    if (!screen.hit("shortcut:1")) {
+                        finish(mc, "Missing second shortcut slot");
+                        return;
+                    }
+                    screen.keyPressed(GLFW.GLFW_KEY_F19, 0, 0);
+                } else if (sub == 9) {
+                    shot(mc, "config_shortcut");
+                    if (!screen.hit("confirm")) {
+                        finish(mc, "Could not bind the preset");
+                        return;
+                    }
+                } else if (!PhaseKeys.shortcut(1).matches(GLFW.GLFW_KEY_F19, 0)) {
+                    finish(mc, "Shortcut key not saved");
+                    return;
+                }
+                if (sub++ < 10) {
+                    wait = 12;
+                    return;
+                }
                 if (!screen.hit("back")) finish(mc, "No way to the device hub");
                 else next(20);
             }
@@ -561,6 +603,10 @@ public final class PhaseClientProbe {
                     var owner = player.getMainHandItem().get(ModDataComponents.PHASE_OWNER);
                     var store = PhaseStorage.get(player);
                     var profile = store.access(player, owner).profile(player);
+                    if (!profile.wheel.get(1).equals("p:QA")) {
+                        failure = "Preset shortcut was not saved in the selected position";
+                        return;
+                    }
                     for (int index = 2; index <= PhaseProfile.LIMIT; index++) {
                         var tool = profile.get(Gear.TOOL).tool();
                         var target = profile.get(Gear.TOOL).tool(tool.withForm(index == 9 ? Form.SWORD : Form.AXE));
@@ -613,6 +659,7 @@ public final class PhaseClientProbe {
                 if (screen.hit("newPreset")) finish(mc, "Full preset list still allowed creation");
                 else {
                     screen.onClose();
+                    sub = 0;
                     next(8);
                 }
             }
@@ -627,6 +674,16 @@ public final class PhaseClientProbe {
             case 33 -> {
                 if (Form.of(mc.player.getMainHandItem()) != Form.AUTO || mc.screen != null) {
                     finish(mc, "Short press did not reset to AUTO");
+                    return;
+                }
+                if (sub++ == 0) {
+                    KeyMapping.click(PhaseKeys.shortcut(1).getKey());
+                    wait = 12;
+                    return;
+                }
+                var summary = mc.player.getMainHandItem().get(ModDataComponents.PHASE_SUMMARY);
+                if (summary == null || !summary.copyTag().getString("preset").equals("QA")) {
+                    finish(mc, "Bound key did not activate the preset");
                     return;
                 }
                 server.execute(() -> {

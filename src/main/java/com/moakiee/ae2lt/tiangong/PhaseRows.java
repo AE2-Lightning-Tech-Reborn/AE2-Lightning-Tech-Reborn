@@ -161,6 +161,7 @@ final class PhaseRows {
                     : line(Page.WHEEL, "wheel", row.icon(), Component.literal(prefix).append(row.title()))
                             .hint(row.hint()).state(row.state());
             if (row != null) line.click = row.click();
+            if (!s.wheel) line.button(pin(key));
             line.move(r -> move(profile.wheel, key, r.position()))
                     .button("unpin", r -> profile.wheel.remove(key)).add();
         }
@@ -231,10 +232,9 @@ final class PhaseRows {
     }
 
     private Button pin(String key) {
-        return new Button("pin", s.action(r -> {
-            if (profile.wheel.remove(key)) return true;
-            return profile.wheel.size() < 128 && profile.wheel.add(key);
-        }), Input.NONE, 0, profile.wheel.contains(key), false);
+        int position = profile.wheel.indexOf(key) + 1;
+        return new Button("pin", s.action(r -> profile.assignShortcut(key, r.position() - 1)),
+                Input.NONE, position, position > 0 && position <= PhaseProfile.SHORTCUTS, false);
     }
 
     private void shortcut(String key, Line line) {

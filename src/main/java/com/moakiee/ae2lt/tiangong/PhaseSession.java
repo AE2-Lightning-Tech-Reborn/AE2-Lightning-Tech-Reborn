@@ -325,7 +325,7 @@ public final class PhaseSession {
     }
 
     private static void shortcut(ServerPlayer player, int index, boolean shift) {
-        if (index < 0 || index >= 8) return;
+        if (index < 0 || index >= PhaseProfile.SHORTCUTS) return;
         var s = new PhaseSession(player, null, true);
         var store = PhaseStorage.get(player);
         var bank = s.bank();

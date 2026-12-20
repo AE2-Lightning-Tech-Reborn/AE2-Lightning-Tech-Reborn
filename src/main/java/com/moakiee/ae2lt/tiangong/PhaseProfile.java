@@ -13,6 +13,7 @@ import com.moakiee.ae2lt.item.railgun.RailgunSettings;
 
 public final class PhaseProfile {
     public static final int LIMIT = 16;
+    public static final int SHORTCUTS = 8;
     public static final Codec<Gear> GEAR = Codec.STRING.comapFlatMap(key -> Arrays.stream(Gear.values())
             .filter(g -> g.name().equals(key)).findFirst().map(com.mojang.serialization.DataResult::success)
             .orElseGet(() -> com.mojang.serialization.DataResult.error(() -> "Unknown gear " + key)), Gear::name);
@@ -95,6 +96,23 @@ public final class PhaseProfile {
         this.groups = new LinkedHashMap<>(groups);
         this.wheel = new ArrayList<>(wheel);
         this.saveForm = saveForm;
+    }
+
+    boolean assignShortcut(String key, int index) {
+        if (index < 0 || index >= SHORTCUTS || index > wheel.size()) return false;
+        int old = wheel.indexOf(key);
+        if (old == index) return true;
+        if (index == wheel.size()) {
+            if (old >= 0) return false;
+            wheel.add(key);
+        } else if (old >= 0) {
+            java.util.Collections.swap(wheel, old, index);
+        } else {
+            // Keep the displaced entry in the list without shifting unrelated bindings.
+            if (wheel.size() >= 128) return false;
+            wheel.add(wheel.set(index, key));
+        }
+        return true;
     }
 
     public Setup get(Gear gear) {

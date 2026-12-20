@@ -25,6 +25,29 @@ import com.moakiee.ae2lt.tiangong.PhaseProfile.Setup;
 final class TiangongPhaseLogicTest {
 
     @Test
+    void directShortcutsSwapOnlyTheChosenSlotsAndSurviveReload() {
+        var profile = new PhaseProfile();
+        var initial = List.copyOf(profile.wheel);
+        assertTrue(profile.assignShortcut("p:Mine", 2));
+        assertEquals("p:Mine", profile.wheel.get(2));
+        assertEquals(initial.get(2), profile.wheel.getLast());
+        assertTrue(profile.assignShortcut("f:wrench", 2));
+        assertEquals("p:Mine", profile.wheel.get(initial.indexOf("f:wrench")));
+        assertTrue(profile.assignShortcut("f:wrench", 0));
+        assertEquals(initial.getFirst(), profile.wheel.get(2));
+        assertEquals(initial.get(1), profile.wheel.get(1));
+        assertFalse(profile.assignShortcut("p:Mine", -1));
+        assertFalse(profile.assignShortcut("p:Mine", 8));
+        assertEquals(profile.wheel.size(), profile.wheel.stream().distinct().count());
+        var encoded = PhaseProfile.CODEC.encodeStart(JsonOps.INSTANCE, profile).result().orElseThrow();
+        assertEquals(profile.wheel, PhaseProfile.CODEC.parse(JsonOps.INSTANCE, encoded).result().orElseThrow().wheel);
+        profile.wheel.clear();
+        assertFalse(profile.assignShortcut("f:axe", 1));
+        assertTrue(profile.assignShortcut("f:axe", 0));
+        assertFalse(profile.assignShortcut("f:axe", 1));
+    }
+
+    @Test
     void savedPhaseCanPreserveOrRestoreTheCurrentToolFormAndLegacyDataIncludesIt() {
         var profile = new PhaseProfile();
         var saved = new Setup(ToolSettings.DEFAULT.withForm(Form.PICK), Map.of("module", 2), Map.of(),
