@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.integration.recipeviewer.multiblock;
 
 
+import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 import com.moakiee.ae2lt.client.gui.GuiSprite;
 import appeng.util.Icon;
 import net.minecraft.client.gui.Font;
@@ -17,6 +18,11 @@ final class MultiblockPreviewControls {
     static final int EDGE = 0xFF7B7F94;
     static final int DIVIDER = 0xFFC5C8D6;
     static final int CONTROLLER_MARK = 0xFFD47412;
+
+    // The same swatches also draw pixel icons and selection bars. Only remap lettering.
+    static int textColor(int stockColor) {
+        return AE2GuiPalette.accent(AE2GuiPalette.common(), stockColor);
+    }
 
     record Rect(int x, int y, int w, int h) {
         int right() {
@@ -36,18 +42,18 @@ final class MultiblockPreviewControls {
         }
 
         void label(GuiGraphicsExtractor g, Font font, String text, int color) {
-            g.text(font, text, x + (w - font.width(text)) / 2, y + (h - 7) / 2, color, false);
+            g.text(font, text, x + (w - font.width(text)) / 2, y + (h - 7) / 2, textColor(color), false);
         }
 
-        void badge(GuiGraphicsExtractor g, Font font, String text, int textColor) {
+        void badge(GuiGraphicsExtractor g, Font font, String text, int color) {
             draw(g, GuiSprite.MULTIBLOCK_BADGE);
-            g.text(font, text, x + (w - font.width(text)) / 2, y + (h - 7) / 2, textColor, false);
+            label(g, font, text, color);
         }
 
         void tab(GuiGraphicsExtractor g, Font font, Component text, boolean active, boolean hover) {
             int top = background(g, active, hover);
             String label = text.getString();
-            g.text(font, label, x + (w - font.width(label)) / 2, top + 5, active ? ACCENT : INK, false);
+            g.text(font, label, x + (w - font.width(label)) / 2, top + 5, textColor(active ? ACCENT : INK), false);
         }
 
         int background(GuiGraphicsExtractor g, boolean active, boolean hover) {

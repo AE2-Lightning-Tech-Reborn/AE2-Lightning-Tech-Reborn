@@ -18,6 +18,7 @@ import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.ARGB;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
 import appeng.client.api.AEKeyRendering;
@@ -29,10 +30,12 @@ import appeng.client.gui.AESubScreen;
 import appeng.client.gui.StackWithBounds;
 import appeng.client.gui.me.common.StackSizeRenderer;
 import appeng.client.gui.style.Blitter;
+import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.widgets.AETextField;
 import appeng.client.gui.widgets.Scrollbar;
 import appeng.menu.me.crafting.CraftConfirmMenu;
 
+import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.client.crafting.UnencodedLoopGraph.Kind;
 import com.moakiee.ae2lt.client.crafting.UnencodedLoopGraph.Node;
@@ -68,7 +71,6 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
     private static final int LEGEND_BAR = 0xFFE3E5EC;
     private static final int SHADOW = 0x22413F54;
     private static final int EDGE = 0xFF878FA5;
-    private static final int TEXT = 0xFF413F54;
     private static final int MUTED = 0xFF696D88;
     private static final int ACCENT = 0xFF1864AB;
     private static final int SEED = 0xFFD9383A;
@@ -84,7 +86,6 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
 
     // ECO PatternUploadScreen-style row folding palette adapted to AE2LT slate tones.
     private static final int LIST_TREE_LINE = 0xFF7D8198;
-    private static final int LIST_CHEVRON = 0xFF53647C;
     private static final int STATUS_OK = 0xFF3C9A62;
     private static final int STATUS_REFILL = 0xFF3D7CC9;
     private static final int STATUS_PARTIAL = 0xFFC48A1C;
@@ -307,14 +308,25 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         drawSeedList(graphics, offsetX, offsetY);
     }
 
+    private int textColor() {
+        return style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
+    }
+
+    // These fills are drawn directly, so a resource pack cannot replace them with dark sprites.
+    private int labelBackground(int fill) {
+        int text = textColor();
+        int luma = 299 * ARGB.red(text) + 587 * ARGB.green(text) + 114 * ARGB.blue(text);
+        return luma >= 128000 ? ARGB.multiply(fill, 0xFF303344) : fill;
+    }
+
     private void drawMultiplierLabels(GuiGraphicsExtractor graphics, int offsetX, int offsetY) {
         String execLabel = Component.translatable("gui.ae2lt.unencoded_loop.seed.exec_mult.short").getString();
         String storedLabel = Component.translatable("gui.ae2lt.unencoded_loop.seed.stored_mult.short").getString();
         float execScale = Math.min(0.55f, 12f / Math.max(1, font.width(execLabel)));
         float storedScale = Math.min(0.55f, 13f / Math.max(1, font.width(storedLabel)));
-        text(graphics, execLabel, offsetX + SEED_LIST_LEFT, offsetY + 11.5f, TEXT, execScale);
+        text(graphics, execLabel, offsetX + SEED_LIST_LEFT, offsetY + 11.5f, textColor(), execScale);
         text(graphics, storedLabel, offsetX + 280 - font.width(storedLabel) * storedScale,
-                offsetY + 11.5f, TEXT, storedScale);
+                offsetY + 11.5f, textColor(), storedScale);
     }
 
     private void drawGrid(GuiGraphicsExtractor graphics, int offsetX, int offsetY) {
@@ -342,11 +354,11 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         rounded(graphics, region.left() + unit, region.top() + unit, region.right() - unit,
                 region.bottom() - unit, REGION_FILL, unit);
         roundedTop(graphics, region.left() + unit, region.top() + unit, region.right() - unit, headerBottom,
-                REGION_HEADER, unit);
+                labelBackground(REGION_HEADER), unit);
         quadFill(graphics, region.left() + unit, headerBottom, region.right() - unit, headerBottom + unit,
                 REGION_BORDER);
         String label = "↻ " + Component.translatable("gui.ae2lt.unencoded_loop.region").getString();
-        text(graphics, label, region.left() + 3, region.top() + 1.8f, LOOP_BLUE, 0.55f);
+        text(graphics, label, region.left() + 3, region.top() + 1.8f, AE2GuiPalette.accent(style, LOOP_BLUE), 0.55f);
     }
 
     /** Orthogonal edge with square joins and an arrowhead that stops at the target card's border. */
@@ -410,8 +422,8 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         float unit = lineWidth();
         rounded(graphics, x - 2.5f, a.y() - 3.5f, x + width + 2, a.y() + 3.5f, color, unit);
         rounded(graphics, x - 2.5f + unit, a.y() - 3.5f + unit, x + width + 2 - unit, a.y() + 3.5f - unit,
-                0xFFFFFFFF, unit);
-        text(graphics, label, x, a.y() - 2, color, scale);
+                labelBackground(0xFFFFFFFF), unit);
+        text(graphics, label, x, a.y() - 2, AE2GuiPalette.accent(style, color), scale);
     }
 
     private boolean touchesHovered(UnencodedLoopGraph.Edge edge) {
@@ -450,10 +462,10 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         rounded(graphics, node.x, node.y, node.right(), node.bottom(), border, unit);
         float inset = active ? 2 * unit : unit;
         rounded(graphics, node.x + inset, node.y + inset, node.right() - inset, node.bottom() - inset,
-                roleFill(node.role), unit);
+                node.kind == Kind.PATTERN ? labelBackground(roleFill(node.role)) : roleFill(node.role), unit);
         if (node.kind == Kind.PATTERN) {
             roundedTop(graphics, node.x + inset, node.y + inset, node.right() - inset, node.y + 10,
-                    LEGEND_BAR, unit);
+                    labelBackground(LEGEND_BAR), unit);
             quadFill(graphics, node.x + inset, node.y + 10, node.right() - inset, node.y + 10 + unit, GRID);
         } else {
             // Role stripe on the left edge, like the reference cards.
@@ -465,10 +477,11 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
     private void drawContent(GuiGraphicsExtractor graphics, Node node) {
         var pose = graphics.pose();
         if (node.kind == Kind.PATTERN) {
-            centered(graphics, "#" + (node.member + 1), node.centerX(), node.y + 3, TEXT, 0.55f);
-            centered(graphics, "⚒", node.centerX(), node.y + 12, STEP, 0.8f);
+            centered(graphics, "#" + (node.member + 1), node.centerX(), node.y + 3, textColor(), 0.55f);
+            centered(graphics, "⚒", node.centerX(), node.y + 12, AE2GuiPalette.accent(style, STEP), 0.8f);
             if (node.amount > 1) {
-                centered(graphics, "×" + node.amount, node.centerX(), node.bottom() - 5.5f, MUTED, 0.45f);
+                centered(graphics, "×" + node.amount, node.centerX(), node.bottom() - 5.5f,
+                        AE2GuiPalette.accent(style, MUTED), 0.45f);
             }
             return;
         }
@@ -507,7 +520,7 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
             String label = roleLabel(role).getString();
             quadFill(graphics, cursor, y + 0.5f, cursor + 5, y + 5.5f, roleColor(role));
             quadFill(graphics, cursor + 1, y + 1.5f, cursor + 4, y + 4.5f, roleFill(role));
-            text(graphics, label, cursor + 7, y + 1, TEXT, scale);
+            text(graphics, label, cursor + 7, y + 1, textColor(), scale);
             cursor += 9 + font.width(label) * scale;
         }
     }
@@ -709,7 +722,7 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
 
         if (seedTree.isEmpty()) {
             centered(graphics, Component.translatable("gui.ae2lt.unencoded_loop.seed.empty").getString(),
-                    listX + SEED_LIST_WIDTH / 2f, listTop + 6, MUTED, 0.55f);
+                    listX + SEED_LIST_WIDTH / 2f, listTop + 6, style.getColor(PaletteColor.MUTED_TEXT_COLOR).toARGB(), 0.55f);
             graphics.disableScissor();
             return;
         }
@@ -751,7 +764,7 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
             int textBotY = y + (h <= 20 ? 11 : 13);
             if (row.group()) {
                 boolean open = expandedSeedGroups.contains(row.groupKey());
-                text(graphics, open ? "▼" : "▶", listX + 2, y + (h - 5) / 2f, LIST_CHEVRON, 0.6f);
+                text(graphics, open ? "▼" : "▶", listX + 2, y + (h - 5) / 2f, textColor(), 0.6f);
                 var summary = row.summary();
                 pose.pushMatrix();
                 pose.translate(listX + 9, iconY);
@@ -761,11 +774,11 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
                 boolean showBadge = childCount > 1;
                 float textMaxW = showBadge ? 40f : 54f;
                 String title = trimText(summary.primaryKey().getDisplayName().getString(), textMaxW, 0.55f);
-                text(graphics, title, listX + 27, textTopY, TEXT, 0.55f);
+                text(graphics, title, listX + 27, textTopY, textColor(), 0.55f);
                 fitText(graphics, loopSummaryLine(summary), listX + 27, textBotY, textMaxW, 0.55f,
                         loopStatusTextColor(summary));
                 if (showBadge) {
-                    centered(graphics, "×" + childCount, listX + 75, y + (h - 5) / 2f, TEXT, 0.6f);
+                    centered(graphics, "×" + childCount, listX + 75, y + (h - 5) / 2f, textColor(), 0.6f);
                 }
                 continue;
             }
@@ -778,7 +791,7 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
             int textX = listX + 32;
             float textW = listX + SEED_LIST_WIDTH - 2 - textX;
             String title = trimText(item.what().getDisplayName().getString(), textW, 0.55f);
-            text(graphics, title, textX, textTopY, TEXT, 0.55f);
+            text(graphics, title, textX, textTopY, textColor(), 0.55f);
             fitText(graphics, materialCardLine(item), textX, textBotY, textW, 0.55f, materialTextColor(item));
         }
         graphics.disableScissor();
@@ -799,11 +812,12 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
                 prod, summary.missingSeedCount()).getString();
     }
 
-    private static int loopStatusTextColor(LoopSummary summary) {
-        if (!summary.anySupportsSeeds()) return STATUS_MISSING;
-        if (summary.allReady()) return 0xFF287346;
-        if (summary.allRefillable()) return ACCENT;
-        return STATUS_MISSING;
+    private int loopStatusTextColor(LoopSummary summary) {
+        if (summary.anySupportsSeeds()) {
+            if (summary.allReady()) return AE2GuiPalette.accent(style, 0xFF287346);
+            if (summary.allRefillable()) return AE2GuiPalette.accent(style, ACCENT);
+        }
+        return style.getColor(PaletteColor.ERROR).toARGB();
     }
 
     private String materialCardLine(SeedItem item) {
@@ -844,17 +858,18 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         };
     }
 
-    private static int materialTextColor(SeedItem item) {
+    private int materialTextColor(SeedItem item) {
         return switch (item.role()) {
             case SEED -> {
-                if (!item.anySupportsSeeds()) yield STATUS_MISSING;
-                if (item.readyInSeedStorage()) yield 0xFF287346;
-                if (item.refillableFromNetwork()) yield ACCENT;
-                yield STATUS_MISSING;
+                if (item.anySupportsSeeds()) {
+                    if (item.readyInSeedStorage()) yield AE2GuiPalette.accent(style, 0xFF287346);
+                    if (item.refillableFromNetwork()) yield AE2GuiPalette.accent(style, ACCENT);
+                }
+                yield style.getColor(PaletteColor.ERROR).toARGB();
             }
-            case EXTERNAL -> 0xFF5D46A8;
-            case BYPRODUCT -> 0xFF96660E;
-            default -> MUTED;
+            case EXTERNAL -> AE2GuiPalette.accent(style, 0xFF5D46A8);
+            case BYPRODUCT -> AE2GuiPalette.accent(style, 0xFF96660E);
+            default -> textColor();
         };
     }
 
