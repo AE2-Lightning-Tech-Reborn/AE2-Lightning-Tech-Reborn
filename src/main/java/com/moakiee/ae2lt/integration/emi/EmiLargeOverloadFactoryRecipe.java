@@ -183,17 +183,13 @@ final class EmiLargeOverloadFactoryRecipe extends BasicEmiRecipe {
         }
 
         int infoY = totalHeight - 28;
-        EmiRecipeWidgets.centeredText(
-                widgets,
-                Component.translatable("jei.ae2lt.overload_processing.energy",
-                        EmiRecipeWidgets.compactEnergy(recipe.energy())),
-                WIDTH / 2,
-                infoY);
-        EmiRecipeWidgets.centeredText(
-                widgets,
-                LargeOverloadFactoryCategory.lightningText(recipe),
-                WIDTH / 2,
-                infoY + 11);
+        int textColor = com.moakiee.ae2lt.client.gui.AE2GuiPalette.color(appeng.client.gui.style.PaletteColor.DEFAULT_TEXT_COLOR);
+        var energy = Component.translatable("jei.ae2lt.overload_processing.energy",
+                EmiRecipeWidgets.compactEnergy(recipe.energy()));
+        widgets.addText(energy, WIDTH / 2, infoY, textColor, false)
+                .horizontalAlign(dev.emi.emi.api.widget.TextWidget.Alignment.CENTER);
+        widgets.addText(LargeOverloadFactoryCategory.lightningText(recipe), WIDTH / 2, infoY + 11, textColor, false)
+                .horizontalAlign(dev.emi.emi.api.widget.TextWidget.Alignment.CENTER);
     }
 
     private void addDisplayInputSlot(WidgetHolder widgets, int index, int x, int y) {

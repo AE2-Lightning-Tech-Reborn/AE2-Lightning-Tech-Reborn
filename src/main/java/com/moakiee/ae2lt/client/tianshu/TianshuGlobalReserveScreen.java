@@ -282,7 +282,9 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
                     ? compactAmount(summary.key(), summary.upperThreshold())
                     : formatReserve(summary.globalReserve());
             drawRightAligned(graphics, finalValue, VALUE_COLUMN_RIGHT, y + 6,
-                    view == View.RESERVES && summary.globalReserve() != 0L ? 0xFF245E91 : style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB());
+                    view == View.RESERVES && summary.globalReserve() != 0L
+                            ? com.moakiee.ae2lt.client.gui.AE2GuiPalette.accent(style, 0xFF245E91)
+                            : style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB());
         }
 
         if (!menu.isMaintenanceAvailable()) {
@@ -644,7 +646,8 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
                                 33, y + 4, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
                         String stock = compactAmount(variant.key(), variant.storedAmount());
                         graphics.text(font, stock, 185 - font.width(stock), y + 4,
-                                variant.craftable() ? 0xFF2F6D3C : style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
+                                variant.craftable() ? com.moakiee.ae2lt.client.gui.AE2GuiPalette.accent(style, 0xFF2F6D3C)
+                                        : style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
                     }
                 } else {
                     var emptyText = Component.translatable(

@@ -327,19 +327,17 @@ final class TianshuClosedLoopEncodingPanel implements ICompositeWidget {
     }
 
     private int statusColor() {
-        if (menu.uploadState != 0) return menu.uploadState == 1 ? 0xFF228822 : 0xFFAA2222;
+        var style = screen.getStyle();
+        int error = style.getColor(PaletteColor.ERROR).toARGB();
+        if (menu.uploadState != 0) {
+            return menu.uploadState == 1 ? com.moakiee.ae2lt.client.gui.AE2GuiPalette.accent(style, 0xFF228822) : error;
+        }
         return switch (menu.seedRefillSync.state()) {
-            case SeedRefillSync.STATE_COMPLETE -> 0xFF228822;
-            case SeedRefillSync.STATE_NETWORK_MISSING -> 0xFFAA7700;
-            case SeedRefillSync.STATE_STORAGE_BLOCKED, SeedRefillSync.STATE_RETURN_BLOCKED,
-                    SeedRefillSync.STATE_MIXED -> 0xFFAA2222;
-            case SeedRefillSync.STATE_UNAVAILABLE -> 0xFFAA2222;
-            default -> switch (menu.closedLoopDraftStatus) {
-                case VALID, ENCODED -> 0xFF228822;
-                case EMPTY, NO_CANDIDATE -> screen.getStyle().getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
-                case MISSING_PRIMARY_OUTPUT -> 0xFFAA7700;
-                default -> 0xFFAA2222;
-            };
+            case SeedRefillSync.STATE_NONE ->
+                    TianshuClosedLoopPatternConfigScreen.draftStatusColor(style, menu.closedLoopDraftStatus);
+            case SeedRefillSync.STATE_COMPLETE -> com.moakiee.ae2lt.client.gui.AE2GuiPalette.accent(style, 0xFF228822);
+            case SeedRefillSync.STATE_NETWORK_MISSING -> com.moakiee.ae2lt.client.gui.AE2GuiPalette.accent(style, 0xFFAA7700);
+            default -> error;
         };
     }
 

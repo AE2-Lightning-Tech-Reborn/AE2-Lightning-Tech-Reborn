@@ -5,8 +5,8 @@ import com.moakiee.ae2lt.client.LegacyAe2IconBlitter;
 import appeng.client.gui.style.BackgroundGenerator;
 import appeng.client.gui.style.Blitter;
 import appeng.client.gui.style.PaletteColor;
-import appeng.client.gui.style.StyleManager;
 import appeng.menu.SlotSemantics;
+import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 import com.moakiee.ae2lt.item.ClosedLoopPatternItem;
 import com.moakiee.ae2lt.menu.TianshuPatternStorageMenu;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -18,9 +18,6 @@ import net.minecraft.world.inventory.Slot;
 public final class TianshuPatternStorageScreen extends AbstractContainerScreen<TianshuPatternStorageMenu> {
     private static final int GRID_WIDTH = 162;
     private static final int ROW_HEIGHT = 18;
-
-    private final int labelColor = StyleManager.loadStyleDoc("/screens/common/palette.json")
-            .getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
 
     public TianshuPatternStorageScreen(TianshuPatternStorageMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -56,6 +53,7 @@ public final class TianshuPatternStorageScreen extends AbstractContainerScreen<T
 
     @Override
     protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        int labelColor = AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR);
         graphics.text(font, title, titleLabelX, titleLabelY, labelColor, false);
         graphics.text(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, labelColor, false);
     }

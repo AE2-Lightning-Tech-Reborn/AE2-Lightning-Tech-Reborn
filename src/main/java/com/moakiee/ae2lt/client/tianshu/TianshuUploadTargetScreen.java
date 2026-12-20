@@ -308,10 +308,10 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
         }
 
         Component status = null;
-        int statusColor = style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
+        int statusColor = textColor;
         if (awaitingUpload) {
             status = Component.translatable("ae2lt.tianshu.upload.pending");
-            statusColor = 0xFFAA7700;
+            statusColor = com.moakiee.ae2lt.client.gui.AE2GuiPalette.accent(style, 0xFFAA7700);
         } else if (uploadFailed) {
             status = Component.translatable("ae2lt.tianshu.upload.failed");
             statusColor = style.getColor(PaletteColor.ERROR).toARGB();

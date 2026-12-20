@@ -11,7 +11,6 @@ import appeng.client.gui.style.BackgroundGenerator;
 import appeng.client.gui.style.Blitter;
 import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.style.ScreenStyle;
-import appeng.client.gui.style.StyleManager;
 import appeng.client.gui.widgets.AE2Button;
 import appeng.client.gui.widgets.AETextField;
 import appeng.client.gui.widgets.Scrollbar;
@@ -87,8 +86,8 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
     private static final int SCROLLBAR_Y = LIST_ROW_FIRST_Y;
     private static final int SCROLLBAR_WIDTH = 7;
 
-    private static final int COL_GREEN = 0x1C6B34;
-    private static final int COL_RED = 0x8F2B23;
+    private static final int COL_GREEN = 0xFF1C6B34;
+    private static final int COL_RED = 0xFF8F2B23;
 
     /**
      * AETextField's native {@code guis/text_field.png} frame is a fixed 12
@@ -101,7 +100,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
     private static final int FOOTER_Y = GUI_HEIGHT - 24;
     private static final int FOOTER_BUTTON_WIDTH = (GUI_WIDTH - 24) / 3;
 
-    private final ScreenStyle ae2Style = StyleManager.loadStyleDoc("/screens/common/common.json");
+    private ScreenStyle ae2Style;
     private ToggleButton channelAutoButton, energyAutoButton;
 
     private FrequencyPage currentTab = FrequencyPage.TAB_HOME;
@@ -173,6 +172,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
     @Override
     protected void init() {
         super.init();
+        ae2Style = AE2GuiPalette.common();
         lastCacheRevision = ClientFrequencyCache.revision();
         lastFreqId = freqMenu().getCurrentFrequencyId();
         initTabWidgets();
@@ -549,7 +549,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
             var row = rows.get(i);
             int y = LIST_ROW_FIRST_Y + (i - connectionScroll) * LIST_ROW_HEIGHT;
             var state = Component.translatable("ae2lt.management.state." + (row.loaded() ? "loaded" : "unloaded"));
-            int stateColor = row.loaded() ? COL_GREEN : COL_RED;
+            int stateColor = row.loaded() ? connectedTextColor() : errorTextColor();
             drawFlatFitted(g, Component.translatable(row.deviceName()), 13, y + 3,
                     LIST_ROW_WIDTH - 18 - font.width(state), textColor());
             drawFlat(g, state, LIST_ROW_X + LIST_ROW_WIDTH - 5 - font.width(state), y + 3, stateColor);
@@ -1012,7 +1012,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         if (deleteConfirmOpen) {
             drawFlatCentered(g,
                     Component.translatable("ae2lt.gui.delete_confirm.title"),
-                    imageWidth / 2, 55, COL_RED);
+                    imageWidth / 2, 55, errorTextColor());
             drawFlatCentered(g,
                     Component.translatable("ae2lt.gui.delete_confirm.hint"),
                     imageWidth / 2, 80, textColor());
@@ -1066,6 +1066,14 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
 
     private int textColor() {
         return ae2Style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
+    }
+
+    private int connectedTextColor() {
+        return AE2GuiPalette.accent(ae2Style, COL_GREEN);
+    }
+
+    private int errorTextColor() {
+        return ae2Style.getColor(PaletteColor.ERROR).toARGB();
     }
 
     private void drawFlat(GuiGraphicsExtractor g, Component text, int x, int y, int color) {
@@ -1126,10 +1134,10 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         homeWellRow(g, "ae2lt.gui.frequency.current", frequency, y0, textColor(), freqSwatch, true, step);
         homeWellRow(g, "ae2lt.gui.home.device_type", Component.translatable(freqMenu().getDeviceName()), y0 + step, textColor(), null, true, step);
         boolean active = freqMenu().isLinkActive();
-        int statusColor = active ? COL_GREEN : COL_RED;
+        int statusColor = active ? connectedTextColor() : errorTextColor();
         homeWellRow(g, "ae2lt.gui.home.status",
                 Component.translatable(active ? "ae2lt.gui.home.connected" : "ae2lt.gui.home.disconnected"),
-                y0 + step * 2, statusColor, 0xFF000000 | statusColor, !card, step);
+                y0 + step * 2, statusColor, 0xFF000000 | (active ? COL_GREEN : COL_RED), !card, step);
 
         if (card) {
             renderFrequencyDetails(g, 74, 85, 14);
@@ -1139,11 +1147,11 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
             boolean feAuto = freqMenu().isAutoConnectEnergy();
             g.fill(13, 152, 17, 156, chAuto ? (0xFF000000 | COL_GREEN) : 0xFF5A6075);
             drawFlatFitted(g, Component.translatable("ae2lt.gui.home.auto_channel_" + (chAuto ? "on" : "off")),
-                    20, 150, 68, chAuto ? COL_GREEN : textColor());
+                    20, 150, 68, chAuto ? connectedTextColor() : textColor());
             g.fill(125, 152, 129, 156, feAuto ? (0xFF000000 | COL_GREEN) : 0xFF5A6075);
             drawFlatFitted(g, Component.translatable("ae2lt.gui.home.auto_energy_"
                             + (!OverloadedFrequencyCardItem.isAutoConnectEnergyAvailable() ? "unavailable" : feAuto ? "on" : "off")),
-                    132, 150, 68, feAuto ? COL_GREEN : textColor());
+                    132, 150, 68, feAuto ? connectedTextColor() : textColor());
             return;
         }
         int used = freqMenu().getUsedChannels(), max = freqMenu().getMaxChannels();
@@ -1155,7 +1163,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
             boolean crossDim = freqMenu().isAdvanced();
             homeWellRow(g, "ae2lt.gui.home.cross_dimension",
                     Component.translatable(crossDim ? "ae2lt.gui.home.cross_dimension.yes" : "ae2lt.gui.home.cross_dimension.no"),
-                    y0 + step * 4, crossDim ? COL_GREEN : textColor(), null, false, step);
+                    y0 + step * 4, crossDim ? connectedTextColor() : textColor(), null, false, step);
         }
         renderFrequencyDetails(g, 118, 131, 16);
     }
@@ -1175,7 +1183,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
                 ? (0xFF000000 | net.minecraft.network.chat.TextColor.fromLegacyFormat(access.getFormatting()).getValue())
                 : null;
         homeWellRow(g, "ae2lt.gui.home.access", permission, row0Y + step,
-                frequency != null && !access.canUse() ? COL_RED : textColor(), accessColor, false, step);
+                frequency != null && !access.canUse() ? errorTextColor() : textColor(), accessColor, false, step);
     }
 
     /** Left-label / right-value row inside an AE2 recessed well, with optional indicator swatch and bottom divider. */
@@ -1212,7 +1220,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
                 .append(": ")
                 .append(current != null
                         ? Component.literal(current.name())
-                        : Component.translatable("ae2lt.gui.frequency.none").withStyle(ChatFormatting.DARK_GRAY));
+                        : Component.translatable("ae2lt.gui.frequency.none"));
         Component right = Component.translatable("ae2lt.gui.frequency.total").append(": " + freqs.size());
         int rightX = imageWidth - 10 - font.width(right);
         int leftX = 10;
@@ -1277,7 +1285,8 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
                 Blitter.texture("guis/text_field.png", 128, 128).src(1, 12, w, 12).dest(bx + x, by).blit(g);
             }
             Blitter.texture("guis/text_field.png", 128, 128).src(127, 12, 1, 12).dest(bx + bw - 1, by).blit(g);
-            drawFlatFitted(g, getSecurityLabel(editSecurity), bx + 2, by + 2, INPUT_MAX_WIDTH - 8, 0xFFA0A4B8);
+            drawFlatFitted(g, getSecurityLabel(editSecurity), bx + 2, by + 2, INPUT_MAX_WIDTH - 8,
+                    ae2Style.getColor(PaletteColor.TEXTFIELD_PLACEHOLDER).toARGB());
         }
         drawFlat(g, Component.translatable("ae2lt.gui.frequency.color").append(":"), 13, 111, textColor());
 
@@ -1504,7 +1513,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
                 textX = x + 16;
             }
 
-            int textColor = bound ? 0xFF102840 : textColor();
+            int textColor = bound ? AE2GuiPalette.accent(ae2Style, 0xFF102840) : textColor();
             String full = getMessage().getString();
             String fitted = FittingText.fit(full, labelWidth(), font::width);
             g.text(font, fitted, textX, textY, textColor, false);
@@ -1514,7 +1523,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
                 int bx = x + getWidth() - bw - 4;
                 int by = y + (h - 12) / 2;
                 GuiSprite.FREQUENCY_BOUND_LABEL.overlay(g, bx, by, bw, 12);
-                g.text(font, boundLabel, bx + 3, textY, 0xFF102840, false);
+                g.text(font, boundLabel, bx + 3, textY, textColor, false);
             }
         }
     }

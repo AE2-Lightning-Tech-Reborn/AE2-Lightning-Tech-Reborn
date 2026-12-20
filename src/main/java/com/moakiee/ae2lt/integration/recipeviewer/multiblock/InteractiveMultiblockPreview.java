@@ -309,7 +309,7 @@ public final class InteractiveMultiblockPreview {
             rightTag.draw(g, hover ? GuiSprite.MULTIBLOCK_TAG_HOVER : GuiSprite.MULTIBLOCK_TAG);
             int closeX = rightTag.right() - font.width("×") - 3;
             drawFit(g, font, panel.name(isolate), rightTag.x() + 5, rightTag.y() + 2, closeX - rightTag.x() - 7, ACCENT);
-            g.text(font, "×", closeX, rightTag.y() + 2, hover ? INK : MUTED, false);
+            g.text(font, "×", closeX, rightTag.y() + 2, textColor(hover ? INK : MUTED), false);
         } else {
             String size = recipe.sizeX() + "×" + recipe.sizeY() + "×" + recipe.sizeZ();
             rightTag = rightBadge(font, size, rightEdge, PAD + 2, 12);
@@ -650,7 +650,7 @@ public final class InteractiveMultiblockPreview {
             int ellipsis = font.width("...");
             value = width <= ellipsis ? "" : font.plainSubstrByWidth(value, width - ellipsis) + "...";
         }
-        g.text(font, value, x, y, color, false);
+        g.text(font, value, x, y, textColor(color), false);
     }
 
     public enum SlotKind {

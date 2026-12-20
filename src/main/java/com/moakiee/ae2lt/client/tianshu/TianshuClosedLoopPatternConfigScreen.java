@@ -332,7 +332,7 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
         }
         var status = Component.translatable("ae2lt.tianshu.closed_loop.status."
                 + menu.closedLoopDraftStatus.name().toLowerCase(Locale.ROOT));
-        int color = statusColor(menu.closedLoopDraftStatus);
+        int color = draftStatusColor(style, menu.closedLoopDraftStatus);
         graphics.text(font, font.plainSubstrByWidth(status.getString(), FOOTER_TEXT_WIDTH),
                 8, 161, color, false);
         if (page != Page.SETTINGS) {
@@ -577,12 +577,12 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
         };
     }
 
-    private int statusColor(ClosedLoopDraftStatus status) {
+    static int draftStatusColor(appeng.client.gui.style.ScreenStyle style, ClosedLoopDraftStatus status) {
         return switch (status) {
-            case VALID, ENCODED -> 0xFF228822;
+            case VALID, ENCODED -> com.moakiee.ae2lt.client.gui.AE2GuiPalette.accent(style, 0xFF228822);
             case EMPTY, NO_CANDIDATE -> style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
-            case MISSING_PRIMARY_OUTPUT -> 0xFFAA7700;
-            default -> 0xFFAA3333;
+            case MISSING_PRIMARY_OUTPUT -> com.moakiee.ae2lt.client.gui.AE2GuiPalette.accent(style, 0xFFAA7700);
+            default -> style.getColor(PaletteColor.ERROR).toARGB();
         };
     }
 
