@@ -221,7 +221,7 @@ public final class PhaseSession {
                     open(player, null, request.action() == PhasePackets.WHEEL);
                 }
                 case PhasePackets.RESET -> reset(player);
-                case PhasePackets.SHORTCUT -> shortcut(player, request.position());
+                case PhasePackets.SHORTCUT -> shortcut(player, request.position(), request.shift());
             }
             return;
         }
@@ -232,7 +232,12 @@ public final class PhaseSession {
             return;
         }
         if (request.action() == PhasePackets.ASSEMBLY) {
-            if (session.wheel || !session.validStation()) return;
+            if (session.wheel) return;
+            if (!session.validStation()) {
+                close(session);
+                PacketDistributor.sendToPlayer(player, View.closed(tr("stale")));
+                return;
+            }
             close(session);
             PacketDistributor.sendToPlayer(player, View.closed(Component.empty()));
             if (session.station != null) {
@@ -308,7 +313,7 @@ public final class PhaseSession {
         } else session.send();
     }
 
-    private static void shortcut(ServerPlayer player, int index) {
+    private static void shortcut(ServerPlayer player, int index, boolean shift) {
         if (index < 0 || index >= 8) return;
         var s = new PhaseSession(player, null, true);
         var store = PhaseStorage.get(player);
@@ -317,11 +322,24 @@ public final class PhaseSession {
         s.context = new PhaseActions(player, s.owner, bank);
         var entries = new PhaseRows(s).build();
         if (index >= entries.size()) return;
-        int action = entries.get(index).action();
-        if (action >= 0 && s.actions.get(action).test(new Request(PhasePackets.START, action, false, "", 0))) {
+        var row = entries.get(index);
+        int action = row.action();
+        if (action >= 0 && s.actions.get(action).test(new Request(PhasePackets.START, action, shift, "", 0))) {
             store.setDirty();
             PhaseRuntime.refresh(player);
-        } else player.displayClientMessage(tr("failed"), true);
+            var key = index < s.context.profile.wheel.size() ? s.context.profile.wheel.get(index) : "";
+            if (key.startsWith("p:") && row.state() >= 0 && s.context.profile.selected.equals(key.substring(2))) {
+                player.displayClientMessage(tr("applied_phase", key.substring(2)), true);
+            } else if (!key.startsWith("f:")) {
+                var feedback = !s.status.getString().isBlank() ? s.status : row.title();
+                player.displayClientMessage(feedback, true);
+            }
+        } else {
+            var reason = !s.status.getString().isBlank() ? s.status
+                    : row.hint().getString().lines().findFirst().filter(line -> !line.isBlank())
+                    .<Component>map(Component::literal).orElseGet(() -> tr("failed"));
+            player.displayClientMessage(reason, true);
+        }
     }
 
     private static void reset(ServerPlayer player) {
@@ -385,17 +403,31 @@ public final class PhaseSession {
                 || station.getInstalledDevice() != stack || Gear.of(stack) != slot) return false;
         var link = stack.get(ModDataComponents.PHASE_OWNER);
         if (link != null) {
-            if (!confirm("detach" + slot, tr("confirm_detach"))) return false;
             var module = com.moakiee.ae2lt.registry.ModItems.PHASE_MODULE.toStack();
-            if (!give(module)) return false;
+            if (!hasRoom(module)) {
+                status = tr("workbench.no_room");
+                return false;
+            }
+            if (!confirm("detach" + slot, tr("confirm_detach"))) return false;
+            if (!give(module)) {
+                status = tr("workbench.no_room");
+                return false;
+            }
             stack.remove(ModDataComponents.PHASE_OWNER);
             PhaseRuntime.clear(stack);
         } else {
             if (hasEntityModules(stack, player.registryAccess())) return false;
-            if (!confirm("attach" + slot, tr("confirm_attach"))) return false;
             var module = com.moakiee.ae2lt.registry.ModItems.PHASE_MODULE.get();
+            if (player.getInventory().findSlotMatchingItem(module.getDefaultInstance()) < 0) {
+                status = tr("phase_module_missing");
+                return false;
+            }
+            if (!confirm("attach" + slot, tr("confirm_attach"))) return false;
             int index = player.getInventory().findSlotMatchingItem(module.getDefaultInstance());
-            if (index < 0 || bank() == null) return false;
+            if (index < 0 || bank() == null) {
+                status = tr("phase_module_missing");
+                return false;
+            }
             player.getInventory().removeItem(index, 1);
             stack.set(ModDataComponents.PHASE_OWNER, owner);
             if (slot == Gear.TOOL) stack.set(appeng.api.ids.AEComponents.WIRELESS_LINK_TARGET,
@@ -421,10 +453,14 @@ public final class PhaseSession {
                 || stack.has(ModDataComponents.EQUIPPED_MYTHIC_MODULE);
     }
 
+    boolean hasRoom(ItemStack stack) {
+        var inventory = player.getInventory();
+        return inventory.getFreeSlot() >= 0 || inventory.getSlotWithRemainingSpace(stack) >= 0;
+    }
+
     boolean give(ItemStack stack) {
         var inventory = player.getInventory();
         var copy = stack.copy();
-        return (inventory.getFreeSlot() >= 0 || inventory.getSlotWithRemainingSpace(copy) >= 0)
-                && inventory.add(copy) && copy.isEmpty();
+        return hasRoom(copy) && inventory.add(copy) && copy.isEmpty();
     }
 }

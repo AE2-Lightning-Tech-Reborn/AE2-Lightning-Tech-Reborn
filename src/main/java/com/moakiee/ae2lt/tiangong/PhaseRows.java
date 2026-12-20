@@ -3,6 +3,7 @@ package com.moakiee.ae2lt.tiangong;
 import static com.moakiee.ae2lt.tiangong.PhaseSession.tr;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -12,6 +13,7 @@ import java.util.function.Predicate;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
 import net.minecraft.core.Holder;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -128,7 +130,11 @@ final class PhaseRows {
             if (s.gear == Gear.TOOL && ctx.usable(Gear.TOOL)) priorities();
             modules();
         }
-        if (ModItems.MYTHIC_MODULE != null && ctx.usable(s.gear)) MythicIntegration.rows(s, this);
+        if (ModItems.MYTHIC_MODULE != null && s.wheel) {
+            for (var gear : List.of(Gear.TOOL, Gear.GUN)) {
+                MythicIntegration.affixRowsForWheel(s, this, gear);
+            }
+        } else if (ModItems.MYTHIC_MODULE != null && ctx.usable(s.gear)) MythicIntegration.rows(s, this);
         forms();
         effects();
         if (!s.wheel && rows.stream().noneMatch(row -> row.page() == Page.MODULES || row.page() == Page.ENCHANT)) {
@@ -260,8 +266,8 @@ final class PhaseRows {
                         .check(checked)
                         .click(r -> { if (!s.includedGear.remove(item)) s.includedGear.add(item); return true; }).add();
             }
-            for (String missing : demand.manual())
-                line(Page.ORDERS, "order", Items.BARRIER, Component.literal(missing)).hint(tr("manual")).state(-1).add();
+            for (Component missing : demand.manual())
+                line(Page.ORDERS, "order", Items.BARRIER, missing).hint(tr("manual")).state(-1).add();
         }
         if (!profile.custom.isEmpty())
             line(Page.ORDERS, "pick", Items.BOOK, tr("custom")).hint(tr("select_custom_hint")).check(s.orderCustom)
@@ -498,8 +504,17 @@ final class PhaseRows {
             var stack = ctx.bank.originals.get(i);
             var name = stack.getHoverName().copy();
             if (ModuleInventory.managed(stack)) name.append(" · " + ModuleInventory.contents(stack).size());
-            var line = line(Page.STORAGE, "stored", stack.getItem(), name)
-                    .hint(describe(PhaseEnchantments.books(List.of(stack)))).state(1);
+            Component hint;
+            if (ModuleInventory.mythic(stack)) {
+                hint = MythicIntegration.moduleStatsLine(stack);
+            } else if (stack.is(ModItems.ENCHANTMENT_MODULE)) {
+                var books = describe(PhaseEnchantments.books(List.of(stack)));
+                hint = books.getString().isBlank() ? tr("empty") : books;
+            } else {
+                long count = ctx.bank.originals.stream().filter(item -> item.is(stack.getItem())).count();
+                hint = Component.literal(count + "/" + PhaseProjection.limit(stack));
+            }
+            var line = line(Page.STORAGE, "stored", stack.getItem(), name).hint(hint).state(1);
             if (manage && ModuleInventory.managed(stack)) line.button("manage", request -> {
                 if (!ctx.bank.originals.contains(stack)) return false;
                 s.managedModule = stack;
@@ -510,6 +525,10 @@ final class PhaseRows {
                 var next = new ArrayList<>(ctx.bank.originals);
                 int at = ctx.bank.originals.indexOf(stack);
                 if (at < 0) return false;
+                if (!s.hasRoom(stack)) {
+                    s.status = tr("workbench.no_room");
+                    return false;
+                }
                 next.remove(at);
                 if (!s.confirm("withdraw" + System.identityHashCode(stack),
                         tr("withdraw", stack.getHoverName(), PhaseImpact.preview(s, next)))) return false;
@@ -568,6 +587,10 @@ final class PhaseRows {
             var label = item.is(Items.ENCHANTED_BOOK) ? describe(PhaseEnchantments.books(List.of(item))) : item.getHoverName();
             line(Page.STORAGE, "contents", item.getItem(), label).hint(item.getHoverName()).button("withdraw", request -> {
                 if (!s.manages() || !ctx.bank.originals.contains(module)) return false;
+                if (!s.hasRoom(item)) {
+                    s.status = tr("workbench.no_room");
+                    return false;
+                }
                 var next = new ArrayList<>(items);
                 next.remove(slot);
                 var preview = new ArrayList<>(ctx.bank.originals);
@@ -578,17 +601,25 @@ final class PhaseRows {
                 ModuleInventory.setContents(module, next);
                 ctx.bank.revision++;
                 PhaseRuntime.recordDegradedAfterChange(s.player.server, ctx.owner, ctx.bank);
+                for (var member : s.player.server.getPlayerList().getPlayers()) PhaseRuntime.refresh(member);
                 return true;
             }).add();
         }
+        boolean full = items.size() >= PhaseStorage.CAPACITY;
         for (var item : s.player.getInventory().items) {
             if (!ModuleInventory.accepts(module, item)) continue;
             var copy = item.copy();
             var label = item.is(Items.ENCHANTED_BOOK) ? describe(PhaseEnchantments.books(List.of(item))) : item.getHoverName();
+            if (full) {
+                line(Page.STORAGE, "inventory", item.getItem(), label.copy().append(" · ").append(tr("workbench.full")))
+                        .hint(item.getHoverName()).state(-1).add();
+                continue;
+            }
             line(Page.STORAGE, "inventory", item.getItem(), label).hint(item.getHoverName()).button("store", request -> {
                 if (!s.manages() || !ctx.bank.originals.contains(module) || !s.player.getInventory().items.contains(item)
                         || !ItemStack.matches(copy, item) || !ModuleInventory.insert(module, item)) return false;
                 ctx.bank.revision++;
+                for (var member : s.player.server.getPlayerList().getPlayers()) PhaseRuntime.refresh(member);
                 PhaseRuntime.notifyRestored(s.player.server, ctx.owner, ctx.bank);
                 return true;
             }).add();
@@ -662,7 +693,12 @@ final class PhaseRows {
             gun("splash", gun.chargedSplash(), gun.withChargedSplash(!gun.chargedSplash()));
             gun("beam", gun.ehvBeamEnabled(), gun.withEhvBeam(!gun.ehvBeamEnabled()));
             gun("pvp", gun.pvp(), gun.withPvp(!gun.pvp()));
-            gun("terrain", gun.terrainDestruction(), gun.withTerrain(!gun.terrainDestruction()));
+            if (com.moakiee.ae2lt.config.AE2LTCommonConfig.railgunTerrainDestructionEnabled()) {
+                gun("terrain", gun.terrainDestruction(), gun.withTerrain(!gun.terrainDestruction()));
+            } else {
+                line(Page.MODULES, "gun", Gear.GUN.item(), tr("terrain")).hint(tr("terrain_disabled"))
+                        .check(false).state(-1).add();
+            }
             line(Page.MODULES, "gun", Gear.GUN.item(), tr("execution",
                     Component.translatable(gun.executionMode().translationKey()))).hint(tr("gun_hint"))
                     .click(r -> setGun(gun.withExecutionMode(gun.executionMode().next()))).add();
@@ -731,6 +767,8 @@ final class PhaseRows {
                 }
             }
         }
+        var enchantRows = new ArrayList<Row>();
+        var enchantOrder = new ArrayList<Boolean[]>();
         for (var member : List.copyOf(switches.values())) {
             if (member.key().startsWith("affix/")) continue;
             var toggle = ctx.toggle(List.of(member.id()), switches);
@@ -753,11 +791,14 @@ final class PhaseRows {
             if (!active || local && member.on() && !PhaseEnchantments.index(PhaseEnchantments.effective(
                     ctx.equipment.get(gear))).containsKey(member.key().substring(1))) title.append(" · ").append(tr("paused"));
             if (!active) {
-                if (!s.wheel && gear == s.gear) line(Page.ENCHANT, local ? "local" : "shared", Items.ENCHANTED_BOOK, title)
-                        .hint(hint).state(-1).add();
+                if (!s.wheel && gear == s.gear) {
+                    enchantRows.add(line(Page.ENCHANT, local ? "local" : "shared", Items.ENCHANTED_BOOK, title)
+                            .hint(hint).state(-1).row());
+                    enchantOrder.add(new Boolean[]{false, false});
+                }
                 continue;
             }
-            effect(member, line(armor ? Page.MODULES : Page.ENCHANT, armor ? "armor" : local ? "local" : "shared",
+            var builtLine = line(armor ? Page.MODULES : Page.ENCHANT, armor ? "armor" : local ? "local" : "shared",
                     armor ? gear.item() : local ? ModItems.ENCHANTMENT_MODULE.get() : Items.ENCHANTED_BOOK, title)
                     .hint(hint).click(request -> {
                         if (!toggle.possible() || !ctx.edit(toggle.changes())) return false;
@@ -767,7 +808,26 @@ final class PhaseRows {
                             s.status = notice;
                         }
                         return true;
-                    }));
+                    });
+            if (!armor && !s.wheel && gear == s.gear) {
+                var key = "s:" + member.id();
+                switches.put(member.id(), member);
+                var row = builtLine.check(member.on()).state(member.on() ? 1 : builtLine.state)
+                        .button("group", Input.NAME, r -> membership(member, r.input())).button(pin(key)).row();
+                shortcuts.put(key, row);
+                enchantRows.add(row);
+                enchantOrder.add(new Boolean[]{true, member.on()});
+            } else {
+                effect(member, builtLine);
+            }
+        }
+        if (!enchantRows.isEmpty()) {
+            var order = new ArrayList<Integer>();
+            for (int i = 0; i < enchantRows.size(); i++) order.add(i);
+            order.sort(Comparator.comparing((Integer i) -> !enchantOrder.get(i)[0])
+                    .thenComparing(i -> !enchantOrder.get(i)[1])
+                    .thenComparing(i -> enchantRows.get(i).title().getString()));
+            for (int i : order) rows.add(enchantRows.get(i));
         }
         if (!s.wheel && ctx.usable(s.gear)) {
             var current = ctx.current(s.gear);
@@ -793,18 +853,53 @@ final class PhaseRows {
 
     private boolean membership(Switch member, String input) {
         String name = input.strip();
-        if (name.isBlank() || name.length() > 32 || !profile.groups.containsKey(name) && profile.groups.size() >= 32) return false;
+        if (name.isBlank() || name.length() > 32) {
+            s.status = tr("conflict");
+            return false;
+        }
+        if (!profile.groups.containsKey(name) && profile.groups.size() >= 32) {
+            s.status = tr("group_limit");
+            return false;
+        }
         var list = new ArrayList<>(profile.groups.getOrDefault(name, List.of()));
         if (!list.remove(member.id())) {
-            if (list.size() >= 64) return false;
+            if (list.size() >= 64) {
+                s.status = tr("group_limit");
+                return false;
+            }
             list.add(member.id());
-            if (!ctx.toggle(list, switches).possible()) return false;
+            if (!ctx.toggle(list, switches).possible()) {
+                s.status = tr("group_conflict_effects");
+                return false;
+            }
         }
         if (list.isEmpty()) {
             profile.groups.remove(name);
             profile.wheel.remove("g:" + name);
         } else profile.groups.put(name, List.copyOf(list));
         return true;
+    }
+
+    private Component describeMember(String id) {
+        int split = id.indexOf(':');
+        if (split <= 0) return Component.literal(id);
+        String gearName = id.substring(0, split);
+        String key = id.substring(split + 1);
+        Component prefix = Component.literal(gearName);
+        for (Gear gear : Gear.values()) {
+            if (gear.name().equals(gearName)) {
+                prefix = gear.item().getDescription();
+                break;
+            }
+        }
+        if (key.startsWith("@")) return prefix.copy().append(" · ").append(Component.literal(key.substring(1)));
+        if (key.startsWith("affix/")) {
+            return prefix.copy().append(" · ").append(ModItems.MYTHIC_MODULE != null
+                    ? MythicIntegration.affixLabel(Form.AUTO, key, 1) : Component.literal(key.substring(6)));
+        }
+        String enchantId = key.startsWith("!") ? key.substring(1) : key;
+        var enchant = PhaseEnchantments.lookup(s.player.registryAccess(), enchantId);
+        return prefix.copy().append(" · ").append(enchant != null ? enchant.value().description() : Component.literal(enchantId));
     }
 
     private void groups() {
@@ -817,7 +912,7 @@ final class PhaseRows {
             var hint = tr(all ? "turn_off" : "turn_on").copy();
             for (var id : ids) {
                 var member = switches.get(id);
-                if (member == null) hint.append("\n").append(id);
+                if (member == null) hint.append("\n").append(describeMember(id));
                 else hint.append("\n").append(member.gear().item().getDescription()).append(" · ").append(member.name());
             }
             toggle.disabled().forEach(c -> hint.append("\n").append(tr("disable")).append(c));
@@ -874,60 +969,120 @@ final class PhaseRows {
         return true;
     }
 
+    private static final Style STYLE_OK = Style.EMPTY.withColor(0x6EF0B4);
+    private static final Style STYLE_WARN = Style.EMPTY.withColor(0xFFD0C8);
+    private static final Style STYLE_GEAR = Style.EMPTY.withColor(0xA8E2FF);
+    private static final Style STYLE_KEY = Style.EMPTY.withColor(0xCED6EB);
+    private static final Style STYLE_VALUE = Style.EMPTY.withColor(0xFFFFFF);
+    private static final Style STYLE_ON = Style.EMPTY.withColor(0x8CF5C4);
+    private static final Style STYLE_MUTED = Style.EMPTY.withColor(0xC0C8DE);
+
     private Component summary(Map<Gear, Setup> targets, boolean includeForm, PhaseActions.Preview check) {
         var result = Component.empty();
-        if (!check.valid()) result.append(check.detail()).append(tr("force_hint")).append("\n");
-        else result.append(tr("complete")).append("\n");
+        if (!check.valid()) {
+            result.append(Component.literal("× ").append(check.detail()).withStyle(STYLE_WARN));
+            result.append("\n").append(tr("force_hint").copy().withStyle(STYLE_MUTED));
+        } else {
+            result.append(Component.literal("✓ ").append(tr("complete")).withStyle(STYLE_OK));
+        }
         for (var gear : Gear.values()) {
             var setup = targets.get(gear);
             if (setup == null) continue;
             var tool = setup.tool();
-            result.append(gear.item().getDescription());
+            result.append("\n\n").append(Component.literal("▸ ").append(gear.item().getDescription()).withStyle(STYLE_GEAR));
             if (gear == Gear.TOOL) {
-                result.append(" · ").append(includeForm ? tool.form().title() : tr("keep_current"));
-                result.append("\n").append(tr("time", tool.a(), tool.b()));
+                result.append("  ").append((includeForm ? tool.form().title() : tr("keep_current")).copy().withStyle(STYLE_VALUE));
+                appendRow(result, tr("summary.mining"),
+                        Component.literal("a=" + tool.a() + ", b=" + tool.b()).withStyle(STYLE_VALUE));
             }
+            var enchants = new ArrayList<Component>();
             for (String id : tool.enabled()) {
                 if (id.startsWith("!")) continue;
-                result.append("\n  ").append(PhaseEnchantments.label(s.player.registryAccess(), id,
+                enchants.add(PhaseEnchantments.label(s.player.registryAccess(), id,
                         tool.minimum().getOrDefault(id, 1)));
             }
+            if (!enchants.isEmpty()) appendJoinedRow(result, tr("summary.enchant"), enchants, STYLE_VALUE);
             if (gear == Gear.GUN || gear == Gear.TOOL && tool.form() == Form.RAILGUN) {
                 var gun = setup.gun();
-                result.append("\n  ").append(tr("execution", Component.translatable(gun.executionMode().translationKey())));
-                setting(result, "sound", gun.soundEnabled());
-                setting(result, "chain", gun.chainDamage());
-                setting(result, "splash", gun.chargedSplash());
-                setting(result, "beam", gun.ehvBeamEnabled());
-                setting(result, "pvp", gun.pvp());
-                setting(result, "terrain", gun.terrainDestruction());
+                appendRow(result, tr("summary.execution"),
+                        Component.translatable(gun.executionMode().translationKey()).withStyle(STYLE_VALUE));
+                var enabled = new ArrayList<Component>();
+                if (gun.soundEnabled()) enabled.add(tr("summary.sound"));
+                if (gun.chainDamage()) enabled.add(tr("summary.chain"));
+                if (gun.chargedSplash()) enabled.add(tr("summary.splash"));
+                if (gun.ehvBeamEnabled()) enabled.add(tr("summary.beam"));
+                if (gun.pvp()) enabled.add(tr("summary.pvp"));
+                if (gun.terrainDestruction()) enabled.add(tr("summary.terrain"));
+                if (enabled.isEmpty()) appendRow(result, tr("summary.enabled"), tr("summary.none").copy().withStyle(STYLE_MUTED));
+                else appendJoinedRow(result, tr("summary.enabled"), enabled, STYLE_ON);
             }
-            setup.options().forEach((key, value) -> result.append("\n  ").append(optionLabel(gear, key, value)));
-            result.append("\n");
+            var armorOn = new ArrayList<Component>();
+            var gems = new ArrayList<Component>();
+            var affixes = new ArrayList<Component>();
+            var others = new ArrayList<Map.Entry<Component, Component>>();
+            for (var entry : setup.options().entrySet()) {
+                String key = entry.getKey();
+                String value = entry.getValue();
+                if ((gear == Gear.TOOL || gear == Gear.GUN) && (key.startsWith("gem/") || key.startsWith("affix/")
+                        || key.equals("mythic_level") || key.equals("mythic_socket_count"))) {
+                    var label = ModItems.MYTHIC_MODULE != null
+                            ? MythicIntegration.optionSummary(gear, setup.tool(), key, value)
+                            : key.startsWith("mythic_") ? null : Component.literal(key + " " + value);
+                    if (label == null) continue;
+                    if (key.startsWith("gem/")) gems.add(label);
+                    else if (key.startsWith("affix/")) affixes.add(label);
+                    else others.add(Map.entry(Component.literal(key), label));
+                    continue;
+                }
+                if (gear.armor()) {
+                    var stack = ctx.equipment.get(gear);
+                    if (stack != null) {
+                        boolean matched = false;
+                        for (var sub : CelestweaveArmorState.collectSubmodules(stack, s.player.registryAccess())) {
+                            var family = PhaseProjection.family(sub.id());
+                            var normalized = PhaseProjection.option(key);
+                            if (normalized.equals(family)) {
+                                if (Boolean.parseBoolean(value)) armorOn.add(sub.name());
+                                matched = true;
+                                break;
+                            }
+                            for (var config : sub.getConfigs(stack)) {
+                                if (!normalized.equals(family + "/" + config.key())) continue;
+                                for (var choice : config.choices()) {
+                                    if (choice.value().toString().equals(value)) {
+                                        others.add(Map.entry(config.label(), choice.label()));
+                                        matched = true;
+                                        break;
+                                    }
+                                }
+                                if (matched) break;
+                            }
+                            if (matched) break;
+                        }
+                        if (matched) continue;
+                    }
+                }
+                others.add(Map.entry(Component.literal(key), Component.literal(value)));
+            }
+            if (!armorOn.isEmpty()) appendJoinedRow(result, tr("summary.enabled"), armorOn, STYLE_ON);
+            if (!gems.isEmpty()) appendJoinedRow(result, tr("summary.gems"), gems, STYLE_VALUE);
+            if (!affixes.isEmpty()) appendJoinedRow(result, tr("summary.affixes"), affixes, STYLE_VALUE);
+            for (var other : others) appendRow(result, other.getKey(), other.getValue().copy().withStyle(STYLE_VALUE));
         }
         return result;
     }
 
-    private static void setting(MutableComponent result, String label, boolean enabled) {
-        result.append(enabled ? "\n  ✓ " : "\n  × ").append(tr(label));
+    private static void appendRow(MutableComponent result, Component key, Component value) {
+        result.append("\n  ").append(key.copy().withStyle(STYLE_KEY)).append("  ").append(value);
     }
 
-    private Component optionLabel(Gear gear, String key, String value) {
-        var stack = ctx.equipment.get(gear);
-        if (gear.armor() && stack != null) {
-            for (var sub : CelestweaveArmorState.collectSubmodules(stack, s.player.registryAccess())) {
-                var family = PhaseProjection.family(sub.id());
-                var normalized = PhaseProjection.option(key);
-                if (normalized.equals(family)) return Component.literal(Boolean.parseBoolean(value) ? "✓ " : "× ").append(sub.name());
-                for (var config : sub.getConfigs(stack)) {
-                    if (!normalized.equals(family + "/" + config.key())) continue;
-                    for (var choice : config.choices()) {
-                        if (choice.value().toString().equals(value)) return config.label().copy().append(" · ").append(choice.label());
-                    }
-                }
-            }
+    private static void appendJoinedRow(MutableComponent result, Component key, List<Component> items, Style valueStyle) {
+        var joined = Component.empty();
+        for (int index = 0; index < items.size(); index++) {
+            if (index > 0) joined.append(Component.literal(" · ").withStyle(STYLE_MUTED));
+            joined.append(items.get(index).copy().withStyle(valueStyle));
         }
-        return Component.literal(key + " · " + value);
+        appendRow(result, key, joined);
     }
 
     Map<Gear, Setup> customTargets() {
@@ -953,16 +1108,27 @@ final class PhaseRows {
             var hint = s.wheel ? check.detail() : summary(preset.targets(), preset.includeForm(), check);
             var line = line(Page.PRESETS, "saved", preset.icon().item(), Component.literal(preset.name())).hint(hint)
                     .state(!check.valid() ? -1 : profile.selected.equals(preset.name()) ? 1 : 0)
-                    .click(request -> ctx.apply(preset, request.shift()));
+                    .click(request -> {
+                        boolean ok = ctx.apply(preset, request.shift());
+                        if (!ok && !request.shift()) {
+                            s.status = check.allowed().isEmpty() ? tr("no_target_gear") : tr("force_hint");
+                        }
+                        return ok;
+                    });
             if (!check.valid() && !check.allowed().isEmpty())
                 line.button("force", r -> ctx.apply(preset, true));
             int manage = s.action(r -> manage(preset, r));
             // The number is what manage() switches on; deleting stays last in the menu.
-            String[] names = {"rename", "copy", "icon", "up", "down", "overwrite", "share", "delete"};
-            int[] numbers = {1, 2, 3, 4, 5, 6, 8, 7};
+            String[] names = {"rename", "copy", "icon", "up", "down", "overwrite", "share"};
+            int[] numbers = {1, 2, 3, 4, 5, 6, 8};
             for (int i = 0; i < names.length; i++) {
                 line.buttons.add(new Button(names[i], manage, i < 2 ? Input.NAME : Input.NONE, numbers[i], false, true));
             }
+            if (preset.targets().containsKey(Gear.TOOL)) {
+                line.buttons.add(new Button(preset.includeForm() ? "toggle_form_on" : "toggle_form_off",
+                        manage, Input.NONE, 9, preset.includeForm(), true));
+            }
+            line.buttons.add(new Button("delete", manage, Input.NONE, 7, false, true));
             shortcut(key, line);
         }
         // Below the saved phases, so a long list of equipment does not push them out of sight.
@@ -974,14 +1140,37 @@ final class PhaseRows {
         if (index < 0) return false;
         String name = request.input().strip();
         return switch (request.position()) {
-            case 1 -> profile.save(new Preset(name, preset.icon(), preset.targets(), preset.includeForm()), index, false);
-            case 2 -> profile.save(new Preset(name, preset.icon(), preset.targets(), preset.includeForm()), -1, false);
-            case 3 -> profile.save(new Preset(preset.name(), s.gear, preset.targets(), preset.includeForm()), index, false);
+            case 1 -> {
+                boolean ok = profile.save(new Preset(name, preset.icon(), preset.targets(), preset.includeForm()), index, false);
+                if (!ok) s.status = tr("conflict");
+                yield ok;
+            }
+            case 2 -> {
+                boolean ok = profile.save(new Preset(name, preset.icon(), preset.targets(), preset.includeForm()), -1, false);
+                if (!ok) s.status = tr("conflict");
+                yield ok;
+            }
+            case 3 -> {
+                var values = Gear.values();
+                var next = values[(preset.icon().ordinal() + 1) % values.length];
+                boolean ok = profile.save(new Preset(preset.name(), next, preset.targets(), preset.includeForm()), index, false);
+                if (ok) s.status = tr("icon_changed", next.item().getDescription());
+                yield ok;
+            }
             case 4 -> move(profile.presets, preset, -1);
             case 5 -> move(profile.presets, preset, 1);
             case 6 -> {
                 var targets = capture(preset.targets().keySet(), false);
-                if (targets.isEmpty()) yield false;
+                if (targets.isEmpty()) {
+                    var missing = Component.empty();
+                    for (var gear : preset.targets().keySet()) {
+                        if (ctx.usable(gear)) continue;
+                        if (!missing.getString().isEmpty()) missing.append(" · ");
+                        missing.append(gear.item().getDescription());
+                    }
+                    s.status = tr("no_gear", missing);
+                    yield false;
+                }
                 var diffPreview = tr("confirm_overwrite", preset.name()).copy();
                 PhaseExchange.appendTargetDiff(diffPreview, preset.targets(), targets, true);
                 if (!s.confirm("overwrite" + index, diffPreview)) yield false;
@@ -995,6 +1184,12 @@ final class PhaseRows {
                 yield true;
             }
             case 8 -> PhaseExchange.export(s, List.of(preset), false);
+            case 9 -> {
+                boolean next = !preset.includeForm();
+                boolean ok = profile.save(new Preset(preset.name(), preset.icon(), preset.targets(), next), index, false);
+                if (ok) s.status = tr(next ? "b.toggle_form_on" : "b.toggle_form_off");
+                yield ok;
+            }
             default -> false;
         };
     }

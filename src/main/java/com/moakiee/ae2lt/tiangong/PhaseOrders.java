@@ -12,6 +12,7 @@ import java.util.UUID;
 import java.util.concurrent.Future;
 
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
@@ -39,7 +40,7 @@ import com.moakiee.ae2lt.tiangong.PhaseProfile.Preset;
 final class PhaseOrders {
     private PhaseOrders() {}
 
-    record Demand(Map<Item, Integer> items, Map<Item, Integer> missingGear, List<String> manual) {}
+    record Demand(Map<Item, Integer> items, Map<Item, Integer> missingGear, List<Component> manual) {}
     record Line(Item item, int required, int installed, int available, int pending, int amount, String status, boolean gearBody) {}
     private record Key(UUID scope, Item item) {}
     private record Source(IGridNode node, IActionSource source) implements ICraftingSimulationRequester {
@@ -56,7 +57,7 @@ final class PhaseOrders {
     static Demand demand(PhaseActions ctx, List<Preset> selected) {
         Map<Item, Integer> needed = new LinkedHashMap<>();
         Map<Item, Integer> missingGear = new LinkedHashMap<>();
-        var manual = new LinkedHashSet<String>();
+        var manual = new LinkedHashMap<String, Component>();
         var gear = EnumSet.noneOf(Gear.class);
         var spells = PhaseEnchantments.index(ctx.books);
         for (var preset : selected) {
@@ -78,23 +79,31 @@ final class PhaseOrders {
                     if (key.startsWith("!")) continue;
                     needed.put(ModItems.ENCHANTMENT_MODULE.get(), 1);
                     int min = tool.minimum().getOrDefault(key, 1);
-                    if (!spells.containsKey(key) || ctx.books.getLevel(spells.get(key)) < min) manual.add(key + " ≥ " + min);
+                    if (!spells.containsKey(key) || ctx.books.getLevel(spells.get(key)) < min) {
+                        var label = PhaseEnchantments.label(ctx.player.registryAccess(), key, min);
+                        manual.putIfAbsent(label.getString(), label);
+                    }
                 }
                 var gems = setup.options().entrySet().stream().filter(e -> e.getKey().startsWith("gem/"))
                         .map(Map.Entry::getValue).toList();
-                if (ModItems.MYTHIC_MODULE != null) manual.addAll(MythicIntegration.missingGems(
-                        target.getKey(), setup.tool(), setup.options(), ModuleInventory.expanded(ctx.bank.originals)));
-                if (ModItems.MYTHIC_MODULE != null) manual.addAll(MythicIntegration.missingAffixRanks(
-                        target.getKey(), setup.tool(), setup.options(), ModuleInventory.expanded(ctx.bank.originals)));
-                else if (!gems.isEmpty() || setup.options().keySet().stream().anyMatch(id -> id.startsWith("affix/"))) {
-                    manual.add("Apotheosis");
-                    manual.addAll(gems);
+                if (ModItems.MYTHIC_MODULE != null) {
+                    for (var label : MythicIntegration.missingGems(
+                            target.getKey(), setup.tool(), setup.options(), ModuleInventory.expanded(ctx.bank.originals))) {
+                        manual.putIfAbsent(label.getString(), label);
+                    }
+                    for (var label : MythicIntegration.missingAffixRanks(
+                            target.getKey(), setup.tool(), setup.options(), ModuleInventory.expanded(ctx.bank.originals))) {
+                        manual.putIfAbsent(label.getString(), label);
+                    }
+                } else if (!gems.isEmpty() || setup.options().keySet().stream().anyMatch(id -> id.startsWith("affix/"))) {
+                    manual.putIfAbsent("Apotheosis", Component.literal("Apotheosis"));
+                    for (var g : gems) manual.putIfAbsent(g, Component.literal(g));
                 }
                 setup.modules().forEach((id, count) -> {
                     var key = ResourceLocation.tryParse(id);
                     var item = key == null ? null : BuiltInRegistries.ITEM.get(key);
                     if (item instanceof OverloadDeviceModuleItem) needed.merge(item, count, Math::max);
-                    else manual.add(id);
+                    else manual.putIfAbsent(id, Component.literal(id));
                 });
             }
         }
@@ -104,7 +113,7 @@ final class PhaseOrders {
             }
         }
         if (!gear.isEmpty()) needed.put(ModItems.PHASE_MODULE.get(), gear.size());
-        return new Demand(needed, missingGear, List.copyOf(manual));
+        return new Demand(needed, missingGear, List.copyOf(manual.values()));
     }
 
     static int remaining(int need, int have, int stock, int pending) {
@@ -132,7 +141,8 @@ final class PhaseOrders {
             installed = (int) presets.stream().flatMap(p -> p.targets().keySet().stream())
                     .distinct().filter(s.context::linked).count();
         } else {
-            installed = (int) s.context.bank.originals.stream().filter(stack -> stack.is(item)).count();
+            installed = (int) s.context.bank.originals.stream()
+                    .filter(stack -> PhaseProjection.satisfies(stack, item)).count();
         }
         int stock = 0;
         for (ItemStack stack : s.player.getInventory().items) {

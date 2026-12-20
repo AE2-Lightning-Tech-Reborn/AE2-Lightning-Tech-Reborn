@@ -13,6 +13,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
 import com.moakiee.ae2lt.celestweave.BaseCelestweaveArmorItem;
 import com.moakiee.ae2lt.celestweave.state.CelestweaveModuleContainer;
@@ -26,12 +29,51 @@ import com.moakiee.ae2lt.registry.ModItems;
  * Phase Workstation shared upgrades, including bound base, active phase,
  * shared modules, enchantments, and Apotheosis gem/affix summaries.
  */
+@EventBusSubscriber(modid = "ae2lt")
 public final class PhaseTooltip {
     private static final String TAG_BASE = "base";
     private static final String TAG_PRESET = "preset";
     private static final String TAG_PARTIAL = "partial";
 
     private PhaseTooltip() {}
+
+    @SubscribeEvent
+    public static void onItemTooltip(ItemTooltipEvent event) {
+        var stack = event.getItemStack();
+        var lines = event.getToolTip();
+        if (stack.is(ModItems.ENCHANTMENT_MODULE)) {
+            int books = ModuleInventory.contents(stack).size();
+            lines.add(Component.translatable("ae2lt.phase.workbench.books", books, PhaseStorage.CAPACITY)
+                    .withStyle(ChatFormatting.AQUA));
+            var enchants = PhaseEnchantments.books(List.of(stack));
+            int shown = 0;
+            for (var entry : enchants.entrySet()) {
+                if (shown < 4) {
+                    lines.add(Component.literal("  ")
+                            .append(Enchantment.getFullname(entry.getKey(), entry.getIntValue()))
+                            .withStyle(ChatFormatting.GRAY));
+                }
+                shown++;
+            }
+            if (shown > 4) {
+                lines.add(Component.literal("  +" + (shown - 4)).withStyle(ChatFormatting.DARK_GRAY));
+            }
+            lines.add(Component.translatable("ae2lt.phase.tip.enchantment_module").withStyle(ChatFormatting.DARK_GRAY));
+        } else if (ModuleInventory.mythic(stack)) {
+            lines.add(MythicIntegration.moduleStatsLine(stack).copy().withStyle(ChatFormatting.LIGHT_PURPLE));
+            lines.add(Component.translatable("ae2lt.phase.tip.mythic_module").withStyle(ChatFormatting.DARK_GRAY));
+        } else if (stack.is(ModItems.PHASE_MODULE)) {
+            lines.add(Component.translatable("ae2lt.phase.tip.phase_module").withStyle(ChatFormatting.GRAY));
+        } else if (stack.is(ModItems.CONSTANT_MINING_MODULE)) {
+            lines.add(Component.translatable("ae2lt.phase.tip.constant_mining").withStyle(ChatFormatting.GRAY));
+        } else if (stack.is(ModItems.TRIDENT_FORM_MODULE)) {
+            lines.add(Component.translatable("ae2lt.phase.tip.trident_form").withStyle(ChatFormatting.GRAY));
+        } else if (stack.is(ModItems.MACE_FORM_MODULE)) {
+            lines.add(Component.translatable("ae2lt.phase.tip.mace_form").withStyle(ChatFormatting.GRAY));
+        } else if (stack.is(ModItems.RAILGUN_FORM_MODULE)) {
+            lines.add(Component.translatable("ae2lt.phase.tip.railgun_form").withStyle(ChatFormatting.GRAY));
+        }
+    }
 
     static void publishSummary(ItemStack stack, String baseName, String presetName, boolean partial) {
         if ((baseName == null || baseName.isEmpty()) && (presetName == null || presetName.isEmpty())) {
@@ -72,16 +114,22 @@ public final class PhaseTooltip {
                     .withStyle(ChatFormatting.GRAY));
         }
         var ownedModules = collectPhysicalModules(stack, isArmor, isGun);
+        var effectiveEnchants = PhaseEnchantments.effective(stack);
+        var enchantModule = owner == null && effectiveEnchants.isEmpty()
+                ? ModuleInventory.enchantmentModule(stack) : ItemStack.EMPTY;
+        int storedBooks = enchantModule.isEmpty() ? 0 : ModuleInventory.contents(enchantModule).size();
         for (var entry : ownedModules.entrySet()) {
-            ownedLines.add(Component.literal("  ")
+            var line = Component.literal("  ")
                     .append(entry.getKey().getDescription())
-                    .append(entry.getValue() > 1 ? " ×" + entry.getValue() : "")
-                    .withStyle(ChatFormatting.GRAY));
+                    .append(entry.getValue() > 1 ? " ×" + entry.getValue() : "");
+            if (storedBooks > 0 && entry.getKey() == ModItems.ENCHANTMENT_MODULE.get()) {
+                line.append(" · " + storedBooks + "/" + PhaseStorage.CAPACITY);
+            }
+            ownedLines.add(line.withStyle(ChatFormatting.GRAY));
         }
 
         // Shared section: effective shared enchantments, shared modules (beyond owned), mythic gems & affixes.
         var sharedLines = new ArrayList<Component>();
-        var effectiveEnchants = PhaseEnchantments.effective(stack);
         for (var entry : effectiveEnchants.entrySet()) {
             int eff = entry.getIntValue();
             int loc = localEnchants.getLevel(entry.getKey());
