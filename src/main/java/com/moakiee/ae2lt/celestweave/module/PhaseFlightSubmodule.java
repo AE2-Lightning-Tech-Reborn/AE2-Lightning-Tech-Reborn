@@ -111,6 +111,7 @@ public final class PhaseFlightSubmodule extends AbstractCelestweaveArmorSubmodul
         return List.of(
                 speedConfig(armor),
                 inertiaConfig(armor),
+                elytraConfig(armor),
                 phaseModeConfig(armor));
     }
 
@@ -123,9 +124,9 @@ public final class PhaseFlightSubmodule extends AbstractCelestweaveArmorSubmodul
             setOptions(armor, options);
             return true;
         }
-        if (INERTIA_CONFIG_KEY.equals(key)) {
+        if (INERTIA_CONFIG_KEY.equals(key) || FlightSubmodule.ELYTRA_CONFIG_KEY.equals(key)) {
             var options = getOptions(armor);
-            options.put(INERTIA_CONFIG_KEY, value instanceof ByteTag bt ? bt : ByteTag.valueOf(true));
+            options.put(key, value instanceof ByteTag bt ? bt : ByteTag.valueOf(true));
             setOptions(armor, options);
             return true;
         }
@@ -182,6 +183,21 @@ public final class PhaseFlightSubmodule extends AbstractCelestweaveArmorSubmodul
 
     public static boolean isPhaseModeEnabled(ItemStack armor) {
         return selectedPhaseMode(armor) != PhaseFlightMode.OFF;
+    }
+
+    private CelestweaveArmorSubmoduleConfig elytraConfig(ItemStack armor) {
+        return config(
+                FlightSubmodule.ELYTRA_CONFIG_KEY,
+                Component.translatable("ae2lt.celestweave.config.elytra_flight"),
+                ByteTag.valueOf(isElytraEnabled(armor)),
+                booleanChoices(),
+                Component.translatable("ae2lt.celestweave.config.elytra_flight.hint"));
+    }
+
+    public static boolean isElytraEnabled(ItemStack armor) {
+        var options = INSTANCE.getOptions(armor);
+        return !com.moakiee.ae2lt.recipe.compat.LegacyNbtTypes.contains(options, FlightSubmodule.ELYTRA_CONFIG_KEY, Tag.TAG_BYTE)
+                || options.getBooleanOr(FlightSubmodule.ELYTRA_CONFIG_KEY, true);
     }
 
     public static PhaseFlightMode selectedPhaseMode(ItemStack armor) {

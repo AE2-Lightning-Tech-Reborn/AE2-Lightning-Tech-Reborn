@@ -1,7 +1,12 @@
 package com.moakiee.ae2lt.celestweave.module;
 
+import java.util.List;
+
 import org.jetbrains.annotations.Nullable;
 
+import net.minecraft.nbt.ByteTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
@@ -12,6 +17,7 @@ import net.neoforged.api.distmarker.Dist;
 public final class NightVisionSubmodule extends AbstractCelestweaveArmorSubmodule {
 
     public static final NightVisionSubmodule INSTANCE = new NightVisionSubmodule();
+    public static final String REMOVE_FOG_CONFIG_KEY = "remove_fog";
 
     // Client effects keep counting down while server ticks or refresh packets stall. Renew our
     // grant after 60 server ticks, leaving headroom above vanilla's 200-tick fade window.
@@ -43,6 +49,30 @@ public final class NightVisionSubmodule extends AbstractCelestweaveArmorSubmodul
     @Override
     public int getMaxInstallAmount() {
         return 1;
+    }
+
+    @Override
+    public List<CelestweaveArmorSubmoduleConfig> getConfigs(ItemStack armor) {
+        return List.of(config(
+                REMOVE_FOG_CONFIG_KEY,
+                Component.translatable("ae2lt.celestweave.config.remove_fog"),
+                ByteTag.valueOf(isFogRemovalEnabled(armor)),
+                booleanChoices(),
+                Component.translatable("ae2lt.celestweave.config.remove_fog.hint")));
+    }
+
+    @Override
+    public boolean setConfig(ItemStack armor, String key, @Nullable Tag value) {
+        if (!REMOVE_FOG_CONFIG_KEY.equals(key) || !(value instanceof ByteTag)) {
+            return false;
+        }
+        return super.setConfig(armor, key, value);
+    }
+
+    public static boolean isFogRemovalEnabled(ItemStack armor) {
+        var options = INSTANCE.getOptions(armor);
+        return !com.moakiee.ae2lt.recipe.compat.LegacyNbtTypes.contains(options, REMOVE_FOG_CONFIG_KEY, Tag.TAG_BYTE)
+                || options.getBooleanOr(REMOVE_FOG_CONFIG_KEY, true);
     }
 
     @Override

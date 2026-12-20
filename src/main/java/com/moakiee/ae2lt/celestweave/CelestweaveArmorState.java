@@ -23,6 +23,7 @@ import com.moakiee.ae2lt.network.CelestweaveSubmoduleActivePacket;
 import com.moakiee.ae2lt.network.FlightInertiaSyncPacket;
 import com.moakiee.ae2lt.network.PhaseLockProtectionSyncPacket;
 import com.moakiee.ae2lt.celestweave.module.FlightSubmodule;
+import com.moakiee.ae2lt.celestweave.module.NightVisionSubmodule;
 import com.moakiee.ae2lt.celestweave.module.PhaseFlightSubmodule;
 import com.moakiee.ae2lt.celestweave.module.PhaseFlightMode;
 import com.moakiee.ae2lt.celestweave.module.PhaseLockSubmodule;
@@ -39,6 +40,8 @@ public final class CelestweaveArmorState {
     public static final int SLOT_CORE = 0;
     public static final int SLOT_COUNT = 1;
     private static volatile boolean CLIENT_FLIGHT_INERTIA = true;
+    private static volatile boolean CLIENT_ELYTRA_ENABLED = true;
+    private static final Set<UUID> CLIENT_FOG_REMOVAL_ACTIVE = ConcurrentHashMap.newKeySet();
     private static volatile PhaseFlightMode CLIENT_PHASE_MODE = PhaseFlightMode.DEFAULT;
     private static volatile UUID CLIENT_PHASE_LOCK_ARMOR_ID = null;
     private static volatile boolean CLIENT_PHASE_LOCK_BLOCK_EXTERNAL_FORCES = false;
@@ -385,6 +388,9 @@ public final class CelestweaveArmorState {
                             serverPlayer,
                             new CelestweaveSubmoduleActivePacket(armorId, submodule.id(), active));
                 }
+                if (NightVisionSubmodule.INSTANCE.id().equals(submodule.id()) && (changed || forceClientSync)) {
+                    syncNightVisionSettingsToClient(serverPlayer, armor);
+                }
                 if (PhaseLockSubmodule.INSTANCE.id().equals(submodule.id()) && (changed || forceClientSync)) {
                     syncPhaseLockProtectionToClient(serverPlayer, armor, armorId, active);
                     // The chest may already have left its slot. Retain its id long enough to send
@@ -524,6 +530,14 @@ public final class CelestweaveArmorState {
 
     // The active-state cache drives client prediction for both creative and phase flight.
     public static void markClientActive(UUID armorId, String submoduleId, boolean active) {
+        if (armorId != null && NightVisionSubmodule.INSTANCE.id().equals(submoduleId)) {
+            if (active) {
+                CLIENT_FOG_REMOVAL_ACTIVE.add(armorId);
+            } else {
+                CLIENT_FOG_REMOVAL_ACTIVE.remove(armorId);
+            }
+            return;
+        }
         if (armorId == null || !isFlightControlModule(submoduleId)) {
             return;
         }
@@ -545,11 +559,13 @@ public final class CelestweaveArmorState {
     }
 
     public static void clearClientActiveCache() {
+        CLIENT_FOG_REMOVAL_ACTIVE.clear();
         if (!CLIENT_FLIGHT_CONTROL_ACTIVE.isEmpty()) {
             CLIENT_FLIGHT_CONTROL_ACTIVE.clear();
             CLIENT_FLIGHT_CONTROL_GENERATION.incrementAndGet();
         }
         CLIENT_FLIGHT_INERTIA = true;
+        CLIENT_ELYTRA_ENABLED = true;
         CLIENT_PHASE_MODE = PhaseFlightMode.DEFAULT;
         CLIENT_PHASE_LOCK_ARMOR_ID = null;
         CLIENT_PHASE_LOCK_BLOCK_EXTERNAL_FORCES = false;
@@ -558,6 +574,7 @@ public final class CelestweaveArmorState {
     public static void forgetSubmoduleActiveCache(UUID armorId) {
         ArmorRuntimeRegistry.clear(armorId);
         if (armorId != null) {
+            CLIENT_FOG_REMOVAL_ACTIVE.remove(armorId);
             if (CLIENT_FLIGHT_CONTROL_ACTIVE.removeIf(key -> key.armorId().equals(armorId))) {
                 CLIENT_FLIGHT_CONTROL_GENERATION.incrementAndGet();
             }
@@ -663,9 +680,27 @@ public final class CelestweaveArmorState {
     public static void setClientFlightSettings(
             UUID armorId,
             boolean inertiaEnabled,
-            PhaseFlightMode phaseMode) {
+            PhaseFlightMode phaseMode,
+            boolean elytraEnabled) {
         CLIENT_FLIGHT_INERTIA = inertiaEnabled;
         CLIENT_PHASE_MODE = phaseMode;
+        CLIENT_ELYTRA_ENABLED = elytraEnabled;
+    }
+
+    public static boolean getClientElytraEnabled() {
+        return CLIENT_ELYTRA_ENABLED;
+    }
+
+    public static boolean isClientFogRemovalActive() {
+        return !CLIENT_FOG_REMOVAL_ACTIVE.isEmpty();
+    }
+
+    public static void syncNightVisionSettingsToClient(ServerPlayer player, ItemStack armor) {
+        PacketDistributor.sendToPlayer(player, new CelestweaveSubmoduleActivePacket(
+                ensureArmorId(armor),
+                NightVisionSubmodule.INSTANCE.id(),
+                isSubmoduleRuntimeActive(armor, NightVisionSubmodule.INSTANCE.id())
+                        && NightVisionSubmodule.isFogRemovalEnabled(armor)));
     }
 
     public static boolean getClientFlightInertia() {
@@ -720,7 +755,9 @@ public final class CelestweaveArmorState {
                 phaseFlightActive && AE2LTCommonConfig.overloadArmorPhaseFlightEnabled()
                         ? PhaseFlightSubmodule.selectedPhaseMode(flightArmor)
                         : PhaseFlightMode.OFF,
-                flightLockActive));
+                flightLockActive,
+                flightActive && FlightSubmodule.isElytraEnabled(flightArmor)
+                        || phaseFlightActive && PhaseFlightSubmodule.isElytraEnabled(flightArmor)));
     }
 
     public static void syncFlightSettingsToClient(ServerPlayer player) {
