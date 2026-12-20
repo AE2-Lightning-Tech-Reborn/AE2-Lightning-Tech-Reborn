@@ -227,18 +227,22 @@ public final class BigCraftingService {
                 return;
             }
             if (job.waitingForMaterials()) return;
+            // Honor a previously accepted timed batch before switching execution modes.
+            if (job.readyAt >= 0) {
+                if (now < job.readyAt) return;
+                if (job.streamingBlock) job.commitMatrixStep();
+                else job.commitBlock();
+                changed();
+            }
+            if (!job.returning && host.isInstantCraftingEnabled()) {
+                if (!job.settleRemaining()) return;
+                changed();
+            }
+        }
+        if (!job.returning) {
             var matrices = new MatrixTargets();
             var exactTargets = new UselessBigIntegerCompat.Discovery(host.getGrid());
             while (!job.returning && !job.suspended && !job.dispatchFailed) {
-                // Old saves may contain an already accepted timed matrix batch. Complete it once,
-                // preserving its deadline; new matrix dispatches settle below in this same tick.
-                if (job.readyAt >= 0) {
-                    if (now < job.readyAt) return;
-                    if (job.streamingBlock) job.commitMatrixStep();
-                    else job.commitBlock();
-                    changed();
-                    continue;
-                }
                 if (job.streamingBlock && job.advanceStreaming()) {
                     rejectedProviders.clear();
                     changed();
@@ -329,7 +333,7 @@ public final class BigCraftingService {
 
     private boolean readyForProvider(BigCraftingJob order) {
         return job == order && order != null && !order.returning && !order.suspended
-                && !order.dispatchFailed && order.readyAt < 0 && available()
+                && !order.dispatchFailed && order.readyAt < 0 && available() && !host.isInstantCraftingEnabled()
                 && host.getLevel() != null && !budget.exhausted(host.getLevel().getGameTime())
                 && order.acceptedStep < order.current().steps().size()
                 && order.remainingStepCopies().signum() > 0;

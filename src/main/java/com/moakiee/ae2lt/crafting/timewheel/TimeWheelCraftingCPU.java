@@ -25,10 +25,10 @@ import appeng.api.stacks.GenericStack;
 
 public final class TimeWheelCraftingCPU implements ICraftingCPU, ProviderOrderPriorities.Order {
     private final TimeWheelCraftingCpuHost host;
-    private final long storageBytes;
-    private final int coProcessors;
-    private final long maxCopiesPerTick;
-    private final boolean unboundedBatch;
+    private long storageBytes;
+    private int coProcessors;
+    private long maxCopiesPerTick;
+    private boolean unboundedBatch;
     private final Ae2LtTimeWheelCraftingCpuLogic craftingLogic = new Ae2LtTimeWheelCraftingCpuLogic(this);
 
     private GenericStack finalOutput;
@@ -39,6 +39,11 @@ public final class TimeWheelCraftingCPU implements ICraftingCPU, ProviderOrderPr
                                 long maxCopiesPerTick,
                                 boolean unboundedBatch) {
         this.host = host;
+        setLimits(storageBytes, coProcessors, maxCopiesPerTick, unboundedBatch);
+    }
+
+    /** The owning pool's limits changed while this order was running. */
+    void setLimits(long storageBytes, int coProcessors, long maxCopiesPerTick, boolean unboundedBatch) {
         this.storageBytes = storageBytes;
         this.coProcessors = coProcessors;
         this.maxCopiesPerTick = Math.max(1L, maxCopiesPerTick);

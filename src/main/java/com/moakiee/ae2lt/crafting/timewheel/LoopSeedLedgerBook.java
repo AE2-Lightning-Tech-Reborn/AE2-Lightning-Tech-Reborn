@@ -652,6 +652,31 @@ final class LoopSeedLedgerBook {
         return Map.copyOf(result);
     }
 
+    /** A partially fired cycle may currently own an intermediate instead of its startup seed. */
+    @Nullable KeyCounter terminalSeeds(List<ExecuteLoopPattern> remaining,
+            java.util.function.ToLongFunction<ExecuteLoopPattern> copies) {
+        var amounts = new HashMap<AEKey, BigInteger>();
+        for (var account : ledgers.values()) {
+            account.forEach((key, n) -> amounts.merge(key, BigInteger.valueOf(n), BigInteger::add));
+        }
+        for (var pattern : remaining) {
+            var count = BigInteger.valueOf(copies.applyAsLong(pattern));
+            for (var seed : pattern.inputSeed()) {
+                amounts.merge(seed.getKey(), count.multiply(BigInteger.valueOf(-seed.getLongValue())), BigInteger::add);
+            }
+            for (var seed : pattern.outputSeed()) {
+                amounts.merge(seed.getKey(), count.multiply(BigInteger.valueOf(seed.getLongValue())), BigInteger::add);
+            }
+        }
+        var seeds = new KeyCounter();
+        for (var entry : amounts.entrySet()) {
+            var n = entry.getValue();
+            if (n.signum() < 0 || n.bitLength() > 63) return null;
+            if (n.signum() > 0) seeds.add(entry.getKey(), n.longValueExact());
+        }
+        return seeds;
+    }
+
     private void adjust(UUID consumer, AEKey key, long delta) {
         if (consumer == null || key == null || delta == 0) return;
         var ledger = ledgers.computeIfAbsent(consumer, ignored -> new LinkedHashMap<>());

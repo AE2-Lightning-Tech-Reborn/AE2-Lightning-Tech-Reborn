@@ -16,6 +16,15 @@ public interface TimeWheelCraftingCpuPoolHost
     TimeWheelCraftingCpuPool getTimeWheelCraftingCpuPool();
 
     /**
+     * Temporary limits sampled each tick. Returning null restores the configured limits.
+     * When capacity shrinks, orders that no longer fit are cancelled in submission order.
+     */
+    @Nullable
+    default CpuInternalCoreProfile temporaryCpuProfile() {
+        return null;
+    }
+
+    /**
      * Opt in to a pool-owned exact service for a fixed-profile, standalone CPU.
      * Called during pool construction. The host ticks and persists the service
      * returned by BigCraftingMenus.service(pool) alongside its ordinary jobs.
