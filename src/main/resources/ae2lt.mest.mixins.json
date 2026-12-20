@@ -8,8 +8,7 @@
     "EmbeddedStorageMenuMixin",
     "EmbeddedMenuActionsMixin",
     "MestMenuMixin",
-    "EmbeddedPickAllMixin",
-    "MestReservedBlankMixin"
+    "EmbeddedPickAllMixin"
   ],
   "client": [
     "MestScreenMixin",

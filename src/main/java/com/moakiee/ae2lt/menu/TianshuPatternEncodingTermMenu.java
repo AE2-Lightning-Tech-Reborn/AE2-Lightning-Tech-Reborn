@@ -2426,6 +2426,10 @@ public class TianshuPatternEncodingTermMenu extends PatternEncodingTermMenu impl
     }
 
     private boolean stageNetworkBlankPattern() {
+        if (this instanceof com.moakiee.ae2lt.menu.extension.EmbeddedTerminalMenu embedded
+                && embedded.stageSharedBlankPattern(getSlots(SlotSemantics.ENCODED_PATTERN).getFirst())) {
+            return true;
+        }
         var encodedInventory = tianshuHost.getLogic().getEncodedPatternInv();
         if (!encodedInventory.getStackInSlot(0).isEmpty() || !getLinkStatus().connected()) return false;
         var blankPatternKey = AEItemKey.of(AEItems.BLANK_PATTERN.asItem());
