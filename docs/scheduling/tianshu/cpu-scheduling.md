@@ -1,13 +1,13 @@
 # 天枢 CPU 调度与推送机制
 
-[返回总览](README.md) · [普通供应器自适应倍增](normal-provider-adaptive-batch.md) · [自适应探测](adaptive-probing.md) · [基准复现与结果](benchmarks.md)
+[返回总览](README.md) · [自适应探测](adaptive-probing.md) · [基准复现与结果](benchmarks.md)
 
 作用范围限定在 AE2LT 侧 `crafting.timewheel` 包，不修改 Thunderbolt 核心源码或原版 AE2 `CraftingCpuLogic`，同时保持 `ExecutionInputAllocator`、闭环种子账本（`LoopSeedLedgerBook`）与 `OverloadCpuStateManager` 的安全不变量。
 
 ## 一、池级自适应 Quantum 与每 Tick 维护拆分
 
 - **自适应 Quantum（[ProductiveDispatchScheduler.java](../../../src/main/java/com/moakiee/ae2lt/crafting/timewheel/ProductiveDispatchScheduler.java)）**：`TimeWheelCraftingCpuPool` 使用 `runAdaptive(total, 32, 512, ...)`。Discovery 阶段每台活跃虚拟 CPU 仍先试探 1 次以防新作业饥饿；Round-Robin 阶段若仅 1 个活跃候选则一次性直通吃满剩余预算，多候选按 `clamp(remaining / activeCount, 32, 512)` 公平分配。
-- **零分配复用（[TimeWheelCraftingCpuPool.java](../../../src/main/java/com/moakiee/ae2lt/crafting/timewheel/TimeWheelCraftingCpuPool.java)）**：`ScheduledCpu` 内联至 `PoolEntry` 并复用 `scheduledCpusScratch`，同时维护 `adapterEpoch` 供控制器开关热切换时失效任务缓存。
+- **零分配复用（[TimeWheelCraftingCpuPool.java](../../../src/main/java/com/moakiee/ae2lt/crafting/timewheel/TimeWheelCraftingCpuPool.java)）**：`ScheduledCpu` 内联至 `PoolEntry` 并复用 `scheduledCpusScratch`；注册适配器解析缓存按 tick 和 CPU 池生命周期清理。
 - **每 Tick 维护拆分（[Ae2LtTimeWheelCraftingCpuLogic.java](../../../src/main/java/com/moakiee/ae2lt/crafting/timewheel/Ae2LtTimeWheelCraftingCpuLogic.java)）**：
   - `beginPhysicalSchedulingTick(now)`：同一 tick 仅执行一次前置交付维护（`resolvePendingLoad` / `flush*` / `recoverTerminal`）与 `prepareScheduler()`；若当前时间轮槽为空直接短路返回 `false`。
   - `dispatchPhysicalQuantum(...)`：同 tick 多次回访直接进入 `executeCraftingBudgeted`。
@@ -36,6 +36,6 @@
 
 ## 六、跨 Tick 缓存、无线产线防误伤与首单预热
 
-- **拆分非批量与本 Tick 饱和缓存**：跨 tick `nonBatchTasks` 绑定 `providerRevision + adapterEpoch + overloadedToggleEpoch`，且仅在 `!result.sawBatchProvider()` 时写入（启用普通供应器倍增后不永久跳过动态模式变化的普通供应器）；当 `result.sawBatchProvider() && !result.shouldRetryBatchThisTick()` 时只记入每 tick 清零的 `batchExhaustedThisTick`，避免已饱和的批量/无线供应器落入 `pushBulkForTask` 单份重推而误触发 5 tick 拒收退避。
+- **拆分非批量与本 Tick 饱和缓存**：跨 tick `nonBatchTasks` 绑定 `providerRevision + overloadedToggleEpoch`；当 `result.sawBatchProvider() && !result.shouldRetryBatchThisTick()` 时只记入每 tick 清零的 `batchExhaustedThisTick`，避免已饱和的批量/无线供应器落入 `pushBulkForTask` 单份重推而误触发 5 tick 拒收退避。
 - **无线批量唤醒对齐**：新增 `earliestBatchedWirelessDelay` 结合 `DispatchFairnessScheduler` 的 O(1) `nextWakeTick` 对齐无线供应器下一次唤醒 tick；`CraftingDispatch` 仅在遇到 `DeferredCraftingProvider` 或访问延迟输出槽时惰性激活。
 - **首单冷启动预热**：`TimeWheelCraftingCpuPool` 构造时调用 `Ae2LtTimeWheelCraftingCpuLogic.preloadSubmitClasses()`，提前完成热路径类初始化、`SecureRandom` 预热及零副作用 2-task `TimeWheelJob` / `LambdaMetafactory` 引导，消除首单提交 30–70 ms 的一次性尖刺。

@@ -1,10 +1,7 @@
 package com.moakiee.ae2lt.mixin;
 
-import java.util.WeakHashMap;
-
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 
@@ -20,10 +17,8 @@ import net.minecraft.world.level.Level;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.GenericStack;
 import appeng.helpers.patternprovider.PatternProviderLogic;
-import com.moakiee.ae2lt.logic.provider.NormalProviderAdaptiveBatchEngine;
 import com.moakiee.ae2lt.logic.provider.OverloadedPatternProviderLogic;
 import com.moakiee.ae2lt.overload.runtime.pattern.OverloadedProviderOnlyPatternDetails;
-import com.moakiee.thunderbolt.api.crafting.batch.IBatchCraftingProvider;
 
 /**
  * Keeps overload patterns out of normal AE2 pattern providers.
@@ -32,19 +27,7 @@ import com.moakiee.thunderbolt.api.crafting.batch.IBatchCraftingProvider;
  * accepts these patterns.
  */
 @Mixin(PatternProviderLogic.class)
-public abstract class PatternProviderLogicMixin implements NormalProviderAdaptiveBatchEngine.EndpointHost {
-    @Unique
-    private WeakHashMap<NormalProviderAdaptiveBatchEngine, IBatchCraftingProvider> ae2lt$batchEndpoints;
-
-    @Override
-    public IBatchCraftingProvider ae2lt$batchEndpoint(NormalProviderAdaptiveBatchEngine engine) {
-        if (ae2lt$batchEndpoints == null) {
-            ae2lt$batchEndpoints = new WeakHashMap<>();
-        }
-        return ae2lt$batchEndpoints.computeIfAbsent(engine,
-                ignored -> NormalProviderAdaptiveBatchEngine.createEndpoint((PatternProviderLogic) (Object) this));
-    }
-
+public abstract class PatternProviderLogicMixin {
     @WrapOperation(
             method = "updatePatterns",
             at = @At(

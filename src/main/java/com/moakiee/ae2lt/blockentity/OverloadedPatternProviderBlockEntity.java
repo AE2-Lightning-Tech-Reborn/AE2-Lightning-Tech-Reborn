@@ -99,7 +99,7 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
     private BlockingMode blockingMode = BlockingMode.NORMAL;
     private boolean filteredImport = false;
     private boolean machineAdaptationEnabled = true;
-    private boolean adaptiveBatchEnabled = false;
+    private boolean adaptiveBatchEnabled = true;
     private int machineParallelism = 1;
 
     /** Active wireless connection records. */
