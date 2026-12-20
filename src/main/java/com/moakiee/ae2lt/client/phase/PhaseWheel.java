@@ -247,7 +247,7 @@ final class PhaseWheel extends Screen {
         if (sector.hub()) {
             int direction = sector.form() ? -1 : 1;
             graphics.renderItem(sector.icon(), -8, direction * (sector.outer() - 11) - 8);
-            graphics.drawCenteredString(font, sector.form() ? "AUTO" : sector.title().getString(),
+            graphics.drawCenteredString(font, sector.title().getString(),
                     0, direction * (DEAD_ZONE + 8) - 4, color);
             return;
         }

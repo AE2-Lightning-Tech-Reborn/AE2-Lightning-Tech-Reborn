@@ -289,11 +289,19 @@ public final class TiangongItem extends Item implements DeviceItem {
             lines.add(EnergyText.storedFe(RailgunEnergyBuffer.read(stack), RailgunEnergyBuffer.capacity(stack)));
         }
         if (form == Form.TRIDENT) lines.add(Component.translatable("ae2lt.tiangong.thrown"));
-        lines.add(Component.translatable("ae2lt.phase.time", ToolSettings.formatA(settings.a()), settings.b()).withStyle(ChatFormatting.GRAY));
+        if (flag.isAdvanced()) {
+            lines.add(Component.translatable("ae2lt.phase.time", ToolSettings.formatA(settings.a()), settings.b())
+                    .withStyle(ChatFormatting.GRAY));
+        }
         PhaseTooltip.append(stack, context, lines);
+        if (!Gear.TOOL.hasCore(stack)) {
+            lines.add(Component.translatable("ae2lt.tiangong.install_core").withStyle(ChatFormatting.YELLOW));
+            return;
+        }
+        var wheel = Component.keybind("key.ae2lt.phase_wheel").withStyle(ChatFormatting.YELLOW);
         lines.add(Component.translatable("ae2lt.tiangong.hint",
-                Component.keybind("key.ae2lt.open_config").withStyle(ChatFormatting.YELLOW),
-                Component.keybind("key.ae2lt.phase_wheel").withStyle(ChatFormatting.YELLOW))
+                Component.keybind("key.ae2lt.open_config").withStyle(ChatFormatting.YELLOW), wheel)
                 .withStyle(ChatFormatting.GRAY));
+        lines.add(Component.translatable("ae2lt.tiangong.reset", wheel).withStyle(ChatFormatting.GRAY));
     }
 }
