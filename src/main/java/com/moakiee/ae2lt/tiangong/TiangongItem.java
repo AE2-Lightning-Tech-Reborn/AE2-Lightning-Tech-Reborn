@@ -289,7 +289,7 @@ public final class TiangongItem extends Item implements DeviceItem {
             lines.add(EnergyText.storedFe(RailgunEnergyBuffer.read(stack), RailgunEnergyBuffer.capacity(stack)));
         }
         if (form == Form.TRIDENT) lines.add(Component.translatable("ae2lt.tiangong.thrown"));
-        lines.add(Component.translatable("ae2lt.phase.time", settings.a(), settings.b()).withStyle(ChatFormatting.GRAY));
+        lines.add(Component.translatable("ae2lt.phase.time", ToolSettings.formatA(settings.a()), settings.b()).withStyle(ChatFormatting.GRAY));
         PhaseTooltip.append(stack, context, lines);
         lines.add(Component.translatable("ae2lt.tiangong.hint",
                 Component.keybind("key.ae2lt.open_config").withStyle(ChatFormatting.YELLOW),

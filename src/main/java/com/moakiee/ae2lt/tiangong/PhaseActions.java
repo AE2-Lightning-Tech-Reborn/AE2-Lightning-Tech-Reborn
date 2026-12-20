@@ -95,7 +95,7 @@ public final class PhaseActions {
 
     boolean usable(Gear gear) {
         var source = sources.get(gear);
-        return source != null && source.bank() != null;
+        return source != null && source.bank() != null && gear.hasCore(equipment.get(gear));
     }
 
     List<ItemStack> stock(Gear gear) {
@@ -127,7 +127,9 @@ public final class PhaseActions {
         for (var entry : targets.entrySet()) {
             Gear gear = entry.getKey();
             if (!usable(gear)) {
-                missing.add(Component.translatable("ae2lt.phase.no_gear", gear.item().getDescription()));
+                missing.add(equipment.containsKey(gear) && !gear.hasCore(equipment.get(gear))
+                        ? gear.item().getDescription().copy().append(" · ").append(PhaseSession.tr("core_first"))
+                        : Component.translatable("ae2lt.phase.no_gear", gear.item().getDescription()));
                 continue;
             }
             var result = PhaseResolver.resolve(player.registryAccess(), gear, equipment.get(gear), entry.getValue(),

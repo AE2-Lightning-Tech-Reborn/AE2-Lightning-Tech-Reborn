@@ -45,6 +45,7 @@ public final class PhaseStorage extends SavedData {
         String ownerName;
         int frequency;
         final List<ItemStack> originals = new ArrayList<>();
+        private int[] positions = new int[0];
         // Keep raw records for missing optional mods until the registry can decode them again.
         final List<CompoundTag> unavailable = new ArrayList<>();
         final Map<UUID, PhaseProfile> profiles = new LinkedHashMap<>();
@@ -65,6 +66,31 @@ public final class PhaseStorage extends SavedData {
 
         public PhaseProfile profile(ServerPlayer player) {
             return profiles.computeIfAbsent(player.getUUID(), id -> new PhaseProfile());
+        }
+
+        int slotCount() {
+            return Math.max(CAPACITY, originals.size() + unavailable.size());
+        }
+
+        int position(int index) {
+            return positions.length == originals.size() ? positions[index] : index;
+        }
+
+        void replaceSlots(List<ItemStack> slots) {
+            originals.clear();
+            int limit = slots.size() - unavailable.size();
+            positions = java.util.stream.IntStream.range(0, limit).filter(index -> !slots.get(index).isEmpty()).toArray();
+            for (int index : positions) originals.add(slots.get(index).copy());
+        }
+
+        private void loadPositions(int[] saved) {
+            if (saved.length != originals.size()) return;
+            int previous = -1;
+            for (int slot : saved) {
+                if (slot <= previous || slot >= slotCount() - unavailable.size()) return;
+                previous = slot;
+            }
+            positions = saved;
         }
 
         boolean canDeposit(ItemStack stack) {
@@ -197,6 +223,7 @@ public final class PhaseStorage extends SavedData {
             }
             originals.addAll(bank.unavailable);
             data.put("originals", originals);
+            if (bank.positions.length == bank.originals.size()) data.putIntArray("original_slots", bank.positions);
             var profiles = new CompoundTag();
             for (var profile : bank.profiles.entrySet()) {
                 String key = profile.getKey().toString();
@@ -247,6 +274,7 @@ public final class PhaseStorage extends SavedData {
                 if (stack.isPresent()) bank.originals.add(stack.get());
                 else bank.unavailable.add((CompoundTag) entry.copy());
             }
+            bank.loadPositions(data.getIntArray("original_slots"));
             for (String section : List.of("profiles", "unreadable_profiles")) {
                 var profiles = data.getCompound(section);
                 for (String player : profiles.getAllKeys()) {

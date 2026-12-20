@@ -118,7 +118,7 @@ public final class RailgunFireService {
         }
         RailgunModuleEntries mods = RailgunModuleStorage.effective(stack);
         if (!mods.hasCore()) {
-            sendFail(player, "ae2lt.railgun.core_required");
+            if (player != null) player.displayClientMessage(RailgunModuleStorage.missingCoreModuleMessage(stack), true);
             return;
         }
         var bound = RailgunBinding.resolve(stack, player);

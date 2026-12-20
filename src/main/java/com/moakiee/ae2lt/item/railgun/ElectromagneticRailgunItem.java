@@ -78,8 +78,7 @@ public class ElectromagneticRailgunItem extends Item implements IMenuItem, Devic
         }
         if (!hasOverloadCoreModule(stack)) {
             if (!level.isClientSide) {
-                player.displayClientMessage(
-                        Component.translatable("ae2lt.railgun.core_required"), true);
+                player.displayClientMessage(RailgunModuleStorage.missingCoreModuleMessage(stack), true);
             }
             return InteractionResultHolder.fail(stack);
         }
@@ -131,7 +130,7 @@ public class ElectromagneticRailgunItem extends Item implements IMenuItem, Devic
         if (!hasOverloadCoreModule(stack)) {
             stack.remove(ModDataComponents.RAILGUN_CHARGE_TICKS.get());
             player.stopUsingItem();
-            player.displayClientMessage(Component.translatable("ae2lt.railgun.core_required"), true);
+            player.displayClientMessage(RailgunModuleStorage.missingCoreModuleMessage(stack), true);
             return;
         }
         long current = stack.getOrDefault(ModDataComponents.RAILGUN_CHARGE_TICKS.get(), 0L);

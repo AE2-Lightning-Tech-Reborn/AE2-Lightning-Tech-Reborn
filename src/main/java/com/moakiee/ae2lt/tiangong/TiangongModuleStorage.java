@@ -38,7 +38,7 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
 
     @Override
     public boolean canInstallOne(ItemStack device, ItemStack candidate) {
-        if (device.isEmpty() || candidate == null || candidate.isEmpty()
+        if (!Gear.TOOL.hasCore(device) || candidate == null || candidate.isEmpty()
                 || device.has(ModDataComponents.PHASE_OWNER) || candidate.is(ModItems.PHASE_MODULE)) return false;
         String id = moduleTypeId(candidate);
         if (!simpleModule(candidate) && !candidate.is(ModItems.ENCHANTMENT_MODULE)) return false;

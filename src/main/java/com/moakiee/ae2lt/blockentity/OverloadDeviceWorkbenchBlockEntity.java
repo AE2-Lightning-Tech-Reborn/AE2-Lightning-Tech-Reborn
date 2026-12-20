@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.blockentity;
 
 import java.util.List;
+import java.util.UUID;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -8,6 +9,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -26,13 +28,17 @@ import appeng.util.inv.InternalInventoryHost;
 
 import com.moakiee.ae2lt.blockentity.workbench.DeviceWorkbenchAdapter;
 import com.moakiee.ae2lt.blockentity.workbench.DeviceWorkbenchAdapters;
-import com.moakiee.ae2lt.registry.ModDataComponents;
-import com.moakiee.ae2lt.tiangong.ModuleInventory;
-import com.moakiee.ae2lt.tiangong.PhaseResolver;
 import com.moakiee.ae2lt.blockentity.workbench.StructuralSlotSpec;
 import com.moakiee.ae2lt.menu.OverloadDeviceWorkbenchMenu;
 import com.moakiee.ae2lt.registry.ModBlockEntities;
 import com.moakiee.ae2lt.registry.ModBlocks;
+import com.moakiee.ae2lt.registry.ModDataComponents;
+import com.moakiee.ae2lt.registry.ModItems;
+import com.moakiee.ae2lt.tiangong.Gear;
+import com.moakiee.ae2lt.tiangong.ModuleInventory;
+import com.moakiee.ae2lt.tiangong.PhaseResolver;
+import com.moakiee.ae2lt.tiangong.PhaseRuntime;
+import com.moakiee.ae2lt.tiangong.PhaseSession;
 
 public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
         implements InternalInventoryHost, IWirelessAccessPoint {
@@ -145,13 +151,20 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
                 : adapter.getStructuralSlot(getInstalledDevice(), registries, spec);
     }
 
+    public boolean coreLocked(HolderLookup.Provider registries) {
+        var device = getInstalledDevice();
+        var gear = Gear.of(device);
+        return gear != null && gear.hasCore(device)
+                && (device.has(ModDataComponents.PHASE_OWNER) || PhaseSession.hasEntityModules(device, registries));
+    }
+
     public boolean canPlaceStructural(
             HolderLookup.Provider registries,
             StructuralSlotSpec spec,
             ItemStack stack) {
         var adapter = currentAdapter();
         return adapter != null
-                && !getInstalledDevice().has(ModDataComponents.PHASE_OWNER)
+                && !coreLocked(registries)
                 && adapter.canPlaceStructural(getInstalledDevice(), registries, spec, stack);
     }
 
@@ -160,7 +173,7 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
             StructuralSlotSpec spec,
             ItemStack stack) {
         var adapter = currentAdapter();
-        if (adapter == null) {
+        if (adapter == null || coreLocked(registries)) {
             return;
         }
         adapter.setStructuralSlot(getInstalledDevice(), registries, spec, stack);
@@ -173,7 +186,7 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
             StructuralSlotSpec spec,
             int amount) {
         var adapter = currentAdapter();
-        if (adapter == null || amount <= 0) {
+        if (adapter == null || amount <= 0 || coreLocked(registries)) {
             return ItemStack.EMPTY;
         }
         var removed = adapter.removeStructuralSlot(getInstalledDevice(), registries, spec, amount);
@@ -191,6 +204,7 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
             ItemStack carried) {
         var adapter = currentAdapter();
         return adapter != null
+                && !coreLocked(registries)
                 && adapter.mayPickupStructural(getInstalledDevice(), registries, spec, player, carried);
     }
 
@@ -199,22 +213,61 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
         var device = getInstalledDevice();
         if (adapter == null) return List.of();
         var modules = new java.util.ArrayList<>(adapter.listModuleEntries(device, registries));
-        if (!device.is(com.moakiee.ae2lt.registry.ModItems.TIANGONG)) modules.addAll(ModuleInventory.installed(device));
+        if (!device.is(ModItems.TIANGONG)) modules.addAll(ModuleInventory.installed(device));
+        var phase = phaseModule(device);
+        if (!phase.isEmpty()) modules.addFirst(phase);
         return modules;
+    }
+
+    private static boolean phaseDevice(ItemStack device) {
+        return device.getCount() == 1 && Gear.of(device) != null && !device.has(ModDataComponents.PHASE_LOCK_PROJECTION_LINK);
+    }
+
+    private static ItemStack phaseModule(ItemStack device) {
+        if (!device.has(ModDataComponents.PHASE_OWNER) || !phaseDevice(device)) return ItemStack.EMPTY;
+        if (!device.has(ModDataComponents.MODULE_CONTENTS)) return ModItems.PHASE_MODULE.toStack();
+        var originals = ModuleInventory.contents(device);
+        if (originals.size() != 1) return ItemStack.EMPTY;
+        var module = originals.getFirst();
+        return module.is(ModItems.PHASE_MODULE) && module.getCount() == 1 ? module : ItemStack.EMPTY;
     }
 
     public boolean canInstallOneModule(HolderLookup.Provider registries, ItemStack candidate) {
         var adapter = currentAdapter();
         var device = getInstalledDevice();
         if (adapter == null || candidate == null || candidate.isEmpty() || device.has(ModDataComponents.PHASE_OWNER)) return false;
-        if (ModuleInventory.managed(candidate)) return com.moakiee.ae2lt.tiangong.Gear.of(device) != null
+        if (candidate.is(ModItems.PHASE_MODULE)) return isPhaseWorkbench() && phaseDevice(device)
+                && Gear.of(device).hasCore(device) && !device.has(ModDataComponents.MODULE_CONTENTS) && !PhaseSession.hasEntityModules(device, registries);
+        if (ModuleInventory.managed(candidate)) return Gear.of(device) != null
                 && ModuleInventory.canInstall(device, candidate);
         return adapter.canInstallOne(device, registries, candidate);
     }
 
+    public boolean installPhaseModule(ServerPlayer player, ItemStack device, UUID bank, ItemStack module) {
+        if (device != getInstalledDevice() || !module.is(ModItems.PHASE_MODULE) || module.getCount() != 1
+                || !canInstallOneModule(player.registryAccess(), module)
+                || bank == null || !bank.equals(PhaseSession.moduleBank(player, this))) return false;
+        PhaseSession.initializeModuleProfile(player, bank, device);
+        ModuleInventory.setContents(device, List.of(module.split(1)));
+        device.set(ModDataComponents.PHASE_OWNER, bank);
+        saveChangedInventory(deviceInventory);
+        return true;
+    }
+
+    public ItemStack uninstallPhaseModule(ServerPlayer player, ItemStack device) {
+        if (device != getInstalledDevice() || !PhaseSession.canAccessModule(player, this)) return ItemStack.EMPTY;
+        var module = phaseModule(device);
+        if (module.isEmpty()) return ItemStack.EMPTY;
+        device.remove(ModDataComponents.MODULE_CONTENTS);
+        device.remove(ModDataComponents.PHASE_OWNER);
+        PhaseRuntime.clear(device);
+        saveChangedInventory(deviceInventory);
+        return module;
+    }
+
     public boolean installOneModule(HolderLookup.Provider registries, ItemStack candidate) {
         var adapter = currentAdapter();
-        if (adapter == null || candidate == null || candidate.isEmpty()) {
+        if (adapter == null || candidate == null || candidate.isEmpty() || candidate.is(ModItems.PHASE_MODULE)) {
             return false;
         }
         var device = getInstalledDevice();
@@ -264,13 +317,13 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
 
     public String moduleTypeId(ItemStack stack) {
         var adapter = currentAdapter();
-        if (ModuleInventory.managed(stack)) return PhaseResolver.id(stack);
+        if (stack.is(ModItems.PHASE_MODULE) || ModuleInventory.managed(stack)) return PhaseResolver.id(stack);
         return adapter == null ? "" : adapter.moduleTypeId(stack);
     }
 
     public int moduleMaxInstallAmount(ItemStack stack) {
         var adapter = currentAdapter();
-        if (ModuleInventory.managed(stack)) return 1;
+        if (stack.is(ModItems.PHASE_MODULE) || ModuleInventory.managed(stack)) return 1;
         return adapter == null ? 0 : adapter.maxInstallAmount(stack);
     }
 

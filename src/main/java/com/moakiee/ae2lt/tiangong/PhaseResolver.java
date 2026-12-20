@@ -12,6 +12,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
@@ -19,7 +20,6 @@ import com.moakiee.ae2lt.celestweave.state.CelestweaveModuleContainer;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleEntries;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
 import com.moakiee.ae2lt.item.railgun.RailgunSettings;
-import com.moakiee.ae2lt.item.railgun.RailgunStructuralCore;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.tiangong.PhaseProfile.Setup;
@@ -42,10 +42,30 @@ public final class PhaseResolver {
     }
 
     public record Result(Setup actual, ItemEnchantments levels, CelestweaveModuleContainer armor,
-                         RailgunModuleEntries gun, List<Component> missing) {}
+                         RailgunModuleEntries gun, List<Component> missing, double minimumA) {
+        public ToolSettings mining() {
+            return actual.tool().forMining(minimumA);
+        }
+    }
+
+    static double minimumA(PhaseActions context) {
+        return resolve(context.player.registryAccess(), Gear.TOOL, context.equipment.get(Gear.TOOL),
+                context.current(Gear.TOOL), context.stock(Gear.TOOL), context.books(Gear.TOOL)).minimumA();
+    }
+
+    static double minimumA(ItemEnchantments levels, boolean constant) {
+        for (var entry : levels.entrySet()) {
+            if (entry.getKey().is(Enchantments.EFFICIENCY)) return ToolSettings.minimumA(entry.getIntValue(), constant);
+        }
+        return ToolSettings.minimumA(0, constant);
+    }
 
     public static Result resolve(HolderLookup.Provider registries, Gear gear, ItemStack stack, Setup target,
                                  List<ItemStack> stock, ItemEnchantments books) {
+        if (!gear.hasCore(stack)) {
+            return new Result(Setup.DEFAULT, ItemEnchantments.EMPTY, CelestweaveModuleContainer.EMPTY,
+                    RailgunModuleEntries.EMPTY, List.of(ModItems.ULTIMATE_OVERLOAD_CORE.get().getDescription()), ToolSettings.BASE_A);
+        }
         var missing = new ArrayList<Component>();
         ToolSettings tool = target.tool();
         if (gear == Gear.TOOL && tool.hasUnsupportedForm()) {
@@ -57,9 +77,9 @@ public final class PhaseResolver {
             missing.add(required.getDescription());
             tool = tool.withForm(Form.AUTO);
         }
-        if (gear == Gear.TOOL && tool.a() == 0 && stock.stream().noneMatch(s -> s.is(ModItems.CONSTANT_MINING_MODULE))) {
+        boolean constant = gear == Gear.TOOL && stock.stream().anyMatch(s -> s.is(ModItems.CONSTANT_MINING_MODULE));
+        if (gear == Gear.TOOL && tool.a() == 0 && !constant) {
             missing.add(Component.translatable("ae2lt.tiangong.constant_missing"));
-            tool = new ToolSettings(tool.form(), tool.mining(), tool.use(), 1, tool.b(), tool.enabled(), tool.minimum());
         }
         var local = stack.has(ModDataComponents.PHASE_OWNER) ? ItemEnchantments.EMPTY
                 : stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY);
@@ -85,14 +105,10 @@ public final class PhaseResolver {
         var projected = stack.copy();
         projected.remove(ModDataComponents.PHASE_ARMOR);
         projected.remove(ModDataComponents.PHASE_GUN);
-        if (gear == Gear.GUN && stack.has(ModDataComponents.PHASE_OWNER)
-                && stock.stream().anyMatch(item -> item.is(ModItems.RAILGUN_MODULE_CORE))) {
-            RailgunStructuralCore.setCore(projected, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
-        }
+        projected.remove(ModDataComponents.PHASE_OWNER);
         if (gear == Gear.TOOL) {
             projected.remove(ModDataComponents.RAILGUN_MODULE_ENTRIES);
             if (stock.stream().anyMatch(s -> s.is(ModItems.RAILGUN_FORM_MODULE))) {
-                RailgunStructuralCore.setCore(projected, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
                 RailgunModuleStorage.INSTANCE.installOne(projected, ModItems.RAILGUN_MODULE_CORE.toStack());
             }
         }
@@ -123,10 +139,11 @@ public final class PhaseResolver {
             else missing.add(Component.literal("Apotheosis"));
         }
         var actual = new Setup(tool, target.modules(), options, target.gun());
-        return new Result(actual, PhaseEnchantments.resolve(gear, tool, books, local,
-                stack.getOrDefault(net.minecraft.core.component.DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY)),
+        var levels = PhaseEnchantments.resolve(gear, tool, books, local,
+                stack.getOrDefault(net.minecraft.core.component.DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY));
+        return new Result(actual, levels,
                 projected.getOrDefault(ModDataComponents.CELESTWEAVE_MODULES, CelestweaveModuleContainer.EMPTY),
-                RailgunModuleStorage.entryData(projected), missing);
+                RailgunModuleStorage.entryData(projected), missing, minimumA(levels, constant));
     }
 
     private static Map<String, String> validateOptions(ItemStack stack, HolderLookup.Provider registries,
@@ -197,7 +214,7 @@ public final class PhaseResolver {
     public static void publish(HolderLookup.Provider registries, Gear gear, ItemStack stack, Result result) {
         Setup actual = result.actual();
         stack.set(ModDataComponents.PHASE_ENCHANTMENTS, result.levels());
-        if (gear == Gear.TOOL) stack.set(ModDataComponents.TIANGONG, actual.tool());
+        if (gear == Gear.TOOL) stack.set(ModDataComponents.TIANGONG, result.mining());
         if (gear == Gear.TOOL || gear == Gear.GUN) {
             if (ModItems.MYTHIC_MODULE != null)
                 MythicIntegration.publish(stack, gear, actual.tool(), actual.options());

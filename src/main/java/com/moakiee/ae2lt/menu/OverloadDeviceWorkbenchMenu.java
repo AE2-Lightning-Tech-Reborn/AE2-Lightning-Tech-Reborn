@@ -2,6 +2,7 @@ package com.moakiee.ae2lt.menu;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -29,6 +30,7 @@ import com.moakiee.ae2lt.device.DeviceSlotType;
 import com.moakiee.ae2lt.logic.world.PlayerWorldActions;
 import com.moakiee.ae2lt.menu.hub.DeviceHubDisplayRules;
 import com.moakiee.ae2lt.registry.ModDataComponents;
+import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.tiangong.ModuleInventory;
 import com.moakiee.ae2lt.tiangong.PhaseSession;
 import com.moakiee.ae2lt.tiangong.PhaseStorage;
@@ -87,6 +89,9 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
     private ItemStack observedDevice = ItemStack.EMPTY;
     private ItemStack deviceSnapshot = ItemStack.EMPTY;
     private ItemStack inputDevice = ItemStack.EMPTY;
+    private ItemStack phaseTarget = ItemStack.EMPTY;
+    private UUID inputBank;
+    private long lastPhaseTick;
     private final Slot deviceSlot;
     private final List<Slot> structuralSlots = new ArrayList<>(MAX_STRUCTURAL_SLOTS);
     private final Slot inputSlot;
@@ -219,10 +224,10 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
         if (!hasDeviceInserted()) {
             return Component.translatable("ae2lt.overload_device_workbench.status.no_device");
         }
-        if (host.getInstalledDevice().has(ModDataComponents.PHASE_OWNER)) return Component.translatable("ae2lt.phase.bound");
         if (requiresCore() && !hasCoreInstalled()) {
             return Component.translatable("ae2lt.celestweave.status.missing_core");
         }
+        if (host.getInstalledDevice().has(ModDataComponents.PHASE_OWNER)) return Component.translatable("ae2lt.phase.bound");
         return Component.translatable("ae2lt.overload_device_workbench.status.ready");
     }
 
@@ -259,6 +264,14 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
 
     public boolean inputOccupied() {
         return inputSlot.hasItem();
+    }
+
+    public boolean installingPhase() {
+        return inputSlot.getItem().is(ModItems.PHASE_MODULE);
+    }
+
+    public boolean isCoreSlot(Slot slot) {
+        return slot != null && structuralSlots.contains(slot) && slot.isActive();
     }
 
     public boolean isInputSlot(Slot slot) {
@@ -332,6 +345,12 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
     private void uninstall(RowRequest request) {
         var stack = installedRow(request);
         if (stack.isEmpty()) return;
+        if (stack.is(ModItems.PHASE_MODULE)) {
+            if (!hasRoom(stack) || !(getPlayer() instanceof ServerPlayer player)) return;
+            var detached = host.uninstallPhaseModule(player, observedDevice);
+            if (!detached.isEmpty()) giveToPlayer(detached);
+            return;
+        }
         String id = host.moduleTypeId(stack);
         if (id.isBlank() || !hasRoom(request.all() ? stack : stack.copyWithCount(1))) return;
         var detached = request.all() ? host.uninstallAllOfModule(registryAccess(), id)
@@ -357,16 +376,27 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
         if (!remaining.isEmpty()) getPlayer().drop(remaining, false);
     }
 
+    private void resetInput() {
+        installProgress = 0;
+        inputBank = null;
+        phaseTarget = ItemStack.EMPTY;
+        inputDevice = ItemStack.EMPTY;
+    }
+
+    private void cancelInput(ItemStack stack) {
+        resetInput();
+        if (hasRoom(stack)) giveToPlayer(inputContainer.removeItemNoUpdate(0));
+    }
+
     private void tickInstallProgress() {
         var stack = inputContainer.getItem(0);
         if (stack.isEmpty()) {
-            inputDevice = ItemStack.EMPTY;
-            installProgress = 0;
+            resetInput();
             return;
         }
-        if (inputDevice != host.getInstalledDevice()) {
-            installProgress = 0;
-            if (hasRoom(stack)) giveToPlayer(inputContainer.removeItemNoUpdate(0));
+        boolean phase = installingPhase();
+        if (inputDevice != host.getInstalledDevice() || phase && (inputBank == null || !ItemStack.matches(inputDevice, phaseTarget))) {
+            cancelInput(stack);
             return;
         }
         if (standalone() || !managedId.isEmpty()) {
@@ -383,19 +413,32 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
             installProgress = 0;
             return;
         }
-        installProgress++;
-        if (installProgress >= INSTALL_TICKS) {
-            installProgress = 0;
-            var unit = stack.copyWithCount(1);
-            if (canEdit() && host.installOneModule(registryAccess(), unit)) {
-                stack.shrink(1);
-                inputContainer.setItem(0, stack.isEmpty() ? ItemStack.EMPTY : stack);
-            }
+        if (phase) {
+            long now = getPlayer().level().getGameTime();
+            if (lastPhaseTick == now) return;
+            lastPhaseTick = now;
         }
+        installProgress++;
+        if (installProgress < INSTALL_TICKS) return;
+        installProgress = 0;
+        boolean allowed = canEdit();
+        if (inputContainer.getItem(0) != stack) return;
+        if (phase) {
+            if (!allowed || !(getPlayer() instanceof ServerPlayer player) || !ItemStack.matches(inputDevice, phaseTarget)
+                    || !host.installPhaseModule(player, inputDevice, inputBank, stack)) {
+                cancelInput(stack);
+                return;
+            }
+        } else {
+            if (!allowed || inputDevice != host.getInstalledDevice()
+                    || !host.installOneModule(registryAccess(), stack.copyWithCount(1))) return;
+            stack.shrink(1);
+        }
+        inputContainer.setItem(0, stack.isEmpty() ? ItemStack.EMPTY : stack);
     }
 
     public void openPhase() {
-        if (!isPhaseWorkbench()) return;
+        if (!isPhaseWorkbench() || installingPhase()) return;
         if (isClientSide()) {
             sendClientAction("openPhase");
         } else if (getPlayer() instanceof ServerPlayer player && canEdit()) {
@@ -491,10 +534,7 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
         if (!structural.isEmpty()) {
             return structural;
         }
-        if (host.canInstallOneModule(registryAccess(), stack)) {
-            return List.of(inputSlot);
-        }
-        return List.of();
+        return List.of(inputSlot);
     }
 
     private List<Slot> getPlayerDestinationSlots() {
@@ -615,8 +655,13 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
 
         @Override
         public void set(ItemStack stack) {
+            resetInput();
             inputDevice = host.getInstalledDevice();
-            installProgress = 0;
+            if (stack.is(ModItems.PHASE_MODULE) && getPlayer() instanceof ServerPlayer player) {
+                phaseTarget = inputDevice.copy();
+                inputBank = PhaseSession.moduleBank(player, host);
+                lastPhaseTick = player.level().getGameTime();
+            }
             super.set(stack);
         }
 
@@ -627,9 +672,16 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
                 return canManage(module) && ModuleInventory.accepts(module, stack)
                         && ModuleInventory.contents(module).size() < PhaseStorage.CAPACITY;
             }
-            return host.hasInstalledDevice()
-                    && !stack.isEmpty()
-                    && host.canInstallOneModule(registryAccess(), stack);
+            if (!host.canInstallOneModule(registryAccess(), stack)) return false;
+            if (!stack.is(ModItems.PHASE_MODULE)) return true;
+            if (hasItem()) return false;
+            return isClientSide() || canEdit() && getPlayer() instanceof ServerPlayer player
+                    && PhaseSession.moduleBank(player, host) != null;
+        }
+
+        @Override
+        public int getMaxStackSize(ItemStack stack) {
+            return stack.is(ModItems.PHASE_MODULE) ? 1 : super.getMaxStackSize(stack);
         }
 
         @Override

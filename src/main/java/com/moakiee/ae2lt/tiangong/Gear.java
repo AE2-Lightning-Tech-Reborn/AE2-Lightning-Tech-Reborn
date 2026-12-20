@@ -10,6 +10,8 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import com.moakiee.ae2lt.celestweave.phase.CelestweaveEquipmentAccess;
+import com.moakiee.ae2lt.celestweave.state.ArmorPersistentData;
+import com.moakiee.ae2lt.item.railgun.RailgunStructuralCore;
 import com.moakiee.ae2lt.registry.ModItems;
 
 public enum Gear {
@@ -34,6 +36,10 @@ public enum Gear {
 
     public boolean armor() {
         return slot != null;
+    }
+
+    public boolean hasCore(ItemStack stack) {
+        return armor() ? ArmorPersistentData.hasStructuralCore(stack) : RailgunStructuralCore.hasCore(stack);
     }
 
     public static Gear of(ItemStack stack) {

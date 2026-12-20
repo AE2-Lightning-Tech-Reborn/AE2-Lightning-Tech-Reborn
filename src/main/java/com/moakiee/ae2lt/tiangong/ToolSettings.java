@@ -1,5 +1,7 @@
 package com.moakiee.ae2lt.tiangong;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,21 +13,29 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.level.block.state.BlockState;
 
-public record ToolSettings(Form form, List<Form> mining, List<Form> use, int a, int b, List<String> enabled,
+public record ToolSettings(Form form, List<Form> mining, List<Form> use, double a, int b, List<String> enabled,
                            Map<String, Integer> minimum, String unsupportedForm) {
-    public ToolSettings(Form form, List<Form> mining, List<Form> use, int a, int b, List<String> enabled) {
+    public ToolSettings(Form form, List<Form> mining, List<Form> use, double a, int b, List<String> enabled) {
         this(form, mining, use, a, b, enabled, Map.of(), "");
     }
 
-    public ToolSettings(Form form, List<Form> mining, List<Form> use, int a, int b, List<String> enabled,
+    public ToolSettings(Form form, List<Form> mining, List<Form> use, double a, int b, List<String> enabled,
                         Map<String, Integer> minimum) {
         this(form, mining, use, a, b, enabled, minimum, "");
     }
 
     public static final List<Form> MINING = List.of(Form.PICK, Form.AXE, Form.SHOVEL, Form.HOE, Form.SWORD, Form.SHEARS);
     public static final List<Form> USE = List.of(Form.AXE, Form.HOE, Form.SHOVEL, Form.SHEARS, Form.WRENCH);
+    private static final double NETHERITE_SPEED = 9.0;
+    public static final double BASE_A = 1.0 / NETHERITE_SPEED;
+    public static final int MAX_B = 1200;
     public static final ToolSettings DEFAULT = new ToolSettings(Form.AUTO, MINING.subList(0, 5),
-            USE.subList(0, 3), 2, 0, List.of());
+            USE.subList(0, 3), BASE_A, 0, List.of());
+    private static final Codec<Double> COEFFICIENT = Codec.of(Codec.doubleRange(0, 1),
+            Codec.PASSTHROUGH.flatMap(raw -> raw.asNumber().flatMap(ToolSettings::readCoefficient)));
+    private static final Codec<Integer> FIXED = Codec.of(Codec.intRange(0, MAX_B),
+            Codec.DOUBLE.flatMap(value -> value >= 0 && value <= MAX_B && value == Math.rint(value)
+                    ? DataResult.success(value.intValue()) : DataResult.error(() -> "Invalid fixed mining time")));
     private static final Codec<Form> FORM = StringRepresentable.fromEnum(Form::values);
     private static final Codec<String> RAW_FORM = Codec.string(1, 32).validate(s ->
             s.matches("[a-z0-9_\\-]+") ? DataResult.success(s) : DataResult.error(() -> "Invalid form id: " + s));
@@ -34,13 +44,22 @@ public record ToolSettings(Form form, List<Form> mining, List<Form> use, int a, 
             RAW_FORM.fieldOf("form").forGetter(ToolSettings::serializedForm),
             RAW_FORM.listOf(0, 16).fieldOf("mining").forGetter(t -> t.mining().stream().map(Form::getSerializedName).toList()),
             RAW_FORM.listOf(0, 16).fieldOf("use").forGetter(t -> t.use().stream().map(Form::getSerializedName).toList()),
-            Codec.intRange(0, 100).fieldOf("a").forGetter(ToolSettings::a),
-            Codec.intRange(0, 1200).fieldOf("b").forGetter(ToolSettings::b),
+            COEFFICIENT.fieldOf("a").forGetter(ToolSettings::a),
+            FIXED.fieldOf("b").forGetter(ToolSettings::b),
             Codec.string(1, 160).listOf(0, 128).fieldOf("enabled").forGetter(ToolSettings::enabled),
             Codec.unboundedMap(Codec.string(1, 160), Codec.intRange(1, 255))
                     .optionalFieldOf("minimum", Map.of()).forGetter(ToolSettings::minimum),
             Codec.string(0, 32).optionalFieldOf("unsupported_form", "").forGetter(ToolSettings::unsupportedForm)
     ).apply(i, ToolSettings::fromSerialized));
+
+    private static DataResult<Double> readCoefficient(Number number) {
+        double value = number.doubleValue();
+        if (value >= 1 && value <= 100 && number.toString().matches("[0-9]{1,3}")) {
+            return DataResult.success(Math.clamp(value / 30.0, BASE_A, 1.0));
+        }
+        return value >= 0 && value <= 1 ? DataResult.success(value)
+                : DataResult.error(() -> "Invalid mining coefficient");
+    }
 
     private static Form parseKnownForm(String id) {
         for (Form f : Form.values()) {
@@ -50,7 +69,7 @@ public record ToolSettings(Form form, List<Form> mining, List<Form> use, int a, 
     }
 
     private static ToolSettings fromSerialized(String formId, List<String> miningIds, List<String> useIds,
-                                               int a, int b, List<String> enabled,
+                                               double a, int b, List<String> enabled,
                                                Map<String, Integer> minimum, String unsupported) {
         Form known = parseKnownForm(formId);
         Form resolvedForm = known != null ? known : Form.AUTO;
@@ -71,6 +90,9 @@ public record ToolSettings(Form form, List<Form> mining, List<Form> use, int a, 
     }
 
     public ToolSettings {
+        if (!Double.isFinite(a)) throw new IllegalArgumentException("Non-finite mining coefficient");
+        a = Math.clamp(a, 0.0, 1.0);
+        b = Math.clamp(b, 0, MAX_B);
         mining = mining.stream().filter(MINING::contains).distinct().toList();
         use = use.stream().filter(USE::contains).distinct().toList();
         enabled = enabled.stream().distinct().toList();
@@ -97,12 +119,46 @@ public record ToolSettings(Form form, List<Form> mining, List<Form> use, int a, 
         return form == candidate || form == Form.AUTO && use.contains(candidate);
     }
 
-    public static int ticks(int a, int b, double hardness) {
-        return Math.max(1, (int) Math.ceil(hardness * a + b));
+    public static double minimumA(int efficiency, boolean constant) {
+        if (constant) return 0;
+        return efficiency <= 0 ? BASE_A : 1.0 / (NETHERITE_SPEED + (double) efficiency * efficiency + 1);
+    }
+
+    public static String formatA(double coefficient) {
+        return BigDecimal.valueOf(coefficient).setScale(8, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
+    }
+
+    public static int ticks(double coefficient, int fixed, double hardness) {
+        if (hardness == (float) hardness && hardness != Math.rint(hardness)) {
+            hardness = Double.parseDouble(Float.toString((float) hardness));
+        }
+        double scaled = 30.0 * hardness * coefficient;
+        double whole = Math.rint(scaled);
+        if (Math.abs(scaled - whole) <= 2 * Math.ulp(scaled)) scaled = whole;
+        return Math.max(1, (int) (Math.ceil(scaled) + fixed));
     }
 
     public int ticks(double hardness) {
         return ticks(a, b, hardness);
+    }
+
+    public ToolSettings withTime(double coefficient, int fixed) {
+        return new ToolSettings(form, mining, use, coefficient, fixed, enabled, minimum, unsupportedForm);
+    }
+
+    ToolSettings forMining(double lowerBound) {
+        return a < lowerBound ? withTime(lowerBound, b) : this;
+    }
+
+    ToolSettings parseTime(String input, double lowerBound) {
+        if (input.length() > 40) return null;
+        var values = input.strip().split(" *[,，] *| +", -1);
+        if (values.length != 2 || !values[0].matches("(?:[0-9]+[.]?[0-9]*|[.][0-9]+)")
+                || !values[1].matches("[0-9]{1,4}")) return null;
+        double coefficient = Double.parseDouble(values[0]);
+        int fixed = Integer.parseInt(values[1]);
+        if (coefficient < lowerBound || coefficient > 1 || fixed > MAX_B) return null;
+        return withTime(coefficient == Math.max(a, lowerBound) ? a : coefficient, fixed);
     }
 
     public ToolSettings withForm(Form next) {

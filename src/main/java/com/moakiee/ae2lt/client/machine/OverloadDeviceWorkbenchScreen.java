@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.client.machine;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import net.minecraft.Util;
@@ -24,8 +25,6 @@ import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 import com.moakiee.ae2lt.client.gui.SideButtonBar;
 import com.moakiee.ae2lt.client.phase.PhaseEntry;
 import com.moakiee.ae2lt.menu.OverloadDeviceWorkbenchMenu;
-import com.moakiee.ae2lt.registry.ModDataComponents;
-import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.tiangong.ModuleInventory;
 import com.moakiee.ae2lt.tiangong.PhaseStorage;
 
@@ -194,6 +193,7 @@ public class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen<Overl
     }
 
     private void updateButtons() {
+        if (phaseButton != null) phaseButton.active = !menu.installingPhase();
         manageButton.visible = managed.isEmpty() && menu.canManage(selected) && !menu.inputOccupied();
         backButton.visible = !managed.isEmpty() && !menu.standalone();
         forgeButton.visible = ModuleInventory.mythic(managed) && menu.canManage(managed);
@@ -228,11 +228,10 @@ public class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen<Overl
         if (menu.standalone() || menu.hasDeviceInserted() && menu.getStructuralSlotSpecs().isEmpty()) {
             gfx.fill(leftPos + 7, topPos + 43, leftPos + 36, topPos + 70, PANEL_COLOR);
         }
-        boolean bound = menu.getSlot(0).getItem().has(ModDataComponents.PHASE_OWNER);
         boolean compactArrow = visibleRows <= 3;
-        if (!managed.isEmpty() || manageButton.visible || compactArrow || bound) {
+        if (!managed.isEmpty() || manageButton.visible || compactArrow) {
             gfx.fill(leftPos + 7, topPos + 95, leftPos + 38, topPos + Math.min(138, split + 2), PANEL_COLOR);
-            if (!bound && compactArrow && managed.isEmpty() && !manageButton.visible) {
+            if (compactArrow && managed.isEmpty() && !manageButton.visible) {
                 gfx.blit(TEXTURE, leftPos + ARROW_X, topPos + ARROW_COMPACT_Y,
                         ARROW_X, ARROW_Y, ARROW_SHAFT_WIDTH, ARROW_SHAFT_COMPACT_HEIGHT,
                         TEXTURE_WIDTH, TEXTURE_HEIGHT);
@@ -240,9 +239,6 @@ public class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen<Overl
                         ARROW_X, ARROW_HEAD_SRC_Y, ARROW_WIDTH, ARROW_HEAD_HEIGHT,
                         TEXTURE_WIDTH, TEXTURE_HEIGHT);
             }
-        }
-        if (bound && !menu.inputOccupied()) {
-            gfx.renderItem(ModItems.PHASE_MODULE.toStack(), leftPos + 13, topPos + 74);
         }
         renderStatusArea(gfx);
         renderInstallProgress(gfx);
@@ -420,13 +416,22 @@ public class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen<Overl
     }
 
     @Override
+    protected List<Component> getTooltipFromContainerItem(ItemStack stack) {
+        var lines = super.getTooltipFromContainerItem(stack);
+        if (!menu.isCoreSlot(hoveredSlot) || hoveredSlot.mayPickup(minecraft.player)) return lines;
+        var tooltip = new ArrayList<>(lines);
+        tooltip.add(Component.translatable("ae2lt.phase.core_locked").withStyle(net.minecraft.ChatFormatting.YELLOW));
+        return tooltip;
+    }
+
+    @Override
     public void render(GuiGraphics gfx, int mouseX, int mouseY, float partialTick) {
         super.render(gfx, mouseX, mouseY, partialTick);
         renderModuleRowTooltip(gfx, mouseX, mouseY);
-        if (menu.isInputSlot(hoveredSlot) && menu.getSlot(0).getItem().has(ModDataComponents.PHASE_OWNER)) {
-            gfx.renderTooltip(font, Component.translatable("ae2lt.phase.equipment_phase_modules_hint"), mouseX, mouseY);
-        } else if (!managed.isEmpty() && !menu.inputOccupied() && menu.isInputSlot(hoveredSlot)) {
+        if (!managed.isEmpty() && !menu.inputOccupied() && menu.isInputSlot(hoveredSlot)) {
             gfx.renderTooltip(font, inputHint(), mouseX, mouseY);
+        } else if (menu.hasDeviceInserted() && !menu.hasCoreInstalled() && menu.isCoreSlot(hoveredSlot)) {
+            gfx.renderTooltip(font, Component.translatable("ae2lt.phase.core_first"), mouseX, mouseY);
         }
         renderTooltip(gfx, mouseX, mouseY);
     }

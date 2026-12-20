@@ -131,6 +131,8 @@ public final class PhaseEnchantments {
     }
 
     public static ItemEnchantments effective(ItemStack stack) {
+        var gear = Gear.of(stack);
+        if (gear != null && !gear.hasCore(stack)) return ItemEnchantments.EMPTY;
         var source = stack.getOrDefault(ModDataComponents.PHASE_ENCHANTMENTS,
                 stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY));
         if (stack.getItem() instanceof ElectromagneticRailgunItem

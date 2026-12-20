@@ -9,6 +9,8 @@ import com.moakiee.ae2lt.client.machine.MatrixControllerScreen;
 import com.moakiee.ae2lt.client.machine.MatrixPortScreen;
 import com.moakiee.ae2lt.client.machine.MiningFactoryScreen;
 import com.moakiee.ae2lt.client.machine.OverloadDeviceWorkbenchScreen;
+import com.moakiee.ae2lt.client.phase.PhaseStorageScreen;
+import com.moakiee.ae2lt.tiangong.PhaseStorageMenu;
 import com.moakiee.ae2lt.client.machine.OverloadPatternEncoderScreen;
 import com.moakiee.ae2lt.client.machine.OverloadProcessingFactoryScreen;
 import com.moakiee.ae2lt.client.machine.OverloadedIOPortScreen;
@@ -75,6 +77,7 @@ public class ModScreens {
 
         event.register(OverloadPatternEncoderMenu.TYPE, OverloadPatternEncoderScreen::new);
         event.register(OverloadDeviceWorkbenchMenu.TYPE, OverloadDeviceWorkbenchScreen::new);
+        event.register(PhaseStorageMenu.TYPE, PhaseStorageScreen::new);
         event.register(OverloadedInterfaceMenu.TYPE, ModScreens::createOverloadedInterfaceScreen);
         if (ModBlocks.hasOverloadedPowerSupply()) {
             event.register(OverloadedPowerSupplyMenu.TYPE, ModScreens::createOverloadedPowerSupplyScreen);
