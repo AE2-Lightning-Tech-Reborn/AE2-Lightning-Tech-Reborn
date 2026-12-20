@@ -17,6 +17,7 @@ import appeng.client.gui.style.PaletteColor;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 import com.moakiee.ae2lt.client.gui.LargeStackCountRenderer;
+import com.moakiee.ae2lt.integration.jei.LargeStackJeiItemRenderer;
 import com.moakiee.ae2lt.integration.jei.compat.ae2jeiintegration.AE2JeiIntegrationCompat;
 import com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryDisplayRecipe;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryComponent;
@@ -46,7 +47,6 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.neoforged.fml.ModList;
@@ -211,7 +211,7 @@ public final class LargeOverloadFactoryCategory implements IRecipeCategory<Large
         }
 
         if (!itemStacks.isEmpty()) {
-            slot.setCustomRenderer(VanillaTypes.ITEM_STACK, new ItemAmountRenderer(amount))
+            slot.setCustomRenderer(VanillaTypes.ITEM_STACK, new LargeStackJeiItemRenderer(amount))
                     .addItemStacks(itemStacks)
                     .addRichTooltipCallback((view, tooltip) ->
                             LargeStackCountRenderer.appendCountTooltip(tooltip, amount));
@@ -294,39 +294,6 @@ public final class LargeOverloadFactoryCategory implements IRecipeCategory<Large
             this.type = type;
             this.keyResolver = keyResolver;
             this.fallbackKey = fallbackKey;
-        }
-    }
-
-    private static final class ItemAmountRenderer implements IIngredientRenderer<ItemStack> {
-        private final long amount;
-
-        ItemAmountRenderer(long amount) {
-            this.amount = amount;
-        }
-
-        @Override
-        public void render(GuiGraphics guiGraphics, ItemStack ingredient) {
-            render(guiGraphics, ingredient, 0, 0);
-        }
-
-        @Override
-        public void render(GuiGraphics guiGraphics, ItemStack ingredient, int posX, int posY) {
-            if (ingredient == null || ingredient.isEmpty()) return;
-            guiGraphics.renderFakeItem(ingredient, posX, posY);
-            LargeStackCountRenderer.renderCountAt(
-                    guiGraphics, getFontRenderer(Minecraft.getInstance(), ingredient), posX, posY, amount);
-        }
-
-        @Override
-        @SuppressWarnings("removal")
-        public List<Component> getTooltip(ItemStack ingredient, TooltipFlag tooltipFlag) {
-            var minecraft = Minecraft.getInstance();
-            return ingredient.getTooltipLines(Item.TooltipContext.of(minecraft.level), minecraft.player, tooltipFlag);
-        }
-
-        @Override
-        public Font getFontRenderer(Minecraft minecraft, ItemStack ingredient) {
-            return minecraft.font;
         }
     }
 

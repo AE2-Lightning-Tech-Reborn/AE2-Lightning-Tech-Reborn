@@ -10,6 +10,7 @@ LT supports the legacy transfer path and the context-based JEI transfer path wit
 
 ## Remaining mixins
 
+- JEI 19.71 added item decorations to custom slot renderers. For slots using `LargeStackJeiItemRenderer`, only JEI's `ItemStackDecorator` receives a single-item copy. This suppresses the duplicate count while preserving the original quantity for recipe transfer and other JEI decorators.
 - Transfer button: the universal handler API does not provide the displayed category or a way to suppress the successful-transfer close callback. Static `WrapOperation` handlers wrap the original calls, with `try/finally` metadata scope and restoration for nested transfers. These handlers do not read local slot 0 or access private fields. They cover both `onPress(IJeiUserInput)` and the newer `transferRecipe(boolean, boolean)` entry point. Simulation remains under JEI's control, and pinned callbacks still run outside the recipe screen.
 - Wireless supply: a global wrapper is necessary to refill arbitrary other mods' existing transfer handlers without replacing their registrations. Only the legacy or modern hook is enabled, with the switch at JEI 19.52.
 - Multiblock layout: JEI's public category API does not expose the actual available recipe-panel area or its cached layouts. Two explicit method descriptors support the legacy height/padding arguments and the newer `ImmutableSize2i` argument. The hook runs only at method entry and resizes only LT's structure category.
@@ -40,5 +41,7 @@ The focused client probe is opt-in and excluded from production jars. Seed a dis
   -Pneo_version=21.1.262 \
   -PjeiCompatJar=/path/to/jei.jar runClient
 ```
+
+For JEI builds that require Mezz Config, supply its NeoForge jar with `-Pae2ltJdbProbeMods=/path/to/mezz_config.jar`. The client probe checks that the perfect electro chime crystal recipe retains 1,024 overload singularities through rendering and that vanilla does not draw a second count.
 
 Client verification uses Minecraft 1.21.1 / NeoForge 21.1.262. Alpha is tested with JEI 19.27.0.336 and 19.70.0.464; main is tested with 19.51.0.420 (legacy transfer) and 19.70.0.464. Main’s existing required LDLib2 2.2.42 rejects JEI below 19.51.0.417 during mod loading, independently of LT’s hooks; the 19.27 row above is bytecode verification, not a claim that main can launch below that dependency floor. Main covers crafting/smelting/structure browsing, simulated versus actual transfer, metadata lifetime, return to the terminal, and the server's received inputs/outputs. Alpha additionally covers real registered-category source selection, wired/wireless terminal variants, machine IDs, alias management and automatic uploads. This is a focused mod set, not a full modpack compatibility claim; other mods' JEI mixins remain independent.

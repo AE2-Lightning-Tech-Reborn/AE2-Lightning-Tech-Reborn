@@ -16,6 +16,7 @@ public final class RecipeViewerMixinPlugin implements IMixinConfigPlugin {
     private boolean emiPresent;
     private boolean jeiSupplyPresent;
     private boolean jeiLegacyTransfer;
+    private boolean jeiDecoratesCustomRenderers;
     private boolean uselessJeiPresent;
 
     @Override
@@ -33,6 +34,7 @@ public final class RecipeViewerMixinPlugin implements IMixinConfigPlugin {
         jeiSupplyPresent = jei != null;
         // JEI 19.52 introduced RecipeTransferService and IRecipeTransferContext together.
         jeiLegacyTransfer = jeiSupplyPresent && !jeiAtLeast(jei, 19, 52);
+        jeiDecoratesCustomRenderers = jeiAtLeast(jei, 19, 71);
     }
 
     private static boolean jeiAtLeast(net.neoforged.neoforgespi.language.IModFileInfo jei, int major, int minor) {
@@ -47,6 +49,7 @@ public final class RecipeViewerMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.endsWith(".jei.JeiItemCountMixin")) return jeiDecoratesCustomRenderers;
         if (mixinClassName.endsWith(".jei.JeiMultiblockLayoutMixin")
                 || mixinClassName.endsWith(".jei.JeiRecipeTransferButtonControllerMixin")) return jeiSupplyPresent;
         if (mixinClassName.endsWith(".jeisupply.JeiWirelessSupplyMixin")) return jeiLegacyTransfer;

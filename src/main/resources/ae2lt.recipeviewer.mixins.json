@@ -8,6 +8,7 @@
     "useless.OmniversalPatternJeiTransferMixin",
     "jei.JeiRecipeTransferButtonControllerMixin",
     "jei.JeiMultiblockLayoutMixin",
+    "jei.JeiItemCountMixin",
     "emi.EmiEncodePatternTransferMixin",
     "emi.EmiRecipeTransferResultAccessor",
     "jeisupply.JeiWirelessSupplyMixin",
