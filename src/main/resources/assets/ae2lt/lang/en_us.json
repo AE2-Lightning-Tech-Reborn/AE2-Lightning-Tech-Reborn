@@ -177,7 +177,7 @@
   "ae2lt.phase.stale": "Gear, access or stock changed. Reopen the panel.",
   "ae2lt.phase.custom": "Custom",
   "ae2lt.phase.time": "Mining a=%s  b=%s",
-  "ae2lt.phase.time_hint": "a is the reciprocal of mining speed: 1/9 (netherite) to 1. Active Efficiency level L lowers the minimum to 1/(9 + L² + 1). A Constant Mining Module allows 0. b adds 0–1200 whole ticks.",
+  "ae2lt.phase.time_hint": "a steps by 0.01, from 0.11 (netherite) to 1. Active Efficiency level L lowers the floor to 1/(9 + L² + 1) rounded to 0.01 (min 0.01). A Constant Mining Module allows 0. b adds 0–1200 ticks.",
   "ae2lt.phase.priority_hint": "Check to enable. Use the arrows to change the order.",
   "ae2lt.phase.module": "%s · Active %s / Stock %s",
   "ae2lt.phase.module_hint": "Use the buttons to change how many are active. The gear's capacity and exclusions apply.",

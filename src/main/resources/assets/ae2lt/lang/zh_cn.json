@@ -177,7 +177,7 @@
   "ae2lt.phase.stale": "装备、权限或库存已变化，请重新打开",
   "ae2lt.phase.custom": "自定义",
   "ae2lt.phase.time": "采掘耗时 a=%s  b=%s",
-  "ae2lt.phase.time_hint": "a 是采掘速度的倒数，范围为 1/9（下界合金）至 1。效率附魔生效时，按等级 L 将下限降至 1/(9 + L² + 1)。有恒时采掘模块时可设为 0。b 为 0–1200 的整数，单位为 tick。",
+  "ae2lt.phase.time_hint": "a 以 0.01 为单位，范围为 0.11（下界合金）至 1。效率附魔生效时，按 1/(9 + L² + 1) 四舍五入下调下限，最低 0.01。有恒时采掘模块时可为 0。b 为 0–1200 的整数 tick。",
   "ae2lt.phase.priority_hint": "勾选启用，用箭头调整优先顺序",
   "ae2lt.phase.module": "%s · 启用 %s / 库存 %s",
   "ae2lt.phase.module_hint": "用加减按钮调整启用数量，遵守本件装备的容量和互斥规则",

@@ -2,7 +2,6 @@ package com.moakiee.ae2lt.client.phase;
 
 import static com.moakiee.ae2lt.client.phase.PhaseScreen.tr;
 
-import java.math.BigDecimal;
 import java.util.List;
 
 import appeng.client.gui.widgets.AETextField;
@@ -65,7 +64,10 @@ final class PhaseMining {
             if (text.isEmpty() || text.equals("-") || text.equals(".") || text.equals("-.")) return original;
             if (text.equals(displayedText)) return Math.clamp(displayed, minimum, maximum);
             if (text.equals(minimumText)) return minimum;
-            return Math.clamp(Double.parseDouble(text), minimum, maximum);
+            double parsed = Double.parseDouble(text);
+            return decimal
+                    ? Math.clamp(ToolSettings.quantizeA(parsed), minimum, maximum)
+                    : Math.clamp(Math.round(parsed), minimum, maximum);
         }
 
         double scale() {
@@ -82,7 +84,7 @@ final class PhaseMining {
             else if (fraction == 1) show(maximum);
             else {
                 double value = minimum + scale() * Math.expm1(Math.log1p((maximum - minimum) / scale()) * fraction);
-                show(decimal ? value : Math.round(value));
+                show(decimal ? Math.clamp(ToolSettings.quantizeA(value), minimum, maximum) : Math.round(value));
             }
         }
     }
@@ -132,7 +134,7 @@ final class PhaseMining {
         hardness.show(coefficient);
         fixed.show(ticks);
         if (row != null && (coefficient != hardness.original || ticks != fixed.original)) {
-            screen.send(row.action(), BigDecimal.valueOf(coefficient).toPlainString() + "," + ticks, 0);
+            screen.send(row.action(), ToolSettings.formatA(coefficient) + "," + ticks, 0);
         }
     }
 
@@ -183,7 +185,7 @@ final class PhaseMining {
                     hardness.show(ToolSettings.DEFAULT.a());
                     fixed.show(ToolSettings.DEFAULT.b());
                     screen.send(row.action(),
-                            BigDecimal.valueOf(ToolSettings.DEFAULT.a()).toPlainString() + "," + ToolSettings.DEFAULT.b(), 0);
+                            ToolSettings.formatA(ToolSettings.DEFAULT.a()) + "," + ToolSettings.DEFAULT.b(), 0);
                 } : null, null);
         int center = preview + 20 + (remaining - 20) / 2;
         int third = width / 3;
@@ -219,7 +221,7 @@ final class PhaseMining {
         graphics.drawString(ui.font, limits, left + width - limitsW - 7, top + 5, PhaseUi.MUTED, false);
         int center = top + 18 + (height - 18) / 2;
         parameter.trackLeft = left + 10;
-        int fieldWidth = parameter.decimal ? 68 : 46;
+        int fieldWidth = 46;
         parameter.trackWidth = width - fieldWidth - 30;
         int start = parameter.trackLeft;
         int end = start + parameter.trackWidth;

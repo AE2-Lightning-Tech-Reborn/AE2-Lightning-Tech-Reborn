@@ -27,7 +27,8 @@ public record ToolSettings(Form form, List<Form> mining, List<Form> use, double 
     public static final List<Form> MINING = List.of(Form.PICK, Form.AXE, Form.SHOVEL, Form.HOE, Form.SWORD, Form.SHEARS);
     public static final List<Form> USE = List.of(Form.AXE, Form.HOE, Form.SHOVEL, Form.SHEARS, Form.WRENCH);
     private static final double NETHERITE_SPEED = 9.0;
-    public static final double BASE_A = 1.0 / NETHERITE_SPEED;
+    public static final double STEP_A = 0.01;
+    public static final double BASE_A = 0.11;
     public static final int MAX_B = 1200;
     public static final ToolSettings DEFAULT = new ToolSettings(Form.AUTO, MINING.subList(0, 5),
             USE.subList(0, 3), BASE_A, 0, List.of());
@@ -54,10 +55,12 @@ public record ToolSettings(Form form, List<Form> mining, List<Form> use, double 
 
     private static DataResult<Double> readCoefficient(Number number) {
         double value = number.doubleValue();
+        if (!Double.isFinite(value)) return DataResult.error(() -> "Invalid mining coefficient");
         if (value >= 1 && value <= 100 && number.toString().matches("[0-9]{1,3}")) {
-            return DataResult.success(Math.clamp(value / 30.0, BASE_A, 1.0));
+            return DataResult.success(Math.clamp(quantizeA(value / 30.0), BASE_A, 1.0));
         }
-        return value >= 0 && value <= 1 ? DataResult.success(value)
+        if (value == 0) return DataResult.success(0.0);
+        return value > 0 && value <= 1 ? DataResult.success(Math.max(STEP_A, quantizeA(value)))
                 : DataResult.error(() -> "Invalid mining coefficient");
     }
 
@@ -91,7 +94,7 @@ public record ToolSettings(Form form, List<Form> mining, List<Form> use, double 
 
     public ToolSettings {
         if (!Double.isFinite(a)) throw new IllegalArgumentException("Non-finite mining coefficient");
-        a = Math.clamp(a, 0.0, 1.0);
+        a = a <= 0 ? 0.0 : Math.max(STEP_A, quantizeA(a));
         b = Math.clamp(b, 0, MAX_B);
         mining = mining.stream().filter(MINING::contains).distinct().toList();
         use = use.stream().filter(USE::contains).distinct().toList();
@@ -119,13 +122,21 @@ public record ToolSettings(Form form, List<Form> mining, List<Form> use, double 
         return form == candidate || form == Form.AUTO && use.contains(candidate);
     }
 
+    public static double quantizeA(double coefficient) {
+        return BigDecimal.valueOf(Math.clamp(coefficient, 0.0, 1.0))
+                .setScale(2, RoundingMode.HALF_UP)
+                .doubleValue();
+    }
+
     public static double minimumA(int efficiency, boolean constant) {
         if (constant) return 0;
-        return efficiency <= 0 ? BASE_A : 1.0 / (NETHERITE_SPEED + (double) efficiency * efficiency + 1);
+        double exact = efficiency <= 0 ? 1.0 / NETHERITE_SPEED
+                : 1.0 / (NETHERITE_SPEED + (double) efficiency * efficiency + 1);
+        return Math.max(STEP_A, quantizeA(exact));
     }
 
     public static String formatA(double coefficient) {
-        return BigDecimal.valueOf(coefficient).setScale(8, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
+        return BigDecimal.valueOf(coefficient).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
     }
 
     public static int ticks(double coefficient, int fixed, double hardness) {
@@ -153,11 +164,12 @@ public record ToolSettings(Form form, List<Form> mining, List<Form> use, double 
     ToolSettings parseTime(String input, double lowerBound) {
         if (input.length() > 40) return null;
         var values = input.strip().split(" *[,，] *| +", -1);
-        if (values.length != 2 || !values[0].matches("(?:[0-9]+[.]?[0-9]*|[.][0-9]+)")
+        if (values.length != 2 || !values[0].matches("(?:[0-9]+(?:[.][0-9]{1,2})?|[.][0-9]{1,2})")
                 || !values[1].matches("[0-9]{1,4}")) return null;
-        double coefficient = Double.parseDouble(values[0]);
+        double raw = Double.parseDouble(values[0]);
         int fixed = Integer.parseInt(values[1]);
-        if (coefficient < lowerBound || coefficient > 1 || fixed > MAX_B) return null;
+        if (raw < lowerBound || raw > 1 || fixed > MAX_B) return null;
+        double coefficient = quantizeA(raw);
         return withTime(coefficient == Math.max(a, lowerBound) ? a : coefficient, fixed);
     }
 

@@ -1313,7 +1313,7 @@ public final class TiangongGameTests {
         var bank = PhaseStorage.get(player).own(player);
         helper.assertTrue(bank.deposit(withBook(book.copy())), "deposit efficiency V");
         var context = new PhaseActions(player, player.getUUID(), bank);
-        helper.assertTrue(PhaseResolver.minimumA(context) == 1.0 / 9, "a book alone does not unlock speed");
+        helper.assertTrue(PhaseResolver.minimumA(context) == 0.11, "a book alone does not unlock speed");
         var enabled = new ToolSettings(Form.PICK, ToolSettings.MINING, ToolSettings.USE,
                 ToolSettings.BASE_A, 0, List.of(key), Map.of(key, 5));
         helper.assertTrue(context.edit(Map.of(Gear.TOOL, PhaseProfile.Setup.DEFAULT.tool(enabled))), "enable efficiency");
@@ -1321,25 +1321,25 @@ public final class TiangongGameTests {
         session.context = context;
         var builder = new PhaseRows(session);
         var time = builder.build().stream().filter(row -> row.page() == PhasePackets.Page.MINING).findFirst().orElseThrow();
-        double lower = 1.0 / 35;
+        double lower = 0.03;
         helper.assertTrue(builder.minimumA == lower, "effective V sets the mining page lower bound");
         var action = session.actions.get(time.action());
-        for (String invalid : List.of("0,0", "0.02,0", "1.1,1", "NaN,3", ".25,4.5", ".25,1201")) {
+        for (String invalid : List.of("0,0", "0.02,0", "0.125,0", "1.1,1", "NaN,3", ".25,4.5", ".25,1201")) {
             helper.assertTrue(!action.test(new PhasePackets.Request(PhasePackets.START, time.action(), false, invalid, 0)),
                     "server must reject " + invalid);
         }
         helper.assertTrue(action.test(new PhasePackets.Request(PhasePackets.START, time.action(), false, lower + ",0", 0)),
-                "exact fractional boundary accepted");
+                "exact 0.01 boundary accepted");
         PhaseRuntime.refresh(player);
         var requested = context.current(Gear.TOOL);
         var pos = helper.absolutePos(BlockPos.ZERO);
         var state = Blocks.OBSIDIAN.defaultBlockState();
         float progress = state.getDestroyProgress(player, level, pos);
         helper.assertTrue(tool.getEnchantmentLevel(efficiency) == 5 && TiangongItem.settings(tool).a() == lower
-                && progress * 43 >= 1 && progress * 42 < 1, "efficiency must not be applied twice");
+                && progress * 45 >= 1 && progress * 44 < 1, "efficiency must not be applied twice");
         tool.remove(ModDataComponents.PHASE_ENCHANTMENTS);
         float suspended = state.getDestroyProgress(player, level, pos);
-        helper.assertTrue(suspended * 167 >= 1 && suspended * 166 < 1, "suspended projection cannot lend efficiency");
+        helper.assertTrue(suspended * 165 >= 1 && suspended * 164 < 1, "suspended projection cannot lend efficiency");
         PhaseRuntime.refresh(player);
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), registries);
         try {
@@ -1385,7 +1385,7 @@ public final class TiangongGameTests {
         var active = PhaseResolver.resolve(registries, Gear.TOOL, physical, local, List.of(), ItemEnchantments.EMPTY);
         var muted = PhaseResolver.resolve(registries, Gear.TOOL, physical, local.tool(local.tool().withEffects(List.of("!" + key))),
                 List.of(), ItemEnchantments.EMPTY);
-        helper.assertTrue(active.mining().a() == 1.0 / 19 && muted.mining().a() == ToolSettings.BASE_A,
+        helper.assertTrue(active.mining().a() == 0.05 && muted.mining().a() == ToolSettings.BASE_A,
                 "local efficiency follows its own switch");
         helper.succeed();
     }
@@ -1399,7 +1399,7 @@ public final class TiangongGameTests {
         helper.assertTrue(!EnchantmentHelper.canStoreEnchantments(tool), "direct enchantment");
         var pos = helper.absolutePos(BlockPos.ZERO);
         record Timing(double coefficient, int fixed, int stone, int deepslate, int obsidian) {}
-        for (var timing : List.of(new Timing(1.0 / 9, 0, 5, 10, 167), new Timing(.25, 4, 16, 27, 379),
+        for (var timing : List.of(new Timing(0.11, 0, 5, 10, 165), new Timing(.25, 4, 16, 27, 379),
                 new Timing(0, 5, 5, 5, 5), new Timing(0, 0, 1, 1, 1), new Timing(1, 1200, 1245, 1290, 2700))) {
             var settings = ToolSettings.DEFAULT.withTime(timing.coefficient(), timing.fixed());
             var stock = timing.coefficient() == 0 ? List.of(ModItems.CONSTANT_MINING_MODULE.toStack()) : List.<ItemStack>of();
@@ -1415,7 +1415,7 @@ public final class TiangongGameTests {
         }
         var locked = PhaseResolver.resolve(level.registryAccess(), Gear.TOOL, tool,
                 PhaseProfile.Setup.DEFAULT.tool(ToolSettings.DEFAULT.withTime(0, 3)), List.of(), ItemEnchantments.EMPTY);
-        helper.assertTrue(!locked.missing().isEmpty() && locked.mining().a() == 1.0 / 9, "constant module removed");
+        helper.assertTrue(!locked.missing().isEmpty() && locked.mining().a() == 0.11, "constant module removed");
         tool.set(ModDataComponents.TIANGONG, ToolSettings.DEFAULT.withForm(Form.SHOVEL));
         helper.assertTrue(!tool.isCorrectToolForDrops(Blocks.STONE.defaultBlockState()), "fixed shovel");
         for (Form first : List.of(Form.SHEARS, Form.HOE)) {
