@@ -1,0 +1,25 @@
+{
+  "type": "ae2lt:lightning_simulation",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": "ae2lt:overload_processor",
+      "count": 32
+    },
+    {
+      "ingredient": "#c:ingots/overload_alloy",
+      "count": 32
+    },
+    {
+      "ingredient": "ae2lt:overload_crystal_block",
+      "count": 16
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "ae2lt:lightning_simulation_room"
+  },
+  "totalEnergy": 1000000,
+  "lightningCost": 4,
+  "lightningTier": "high_voltage"
+}
