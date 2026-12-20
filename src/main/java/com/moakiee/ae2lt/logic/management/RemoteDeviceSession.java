@@ -6,7 +6,7 @@ import appeng.blockentity.AEBaseBlockEntity;
 import appeng.menu.AEBaseMenu;
 import appeng.menu.ISubMenu;
 import appeng.parts.AEBasePart;
-import com.moakiee.ae2lt.api.frequency.FrequencyBindingHost;
+import com.moakiee.ae2lt.blockentity.WirelessReceiverBlockEntity;
 import com.moakiee.ae2lt.blockentity.WirelessOverloadedControllerBlockEntity;
 import com.moakiee.ae2lt.menu.FrequencyMenu;
 import com.moakiee.ae2lt.menu.NetworkManagementMenu;
@@ -31,7 +31,7 @@ public final class RemoteDeviceSession implements ISubMenuHost {
     public static boolean supports(Object owner) {
         return blockEntity(owner) instanceof AEBaseBlockEntity
                 && (owner instanceof ISubMenuHost || owner instanceof WirelessOverloadedControllerBlockEntity
-                    || owner instanceof FrequencyBindingHost || RemoteDeviceMenus.type(owner) != null);
+                    || owner instanceof WirelessReceiverBlockEntity || RemoteDeviceMenus.supports(owner));
     }
     public static BlockEntity blockEntity(Object owner) {
         return owner instanceof BlockEntity be ? be : owner instanceof AEBasePart part ? part.getBlockEntity() : null;
@@ -61,12 +61,15 @@ public final class RemoteDeviceSession implements ISubMenuHost {
                     public ISubMenuHost getHost() { return host; }
                 });
             } finally { OPENING.remove(); }
-        } else if (owner() instanceof WirelessOverloadedControllerBlockEntity || owner() instanceof FrequencyBindingHost) {
+        } else if (RemoteDeviceMenus.supports(owner())) {
+            OPENING.set(locator);
+            try {
+                if (!RemoteDeviceMenus.open(owner(), player, locator)) return false;
+            } finally { OPENING.remove(); }
+        } else if (owner() instanceof WirelessOverloadedControllerBlockEntity || owner() instanceof WirelessReceiverBlockEntity) {
             FrequencyMenu.openRemote(player, blockEntity(owner()), locator);
         } else {
-            var type = RemoteDeviceMenus.type(owner());
-            if (type == null) return false;
-            appeng.menu.MenuOpener.open(type, player, locator);
+            return false;
         }
         return player.containerMenu instanceof AEBaseMenu menu && menu.getLocator() == locator;
     }

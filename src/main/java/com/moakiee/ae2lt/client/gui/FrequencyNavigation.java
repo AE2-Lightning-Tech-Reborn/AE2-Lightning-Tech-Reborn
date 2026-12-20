@@ -46,13 +46,14 @@ public final class FrequencyNavigation {
                 case TAB_HOME -> "menu";
                 case TAB_SELECTION -> "frequency_select";
                 case TAB_MEMBER -> "frequency_member";
+                case TAB_DEVICES -> "network_management";
                 case TAB_SETTING -> "algorithm_settings";
                 default -> null;
             };
             customIcon = texture == null ? null : new ResourceLocation(AE2LightningTech.MODID,
                     "textures/gui/buttons/" + texture + ".png");
-            itemIcon = page == FrequencyPage.TAB_DEVICES ? new ItemStack(appeng.core.definitions.AEBlocks.DRIVE.block())
-                    : page == FrequencyPage.TAB_ENERGY ? new ItemStack(appeng.core.definitions.AEBlocks.ENERGY_CELL.block()) : ItemStack.EMPTY;
+            itemIcon = page == FrequencyPage.TAB_ENERGY
+                    ? new ItemStack(appeng.core.definitions.AEBlocks.ENERGY_CELL.block()) : ItemStack.EMPTY;
             setStyle(Style.BOX);
             setTooltip(Tooltip.create(getMessage()));
         }

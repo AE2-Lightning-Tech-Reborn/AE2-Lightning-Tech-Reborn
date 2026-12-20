@@ -45,6 +45,13 @@ The **Advanced Wireless Overloaded Controller** is the upgraded variant with two
 
 * **Cross-dimension support**: Wireless Receivers in other dimensions can connect to it
 * **Unlimited channel capacity**: removes the per-receiver channel limit entirely (this does not mean truly infinite channels; read carefully!)
+* **Automatic FE to AE conversion**: On by default, requires Applied Flux
+
+## Using stored FE to supply AE
+
+A running grid uses AE first. When AE runs short, the Advanced Wireless Overloaded Controller draws FE from network storage to cover the shortfall. Conversion has no fixed FE/t cap. A fully unpowered grid still needs another energy source to start.
+
+Click **FE → AE** at the top of **Network Management → FE Power** to switch conversion on or off. Each advanced controller saves its own setting. To stop conversion across the grid, switch it off on every advanced controller on that grid. Wireless FE connections stay in place.
 
 ### Wireless Receiver
 

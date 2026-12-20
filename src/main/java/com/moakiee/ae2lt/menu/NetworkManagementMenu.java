@@ -1,6 +1,8 @@
 package com.moakiee.ae2lt.menu;
 
 import appeng.menu.AEBaseMenu;
+import appeng.menu.guisync.GuiSync;
+import com.moakiee.ae2lt.blockentity.AdvancedWirelessOverloadedControllerBlockEntity;
 import com.moakiee.ae2lt.blockentity.WirelessOverloadedControllerBlockEntity;
 import com.moakiee.ae2lt.grid.WirelessFrequencyManager;
 import com.moakiee.ae2lt.logic.energy.WirelessEnergyEndpoints;
@@ -43,6 +45,9 @@ public final class NetworkManagementMenu extends AEBaseMenu implements appeng.me
     private ManagementSnapshot cachedSnapshot;
     private long cachedBucket = Long.MIN_VALUE;
     private UUID initialSelection;
+    @GuiSync(20) public boolean hasFeToAe;
+    @GuiSync(21) public boolean feToAeEnabled;
+    @GuiSync(22) public boolean canEditFeToAe;
 
     private NetworkManagementMenu(int id, Inventory inventory, FriendlyByteBuf buffer) {
         this(id, inventory, null, buffer.readBlockPos(), buffer.readVarInt(), buffer.readEnum(ManagementMode.class));
@@ -69,6 +74,8 @@ public final class NetworkManagementMenu extends AEBaseMenu implements appeng.me
         registerClientAction("disconnect", UUID.class, this::disconnect);
         registerClientAction("frequencyPage", Integer.class, this::openFrequencyPage);
         registerClientAction("configureDevice", UUID.class, this::openConfiguration);
+        registerClientAction("feToAe", Boolean.class, this::setFeToAe);
+        refreshFeToAe();
     }
     public static void open(ServerPlayer player, WirelessOverloadedControllerBlockEntity host, boolean energy) {
         open(player, host, energy, null, null);
@@ -126,6 +133,26 @@ public final class NetworkManagementMenu extends AEBaseMenu implements appeng.me
     public int frequency() { return frequency; }
     public void clientFrequencyPage(FrequencyPage page) { sendClientAction("frequencyPage", page.ordinal()); }
     public void clientDisconnect(UUID id) { sendClientAction("disconnect", id); }
+    public void clientSetFeToAe(boolean enabled) { sendClientAction("feToAe", enabled); }
+    private void refreshFeToAe() {
+        if (isClientSide()) return;
+        hasFeToAe = host instanceof AdvancedWirelessOverloadedControllerBlockEntity;
+        feToAeEnabled = hasFeToAe && ((AdvancedWirelessOverloadedControllerBlockEntity) host).isFeToAeEnabled();
+        var player = getPlayerInventory().player;
+        canEditFeToAe = hasFeToAe && player instanceof ServerPlayer sp && canAccessFromSubMenu(sp)
+                && !player.isSpectator() && player.mayBuild();
+    }
+    public void setFeToAe(boolean enabled) {
+        if (!(getPlayerInventory().player instanceof ServerPlayer player) || !acceptRequest(player, true)
+                || player.isSpectator() || !player.mayBuild()
+                || !(host instanceof AdvancedWirelessOverloadedControllerBlockEntity controller)) return;
+        controller.setFeToAeEnabled(enabled);
+        broadcastChanges();
+    }
+    @Override public void broadcastChanges() {
+        refreshFeToAe();
+        super.broadcastChanges();
+    }
     public void clientConfigure(UUID id) { sendClientAction("configureDevice", id); }
     public ManagementQuery initialQuery() { return initialQuery; }
     public ManagementSnapshot initialSnapshot() { return initialSnapshot; }
