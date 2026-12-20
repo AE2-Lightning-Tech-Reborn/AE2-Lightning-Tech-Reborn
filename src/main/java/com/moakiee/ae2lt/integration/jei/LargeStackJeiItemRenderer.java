@@ -15,9 +15,17 @@ import com.moakiee.ae2lt.client.gui.LargeStackCountRenderer;
 import mezz.jei.api.ingredients.IIngredientRenderer;
 
 public class LargeStackJeiItemRenderer implements IIngredientRenderer<ItemStack> {
-    public static final LargeStackJeiItemRenderer INSTANCE = new LargeStackJeiItemRenderer();
+    public static final LargeStackJeiItemRenderer INSTANCE = new LargeStackJeiItemRenderer(0);
 
-    private LargeStackJeiItemRenderer() {
+    private final long amount;
+
+    private LargeStackJeiItemRenderer(long amount) {
+        this.amount = amount;
+    }
+
+    /** Factory amounts can exceed the int count stored in a JEI ItemStack. */
+    public static LargeStackJeiItemRenderer forAmount(long amount) {
+        return new LargeStackJeiItemRenderer(amount);
     }
 
     @Override
@@ -31,14 +39,9 @@ public class LargeStackJeiItemRenderer implements IIngredientRenderer<ItemStack>
             return;
         }
 
-        // Intentionally do NOT toggle RenderSystem.enableDepthTest / disableBlend here.
-        // GuiGraphicsExtractor#item and Font#drawInBatch already manage their own
-        // depth / blend state via their RenderTypes; toggling them here would leave
-        // the GL state machine in an unexpected configuration for the next JEI
-        // ingredient (one of the patterns the optimization report flags as
-        // GL state-machine pollution).
         guiGraphics.item(ingredient, posX, posY);
-        LargeStackCountRenderer.renderCountAt(guiGraphics, getFontRenderer(Minecraft.getInstance(), ingredient), posX, posY, ingredient.getCount());
+        var font = getFontRenderer(Minecraft.getInstance(), ingredient);
+        LargeStackCountRenderer.renderCountAt(guiGraphics, font, posX, posY, amount > 0 ? amount : ingredient.getCount());
     }
 
     @Override

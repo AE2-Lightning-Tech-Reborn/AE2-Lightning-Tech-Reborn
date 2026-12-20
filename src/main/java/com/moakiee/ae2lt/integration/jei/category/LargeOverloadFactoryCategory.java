@@ -15,6 +15,7 @@ import appeng.api.stacks.AmountFormat;
 import appeng.api.stacks.GenericStack;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.client.gui.LargeStackCountRenderer;
+import com.moakiee.ae2lt.integration.jei.LargeStackJeiItemRenderer;
 import com.moakiee.ae2lt.integration.jei.compat.ae2jeiintegration.AE2JeiIntegrationCompat;
 import com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryDisplayRecipe;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryComponent;
@@ -37,14 +38,14 @@ import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
 import mezz.jei.api.runtime.IIngredientManager;
 import net.minecraft.ChatFormatting;
-import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
-import net.minecraft.world.item.Item;
+import net.minecraft.util.Util;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.neoforged.fml.ModList;
@@ -210,7 +211,7 @@ public final class LargeOverloadFactoryCategory implements IRecipeCategory<Large
         }
 
         if (!itemStacks.isEmpty()) {
-            slot.setCustomRenderer(VanillaTypes.ITEM_STACK, new ItemAmountRenderer(amount))
+            slot.setCustomRenderer(VanillaTypes.ITEM_STACK, LargeStackJeiItemRenderer.forAmount(amount))
                     .addItemStacks(itemStacks)
                     .addRichTooltipCallback((view, tooltip) ->
                             LargeStackCountRenderer.appendCountTooltip(tooltip, amount));
@@ -293,39 +294,6 @@ public final class LargeOverloadFactoryCategory implements IRecipeCategory<Large
             this.type = type;
             this.keyResolver = keyResolver;
             this.fallbackKey = fallbackKey;
-        }
-    }
-
-    private static final class ItemAmountRenderer implements IIngredientRenderer<ItemStack> {
-        private final long amount;
-
-        ItemAmountRenderer(long amount) {
-            this.amount = amount;
-        }
-
-        @Override
-        public void render(GuiGraphicsExtractor guiGraphics, ItemStack ingredient) {
-            render(guiGraphics, ingredient, 0, 0);
-        }
-
-        @Override
-        public void render(GuiGraphicsExtractor guiGraphics, ItemStack ingredient, int posX, int posY) {
-            if (ingredient == null || ingredient.isEmpty()) return;
-            guiGraphics.item(ingredient, posX, posY);
-            LargeStackCountRenderer.renderCountAt(
-                    guiGraphics, getFontRenderer(Minecraft.getInstance(), ingredient), posX, posY, amount);
-        }
-
-        @Override
-        @SuppressWarnings("removal")
-        public List<Component> getTooltip(ItemStack ingredient, TooltipFlag tooltipFlag) {
-            var minecraft = Minecraft.getInstance();
-            return ingredient.getTooltipLines(Item.TooltipContext.of(minecraft.level), minecraft.player, tooltipFlag);
-        }
-
-        @Override
-        public Font getFontRenderer(Minecraft minecraft, ItemStack ingredient) {
-            return minecraft.font;
         }
     }
 
@@ -443,29 +411,26 @@ public final class LargeOverloadFactoryCategory implements IRecipeCategory<Large
             double mouseX,
             double mouseY) {
         // AE2-styled base panel.
-        guiGraphics.blit(TEXTURE, 0, 0, 0, 0, WIDTH, HEIGHT, TEXTURE_SIZE, TEXTURE_SIZE);
+        blit(guiGraphics, 0, 0, 0, 0, WIDTH, HEIGHT);
 
         // Optional hanging slots & single/multi output frames.
         if (!recipe.catalysts().isEmpty()) {
-            guiGraphics.blit(TEXTURE, CATALYST_FRAME_X, CATALYST_FRAME_Y, 176, 43, 22, 27, TEXTURE_SIZE, TEXTURE_SIZE);
+            blit(guiGraphics, CATALYST_FRAME_X, CATALYST_FRAME_Y, 176, 43, 22, 27);
         }
         if (!recipe.requiredCore().isEmpty()) {
-            guiGraphics.blit(TEXTURE, CORE_FRAME_X, CORE_FRAME_Y, 176, 14, 22, 27, TEXTURE_SIZE, TEXTURE_SIZE);
+            blit(guiGraphics, CORE_FRAME_X, CORE_FRAME_Y, 176, 14, 22, 27);
         }
         if (recipe.outputs().size() > 1) {
-            guiGraphics.blit(TEXTURE, MULTI_OUTPUT_FRAME_X, MULTI_OUTPUT_FRAME_Y, 176, 98, 40, 40,
-                    TEXTURE_SIZE, TEXTURE_SIZE);
+            blit(guiGraphics, MULTI_OUTPUT_FRAME_X, MULTI_OUTPUT_FRAME_Y, 176, 98, 40, 40);
         } else {
-            guiGraphics.blit(TEXTURE, SINGLE_OUTPUT_FRAME_X, SINGLE_OUTPUT_FRAME_Y, 176, 72, 24, 24,
-                    TEXTURE_SIZE, TEXTURE_SIZE);
+            blit(guiGraphics, SINGLE_OUTPUT_FRAME_X, SINGLE_OUTPUT_FRAME_Y, 176, 72, 24, 24);
         }
 
         // Animated progress arrow fill.
         float progress = (Util.getMillis() % PROGRESS_CYCLE_MS) / (float) PROGRESS_CYCLE_MS;
         int fillWidth = Mth.clamp(Math.round(progress * PROGRESS_W), 0, PROGRESS_W);
         if (fillWidth > 0) {
-            guiGraphics.blit(TEXTURE, PROGRESS_X, PROGRESS_Y, 176, 0, fillWidth, PROGRESS_H,
-                    TEXTURE_SIZE, TEXTURE_SIZE);
+            blit(guiGraphics, PROGRESS_X, PROGRESS_Y, 176, 0, fillWidth, PROGRESS_H);
         }
 
         var font = Minecraft.getInstance().font;
@@ -484,6 +449,10 @@ public final class LargeOverloadFactoryCategory implements IRecipeCategory<Large
 
         Component lightningText = lightningText(recipe);
         guiGraphics.text(font, lightningText, (WIDTH - font.width(lightningText)) / 2, LIGHTNING_TEXT_Y, TEXT_COLOR, false);
+    }
+
+    private static void blit(GuiGraphicsExtractor graphics, int x, int y, int u, int v, int width, int height) {
+        graphics.blit(RenderPipelines.GUI_TEXTURED, TEXTURE, x, y, u, v, width, height, TEXTURE_SIZE, TEXTURE_SIZE);
     }
 
     @Override
