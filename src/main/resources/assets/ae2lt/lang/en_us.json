@@ -1869,5 +1869,8 @@
   "ae2lt.large_factory.diag.wrong_at": " · %s should be %s @ (%s)",
   "ae2lt.large_factory.diag.issue_at": " · %s @ (%s)",
   "ae2lt.large_factory.diag.more": " · %s more issue(s) highlighted in-world.",
-  "ae2lt.large_factory.diag.missing_summary": " · Missing: %s frame(s), %s casing/rear slot(s) (ordinary mode needs >=1 Pattern or Crystal Hatch)."
+  "ae2lt.large_factory.diag.missing_summary": " · Missing: %s frame(s), %s casing/rear slot(s) (ordinary mode needs >=1 Pattern or Crystal Hatch).",
+  "ae2lt.management.fe_to_ae_on": "FE → AE ON",
+  "ae2lt.management.fe_to_ae_off": "FE → AE OFF",
+  "ae2lt.management.fe_to_ae_help": "Automatically convert stored network FE when AE is insufficient. Requires Applied Flux and an already running network. No FE/t conversion limit. This switch controls this advanced controller. Another enabled controller can still supply the same network."
 }

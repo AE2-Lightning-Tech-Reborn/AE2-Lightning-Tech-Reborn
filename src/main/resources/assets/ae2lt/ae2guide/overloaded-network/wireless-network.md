@@ -27,6 +27,13 @@ The wireless network system provides both **remote ME grid bridging** and **wire
 | Channels per Wireless Receiver Link | Default **32 channels** per link (scales with AE2 channel multiplier) | High-capacity wireless link |
 | Wireless Terminal Coverage | Full dimension of the controller | Cross-dimensional |
 | Frequency Card Direct Linking & Remote FE | Not supported | Supported (with [Overloaded Frequency Card](overloaded-frequency-card.md)) |
+| Automatic FE to AE conversion | Not supported | On by default, requires Applied Flux |
+
+## Using stored FE to supply AE
+
+A running grid uses AE first. When AE runs short, the Advanced Wireless Overloaded Controller draws FE from network storage to cover the shortfall. Conversion has no fixed FE/t cap. A fully unpowered grid still needs another energy source to start.
+
+Click **FE → AE** at the top of **Network Management → FE Power** to switch conversion on or off. Each advanced controller saves its own setting. To stop conversion across the grid, switch it off on every advanced controller on that grid. Wireless FE connections stay in place.
 
 ## Remote ME Grid Bridging
 
