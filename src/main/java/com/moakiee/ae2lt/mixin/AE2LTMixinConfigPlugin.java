@@ -22,8 +22,7 @@ public final class AE2LTMixinConfigPlugin implements IMixinConfigPlugin {
             "NetworkFEPowerTelemetryMixin", "appflux",
             "ForgeEnergyHandlerTelemetryMixin", "appflux",
             "ConstructionStickPlacementMixin", "constructionstick",
-            "IpnContainerClickerMixin", "inventoryprofilesnext",
-            "EntityConveyorPhaseLockMixin", "mob_grinding_utils");
+            "IpnContainerClickerMixin", "inventoryprofilesnext");
 
     @Override
     public void onLoad(String mixinPackage) {

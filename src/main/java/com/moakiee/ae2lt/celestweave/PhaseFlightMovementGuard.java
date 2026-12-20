@@ -1,8 +1,10 @@
 package com.moakiee.ae2lt.celestweave;
 
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.UnaryOperator;
@@ -27,6 +29,8 @@ public final class PhaseFlightMovementGuard {
             new ConcurrentHashMap<>();
     private static final ThreadLocal<IdentityHashMap<Player, Integer>> SELF_MOVEMENT_DEPTH =
             ThreadLocal.withInitial(IdentityHashMap::new);
+    private static final ThreadLocal<Set<Player>> BLOCK_CONTACTS =
+            ThreadLocal.withInitial(() -> Collections.newSetFromMap(new IdentityHashMap<>()));
     private static final ThreadLocal<ServerPlayer> MAIN_THREAD_PAYLOAD_PLAYER = new ThreadLocal<>();
     private static final ThreadLocal<IdentityHashMap<Player, Integer>> MOVEMENT_POSITION_UPDATE_DEPTH =
             ThreadLocal.withInitial(IdentityHashMap::new);
@@ -174,8 +178,23 @@ public final class PhaseFlightMovementGuard {
         return settings != null && settings.owner() == player && settings.phaseModeEnabled();
     }
 
+    /**
+     * A block can push a player synchronously inside travel or a movement packet. Keep the
+     * callback and its other effects, but do not lend it either source of movement authority.
+     * Nested callbacks for the same player share the outer scope.
+     */
+    public static void runBlockContact(Player player, Runnable contact) {
+        var contacts = BLOCK_CONTACTS.get();
+        boolean entered = contacts.add(player);
+        try {
+            contact.run();
+        } finally {
+            if (entered) contacts.remove(player);
+        }
+    }
+
     public static boolean isSelfMovementAuthorized(Player player) {
-        if (player == null) {
+        if (player == null || BLOCK_CONTACTS.get().contains(player)) {
             return false;
         }
         if (SELF_MOVEMENT_DEPTH.get().getOrDefault(player, 0) > 0) {
