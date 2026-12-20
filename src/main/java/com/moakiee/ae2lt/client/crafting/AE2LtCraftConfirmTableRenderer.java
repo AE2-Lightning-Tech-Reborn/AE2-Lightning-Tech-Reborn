@@ -18,6 +18,7 @@ import appeng.client.gui.me.crafting.AbstractTableRenderer;
 import appeng.core.localization.GuiText;
 import appeng.menu.me.crafting.CraftingPlanSummaryEntry;
 
+import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 import com.moakiee.ae2lt.crafting.report.AutoLoopSummary;
 import com.moakiee.ae2lt.crafting.report.MissingSeedSync;
 import com.moakiee.ae2lt.crafting.report.UnencodedLoopSync;
@@ -64,17 +65,19 @@ final class AE2LtCraftConfirmTableRenderer
         var lines = describe(entry);
         if (unencodedLoop(entry) != null) {
             lines = new ArrayList<>(lines);
-            // Dark amber keeps the marker legible on the light cell background.
+            int color = AE2GuiPalette.accent(screen.getStyle(), LOOP_TEXT);
             lines.add(Component.translatable("gui.ae2lt.crafting_report.unencoded_loop.short")
-                    .withStyle(style -> style.withColor(LOOP_TEXT)));
+                    .withStyle(style -> style.withColor(color)));
         } else if (missingSeed(entry)) {
             lines = new ArrayList<>(lines);
+            int color = AE2GuiPalette.accent(screen.getStyle(), SEED_TEXT);
             lines.add(Component.translatable("gui.ae2lt.crafting_report.missing_seed.short")
-                    .withStyle(style -> style.withColor(SEED_TEXT)));
+                    .withStyle(style -> style.withColor(color)));
         } else if (autoLoop(entry) != null) {
             lines = new ArrayList<>(lines);
+            int color = AE2GuiPalette.accent(screen.getStyle(), AUTO_LOOP_TEXT);
             lines.add(Component.translatable("gui.ae2lt.crafting_report.auto_loop.short")
-                    .withStyle(style -> style.withColor(AUTO_LOOP_TEXT)));
+                    .withStyle(style -> style.withColor(color)));
         }
         return lines;
     }

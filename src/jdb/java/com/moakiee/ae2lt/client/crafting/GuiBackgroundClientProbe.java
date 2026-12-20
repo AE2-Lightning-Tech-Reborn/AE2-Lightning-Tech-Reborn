@@ -135,17 +135,17 @@ public final class GuiBackgroundClientProbe extends Screen {
         drawScreen(g, "toolbar", controller);
         var buttons = controller.children().stream().filter(TextureToggleButton.class::isInstance)
                 .map(TextureToggleButton.class::cast).toList();
-        if (buttons.size() != 2) throw new AssertionError("Toolbar count: " + buttons.size());
-        var first = buttons.get(0);
-        var second = buttons.get(1);
+        if (buttons.size() != 4) throw new AssertionError("Toolbar count: " + buttons.size());
         // The side bar joins the one-pixel outer border of the controller.
-        if (first.getX() != second.getX() || first.getY() + first.getHeight() + 4 != second.getY()
-                || first.getX() + first.getWidth() != controller.getGuiLeft() + 1 || first.getX() < 0
-                || !first.isMouseOver(first.getX() + 8, first.getY() + 8)
-                || !second.isMouseOver(second.getX() + 8, second.getY() + 8)) {
-            throw new AssertionError("Toolbar bounds");
+        for (int i = 0; i < buttons.size(); i++) {
+            var button = buttons.get(i);
+            if (button.getX() + button.getWidth() != controller.getGuiLeft() + 1 || button.getX() < 0
+                    || !button.isMouseOver(button.getX() + 8, button.getY() + 8)
+                    || i > 0 && buttons.get(i - 1).getY() + buttons.get(i - 1).getHeight() + 4 != button.getY()) {
+                throw new AssertionError("Toolbar bounds at " + i);
+            }
         }
-        checks.append("Toolbar gap ").append(second.getY() - first.getY() - first.getHeight()).append('\n');
+        checks.append("Toolbar buttons ").append(buttons.size()).append('\n');
 
         var wireless = new WirelessOverloadedControllerBlockEntity(BlockPos.ZERO,
                 ModBlocks.WIRELESS_OVERLOADED_CONTROLLER.get().defaultBlockState());

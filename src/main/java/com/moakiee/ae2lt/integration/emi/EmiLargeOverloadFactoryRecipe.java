@@ -7,12 +7,15 @@ import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
+import appeng.client.gui.style.PaletteColor;
 import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 import com.moakiee.ae2lt.integration.jei.category.LargeOverloadFactoryCategory;
 import com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryDisplayRecipe;
 import dev.emi.emi.api.recipe.BasicEmiRecipe;
 import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.api.stack.EmiStack;
+import dev.emi.emi.api.widget.TextWidget;
 import dev.emi.emi.api.widget.WidgetHolder;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
@@ -183,17 +186,13 @@ final class EmiLargeOverloadFactoryRecipe extends BasicEmiRecipe {
         }
 
         int infoY = totalHeight - 28;
-        EmiRecipeWidgets.centeredText(
-                widgets,
-                Component.translatable("jei.ae2lt.overload_processing.energy",
-                        com.moakiee.ae2lt.integration.RecipeEnergyFormat.compactEnergy(recipe.energy())),
-                WIDTH / 2,
-                infoY);
-        EmiRecipeWidgets.centeredText(
-                widgets,
-                LargeOverloadFactoryCategory.lightningText(recipe),
-                WIDTH / 2,
-                infoY + 11);
+        int textColor = AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR);
+        var energy = Component.translatable("jei.ae2lt.overload_processing.energy",
+                com.moakiee.ae2lt.integration.RecipeEnergyFormat.compactEnergy(recipe.energy()));
+        widgets.addText(energy, WIDTH / 2, infoY, textColor, false)
+                .horizontalAlign(TextWidget.Alignment.CENTER);
+        widgets.addText(LargeOverloadFactoryCategory.lightningText(recipe), WIDTH / 2, infoY + 11, textColor, false)
+                .horizontalAlign(TextWidget.Alignment.CENTER);
     }
 
     private void addDisplayInputSlot(WidgetHolder widgets, int index, int x, int y) {

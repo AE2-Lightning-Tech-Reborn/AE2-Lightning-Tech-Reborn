@@ -14,6 +14,8 @@ import appeng.client.gui.widgets.TabButton;
 import appeng.menu.SlotSemantics;
 import appeng.menu.slot.AppEngSlot;
 import appeng.client.gui.style.PaletteColor;
+import appeng.client.gui.style.ScreenStyle;
+import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 import com.moakiee.ae2lt.logic.tianshu.terminal.ClosedLoopDraftStatus;
 import com.moakiee.ae2lt.logic.tianshu.terminal.ClosedLoopResultPage;
 import com.moakiee.ae2lt.menu.Ae2ltSlotSemantics;
@@ -341,7 +343,7 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
         }
         var status = Component.translatable("ae2lt.tianshu.closed_loop.status."
                 + menu.closedLoopDraftStatus.name().toLowerCase(Locale.ROOT));
-        int color = statusColor(menu.closedLoopDraftStatus);
+        int color = draftStatusColor(style, menu.closedLoopDraftStatus);
         graphics.drawString(font, font.plainSubstrByWidth(status.getString(), FOOTER_TEXT_WIDTH),
                 8, 161, color, false);
         if (page != Page.SETTINGS) {
@@ -584,12 +586,12 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
         };
     }
 
-    private int statusColor(ClosedLoopDraftStatus status) {
+    static int draftStatusColor(ScreenStyle style, ClosedLoopDraftStatus status) {
         return switch (status) {
-            case VALID, ENCODED -> 0x228822;
+            case VALID, ENCODED -> AE2GuiPalette.accent(style, 0x228822);
             case EMPTY, NO_CANDIDATE -> style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
-            case MISSING_PRIMARY_OUTPUT -> 0xAA7700;
-            default -> 0xAA3333;
+            case MISSING_PRIMARY_OUTPUT -> AE2GuiPalette.accent(style, 0xAA7700);
+            default -> style.getColor(PaletteColor.ERROR).toARGB();
         };
     }
 

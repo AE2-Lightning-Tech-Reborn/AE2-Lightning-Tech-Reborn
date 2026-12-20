@@ -24,6 +24,7 @@ import appeng.menu.SlotSemantics;
 import appeng.menu.me.common.GridInventoryEntry;
 import appeng.parts.encoding.EncodingMode;
 import appeng.api.stacks.AEItemKey;
+import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 import com.moakiee.ae2lt.logic.tianshu.terminal.ProcessingPatternEncodingType;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuEncodingMode;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuPatternUploadRouting;
@@ -252,9 +253,8 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
         button.visible = visible;
         button.active = enabled;
         boolean armed = menu.processingEncodingType.includes(type);
-        button.setMessage(Component.translatable(
-                "ae2lt.tianshu.terminal.encoding." + key + ".short")
-                .withStyle(armed ? ChatFormatting.GREEN : ChatFormatting.WHITE));
+        var label = Component.translatable("ae2lt.tianshu.terminal.encoding." + key + ".short");
+        button.setMessage(armed ? label.withStyle(ChatFormatting.GREEN) : label);
         button.setTooltip(Tooltip.create(Component.translatable(
                 "ae2lt.tianshu.terminal.encoding." + key + (armed ? ".armed" : ""))));
     }
@@ -525,7 +525,7 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
     private record ProcessingMultiplierButton(AE2Button button, int factor, int shiftedFactor) {
     }
 
-    private static final class CompactAE2Button extends AE2Button {
+    private final class CompactAE2Button extends AE2Button {
         private static final float TEXT_SCALE = 0.65F;
 
         private CompactAE2Button(Component message, Button.OnPress onPress) {
@@ -543,10 +543,10 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
             int color;
             int yOffset;
             if (!active) {
-                color = 0xFF413F54;
+                color = AE2GuiPalette.accent(getStyle(), 0xFF413F54);
                 yOffset = -1;
             } else if (isHovered()) {
-                color = 0xFF517497;
+                color = AE2GuiPalette.accent(getStyle(), 0xFF517497);
                 yOffset = 0;
             } else {
                 color = 0xFFF2F2F2;

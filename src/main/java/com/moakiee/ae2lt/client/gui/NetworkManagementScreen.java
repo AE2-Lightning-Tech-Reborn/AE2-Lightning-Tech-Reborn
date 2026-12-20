@@ -42,7 +42,6 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
     private static final int COL_MUTED = 0xFF4A5068;
     private static final int COL_RATE = 0xFF144673;
     private static final int COL_LOADED = 0xFF1C6B34;
-    private static final int COL_UNLOADED = 0xFF8F2B23;
 
     private static final String[] WINDOWS = {"1t", "1s", "5s", "30s", "1min"};
     private static final String[] SORTS = {"name", "dimension", "type", "distance", "power"};
@@ -349,7 +348,8 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
             graphics.drawString(font, msg, wellCenterX - font.width(msg) / 2, wellCenterY, textColor(), false);
         } else if (!error.isEmpty()) {
             Component msg = Component.translatable("ae2lt.wireless_energy." + error);
-            graphics.drawString(font, msg, wellCenterX - font.width(msg) / 2, wellCenterY, COL_UNLOADED, false);
+            graphics.drawString(font, msg, wellCenterX - font.width(msg) / 2, wellCenterY,
+                    style.getColor(PaletteColor.ERROR).toARGB(), false);
         } else if (snapshot != null && snapshot.rows().isEmpty()) {
             Component msg = tr("empty");
             graphics.drawString(font, msg, wellCenterX - font.width(msg) / 2, wellCenterY, textColor(), false);
@@ -471,9 +471,13 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
             boolean power = displayedView != null && displayedView.mode() == ManagementMode.ENERGY;
             String right = row.group() ? "×" + row.count() : power ? compactRate(row.rates()[window]) + " FE/t"
                     : row.kind().equals("connection") ? tr("state." + row.state()).getString() : "";
-            int rightColor = row.group() ? textColor()
-                    : power ? (row.rates()[window] > 0 ? COL_RATE : textColor())
-                    : row.state().equals("loaded") ? COL_LOADED : COL_UNLOADED;
+            int rightColor = textColor();
+            if (!row.group() && power && row.rates()[window] > 0) {
+                rightColor = AE2GuiPalette.accent(style, COL_RATE);
+            } else if (!row.group() && !power) {
+                rightColor = row.state().equals("loaded") ? AE2GuiPalette.accent(style, COL_LOADED)
+                        : style.getColor(PaletteColor.ERROR).toARGB();
+            }
             int rightX = x + width - 5 - font.width(right);
             int leftMaxW = right.isEmpty() ? (x + width - textX - 4) : Math.max(24, rightX - textX - 6);
             graphics.drawString(font, fit(name, leftMaxW), textX, y + 2, textColor(), false);
