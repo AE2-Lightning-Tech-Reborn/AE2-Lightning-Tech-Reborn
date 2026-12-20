@@ -7,12 +7,14 @@ import appeng.client.gui.AEBaseScreen;
 import appeng.client.gui.Icon;
 import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.style.StyleManager;
-import appeng.client.gui.widgets.IconButton;
 import appeng.client.gui.widgets.ToggleButton;
 import appeng.client.gui.widgets.ValidationIcon;
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.client.gui.LightningStatusLines;
 import com.moakiee.ae2lt.client.multiblock.MultiblockIssueHighlighter;
 import com.moakiee.ae2lt.client.multiblock.MultiblockPreviewScreen;
+import com.moakiee.ae2lt.client.widgets.IconActionButton;
+import com.moakiee.ae2lt.client.widgets.MachineEnergyBar;
 import com.moakiee.ae2lt.client.widgets.PageButton;
 import com.moakiee.ae2lt.client.widgets.PageInput;
 import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
@@ -55,8 +57,11 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
         statusIcon.setHalfSize(false);
         widgets.add("factoryStatus", statusIcon);
         if (menu.machineSlots() == 0) {
-            widgets.add("energyBar", new OverloadProcessingFactoryEnergyBar(
-                    () -> menu.snapshot.storedEnergy(), () -> menu.snapshot.energyCapacity(), style.getImage("energyBar")));
+            widgets.add("energyBar", new MachineEnergyBar(
+                    () -> menu.snapshot.storedEnergy(),
+                    () -> menu.snapshot.energyCapacity(),
+                    style.getImage("energyBar"),
+                    "ae2lt.gui.overload_factory.energy.tooltip"));
         }
         pageButton = new PageButton(this::isHandlingRightClick,
                 () -> send(LargeFactoryMenu.PAGE_PREVIOUS), () -> send(LargeFactoryMenu.PAGE_NEXT));
@@ -98,12 +103,7 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
         }
     }
     private void toolbar(Icon icon, String label, int action) {
-        var button = new IconButton(ignored -> send(action)) {
-            @Override protected Icon getIcon() { return icon; }
-            @Override public List<Component> getTooltipMessage() { return List.of(text(label)); }
-        };
-        button.setMessage(text(label));
-        addToLeftToolbar(button);
+        addToLeftToolbar(new IconActionButton(icon, text(label), () -> send(action)));
     }
     boolean processingHatch() { return menu.component.isPatternHatch() || menu.component == LargeFactoryComponent.CRYSTAL_HATCH; }
     void send(int action) {
@@ -186,7 +186,7 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
     @Override public void drawBG(GuiGraphics graphics, int x, int y, int mouseX, int mouseY, float partialTick) {
         super.drawBG(graphics, x, y, mouseX, mouseY, partialTick);
         if (menu.entriesView()) {
-            drawInsetPanel(graphics, x + ENTRY_PANEL_X, y + ENTRY_PANEL_Y, ENTRY_PANEL_W, ENTRY_PANEL_H);
+            GuiSprite.COMMON_WELL.draw(graphics, x + ENTRY_PANEL_X, y + ENTRY_PANEL_Y, ENTRY_PANEL_W, ENTRY_PANEL_H);
             drawEntryRowsBg(graphics, x, y, mouseX, mouseY);
         }
     }
@@ -200,15 +200,19 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
             boolean hovered = relX >= ENTRY_PANEL_X + 1 && relX < ENTRY_PANEL_X + ENTRY_PANEL_W - 1
                     && relY >= ENTRY_PANEL_Y + 1 + i * ENTRY_ROW_H
                     && relY < ENTRY_PANEL_Y + 1 + (i + 1) * ENTRY_ROW_H;
-            int bg = hovered ? 0x30FFFFFF : (i % 2 == 0 ? 0x10000000 : 0x00000000);
-            if (!row.enabled()) bg = hovered ? 0x38552222 : 0x26000000;
-            if (bg != 0) {
-                graphics.fill(x + ENTRY_PANEL_X + 1, rowY, x + ENTRY_PANEL_X + ENTRY_PANEL_W - 1, rowY + ENTRY_ROW_H, bg);
+            GuiSprite bgSprite;
+            if (!row.enabled()) {
+                bgSprite = hovered ? GuiSprite.COMMON_ROW_DISABLED_HOVER : GuiSprite.COMMON_ROW_DISABLED;
+            } else if (hovered) {
+                bgSprite = GuiSprite.TIANSHU_ROW_HOVER;
+            } else {
+                bgSprite = i % 2 == 0 ? GuiSprite.TIANSHU_ROW_EVEN : GuiSprite.TIANSHU_ROW_ODD;
             }
-            int dotColor = row.enabled()
-                    ? (row.status().equals("bound") ? 0xFF2E9E52 : 0xFFC48A1E)
-                    : 0xFFC44545;
-            graphics.fill(x + ENTRY_PANEL_X + 4, rowY + 3, x + ENTRY_PANEL_X + 8, rowY + 9, dotColor);
+            bgSprite.overlay(graphics, x + ENTRY_PANEL_X + 1, rowY, ENTRY_PANEL_W - 2, ENTRY_ROW_H);
+            GuiSprite dotSprite = row.enabled()
+                    ? (row.status().equals("bound") ? GuiSprite.COMMON_ACCENT_GREEN : GuiSprite.COMMON_ACCENT_AMBER)
+                    : GuiSprite.COMMON_ACCENT_RED;
+            dotSprite.draw(graphics, x + ENTRY_PANEL_X + 4, rowY + 3, 4, 6);
         }
     }
     @Override public void drawFG(GuiGraphics graphics, int offsetX, int offsetY, int mouseX, int mouseY) {
@@ -348,13 +352,6 @@ public final class LargeFactoryScreen extends AEBaseScreen<LargeFactoryMenu> {
                 .findFirst().orElse(s.issues().get(0));
         return text("issue." + issue.problem()).copy().append(" "
                 + (issue.problem().startsWith("missing_") ? issue.expected() : issue.position().toShortString()));
-    }
-    private static void drawInsetPanel(GuiGraphics graphics, int x, int y, int width, int height) {
-        graphics.fill(x, y, x + width, y + height, 0xFF373737);
-        graphics.fill(x + 1, y + 1, x + width, y + height, 0xFFFFFFFF);
-        graphics.fill(x + width - 1, y, x + width, y + 1, 0xFF8B8B8B);
-        graphics.fill(x, y + height - 1, x + 1, y + height, 0xFF8B8B8B);
-        graphics.fill(x + 1, y + 1, x + width - 1, y + height - 1, 0xFF9E9E9E);
     }
     private List<Component> statusLines() {
         var s = menu.snapshot;

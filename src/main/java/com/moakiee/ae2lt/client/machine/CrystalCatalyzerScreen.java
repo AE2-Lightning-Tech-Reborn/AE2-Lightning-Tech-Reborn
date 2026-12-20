@@ -1,35 +1,46 @@
 package com.moakiee.ae2lt.client.machine;
 
-import com.moakiee.ae2lt.client.frequency.FrequencyBindingClient;
-import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
-
-
 import java.util.List;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
 import appeng.api.config.ActionItems;
 import appeng.client.gui.Icon;
+import appeng.client.gui.style.Blitter;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.widgets.ActionButton;
 import appeng.client.gui.widgets.ToggleButton;
 
+import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.client.frequency.FrequencyBindingClient;
 import com.moakiee.ae2lt.client.gui.LargeStackCountRenderer;
 import com.moakiee.ae2lt.client.gui.LightningStatusIconWidget;
 import com.moakiee.ae2lt.client.gui.LightningStatusLines;
+import com.moakiee.ae2lt.client.widgets.MachineEnergyBar;
+import com.moakiee.ae2lt.client.widgets.MachineFluidTankWidget;
+import com.moakiee.ae2lt.client.widgets.MachineProgressBar;
+import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
 import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.Mode;
 import com.moakiee.ae2lt.menu.CrystalCatalyzerMenu;
 
 public class CrystalCatalyzerScreen extends RedstoneMachineScreen<CrystalCatalyzerMenu> {
+    private static final ResourceLocation BACKGROUND_TEXTURE = new ResourceLocation(
+            AE2LightningTech.MODID, "textures/guis/crystal_catalyzer.png");
+    private static final int TANK_SRC_X = 26;
+    private static final int TANK_SRC_Y = 18;
+    private static final int[] MINOR_TICK_SRC_YS = { 21, 31, 41, 51, 61 };
+    private static final int[] MAJOR_TICK_SRC_YS = { 26, 36, 46, 56, 66 };
+
     private final ToggleButton autoExportButton;
     private final ActionButton configureOutputButton;
     private final TextureToggleButton modeButton;
     private final TextureToggleButton frequencyButton;
-    private final CrystalCatalyzerFluidWidget fluidWidget;
+    private final MachineFluidTankWidget fluidWidget;
 
     public CrystalCatalyzerScreen(
             CrystalCatalyzerMenu menu, Inventory playerInventory, Component title, ScreenStyle style) {
@@ -40,13 +51,26 @@ public class CrystalCatalyzerScreen extends RedstoneMachineScreen<CrystalCatalyz
         this.frequencyButton = FrequencyBindingClient.createToolbarButton(menu);
         addToLeftToolbar(this.frequencyButton);
 
-        widgets.add("energyBar", new CrystalCatalyzerEnergyBar(menu, style.getImage("energyBar")));
-        this.fluidWidget = new CrystalCatalyzerFluidWidget(
-                menu,
+        widgets.add("energyBar", new MachineEnergyBar(
+                menu::getStoredEnergy,
+                menu::getEnergyCapacity,
+                style.getImage("energyBar"),
+                "ae2lt.gui.crystal_catalyzer.energy.tooltip",
+                () -> !menu.getSettings().energyFree()));
+        this.fluidWidget = new MachineFluidTankWidget(
+                16,
+                53,
                 menu::getFluid,
-                menu::getFluidCapacity);
+                menu::getFluidCapacity,
+                "ae2lt.gui.crystal_catalyzer.fluid.tooltip",
+                false,
+                menu::clientExtractFluid,
+                menu::clientInsertFluid,
+                menu::clientClearFluidTank,
+                CrystalCatalyzerScreen::drawTankTicks);
         widgets.add("fluidBar", this.fluidWidget);
-        widgets.add("processArea", new CrystalCatalyzerProgressWidget(menu, style.getImage("processOverlay")));
+        widgets.add("processArea", new MachineProgressBar(
+                menu::getProgress, style.getImage("processOverlay"), MachineProgressBar.FillMode.HORIZONTAL_ROUND));
 
         this.autoExportButton = new ToggleButton(
                 Icon.AUTO_EXPORT_ON,
@@ -62,7 +86,7 @@ public class CrystalCatalyzerScreen extends RedstoneMachineScreen<CrystalCatalyz
 
         this.configureOutputButton = new ActionButton(
                 ActionItems.TERMINAL_SETTINGS,
-                () -> switchToScreen(new CrystalCatalyzerOutputConfigScreen(this)));
+                () -> switchToScreen(createOutputConfigScreen()));
         this.configureOutputButton.setMessage(
                 Component.translatable("ae2lt.gui.crystal_catalyzer.configure_output"));
         addToLeftToolbar(this.configureOutputButton);
@@ -111,19 +135,16 @@ public class CrystalCatalyzerScreen extends RedstoneMachineScreen<CrystalCatalyz
     public void drawBG(GuiGraphics graphics, int offsetX, int offsetY,
                        int mouseX, int mouseY, float partialTicks) {
         super.drawBG(graphics, offsetX, offsetY, mouseX, mouseY, partialTicks);
-        var background = new net.minecraft.resources.ResourceLocation("ae2lt", "textures/guis/crystal_catalyzer.png");
         if (menu.getSettings().energyFree()) {
-            graphics.blit(background, offsetX + 138, offsetY + 28, 150, 28, 10, 22);
+            graphics.blit(BACKGROUND_TEXTURE, offsetX + 138, offsetY + 28, 150, 28, 10, 22);
         }
         if (!menu.getSettings().scaleOutput()) {
-            graphics.blit(background, offsetX + 80, offsetY + 40, 150, 28, 24, 33);
+            graphics.blit(BACKGROUND_TEXTURE, offsetX + 80, offsetY + 40, 150, 28, 24, 33);
         }
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        // AE2 的 WidgetContainer 会吞掉非左键事件;在此抢先拦截 tank 区域的右键/中键
-        // 用于"右键倒入 / shift+右键清空"等 Adv AE 风格交互。
         if (fluidWidget != null && fluidWidget.isMouseOver(mouseX, mouseY)) {
             if (fluidWidget.handleClick(button)) {
                 return true;
@@ -136,6 +157,30 @@ public class CrystalCatalyzerScreen extends RedstoneMachineScreen<CrystalCatalyz
     public void renderSlot(GuiGraphics guiGraphics, Slot slot) {
         super.renderSlot(guiGraphics, slot);
         LargeStackCountRenderer.renderSlotCount(guiGraphics, font, slot);
+    }
+
+    public MachineOutputConfigScreen<CrystalCatalyzerMenu, CrystalCatalyzerScreen> createOutputConfigScreen() {
+        return new MachineOutputConfigScreen<>(
+                this,
+                Component.translatable("block.ae2lt.crystal_catalyzer"),
+                Component.translatable("ae2lt.gui.crystal_catalyzer.output_config"),
+                "ae2lt.gui.crystal_catalyzer.output_side.clear",
+                "ae2lt.gui.lightning_simulation.output_side");
+    }
+
+    private static void drawTankTicks(GuiGraphics guiGraphics, MachineFluidTankWidget tank) {
+        for (int srcY : MINOR_TICK_SRC_YS) {
+            Blitter.texture(BACKGROUND_TEXTURE)
+                    .src(39, srcY, 3, 1)
+                    .dest(tank.getX() + (39 - TANK_SRC_X), tank.getY() + (srcY - TANK_SRC_Y), 3, 1)
+                    .blit(guiGraphics);
+        }
+        for (int srcY : MAJOR_TICK_SRC_YS) {
+            Blitter.texture(BACKGROUND_TEXTURE)
+                    .src(37, srcY, 5, 1)
+                    .dest(tank.getX() + (37 - TANK_SRC_X), tank.getY() + (srcY - TANK_SRC_Y), 5, 1)
+                    .blit(guiGraphics);
+        }
     }
 
     @Override

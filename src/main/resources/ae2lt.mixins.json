@@ -79,7 +79,9 @@
     "big.BigCpuListEntryMixin",
     "RemoteDeviceMenuOpenerMixin",
     "RemoteDeviceMenuValidityMixin",
-    "RemoteDevicePacketGuardMixin"
+    "RemoteDevicePacketGuardMixin",
+    "TiangongShearsMixin",
+    "TiangongWrenchMixin"
   ],
   "client": [
     "client.CtnhEnergyEncodingStyleMixin",

@@ -9,38 +9,42 @@ import net.minecraft.world.level.ItemLike;
 import appeng.api.orientation.RelativeSide;
 import appeng.blockentity.AEBaseBlockEntity;
 import appeng.blockentity.networking.CableBusBlockEntity;
+import appeng.client.gui.AEBaseScreen;
 import appeng.client.gui.AESubScreen;
 import appeng.client.gui.Icon;
 import appeng.client.gui.widgets.TabButton;
-
-import com.moakiee.ae2lt.menu.MachineOutputConfigMenu;
 import appeng.menu.AEBaseMenu;
-import appeng.client.gui.AEBaseScreen;
+
+import com.moakiee.ae2lt.client.widgets.MachineOutputSideButton;
+import com.moakiee.ae2lt.menu.MachineOutputConfigMenu;
 
 public class MachineOutputConfigScreen<M extends AEBaseMenu & MachineOutputConfigMenu, P extends AEBaseScreen<M>>
         extends AESubScreen<M, P> {
-    private final String outputStatusPrefix;
-    private final OverloadProcessingFactoryOutputButton frontButton;
-    private final OverloadProcessingFactoryOutputButton backButton;
-    private final OverloadProcessingFactoryOutputButton leftButton;
-    private final OverloadProcessingFactoryOutputButton rightButton;
-    private final OverloadProcessingFactoryOutputButton topButton;
-    private final OverloadProcessingFactoryOutputButton bottomButton;
+    private static final String SHARED_STYLE = "/screens/machine_output_config.json";
 
-    public MachineOutputConfigScreen(P parent, Component label) {
-        this(parent, label, "/screens/overload_processing_output_config.json",
-                "ae2lt.gui.overload_factory.output_side.clear", "ae2lt.gui.overload_factory.output_side.");
+    private final MachineOutputSideButton frontButton;
+    private final MachineOutputSideButton backButton;
+    private final MachineOutputSideButton leftButton;
+    private final MachineOutputSideButton rightButton;
+    private final MachineOutputSideButton topButton;
+    private final MachineOutputSideButton bottomButton;
+    private final String buttonTooltipPrefix;
+
+    public MachineOutputConfigScreen(P parent, Component returnLabel) {
+        this(parent, returnLabel, Component.translatable("ae2lt.gui.overload_factory.output_config"),
+                "ae2lt.gui.overload_factory.output_side.clear", "ae2lt.gui.overload_factory.output_side");
     }
 
-    protected MachineOutputConfigScreen(P parent, Component label, String screenPath,
-            String clearLabelKey, String outputStatusPrefix) {
-        super(parent, screenPath);
-        this.outputStatusPrefix = outputStatusPrefix;
+    public MachineOutputConfigScreen(P parent, Component returnLabel, Component dialogTitle,
+            String clearKey, String buttonTooltipPrefix) {
+        super(parent, SHARED_STYLE);
+        this.buttonTooltipPrefix = buttonTooltipPrefix;
+        setTextContent("dialog_title", dialogTitle);
 
-        widgets.add("return", new TabButton(Icon.ARROW_LEFT, label, btn -> returnToParent()));
+        widgets.add("return", new TabButton(Icon.ARROW_LEFT, returnLabel, btn -> returnToParent()));
 
         var clear = new OutputSidesClearButton(
-                Component.translatable(clearLabelKey),
+                Component.translatable(clearKey),
                 button -> menu.clientClearOutputSides());
         widgets.add("clear", clear);
 
@@ -91,10 +95,10 @@ public class MachineOutputConfigScreen<M extends AEBaseMenu & MachineOutputConfi
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
-    private OverloadProcessingFactoryOutputButton addSideButton(String widgetId, RelativeSide side, String labelKey) {
-        var button = new OverloadProcessingFactoryOutputButton(
+    private MachineOutputSideButton addSideButton(String widgetId, RelativeSide side, String labelKey) {
+        var button = new MachineOutputSideButton(
                 Component.translatable(labelKey),
-                press -> menu.clientToggleOutputSide(side), outputStatusPrefix);
+                press -> menu.clientToggleOutputSide(side), buttonTooltipPrefix);
         widgets.add(widgetId, button);
         return button;
     }
@@ -111,7 +115,7 @@ public class MachineOutputConfigScreen<M extends AEBaseMenu & MachineOutputConfi
         }
     }
 
-    private OverloadProcessingFactoryOutputButton getButton(RelativeSide side) {
+    private MachineOutputSideButton getButton(RelativeSide side) {
         return switch (side) {
             case FRONT -> frontButton;
             case BACK -> backButton;

@@ -34,7 +34,8 @@ public final class ArmorMitigationRules {
         }
         return switch (stage) {
             case "matrix_shield" -> applyMidStage(damageClass, incoming);
-            case "phase_shield" -> Math.max(0.0F, incoming - ArmorOverloadRules.PHASE_SHIELD_MAX_DAMAGE);
+            case "phase_shield" -> applyMidStage(damageClass,
+                    Math.max(0.0F, incoming - ArmorOverloadRules.PHASE_SHIELD_MAX_DAMAGE));
             case "overload_protection", "multidimensional_protection" -> 0.0F;
             default -> incoming;
         };
@@ -58,8 +59,8 @@ public final class ArmorMitigationRules {
     }
 
     public static boolean extinguishesFire(String stage) {
-        return "matrix_shield".equals(stage) || "overload_protection".equals(stage)
-                || "multidimensional_protection".equals(stage);
+        return "matrix_shield".equals(stage) || "phase_shield".equals(stage)
+                || "overload_protection".equals(stage) || "multidimensional_protection".equals(stage);
     }
 
     private static float applyMidStage(DamageClass damageClass, float incoming) {

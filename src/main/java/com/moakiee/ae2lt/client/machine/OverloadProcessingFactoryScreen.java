@@ -1,8 +1,5 @@
 package com.moakiee.ae2lt.client.machine;
 
-import com.moakiee.ae2lt.client.frequency.FrequencyBindingClient;
-
-
 import java.util.List;
 
 import net.minecraft.client.gui.GuiGraphics;
@@ -21,16 +18,20 @@ import appeng.client.gui.widgets.ToolboxPanel;
 import appeng.client.gui.widgets.UpgradesPanel;
 import appeng.menu.SlotSemantics;
 
+import com.moakiee.ae2lt.client.frequency.FrequencyBindingClient;
 import com.moakiee.ae2lt.client.gui.LargeStackCountRenderer;
 import com.moakiee.ae2lt.client.gui.LightningStatusIconWidget;
 import com.moakiee.ae2lt.client.gui.LightningStatusLines;
+import com.moakiee.ae2lt.client.widgets.MachineEnergyBar;
+import com.moakiee.ae2lt.client.widgets.MachineFluidTankWidget;
+import com.moakiee.ae2lt.client.widgets.MachineProgressBar;
 import com.moakiee.ae2lt.menu.OverloadProcessingFactoryMenu;
 
 public class OverloadProcessingFactoryScreen extends AEBaseScreen<OverloadProcessingFactoryMenu> {
     private final ToggleButton autoExportButton;
     private final ActionButton configureOutputButton;
-    private final OverloadProcessingFactoryFluidWidget inputFluidWidget;
-    private final OverloadProcessingFactoryFluidWidget outputFluidWidget;
+    private final MachineFluidTankWidget inputFluidWidget;
+    private final MachineFluidTankWidget outputFluidWidget;
 
     public OverloadProcessingFactoryScreen(
             OverloadProcessingFactoryMenu menu, Inventory playerInventory, Component title, ScreenStyle style) {
@@ -42,24 +43,39 @@ public class OverloadProcessingFactoryScreen extends AEBaseScreen<OverloadProces
                 menu.getSlots(SlotSemantics.UPGRADE),
                 menu::getCompatibleUpgradeLines));
 
-        // 网络工具适配：玩家手持 NetworkTool 打开 GUI 时显示 toolbox 面板
         if (menu.getToolbox().isPresent()) {
             this.widgets.add("toolbox", new ToolboxPanel(style, menu.getToolbox().getName()));
         }
         addToLeftToolbar(FrequencyBindingClient.createToolbarButton(menu));
-        widgets.add("processArea", new OverloadProcessingFactoryProgressWidget(menu, style.getImage("processOverlay")));
-        widgets.add("energyBar", new OverloadProcessingFactoryEnergyBar(menu, style.getImage("energyBar")));
-        this.inputFluidWidget = new OverloadProcessingFactoryFluidWidget(
-                menu,
-                0,
+        widgets.add("processArea", new MachineProgressBar(menu::getProgress, style.getImage("processOverlay")));
+        widgets.add("energyBar", new MachineEnergyBar(
+                menu::getStoredEnergy,
+                menu::getEnergyCapacity,
+                style.getImage("energyBar"),
+                "ae2lt.gui.overload_factory.energy.tooltip"));
+        this.inputFluidWidget = new MachineFluidTankWidget(
+                16,
+                54,
                 menu::getInputFluid,
-                menu::getInputTankCapacity);
+                menu::getInputTankCapacity,
+                "ae2lt.gui.overload_factory.fluid.tooltip",
+                true,
+                () -> menu.clientExtractFluid(0),
+                () -> menu.clientInsertFluid(0),
+                () -> menu.clientClearFluidTank(0),
+                null);
         widgets.add("inputFluidBar", this.inputFluidWidget);
-        this.outputFluidWidget = new OverloadProcessingFactoryFluidWidget(
-                menu,
-                1,
+        this.outputFluidWidget = new MachineFluidTankWidget(
+                16,
+                54,
                 menu::getOutputFluid,
-                menu::getOutputTankCapacity);
+                menu::getOutputTankCapacity,
+                "ae2lt.gui.overload_factory.fluid.tooltip",
+                true,
+                () -> menu.clientExtractFluid(1),
+                () -> menu.clientInsertFluid(1),
+                () -> menu.clientClearFluidTank(1),
+                null);
         widgets.add("outputFluidBar", this.outputFluidWidget);
 
         this.autoExportButton = new ToggleButton(
@@ -77,7 +93,7 @@ public class OverloadProcessingFactoryScreen extends AEBaseScreen<OverloadProces
 
         this.configureOutputButton = new ActionButton(
                 ActionItems.TERMINAL_SETTINGS,
-                () -> switchToScreen(new OverloadProcessingFactoryOutputConfigScreen(this)));
+                () -> switchToScreen(createOutputConfigScreen()));
         this.configureOutputButton.setMessage(
                 Component.translatable("ae2lt.gui.overload_factory.configure_output"));
         addToLeftToolbar(this.configureOutputButton);
@@ -89,6 +105,10 @@ public class OverloadProcessingFactoryScreen extends AEBaseScreen<OverloadProces
                 LightningStatusLines.energy(menu.getStoredEnergy(), menu.getEnergyCapacity()),
                 LightningStatusLines.highVoltage(menu.getHighVoltageAvailable()),
                 LightningStatusLines.extremeHighVoltage(menu.getExtremeHighVoltageAvailable()))));
+    }
+
+    public MachineOutputConfigScreen<OverloadProcessingFactoryMenu, OverloadProcessingFactoryScreen> createOutputConfigScreen() {
+        return new MachineOutputConfigScreen<>(this, Component.translatable("block.ae2lt.overload_processing_factory"));
     }
 
     @Override

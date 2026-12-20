@@ -40,7 +40,9 @@ class UpstreamSync1201ContractTest {
                         "NetworkManagementSyncPacket", "SelectOmniversalPatternPacket", "OpenEntityDeviceHubPacket",
                         "EncodeUnencodedLoopPacket", "MultiblockIssueHighlightPacket", "LargeFactoryStatusPacket"),
                 packets.subList(packets.size() - 8, packets.size()));
-        assertTrue(network.contains("PROTOCOL_VERSION = \"23\""),
+        assertTrue(network.contains("PhasePackets.register(CHANNEL, nextPacketId)"),
+                "append Tiangong/Phase packets at the end of the packet table");
+        assertTrue(network.contains("PROTOCOL_VERSION = \"24\""),
                 "reject clients with a different packet table");
     }
 

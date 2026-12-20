@@ -15,6 +15,8 @@ import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.style.Blitter;
 import com.moakiee.ae2lt.client.gui.LightningStatusIconWidget;
 import com.moakiee.ae2lt.client.gui.LightningStatusLines;
+import com.moakiee.ae2lt.client.widgets.MachineEnergyBar;
+import com.moakiee.ae2lt.client.widgets.MachineProgressBar;
 import com.moakiee.ae2lt.blockentity.MiningFactoryBlockEntity;
 import com.moakiee.ae2lt.blockentity.MiningFactoryBlockEntity.Status;
 import com.moakiee.ae2lt.menu.MiningFactoryMenu;
@@ -34,8 +36,12 @@ public final class MiningFactoryScreen extends AEBaseScreen<MiningFactoryMenu> {
         imageWidth = 176;
         imageHeight = 183;
         miningOverlay = style.getImage("miningOverlay");
-        widgets.add("processArea", new OverloadProcessingFactoryProgressWidget(menu::getProgress, style.getImage("processOverlay")));
-        widgets.add("energyBar", new OverloadProcessingFactoryEnergyBar(() -> menu.energy, () -> MiningFactoryBlockEntity.ENERGY_CAPACITY, style.getImage("energyBar")));
+        widgets.add("processArea", new MachineProgressBar(menu::getProgress, style.getImage("processOverlay")));
+        widgets.add("energyBar", new MachineEnergyBar(
+                () -> menu.energy,
+                () -> MiningFactoryBlockEntity.ENERGY_CAPACITY,
+                style.getImage("energyBar"),
+                "ae2lt.gui.overload_factory.energy.tooltip"));
         widgets.add("lightningStatus", new LightningStatusIconWidget(() -> List.of(
                 LightningStatusLines.title(),
                 Component.translatable("ae2lt.gui.status.label", statusText()),

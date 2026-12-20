@@ -10,6 +10,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.client.event.RenderGuiEvent;
 
 import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.config.RailgunDefaults;
 import com.moakiee.ae2lt.item.railgun.ElectromagneticRailgunItem;
 import com.moakiee.ae2lt.registry.ModDataComponents;
@@ -40,7 +41,7 @@ public final class RailgunHudRenderer {
 
         if (!mc.player.isUsingItem()) return;
         ItemStack stack = mc.player.getUseItem();
-        if (!(stack.getItem() instanceof ElectromagneticRailgunItem)) return;
+        if (!ElectromagneticRailgunItem.active(stack)) return;
 
         long ticks = ModDataComponents.RAILGUN_CHARGE_TICKS.getOrDefault(stack, 0L);
         int t1 = RailgunDefaults.CHARGE_TICKS_TIER1;
@@ -60,7 +61,7 @@ public final class RailgunHudRenderer {
                     + mc.getFrameTime()) * 0.55D);
             int glowAlpha = Math.round(64 * pulse);
             int auraColor = (glowAlpha << 24) | 0xFF48A8;
-            gfx.fill(x - 1, y - 1, x + ICON_W + 1, y + ICON_H + 1, auraColor);
+            GuiSprite.HUD_RAILGUN_AURA.overlayTintedArgb(gfx, x - 1, y - 1, ICON_W + 2, ICON_H + 2, auraColor);
         }
 
         // Empty bolt as the always-visible background.
@@ -81,6 +82,10 @@ public final class RailgunHudRenderer {
     }
 
     private static void drawTierPip(GuiGraphics gfx, int x, int y, boolean lit, int litColor) {
-        gfx.fill(x, y, x + 2, y + 3, lit ? litColor : 0x55262626);
+        if (lit) {
+            GuiSprite.HUD_RAILGUN_PIP_ON.overlayTinted(gfx, x, y, 2, 3, litColor);
+        } else {
+            GuiSprite.HUD_RAILGUN_PIP_OFF.overlay(gfx, x, y, 2, 3);
+        }
     }
 }

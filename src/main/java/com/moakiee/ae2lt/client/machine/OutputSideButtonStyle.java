@@ -2,7 +2,7 @@ package com.moakiee.ae2lt.client.machine;
 
 import net.minecraft.client.gui.GuiGraphics;
 
-final class OutputSideButtonStyle {
+public final class OutputSideButtonStyle {
     private static final int BLACK = 0xFF000000;
     private static final int WHITE = 0xFFFFFFFF;
     private static final int EDGE = 0xFF555555;
@@ -12,7 +12,7 @@ final class OutputSideButtonStyle {
     private OutputSideButtonStyle() {
     }
 
-    static void renderBackground(GuiGraphics graphics, int x, int y, boolean enabled) {
+    public static void renderBackground(GuiGraphics graphics, int x, int y, boolean enabled) {
         int face = enabled ? ENABLED_FACE : DISABLED_FACE;
 
         graphics.fill(x + 2, y + 2, x + 16, y + 16, face);

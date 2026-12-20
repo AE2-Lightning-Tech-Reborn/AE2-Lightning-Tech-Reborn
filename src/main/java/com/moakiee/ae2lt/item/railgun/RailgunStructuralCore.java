@@ -45,7 +45,7 @@ public final class RailgunStructuralCore {
     }
 
     public static boolean hasCore(ItemStack railgun) {
-        return isValidCore(getCore(railgun));
+        return railgun != null && !railgun.isEmpty() && isValidCore(ModDataComponents.RAILGUN_STRUCTURAL_CORE.get(railgun));
     }
 
     public static boolean canInstallCore(ItemStack railgun, ItemStack candidateCore) {

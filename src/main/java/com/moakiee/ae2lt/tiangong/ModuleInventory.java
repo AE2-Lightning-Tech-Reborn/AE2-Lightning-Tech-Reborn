@@ -1,0 +1,147 @@
+package com.moakiee.ae2lt.tiangong;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import net.minecraft.world.item.EnchantedBookItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+
+import com.moakiee.ae2lt.registry.ModDataComponents;
+import com.moakiee.ae2lt.registry.ModItems;
+
+public final class ModuleInventory {
+    private ModuleInventory() {}
+
+    static Map<Enchantment, Integer> availableBooks(List<ItemStack> stock) {
+        var levels = new LinkedHashMap<Enchantment, Integer>();
+        for (var module : stock) {
+            if (!module.is(ModItems.ENCHANTMENT_MODULE.get())) continue;
+            for (var entry : PhaseEnchantments.books(ModuleInventory.contents(module)).entrySet()) {
+                levels.merge(entry.getKey(), entry.getValue(), Math::max);
+            }
+        }
+        return Map.copyOf(levels);
+    }
+
+    public static boolean mythic(ItemStack stack) {
+        return ModItems.MYTHIC_MODULE != null && stack.is(ModItems.MYTHIC_MODULE.get());
+    }
+
+    public static boolean managed(ItemStack stack) {
+        return !stack.isEmpty() && (stack.is(ModItems.ENCHANTMENT_MODULE.get()) || mythic(stack));
+    }
+
+    public static List<ItemStack> contents(ItemStack module) {
+        var items = ModDataComponents.MODULE_CONTENTS.getOrDefault(module, List.of());
+        return items.stream().filter(item -> !item.isEmpty()).map(ItemStack::copy).toList();
+    }
+
+    public static boolean accepts(ItemStack module, ItemStack input) {
+        if (input.isEmpty() || ModDataComponents.MODULE_CONTENTS.has(input)) return false;
+        if (module.is(ModItems.ENCHANTMENT_MODULE.get())) return input.is(Items.ENCHANTED_BOOK)
+                && !EnchantedBookItem.getEnchantments(input).isEmpty();
+        return mythic(module) && MythicIntegration.isGem(input);
+    }
+
+    public static boolean insert(ItemStack module, ItemStack input) {
+        if (!accepts(module, input) || module.getCount() != 1) return false;
+        var items = new ArrayList<>(contents(module));
+        if (items.size() >= PhaseStorage.CAPACITY) return false;
+        items.add(input.copyWithCount(1));
+        setContents(module, items);
+        input.shrink(1);
+        return true;
+    }
+
+    public static void setContents(ItemStack module, List<ItemStack> items) {
+        if (items.stream().allMatch(ItemStack::isEmpty)) ModDataComponents.MODULE_CONTENTS.remove(module);
+        else ModDataComponents.MODULE_CONTENTS.set(module, items);
+    }
+
+    public static List<ItemStack> expanded(List<ItemStack> originals) {
+        var items = new ArrayList<>(originals);
+        for (var module : originals) if (mythic(module)) items.addAll(contents(module));
+        return items;
+    }
+
+    public static List<ItemStack> installed(ItemStack device) {
+        if (device.isEmpty()) return List.of();
+        if (device.is(ModItems.TIANGONG.get())) return TiangongModuleStorage.INSTANCE.listEntries(device);
+        var modules = new ArrayList<ItemStack>();
+        var enchant = enchantmentModule(device);
+        if (!enchant.isEmpty()) modules.add(enchant);
+        var mythic = ModDataComponents.EQUIPPED_MYTHIC_MODULE.get(device);
+        if (mythic != null && !mythic.isEmpty()) modules.add(mythic.copy());
+        return modules;
+    }
+
+    static ItemStack enchantmentModule(ItemStack device) {
+        var original = ModDataComponents.EQUIPPED_ENCHANTMENT_MODULE.get(device);
+        var levels = ModDataComponents.LOCAL_ENCHANTMENTS.get(device);
+        if (levels == null && (original == null || original.isEmpty())) return ItemStack.EMPTY;
+        var module = original == null || original.isEmpty()
+                ? ModItems.ENCHANTMENT_MODULE.get().getDefaultInstance() : original.copy();
+        if (levels != null) ModDataComponents.LOCAL_ENCHANTMENTS.set(module, levels);
+        return module;
+    }
+
+    public static boolean canInstall(ItemStack device, ItemStack module) {
+        var gear = Gear.of(device);
+        if (gear == null || !gear.hasCore(device) || ModDataComponents.PHASE_OWNER.has(device) || !managed(module)) return false;
+        if (mythic(module)) return (device.is(ModItems.TIANGONG.get()) || device.is(ModItems.ELECTROMAGNETIC_RAILGUN.get()))
+                && installed(device).stream().noneMatch(ModuleInventory::mythic);
+        return enchantmentModule(device).isEmpty();
+    }
+
+    public static boolean install(ItemStack device, ItemStack module) {
+        if (!canInstall(device, module)) return false;
+        if (mythic(module) && device.is(ModItems.TIANGONG.get()))
+            return TiangongModuleStorage.INSTANCE.installOne(device, module);
+        if (module.is(ModItems.ENCHANTMENT_MODULE.get())) {
+            var levels = new LinkedHashMap<>(ModDataComponents.LOCAL_ENCHANTMENTS.getOrDefault(module, Map.of()));
+            var nativeLevels = PhaseEnchantments.tagEnchantments(device);
+            for (var entry : nativeLevels.entrySet()) levels.merge(entry.getKey(), entry.getValue(), Math::max);
+            if (!nativeLevels.isEmpty()) EnchantmentHelper.setEnchantments(Map.of(), device);
+            ModDataComponents.LOCAL_ENCHANTMENTS.set(device, Map.copyOf(levels));
+        }
+        write(device, module);
+        return true;
+    }
+
+    public static void write(ItemStack device, ItemStack module) {
+        if (device.getItem() == module.getItem()) {
+            setContents(device, contents(module));
+        } else if (module.is(ModItems.ENCHANTMENT_MODULE.get())) {
+            ModDataComponents.EQUIPPED_ENCHANTMENT_MODULE.set(device, module.copyWithCount(1));
+        } else if (mythic(module) && device.is(ModItems.TIANGONG.get())) {
+            var items = ModDataComponents.TIANGONG_MODULES.getOrDefault(device, TiangongModuleEntries.EMPTY).copies();
+            ModDataComponents.TIANGONG_MODULES.set(device, new TiangongModuleEntries(items.stream()
+                    .map(item -> mythic(item) ? module.copyWithCount(1) : item).toList()));
+        } else if (mythic(module)) {
+            ModDataComponents.EQUIPPED_MYTHIC_MODULE.set(device, module.copyWithCount(1));
+        }
+        if (!managed(device)) PhaseRuntime.clear(device);
+    }
+
+    public static ItemStack remove(ItemStack device, String id) {
+        if (id.equals(PhaseResolver.id(ModItems.ENCHANTMENT_MODULE.get().getDefaultInstance()))) {
+            var module = enchantmentModule(device);
+            ModDataComponents.EQUIPPED_ENCHANTMENT_MODULE.remove(device);
+            ModDataComponents.LOCAL_ENCHANTMENTS.remove(device);
+            PhaseRuntime.clear(device);
+            return module;
+        }
+        if (ModItems.MYTHIC_MODULE != null && id.equals(PhaseResolver.id(ModItems.MYTHIC_MODULE.get().getDefaultInstance()))) {
+            var module = ModDataComponents.EQUIPPED_MYTHIC_MODULE.getOrDefault(device, ItemStack.EMPTY);
+            ModDataComponents.EQUIPPED_MYTHIC_MODULE.remove(device);
+            PhaseRuntime.clear(device);
+            return module.copy();
+        }
+        return ItemStack.EMPTY;
+    }
+}

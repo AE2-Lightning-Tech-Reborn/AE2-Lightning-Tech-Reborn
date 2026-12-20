@@ -1,5 +1,15 @@
 package com.moakiee.ae2lt.logic.railgun;
 
+import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
+import com.moakiee.ae2lt.tiangong.PhaseEnchantments;
+import java.util.EnumMap;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -55,6 +65,30 @@ public final class RailgunFireService {
 
     private RailgunFireService() {}
 
+    static double attackAttributeDamageBonus(Player player, ItemStack stack) {
+        if (stack.isEmpty()) return 0;
+        var amounts = new EnumMap<AttributeModifier.Operation, Double>(AttributeModifier.Operation.class);
+        var multipliedTotal = new ArrayList<Double>();
+        for (AttributeModifier modifier : stack.getAttributeModifiers(EquipmentSlot.MAINHAND).get(Attributes.ATTACK_DAMAGE)) {
+            switch (modifier.getOperation()) {
+                case ADDITION, MULTIPLY_BASE -> amounts.merge(modifier.getOperation(), modifier.getAmount(), Double::sum);
+                case MULTIPLY_TOTAL -> multipliedTotal.add(modifier.getAmount());
+            }
+        }
+        double base = player.getAttributeBaseValue(Attributes.ATTACK_DAMAGE);
+        double value = base + amounts.getOrDefault(AttributeModifier.Operation.ADDITION, 0.0D);
+        value += base * amounts.getOrDefault(AttributeModifier.Operation.MULTIPLY_BASE, 0.0D);
+        for (double amount : multipliedTotal) value *= 1.0D + amount;
+        return value - base;
+    }
+
+    static void applyWeaponKnockback(ServerPlayer player, ItemStack attackSource, LivingEntity target) {
+        int strength = EnchantmentHelper.getItemEnchantmentLevel(Enchantments.KNOCKBACK, attackSource);
+        if (strength <= 0) return;
+        float yaw = player.getYRot() * ((float) Math.PI / 180F);
+        target.knockback(strength * 0.5F, Mth.sin(yaw), -Mth.cos(yaw));
+    }
+
     public static RailgunChargeTier tierForCharge(long ticks, RailgunModuleEntries mods) {
         // Tier thresholds are fixed in "charge units" — ACCEL modules no longer
         // shrink the thresholds. Instead, they speed up accumulation in the
@@ -82,9 +116,9 @@ public final class RailgunFireService {
             sendFail(player, "ae2lt.railgun.structural_core_required");
             return;
         }
-        RailgunModuleEntries mods = ModDataComponents.RAILGUN_MODULE_ENTRIES.getOrDefault(stack, RailgunModuleEntries.EMPTY);
+        RailgunModuleEntries mods = RailgunModuleStorage.effective(stack);
         if (!mods.hasCore()) {
-            sendFail(player, "ae2lt.railgun.core_required");
+            if (player != null) player.displayClientMessage(RailgunModuleStorage.missingCoreModuleMessage(stack), true);
             return;
         }
         var bound = RailgunBinding.resolve(stack, player);
@@ -282,6 +316,7 @@ public final class RailgunFireService {
         Holder<net.minecraft.world.damagesource.DamageType> damageHolder =
                 ModDamageTypes.electromagneticHolder(level);
         DamageSource ds = new DamageSource(damageHolder, player, player);
+        ItemStack attackSource = railgunStack.isEmpty() ? ItemStack.EMPTY : PhaseEnchantments.attackSource(railgunStack);
         boolean damagePlayers = AE2LTCommonConfig.railgunDamagePlayers();
         boolean allowPlayerTargets = damagePlayers && ctx.pvp();
         boolean paralyzePlayers = AE2LTCommonConfig.railgunParalysisOnPlayers();
@@ -298,10 +333,19 @@ public final class RailgunFireService {
                     && executionScope.includes(target) && percentageTargets.add(target.getId())) {
                 percentageBonus = OverloadExecutionService.percentageBonus(player, railgunStack, target, tier);
             }
-            double finalDamage = DamageContext.finalDamage(
-                    Math.min(Float.MAX_VALUE, hit.damage() + percentageBonus), ctx.bypassRatio(), armorReduction);
+            boolean primary = target.getId() == executionScope.directTargetId();
+            double attributeBonus = primary ? attackAttributeDamageBonus(player, railgunStack) : 0;
+            float rawDamage = (float) Math.min(Float.MAX_VALUE, hit.damage() + percentageBonus + attributeBonus);
+            if (primary && !attackSource.isEmpty()) {
+                rawDamage += EnchantmentHelper.getDamageBonus(attackSource, target.getMobType());
+            }
+            double finalDamage = DamageContext.finalDamage(rawDamage, ctx.bypassRatio(), armorReduction);
             target.invulnerableTime = 0; // bypass i-frames for charged shots? keep for fairness on beam, allow here.
-            target.hurt(ds, (float) finalDamage);
+            boolean hurt = target.hurt(ds, (float) finalDamage);
+            if (primary && hurt && !attackSource.isEmpty()) {
+                EnchantmentHelper.doPostDamageEffects(player, target);
+                applyWeaponKnockback(player, attackSource, target);
+            }
             if (paralysisDur > 0 && (!(target instanceof Player) || paralyzePlayers)) {
                 target.addEffect(new MobEffectInstance(
                         ModMobEffects.ELECTROMAGNETIC_PARALYSIS.get(),

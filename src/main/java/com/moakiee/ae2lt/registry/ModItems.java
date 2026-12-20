@@ -49,6 +49,7 @@ import com.moakiee.ae2lt.integration.ae2wtlib.TianshuWirelessTerminalFactory;
 import com.moakiee.ae2lt.item.railgun.ElectromagneticRailgunItem;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleItem;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleType;
+import com.moakiee.ae2lt.tiangong.TiangongItem;
 import com.moakiee.ae2lt.celestweave.ArmorEnergyModuleItem;
 import com.moakiee.ae2lt.celestweave.ArmorEnergyRules;
 import com.moakiee.ae2lt.celestweave.module.MekanismProtectionSubmodule;
@@ -469,6 +470,30 @@ public final class ModItems {
 
     public static final RegistryObject<Item> OVERLOAD_MODULE_BASE =
             registerSimpleItem("overload_module_base", new Item.Properties());
+
+    public static final RegistryObject<Item> MYTHIC_MODULE =
+            hasApotheosis()
+                    ? ITEMS.register("mythic_module", () -> new Item(new Item.Properties().stacksTo(1).fireResistant()))
+                    : null;
+    public static final RegistryObject<Item> PHASE_MODULE =
+            registerSimpleItem("phase_module", new Item.Properties().stacksTo(16).fireResistant());
+    public static final RegistryObject<Item> CONSTANT_MINING_MODULE =
+            registerSimpleItem("constant_mining_module", new Item.Properties().stacksTo(16).fireResistant());
+    public static final RegistryObject<Item> TRIDENT_FORM_MODULE =
+            registerSimpleItem("trident_form_module", new Item.Properties().stacksTo(16).fireResistant());
+    public static final RegistryObject<Item> RAILGUN_FORM_MODULE =
+            registerSimpleItem("railgun_form_module", new Item.Properties().stacksTo(16).fireResistant());
+    public static final RegistryObject<Item> ENCHANTMENT_MODULE =
+            registerSimpleItem("enchantment_module", new Item.Properties().stacksTo(1).fireResistant());
+
+    public static final RegistryObject<TiangongItem> TIANGONG = registerItem(
+            "tiangong", TiangongItem::new,
+            new Item.Properties().stacksTo(1).rarity(Rarity.EPIC).fireResistant());
+
+    private static boolean hasApotheosis() {
+        var modList = net.minecraftforge.fml.loading.FMLLoader.getLoadingModList();
+        return modList != null && modList.getModFileById("apotheosis") != null;
+    }
 
     // ── Electromagnetic Railgun ────────────────────────────────────────────────
     public static final RegistryObject<ElectromagneticRailgunItem> ELECTROMAGNETIC_RAILGUN = registerItem(
