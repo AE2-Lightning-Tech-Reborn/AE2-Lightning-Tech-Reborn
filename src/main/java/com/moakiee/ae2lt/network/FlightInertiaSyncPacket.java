@@ -17,7 +17,8 @@ public record FlightInertiaSyncPacket(
         boolean flightControlActive,
         boolean flying,
         PhaseFlightMode phaseMode,
-        boolean flightLockEnabled) {
+        boolean flightLockEnabled,
+        boolean elytraEnabled) {
     public static FlightInertiaSyncPacket decode(FriendlyByteBuf buf) {
         return new FlightInertiaSyncPacket(
                 buf.readUUID(),
@@ -25,6 +26,7 @@ public record FlightInertiaSyncPacket(
                 buf.readBoolean(),
                 buf.readBoolean(),
                 PhaseFlightMode.fromTag(ByteTag.valueOf(buf.readByte())),
+                buf.readBoolean(),
                 buf.readBoolean());
     }
 
@@ -36,6 +38,7 @@ public record FlightInertiaSyncPacket(
         // Preserve the Forge channel's legacy boolean values: 0=off, 1=all; 2 adds hover-only.
         buf.writeByte(phaseMode.toTag().getAsByte());
         buf.writeBoolean(flightLockEnabled);
+        buf.writeBoolean(elytraEnabled);
     }
 
     public static void handle(FlightInertiaSyncPacket payload, Supplier<NetworkEvent.Context> context) {

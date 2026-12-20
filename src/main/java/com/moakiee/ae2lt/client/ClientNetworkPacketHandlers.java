@@ -79,7 +79,7 @@ public final class ClientNetworkPacketHandlers {
 
     public static void handleFlightInertia(FlightInertiaSyncPacket packet) {
         CelestweaveArmorState.setClientFlightSettings(
-                packet.armorId(), packet.inertiaEnabled(), packet.phaseMode());
+                packet.armorId(), packet.inertiaEnabled(), packet.phaseMode(), packet.elytraEnabled());
 
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) {

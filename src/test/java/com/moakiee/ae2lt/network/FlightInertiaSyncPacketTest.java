@@ -15,13 +15,14 @@ class FlightInertiaSyncPacketTest {
     @Test
     void allModesRoundTripWithoutChangingOtherFlightSettings() {
         for (PhaseFlightMode mode : PhaseFlightMode.values()) {
-            for (int flags = 0; flags < 16; flags++) {
+            for (int flags = 0; flags < 32; flags++) {
                 var packet = new FlightInertiaSyncPacket(UUID.randomUUID(),
-                        (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, mode, (flags & 8) != 0);
+                        (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, mode,
+                        (flags & 8) != 0, (flags & 16) != 0);
                 var buffer = new FriendlyByteBuf(Unpooled.buffer());
                 try {
                     packet.write(buffer);
-                    assertEquals(21, buffer.readableBytes());
+                    assertEquals(22, buffer.readableBytes());
                     assertEquals(packet, FlightInertiaSyncPacket.decode(buffer));
                     assertFalse(buffer.isReadable());
                 } finally {
@@ -43,8 +44,9 @@ class FlightInertiaSyncPacketTest {
                 buffer.writeBoolean(false);
                 buffer.writeBoolean(enabled);
                 buffer.writeBoolean(true);
+                buffer.writeBoolean(true);
                 assertEquals(new FlightInertiaSyncPacket(armorId, true, true, false,
-                        enabled ? PhaseFlightMode.ALL : PhaseFlightMode.OFF, true),
+                        enabled ? PhaseFlightMode.ALL : PhaseFlightMode.OFF, true, true),
                         FlightInertiaSyncPacket.decode(buffer));
                 assertFalse(buffer.isReadable());
             } finally {

@@ -44,7 +44,8 @@ public final class NetworkInit {
     // Version 19 removes the Pigmee animation and research packets.
     // Version 21 adds the report revision and action to closed-loop requests.
     // Version 22 adds controller diagnostics and factory snapshots.
-    private static final String PROTOCOL_VERSION = "22";
+    // Version 23 adds elytra flight sync and frequency card mode cycling.
+    private static final String PROTOCOL_VERSION = "23";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             id("main"),
             () -> PROTOCOL_VERSION,

@@ -27,6 +27,8 @@ import com.moakiee.ae2lt.item.railgun.RailgunSettings;
 import com.moakiee.ae2lt.network.hub.DeviceHubSyncPacket;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.celestweave.module.FlightSpeedOption;
+import com.moakiee.ae2lt.celestweave.module.FlightSubmodule;
+import com.moakiee.ae2lt.celestweave.module.NightVisionSubmodule;
 import com.moakiee.ae2lt.celestweave.module.PhaseFlightSubmodule;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.celestweave.phase.CelestweaveEquipmentAccess;
@@ -485,8 +487,12 @@ public class DeviceHubMenu extends AbstractContainerMenu {
         if (!(wearer instanceof ServerPlayer wearerPlayer)) {
             return;
         }
-        // sync inertia to client when flight module config changes
+        if (NightVisionSubmodule.REMOVE_FOG_CONFIG_KEY.equals(config.key())) {
+            CelestweaveArmorState.syncNightVisionSettingsToClient(wearerPlayer, deviceStack);
+        }
+        // Push movement settings immediately when a flight module config changes.
         if ("flight_inertia".equals(config.key())
+                || FlightSubmodule.ELYTRA_CONFIG_KEY.equals(config.key())
                 || FlightSpeedOption.CONFIG_KEY.equals(config.key())
                 || PhaseFlightSubmodule.PHASE_MODE_CONFIG_KEY.equals(config.key())
                 || PhaseLockSubmodule.FLIGHT_LOCK_CONFIG_KEY.equals(config.key())) {
