@@ -65,7 +65,8 @@ public final class RecipeViewerMixinPlugin implements IMixinConfigPlugin {
     public List<String> getMixins() {
         if (MixinEnvironment.getCurrentEnvironment().getSide() != MixinEnvironment.Side.CLIENT) return List.of();
         return List.of("useless.OmniversalPatternJeiTransferMixin", "jei.JeiRecipeTransferButtonControllerMixin",
-                "jei.JeiMultiblockLayoutMixin", "emi.EmiEncodePatternTransferMixin", "emi.EmiRecipeTransferResultAccessor",
+                "jei.JeiItemCountDecorationMixin", "jei.JeiMultiblockLayoutMixin",
+                "emi.EmiEncodePatternTransferMixin", "emi.EmiRecipeTransferResultAccessor",
                 "jeisupply.JeiWirelessSupplyServiceMixin").stream()
                 .filter(name -> shouldApplyMixin("", mixinPackage + "." + name)).toList();
     }
