@@ -62,6 +62,37 @@ public final class BigCraftingJob {
         finishBlock();
     }
 
+    /** Settle the unfired suffix once. Never manufacture a receipt for work sent to a provider. */
+    boolean settleRemaining() {
+        if (returning || !waiting.isEmpty() || readyAt >= 0) return false;
+        var remaining = remainingProgram();
+        if (waitForMaterials(remaining.required())) return false;
+        BigExecutionProgram.apply(escrow, remaining.delta(), BigInteger.ONE);
+        blockIndex = program.blocks().size() - 1;
+        finishBlock();
+        return true;
+    }
+
+    private BigExecutionProgram<AEKey> remainingProgram() {
+        if (!streamingBlock && blockIndex == 0) return program;
+        var blocks = new ArrayList<BigExecutionProgram.Block<AEKey>>();
+        if (streamingBlock) {
+            var steps = current().steps();
+            var tail = new ArrayList<>(steps.subList(acceptedStep, steps.size()));
+            // A provider debits on acceptance. A matrix debits only when its whole step commits.
+            if (!(currentStep().recipe().source() instanceof BigMatrixRecipe)) {
+                var copies = remainingStepCopies();
+                if (copies.signum() == 0) tail.remove(0);
+                else tail.set(0, new BigExecutionProgram.Step<>(currentStep().recipe(), copies));
+            }
+            if (!tail.isEmpty()) blocks.add(BigExecutionProgram.block(tail, BigInteger.ONE));
+            var repeats = current().repetitions().subtract(completedRepetitions).subtract(BigInteger.ONE);
+            if (repeats.signum() > 0) blocks.add(BigExecutionProgram.block(steps, repeats));
+        }
+        blocks.addAll(program.blocks().subList(streamingBlock ? blockIndex + 1 : blockIndex, program.blocks().size()));
+        return BigExecutionProgram.of(blocks);
+    }
+
     private void finishBlock() {
         if (!waiting.isEmpty()) throw new IllegalStateException("Unreceived physical outputs");
         missingMaterials.clear();

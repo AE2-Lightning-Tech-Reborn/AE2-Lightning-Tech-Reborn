@@ -67,6 +67,7 @@ import com.moakiee.ae2lt.crafting.timewheel.allocation.TimeWheelInputExtractor;
 import com.moakiee.ae2lt.crafting.timewheel.allocation.ExecutionInputAllocator;
 import com.moakiee.ae2lt.crafting.timewheel.allocation.TimeWheelBatchInputAllocation;
 import com.moakiee.ae2lt.crafting.timewheel.allocation.ExecutionTaskInputs;
+import com.moakiee.ae2lt.crafting.timewheel.allocation.InstantCraftingBalance;
 import com.moakiee.thunderbolt.core.crafting.batch.TickProviderDispatchSchedule;
 import com.moakiee.ae2lt.crafting.runtime.api.CraftingTaskPriorities;
 import com.moakiee.ae2lt.crafting.runtime.api.DeferredCraftingProvider;
@@ -617,7 +618,8 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
 
     private boolean beginPhysicalSchedulingTick(long now) {
         if (physicalMaintenanceTick == now) {
-            return this.job != null && this.pendingJobTag == null && cpu.isActive();
+            return this.job != null && this.pendingJobTag == null && cpu.isActive()
+                    && !cpu.getHost().isInstantCraftingEnabled();
         }
         resolvePendingLoad();
         if (this.pendingJobTag != null) {
@@ -652,6 +654,12 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
 
         var activeJob = this.job;
         if (activeJob.softCancelling) {
+            if (!activeJob.tasks.isEmpty() && cpu.getHost().isInstantCraftingEnabled()) {
+                settleInstantly(activeJob);
+                finishSoftCancelIfReady(activeJob);
+                physicalMaintenanceTick = now;
+                return false;
+            }
             finishSoftCancelIfReady(activeJob);
             physicalMaintenanceTick = now;
             if (job != activeJob || activeJob.tasks.isEmpty()) return false;
@@ -690,6 +698,10 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 return false;
             }
         }
+        if (!activeJob.suspended && !activeJob.tasks.isEmpty() && cpu.getHost().isInstantCraftingEnabled()) {
+            physicalMaintenanceTick = now;
+            if (!settleInstantly(activeJob)) return false;
+        }
         if (activeJob.tasks.isEmpty()) {
             recoverTerminalFinalOutputFromInventory(activeJob);
             if (this.job != activeJob || activeJob.link.isCanceled()) {
@@ -713,6 +725,43 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             return false;
         }
         openPhysicalStatusChangeBatch();
+        return true;
+    }
+
+    /** Use only stock already owned by this CPU. A real in-flight return must arrive first. */
+    private boolean settleInstantly(TimeWheelJob order) {
+        if (!order.waitingKeys.isEmpty() || !pendingRequesterOutputs.isEmpty()
+                || OverloadCpuStateManager.INSTANCE.hasAnyPending(this)) return false;
+        var seeds = loopSeedLedgers.terminalSeeds(order.loopPatterns(), pattern -> order.tasks.get(pattern).value);
+        if (seeds == null) return false;
+        var reserve = copyCounter(seeds);
+        if (!order.softCancelling && order.remainingAmount > 0) {
+            var key = order.finalOutput.what();
+            if (reserve.get(key) > Long.MAX_VALUE - order.remainingAmount) return false;
+            reserve.add(key, order.remainingAmount);
+        }
+        var result = InstantCraftingBalance.calculate(
+                inventory.list, reserve, order.tasks, task -> task.value, cpu.getLevel());
+        if (result == null) return false;
+
+        openPhysicalStatusChangeBatch();
+        order.tasks.keySet().forEach(this::postPatternOutputsChange);
+        order.tasks.clear();
+        order.rebuildTaskIndices();
+        order.pendingOutputs.clear();
+        retainedFinalOutputs.clear();
+        clearTaskWheel();
+        for (var old : inventory.list) postChange(old.getKey());
+        inventory.list.clear();
+        inventory.list.addAll(result);
+        inventoryRevision++;
+        for (var stack : result) postChange(stack.getKey());
+        clearLoopSeedState();
+        seedReturnQuota.clear();
+        seedReturnQuota.addAll(seeds);
+        seedReturnQuotaFinalized = true;
+        ProviderOrderPriorities.pendingChanged(cpu.getGrid());
+        cpu.markDirty();
         return true;
     }
 
@@ -774,6 +823,10 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         try {
             long now = TickHandler.instance().getCurrentTick();
             standaloneDispatchSchedule.beginTick(now);
+            if (job != null && cpu.getHost().isInstantCraftingEnabled()) {
+                beginPhysicalSchedulingTick(now);
+                return 0;
+            }
             return executeCraftingBudgeted(
                     maxOps,
                     cpu.hasUnboundedBatch() ? Long.MAX_VALUE : cpu.getMaxCopiesPerTick(),
@@ -2538,7 +2591,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
     }
 
     /**
-     * Recovers an exact final-output stack that has lost its transient ownership record after all
+     * Delivers an instant order or recovers a stack that lost its transient ownership record after all
      * dispatched work has returned. This can happen when an overload output re-enters the same ME
      * storage while its requester callback is guarded against recursion: the physical stack is
      * retained by the CPU, but no task, waiting entry, or overload entry remains to retry it.
@@ -2589,9 +2642,11 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         if (job != activeJob) return;
         if (delivered > 0) {
             finishCompletedFinalOutput(activeJob, finalKey, delivered);
-            AELog.warn(
-                    "[ae2lt] Recovered %d terminal final-output units from CPU inventory for crafting job %s.",
-                    delivered, activeJob.link.getCraftingID());
+            if (!cpu.getHost().isInstantCraftingEnabled()) {
+                AELog.warn(
+                        "[ae2lt] Recovered %d terminal final-output units from CPU inventory for crafting job %s.",
+                        delivered, activeJob.link.getCraftingID());
+            }
             cpu.markDirty();
         }
     }
@@ -2851,7 +2906,8 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
 
     void indexPending(ProviderOrderPriorities index, CraftingService crafting) {
         var order = job;
-        if (order == null || order.suspended || order.softCancelling || order.link.isCanceled()) return;
+        if (order == null || order.suspended || order.softCancelling || order.link.isCanceled()
+                || cpu.getHost().isInstantCraftingEnabled()) return;
         for (var entry : order.tasks.entrySet()) {
             var details = entry.getKey();
             var task = entry.getValue();

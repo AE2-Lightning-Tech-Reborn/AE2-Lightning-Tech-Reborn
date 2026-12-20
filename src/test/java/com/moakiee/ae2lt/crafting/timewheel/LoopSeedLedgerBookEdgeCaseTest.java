@@ -42,6 +42,24 @@ import com.moakiee.thunderbolt.core.crafting.planner.Sat;
 
 class LoopSeedLedgerBookEdgeCaseTest {
     @Test
+    void instantSettlementClosesAPartiallyFiredCycle() {
+        var seed = key("starting_seed", "");
+        var intermediate = key("intermediate", "");
+        var consumer = UUID.randomUUID();
+        var pattern = new ExecuteLoopPattern(new FakeSeedPattern(new IPatternDetails.IInput[] {
+                new FakeInput(new GenericStack[] {stack(intermediate, 1)})},
+                List.of(stack(seed, 1)), UUID.randomUUID(), false), consumer,
+                counter(intermediate, 1), counter(intermediate, 1), Map.of(consumer, counter(seed, 1)));
+        var book = new LoopSeedLedgerBook();
+        book.initialize(List.of(pattern));
+        var result = book.terminalSeeds(List.of(pattern), ignored -> 1);
+        assertNotNull(result);
+        assertEquals(1L, result.get(seed));
+        assertEquals(0L, result.get(intermediate));
+        assertEquals(1L, book.totalReserved(intermediate), "preview must not alter live ownership");
+    }
+
+    @Test
     void optionalInitialLoansPreserveTheActualVariantOfTheMinimumSeed() {
         var seed = key("adaptive_tool", "planned");
         var actual = key("adaptive_tool", "actual");
