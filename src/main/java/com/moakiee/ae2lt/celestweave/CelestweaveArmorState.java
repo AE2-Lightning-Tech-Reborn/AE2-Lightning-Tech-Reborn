@@ -232,7 +232,7 @@ public final class CelestweaveArmorState {
         return 0;
     }
 
-    private static List<ItemStack> effectiveModules(ItemStack armor, HolderLookup.Provider registries) {
+    public static List<ItemStack> effectiveModules(ItemStack armor, HolderLookup.Provider registries) {
         var phase = armor.get(ModDataComponents.PHASE_ARMOR);
         return phase == null ? loadModuleStacks(armor, registries) : phase.modules();
     }

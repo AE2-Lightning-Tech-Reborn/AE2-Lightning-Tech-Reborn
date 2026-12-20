@@ -233,6 +233,9 @@ public final class ModBlocks {
     public static final DeferredBlock<OverloadDeviceWorkbenchBlock> OVERLOAD_DEVICE_WORKBENCH =
             registerBlock("overload_device_workbench", OverloadDeviceWorkbenchBlock::new);
 
+    public static final DeferredBlock<OverloadDeviceWorkbenchBlock> PHASE_DEVICE_WORKBENCH =
+            registerBlock("phase_device_workbench", OverloadDeviceWorkbenchBlock::new);
+
     public static final DeferredBlock<TianshuSupercomputerStructureBlock> TIANSHU_SUPERCOMPUTER_CASING =
             registerBlock("tianshu_supercomputer_casing", () -> new TianshuSupercomputerStructureBlock(MATRIX_MACHINE_PROPERTIES));
 

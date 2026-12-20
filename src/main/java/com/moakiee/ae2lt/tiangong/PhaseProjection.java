@@ -1,0 +1,63 @@
+package com.moakiee.ae2lt.tiangong;
+
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import net.minecraft.core.HolderLookup;
+import net.minecraft.world.item.ItemStack;
+
+import com.moakiee.ae2lt.celestweave.ArmorEnergyModuleItem;
+import com.moakiee.ae2lt.celestweave.ArmorMitigationRules;
+import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
+import com.moakiee.ae2lt.device.module.OverloadDeviceModuleItem;
+import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
+import com.moakiee.ae2lt.registry.ModItems;
+
+final class PhaseProjection {
+    private PhaseProjection() {}
+
+    static int limit(ItemStack module) {
+        if (!(module.getItem() instanceof OverloadDeviceModuleItem)) return 1;
+        int max = CelestweaveArmorState.getSubmoduleMaxInstallAmountForStack(module);
+        return max > 0 ? max : PhaseStorage.CAPACITY;
+    }
+
+    private static long priority(ItemStack stack) {
+        if (stack.getItem() instanceof ArmorEnergyModuleItem energy) return energy.armorCapacityFe();
+        if (stack.is(ModItems.CELESTWEAVE_SUBMODULE_PHASE_FLIGHT)
+                || stack.is(ModItems.RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION)) return 2;
+        if (stack.getItem() instanceof OverloadDeviceModuleItem module)
+            return ArmorMitigationRules.priority(module.moduleTypeId(stack));
+        return 0;
+    }
+
+    static String family(String id) {
+        if (ArmorMitigationRules.priority(id) > 0) return "protection";
+        return switch (id) {
+            case "flight", "creative_flight", "phase_flight" -> "flight";
+            case "overload_execution", "multidimensional_execution" -> "execution";
+            default -> id;
+        };
+    }
+
+    static String option(String key) {
+        int split = key.indexOf('/');
+        return split < 0 ? family(key) : family(key.substring(0, split)) + key.substring(split);
+    }
+
+    static Map<String, Integer> install(HolderLookup.Provider registries, Gear gear, ItemStack projected,
+                                         List<ItemStack> stock) {
+        var installed = new LinkedHashMap<String, Integer>();
+        var candidates = stock.stream().filter(item -> item.getItem() instanceof OverloadDeviceModuleItem)
+                .sorted(Comparator.comparingLong(PhaseProjection::priority).reversed().thenComparing(PhaseResolver::id))
+                .toList();
+        for (var original : candidates) {
+            boolean accepted = gear.armor() ? CelestweaveArmorState.installOneModule(projected, registries, original)
+                    : RailgunModuleStorage.INSTANCE.installOne(projected, original);
+            if (accepted) installed.merge(PhaseResolver.id(original), 1, Integer::sum);
+        }
+        return installed;
+    }
+}

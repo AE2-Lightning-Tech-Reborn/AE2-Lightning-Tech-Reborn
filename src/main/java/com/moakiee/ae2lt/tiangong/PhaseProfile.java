@@ -38,15 +38,28 @@ public final class PhaseProfile {
 
     public static final Codec<Map<Gear, Setup>> LOADOUT = Codec.unboundedMap(GEAR, Setup.CODEC);
     public static final Codec<String> NAME = Codec.string(1, 32);
-    public record Preset(String name, Gear icon, Map<Gear, Setup> targets) {
-        public static final Codec<Preset> CODEC = RecordCodecBuilder.create(i -> i.group(
-                NAME.fieldOf("name").forGetter(Preset::name),
-                GEAR.fieldOf("icon").forGetter(Preset::icon),
-                LOADOUT.fieldOf("targets").forGetter(Preset::targets)
-        ).apply(i, Preset::new));
+    public static final Codec<Preset> PRESET = RecordCodecBuilder.create(i -> i.group(
+            NAME.fieldOf("name").forGetter(Preset::name),
+            GEAR.fieldOf("icon").forGetter(Preset::icon),
+            LOADOUT.fieldOf("targets").forGetter(Preset::targets),
+            Codec.BOOL.optionalFieldOf("include_form", true).forGetter(Preset::includeForm)
+    ).apply(i, Preset::new));
+
+    public record Preset(String name, Gear icon, Map<Gear, Setup> targets, boolean includeForm) {
+        public Preset(String name, Gear icon, Map<Gear, Setup> targets) {
+            this(name, icon, targets, true);
+        }
 
         public Preset {
             targets = Map.copyOf(targets);
+        }
+
+        public Map<Gear, Setup> resolvedTargets(Form currentForm) {
+            if (includeForm || !targets.containsKey(Gear.TOOL)) return targets;
+            var resolved = new LinkedHashMap<>(targets);
+            var saved = resolved.get(Gear.TOOL);
+            resolved.put(Gear.TOOL, saved.tool(saved.tool().withForm(currentForm)));
+            return Map.copyOf(resolved);
         }
     }
 
@@ -54,9 +67,10 @@ public final class PhaseProfile {
             LOADOUT.fieldOf("custom").forGetter(p -> p.custom),
             LOADOUT.fieldOf("current").forGetter(p -> p.current),
             Codec.STRING.fieldOf("selected").forGetter(p -> p.selected),
-            Preset.CODEC.listOf(0, LIMIT).fieldOf("presets").forGetter(p -> p.presets),
+            PRESET.listOf(0, LIMIT).fieldOf("presets").forGetter(p -> p.presets),
             Codec.unboundedMap(NAME, Codec.string(1, 220).listOf(1, 64)).fieldOf("groups").forGetter(p -> p.groups),
-            Codec.string(1, 230).listOf(0, 128).fieldOf("wheel").forGetter(p -> p.wheel)
+            Codec.string(1, 230).listOf(0, 128).fieldOf("wheel").forGetter(p -> p.wheel),
+            Codec.BOOL.optionalFieldOf("save_form", true).forGetter(p -> p.saveForm)
     ).apply(i, PhaseProfile::new));
 
     public final Map<Gear, Setup> custom;
@@ -65,20 +79,22 @@ public final class PhaseProfile {
     public final List<Preset> presets;
     public final Map<String, List<String>> groups;
     public final List<String> wheel;
+    public boolean saveForm;
 
     public PhaseProfile() {
         this(Map.of(), Map.of(), "", List.of(), Map.of(),
-                Arrays.stream(Form.values()).map(form -> "f:" + form.getSerializedName()).toList());
+                Arrays.stream(Form.values()).map(form -> "f:" + form.getSerializedName()).toList(), true);
     }
 
     private PhaseProfile(Map<Gear, Setup> custom, Map<Gear, Setup> current, String selected,
-                         List<Preset> presets, Map<String, List<String>> groups, List<String> wheel) {
+                         List<Preset> presets, Map<String, List<String>> groups, List<String> wheel, boolean saveForm) {
         this.custom = new LinkedHashMap<>(custom);
         this.current = new LinkedHashMap<>(current);
         this.selected = selected;
         this.presets = new ArrayList<>(presets);
         this.groups = new LinkedHashMap<>(groups);
         this.wheel = new ArrayList<>(wheel);
+        this.saveForm = saveForm;
     }
 
     public Setup get(Gear gear) {

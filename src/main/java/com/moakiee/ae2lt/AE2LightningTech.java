@@ -293,6 +293,7 @@ public class AE2LightningTech {
 
                         // 苍穹织雷装备、能量模块
                         output.accept(ModBlocks.OVERLOAD_DEVICE_WORKBENCH);
+                        output.accept(ModBlocks.PHASE_DEVICE_WORKBENCH);
                         output.accept(ModBlocks.OVERLOAD_ALLOY_ANVIL);
                         output.accept(ModItems.OVERLOAD_MODULE_BASE);
                         output.accept(ModItems.CELESTWEAVE_OCULUS);
@@ -864,13 +865,15 @@ public class AE2LightningTech {
                     null,
                     AtmosphericIonizerBlockEntity::serverTick);
 
-            var overloadDeviceWorkbenchBlock = ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get();
             var overloadDeviceWorkbenchBeType = ModBlockEntities.OVERLOAD_DEVICE_WORKBENCH.get();
-            overloadDeviceWorkbenchBlock.setBlockEntity(
-                    OverloadDeviceWorkbenchBlockEntity.class,
-                    overloadDeviceWorkbenchBeType,
-                    null,
-                    OverloadDeviceWorkbenchBlockEntity::serverTick);
+            for (var workbench : java.util.List.of(
+                    ModBlocks.OVERLOAD_DEVICE_WORKBENCH, ModBlocks.PHASE_DEVICE_WORKBENCH)) {
+                workbench.get().setBlockEntity(
+                        OverloadDeviceWorkbenchBlockEntity.class,
+                        overloadDeviceWorkbenchBeType,
+                        null,
+                        OverloadDeviceWorkbenchBlockEntity::serverTick);
+            }
 
             var crystalCatalyzerBlock = ModBlocks.CRYSTAL_CATALYZER.get();
             var crystalCatalyzerBeType = ModBlockEntities.CRYSTAL_CATALYZER.get();
@@ -977,7 +980,7 @@ public class AE2LightningTech {
                     atmosphericIonizerBlock.asItem());
             appeng.blockentity.AEBaseBlockEntity.registerBlockEntityItem(
                     overloadDeviceWorkbenchBeType,
-                    overloadDeviceWorkbenchBlock.asItem());
+                    ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get().asItem());
             appeng.blockentity.AEBaseBlockEntity.registerBlockEntityItem(
                     crystalCatalyzerBeType,
                     crystalCatalyzerBlock.asItem());

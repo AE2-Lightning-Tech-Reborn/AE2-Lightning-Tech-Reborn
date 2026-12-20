@@ -26,6 +26,9 @@ import appeng.util.inv.InternalInventoryHost;
 
 import com.moakiee.ae2lt.blockentity.workbench.DeviceWorkbenchAdapter;
 import com.moakiee.ae2lt.blockentity.workbench.DeviceWorkbenchAdapters;
+import com.moakiee.ae2lt.registry.ModDataComponents;
+import com.moakiee.ae2lt.tiangong.ModuleInventory;
+import com.moakiee.ae2lt.tiangong.PhaseResolver;
 import com.moakiee.ae2lt.blockentity.workbench.StructuralSlotSpec;
 import com.moakiee.ae2lt.menu.OverloadDeviceWorkbenchMenu;
 import com.moakiee.ae2lt.registry.ModBlockEntities;
@@ -40,13 +43,17 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
     private final AppEngInternalInventory deviceInventory = new AppEngInternalInventory(this, 1, 1) {
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
-            return DeviceWorkbenchAdapters.get(stack).isPresent();
+            return DeviceWorkbenchAdapters.get(stack).isPresent() || ModuleInventory.managed(stack);
         }
     };
 
     public OverloadDeviceWorkbenchBlockEntity(BlockPos pos, BlockState blockState) {
         super(ModBlockEntities.OVERLOAD_DEVICE_WORKBENCH.get(), pos, blockState);
         getMainNode().setIdlePowerUsage(0.0D);
+    }
+
+    public boolean isPhaseWorkbench() {
+        return getBlockState().is(ModBlocks.PHASE_DEVICE_WORKBENCH.get());
     }
 
     /** The phase bank kept by this workstation when its grid has no overload frequency. */
@@ -144,6 +151,7 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
             ItemStack stack) {
         var adapter = currentAdapter();
         return adapter != null
+                && !getInstalledDevice().has(ModDataComponents.PHASE_OWNER)
                 && adapter.canPlaceStructural(getInstalledDevice(), registries, spec, stack);
     }
 
@@ -188,15 +196,20 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
 
     public List<ItemStack> getModuleList(HolderLookup.Provider registries) {
         var adapter = currentAdapter();
-        return adapter == null
-                ? List.of()
-                : adapter.listModuleEntries(getInstalledDevice(), registries);
+        var device = getInstalledDevice();
+        if (adapter == null) return List.of();
+        var modules = new java.util.ArrayList<>(adapter.listModuleEntries(device, registries));
+        if (!device.is(com.moakiee.ae2lt.registry.ModItems.TIANGONG)) modules.addAll(ModuleInventory.installed(device));
+        return modules;
     }
 
     public boolean canInstallOneModule(HolderLookup.Provider registries, ItemStack candidate) {
         var adapter = currentAdapter();
-        return adapter != null
-                && adapter.canInstallOne(getInstalledDevice(), registries, candidate);
+        var device = getInstalledDevice();
+        if (adapter == null || candidate == null || candidate.isEmpty() || device.has(ModDataComponents.PHASE_OWNER)) return false;
+        if (ModuleInventory.managed(candidate)) return com.moakiee.ae2lt.tiangong.Gear.of(device) != null
+                && ModuleInventory.canInstall(device, candidate);
+        return adapter.canInstallOne(device, registries, candidate);
     }
 
     public boolean installOneModule(HolderLookup.Provider registries, ItemStack candidate) {
@@ -205,7 +218,9 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
             return false;
         }
         var device = getInstalledDevice();
-        if (!adapter.installOne(device, registries, candidate)) {
+        if (!canInstallOneModule(registries, candidate)) return false;
+        if (!(ModuleInventory.managed(candidate) ? ModuleInventory.install(device, candidate)
+                : adapter.installOne(device, registries, candidate))) {
             return false;
         }
         adapter.onModulesChanged(device, registries, dist());
@@ -219,7 +234,9 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
             return ItemStack.EMPTY;
         }
         var device = getInstalledDevice();
-        var detached = adapter.uninstallOne(device, registries, typeId);
+        var detached = !device.is(com.moakiee.ae2lt.registry.ModItems.TIANGONG)
+                && ModuleInventory.installed(device).stream().anyMatch(item -> PhaseResolver.id(item).equals(typeId))
+                ? ModuleInventory.remove(device, typeId) : adapter.uninstallOne(device, registries, typeId);
         if (detached.isEmpty()) {
             return ItemStack.EMPTY;
         }
@@ -234,7 +251,9 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
             return ItemStack.EMPTY;
         }
         var device = getInstalledDevice();
-        var detached = adapter.uninstallAll(device, registries, typeId);
+        var detached = !device.is(com.moakiee.ae2lt.registry.ModItems.TIANGONG)
+                && ModuleInventory.installed(device).stream().anyMatch(item -> PhaseResolver.id(item).equals(typeId))
+                ? ModuleInventory.remove(device, typeId) : adapter.uninstallAll(device, registries, typeId);
         if (detached.isEmpty()) {
             return ItemStack.EMPTY;
         }
@@ -245,11 +264,13 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
 
     public String moduleTypeId(ItemStack stack) {
         var adapter = currentAdapter();
+        if (ModuleInventory.managed(stack)) return PhaseResolver.id(stack);
         return adapter == null ? "" : adapter.moduleTypeId(stack);
     }
 
     public int moduleMaxInstallAmount(ItemStack stack) {
         var adapter = currentAdapter();
+        if (ModuleInventory.managed(stack)) return 1;
         return adapter == null ? 0 : adapter.maxInstallAmount(stack);
     }
 
@@ -308,7 +329,7 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
 
     @Override
     protected net.minecraft.world.item.Item getItemFromBlockEntity() {
-        return ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get().asItem();
+        return getBlockState().getBlock().asItem();
     }
 
     @Override

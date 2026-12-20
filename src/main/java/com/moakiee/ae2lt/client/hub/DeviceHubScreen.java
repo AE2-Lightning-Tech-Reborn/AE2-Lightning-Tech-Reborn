@@ -203,7 +203,7 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
 
     /** Equipment is attached at a workstation; its phase settings appear here once some is. */
     private boolean phaseEntry() {
-        return !menu.isEntityEquipment() && PhaseEntry.linked(minecraft.player);
+        return !menu.isEntityEquipment() && PhaseEntry.equipped(minecraft.player);
     }
 
     @Override

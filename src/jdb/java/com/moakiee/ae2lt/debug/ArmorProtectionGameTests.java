@@ -12,6 +12,7 @@ import appeng.core.definitions.AEBlocks;
 import com.moakiee.ae2lt.celestweave.ArmorEnergyBuffer;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorUndyingHandler;
+import com.moakiee.ae2lt.celestweave.CelestweaveArmorUtilityHandler;
 import com.moakiee.ae2lt.celestweave.module.OverloadProtectionSubmodule;
 import com.moakiee.ae2lt.celestweave.service.ArmorCapabilityCollector;
 import com.moakiee.ae2lt.celestweave.service.ArmorTickService;
@@ -19,6 +20,9 @@ import com.moakiee.ae2lt.device.network.ArmorNetworkBinding;
 import com.moakiee.ae2lt.me.key.LightningKey;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
+import com.moakiee.ae2lt.tiangong.Gear;
+import com.moakiee.ae2lt.tiangong.PhaseProfile;
+import com.moakiee.ae2lt.tiangong.PhaseResolver;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -29,6 +33,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -37,6 +43,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -97,13 +104,53 @@ public final class ArmorProtectionGameTests {
     }
 
     private static LivingIncomingDamageEvent hit(ServerPlayer player, float amount, boolean hard) {
+        var sources = player.damageSources();
+        return hit(player, amount, hard ? sources.magic() : sources.source(DamageTypes.MOB_ATTACK));
+    }
+
+    private static LivingIncomingDamageEvent hit(ServerPlayer player, float amount, DamageSource source) {
         ArmorCapabilityCollector.clearCache(player);
-        var source = hard ? player.damageSources().magic() : player.damageSources().generic();
         return NeoForge.EVENT_BUS.post(new LivingIncomingDamageEvent(player, new DamageContainer(source, amount)));
     }
 
     @GameTest(templateNamespace = "ae2lt", template = "workstation_test")
-    public static void phaseCancelsWithoutZeroingAndOnlyAbsorbs1024(GameTestHelper h) {
+    public static void projectedProtectionUsesTheHighestTierAndKeepsTheSwitch(GameTestHelper helper) {
+        var lookup = helper.getLevel().registryAccess();
+        var armor = ModItems.CELESTWEAVE_CORE.toStack();
+        armor.set(ModDataComponents.PHASE_OWNER, UUID.randomUUID());
+        var low = ModItems.CELESTWEAVE_SUBMODULE_MATRIX_SHIELD.toStack();
+        var high = ModItems.CELESTWEAVE_SUBMODULE_PHASE_SHIELD.toStack();
+        var energy = ModItems.ENERGY_MODULE_T3.toStack();
+        var stock = List.of(low, high, energy);
+        var empty = net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY;
+        var initial = PhaseResolver.resolve(lookup, Gear.CHEST, armor, PhaseProfile.Setup.DEFAULT, stock, empty);
+        PhaseResolver.publish(lookup, Gear.CHEST, armor, initial);
+        require(CelestweaveArmorState.hasCore(armor, lookup) && !armor.has(ModDataComponents.CELESTWEAVE_STRUCTURAL_CORE)
+                && CelestweaveArmorState.loadModuleStacks(armor, lookup).isEmpty(), "projection created extractable parts");
+        ArmorEnergyBuffer.write(armor, lookup, CAP);
+        var player = equip(helper, armor);
+        network(helper, armor, 4096);
+        helper.runAtTickTime(40, () -> {
+            var damage = hit(player, 2048, false);
+            require(!damage.isCanceled() && damage.getAmount() == 204.8F && ehv(player, armor) == 2048,
+                    "projected phase shield did not intercept and bill incoming damage");
+            var shield = CelestweaveArmorState.collectSubmodules(armor, lookup).getFirst();
+            CelestweaveArmorState.setSubmoduleEnabled(armor, shield, false);
+            var desired = PhaseResolver.capture(lookup, Gear.CHEST, armor, PhaseProfile.Setup.DEFAULT);
+            for (var next : List.of(List.of(low, energy), stock)) {
+                var resolved = PhaseResolver.resolve(lookup, Gear.CHEST, armor, desired, next, empty);
+                PhaseResolver.publish(lookup, Gear.CHEST, armor, resolved);
+                CelestweaveArmorState.syncSubmoduleActiveState(player, armor, lookup, true, Dist.DEDICATED_SERVER);
+                var unshielded = hit(player, 256, false);
+                require(resolved.missing().isEmpty() && !unshielded.isCanceled() && unshielded.getAmount() == 256,
+                        "changing projected tier re-enabled a disabled shield");
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(templateNamespace = "ae2lt", template = "workstation_test")
+    public static void phaseAbsorbs1024PerHitAndReducesTheRemainder(GameTestHelper h) {
         var armor = armor(h, ModItems.CELESTWEAVE_SUBMODULE_PHASE_SHIELD.get());
         var player = equip(h, armor);
         network(h, armor, 10_000);
@@ -114,12 +161,24 @@ public final class ArmorProtectionGameTests {
             require(first.getAmount() == 512, "uncancel must restore a real phase hit");
             require(ArmorEnergyBuffer.read(armor) == CAP - 10_240_000 && ehv(player, armor) == 8_976,
                     "phase per-damage fee incorrect");
+        });
+        h.runAtTickTime(45, () -> {
+            var ordinary = hit(player, 2048, false);
+            require(!ordinary.isCanceled() && ordinary.getAmount() == 204.8F, "phase ordinary overflow incorrect");
+            require(ArmorEnergyBuffer.read(armor) == CAP - 20_480_000 && ehv(player, armor) == 7_952,
+                    "phase should charge only 512 more points for a 2048 hit");
+        });
+        h.runAtTickTime(59, () -> {
             var atCap = hit(player, 1024, false);
             require(atCap.isCanceled() && atCap.getAmount() == 1024, "1024 boundary incorrect");
             var over = hit(player, 1025, false);
-            require(!over.isCanceled() && over.getAmount() == 1, "1025 should leave one point");
+            require(!over.isCanceled() && over.getAmount() == 0.2F, "ordinary 1025 should leave 0.2");
+            var hardOver = hit(player, 1025, true);
+            require(!hardOver.isCanceled() && hardOver.getAmount() == 0.5F, "hard 1025 should leave 0.5");
+            var hard = hit(player, 2048, true);
+            require(!hard.isCanceled() && hard.getAmount() == 512, "phase hard overflow incorrect");
             var huge = hit(player, Float.MAX_VALUE, true);
-            require(!huge.isCanceled() && huge.getAmount() > 1024, "phase stopped a lethal huge hit");
+            require(!huge.isCanceled() && huge.getAmount() == Float.MAX_VALUE * 0.5F, "extreme hard hit incorrect");
             require(ArmorEnergyBuffer.read(armor) == CAP - 20_480_000 && ehv(player, armor) == 7_952,
                     "phase repeated hits exceeded shared window cost");
         });
@@ -127,6 +186,24 @@ public final class ArmorProtectionGameTests {
             hit(player, 1, false);
             require(ArmorEnergyBuffer.read(armor) == CAP - 20_500_000 && ehv(player, armor) == 7_950,
                     "phase window did not expire at exactly 20 ticks");
+            h.succeed();
+        });
+    }
+
+    @GameTest(templateNamespace = "ae2lt", template = "workstation_test")
+    public static void phaseCancelsEnvironmentalOverflowAndExtinguishesFire(GameTestHelper h) {
+        var armor = armor(h, ModItems.CELESTWEAVE_SUBMODULE_PHASE_SHIELD.get());
+        var player = equip(h, armor);
+        network(h, armor, 2048);
+        h.runAtTickTime(40, () -> {
+            var fire = hit(player, 2048, player.damageSources().onFire());
+            require(fire.isCanceled(), "phase let environmental overflow through");
+            require(ArmorEnergyBuffer.read(armor) == CAP - 20_480_000 && ehv(player, armor) == 0,
+                    "phase environmental hit must bill exactly 1024 points");
+            player.setRemainingFireTicks(100);
+            require(player.isOnFire(), "shield test player did not ignite");
+            CelestweaveArmorUtilityHandler.onPlayerTick(new PlayerTickEvent.Post(player));
+            require(player.getRemainingFireTicks() == 0, "phase failed to extinguish fire");
             h.succeed();
         });
     }
@@ -259,6 +336,10 @@ public final class ArmorProtectionGameTests {
         var player = equip(h, armor);
         network(h, armor, 1);
         h.runAtTickTime(40, () -> {
+            var over = hit(player, 2048, false);
+            require(!over.isCanceled() && over.getAmount() == 2048, "unpaid phase reduced ordinary overflow");
+            var fire = hit(player, 2048, player.damageSources().onFire());
+            require(!fire.isCanceled() && fire.getAmount() == 2048, "unpaid phase canceled environmental damage");
             require(!hit(player, 10, false).isCanceled(), "insufficient EHV blocked damage");
             require(ArmorEnergyBuffer.read(armor) == CAP && ehv(player, armor) == 1, "failed payment took resources");
             storage(player, armor).insert(LightningKey.EXTREME_HIGH_VOLTAGE, 19, Actionable.MODULATE, ACTION);

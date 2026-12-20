@@ -402,21 +402,21 @@ public final class MythicIntegration {
     static void rows(PhaseSession s, PhaseRows menu) {
         Gear gear = s.gear;
         if (gear != Gear.TOOL && gear != Gear.GUN) return;
-        var stock = s.context.bank.originals;
+        var stock = s.station == null ? s.context.stock(gear) : s.context.bank.originals;
         var module = module(stock);
         if (module.isEmpty()) return;
         int level = module.getOrDefault(ModDataComponents.MYTHIC_LEVEL, 0);
-        var setup = s.context.profile.get(gear);
+        var setup = s.context.current(gear);
         boolean manage = s.manages();
         if (!s.wheel) gemRows(s, menu, module, gear, setup, level, manage);
         // Affixes are chosen from the equipment; the workstation only handles what costs items.
-        if (s.station != null || !s.context.linked(gear)) return;
+        if (s.station != null || !s.context.usable(gear)) return;
         affixRows(s, menu, module, gear, setup, level);
     }
 
     private static void gemRows(PhaseSession s, PhaseRows menu, ItemStack module, Gear gear, Setup setup,
                                 int level, boolean manage) {
-        var stock = s.context.bank.originals;
+        var stock = ModuleInventory.expanded(s.station == null ? s.context.stock(gear) : s.context.bank.originals);
         var config = setup.options();
         var form = formFor(gear, setup.tool());
         int sockets = socketCount(module);
@@ -676,14 +676,24 @@ public final class MythicIntegration {
     }
 
     private static boolean save(PhaseSession s, Setup setup, Map<String, String> options) {
-        return s.context.linked(s.gear) && s.context.edit(Map.of(s.gear,
+        return s.context.usable(s.gear) && s.context.edit(Map.of(s.gear,
                 new Setup(setup.tool(), setup.modules(), options, setup.gun())));
     }
 
     static boolean improve(PhaseSession s, ItemStack first) {
-        var stock = s.context.bank.originals;
+        var originals = s.context.bank.originals;
+        var module = module(originals);
+        if (module.isEmpty() || !s.manages()) return false;
+        boolean nested = !originals.contains(first);
+        var stock = nested ? new ArrayList<>(ModuleInventory.contents(module)) : originals;
+        if (nested) {
+            var firstCopy = first;
+            first = stock.stream().filter(item -> ItemStack.matches(item, firstCopy)).findFirst().orElse(ItemStack.EMPTY);
+            if (first.isEmpty()) return false;
+        }
         var gem = UnsocketedGem.of(first);
-        var other = stock.stream().filter(i -> i != first && isGem(i) && gemId(i).equals(gemId(first))).findFirst();
+        var selected = first;
+        var other = stock.stream().filter(item -> item != selected && isGem(item) && gemId(item).equals(gemId(selected))).findFirst();
         if (other.isEmpty() || gem.isPerfect()) return false;
         var player = s.player;
         var materials = player.getInventory().items;
@@ -709,11 +719,19 @@ public final class MythicIntegration {
                     next.set(next.indexOf(first), output);
                     next.remove(other.get());
                     var message = tr("gem_upgrade", output.getHoverName(), left.getHoverName(), a, right.getHoverName(), b);
-                    if (!s.confirm(key, message.copy().append(" · ").append(PhaseImpact.preview(s, next)))) return false;
+                    var preview = next;
+                    if (nested) {
+                        var replacement = module.copy();
+                        ModuleInventory.setContents(replacement, next);
+                        preview = new ArrayList<>(originals);
+                        preview.set(preview.indexOf(module), replacement);
+                    }
+                    if (!s.confirm(key, message.copy().append(" · ").append(PhaseImpact.preview(s, preview)))) return false;
                     left.shrink(a);
                     right.shrink(b);
                     stock.set(stock.indexOf(first), output);
                     stock.remove(other.get());
+                    if (nested) ModuleInventory.setContents(module, stock);
                     s.context.bank.revision++;
                     PhaseRuntime.recordDegradedAfterChange(player.getServer(), s.owner, s.context.bank);
                     for (var member : player.getServer().getPlayerList().getPlayers()) PhaseRuntime.refresh(member);

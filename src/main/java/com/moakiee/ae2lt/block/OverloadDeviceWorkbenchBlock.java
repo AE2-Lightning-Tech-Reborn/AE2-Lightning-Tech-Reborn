@@ -31,13 +31,7 @@ public class OverloadDeviceWorkbenchBlock extends AEBaseEntityBlock<OverloadDevi
         var blockEntity = getBlockEntity(level, pos);
         if (blockEntity != null) {
             if (!level.isClientSide()) {
-                if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer
-                        && (player.getMainHandItem().is(com.moakiee.ae2lt.registry.ModItems.TIANGONG)
-                        || player.isShiftKeyDown() && player.getMainHandItem().isEmpty())) {
-                    com.moakiee.ae2lt.tiangong.PhaseSession.open(serverPlayer, blockEntity, false);
-                } else {
-                    blockEntity.openMenu(player, MenuLocators.forBlockEntity(blockEntity));
-                }
+                blockEntity.openMenu(player, MenuLocators.forBlockEntity(blockEntity));
             }
             return InteractionResult.sidedSuccess(level.isClientSide());
         }

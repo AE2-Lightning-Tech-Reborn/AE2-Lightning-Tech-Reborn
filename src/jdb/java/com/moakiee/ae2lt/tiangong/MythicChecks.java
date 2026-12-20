@@ -110,14 +110,15 @@ final class MythicChecks {
 
         tool.set(ModDataComponents.PHASE_OWNER, player.getUUID());
         player.setItemInHand(InteractionHand.MAIN_HAND, tool);
-        level.setBlockAndUpdate(pos, ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get().defaultBlockState());
+        level.setBlockAndUpdate(pos, ModBlocks.PHASE_DEVICE_WORKBENCH.get().defaultBlockState());
         var station = (OverloadDeviceWorkbenchBlockEntity) level.getBlockEntity(pos);
         var session = new PhaseSession(player, station, false);
         var bank = new PhaseStorage().own(player);
         session.context = new PhaseActions(player, player.getUUID(), bank);
-        bank.deposit(gem.copy());
-        bank.deposit(gem.copy());
         bank.deposit(ModItems.MYTHIC_MODULE.toStack());
+        var savedModule = bank.originals.getFirst();
+        helper.assertTrue(ModuleInventory.insert(savedModule, gem.copy()) && ModuleInventory.insert(savedModule, gem.copy()),
+                "store two gems in mythic module");
         session.context.profile.edit(Map.of(Gear.TOOL, setup));
 
         // Verify Tooltip includes mythic gem & affix summary when mythic plan is published.
@@ -209,11 +210,11 @@ final class MythicChecks {
             }
         }
         helper.assertTrue(compatibleGems.size() == 6, "found 6 sword-compatible gems: " + compatibleGems.size());
-        for (var g : compatibleGems) bank.deposit(g.copy());
+        for (var g : compatibleGems) ModuleInventory.insert(savedModule, g.copy());
         // Also deposit a second purity of the 6th gem to verify type grouping & expansion.
         var sixthFlawed = dev.shadowsoffire.apotheosis.socket.gem.UnsocketedGem.of(compatibleGems.get(5))
                 .gem().get().toStack(Purity.FLAWED);
-        bank.deposit(sixthFlawed);
+        ModuleInventory.insert(savedModule, sixthFlawed);
         String oId = MythicIntegration.gemId(compatibleGems.get(5));
         var fullSlots = new java.util.LinkedHashMap<String, String>();
         for (int i = 0; i < 5; i++) fullSlots.put("gem/" + i, MythicIntegration.gemId(compatibleGems.get(i)));
@@ -292,13 +293,13 @@ final class MythicChecks {
         }
 
         // Clean up extra test gems before purity upgrade check.
-        bank.originals.removeIf(s -> s.is(ModItems.MYTHIC_MODULE) || MythicIntegration.isGem(s) && !MythicIntegration.gemId(s).equals(id));
+        ModuleInventory.setContents(savedModule, List.of(gem.copy(), gem.copy()));
         player.getInventory().add(new ItemStack(Apoth.Items.GEM_DUST.value(), 5));
         player.getInventory().add(Apoth.Items.ARCANE_SANDS.value().getDefaultInstance());
-        var original = bank.originals.getFirst();
-        helper.assertTrue(!MythicIntegration.improve(session, original) && bank.originals.size() == 2, "preview");
-        helper.assertTrue(MythicIntegration.improve(session, original) && bank.originals.size() == 1
-                && bank.originals.getFirst().get(Apoth.Components.PURITY) == Purity.NORMAL
+        var original = ModuleInventory.contents(savedModule).getFirst();
+        helper.assertTrue(!MythicIntegration.improve(session, original) && ModuleInventory.contents(savedModule).size() == 2, "preview");
+        helper.assertTrue(MythicIntegration.improve(session, original) && ModuleInventory.contents(savedModule).size() == 1
+                && ModuleInventory.contents(savedModule).getFirst().get(Apoth.Components.PURITY) == Purity.NORMAL
                 && player.getMainHandItem() == tool
                 && player.getInventory().countItem(Apoth.Items.GEM_DUST.value()) == 0
                 && player.getInventory().countItem(Apoth.Items.ARCANE_SANDS.value()) == 0, "upgrade cost and output");

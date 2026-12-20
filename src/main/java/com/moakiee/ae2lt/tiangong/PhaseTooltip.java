@@ -91,7 +91,7 @@ public final class PhaseTooltip {
                         .withStyle(ChatFormatting.AQUA));
             }
         }
-        var sharedModules = collectSharedModules(stack, isArmor, isGun, ownedModules);
+        var sharedModules = collectSharedModules(stack, isArmor, ownedModules);
         for (var entry : sharedModules.entrySet()) {
             sharedLines.add(Component.literal("  ")
                     .append(entry.getKey().getDescription())
@@ -102,33 +102,31 @@ public final class PhaseTooltip {
             MythicIntegration.appendTooltipSummary(stack, context, sharedLines);
         }
 
+        if (owner == null) {
+            ownedLines.addAll(sharedLines);
+            if (!presetName.isEmpty()) {
+                var status = Component.translatable("ae2lt.phase.tooltip.phase_only", Component.literal(presetName));
+                if (partial) status.append(" · ").append(Component.translatable("ae2lt.phase.tooltip.partial_tag"));
+                ownedLines.add(status.withStyle(ChatFormatting.DARK_AQUA));
+            }
+        }
         if (!ownedLines.isEmpty()) {
             lines.add(Component.translatable("ae2lt.phase.tooltip.owned").withStyle(ChatFormatting.GOLD));
             lines.addAll(ownedLines);
         }
 
-        boolean showSharedSection = owner != null || !sharedLines.isEmpty() || !baseName.isEmpty() || !presetName.isEmpty();
-        if (showSharedSection) {
+        if (owner != null) {
             lines.add(Component.translatable("ae2lt.phase.tooltip.shared").withStyle(ChatFormatting.AQUA));
-            if (owner != null) {
-                var baseLabel = baseName.isEmpty() ? owner.toString().substring(0, 8) : baseName;
-                var phaseLabel = presetName.isEmpty()
-                        ? Component.translatable("ae2lt.phase.custom")
-                        : Component.literal(presetName);
-                var statusLine = Component.literal("  ")
-                        .append(Component.translatable("ae2lt.phase.tooltip.binding", baseLabel, phaseLabel));
-                if (partial) {
-                    statusLine.append(" · ").append(Component.translatable("ae2lt.phase.tooltip.partial_tag"));
-                }
-                lines.add(statusLine.withStyle(ChatFormatting.DARK_AQUA));
-            } else if (isTool && !presetName.isEmpty()) {
-                var statusLine = Component.literal("  ")
-                        .append(Component.translatable("ae2lt.phase.tooltip.phase_only", Component.literal(presetName)));
-                if (partial) {
-                    statusLine.append(" · ").append(Component.translatable("ae2lt.phase.tooltip.partial_tag"));
-                }
-                lines.add(statusLine.withStyle(ChatFormatting.DARK_AQUA));
+            var baseLabel = baseName.isEmpty() ? owner.toString().substring(0, 8) : baseName;
+            var phaseLabel = presetName.isEmpty()
+                    ? Component.translatable("ae2lt.phase.custom")
+                    : Component.literal(presetName);
+            var statusLine = Component.literal("  ")
+                    .append(Component.translatable("ae2lt.phase.tooltip.binding", baseLabel, phaseLabel));
+            if (partial) {
+                statusLine.append(" · ").append(Component.translatable("ae2lt.phase.tooltip.partial_tag"));
             }
+            lines.add(statusLine.withStyle(ChatFormatting.DARK_AQUA));
             lines.addAll(sharedLines);
             lines.add(Component.literal("  ")
                     .append(Component.translatable("ae2lt.phase.tooltip.station_only"))
@@ -138,6 +136,7 @@ public final class PhaseTooltip {
 
     private static Map<Item, Integer> collectPhysicalModules(ItemStack stack, boolean isArmor, boolean isGun) {
         var counts = new LinkedHashMap<Item, Integer>();
+        for (var module : ModuleInventory.installed(stack)) counts.merge(module.getItem(), module.getCount(), Integer::sum);
         if (isArmor) {
             var physical = stack.getOrDefault(ModDataComponents.CELESTWEAVE_MODULES.get(), CelestweaveModuleContainer.EMPTY);
             for (var mod : physical.modules()) {
@@ -152,19 +151,13 @@ public final class PhaseTooltip {
         return counts;
     }
 
-    private static Map<Item, Integer> collectSharedModules(ItemStack stack, boolean isArmor, boolean isGun,
+    private static Map<Item, Integer> collectSharedModules(ItemStack stack, boolean isArmor,
                                                            Map<Item, Integer> owned) {
         var effective = new LinkedHashMap<Item, Integer>();
         if (isArmor) {
             var phase = stack.get(ModDataComponents.PHASE_ARMOR);
             if (phase == null) return Map.of();
             for (var mod : phase.modules()) {
-                if (!mod.isEmpty()) effective.merge(mod.getItem(), mod.getCount(), Integer::sum);
-            }
-        } else if (isGun) {
-            var phase = stack.get(ModDataComponents.PHASE_GUN);
-            if (phase == null) return Map.of();
-            for (var mod : phase.entries()) {
                 if (!mod.isEmpty()) effective.merge(mod.getItem(), mod.getCount(), Integer::sum);
             }
         } else {

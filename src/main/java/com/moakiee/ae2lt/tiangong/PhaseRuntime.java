@@ -97,7 +97,7 @@ public final class PhaseRuntime {
             if (degraded != null && !degraded.isEmpty()) {
                 for (var preset : profile.presets) {
                     if (!degraded.contains(preset.name())) continue;
-                    if (ctx.preview(preset.targets()).valid()) {
+                    if (ctx.preview(preset).valid()) {
                         readyNames.add(preset.name());
                     }
                 }
@@ -120,7 +120,7 @@ public final class PhaseRuntime {
             if (profile == null) continue;
             var ctx = new PhaseActions(member, owner, bank);
             for (var preset : profile.presets) {
-                if (!ctx.preview(preset.targets()).valid()) {
+                if (!ctx.preview(preset).valid()) {
                     markDegraded(member, owner, preset.name());
                 }
             }
@@ -142,14 +142,18 @@ public final class PhaseRuntime {
             if (stack.isEmpty()) continue;
             PhaseEnchantments.migrate(stack);
             UUID owner = stack.get(ModDataComponents.PHASE_OWNER);
-            if (owner == null && gear != Gear.TOOL) {
+            var store = PhaseStorage.get(player);
+            var personal = owner == null ? store.banks.get(player.getUUID()) : null;
+            var settings = personal == null ? null : personal.profiles.get(player.getUUID());
+            if (owner == null && gear != Gear.TOOL && !stack.has(ModDataComponents.EQUIPPED_ENCHANTMENT_MODULE)
+                    && !stack.has(ModDataComponents.EQUIPPED_MYTHIC_MODULE)
+                    && (settings == null || !settings.current.containsKey(gear))) {
                 if (last != null || stack.has(ModDataComponents.PHASE_ENCHANTMENTS) || stack.has(ModDataComponents.PHASE_SUMMARY)) {
                     clear(stack);
                 }
                 if (cache != null) cache.remove(gear);
                 continue;
             }
-            var store = PhaseStorage.get(player);
             var bank = owner == null ? store.own(player) : store.access(player, owner, true);
             if (bank == null) {
                 if (stack.has(ModDataComponents.PHASE_ENCHANTMENTS) || stack.has(ModDataComponents.PHASE_SUMMARY)) clear(stack);
@@ -158,18 +162,26 @@ public final class PhaseRuntime {
             }
             var profile = bank.profile(player);
             Setup desired = profile.get(gear);
-            Object physical = gear.armor() ? stack.get(ModDataComponents.CELESTWEAVE_MODULES)
-                    : stack.get(ModDataComponents.RAILGUN_MODULE_ENTRIES);
+            if (owner == null && !profile.current.containsKey(gear) && stack.has(ModDataComponents.RAILGUN_SETTINGS)) {
+                desired = PhaseResolver.capture(player.registryAccess(), gear, stack, desired);
+                profile.current.put(gear, desired);
+                store.setDirty();
+            }
+            Object physical = physical(gear, stack);
             Object core = gear.armor() ? stack.get(ModDataComponents.CELESTWEAVE_STRUCTURAL_CORE)
                     : stack.get(ModDataComponents.RAILGUN_STRUCTURAL_CORE);
             if (last != null && Objects.equals(owner, last.owner()) && last.revision() == bank.revision
                     && last.setup() == desired && Objects.equals(last.selected(), profile.selected)
-                    && last.physical() == physical && last.core() == core
+                    && Objects.equals(last.physical(), physical) && Objects.equals(last.core(), core)
                     && stack.has(ModDataComponents.PHASE_ENCHANTMENTS)) continue;
-            List<ItemStack> stock = owner == null ? List.of() : bank.originals;
-            ItemEnchantments books = PhaseEnchantments.books(stock);
+            List<ItemStack> stock = owner == null ? ModuleInventory.installed(stack) : bank.originals;
+            ItemEnchantments books = owner == null ? ModuleInventory.availableBooks(stock) : PhaseEnchantments.books(stock);
             var result = PhaseResolver.resolve(player.registryAccess(), gear, stack, desired, stock, books);
             PhaseResolver.publish(player.registryAccess(), gear, stack, result);
+            if (owner == null && gear != Gear.TOOL) {
+                stack.remove(ModDataComponents.PHASE_ARMOR);
+                stack.remove(ModDataComponents.PHASE_GUN);
+            }
             // Never overwrite profile.current or profile.custom with degraded result.actual():
             // keep the player's declared requirements intact while publishing only the effective runtime components.
             boolean degraded = !result.missing().isEmpty();
@@ -179,13 +191,12 @@ public final class PhaseRuntime {
             PhaseTooltip.publishSummary(stack, owner == null ? "" : bank.ownerName, profile.selected, degraded);
             if (cache == null) cache = CACHE.computeIfAbsent(player, key -> new EnumMap<>(Gear.class));
             cache.put(gear, new Applied(stack, owner, bank.revision, desired, profile.selected,
-                    gear.armor() ? stack.get(ModDataComponents.CELESTWEAVE_MODULES) : physical, core));
+                    physical(gear, stack), core));
         }
     }
 
     public static void hubEdited(ServerPlayer player, ItemStack stack) {
-        UUID owner = stack.get(ModDataComponents.PHASE_OWNER);
-        if (owner == null) return;
+        UUID owner = stack.getOrDefault(ModDataComponents.PHASE_OWNER, player.getUUID());
         var store = PhaseStorage.get(player);
         var bank = store.access(player, owner);
         if (bank == null) return;
@@ -197,4 +208,14 @@ public final class PhaseRuntime {
             break;
         }
     }
+
+    private static PhysicalModules physical(Gear gear, ItemStack stack) {
+        return new PhysicalModules(gear.armor() ? stack.get(ModDataComponents.CELESTWEAVE_MODULES)
+                : stack.get(ModDataComponents.TIANGONG_MODULES), stack.get(ModDataComponents.LOCAL_ENCHANTMENTS),
+                stack.get(ModDataComponents.RAILGUN_MODULE_ENTRIES), stack.get(ModDataComponents.EQUIPPED_ENCHANTMENT_MODULE),
+                stack.get(ModDataComponents.EQUIPPED_MYTHIC_MODULE));
+    }
+
+    private record PhysicalModules(Object modules, Object enchantments, Object railgunEntries,
+                                   Object enchantmentModule, Object mythicModule) {}
 }

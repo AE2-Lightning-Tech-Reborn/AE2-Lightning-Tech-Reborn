@@ -13,6 +13,7 @@ import com.moakiee.ae2lt.celestweave.phase.PhaseLockProjectionLink;
 import com.moakiee.ae2lt.celestweave.state.CelestweaveModuleContainer;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleEntries;
 import com.moakiee.ae2lt.item.railgun.RailgunSettings;
+import com.moakiee.ae2lt.tiangong.TiangongModuleEntries;
 import com.moakiee.thunderbolt.core.storage.cell.IndexedCellSummary;
 
 import net.minecraft.core.component.DataComponentType;
@@ -20,6 +21,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.component.CustomData;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -41,9 +43,26 @@ public final class ModDataComponents {
             DATA_COMPONENTS.registerComponentType("tiangong", builder -> builder
                     .persistent(ToolSettings.CODEC).networkSynchronized(ByteBufCodecs.fromCodec(ToolSettings.CODEC)));
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<TiangongModuleEntries>>
+            TIANGONG_MODULES = DATA_COMPONENTS.registerComponentType("tiangong_modules", builder -> builder
+                    .persistent(TiangongModuleEntries.CODEC)
+                    .networkSynchronized(TiangongModuleEntries.STREAM_CODEC));
+
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<UUID>> PHASE_OWNER =
             DATA_COMPONENTS.registerComponentType("phase_owner", builder -> builder
                     .persistent(UUIDUtil.CODEC).networkSynchronized(UUIDUtil.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<ItemContainerContents>> MODULE_CONTENTS =
+            DATA_COMPONENTS.registerComponentType("module_contents", builder -> builder
+                    .persistent(ItemContainerContents.CODEC).networkSynchronized(ItemContainerContents.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<ItemStack>> EQUIPPED_ENCHANTMENT_MODULE =
+            DATA_COMPONENTS.registerComponentType("equipped_enchantment_module", builder -> builder
+                    .persistent(ItemStack.CODEC).networkSynchronized(ItemStack.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<ItemStack>> EQUIPPED_MYTHIC_MODULE =
+            DATA_COMPONENTS.registerComponentType("equipped_mythic_module", builder -> builder
+                    .persistent(ItemStack.CODEC).networkSynchronized(ItemStack.STREAM_CODEC));
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<ItemEnchantments>> LOCAL_ENCHANTMENTS =
             DATA_COMPONENTS.registerComponentType("local_enchantments", builder -> builder

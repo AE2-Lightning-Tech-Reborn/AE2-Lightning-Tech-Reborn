@@ -30,7 +30,7 @@ record PhaseExchange(List<Preset> phases, Map<String, List<String>> groups, List
             .map(Form::getSerializedName).collect(Collectors.toSet());
 
     private static final Codec<PhaseExchange> CODEC = RecordCodecBuilder.create(i -> i.group(
-            Preset.CODEC.listOf(0, 16).fieldOf("phases").forGetter(PhaseExchange::phases),
+            PhaseProfile.PRESET.listOf(0, 16).fieldOf("phases").forGetter(PhaseExchange::phases),
             Codec.unboundedMap(PhaseProfile.NAME, Codec.string(1, 220).listOf(1, 64))
                     .fieldOf("groups").forGetter(PhaseExchange::groups),
             Codec.string(1, 230).listOf(0, 128).fieldOf("wheel").forGetter(PhaseExchange::wheel)
@@ -94,7 +94,7 @@ record PhaseExchange(List<Preset> phases, Map<String, List<String>> groups, List
         } else {
             String name = rename.strip();
             if (name.isEmpty() || name.length() > 32 || phases.stream().anyMatch(p -> p.name().equals(name))) return this;
-            selected.set(index, new Preset(name, preset.icon(), preset.targets()));
+            selected.set(index, new Preset(name, preset.icon(), preset.targets(), preset.includeForm()));
             layout.replaceAll(id -> id.equals("p:" + preset.name()) ? "p:" + name : id);
             overwrites.remove(preset.name());
         }
@@ -203,7 +203,7 @@ record PhaseExchange(List<Preset> phases, Map<String, List<String>> groups, List
                 ? PhaseSession.tr(overwrite ? "revise_overwrite_on" : "revise_conflict")
                 : PhaseSession.tr("revise")).copy();
         appendTargetDiff(line, ctx.profile.current, preset.targets(), false);
-        var missing = ctx.preview(preset.targets()).detail();
+        var missing = ctx.preview(preset).detail();
         if (!missing.getString().isBlank()) line.append("\n").append(missing);
         return line;
     }

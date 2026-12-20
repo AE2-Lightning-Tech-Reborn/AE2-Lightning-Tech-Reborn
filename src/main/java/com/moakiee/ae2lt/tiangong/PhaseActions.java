@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.tiangong;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,14 +23,70 @@ public final class PhaseActions {
     final PhaseProfile profile;
     final Map<Gear, ItemStack> equipment;
     final ItemEnchantments books;
+    private record Source(UUID link, PhaseStorage.Bank bank, long revision) {}
+    private final Map<Gear, Source> sources = new EnumMap<>(Gear.class);
 
     PhaseActions(ServerPlayer player, UUID owner, PhaseStorage.Bank bank) {
+        this(player, owner, bank, true);
+    }
+
+    PhaseActions(ServerPlayer player, UUID owner, PhaseStorage.Bank bank, boolean equipped) {
         this.player = player;
         this.owner = owner;
         this.bank = bank;
         this.profile = bank.profile(player);
-        this.equipment = Gear.equipped(player);
+        this.equipment = equipped ? Gear.equipped(player) : new EnumMap<>(Gear.class);
         this.books = PhaseEnchantments.books(bank.originals);
+        for (var entry : equipment.entrySet()) {
+            var link = entry.getValue().get(ModDataComponents.PHASE_OWNER);
+            var source = source(link);
+            sources.put(entry.getKey(), new Source(link, source, source == null ? -1 : source.revision));
+        }
+    }
+
+    void stationDevice(Gear gear, ItemStack device) {
+        equipment.clear();
+        sources.clear();
+        if (gear != null) equipment.put(gear, device);
+    }
+
+    private PhaseStorage.Bank source(UUID link) {
+        var id = link == null ? player.getUUID() : link;
+        return owner.equals(id) ? bank : PhaseStorage.get(player).access(player, id, true);
+    }
+
+    boolean sourcesValid() {
+        for (var entry : sources.entrySet()) {
+            var previous = entry.getValue();
+            var link = equipment.get(entry.getKey()).get(ModDataComponents.PHASE_OWNER);
+            if (!java.util.Objects.equals(previous.link(), link)) return false;
+            var current = source(link);
+            if (previous.bank() != current || current != null && previous.revision() != current.revision) return false;
+        }
+        return true;
+    }
+
+    Setup current(Gear gear) {
+        var source = sources.get(gear);
+        if (source == null || source.bank() == null) return profile.get(gear);
+        var local = source.bank().profile(player);
+        if (source.link() == null && !local.current.containsKey(gear))
+            return PhaseResolver.capture(player.registryAccess(), gear, equipment.get(gear), Setup.DEFAULT);
+        return local.get(gear);
+    }
+
+    private void updateSources(Map<Gear, Setup> changes, boolean editing) {
+        changes.forEach((gear, setup) -> {
+            var source = sources.get(gear).bank();
+            if (source == bank) return;
+            var local = source.profile(player);
+            if (editing) local.edit(Map.of(gear, setup));
+            else {
+                local.custom.putIfAbsent(gear, current(gear));
+                local.current.put(gear, setup);
+                local.selected = "";
+            }
+        });
     }
 
     boolean linked(Gear gear) {
@@ -37,9 +94,21 @@ public final class PhaseActions {
     }
 
     boolean usable(Gear gear) {
-        if (linked(gear)) return true;
-        var stack = equipment.get(gear);
-        return gear == Gear.TOOL && stack != null && !stack.has(ModDataComponents.PHASE_OWNER);
+        var source = sources.get(gear);
+        return source != null && source.bank() != null;
+    }
+
+    List<ItemStack> stock(Gear gear) {
+        var source = sources.get(gear);
+        if (source == null || source.bank() == null) return List.of();
+        return source.link() == null ? ModuleInventory.installed(equipment.get(gear)) : source.bank().originals;
+    }
+
+    ItemEnchantments books(Gear gear) {
+        if (linked(gear)) return books;
+        var source = sources.get(gear);
+        if (source == null || source.bank() == null) return ItemEnchantments.EMPTY;
+        return source.link() == null ? ModuleInventory.availableBooks(stock(gear)) : PhaseEnchantments.books(stock(gear));
     }
 
     record Preview(Map<Gear, Setup> allowed, List<Component> missing) {
@@ -62,20 +131,38 @@ public final class PhaseActions {
                 continue;
             }
             var result = PhaseResolver.resolve(player.registryAccess(), gear, equipment.get(gear), entry.getValue(),
-                    linked(gear) ? bank.originals : List.of(), linked(gear) ? books : ItemEnchantments.EMPTY);
+                    stock(gear), books(gear));
             allowed.put(gear, result.actual());
             missing.addAll(result.missing());
         }
         return new Preview(allowed, missing);
     }
 
+    Map<Gear, Setup> targets(PhaseProfile.Preset preset) {
+        return preset.resolvedTargets(current(Gear.TOOL).tool().form());
+    }
+
+    Preview preview(PhaseProfile.Preset preset) {
+        return preview(targets(preset));
+    }
+
+    boolean apply(PhaseProfile.Preset preset, boolean force) {
+        return apply(preset.name(), targets(preset), force);
+    }
+
     boolean apply(String name, Map<Gear, Setup> targets, boolean force) {
         var check = preview(targets);
         if (check.allowed().isEmpty() || !force && !check.valid()) return false;
-        if (profile.selected.isEmpty() && !name.isEmpty()) {
-            for (var gear : check.allowed().keySet()) profile.custom.putIfAbsent(gear, profile.get(gear));
+        if (!name.isEmpty()) {
+            for (var gear : check.allowed().keySet()) {
+                if (profile.selected.isEmpty()) profile.custom.put(gear, current(gear));
+                else profile.custom.putIfAbsent(gear, current(gear));
+            }
         }
-        profile.current.putAll(check.allowed());
+        var applied = new EnumMap<Gear, Setup>(Gear.class);
+        for (var gear : check.allowed().keySet()) applied.put(gear, targets.get(gear));
+        updateSources(applied, false);
+        profile.current.putAll(applied);
         profile.selected = name;
         if (!check.valid()) {
             PhaseRuntime.markDegraded(player, owner, name);
@@ -88,20 +175,23 @@ public final class PhaseActions {
 
     boolean edit(Map<Gear, Setup> changes) {
         var check = preview(changes);
-        if (check.valid()) {
-            profile.edit(check.allowed());
-            return true;
-        }
+        if (!canEdit(changes, check)) return false;
+        var updates = check.valid() ? check.allowed() : changes;
+        updateSources(updates, true);
+        profile.edit(updates);
+        return true;
+    }
+
+    private boolean canEdit(Map<Gear, Setup> changes, Preview check) {
+        if (check.valid()) return true;
         // When the player's current setup is already degraded (e.g. a teammate temporarily withdrew an
         // unrelated book or module), still allow edits that introduce no new missing requirements,
         // without erasing the untouched declared requirements.
         if (check.allowed().size() != changes.size()) return false;
         var currentSubset = new LinkedHashMap<Gear, Setup>();
-        for (Gear gear : changes.keySet()) currentSubset.put(gear, profile.get(gear));
+        for (Gear gear : changes.keySet()) currentSubset.put(gear, current(gear));
         var before = preview(currentSubset);
-        if (before.missing().isEmpty() || !coveredBy(check.missing(), before.missing())) return false;
-        profile.edit(changes);
-        return true;
+        return !before.missing().isEmpty() && coveredBy(check.missing(), before.missing());
     }
 
     private static boolean coveredBy(List<Component> after, List<Component> before) {
@@ -117,7 +207,7 @@ public final class PhaseActions {
 
     boolean form(Form form) {
         if (!usable(Gear.TOOL)) return false;
-        var old = profile.get(Gear.TOOL);
+        var old = current(Gear.TOOL);
         if (old.tool().form() == form && !old.tool().hasUnsupportedForm()) return true;
         boolean ok = edit(Map.of(Gear.TOOL, old.tool(old.tool().withForm(form))));
         if (ok) player.displayClientMessage(form.title(), true);
@@ -133,7 +223,6 @@ public final class PhaseActions {
     Toggle toggle(List<String> ids, Map<String, Switch> switches) {
         var changes = new LinkedHashMap<Gear, Setup>();
         var disabled = new ArrayList<Component>();
-        var index = PhaseEnchantments.index(books);
         int on = 0;
         for (String id : ids) {
             var member = switches.get(id);
@@ -144,7 +233,7 @@ public final class PhaseActions {
         for (String id : ids) {
             var member = switches.get(id);
             Gear gear = member.gear();
-            var old = changes.getOrDefault(gear, profile.get(gear));
+            var old = changes.getOrDefault(gear, current(gear));
             String key = member.key();
             if (key.startsWith("affix/")) {
                 var options = new LinkedHashMap<>(old.options());
@@ -155,7 +244,7 @@ public final class PhaseActions {
             }
             if (key.startsWith("@")) {
                 var options = new LinkedHashMap<>(old.options());
-                options.put(key.substring(1), Boolean.toString(enable));
+                options.put(PhaseProjection.family(key.substring(1)), Boolean.toString(enable));
                 changes.put(gear, new Setup(old.tool(), old.modules(), options, old.gun()));
                 continue;
             }
@@ -169,23 +258,32 @@ public final class PhaseActions {
                 continue;
             }
             if (enable) {
+                var available = books(gear);
+                var index = PhaseEnchantments.index(available);
                 var enchant = index.get(key);
                 if (enchant == null) return new Toggle(Map.of(), List.of(member.name()), on, false);
+                effects.remove("!" + key);
                 for (String other : List.copyOf(effects)) {
-                    if (other.equals(key) || !index.containsKey(other)
-                            || Enchantment.areCompatible(enchant, index.get(other))) continue;
+                    if (other.equals(key) || other.startsWith("!")) continue;
+                    var previous = index.get(other);
+                    if (previous == null) previous = PhaseEnchantments.lookup(player.registryAccess(), other);
+                    if (previous == null || Enchantment.areCompatible(enchant, previous)) continue;
                     if (ids.contains(gear + ":" + other)) return new Toggle(Map.of(), List.of(member.name()), on, false);
-                    disabled.add(index.get(other).value().description());
+                    disabled.add(previous.value().description());
                     effects.remove(other);
                 }
                 if (!effects.contains(key)) effects.add(key);
-                minimum.put(key, books.getLevel(enchant));
-            } else effects.remove(key);
+                minimum.put(key, available.getLevel(enchant));
+            } else {
+                effects.remove(key);
+                var legacy = equipment.get(gear).getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY);
+                if (PhaseEnchantments.index(legacy).containsKey(key)) effects.add("!" + key);
+            }
             if (effects.size() > 128) return new Toggle(Map.of(), List.of(member.name()), on, false);
             var tool = old.tool();
             changes.put(gear, old.tool(new ToolSettings(tool.form(), tool.mining(), tool.use(), tool.a(), tool.b(),
                     effects, minimum)));
         }
-        return new Toggle(changes, disabled, on, preview(changes).valid());
+        return new Toggle(changes, disabled, on, canEdit(changes, preview(changes)));
     }
 }

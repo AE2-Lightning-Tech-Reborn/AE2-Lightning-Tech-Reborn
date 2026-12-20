@@ -72,7 +72,7 @@ public record DeviceStatusModel(
         boolean powered = DeviceHubDisplayRules.powerAvailable(stored, gridReachable, appFlux);
 
         List<ModuleInfo> modules = new ArrayList<>();
-        for (var stack : CelestweaveArmorState.loadModuleStacks(armor, player.registryAccess())) {
+        for (var stack : CelestweaveArmorState.effectiveModules(armor, player.registryAccess())) {
             if (!(stack.getItem() instanceof CelestweaveArmorSubmoduleItem provider)) {
                 continue;
             }

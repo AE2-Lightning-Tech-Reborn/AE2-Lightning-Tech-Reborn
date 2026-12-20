@@ -22,7 +22,7 @@ final class PhaseImpact {
             for (var entry : PhaseEnchantments.books(originals).entrySet()) {
                 levels.put(PhaseEnchantments.key(entry.getKey()), entry.getIntValue());
             }
-            return new Stock(originals, amounts, levels);
+            return new Stock(ModuleInventory.expanded(originals), amounts, levels);
         }
 
         int missing(Gear gear, Setup setup) {

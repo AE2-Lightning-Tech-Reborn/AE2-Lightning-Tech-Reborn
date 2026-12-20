@@ -60,7 +60,8 @@ public final class PhaseResolver {
             missing.add(Component.translatable("ae2lt.tiangong.constant_missing"));
             tool = new ToolSettings(tool.form(), tool.mining(), tool.use(), 1, tool.b(), tool.enabled(), tool.minimum());
         }
-        var local = stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY);
+        var local = stack.has(ModDataComponents.PHASE_OWNER) ? ItemEnchantments.EMPTY
+                : stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY);
         var available = PhaseEnchantments.index(books);
         var retained = new ArrayList<String>();
         for (var key : tool.enabled()) {
@@ -71,7 +72,7 @@ public final class PhaseResolver {
             var enchant = available.get(key);
             int minimum = tool.minimum().getOrDefault(key, 1);
             if (enchant == null || books.getLevel(enchant) < minimum) {
-                missing.add(Component.literal(key + " ≥ " + minimum));
+                missing.add(PhaseEnchantments.label(registries, key, minimum));
             } else if (retained.stream().anyMatch(old -> available.containsKey(old)
                     && !Enchantment.areCompatible(enchant, available.get(old)))) {
                 missing.add(Component.literal(key));
@@ -83,6 +84,10 @@ public final class PhaseResolver {
         var projected = stack.copy();
         projected.remove(ModDataComponents.PHASE_ARMOR);
         projected.remove(ModDataComponents.PHASE_GUN);
+        if (gear == Gear.GUN && stack.has(ModDataComponents.PHASE_OWNER)
+                && stock.stream().anyMatch(item -> item.is(ModItems.RAILGUN_MODULE_CORE))) {
+            RailgunStructuralCore.setCore(projected, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
+        }
         if (gear == Gear.TOOL) {
             projected.remove(ModDataComponents.RAILGUN_MODULE_ENTRIES);
             if (stock.stream().anyMatch(s -> s.is(ModItems.RAILGUN_FORM_MODULE))) {
@@ -90,27 +95,27 @@ public final class PhaseResolver {
                 RailgunModuleStorage.INSTANCE.installOne(projected, ModItems.RAILGUN_MODULE_CORE.toStack());
             }
         }
-        var installed = new LinkedHashMap<String, Integer>();
-        for (var entry : target.modules().entrySet()) {
-            int count = 0;
-            for (var original : stock) {
-                if (!entry.getKey().equals(id(original))) continue;
-                boolean accepted = gear.armor()
-                        ? CelestweaveArmorState.installOneModule(projected, registries, original)
-                        : RailgunModuleStorage.INSTANCE.installOne(projected, original);
-                if (!accepted) break;
-                if (++count == entry.getValue()) break;
+        var installed = PhaseProjection.install(registries, gear, projected, stock);
+        for (var requiredModule : target.modules().keySet()) {
+            if (installed.containsKey(requiredModule)) continue;
+            var key = net.minecraft.resources.ResourceLocation.tryParse(requiredModule);
+            var item = key == null ? null : BuiltInRegistries.ITEM.get(key);
+            if (item instanceof com.moakiee.ae2lt.device.module.OverloadDeviceModuleItem module) {
+                var family = PhaseProjection.family(module.moduleTypeId(item.getDefaultInstance()));
+                boolean found = stock.stream().anyMatch(other -> installed.containsKey(id(other))
+                        && other.getItem() instanceof com.moakiee.ae2lt.device.module.OverloadDeviceModuleItem candidate
+                        && family.equals(PhaseProjection.family(candidate.moduleTypeId(other))));
+                if (found) continue;
             }
-            if (count > 0) installed.put(entry.getKey(), count);
-            if (count != entry.getValue()) missing.add(Component.literal(entry.getKey() + " ×" + (entry.getValue() - count)));
+            missing.add(Component.literal(requiredModule));
         }
         Map<String, String> options = Map.of();
         if (gear.armor()) options = validateOptions(projected, registries, target.options(), missing);
         if ((gear == Gear.TOOL || gear == Gear.GUN) && !target.options().isEmpty()) {
-            if (ModItems.MYTHIC_MODULE != null) options = MythicIntegration.resolve(gear, tool, target.options(), stock, missing);
+            if (ModItems.MYTHIC_MODULE != null) options = MythicIntegration.resolve(gear, tool, target.options(), ModuleInventory.expanded(stock), missing);
             else missing.add(Component.literal("Apotheosis"));
         }
-        var actual = new Setup(tool, installed, options, target.gun());
+        var actual = new Setup(tool, target.modules(), options, target.gun());
         return new Result(actual, PhaseEnchantments.resolve(gear, tool, books, local,
                 stack.getOrDefault(net.minecraft.core.component.DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY)),
                 projected.getOrDefault(ModDataComponents.CELESTWEAVE_MODULES, CelestweaveModuleContainer.EMPTY),
@@ -120,18 +125,20 @@ public final class PhaseResolver {
     private static Map<String, String> validateOptions(ItemStack stack, HolderLookup.Provider registries,
                                                        Map<String, String> requested, List<Component> missing) {
         var actual = new LinkedHashMap<String, String>();
+        var normalized = new LinkedHashMap<String, String>();
+        requested.forEach((key, value) -> normalized.put(PhaseProjection.option(key), value));
         for (var sub : CelestweaveArmorState.collectSubmodules(stack, registries)) {
-            String id = sub.id();
-            if (requested.containsKey(id)) actual.put(id, Boolean.toString(Boolean.parseBoolean(requested.get(id))));
+            String id = PhaseProjection.family(sub.id());
+            if (normalized.containsKey(id)) actual.put(id, Boolean.toString(Boolean.parseBoolean(normalized.get(id))));
             for (var config : sub.getConfigs(stack)) {
                 String key = id + "/" + config.key();
-                if (!config.editable() || !requested.containsKey(key)) continue;
-                if (config.choices().stream().anyMatch(c -> c.value().toString().equals(requested.get(key)))) {
-                    actual.put(key, requested.get(key));
+                if (!config.editable() || !normalized.containsKey(key)) continue;
+                if (config.choices().stream().anyMatch(c -> c.value().toString().equals(normalized.get(key)))) {
+                    actual.put(key, normalized.get(key));
                 }
             }
         }
-        requested.forEach((key, value) -> {
+        normalized.forEach((key, value) -> {
             if (!actual.containsKey(key)) missing.add(Component.literal(key + " = " + value));
         });
         return actual;
@@ -141,10 +148,10 @@ public final class PhaseResolver {
         var options = new LinkedHashMap<String, String>(base.options());
         if (gear.armor()) {
             for (var sub : CelestweaveArmorState.collectSubmodules(stack, registries)) {
-                options.put(sub.id(), Boolean.toString(CelestweaveArmorState.isSubmoduleEnabled(stack, sub)));
+                options.put(PhaseProjection.family(sub.id()), Boolean.toString(CelestweaveArmorState.isSubmoduleEnabled(stack, sub)));
                 for (var config : sub.getConfigs(stack)) {
                     if (config.editable() && config.currentChoice() != null)
-                        options.put(sub.id() + "/" + config.key(), config.value().toString());
+                        options.put(PhaseProjection.family(sub.id()) + "/" + config.key(), config.value().toString());
                 }
             }
         }
@@ -163,10 +170,10 @@ public final class PhaseResolver {
         if (gear.armor()) {
             stack.set(ModDataComponents.PHASE_ARMOR, result.armor());
             for (var sub : CelestweaveArmorState.collectSubmodules(stack, registries)) {
-                var toggle = actual.options().get(sub.id());
+                var toggle = actual.options().get(PhaseProjection.family(sub.id()));
                 if (toggle != null) CelestweaveArmorState.setSubmoduleEnabled(stack, sub, Boolean.parseBoolean(toggle));
                 for (var config : sub.getConfigs(stack)) {
-                    var value = actual.options().get(sub.id() + "/" + config.key());
+                    var value = actual.options().get(PhaseProjection.family(sub.id()) + "/" + config.key());
                     if (value == null || value.equals(config.value().toString())) continue;
                     for (var choice : config.choices()) {
                         if (choice.value().toString().equals(value)) sub.setConfig(stack, config.key(), choice.value());

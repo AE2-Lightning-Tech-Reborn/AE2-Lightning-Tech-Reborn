@@ -19,7 +19,6 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.saveddata.SavedData;
 
 import com.moakiee.ae2lt.blockentity.OverloadDeviceWorkbenchBlockEntity;
@@ -68,10 +67,24 @@ public final class PhaseStorage extends SavedData {
             return profiles.computeIfAbsent(player.getUUID(), id -> new PhaseProfile());
         }
 
-        boolean deposit(ItemStack stack) {
+        boolean canDeposit(ItemStack stack) {
             if (originals.size() + unavailable.size() >= CAPACITY || !accepts(stack)) return false;
-            if (ModItems.MYTHIC_MODULE != null && stack.is(ModItems.MYTHIC_MODULE)
-                    && originals.stream().anyMatch(i -> i.is(ModItems.MYTHIC_MODULE))) return false;
+            long count = originals.stream().filter(original -> original.is(stack.getItem())).count();
+            return count < PhaseProjection.limit(stack);
+        }
+
+        boolean canAdopt(List<ItemStack> incoming) {
+            if (originals.size() + unavailable.size() + incoming.size() > CAPACITY) return false;
+            var counts = new java.util.HashMap<net.minecraft.world.item.Item, Integer>();
+            for (var item : originals) counts.merge(item.getItem(), 1, Integer::sum);
+            for (var item : incoming) {
+                if (!accepts(item) || counts.merge(item.getItem(), 1, Integer::sum) > PhaseProjection.limit(item)) return false;
+            }
+            return true;
+        }
+
+        boolean deposit(ItemStack stack) {
+            if (!canDeposit(stack)) return false;
             originals.add(stack.split(1));
             revision++;
             return true;
@@ -90,12 +103,10 @@ public final class PhaseStorage extends SavedData {
     }
 
     public static boolean accepts(ItemStack stack) {
-        return !stack.isEmpty() && (stack.is(Items.ENCHANTED_BOOK)
-                || ModItems.MYTHIC_MODULE != null && MythicIntegration.accepts(stack)
+        return !stack.isEmpty() && !stack.is(ModItems.PHASE_MODULE) && (ModuleInventory.managed(stack)
                 || stack.getItem() instanceof OverloadDeviceModuleItem
                 || stack.is(ModItems.TRIDENT_FORM_MODULE) || stack.is(ModItems.MACE_FORM_MODULE)
-                || stack.is(ModItems.RAILGUN_FORM_MODULE) || stack.is(ModItems.CONSTANT_MINING_MODULE))
-                && !stack.is(ModItems.ENCHANTMENT_MODULE) && !stack.is(ModItems.PHASE_MODULE);
+                || stack.is(ModItems.RAILGUN_FORM_MODULE) || stack.is(ModItems.CONSTANT_MINING_MODULE));
     }
 
     public static PhaseStorage get(ServerPlayer player) {

@@ -36,6 +36,11 @@ public enum Gear {
         return slot != null;
     }
 
+    public static Gear of(ItemStack stack) {
+        for (var gear : values()) if (stack.is(gear.item())) return gear;
+        return null;
+    }
+
     public ItemStack find(ServerPlayer player) {
         if (armor()) return CelestweaveEquipmentAccess.findArmor(player, slot);
         for (var held : player.getHandSlots()) {

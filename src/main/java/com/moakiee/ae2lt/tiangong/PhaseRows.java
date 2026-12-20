@@ -20,7 +20,6 @@ import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
-import com.moakiee.ae2lt.device.module.OverloadDeviceModuleItem;
 import com.moakiee.ae2lt.item.railgun.RailgunSettings;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
@@ -114,6 +113,10 @@ final class PhaseRows {
 
     /** A workstation offers what moves items; everything else is set up from the equipment itself. */
     List<Row> build() {
+        if (s.localForge()) {
+            MythicIntegration.rows(s, this);
+            return rows;
+        }
         if (s.station != null) {
             equipment();
             storage();
@@ -122,12 +125,15 @@ final class PhaseRows {
             return rows;
         }
         if (!s.wheel) {
-            priorities();
+            if (s.gear == Gear.TOOL && ctx.usable(Gear.TOOL)) priorities();
             modules();
         }
-        if (ModItems.MYTHIC_MODULE != null) MythicIntegration.rows(s, this);
+        if (ModItems.MYTHIC_MODULE != null && ctx.usable(s.gear)) MythicIntegration.rows(s, this);
         forms();
         effects();
+        if (!s.wheel && rows.stream().noneMatch(row -> row.page() == Page.MODULES || row.page() == Page.ENCHANT)) {
+            line(Page.MODULES, "modules", s.gear.item(), tr(ctx.equipment.isEmpty() ? "equip_first" : "no_settings")).add();
+        }
         presets();
         if (!s.wheel) {
             share();
@@ -135,11 +141,14 @@ final class PhaseRows {
         }
         groups();
         if (s.wheel) rows.clear();
+        int shortcutIndex = 0;
         for (String key : profile.wheel) {
             var row = shortcuts.get(key);
+            String prefix = ++shortcutIndex + "  ";
             var line = row == null
-                    ? line(Page.WHEEL, "wheel", Items.BARRIER, Component.literal(key)).hint(tr("missing")).state(-1)
-                    : line(Page.WHEEL, "wheel", row.icon(), row.title()).hint(row.hint()).state(row.state());
+                    ? line(Page.WHEEL, "wheel", Items.BARRIER, Component.literal(prefix + key)).hint(tr("missing")).state(-1)
+                    : line(Page.WHEEL, "wheel", row.icon(), Component.literal(prefix).append(row.title()))
+                            .hint(row.hint()).state(row.state());
             if (row != null) line.click = row.click();
             line.move(r -> move(profile.wheel, key, r.position()))
                     .button("unpin", r -> profile.wheel.remove(key)).add();
@@ -149,15 +158,36 @@ final class PhaseRows {
         return rows;
     }
 
+    List<Row> wheelForms() {
+        forms();
+        return java.util.Arrays.stream(Form.values())
+                .map(form -> shortcuts.get("f:" + form.getSerializedName()))
+                .filter(java.util.Objects::nonNull)
+                .toList();
+    }
+
+    List<Row> wheelPhases() {
+        presets();
+        return profile.presets.stream()
+                .map(preset -> shortcuts.get("p:" + preset.name()))
+                .filter(java.util.Objects::nonNull)
+                .toList();
+    }
+
     /** The equipment strip above every page. */
     List<Slot> gear() {
         var result = new ArrayList<Slot>();
-        if (s.wheel) return result;
+        if (s.wheel || s.station != null) return result;
         for (Gear slot : Gear.values()) {
             var stack = ctx.equipment.get(slot);
-            int state = stack == null ? -1 : ctx.linked(slot) ? 1 : 0;
+            if (stack == null) continue;
+            int state = !ctx.usable(slot) ? -1 : stack.has(ModDataComponents.PHASE_OWNER) ? 1 : 0;
             result.add(new Slot(slot.item(), slot.item().getDescription().copy().append(" · ").append(tr(status(slot))),
-                    state, slot == s.gear, s.action(r -> { s.gear = slot; return true; })));
+                    state, slot == s.gear, s.action(request -> {
+                        if (!ctx.usable(slot)) return false;
+                        s.gear = slot;
+                        return true;
+                    })));
         }
         return result;
     }
@@ -173,7 +203,7 @@ final class PhaseRows {
 
     private String status(Gear slot) {
         var stack = ctx.equipment.get(slot);
-        return stack == null ? "absent" : ctx.linked(slot) ? "linked"
+        return stack == null ? "absent" : ctx.usable(slot) && stack.has(ModDataComponents.PHASE_OWNER) ? "linked"
                 : stack.has(ModDataComponents.PHASE_OWNER) ? "other" : "unlinked";
     }
 
@@ -197,7 +227,7 @@ final class PhaseRows {
     private void shortcut(String key, Line line) {
         var row = line.button(pin(key)).row();
         shortcuts.put(key, row);
-        if (!s.wheel) rows.add(row);
+        if (!s.wheel && (row.page() != Page.FORMS || ctx.usable(Gear.TOOL) && s.gear == Gear.TOOL)) rows.add(row);
     }
 
     private void orders() {
@@ -249,24 +279,24 @@ final class PhaseRows {
     /** Which equipment a saved phase covers. */
     private void scope() {
         for (Gear slot : Gear.values()) {
-            var stack = ctx.equipment.get(slot);
+            if (!ctx.usable(slot)) continue;
             line(Page.PRESETS, "scope", slot.item(),
                     slot.item().getDescription().copy().append(" · ").append(tr(status(slot))))
-                    .hint(tr("scope_hint")).state(stack == null ? -1 : 0)
-                    .toggle(s.selected.contains(slot), r -> { if (!s.selected.remove(slot)) s.selected.add(slot); return true; })
+                    .hint(tr("scope_hint")).state(ctx.usable(slot) ? 0 : -1)
+                    .check(s.selected.contains(slot))
                     .add();
         }
     }
 
     /** Phases travel as text on the clipboard; no item changes hands. */
     private void share() {
-        line(Page.PRESETS, "share", Items.BOOK, tr("all_export")).hint(tr("share_hint"))
+        line(Page.SHARE, "share", Items.BOOK, tr("all_export")).hint(tr("share_hint"))
                 .click(r -> PhaseExchange.export(s, profile.presets, true)).add();
-        line(Page.PRESETS, "share", Items.WRITABLE_BOOK, tr("custom_export")).hint(tr("share_hint"))
+        line(Page.SHARE, "share", Items.WRITABLE_BOOK, tr("custom_export")).hint(tr("share_hint"))
                 .click(Input.NAME, r -> !profile.custom.isEmpty() && PhaseExchange.export(s, List.of(new Preset(
                         r.input().isBlank() || r.input().length() > 32 ? "Custom" : r.input().strip(), s.gear,
                         profile.custom)), false)).add();
-        line(Page.PRESETS, "share", Items.PAPER, tr("import")).hint(tr("paste_hint"))
+        line(Page.SHARE, "share", Items.PAPER, tr("import")).hint(tr("paste_hint"))
                 .click(Input.PASTE, r -> PhaseExchange.preview(s, r.input())).add();
         if (s.preview != null) {
             var preview = s.preview;
@@ -275,7 +305,7 @@ final class PhaseRows {
                 boolean overwrite = preview.overwritePhases().contains(preset.name());
                 var title = Component.literal(preset.name());
                 if (conflict) title.append(" · ").append(tr(overwrite ? "import_overwrite" : "import_conflict"));
-                var line = line(Page.PRESETS, "incoming", Items.MAP, title)
+                var line = line(Page.SHARE, "incoming", Items.MAP, title)
                         .hint(PhaseExchange.details(ctx, preset, conflict, overwrite))
                         .state(conflict && !overwrite ? -1 : overwrite ? 1 : 0);
                 if (conflict) line.toggle(overwrite, r -> {
@@ -299,7 +329,7 @@ final class PhaseRows {
                         .append(" · ").append(tr(overwrite ? "import_overwrite" : "import_conflict"));
                 var hint = tr(overwrite ? "revise_overwrite_on" : "revise_conflict").copy()
                         .append("\n").append(Component.literal(String.join(", ", group.getValue())));
-                line(Page.PRESETS, "incoming", Items.REDSTONE_TORCH, title).hint(hint).state(overwrite ? 1 : -1)
+                line(Page.SHARE, "incoming", Items.REDSTONE_TORCH, title).hint(hint).state(overwrite ? 1 : -1)
                         .toggle(overwrite, r -> {
                             s.preview = preview.toggleOverwriteGroup(groupName);
                             return true;
@@ -312,7 +342,7 @@ final class PhaseRows {
                         })
                         .button("remove", r -> (s.preview = preview.reviseGroup(groupName, null)) != preview).add();
             }
-            line(Page.PRESETS, "incoming", Items.LIME_DYE, tr("confirm_import")).hint(tr("changes")).click(r -> {
+            line(Page.SHARE, "incoming", Items.LIME_DYE, tr("confirm_import")).hint(tr("changes")).click(r -> {
                 if (!preview.merge(profile)) {
                     s.status = tr("conflict");
                     return false;
@@ -353,7 +383,7 @@ final class PhaseRows {
             var title = id.equals(s.player.getUUID()) ? tr("bank_personal")
                     : bank.frequency(s.player.server) != null ? tr("bank_frequency", bank.ownerName)
                     : tr("bank_station", bank.ownerName);
-            line(Page.PRESETS, "bank", Items.BEACON, title).hint(tr("bank_hint"))
+            line(Page.SHARE, "profiles", Items.BEACON, title).hint(tr("bank_hint"))
                     .state(id.equals(ctx.owner) ? 1 : 0)
                     .click(id.equals(ctx.owner) ? null : r -> { switchBank(id); return true; }).add();
         }
@@ -361,13 +391,8 @@ final class PhaseRows {
 
     private void equipment() {
         var store = PhaseStorage.get(s.player);
-        var shared = ctx.bank.frequency(s.player.server);
         boolean personal = ctx.owner.equals(s.player.getUUID());
         {
-            line(Page.EQUIPMENT, "bank", shared != null ? ModItems.OVERLOADED_FREQUENCY_CARD.get() : Items.BEACON,
-                    shared != null ? tr("bank_frequency", ctx.bank.ownerName) : tr("bank_station", ctx.bank.ownerName))
-                    .hint(tr(shared == null ? "bank_station_hint" : s.manages() ? "bank_frequency_hint" : "bank_member_hint"))
-                    .state(1).add();
             // Originals stored before banks moved to workstations, or left behind by a deleted frequency.
             var sources = new LinkedHashSet<UUID>();
             sources.add(s.player.getUUID());
@@ -382,10 +407,23 @@ final class PhaseRows {
                 var source = store.banks.get(id);
                 if (source == null || source == ctx.bank || source.originals.isEmpty() || !s.manages()) continue;
                 int count = source.originals.size();
+                long sourceRevision = source.revision;
+                if (!ctx.bank.canAdopt(source.originals)) {
+                    for (var original : source.originals) {
+                        line(Page.EQUIPMENT, "bank", original.getItem(), tr("recover", source.ownerName, original.getHoverName()))
+                                .hint(tr("adopt_full")).button("withdraw", request -> {
+                                    if (source.revision != sourceRevision || !s.manages()) return false;
+                                    int slot = source.originals.indexOf(original);
+                                    if (slot < 0 || !s.confirm("recover:" + id + ":" + slot,
+                                            tr("confirm_recover", original.getHoverName()))) return false;
+                                    return source.withdraw(s.player, slot);
+                                }).add();
+                    }
+                    continue;
+                }
                 line(Page.EQUIPMENT, "bank", Items.CHEST_MINECART, tr("adopt", source.ownerName, count))
                         .hint(tr("adopt_hint")).button("adopt", r -> {
-                            if (source.originals.size() != count
-                                    || ctx.bank.originals.size() + ctx.bank.unavailable.size() + count > PhaseStorage.CAPACITY) {
+                            if (source.revision != sourceRevision || !ctx.bank.canAdopt(source.originals)) {
                                 s.status = tr("adopt_full");
                                 return false;
                             }
@@ -399,90 +437,49 @@ final class PhaseRows {
                         }).add();
             }
         }
-        for (Gear slot : Gear.values()) {
-            var stack = ctx.equipment.get(slot);
-            boolean linked = ctx.linked(slot);
-            var line = line(Page.EQUIPMENT, "gear", slot.item(),
-                    slot.item().getDescription().copy().append(" · ").append(tr(status(slot))))
-                    .hint(tr("equipment_hint"))
-                    .state(stack == null ? -1 : linked ? 1 : 0)
-                    .click(r -> { s.gear = slot; return true; });
-            if (stack != null && !personal)
-                line.button(stack.has(ModDataComponents.PHASE_OWNER) ? "detach" : "attach", r -> s.attach(slot));
-            line.add();
+        Gear slot = s.gear;
+        var stack = ctx.equipment.get(slot);
+        if (stack == null) {
+            line(Page.EQUIPMENT, "gear", Items.ARMOR_STAND, tr("equip_first")).add();
+            return;
         }
-        var stack = ctx.equipment.get(s.gear);
-        if (stack == null) return;
-        var local = stack.get(ModDataComponents.LOCAL_ENCHANTMENTS);
-        var gearName = s.gear.item().getDescription();
-        java.util.function.Predicate<Holder<Enchantment>> fits = enchantment -> supportsModule(s.gear, enchantment);
-        if (local != null) {
-            line(Page.EQUIPMENT, "local", ModItems.ENCHANTMENT_MODULE.get(), tr("local", gearName))
-                    .hint((local.isEmpty() ? tr("local_empty").copy() : describe(local)).append("\n").append(tr("local_hint")))
-                    .state(1).button("take", r -> {
-                        var module = ModItems.ENCHANTMENT_MODULE.toStack();
-                        module.set(ModDataComponents.LOCAL_ENCHANTMENTS, local);
-                        if (!java.util.Objects.equals(stack.get(ModDataComponents.LOCAL_ENCHANTMENTS), local)
-                                || !s.give(module)) return false;
-                        stack.remove(ModDataComponents.LOCAL_ENCHANTMENTS);
-                        PhaseRuntime.clear(stack);
-                        return true;
-                    }).add();
-            // Books go into the installed module by the anvil's rules.
-            for (var book : s.player.getInventory().items) {
-                var spells = book.is(Items.ENCHANTED_BOOK) ? book.get(net.minecraft.core.component.DataComponents.STORED_ENCHANTMENTS) : null;
-                if (spells == null || spells.isEmpty()) continue;
-                var merged = PhaseEnchantments.combine(local, spells, fits, false);
-                var hint = describe(spells).append("\n").append(tr(merged == null ? "local_conflict" : "local_store_hint"));
-                line(Page.EQUIPMENT, "local", book.getItem(), tr("local_store", describe(spells))).hint(hint)
-                        .state(merged == null ? -1 : 0).button("store", merged == null ? null : r -> {
-                            if (!s.player.getInventory().items.contains(book) || book.isEmpty()
-                                    || book.get(net.minecraft.core.component.DataComponents.STORED_ENCHANTMENTS) != spells
-                                    || !local.equals(stack.get(ModDataComponents.LOCAL_ENCHANTMENTS))) return false;
-                            stack.set(ModDataComponents.LOCAL_ENCHANTMENTS, merged);
-                            book.shrink(1);
-                            PhaseRuntime.clear(stack);
-                            return true;
-                        }).add();
-            }
-        }
-        // Installing a module moves what the gear carries into it; from then on only the module is enchanted.
-        var carried = stack.getOrDefault(net.minecraft.core.component.DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
-        var held = new ItemEnchantments.Mutable(local == null ? ItemEnchantments.EMPTY : local);
-        for (var entry : carried.entrySet()) held.upgrade(entry.getKey(), entry.getIntValue());
-        var existing = held.toImmutable();
-        for (var module : s.player.getInventory().items) {
-            if (!module.is(ModItems.ENCHANTMENT_MODULE)) continue;
-            var levels = module.get(ModDataComponents.LOCAL_ENCHANTMENTS);
-            var incoming = levels == null ? ItemEnchantments.EMPTY : levels;
-            var merged = PhaseEnchantments.combine(existing, incoming, fits, true);
-            var hint = incoming.isEmpty() ? tr("local_empty").copy() : describe(incoming);
-            if (!existing.isEmpty()) hint.append("\n").append(tr("local_absorb", describe(existing)));
-            hint.append("\n").append(tr(merged == null ? "local_conflict" : "local_install_hint"));
-            line(Page.EQUIPMENT, "local", module.getItem(), tr("local_add", gearName)).hint(hint)
-                    .state(merged == null ? -1 : 0).button("install", merged == null ? null : r -> {
-                        if (!s.player.getInventory().items.contains(module) || module.isEmpty()
-                                || module.get(ModDataComponents.LOCAL_ENCHANTMENTS) != levels
-                                || !java.util.Objects.equals(stack.get(ModDataComponents.LOCAL_ENCHANTMENTS), local)
-                                || !carried.equals(stack.getOrDefault(net.minecraft.core.component.DataComponents.ENCHANTMENTS,
-                                        ItemEnchantments.EMPTY))) return false;
-                        stack.set(ModDataComponents.LOCAL_ENCHANTMENTS, merged);
-                        if (!carried.isEmpty())
-                            stack.set(net.minecraft.core.component.DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
-                        module.shrink(1);
-                        PhaseRuntime.clear(stack);
-                        return true;
-                    }).add();
+        boolean bound = stack.has(ModDataComponents.PHASE_OWNER);
+        boolean blocked = !bound && PhaseSession.hasEntityModules(stack, s.player.registryAccess());
+        var link = line(Page.EQUIPMENT, "gear", stack.getItem(), stack.getHoverName().copy().append(" · ")
+                .append(tr(blocked ? "remove_first" : bound ? ctx.linked(slot) ? "bound" : "equipment_other_phase" : "unlinked")))
+                .hint(tr(bound ? "equipment_phase_modules_hint" : "equipment_entity_modules_hint"))
+                .state(blocked ? -1 : ctx.linked(slot) ? 1 : 0);
+        if (!personal && !blocked) link.button(bound ? "detach" : "attach", request -> s.attach(slot));
+        link.add();
+        if (ctx.linked(slot)) projectedModules(Page.EQUIPMENT);
+        else if (!bound) physicalModules(Page.EQUIPMENT, stack);
+    }
+
+    private void physicalModules(Page page, ItemStack stack) {
+        var modules = s.station.getModuleList(s.player.registryAccess());
+        if (modules.isEmpty()) line(page, "physical", stack.getItem(), tr("equipment_entity_modules", 0)).add();
+        for (var module : modules) {
+            line(page, "physical", module.getItem(), module.getHoverName().copy().append(" ×" + module.getCount()))
+                    .hint(tr("equipment_entity_modules_hint")).add();
         }
     }
 
-    /** Whether some form of this gear can use the enchantment. */
-    private static boolean supportsModule(Gear gear, Holder<Enchantment> enchantment) {
-        if (gear != Gear.TOOL) return PhaseEnchantments.supports(gear, Form.AUTO, enchantment);
-        for (Form candidate : Form.values()) {
-            if (candidate != Form.AUTO && PhaseEnchantments.supports(gear, candidate, enchantment)) return true;
+    private void projectedModules(Page page) {
+        var stack = ctx.equipment.get(s.gear);
+        var projection = PhaseResolver.resolve(s.player.registryAccess(), s.gear, stack, profile.get(s.gear),
+                ctx.bank.originals, ctx.books);
+        var modules = new ArrayList<ItemStack>();
+        if (s.gear.armor()) modules.addAll(projection.armor().modules());
+        else modules.addAll(projection.gun().entries());
+        for (var item : ctx.bank.originals) {
+            if (item.is(ModItems.ENCHANTMENT_MODULE) || !s.gear.armor() && ModuleInventory.mythic(item)
+                    || s.gear == Gear.TOOL && TiangongModuleStorage.INSTANCE.maxInstallAmount(item) > 0) modules.add(item);
         }
-        return false;
+        if (modules.isEmpty()) line(page, "projected", Items.CHEST, tr("empty")).add();
+        for (var item : modules) {
+            line(page, "projected", item.getItem(), item.getHoverName().copy().append(" ×" + item.getCount()))
+                    .hint(tr("equipment_phase_modules_hint")).state(1).add();
+        }
     }
 
     private static MutableComponent describe(ItemEnchantments enchants) {
@@ -493,10 +490,21 @@ final class PhaseRows {
 
     private void storage() {
         boolean manage = s.manages();
+        if (!s.managedModule.isEmpty() && manage) {
+            moduleContents(s.managedModule);
+            return;
+        }
         for (int i = 0; i < ctx.bank.originals.size(); i++) {
             var stack = ctx.bank.originals.get(i);
-            var line = line(Page.STORAGE, "stored", stack.getItem(), stack.getHoverName())
+            var name = stack.getHoverName().copy();
+            if (ModuleInventory.managed(stack)) name.append(" · " + ModuleInventory.contents(stack).size());
+            var line = line(Page.STORAGE, "stored", stack.getItem(), name)
                     .hint(describe(PhaseEnchantments.books(List.of(stack)))).state(1);
+            if (manage && ModuleInventory.managed(stack)) line.button("manage", request -> {
+                if (!ctx.bank.originals.contains(stack)) return false;
+                s.managedModule = stack;
+                return true;
+            });
             if (manage) line.button("withdraw", r -> {
                 // Rows are built before the click arrives; find the original again instead of trusting its index.
                 var next = new ArrayList<>(ctx.bank.originals);
@@ -527,6 +535,11 @@ final class PhaseRows {
         }
         for (var stack : s.player.getInventory().items) {
             if (!PhaseStorage.accepts(stack)) continue;
+            if (!ctx.bank.canDeposit(stack)) {
+                line(Page.STORAGE, "inventory", stack.getItem(), stack.getHoverName().copy().append(" · ").append(tr("limit")))
+                        .state(-1).add();
+                continue;
+            }
             var copy = stack.copy();
             line(Page.STORAGE, "inventory", stack.getItem(),
                     stack.getHoverName().copy().append(stack.getCount() > 1 ? " ×" + stack.getCount() : ""))
@@ -545,15 +558,55 @@ final class PhaseRows {
             line(Page.STORAGE, "inventory", Items.BUNDLE, tr("nothing_to_store")).hint(tr("stock_hint")).add();
     }
 
+    private void moduleContents(ItemStack module) {
+        var items = ModuleInventory.contents(module);
+        line(Page.STORAGE, "stored", module.getItem(), module.getHoverName().copy().append(" · " + items.size()))
+                .button("back", request -> { s.managedModule = ItemStack.EMPTY; return true; }).add();
+        for (int index = 0; index < items.size(); index++) {
+            int slot = index;
+            var item = items.get(slot);
+            var label = item.is(Items.ENCHANTED_BOOK) ? describe(PhaseEnchantments.books(List.of(item))) : item.getHoverName();
+            line(Page.STORAGE, "contents", item.getItem(), label).hint(item.getHoverName()).button("withdraw", request -> {
+                if (!s.manages() || !ctx.bank.originals.contains(module)) return false;
+                var next = new ArrayList<>(items);
+                next.remove(slot);
+                var preview = new ArrayList<>(ctx.bank.originals);
+                var changed = module.copy();
+                ModuleInventory.setContents(changed, next);
+                preview.set(preview.indexOf(module), changed);
+                if (!s.confirm("take:" + slot, tr("withdraw", label, PhaseImpact.preview(s, preview))) || !s.give(item)) return false;
+                ModuleInventory.setContents(module, next);
+                ctx.bank.revision++;
+                PhaseRuntime.recordDegradedAfterChange(s.player.server, ctx.owner, ctx.bank);
+                return true;
+            }).add();
+        }
+        for (var item : s.player.getInventory().items) {
+            if (!ModuleInventory.accepts(module, item)) continue;
+            var copy = item.copy();
+            var label = item.is(Items.ENCHANTED_BOOK) ? describe(PhaseEnchantments.books(List.of(item))) : item.getHoverName();
+            line(Page.STORAGE, "inventory", item.getItem(), label).hint(item.getHoverName()).button("store", request -> {
+                if (!s.manages() || !ctx.bank.originals.contains(module) || !s.player.getInventory().items.contains(item)
+                        || !ItemStack.matches(copy, item) || !ModuleInventory.insert(module, item)) return false;
+                ctx.bank.revision++;
+                PhaseRuntime.notifyRestored(s.player.server, ctx.owner, ctx.bank);
+                return true;
+            }).add();
+        }
+        if (rows.stream().noneMatch(row -> row.section().equals("inventory")))
+            line(Page.STORAGE, "inventory", Items.BUNDLE, tr("nothing_to_store")).add();
+    }
+
     private void priorities() {
-        var old = profile.get(Gear.TOOL);
+        var old = ctx.current(Gear.TOOL);
         var tool = old.tool();
-        line(Page.MINING, "time", Items.CLOCK, tr("time", tool.a(), tool.b())).hint(tr("time_hint"))
+        boolean constant = ctx.stock(Gear.TOOL).stream().anyMatch(item -> item.is(ModItems.CONSTANT_MINING_MODULE));
+        line(Page.MINING, "time", Items.CLOCK, tr("time", tool.a(), tool.b())).hint(tr("time_hint")).check(constant)
                 .click(Input.TIME, r -> {
                     var values = r.input().trim().split("[,， ]+");
                     if (values.length != 2 || !values[0].matches("[0-9]{1,3}") || !values[1].matches("[0-9]{1,4}")) return false;
                     int a = Integer.parseInt(values[0]), b = Integer.parseInt(values[1]);
-                    if (a > 100 || b > 1200) return false;
+                    if (a > 100 || b > 1200 || a == 0 && !constant) return false;
                     var next = new ToolSettings(tool.form(), tool.mining(), tool.use(), a, b, tool.enabled(), tool.minimum());
                     var target = Map.of(Gear.TOOL, old.tool(next));
                     if (!ctx.preview(target).valid()) s.status = ctx.preview(target).detail();
@@ -567,7 +620,7 @@ final class PhaseRows {
                 boolean on = order.contains(form);
                 var title = form.title().copy();
                 if (on) title = Component.literal((order.indexOf(form) + 1) + " · ").append(title);
-                var line = line(Page.MINING, mining ? "mine" : "use", form.item(), title).hint(tr("priority_hint"))
+                var line = line(Page.FORMS, mining ? "mine" : "use", form.item(), title).hint(tr("priority_hint"))
                         .check(on).click(r -> reorder(mining, form, 0, old));
                 if (on) line.move(r -> r.position() != 0 && reorder(mining, form, r.position(), old));
                 line.add();
@@ -586,35 +639,23 @@ final class PhaseRows {
     }
 
     private void forms() {
-        var tool = profile.get(Gear.TOOL);
+        var tool = ctx.current(Gear.TOOL);
+        var stack = ctx.equipment.getOrDefault(Gear.TOOL, ItemStack.EMPTY);
+        var active = stack.isEmpty() ? tool.tool().form() : Form.of(stack);
         for (Form form : Form.values()) {
             String key = "f:" + form.getSerializedName();
-            var check = ctx.preview(Map.of(Gear.TOOL, tool.tool(tool.tool().withForm(form))));
-            shortcut(key, line(Page.MINING, "form", form == Form.AUTO ? Gear.TOOL.item() : form.item(), form.title())
-                    .hint(check.detail()).state(!check.valid() ? -1 : tool.tool().form() == form ? 1 : 0)
+            var check = ctx.preview(Map.of(Gear.TOOL, Setup.DEFAULT.tool(ToolSettings.DEFAULT.withForm(form))));
+            shortcut(key, line(Page.FORMS, "form", form == Form.AUTO ? Gear.TOOL.item() : form.item(), form.title())
+                    .hint(check.detail()).state(!check.valid() ? -1 : active == form ? 1 : 0)
                     .click(r -> ctx.form(form)));
         }
     }
 
     private void modules() {
         Gear gear = s.gear;
-        var setup = profile.get(gear);
-        var seen = new java.util.HashSet<String>();
-        for (var stack : ctx.bank.originals) {
-            if (!(stack.getItem() instanceof OverloadDeviceModuleItem module)) continue;
-            var device = gear.armor() ? ((com.moakiee.ae2lt.device.DeviceItem) gear.item()).deviceKind()
-                    : com.moakiee.ae2lt.device.DeviceKind.RAILGUN;
-            if (!module.acceptableDevices().contains(device)) continue;
-            String id = PhaseResolver.id(stack);
-            if (!seen.add(id)) continue;
-            int count = setup.modules().getOrDefault(id, 0);
-            long total = ctx.bank.originals.stream().filter(i -> i.is(stack.getItem())).count();
-            line(Page.MODULES, "modules", stack.getItem(), tr("module", stack.getHoverName(), count, total))
-                    .hint(tr("module_hint")).state(ctx.linked(gear) ? count > 0 ? 1 : 0 : -1)
-                    .button("less", count == 0 ? null : r -> adjustModule(setup, id, count - 1))
-                    .button("more", r -> adjustModule(setup, id, count + 1)).add();
-        }
-        if (!gear.armor()) {
+        var setup = ctx.current(gear);
+        if (!ctx.usable(gear)) return;
+        if (gear == Gear.GUN || gear == Gear.TOOL && setup.tool().form() == Form.RAILGUN) {
             var gun = setup.gun();
             gun("sound", gun.soundEnabled(), gun.withSound(!gun.soundEnabled()));
             gun("chain", gun.chainDamage(), gun.withChainDamage(!gun.chainDamage()));
@@ -634,20 +675,8 @@ final class PhaseRows {
     }
 
     private boolean setGun(RailgunSettings next) {
-        var old = profile.get(s.gear);
-        return ctx.linked(s.gear) && ctx.edit(Map.of(s.gear, new Setup(old.tool(), old.modules(), old.options(), next)));
-    }
-
-    private boolean adjustModule(Setup old, String key, int count) {
-        if (!ctx.linked(s.gear) || count < 0 || count > 128) return false;
-        var modules = new LinkedHashMap<>(old.modules());
-        if (count == 0) modules.remove(key);
-        else modules.put(key, count);
-        var next = new Setup(old.tool(), modules, old.options(), old.gun());
-        var check = ctx.preview(Map.of(s.gear, next));
-        if (count == 0 && !check.allowed().isEmpty()) profile.edit(check.allowed());
-        else if (!ctx.edit(Map.of(s.gear, next))) return false;
-        return true;
+        var old = ctx.current(s.gear);
+        return ctx.usable(s.gear) && ctx.edit(Map.of(s.gear, new Setup(old.tool(), old.modules(), old.options(), next)));
     }
 
     /** A switch that can join groups and the wheel. Its row goes on {@code page} for the selected gear. */
@@ -662,26 +691,31 @@ final class PhaseRows {
 
     private void effects() {
         for (var gear : Gear.values()) {
-            var setup = profile.get(gear);
+            var setup = ctx.current(gear);
             var stack = ctx.equipment.getOrDefault(gear, ItemStack.EMPTY);
-            if (ctx.linked(gear)) {
-                var local = stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY);
+            if (ctx.usable(gear)) {
+                var available = ctx.books(gear);
+                var local = stack.has(ModDataComponents.PHASE_OWNER) ? ItemEnchantments.EMPTY
+                        : stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY);
                 for (var e : local.entrySet()) {
+                    if (available.getLevel(e.getKey()) > 0) continue;
                     String id = "!" + PhaseEnchantments.key(e.getKey());
                     var toggle = new Switch(gear, id, Enchantment.getFullname(e.getKey(), e.getIntValue()),
                             !setup.tool().enabled().contains(id));
                     switches.put(toggle.id(), toggle);
                 }
-                for (var e : ctx.books.entrySet()) {
+                for (var e : available.entrySet()) {
                     String id = PhaseEnchantments.key(e.getKey());
-                    var name = Enchantment.getFullname(e.getKey(), e.getIntValue());
-                    var toggle = new Switch(gear, id, name, setup.tool().enabled().contains(id));
+                    int legacy = local.getLevel(e.getKey());
+                    var name = Enchantment.getFullname(e.getKey(), Math.max(legacy, e.getIntValue()));
+                    var toggle = new Switch(gear, id, name, setup.tool().enabled().contains(id)
+                            || legacy > 0 && !setup.tool().enabled().contains("!" + id));
                     switches.put(toggle.id(), toggle);
                 }
             }
-            if (!gear.armor() || !ctx.linked(gear)) continue;
+            if (!gear.armor() || !ctx.usable(gear)) continue;
             for (var sub : CelestweaveArmorState.collectSubmodules(stack, s.player.registryAccess())) {
-                var toggle = new Switch(gear, "@" + sub.id(), sub.name(), CelestweaveArmorState.isSubmoduleEnabled(stack, sub));
+                var toggle = new Switch(gear, "@" + PhaseProjection.family(sub.id()), sub.name(), CelestweaveArmorState.isSubmoduleEnabled(stack, sub));
                 switches.put(toggle.id(), toggle);
                 if (gear != s.gear || s.wheel) continue;
                 for (var config : sub.getConfigs(stack)) {
@@ -691,23 +725,24 @@ final class PhaseRows {
                     line(Page.MODULES, "options", gear.item(), sub.name().copy().append(" · ").append(config.label())
                             .append(" · ").append(value)).hint(tr("option_hint")).click(r -> {
                         var options = new LinkedHashMap<>(setup.options());
-                        options.put(sub.id() + "/" + config.key(), config.nextValue().toString());
+                        options.put(PhaseProjection.family(sub.id()) + "/" + config.key(), config.nextValue().toString());
                         return ctx.edit(Map.of(gear, new Setup(setup.tool(), setup.modules(), options, setup.gun())));
                     }).add();
                 }
             }
         }
-        var index = PhaseEnchantments.index(ctx.books);
         for (var member : List.copyOf(switches.values())) {
             if (member.key().startsWith("affix/")) continue;
             var toggle = ctx.toggle(List.of(member.id()), switches);
             boolean armor = member.key().startsWith("@");
             var gear = member.gear();
+            var index = PhaseEnchantments.index(ctx.books(gear));
             boolean local = member.key().startsWith("!");
-            var localIndex = local ? PhaseEnchantments.index(PhaseEnchantments.effective(ctx.equipment.get(gear))) : Map.<String, Holder<Enchantment>>of();
+            var localIndex = local ? PhaseEnchantments.index(ctx.equipment.get(gear).getOrDefault(
+                    ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY)) : Map.<String, Holder<Enchantment>>of();
             Holder<Enchantment> enchantment = local ? localIndex.get(member.key().substring(1)) : index.get(member.key());
             boolean active = armor || enchantment != null
-                    && PhaseEnchantments.supports(gear, profile.get(gear).tool().form(), enchantment);
+                    && PhaseEnchantments.supports(gear, ctx.current(gear).tool().form(), enchantment);
             var hint = gear.item().getDescription().copy();
             if (!armor && !local) hint.append(" · ").append(tr("max", index.get(member.key()).value().getMaxLevel()));
             if (!toggle.disabled().isEmpty()) {
@@ -717,12 +752,42 @@ final class PhaseRows {
             var title = member.name().copy();
             if (!active || local && member.on() && !PhaseEnchantments.index(PhaseEnchantments.effective(
                     ctx.equipment.get(gear))).containsKey(member.key().substring(1))) title.append(" · ").append(tr("paused"));
+            if (!active) {
+                if (!s.wheel && gear == s.gear) line(Page.ENCHANT, local ? "local" : "shared", Items.ENCHANTED_BOOK, title)
+                        .hint(hint).state(-1).add();
+                continue;
+            }
             effect(member, line(armor ? Page.MODULES : Page.ENCHANT, armor ? "armor" : local ? "local" : "shared",
                     armor ? gear.item() : local ? ModItems.ENCHANTMENT_MODULE.get() : Items.ENCHANTED_BOOK, title)
-                    .hint(hint).click(r -> toggle.possible() && ctx.edit(toggle.changes())));
+                    .hint(hint).click(request -> {
+                        if (!toggle.possible() || !ctx.edit(toggle.changes())) return false;
+                        if (!toggle.disabled().isEmpty()) {
+                            var notice = tr("disable").copy();
+                            toggle.disabled().forEach(name -> notice.append(name).append(" "));
+                            s.status = notice;
+                        }
+                        return true;
+                    }));
         }
-        if (!s.wheel && rows.stream().noneMatch(row -> row.page() == Page.ENCHANT))
-            line(Page.ENCHANT, "shared", Items.ENCHANTED_BOOK, tr(ctx.linked(s.gear) ? "no_books" : "not_linked"))
+        if (!s.wheel && ctx.usable(s.gear)) {
+            var current = ctx.current(s.gear);
+            var books = ctx.books(s.gear);
+            var index = PhaseEnchantments.index(books);
+            for (var id : current.tool().enabled()) {
+                if (id.startsWith("!")) continue;
+                int minimum = current.tool().minimum().getOrDefault(id, 1);
+                if (index.containsKey(id) && books.getLevel(index.get(id)) >= minimum) continue;
+                line(Page.ENCHANT, "unavailable", Items.BARRIER, PhaseEnchantments.label(s.player.registryAccess(), id, minimum))
+                        .hint(tr("missing")).state(-1).button("remove", request -> {
+                            var enabled = new ArrayList<>(current.tool().enabled());
+                            enabled.remove(id);
+                            return ctx.edit(Map.of(s.gear, current.tool(current.tool().withEffects(enabled))));
+                        }).add();
+            }
+        }
+        if (!s.wheel && ctx.stock(s.gear).stream().anyMatch(item -> item.is(ModItems.ENCHANTMENT_MODULE))
+                && rows.stream().noneMatch(row -> row.page() == Page.ENCHANT))
+            line(Page.ENCHANT, "shared", Items.ENCHANTED_BOOK, tr("no_books"))
                     .hint(tr("empty")).add();
     }
 
@@ -772,48 +837,125 @@ final class PhaseRows {
             line(Page.GROUPS, "groups", Items.REDSTONE_TORCH, tr("no_groups")).hint(tr("new_group")).add();
     }
 
-    private Map<Gear, Setup> capture() {
+    private Map<Gear, Setup> capture(Iterable<Gear> scope, boolean custom) {
         var targets = new LinkedHashMap<Gear, Setup>();
-        for (Gear gear : s.selected) {
+        for (Gear gear : scope) {
             if (!ctx.usable(gear)) return Map.of();
-            var setup = PhaseResolver.capture(s.player.registryAccess(), gear, ctx.equipment.get(gear), profile.get(gear));
-            if (!ctx.linked(gear)) setup = Setup.DEFAULT.tool(TiangongItem.settings(ctx.equipment.get(gear)));
-            targets.put(gear, setup);
+            var current = ctx.current(gear);
+            var setup = custom && !profile.selected.isEmpty() ? profile.custom.getOrDefault(gear, current)
+                    : PhaseResolver.capture(s.player.registryAccess(), gear, ctx.equipment.get(gear), current);
+            targets.put(gear, new Setup(setup.tool(), Map.of(), setup.options(), setup.gun()));
         }
         return targets;
     }
 
+    private boolean saveCustom(Request request) {
+        var icons = List.copyOf(ctx.equipment.keySet());
+        var available = icons.stream().filter(ctx::usable).toList();
+        int options = request.position();
+        int icon = (options & 255) - 1;
+        if (icon < 0 || icon >= icons.size() || (options & 512) != 0 || (options >>> (10 + available.size())) != 0) return false;
+        var scope = java.util.EnumSet.noneOf(Gear.class);
+        for (int index = 0; index < available.size(); index++) {
+            if ((options & (1 << (index + 10))) != 0) scope.add(available.get(index));
+        }
+        var targets = capture(scope, true);
+        boolean includeForm = (options & 256) != 0;
+        var preset = new Preset(request.input().strip(), icons.get(icon), targets, includeForm);
+        if (targets.isEmpty() || !profile.save(preset, -1, false)) {
+            s.status = tr("conflict");
+            return false;
+        }
+        s.selected.clear();
+        s.selected.addAll(scope);
+        profile.saveForm = includeForm;
+        profile.custom.putAll(targets);
+        s.status = tr("saved_name", preset.name());
+        return true;
+    }
+
+    private Component summary(Map<Gear, Setup> targets, boolean includeForm, PhaseActions.Preview check) {
+        var result = Component.empty();
+        if (!check.valid()) result.append(check.detail()).append(tr("force_hint")).append("\n");
+        else result.append(tr("complete")).append("\n");
+        for (var gear : Gear.values()) {
+            var setup = targets.get(gear);
+            if (setup == null) continue;
+            var tool = setup.tool();
+            result.append(gear.item().getDescription());
+            if (gear == Gear.TOOL) {
+                result.append(" · ").append(includeForm ? tool.form().title() : tr("keep_current"));
+                result.append("\n").append(tr("time", tool.a(), tool.b()));
+            }
+            for (String id : tool.enabled()) {
+                if (id.startsWith("!")) continue;
+                result.append("\n  ").append(PhaseEnchantments.label(s.player.registryAccess(), id,
+                        tool.minimum().getOrDefault(id, 1)));
+            }
+            if (gear == Gear.GUN || gear == Gear.TOOL && tool.form() == Form.RAILGUN) {
+                var gun = setup.gun();
+                result.append("\n  ").append(tr("execution", Component.translatable(gun.executionMode().translationKey())));
+                setting(result, "sound", gun.soundEnabled());
+                setting(result, "chain", gun.chainDamage());
+                setting(result, "splash", gun.chargedSplash());
+                setting(result, "beam", gun.ehvBeamEnabled());
+                setting(result, "pvp", gun.pvp());
+                setting(result, "terrain", gun.terrainDestruction());
+            }
+            setup.options().forEach((key, value) -> result.append("\n  ").append(optionLabel(gear, key, value)));
+            result.append("\n");
+        }
+        return result;
+    }
+
+    private static void setting(MutableComponent result, String label, boolean enabled) {
+        result.append(enabled ? "\n  ✓ " : "\n  × ").append(tr(label));
+    }
+
+    private Component optionLabel(Gear gear, String key, String value) {
+        var stack = ctx.equipment.get(gear);
+        if (gear.armor() && stack != null) {
+            for (var sub : CelestweaveArmorState.collectSubmodules(stack, s.player.registryAccess())) {
+                var family = PhaseProjection.family(sub.id());
+                var normalized = PhaseProjection.option(key);
+                if (normalized.equals(family)) return Component.literal(Boolean.parseBoolean(value) ? "✓ " : "× ").append(sub.name());
+                for (var config : sub.getConfigs(stack)) {
+                    if (!normalized.equals(family + "/" + config.key())) continue;
+                    for (var choice : config.choices()) {
+                        if (choice.value().toString().equals(value)) return config.label().copy().append(" · ").append(choice.label());
+                    }
+                }
+            }
+        }
+        return Component.literal(key + " · " + value);
+    }
+
+    Map<Gear, Setup> customTargets() {
+        if (!profile.custom.isEmpty()) return Map.copyOf(profile.custom);
+        return capture(s.selected, true);
+    }
+
     private void presets() {
         if (!s.wheel) {
-            var scope = Component.empty();
-            for (Gear gear : s.selected) scope.append(gear.item().getDescription()).append(" ");
-            var saveHint = tr("save_hint", scope).copy();
-            var saveTargets = capture();
-            if (!saveTargets.isEmpty()) PhaseExchange.appendTargetDiff(saveHint, profile.custom, saveTargets, true);
-            line(Page.PRESETS, "current", Items.WRITABLE_BOOK, tr("save", profile.presets.size(), PhaseProfile.LIMIT))
-                    .hint(saveHint).state(profile.presets.size() >= PhaseProfile.LIMIT ? -1 : 0)
-                    .click(Input.NAME, r -> {
-                        var targets = capture();
-                        if (targets.isEmpty() || !profile.save(new Preset(r.input().strip(), s.gear, targets), -1, true)) return false;
-                        targets.forEach(profile.custom::putIfAbsent);
-                        profile.current.putAll(targets);
-                        return true;
-                    }).add();
-            line(Page.PRESETS, "current", Items.BOOK, tr("custom")).hint(tr("custom_hint"))
-                    .state(profile.selected.isEmpty() ? 1 : 0).click(r -> ctx.apply("", profile.custom, false)).add();
+            line(Page.PRESETS, "save_form", Items.NETHERITE_PICKAXE, tr("save_form"))
+                    .check(profile.saveForm).add();
+            line(Page.PRESETS, "save", Items.WRITABLE_BOOK, tr("save", profile.presets.size(), PhaseProfile.LIMIT))
+                    .hint(tr("save_custom")).state(profile.presets.size() >= PhaseProfile.LIMIT ? -1 : 0)
+                    .click(Input.NAME, this::saveCustom).add();
+            var custom = customTargets();
+            line(Page.PRESETS, "custom", Items.BOOK, tr("custom"))
+                    .hint(custom.isEmpty() ? tr("custom_hint") : summary(custom, true, ctx.preview(custom)))
+                    .state(profile.selected.isEmpty() ? 1 : 0).click(request -> ctx.apply("", custom, request.shift())).add();
         }
         for (var preset : profile.presets) {
             String key = "p:" + preset.name();
-            var check = ctx.preview(preset.targets());
-            var hint = check.detail().copy();
-            for (var gear : check.allowed().keySet()) hint.append(gear.item().getDescription()).append(" ");
-            if (!check.valid()) hint.append("\n").append(tr("force_hint"));
-            // The wheel sends Shift with its release; the screen has a button for it.
+            var check = ctx.preview(preset);
+            var hint = s.wheel ? check.detail() : summary(preset.targets(), preset.includeForm(), check);
             var line = line(Page.PRESETS, "saved", preset.icon().item(), Component.literal(preset.name())).hint(hint)
                     .state(!check.valid() ? -1 : profile.selected.equals(preset.name()) ? 1 : 0)
-                    .click(r -> ctx.apply(preset.name(), preset.targets(), r.shift()));
+                    .click(request -> ctx.apply(preset, request.shift()));
             if (!check.valid() && !check.allowed().isEmpty())
-                line.button("force", r -> ctx.apply(preset.name(), preset.targets(), true));
+                line.button("force", r -> ctx.apply(preset, true));
             int manage = s.action(r -> manage(preset, r));
             // The number is what manage() switches on; deleting stays last in the menu.
             String[] names = {"rename", "copy", "icon", "up", "down", "overwrite", "share", "delete"};
@@ -832,18 +974,18 @@ final class PhaseRows {
         if (index < 0) return false;
         String name = request.input().strip();
         return switch (request.position()) {
-            case 1 -> profile.save(new Preset(name, preset.icon(), preset.targets()), index, false);
-            case 2 -> profile.save(new Preset(name, preset.icon(), preset.targets()), -1, false);
-            case 3 -> profile.save(new Preset(preset.name(), s.gear, preset.targets()), index, false);
+            case 1 -> profile.save(new Preset(name, preset.icon(), preset.targets(), preset.includeForm()), index, false);
+            case 2 -> profile.save(new Preset(name, preset.icon(), preset.targets(), preset.includeForm()), -1, false);
+            case 3 -> profile.save(new Preset(preset.name(), s.gear, preset.targets(), preset.includeForm()), index, false);
             case 4 -> move(profile.presets, preset, -1);
             case 5 -> move(profile.presets, preset, 1);
             case 6 -> {
-                var targets = capture();
+                var targets = capture(preset.targets().keySet(), false);
                 if (targets.isEmpty()) yield false;
                 var diffPreview = tr("confirm_overwrite", preset.name()).copy();
                 PhaseExchange.appendTargetDiff(diffPreview, preset.targets(), targets, true);
                 if (!s.confirm("overwrite" + index, diffPreview)) yield false;
-                if (!profile.save(new Preset(preset.name(), preset.icon(), targets), index, true)) yield false;
+                if (!profile.save(new Preset(preset.name(), preset.icon(), targets, preset.includeForm()), index, true)) yield false;
                 profile.current.putAll(targets);
                 yield true;
             }

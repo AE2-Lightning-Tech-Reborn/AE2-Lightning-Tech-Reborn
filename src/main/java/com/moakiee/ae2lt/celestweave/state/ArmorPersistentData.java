@@ -74,7 +74,8 @@ public final class ArmorPersistentData {
     }
 
     public static boolean hasStructuralCore(ItemStack armor) {
-        return !structuralCore(armor).isEmpty();
+        return !structuralCore(armor).isEmpty()
+                || armor.has(ModDataComponents.PHASE_OWNER) && armor.has(ModDataComponents.PHASE_ARMOR);
     }
 
     public static List<ItemStack> loadModuleStacks(ItemStack armor, HolderLookup.Provider registries) {

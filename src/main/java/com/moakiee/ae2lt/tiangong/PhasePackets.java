@@ -27,15 +27,13 @@ public final class PhasePackets {
     public static final int CANCEL = -6, CONFIRM = -7;
     /** Leaves the phase screen for the workstation's assembly screen, or for the device hub. */
     public static final int ASSEMBLY = -8;
-    /** Leaves the workstation's phase screen for the equipment's phase settings. */
-    public static final int CONFIG = -9;
 
     /**
      * A workstation shows the pages that move items: {@code EQUIPMENT} to {@code ORDERS}. The phase
      * settings of the equipment show the rest. The client lists the pages that have rows.
      */
     public enum Page {
-        EQUIPMENT, STORAGE, FORGE, ORDERS, PRESETS, MINING, MODULES, ENCHANT, GROUPS, WHEEL
+        EQUIPMENT, STORAGE, FORGE, ORDERS, MODULES, ENCHANT, FORMS, MINING, PRESETS, GROUPS, WHEEL, SHARE
     }
 
     /** What the client asks the player for before it sends a button's action. */
@@ -122,14 +120,14 @@ public final class PhasePackets {
      */
     public record View(UUID session, boolean wheel, boolean station, Component bank, Component phase,
                        Component status, boolean failed, Component prompt, List<Slot> gear, List<Row> rows,
-                       int custom, int a, int b, String clipboard) implements CustomPacketPayload {
+                       List<Row> forms, int custom, int a, int b, String clipboard) implements CustomPacketPayload {
         static final Type<View> TYPE = new Type<>(NetworkInit.id("phase_view"));
         static final StreamCodec<RegistryFriendlyByteBuf, View> CODEC = StreamCodec.ofMember(View::write, View::read);
 
         /** Tells the client to close its phase screen. */
         static View closed(Component status) {
             return new View(START, false, false, Component.empty(), Component.empty(), status, true,
-                    Component.empty(), List.of(), List.of(), -1, 0, 0, "");
+                    Component.empty(), List.of(), List.of(), List.of(), -1, 0, 0, "");
         }
 
         @Override public Type<View> type() { return TYPE; }
@@ -141,6 +139,7 @@ public final class PhasePackets {
             buf.writeBoolean(failed);
             buf.writeCollection(gear, (out, slot) -> slot.write(buf));
             buf.writeCollection(rows, (out, row) -> row.write(buf));
+            buf.writeCollection(forms, (out, row) -> row.write(buf));
             buf.writeInt(custom).writeInt(a).writeInt(b);
             buf.writeUtf(clipboard);
         }
@@ -155,7 +154,7 @@ public final class PhasePackets {
             boolean failed = buf.readBoolean();
             return new View(session, wheel, station, bank, phase, status, failed, prompt,
                     buf.readList(in -> Slot.read(buf)), buf.readList(in -> Row.read(buf)),
-                    buf.readInt(), buf.readInt(), buf.readInt(), buf.readUtf());
+                    buf.readList(in -> Row.read(buf)), buf.readInt(), buf.readInt(), buf.readInt(), buf.readUtf());
         }
     }
 

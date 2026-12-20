@@ -42,9 +42,11 @@ import net.neoforged.neoforge.event.ModifyDefaultComponentsEvent;
 
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
+import com.moakiee.ae2lt.device.DeviceItem;
+import com.moakiee.ae2lt.device.DeviceKind;
 
 @EventBusSubscriber(modid = "ae2lt")
-public final class TiangongItem extends Item {
+public final class TiangongItem extends Item implements DeviceItem {
     @SubscribeEvent
     public static void defaults(ModifyDefaultComponentsEvent event) {
         event.modify(ModItems.TIANGONG, patch -> patch.remove(DataComponents.ENCHANTMENTS));
@@ -70,6 +72,11 @@ public final class TiangongItem extends Item {
 
     public TiangongItem(Properties properties) {
         super(properties);
+    }
+
+    @Override
+    public DeviceKind deviceKind() {
+        return DeviceKind.TIANGONG;
     }
 
     public static ToolSettings settings(ItemStack stack) {

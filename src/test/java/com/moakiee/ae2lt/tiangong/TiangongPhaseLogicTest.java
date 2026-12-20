@@ -22,6 +22,31 @@ import com.moakiee.ae2lt.tiangong.PhaseProfile.Setup;
 final class TiangongPhaseLogicTest {
 
     @Test
+    void savedPhaseCanPreserveOrRestoreTheCurrentToolFormAndLegacyDataIncludesIt() {
+        var profile = new PhaseProfile();
+        var saved = new Setup(ToolSettings.DEFAULT.withForm(Form.PICK), Map.of("module", 2), Map.of(),
+                RailgunSettings.DEFAULT);
+        var current = ToolSettings.DEFAULT.withForm(Form.SWORD);
+        var preserveForm = new Preset("Mine", Gear.TOOL, Map.of(Gear.TOOL, saved), false);
+        var preserved = preserveForm.resolvedTargets(current.form()).get(Gear.TOOL);
+        assertEquals(Form.SWORD, preserved.tool().form());
+        assertEquals(saved.modules(), preserved.modules());
+
+        var includeForm = new Preset("Pick", Gear.TOOL, Map.of(Gear.TOOL, saved), true);
+        assertEquals(Form.PICK, includeForm.resolvedTargets(Form.SWORD).get(Gear.TOOL).tool().form());
+
+        var encoded = PhaseProfile.PRESET.encodeStart(JsonOps.INSTANCE, preserveForm).result().orElseThrow();
+        assertFalse(PhaseProfile.PRESET.parse(JsonOps.INSTANCE, encoded).result().orElseThrow().includeForm());
+        var legacy = encoded.getAsJsonObject().deepCopy();
+        legacy.remove("include_form");
+        assertTrue(PhaseProfile.PRESET.parse(JsonOps.INSTANCE, legacy).result().orElseThrow().includeForm());
+
+        profile.saveForm = false;
+        var stored = PhaseProfile.CODEC.encodeStart(JsonOps.INSTANCE, profile).result().orElseThrow();
+        assertFalse(PhaseProfile.CODEC.parse(JsonOps.INSTANCE, stored).result().orElseThrow().saveForm);
+    }
+
+    @Test
     void toolSettingsDegradesUnknownCrossVersionFormAndPreservesId() {
         var json = com.google.gson.JsonParser.parseString("""
                 {

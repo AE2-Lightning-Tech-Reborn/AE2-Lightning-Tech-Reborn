@@ -17,8 +17,8 @@ import com.moakiee.ae2lt.tiangong.PhasePackets;
 public final class PhaseKeys {
     private static final String CATEGORY = "key.categories.ae2lt";
     static final KeyMapping WHEEL = new KeyMapping("key.ae2lt.phase_wheel", GLFW.GLFW_KEY_X, CATEGORY);
-    static final KeyMapping CONFIG = new KeyMapping("key.ae2lt.phase_config", GLFW.GLFW_KEY_UNKNOWN, CATEGORY);
     private static final KeyMapping[] SHORTCUTS = new KeyMapping[8];
+    private static final int HOLD_TICKS = 5;
     private static int held;
     private static boolean waiting;
 
@@ -27,7 +27,6 @@ public final class PhaseKeys {
     @SubscribeEvent
     public static void register(RegisterKeyMappingsEvent event) {
         event.register(WHEEL);
-        event.register(CONFIG);
         for (int i = 0; i < SHORTCUTS.length; i++) {
             SHORTCUTS[i] = new KeyMapping("key.ae2lt.phase_slot_" + (i + 1), GLFW.GLFW_KEY_UNKNOWN, CATEGORY);
             event.register(SHORTCUTS[i]);
@@ -47,23 +46,23 @@ public final class PhaseKeys {
     public static void tick(ClientTickEvent.Post event) {
         var mc = Minecraft.getInstance();
         if (mc.player == null || mc.screen != null) {
-            held = 0;
+            held = mc.screen instanceof PhaseWheel ? HOLD_TICKS : 0;
             waiting = false;
             return;
         }
-        if (CONFIG.consumeClick()) open();
         for (int i = 0; i < SHORTCUTS.length; i++) {
             if (SHORTCUTS[i].consumeClick()) PacketDistributor.sendToServer(
                     new PhasePackets.Request(PhasePackets.START, PhasePackets.SHORTCUT, false, "", i));
         }
-        boolean pressed = WHEEL.consumeClick();
+        boolean pressed = false;
+        while (WHEEL.consumeClick()) pressed = true;
         if (WHEEL.isDown()) {
-            if (++held == 5) {
+            if (held < HOLD_TICKS && ++held == HOLD_TICKS) {
                 waiting = true;
                 request(PhasePackets.WHEEL);
             }
         } else {
-            if ((pressed || held > 0) && held < 5) request(PhasePackets.RESET);
+            if ((pressed || held > 0) && held < HOLD_TICKS) request(PhasePackets.RESET);
             held = 0;
             waiting = false;
         }
@@ -77,7 +76,11 @@ public final class PhaseKeys {
             return;
         }
         if (view.wheel()) {
-            if (waiting && WHEEL.isDown() && mc.screen == null) mc.setScreen(new PhaseWheel(view));
+            if (waiting && WHEEL.isDown() && mc.screen == null) {
+                mc.setScreen(new PhaseWheel(view));
+            } else {
+                PacketDistributor.sendToServer(new PhasePackets.Request(view.session(), PhasePackets.CLOSE, false, "", 0));
+            }
             waiting = false;
         } else if (mc.screen instanceof PhaseScreen screen && screen.station() == view.station()) {
             screen.update(view);

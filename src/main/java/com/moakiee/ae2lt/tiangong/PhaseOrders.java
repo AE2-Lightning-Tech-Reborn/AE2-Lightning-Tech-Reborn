@@ -76,15 +76,16 @@ final class PhaseOrders {
                     needed.put(ModItems.CONSTANT_MINING_MODULE.get(), 1);
                 for (var key : tool.enabled()) {
                     if (key.startsWith("!")) continue;
+                    needed.put(ModItems.ENCHANTMENT_MODULE.get(), 1);
                     int min = tool.minimum().getOrDefault(key, 1);
                     if (!spells.containsKey(key) || ctx.books.getLevel(spells.get(key)) < min) manual.add(key + " ≥ " + min);
                 }
                 var gems = setup.options().entrySet().stream().filter(e -> e.getKey().startsWith("gem/"))
                         .map(Map.Entry::getValue).toList();
                 if (ModItems.MYTHIC_MODULE != null) manual.addAll(MythicIntegration.missingGems(
-                        target.getKey(), setup.tool(), setup.options(), ctx.bank.originals));
+                        target.getKey(), setup.tool(), setup.options(), ModuleInventory.expanded(ctx.bank.originals)));
                 if (ModItems.MYTHIC_MODULE != null) manual.addAll(MythicIntegration.missingAffixRanks(
-                        target.getKey(), setup.tool(), setup.options(), ctx.bank.originals));
+                        target.getKey(), setup.tool(), setup.options(), ModuleInventory.expanded(ctx.bank.originals)));
                 else if (!gems.isEmpty() || setup.options().keySet().stream().anyMatch(id -> id.startsWith("affix/"))) {
                     manual.add("Apotheosis");
                     manual.addAll(gems);

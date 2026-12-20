@@ -6,6 +6,11 @@ import java.util.Map;
 import java.util.Set;
 
 import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
@@ -32,6 +37,18 @@ public final class PhaseEnchantments {
         return enchantment.unwrapKey().orElseThrow().location().toString();
     }
 
+    static Holder<Enchantment> lookup(HolderLookup.Provider registries, String id) {
+        var location = ResourceLocation.tryParse(id);
+        return location == null ? null : registries.lookupOrThrow(Registries.ENCHANTMENT)
+                .get(ResourceKey.create(Registries.ENCHANTMENT, location)).orElse(null);
+    }
+
+    static Component label(HolderLookup.Provider registries, String id, int level) {
+        var enchantment = lookup(registries, id);
+        return enchantment == null ? Component.literal(id + " ≥ " + level)
+                : Enchantment.getFullname(enchantment, level).copy().withStyle(net.minecraft.ChatFormatting.WHITE);
+    }
+
     public static Map<String, Holder<Enchantment>> index(ItemEnchantments source) {
         var result = new LinkedHashMap<String, Holder<Enchantment>>();
         for (var entry : source.keySet()) result.put(key(entry), entry);
@@ -41,10 +58,18 @@ public final class PhaseEnchantments {
     public static ItemEnchantments books(List<ItemStack> originals) {
         var levels = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
         for (var stack : originals) {
-            var enchants = stack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY);
-            for (var entry : enchants.entrySet()) levels.upgrade(entry.getKey(), entry.getIntValue());
+            if (stack.is(ModItems.ENCHANTMENT_MODULE)) {
+                var legacy = stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY);
+                for (var entry : legacy.entrySet()) levels.upgrade(entry.getKey(), entry.getIntValue());
+                for (var book : ModuleInventory.contents(stack)) addBook(levels, book);
+            } else addBook(levels, stack);
         }
         return levels.toImmutable();
+    }
+
+    private static void addBook(ItemEnchantments.Mutable levels, ItemStack book) {
+        var enchants = book.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY);
+        for (var entry : enchants.entrySet()) levels.upgrade(entry.getKey(), entry.getIntValue());
     }
 
     public static boolean supports(Gear gear, Form form, Holder<Enchantment> enchantment) {
@@ -72,8 +97,7 @@ public final class PhaseEnchantments {
     public static ItemEnchantments resolve(Gear gear, ToolSettings tool, ItemEnchantments available,
                                            ItemEnchantments local, ItemEnchantments fixed) {
         var result = new ItemEnchantments.Mutable(local);
-        if (gear == Gear.GUN || gear == Gear.TOOL && tool.form() == Form.RAILGUN)
-            result.removeIf(enchantment -> !supports(gear, tool.form(), enchantment));
+        result.removeIf(enchantment -> !supports(gear, tool.form(), enchantment));
         for (String id : tool.enabled()) {
             if (id.startsWith("!")) result.removeIf(e -> key(e).equals(id.substring(1)));
         }
@@ -90,35 +114,6 @@ public final class PhaseEnchantments {
 
     static boolean legacy(ItemStack stack) {
         return stack.getItem() instanceof BaseCelestweaveArmorItem || stack.getItem() instanceof ElectromagneticRailgunItem;
-    }
-
-    /**
-     * Adds enchantments the way an anvil does: an unsupported one or one that excludes what is already
-     * there is refused, equal levels add up to the next one, otherwise the higher level stays.
-     *
-     * @param strict refuse everything when one entry is refused
-     * @return the result, or null when refused or, unless strict, when nothing would change
-     */
-    public static ItemEnchantments combine(ItemEnchantments base, ItemEnchantments incoming,
-                                           java.util.function.Predicate<Holder<Enchantment>> supported, boolean strict) {
-        var result = new ItemEnchantments.Mutable(base);
-        boolean changed = false;
-        for (var entry : incoming.entrySet()) {
-            var enchant = entry.getKey();
-            boolean fits = supported.test(enchant) && result.keySet().stream()
-                    .allMatch(old -> old.equals(enchant) || Enchantment.areCompatible(old, enchant));
-            if (!fits) {
-                if (strict) return null;
-                continue;
-            }
-            int now = result.getLevel(enchant), level = entry.getIntValue();
-            int next = now == level ? Math.min(now + 1, Math.max(now, enchant.value().getMaxLevel())) : Math.max(now, level);
-            if (next != now) {
-                result.set(enchant, next);
-                changed = true;
-            }
-        }
-        return changed || strict ? result.toImmutable() : null;
     }
 
     /** The tool, and gear with an enchantment module, keep their enchantments in the module's component. */
