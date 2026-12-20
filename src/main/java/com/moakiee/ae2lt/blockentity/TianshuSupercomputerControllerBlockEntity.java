@@ -98,7 +98,6 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
     private static final String TAG_SEED_STORAGES = "SeedStorages";
     private static final String TAG_MACHINE_ID = "MachineId";
     private static final String TAG_FAST_PLANNING = "FastPlanning";
-    private static final String TAG_ADAPTIVE_BATCH_NORMAL_PROVIDERS = "AdaptiveBatchNormalProviders";
     private static final String TAG_CPU_PRIORITY = "CpuPriority";
     private static final String TAG_ALGORITHM_PROVIDER = "CraftingAlgorithmProvider";
     private static final String TAG_CPU_POOL = "CpuPool";
@@ -130,7 +129,6 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
     private long nextChunkCheckTick;
     private List<TianshuMultiblockScanIssue> lastIssues = List.of();
     private boolean fastPlanningEnabled = true;
-    private boolean adaptiveBatchNormalProviders;
     private int cpuPriority;
     private final MultiblockAutoBuilder<TianshuAutoBuildPlan.Target> autoBuilder =
             new MultiblockAutoBuilder<>(MultiblockAutoBuilder.Policy.STEP_BY_STEP);
@@ -301,22 +299,6 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
         fastPlanningEnabled = !fastPlanningEnabled;
         cpuPool.setFastPlanningEnabled(fastPlanningEnabled);
         setChanged();
-    }
-
-    public boolean isAdaptiveBatchNormalProvidersEnabled() {
-        return adaptiveBatchNormalProviders;
-    }
-
-    public void setAdaptiveBatchNormalProvidersEnabled(boolean enabled) {
-        if (adaptiveBatchNormalProviders != enabled) {
-            adaptiveBatchNormalProviders = enabled;
-            cpuPool.setNormalProviderAdaptiveBatchEnabled(enabled);
-            setChanged();
-        }
-    }
-
-    public void toggleAdaptiveBatchNormalProviders() {
-        setAdaptiveBatchNormalProvidersEnabled(!adaptiveBatchNormalProviders);
     }
 
     public AutoLoopSettings autoLoopSettings() {
@@ -791,7 +773,6 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
             applyPendingProfile();
         }
         cpuPool.setFastPlanningEnabled(fastPlanningEnabled);
-        cpuPool.setNormalProviderAdaptiveBatchEnabled(adaptiveBatchNormalProviders);
     }
 
     private void applyPendingProfile() {
@@ -806,7 +787,6 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
             pendingMaxCopiesPerTick = -1L;
             pendingUnboundedBatch = false;
         }
-        cpuPool.setNormalProviderAdaptiveBatchEnabled(adaptiveBatchNormalProviders);
     }
 
     private void reconfigureCpuPool(CpuInternalCoreProfile profile) {
@@ -1367,7 +1347,6 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
         if (maxPos != null) tag.putLong(TAG_MAX_POS, maxPos.asLong());
         tag.putInt(TAG_MEMBER_COUNT, memberCount);
         tag.putBoolean(TAG_FAST_PLANNING, fastPlanningEnabled);
-        tag.putBoolean(TAG_ADAPTIVE_BATCH_NORMAL_PROVIDERS, adaptiveBatchNormalProviders);
         tag.putInt(TAG_CPU_PRIORITY, cpuPriority);
         var algorithmProviderTag = new CompoundTag();
         algorithmProvider.writeToNBT(algorithmProviderTag);
@@ -1399,10 +1378,8 @@ public class TianshuSupercomputerControllerBlockEntity extends BlockEntity
         memberCount = tag.getIntOr(TAG_MEMBER_COUNT, 0);
         fastPlanningEnabled = !com.moakiee.ae2lt.recipe.compat.LegacyNbtTypes.contains(tag, TAG_FAST_PLANNING, Tag.TAG_BYTE)
                 || tag.getBooleanOr(TAG_FAST_PLANNING, false);
-        adaptiveBatchNormalProviders = tag.getBooleanOr(TAG_ADAPTIVE_BATCH_NORMAL_PROVIDERS, false);
         cpuPriority = tag.getIntOr(TAG_CPU_PRIORITY, 0);
         cpuPool.setFastPlanningEnabled(fastPlanningEnabled);
-        cpuPool.setNormalProviderAdaptiveBatchEnabled(adaptiveBatchNormalProviders);
         autoLoopSettings = AutoLoopSettings.load(tag.getCompoundOrEmpty(TAG_ALGORITHM_PROVIDER));
         if (com.moakiee.ae2lt.recipe.compat.LegacyNbtTypes.contains(tag, TAG_ALGORITHM_PROVIDER, Tag.TAG_COMPOUND)) {
             algorithmProvider.readFromNBT(tag.getCompoundOrEmpty(TAG_ALGORITHM_PROVIDER));

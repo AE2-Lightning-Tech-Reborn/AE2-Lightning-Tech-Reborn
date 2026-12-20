@@ -5,7 +5,6 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Predicate;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -13,7 +12,6 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.hooks.ticking.TickHandler;
 
-import com.moakiee.ae2lt.logic.provider.NormalProviderAdaptiveBatchEngine;
 import com.moakiee.thunderbolt.api.crafting.batch.BatchJobView;
 import com.moakiee.thunderbolt.api.crafting.batch.BatchProviderAdapter;
 import com.moakiee.thunderbolt.api.crafting.batch.BatchProviderAdapters;
@@ -21,39 +19,15 @@ import com.moakiee.thunderbolt.api.crafting.batch.BatchProviderResolver;
 import com.moakiee.thunderbolt.api.crafting.batch.IBatchCraftingProvider;
 
 /**
- * Tianshu-local composite {@link BatchProviderAdapter} used exclusively when the controller's
- * adaptive-batch toggle for normal pattern providers is enabled.
- *
- * <p>Resolution order (Thunderbolt already short-circuits native {@link IBatchCraftingProvider}
- * such as {@code OverloadedPatternProviderLogic} before calling any local adapter):</p>
- * <ol>
- *   <li>Global {@link BatchProviderAdapters#entries()} in priority order (MMCR, ExtendedAE Plus,
- *       Useless, NeoEco, etc.) — preserving their exact priority and per-tick resolver caching.</li>
- *   <li>Fallback to {@link NormalProviderAdaptiveBatchEngine} for vanilla
- *       {@code PatternProviderLogic} instances that satisfy all safety boundaries.</li>
- * </ol>
+ * Tianshu-local bridge to the registered third-party batch-provider adapters.
+ * Ordinary AE2 PatternProviderLogic instances receive no adaptive fallback here.
  */
-public final class TianshuNormalProviderBatchAdapter implements BatchProviderAdapter {
-    private final NormalProviderAdaptiveBatchEngine engine;
+public final class TianshuGlobalBatchProviderAdapter implements BatchProviderAdapter {
     private final Map<ICraftingProvider, Map<BatchProviderResolver, IBatchCraftingProvider>>
             globalResolverCache = new IdentityHashMap<>();
     private final Set<IBatchCraftingProvider> startedThisTick =
             Collections.newSetFromMap(new IdentityHashMap<>());
     private long cacheTick = Long.MIN_VALUE;
-    @Nullable
-    private Predicate<ICraftingProvider> activeAvailabilityFilter;
-
-    public TianshuNormalProviderBatchAdapter() {
-        this(new NormalProviderAdaptiveBatchEngine());
-    }
-
-    TianshuNormalProviderBatchAdapter(NormalProviderAdaptiveBatchEngine engine) {
-        this.engine = engine;
-    }
-
-    NormalProviderAdaptiveBatchEngine engine() {
-        return engine;
-    }
 
     void beginTick(long tick) {
         if (cacheTick != tick) {
@@ -67,14 +41,6 @@ public final class TianshuNormalProviderBatchAdapter implements BatchProviderAda
         globalResolverCache.clear();
         startedThisTick.clear();
         cacheTick = Long.MIN_VALUE;
-    }
-
-    /** Sets the per-job availability filter (e.g. {@code integrations::isAvailable}) for the active call. */
-    @Nullable
-    Predicate<ICraftingProvider> setAvailabilityFilter(@Nullable Predicate<ICraftingProvider> filter) {
-        var previous = this.activeAvailabilityFilter;
-        this.activeAvailabilityFilter = filter;
-        return previous;
     }
 
     @Override
@@ -100,13 +66,8 @@ public final class TianshuNormalProviderBatchAdapter implements BatchProviderAda
         if (provider == null) {
             return null;
         }
-        var filter = this.activeAvailabilityFilter;
-        if (filter != null && !filter.test(provider)) {
-            return null;
-        }
         beginTick(tick);
 
-        // Native batch providers (e.g. OverloadedPatternProviderLogic) always own their own switch.
         if (provider instanceof IBatchCraftingProvider nativeBatch) {
             if (startedThisTick.add(nativeBatch)) {
                 nativeBatch.beginDispatchTick(tick);
@@ -114,7 +75,6 @@ public final class TianshuNormalProviderBatchAdapter implements BatchProviderAda
             return nativeBatch;
         }
 
-        // 1. Global third-party adapters keep highest priority.
         if (!globalEntries.isEmpty()) {
             var perProvider = globalResolverCache.computeIfAbsent(
                     provider, ignored -> new IdentityHashMap<>());
@@ -140,8 +100,6 @@ public final class TianshuNormalProviderBatchAdapter implements BatchProviderAda
                 }
             }
         }
-
-        // 2. Fallback to Tianshu-scoped vanilla PatternProviderLogic adaptive batching.
-        return engine.adapt(provider, details);
+        return null;
     }
 }
