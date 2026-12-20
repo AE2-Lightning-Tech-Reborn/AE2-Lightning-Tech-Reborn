@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "NNN",
+    "NNN",
+    "NNN"
+  ],
+  "key": {
+    "N": {
+      "tag": "forge:nuggets/overload_alloy"
+    }
+  },
+  "result": {
+    "item": "ae2lt:overload_alloy",
+    "count": 1
+  }
+}

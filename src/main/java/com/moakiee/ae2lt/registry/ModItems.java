@@ -95,6 +95,9 @@ public final class ModItems {
     public static final RegistryObject<Item> OVERLOAD_ALLOY =
             registerSimpleItem("overload_alloy", new Item.Properties());
 
+    public static final RegistryObject<Item> OVERLOAD_ALLOY_NUGGET =
+            registerSimpleItem("overload_alloy_nugget", new Item.Properties());
+
     public static final RegistryObject<Item> OVERLOAD_ALLOY_BLANK =
             registerSimpleItem("overload_alloy_blank", new Item.Properties());
 
@@ -205,6 +208,9 @@ public final class ModItems {
 
     public static final RegistryObject<RisingItem> FIRMAMENT_ALLOY_INGOT =
             registerItem("firmament_alloy_ingot", RisingItem::new, new Item.Properties());
+
+    public static final RegistryObject<Item> FIRMAMENT_ALLOY_NUGGET =
+            registerSimpleItem("firmament_alloy_nugget", new Item.Properties());
 
     public static final RegistryObject<RisingItem> FIRMAMENT_ESSENCE =
             registerItem("firmament_essence", RisingItem::new, new Item.Properties());

@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "#forge:storage_blocks/overload_crystal",
+    "#forge:storage_blocks/overload_alloy",
+    "#forge:storage_blocks/firmament",
+    "#forge:storage_blocks/silicon"
+  ]
+}

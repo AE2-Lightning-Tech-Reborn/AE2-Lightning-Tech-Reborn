@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "tag": "forge:ingots/overload_alloy"
+    }
+  ],
+  "result": {
+    "item": "ae2lt:overload_alloy_nugget",
+    "count": 9
+  }
+}

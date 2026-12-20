@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
-    "#forge:ingots/overload_alloy"
+    "#forge:ingots/overload_alloy",
+    "#forge:ingots/firmament"
   ]
 }

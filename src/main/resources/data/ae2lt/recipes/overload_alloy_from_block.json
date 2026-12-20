@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "ae2lt:overload_alloy_block"
+    }
+  ],
+  "result": {
+    "item": "ae2lt:overload_alloy",
+    "count": 9
+  }
+}

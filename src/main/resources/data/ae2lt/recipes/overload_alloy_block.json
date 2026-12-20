@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "III",
+    "III",
+    "III"
+  ],
+  "key": {
+    "I": {
+      "tag": "forge:ingots/overload_alloy"
+    }
+  },
+  "result": {
+    "item": "ae2lt:overload_alloy_block",
+    "count": 1
+  }
+}
