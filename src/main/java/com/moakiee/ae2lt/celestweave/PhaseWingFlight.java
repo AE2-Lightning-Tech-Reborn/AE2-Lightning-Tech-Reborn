@@ -10,6 +10,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 import com.moakiee.ae2lt.celestweave.module.FlightSpeedOption;
+import com.moakiee.ae2lt.celestweave.module.FlightSubmodule;
+import com.moakiee.ae2lt.celestweave.module.PhaseFlightSubmodule;
 import com.moakiee.ae2lt.celestweave.service.ArmorCapabilityCollector;
 import com.moakiee.ae2lt.device.capability.DeviceCapability;
 
@@ -60,7 +62,32 @@ public final class PhaseWingFlight {
         if (player.level().isClientSide() && !PhaseFlightPlayerState.isLocalClientPlayer(player)) {
             return player.isFallFlying();
         }
-        return canUse(player) && !PhaseFlightPlayerState.isFlying(player);
+        return canGlide(player) && !PhaseFlightPlayerState.isFlying(player);
+    }
+
+    public static boolean canGlide(Player player) {
+        if (player == null) {
+            return false;
+        }
+        if (player.level().isClientSide() && PhaseFlightPlayerState.isLocalClientPlayer(player)) {
+            return CelestweaveArmorState.isAnyClientFlightControlActive()
+                    && CelestweaveArmorState.getClientElytraEnabled();
+        }
+        for (var active : ArmorCapabilityCollector.collectPerInstalledStack(player)) {
+            if (!(active.capability() instanceof DeviceCapability.ElytraFlight)) {
+                continue;
+            }
+            if (FlightSubmodule.INSTANCE.id().equals(active.submoduleId())
+                    && !FlightSubmodule.isElytraEnabled(active.armor())) {
+                continue;
+            }
+            if (PhaseFlightSubmodule.INSTANCE.id().equals(active.submoduleId())
+                    && !PhaseFlightSubmodule.isElytraEnabled(active.armor())) {
+                continue;
+            }
+            return true;
+        }
+        return false;
     }
 
     public static boolean elytraFlightTick(LivingEntity entity) {
@@ -70,14 +97,14 @@ public final class PhaseWingFlight {
     public static boolean isFlightActive(Player player) {
         return player != null
                 && (PhaseFlightPlayerState.isFlying(player)
-                        || player.isFallFlying() && canUse(player));
+                        || player.isFallFlying() && canGlide(player));
     }
 
     public static void tickThrust(Player player) {
         if (player == null
                 || !player.isFallFlying()
                 || !PhaseFlightPlayerState.isJumpHeld(player)
-                || !canUse(player)) {
+                || !canGlide(player)) {
             return;
         }
         double speedMultiplier = thrustMultiplier(player.getAbilities().getFlyingSpeed());

@@ -139,7 +139,7 @@ final class PhaseWingFlightSourceContractTest {
         String state = read("src/main/java/com/moakiee/ae2lt/celestweave/CelestweaveArmorState.java");
         String recipe = read("src/main/resources/data/ae2lt/recipe/lightning_assembly/module_creative_flight.json");
 
-        assertTrue(module.contains("return List.of(speedConfig(armor), inertiaConfig(armor))"));
+        assertTrue(module.contains("return List.of(speedConfig(armor), inertiaConfig(armor), elytraConfig(armor))"));
         assertTrue(module.contains("PhaseLockSubmodule.isFlightLockEnabled(player)"));
         assertTrue(module.contains("PhaseWingFlight.tickThrust(player)"));
         assertFalse(module.contains("tickElytraBoost"));

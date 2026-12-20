@@ -141,7 +141,7 @@ public final class NetworkInit {
                 CelestweaveSubmoduleActivePacket.TYPE,
                 CelestweaveSubmoduleActivePacket.STREAM_CODEC,
                 CelestweaveSubmoduleActivePacket::handle);
-        registrar.playToClient(
+        registrar.versioned("flight-settings-2").playToClient(
                 FlightInertiaSyncPacket.TYPE,
                 FlightInertiaSyncPacket.STREAM_CODEC,
                 FlightInertiaSyncPacket::handle);
