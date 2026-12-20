@@ -1831,5 +1831,10 @@
   "gui.ae2lt.order_priority.defaults": "手动默认 10，库存维持 -10",
   "ae2lt.management.fe_to_ae_on": "FE → AE 开",
   "ae2lt.management.fe_to_ae_off": "FE → AE 关",
-  "ae2lt.management.fe_to_ae_help": "AE 不足时自动转换网络中存储的 FE。需要 Applied Flux，且网络须已启动。无 FE/t 转换额度上限。开关控制当前高级控制器，同网络内其他已开启的控制器仍可供能。"
+  "ae2lt.management.fe_to_ae_help": "AE 不足时自动转换网络中存储的 FE。需要 Applied Flux，且网络须已启动。无 FE/t 转换额度上限。开关控制当前高级控制器，同网络内其他已开启的控制器仍可供能。",
+  "commands.ae2lt.frequency_superadmin.enabled": "频率超管模式已开启，你在所有频率中均视为所有者。",
+  "commands.ae2lt.frequency_superadmin.disabled": "频率超管模式已关闭。",
+  "commands.ae2lt.frequency_superadmin.status_enabled": "频率超管模式当前已开启。",
+  "commands.ae2lt.frequency_superadmin.status_disabled": "频率超管模式当前已关闭。",
+  "commands.ae2lt.frequency_superadmin.unavailable": "服务器上的频率管理器尚未就绪。"
 }

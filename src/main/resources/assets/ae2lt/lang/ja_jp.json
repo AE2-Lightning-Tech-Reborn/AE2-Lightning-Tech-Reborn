@@ -1023,5 +1023,10 @@
   "ae2lt.large_factory.diag.issue_at": " ・ %s @ (%s)",
   "ae2lt.large_factory.diag.more": " ・ 他 %s 件の問題をワールド内に強調表示中。",
   "ae2lt.large_factory.diag.missing_summary": " ・ 不足：フレーム %s、筐体／背面枠 %s（通常モードは背面加工ハッチ1個以上必須）。",
-  "gui.ae2lt.crafting_status.dispatch_failure": "材料の受け渡しまたは電力消費を確認できません。二重投入を防ぐため、機械を確認してから注文をキャンセルしてください。"
+  "gui.ae2lt.crafting_status.dispatch_failure": "材料の受け渡しまたは電力消費を確認できません。二重投入を防ぐため、機械を確認してから注文をキャンセルしてください。",
+  "commands.ae2lt.frequency_superadmin.enabled": "周波数管理者モードを有効にしました。すべての周波数で所有者として扱われます。",
+  "commands.ae2lt.frequency_superadmin.disabled": "周波数管理者モードを無効にしました。",
+  "commands.ae2lt.frequency_superadmin.status_enabled": "周波数管理者モードは有効です。",
+  "commands.ae2lt.frequency_superadmin.status_disabled": "周波数管理者モードは無効です。",
+  "commands.ae2lt.frequency_superadmin.unavailable": "サーバーの周波数管理がまだ準備できていません。"
 }

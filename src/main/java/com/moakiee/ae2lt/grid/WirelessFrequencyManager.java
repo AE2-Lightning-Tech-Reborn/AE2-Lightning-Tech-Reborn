@@ -103,6 +103,7 @@ public final class WirelessFrequencyManager extends SavedData {
     private final Map<Integer, List<TransmitterListener>> listeners = new HashMap<>();
     private final List<DeviceListener> deviceListeners = new ArrayList<>();
     private final Set<Integer> pendingDeviceNotifications = new HashSet<>();
+    private final FrequencySuperadminMode frequencySuperadminMode = new FrequencySuperadminMode();
 
     private int uniqueId = 0;
 
@@ -135,6 +136,7 @@ public final class WirelessFrequencyManager extends SavedData {
             instance.listeners.clear();
             instance.deviceListeners.clear();
             instance.pendingDeviceNotifications.clear();
+            instance.frequencySuperadminMode.clear();
         }
         instance = null;
         owningServer = null;
@@ -157,6 +159,30 @@ public final class WirelessFrequencyManager extends SavedData {
         }
     }
 
+    public void setFrequencySuperadminMode(UUID playerId, boolean enabled) {
+        frequencySuperadminMode.setEnabled(playerId, enabled);
+    }
+
+    public boolean isFrequencySuperadminModeEnabled(UUID playerId) {
+        return frequencySuperadminMode.isEnabled(playerId);
+    }
+
+    static FrequencyAccessLevel applyFrequencySuperadminMode(UUID playerId, FrequencyAccessLevel storedAccess) {
+        MinecraftServer server = owningServer;
+        WirelessFrequencyManager current = instance;
+        if (current == null || server == null || !server.isSameThread()) {
+            return storedAccess;
+        }
+        return current.frequencySuperadminMode.effectiveAccess(playerId, storedAccess);
+    }
+
+    public static boolean isSuperadminModeEnabled(UUID playerId) {
+        MinecraftServer server = owningServer;
+        WirelessFrequencyManager current = instance;
+        return current != null && server != null && server.isSameThread()
+                && current.frequencySuperadminMode.isEnabled(playerId);
+    }
+
     // ── Frequency CRUD ──
 
     public long countOwnedFrequencies(UUID playerId) {
@@ -166,7 +192,8 @@ public final class WirelessFrequencyManager extends SavedData {
     }
 
     public boolean canOwnAnotherFrequency(UUID playerId) {
-        return countOwnedFrequencies(playerId) < AE2LTCommonConfig.maxOwnedFrequenciesPerPlayer();
+        return frequencySuperadminMode.isEnabled(playerId)
+                || countOwnedFrequencies(playerId) < AE2LTCommonConfig.maxOwnedFrequenciesPerPlayer();
     }
 
     @Nullable

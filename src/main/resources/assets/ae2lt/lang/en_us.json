@@ -1831,5 +1831,10 @@
   "gui.ae2lt.order_priority.defaults": "Manual 10, upkeep -10",
   "ae2lt.management.fe_to_ae_on": "FE → AE ON",
   "ae2lt.management.fe_to_ae_off": "FE → AE OFF",
-  "ae2lt.management.fe_to_ae_help": "Automatically convert stored network FE when AE is insufficient. Requires Applied Flux and an already running network. No FE/t conversion limit. This switch controls this advanced controller. Another enabled controller can still supply the same network."
+  "ae2lt.management.fe_to_ae_help": "Automatically convert stored network FE when AE is insufficient. Requires Applied Flux and an already running network. No FE/t conversion limit. This switch controls this advanced controller. Another enabled controller can still supply the same network.",
+  "commands.ae2lt.frequency_superadmin.enabled": "Frequency superadmin mode enabled. You are treated as an owner of every frequency.",
+  "commands.ae2lt.frequency_superadmin.disabled": "Frequency superadmin mode disabled.",
+  "commands.ae2lt.frequency_superadmin.status_enabled": "Frequency superadmin mode is enabled.",
+  "commands.ae2lt.frequency_superadmin.status_disabled": "Frequency superadmin mode is disabled.",
+  "commands.ae2lt.frequency_superadmin.unavailable": "Frequency management is not ready on this server."
 }
