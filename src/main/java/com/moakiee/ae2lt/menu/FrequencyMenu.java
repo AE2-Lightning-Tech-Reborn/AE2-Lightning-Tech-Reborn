@@ -102,6 +102,7 @@ public class FrequencyMenu extends AEBaseMenu implements ISubMenu {
     private final DataSlot maxChannelsSlot = DataSlot.standalone();
     private final DataSlot autoConnectEnergySlot = DataSlot.standalone();
     private final DataSlot autoConnectSlot = DataSlot.standalone();
+    private final DataSlot frequencySuperadminSlot = DataSlot.standalone();
 
     // channel counts iterate all grid nodes; throttle to once per 10 server ticks
     private static final int CHANNEL_REFRESH_INTERVAL = 10;
@@ -168,6 +169,7 @@ public class FrequencyMenu extends AEBaseMenu implements ISubMenu {
             this.maxChannelsSlot.set(0);
         }
         this.autoConnectSlot.set(0);
+        refreshFrequencySuperadminMode();
 
         registerDataSlots();
         registerClientActions();
@@ -223,6 +225,7 @@ public class FrequencyMenu extends AEBaseMenu implements ISubMenu {
         this.maxChannelsSlot.set(0);
         this.autoConnectSlot.set(cardData.autoConnect() ? 1 : 0);
         this.autoConnectEnergySlot.set(cardData.autoConnectEnergy() ? 1 : 0);
+        refreshFrequencySuperadminMode();
 
         registerDataSlots();
         registerClientActions();
@@ -303,6 +306,18 @@ public class FrequencyMenu extends AEBaseMenu implements ISubMenu {
         addDataSlot(maxChannelsSlot);
         addDataSlot(autoConnectSlot);
         addDataSlot(autoConnectEnergySlot);
+        addDataSlot(frequencySuperadminSlot);
+    }
+
+    private void refreshFrequencySuperadminMode() {
+        if (getPlayerInventory().player instanceof ServerPlayer player) {
+            frequencySuperadminSlot.set(
+                    WirelessFrequencyManager.isSuperadminModeEnabled(player.getUUID()) ? 1 : 0);
+        }
+    }
+
+    public boolean isFrequencySuperadminModeEnabled() {
+        return frequencySuperadminSlot.get() != 0;
     }
 
     private void registerClientActions() {
@@ -512,6 +527,7 @@ public class FrequencyMenu extends AEBaseMenu implements ISubMenu {
     @Override
     public void broadcastChanges() {
         refreshPins();
+        refreshFrequencySuperadminMode();
         if (cardMode) {
             var cardData = readCardData();
             int real = cardData.isBound() ? cardData.frequencyId() : -1;

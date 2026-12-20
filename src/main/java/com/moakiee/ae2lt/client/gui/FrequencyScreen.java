@@ -1390,6 +1390,9 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
     }
 
     private FrequencyAccessLevel selfAccess() {
+        if (freqMenu().isFrequencySuperadminModeEnabled()) {
+            return FrequencyAccessLevel.OWNER;
+        }
         var members = ClientFrequencyCache.getMembers(freqMenu().getCurrentFrequencyId());
         var mc = Minecraft.getInstance();
         if (mc.player == null) return FrequencyAccessLevel.BLOCKED;
