@@ -19,7 +19,7 @@ public abstract class JeiWirelessSupplyManagerMixin {
     @WrapOperation(method = "transferRecipe(Lnet/minecraft/client/gui/screens/inventory/AbstractContainerScreen;Lmezz/jei/api/gui/IRecipeLayoutDrawable;Lnet/minecraft/world/entity/player/Player;ZZ)Ljava/util/Optional;",
             remap = false, at = @At(value = "INVOKE", remap = false,
             target = "Lmezz/jei/api/recipe/transfer/IRecipeTransferHandler;transferRecipe(Lmezz/jei/api/recipe/transfer/IRecipeTransferContext;Z)Lmezz/jei/api/recipe/transfer/IRecipeTransferError;"), require = 0)
-    private IRecipeTransferError ae2lt$supply(IRecipeTransferHandler<AbstractContainerMenu, Object> handler,
+    private static IRecipeTransferError ae2lt$supply(IRecipeTransferHandler<AbstractContainerMenu, Object> handler,
             @Coerce Object context, boolean doTransfer, Operation<IRecipeTransferError> original) {
         return JeiWirelessSupplyClient.transfer(handler,
                 JeiTransferContextBridge.container(context), JeiTransferContextBridge.recipe(context),
