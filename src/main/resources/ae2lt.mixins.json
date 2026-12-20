@@ -38,6 +38,7 @@
     "ServerPlayerUndyingMixin",
     "ServerPlayerPhaseMovementMixin",
     "EntityPhaseMovementMixin",
+    "BlockStatePhaseMovementMixin",
     "CommandsPhaseTeleportMixin",
     "PlayerMayFlyMixin",
     "PlayerPhaseFlightMixin",
