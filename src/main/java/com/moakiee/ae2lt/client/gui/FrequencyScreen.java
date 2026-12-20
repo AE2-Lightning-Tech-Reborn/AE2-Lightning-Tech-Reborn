@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-import appeng.client.Point;
 import appeng.client.gui.Icon;
 import appeng.client.gui.style.BackgroundGenerator;
 import appeng.client.gui.style.Blitter;
@@ -12,17 +11,16 @@ import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.style.StyleManager;
 import appeng.client.gui.widgets.AE2Button;
+import appeng.client.gui.widgets.AECheckbox;
 import appeng.client.gui.widgets.AETextField;
-import appeng.client.gui.widgets.Scrollbar;
 import appeng.client.gui.widgets.TabButton;
-import appeng.client.gui.widgets.ToggleButton;
 import appeng.core.network.serverbound.SwitchGuisPacket;
 
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.client.frequency.ClientFrequencyCache;
 import com.moakiee.ae2lt.client.frequency.ClientFrequencyCache.CachedFrequency;
 import com.moakiee.ae2lt.client.frequency.ManagementViewCache;
-import com.moakiee.ae2lt.client.widgets.SmallScrollbarTrack;
+import com.moakiee.ae2lt.client.widgets.Ae2ScrollbarWidget;
 import com.moakiee.ae2lt.grid.FrequencyAccessLevel;
 import com.moakiee.ae2lt.grid.FrequencyPins;
 import com.moakiee.ae2lt.grid.FrequencySecurityLevel;
@@ -102,7 +100,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
     private static final int FOOTER_BUTTON_WIDTH = (GUI_WIDTH - 24) / 3;
 
     private final ScreenStyle ae2Style = StyleManager.loadStyleDoc("/screens/common/common.json");
-    private ToggleButton channelAutoButton, energyAutoButton;
+    private AECheckbox channelAutoButton, energyAutoButton;
 
     private FrequencyPage currentTab = FrequencyPage.TAB_HOME;
     /**
@@ -118,7 +116,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
      * Currently active list-tab scrollbar widget. {@code null} on Home /
      * Create / Settings tabs (no scrollable content).
      */
-    private ScrollbarWidget currentScrollbar;
+    private Ae2ScrollbarWidget currentScrollbar;
 
     /**
      * Row buttons currently rendered for the active list tab.
@@ -456,44 +454,13 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         }
     }
 
-    private ToggleButton addAutoButton(int x, int y, boolean energy) {
-        var button = new Ae2SwitchButton(state -> {
+    private AECheckbox addAutoButton(int x, int y, boolean energy) {
+        var button = new AECheckbox(x, y, 22, 12, ae2Style, Component.empty());
+        button.setChangeListener(() -> {
             if (energy) freqMenu().clientToggleAutoConnectEnergy();
             else freqMenu().clientToggleAutoConnect();
         });
-        button.setPosition(x, y);
         return addRenderableWidget(button);
-    }
-
-    private static final class Ae2SwitchButton extends ToggleButton {
-        private static final Blitter SWITCH_BLITTER = Blitter.texture("guis/checkbox.png", 64, 64);
-        private boolean selected;
-
-        Ae2SwitchButton(Listener listener) {
-            super(Icon.AUTO_EXPORT_ON, Icon.AUTO_EXPORT_OFF, listener);
-            this.width = 22;
-            this.height = 12;
-        }
-
-        @Override
-        public void setState(boolean isOn) {
-            this.selected = isOn;
-            super.setState(isOn);
-        }
-
-        @Override
-        public void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-            if (!this.visible) return;
-            int srcX = this.active && isHoveredOrFocused() ? 22 : 0;
-            int srcY = this.selected ? 40 : 28;
-            SWITCH_BLITTER.copy().src(srcX, srcY, 22, 12).dest(getX(), getY()).blit(g);
-            if (!this.active) g.fill(getX(), getY(), getX() + this.width, getY() + this.height, 0x66000000);
-        }
-
-        @Override
-        public Rect2i getTooltipArea() {
-            return new Rect2i(getX(), getY(), this.width, this.height);
-        }
     }
 
     private void updateAutoButtons() {
@@ -501,14 +468,13 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         updateAutoButton(energyAutoButton, true, freqMenu().isAutoConnectEnergy());
     }
 
-    private void updateAutoButton(ToggleButton button, boolean energy, boolean enabled) {
+    private void updateAutoButton(AECheckbox button, boolean energy, boolean enabled) {
         boolean available = !energy || OverloadedFrequencyCardItem.isAutoConnectEnergyAvailable();
         button.active = available;
         enabled &= available;
-        button.setState(enabled);
+        button.setSelected(enabled);
         var label = Component.translatable(!available ? "ae2lt.gui.button.auto_connect_energy_unavailable"
                 : "ae2lt.gui.button.auto_connect_" + (energy ? "energy_" : "") + (enabled ? "on" : "off"));
-        button.setMessage(label);
         button.setTooltip(Tooltip.create(label.copy().append("\n").append(Component.translatable(
                 !available ? "ae2lt.frequency_card.auto_energy_requires_appflux"
                         : energy ? "ae2lt.gui.home.auto_energy_hint" : "ae2lt.gui.home.auto_channel_hint"))));
@@ -518,8 +484,8 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
     private void initLocalConnections(int x0, int y0) {
         int total = ClientFrequencyCache.getConnections(freqMenu().getCurrentFrequencyId()).size();
         connectionScroll = clampScroll(connectionScroll, total, ITEMS_PER_PAGE_LIST);
-        currentScrollbar = new ScrollbarWidget(x0 + SCROLLBAR_X, y0 + SCROLLBAR_Y,
-                ITEMS_PER_PAGE_LIST * LIST_ROW_HEIGHT, total, ITEMS_PER_PAGE_LIST, connectionScroll,
+        currentScrollbar = Ae2ScrollbarWidget.small(x0 + SCROLLBAR_X, y0 + SCROLLBAR_Y,
+                ITEMS_PER_PAGE_LIST * LIST_ROW_HEIGHT, total, ITEMS_PER_PAGE_LIST, connectionScroll, true,
                 offset -> connectionScroll = offset);
         addRenderableWidget(currentScrollbar);
         addRenderableWidget(new AE2Button(x0 + (GUI_WIDTH - 104) / 2, y0 + FOOTER_Y, 104, 16,
@@ -578,11 +544,11 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         int total = selectionRows.size();
         selectionScroll = clampScroll(selectionScroll, total, ITEMS_PER_PAGE_LIST);
 
-        currentScrollbar = new ScrollbarWidget(
+        currentScrollbar = Ae2ScrollbarWidget.small(
                 x0 + SCROLLBAR_X, y0 + SCROLLBAR_Y,
                 ITEMS_PER_PAGE_LIST * LIST_ROW_HEIGHT,
                 total, ITEMS_PER_PAGE_LIST,
-                selectionScroll,
+                selectionScroll, true,
                 offset -> { selectionScroll = offset; rebuildSelectionRows(); });
         addRenderableWidget(currentScrollbar);
 
@@ -669,11 +635,11 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         int total = collectMemberRows().size();
         memberScroll = clampScroll(memberScroll, total, ITEMS_PER_PAGE_LIST);
 
-        currentScrollbar = new ScrollbarWidget(
+        currentScrollbar = Ae2ScrollbarWidget.small(
                 x0 + SCROLLBAR_X, y0 + SCROLLBAR_Y,
                 ITEMS_PER_PAGE_LIST * LIST_ROW_HEIGHT,
                 total, ITEMS_PER_PAGE_LIST,
-                memberScroll,
+                memberScroll, true,
                 offset -> { memberScroll = offset; rebuildMemberRows(); });
         addRenderableWidget(currentScrollbar);
 
@@ -1034,10 +1000,9 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
             int totalW = 10 + textW;
             int startX = (imageWidth - totalW) / 2;
             int badgeRgb = popupIsStranger || popupMemberAccess.getFormatting().getColor() == null
-                    ? 0xFF555555
-                    : (0xFF000000 | popupMemberAccess.getFormatting().getColor());
-            g.fill(startX, 40, startX + 6, 46, 0xFF202430);
-            g.fill(startX + 1, 41, startX + 5, 45, badgeRgb);
+                    ? 0x555555
+                    : popupMemberAccess.getFormatting().getColor();
+            GuiSprite.drawColorSwatch(g, startX, 40, 6, badgeRgb);
             g.drawString(font, fitted, startX + 10, 39, textColor(), false);
         }
 
@@ -1137,10 +1102,10 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
                     imageWidth - 18, textColor());
             boolean chAuto = freqMenu().isAutoConnect();
             boolean feAuto = freqMenu().isAutoConnectEnergy();
-            g.fill(13, 152, 17, 156, chAuto ? (0xFF000000 | COL_GREEN) : 0xFF5A6075);
+            (chAuto ? GuiSprite.COMMON_ACCENT_GREEN : GuiSprite.COMMON_ACCENT_GRAY).draw(g, 13, 152, 4, 4);
             drawFlatFitted(g, Component.translatable("ae2lt.gui.home.auto_channel_" + (chAuto ? "on" : "off")),
                     20, 150, 68, chAuto ? COL_GREEN : textColor());
-            g.fill(125, 152, 129, 156, feAuto ? (0xFF000000 | COL_GREEN) : 0xFF5A6075);
+            (feAuto ? GuiSprite.COMMON_ACCENT_GREEN : GuiSprite.COMMON_ACCENT_GRAY).draw(g, 125, 152, 4, 4);
             drawFlatFitted(g, Component.translatable("ae2lt.gui.home.auto_energy_"
                             + (!OverloadedFrequencyCardItem.isAutoConnectEnergyAvailable() ? "unavailable" : feAuto ? "on" : "off")),
                     132, 150, 68, feAuto ? COL_GREEN : textColor());
@@ -1191,8 +1156,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         if (badgeColor != null) {
             int bx = rightX - 9;
             int by = y + 1;
-            g.fill(bx, by, bx + 6, by + 6, 0xFF202430);
-            g.fill(bx + 1, by + 1, bx + 5, by + 5, badgeColor);
+            GuiSprite.drawColorSwatch(g, bx, by, 6, badgeColor);
         }
         g.drawString(font, fitted, rightX, y, valueColor, false);
         if (!full.equals(fitted)) {
@@ -1200,7 +1164,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         }
         if (divider) {
             int divY = y + (step == 16 ? 12 : 11);
-            g.fill(12, divY, GUI_WIDTH - 12, divY + 1, 0xFF878FA5);
+            GuiSprite.COMMON_DIVIDER.draw(g, 12, divY, GUI_WIDTH - 24, 1);
         }
     }
 
@@ -1220,8 +1184,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
             int labelPrefixW = font.width(Component.translatable("ae2lt.gui.frequency.current").append(": "));
             drawFlat(g, Component.translatable("ae2lt.gui.frequency.current").append(": "), leftX, 37, textColor());
             int swatchX = leftX + labelPrefixW;
-            g.fill(swatchX, 38, swatchX + 6, 44, 0xFF202430);
-            g.fill(swatchX + 1, 39, swatchX + 5, 43, 0xFF000000 | (current.color() & 0xFFFFFF));
+            GuiSprite.drawColorSwatch(g, swatchX, 38, 6, current.color());
             drawFlatFitted(g, current.name(), swatchX + 9, 37, Math.max(20, rightX - swatchX - 16), textColor());
         } else {
             drawFlatFitted(g, left, leftX, 37, Math.max(20, rightX - 24), textColor());
@@ -1284,7 +1247,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
         // Live preview card inside the lower recessed well
         int px = 12, py = 143, pw = INPUT_MAX_WIDTH, ph = 22;
         GuiSprite.FREQUENCY_PREVIEW.draw(g, px, py, pw, ph);
-        g.fill(px + 7, py + 8, px + 13, py + 14, editColor | 0xFF000000);
+        GuiSprite.COMMON_SWATCH_FILL.overlayTinted(g, px + 7, py + 8, 6, 6, editColor);
         String previewName = (nameField != null && !nameField.getValue().isBlank())
                 ? nameField.getValue()
                 : Component.translatable("ae2lt.gui.frequency.name").getString();
@@ -1423,7 +1386,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
             var frame = selected ? GuiSprite.FREQUENCY_SWATCH_SELECTED
                     : hovered ? GuiSprite.FREQUENCY_SWATCH_HOVER : GuiSprite.FREQUENCY_SWATCH_NORMAL;
             frame.draw(g, x, y, w, h);
-            g.fill(x + 2, y + 2, x + w - 2, y + h - 2, swatchColor | 0xFF000000);
+            GuiSprite.COMMON_SWATCH_FILL.overlayTinted(g, x + 2, y + 2, w - 4, h - 4, swatchColor);
         }
     }
 
@@ -1444,7 +1407,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
             int inset = (getHeight() - ICON_SIZE) / 2;
             int x = getX() + inset, y = getY() + inset;
             if (isHoveredOrFocused()) {
-                g.renderOutline(x - 1, y - 1, ICON_SIZE + 2, ICON_SIZE + 2,
+                GuiSprite.COMMON_OUTLINE.drawTinted(g, x - 1, y - 1, ICON_SIZE + 2, ICON_SIZE + 2,
                         ae2Style.getColor(PaletteColor.SELECTION_COLOR).toARGB());
             }
             g.blit(TEXTURE_PIN, x, y, pinned ? ICON_SIZE : 0, 0, ICON_SIZE, ICON_SIZE, ICON_SIZE * 2, ICON_SIZE);
@@ -1495,9 +1458,7 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
             int textY = y + (h - 8) / 2;
             int textX = x + 6;
             if (styleColor != null) {
-                int rgb = 0xFF000000 | styleColor.getValue();
-                g.fill(x + 6, y + (h - 6) / 2, x + 12, y + (h - 6) / 2 + 6, 0xFF202430);
-                g.fill(x + 7, y + (h - 6) / 2 + 1, x + 11, y + (h - 6) / 2 + 5, rgb);
+                GuiSprite.drawColorSwatch(g, x + 6, y + (h - 6) / 2, 6, styleColor.getValue());
                 textX = x + 16;
             }
 
@@ -1514,53 +1475,6 @@ public class FrequencyScreen extends AbstractContainerScreen<FrequencyMenu> {
                 g.drawString(font, boundLabel, bx + 3, textY, 0xFF102840, false);
             }
         }
-    }
-
-    /** Bridges the native composite widget into this container screen's event routing. */
-    private final class ScrollbarWidget extends AbstractWidget {
-        private final Scrollbar delegate = new Scrollbar(Scrollbar.SMALL);
-        private final java.util.function.IntConsumer onScroll;
-        private int lastScroll;
-
-        ScrollbarWidget(int x, int y, int trackHeight, int totalItems, int visibleItems,
-                int initialScroll, java.util.function.IntConsumer onScroll) {
-            super(x, y, SCROLLBAR_WIDTH, trackHeight, Component.empty());
-            this.onScroll = onScroll;
-            delegate.setPosition(new Point(x, y));
-            delegate.setHeight(trackHeight);
-            delegate.setRange(0, Math.max(0, totalItems - visibleItems), 1);
-            delegate.setCurrentScroll(initialScroll);
-            lastScroll = delegate.getCurrentScroll();
-        }
-        private void sync() {
-            int current = delegate.getCurrentScroll();
-            if (current != lastScroll) { lastScroll = current; onScroll.accept(current); }
-        }
-        void tick() { delegate.tick(); sync(); }
-        boolean handleScroll(double delta) {
-            boolean handled = delegate.onMouseWheel(new Point(getX(), getY()), delta);
-            sync(); return handled;
-        }
-        @Override protected void renderWidget(GuiGraphics g, int mx, int my, float partialTick) {
-            SmallScrollbarTrack.draw(g, delegate, 0, 0);
-            delegate.drawForegroundLayer(g, delegate.getBounds(), new Point(mx, my));
-        }
-        @Override public boolean mouseClicked(double x, double y, int button) {
-            if (!visible || !active || !isMouseOver(x, y)) return false;
-            boolean handled = delegate.onMouseDown(new Point((int)x, (int)y), button);
-            sync(); return handled;
-        }
-        @Override public boolean mouseReleased(double x, double y, int button) {
-            return delegate.onMouseUp(new Point((int)x, (int)y), button);
-        }
-        @Override protected void onDrag(double x, double y, double dx, double dy) {
-            drag(x, y, 0);
-        }
-        boolean drag(double x, double y, int button) {
-            boolean handled = delegate.onMouseDrag(new Point((int)x, (int)y), button);
-            sync(); return handled;
-        }
-        @Override protected void updateWidgetNarration(NarrationElementOutput narration) {}
     }
 
     @Override public boolean mouseDragged(double x, double y, int button, double dx, double dy) {

@@ -15,6 +15,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.network.PacketDistributor;
 
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.tiangong.PhasePackets;
 import com.moakiee.ae2lt.tiangong.PhasePackets.Row;
 import com.moakiee.ae2lt.tiangong.PhasePackets.View;
@@ -181,7 +182,7 @@ final class PhaseWheel extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        graphics.fill(0, 0, width, height, 0x56030a15);
+        GuiSprite.COMMON_DIMMER.overlay(graphics, 0, 0, width, height);
         graphics.pose().pushPose();
         graphics.pose().translate(width / 2, height / 2, 0);
         boolean shift = pointed != null && pointed.preset() && hasShiftDown();
@@ -312,7 +313,7 @@ final class PhaseWheel extends Screen {
     private void caption(GuiGraphics graphics, String text, int center, int top, int limit, int color) {
         if (font.width(text) > limit) text = font.plainSubstrByWidth(text, limit - font.width("…")) + "…";
         int half = (font.width(text) + 1) / 2;
-        graphics.fill(center - half - 4, top - 2, center + half + 4, top + 10, 0xb3101c2c);
+        GuiSprite.COMMON_PILL_DARK.draw(graphics, center - half - 4, top - 2, half * 2 + 8, 12);
         graphics.drawCenteredString(font, text, center, top, color);
     }
 }

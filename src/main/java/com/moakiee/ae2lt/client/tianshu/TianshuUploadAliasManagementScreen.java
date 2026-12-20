@@ -7,6 +7,7 @@ import appeng.client.gui.widgets.AETextField;
 import appeng.client.gui.widgets.Scrollbar;
 import appeng.menu.me.common.MEStorageMenu;
 import appeng.client.gui.style.PaletteColor;
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.client.widgets.SmallScrollbarTrack;
 import com.moakiee.ae2lt.config.AE2LTClientConfig;
 import com.moakiee.ae2lt.config.UploadAliasRecords;
@@ -259,7 +260,7 @@ public final class TianshuUploadAliasManagementScreen<M extends MEStorageMenu> e
                 g.blit(LIST_TEXTURE, LIST_LEFT + 1, top, listRight() - LIST_LEFT - 2, rowHeight,
                         1, 233, 204, 22, 256, 256);
             }
-            if (selectedRow) g.fill(LIST_LEFT + 1, top + 2, LIST_LEFT + 3, top + rowHeight - 2, 0xff1864ab);
+            if (selectedRow) GuiSprite.COMMON_ACCENT_BLUE.draw(g, LIST_LEFT + 1, top + 2, 2, rowHeight - 4);
             int textY = top + (rowHeight - font.lineHeight) / 2;
             g.drawString(font, clipped(entry.source(), split - LIST_LEFT - CELL_PADDING * 2),
                     LIST_LEFT + CELL_PADDING, textY, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB(), false);
@@ -278,24 +279,8 @@ public final class TianshuUploadAliasManagementScreen<M extends MEStorageMenu> e
         super.drawBG(g, x, y, mx, my, partialTicks);
         if (rows == 0) return;
         int listHeight = scroll.getBounds().getHeight();
-        drawRecess(g, x + LIST_LEFT, y + listTop - 1, listRight() - LIST_LEFT, listHeight + 2);
+        GuiSprite.COMMON_WELL.draw(g, x + LIST_LEFT, y + listTop - 1, listRight() - LIST_LEFT, listHeight + 2);
         SmallScrollbarTrack.draw(g, scroll, x, y);
-    }
-
-    /** Use the controller's recessed panel, preserving its one-pixel rim at every size. */
-    private void drawRecess(GuiGraphics g, int x, int y, int width, int height) {
-        int[] sourceX = {8, 9, 187, 188};
-        int[] sourceY = {38, 39, 111, 112};
-        int[] targetX = {x, x + 1, x + width - 1, x + width};
-        int[] targetY = {y, y + 1, y + height - 1, y + height};
-        for (int row = 0; row < 3; row++) {
-            for (int column = 0; column < 3; column++) {
-                g.blit(PANEL_TEXTURE, targetX[column], targetY[row],
-                        targetX[column + 1] - targetX[column], targetY[row + 1] - targetY[row],
-                        sourceX[column], sourceY[row], sourceX[column + 1] - sourceX[column],
-                        sourceY[row + 1] - sourceY[row], 256, 256);
-            }
-        }
     }
 
     @Override

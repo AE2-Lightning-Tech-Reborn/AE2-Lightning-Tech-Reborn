@@ -358,7 +358,7 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
         int footerTop = configureButton.getY() - oy;
         int selectionBoxWidth = 138;
         if (selectedRow != null) {
-            graphics.fill(9, footerTop + 5, 14, footerTop + 10, 0xFF1864AB);
+            GuiSprite.COMMON_ACCENT_BLUE.draw(graphics, 9, footerTop + 5, 5, 5);
             graphics.drawString(font, fit(selectionLabel, selectionBoxWidth - 14), 18, footerTop + 4, textColor(), false);
         } else {
             graphics.drawString(font, fit(selectionLabel, selectionBoxWidth - 4), 9, footerTop + 4, textColor(), false);
@@ -456,8 +456,8 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
                 (row.state().equals("expanded") ? Icon.ARROW_DOWN : Icon.ARROW_RIGHT)
                         .getBlitter().dest(x + 1, y + 2).blit(graphics);
             } else if (tree) {
-                graphics.fill(x + 15, y + 2, x + 16, y + height - 2, COL_MUTED);
-                graphics.fill(x + 15, y + 11, x + 21, y + 12, COL_MUTED);
+                GuiSprite.COMMON_ACCENT_GRAY.draw(graphics, x + 15, y + 2, 1, height - 4);
+                GuiSprite.COMMON_ACCENT_GRAY.draw(graphics, x + 15, y + 11, 6, 1);
             }
             var item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(row.target().type()));
             if (item != net.minecraft.world.item.Items.AIR) graphics.renderItem(new ItemStack(item), iconX, y + 2);

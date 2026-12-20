@@ -511,8 +511,9 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         float cursor = x;
         for (var role : roles) {
             String label = roleLabel(role).getString();
-            quadFill(graphics, cursor, y + 0.5f, cursor + 5, y + 5.5f, roleColor(role));
-            quadFill(graphics, cursor + 1, y + 1.5f, cursor + 4, y + 4.5f, roleFill(role));
+            int cx = Math.round(cursor);
+            GuiSprite.COMMON_OUTLINE.drawTinted(graphics, cx, y, 5, 5, roleColor(role));
+            GuiSprite.COMMON_SWATCH_FILL.overlayTinted(graphics, cx + 1, y + 1, 3, 3, roleFill(role));
             text(graphics, label, cursor + 7, y + 1, TEXT, scale);
             cursor += 9 + font.width(label) * scale;
         }
@@ -736,11 +737,11 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
             if (row.child()) {
                 int branchY = y + h / 2;
                 int spineBottom = row.lastChild() ? branchY + 1 : y + h;
-                quadFill(graphics, listX + 4, y, listX + 5, spineBottom, LIST_TREE_LINE);
-                quadFill(graphics, listX + 4, branchY, listX + 9, branchY + 1, LIST_TREE_LINE);
+                GuiSprite.COMMON_ACCENT_GRAY.draw(graphics, listX + 4, y, 1, spineBottom - y);
+                GuiSprite.COMMON_ACCENT_GRAY.draw(graphics, listX + 4, branchY, 5, 1);
                 var item = row.item();
                 if (item != null) {
-                    quadFill(graphics, listX + 11, y + 3, listX + 13, y + h - 3, materialBarColor(item));
+                    GuiSprite.COMMON_SWATCH_FILL.overlayTinted(graphics, listX + 11, y + 3, 2, h - 6, materialBarColor(item));
                 }
             }
         }

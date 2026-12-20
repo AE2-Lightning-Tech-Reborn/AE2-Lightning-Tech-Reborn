@@ -253,8 +253,8 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
                         ? "ae2lt.tianshu.maintenance.column.target"
                         : "ae2lt.tianshu.maintenance.column.reserve"),
                 VALUE_COLUMN_RIGHT, 53, style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB());
-        graphics.fill(LIST_LEFT + 1, FIRST_ROW - 1, LIST_RIGHT - 1, FIRST_ROW,
-                0x335D646D);
+        GuiSprite.COMMON_DIVIDER.overlay(graphics, LIST_LEFT + 1, FIRST_ROW - 1,
+                LIST_RIGHT - LIST_LEFT - 2, 1);
 
         int localMouseX = mouseX - leftPos;
         int localMouseY = mouseY - topPos;
@@ -270,7 +270,7 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
             var background = hovered ? GuiSprite.TIANSHU_ROW_HOVER
                     : (row & 1) == 0 ? GuiSprite.TIANSHU_ROW_EVEN : GuiSprite.TIANSHU_ROW_ODD;
             background.overlay(graphics, LIST_LEFT, y, LIST_RIGHT - LIST_LEFT, ROW_HEIGHT - 1);
-            graphics.fill(12, y + 8, 16, y + 12, badgeColor(summary));
+            badgeSprite(summary).draw(graphics, 12, y + 8, 4, 4);
             graphics.renderItem(summary.key().wrapForDisplayOrFilter(), 18, y + 2);
             graphics.drawString(font,
                     font.plainSubstrByWidth(entries.get(index).displayName(), 70),
@@ -412,13 +412,15 @@ public final class TianshuGlobalReserveScreen<M extends MEStorageMenu & TianshuM
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
-    private static int badgeColor(MaintenanceSummarySyncPacket.Entry entry) {
-        if (!entry.ruleConfigured()) return entry.globalReserve() == 0L ? 0xFF8A9199 : 0xFF3E7FB5;
+    private static GuiSprite badgeSprite(MaintenanceSummarySyncPacket.Entry entry) {
+        if (!entry.ruleConfigured()) {
+            return entry.globalReserve() == 0L ? GuiSprite.COMMON_ACCENT_GRAY : GuiSprite.COMMON_ACCENT_BLUE;
+        }
         return switch (InventoryMaintenanceBadge.from(entry.status())) {
-            case GREEN -> 0xFF35B956;
-            case YELLOW -> 0xFFE1AD2B;
-            case RED -> 0xFFD34A4A;
-            case GRAY -> 0xFF858B91;
+            case GREEN -> GuiSprite.COMMON_ACCENT_GREEN;
+            case YELLOW -> GuiSprite.COMMON_ACCENT_AMBER;
+            case RED -> GuiSprite.COMMON_ACCENT_RED;
+            case GRAY -> GuiSprite.COMMON_ACCENT_GRAY;
         };
     }
 

@@ -15,18 +15,25 @@ import appeng.client.gui.style.ScreenStyle;
 import com.moakiee.ae2lt.client.gui.LargeStackCountRenderer;
 import com.moakiee.ae2lt.client.gui.LightningStatusIconWidget;
 import com.moakiee.ae2lt.client.gui.LightningStatusLines;
+import com.moakiee.ae2lt.client.widgets.MachineEnergyBar;
+import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
+import com.moakiee.ae2lt.machine.teslacoil.TeslaCoilMode;
 import com.moakiee.ae2lt.menu.TeslaCoilMenu;
 
 public class TeslaCoilScreen extends RedstoneMachineScreen<TeslaCoilMenu> {
-    private final TeslaCoilEnergyBar energyBar;
-    private TeslaCoilModeButton modeButton;
+    private final MachineEnergyBar energyBar;
+    private final TextureToggleButton modeButton;
 
     public TeslaCoilScreen(TeslaCoilMenu menu, Inventory playerInventory, Component title, ScreenStyle style) {
         super(menu, playerInventory, title, style);
 
         addToLeftToolbar(FrequencyBindingClient.createToolbarButton(menu));
 
-        this.energyBar = new TeslaCoilEnergyBar(menu, style.getImage("energyBar"));
+        this.energyBar = new MachineEnergyBar(
+                menu::getStoredEnergy,
+                menu::getEnergyCapacity,
+                style.getImage("energyBar"),
+                "ae2lt.gui.tesla_coil.energy.tooltip");
         widgets.add("energyBar", energyBar);
 
         widgets.add("lightningStatus", new LightningStatusIconWidget(() -> List.of(
@@ -38,7 +45,18 @@ public class TeslaCoilScreen extends RedstoneMachineScreen<TeslaCoilMenu> {
                 LightningStatusLines.extremeHighVoltage(menu.getExtremeHighVoltageAvailable()),
                 menu.getMatrixMessage())));
 
-        this.modeButton = new TeslaCoilModeButton(btn -> menu.clientCycleMode());
+        this.modeButton = new TextureToggleButton(
+                TextureToggleButton.ButtonType.TESLA_COIL_MODE, btn -> menu.clientCycleMode());
+        this.modeButton.setTooltipOff(List.of(
+                Component.translatable("ae2lt.gui.tesla_coil.mode.button",
+                        Component.translatable("ae2lt.gui.tesla_coil.mode.high_voltage")),
+                Component.translatable("ae2lt.gui.tesla_coil.mode.click_to_switch",
+                        Component.translatable("ae2lt.gui.tesla_coil.mode.extreme_high_voltage"))));
+        this.modeButton.setTooltipOn(List.of(
+                Component.translatable("ae2lt.gui.tesla_coil.mode.button",
+                        Component.translatable("ae2lt.gui.tesla_coil.mode.extreme_high_voltage")),
+                Component.translatable("ae2lt.gui.tesla_coil.mode.click_to_switch",
+                        Component.translatable("ae2lt.gui.tesla_coil.mode.high_voltage"))));
         addToLeftToolbar(this.modeButton);
     }
 
@@ -46,9 +64,7 @@ public class TeslaCoilScreen extends RedstoneMachineScreen<TeslaCoilMenu> {
     protected void updateBeforeRender() {
         super.updateBeforeRender();
 
-        if (modeButton != null) {
-            modeButton.setMode(menu.getMode());
-        }
+        modeButton.setState(menu.getMode() == TeslaCoilMode.EXTREME_HIGH_VOLTAGE);
     }
 
     @Override

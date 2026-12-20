@@ -22,6 +22,7 @@ import appeng.client.gui.widgets.AE2Button;
 
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.client.gui.SideButtonBar;
 import com.moakiee.ae2lt.client.phase.PhaseEntry;
 import com.moakiee.ae2lt.menu.OverloadDeviceWorkbenchMenu;
@@ -94,7 +95,6 @@ public class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen<Overl
     private static final int ARROW_PROGRESS_SRC_Y = 51;
     private static final int ARROW_PROGRESS_HEAD_SRC_Y = 62;
 
-    private static final int PANEL_COLOR = 0xFFCBCCD4;
     private static final int ACTION_X = 5;
     private static final int ACTION_Y = 96;
     private static final int FORGE_Y = 118;
@@ -226,11 +226,11 @@ public class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen<Overl
         updateRows();
         if (phaseButton != null) sideButtons.renderBackground(gfx);
         if (menu.standalone() || menu.hasDeviceInserted() && menu.getStructuralSlotSpecs().isEmpty()) {
-            gfx.fill(leftPos + 7, topPos + 43, leftPos + 36, topPos + 70, PANEL_COLOR);
+            GuiSprite.COMMON_SURFACE.draw(gfx, leftPos + 7, topPos + 43, 29, 27);
         }
         boolean compactArrow = visibleRows <= 3;
         if (!managed.isEmpty() || manageButton.visible || compactArrow) {
-            gfx.fill(leftPos + 7, topPos + 95, leftPos + 38, topPos + Math.min(138, split + 2), PANEL_COLOR);
+            GuiSprite.COMMON_SURFACE.draw(gfx, leftPos + 7, topPos + 95, 31, Math.min(138, split + 2) - 95);
             if (compactArrow && managed.isEmpty() && !manageButton.visible) {
                 gfx.blit(TEXTURE, leftPos + ARROW_X, topPos + ARROW_COMPACT_Y,
                         ARROW_X, ARROW_Y, ARROW_SHAFT_WIDTH, ARROW_SHAFT_COMPACT_HEIGHT,

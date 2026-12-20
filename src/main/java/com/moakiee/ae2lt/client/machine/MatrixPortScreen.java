@@ -11,11 +11,8 @@ import java.util.Map;
 import java.util.Set;
 
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.Style;
-import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
@@ -24,13 +21,20 @@ import net.minecraft.world.item.ItemStack;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.crafting.PatternDetailsHelper;
-import appeng.core.localization.GuiText;
+import appeng.client.gui.Icon;
 import appeng.client.gui.style.PaletteColor;
+import appeng.client.gui.style.ScreenStyle;
+import appeng.client.gui.style.StyleManager;
+import appeng.client.gui.widgets.AETextField;
+import appeng.core.localization.GuiText;
 
 import com.moakiee.ae2lt.AE2LightningTech;
-import com.moakiee.ae2lt.menu.MatrixPortMenu;
 import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.client.gui.SideButtonBar;
+import com.moakiee.ae2lt.client.widgets.Ae2ScrollbarWidget;
+import com.moakiee.ae2lt.client.widgets.IconActionButton;
+import com.moakiee.ae2lt.menu.MatrixPortMenu;
 
 /**
  * Searchable, scrollable view of one matrix warehouse at a time.
@@ -49,25 +53,21 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
     private static final int SLOT_SPACING = 18;
     private static final int OFFSCREEN_SLOT = -10_000;
 
-    private static final int SEARCH_X = 78;
-    private static final int SEARCH_Y = 7;
-    private static final int SEARCH_WIDTH = 94;
-    private static final int SEARCH_HEIGHT = 11;
+    private static final int SEARCH_X = 76;
+    private static final int SEARCH_Y = 5;
+    private static final int SEARCH_WIDTH = 98;
+    private static final int SEARCH_HEIGHT = 12;
 
     private static final int SCROLLBAR_X = 175;
     private static final int SCROLLBAR_Y = 22;
-    private static final int SCROLLBAR_WIDTH = 12;
     private static final int SCROLLBAR_HEIGHT = 103;
-    private static final int HANDLE_HEIGHT = 15;
-    private static final int HANDLE_U_NORMAL = 192;
-    private static final int HANDLE_U_HOVERED = 206;
-    private static final int HANDLE_V = 4;
 
     private static final int PATTERN_AREA_X = 12;
     private static final int PATTERN_AREA_Y = 20;
     private static final int PATTERN_AREA_WIDTH = 175;
     private static final int PATTERN_AREA_HEIGHT = 108;
 
+    private final ScreenStyle ae2Style = StyleManager.loadStyleDoc("/screens/common/common.json");
     private final List<Integer> filteredRows = new ArrayList<>();
     private final Set<Integer> matchingPatternSlots = new HashSet<>();
     private final Map<String, Boolean> nameMatchCache = new HashMap<>();
@@ -78,9 +78,11 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
     private final List<Slot> visibleMenuSlots =
             new ArrayList<>(MatrixPortMenu.COLUMNS * MatrixPortMenu.VISIBLE_ROWS + 36);
 
-    private EditBox searchField;
+    private AETextField searchField;
+    private Ae2ScrollbarWidget scrollbar;
+    private IconActionButton prevWarehouseButton;
+    private IconActionButton nextWarehouseButton;
     private int scrollRow;
-    private boolean draggingScrollbar;
     private long lastPatternContentRevision;
     private MatrixMigrationWidget migration;
     private SideButtonBar sideButtons;
@@ -103,20 +105,40 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
     @Override
     protected void init() {
         super.init();
-        searchField = new EditBox(
+        prevWarehouseButton = new IconActionButton(
+                Icon.ARROW_LEFT,
+                Component.empty(),
+                () -> selectWarehouse(menu.getSelectedWarehouse() - 1)).borderless();
+        prevWarehouseButton.setPosition(leftPos + 7, topPos + 2);
+        addRenderableWidget(prevWarehouseButton);
+        nextWarehouseButton = new IconActionButton(
+                Icon.ARROW_RIGHT,
+                Component.empty(),
+                () -> selectWarehouse(menu.getSelectedWarehouse() + 1)).borderless();
+        nextWarehouseButton.setPosition(leftPos + 57, topPos + 2);
+        addRenderableWidget(nextWarehouseButton);
+        updateWarehouseButtons();
+        searchField = new AETextField(
+                ae2Style,
                 font,
                 leftPos + SEARCH_X,
                 topPos + SEARCH_Y,
                 SEARCH_WIDTH,
-                SEARCH_HEIGHT,
-                Component.translatable("ae2lt.gui.matrix_port.search"));
+                SEARCH_HEIGHT);
         searchField.setBordered(false);
         searchField.setMaxLength(64);
-        searchField.setTextColor(AE2GuiPalette.color(PaletteColor.TEXTFIELD_TEXT));
-        searchField.setHint(GuiText.SearchPlaceholder.text().copy().setStyle(
-                Style.EMPTY.withColor(TextColor.fromRgb(AE2GuiPalette.color(PaletteColor.TEXTFIELD_PLACEHOLDER)))));
+        searchField.setPlaceholder(GuiText.SearchPlaceholder.text());
         searchField.setResponder(ignored -> refreshList(true));
         addRenderableWidget(searchField);
+        scrollbar = Ae2ScrollbarWidget.big(
+                leftPos + SCROLLBAR_X,
+                topPos + SCROLLBAR_Y,
+                SCROLLBAR_HEIGHT,
+                0,
+                MatrixPortMenu.VISIBLE_ROWS,
+                scrollRow,
+                this::setScrollRow);
+        addRenderableWidget(scrollbar);
         setInitialFocus(searchField);
         refreshList(true);
         sideButtons = new SideButtonBar(leftPos, topPos);
@@ -127,6 +149,8 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
     @Override
     protected void containerTick() {
         super.containerTick();
+        updateWarehouseButtons();
+        if (scrollbar != null) scrollbar.tick();
         if (migration != null) migration.update();
         if (searchField != null && !searchField.getValue().isBlank()) {
             long revision = menu.getPatternContentRevision();
@@ -150,19 +174,16 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
                 TEXTURE_SIZE);
         sideButtons.renderBackground(graphics);
         renderSearchHighlights(graphics);
-        renderScrollbar(graphics, mouseX, mouseY);
     }
 
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
         int textColor = AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR);
         if (migration != null) migration.render(graphics, font, 13, 129, 162, textColor);
-        graphics.drawString(font, "<", 7, 7, textColor, false);
-        graphics.drawString(font,
-                Component.translatable("ae2lt.gui.matrix_port.warehouse",
-                        menu.getSelectedWarehouse() + 1, menu.getWarehouseCount()),
-                19, 7, textColor, false);
-        graphics.drawString(font, ">", 67, 7, textColor, false);
+        Component warehouse = Component.translatable("ae2lt.gui.matrix_port.warehouse",
+                menu.getSelectedWarehouse() + 1, menu.getWarehouseCount());
+        int labelX = 20 + (40 - font.width(warehouse)) / 2;
+        graphics.drawString(font, warehouse, labelX, 7, textColor, false);
     }
 
     @Override
@@ -190,24 +211,8 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && mouseY >= topPos + 5 && mouseY < topPos + 18
-                && menu.getWarehouseCount() > 0) {
-            if (mouseX >= leftPos + 5 && mouseX < leftPos + 18) {
-                selectWarehouse(menu.getSelectedWarehouse() - 1);
-                return true;
-            }
-            if (mouseX >= leftPos + 63 && mouseX < leftPos + 77) {
-                selectWarehouse(menu.getSelectedWarehouse() + 1);
-                return true;
-            }
-        }
         if (button == 1 && searchField != null && searchField.isMouseOver(mouseX, mouseY)) {
             searchField.setValue("");
-        }
-        if (button == 0 && isWithinScrollbar(mouseX, mouseY) && maxScrollRow() > 0) {
-            draggingScrollbar = true;
-            updateScrollFromMouse(mouseY);
-            return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);
     }
@@ -218,8 +223,7 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
                                 int button,
                                 double dragX,
                                 double dragY) {
-        if (draggingScrollbar) {
-            updateScrollFromMouse(mouseY);
+        if (scrollbar != null && scrollbar.drag(mouseX, mouseY, button)) {
             return true;
         }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
@@ -227,7 +231,9 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        draggingScrollbar = false;
+        if (scrollbar != null) {
+            scrollbar.mouseReleased(mouseX, mouseY, button);
+        }
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
@@ -236,8 +242,7 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
                                  double mouseY,
                                  double scrollX,
                                  double scrollY) {
-        if (isWithinPatternArea(mouseX, mouseY) && maxScrollRow() > 0 && scrollY != 0.0D) {
-            setScrollRow(scrollRow - (int) Math.signum(scrollY));
+        if (isWithinPatternArea(mouseX, mouseY) && scrollbar != null && scrollbar.handleScroll(scrollY)) {
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
@@ -251,6 +256,18 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
         minecraft.gameMode.handleInventoryButtonClick(menu.containerId, index);
         if (searchField != null) searchField.setValue("");
         refreshList(true);
+        updateWarehouseButtons();
+    }
+
+    private void updateWarehouseButtons() {
+        int count = menu.getWarehouseCount();
+        int selected = menu.getSelectedWarehouse();
+        if (prevWarehouseButton != null) {
+            prevWarehouseButton.active = count > 1 && selected > 0;
+        }
+        if (nextWarehouseButton != null) {
+            nextWarehouseButton.active = count > 1 && selected + 1 < count;
+        }
     }
 
     private void refreshList(boolean resetScroll) {
@@ -271,6 +288,10 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
             scrollRow = 0;
         } else {
             scrollRow = Mth.clamp(scrollRow, 0, maxScrollRow());
+        }
+        if (scrollbar != null) {
+            scrollbar.setRange(0, maxScrollRow(), 1);
+            scrollbar.setCurrentScroll(scrollRow);
         }
         updateVisibleSlots();
         lastPatternContentRevision = menu.getPatternContentRevision();
@@ -404,52 +425,11 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
             return;
         }
         for (var slot : visiblePatternSlots) {
-            int color = matchingPatternSlots.contains(slot.getPatternIndex())
-                    ? 0x8A00FF00
-                    : 0x6A000000;
-            graphics.fill(
-                    leftPos + slot.x,
-                    topPos + slot.y,
-                    leftPos + slot.x + 16,
-                    topPos + slot.y + 16,
-                    color);
+            var highlight = matchingPatternSlots.contains(slot.getPatternIndex())
+                    ? GuiSprite.COMMON_SLOT_MATCH
+                    : GuiSprite.COMMON_DIMMER;
+            highlight.overlay(graphics, leftPos + slot.x, topPos + slot.y, 16, 16);
         }
-    }
-
-    private void renderScrollbar(GuiGraphics graphics, int mouseX, int mouseY) {
-        int handleY = handleY();
-        boolean hovered = draggingScrollbar || isMouseOverHandle(mouseX, mouseY, handleY);
-        graphics.blit(
-                TEXTURE,
-                leftPos + SCROLLBAR_X,
-                topPos + handleY,
-                hovered ? HANDLE_U_HOVERED : HANDLE_U_NORMAL,
-                HANDLE_V,
-                SCROLLBAR_WIDTH,
-                HANDLE_HEIGHT,
-                TEXTURE_SIZE,
-                TEXTURE_SIZE);
-    }
-
-    private int handleY() {
-        int maxScroll = maxScrollRow();
-        if (maxScroll <= 0) {
-            return SCROLLBAR_Y;
-        }
-        int travel = SCROLLBAR_HEIGHT - HANDLE_HEIGHT;
-        return SCROLLBAR_Y + Math.round((float) scrollRow / maxScroll * travel);
-    }
-
-    private void updateScrollFromMouse(double mouseY) {
-        int maxScroll = maxScrollRow();
-        if (maxScroll <= 0) {
-            setScrollRow(0);
-            return;
-        }
-        int travel = SCROLLBAR_HEIGHT - HANDLE_HEIGHT;
-        double relative = mouseY - (topPos + SCROLLBAR_Y) - HANDLE_HEIGHT / 2.0D;
-        double fraction = Mth.clamp(relative / travel, 0.0D, 1.0D);
-        setScrollRow((int) Math.round(fraction * maxScroll));
     }
 
     private void setScrollRow(int value) {
@@ -462,20 +442,6 @@ public class MatrixPortScreen extends AbstractContainerScreen<MatrixPortMenu> {
 
     private int maxScrollRow() {
         return Math.max(0, filteredRows.size() - MatrixPortMenu.VISIBLE_ROWS);
-    }
-
-    private boolean isWithinScrollbar(double mouseX, double mouseY) {
-        return mouseX >= leftPos + SCROLLBAR_X
-                && mouseX < leftPos + SCROLLBAR_X + SCROLLBAR_WIDTH
-                && mouseY >= topPos + SCROLLBAR_Y
-                && mouseY < topPos + SCROLLBAR_Y + SCROLLBAR_HEIGHT;
-    }
-
-    private boolean isMouseOverHandle(double mouseX, double mouseY, int handleY) {
-        return mouseX >= leftPos + SCROLLBAR_X
-                && mouseX < leftPos + SCROLLBAR_X + SCROLLBAR_WIDTH
-                && mouseY >= topPos + handleY
-                && mouseY < topPos + handleY + HANDLE_HEIGHT;
     }
 
     private boolean isWithinPatternArea(double mouseX, double mouseY) {

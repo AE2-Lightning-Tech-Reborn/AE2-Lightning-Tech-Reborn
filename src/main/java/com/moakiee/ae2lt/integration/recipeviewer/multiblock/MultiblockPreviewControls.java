@@ -62,7 +62,7 @@ final class MultiblockPreviewControls {
             bg.getBlitter().src(bg.x + 3, bg.y, 12, 20).dest(x + 3, top, w - 6, 20).blit(g);
             bg.getBlitter().src(bg.x + 15, bg.y, 3, 20).dest(right() - 3, top).blit(g);
             if (active) {
-                g.fill(x + 3, top + h - 3, right() - 3, top + h - 2, ACCENT);
+                GuiSprite.COMMON_ACCENT_BLUE.draw(g, x + 3, top + h - 3, w - 6, 1);
             }
             return top;
         }
@@ -71,25 +71,11 @@ final class MultiblockPreviewControls {
             int top = background(g, active && enabled, enabled && hover);
             int color = !enabled ? EDGE : active ? ACCENT : INK;
             int left = x + (w - 9) / 2;
-            drawIconAt(g, icon, left, top + 5, color);
+            icon.sprite.overlayTinted(g, left, top + 5, 9, 9, color);
         }
 
         void drawIcon(GuiGraphics g, PixelIcon icon, int color) {
-            drawIconAt(g, icon, x, y, color);
-        }
-
-        private static void drawIconAt(GuiGraphics g, PixelIcon icon, int left, int top, int color) {
-            for (int row = 0; row < icon.pixels.length; row++) {
-                String line = icon.pixels[row];
-                for (int i = line.indexOf('#'); i >= 0; ) {
-                    int end = line.indexOf('.', i);
-                    if (end < 0) {
-                        end = line.length();
-                    }
-                    g.fill(left + i, top + row, left + end, top + row + 1, color);
-                    i = line.indexOf('#', end);
-                }
-            }
+            icon.sprite.overlayTinted(g, x, y, 9, 9, color);
         }
     }
 
@@ -116,100 +102,20 @@ final class MultiblockPreviewControls {
     }
 
     enum PixelIcon {
-        RESET_VIEW(
-                "...###...",
-                "..#...#..",
-                ".#.....#.",
-                "###.....#",
-                ".#......#",
-                "........#",
-                ".#.....#.",
-                "..#...#..",
-                "...###..."),
-        PLAY(
-                ".........",
-                "...#.....",
-                "...##....",
-                "...###...",
-                "...####..",
-                "...###...",
-                "...##....",
-                "...#.....",
-                "........."),
-        PAUSE(
-                ".........",
-                "..##.##..",
-                "..##.##..",
-                "..##.##..",
-                "..##.##..",
-                "..##.##..",
-                "..##.##..",
-                "..##.##..",
-                "........."),
-        SHELL(
-                "..#####..",
-                ".#...#.#.",
-                "#####..#.",
-                "#...#..#.",
-                "#...#..#.",
-                "#...#..#.",
-                "#...#.#..",
-                "#####....",
-                "........."),
-        SHELL_HIDDEN(
-                "..#####.#",
-                ".#...##..",
-                "#####.#..",
-                "#...##.#.",
-                "#..##..#.",
-                "#.###..#.",
-                ".##.#.#..",
-                "#####....",
-                "#........"),
-        PLAN(
-                ".........",
-                ".#######.",
-                ".#.#.#.#.",
-                ".#######.",
-                ".#.#.#.#.",
-                ".#######.",
-                ".#.#.#.#.",
-                ".#######.",
-                "........."),
-        MINUS(
-                ".........",
-                ".........",
-                ".........",
-                ".........",
-                "..#####..",
-                ".........",
-                ".........",
-                ".........",
-                "........."),
-        PLUS(
-                ".........",
-                ".........",
-                "....#....",
-                "....#....",
-                "..#####..",
-                "....#....",
-                "....#....",
-                ".........",
-                "........."),
-        PROJECTION(
-                "##....##",
-                "#......#",
-                "..####..",
-                "..#..#..",
-                "..#..#..",
-                "..####..",
-                "#......#",
-                "##....##");
+        RESET_VIEW(GuiSprite.MULTIBLOCK_ICON_RESET_VIEW),
+        PLAY(GuiSprite.MULTIBLOCK_ICON_PLAY),
+        PAUSE(GuiSprite.MULTIBLOCK_ICON_PAUSE),
+        SHELL(GuiSprite.MULTIBLOCK_ICON_SHELL),
+        SHELL_HIDDEN(GuiSprite.MULTIBLOCK_ICON_SHELL_HIDDEN),
+        PLAN(GuiSprite.MULTIBLOCK_ICON_PLAN),
+        MINUS(GuiSprite.MULTIBLOCK_ICON_MINUS),
+        PLUS(GuiSprite.MULTIBLOCK_ICON_PLUS),
+        PROJECTION(GuiSprite.MULTIBLOCK_ICON_PROJECTION);
 
-        private final String[] pixels;
+        private final GuiSprite sprite;
 
-        PixelIcon(String... pixels) {
-            this.pixels = pixels;
+        PixelIcon(GuiSprite sprite) {
+            this.sprite = sprite;
         }
     }
 
