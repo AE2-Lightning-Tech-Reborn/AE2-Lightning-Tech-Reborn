@@ -18,7 +18,12 @@ class ToolbarButtonSourceContractTest {
 
     @Test
     void customToolbarIconsReuseAe2sNativeIconButtonFootprint() throws Exception {
-        assertUsesNativeIconButton("widgets/TextureToggleButton.java");
+        String toggleSource = Files.readString(CLIENT_SOURCE.resolve("widgets/TextureToggleButton.java"));
+        assertTrue(toggleSource.contains("extends IconButton"));
+        assertTrue(toggleSource.contains("super.renderWidget("));
+        assertTrue(toggleSource.contains("if (toolbarTexture != null)"));
+        assertFalse(toggleSource.contains("dest(getX() - 1"));
+
         assertUsesNativeIconButton("widgets/PageButton.java");
         assertUsesNativeIconButton("machine/TeslaCoilModeButton.java");
         assertUsesNativeIconButton("provider/ProviderBlockingModeButton.java");
