@@ -153,6 +153,25 @@ public final class FrequencyCardBulkPlacementGameTests {
     }
 
     @GameTest(template = "wireless_io_empty", batch = BATCH, timeoutTicks = 280)
+    public static void disablingFeBeforeProbeLeavesMePlacementIntact(GameTestHelper h) {
+        ready(h, f -> {
+            f.preferences(true, true);
+            multiPlace(f, WirelessEnergyTestMachine.BLOCK, 1);
+            var drivePos = f.seed.east(3);
+            multiPlace(f, AEBlocks.DRIVE.block(), 1, ignored -> drivePos);
+            f.preferences(true, false);
+            h.runAfterDelay(40, () -> {
+                var machine = (WirelessEnergyTestMachine) f.level.getBlockEntity(f.seed);
+                var drive = (DriveBlockEntity) f.level.getBlockEntity(drivePos);
+                h.assertTrue(machine.receiveCalls == 0 && machine.simulations == 0 && !f.endpoints().isBound(f.level, f.seed, f.frequency),
+                        "disabled FE placement still probed or bound the machine");
+                h.assertTrue(drive.getMainNode().isActive(), "disabling FE cancelled the pending ME link");
+                h.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "wireless_io_empty", batch = BATCH, timeoutTicks = 280)
     public static void realConstructionStickUsesSuccessfulPlacementCallback(GameTestHelper h) {
         ready(h, f -> {
             f.preferences(false, true);

@@ -11,17 +11,12 @@ public record OverloadedFrequencyCardData(
         int frequencyId,
         boolean autoConnect,
         boolean autoConnectEnergy,
+        ManualConnectionMode manualMode,
         Optional<String> boundControllerDimension,
         Optional<Long> boundControllerPos,
         Optional<UUID> ownerUuid
 ) {
     public static final int NO_FREQUENCY = -1;
-
-    /** Legacy callers retain the old combined preference until explicitly changed. */
-    public OverloadedFrequencyCardData(int frequencyId, boolean autoConnect,
-            Optional<String> dimension, Optional<Long> pos, Optional<UUID> owner) {
-        this(frequencyId, autoConnect, autoConnect, dimension, pos, owner);
-    }
 
     public OverloadedFrequencyCardData {
         boundControllerDimension = boundControllerDimension == null
@@ -34,10 +29,15 @@ public record OverloadedFrequencyCardData(
     public static OverloadedFrequencyCardData empty() {
         return new OverloadedFrequencyCardData(
                 NO_FREQUENCY,
-                false,
+                false, false, ManualConnectionMode.BOTH,
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty());
+    }
+
+    public OverloadedFrequencyCardData withManualMode(ManualConnectionMode mode) {
+        return new OverloadedFrequencyCardData(frequencyId, autoConnect, autoConnectEnergy, mode,
+                boundControllerDimension, boundControllerPos, ownerUuid);
     }
 
     public boolean isBound() {
@@ -60,6 +60,7 @@ public record OverloadedFrequencyCardData(
                 newFrequencyId,
                 autoConnect,
                 autoConnectEnergy,
+                manualMode,
                 Optional.ofNullable(controllerDimension),
                 Optional.of(controllerPos),
                 Optional.ofNullable(owner));
@@ -70,19 +71,15 @@ public record OverloadedFrequencyCardData(
                 NO_FREQUENCY,
                 autoConnect,
                 autoConnectEnergy,
+                manualMode,
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty());
     }
 
     public OverloadedFrequencyCardData withAutoConnect(boolean enabled) {
-        return new OverloadedFrequencyCardData(
-                frequencyId,
-                enabled,
-                autoConnectEnergy,
-                boundControllerDimension,
-                boundControllerPos,
-                ownerUuid);
+        return new OverloadedFrequencyCardData(frequencyId, enabled, autoConnectEnergy, manualMode,
+                boundControllerDimension, boundControllerPos, ownerUuid);
     }
 
     public OverloadedFrequencyCardData toggleAutoConnect() {
@@ -90,7 +87,7 @@ public record OverloadedFrequencyCardData(
     }
 
     public OverloadedFrequencyCardData withAutoConnectEnergy(boolean enabled) {
-        return new OverloadedFrequencyCardData(frequencyId, autoConnect, enabled,
+        return new OverloadedFrequencyCardData(frequencyId, autoConnect, enabled, manualMode,
                 boundControllerDimension, boundControllerPos, ownerUuid);
     }
 
