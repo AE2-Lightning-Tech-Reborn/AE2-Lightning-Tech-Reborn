@@ -24,18 +24,28 @@ import com.moakiee.ae2lt.celestweave.PhaseFlightMovementGuard;
  */
 @Mixin(Commands.class)
 public abstract class CommandsPhaseTeleportMixin {
+    // The Forge compile classpath lacks both the production SRG name and Mohist's overload with a command label.
+    @SuppressWarnings("target")
     @WrapOperation(
-            method = "performPrefixedCommand(Lnet/minecraft/commands/CommandSourceStack;Ljava/lang/String;)I",
+            method = {
+                    "performPrefixedCommand(Lnet/minecraft/commands/CommandSourceStack;Ljava/lang/String;)I",
+                    "m_230957_(Lnet/minecraft/commands/CommandSourceStack;Ljava/lang/String;)I",
+                    "performPrefixedCommand(Lnet/minecraft/commands/CommandSourceStack;Ljava/lang/String;Ljava/lang/String;)I"
+            },
+            remap = false,
+            require = 1,
             at = @At(
                     value = "INVOKE",
                     target = "Lcom/mojang/brigadier/CommandDispatcher;parse(Ljava/lang/String;Ljava/lang/Object;)"
-                            + "Lcom/mojang/brigadier/ParseResults;",
-                    remap = false))
+                            + "Lcom/mojang/brigadier/ParseResults;"
+            )
+    )
     private ParseResults<CommandSourceStack> ae2lt$bindCommandParseSource(
             CommandDispatcher<CommandSourceStack> dispatcher,
             String command,
             Object source,
-            Operation<ParseResults<CommandSourceStack>> original) {
+            Operation<ParseResults<CommandSourceStack>> original
+    ) {
         CommandSourceStack previous = PhaseFlightMovementGuard.bindCommandSource((CommandSourceStack) source);
         try {
             return original.call(dispatcher, command, source);
