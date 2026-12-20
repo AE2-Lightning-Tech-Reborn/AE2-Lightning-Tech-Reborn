@@ -9,6 +9,8 @@
     "ae2lt:closed_loop_pattern_storage",
     "ae2lt:closed_loop_seed_storage",
     "ae2lt:overload_crystal_block",
+    "ae2lt:overload_alloy_block",
+    "ae2lt:firmament_alloy_block",
     "ae2lt:tianshu_supercomputer_casing",
     "ae2lt:phase_change_cooling_unit",
     "ae2lt:tianshu_supercomputer_glass",
