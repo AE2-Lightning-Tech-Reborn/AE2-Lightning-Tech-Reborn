@@ -496,7 +496,7 @@ public final class PhaseClientProbe {
             case 17 -> {
                 if (!(mc.screen instanceof PhaseWheel wheel)) return;
                 shot(mc, "wheel");
-                double radius = wheel.ringMiddle();
+                double radius = wheel.width / 2.0 - 2;
                 double angle = Math.PI / (2 * (Form.values().length - 1));
                 wheel.mouseMoved(wheel.width / 2 + radius * Math.cos(angle),
                         wheel.height / 2 - radius * Math.sin(angle));
@@ -519,7 +519,7 @@ public final class PhaseClientProbe {
             }
             case 20 -> {
                 if (!(mc.screen instanceof PhaseWheel wheel)) return;
-                wheel.mouseMoved(wheel.width / 2, wheel.height / 2 + wheel.ringMiddle());
+                wheel.mouseMoved(wheel.width / 2, wheel.height - 2);
                 next(12);
             }
             case 21 -> {

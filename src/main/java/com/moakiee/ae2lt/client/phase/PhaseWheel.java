@@ -114,7 +114,7 @@ final class PhaseWheel extends Screen {
     public void mouseMoved(double mouseX, double mouseY) {
         double offsetX = mouseX - width / 2;
         double offsetY = mouseY - height / 2;
-        double distance = Math.hypot(offsetX, offsetY);
+        double distance = Math.min(radius, Math.hypot(offsetX, offsetY));
         double angle = Math.atan2(offsetY, offsetX);
         pointed = null;
         for (var sector : sectors) {
