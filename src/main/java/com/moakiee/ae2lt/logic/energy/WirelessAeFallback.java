@@ -12,9 +12,19 @@ public final class WirelessAeFallback {
     private static final ThreadLocal<Boolean> SUPPLEMENTING = ThreadLocal.withInitial(() -> false);
     private WirelessAeFallback() {}
 
+    static double simulateNormalAe(IGrid grid, double amount) {
+        boolean previous = SUPPLEMENTING.get();
+        SUPPLEMENTING.set(true);
+        try { return grid.getEnergyService().extractAEPower(amount, Actionable.SIMULATE, PowerMultiplier.ONE); }
+        finally {
+            if (previous) SUPPLEMENTING.set(true);
+            else SUPPLEMENTING.remove();
+        }
+    }
+
     public static double supplement(IGrid grid, boolean alreadyRunning, double requested, double original,
                                     Actionable mode, PowerMultiplier multiplier, boolean maintenance) {
-        if (SUPPLEMENTING.get() || !alreadyRunning || !WirelessEnergySettings.runningNetworkFeFallback.get()
+        if (SUPPLEMENTING.get() || !alreadyRunning
                 || !AppFluxBridge.canUseEnergyHandler() || AppFluxBridge.FE_KEY == null
                 || !Double.isFinite(requested) || !Double.isFinite(original) || original < 0 || requested <= original) return original;
         double rawMissing = multiplier.multiply(requested - original);
@@ -26,7 +36,7 @@ public final class WirelessAeFallback {
         try {
             AdvancedWirelessOverloadedControllerBlockEntity controller = null;
             for (var candidate : grid.getActiveMachines(AdvancedWirelessOverloadedControllerBlockEntity.class)) {
-                if (!candidate.isRemoved() && candidate.getMainNode().getGrid() == grid) { controller = candidate; break; }
+                if (candidate.isFeToAeEnabled() && !candidate.isRemoved() && candidate.getMainNode().getGrid() == grid) { controller = candidate; break; }
             }
             if (controller == null) return original;
             final var c = controller;
@@ -34,7 +44,7 @@ public final class WirelessAeFallback {
             if (node == null || !node.getLevel().getServer().isSameThread()) return original;
             long tick = node.getLevel().getServer().getTickCount();
             long revision = service.topologyRevision();
-            java.util.function.BooleanSupplier valid = () -> !c.isRemoved() && c.getMainNode().getNode() == node
+            java.util.function.BooleanSupplier valid = () -> c.isFeToAeEnabled() && !c.isRemoved() && c.getMainNode().getNode() == node
                     && node.getGrid() == grid && node.isActive() && grid.getEnergyService().isNetworkPowered()
                     && service.topologyRevision() == revision && PowerUnit.FE.convertTo(PowerUnit.AE, 1) == rate;
             if (!valid.getAsBoolean()) return original;
@@ -44,8 +54,8 @@ public final class WirelessAeFallback {
             if (ae.pendingFeWithdrawal() != 0) return original;
             long needed = ae.neededFe(rawMissing, rate);
             long grant = mode == Actionable.SIMULATE
-                    ? service.previewAe(tick, needed, WirelessEnergySettings.networkFe.get(), WirelessEnergySettings.networkTargets.get(), maintenance)
-                    : needed == 0 ? 0 : service.reserveAe(tick, needed, WirelessEnergySettings.networkFe.get(), WirelessEnergySettings.networkTargets.get(), maintenance);
+                    ? service.previewFallback(tick, needed, WirelessEnergySettings.networkTargets.get(), maintenance)
+                    : needed == 0 ? 0 : service.reserveFallback(tick, needed, WirelessEnergySettings.networkTargets.get(), maintenance);
             var inventory = new GuardedEnergyStorage(grid.getStorageService().getInventory(), valid);
             var source = IActionSource.ofMachine(c);
             long owned = Math.min(grant, fe.available());

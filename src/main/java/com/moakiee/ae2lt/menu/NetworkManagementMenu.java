@@ -1,6 +1,8 @@
 package com.moakiee.ae2lt.menu;
 
 import appeng.menu.AEBaseMenu;
+import appeng.menu.guisync.GuiSync;
+import com.moakiee.ae2lt.blockentity.AdvancedWirelessOverloadedControllerBlockEntity;
 import com.moakiee.ae2lt.blockentity.WirelessOverloadedControllerBlockEntity;
 import com.moakiee.ae2lt.grid.WirelessFrequencyManager;
 import com.moakiee.ae2lt.logic.energy.WirelessEnergyEndpoints;
@@ -31,6 +33,7 @@ public final class NetworkManagementMenu extends AEBaseMenu implements appeng.me
     private static final appeng.menu.guisync.ClientActionKey<UUID> CONFIGURE_DEVICE = new appeng.menu.guisync.ClientActionKey<>("configureDevice");
     private static final appeng.menu.guisync.ClientActionKey<Integer> FREQUENCY_PAGE = new appeng.menu.guisync.ClientActionKey<>("frequencyPage");
     private static final appeng.menu.guisync.ClientActionKey<UUID> DISCONNECT = new appeng.menu.guisync.ClientActionKey<>("disconnect");
+    private static final appeng.menu.guisync.ClientActionKey<Boolean> FE_TO_AE = new appeng.menu.guisync.ClientActionKey<>("feToAe");
     public static final MenuType<NetworkManagementMenu> TYPE = IMenuTypeExtension.create(NetworkManagementMenu::new);
     private final WirelessOverloadedControllerBlockEntity host;
     private final BlockPos pos;
@@ -47,6 +50,9 @@ public final class NetworkManagementMenu extends AEBaseMenu implements appeng.me
     private ManagementSnapshot cachedSnapshot;
     private long cachedBucket = Long.MIN_VALUE;
     private UUID initialSelection;
+    @GuiSync(20) public boolean hasFeToAe;
+    @GuiSync(21) public boolean feToAeEnabled;
+    @GuiSync(22) public boolean canEditFeToAe;
 
     private NetworkManagementMenu(int id, Inventory inventory, FriendlyByteBuf buffer) {
         this(id, inventory, null, buffer.readBlockPos(), buffer.readVarInt(), buffer.readEnum(ManagementMode.class));
@@ -73,6 +79,8 @@ public final class NetworkManagementMenu extends AEBaseMenu implements appeng.me
         registerClientAction(DISCONNECT, net.minecraft.core.UUIDUtil.STREAM_CODEC, this::disconnect);
         registerClientAction(FREQUENCY_PAGE, net.minecraft.network.codec.ByteBufCodecs.VAR_INT, this::openFrequencyPage);
         registerClientAction(CONFIGURE_DEVICE, net.minecraft.core.UUIDUtil.STREAM_CODEC, this::openConfiguration);
+        registerClientAction(FE_TO_AE, net.minecraft.network.codec.ByteBufCodecs.BOOL, this::setFeToAe);
+        refreshFeToAe();
     }
     public static void open(ServerPlayer player, WirelessOverloadedControllerBlockEntity host, boolean energy) {
         open(player, host, energy, null, null);
@@ -130,6 +138,26 @@ public final class NetworkManagementMenu extends AEBaseMenu implements appeng.me
     public int frequency() { return frequency; }
     public void clientFrequencyPage(FrequencyPage page) { sendClientAction(FREQUENCY_PAGE, page.ordinal()); }
     public void clientDisconnect(UUID id) { sendClientAction(DISCONNECT, id); }
+    public void clientSetFeToAe(boolean enabled) { sendClientAction(FE_TO_AE, enabled); }
+    private void refreshFeToAe() {
+        if (isClientSide()) return;
+        hasFeToAe = host instanceof AdvancedWirelessOverloadedControllerBlockEntity;
+        feToAeEnabled = hasFeToAe && ((AdvancedWirelessOverloadedControllerBlockEntity) host).isFeToAeEnabled();
+        var player = getPlayerInventory().player;
+        canEditFeToAe = hasFeToAe && player instanceof ServerPlayer sp && canAccessFromSubMenu(sp)
+                && !player.isSpectator() && player.mayBuild();
+    }
+    public void setFeToAe(boolean enabled) {
+        if (!(getPlayerInventory().player instanceof ServerPlayer player) || !acceptRequest(player, true)
+                || player.isSpectator() || !player.mayBuild()
+                || !(host instanceof AdvancedWirelessOverloadedControllerBlockEntity controller)) return;
+        controller.setFeToAeEnabled(enabled);
+        broadcastChanges();
+    }
+    @Override public void broadcastChanges() {
+        refreshFeToAe();
+        super.broadcastChanges();
+    }
     public void clientConfigure(UUID id) { sendClientAction(CONFIGURE_DEVICE, id); }
     public ManagementQuery initialQuery() { return initialQuery; }
     public ManagementSnapshot initialSnapshot() { return initialSnapshot; }
