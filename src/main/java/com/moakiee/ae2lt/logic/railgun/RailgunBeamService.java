@@ -20,20 +20,14 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
-import appeng.api.config.Actionable;
-import appeng.api.networking.IGrid;
-import appeng.api.networking.security.IActionSource;
-
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.config.AE2LTCommonConfig;
 import com.moakiee.ae2lt.config.RailgunDefaults;
-import com.moakiee.ae2lt.device.energy.LightningCompensationPolicy;
 import com.moakiee.ae2lt.item.railgun.ElectromagneticRailgunItem;
 import com.moakiee.ae2lt.item.railgun.RailgunChargeTier;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleEntries;
 import com.moakiee.ae2lt.item.railgun.RailgunStructuralCore;
 import com.moakiee.ae2lt.item.railgun.RailgunSettings;
-import com.moakiee.ae2lt.me.key.LightningKey;
 import com.moakiee.ae2lt.network.NetworkHandler;
 import com.moakiee.ae2lt.network.railgun.RailgunBeamChainFxPacket;
 import com.moakiee.ae2lt.network.railgun.RailgunBeamUpdatePacket;
@@ -53,13 +47,13 @@ public final class RailgunBeamService {
         private final InteractionHand hand;
         private int lastSettleTick;
         private int lastChainTick;
-        private int settleCount;
+        private ItemStack paidStack = ItemStack.EMPTY;
+        private int completedHvSettles;
 
         BeamState(InteractionHand hand, int now) {
             this.hand = hand;
             this.lastSettleTick = now;
             this.lastChainTick = now;
-            this.settleCount = 0;
         }
         public InteractionHand hand() { return hand; }
     }
@@ -123,7 +117,6 @@ public final class RailgunBeamService {
                 continue;
             }
             s.lastSettleTick = player.tickCount;
-            s.settleCount++;
             boolean cont = settle((ServerLevel) player.level(), player, stack, s, chainThrottle);
             if (!cont) {
                 it.remove();
@@ -139,101 +132,29 @@ public final class RailgunBeamService {
             return false;
         }
         RailgunModuleEntries mods = stack.getOrDefault(ModDataComponents.RAILGUN_MODULE_ENTRIES.get(), RailgunModuleEntries.EMPTY);
-        var bound = RailgunBinding.resolve(stack, player);
-        if (!bound.success()) {
-            RailgunFireService.sendFail(player, RailgunBinding.failKey(bound.failure()));
-            return false;
-        }
-        IGrid grid = bound.grid();
         RailgunSettings settings = stack.getOrDefault(ModDataComponents.RAILGUN_SETTINGS.get(), RailgunSettings.DEFAULT);
         boolean allowPlayerTargets = settings.allowsPlayerTargets(AE2LTCommonConfig.railgunDamagePlayers());
 
         RailgunBeamProfile profile = RailgunBeamProfile.resolve(mods, settings);
-        long feCost = profile.feCost();
-        IActionSource src = IActionSource.ofPlayer(player);
-
-        LightningKey primaryKey = profile.lightningKey();
-        long primaryNeeded = profile.lightningForSettle(s.settleCount);
-        String failKey = profile.failureKey();
-
-        // SIMULATE phase: prove we can afford the shot, without committing anything,
-        // so a later failure cannot leave FE deducted but ammo missing.
-        long primaryAvail = 0L;
-        long compensationHvNeeded = 0L;
-        if (primaryNeeded > 0L) {
-            primaryAvail = grid.getStorageService().getInventory().extract(
-                    primaryKey, primaryNeeded, Actionable.SIMULATE, src);
-            if (primaryAvail < primaryNeeded) {
-                int ratio = profile.ehv() ? LightningCompensationPolicy.bestRatio(mods.capabilities()) : 0;
-                if (ratio <= 0) {
-                    RailgunFireService.sendFail(player, failKey);
-                    return false;
-                }
-                // Plan only the EHV shortfall, then prove the actual HV payment.
-                // The shared policy rejects overflow instead of allowing a capped underpayment.
-                var payment = LightningCompensationPolicy.plan(0L, primaryNeeded, Long.MAX_VALUE, primaryAvail, ratio);
-                compensationHvNeeded = payment.highVoltageToConsume();
-                if (!payment.canPay() || grid.getStorageService().getInventory().extract(
-                        LightningKey.HIGH_VOLTAGE, compensationHvNeeded, Actionable.SIMULATE, src) < compensationHvNeeded) {
-                    RailgunFireService.sendFail(player, "ae2lt.railgun.fail.no_compensation_hv");
-                    return false;
-                }
-            }
-        }
-
-        RailgunEnergyBuffer.refillFromNetwork(
-                stack,
-                player,
-                Math.max(0L, feCost - RailgunEnergyBuffer.read(stack)));
-        if (!RailgunEnergyBuffer.tryConsume(stack, player, feCost)) {
-            RailgunFireService.sendFail(player, "ae2lt.railgun.fail.no_fe");
+        // Count successful HV pulses on this stack. A fresh trigger, weapon swap or
+        // switch back from EHV starts a new paid interval at pulse zero.
+        int completed = s.paidStack == stack ? s.completedHvSettles : 0;
+        if (!RailgunPayment.tryPay(player, stack, mods, profile.lightningKey(),
+                profile.lightningForSettle(completed), profile.feCost())) {
             return false;
         }
-
-        // MODULATE phase: actually deduct. After a successful SIMULATE in the same
-        // tick this should always succeed; if it doesn't, roll back everything we
-        // committed (FE + any earlier ammo extracted this settle).
-        if (primaryNeeded > 0L) {
-            long takePrimary = Math.min(primaryAvail, primaryNeeded);
-            long gotPrimary = (takePrimary > 0L)
-                    ? grid.getStorageService().getInventory().extract(primaryKey, takePrimary, Actionable.MODULATE, src)
-                    : 0L;
-            if (gotPrimary < takePrimary) {
-                if (gotPrimary > 0L) {
-                    grid.getStorageService().getInventory().insert(primaryKey, gotPrimary, Actionable.MODULATE, src);
-                }
-                RailgunEnergyBuffer.refund(stack, feCost);
-                RailgunFireService.sendFail(player, failKey);
-                return false;
-            }
-            if (compensationHvNeeded > 0L) {
-                long gotHv = grid.getStorageService().getInventory().extract(
-                        LightningKey.HIGH_VOLTAGE, compensationHvNeeded, Actionable.MODULATE, src);
-                if (gotHv < compensationHvNeeded) {
-                    if (gotPrimary > 0L) {
-                        grid.getStorageService().getInventory().insert(primaryKey, gotPrimary, Actionable.MODULATE, src);
-                    }
-                    if (gotHv > 0L) {
-                        grid.getStorageService().getInventory().insert(LightningKey.HIGH_VOLTAGE, gotHv, Actionable.MODULATE, src);
-                    }
-                    RailgunEnergyBuffer.refund(stack, feCost);
-                    RailgunFireService.sendFail(player, "ae2lt.railgun.fail.no_compensation_hv");
-                    return false;
-                }
-            }
-        }
+        s.paidStack = stack;
+        s.completedHvSettles = profile.ehv() ? 0 : completed + 1;
 
         // Raycast & damage
         BeamTrace trace = traceBeam(level, player, allowPlayerTargets, mods);
         EntityHitResult ehr = trace.entityHit();
         DamageContext ctx = DamageContext.buildBeam(player, mods, level, allowPlayerTargets, profile.damage());
-        LivingEntity chainAnchor = null;
+        Entity target = ehr != null ? ehr.getEntity() : null;
 
-        if (ehr != null) {
-            Entity target = ehr.getEntity();
+        if (target != null) {
             DamageSource ds = beamDamageSource(level, player, profile.ehv());
             if (target instanceof LivingEntity primary) {
-                chainAnchor = primary;
                 double armorReduction = DamageContext.effectiveArmorReduction(primary);
                 double finalDamage = DamageContext.finalDamage(
                         ctx.firstDamage(), ctx.bypassRatio(), armorReduction);
@@ -249,18 +170,15 @@ public final class RailgunBeamService {
             }
         }
 
-        // The ordinary beam's chain cadence is independent of direct entity contact.
-        // A living primary remains the anchor when present; otherwise the block/entity/miss
-        // endpoint itself searches for the nearest legal target and starts one chain.
+        // Only a block hit or miss may start a fresh search from the endpoint.
+        // An ineligible direct target must not relay the beam to nearby mobs.
         if (settings.chainDamage() && player.tickCount - s.lastChainTick >= chainThrottle) {
             s.lastChainTick = player.tickCount;
-            Vec3 chainOrigin;
-            List<RailgunChainResolver.Hit> chain;
-            if (chainAnchor != null) {
-                chainOrigin = lockedTargetPoint(chainAnchor);
-                chain = RailgunChainResolver.resolveChain(level, player, chainAnchor, ctx);
-            } else {
-                chainOrigin = trace.endPoint();
+            Vec3 chainOrigin = trace.endPoint();
+            List<RailgunChainResolver.Hit> chain = List.of();
+            if (target instanceof LivingEntity primary) {
+                chain = RailgunChainResolver.resolveChain(level, player, primary, ctx);
+            } else if (target == null) {
                 chain = RailgunChainResolver.resolveChainFromPoint(level, player, chainOrigin, ctx);
             }
             // Pass HV as the "tier" sentinel — ordinary-beam chains never carry execution.

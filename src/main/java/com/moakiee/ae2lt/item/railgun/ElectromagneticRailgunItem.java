@@ -25,9 +25,9 @@ import appeng.api.implementations.menuobjects.IMenuItem;
 import appeng.api.implementations.menuobjects.ItemMenuHost;
 import appeng.menu.locator.ItemMenuHostLocator;
 
-import com.moakiee.ae2lt.config.RailgunDefaults;
 import com.moakiee.ae2lt.device.DeviceItem;
 import com.moakiee.ae2lt.device.DeviceKind;
+import com.moakiee.ae2lt.logic.railgun.RailgunChargeService;
 import com.moakiee.ae2lt.logic.railgun.RailgunEnergyBuffer;
 import com.moakiee.ae2lt.logic.railgun.RailgunFireService;
 import com.moakiee.ae2lt.menu.railgun.RailgunHost;
@@ -67,8 +67,8 @@ public class ElectromagneticRailgunItem extends Item implements IMenuItem, Devic
             return InteractionResultHolder.fail(stack);
         }
         player.startUsingItem(hand);
-        if (!level.isClientSide) {
-            stack.set(ModDataComponents.RAILGUN_CHARGE_TICKS.get(), 0L);
+        if (player instanceof ServerPlayer serverPlayer && player.getUseItem() == stack) {
+            RailgunChargeService.begin(serverPlayer, stack);
         }
         return new InteractionResultHolder<>(InteractionResult.CONSUME, stack);
     }
@@ -104,54 +104,23 @@ public class ElectromagneticRailgunItem extends Item implements IMenuItem, Devic
 
     @Override
     public void onUseTick(Level level, LivingEntity user, ItemStack stack, int remaining) {
-        if (level.isClientSide) {
-            return;
+        if (user instanceof ServerPlayer player) {
+            RailgunChargeService.tick(player, stack);
         }
-        if (!(user instanceof ServerPlayer player)) {
-            return;
-        }
-        if (!hasOverloadCoreModule(stack)) {
-            stack.remove(ModDataComponents.RAILGUN_CHARGE_TICKS.get());
-            player.stopUsingItem();
-            player.displayClientMessage(Component.translatable("ae2lt.railgun.core_required"), true);
-            return;
-        }
-        long current = stack.getOrDefault(ModDataComponents.RAILGUN_CHARGE_TICKS.get(), 0L);
-        RailgunChargeTier chargingTier = chargingCostTier(current);
-        long chargeCost = RailgunEnergyRules.chargeCostPerTickFe(chargingTier);
-        refillMissingFe(stack, player, chargeCost);
-        if (!RailgunEnergyBuffer.tryConsume(stack, player, chargeCost)) {
-            stack.remove(ModDataComponents.RAILGUN_CHARGE_TICKS.get());
-            player.stopUsingItem();
-            player.displayClientMessage(Component.translatable("ae2lt.railgun.fail.no_fe"), true);
-            return;
-        }
-        // ACCEL module step-up: each module adds +1 charge-ticks per real tick.
-        //   0 modules → +1 / tick (baseline)
-        //   1 module  → +2 / tick (2× speed)
-        //   2 modules → +3 / tick (3× speed)
-        // Thresholds (RailgunDefaults.CHARGE_TICKS_TIER1/2/3) stay fixed in
-        // "charge units"; only the rate of accumulation changes.
-        RailgunModuleEntries mods = stack.getOrDefault(
-                ModDataComponents.RAILGUN_MODULE_ENTRIES.get(), RailgunModuleEntries.EMPTY);
-        long step = 1L + RailgunFireService.countAccelerationModules(mods);
-        stack.set(ModDataComponents.RAILGUN_CHARGE_TICKS.get(), current + step);
     }
 
     @Override
     public void releaseUsing(ItemStack stack, Level level, LivingEntity user, int timeLeft) {
-        if (level.isClientSide || !(user instanceof ServerPlayer player) || !(level instanceof ServerLevel sl)) {
-            stack.remove(ModDataComponents.RAILGUN_CHARGE_TICKS.get());
-            return;
+        if (user instanceof ServerPlayer player && level instanceof ServerLevel sl) {
+            RailgunFireService.releaseCharged(sl, player, stack);
         }
-        long charged = stack.getOrDefault(ModDataComponents.RAILGUN_CHARGE_TICKS.get(), 0L);
-        stack.remove(ModDataComponents.RAILGUN_CHARGE_TICKS.get());
-        RailgunModuleEntries mods = stack.getOrDefault(ModDataComponents.RAILGUN_MODULE_ENTRIES.get(), RailgunModuleEntries.EMPTY);
-        RailgunChargeTier tier = RailgunFireService.tierForCharge(charged, mods);
-        if (tier == RailgunChargeTier.HV) {
-            return;
+    }
+
+    @Override
+    public void onStopUsing(ItemStack stack, LivingEntity user, int count) {
+        if (user instanceof ServerPlayer player) {
+            RailgunChargeService.finish(player, stack);
         }
-        RailgunFireService.fireCharged(sl, player, stack, tier, charged);
     }
 
     @Override
@@ -197,27 +166,7 @@ public class ElectromagneticRailgunItem extends Item implements IMenuItem, Devic
                 RailgunModuleEntries.EMPTY).hasCore();
     }
 
-    private static RailgunChargeTier chargingCostTier(long current) {
-        if (current >= RailgunDefaults.CHARGE_TICKS_TIER3) {
-            return RailgunChargeTier.EHV3;
-        }
-        if (current >= RailgunDefaults.CHARGE_TICKS_TIER2) {
-            return RailgunChargeTier.EHV2;
-        }
-        return RailgunChargeTier.EHV1;
-    }
-
     private static void refillFromBoundNetwork(ItemStack stack, ServerPlayer player) {
         RailgunEnergyBuffer.refillFromNetwork(stack, player, Long.MAX_VALUE);
-    }
-
-    private static void refillMissingFe(ItemStack stack, ServerPlayer player, long required) {
-        if (required <= 0L) {
-            return;
-        }
-        RailgunEnergyBuffer.refillFromNetwork(
-                stack,
-                player,
-                Math.max(0L, required - RailgunEnergyBuffer.read(stack)));
     }
 }
