@@ -128,24 +128,34 @@ public final class PhaseResolver {
                 missing.add(Component.literal(requiredModule));
             }
         }
-        Map<String, String> options = Map.of();
-        if (gear.armor()) options = validateOptions(projected, registries, target.options(), missing);
-        if ((gear == Gear.TOOL || gear == Gear.GUN) && !target.options().isEmpty()) {
-            if (ModItems.MYTHIC_MODULE != null) options = MythicIntegration.resolve(gear, tool, target.options(), ModuleInventory.expanded(stock), missing);
-            else missing.add(Component.literal("Apotheosis"));
+        var options = new LinkedHashMap<String, String>();
+        if (gear.armor()) options.putAll(validateOptions(projected, registries, target.options(), missing));
+        if (target.options().keySet().stream().anyMatch(ModuleInventory::mythicOption)) {
+            if (ModItems.MYTHIC_MODULE == null) missing.add(Component.literal("Apotheosis"));
+            else if (MythicIntegration.nativeArmorUpgrades(stack)) missing.add(PhaseSession.tr("native_armor"));
+            else options.putAll(MythicIntegration.resolve(gear, tool, target.options(), ModuleInventory.expanded(stock), missing));
         }
         var actual = new Setup(tool, target.modules(), options, target.gun());
         var levels = PhaseEnchantments.resolve(gear, tool, books, local, PhaseEnchantments.tagEnchantments(stack));
+        double lowerBound = minimumA(levels, constant);
+        if (gear == Gear.TOOL && !constant && !options.isEmpty() && ModItems.MYTHIC_MODULE != null) {
+            ModDataComponents.TIANGONG.set(projected, tool);
+            ModDataComponents.PHASE_ENCHANTMENTS.set(projected, levels);
+            MythicIntegration.publish(projected, gear, tool, options);
+            lowerBound = ToolSettings.minimumA(projected.getEnchantmentLevel(Enchantments.BLOCK_EFFICIENCY), false);
+        }
         return new Result(actual, levels,
                 ModDataComponents.CELESTWEAVE_MODULES.getOrDefault(projected, CelestweaveModuleContainer.EMPTY),
-                RailgunModuleStorage.entryData(projected), missing, minimumA(levels, constant));
+                RailgunModuleStorage.entryData(projected), missing, lowerBound);
     }
 
     private static Map<String, String> validateOptions(ItemStack stack, HolderLookup.Provider registries,
                                                        Map<String, String> requested, List<Component> missing) {
         var actual = new LinkedHashMap<String, String>();
         var normalized = new LinkedHashMap<String, String>();
-        requested.forEach((key, value) -> normalized.put(PhaseProjection.option(key), value));
+        requested.forEach((key, value) -> {
+            if (!ModuleInventory.mythicOption(key)) normalized.put(PhaseProjection.option(key), value);
+        });
         for (var sub : CelestweaveArmorState.collectSubmodules(stack, registries)) {
             String id = PhaseProjection.family(sub.id());
             if (normalized.containsKey(id)) actual.put(id, Boolean.toString(Boolean.parseBoolean(normalized.get(id))));
@@ -210,10 +220,7 @@ public final class PhaseResolver {
         Setup actual = result.actual();
         ModDataComponents.PHASE_ENCHANTMENTS.set(stack, result.levels());
         if (gear == Gear.TOOL) ModDataComponents.TIANGONG.set(stack, result.mining());
-        if (gear == Gear.TOOL || gear == Gear.GUN) {
-            if (ModItems.MYTHIC_MODULE != null)
-                MythicIntegration.publish(stack, gear, actual.tool(), actual.options());
-        }
+        if (ModItems.MYTHIC_MODULE != null) MythicIntegration.publish(stack, gear, actual.tool(), actual.options());
         if (gear.armor()) {
             ModDataComponents.PHASE_ARMOR.set(stack, result.armor());
             for (var sub : CelestweaveArmorState.collectSubmodules(stack, registries)) {

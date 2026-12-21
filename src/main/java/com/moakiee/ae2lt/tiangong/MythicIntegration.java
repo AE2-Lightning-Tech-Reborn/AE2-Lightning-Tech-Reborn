@@ -13,9 +13,12 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -32,9 +35,9 @@ import dev.shadowsoffire.apotheosis.adventure.socket.SocketHelper;
 import dev.shadowsoffire.apotheosis.adventure.socket.SocketedGems;
 import dev.shadowsoffire.apotheosis.adventure.socket.gem.GemInstance;
 import dev.shadowsoffire.apotheosis.adventure.socket.gem.GemRegistry;
-import dev.shadowsoffire.apotheosis.adventure.socket.gem.cutting.GemCuttingMenu;
 import dev.shadowsoffire.placebo.reload.DynamicHolder;
 
+import com.moakiee.ae2lt.celestweave.BaseCelestweaveArmorItem;
 import com.moakiee.ae2lt.item.railgun.ElectromagneticRailgunItem;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
@@ -45,10 +48,11 @@ import com.moakiee.ae2lt.tiangong.PhaseProfile.Setup;
 /** Optional projection of phase selections into Apotheosis 7.x native item tags (1.20.1). */
 public final class MythicIntegration {
     private static final ResourceLocation MYTHIC = new ResourceLocation("apotheosis", "mythic");
-    private static final int SLOTS = 5;
+    private static final int SLOTS = 4;
     private static final String LEVEL = "mythic_level";
     private static final String SOCKET_COUNT = "mythic_socket_count";
-    private static final int BASE_SOCKETS = 4;
+    private static final int UPGRADE_SIGILS = 64;
+    private static final int UPGRADE_LEVELS = 600;
 
     private MythicIntegration() {}
 
@@ -60,15 +64,29 @@ public final class MythicIntegration {
         return stack.is(Adventure.Items.GEM.get()) && GemInstance.unsocketed(stack).isValidUnsocketed();
     }
 
+    static boolean uniqueGem(ItemStack stack) {
+        return isGem(stack) && GemInstance.unsocketed(stack).gem().get().isUnique();
+    }
+
+    static boolean nativeArmorUpgrades(ItemStack stack) {
+        if (!(stack.getItem() instanceof BaseCelestweaveArmorItem) || ModDataComponents.MYTHIC_PLAN.has(stack)) return false;
+        var afx = stack.getTagElement(AffixHelper.AFFIX_DATA);
+        if (afx == null) return false;
+        return !afx.getCompound(AffixHelper.AFFIXES).isEmpty()
+                || !afx.getString(AffixHelper.RARITY).isEmpty()
+                || afx.getInt(SocketHelper.SOCKETS) > 0
+                || !afx.getList(SocketHelper.GEMS, Tag.TAG_COMPOUND).isEmpty();
+    }
+
     private static ItemStack module(List<ItemStack> stock) {
         if (ModItems.MYTHIC_MODULE == null) return ItemStack.EMPTY;
         for (var stack : stock) if (stack.is(ModItems.MYTHIC_MODULE.get())) return stack;
         return ItemStack.EMPTY;
     }
 
-    private static ItemStack sample(Form form) {
-        if (form == Form.RAILGUN) return Items.NETHERITE_AXE.getDefaultInstance();
-        return form.item().getDefaultInstance();
+    private static ItemStack sample(Item form) {
+        if (form instanceof ElectromagneticRailgunItem) return Items.NETHERITE_AXE.getDefaultInstance();
+        return form.getDefaultInstance();
     }
 
     private static int categoryPriority(LootCategory cat) {
@@ -79,26 +97,26 @@ public final class MythicIntegration {
     static Form compatibilityForm(ToolSettings tool) {
         if (tool.form() != Form.AUTO) return tool.form();
         return java.util.stream.Stream.concat(tool.mining().stream(), tool.use().stream()).distinct()
-                .filter(form -> !LootCategory.forItem(sample(form)).isNone())
-                .min(Comparator.comparingInt(form -> categoryPriority(LootCategory.forItem(sample(form)))))
+                .filter(form -> !LootCategory.forItem(sample(form.item())).isNone())
+                .min(Comparator.comparingInt(form -> categoryPriority(LootCategory.forItem(sample(form.item())))))
                 .orElse(Form.WRENCH);
     }
 
     public static LootCategory category(ToolSettings tool) {
-        return category(compatibilityForm(tool));
+        return category(compatibilityForm(tool).item());
     }
 
-    private static LootCategory category(Form form) {
-        if (form == Form.RAILGUN) return LootCategory.HEAVY_WEAPON;
+    private static LootCategory category(Item form) {
+        if (form instanceof ElectromagneticRailgunItem) return LootCategory.HEAVY_WEAPON;
         return LootCategory.forItem(sample(form));
     }
 
     public static LootCategory categoryForRailgun() {
-        return category(Form.RAILGUN);
+        return category(Form.RAILGUN.item());
     }
 
-    private static Form formFor(Gear gear, ToolSettings tool) {
-        return gear == Gear.GUN ? Form.RAILGUN : compatibilityForm(tool);
+    private static Item formFor(Gear gear, ToolSettings tool) {
+        return gear == Gear.TOOL ? compatibilityForm(tool).item() : gear.item();
     }
 
     private static boolean supportedRailgunAffix(String key) {
@@ -117,7 +135,7 @@ public final class MythicIntegration {
         };
     }
 
-    private static Map<AffixType, Integer> limits(Form form) {
+    private static Map<AffixType, Integer> limits(Item form) {
         var limits = new EnumMap<AffixType, Integer>(AffixType.class);
         var rarity = RarityRegistry.INSTANCE.holder(MYTHIC);
         if (rarity.isBound()) {
@@ -130,8 +148,8 @@ public final class MythicIntegration {
         return limits;
     }
 
-    private static AffixInstance affix(Form form, String key, int level) {
-        if (form == Form.RAILGUN && !supportedRailgunAffix(key)) return null;
+    private static AffixInstance affix(Item form, String key, int level) {
+        if (form instanceof ElectromagneticRailgunItem && !supportedRailgunAffix(key)) return null;
         if (level < 1 || level > 5) return null;
         var id = ResourceLocation.tryParse(key.substring(6));
         if (id == null) return null;
@@ -168,6 +186,10 @@ public final class MythicIntegration {
     }
 
     static GemInstance gem(Form form, String id, int slot) {
+        return gem(form.item(), id, slot);
+    }
+
+    private static GemInstance gem(Item form, String id, int slot) {
         var gemStack = gemStackFromId(id);
         if (gemStack.isEmpty()) return null;
         var instance = GemInstance.socketed(category(form), gemStack);
@@ -175,6 +197,7 @@ public final class MythicIntegration {
     }
 
     private static boolean knownGem(String id, int slot) {
+        for (var gear : Gear.values()) if (gear.armor() && gem(gear.item(), id, slot) != null) return true;
         for (Form form : Form.values()) {
             if (gem(form, id, slot) != null) return true;
         }
@@ -182,17 +205,16 @@ public final class MythicIntegration {
     }
 
     private static boolean knownAffix(String key, int level) {
+        for (var gear : Gear.values()) if (gear.armor() && affix(gear.item(), key, level) != null) return true;
         for (Form form : Form.values()) {
-            if (affix(form, key, level) != null) return true;
+            if (affix(form.item(), key, level) != null) return true;
         }
         return false;
     }
 
     static int socketCount(ItemStack module) {
         if (module.isEmpty() || ModItems.MYTHIC_MODULE == null || !module.is(ModItems.MYTHIC_MODULE.get())) return 0;
-        int base = ModDataComponents.MYTHIC_SOCKET_BASE.getOrDefault(module, BASE_SOCKETS);
-        int modifier = ModDataComponents.MYTHIC_SOCKET_MODIFIER.getOrDefault(module, 0);
-        return Mth.clamp(base + modifier, 0, SLOTS);
+        return SLOTS;
     }
 
     static Component gemLabel(String id) {
@@ -201,12 +223,12 @@ public final class MythicIntegration {
         return stack.isEmpty() ? Component.literal(id) : stack.getHoverName();
     }
 
-    static Component affixLabel(Form form, String key, int rank) {
+    static Component affixLabel(Item form, String key, int rank) {
         int clamped = Mth.clamp(rank, 1, 5);
         var instance = affix(form, key, clamped);
         if (instance != null) return instance.getName(true);
         for (Form candidate : Form.values()) {
-            instance = affix(candidate, key, clamped);
+            instance = affix(candidate.item(), key, clamped);
             if (instance != null) return instance.getName(true);
         }
         return Component.literal(key);
@@ -221,8 +243,8 @@ public final class MythicIntegration {
     }
 
     static Component optionSummary(Gear gear, ToolSettings tool, String key, String value) {
-        if (key.equals(LEVEL) || key.equals(SOCKET_COUNT)) return null;
-        Form form = formFor(gear, tool);
+        if (key.startsWith("mythic_") || key.equals("gem/4")) return null;
+        var form = formFor(gear, tool);
         if (key.startsWith("gem/")) {
             int slot = key.length() == 5 && Character.isDigit(key.charAt(4)) ? key.charAt(4) - '0' + 1 : 0;
             var label = gemLabel(value);
@@ -237,7 +259,7 @@ public final class MythicIntegration {
 
     static Map<String, String> resolve(Gear gear, ToolSettings tool, Map<String, String> requested,
                                        List<ItemStack> stock, List<Component> missing) {
-        Form form = formFor(gear, tool);
+        var form = formFor(gear, tool);
         var module = module(stock);
         if (module.isEmpty()) {
             if (ModItems.MYTHIC_MODULE != null) missing.add(ModItems.MYTHIC_MODULE.get().getDescription());
@@ -316,7 +338,7 @@ public final class MythicIntegration {
                                              List<ItemStack> stock) {
         var module = module(stock);
         int maximum = module.isEmpty() ? 0 : ModDataComponents.MYTHIC_LEVEL.getOrDefault(module, 0) + 1;
-        Form form = formFor(gear, tool);
+        var form = formFor(gear, tool);
         var missing = new ArrayList<Component>();
         for (var entry : requested.entrySet()) {
             if (!entry.getKey().startsWith("affix/")) continue;
@@ -327,13 +349,14 @@ public final class MythicIntegration {
         return missing;
     }
 
-    private static void selectGems(Form form, Map<String, String> requested, List<ItemStack> stock,
+    private static void selectGems(Item form, Map<String, String> requested, List<ItemStack> stock,
                                    Map<String, String> result, List<Component> missing, int sockets) {
         if (requested.keySet().stream().noneMatch(k -> k.startsWith("gem/"))) return;
         var gems = new ArrayList<>(stock.stream().filter(MythicIntegration::isGem)
-                .sorted(Comparator.comparingInt(i -> GemInstance.unsocketed(i).rarity().get().ordinal())).toList());
+                .sorted(Comparator.comparingInt(i -> GemInstance.unsocketed(i).rarity().get().ordinal()))
+                .map(ItemStack::copy).toList());
         var unique = new HashSet<ResourceLocation>();
-        var slots = requested.keySet().stream().filter(k -> k.matches("gem/[0-4]"))
+        var slots = requested.keySet().stream().filter(k -> k.matches("gem/[0-3]"))
                 .sorted(Comparator.comparing(requested::get).reversed()).toList();
         for (var slot : slots) {
             String wanted = requested.get(slot);
@@ -351,14 +374,16 @@ public final class MythicIntegration {
             int at = wanted.lastIndexOf('@');
             int wantedOrdinal = at > 0 && wanted.substring(at + 1).matches("[0-9]+")
                     ? Integer.parseInt(wanted.substring(at + 1)) : Integer.MAX_VALUE;
-            for (var stack : gems) {
+            for (var iterator = gems.iterator(); iterator.hasNext();) {
+                var stack = iterator.next();
                 var instance = GemInstance.unsocketed(stack);
                 var id = instance.gem().getId();
                 if (!wanted.startsWith(id + "@") || wantedOrdinal > instance.rarity().get().ordinal()
                         || gem(form, gemId(stack), index) == null) continue;
                 if (instance.gem().get().isUnique() && !unique.add(id)) break;
                 result.put(slot, gemId(stack));
-                gems.remove(stack);
+                stack.shrink(1);
+                if (stack.isEmpty()) iterator.remove();
                 break;
             }
             if (!result.containsKey(slot)) missing.add(gemLabel(wanted));
@@ -366,12 +391,11 @@ public final class MythicIntegration {
     }
 
     static void publish(ItemStack stack, Gear gear, ToolSettings tool, Map<String, String> choices) {
-        if (choices.isEmpty()) {
-            ModDataComponents.MYTHIC_PLAN.remove(stack);
+        if (nativeArmorUpgrades(stack)) return;
+        if (!choices.containsKey(LEVEL)) {
             clearProjection(stack);
             return;
         }
-        ModDataComponents.MYTHIC_PLAN.remove(stack);
 
         var rarity = RarityRegistry.INSTANCE.holder(MYTHIC);
         int level = parseClamped(choices.get(LEVEL), 0, 4, 0);
@@ -382,7 +406,7 @@ public final class MythicIntegration {
         }
 
         var affixes = new LinkedHashMap<DynamicHolder<? extends Affix>, AffixInstance>();
-        Form form = gear == Gear.TOOL ? compatibilityForm(tool) : Form.RAILGUN;
+        var form = formFor(gear, tool);
         for (String key : choices.keySet()) {
             if (!key.startsWith("affix/")) continue;
             int rank = selectedRank(choices.get(key), level + 1);
@@ -408,11 +432,15 @@ public final class MythicIntegration {
             gems.add(gem.isValid() ? gem : GemInstance.EMPTY);
         }
         SocketHelper.setGems(stack, new SocketedGems(gems));
+        var summary = new CompoundTag();
+        summary.putInt(LEVEL, level);
+        ModDataComponents.MYTHIC_PLAN.set(stack, summary);
     }
 
     static void clearProjection(ItemStack stack) {
-        if (!(stack.getItem() instanceof TiangongItem)
+        if (!ModDataComponents.MYTHIC_PLAN.has(stack) && !(stack.getItem() instanceof TiangongItem)
                 && !(stack.getItem() instanceof ElectromagneticRailgunItem)) return;
+        ModDataComponents.MYTHIC_PLAN.remove(stack);
         stack.removeTagKey(AffixHelper.AFFIX_DATA);
     }
 
@@ -437,18 +465,17 @@ public final class MythicIntegration {
         }
         var affixNames = new ArrayList<Component>();
         var affixes = AffixHelper.getAffixes(stack);
-        float maxLevel = 0f;
         if (!affixes.isEmpty()) {
             for (var entry : affixes.entrySet().stream()
                     .sorted(Comparator.comparing(e -> e.getKey().getId().toString())).toList()) {
                 var af = entry.getValue();
                 if (af == null || !af.isValid()) continue;
-                if (af.level() > maxLevel) maxLevel = af.level();
                 affixNames.add(af.getName(true));
             }
         }
         if (activeGems > 0 || !affixNames.isEmpty()) {
-            int percent = maxLevel > 0f ? Mth.clamp(Math.round(maxLevel * 100f), 20, 100) : 0;
+            var tag = ModDataComponents.MYTHIC_PLAN.get(stack);
+            int percent = (Mth.clamp(tag != null ? tag.getInt(LEVEL) : 0, 0, 4) + 1) * 20;
             int displaySockets = Math.max(sockets, activeGems);
             out.add(Component.literal("  ")
                     .append(tr("tooltip.mythic_header", percent, activeGems, displaySockets, affixNames.size()))
@@ -463,8 +490,7 @@ public final class MythicIntegration {
     }
 
     static void rows(PhaseSession s, PhaseRows menu) {
-        Gear gear = s.station != null && s.gear != Gear.GUN ? Gear.TOOL : s.gear;
-        if (gear != Gear.TOOL && gear != Gear.GUN) return;
+        Gear gear = s.gear;
         var stock = s.station == null ? s.context.stock(gear) : s.context.bank.originals;
         var module = s.workbench == null ? module(stock) : forgeModule(s);
         if (module.isEmpty()) return;
@@ -478,7 +504,7 @@ public final class MythicIntegration {
     }
 
     static void affixRowsForWheel(PhaseSession s, PhaseRows menu, Gear gear) {
-        if (gear != Gear.TOOL && gear != Gear.GUN || !s.context.usable(gear)) return;
+        if (!s.context.usable(gear)) return;
         var module = module(s.context.stock(gear));
         if (module.isEmpty()) return;
         int level = ModDataComponents.MYTHIC_LEVEL.getOrDefault(module, 0);
@@ -492,13 +518,22 @@ public final class MythicIntegration {
         var config = setup.options();
         var form = formFor(gear, setup.tool());
         int sockets = socketCount(module);
-        // At a workstation these rows upgrade the module and refine gems; elsewhere they socket them.
         boolean forge = s.station != null;
-        var page = forge ? Page.FORGE : Page.MODULES;
-        int count = (int) config.keySet().stream().filter(k -> k.matches("gem/[0-4]"))
-                .filter(k -> Integer.parseInt(k.substring(4)) < sockets).count();
+        var page = forge ? Page.FORGE : Page.MYTHIC;
+        int count = (int) config.keySet().stream().filter(k -> k.matches("gem/[0-3]")).count();
+        var cost = tr("strength_hint", UPGRADE_SIGILS, UPGRADE_LEVELS);
         Predicate<Request> upgrade = !manage || level >= 4 ? null : r -> {
-            var preview = tr("strength_preview", (level + 1) * 20, (level + 2) * 20).copy();
+            if (!s.manages() || !s.context.bank.originals.contains(module)
+                    || ModDataComponents.MYTHIC_LEVEL.getOrDefault(module, 0) != level) return false;
+            var inventory = s.player.getInventory();
+            var sigil = Adventure.Items.SIGIL_OF_ENHANCEMENT.get();
+            int available = inventory.items.stream().filter(stack -> stack.is(sigil)).mapToInt(ItemStack::getCount).sum();
+            int levels = s.player.experienceLevel;
+            var preview = tr("strength_preview", (level + 1) * 20, (level + 2) * 20).copy()
+                    .append("\n").append(cost).append("\n").append(tr("strength_available", available, levels));
+            boolean insufficient = available < UPGRADE_SIGILS || levels < UPGRADE_LEVELS;
+            var missing = tr("strength_missing", Math.max(0, UPGRADE_SIGILS - available), Math.max(0, UPGRADE_LEVELS - levels));
+            if (insufficient) preview.append("\n").append(missing);
             for (var key : config.keySet()) {
                 if (!key.startsWith("affix/")) continue;
                 String selection = config.get(key);
@@ -510,17 +545,16 @@ public final class MythicIntegration {
                 preview.append("\n").append(current.getDescription()).append(" → ")
                         .append(upgraded.getDescription());
             }
-            int pearlSlot = s.player.getInventory().findSlotMatchingItem(Adventure.Items.MYTHIC_MATERIAL.get().getDefaultInstance());
-            if (pearlSlot < 0) preview.append("\n").append(tr("pearl_missing"));
             if (!s.confirm("strength", preview)) return false;
-            int slot = s.player.getInventory().findSlotMatchingItem(Adventure.Items.MYTHIC_MATERIAL.get().getDefaultInstance());
-            if (slot < 0) {
-                s.status = tr("pearl_missing");
+            if (insufficient) {
+                s.status = missing;
                 return false;
             }
-            if (!s.context.bank.originals.contains(module)
-                    || ModDataComponents.MYTHIC_LEVEL.getOrDefault(module, 0) != level) return false;
-            s.player.getInventory().removeItem(slot, 1);
+            int remaining = UPGRADE_SIGILS;
+            for (int slot = 0; slot < inventory.items.size() && remaining > 0; slot++) {
+                if (inventory.items.get(slot).is(sigil)) remaining -= inventory.removeItem(slot, remaining).getCount();
+            }
+            s.player.setExperienceLevels(levels - UPGRADE_LEVELS);
             ModDataComponents.MYTHIC_LEVEL.set(module, level + 1);
             s.context.bank.revision++;
             for (var member : s.player.server.getPlayerList().getPlayers()) PhaseRuntime.refresh(member);
@@ -528,47 +562,20 @@ public final class MythicIntegration {
             return true;
         };
         menu.line(page, "myth", module.getItem(), tr("myth", (level + 1) * 20, count, sockets))
-                .hint(tr(level == 4 ? "max_strength" : manage ? "strength_hint" : "strength_station")).state(1)
+                .hint(level >= 4 ? tr("max_strength") : manage ? cost : tr("strength_station")).state(1)
                 .button("upgrade", upgrade).add();
-        int socketBase = ModDataComponents.MYTHIC_SOCKET_BASE.getOrDefault(module, BASE_SOCKETS);
-        int socketModifier = ModDataComponents.MYTHIC_SOCKET_MODIFIER.getOrDefault(module, 0);
-        Predicate<Request> socketUpgrade = !manage || sockets >= SLOTS ? null : r -> {
-            int sigil = s.player.getInventory().findSlotMatchingItem(
-                    Adventure.Items.SIGIL_OF_SOCKETING.get().getDefaultInstance());
-            if (sigil < 0) {
-                s.status = tr("socket_sigil_missing");
-                return false;
-            }
-            var preview = tr("socket_preview", sockets, sockets + 1);
-            if (!s.confirm("socket" + sockets, preview)) return false;
-            if (!s.context.bank.originals.contains(module) || socketCount(module) != sockets
-                    || ModDataComponents.MYTHIC_SOCKET_BASE.getOrDefault(module, BASE_SOCKETS) != socketBase
-                    || ModDataComponents.MYTHIC_SOCKET_MODIFIER.getOrDefault(module, 0) != socketModifier
-                    || ModDataComponents.MYTHIC_SOCKET_MODIFIER.getOrDefault(module, 0) >= 1) return false;
-            s.player.getInventory().removeItem(sigil, 1);
-            ModDataComponents.MYTHIC_SOCKET_MODIFIER.set(module, socketModifier + 1);
-            s.context.bank.revision++;
-            for (var member : s.player.server.getPlayerList().getPlayers()) PhaseRuntime.refresh(member);
-            PhaseRuntime.notifyRestored(s.player.server, s.owner, s.context.bank);
-            return true;
-        };
-        menu.line(page, "myth", Adventure.Items.SIGIL_OF_SOCKETING.get(), tr("socket_count", sockets, SLOTS))
-                .hint(tr(sockets >= SLOTS ? "max_sockets" : forge ? "socket_upgrade_hint" : "strength_station"))
-                .state(sockets == SLOTS ? 1 : 0)
-                .button("socket", socketUpgrade).add();
+        if (forge) return;
         for (int i = 0; i < SLOTS; i++) {
             String key = "gem/" + i;
-            if (forge || !config.containsKey(key)) continue;
+            if (!config.containsKey(key)) continue;
             String id = config.get(key);
             var instance = gem(form, id, i);
             var name = stock.stream().filter(MythicIntegration::isGem).filter(g -> gemId(g).equals(id))
                     .findFirst().map(ItemStack::getHoverName).orElse(Component.literal(id));
             var label = Component.literal((i + 1) + " · ").append(name);
-            boolean locked = i >= sockets;
-            if (locked) label.append(" · ").append(tr("socket_locked"));
-            else if (instance == null) label.append(" · ").append(tr("paused"));
-            menu.line(Page.MODULES, "sockets", Adventure.Items.GEM.get(), label).hint(tr("gem_remove"))
-                    .state(locked || instance == null ? 0 : 1).button("remove", r -> edit(s, setup, key, null)).add();
+            if (instance == null) label.append(" · ").append(tr("paused"));
+            menu.line(Page.MYTHIC, "sockets", Adventure.Items.GEM.get(), label).hint(tr("gem_remove"))
+                    .state(instance == null ? 0 : 1).button("remove", r -> edit(s, setup, key, null)).add();
         }
 
         // Group gems in storage by gem type, then expand rarities for the selected type.
@@ -599,7 +606,7 @@ public final class MythicIntegration {
                 var representative = distinctRarities.values().iterator().next();
                 var groupName = Component.translatable(representative.getDescriptionId());
                 var title = Component.literal(expanded ? "▾ " : "▸ ")
-                        .append(groupName).append(" ×" + stacks.size())
+                        .append(groupName).append(" ×" + stacks.stream().mapToInt(ItemStack::getCount).sum())
                         .append(" (" + distinctRarities.size() + ")");
                 if (!anyCompatible) title.append(" · ").append(tr("unsupported"));
                 menu.line(page, "gems", representative.getItem(), title).hint(tr("gem_group_hint"))
@@ -613,7 +620,7 @@ public final class MythicIntegration {
             for (var rarityEntry : distinctRarities.entrySet()) {
                 String id = rarityEntry.getKey();
                 var original = rarityEntry.getValue();
-                int total = (int) stacks.stream().filter(g -> gemId(g).equals(id)).count();
+                int total = stacks.stream().filter(g -> gemId(g).equals(id)).mapToInt(ItemStack::getCount).sum();
                 var instance = knownGem(id, 0) ? gem(form, id, 0) : null;
                 if (s.filterCompatibleGems && instance == null) continue;
                 // The button's position is the socket to replace; 0 takes the first free one.
@@ -634,14 +641,13 @@ public final class MythicIntegration {
                 var prefix = distinctRarities.size() > 1 ? "  " : "";
                 var title = Component.literal(prefix).append(original.getHoverName()).append(" ×" + total);
                 if (instance == null) title.append(" · ").append(knownGem(id, 0) ? tr("paused") : tr("unsupported"));
-                Predicate<Request> improve = !manage || total < 2 ? null : r -> improve(s, original);
-                var hint = tr(forge ? "gem_forge_hint" : "gem_hint").copy();
+                var hint = tr("gem_hint").copy();
                 if (instance != null) hint.append("\n").append(instance.getSocketBonusTooltip());
                 var line = menu.line(page, "gems", original.getItem(), title).hint(hint)
                         .state(instance == null ? -1 : 0);
-                if (!forge && add != null && !full) line.button("socket_gem", add);
-                if (!forge && add != null && full) for (int n = 1; n <= sockets; n++) line.menu("slot", n, add);
-                line.button("improve", improve).add();
+                if (add != null && !full) line.button("socket_gem", add);
+                if (add != null && full) for (int n = 1; n <= sockets; n++) line.menu("slot", n, add);
+                line.add();
             }
         }
     }
@@ -651,6 +657,11 @@ public final class MythicIntegration {
         var form = formFor(gear, setup.tool());
         int maximum = level + 1;
         var limits = limits(form);
+        int capacity = limits.values().stream().mapToInt(Integer::intValue).sum();
+        var enabled = config.entrySet().stream().filter(entry -> entry.getKey().startsWith("affix/"))
+                .map(entry -> affix(form, entry.getKey(), selectedRank(entry.getValue(), maximum)))
+                .filter(java.util.Objects::nonNull).toList();
+        if (!s.wheel) menu.line(Page.MYTHIC, "affix", module.getItem(), tr("affix_slots", enabled.size(), capacity)).add();
         for (var id : AffixRegistry.INSTANCE.getKeys().stream().sorted().toList()) {
             String key = "affix/" + id;
             boolean on = config.containsKey(key);
@@ -660,8 +671,7 @@ public final class MythicIntegration {
             var type = instance.affix().get().getType();
             int limit = limits.getOrDefault(type, 0);
             if (limit == 0) continue;
-            var selected = config.keySet().stream().filter(k -> k.startsWith("affix/"))
-                    .map(k -> affix(form, k, selectedRank(config.get(k), maximum))).filter(java.util.Objects::nonNull)
+            var selected = enabled.stream()
                     .filter(af -> af.affix().get().getType() == type)
                     .sorted(Comparator.comparing(af -> af.affix().getId())).toList();
             var title = tr(affixTypeKey(type)).copy().append(" " + selected.size() + "/" + limit + " · ")
@@ -720,7 +730,7 @@ public final class MythicIntegration {
             boolean crowded = !on && limit > 1 && selected.size() >= limit;
             if (crowded) for (int n = 0; n < selected.size(); n++)
                 hint.append("\n" + (n + 1) + " · ").append(selected.get(n).getName(true));
-            var line = menu.line(Page.MODULES, "affix", module.getItem(), title).hint(hint)
+            var line = menu.line(Page.MYTHIC, "affix", module.getItem(), title).hint(hint)
                     .click(r -> choose.test(with(r, "")));
             for (int n = 1; n <= maximum; n++) {
                 String value = Integer.toString(n);
@@ -756,72 +766,5 @@ public final class MythicIntegration {
         int index = session.forgeIndex;
         return index >= 0 && index < originals.size() && ModuleInventory.mythic(originals.get(index))
                 ? originals.get(index) : ItemStack.EMPTY;
-    }
-
-    static boolean improve(PhaseSession s, ItemStack first) {
-        var originals = s.context.bank.originals;
-        var module = s.workbench == null ? module(originals) : forgeModule(s);
-        if (module.isEmpty() || !s.manages()) return false;
-        boolean nested = !originals.contains(first);
-        var stock = nested ? ModuleInventory.slots(module) : originals;
-        if (nested) {
-            var firstCopy = first;
-            first = stock.stream().filter(item -> ItemStack.matches(item, firstCopy)).findFirst().orElse(ItemStack.EMPTY);
-            if (first.isEmpty()) return false;
-        }
-        var gem = GemInstance.unsocketed(first);
-        var selected = first;
-        var other = stock.stream().filter(item -> item != selected && isGem(item) && gemId(item).equals(gemId(selected))).findFirst();
-        if (other.isEmpty() || gem.isMaxRarity()) return false;
-        var player = s.player;
-        var materials = player.getInventory().items;
-        for (int recipeIdx = 0; recipeIdx < GemCuttingMenu.RECIPES.size(); recipeIdx++) {
-            var recipe = GemCuttingMenu.RECIPES.get(recipeIdx);
-            for (var left : materials) {
-                if (left.isEmpty() || !left.is(Adventure.Items.GEM_DUST.get())) continue;
-                for (var right : materials) {
-                    if (right == left || right.isEmpty() || !RarityRegistry.isMaterial(right.getItem())) continue;
-                    var gemCopy = first.copy();
-                    var leftCopy = left.copy();
-                    var botCopy = other.get().copy();
-                    var rightCopy = right.copy();
-                    if (!recipe.matches(gemCopy, leftCopy, botCopy, rightCopy)) continue;
-                    var output = recipe.getResult(gemCopy, leftCopy, botCopy, rightCopy);
-                    if (!isGem(output) || output.getCount() != 1) return false;
-                    recipe.decrementInputs(gemCopy, leftCopy, botCopy, rightCopy);
-                    int a = left.getCount() - leftCopy.getCount();
-                    int b = right.getCount() - rightCopy.getCount();
-                    String key = "upgrade" + gemId(first) + recipeIdx + PhaseResolver.id(left) + a + PhaseResolver.id(right) + b;
-                    var next = new ArrayList<>(stock);
-                    next.set(next.indexOf(first), output);
-                    if (nested) next.set(next.indexOf(other.get()), ItemStack.EMPTY);
-                    else next.remove(other.get());
-                    var message = tr("gem_upgrade", output.getHoverName(), left.getHoverName(), a, right.getHoverName(), b).copy();
-                    var preview = next;
-                    if (nested) {
-                        var replacement = module.copy();
-                        ModuleInventory.setContents(replacement, next);
-                        preview = new ArrayList<>(originals);
-                        preview.set(preview.indexOf(module), replacement);
-                    }
-                    if (!s.localForge()) message.append(" · ").append(PhaseImpact.preview(s, preview));
-                    if (!s.confirm(key, message)) return false;
-                    left.shrink(a);
-                    right.shrink(b);
-                    if (nested) ModuleInventory.setContents(module, next);
-                    else {
-                        stock.set(stock.indexOf(first), output);
-                        stock.remove(other.get());
-                    }
-                    s.context.bank.revision++;
-                    PhaseRuntime.recordDegradedAfterChange(player.getServer(), s.owner, s.context.bank);
-                    for (var member : player.getServer().getPlayerList().getPlayers()) PhaseRuntime.refresh(member);
-                    PhaseRuntime.notifyRestored(player.getServer(), s.owner, s.context.bank);
-                    return true;
-                }
-            }
-        }
-        s.status = tr("ingredients");
-        return false;
     }
 }

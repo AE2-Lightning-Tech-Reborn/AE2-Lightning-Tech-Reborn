@@ -188,7 +188,8 @@ public final class PhaseEnchantments {
     public static boolean mythicProtected(ItemStack stack) {
         return !stack.isEmpty() && (stack.getItem() instanceof TiangongItem
                 || stack.getItem() instanceof ElectromagneticRailgunItem
-                || stack.getItem() instanceof BaseCelestweaveArmorItem && ModDataComponents.PHASE_OWNER.has(stack));
+                || stack.getItem() instanceof BaseCelestweaveArmorItem && (ModDataComponents.PHASE_OWNER.has(stack)
+                || ModDataComponents.EQUIPPED_MYTHIC_MODULE.has(stack) || ModDataComponents.MYTHIC_PLAN.has(stack)));
     }
 
     @SubscribeEvent

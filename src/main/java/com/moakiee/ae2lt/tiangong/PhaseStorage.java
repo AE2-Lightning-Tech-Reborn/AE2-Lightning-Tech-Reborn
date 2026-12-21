@@ -109,18 +109,23 @@ public final class PhaseStorage extends SavedData {
             positions = saved;
         }
 
+        int allowance(ItemStack stack) {
+            if (!accepts(stack) || slotCount() > CAPACITY) return 0;
+            int count = originals.stream().filter(original -> original.is(stack.getItem())).mapToInt(ItemStack::getCount).sum();
+            return Math.max(0, PhaseProjection.limit(stack) - count);
+        }
+
         boolean canDeposit(ItemStack stack) {
-            if (originals.size() + unavailable.size() >= CAPACITY || !accepts(stack)) return false;
-            long count = originals.stream().filter(original -> original.is(stack.getItem())).count();
-            return count < PhaseProjection.limit(stack);
+            return allowance(stack) > 0 && (originals.size() + unavailable.size() < CAPACITY || originals.stream()
+                    .anyMatch(item -> ItemStack.isSameItemSameTags(item, stack) && item.getCount() < stack.getMaxStackSize()));
         }
 
         boolean canAdopt(List<ItemStack> incoming) {
             if (originals.size() + unavailable.size() + incoming.size() > CAPACITY) return false;
             var counts = new java.util.HashMap<net.minecraft.world.item.Item, Integer>();
-            for (var item : originals) counts.merge(item.getItem(), 1, Integer::sum);
+            for (var item : originals) counts.merge(item.getItem(), item.getCount(), Integer::sum);
             for (var item : incoming) {
-                if (!accepts(item) || counts.merge(item.getItem(), 1, Integer::sum) > PhaseProjection.limit(item)) return false;
+                if (!accepts(item) || counts.merge(item.getItem(), item.getCount(), Integer::sum) > PhaseProjection.limit(item)) return false;
             }
             return true;
         }
@@ -128,7 +133,8 @@ public final class PhaseStorage extends SavedData {
         boolean deposit(ItemStack stack) {
             if (!canDeposit(stack)) return false;
             var cells = slots();
-            cells.set(cells.indexOf(ItemStack.EMPTY), stack.split(1));
+            if (ModuleInventory.store(cells, stack, 0, cells.size() - unavailable.size(), true, 1, stack.getMaxStackSize()) == 0) return false;
+            stack.shrink(1);
             replaceSlots(cells);
             revision++;
             return true;
@@ -137,11 +143,18 @@ public final class PhaseStorage extends SavedData {
         boolean withdraw(ServerPlayer player, int index) {
             if (index < 0 || index >= originals.size()) return false;
             var original = originals.get(index);
+            var inventory = player.getInventory();
+            int space = 0;
+            for (var item : inventory.items) {
+                if (item.isEmpty() || ItemStack.isSameItemSameTags(item, original)) {
+                    space += Math.max(0, original.getMaxStackSize() - item.getCount());
+                }
+            }
+            if (space < original.getCount()) return false;
             var copy = original.copy();
-            if (player.getInventory().getFreeSlot() < 0 && player.getInventory().getSlotWithRemainingSpace(copy) < 0) return false;
-            if (!player.getInventory().add(copy) || !copy.isEmpty()) return false;
+            if (!inventory.add(copy)) return false;
             var cells = slots();
-            cells.set(position(index), ItemStack.EMPTY);
+            cells.set(position(index), copy.isEmpty() ? ItemStack.EMPTY : copy);
             replaceSlots(cells);
             revision++;
             return true;

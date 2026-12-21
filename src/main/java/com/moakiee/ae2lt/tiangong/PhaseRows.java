@@ -149,7 +149,7 @@ final class PhaseRows {
             modules();
         }
         if (ModItems.MYTHIC_MODULE != null && s.wheel) {
-            for (var gear : List.of(Gear.TOOL, Gear.GUN)) {
+            for (var gear : Gear.values()) {
                 MythicIntegration.affixRowsForWheel(s, this, gear);
             }
         } else if (ModItems.MYTHIC_MODULE != null && ctx.usable(s.gear)) MythicIntegration.rows(s, this);
@@ -512,7 +512,7 @@ final class PhaseRows {
             for (var id : sources) {
                 var source = store.banks.get(id);
                 if (source == null || source == ctx.bank || source.originals.isEmpty() || !s.manages()) continue;
-                int count = source.originals.size();
+                int count = source.originals.stream().mapToInt(ItemStack::getCount).sum();
                 long sourceRevision = source.revision;
                 if (!ctx.bank.canAdopt(source.originals)) {
                     for (var original : source.originals) {
@@ -553,7 +553,7 @@ final class PhaseRows {
         if (s.gear.armor()) modules.addAll(projection.armor().modules());
         else modules.addAll(projection.gun().entries());
         for (var item : ctx.bank.originals) {
-            if (item.is(ModItems.ENCHANTMENT_MODULE.get()) || !s.gear.armor() && ModuleInventory.mythic(item)
+            if (item.is(ModItems.ENCHANTMENT_MODULE.get()) || ModuleInventory.mythic(item)
                     || s.gear == Gear.TOOL && TiangongModuleStorage.INSTANCE.maxInstallAmount(item) > 0) modules.add(item);
         }
         if (s.gear == Gear.GUN && !projection.gun().hasCore()) {
@@ -862,8 +862,10 @@ final class PhaseRows {
         String gearName = id.substring(0, split);
         String key = id.substring(split + 1);
         Component prefix = Component.literal(gearName);
+        Item target = Form.AUTO.item();
         for (Gear gear : Gear.values()) {
             if (gear.name().equals(gearName)) {
+                if (gear != Gear.TOOL) target = gear.item();
                 prefix = gear.item().getDescription();
                 break;
             }
@@ -871,7 +873,7 @@ final class PhaseRows {
         if (key.startsWith("@")) return prefix.copy().append(" · ").append(Component.literal(key.substring(1)));
         if (key.startsWith("affix/")) {
             return prefix.copy().append(" · ").append(ModItems.MYTHIC_MODULE != null
-                    ? MythicIntegration.affixLabel(Form.AUTO, key, 1) : Component.literal(key.substring(6)));
+                    ? MythicIntegration.affixLabel(target, key, 1) : Component.literal(key.substring(6)));
         }
         String enchantId = key.startsWith("!") ? key.substring(1) : key;
         var enchant = PhaseEnchantments.lookup(enchantId);
@@ -1034,8 +1036,7 @@ final class PhaseRows {
             for (var entry : setup.options().entrySet()) {
                 String key = entry.getKey();
                 String value = entry.getValue();
-                if ((gear == Gear.TOOL || gear == Gear.GUN) && (key.startsWith("gem/") || key.startsWith("affix/")
-                        || key.equals("mythic_level") || key.equals("mythic_socket_count"))) {
+                if (ModuleInventory.mythicOption(key)) {
                     var label = ModItems.MYTHIC_MODULE != null
                             ? MythicIntegration.optionSummary(gear, setup.tool(), key, value)
                             : key.startsWith("mythic_") ? null : Component.literal(key + " " + value);

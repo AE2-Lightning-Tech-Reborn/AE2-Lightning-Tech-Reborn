@@ -72,7 +72,7 @@ final class PhaseMining {
         }
 
         double scale() {
-            return decimal ? (minimum == 0 ? 0.01 : minimum) : 1;
+            return decimal ? Math.max(ToolSettings.STEP_A, minimum) : 1;
         }
 
         double fraction(double number) {
