@@ -2,10 +2,9 @@ package com.moakiee.ae2lt.mixin;
 
 import java.util.Collection;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import appeng.api.networking.pathing.ControllerState;
 import appeng.blockentity.networking.ControllerBlockEntity;
@@ -21,12 +20,12 @@ import com.moakiee.ae2lt.blockentity.OverloadedControllerBlockEntity;
 @Mixin(value = ControllerValidator.class, remap = false)
 public abstract class ControllerValidatorMixin {
 
-    @Inject(method = "calculateState", at = @At("RETURN"), cancellable = true)
-    private static void ae2lt$forceMixedConflict(
-            Collection<ControllerBlockEntity> controllers,
-            CallbackInfoReturnable<ControllerState> cir) {
+    @ModifyReturnValue(method = "calculateState", at = @At("RETURN"))
+    private static ControllerState ae2lt$forceMixedConflict(
+            ControllerState original,
+            Collection<ControllerBlockEntity> controllers) {
 
-        if (cir.getReturnValue() == ControllerState.NO_CONTROLLER) return;
+        if (original == ControllerState.NO_CONTROLLER) return original;
 
         boolean hasOverloaded = false;
         boolean hasVanilla = false;
@@ -37,9 +36,9 @@ public abstract class ControllerValidatorMixin {
                 hasVanilla = true;
             }
             if (hasOverloaded && hasVanilla) {
-                cir.setReturnValue(ControllerState.CONTROLLER_CONFLICT);
-                return;
+                return ControllerState.CONTROLLER_CONFLICT;
             }
         }
+        return original;
     }
 }

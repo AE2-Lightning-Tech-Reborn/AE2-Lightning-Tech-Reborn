@@ -12,7 +12,7 @@ import sonar.fluxnetworks.api.energy.IFNEnergyStorage;
 @Mixin(targets = "com.glodblock.github.appflux.common.me.energy.EnergyHandler", remap = false)
 public abstract class ForgeFluxNetworkTelemetryMixin {
     @WrapOperation(method = "lambda$static$1", at = @At(value = "INVOKE",
-            target = "Lsonar/fluxnetworks/api/energy/IFNEnergyStorage;receiveEnergyL(JZ)J"))
+            target = "Lsonar/fluxnetworks/api/energy/IFNEnergyStorage;receiveEnergyL(JZ)J"), require = 0)
     private static long ae2lt$receipt(IFNEnergyStorage receiver, long amount, boolean simulate, Operation<Long> original) {
         long accepted = original.call(receiver, amount, simulate);
         if (!simulate && accepted >= 0 && accepted <= amount) AppFluxTelemetry.record(accepted);

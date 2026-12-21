@@ -19,7 +19,7 @@ public abstract class JeiItemCountDecorationMixin {
     @Shadow @Final private IIngredientRenderer<?> delegate;
 
     @WrapOperation(method = "renderDecoration", at = @At(value = "INVOKE",
-            target = "Lmezz/jei/api/ingredients/rendering/IIngredientDecorator;render(Lnet/minecraft/client/gui/GuiGraphics;Ljava/lang/Object;IILmezz/jei/api/ingredients/rendering/IIngredientRenderContext;)V"), require = 1)
+            target = "Lmezz/jei/api/ingredients/rendering/IIngredientDecorator;render(Lnet/minecraft/client/gui/GuiGraphics;Ljava/lang/Object;IILmezz/jei/api/ingredients/rendering/IIngredientRenderContext;)V"), require = 0)
     private void ae2lt$renderItemDecoration(@Coerce Object decorator, GuiGraphics graphics, Object ingredient,
             int x, int y, @Coerce Object context, Operation<Void> original) {
         // Only the vanilla decoration pass needs a count of one. JEI also uses this stack for transfers.

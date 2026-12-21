@@ -42,6 +42,7 @@ class RecipeViewerMixinPluginTest {
 
         assertEquals(legacy, applies(plugin, "JeiWirelessSupplyMixin"));
         assertEquals(!legacy, applies(plugin, "JeiWirelessSupplyServiceMixin"));
+        assertEquals(!legacy, applies(plugin, "JeiWirelessSupplyManagerMixin"));
         assertFalse(applies(plugin, "JeiWirelessSupplyContextAccessor"));
     }
 
@@ -53,6 +54,7 @@ class RecipeViewerMixinPluginTest {
         assertFalse(plugin.shouldApplyMixin("unused", ITEM_COUNT_MIXIN));
         assertFalse(applies(plugin, "JeiWirelessSupplyMixin"));
         assertFalse(applies(plugin, "JeiWirelessSupplyServiceMixin"));
+        assertFalse(applies(plugin, "JeiWirelessSupplyManagerMixin"));
         assertFalse(applies(plugin, "JeiWirelessSupplyContextAccessor"));
     }
 
@@ -73,6 +75,7 @@ class RecipeViewerMixinPluginTest {
         assertFalse(plugin.shouldApplyMixin("unused", ITEM_COUNT_MIXIN));
         assertFalse(applies(plugin, "JeiWirelessSupplyMixin"));
         assertFalse(applies(plugin, "JeiWirelessSupplyServiceMixin"));
+        assertFalse(applies(plugin, "JeiWirelessSupplyManagerMixin"));
     }
 
     private static boolean applies(RecipeViewerMixinPlugin plugin, String mixin) {

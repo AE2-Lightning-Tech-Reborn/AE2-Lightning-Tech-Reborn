@@ -72,7 +72,8 @@ public final class RecipeViewerMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.endsWith(".jei.JeiMultiblockLayoutMixin")) return jeiPresent && !modernJeiLayouts;
         if (mixinClassName.endsWith(".jei.JeiModernMultiblockLayoutMixin")) return jeiPresent && modernJeiLayouts;
         if (mixinClassName.endsWith(".jeisupply.JeiWirelessSupplyMixin")) return jeiLegacyTransfer;
-        if (mixinClassName.endsWith(".jeisupply.JeiWirelessSupplyServiceMixin")) {
+        if (mixinClassName.endsWith(".jeisupply.JeiWirelessSupplyServiceMixin")
+                || mixinClassName.endsWith(".jeisupply.JeiWirelessSupplyManagerMixin")) {
             return jeiSupplyPresent && !jeiLegacyTransfer;
         }
         if (mixinClassName.endsWith(".jei.JeiLegacyRecipeTransferButtonMixin")) return jeiPresent && !jeiButtonController;

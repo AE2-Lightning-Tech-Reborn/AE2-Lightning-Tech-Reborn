@@ -26,12 +26,50 @@ class PortedMixinTargetContractTest {
             String descriptor = "(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/world/inventory/Slot;)V";
             assertEquals("Lappeng/client/gui/me/common/MEStorageScreen;m_280092_" + descriptor,
                     terminal.get("renderSlot" + descriptor).getAsString());
+            var broadcast = mappings.getAsJsonObject("com/moakiee/ae2lt/mixin/big/BigCraftAmountBroadcastMixin");
+            assertNotNull(broadcast, "BigCraftAmountBroadcastMixin must map AEBaseMenu#broadcastChanges");
+            assertEquals("Lappeng/menu/AEBaseMenu;m_38946_()V", broadcast.get("broadcastChanges").getAsString());
+        }
+    }
+
+    @Test
+    void mixinRefactorInvariantsHold() throws Exception {
+        String mixinConfig = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/resources/ae2lt.mixins.json"));
+        String capture = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/com/moakiee/ae2lt/logic/world/FloatingMatterCapture.java"));
+        String placement = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/com/moakiee/ae2lt/mixin/BlockItemPhasePlacementMixin.java"));
+        String hider = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/com/moakiee/ae2lt/api/client/PatternProviderToolbarButtonHider.java"));
+
+        assertFalse(mixinConfig.contains("\"ShulkerBulletMixin\""));
+        assertFalse(mixinConfig.contains("\"client.SettingToggleButtonMixin\""));
+        assertTrue(mixinConfig.contains("\"big.BigCraftAmountBroadcastMixin\""));
+        assertTrue(capture.contains("ProjectileImpactEvent"));
+        assertTrue(capture.contains("STOP_AT_CURRENT_NO_DAMAGE"));
+        assertTrue(placement.contains("@WrapOperation"));
+        assertTrue(placement.contains("Level;isUnobstructed("));
+        assertTrue(hider.contains("toggleButton.getSetting()"));
+
+        try (var stream = java.nio.file.Files.walk(java.nio.file.Path.of("src/main/java/com/moakiee/ae2lt/mixin"))) {
+            var redirectFiles = stream
+                    .filter(p -> p.toString().endsWith(".java"))
+                    .filter(p -> {
+                        try {
+                            return java.nio.file.Files.readString(p).contains("@Redirect");
+                        } catch (Exception e) {
+                            throw new RuntimeException(e);
+                        }
+                    })
+                    .toList();
+            assertTrue(redirectFiles.isEmpty(), "Mixins must not use @Redirect: " + redirectFiles);
         }
     }
 
     @ParameterizedTest
     @ValueSource(strings = {
         "big.BigCraftAmountMenuMixin",
+        "big.BigCraftAmountBroadcastMixin",
         "big.BigCraftingStatusEntryMixin", "big.BigCpuListEntryMixin",
         "client.BigNumberEntryWidgetMixin", "client.BigCraftAmountScreenMixin",
         "client.BigCraftingStatusTableMixin", "client.BigTerminalAmountMixin", "client.BigCpuListMixin",
