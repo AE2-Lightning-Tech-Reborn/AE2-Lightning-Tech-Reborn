@@ -29,7 +29,7 @@ final class PhaseWheel extends Screen {
     private static final int FOCUS = 0xff9ff5ff;
     private static final int BLOCKED = 0xffff8e89;
     private static final int PARTIAL = 0xffffc372;
-    private static final int TEXT = 0xfff0f0f0;
+    private static final int TEXT = 0xffedf7ff;
 
     private record Sector(double start, double end, int inner, int outer, Component title, ItemStack icon,
                           int state, int action, String missing) {
@@ -197,19 +197,18 @@ final class PhaseWheel extends Screen {
     }
 
     private int accent(Sector sector, boolean shift) {
-        if (sector.icon().isEmpty()) return 0xff7a7a7a;
+        if (sector.icon().isEmpty()) return 0xff607588;
         if (sector.blocked()) return sector == pointed && shift ? PARTIAL : BLOCKED;
         if (sector == pointed) return FOCUS;
         if (sector.state() > 0) return CURRENT;
-        return sector.form() ? 0xff77bada : 0xffb8b8c8;
+        return sector.form() ? 0xff77bada : 0xffb4a7ed;
     }
 
     private void drawSector(VertexConsumer buffer, Matrix4f matrix, Sector sector, boolean shift) {
         boolean focused = sector == pointed;
         boolean marked = sector.state() != 0;
         int edge = accent(sector, shift) & 0xffffff;
-        // 1.20.1 neutral charcoal base for form / preset halves.
-        int base = sector.form() ? 0xc0242424 : 0xc02c2c2c;
+        int base = sector.form() ? 0xc0091b2c : 0xc015152b;
         int glow = focused ? 0x99000000 | edge : marked ? 0x65000000 | edge : 0x24000000 | edge;
         double rim = focused ? 3 : marked ? 2 : 1;
         band(buffer, matrix, sector, sector.inner(), sector.outer(), base, base);
@@ -261,7 +260,7 @@ final class PhaseWheel extends Screen {
         }
         int middle = ringMiddle();
         if (sector.icon().isEmpty()) {
-            caption(graphics, sector.title().getString(), 0, middle - 4, radius * 4 / 3, 0xffbdbdbd);
+            caption(graphics, sector.title().getString(), 0, middle - 4, radius * 4 / 3, 0xffb4bdca);
             return;
         }
         double angle = (sector.start() + sector.end()) / 2;

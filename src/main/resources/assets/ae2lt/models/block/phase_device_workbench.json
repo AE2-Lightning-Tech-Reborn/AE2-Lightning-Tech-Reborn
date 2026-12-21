@@ -1,6 +1,6 @@
 {
   "parent": "ae2lt:block/overload_device_workbench",
-  "loader": "neoforge:composite",
+  "loader": "forge:composite",
   "textures": {
     "particle": "ae2lt:block/tianshu/quantum_supercomputing_unit"
   },
