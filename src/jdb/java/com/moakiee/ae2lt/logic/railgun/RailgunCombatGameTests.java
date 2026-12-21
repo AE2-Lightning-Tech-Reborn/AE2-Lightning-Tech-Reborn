@@ -227,14 +227,11 @@ public final class RailgunCombatGameTests {
                 check(bound.success(), "real ME access point is active");
                 var inventory = bound.grid().getStorageService().getInventory();
                 var state = new RailgunBeamService.BeamState(InteractionHand.MAIN_HAND, p.tickCount);
-                var count = RailgunBeamService.BeamState.class.getDeclaredField("settleCount");
-                count.setAccessible(true);
                 var settle = RailgunBeamService.class.getDeclaredMethod("settle", ServerLevel.class,
                         ServerPlayer.class, ItemStack.class, RailgunBeamService.BeamState.class, int.class);
                 settle.setAccessible(true);
                 long fe = RailgunEnergyBuffer.read(g);
                 for (int n = 1; n <= 3; n++) {
-                    count.setInt(state, n);
                     check((boolean) settle.invoke(null, level, p, g, state, 5), "EHV settle succeeds");
                     close(cow.getHealth(), cow.getMaxHealth() - 200 * n, "EHV beam ignores ordinary hurt cooldown, no percentage");
                 }
@@ -246,25 +243,28 @@ public final class RailgunCombatGameTests {
                 check(RailgunEnergyBuffer.read(g) == fe - 12_000, "failed EHV settle leaves FE intact");
                 var settings = g.get(ModDataComponents.RAILGUN_SETTINGS.get());
                 g.set(ModDataComponents.RAILGUN_SETTINGS.get(), settings.withEhvBeam(false));
-                count.setInt(state, 8);
                 check((boolean) settle.invoke(null, level, p, g, state, 5), "switch back to HV");
                 close(cow.getHealth(), cow.getMaxHealth() - 600, "HV respects cooldown immediately after EHV");
                 check(RailgunEnergyBuffer.read(g) == fe - 12_400, "HV cost restored");
                 check(inventory.extract(LightningKey.HIGH_VOLTAGE, 1000, Actionable.SIMULATE, source) == 99, "HV interval restored");
                 cow.invulnerableTime = 0;
-                count.setInt(state, 9);
                 check((boolean) settle.invoke(null, level, p, g, state, 5), "HV settles after cooldown expires");
                 close(cow.getHealth(), cow.getMaxHealth() - 620, "HV fixed damage has no percentage");
                 check(cow.invulnerableTime > 10, "HV damage starts ordinary hurt cooldown");
-                count.setInt(state, 10);
                 check((boolean) settle.invoke(null, level, p, g, state, 5), "HV settles during cooldown");
                 close(cow.getHealth(), cow.getMaxHealth() - 620, "consecutive equal HV damage is rejected during cooldown");
                 cow.invulnerableTime = 0;
-                count.setInt(state, 11);
                 check((boolean) settle.invoke(null, level, p, g, state, 5), "HV settles after second cooldown expires");
                 close(cow.getHealth(), cow.getMaxHealth() - 640, "HV damage resumes after cooldown");
                 check(RailgunEnergyBuffer.read(g) == fe - 13_600, "HV still costs 400 FE per settle including cooldown");
                 check(inventory.extract(LightningKey.HIGH_VOLTAGE, 1000, Actionable.SIMULATE, source) == 99, "HV interval remains eight settles");
+                check(inventory.extract(LightningKey.HIGH_VOLTAGE, 1000, Actionable.MODULATE, source) == 99,
+                        "drain real cell before a fresh trigger");
+                cow.invulnerableTime = 0;
+                var fresh = new RailgunBeamService.BeamState(InteractionHand.MAIN_HAND, p.tickCount);
+                check(!(boolean) settle.invoke(null, level, p, g, fresh, 5), "empty real cell blocks even the first pulse");
+                close(cow.getHealth(), cow.getMaxHealth() - 640, "empty cell prevents damage");
+                check(RailgunEnergyBuffer.read(g) == fe - 13_600, "empty cell prevents FE deduction");
                 g.set(ModDataComponents.RAILGUN_SETTINGS.get(), settings.withEhvBeam(true));
                 RailgunModuleStorage.INSTANCE.uninstallOne(g, "ehv_beam");
                 check(!RailgunBeamProfile.resolve(RailgunModuleStorage.entryData(g), g.get(ModDataComponents.RAILGUN_SETTINGS.get())).ehv(), "removing module disables EHV even with stored switch on");
