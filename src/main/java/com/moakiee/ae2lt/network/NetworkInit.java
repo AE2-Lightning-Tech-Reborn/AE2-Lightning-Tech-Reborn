@@ -46,7 +46,8 @@ public final class NetworkInit {
     // Version 22 adds controller diagnostics and factory snapshots.
     // Version 23 adds elytra flight sync and frequency card mode cycling.
     // Version 24 adds Tiangong and Phase Workstation sync packets.
-    private static final String PROTOCOL_VERSION = "24";
+    // Version 25 unifies workstation phase views, missing-parts counts, and module-grouped phase rows.
+    private static final String PROTOCOL_VERSION = "25";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             id("main"),
             () -> PROTOCOL_VERSION,

@@ -24,19 +24,16 @@ public final class PhasePackets {
     public static final UUID START = new UUID(0, 0);
     public static final int OPEN = -1, WHEEL = -2, RESET = -3, CLOSE = -4, SHORTCUT = -5;
     public static Consumer<View> display = view -> {};
-    public static Consumer<StorageWarning> storageWarningDisplay = warning -> {};
+    public static Consumer<StationView> stationViewDisplay = packet -> {};
 
     public static final int CANCEL = -6, CONFIRM = -7;
-    /** Leaves the phase screen for the workstation's assembly screen, or for the device hub. */
-    public static final int ASSEMBLY = -8;
-    public static final int STORAGE = -9;
 
     /**
      * A workstation shows the pages that move items: {@code EQUIPMENT} to {@code ORDERS}. The phase
      * settings of the equipment show the rest. The client lists the pages that have rows.
      */
     public enum Page {
-        EQUIPMENT, STORAGE, FORGE, ORDERS, MODULES, ENCHANT, FORMS, MINING, PRESETS, GROUPS, WHEEL, SHARE
+        EQUIPMENT, FORGE, ORDERS, MODULES, ENCHANT, FORMS, MINING, PRESETS, GROUPS, WHEEL, SHARE, STATUS
     }
 
     /** What the client asks the player for before it sends a button's action. */
@@ -73,7 +70,19 @@ public final class PhasePackets {
      * @param move    reorder action taking a signed distance in {@code position}, or -1
      */
     public record Row(Page page, String section, Item icon, Component title, Component hint, int state, int check,
-                      @Nullable Button click, int toggle, int move, List<Button> buttons) {
+                      @Nullable Button click, int toggle, int move, List<Button> buttons,
+                      String moduleId, String optionKey, @Nullable Component value, @Nullable OrderData.Counts counts) {
+        public Row(Page page, String section, Item icon, Component title, Component hint, int state, int check,
+                   @Nullable Button click, int toggle, int move, List<Button> buttons,
+                   String moduleId, String optionKey, @Nullable Component value) {
+            this(page, section, icon, title, hint, state, check, click, toggle, move, buttons, moduleId, optionKey, value, null);
+        }
+
+        public Row(Page page, String section, Item icon, Component title, Component hint, int state, int check,
+                   @Nullable Button click, int toggle, int move, List<Button> buttons) {
+            this(page, section, icon, title, hint, state, check, click, toggle, move, buttons, "", "", null);
+        }
+
         public int action() {
             return click == null ? -1 : click.action();
         }
@@ -88,6 +97,21 @@ public final class PhasePackets {
             buf.writeBoolean(click != null);
             if (click != null) click.write(buf);
             buf.writeCollection(buttons, (out, button) -> button.write(out));
+            buf.writeUtf(moduleId);
+            buf.writeUtf(optionKey);
+            buf.writeBoolean(value != null);
+            if (value != null) buf.writeComponent(value);
+            if (page == Page.ORDERS) {
+                buf.writeBoolean(counts != null);
+                if (counts != null) {
+                    buf.writeVarInt(counts.required());
+                    buf.writeVarInt(counts.installed());
+                    buf.writeVarInt(counts.bag());
+                    buf.writeVarInt(counts.network());
+                    buf.writeVarInt(counts.calculating());
+                    buf.writeVarInt(counts.submitted());
+                }
+            }
         }
 
         private static Row read(FriendlyByteBuf buf) {
@@ -98,8 +122,14 @@ public final class PhasePackets {
             var hint = buf.readComponent();
             int state = buf.readInt(), check = buf.readInt(), toggle = buf.readInt(), move = buf.readInt();
             var click = buf.readBoolean() ? Button.read(buf) : null;
-            return new Row(page, section, icon, title, hint, state, check, click, toggle, move,
-                    buf.readList(Button::read));
+            var buttons = buf.readList(Button::read);
+            var moduleId = buf.readUtf();
+            var optionKey = buf.readUtf();
+            var value = buf.readBoolean() ? buf.readComponent() : null;
+            var counts = page == Page.ORDERS && buf.readBoolean() ? new OrderData.Counts(buf.readVarInt(),
+                    buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt()) : null;
+            return new Row(page, section, icon, title, hint, state, check, click, toggle, move, buttons,
+                    moduleId, optionKey, value, counts);
         }
     }
 
@@ -195,26 +225,26 @@ public final class PhasePackets {
         }
     }
 
-    public record StorageWarning(int container, Component message) {
+    public record StationView(int container, View view) {
         void write(FriendlyByteBuf buf) {
             buf.writeVarInt(container);
-            buf.writeComponent(message);
+            view.write(buf);
         }
 
-        static StorageWarning read(FriendlyByteBuf buf) {
-            return new StorageWarning(buf.readVarInt(), buf.readComponent());
+        static StationView read(FriendlyByteBuf buf) {
+            return new StationView(buf.readVarInt(), View.read(buf));
         }
 
-        static void handle(StorageWarning packet, Supplier<NetworkEvent.Context> ctxSupplier) {
+        static void handle(StationView packet, Supplier<NetworkEvent.Context> ctxSupplier) {
             var ctx = ctxSupplier.get();
-            ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> storageWarningDisplay.accept(packet)));
+            ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> stationViewDisplay.accept(packet)));
             ctx.setPacketHandled(true);
         }
     }
 
     public static int register(SimpleChannel channel, int nextId) {
-        channel.registerMessage(nextId++, StorageWarning.class,
-                StorageWarning::write, StorageWarning::read, StorageWarning::handle,
+        channel.registerMessage(nextId++, StationView.class,
+                StationView::write, StationView::read, StationView::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         channel.registerMessage(nextId++, Request.class,
                 Request::write, Request::read, Request::handle,

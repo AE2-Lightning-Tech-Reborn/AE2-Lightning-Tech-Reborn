@@ -31,8 +31,7 @@ import com.moakiee.ae2lt.tiangong.PhasePackets.Row;
 import com.moakiee.ae2lt.tiangong.PhasePackets.View;
 
 final class PhaseScreen extends Screen {
-    private static final List<Page> STATION = List.of(Page.EQUIPMENT, Page.STORAGE, Page.ORDERS, Page.FORGE);
-    private static final List<Page> SETTINGS = List.of(Page.MODULES, Page.ENCHANT, Page.FORMS, Page.MINING,
+    private static final List<Page> SETTINGS = List.of(Page.FORMS, Page.MINING, Page.MODULES, Page.ENCHANT,
             Page.PRESETS, Page.GROUPS, Page.WHEEL, Page.SHARE);
     private final ScreenStyle style = StyleManager.loadStyleDoc("/screens/common/common.json");
     private final PhaseList list = new PhaseList(this);
@@ -48,7 +47,6 @@ final class PhaseScreen extends Screen {
     private boolean pending;
     private int pendingTicks;
     private Item nextGear;
-    private boolean returning;
     private Button asking;
     private PhaseShortcutDialog shortcut;
     private Row menu;
@@ -57,7 +55,7 @@ final class PhaseScreen extends Screen {
     private int statusTicks;
 
     PhaseScreen(View view) {
-        super(tr(view.station() ? "station" : "hub"));
+        super(tr("hub"));
         this.view = view;
         pages = pages(view);
         page = initialPage();
@@ -69,14 +67,9 @@ final class PhaseScreen extends Screen {
         return Component.translatable("ae2lt.phase." + key, args);
     }
 
-    boolean station() {
-        return view.station();
-    }
-
     private static List<Page> pages(View view) {
-        return (view.station() ? STATION : SETTINGS).stream()
-                .filter(tab -> tab == Page.MODULES || view.rows().stream().anyMatch(row ->
-                        row.page() == (tab == Page.STORAGE ? Page.EQUIPMENT : tab))).toList();
+        return SETTINGS.stream()
+                .filter(tab -> view.rows().stream().anyMatch(row -> row.page() == tab)).toList();
     }
 
     boolean hit(String id) {
@@ -140,7 +133,7 @@ final class PhaseScreen extends Screen {
             if (pages.contains(saved)) return saved;
             if (gear == Gear.TOOL && pages.contains(Page.FORMS)) return Page.FORMS;
         }
-        return pages.isEmpty() ? Page.EQUIPMENT : pages.get(0);
+        return pages.isEmpty() ? Page.MODULES : pages.get(0);
     }
 
     void update(View next) {
@@ -168,12 +161,8 @@ final class PhaseScreen extends Screen {
         presets.update(view, changedBank);
         dialogScroll.setCurrentScroll(0);
         if (ui != null) ui.begin(-1, -1, 0);
-        if (!modal() && !view.failed()) {
-            if (returning) send(PhasePackets.ASSEMBLY, "", 0);
-            else if (nextGear != null) selectGear(nextGear);
-        }
+        if (!modal() && !view.failed() && nextGear != null) selectGear(nextGear);
         nextGear = null;
-        returning = false;
     }
 
     private void selectGear(Item gear) {
@@ -189,11 +178,6 @@ final class PhaseScreen extends Screen {
         }
     }
 
-    private void back() {
-        if (pending) returning = true;
-        else send(PhasePackets.ASSEMBLY, "", 0);
-    }
-
     void clearSearch() {
         list.reset();
         presets.reset();
@@ -201,10 +185,6 @@ final class PhaseScreen extends Screen {
     }
 
     private void navigate(Page tab) {
-        if (tab == Page.STORAGE) {
-            send(PhasePackets.STORAGE, "", 0);
-            return;
-        }
         if (page == Page.MINING && mining != null && mining.editing()) mining.commit();
         setFocused(null);
         page = tab;
@@ -239,6 +219,7 @@ final class PhaseScreen extends Screen {
 
     Component label(Button button) {
         if (bound(button)) return PhaseKeys.shortcut(button.position() - 1).getTranslatedKeyMessage();
+        if (button.label().equals("toggle_form_off") && menu != null && menu.value() != null) return menu.value();
         return tr("b." + button.label(), button.position());
     }
 
@@ -304,8 +285,8 @@ final class PhaseScreen extends Screen {
         setFocused(null);
     }
 
-    private boolean equippedPage() {
-        return !station() && (page == Page.MODULES || page == Page.ENCHANT || page == Page.FORMS || page == Page.MINING);
+    private static boolean equipmentTab(Page tab) {
+        return tab == Page.MODULES || tab == Page.ENCHANT || tab == Page.FORMS || tab == Page.MINING;
     }
 
     @Override
@@ -424,10 +405,9 @@ final class PhaseScreen extends Screen {
     private static Item icon(Page tab) {
         return switch (tab) {
             case EQUIPMENT -> Items.IRON_CHESTPLATE;
-            case STORAGE -> Items.CHEST;
             case FORGE -> Items.SMITHING_TABLE;
             case ORDERS -> Items.CRAFTING_TABLE;
-            case MODULES -> Items.COMPARATOR;
+            case MODULES, STATUS -> Items.COMPARATOR;
             case ENCHANT -> Items.ENCHANTED_BOOK;
             case FORMS -> Items.NETHERITE_PICKAXE;
             case MINING -> Items.CLOCK;
@@ -440,11 +420,17 @@ final class PhaseScreen extends Screen {
 
     private void navigation(GuiGraphics graphics, int bodyTop, int bodyHeight) {
         int start = left + 8;
-        int step = Math.min(22, bodyHeight / Math.max(1, pages.size()));
+        int heading = 14;
+        int step = Math.min(22, (bodyHeight - 2 * heading) / Math.max(1, pages.size()));
         ui.panel(graphics, start, bodyTop, navWidth, bodyHeight);
-        for (int index = 0; index < pages.size(); index++) {
-            var tab = pages.get(index);
-            int line = bodyTop + index * step;
+        int line = bodyTop;
+        for (var tab : pages) {
+            if (tab == pages.get(0) || tab == Page.PRESETS) {
+                var group = tr(equipmentTab(tab) ? "nav_gear" : "nav_profiles");
+                ui.headerBar(graphics, start, line, navWidth, heading);
+                ui.text(graphics, group, start + 5, line + 3, navWidth - 9, PhaseUi.ACCENT);
+                line += heading;
+            }
             boolean light = ui.row(graphics, start, line, navWidth, step, tab == page, 0);
             graphics.renderItem(icon(tab).getDefaultInstance(), start + 5, line + (step - 16) / 2);
             var label = tabLabel(tab);
@@ -452,16 +438,16 @@ final class PhaseScreen extends Screen {
                     light ? PhaseUi.INK : PhaseUi.TEXT);
             ui.area("tab:" + tab.name(), start, line, navWidth, step, () -> navigate(tab),
                     font.width(label) > navWidth - 27 ? label : null);
+            line += step;
         }
-        boolean hub = view.gear().stream().anyMatch(slot -> slot.icon() != com.moakiee.ae2lt.registry.ModItems.TIANGONG.get());
-        ui.button(graphics, "back", start, top + panelHeight - 23, navWidth,
-                tr(station() ? "to_assembly" : hub ? "to_hub" : "ui.close"), false,
-                station() || hub ? this::back : this::onClose, null);
+        ui.button(graphics, "close", start, top + panelHeight - 23, navWidth,
+                tr("ui.close"), false, this::onClose, null);
     }
 
-    private void toolbar(GuiGraphics graphics, int line) {
+    private int toolbar(GuiGraphics graphics, int line) {
         int start = contentLeft;
-        if (equippedPage()) {
+        boolean equipment = equipmentTab(page);
+        if (equipment) {
             for (int index = 0; index < view.gear().size(); index++) {
                 var slot = view.gear().get(index);
                 ui.slot(graphics, "gear:" + index, start, line + 1, slot.icon(), slot.current(), slot.state() > 0,
@@ -471,33 +457,39 @@ final class PhaseScreen extends Screen {
         }
         int end = contentLeft + contentWidth;
         if (page != Page.MINING) {
-            int searchWidth = Math.min(126, Math.min(contentWidth / 2, end - start - 3));
+            int searchWidth = Math.min(equipment ? 90 : 126, Math.min(contentWidth / 2, end - start - 3));
             end -= searchWidth;
             ui.field(graphics, search, end, line + 4, searchWidth);
         }
-        if (equippedPage()) {
-            var active = view.gear().stream().filter(slot -> slot.current()).findFirst().orElse(null);
-            if (active != null && font.width(active.icon().getDescription()) <= end - start - 5) {
-                ui.text(graphics, active.icon().getDescription(), start + 1, line + 6, end - start - 5, ui.dark);
-            } else if (active == null) {
-                ui.text(graphics, tabLabel(page), start, line + 6, end - start - 4, ui.dark);
-            }
-        } else {
-            graphics.renderItem(icon(page).getDefaultInstance(), start, line + 2);
-            ui.text(graphics, tabLabel(page), start + 20, line + 6, end - start - 24, ui.dark);
+        var status = equipment ? view.rows().stream().filter(row -> row.page() == Page.STATUS).findFirst().orElse(null) : null;
+        if (status != null) {
+            if (status.value() != null && end - start > 22)
+                ui.text(graphics, status.value(), start + 1, line + 6, end - start - 5, ui.dark);
+            var label = tr("status_details");
+            int size = Math.min(contentWidth / 3, font.width(label) + 14);
+            int sourceWidth = contentWidth - size - 5;
+            ui.text(graphics, status.title(), contentLeft, line + 26, sourceWidth, ui.dark);
+            ui.area("source", contentLeft, line + 22, sourceWidth, 16, null, status.title());
+            ui.button(graphics, "status", contentLeft + contentWidth - size, line + 22, size, label, false, () -> {
+                reading = status.hint();
+                dialogScroll.setCurrentScroll(0);
+            }, null);
+            return 42;
         }
+        graphics.renderItem(icon(page).getDefaultInstance(), start, line + 2);
+        ui.text(graphics, tabLabel(page), start + 20, line + 6, end - start - 24, ui.dark);
+        return 25;
     }
 
     private void header(GuiGraphics graphics) {
-        var corner = station() ? view.bank() : tr("phase_now", view.phase());
-        var heading = station() && pages.size() == 1 && page == Page.FORGE ? tabLabel(page) : title;
+        var corner = tr("phase_now", view.phase());
+        var heading = title;
         int headingWidth = Math.min(panelWidth / 2 - 15, font.width(heading));
         ui.text(graphics, heading, left + 9, top + 8, headingWidth, ui.dark);
         String right = ui.fit(corner, panelWidth - headingWidth - 30);
         int offset = left + panelWidth - font.width(right) - 9;
         graphics.drawString(font, right, offset, top + 8, ui.dark, false);
-        ui.area("bank", offset, top + 5, font.width(right), 14, null,
-                station() ? view.bank() : corner.copy().append("\n").append(view.bank()));
+        ui.area("bank", offset, top + 5, font.width(right), 14, null, corner);
         ui.rule(graphics, left + 8, top + 20, panelWidth - 16);
     }
 
@@ -538,9 +530,9 @@ final class PhaseScreen extends Screen {
         int bodyTop = top + 26;
         int bodyHeight = panelHeight - 55;
         navigation(graphics, bodyTop, bodyHeight);
-        toolbar(graphics, bodyTop);
-        int listTop = bodyTop + 25;
-        int height = bodyHeight - 25;
+        int toolbarHeight = toolbar(graphics, bodyTop);
+        int listTop = bodyTop + toolbarHeight;
+        int height = bodyHeight - toolbarHeight;
         String filter = search.getValue().strip().toLowerCase(Locale.ROOT);
         if (page == Page.PRESETS) presets.draw(ui, graphics, contentLeft, listTop, contentWidth, height, filter);
         else if (page == Page.MINING) mining.draw(ui, graphics, contentLeft, listTop, contentWidth, height);
@@ -568,9 +560,9 @@ final class PhaseScreen extends Screen {
     }
 
     private void input(GuiGraphics graphics) {
-        int dialogWidth = Math.min(presets.creating() ? 226 : 216, panelWidth - 12);
+        int dialogWidth = Math.min(presets.creating() ? 282 : 216, panelWidth - 12);
         int start = (width - dialogWidth) / 2;
-        int dialogHeight = presets.creating() ? 176 : 72;
+        int dialogHeight = presets.creating() ? presets.dialogHeight() : 72;
         int line = (height - dialogHeight) / 2;
         if (presets.creating()) {
             presets.dialog(ui, graphics, entry, start, line, dialogWidth);

@@ -1,0 +1,74 @@
+package com.moakiee.ae2lt.client.phase;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import net.minecraft.network.chat.Component;
+
+import com.moakiee.ae2lt.tiangong.PhasePackets.Page;
+import com.moakiee.ae2lt.tiangong.PhasePackets.Row;
+
+final class PhaseModuleGroupsTest {
+    private static Row row(String module, String key, String title) {
+        return new Row(Page.MODULES, "modules", null, Component.literal(title), Component.empty(), 0, 0,
+                null, -1, -1, List.of(), module, key, null);
+    }
+
+    @Test
+    void firstMultiOptionGroupOpensAndSearchingDoesNotRewriteFoldsOrSwitches() {
+        var groups = new PhaseModuleGroups();
+        var shield = row("CHEST:@protection", "", "Shield");
+        var feedback = row(shield.moduleId(), "hit_feedback", "Feedback");
+        var flight = row("LEGS:@flight", "", "Flight");
+        var speed = row(flight.moduleId(), "speed", "Speed");
+        var inertia = row(flight.moduleId(), "flight_inertia", "Inertia");
+        var lock = row("CHEST:@phase_lock", "", "Lock");
+        var armor = row(lock.moduleId(), "armor", "Armor");
+        var forces = row(lock.moduleId(), "forces", "External forces");
+        var rows = List.of(feedback, shield, flight, lock, forces, speed, armor, inertia);
+        var initial = groups.filter(rows, "");
+        assertEquals(List.of(feedback), initial.get(0).visible());
+        assertEquals(List.of(speed, inertia), initial.get(1).visible());
+        assertFalse(initial.get(initial.size() - 1).expanded());
+
+        groups.toggle(shield.moduleId());
+        groups.toggle(flight.moduleId());
+        var found = groups.filter(rows, "inertia");
+        assertEquals(1, found.size());
+        assertEquals(flight, found.get(0).header());
+        assertEquals(List.of(inertia), found.get(0).visible());
+        assertEquals(2, found.get(0).count());
+        assertEquals(List.of(forces, armor), groups.filter(rows, "lock").get(0).visible());
+        assertTrue(groups.filter(rows, "absent").isEmpty());
+        var restored = groups.filter(rows, "");
+        assertEquals(List.of(feedback), restored.get(0).visible());
+        assertTrue(restored.get(1).visible().isEmpty());
+        assertFalse(restored.get(restored.size() - 1).expanded());
+        assertTrue(rows.stream().allMatch(option -> option.check() == 0));
+    }
+
+    @Test
+    void foldsFollowTheGearAndFamilyAcrossNewRowsAndIdenticalTranslatedNames() {
+        var groups = new PhaseModuleGroups();
+        var first = row("LEGS:@flight", "", "Flight");
+        var second = row("CHEST:@other", "", "Flight");
+        var speed = row(first.moduleId(), "speed", "Speed");
+        var glide = row(first.moduleId(), "elytra", "Glide");
+        var bare = row("FEET:@dash", "", "Dash");
+        groups.filter(List.of(first, speed, glide), "");
+        groups.toggle(first.moduleId());
+        var other = groups.filter(List.of(second, row(second.moduleId(), "speed", "Speed"),
+                row(second.moduleId(), "lock", "Lock")), "");
+        assertTrue(other.get(0).expanded());
+        var upgrade = row(first.moduleId(), "", "Phase flight");
+        var current = groups.filter(List.of(bare, upgrade, glide, speed, row(first.moduleId(), "mode", "Mode")), "");
+        assertEquals(0, current.get(0).count());
+        assertFalse(current.get(current.size() - 1).expanded());
+        assertEquals(3, current.get(current.size() - 1).count());
+    }
+}

@@ -251,22 +251,30 @@ public final class ModDataComponents {
                     var list = tag.getList(key, Tag.TAG_COMPOUND);
                     var items = new ArrayList<ItemStack>(list.size());
                     for (int i = 0; i < list.size(); i++) {
-                        var stack = ItemStack.of(list.getCompound(i));
-                        if (!stack.isEmpty()) items.add(stack);
+                        var entry = list.getCompound(i);
+                        items.add(entry.isEmpty() ? ItemStack.EMPTY : ItemStack.of(entry));
                     }
                     return List.copyOf(items);
                 },
                 (tag, v) -> {
-                    if (v == null || v.stream().allMatch(ItemStack::isEmpty)) {
+                    if (v == null) {
+                        tag.remove(key);
+                        return;
+                    }
+                    int last = v.size() - 1;
+                    while (last >= 0 && v.get(last).isEmpty()) {
+                        last--;
+                    }
+                    if (last < 0) {
                         tag.remove(key);
                         return;
                     }
                     var list = new ListTag();
-                    for (var stack : v) {
-                        if (!stack.isEmpty()) list.add(stack.save(new CompoundTag()));
+                    for (int i = 0; i <= last; i++) {
+                        var stack = v.get(i);
+                        list.add(stack.isEmpty() ? new CompoundTag() : stack.save(new CompoundTag()));
                     }
-                    if (list.isEmpty()) tag.remove(key);
-                    else tag.put(key, list);
+                    tag.put(key, list);
                 });
     }
 

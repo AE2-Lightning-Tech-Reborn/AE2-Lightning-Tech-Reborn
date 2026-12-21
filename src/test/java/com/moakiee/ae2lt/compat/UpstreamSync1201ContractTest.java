@@ -42,7 +42,7 @@ class UpstreamSync1201ContractTest {
                 packets.subList(packets.size() - 8, packets.size()));
         assertTrue(network.contains("PhasePackets.register(CHANNEL, nextPacketId)"),
                 "append Tiangong/Phase packets at the end of the packet table");
-        assertTrue(network.contains("PROTOCOL_VERSION = \"24\""),
+        assertTrue(network.contains("PROTOCOL_VERSION = \"25\""),
                 "reject clients with a different packet table");
     }
 

@@ -1,541 +1,399 @@
 package com.moakiee.ae2lt.client.machine;
 
+import static com.moakiee.ae2lt.menu.OverloadDeviceWorkbenchMenu.*;
+
 import java.util.ArrayList;
 import java.util.List;
 
+import org.lwjgl.glfw.GLFW;
+
+import appeng.client.gui.style.StyleManager;
+import appeng.client.gui.widgets.Scrollbar;
+import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.enchantment.EnchantmentHelper;
 
-import appeng.client.gui.style.PaletteColor;
-
-import com.moakiee.ae2lt.AE2LightningTech;
-import com.moakiee.ae2lt.client.gui.AE2Button;
-import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 import com.moakiee.ae2lt.client.gui.GuiSprite;
-import com.moakiee.ae2lt.client.gui.SideButtonBar;
-import com.moakiee.ae2lt.client.phase.PhaseEntry;
+import com.moakiee.ae2lt.client.phase.PhaseUi;
 import com.moakiee.ae2lt.menu.OverloadDeviceWorkbenchMenu;
+import com.moakiee.ae2lt.network.NetworkInit;
+import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.tiangong.ModuleInventory;
-import com.moakiee.ae2lt.tiangong.PhaseStorage;
-import com.moakiee.ae2lt.util.SlotPositionAccess;
+import com.moakiee.ae2lt.tiangong.PhasePackets;
+import com.moakiee.ae2lt.tiangong.PhasePackets.Row;
 
-public class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen<OverloadDeviceWorkbenchMenu> {
+public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen<OverloadDeviceWorkbenchMenu> {
+    private static final int GUI_WIDTH = 256, GUI_HEIGHT = 219;
+    private final Scrollbar assembly = new Scrollbar(Scrollbar.SMALL);
+    private final Scrollbar forge = new Scrollbar(Scrollbar.SMALL);
+    private final Scrollbar recovery = new Scrollbar(Scrollbar.SMALL);
+    private final Scrollbar confirmation = new Scrollbar(Scrollbar.SMALL);
+    private final WorkbenchOrders orders = new WorkbenchOrders();
+    private PhaseUi ui;
+    private PhasePackets.View drawnView;
+    private int selected = -1, lastParent = -1, highlight = -1, drawnRevision, missing;
+    private long selectedAt, highlightUntil;
+    private boolean consumed, scrolling;
+    private ItemStack selectedStack = ItemStack.EMPTY;
 
-    private static final ResourceLocation TEXTURE = new ResourceLocation(
-            AE2LightningTech.MODID, "textures/gui/overload_workplace_gui.png");
-
-    private static final int TEXTURE_WIDTH = 320;
-    private static final int TEXTURE_HEIGHT = 256;
-    private static final int GUI_WIDTH = 176;
-    private static final int GUI_HEIGHT = 245;
-
-    private static final int TEXT_ON_DARK_BG = 0xFFFFFFFF;
-
-    private static final int STATUS_X = 44;
-    private static final int STATUS_Y = 22;
-    private static final int STATUS_SECOND_LINE_Y = 14;
-
-    private static final int MODULE_HEADER_X = 42;
-    private static final int MODULE_HEADER_Y = 49;
-    private static final int MODULE_ROW_X = 42;
-    private static final int MODULE_ROW_Y = 60;
-    private static final int MODULE_ROW_WIDTH = 118;
-    private static final int MODULE_ROW_HEIGHT = 17;
-    private static final int MODULE_ICON_X = 44;
-    private static final int MODULE_NAME_X = 67;
-    private static final int MODULE_ITEM_Y_OFFSET = 1;
-    private static final int MODULE_TEXT_Y_OFFSET = 5;
-    private static final int VISIBLE_ROWS = 5;
-    private static final int MODULE_ROW_SRC_X = 180;
-    private static final int MODULE_ROW_SRC_Y = 90;
-    private static final int MODULE_ROW_SELECTED_SRC_Y = 111;
-
-    private static final int REMOVE_BUTTON_SIZE = 10;
-    private static final int REMOVE_BUTTON_X = 148;
-    private static final int REMOVE_BUTTON_Y_OFFSET = 3;
-    private static final int REMOVE_BUTTON_SRC_X = 191;
-    private static final int REMOVE_BUTTON_SRC_Y = 5;
-    private static final int REMOVE_BUTTON_HOVER_SRC_X = 202;
-    private static final int REMOVE_BUTTON_HOVER_SRC_Y = 6;
-    private static final int REMOVE_BUTTON_WIDTH = 9;
-    private static final int REMOVE_BUTTON_HEIGHT = 10;
-    private static final int REMOVE_BUTTON_HOVER_HEIGHT = 9;
-
-    private static final int SCROLLBAR_X = 164;
-    private static final int SCROLLBAR_Y = 61;
-    private static final int SCROLLBAR_WIDTH = 7;
-    private static final int SCROLLBAR_HEIGHT = 82;
-    private static final int SCROLLBAR_THUMB_SRC_X = 180;
-    private static final int SCROLLBAR_THUMB_SRC_Y = 0;
-    private static final int SCROLLBAR_THUMB_HOVER_SRC_Y = 17;
-    private static final int SCROLLBAR_THUMB_HEIGHT = 15;
-    private static final int SCROLLBAR_THUMB_HOVER_HEIGHT = 14;
-
-    private static final int ARROW_X = 17;
-    private static final int ARROW_Y = 99;
-    private static final int ARROW_WIDTH = 16;
-    private static final int ARROW_HEIGHT = 23;
-    private static final int ARROW_SHAFT_WIDTH = 6;
-    private static final int ARROW_SHAFT_COMPACT_HEIGHT = 4;
-    private static final int ARROW_HEAD_SRC_Y = 110;
-    private static final int ARROW_HEAD_HEIGHT = 12;
-    private static final int ARROW_COMPACT_Y = 94;
-    private static final int ARROW_COMPACT_HEAD_Y = 98;
-    private static final int ARROW_PROGRESS_SRC_X = 189;
-    private static final int ARROW_PROGRESS_SRC_Y = 51;
-    private static final int ARROW_PROGRESS_HEAD_SRC_Y = 62;
-
-    private static final int ACTION_X = 5;
-    private static final int ACTION_Y = 96;
-    private static final int FORGE_Y = 118;
-    private static final int SEARCH_MARGIN = 25;
-    private static final int ACTION_WIDTH = 34;
-    private static final int ACTION_HEIGHT = 18;
-
-    private int visibleRows = VISIBLE_ROWS;
-    private int scrollOffset;
-    private int assemblyOffset;
-    private int selectedIndex = -1;
-    private ItemStack selected = ItemStack.EMPTY;
-    private long lastClick;
-    private ItemStack displayedDevice = ItemStack.EMPTY;
-    private ItemStack managed = ItemStack.EMPTY;
-    private List<ItemStack> rows = List.of();
-    private int displayedRevision = -1;
-    private SideButtonBar sideButtons;
-    private Button phaseButton;
-    private Button manageButton;
-    private Button backButton;
-    private Button forgeButton;
-
-    public OverloadDeviceWorkbenchScreen(OverloadDeviceWorkbenchMenu menu, Inventory playerInventory, Component title) {
-        super(menu, playerInventory, title);
-        this.imageWidth = GUI_WIDTH;
-        this.imageHeight = GUI_HEIGHT;
-        this.inventoryLabelX = OverloadDeviceWorkbenchMenu.INVENTORY_X;
-        this.inventoryLabelY = OverloadDeviceWorkbenchMenu.INVENTORY_Y - 10;
+    public OverloadDeviceWorkbenchScreen(OverloadDeviceWorkbenchMenu menu, Inventory inventory, Component title) {
+        super(menu, inventory, title);
+        imageWidth = GUI_WIDTH;
+        imageHeight = GUI_HEIGHT;
     }
 
-    @Override
-    protected void init() {
-        int excess = GUI_HEIGHT + SEARCH_MARGIN + 3 - height;
-        int shrink = excess <= 0 ? 0 : Mth.clamp((excess + MODULE_ROW_HEIGHT - 1) / MODULE_ROW_HEIGHT, 0, 2);
-        visibleRows = VISIBLE_ROWS - shrink;
-        int offset = shrink * MODULE_ROW_HEIGHT;
-        imageHeight = GUI_HEIGHT - offset;
+    @Override protected void init() {
         super.init();
-        topPos = Math.max(0, Math.min(topPos, height - imageHeight - SEARCH_MARGIN));
-        inventoryLabelY = OverloadDeviceWorkbenchMenu.INVENTORY_Y - offset - 10;
-        for (var slot : menu.slots) {
-            if (slot.container != minecraft.player.getInventory()) continue;
-            int index = slot.getContainerSlot();
-            int y = (index < 9 ? OverloadDeviceWorkbenchMenu.HOTBAR_Y
-                    : OverloadDeviceWorkbenchMenu.INVENTORY_Y + (index / 9 - 1) * 18) - offset;
-            SlotPositionAccess.set(slot, slot.x, y);
-        }
-        displayedRevision = -1;
+        topPos = Math.max(0, Math.min(topPos, height - imageHeight - 21));
+        var style = StyleManager.loadStyleDoc("/screens/common/common.json");
+        ui = new PhaseUi(font, style);
+        orders.init(style, font);
+    }
+
+    private static Component tr(String key, Object... args) {
+        return Component.translatable("ae2lt.phase." + key, args);
+    }
+
+    private static Component label(String key) {
+        return tr("station." + key);
+    }
+
+    private static Component deviceText(String key, Object... args) {
+        return Component.translatable("ae2lt.overload_device_workbench.screen." + key, args);
+    }
+
+    private List<Row> rows(String section) {
+        return menu.stationView == null ? List.of() : menu.stationView.rows().stream()
+                .filter(row -> row.section().equals(section)).toList();
+    }
+
+    private void send(PhasePackets.Button action) {
+        if (action != null) send(action.action(), action.position());
+    }
+
+    private void send(int action, int position) {
+        if (drawnView == null || drawnView != menu.stationView) return;
+        NetworkInit.sendToServer(new PhasePackets.Request(drawnView.session(), action, hasShiftDown(), "", position));
+    }
+
+    private void go(String action) { menu.navigate(action, 0); }
+
+    @Override protected void renderBg(GuiGraphics graphics, float partial, int mouseX, int mouseY) {
+        drawnRevision = menu.revision;
+        drawnView = menu.stationView;
+        ui.begin(menu.confirming() ? -1 : mouseX, menu.confirming() ? -1 : mouseY, partial);
+        ui.frame(graphics, leftPos, topPos, imageWidth, imageHeight);
+        int left = leftPos + 7, top = topPos + 34;
+        ui.text(graphics, title, left, topPos + 5, menu.isPhaseWorkbench() ? 129 : 240, ui.dark);
         if (menu.isPhaseWorkbench()) {
-            sideButtons = new SideButtonBar(leftPos, topPos);
-            phaseButton = addRenderableWidget(sideButtons.add(PhaseEntry.button("ae2lt.phase.entry", menu::openPhase)));
+            var view = menu.stationView;
+            boolean recover = !rows("bank").isEmpty() && menu.forging == 0;
+            var bank = menu.bankAccess == 0 ? label("denied") : view == null ? tr("storage") : view.bank();
+            var display = Component.literal(ui.fit(bank, 95) + (recover ? " ▾" : ""));
+            ui.text(graphics, display, left + 242 - font.width(display), topPos + 5, 110, ui.dark);
+            ui.area("recover", left + 132, topPos + 4, 110, 13, recover ? () -> go("recover") : null,
+                    bank.copy().append("\n").append(label(menu.bankAccess == 2 ? "manager" : menu.bankAccess == 1 ? "readonly" : "denied")));
+            if (view != null) missing = orders.count(view);
+            tab(graphics, "assembly", 0, 0, 53, label("assembly"));
+            tab(graphics, "library", 1, 55, 54, tr("storage"));
+            tab(graphics, "orders", 2, 111, 61, tr("ui.incomplete").copy().append(missing > 0 ? " " + missing : ""));
+            var network = label(menu.gridConnected == 0 ? "offline" : "online");
+            ui.text(graphics, network, left + 176, topPos + 19, 66, ui.dark);
+            ui.area("network", left + 175, topPos + 15, 67, 16, null, network);
+        } else ui.text(graphics, label("assembly"), left, topPos + 23, 220, ui.dark);
+        ui.rule(graphics, left, top - 3, 242);
+        if (lastParent >= 0 && menu.parent < 0 && menu.tab == LIBRARY) {
+            highlight = lastParent;
+            highlightUntil = Util.getMillis() + 800;
         }
-        manageButton = actionButton("manage", ACTION_Y, this::manageSelected);
-        backButton = actionButton("back", ACTION_Y, menu::back);
-        forgeButton = actionButton("forge", FORGE_Y, menu::openForge);
-        if (shrink > 0) forgeButton.setPosition(leftPos + 130, topPos + 22);
-        updateRows();
-    }
-
-    private static Component text(String key, Object... args) {
-        return Component.translatable("ae2lt.phase.workbench." + key, args);
-    }
-
-    private Button actionButton(String key, int buttonY, Runnable action) {
-        var button = new AE2Button(leftPos + ACTION_X, topPos + buttonY, ACTION_WIDTH, ACTION_HEIGHT,
-                text(key), ignored -> action.run());
-        button.setTooltip(Tooltip.create(text(key + "_hint")));
-        return addRenderableWidget(button);
-    }
-
-    private void updateRows() {
-        var device = menu.getSlot(0).getItem();
-        if (displayedDevice == device && displayedRevision == menu.revision) {
-            updateButtons();
-            return;
+        lastParent = menu.parent;
+        if (menu.recovering != 0 || menu.forging != 0) actionPanel(graphics, left, top);
+        else if (menu.tab == ORDERS) {
+            if (menu.stationView != null) orders.render(ui, graphics, left, top, menu.stationView, this::send);
+        } else if (menu.gridVisible()) grid(graphics, left, top);
+        else assembly(graphics, left, top);
+        for (var slot : menu.slots) {
+            if (!slot.isActive()) continue;
+            GuiSprite.COMMON_SLOT.draw(graphics, leftPos + slot.x - 1, topPos + slot.y - 1, 18, 18);
         }
-        displayedDevice = device;
-        var module = menu.managedModule();
-        if (module.isEmpty() != managed.isEmpty()) {
-            if (module.isEmpty()) {
-                scrollOffset = assemblyOffset;
-            } else {
-                assemblyOffset = scrollOffset;
-                scrollOffset = 0;
-            }
-            lastClick = 0L;
-        }
-        managed = module;
-        displayedRevision = menu.revision;
-        rows = managed.isEmpty() ? menu.getInstalledModuleList() : ModuleInventory.contents(managed);
-        scrollOffset = Mth.clamp(scrollOffset, 0, Math.max(0, rows.size() - visibleRows));
-        if (menu.standalone() || (managed.isEmpty() && (selectedIndex < 0 || selectedIndex >= rows.size()
-                || !ItemStack.isSameItem(selected, rows.get(selectedIndex))))) {
-            clearSelection();
-        }
-        updateButtons();
-    }
-
-    private void updateButtons() {
-        if (phaseButton != null) phaseButton.active = !menu.installingPhase();
-        manageButton.visible = managed.isEmpty() && menu.canManage(selected) && !menu.inputOccupied();
-        backButton.visible = !managed.isEmpty() && !menu.standalone();
-        forgeButton.visible = ModuleInventory.mythic(managed) && menu.canManage(managed);
-        manageButton.active = backButton.active = forgeButton.active = !menu.inputOccupied();
-    }
-
-    private void clearSelection() {
-        selectedIndex = -1;
-        selected = ItemStack.EMPTY;
-        lastClick = 0L;
-    }
-
-    private void manageSelected() {
-        if (displayedRevision == menu.revision && manageButton.visible && manageButton.active) {
-            menu.requestManage(selectedIndex);
+        ui.text(graphics, playerInventoryTitle, left + 1, topPos + 148, 73, ui.dark);
+        if (menu.stationView != null && !menu.stationView.status().getString().isBlank()) {
+            var message = menu.stationView.status();
+            ui.text(graphics, message, left + 1, topPos + 168, 72, menu.stationView.failed() ? ui.error : ui.dark);
+            ui.area("status", left, topPos + 163, 73, 21, null, message);
+        } else if (menu.hasDeviceInserted() && menu.tab == ASSEMBLY && menu.energyCapacity > 0) {
+            var energy = deviceText("energy_summary", menu.energyStored, menu.energyCapacity);
+            ui.text(graphics, energy, left + 1, topPos + 168, 72, ui.dark);
+            ui.area("energy", left, topPos + 163, 73, 21, null, energy);
         }
     }
 
-    /** The phase button, for recipe viewers to keep clear; null while it is hidden. */
-    public net.minecraft.client.renderer.Rect2i phaseButtonArea() {
-        return phaseButton != null && phaseButton.visible ? PhaseEntry.area(phaseButton) : null;
+    private void tab(GuiGraphics graphics, String id, int tab, int offset, int width, Component title) {
+        ui.tabButton(graphics, id, leftPos + 7 + offset, topPos + 15, width, title,
+                tab == menu.tab && menu.recovering == 0, () -> go(id), null);
     }
 
-    @Override
-    protected void renderBg(GuiGraphics gfx, float partialTick, int mouseX, int mouseY) {
-        int cut = GUI_HEIGHT - imageHeight;
-        int split = MODULE_ROW_Y + visibleRows * MODULE_ROW_HEIGHT;
-        gfx.blit(TEXTURE, leftPos, topPos, 0, 0, GUI_WIDTH, split, TEXTURE_WIDTH, TEXTURE_HEIGHT);
-        gfx.blit(TEXTURE, leftPos, topPos + split, 0, split + cut, GUI_WIDTH, imageHeight - split, TEXTURE_WIDTH, TEXTURE_HEIGHT);
-        updateRows();
-        if (phaseButton != null) sideButtons.renderBackground(gfx);
-        if (menu.standalone() || menu.hasDeviceInserted() && menu.getStructuralSlotSpecs().isEmpty()) {
-            GuiSprite.COMMON_SURFACE.draw(gfx, leftPos + 7, topPos + 43, 29, 27);
+    private void assembly(GuiGraphics graphics, int left, int top) {
+        ui.panel(graphics, left, top, 72, 100);
+        ui.text(graphics, deviceText("slot.device"), left + 26, top + 15, 44, PhaseUi.TEXT);
+        if (menu.getSlot(1).isActive()) ui.text(graphics, deviceText("slot.core"), left + 26, top + 43, 44, PhaseUi.TEXT);
+        ui.text(graphics, deviceText("slot.module"), left + 26, top + 71, 44, PhaseUi.TEXT);
+        if (menu.installProgress > 0) {
+            GuiSprite.COMMON_SLIDER_TRACK.draw(graphics, left + 6, top + 90, 60, 3);
+            GuiSprite.COMMON_ACCENT_EMERALD.draw(graphics, left + 6, top + 90, 60 * menu.installProgress / INSTALL_TICKS, 3);
         }
-        boolean compactArrow = visibleRows <= 3;
-        if (!managed.isEmpty() || manageButton.visible || compactArrow) {
-            GuiSprite.COMMON_SURFACE.draw(gfx, leftPos + 7, topPos + 95, 31, Math.min(138, split + 2) - 95);
-            if (compactArrow && managed.isEmpty() && !manageButton.visible) {
-                gfx.blit(TEXTURE, leftPos + ARROW_X, topPos + ARROW_COMPACT_Y,
-                        ARROW_X, ARROW_Y, ARROW_SHAFT_WIDTH, ARROW_SHAFT_COMPACT_HEIGHT,
-                        TEXTURE_WIDTH, TEXTURE_HEIGHT);
-                gfx.blit(TEXTURE, leftPos + ARROW_X, topPos + ARROW_COMPACT_HEAD_Y,
-                        ARROW_X, ARROW_HEAD_SRC_Y, ARROW_WIDTH, ARROW_HEAD_HEIGHT,
-                        TEXTURE_WIDTH, TEXTURE_HEIGHT);
-            }
-        }
-        renderStatusArea(gfx);
-        renderInstallProgress(gfx);
-        renderModuleList(gfx, mouseX, mouseY);
-    }
-
-    private void renderStatusArea(GuiGraphics gfx) {
-        int x = leftPos + STATUS_X;
-        int y = topPos + STATUS_Y;
-
-        if (!managed.isEmpty()) {
-            int space = forgeButton.visible && visibleRows < VISIBLE_ROWS ? 82 : 120;
-            gfx.drawString(font, truncate(font, managed.getHoverName().getString(), space), x, y, TEXT_ON_DARK_BG, false);
-            gfx.drawString(font, truncate(font, inputHint().getString(), space),
-                    x, y + STATUS_SECOND_LINE_Y, TEXT_ON_DARK_BG, false);
-            return;
-        }
-        if (!menu.hasDeviceInserted()) {
-            gfx.drawString(font, truncate(font, text("insert_device").getString(), 120), x, y, TEXT_ON_DARK_BG, false);
-            gfx.drawString(font, truncate(font, text("standalone").getString(), 120), x, y + STATUS_SECOND_LINE_Y, TEXT_ON_DARK_BG, false);
-            return;
-        }
-
-        gfx.drawString(font, menu.getStatusText(), x, y, TEXT_ON_DARK_BG, false);
-
-        boolean grid = menu.gridConnected != 0;
-        Component gridText = grid
-                ? Component.translatable("ae2lt.overload_device_workbench.screen.network.online")
-                : Component.translatable("ae2lt.overload_device_workbench.screen.network.offline");
-        gfx.drawString(font, gridText, x, y + STATUS_SECOND_LINE_Y, TEXT_ON_DARK_BG, false);
-    }
-
-    private Component inputHint() {
-        if (rows.size() >= PhaseStorage.CAPACITY) return text("full");
-        return text(ModuleInventory.mythic(managed) ? "insert_gem" : "insert_book");
-    }
-
-    private void renderInstallProgress(GuiGraphics gfx) {
-        if (!managed.isEmpty() || menu.installProgress <= 0) {
-            return;
-        }
-
-        double ratio = (double) menu.installProgress / OverloadDeviceWorkbenchMenu.INSTALL_TICKS;
-        int visible = Mth.clamp((int) Math.ceil(ARROW_WIDTH * ratio), 1, ARROW_WIDTH);
-        if (visibleRows <= 3) {
-            gfx.blit(TEXTURE, leftPos + ARROW_X, topPos + ARROW_COMPACT_Y,
-                    ARROW_PROGRESS_SRC_X, ARROW_PROGRESS_SRC_Y,
-                    Math.min(ARROW_SHAFT_WIDTH, visible), ARROW_SHAFT_COMPACT_HEIGHT,
-                    TEXTURE_WIDTH, TEXTURE_HEIGHT);
-            gfx.blit(TEXTURE, leftPos + ARROW_X, topPos + ARROW_COMPACT_HEAD_Y,
-                    ARROW_PROGRESS_SRC_X, ARROW_PROGRESS_HEAD_SRC_Y,
-                    visible, ARROW_HEAD_HEIGHT,
-                    TEXTURE_WIDTH, TEXTURE_HEIGHT);
-        } else {
-            gfx.blit(TEXTURE, leftPos + ARROW_X, topPos + ARROW_Y,
-                    ARROW_PROGRESS_SRC_X, ARROW_PROGRESS_SRC_Y,
-                    visible, ARROW_HEIGHT,
-                    TEXTURE_WIDTH, TEXTURE_HEIGHT);
-        }
-    }
-
-    private void renderModuleList(GuiGraphics gfx, int mouseX, int mouseY) {
-        int listLeft = leftPos + MODULE_ROW_X;
-        int listTop = topPos + MODULE_ROW_Y;
-        int listRight = listLeft + MODULE_ROW_WIDTH;
-        Component header = managed.isEmpty()
-                ? Component.translatable("ae2lt.overload_device_workbench.screen.module_types", rows.size())
-                : text(ModuleInventory.mythic(managed) ? "gems" : "books", rows.size(), PhaseStorage.CAPACITY);
-        gfx.drawString(font, truncate(font, header.getString(), GUI_WIDTH - MODULE_HEADER_X - 5),
-                leftPos + MODULE_HEADER_X, topPos + MODULE_HEADER_Y,
-                AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR), false);
-
-        for (int row = 0; row < visibleRows; row++) {
-            int moduleIndex = scrollOffset + row;
-            if (moduleIndex >= rows.size()) {
+        var modules = menu.getInstalledModuleList();
+        if (selected >= modules.size() || selected >= 0 && !ItemStack.isSameItemSameTags(modules.get(selected), selectedStack)) selected = -1;
+        var projected = rows("projected");
+        int list = left + 79;
+        boolean bound = ModDataComponents.PHASE_OWNER.has(menu.getSlot(0).getItem());
+        var status = !menu.hasDeviceInserted() ? label("empty") : !menu.hasCoreInstalled() && menu.getSlot(1).isActive() ? tr("core_first")
+                : !bound ? deviceText("modules", modules.size()) : !menu.isPhaseWorkbench() ? tr("bound")
+                : menu.bankAccess == 0 ? label("denied") : label(menu.linkedHere != 0 ? "bound" : "other");
+        boolean manage = selected >= 0 && menu.canManage(modules.get(selected));
+        ui.text(graphics, status, list, top + 5, manage ? 108 : 161, ui.dark);
+        ui.area("status", list, top, 162, 16, null, status);
+        if (manage) ui.button(graphics, "manage", list + 110, top, 52, tr("b.manage"), false,
+                () -> menu.navigate("manage", selected), null);
+        int count = modules.size() + projected.size() + (projected.isEmpty() ? 0 : 1);
+        int first = ui.scroll(graphics, assembly, list, top + 18, 163, 83, count - 4);
+        int width = count > 4 ? 153 : 162;
+        for (int index = first; index < Math.min(first + 4, count); index++) {
+            int row = top + 19 + (index - first) * 20;
+            if (index == modules.size()) {
+                ui.text(graphics, label("projection"), list + 3, row + 6, width - 6, ui.dark);
                 continue;
             }
+            int projection = index - modules.size() - 1;
+            var preview = projection < 0 ? null : projected.get(projection);
+            var item = preview == null ? modules.get(index) : preview.icon().getDefaultInstance();
+            boolean light = ui.row(graphics, list, row, width, 19, selected == index, 0);
+            graphics.renderItem(item, list + 3, row + 1);
+            boolean open = preview != null && preview.state() == 1 && ModuleInventory.managed(item);
+            int space = preview == null || open ? 38 : 0;
+            var name = preview == null ? item.getHoverName().copy().append(" " + (ModuleInventory.managed(item)
+                    ? ModuleInventory.contents(item).size() + "/128" : item.getCount() + "/" + menu.getModuleMaxInstallAmount(item))) : preview.title();
+            ui.text(graphics, name, list + 21, row + 6, width - space - 24, light ? PhaseUi.INK : PhaseUi.TEXT);
+            int target = index;
+            ui.area("module:" + index, list, row, width - space, 19, preview == null ? () -> select(target, item, false) : null,
+                    preview == null ? name : name.copy().append("\n").append(preview.hint()));
+            if (preview == null) ui.button(graphics, "remove:" + index, list + width - 37, row + 1, 36,
+                    label("remove"), false, () -> menu.requestUninstall(target, hasShiftDown()),
+                    deviceText("uninstall_one").copy().append("\n").append(deviceText("uninstall_all")));
+            else if (open) ui.button(graphics, "view:" + index, list + width - 37, row + 1, 36, label("view"), false,
+                    () -> menu.navigate("projected", projection), preview.hint());
+        }
+    }
 
-            int rowY = listTop + row * MODULE_ROW_HEIGHT;
-            boolean hovered = mouseX >= listLeft
-                    && mouseX < listRight
-                    && mouseY >= rowY
-                    && mouseY < rowY + MODULE_ROW_HEIGHT;
-            boolean highlighted = hovered || managed.isEmpty() && moduleIndex == selectedIndex;
-            renderModuleRowFrame(gfx, rowY, highlighted);
+    private void select(int index, ItemStack item, boolean direct) {
+        long now = Util.getMillis();
+        if (menu.canManage(item) && (direct || selected == index && now - selectedAt < 300)) menu.navigate("manage", index);
+        selected = index;
+        selectedStack = item.copy();
+        selectedAt = now;
+    }
 
-            ItemStack stack = rows.get(moduleIndex);
-            gfx.renderItem(stack, leftPos + MODULE_ICON_X, rowY + MODULE_ITEM_Y_OFFSET);
+    private void grid(GuiGraphics graphics, int left, int top) {
+        var module = Item.byId(menu.moduleItem).getDefaultInstance();
+        int right = left + 79;
+        boolean standalone = menu.tab == ASSEMBLY && menu.parent < 0 && menu.standalone();
+        ui.panel(graphics, left, top, 72, 100);
+        if (menu.parent >= 0 || !menu.managedId.isEmpty()) back(graphics, left + 3, top + 3);
+        else if (!standalone) ui.centered(graphics, tr("section.stored"), left, top + 9, 72, PhaseUi.TEXT);
+        if (!standalone && !module.isEmpty()) graphics.renderItem(module, left + 28, top + 24);
+        if (standalone) ui.text(graphics, deviceText("slot.module"), left + 27, top + 15, 43, PhaseUi.TEXT);
+        ui.centered(graphics, Component.literal(menu.used + " / " + menu.capacity), left, top + 45, 72, PhaseUi.TEXT);
+        GuiSprite.COMMON_SLIDER_TRACK.draw(graphics, left + 6, top + 59, 60, 3);
+        if (menu.used > 0) GuiSprite.COMMON_ACCENT_EMERALD.draw(graphics, left + 6, top + 59,
+                Math.max(1, 60 * menu.used / menu.capacity), 3);
+        var mode = menu.editable == 0 ? label("readonly") : label(module.isEmpty() ? "originals" : ModuleInventory.mythic(module) ? "gems" : "books");
+        ui.centered(graphics, mode, left, top + 74, 72, PhaseUi.TEXT);
+        ui.area("mode", left, top + 65, 72, 30, null, menu.editable == 0 ? tr("storage_member") : mode);
+        var name = module.isEmpty() ? tr("storage") : module.getHoverName();
+        if (ModuleInventory.mythic(module)) {
+            ui.tabButton(graphics, "gems", right, top + 1, 45, label("gems"), true, () -> go("gems"), name);
+            ui.tabButton(graphics, "forge", right + 46, top + 1, 48, tr("forge"), false, () -> go("forge"), name);
+        } else {
+            ui.text(graphics, name, right, top + 5, 94, ui.dark);
+            ui.area("name", right, top, 94, 18, null, name);
+        }
+        int pages = (menu.capacity + PAGE_SIZE - 1) / PAGE_SIZE;
+        int page = menu.page;
+        ui.button(graphics, "previous", right + 97, top + 1, 16, Component.literal("<"), false,
+                page > 0 ? () -> menu.navigate("page", page - 1) : null, null);
+        ui.centered(graphics, Component.literal((page + 1) + "/" + pages), right + 113, top + 5, 33, ui.dark);
+        ui.button(graphics, "next", right + 146, top + 1, 16, Component.literal(">"), false,
+                page + 1 < pages ? () -> menu.navigate("page", page + 1) : null, null);
+        for (int cell = 0; cell < PAGE_SIZE; cell++) {
+            var slot = menu.getSlot(GRID_START + cell);
+            if (!slot.isActive()) GuiSprite.COMMON_DIMMER.overlay(graphics, leftPos + slot.x, topPos + slot.y, 16, 16);
+        }
+    }
 
-            int rowTextColor = highlighted ? AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR) : TEXT_ON_DARK_BG;
-            int amountX = REMOVE_BUTTON_X;
-            if (managed.isEmpty()) {
-                String amount;
-                if (menu.canManage(stack)) {
-                    amount = ModuleInventory.contents(stack).size() + "/" + PhaseStorage.CAPACITY;
-                } else {
-                    int cap = menu.getModuleMaxInstallAmount(stack);
-                    amount = cap > 0 ? "x" + stack.getCount() + "/" + cap : "x" + stack.getCount();
-                }
-                amountX -= font.width(amount) + 4;
-                gfx.drawString(font, amount, leftPos + amountX, rowY + MODULE_TEXT_Y_OFFSET, rowTextColor, false);
+    private void back(GuiGraphics graphics, int left, int top) {
+        ui.button(graphics, "back", left, top, 66, tr("b.back"), false, () -> go("back"), null);
+    }
+
+    private void actionPanel(GuiGraphics graphics, int left, int top) {
+        back(graphics, left, top);
+        boolean processing = menu.forging != 0;
+        if (processing) {
+            ui.tabButton(graphics, "gems", left + 79, top, 54, label("gems"), false, () -> go("gems"), null);
+            ui.tabButton(graphics, "forge", left + 135, top, 54, tr("forge"), true, () -> go("forge"), null);
+        } else ui.text(graphics, label("recover"), left + 72, top + 4, 165, ui.dark);
+        if (menu.stationView == null) return;
+        var rows = processing ? menu.stationView.rows().stream().filter(row -> row.page() == PhasePackets.Page.FORGE).toList() : rows("bank");
+        int first = ui.scroll(graphics, processing ? forge : recovery, left, top + 18, 242, 84, rows.size() - 4);
+        if (rows.isEmpty()) ui.text(graphics, label("changed"), left, top + 35, 230, ui.dark);
+        for (int index = first; index < Math.min(rows.size(), first + 4); index++) {
+            var row = rows.get(index);
+            int rowTop = top + 19 + (index - first) * 20;
+            boolean light = ui.row(graphics, left, rowTop, 232, 19, row.check() == 1, 0);
+            graphics.renderItem(row.icon().getDefaultInstance(), left + 3, rowTop + 1);
+            var hint = row.title().copy().append("\n").append(row.hint());
+            int end = left + 232;
+            for (var button : row.buttons()) {
+                end -= 54;
+                ui.button(graphics, button.label() + index, end, rowTop + 1, 52, tr("b." + button.label()), false, () -> send(button), hint);
             }
-
-            int nameX = leftPos + MODULE_NAME_X;
-            int nameMaxWidth = leftPos + amountX - nameX - 3;
-            gfx.drawString(font, truncate(font, rowName(stack), nameMaxWidth),
-                    nameX, rowY + MODULE_TEXT_Y_OFFSET, rowTextColor, false);
-
-            renderRemoveButton(gfx, leftPos + REMOVE_BUTTON_X, rowY + REMOVE_BUTTON_Y_OFFSET, mouseX, mouseY);
-        }
-
-        if (rows.size() > visibleRows) {
-            renderScrollBar(gfx, rows.size(), mouseX, mouseY);
+            ui.text(graphics, row.title(), left + 22, rowTop + 6, end - left - 25, light ? PhaseUi.INK : PhaseUi.TEXT);
+            ui.area("action:" + index, left, rowTop, end - left, 19, row.click() == null ? null : () -> send(row.click()), hint);
         }
     }
 
-    private String rowName(ItemStack stack) {
-        if (!managed.isEmpty()) {
-            var levels = EnchantmentHelper.getEnchantments(stack);
-            if (!levels.isEmpty()) {
-                var first = levels.entrySet().iterator().next();
-                String name = first.getKey().getFullname(first.getValue()).getString();
-                return levels.size() == 1 ? name : name + " +" + (levels.size() - 1);
+    @Override protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
+        if (!menu.gridVisible()) return;
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, 180);
+        for (int cell = 0; cell < PAGE_SIZE; cell++) {
+            var slot = menu.getSlot(GRID_START + cell);
+            int position = menu.page * PAGE_SIZE + cell;
+            if (!slot.isActive()) continue;
+            if (menu.editable == 0 || position >= menu.usable) GuiSprite.COMMON_DIMMER.overlay(graphics, slot.x, slot.y, 16, 16);
+            if (menu.tab != LIBRARY || menu.parent >= 0) continue;
+            if (ModuleInventory.managed(slot.getItem())) GuiSprite.COMMON_ACCENT_SKY.draw(graphics, slot.x, slot.y + 14, 16, 2);
+            if (position == highlight && Util.getMillis() < highlightUntil)
+                GuiSprite.COMMON_SLOT_SELECTED.draw(graphics, slot.x - 2, slot.y - 2, 20, 20);
+        }
+        graphics.pose().popPose();
+    }
+
+    @Override protected List<Component> getTooltipFromContainerItem(ItemStack stack) {
+        var lines = new ArrayList<>(super.getTooltipFromContainerItem(stack));
+        if (menu.isCoreSlot(hoveredSlot) && !hoveredSlot.mayPickup(minecraft.player)) lines.add(tr("core_locked").copy().withStyle(ChatFormatting.YELLOW));
+        if (hoveredSlot != null && hoveredSlot.index >= GRID_START) {
+            if (hoveredSlot.index - GRID_START + menu.page * PAGE_SIZE >= menu.usable) lines.add(tr("unavailable"));
+            else if (menu.tab == LIBRARY && menu.parent < 0 && ModuleInventory.managed(stack)) lines.add(label("inside").copy().withStyle(ChatFormatting.AQUA));
+        }
+        return lines;
+    }
+
+    @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partial) {
+        renderBackground(graphics);
+        super.render(graphics, mouseX, mouseY, partial);
+        if (!menu.confirming()) {
+            renderTooltip(graphics, mouseX, mouseY);
+            ui.tooltip(graphics);
+            return;
+        }
+        ui.begin(mouseX, mouseY, partial);
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, 400);
+        GuiSprite.COMMON_DIMMER.overlay(graphics, leftPos + 2, topPos + 2, imageWidth - 4, imageHeight - 4);
+        ui.frame(graphics, leftPos + 8, topPos + 35, 240, 156);
+        ui.text(graphics, tr("ui.confirm_title"), leftPos + 16, topPos + 44, 210, ui.dark);
+        ui.paragraph(graphics, confirmation, menu.stationView.prompt(), leftPos + 16, topPos + 58, 224, 100);
+        ui.button(graphics, "cancel", leftPos + 83, topPos + 165, 75, tr("b.cancel"), false, () -> send(PhasePackets.CANCEL, 0), null);
+        ui.button(graphics, "confirm", leftPos + 162, topPos + 165, 75, tr("b.confirm"), false, () -> send(PhasePackets.CONFIRM, 0), null);
+        graphics.pose().popPose();
+    }
+
+    private boolean orderPanel() { return menu.tab == ORDERS && menu.recovering == 0 && menu.stationView != null; }
+
+    @Override public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (isQuickCrafting) return super.mouseClicked(mouseX, mouseY, button);
+        consumed = true;
+        if (drawnRevision != menu.revision || drawnView != menu.stationView) return true;
+        if (!menu.confirming() && orderPanel() && orders.mouseClicked(mouseX, mouseY, button)) return true;
+        if (ui.startDrag(mouseX, mouseY, button)) { scrolling = true; return true; }
+        var hit = ui.under(mouseX, mouseY);
+        if (hit != null) {
+            if (button == 0 && hit.run() != null) hit.run().run();
+            if (button == 1 && menu.getCarried().isEmpty() && hit.id().startsWith("module:") && hit.run() != null) {
+                int index = Integer.parseInt(hit.id().substring(7));
+                var modules = menu.getInstalledModuleList();
+                if (index < modules.size()) select(index, modules.get(index), true);
             }
-        }
-        return stack.getHoverName().getString();
-    }
-
-    private void renderModuleRowFrame(GuiGraphics gfx, int rowY, boolean selected) {
-        gfx.blit(TEXTURE, leftPos + MODULE_ROW_X, rowY,
-                MODULE_ROW_SRC_X, selected ? MODULE_ROW_SELECTED_SRC_Y : MODULE_ROW_SRC_Y,
-                MODULE_ROW_WIDTH, MODULE_ROW_HEIGHT,
-                TEXTURE_WIDTH, TEXTURE_HEIGHT);
-    }
-
-    private void renderRemoveButton(GuiGraphics gfx, int x, int y, int mouseX, int mouseY) {
-        boolean hovered = mouseX >= x
-                && mouseX < x + REMOVE_BUTTON_SIZE
-                && mouseY >= y
-                && mouseY < y + REMOVE_BUTTON_SIZE;
-        gfx.blit(TEXTURE, x, y,
-                hovered ? REMOVE_BUTTON_HOVER_SRC_X : REMOVE_BUTTON_SRC_X,
-                hovered ? REMOVE_BUTTON_HOVER_SRC_Y : REMOVE_BUTTON_SRC_Y,
-                REMOVE_BUTTON_WIDTH,
-                hovered ? REMOVE_BUTTON_HOVER_HEIGHT : REMOVE_BUTTON_HEIGHT,
-                TEXTURE_WIDTH, TEXTURE_HEIGHT);
-    }
-
-    private void renderScrollBar(GuiGraphics gfx, int moduleCount, int mouseX, int mouseY) {
-        int barX = leftPos + SCROLLBAR_X;
-        int barTop = topPos + SCROLLBAR_Y;
-        int thumbSpace = SCROLLBAR_HEIGHT - (GUI_HEIGHT - imageHeight) - SCROLLBAR_THUMB_HEIGHT;
-        int thumbY = barTop + thumbSpace * scrollOffset / Math.max(1, moduleCount - visibleRows);
-        boolean hovered = mouseX >= barX
-                && mouseX < barX + SCROLLBAR_WIDTH
-                && mouseY >= thumbY
-                && mouseY < thumbY + SCROLLBAR_THUMB_HEIGHT;
-        gfx.blit(TEXTURE, barX, thumbY,
-                SCROLLBAR_THUMB_SRC_X,
-                hovered ? SCROLLBAR_THUMB_HOVER_SRC_Y : SCROLLBAR_THUMB_SRC_Y,
-                SCROLLBAR_WIDTH,
-                hovered ? SCROLLBAR_THUMB_HOVER_HEIGHT : SCROLLBAR_THUMB_HEIGHT,
-                TEXTURE_WIDTH, TEXTURE_HEIGHT);
-    }
-
-    private static String truncate(Font font, String text, int maxWidth) {
-        if (maxWidth <= 0) {
-            return "";
-        }
-        if (font.width(text) <= maxWidth) {
-            return text;
-        }
-        int ellipsisWidth = font.width("...");
-        return font.plainSubstrByWidth(text, Math.max(0, maxWidth - ellipsisWidth)) + "...";
-    }
-
-    @Override
-    protected List<Component> getTooltipFromContainerItem(ItemStack stack) {
-        var lines = super.getTooltipFromContainerItem(stack);
-        if (!menu.isCoreSlot(hoveredSlot) || hoveredSlot.mayPickup(minecraft.player)) return lines;
-        var tooltip = new ArrayList<>(lines);
-        tooltip.add(Component.translatable("ae2lt.phase.core_locked").withStyle(net.minecraft.ChatFormatting.YELLOW));
-        return tooltip;
-    }
-
-    @Override
-    public void render(GuiGraphics gfx, int mouseX, int mouseY, float partialTick) {
-        renderBackground(gfx);
-        super.render(gfx, mouseX, mouseY, partialTick);
-        renderModuleRowTooltip(gfx, mouseX, mouseY);
-        if (!managed.isEmpty() && !menu.inputOccupied() && menu.isInputSlot(hoveredSlot)) {
-            gfx.renderTooltip(font, inputHint(), mouseX, mouseY);
-        } else if (menu.hasDeviceInserted() && !menu.hasCoreInstalled() && menu.isCoreSlot(hoveredSlot)) {
-            gfx.renderTooltip(font, Component.translatable("ae2lt.phase.core_first"), mouseX, mouseY);
-        }
-        renderTooltip(gfx, mouseX, mouseY);
-    }
-
-    @Override
-    protected void renderLabels(GuiGraphics gfx, int mouseX, int mouseY) {
-        gfx.drawString(font, truncate(font, title.getString(), GUI_WIDTH - MODULE_HEADER_X - 5),
-                MODULE_HEADER_X, 6, AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR), false);
-        gfx.drawString(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR), false);
-    }
-
-    @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && handleModuleListClick(mouseX, mouseY)) {
             return true;
         }
+        if (menu.confirming()) return true;
+        if (menu.gridVisible()) {
+            for (int cell = 0; cell < PAGE_SIZE; cell++) {
+                var slot = menu.getSlot(GRID_START + cell);
+                if (!slot.isActive() || !isHovering(slot.x, slot.y, 16, 16, mouseX, mouseY)) continue;
+                if (button == 1 && menu.getCarried().isEmpty() && menu.tab == LIBRARY && menu.parent < 0
+                        && ModuleInventory.managed(slot.getItem())) menu.navigate("enter", cell);
+                else if (button <= 1) menu.transfer(slot.index, button, hasShiftDown());
+                return true;
+            }
+        }
+        consumed = false;
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
-    private int rowAt(double mouseX, double mouseY) {
-        double offset = mouseY - topPos - MODULE_ROW_Y;
-        if (mouseX < leftPos + MODULE_ROW_X || mouseX >= leftPos + MODULE_ROW_X + MODULE_ROW_WIDTH
-                || offset < 0 || offset >= MODULE_ROW_HEIGHT * visibleRows) return -1;
-        int index = scrollOffset + (int) offset / MODULE_ROW_HEIGHT;
-        return index < rows.size() ? index : -1;
+    @Override protected void slotClicked(Slot slot, int index, int button, ClickType type) {
+        if (menu.confirming() || index >= GRID_START) return;
+        if (menu.gridVisible() && type == ClickType.QUICK_MOVE && index >= 3) menu.transfer(index, button, true);
+        else super.slotClicked(slot, index, button, type);
     }
 
-    private boolean overRemove(int index, double mouseX, double mouseY) {
-        int buttonX = leftPos + REMOVE_BUTTON_X;
-        int buttonY = topPos + MODULE_ROW_Y + (index - scrollOffset) * MODULE_ROW_HEIGHT + REMOVE_BUTTON_Y_OFFSET;
-        return mouseX >= buttonX && mouseX < buttonX + REMOVE_BUTTON_SIZE
-                && mouseY >= buttonY && mouseY < buttonY + REMOVE_BUTTON_SIZE;
+    @Override public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (scrolling) ui.drag(mouseX, mouseY, button, true);
+        scrolling = false;
+        if (consumed) { consumed = false; return true; }
+        return super.mouseReleased(mouseX, mouseY, button);
     }
 
-    private boolean handleModuleListClick(double mouseX, double mouseY) {
-        int index = rowAt(mouseX, mouseY);
-        if (index < 0) return false;
-        if (displayedRevision != menu.revision) return true;
-        if (overRemove(index, mouseX, mouseY)) {
-            if (managed.isEmpty()) {
-                menu.requestUninstall(index, hasShiftDown());
-                clearSelection();
-            } else {
-                menu.requestWithdraw(index);
-            }
-        } else if (managed.isEmpty()) {
-            long now = Util.getMillis();
-            boolean twice = index == selectedIndex && now - lastClick < 300;
-            selectedIndex = index;
-            selected = rows.get(index);
-            lastClick = now;
-            updateButtons();
-            if (twice) manageSelected();
+    @Override public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+        if (scrolling) ui.drag(mouseX, mouseY, button, false);
+        return consumed || super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+    }
+
+    @Override public boolean mouseScrolled(double mouseX, double mouseY, double vertical) {
+        if (menu.gridVisible() && !menu.confirming() && !isQuickCrafting && vertical != 0
+                && isHovering(GRID_X, GRID_Y, 162, 72, mouseX, mouseY)) {
+            int page = menu.page + (vertical < 0 ? 1 : -1);
+            if (page >= 0 && page < (menu.capacity + PAGE_SIZE - 1) / PAGE_SIZE) menu.navigate("page", page);
+            return true;
         }
+        ui.wheel(mouseX, mouseY, vertical);
         return true;
     }
 
-    @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double scrollY) {
-        int listLeft = leftPos + MODULE_ROW_X;
-        int listTop = topPos + MODULE_ROW_Y;
-        int listRight = leftPos + SCROLLBAR_X + SCROLLBAR_WIDTH;
-        int listBottom = listTop + MODULE_ROW_HEIGHT * visibleRows;
-        if (mouseX >= listLeft
-                && mouseX < listRight
-                && mouseY >= listTop
-                && mouseY < listBottom) {
-            int max = Math.max(0, rows.size() - visibleRows);
-            if (scrollY > 0) {
-                scrollOffset = Math.max(0, scrollOffset - 1);
-            } else if (scrollY < 0) {
-                scrollOffset = Math.min(max, scrollOffset + 1);
-            }
+    @Override public boolean keyPressed(int key, int scan, int modifiers) {
+        if (menu.confirming()) {
+            if (key == GLFW.GLFW_KEY_ESCAPE) send(PhasePackets.CANCEL, 0);
+            if (key == GLFW.GLFW_KEY_ENTER) send(PhasePackets.CONFIRM, 0);
             return true;
         }
-        return super.mouseScrolled(mouseX, mouseY, scrollY);
+        if (key == GLFW.GLFW_KEY_ESCAPE) {
+            if (orderPanel() && orders.back()) return true;
+            if (menu.parent >= 0 || !menu.managedId.isEmpty() || menu.forging != 0 || menu.recovering != 0) {
+                go("back");
+                return true;
+            }
+        }
+        return orderPanel() && orders.keyPressed(key, scan, modifiers) || super.keyPressed(key, scan, modifiers);
     }
 
-    private void renderModuleRowTooltip(GuiGraphics gfx, int mouseX, int mouseY) {
-        int index = rowAt(mouseX, mouseY);
-        if (index < 0) return;
-        var stack = rows.get(index);
-        if (!overRemove(index, mouseX, mouseY)) {
-            if (managed.isEmpty() && menu.canManage(stack)) {
-                var lines = new ArrayList<>(getTooltipFromItem(minecraft, stack));
-                lines.add(text("manage_short").copy().withStyle(net.minecraft.ChatFormatting.GRAY));
-                gfx.renderComponentTooltip(font, lines, mouseX, mouseY);
-            } else {
-                gfx.renderTooltip(font, stack, mouseX, mouseY);
-            }
-            return;
-        }
-        var returned = managed.isEmpty() && !hasShiftDown() ? stack.copyWithCount(1) : stack;
-        if (!menu.hasRoom(returned)) {
-            gfx.renderTooltip(font, text("no_room"), mouseX, mouseY);
-        } else if (!managed.isEmpty()) {
-            gfx.renderTooltip(font, text("withdraw"), mouseX, mouseY);
-        } else {
-            gfx.renderComponentTooltip(font, List.of(
-                    Component.translatable("ae2lt.overload_device_workbench.screen.uninstall_one"),
-                    Component.translatable("ae2lt.overload_device_workbench.screen.uninstall_all")), mouseX, mouseY);
-        }
+    @Override public boolean charTyped(char character, int modifiers) {
+        return !menu.confirming() && orderPanel() && orders.charTyped(character, modifiers) || super.charTyped(character, modifiers);
     }
 }

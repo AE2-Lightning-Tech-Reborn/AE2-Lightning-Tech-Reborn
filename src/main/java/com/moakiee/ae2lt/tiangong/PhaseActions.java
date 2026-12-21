@@ -13,6 +13,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
 
 import com.moakiee.ae2lt.registry.ModDataComponents;
+import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.tiangong.PhaseProfile.Setup;
 
 public final class PhaseActions {
@@ -47,6 +48,24 @@ public final class PhaseActions {
         equipment.clear();
         sources.clear();
         if (gear != null) equipment.put(gear, device);
+    }
+
+    OrderData.Candidate orderCandidate(Gear gear, ItemStack stack, OrderData.Source source) {
+        var ownerId = ModDataComponents.PHASE_OWNER.get(stack);
+        boolean core = gear.hasCore(stack);
+        if (ModDataComponents.PHASE_LOCK_PROJECTION_LINK.has(stack))
+            return new OrderData.Candidate(source, false, false, "incompatible");
+        if (ownerId != null) {
+            var modules = ModuleInventory.contents(stack);
+            if (ModDataComponents.MODULE_CONTENTS.has(stack) && (modules.size() != 1
+                    || !modules.get(0).is(ModItems.PHASE_MODULE.get()) || modules.get(0).getCount() != 1))
+                return new OrderData.Candidate(source, core, false, "incompatible");
+            boolean local = owner.equals(ownerId);
+            return new OrderData.Candidate(source, core, local, local ? "" : "foreign");
+        }
+        boolean conflict = ModDataComponents.MODULE_CONTENTS.has(stack)
+                || PhaseSession.hasEntityModules(stack, player.level().registryAccess());
+        return new OrderData.Candidate(source, core, false, conflict ? "conflict" : "");
     }
 
     private PhaseStorage.Bank source(UUID link) {

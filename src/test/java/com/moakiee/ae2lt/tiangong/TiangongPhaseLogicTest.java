@@ -358,4 +358,58 @@ final class TiangongPhaseLogicTest {
         String buildGradle = Files.readString(Path.of("build.gradle"));
         assertTrue(buildGradle.contains("ae2lt.apotheosis.mixins.json"));
     }
+
+    @Test
+    void unifiedWorkbenchLayoutAndPersonalGearRoutingContractsHold() throws Exception {
+        var root = Path.of("src/main/java/com/moakiee/ae2lt");
+        String screen = Files.readString(root.resolve("client/machine/OverloadDeviceWorkbenchScreen.java"));
+        String orders = Files.readString(root.resolve("client/machine/WorkbenchOrders.java"));
+        String menu = Files.readString(root.resolve("menu/OverloadDeviceWorkbenchMenu.java"));
+        String keys = Files.readString(root.resolve("client/hub/DeviceHubKeyMappings.java"));
+        String host = Files.readString(root.resolve("menu/hub/DeviceHubHost.java"));
+        String hub = Files.readString(root.resolve("client/hub/DeviceHubScreen.java"));
+        String phaseScreen = Files.readString(root.resolve("client/phase/PhaseScreen.java"));
+
+        assertTrue(screen.contains("GUI_WIDTH = 256"));
+        assertTrue(screen.contains("GUI_HEIGHT = 219"));
+        assertTrue(screen.contains("ui.frame("));
+        assertTrue(screen.contains("ui.tabButton("));
+        assertTrue(screen.contains("GuiSprite.COMMON_SLOT.draw("));
+        assertFalse(screen.contains("graphics.fill("));
+        assertFalse(screen.contains("graphics.renderOutline("));
+        assertFalse(screen.contains("SideButtonBar"));
+        assertFalse(screen.contains("setScreen("));
+
+        assertTrue(orders.contains("AETextField"));
+        assertTrue(orders.contains("Scrollbar.SMALL"));
+        assertTrue(orders.contains("ui.panel("));
+        assertTrue(orders.contains("ui.button("));
+        assertTrue(orders.contains("ui.checkbox("));
+        assertFalse(orders.contains("graphics.fill("));
+        assertFalse(orders.contains("graphics.renderOutline("));
+        assertFalse(orders.contains("new EditBox("));
+
+        assertFalse(menu.contains("closeContainer("));
+        assertTrue(menu.contains("GRID_START = 39, PAGE_SIZE = 36"));
+        assertTrue(menu.contains("GRID_X = 87, GRID_Y = 57"));
+        assertTrue(menu.contains("INVENTORY_X = 87"));
+        assertTrue(menu.contains("INVENTORY_Y = 140"));
+        assertTrue(menu.contains("HOTBAR_Y = 198"));
+
+        assertTrue(keys.contains("ArmorWearer.isOwnedBy(wearer, player)"));
+        assertTrue(keys.contains("new OpenEntityDeviceHubPacket(wearer.getId())"));
+        assertTrue(keys.contains("PhaseKeys.open()"));
+        assertTrue(host.contains("PhaseSession.open(player, null, false)"));
+        assertTrue(host.contains("new DeviceHubHost(tab, wearer)"));
+        assertFalse(hub.contains("PhaseKeys::open"));
+        assertFalse(phaseScreen.contains("to_hub"));
+
+        for (String lang : List.of("en_us.json", "zh_cn.json", "ja_jp.json")) {
+            var json = com.google.gson.JsonParser.parseString(
+                    Files.readString(Path.of("src/main/resources/assets/ae2lt/lang/" + lang))).getAsJsonObject();
+            assertTrue(json.has("ae2lt.phase.station.restored"), lang);
+            assertTrue(json.has("ae2lt.phase.todo.buy"), lang);
+            assertTrue(json.has("ae2lt.phase.nav_gear"), lang);
+        }
+    }
 }

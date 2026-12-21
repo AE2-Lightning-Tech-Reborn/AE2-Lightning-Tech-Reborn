@@ -95,8 +95,8 @@ public final class PhaseRuntime {
                 }
                 readyNames.forEach(degraded::remove);
             }
-            if (!readyNames.isEmpty()) {
-                member.sendSystemMessage(Component.translatable("ae2lt.phase.restored_hint", String.join(", ", readyNames)));
+            if (readyNames.contains(profile.selected)) {
+                member.displayClientMessage(Component.translatable("ae2lt.phase.station.restored"), true);
             }
         }
     }

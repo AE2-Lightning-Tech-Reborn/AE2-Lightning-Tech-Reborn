@@ -12,10 +12,10 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.menu.OverloadDeviceWorkbenchMenu;
 import com.moakiee.ae2lt.network.NetworkInit;
 import com.moakiee.ae2lt.tiangong.PhasePackets;
 import com.moakiee.ae2lt.tiangong.PhaseProfile;
-import com.moakiee.ae2lt.tiangong.PhaseStorageMenu;
 
 @Mod.EventBusSubscriber(modid = AE2LightningTech.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class PhaseKeys {
@@ -36,7 +36,7 @@ public final class PhaseKeys {
             event.register(SHORTCUTS[i]);
         }
         PhasePackets.display = PhaseKeys::display;
-        PhasePackets.storageWarningDisplay = PhaseKeys::displayStorageWarning;
+        PhasePackets.stationViewDisplay = PhaseKeys::displayStationView;
     }
 
     static KeyMapping shortcut(int index) {
@@ -88,7 +88,7 @@ public final class PhaseKeys {
 
     private static void display(PhasePackets.View view) {
         var mc = Minecraft.getInstance();
-        if (mc.player == null) return;
+        if (mc.player == null || view.station()) return;
         if (view.session().equals(PhasePackets.START)) {
             if (mc.screen instanceof PhaseScreen) mc.setScreen(null);
             return;
@@ -100,18 +100,18 @@ public final class PhaseKeys {
                 NetworkInit.sendToServer(new PhasePackets.Request(view.session(), PhasePackets.CLOSE, false, "", 0));
             }
             waiting = false;
-        } else if (mc.screen instanceof PhaseScreen screen && screen.station() == view.station()) {
+        } else if (mc.screen instanceof PhaseScreen screen) {
             screen.update(view);
-        } else if (mc.screen == null || mc.screen instanceof PhaseScreen) {
+        } else if (mc.screen == null) {
             mc.setScreen(new PhaseScreen(view));
         }
     }
 
-    private static void displayStorageWarning(PhasePackets.StorageWarning packet) {
+    private static void displayStationView(PhasePackets.StationView packet) {
         var mc = Minecraft.getInstance();
-        if (mc.player != null && mc.player.containerMenu instanceof PhaseStorageMenu storage
-                && storage.containerId == packet.container()) {
-            storage.showWarning(packet.message());
+        if (mc.player != null && mc.player.containerMenu instanceof OverloadDeviceWorkbenchMenu menu
+                && menu.containerId == packet.container()) {
+            menu.stationView = packet.view();
         }
     }
 }

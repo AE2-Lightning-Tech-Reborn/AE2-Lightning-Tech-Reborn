@@ -24,44 +24,44 @@ import net.minecraft.world.item.Item;
 import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.client.widgets.SmallScrollbarTrack;
 
-final class PhaseUi {
+public final class PhaseUi {
     // 1.20.1 vanilla neutral-gray text & status palette.
-    static final int TEXT = 0xffffffff;
-    static final int INK = 0xff2b2b2b;
-    static final int MUTED = 0xffdcdcdc;
-    static final int MUTED_LIGHT = 0xff555555;
-    static final int ACTIVE = 0xff5ee8a8;
-    static final int ACTIVE_LIGHT = 0xff146638;
-    static final int ACCENT = 0xff9cd8ff;
-    static final int WARNING = 0xffffd8d0;
-    static final int WARNING_LIGHT = 0xff8f221b;
-    static final int ROW = 20;
-    static final int BUTTON = 16;
+    public static final int TEXT = 0xffffffff;
+    public static final int INK = 0xff2b2b2b;
+    public static final int MUTED = 0xffdcdcdc;
+    public static final int MUTED_LIGHT = 0xff555555;
+    public static final int ACTIVE = 0xff5ee8a8;
+    public static final int ACTIVE_LIGHT = 0xff146638;
+    public static final int ACCENT = 0xff9cd8ff;
+    public static final int WARNING = 0xffffd8d0;
+    public static final int WARNING_LIGHT = 0xff8f221b;
+    public static final int ROW = 20;
+    public static final int BUTTON = 16;
     private static final int BUTTON_TEXT_NORMAL = 0xffe0e0e0;
     private static final int BUTTON_TEXT_HOVER = 0xffffffa0;
     private static final int BUTTON_TEXT_DISABLED = 0xffa0a0a0;
     private static final int TAB_TEXT_ACTIVE = 0xffffffa0;
     private static final ResourceLocation CHECKBOX = AppEng.makeId("textures/guis/checkbox.png");
 
-    record Hit(String id, Rect2i box, Runnable run, Component tip) {}
+    public record Hit(String id, Rect2i box, Runnable run, Component tip) {}
     private record Region(Rect2i box, Scrollbar bar) {}
 
-    final Font font;
-    final int dark;
-    final int error;
+    public final Font font;
+    public final int dark;
+    public final int error;
     private final List<Hit> hits = new ArrayList<>();
     private final List<Region> regions = new ArrayList<>();
     private Scrollbar dragging;
     int mouseX, mouseY;
     float partial;
 
-    PhaseUi(Font font, ScreenStyle style) {
+    public PhaseUi(Font font, ScreenStyle style) {
         this.font = font;
         dark = style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
         error = style.getColor(PaletteColor.ERROR).toARGB();
     }
 
-    void begin(int mouseX, int mouseY, float partial) {
+    public void begin(int mouseX, int mouseY, float partial) {
         this.mouseX = mouseX;
         this.mouseY = mouseY;
         this.partial = partial;
@@ -69,11 +69,11 @@ final class PhaseUi {
         regions.clear();
     }
 
-    void area(String id, int left, int top, int width, int height, Runnable run, Component tip) {
+    public void area(String id, int left, int top, int width, int height, Runnable run, Component tip) {
         hits.add(new Hit(id, new Rect2i(left, top, width, height), run, tip));
     }
 
-    Hit under(double mouseX, double mouseY) {
+    public Hit under(double mouseX, double mouseY) {
         for (int i = hits.size() - 1; i >= 0; i--) {
             var hit = hits.get(i);
             if (hit.box().contains((int) mouseX, (int) mouseY)) return hit;
@@ -92,11 +92,11 @@ final class PhaseUi {
         return false;
     }
 
-    boolean over(int left, int top, int width, int height) {
+    public boolean over(int left, int top, int width, int height) {
         return mouseX >= left && mouseX < left + width && mouseY >= top && mouseY < top + height;
     }
 
-    void tooltip(GuiGraphics graphics) {
+    public void tooltip(GuiGraphics graphics) {
         var hit = under(mouseX, mouseY);
         if (hit == null || hit.tip() == null || hit.tip().getString().isBlank()) return;
         var lines = font.split(hit.tip(), Math.min(238, graphics.guiWidth() - 18));
@@ -113,15 +113,15 @@ final class PhaseUi {
         }, mouseX, mouseY);
     }
 
-    void frame(GuiGraphics graphics, int left, int top, int width, int height) {
+    public void frame(GuiGraphics graphics, int left, int top, int width, int height) {
         GuiSprite.COMMON_FRAME.draw(graphics, left, top, width, height);
     }
 
-    void rule(GuiGraphics graphics, int left, int y, int width) {
+    public void rule(GuiGraphics graphics, int left, int y, int width) {
         GuiSprite.COMMON_RULE.draw(graphics, left, y, width, 2);
     }
 
-    void panel(GuiGraphics graphics, int left, int top, int width, int height) {
+    public void panel(GuiGraphics graphics, int left, int top, int width, int height) {
         GuiSprite.COMMON_PANEL.draw(graphics, left - 1, top - 1, width + 2, height + 2);
     }
 
@@ -133,7 +133,7 @@ final class PhaseUi {
         GuiSprite.COMMON_HEADER.draw(graphics, left, top, width, height);
     }
 
-    boolean row(GuiGraphics graphics, int left, int top, int width, int height, boolean selected, int state) {
+    public boolean row(GuiGraphics graphics, int left, int top, int width, int height, boolean selected, int state) {
         boolean hover = over(left, top, width, height);
         boolean light = selected || hover;
         var bg = hover ? GuiSprite.COMMON_ROW_HOVER
@@ -148,7 +148,7 @@ final class PhaseUi {
         return light;
     }
 
-    void divider(GuiGraphics graphics, int left, int y, int width) {
+    public void divider(GuiGraphics graphics, int left, int y, int width) {
         GuiSprite.COMMON_DIVIDER.draw(graphics, left, y, width, 1);
     }
 
@@ -167,7 +167,7 @@ final class PhaseUi {
         drawVanillaButton(graphics, centerX - 4, centerY - 7, 8, 14, true, active);
     }
 
-    String fit(Component text, int width) {
+    public String fit(Component text, int width) {
         String value = text.getString().replace('\n', ' ');
         if (font.width(value) <= width) return value;
         String ellipsis = "…";
@@ -175,11 +175,11 @@ final class PhaseUi {
         return font.plainSubstrByWidth(value, width - font.width(ellipsis)) + ellipsis;
     }
 
-    void text(GuiGraphics graphics, Component text, int left, int top, int width, int color) {
+    public void text(GuiGraphics graphics, Component text, int left, int top, int width, int color) {
         graphics.drawString(font, fit(text, width), left, top, color, false);
     }
 
-    void centered(GuiGraphics graphics, Component text, int left, int top, int width, int color) {
+    public void centered(GuiGraphics graphics, Component text, int left, int top, int width, int color) {
         String shown = fit(text, width);
         graphics.drawString(font, shown, left + (width - font.width(shown)) / 2, top, color, false);
     }
@@ -191,8 +191,8 @@ final class PhaseUi {
         graphics.drawString(font, shown, x, y, color, true);
     }
 
-    void button(GuiGraphics graphics, String id, int left, int top, int width, Component label, boolean marked,
-                Runnable run, Component tip) {
+    public void button(GuiGraphics graphics, String id, int left, int top, int width, Component label, boolean marked,
+                       Runnable run, Component tip) {
         boolean active = run != null;
         boolean hover = active && over(left, top, width, BUTTON);
         drawVanillaButton(graphics, left, top, width, BUTTON, active, hover);
@@ -205,8 +205,8 @@ final class PhaseUi {
         area(id, left, top, width, BUTTON, run, tip == null && font.width(label) > width - 6 ? label : tip);
     }
 
-    void tabButton(GuiGraphics graphics, String id, int left, int top, int width, Component label, boolean selected,
-                   Runnable run, Component tip) {
+    public void tabButton(GuiGraphics graphics, String id, int left, int top, int width, Component label, boolean selected,
+                          Runnable run, Component tip) {
         boolean active = run != null;
         boolean hover = active && over(left, top, width, BUTTON);
         boolean lit = selected || hover;
@@ -218,8 +218,8 @@ final class PhaseUi {
         area(id, left, top, width, BUTTON, run, tip == null && font.width(label) > width - 6 ? label : tip);
     }
 
-    void iconButton(GuiGraphics graphics, String id, int left, int top, int width, Icon icon, Runnable run,
-                    Component tip) {
+    public void iconButton(GuiGraphics graphics, String id, int left, int top, int width, Icon icon, Runnable run,
+                           Component tip) {
         boolean active = run != null;
         boolean hover = active && over(left, top, width, BUTTON);
         drawVanillaButton(graphics, left, top, width, BUTTON, active, hover);
@@ -229,7 +229,7 @@ final class PhaseUi {
         area(id, left, top, width, BUTTON, run, tip);
     }
 
-    void checkbox(GuiGraphics graphics, int left, int top, boolean checked) {
+    public void checkbox(GuiGraphics graphics, int left, int top, boolean checked) {
         // 1.20.1 AE2 checkbox.png: 14x14 at v=0 (unchecked) / v=14 (checked); center within 22x12 box.
         graphics.blit(CHECKBOX, left + 4, top - 1, 0, checked ? 14 : 0, 14, 14, 64, 64);
     }
@@ -252,7 +252,7 @@ final class PhaseUi {
         area(id, left, top, 18, 18, run, tip);
     }
 
-    void field(GuiGraphics graphics, AETextField field, int left, int top, int width) {
+    public void field(GuiGraphics graphics, AETextField field, int left, int top, int width) {
         int clamped = Math.min(126, width);
         field.move(new Point(left, top));
         if (field.getTooltipArea().getWidth() != clamped) {
@@ -262,7 +262,7 @@ final class PhaseUi {
         field.render(graphics, mouseX, mouseY, partial);
     }
 
-    int scroll(GuiGraphics graphics, Scrollbar bar, int left, int top, int width, int height, int excess) {
+    public int scroll(GuiGraphics graphics, Scrollbar bar, int left, int top, int width, int height, int excess) {
         bar.setRange(0, Math.max(0, excess), 1);
         if (excess <= 0) return 0;
         bar.setHeight(height - 4);
@@ -273,7 +273,7 @@ final class PhaseUi {
         return bar.getCurrentScroll();
     }
 
-    void paragraph(GuiGraphics graphics, Scrollbar bar, Component text, int left, int top, int width, int height) {
+    public void paragraph(GuiGraphics graphics, Scrollbar bar, Component text, int left, int top, int width, int height) {
         int visible = Math.max(1, (height - 6) / 11);
         var lines = font.split(text, width - 12);
         if (lines.size() > visible) lines = font.split(text, width - 22);
@@ -292,7 +292,7 @@ final class PhaseUi {
         }
     }
 
-    boolean startDrag(double mouseX, double mouseY, int button) {
+    public boolean startDrag(double mouseX, double mouseY, int button) {
         for (var region : regions) {
             var bar = region.bar();
             if (bar.getBounds().contains((int) mouseX, (int) mouseY)
@@ -304,7 +304,7 @@ final class PhaseUi {
         return false;
     }
 
-    void drag(double mouseX, double mouseY, int button, boolean release) {
+    public void drag(double mouseX, double mouseY, int button, boolean release) {
         if (dragging == null) return;
         var pointer = new Point((int) mouseX, (int) mouseY);
         if (release) {
@@ -313,7 +313,7 @@ final class PhaseUi {
         } else dragging.onMouseDrag(pointer, button);
     }
 
-    void wheel(double mouseX, double mouseY, double vertical) {
+    public void wheel(double mouseX, double mouseY, double vertical) {
         if (vertical == 0) return;
         for (var region : regions) {
             if (region.box().contains((int) mouseX, (int) mouseY)) {

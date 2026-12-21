@@ -10,6 +10,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
@@ -31,8 +32,9 @@ import com.moakiee.ae2lt.menu.hub.DeviceHubDisplayRules;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.tiangong.ModuleInventory;
+import com.moakiee.ae2lt.tiangong.PhasePackets;
 import com.moakiee.ae2lt.tiangong.PhaseSession;
-import com.moakiee.ae2lt.tiangong.PhaseStorage;
+import com.moakiee.ae2lt.tiangong.WorkbenchStorage;
 import com.moakiee.ae2lt.util.SlotPositionAccess;
 
 public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
@@ -42,18 +44,20 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
             .build("overload_device_workbench");
 
     public static final int DEVICE_X = 13;
-    public static final int DEVICE_Y = 20;
+    public static final int DEVICE_Y = 48;
     public static final int STRUCTURAL_X = 13;
-    public static final int STRUCTURAL_Y = 48;
+    public static final int STRUCTURAL_Y = 76;
     public static final int STRUCTURAL_SPACING = 20;
     public static final int MAX_STRUCTURAL_SLOTS = 1;
 
     public static final int INPUT_X = 13;
-    public static final int INPUT_Y = 74;
+    public static final int INPUT_Y = 104;
 
-    public static final int INVENTORY_X = 8;
-    public static final int INVENTORY_Y = 161;
-    public static final int HOTBAR_Y = 219;
+    public static final int INVENTORY_X = 87;
+    public static final int INVENTORY_Y = 140;
+    public static final int HOTBAR_Y = 198;
+    public static final int GRID_X = 87, GRID_Y = 57, GRID_START = 39, PAGE_SIZE = 36;
+    public static final int ASSEMBLY = 0, LIBRARY = 1, ORDERS = 2;
 
     @GuiSync(0)
     public int devicePresent;
@@ -77,12 +81,28 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
     public String managedId = "";
     @GuiSync(10)
     public int revision;
+    @GuiSync(11) public int tab;
+    @GuiSync(12) public int page;
+    @GuiSync(13) public int parent = -1;
+    @GuiSync(14) public int forging;
+    @GuiSync(15) public int recovering;
+    @GuiSync(16) public int used;
+    @GuiSync(17) public int capacity;
+    @GuiSync(18) public int usable;
+    @GuiSync(19) public int editable;
+    @GuiSync(20) public int moduleItem;
+    @GuiSync(21) public int bankAccess;
+    @GuiSync(22) public int linkedHere;
+    public PhasePackets.View stationView;
+    private final WorkbenchStorage storage;
     public static final int INSTALL_TICKS = 20;
 
     private static final List<SlotSemantic> STRUCTURAL_SEMANTICS = List.of(
             Ae2ltSlotSemantics.OVERLOAD_DEVICE_WORKBENCH_CORE);
 
     public record RowRequest(int revision, int index, boolean all) {}
+    public record Navigation(int revision, String action, int index) {}
+    public record Transfer(int revision, int slot, int button, boolean shift) {}
 
     private final OverloadDeviceWorkbenchBlockEntity host;
     private ItemStack observedDevice = ItemStack.EMPTY;
@@ -121,13 +141,14 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
                 Ae2ltSlotSemantics.OVERLOAD_DEVICE_WORKBENCH_MODULE);
 
         addPlayerInventorySlots(playerInventory);
+        storage = new WorkbenchStorage(this, host, playerInventory.player);
+        for (int cell = 0; cell < PAGE_SIZE; cell++) {
+            addSlot(storage.slot(cell), Ae2ltSlotSemantics.OVERLOAD_DEVICE_WORKBENCH_GRID);
+        }
 
         registerClientAction("uninstall", RowRequest.class, this::uninstall);
-        registerClientAction("manage", RowRequest.class, this::manage);
-        registerClientAction("withdraw", RowRequest.class, this::withdraw);
-        registerClientAction("back", this::back);
-        registerClientAction("openForge", this::openForge);
-        registerClientAction("openPhase", this::openPhase);
+        registerClientAction("navigate", Navigation.class, this::navigate);
+        registerClientAction("transfer", Transfer.class, this::transfer);
 
         updateSnapshot();
     }
@@ -137,6 +158,7 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
         if (isServerSide()) {
             tickInstallProgress();
             updateSnapshot();
+            if (getPlayer().containerMenu == this) storage.refresh(false);
         }
         super.broadcastChanges();
     }
@@ -144,6 +166,7 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
     @Override
     public void removed(Player player) {
         if (isServerSide()) {
+            storage.close();
             var residual = inputContainer.removeItemNoUpdate(0);
             if (!residual.isEmpty()) giveToPlayer(residual);
         }
@@ -151,8 +174,16 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
     }
 
     @Override
+    public void clicked(int index, int button, ClickType type, Player player) {
+        if (index >= GRID_START || index >= 0 && !getSlot(index).isActive() || confirming()) return;
+        if (index >= 0 && index < 3 && isServerSide() && !canEdit()) return;
+        super.clicked(index, button, type, player);
+    }
+
+    @Override
     public ItemStack quickMoveStack(Player player, int index) {
-        if (isClientSide() || index < 0 || index >= slots.size()) {
+        if (isClientSide() || index < 0 || index >= GRID_START || !canEdit()
+                || !assemblyRoot() && !(index == 0 && standalone() && deviceSlot.isActive())) {
             return ItemStack.EMPTY;
         }
 
@@ -278,8 +309,9 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
         return slot == inputSlot;
     }
 
-    private boolean canEdit() {
+    public boolean canEdit() {
         return isValidMenu() && getPlayer() instanceof ServerPlayer player && player.containerMenu == this && player.isAlive()
+                && !player.isSpectator() && !player.hasDisconnected()
                 && stillValid(player)
                 && PlayerWorldActions.mayConfigure(player, player.serverLevel(), host.getBlockPos());
     }
@@ -290,52 +322,64 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
     }
 
     private ItemStack installedRow(RowRequest request) {
-        if (!current(request) || standalone() || !managedId.isEmpty()) return ItemStack.EMPTY;
+        if (!current(request) || !assemblyRoot() || inputOccupied() || !getCarried().isEmpty()) return ItemStack.EMPTY;
         var rows = getInstalledModuleList();
         return request.index() < rows.size() ? rows.get(request.index()) : ItemStack.EMPTY;
     }
 
-    public void requestManage(int index) {
-        sendClientAction("manage", new RowRequest(revision, index, false));
+    public boolean assemblyRoot() {
+        return tab == ASSEMBLY && parent < 0 && managedId.isEmpty() && !standalone() && recovering == 0;
     }
 
-    private void manage(RowRequest request) {
-        var module = installedRow(request);
-        if (inputOccupied() || !canManage(module)) return;
-        managedId = host.moduleTypeId(module);
-        installProgress = 0;
-        revision++;
+    public boolean gridVisible() {
+        return tab != ORDERS && recovering == 0 && forging == 0 && !assemblyRoot();
     }
 
-    public void back() {
-        if (isClientSide()) {
-            sendClientAction("back");
-        } else if (!managedId.isEmpty() && !inputOccupied() && canEdit()) {
-            managedId = "";
-            revision++;
+    public boolean confirming() {
+        return stationView != null && !stationView.prompt().getString().isEmpty();
+    }
+
+    public boolean acceptsAction(PhaseSession session, int action) {
+        return canEdit() && !inputOccupied() && getCarried().isEmpty() && storage.acceptsAction(session, action);
+    }
+
+    public void navigate(String action, int index) {
+        var request = new Navigation(revision, action, index);
+        if (isClientSide()) sendClientAction("navigate", request);
+        else navigate(request);
+    }
+
+    private void navigate(Navigation request) {
+        if (request == null || request.action() == null || !canEdit() || confirming() || !storage.current(request.revision())) return;
+        if (inputOccupied() || !getCarried().isEmpty() && !request.action().equals("page")) {
+            storage.hint(inputOccupied() ? "busy" : "carried");
+            return;
+        }
+        if (request.action().equals("manage")) {
+            var module = installedRow(new RowRequest(revision, request.index(), false));
+            if (!canManage(module)) return;
+            managedId = host.moduleTypeId(module);
+            page = 0;
+        } else if (!storage.navigate(request.action(), request.index())) return;
+        storage.refresh(true);
+    }
+
+    public void transfer(int index, int button, boolean shift) {
+        var request = new Transfer(revision, index, button, shift);
+        if (isClientSide()) sendClientAction("transfer", request);
+        else transfer(request);
+    }
+
+    public void transfer(Transfer request) {
+        if (request == null || !canEdit() || !gridVisible() || confirming() || !storage.current(request.revision())) return;
+        if (storage.transfer(request)) {
+            updateSnapshot();
+            storage.refresh(true);
         }
     }
 
-    public void requestWithdraw(int index) {
-        sendClientAction("withdraw", new RowRequest(revision, index, false));
-    }
-
-    private void withdraw(RowRequest request) {
-        if (!current(request)) return;
-        var module = managedModule().copy();
-        if (!canManage(module)) return;
-        var contents = new ArrayList<>(ModuleInventory.contents(module));
-        if (request.index() >= contents.size()) return;
-        var original = contents.remove(request.index());
-        if (!hasRoom(original)) return;
-        ModuleInventory.setContents(module, contents);
-        saveModule(module);
-        giveToPlayer(original);
-    }
-
-    private void saveModule(ItemStack module) {
-        ModuleInventory.write(host.getInstalledDevice(), module);
-        host.saveChangedInventory(host.getDeviceInventory());
+    public boolean deviceUnchanged() {
+        return observedDevice == host.getInstalledDevice() && ItemStack.matches(deviceSnapshot, observedDevice);
     }
 
     public void requestUninstall(int index, boolean all) {
@@ -386,7 +430,7 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
                 || getSlots(SlotSemantics.PLAYER_HOTBAR).contains(slot);
     }
 
-    private void giveToPlayer(ItemStack stack) {
+    public void giveToPlayer(ItemStack stack) {
         var remaining = moveIntoSlots(stack, getPlayerDestinationSlots());
         if (!remaining.isEmpty()) getPlayer().drop(remaining, false);
     }
@@ -414,14 +458,8 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
             cancelInput(stack);
             return;
         }
-        if (standalone() || !managedId.isEmpty()) {
-            installProgress = 0;
-            var module = managedModule().copy();
-            if (canManage(module) && ModuleInventory.accepts(module, stack) && canEdit()
-                    && inputDevice == host.getInstalledDevice() && ModuleInventory.insert(module, stack)) {
-                saveModule(module);
-                inputContainer.setItem(0, stack.isEmpty() ? ItemStack.EMPTY : stack);
-            }
+        if (!assemblyRoot()) {
+            cancelInput(stack);
             return;
         }
         if (!host.canInstallOneModule(registryAccess(), stack)) {
@@ -450,28 +488,6 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
             stack.shrink(1);
         }
         inputContainer.setItem(0, stack.isEmpty() ? ItemStack.EMPTY : stack);
-    }
-
-    public void openPhase() {
-        if (!isPhaseWorkbench() || installingPhase()) return;
-        if (isClientSide()) {
-            sendClientAction("openPhase");
-        } else if (getPlayer() instanceof ServerPlayer player && canEdit()) {
-            player.closeContainer();
-            PhaseSession.open(player, host, false);
-        }
-    }
-
-    public void openForge() {
-        var module = managedModule();
-        if (!canManage(module) || !ModuleInventory.mythic(module) || inputOccupied()) return;
-        if (isClientSide()) {
-            sendClientAction("openForge");
-        } else if (getPlayer() instanceof ServerPlayer player && canEdit()
-                && host.getInstalledDevice() == observedDevice && ItemStack.matches(observedDevice, deviceSnapshot)) {
-            player.closeContainer();
-            PhaseSession.openForge(player, host);
-        }
     }
 
     private void updateSnapshot() {
@@ -537,9 +553,6 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
 
     private List<Slot> getWorkbenchDestinationSlots(ItemStack stack) {
         if (!deviceSlot.hasItem() && deviceSlot.mayPlace(stack)) return List.of(deviceSlot);
-        if (standalone() || !managedId.isEmpty()) {
-            return inputSlot.mayPlace(stack) ? List.of(inputSlot) : List.of();
-        }
         if (!host.hasInstalledDevice()) {
             return List.of();
         }
@@ -620,7 +633,19 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
         }
     }
 
-    private static final class WorkbenchDeviceSlot extends AppEngSlot {
+    private final class WorkbenchDeviceSlot extends AppEngSlot {
+        @Override public boolean isActive() {
+            return tab == ASSEMBLY && parent < 0 && managedId.isEmpty() && forging == 0 && recovering == 0;
+        }
+
+        @Override public boolean mayPickup(Player player) {
+            return isActive() && !inputOccupied() && super.mayPickup(player);
+        }
+
+        @Override public boolean mayPlace(ItemStack stack) {
+            return isActive() && !inputOccupied() && super.mayPlace(stack);
+        }
+
         private WorkbenchDeviceSlot(InternalInventory inventory, int invSlot, int x, int y) {
             super(inventory, invSlot);
             // 1.20.1: Slot.x/y are final; use the shared reflection accessor.
@@ -640,19 +665,19 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
 
         @Override
         public boolean isActive() {
-            return specForSlot(getContainerSlot()) != null;
+            return assemblyRoot() && specForSlot(getContainerSlot()) != null;
         }
 
         @Override
         public boolean mayPlace(ItemStack stack) {
             var spec = specForSlot(getContainerSlot());
-            return spec != null && host.canPlaceStructural(registryAccess(), spec, stack);
+            return isActive() && spec != null && host.canPlaceStructural(registryAccess(), spec, stack);
         }
 
         @Override
         public boolean mayPickup(Player player) {
             var spec = specForSlot(getContainerSlot());
-            return spec != null
+            return isActive() && spec != null
                     && host.mayPickupStructural(registryAccess(), spec, player, getCarried())
                     && super.mayPickup(player);
         }
@@ -664,6 +689,9 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
     }
 
     private final class ModuleInputSlot extends Slot {
+        @Override public boolean isActive() { return assemblyRoot(); }
+        @Override public boolean mayPickup(Player player) { return isActive(); }
+
         private ModuleInputSlot(SimpleContainer container, int slot, int x, int y) {
             super(container, slot, x, y);
         }
@@ -682,11 +710,7 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
 
         @Override
         public boolean mayPlace(ItemStack stack) {
-            if (standalone() || !managedId.isEmpty()) {
-                var module = managedModule();
-                return canManage(module) && ModuleInventory.accepts(module, stack)
-                        && ModuleInventory.contents(module).size() < PhaseStorage.CAPACITY;
-            }
+            if (!isActive()) return false;
             if (!host.canInstallOneModule(registryAccess(), stack)) return false;
             if (!stack.is(ModItems.PHASE_MODULE.get())) return true;
             if (hasItem()) return false;

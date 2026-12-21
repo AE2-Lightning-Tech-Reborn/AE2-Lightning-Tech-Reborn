@@ -14,7 +14,6 @@ import com.moakiee.ae2lt.menu.MatrixPortMenu;
 import com.moakiee.ae2lt.menu.OverloadPatternEncoderMenu;
 import com.moakiee.ae2lt.menu.OverloadProcessingFactoryMenu;
 import com.moakiee.ae2lt.menu.OverloadDeviceWorkbenchMenu;
-import com.moakiee.ae2lt.tiangong.PhaseStorageMenu;
 import com.moakiee.ae2lt.menu.OverloadedInterfaceMenu;
 import com.moakiee.ae2lt.menu.OverloadedPatternProviderMenu;
 import com.moakiee.ae2lt.menu.OverloadedPowerSupplyMenu;
@@ -121,11 +120,6 @@ public final class ModMenuTypes {
             DEVICE_HUB = MENU_TYPES.register(
                     "device_hub",
                     () -> DeviceHubMenu.TYPE);
-
-    public static final RegistryObject<MenuType<PhaseStorageMenu>>
-            PHASE_STORAGE = MENU_TYPES.register(
-                    "phase_storage",
-                    () -> PhaseStorageMenu.TYPE);
 
     public static final RegistryObject<MenuType<OverloadDeviceWorkbenchMenu>>
             OVERLOAD_DEVICE_WORKBENCH = MENU_TYPES.register(

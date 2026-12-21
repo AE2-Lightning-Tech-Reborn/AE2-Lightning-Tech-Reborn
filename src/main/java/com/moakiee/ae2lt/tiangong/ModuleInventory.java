@@ -41,6 +41,16 @@ public final class ModuleInventory {
         return items.stream().filter(item -> !item.isEmpty()).map(ItemStack::copy).toList();
     }
 
+    static List<ItemStack> slots(ItemStack module) {
+        var raw = ModDataComponents.MODULE_CONTENTS.getOrDefault(module, List.of());
+        var slots = net.minecraft.core.NonNullList.withSize(Math.max(PhaseStorage.CAPACITY, raw.size()), ItemStack.EMPTY);
+        for (int i = 0; i < raw.size(); i++) {
+            var item = raw.get(i);
+            if (!item.isEmpty()) slots.set(i, item.copy());
+        }
+        return slots;
+    }
+
     public static boolean accepts(ItemStack module, ItemStack input) {
         if (input.isEmpty() || ModDataComponents.MODULE_CONTENTS.has(input)) return false;
         if (module.is(ModItems.ENCHANTMENT_MODULE.get())) return input.is(Items.ENCHANTED_BOOK)
@@ -50,9 +60,10 @@ public final class ModuleInventory {
 
     public static boolean insert(ItemStack module, ItemStack input) {
         if (!accepts(module, input) || module.getCount() != 1) return false;
-        var items = new ArrayList<>(contents(module));
-        if (items.size() >= PhaseStorage.CAPACITY) return false;
-        items.add(input.copyWithCount(1));
+        var items = slots(module);
+        int free = items.indexOf(ItemStack.EMPTY);
+        if (free < 0 || items.size() > PhaseStorage.CAPACITY) return false;
+        items.set(free, input.copyWithCount(1));
         setContents(module, items);
         input.shrink(1);
         return true;
@@ -115,7 +126,9 @@ public final class ModuleInventory {
 
     public static void write(ItemStack device, ItemStack module) {
         if (device.getItem() == module.getItem()) {
-            setContents(device, contents(module));
+            var slots = ModDataComponents.MODULE_CONTENTS.get(module);
+            if (slots == null) ModDataComponents.MODULE_CONTENTS.remove(device);
+            else ModDataComponents.MODULE_CONTENTS.set(device, slots);
         } else if (module.is(ModItems.ENCHANTMENT_MODULE.get())) {
             ModDataComponents.EQUIPPED_ENCHANTMENT_MODULE.set(device, module.copyWithCount(1));
         } else if (mythic(module) && device.is(ModItems.TIANGONG.get())) {

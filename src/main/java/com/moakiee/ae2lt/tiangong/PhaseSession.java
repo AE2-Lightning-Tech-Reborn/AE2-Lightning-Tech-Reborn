@@ -23,6 +23,7 @@ import net.minecraftforge.fml.common.Mod;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.blockentity.OverloadDeviceWorkbenchBlockEntity;
 import com.moakiee.ae2lt.logic.world.PlayerWorldActions;
+import com.moakiee.ae2lt.menu.OverloadDeviceWorkbenchMenu;
 import com.moakiee.ae2lt.network.NetworkInit;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.tiangong.PhasePackets.Request;
@@ -45,6 +46,9 @@ public final class PhaseSession {
     PhaseExchange preview;
     final java.util.Set<String> orderPresets = new java.util.LinkedHashSet<>();
     boolean orderCustom;
+    boolean orderScopeChosen;
+    private UUID orderOwner;
+    final PhaseOrders.Cache orderCache = new PhaseOrders.Cache();
     final java.util.Set<net.minecraft.world.item.Item> excluded = new java.util.HashSet<>();
     final java.util.Set<net.minecraft.world.item.Item> includedGear = new java.util.HashSet<>();
     String export = "";
@@ -58,6 +62,8 @@ public final class PhaseSession {
     private ItemStack device = ItemStack.EMPTY;
     private ItemStack deviceSnapshot = ItemStack.EMPTY;
     private final PhaseStorage.Bank forge;
+    OverloadDeviceWorkbenchMenu workbench;
+    int forgeIndex = -1;
     private boolean manager;
     Component status = Component.empty();
     boolean failed;
@@ -66,7 +72,7 @@ public final class PhaseSession {
         this(player, station, wheel, null);
     }
 
-    private PhaseSession(ServerPlayer player, OverloadDeviceWorkbenchBlockEntity station, boolean wheel, PhaseStorage.Bank forge) {
+    PhaseSession(ServerPlayer player, OverloadDeviceWorkbenchBlockEntity station, boolean wheel, PhaseStorage.Bank forge) {
         this.forge = forge;
         this.player = player;
         this.station = station;
@@ -89,7 +95,10 @@ public final class PhaseSession {
     }
 
     public static void open(ServerPlayer player, OverloadDeviceWorkbenchBlockEntity station, boolean wheel) {
-        if (station != null && !station.isPhaseWorkbench()) return;
+        if (station != null) {
+            station.openMenu(player, appeng.menu.locator.MenuLocators.forBlockEntity(station));
+            return;
+        }
         var previous = OPEN.remove(player.getUUID());
         if (previous != null) PhaseOrders.cancelSession(previous);
         var session = new PhaseSession(player, station, wheel);
@@ -98,20 +107,17 @@ public final class PhaseSession {
         session.send();
     }
 
-    public static void openForge(ServerPlayer player, OverloadDeviceWorkbenchBlockEntity station) {
-        if (player.isSpectator()) return;
-        var device = station.getInstalledDevice();
-        if (ModDataComponents.PHASE_OWNER.has(device)) return;
-        var module = ModuleInventory.mythic(device) ? device : ModuleInventory.installed(device).stream()
-                .filter(ModuleInventory::mythic).findFirst().orElse(ItemStack.EMPTY);
-        if (module.isEmpty()) return;
-        var bank = new PhaseStorage.Bank("", 0);
-        bank.originals.add(module.copy());
-        var session = new PhaseSession(player, station, false, bank);
-        if (!session.validStation()) return;
-        var previous = OPEN.put(player.getUUID(), session);
-        if (previous != null) PhaseOrders.cancelSession(previous);
-        session.send();
+    void attach(OverloadDeviceWorkbenchMenu menu, int target) {
+        workbench = menu;
+        forgeIndex = target;
+        confirm = "";
+        pendingAction = null;
+        pendingRequest = null;
+        status = Component.empty();
+        failed = false;
+        var previous = OPEN.put(player.getUUID(), this);
+        if (previous != null && previous.workbench != menu) PhaseOrders.cancelSession(previous);
+        send();
     }
 
     boolean localForge() {
@@ -151,15 +157,13 @@ public final class PhaseSession {
     }
 
     List<PhaseProfile.Preset> selectedOrderPresets() {
-        var list = new ArrayList<PhaseProfile.Preset>();
-        if (orderCustom && !context.profile.custom.isEmpty()) {
-            list.add(new PhaseProfile.Preset("__custom__", gear, context.profile.custom));
+        if (!owner.equals(orderOwner)) {
+            orderOwner = owner;
+            orderScopeChosen = false;
+            orderCache.reset();
         }
-        for (var preset : context.profile.presets) {
-            if (orderPresets.contains(preset.name()))
-                list.add(new PhaseProfile.Preset(preset.name(), preset.icon(), context.targets(preset), true));
-        }
-        return list;
+        if (!orderScopeChosen && orderPresets.isEmpty()) orderCustom = !context.profile.custom.isEmpty();
+        return OrderDemand.scope(context.profile, orderCustom, orderPresets);
     }
 
     static Component tr(String key, Object... args) {
@@ -174,6 +178,15 @@ public final class PhaseSession {
         }
     }
 
+    static void refreshEquipment(ServerPlayer player) {
+        var session = OPEN.get(player.getUUID());
+        if (session != null && !session.wheel && session.station == null && !session.valid()) {
+            session.confirm = "";
+            session.pendingAction = null;
+            session.send();
+        }
+    }
+
     static void refreshOrders(ServerPlayer player) {
         var session = OPEN.get(player.getUUID());
         if (session != null && !session.wheel && (!session.orderPresets.isEmpty() || session.orderCustom) && session.valid()) {
@@ -183,6 +196,7 @@ public final class PhaseSession {
 
     private boolean validStation() {
         if (station == null) return true;
+        if (workbench != null && player.containerMenu != workbench) return false;
         var pos = station.getBlockPos();
         return (localForge() || station.isPhaseWorkbench()) && station.getLevel() == player.level() && !station.isRemoved()
                 && canInteract(player, pos) && player.level().getBlockEntity(pos) == station
@@ -223,9 +237,7 @@ public final class PhaseSession {
         if (request.session().equals(PhasePackets.START)) {
             switch (request.action()) {
                 case PhasePackets.OPEN, PhasePackets.WHEEL -> {
-                    // The device hub's phase button arrives here with the hub still open.
-                    if (request.action() == PhasePackets.OPEN && player.containerMenu != player.inventoryMenu)
-                        player.closeContainer();
+                    if (player.containerMenu != player.inventoryMenu) return;
                     open(player, null, request.action() == PhasePackets.WHEEL);
                 }
                 case PhasePackets.RESET -> reset(player);
@@ -235,42 +247,9 @@ public final class PhaseSession {
         }
         var session = OPEN.get(player.getUUID());
         if (session == null || session.player != player || !session.token.equals(request.session())) return;
+        if (session.workbench != null && !session.workbench.acceptsAction(session, request.action())) return;
         if (request.action() == PhasePackets.CLOSE) {
             close(session);
-            return;
-        }
-        if (request.action() == PhasePackets.STORAGE) {
-            if (session.station == null || session.localForge() || session.wheel || !session.confirm.isEmpty()
-                    || player.containerMenu != player.inventoryMenu || !session.valid()) {
-                close(session);
-                NetworkInit.sendToPlayer(player, View.closed(tr("stale")));
-                return;
-            }
-            close(session);
-            session.actions.clear();
-            PhaseStorageMenu.open(session, -1, 0);
-            return;
-        }
-        if (request.action() == PhasePackets.ASSEMBLY) {
-            if (session.wheel) return;
-            if (!session.validStation()) {
-                close(session);
-                NetworkInit.sendToPlayer(player, View.closed(tr("stale")));
-                return;
-            }
-            close(session);
-            NetworkInit.sendToPlayer(player, View.closed(Component.empty()));
-            if (session.station != null) {
-                session.station.openMenu(player, appeng.menu.locator.MenuLocators.forBlockEntity(session.station));
-            } else {
-                com.moakiee.ae2lt.menu.hub.DeviceHubHost.open(player, switch (session.gear) {
-                    case HEAD -> 0;
-                    case LEGS -> 2;
-                    case FEET -> 3;
-                    case GUN -> 4;
-                    default -> 1;
-                });
-            }
             return;
         }
         if (request.action() == PhasePackets.CANCEL) {
@@ -405,10 +384,14 @@ public final class PhaseSession {
         var tool = station == null ? context.current(Gear.TOOL).tool() : profile.get(Gear.TOOL).tool();
         int custom = wheel ? action(request -> context.apply("", builder.customTargets(), request.shift())) : -1;
         var ask = confirm.isEmpty() ? Component.empty() : prompt;
-        NetworkInit.sendToPlayer(player, new View(token, wheel, station != null, bankName(bank),
+        var view = new View(token, wheel, station != null, bankName(bank),
                 profile.selected.isEmpty() ? tr("custom") : Component.literal(profile.selected),
                 status, failed, ask, builder.gear(), rows, forms, custom,
-                Math.max(tool.a(), builder.minimumA), tool.b(), builder.minimumA, export));
+                Math.max(tool.a(), builder.minimumA), tool.b(), builder.minimumA, export);
+        if (workbench != null) {
+            workbench.stationView = view;
+            if (player.connection != null) NetworkInit.sendToPlayer(player, new PhasePackets.StationView(workbench.containerId, view));
+        } else NetworkInit.sendToPlayer(player, view);
         export = "";
     }
 

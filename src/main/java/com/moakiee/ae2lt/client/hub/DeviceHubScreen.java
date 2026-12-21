@@ -27,7 +27,6 @@ import com.moakiee.ae2lt.network.hub.DeviceHubActionPacket;
 import com.moakiee.ae2lt.celestweave.BaseCelestweaveArmorItem;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
-import com.moakiee.ae2lt.client.phase.PhaseEntry;
 
 public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
 
@@ -124,8 +123,6 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
     private int configScrollOffset = 0;
     private int lastConfigTab = -1;
     private int lastConfigModule = -1;
-    private com.moakiee.ae2lt.client.gui.SideButtonBar sideButtons;
-    private net.minecraft.client.gui.components.Button phaseButton;
 
     public DeviceHubScreen(DeviceHubMenu menu, Inventory inv, Component title) {
         super(menu, inv, title);
@@ -139,24 +136,12 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
         super.init();
         this.titleLabelX = 0;
         this.titleLabelY = -100;
-        // Below the equipment tabs, where the chassis starts.
-        sideButtons = new com.moakiee.ae2lt.client.gui.SideButtonBar(leftPos, topPos + TAB_HEIGHT);
-        phaseButton = addRenderableWidget(sideButtons.add(PhaseEntry.button("ae2lt.phase.entry_config",
-                com.moakiee.ae2lt.client.phase.PhaseKeys::open)));
-        phaseButton.visible = phaseEntry();
-    }
-
-    /** The phase button, for recipe viewers to keep clear; null while it is hidden. */
-    public net.minecraft.client.renderer.Rect2i phaseButtonArea() {
-        return phaseButton != null && phaseButton.visible ? PhaseEntry.area(phaseButton) : null;
     }
 
     @Override
     protected void renderBg(GuiGraphics gfx, float partialTick, int mouseX, int mouseY) {
         gfx.blit(TEXTURE, leftPos, topPos, 0, 0, GUI_WIDTH, GUI_HEIGHT, TEXTURE_SIZE, TEXTURE_SIZE);
         renderSelectedTabTexture(gfx, menu.getSelectedTab());
-        phaseButton.visible = phaseEntry();
-        if (phaseButton.visible) sideButtons.renderBackground(gfx);
     }
 
     @Override
@@ -197,11 +182,6 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
 
         renderTabTooltips(gfx, mouseX, mouseY, tabMask);
         renderTooltip(gfx, mouseX, mouseY);
-    }
-
-    /** Equipment is attached at a workstation; its phase settings appear here once some is. */
-    private boolean phaseEntry() {
-        return !menu.isEntityEquipment() && PhaseEntry.equipped(minecraft.player);
     }
 
     @Override
