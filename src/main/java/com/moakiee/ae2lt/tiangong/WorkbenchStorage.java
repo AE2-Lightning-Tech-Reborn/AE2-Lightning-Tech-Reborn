@@ -167,8 +167,10 @@ public final class WorkbenchStorage {
                 var target = mythicTarget();
                 if (target.isEmpty()) return false;
                 if (menu.parent < 0 && (menu.tab == LIBRARY || menu.linkedHere != 0)) {
+                    int original = bank.originals.indexOf(target);
+                    if (original < 0) return false;
                     opened = target;
-                    menu.parent = bank.position(bank.originals.indexOf(target));
+                    menu.parent = bank.position(original);
                     menu.page = 0;
                 } else if (menu.assemblyRoot()) {
                     menu.managedId = station.moduleTypeId(target);

@@ -103,18 +103,18 @@ public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen
             ui.area("recover", left + 132, topPos + 4, 110, 13, recover ? () -> go("recover") : null,
                     bank.copy().append("\n").append(label(menu.bankAccess == 2 ? "manager" : menu.bankAccess == 1 ? "readonly" : "denied")));
             if (view != null) missing = orders.count(view);
-            tab(graphics, "assembly", ASSEMBLY, 0, mythic ? 46 : 53, label("assembly"));
-            tab(graphics, "library", LIBRARY, mythic ? 48 : 55, mythic ? 47 : 54, tr("storage"));
-            tab(graphics, "orders", ORDERS, mythic ? 97 : 111, mythic ? 52 : 61,
+            tab(graphics, "assembly", ASSEMBLY, 0, mythic ? 44 : 53, label("assembly"));
+            tab(graphics, "library", LIBRARY, mythic ? 46 : 55, mythic ? 45 : 54, tr("storage"));
+            tab(graphics, "orders", ORDERS, mythic ? 93 : 111, mythic ? 50 : 61,
                     tr("ui.incomplete").copy().append(missing > 0 ? " " + missing : ""));
             var network = label(menu.gridConnected == 0 ? "offline" : "online");
-            int networkStart = mythic ? 194 : 176;
+            int networkStart = mythic ? 187 : 176;
             ui.text(graphics, network, left + networkStart, topPos + 19, 242 - networkStart, ui.dark);
             ui.area("network", left + networkStart, topPos + 15, 242 - networkStart, 16, null, network);
         } else if (mythic) tab(graphics, "assembly", ASSEMBLY, 0, 53, label("assembly"));
         else ui.text(graphics, label("assembly"), left, topPos + 23, 220, ui.dark);
         if (mythic) {
-            ui.tabButton(graphics, "forge", left + (menu.isPhaseWorkbench() ? 151 : 55), topPos + 15,
+            ui.tabButton(graphics, "forge", left + (menu.isPhaseWorkbench() ? 145 : 55), topPos + 15,
                     menu.isPhaseWorkbench() ? 39 : 53, tr("mythic"), menu.forging != 0, () -> go("forge"),
                     tr("workbench.forge_hint"));
         }
@@ -261,15 +261,17 @@ public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen
             back(graphics, left, top);
             ui.text(graphics, label("recover"), left + 72, top + 4, 165, ui.dark);
         }
-        int first = ui.scroll(graphics, processing ? forge : recovery, left, top + 18, 242, 84, rows.size() - 4);
-        if (rows.isEmpty()) ui.text(graphics, label("changed"), left, top + 35, 230, ui.dark);
+        int rowWidth = rows.size() > 4 ? 232 : 242;
+        ui.panel(graphics, left, top + 18, rowWidth, 82);
+        int first = ui.scroll(graphics, processing ? forge : recovery, left, top + 18, 242, 82, rows.size() - 4);
+        if (rows.isEmpty()) ui.centered(graphics, label("changed"), left + 4, top + 55, rowWidth - 8, PhaseUi.MUTED);
         for (int index = first; index < Math.min(rows.size(), first + 4); index++) {
             var row = rows.get(index);
             int rowTop = top + 19 + (index - first) * 20;
-            boolean light = ui.row(graphics, left, rowTop, 232, 19, row.check() == 1, 0);
+            boolean light = ui.row(graphics, left, rowTop, rowWidth, 19, row.check() == 1, 0);
             graphics.renderItem(row.icon().getDefaultInstance(), left + 3, rowTop + 1);
             var hint = row.title().copy().append("\n").append(row.hint());
-            int end = left + 232;
+            int end = left + rowWidth;
             for (var button : row.buttons()) {
                 end -= 54;
                 ui.button(graphics, button.label() + index, end, rowTop + 1, 52, tr("b." + button.label()), false, () -> send(button), hint);
