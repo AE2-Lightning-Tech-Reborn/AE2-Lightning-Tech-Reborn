@@ -578,6 +578,34 @@ dialog textarea {
   50% { opacity: 1; }
 }
 .arc-core { animation: arcPulse .45s ease-in-out infinite; }
+.tut-dots { display: flex; gap: 6px; align-items: center; }
+.tut-dot { width: 8px; height: 8px; border-radius: 99px; background: var(--border-hi); cursor: pointer; transition: all .15s; }
+.tut-dot.active { width: 22px; background: var(--arc-a); }
+.tut-body { font-size: 13px; line-height: 1.65; color: var(--ink); }
+.tut-body h3 { margin: 0 0 8px; font-size: 15px; color: #f8fafc; }
+.tut-body p { margin: 0 0 8px; color: var(--ink-dim); }
+.tut-card { background: var(--bg-soft); border: 1px solid var(--border); border-radius: 8px; padding: 9px 12px; margin: 8px 0; font-size: 12px; line-height: 1.55; }
+.tut-card b { color: var(--ink); }
+.tut-diagram { background: #080d14; border: 1px solid var(--border-hi); border-radius: 8px; padding: 8px; margin: 8px 0 10px; display: flex; justify-content: center; overflow-x: auto; }
+.tut-diagram svg { max-width: 100%; height: auto; display: block; }
+.tut-bullets { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--ink-dim); line-height: 1.6; }
+.tut-bullets li { margin-bottom: 3px; }
+.tut-bullets b { color: var(--ink); }
+.tut-steps-list { margin: 6px 0 0; padding-left: 18px; color: var(--ink); font-size: 12.5px; }
+.tut-steps-list li { margin-bottom: 4px; }
+.tut-legend-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin: 10px 0; }
+.tut-legend-item { display: flex; align-items: center; gap: 9px; background: var(--bg-soft); border: 1px solid var(--border); border-radius: 7px; padding: 6px 8px; font-size: 12px; }
+.tut-legend-item svg { flex-shrink: 0; }
+.tut-legend-item b { color: #f8fafc; display: block; font-size: 12px; }
+.tut-legend-item span { color: var(--ink-dim); font-size: 11px; }
+.canvas-legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; padding: 5px 10px; background: var(--panel); border-bottom: 1px solid var(--border); font-size: 11px; color: var(--ink-dim); }
+.canvas-legend .lg-item { display: inline-flex; align-items: center; gap: 4px; }
+.canvas-legend .lg-chip { display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; height: 17px; border-radius: 3px; font-family: var(--font-mono); font-size: 10px; font-weight: 700; border: 1px solid var(--arc-a); background: #101c28; color: #bae6fd; }
+.btn-tut { background: linear-gradient(180deg, #1d4ed8, #1e40af); border-color: #60a5fa; color: #eff6ff; font-weight: 600; }
+.btn-tut:hover { filter: brightness(1.1); }
+details.metrics-fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--ink-dim); user-select: none; }
+details.metrics-fold > summary::-webkit-details-marker { display: none; }
+details.metrics-fold[open] > summary { margin-bottom: 7px; }
 @media (max-width: 1180px) {
   html, body { overflow: auto; }
   #app { height: auto; min-height: 100vh; }
@@ -596,14 +624,15 @@ dialog textarea {
     <select id="level-select" aria-label="选择关卡或沙盒"></select>
     <div class="goal-strip" id="goal-strip"></div>
     <div class="top-actions">
+      <button type="button" id="btn-tutorial" class="btn-tut" title="5 步大白话新手入门教程">🎓 新手教程</button>
       <div class="btn-group">
         <button type="button" id="btn-undo" title="撤销 (Ctrl+Z)" disabled>↶</button>
         <button type="button" id="btn-redo" title="重做 (Ctrl+Y)" disabled>↷</button>
       </div>
-      <button type="button" id="btn-recipes" title="查看三条核心定律、五档相变配方与快捷键">规则 · 配方</button>
-      <button type="button" id="btn-hint">提示 / 解</button>
+      <button type="button" id="btn-recipes" title="查看三条核心定律、五档相变配方与快捷键">规则速查</button>
+      <button type="button" id="btn-hint">提示 / 答案</button>
       <button type="button" id="btn-blueprint">蓝图</button>
-      <button type="button" id="btn-clear-unlocked" title="仅清空自己放置的解锁元件">清自建</button>
+      <button type="button" id="btn-clear-unlocked" title="仅清空自己放置的解锁元件">清空自建</button>
       <button type="button" id="btn-reset-level">重置</button>
       <button type="button" id="btn-next-level" class="btn-ok" style="display:none">下一关 →</button>
     </div>
@@ -666,8 +695,17 @@ dialog textarea {
         </label>
         <span style="margin-left:auto;color:var(--ink-faint);font-size:10.5px"><span class="kbd">[</span><span class="kbd">]</span> 切层 · <span class="kbd">V</span> 并排</span>
       </div>
+      <div class="canvas-legend" aria-label="画布符号图例">
+        <span class="lg-item"><span class="lg-chip">⚡A</span>放电器(电源)</span>
+        <span class="lg-item"><span style="color:var(--arc-a);font-weight:800">━●━</span>电线(须连电源)</span>
+        <span class="lg-item"><span class="lg-chip">+A▸</span>正极(亮箭头=射弧口)</span>
+        <span class="lg-item"><span class="lg-chip">◂-A</span>负极(须正对正极)</span>
+        <span class="lg-item"><span style="color:#60a5fa;font-weight:800">◇合</span>待烧原料</span>
+        <span class="lg-item"><span class="lg-chip" style="border-color:#4ade80;color:#bbf7d0">导合</span>已成型成品</span>
+        <span class="lg-item" style="color:var(--ink-faint)">电弧标签「长2·阻4」= 跨2格·阻力4</span>
+      </div>
       <div class="canvas-wrap" id="canvas-wrap">
-        <div class="hover-readout mono" id="hover-readout">悬停格子查看状态 · 左键放置/拖拽连线 · 右键擦除</div>
+        <div class="hover-readout mono" id="hover-readout">鼠标指着格子看详情 · 左键放置/连线 · 右键擦除 · 第一次玩点右上角「🎓 新手教程」</div>
       </div>
       <div class="timeline-bar">
         <div class="transport">
@@ -681,8 +719,8 @@ dialog textarea {
             <option value="380" selected>标准</option>
             <option value="160">快速</option>
           </select>
-          <label class="row" style="font-size:11.5px;color:var(--ink-dim);margin-left:auto;cursor:pointer">
-            <input type="checkbox" id="chk-preview" checked> 候选光路
+          <label class="row" style="font-size:11.5px;color:var(--ink-dim);margin-left:auto;cursor:pointer" title="仅用于排查线路，默认关闭保持画面清爽">
+            <input type="checkbox" id="chk-preview"> 显示连通线路
           </label>
         </div>
         <div class="tick-strip" id="tick-strip"></div>
@@ -691,16 +729,18 @@ dialog textarea {
 
     <aside class="right-dock">
       <div class="sec">
-        <div class="sec-title" style="margin-bottom:6px">
-          <span>工程指标</span>
-          <span id="eval-badge" class="mono"></span>
-        </div>
-        <div class="metric-grid" id="metric-grid"></div>
+        <details class="metrics-fold" id="metrics-details">
+          <summary>
+            <span>关卡评分与指标（点击展开）</span>
+            <span id="eval-badge" class="mono"></span>
+          </summary>
+          <div class="metric-grid" id="metric-grid"></div>
+        </details>
       </div>
 
       <div class="dock-tabs" role="tablist">
         <button type="button" class="dock-tab active" id="tab-btn-diag" role="tab" aria-selected="true">电路 · 诊断<span class="tab-dot" id="diag-dot"></span></button>
-        <button type="button" class="dock-tab" id="tab-btn-inspect" role="tab" aria-selected="false">检视 · 时序</button>
+        <button type="button" class="dock-tab" id="tab-btn-inspect" role="tab" aria-selected="false">元件设置</button>
       </div>
 
       <div class="tab-pane active" id="tab-pane-diag">
@@ -739,6 +779,25 @@ dialog textarea {
   </div>
 </div>
 
+<dialog id="dlg-tutorial" style="max-width:720px">
+  <div class="row-between" style="margin-bottom:10px">
+    <div class="row">
+      <strong style="font-size:15px">🎓 电弧加工 · 新手完全入门教程</strong>
+      <span id="tut-step-badge" class="mono" style="font-size:11.5px;color:var(--arc-a)">1 / 8</span>
+    </div>
+    <button type="button" id="btn-close-tut">跳过 / 关闭</button>
+  </div>
+  <div class="tut-body" id="tut-body"></div>
+  <div class="row-between" style="margin-top:14px;padding-top:10px;border-top:1px solid var(--border)">
+    <div class="tut-dots" id="tut-dots"></div>
+    <div class="row">
+      <button type="button" id="btn-tut-prev">← 上一步</button>
+      <button type="button" id="btn-tut-demo" class="btn-warn" style="display:none">演示</button>
+      <button type="button" id="btn-tut-next" class="btn-ok">下一步 →</button>
+    </div>
+  </div>
+</dialog>
+
 <dialog id="dlg-recipes" style="max-width:680px">
   <div class="row-between" style="margin-bottom:10px">
     <strong style="font-size:15px">三条核心定律 · 五档相变配方（v4 精简版）</strong>
@@ -747,7 +806,7 @@ dialog textarea {
   <div class="rule-cards">
     <div class="rule-card">
       <b>① 冷起弧最多跳 2 格冷空气</b>
-      熄灭态只能击穿 <b>冷格 ≤ 2</b> 的通路（已电离的格不算冷格）。点着后进入拉弧态，可顺畅跳往任意长度通路。
+      熄灭态只能击穿 <b>冷格 ≤ 2</b> 的通路（已电离的格与 <b>T1 合金粗坯</b>不算冷格，排满 T1 粗坯可直接静态直烧）。点着后进入拉弧态，可顺畅跳往任意长度通路。
     </div>
     <div class="rule-card">
       <b>② 阻力选路 · 能耗 = 格数</b>
@@ -836,7 +895,7 @@ dialog textarea {
       name: '电离合金',
       short: '合金',
       color: '#60a5fa',
-      desc: '温弧及以上（L≥4）单刻成型 → 变为【金属导体 + 低阻桥 R=1】，可原地焊通导线合闸',
+      desc: '温弧及以上（L≥4）单刻成型（粗坯本身 0 冷格，排满可直接静态直烧）→ 变为【金属导体 + 低阻桥 R=1】，可原地焊通导线合闸',
       minLen: 4
     },
     crystal: {
@@ -874,7 +933,7 @@ dialog textarea {
       name: '苍穹奇点核',
       short: '苍穹',
       color: '#34d399',
-      desc: '温弧（4～8 格）单轴预热 2 刻（保温 2 刻）→ 同刻正交三轴(3D 为 X+Y+Z / 单层为 X+Z) 长弧（L≥12）锁相 → 【奇点绝缘体】',
+      desc: '温弧（4～8 格）单轴预热 2 刻（保温 2 刻）→ 正交三轴(3D 为 X+Y+Z / 单层为 X+Z) 长弧（L≥12）锁相（同刻齐射最优，亦可在保温窗内分步蓄轴集齐）→ 【奇点绝缘体】',
       preheatMin: 4,
       preheatMax: 8,
       preheatTicks: 2,
@@ -914,11 +973,16 @@ dialog textarea {
 
   function makeSchedule(mode, period, bits) {
     if (mode === 'always') return { mode: 'always', period: period || 8, bits: bits || [1,1,1,1,1,1,1,1] };
+    if (mode === 'pulse') return { mode: 'pulse', startTick: Number.isFinite(period) ? period : 0, period: 5, bits: [1,1,1,1,1] };
     return { mode: mode || 'cycle', period: period || (bits ? bits.length : 8), bits: (bits || []).slice() };
   }
 
   function isScheduleActive(sched, t) {
     if (!sched || sched.mode === 'always') return true;
+    if (sched.mode === 'pulse') {
+      const st = sched.startTick || 0;
+      return t >= st && t < st + 5;
+    }
     const bits = sched.bits || [];
     if (bits.length === 0) return false;
     if (sched.mode === 'once') {
@@ -1238,12 +1302,13 @@ dialog textarea {
       }
       visitedAxis.add(vKey);
       const isIon = ionized[cy][cz][cx];
+      const isAlloyBlank = !!(item && item.kind === 'blank' && item.recipe === 'alloy');
       steps.push({
         x: cx, y: cy, z: cz, dirIn: dirKey, dirOut: dirKey, axis: d.axis,
         kind: item ? 'blank' : 'air',
         ionized: isIon,
         zVal: isIon ? 1 : 2,
-        unionized: isIon ? 0 : 1
+        unionized: (isIon || isAlloyBlank) ? 0 : 1
       });
     }
 
@@ -1262,7 +1327,7 @@ dialog textarea {
         Array.from({ length: W }, (_, x) => {
           const b = board.cells[y][z][x].block;
           if (b && b.type === 'blank') {
-            return { kind: 'blank', recipe: b.recipe, heat: 0, idleTicks: 0 };
+            return { kind: 'blank', recipe: b.recipe, heat: 0, idleTicks: 0, lockedAxes: [] };
           }
           return null;
         })
@@ -1360,7 +1425,7 @@ dialog textarea {
             const blk = board.cells[y][z][x].block;
             const isSolid = blk && blk.type !== 'blank';
             if (!isSolid && !items[y][z][x] && !pistonHeadGrid[y][z][x]) {
-              items[y][z][x] = { kind: 'blank', recipe: fdr.recipe, heat: 0, idleTicks: 0 };
+              items[y][z][x] = { kind: 'blank', recipe: fdr.recipe, heat: 0, idleTicks: 0, lockedAxes: [] };
               const msg = `成型面板 (${x},${y},${z}) 补入粗坯：${RECIPES[fdr.recipe].name}`;
               events.push({ level: 'info', msg });
               cellHistory[y][z][x].push({ t, level: 'info', msg });
@@ -1582,7 +1647,7 @@ dialog textarea {
       if (tickPower > peakPower) peakPower = tickPower;
 
       // Phase 3: Aggregate Hits & Judge Blanks
-      const nextItems = items.map(pl => pl.map(row => row.map(it => (it ? { ...it } : null))));
+      const nextItems = items.map(pl => pl.map(row => row.map(it => (it ? { ...it, lockedAxes: it.lockedAxes ? it.lockedAxes.slice() : [] } : null))));
       const freshEvents = [];
 
       for (let y = 0; y < L; y++) {
@@ -1651,6 +1716,7 @@ dialog textarea {
                   if (newIdle > rec.maxHold) {
                     nextItems[y][z][x].heat = 0;
                     nextItems[y][z][x].idleTicks = 0;
+                    nextItems[y][z][x].lockedAxes = [];
                     const msg = `${posStr} ${rec.name}粗坯激发态冷却归零`;
                     events.push({ level: 'warn', msg });
                     cellHistory[y][z][x].push({ t, level: 'warn', msg });
@@ -1710,25 +1776,44 @@ dialog textarea {
                       cellHistory[y][z][x].push({ t, level: 'warn', msg: `${posStr} 激发态收到无效弧长（需 L≥12 锁相，${hitDesc}）` });
                     }
                   } else {
-                    // celestial: 3 axes (X+Y+Z) in 3D boards, 2 axes (X+Z) in 1-layer boards (no extra surge window needed)
+                    // celestial: 3 axes (X+Y+Z) in 3D boards, 2 axes (X+Z) in 1-layer boards
+                    // Supports simultaneous lock (fastest) AND stepped axis accumulation within hold window
                     const needAxes = is3D ? 3 : 2;
                     const longAxes = new Set(longHits.map(h => h.axis));
-                    if (longAxes.size >= needAxes) {
+                    const accAxes = new Set(it.lockedAxes || []);
+                    let addedNew = false;
+                    for (const ax of longAxes) {
+                      if (!accAxes.has(ax)) {
+                        accAxes.add(ax);
+                        addedNew = true;
+                      }
+                    }
+                    if (accAxes.size >= needAxes) {
                       nextItems[y][z][x] = { kind: 'product', recipe: 'celestial' };
                       freshEvents.push({ x, y, z, kind: 'product', recipe: 'celestial' });
-                      const msg = `${posStr} 苍穹奇点核锁相成型！（${needAxes}轴立体交汇：${hitDesc}）`;
+                      const modeTxt = longAxes.size >= needAxes
+                        ? `同刻${needAxes}轴立体交汇`
+                        : `分步蓄轴集齐 ${[...accAxes].sort().join('+')}`;
+                      const msg = `${posStr} 苍穹奇点核锁相成型！（${modeTxt}：${hitDesc}）`;
                       events.push({ level: 'ok', msg });
                       cellHistory[y][z][x].push({ t, level: 'ok', msg });
+                    } else if (addedNew) {
+                      const sortedAxes = [...accAxes].sort();
+                      nextItems[y][z][x].lockedAxes = sortedAxes;
+                      nextItems[y][z][x].idleTicks = 0;
+                      const msg = `${posStr} 苍穹粗坯已蓄轴 [${sortedAxes.join('+')}](${sortedAxes.length}/${needAxes})，保温已刷新（${hitDesc}）`;
+                      events.push({ level: 'info', msg });
+                      cellHistory[y][z][x].push({ t, level: 'info', msg });
                     } else if (longHits.length === 0 && hits.some(h => h.L >= pMin && h.L <= pMax)) {
                       nextItems[y][z][x].idleTicks = 0;
                       cellHistory[y][z][x].push({ t, level: 'info', msg: `${posStr} 苍穹粗坯激发态保温（${hitDesc}）` });
                     } else {
-                      const why = `缺少正交${needAxes}轴长弧 L≥12（当前收到 ${[...longAxes].join('+') || '无'}）`;
+                      const why = `缺少新正交轴长弧 L≥12（已蓄 ${[...accAxes].sort().join('+') || '无'}，共需 ${needAxes} 轴）`;
                       const msg = `${posStr} 苍穹粗坯激发态未成型：${why}（${hitDesc}）`;
                       events.push({ level: 'warn', msg });
                       cellHistory[y][z][x].push({ t, level: 'warn', msg });
                       const newIdle = it.idleTicks + 1;
-                      if (newIdle > rec.maxHold) { nextItems[y][z][x].heat = 0; nextItems[y][z][x].idleTicks = 0; }
+                      if (newIdle > rec.maxHold) { nextItems[y][z][x].heat = 0; nextItems[y][z][x].idleTicks = 0; nextItems[y][z][x].lockedAxes = []; }
                       else nextItems[y][z][x].idleTicks = newIdle;
                     }
                   }
@@ -2903,7 +2988,7 @@ dialog textarea {
     curLayer: 0,
     showGhost: true,
     splitView: false,
-    showPreview: true,
+    showPreview: false,
     playing: false,
     timer: null,
     tool: 'piston',
@@ -3090,9 +3175,17 @@ dialog textarea {
 
     const grid = $('tool-grid');
     grid.innerHTML = '';
+    const visibleTools = TOOLS.filter(t => {
+      if (t.id === 'generator' && !isSB) return false;
+      if (t.id === 'prism' && lim.maxPrisms === 0) return false;
+      if (t.id === 'ballast' && lim.maxBallasts === 0) return false;
+      if ((t.id === 'feeder' || t.id === 'collector') && lim.noAutomation) return false;
+      if (t.official && lim.noOfficial) return false;
+      if (t.id === 'matrix' && lim.noMatrix) return false;
+      return true;
+    });
     let lastGroup = null;
-    for (const t of TOOLS) {
-      if (t.id === 'generator' && !isSB) continue;
+    for (const t of visibleTools) {
       if (t.group !== lastGroup) {
         lastGroup = t.group;
         const lbl = document.createElement('div');
@@ -3103,15 +3196,8 @@ dialog textarea {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'tool-btn' + (state.tool === t.id ? ' active' : '');
-      let disabled = false;
-      if (t.id === 'prism' && lim.maxPrisms === 0) disabled = true;
-      if (t.id === 'ballast' && lim.maxBallasts === 0) disabled = true;
-      if ((t.id === 'feeder' || t.id === 'collector') && lim.noAutomation) disabled = true;
-      if (t.official && lim.noOfficial) disabled = true;
-      if (t.id === 'matrix' && lim.noMatrix) disabled = true;
-      if (disabled) { btn.classList.add('locked-tool'); btn.disabled = true; }
-      if (t.official && !disabled) btn.style.borderColor = state.tool === t.id ? '#f59e0b' : 'rgba(245,158,11,0.35)';
-      btn.innerHTML = `<span class="tool-head"><span>${t.label}</span><span class="kbd">${t.key}</span></span><span class="sub">${disabled ? '本关禁用' : t.sub}</span>`;
+      if (t.official) btn.style.borderColor = state.tool === t.id ? '#f59e0b' : 'rgba(245,158,11,0.35)';
+      btn.innerHTML = `<span class="tool-head"><span>${t.label}</span><span class="kbd">${t.key}</span></span><span class="sub">${t.sub}</span>`;
       btn.addEventListener('click', () => {
         state.tool = t.id;
         renderToolPalette();
@@ -3584,7 +3670,19 @@ dialog textarea {
           const dash = !own ? 'stroke-dasharray="3 2"' : '';
           p.push(`<rect x="${x0-s}" y="${z0-s}" width="${s*2}" height="${s*2}" rx="4" fill="#101c28" stroke="${ownCol}" stroke-width="${cell.locked ? 2.1 : 1.7}" ${dash}/>`);
           if (d.dy === 0) {
-            p.push(`<line x1="${x0 + d.dx*s*0.52}" y1="${z0 + d.dz*s*0.52}" x2="${x0 + d.dx*CELL*0.48}" y2="${z0 + d.dz*CELL*0.48}" stroke="${ownCol}" stroke-width="3.6" stroke-linecap="round"/>`);
+            const px = -d.dz, pz = d.dx;
+            if (blk.type === 'pos') {
+              // Bright outward firing arrow so players immediately see firing direction vs wire
+              const tipX = x0 + d.dx * CELL * 0.50, tipZ = z0 + d.dz * CELL * 0.50;
+              const baseX = x0 + d.dx * (s - 1), baseZ = z0 + d.dz * (s - 1);
+              const aw = compact ? 3.5 : 4.8;
+              p.push(`<polygon points="${tipX},${tipZ} ${baseX + px*aw},${baseZ + pz*aw} ${baseX - px*aw},${baseZ - pz*aw}" fill="#f8fafc" stroke="${ownCol}" stroke-width="0.9"/>`);
+            } else {
+              // Bright receiving cup/bar on negative electrode
+              const barX = x0 + d.dx * (s + 1.5), barZ = z0 + d.dz * (s + 1.5);
+              const bw = compact ? 4.2 : 5.5;
+              p.push(`<line x1="${barX + px*bw}" y1="${barZ + pz*bw}" x2="${barX - px*bw}" y2="${barZ - pz*bw}" stroke="#f8fafc" stroke-width="${compact ? 2.2 : 2.8}" stroke-linecap="round"/>`);
+            }
           }
           const lbl = `${blk.type === 'pos' ? '+' : '-'}${d.dy !== 0 ? d.arrow : (own && own !== 'SHORT' ? own : '?')}`;
           p.push(`<text x="${x0}" y="${z0+1}" text-anchor="middle" dominant-baseline="central" fill="${ownCol}" font-size="${compact?9:12}" font-weight="800" font-family="var(--font-mono)">${lbl}</text>`);
@@ -3618,7 +3716,8 @@ dialog textarea {
             p.push(`<polygon points="${x0},${z0-r} ${x0+r},${z0} ${x0},${z0+r} ${x0-r},${z0}" fill="${fill}" stroke="${stroke}" stroke-width="${excited ? 2.3 : 1.6}"/>`);
             p.push(`<text x="${x0}" y="${z0+1}" text-anchor="middle" dominant-baseline="central" fill="${stroke}" font-size="${compact?8:9.5}" font-weight="700">${rec.short.slice(0,1)}</text>`);
             if (item.heat > 0 && !compact) {
-              p.push(`<text x="${x0}" y="${z0-r-3}" text-anchor="middle" fill="#fdba74" font-size="8.5" font-weight="700" font-family="var(--font-mono)">${item.heat === 2 ? '激发' : '热1'}</text>`);
+              const axTag = item.heat === 2 && item.lockedAxes && item.lockedAxes.length > 0 ? `激${item.lockedAxes.join('')}` : (item.heat === 2 ? '激发' : '热1');
+              p.push(`<text x="${x0}" y="${z0-r-3}" text-anchor="middle" fill="#fdba74" font-size="8.5" font-weight="700" font-family="var(--font-mono)">${axTag}</text>`);
             }
           } else if (item.kind === 'product') {
             const r = CELL * 0.35;
@@ -3702,8 +3801,8 @@ dialog textarea {
           p.push(`<circle cx="${sx}" cy="${sz}" r="${CELL*0.36}" fill="${col}" fill-opacity="0.25" stroke="${col}" stroke-width="2.2" filter="url(#glow-${yLayer})"/>`);
           p.push(`<circle cx="${sx}" cy="${sz}" r="${CELL*0.13}" fill="#ffffff"/>`);
           if (!compact && s.axis === 'Y') {
-            p.push(`<rect x="${sx - 26}" y="${sz + CELL*0.32}" width="52" height="12" rx="3" fill="#080d13" fill-opacity="0.92" stroke="${col}" stroke-width="0.9"/>`);
-            p.push(`<text x="${sx}" y="${sz + CELL*0.32 + 6.5}" text-anchor="middle" dominant-baseline="central" fill="${col}" font-size="8" font-weight="700" font-family="var(--font-mono)">Y轴 L${fp.L}</text>`);
+            p.push(`<rect x="${sx - 28}" y="${sz + CELL*0.32}" width="56" height="12" rx="3" fill="#080d13" fill-opacity="0.92" stroke="${col}" stroke-width="0.9"/>`);
+            p.push(`<text x="${sx}" y="${sz + CELL*0.32 + 6.5}" text-anchor="middle" dominant-baseline="central" fill="${col}" font-size="8" font-weight="700" font-family="var(--font-mono)">Y轴·长${fp.L}</text>`);
           }
         }
       }
@@ -3719,8 +3818,8 @@ dialog textarea {
             if (alt) pick = alt;
           }
           const mx = cx(pick.x), mz = cz(pick.z) - CELL * 0.36;
-          const tagTxt = `${fp.isSurge ? '⚡' : ''}L${fp.L}·R${fp.Z}`;
-          const pillW = fp.isSurge ? 56 : 48;
+          const tagTxt = `${fp.isSurge ? '⚡过载·' : ''}长${fp.L}·阻${fp.Z}`;
+          const pillW = fp.isSurge ? 82 : 56;
           p.push(`<rect x="${mx - pillW/2}" y="${mz - 7}" width="${pillW}" height="13" rx="3" fill="#080d13" fill-opacity="0.92" stroke="${fp.isSurge ? '#e0f2fe' : col}" stroke-width="${fp.isSurge ? 1.15 : 0.9}"/>`);
           p.push(`<text x="${mx}" y="${mz + 0.5}" text-anchor="middle" dominant-baseline="central" fill="${fp.isSurge ? '#f0f9ff' : col}" font-size="8.5" font-weight="700" font-family="var(--font-mono)">${tagTxt}</text>`);
         }
@@ -3986,7 +4085,7 @@ dialog textarea {
     el.textContent = parts.join(' · ');
   }
 
-  function renderScheduleEditor(title, sched, onChange) {
+  function renderScheduleEditor(title, sched, onChange, allowPulse) {
     const wrap = document.createElement('div');
     wrap.style.marginTop = '8px';
     wrap.style.paddingTop = '7px';
@@ -3996,12 +4095,16 @@ dialog textarea {
     top.innerHTML = `<span style="font-weight:600;color:var(--ink)">${title}</span>`;
     const modeSel = document.createElement('select');
     modeSel.style.padding = '2px 5px'; modeSel.style.fontSize = '11px';
-    modeSel.innerHTML = `<option value="always">常开</option><option value="cycle">周期节拍</option><option value="once">单次节拍</option>`;
+    modeSel.innerHTML = `<option value="always">常开</option>` +
+      (allowPulse ? `<option value="pulse">⚡单次脉冲 (1点火+4过载)</option>` : '') +
+      `<option value="cycle">周期节拍</option><option value="once">自定义单次</option>`;
     modeSel.value = sched.mode;
     modeSel.addEventListener('change', () => {
       pushHistory();
       sched.mode = modeSel.value;
-      if (sched.mode !== 'always') {
+      if (sched.mode === 'pulse') {
+        if (!Number.isFinite(sched.startTick)) sched.startTick = 0;
+      } else if (sched.mode !== 'always') {
         if (!sched.bits || sched.bits.length === 0) sched.bits = [0,1,1,1,1,0];
         if (!sched.period) sched.period = sched.bits.length;
       }
@@ -4010,7 +4113,25 @@ dialog textarea {
     top.appendChild(modeSel);
     wrap.appendChild(top);
 
-    if (sched.mode !== 'always') {
+    if (sched.mode === 'pulse') {
+      const pRow = document.createElement('div');
+      pRow.className = 'row'; pRow.style.marginTop = '5px';
+      pRow.innerHTML = `<span style="font-size:11px;color:var(--ink-dim)">触发刻</span>`;
+      const stNum = document.createElement('input');
+      stNum.type = 'number'; stNum.min = '0'; stNum.max = '32'; stNum.value = sched.startTick || 0;
+      stNum.style.width = '50px'; stNum.style.padding = '2px 4px';
+      stNum.addEventListener('change', () => {
+        pushHistory();
+        sched.startTick = Math.max(0, Math.min(32, Number(stNum.value) || 0));
+        onChange();
+      });
+      pRow.appendChild(stNum);
+      const tip = document.createElement('span');
+      tip.style.fontSize = '11px'; tip.style.color = 'var(--ink-dim)';
+      tip.textContent = `T${sched.startTick || 0} 点火，自动打满 4 刻过载后熄弧回充`;
+      pRow.appendChild(tip);
+      wrap.appendChild(pRow);
+    } else if (sched.mode !== 'always') {
       const pRow = document.createElement('div');
       pRow.className = 'row'; pRow.style.marginTop = '5px';
       const curLen = sched.mode === 'once' ? Math.max(6, sched.bits.length) : (sched.period || 6);
@@ -4079,7 +4200,7 @@ dialog textarea {
         }
         body.appendChild(form);
       }
-      body.appendChild(renderScheduleEditor('放电器红石供电时序', cfg.schedule, recompute));
+      body.appendChild(renderScheduleEditor('放电器红石供电模式', cfg.schedule, recompute, true));
       return;
     }
 
@@ -4118,7 +4239,10 @@ dialog textarea {
 
     if (item) {
       const rn = E.RECIPES[item.recipe].name;
-      if (item.kind === 'blank') parts.push(`当前: ${rn}粗坯${item.heat === 2 ? ' [激发态]' : item.heat === 1 ? ' [预热 1/2]' : ''}`);
+      if (item.kind === 'blank') {
+        const axInfo = item.heat === 2 && item.lockedAxes && item.lockedAxes.length > 0 ? `·已蓄 ${item.lockedAxes.join('+')}` : '';
+        parts.push(`当前: ${rn}粗坯${item.heat === 2 ? ` [激发态${axInfo}]` : item.heat === 1 ? ' [预热 1/2]' : ''}`);
+      }
       else if (item.kind === 'product') {
         const topo = { alloy: '金属导体+低阻桥R=1', crystal: '绝对绝缘体', core: '永久电离触媒', resonant: `相变棱镜(${E.PRISMS[item.prismKind||'/'].label})`, celestial: '奇点绝缘体' }[item.recipe];
         parts.push(`当前: <span style="color:var(--ok)">成品 ${rn} [${topo}]</span>`);
@@ -4359,6 +4483,463 @@ dialog textarea {
     $('btn-recipes').addEventListener('click', () => $('dlg-recipes').showModal());
     $('btn-close-recipes').addEventListener('click', () => $('dlg-recipes').close());
 
+    // Interactive 5-step beginner tutorial
+    let tutStep = 0;
+    function buildT1StaticDemo() {
+      const b = E.createEmptyGrid3D(1, 7, 12);
+      const board = {
+        width: 12, height: 7, layers: 1, maxTicks: 6,
+        cells: b,
+        circuits: {
+          A: { enabled: true, maxEnergy: 30, chargeRate: 5, maxPower: 12, schedule: E.makeSchedule('pulse', 0) }
+        }
+      };
+      const put = (x, z, blk) => { board.cells[0][z][x].block = blk; };
+      put(1, 3, { type: 'generator', circuit: 'A' });
+      put(3, 3, { type: 'pos', dir: 'E' });
+      put(8, 3, { type: 'neg', dir: 'W' });
+      put(5, 3, { type: 'blank', recipe: 'alloy' });
+      put(6, 3, { type: 'blank', recipe: 'alloy' });
+      // Wires
+      put(2, 3, { type: 'wire' });
+      for (let x = 1; x <= 8; x++) put(x, 1, { type: 'wire' });
+      put(1, 2, { type: 'wire' });
+      put(8, 2, { type: 'wire' });
+      return board;
+    }
+
+    const TUT_STEPS = [
+      {
+        title: '第 1 步：这是 Minecraft 俯视图（6 大图形一眼认全）',
+        html: `
+          <p>每个小格子 = MC 里的 <b>1 个方块</b>，蓝线是电线，发光闪电是电弧：</p>
+          <div class="tut-legend-grid">
+            <div class="tut-legend-item">
+              <svg width="36" height="36" viewBox="0 0 36 36"><rect x="4" y="4" width="28" height="28" rx="5" fill="#101c28" stroke="#38bdf8" stroke-width="2"/><text x="18" y="19" text-anchor="middle" dominant-baseline="central" fill="#38bdf8" font-size="11.5" font-weight="800">⚡A</text></svg>
+              <div><b>放电器（电源）</b><span>用电线把电送给同电路的正负极</span></div>
+            </div>
+            <div class="tut-legend-item">
+              <svg width="36" height="36" viewBox="0 0 36 36"><line x1="2" y1="18" x2="34" y2="18" stroke="#38bdf8" stroke-width="3.5"/><circle cx="18" cy="18" r="3.5" fill="#38bdf8"/></svg>
+              <div><b>高压导体（电线）</b><span>不同电路电线碰一起会短路锁死</span></div>
+            </div>
+            <div class="tut-legend-item">
+              <svg width="36" height="36" viewBox="0 0 36 36"><rect x="4" y="6" width="22" height="24" rx="4" fill="#101c28" stroke="#38bdf8" stroke-width="1.8"/><polygon points="34,18 26,13 26,23" fill="#f8fafc" stroke="#38bdf8" stroke-width="0.8"/><text x="15" y="19" text-anchor="middle" dominant-baseline="central" fill="#38bdf8" font-size="10.5" font-weight="800">+A</text></svg>
+              <div><b>正极 +（发射口）</b><span>亮白三角朝哪边，电弧往哪边射</span></div>
+            </div>
+            <div class="tut-legend-item">
+              <svg width="36" height="36" viewBox="0 0 36 36"><rect x="10" y="6" width="22" height="24" rx="4" fill="#101c28" stroke="#38bdf8" stroke-width="1.8"/><line x1="7" y1="12" x2="7" y2="24" stroke="#f8fafc" stroke-width="2.6" stroke-linecap="round"/><text x="21" y="19" text-anchor="middle" dominant-baseline="central" fill="#38bdf8" font-size="10.5" font-weight="800">-A</text></svg>
+              <div><b>负极 -（接收口）</b><span>亮白竖条必须正对正极才能接住</span></div>
+            </div>
+            <div class="tut-legend-item">
+              <svg width="36" height="36" viewBox="0 0 36 36"><polygon points="18,4 32,18 18,32 4,18" fill="#0d1722" stroke="#60a5fa" stroke-width="2"/><text x="18" y="19" text-anchor="middle" dominant-baseline="central" fill="#60a5fa" font-size="11.5" font-weight="700">合</text></svg>
+              <div><b>粗坯（待烧原料）</b><span>电弧穿过菱形块就会烧成成品</span></div>
+            </div>
+            <div class="tut-legend-item">
+              <svg width="36" height="36" viewBox="0 0 36 36"><rect x="5" y="5" width="26" height="26" rx="4" fill="#2b3a4a" stroke="#fbbf24" stroke-width="1.8"/><text x="18" y="19" text-anchor="middle" dominant-baseline="central" fill="#fde68a" font-size="14" font-weight="800">↓</text></svg>
+              <div><b>红石活塞</b><span>亮起时朝箭头伸出 1 格挡路/推镜</span></div>
+            </div>
+          </div>
+          <p style="font-size:12px">画成<b>虚线框 +?</b> 表示还没连上电线。画布上方也常驻了图例条随时对照。</p>
+        `
+      },
+      {
+        title: '第 2 步：一图学会所有鼠标、旋转与时间轴操作',
+        html: `
+          <div class="tut-diagram">
+            <svg width="640" height="148" viewBox="0 0 640 148">
+              <!-- Card 1: Mouse -->
+              <rect x="4" y="6" width="196" height="136" rx="8" fill="#0f1722" stroke="#1e2d3d"/>
+              <text x="102" y="26" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700">① 放与删</text>
+              <rect x="24" y="40" width="68" height="44" rx="6" fill="#132234" stroke="#38bdf8"/>
+              <text x="58" y="59" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700">左键点击</text>
+              <text x="58" y="75" text-anchor="middle" fill="#94a3b8" font-size="10">放置 / 拖电线</text>
+              <rect x="110" y="40" width="70" height="44" rx="6" fill="#27141c" stroke="#f43f5e"/>
+              <text x="145" y="59" text-anchor="middle" fill="#fda4af" font-size="11" font-weight="700">右键点击</text>
+              <text x="145" y="75" text-anchor="middle" fill="#94a3b8" font-size="10">直接擦除</text>
+              <text x="102" y="108" text-anchor="middle" fill="#94a3b8" font-size="10.5">按键盘 <tspan fill="#fbbf24" font-weight="700">R</tspan> 旋转方向：</text>
+              <text x="102" y="128" text-anchor="middle" fill="#38bdf8" font-size="13" font-weight="700">→  ↓  ←  ↑</text>
+
+              <!-- Card 2: Schedule -->
+              <rect x="216" y="6" width="208" height="136" rx="8" fill="#0f1722" stroke="#1e2d3d"/>
+              <text x="320" y="26" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700">② 调活塞 / 放电器时机</text>
+              <rect x="234" y="40" width="32" height="32" rx="5" fill="#2b3a4a" stroke="#fbbf24" stroke-width="1.8"/>
+              <text x="250" y="57" text-anchor="middle" dominant-baseline="central" fill="#fde68a" font-size="14" font-weight="800">↓</text>
+              <path d="M272 56 L296 56" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#arr)"/>
+              <text x="354" y="51" text-anchor="middle" fill="#cbd5e1" font-size="11">点它 → 右侧「元件设置」</text>
+              <text x="354" y="67" text-anchor="middle" fill="#94a3b8" font-size="10">点亮 = 该拍伸出/开启</text>
+              <!-- Pills -->
+              <rect x="234" y="88" width="24" height="22" rx="4" fill="#111923" stroke="#334155"/><text x="246" y="100" text-anchor="middle" dominant-baseline="central" fill="#64748b" font-size="11">0</text>
+              <rect x="263" y="88" width="24" height="22" rx="4" fill="#16354d" stroke="#38bdf8"/><text x="275" y="100" text-anchor="middle" dominant-baseline="central" fill="#e0f2fe" font-size="11" font-weight="700">1</text>
+              <rect x="292" y="88" width="24" height="22" rx="4" fill="#16354d" stroke="#38bdf8"/><text x="304" y="100" text-anchor="middle" dominant-baseline="central" fill="#e0f2fe" font-size="11" font-weight="700">2</text>
+              <rect x="321" y="88" width="24" height="22" rx="4" fill="#16354d" stroke="#38bdf8"/><text x="333" y="100" text-anchor="middle" dominant-baseline="central" fill="#e0f2fe" font-size="11" font-weight="700">3</text>
+              <rect x="350" y="88" width="24" height="22" rx="4" fill="#16354d" stroke="#38bdf8"/><text x="362" y="100" text-anchor="middle" dominant-baseline="central" fill="#e0f2fe" font-size="11" font-weight="700">4</text>
+              <rect x="379" y="88" width="24" height="22" rx="4" fill="#16354d" stroke="#38bdf8"/><text x="391" y="100" text-anchor="middle" dominant-baseline="central" fill="#e0f2fe" font-size="11" font-weight="700">5</text>
+              <text x="320" y="128" text-anchor="middle" fill="#fbbf24" font-size="10.5">例：第0拍关，第1拍起伸出</text>
+
+              <!-- Card 3: Timeline -->
+              <rect x="440" y="6" width="196" height="136" rx="8" fill="#0f1722" stroke="#1e2d3d"/>
+              <text x="538" y="26" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700">③ 播放与逐拍看</text>
+              <rect x="460" y="44" width="68" height="30" rx="6" fill="#14532d" stroke="#4ade80"/>
+              <text x="494" y="60" text-anchor="middle" dominant-baseline="central" fill="#dcfce7" font-size="11.5" font-weight="700">▶ 播放</text>
+              <rect x="536" y="44" width="36" height="30" rx="6" fill="#162130" stroke="#334155"/>
+              <text x="554" y="60" text-anchor="middle" dominant-baseline="central" fill="#e2e8f0" font-size="12">◀</text>
+              <rect x="578" y="44" width="38" height="30" rx="6" fill="#162130" stroke="#334155"/>
+              <text x="597" y="60" text-anchor="middle" dominant-baseline="central" fill="#e2e8f0" font-size="12">▶|</text>
+              <text x="538" y="100" text-anchor="middle" fill="#cbd5e1" font-size="10.5">空格键播放 · ← / → 逐拍看</text>
+              <text x="538" y="122" text-anchor="middle" fill="#94a3b8" font-size="10.5">鼠标停在格子上可看实时中文详情</text>
+            </svg>
+          </div>
+          <ul class="tut-bullets">
+            <li>左侧工具箱只显示本关能用的元件；粗边框的是关卡固定方块，不能删除。</li>
+          </ul>
+        `
+      },
+      {
+        title: '第 3 步：冷起弧规律 + T1 静态直烧（新手第一步）',
+        html: `
+          <div class="tut-diagram">
+            <svg width="640" height="164" viewBox="0 0 640 164">
+              <!-- Top Left: 2 air OK -->
+              <rect x="4" y="6" width="308" height="72" rx="7" fill="#0f1722" stroke="#1e2d3d"/>
+              <text x="16" y="23" fill="#4ade80" font-size="11" font-weight="700">✓ 2 格冷空气：刚通电就能点着</text>
+              <rect x="26" y="34" width="28" height="28" rx="4" fill="#101c28" stroke="#38bdf8" stroke-width="1.8"/><polygon points="60,48 54,44 54,52" fill="#fff"/><text x="40" y="49" text-anchor="middle" dominant-baseline="central" fill="#38bdf8" font-size="10" font-weight="800">+A</text>
+              <rect x="64" y="34" width="28" height="28" rx="3" fill="#162230" stroke="#1e2d3d"/><rect x="96" y="34" width="28" height="28" rx="3" fill="#162230" stroke="#1e2d3d"/>
+              <polyline points="56,48 72,44 88,52 104,44 128,48" fill="none" stroke="#38bdf8" stroke-width="3"/><polyline points="56,48 72,44 88,52 104,44 128,48" fill="none" stroke="#fff" stroke-width="1"/>
+              <rect x="132" y="34" width="28" height="28" rx="4" fill="#101c28" stroke="#38bdf8" stroke-width="1.8"/><line x1="129" y1="41" x2="129" y2="55" stroke="#fff" stroke-width="2.4"/><text x="146" y="49" text-anchor="middle" dominant-baseline="central" fill="#38bdf8" font-size="10" font-weight="800">-A</text>
+              <rect x="176" y="37" width="122" height="22" rx="4" fill="#080d13" stroke="#38bdf8"/><text x="237" y="49" text-anchor="middle" dominant-baseline="central" fill="#bae6fd" font-size="10.5" font-weight="700">长2·阻4 (耗2电)</text>
+
+              <!-- Bottom Left: 4 air FAIL -->
+              <rect x="4" y="86" width="308" height="72" rx="7" fill="#0f1722" stroke="#1e2d3d"/>
+              <text x="16" y="103" fill="#fb7185" font-size="11" font-weight="700">✕ 4 格冷空气：超过 2 格，刚通电点不着</text>
+              <rect x="26" y="114" width="28" height="28" rx="4" fill="#101c28" stroke="#38bdf8" stroke-width="1.8"/><polygon points="60,128 54,124 54,132" fill="#fff"/><text x="40" y="129" text-anchor="middle" dominant-baseline="central" fill="#38bdf8" font-size="10" font-weight="800">+A</text>
+              <rect x="64" y="114" width="28" height="28" rx="3" fill="#131c28" stroke="#1e2d3d"/><rect x="96" y="114" width="28" height="28" rx="3" fill="#131c28" stroke="#1e2d3d"/><rect x="128" y="114" width="28" height="28" rx="3" fill="#131c28" stroke="#1e2d3d"/><rect x="160" y="114" width="28" height="28" rx="3" fill="#131c28" stroke="#1e2d3d"/>
+              <line x1="62" y1="128" x2="192" y2="128" stroke="#f43f5e" stroke-dasharray="4 4" stroke-width="1.8"/>
+              <rect x="196" y="114" width="28" height="28" rx="4" fill="#101c28" stroke="#38bdf8" stroke-width="1.8"/><line x1="193" y1="121" x2="193" y2="135" stroke="#fff" stroke-width="2.4"/><text x="210" y="129" text-anchor="middle" dominant-baseline="central" fill="#38bdf8" font-size="10" font-weight="800">-A</text>
+              <text x="268" y="131" text-anchor="middle" fill="#fda4af" font-size="11" font-weight="700">4冷格 &gt; 2</text>
+
+              <!-- Right: T1 Static Burn -->
+              <rect x="326" y="6" width="310" height="152" rx="7" fill="#0d1d2b" stroke="#38bdf8" stroke-width="1.4"/>
+              <text x="340" y="25" fill="#bae6fd" font-size="11.5" font-weight="700">★ 特例：◇合（T1粗坯）不算冷空气！</text>
+              <text x="340" y="42" fill="#94a3b8" font-size="10.5">排 2 块 ◇合 + 2 格空气 = 4 格，不用活塞直接点着！</text>
+              <rect x="344" y="60" width="28" height="28" rx="4" fill="#101c28" stroke="#38bdf8" stroke-width="1.8"/><polygon points="378,74 372,70 372,78" fill="#fff"/><text x="358" y="75" text-anchor="middle" dominant-baseline="central" fill="#38bdf8" font-size="10" font-weight="800">+A</text>
+              <rect x="382" y="60" width="28" height="28" rx="3" fill="#162230" stroke="#1e2d3d"/>
+              <polygon points="428,60 442,74 428,88 414,74" fill="#0d1722" stroke="#60a5fa" stroke-width="1.8"/><text x="428" y="75" text-anchor="middle" dominant-baseline="central" fill="#60a5fa" font-size="10" font-weight="700">合</text>
+              <polygon points="462,60 476,74 462,88 448,74" fill="#0d1722" stroke="#60a5fa" stroke-width="1.8"/><text x="462" y="75" text-anchor="middle" dominant-baseline="central" fill="#60a5fa" font-size="10" font-weight="700">合</text>
+              <rect x="480" y="60" width="28" height="28" rx="3" fill="#162230" stroke="#1e2d3d"/>
+              <polyline points="374,74 402,69 430,79 462,69 492,78 514,74" fill="none" stroke="#38bdf8" stroke-width="3"/><polyline points="374,74 402,69 430,79 462,69 492,78 514,74" fill="none" stroke="#fff" stroke-width="1"/>
+              <rect x="518" y="60" width="28" height="28" rx="4" fill="#101c28" stroke="#38bdf8" stroke-width="1.8"/><line x1="515" y1="67" x2="515" y2="81" stroke="#fff" stroke-width="2.4"/><text x="532" y="75" text-anchor="middle" dominant-baseline="central" fill="#38bdf8" font-size="10" font-weight="800">-A</text>
+              <text x="588" y="78" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="700">仅2冷格 ✓</text>
+              <text x="480" y="114" text-anchor="middle" fill="#94a3b8" font-size="11">↓ 瞬间烧成成品（自己变成电线桥）↓</text>
+              <rect x="434" y="124" width="42" height="24" rx="4" fill="#1e3a5f" stroke="#4ade80" stroke-width="1.8"/><text x="455" y="137" text-anchor="middle" dominant-baseline="central" fill="#e0f2fe" font-size="10.5" font-weight="800">导合</text>
+              <rect x="486" y="124" width="42" height="24" rx="4" fill="#1e3a5f" stroke="#4ade80" stroke-width="1.8"/><text x="507" y="137" text-anchor="middle" dominant-baseline="central" fill="#e0f2fe" font-size="10.5" font-weight="800">导合</text>
+            </svg>
+          </div>
+          <p style="font-size:12px">点下方橙色按钮，直接看一遍 T1 静态直烧的实时动画 👇</p>
+        `,
+        demoLabel: '▶ 一键演示：T1 静态直烧',
+        onDemo: () => {
+          $('dlg-tutorial').close();
+          const sbIdx = L.LEVELS.findIndex(x => x.id === 'SB');
+          if (sbIdx >= 0) {
+            state.levelIdx = sbIdx;
+            $('level-select').value = String(sbIdx);
+          }
+          stopPlay();
+          state.board = buildT1StaticDemo();
+          state.curLayer = 0;
+          state.curTick = 0;
+          state.selectedCell = null;
+          state.selectedCircuit = null;
+          recompute();
+          startPlay();
+        }
+      },
+      {
+        title: '第 4 步：看懂第 1 关——为什么上面亮、下面不亮？',
+        html: `
+          <div class="tut-diagram">
+            <svg width="640" height="156" viewBox="0 0 640 156">
+              <!-- T0 -->
+              <rect x="4" y="6" width="304" height="144" rx="7" fill="#0f1722" stroke="#1e2d3d"/>
+              <text x="16" y="24" fill="#38bdf8" font-size="11.5" font-weight="700">第 0 刻：上面 2 格先点火</text>
+              <rect x="52" y="38" width="26" height="24" rx="4" fill="#101c28" stroke="#38bdf8"/><text x="65" y="51" text-anchor="middle" dominant-baseline="central" fill="#38bdf8" font-size="9.5" font-weight="800">+A</text>
+              <polyline points="80,50 100,46 118,54 140,50" fill="none" stroke="#38bdf8" stroke-width="3"/><polyline points="80,50 100,46 118,54 140,50" fill="none" stroke="#fff" stroke-width="1"/>
+              <rect x="142" y="38" width="26" height="24" rx="4" fill="#101c28" stroke="#38bdf8"/><text x="155" y="51" text-anchor="middle" dominant-baseline="central" fill="#38bdf8" font-size="9.5" font-weight="800">-A</text>
+              <text x="234" y="53" text-anchor="middle" fill="#4ade80" font-size="10.5">2格点火 ✓</text>
+
+              <rect x="26" y="96" width="26" height="24" rx="4" fill="#101c28" stroke="#38bdf8"/><text x="39" y="109" text-anchor="middle" dominant-baseline="central" fill="#38bdf8" font-size="9.5" font-weight="800">+A</text>
+              <polygon points="104,96 116,108 104,120 92,108" fill="#0d1722" stroke="#60a5fa" stroke-width="1.6"/><text x="104" y="109" text-anchor="middle" dominant-baseline="central" fill="#60a5fa" font-size="9.5">合</text>
+              <polygon points="148,96 160,108 148,120 136,108" fill="#0d1722" stroke="#60a5fa" stroke-width="1.6"/><text x="148" y="109" text-anchor="middle" dominant-baseline="central" fill="#60a5fa" font-size="9.5">合</text>
+              <rect x="198" y="96" width="26" height="24" rx="4" fill="#101c28" stroke="#38bdf8"/><text x="211" y="109" text-anchor="middle" dominant-baseline="central" fill="#38bdf8" font-size="9.5" font-weight="800">-A</text>
+              <text x="264" y="111" text-anchor="middle" fill="#94a3b8" font-size="10">下面太长</text>
+              <text x="156" y="140" text-anchor="middle" fill="#64748b" font-size="10">此时活塞关闭，让短隙先点着</text>
+
+              <!-- Arrow -->
+              <text x="320" y="84" text-anchor="middle" fill="#fbbf24" font-size="18" font-weight="800">➜</text>
+
+              <!-- T1 -->
+              <rect x="332" y="6" width="304" height="144" rx="7" fill="#0d1d2b" stroke="#4ade80" stroke-width="1.4"/>
+              <text x="344" y="24" fill="#4ade80" font-size="11.5" font-weight="700">第 1 刻：活塞↓堵死上面 → 电弧跳去下面！</text>
+              <rect x="424" y="28" width="24" height="20" rx="4" fill="#2b3a4a" stroke="#fbbf24" stroke-width="1.6"/><text x="436" y="39" text-anchor="middle" dominant-baseline="central" fill="#fde68a" font-size="12" font-weight="800">↓</text>
+              <rect x="424" y="51" width="24" height="20" rx="3" fill="#475569" stroke="#cbd5e1"/><text x="436" y="62" text-anchor="middle" dominant-baseline="central" fill="#f8fafc" font-size="9">堵</text>
+              <rect x="380" y="50" width="26" height="22" rx="4" fill="#101c28" stroke="#38bdf8"/><text x="393" y="62" text-anchor="middle" dominant-baseline="central" fill="#38bdf8" font-size="9.5">+A</text>
+              <rect x="466" y="50" width="26" height="22" rx="4" fill="#101c28" stroke="#38bdf8"/><text x="479" y="62" text-anchor="middle" dominant-baseline="central" fill="#38bdf8" font-size="9.5">-A</text>
+              <text x="556" y="64" text-anchor="middle" fill="#fbbf24" font-size="10">短隙被堵住!</text>
+
+              <rect x="354" y="96" width="26" height="24" rx="4" fill="#101c28" stroke="#38bdf8"/><text x="367" y="109" text-anchor="middle" dominant-baseline="central" fill="#38bdf8" font-size="9.5" font-weight="800">+A</text>
+              <polyline points="382,108 416,102 454,114 492,102 526,108" fill="none" stroke="#38bdf8" stroke-width="4.2"/><polyline points="382,108 416,102 454,114 492,102 526,108" fill="none" stroke="#fff" stroke-width="1.5"/>
+              <rect x="418" y="97" width="26" height="22" rx="3" fill="#1e3a5f" stroke="#4ade80" stroke-width="1.6"/><text x="431" y="109" text-anchor="middle" dominant-baseline="central" fill="#e0f2fe" font-size="8.5" font-weight="800">导合</text>
+              <rect x="462" y="97" width="26" height="22" rx="3" fill="#1e3a5f" stroke="#4ade80" stroke-width="1.6"/><text x="475" y="109" text-anchor="middle" dominant-baseline="central" fill="#e0f2fe" font-size="8.5" font-weight="800">导合</text>
+              <rect x="528" y="96" width="26" height="24" rx="4" fill="#101c28" stroke="#38bdf8"/><text x="541" y="109" text-anchor="middle" dominant-baseline="central" fill="#38bdf8" font-size="9.5" font-weight="800">-A</text>
+              <text x="594" y="111" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="700">通关 ✓</text>
+              <text x="484" y="140" text-anchor="middle" fill="#bae6fd" font-size="10">点着后拉弧不受 2 格限制，顺畅跳去任意长路！</text>
+            </svg>
+          </div>
+          <ol class="tut-steps-list">
+            <li>点下方按钮进第 1 关 → 点 <b>(6, 1)</b>（上方闪电正上方）放朝下的活塞 <b>↓</b>；</li>
+            <li>点一下刚放的活塞，在右侧把模式改为 <b>自定义单次</b>、<b>0 灭 / 1～6 亮</b> → 按 <b>▶ 播放</b> 立刻通关！</li>
+          </ol>
+        `,
+        demoLabel: '🚀 去第 1 关自己动手',
+        onDemo: () => {
+          $('dlg-tutorial').close();
+          loadLevel(0, false);
+          state.tool = 'piston';
+          state.dir = 'S';
+          renderToolPalette();
+        }
+      },
+      {
+        title: '第 5 步：阻力选路 & 亮白粗弧「过载脉冲」',
+        html: `
+          <div class="tut-diagram">
+            <svg width="640" height="162" viewBox="0 0 640 162">
+              <!-- Left: Resistance -->
+              <rect x="4" y="6" width="308" height="150" rx="7" fill="#0f1722" stroke="#1e2d3d"/>
+              <text x="16" y="24" fill="#e2e8f0" font-size="11.5" font-weight="700">电弧永远挑「总阻力最小」的路走</text>
+              <!-- 3 blocks -->
+              <rect x="18" y="38" width="84" height="58" rx="6" fill="#0c2638" stroke="#38bdf8"/>
+              <text x="60" y="58" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="700">热空气</text>
+              <text x="60" y="75" text-anchor="middle" fill="#e0f2fe" font-size="12" font-weight="800">阻力 1</text>
+              <text x="60" y="90" text-anchor="middle" fill="#94a3b8" font-size="9">刚打过·0冷格</text>
+
+              <rect x="116" y="38" width="84" height="58" rx="6" fill="#131c28" stroke="#475569"/>
+              <text x="158" y="58" text-anchor="middle" fill="#cbd5e1" font-size="11" font-weight="700">冷空气</text>
+              <text x="158" y="75" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="800">阻力 2</text>
+              <text x="158" y="90" text-anchor="middle" fill="#94a3b8" font-size="9">普通空格</text>
+
+              <rect x="214" y="38" width="84" height="58" rx="6" fill="#271c12" stroke="#d97706"/>
+              <text x="256" y="58" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="700">高阻晶格</text>
+              <text x="256" y="75" text-anchor="middle" fill="#fde68a" font-size="12" font-weight="800">阻力 6</text>
+              <text x="256" y="90" text-anchor="middle" fill="#4ade80" font-size="9">不加额外耗电!</text>
+
+              <text x="158" y="122" text-anchor="middle" fill="#cbd5e1" font-size="10.5">耗电一律 = 格数（1 格 = 1 点电）</text>
+              <text x="158" y="140" text-anchor="middle" fill="#94a3b8" font-size="10">两条路阻力完全一样 → 同时齐射（付不起则全灭）</text>
+
+              <!-- Right: Surge Pulse -->
+              <rect x="326" y="6" width="310" height="150" rx="7" fill="#0f1722" stroke="#1e2d3d"/>
+              <text x="338" y="24" fill="#e2e8f0" font-size="11.5" font-weight="700">点火后 1～4 刻 = 亮白粗弧「⚡过载脉冲」</text>
+              <!-- Timeline bar -->
+              <rect x="342" y="42" width="42" height="28" rx="4" fill="#1e293b" stroke="#64748b"/><text x="363" y="57" text-anchor="middle" dominant-baseline="central" fill="#cbd5e1" font-size="10">T0点火</text>
+              <rect x="388" y="40" width="144" height="32" rx="5" fill="#164e63" stroke="#e0f2fe" stroke-width="1.8"/><text x="460" y="57" text-anchor="middle" dominant-baseline="central" fill="#f0f9ff" font-size="11" font-weight="800">T1～T4 ⚡过载脉冲</text>
+              <rect x="536" y="42" width="84" height="28" rx="4" fill="#0f1c2e" stroke="#38bdf8"/><text x="578" y="57" text-anchor="middle" dominant-baseline="central" fill="#7dd3fc" font-size="10">T5+ 稳态细弧</text>
+              <!-- Visual arc comparison -->
+              <text x="344" y="102" fill="#f0f9ff" font-size="10.5" font-weight="700">过载粗弧：</text>
+              <polyline points="410,98 446,93 482,103 522,94 560,98" fill="none" stroke="#38bdf8" stroke-width="7" stroke-opacity="0.45"/><polyline points="410,98 446,93 482,103 522,94 560,98" fill="none" stroke="#38bdf8" stroke-width="3.2"/><polyline points="410,98 446,93 482,103 522,94 560,98" fill="none" stroke="#fff" stroke-width="1.6"/>
+              <text x="598" y="101" text-anchor="middle" fill="#4ade80" font-size="10">可烧晶体</text>
+
+              <text x="344" y="132" fill="#94a3b8" font-size="10.5">稳态细弧：</text>
+              <polyline points="410,128 446,125 482,131 522,126 560,128" fill="none" stroke="#38bdf8" stroke-width="2"/><polyline points="410,128 446,125 482,131 522,126 560,128" fill="none" stroke="#fff" stroke-width="0.6" stroke-opacity="0.5"/>
+              <text x="598" y="131" text-anchor="middle" fill="#94a3b8" font-size="10">不再烧晶体</text>
+            </svg>
+          </div>
+          <ul class="tut-bullets">
+            <li>点右侧放电器卡片，可切成 <b>⚡单次脉冲</b> 模式：自动打完「1 刻点火 + 4 刻过载」就熄火回充，超省心。</li>
+          </ul>
+        `
+      },
+      {
+        title: '第 6 步：折弧棱镜 & 五种“会变身的成品”',
+        html: `
+          <div class="tut-diagram">
+            <svg width="640" height="174" viewBox="0 0 640 174">
+              <!-- Top: Prism reflection -->
+              <rect x="4" y="4" width="632" height="66" rx="7" fill="#0f1722" stroke="#1e2d3d"/>
+              <text x="16" y="21" fill="#bae6fd" font-size="11" font-weight="700">45° 折弧棱镜（/ 或 \）：把电弧 90° 拐弯，小房间也能折出 12 格长弧！</text>
+              <rect x="28" y="34" width="24" height="24" rx="4" fill="#101c28" stroke="#38bdf8"/><text x="40" y="47" text-anchor="middle" dominant-baseline="central" fill="#38bdf8" font-size="9.5">+A</text>
+              <polyline points="54,46 116,46 116,28" fill="none" stroke="#38bdf8" stroke-width="3"/><polyline points="54,46 116,46 116,28" fill="none" stroke="#fff" stroke-width="1"/>
+              <rect x="104" y="34" width="24" height="24" rx="4" fill="#0f2336" stroke="#38bdf8"/><line x1="108" y1="54" x2="124" y2="38" stroke="#bae6fd" stroke-width="2.4"/>
+              <text x="140" y="49" fill="#94a3b8" font-size="11">斜镜 90° 折射</text>
+              <!-- Self-cross P-loop -->
+              <text x="330" y="49" fill="#f59e0b" font-size="11" font-weight="700">★ 独弧自交：</text>
+              <polyline points="410,54 510,54 510,28 462,28 462,64" fill="none" stroke="#f59e0b" stroke-width="2.6"/>
+              <circle cx="462" cy="54" r="5" fill="#fbbf24" stroke="#fff" stroke-width="1.2"/>
+              <text x="572" y="49" text-anchor="middle" fill="#fde68a" font-size="10.5">1条弧自己十字交叉!</text>
+
+              <!-- Bottom: 5 Products -->
+              <text x="8" y="88" fill="#e2e8f0" font-size="11.5" font-weight="700">五种成品成型后，下一拍立刻变身新元件：</text>
+              <g transform="translate(4,96)">
+                <rect x="0" y="0" width="120" height="72" rx="6" fill="#0e2236" stroke="#60a5fa"/>
+                <text x="60" y="18" text-anchor="middle" fill="#93c5fd" font-size="11" font-weight="800">T1 电离合金</text>
+                <text x="60" y="34" text-anchor="middle" fill="#cbd5e1" font-size="9.5">条件：弧长 ≥ 4</text>
+                <text x="60" y="54" text-anchor="middle" fill="#4ade80" font-size="10" font-weight="700">→ 金属导线桥</text>
+                <text x="60" y="66" text-anchor="middle" fill="#94a3b8" font-size="8.5">原地焊通断电电路</text>
+              </g>
+              <g transform="translate(132,96)">
+                <rect x="0" y="0" width="120" height="72" rx="6" fill="#0d2638" stroke="#38bdf8"/>
+                <text x="60" y="18" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">T2 相位晶体</text>
+                <text x="60" y="34" text-anchor="middle" fill="#cbd5e1" font-size="9.5">过载 + 长弧 ≥ 12</text>
+                <text x="60" y="54" text-anchor="middle" fill="#4ade80" font-size="10" font-weight="700">→ 绝对绝缘墙</text>
+                <text x="60" y="66" text-anchor="middle" fill="#94a3b8" font-size="8.5">封路逼弧跳下一排</text>
+              </g>
+              <g transform="translate(260,96)">
+                <rect x="0" y="0" width="120" height="72" rx="6" fill="#2b1e0c" stroke="#f59e0b"/>
+                <text x="60" y="18" text-anchor="middle" fill="#fcd34d" font-size="11" font-weight="800">T3 相位核心</text>
+                <text x="60" y="34" text-anchor="middle" fill="#cbd5e1" font-size="9.5">十字双轴长弧 ≥ 12</text>
+                <text x="60" y="54" text-anchor="middle" fill="#4ade80" font-size="10" font-weight="700">→ 永久电离触媒</text>
+                <text x="60" y="66" text-anchor="middle" fill="#94a3b8" font-size="8.5">周围6格永久0冷格</text>
+              </g>
+              <g transform="translate(388,96)">
+                <rect x="0" y="0" width="120" height="72" rx="6" fill="#231236" stroke="#c084fc"/>
+                <text x="60" y="18" text-anchor="middle" fill="#d8b4fe" font-size="11" font-weight="800">T4 谐振核心</text>
+                <text x="60" y="34" text-anchor="middle" fill="#cbd5e1" font-size="9.5">预热2刻 → 单轴长弧</text>
+                <text x="60" y="54" text-anchor="middle" fill="#4ade80" font-size="10" font-weight="700">→ 90° 折弧棱镜</text>
+                <text x="60" y="66" text-anchor="middle" fill="#94a3b8" font-size="8.5">原地帮下道弧拐弯</text>
+              </g>
+              <g transform="translate(516,96)">
+                <rect x="0" y="0" width="120" height="72" rx="6" fill="#0c2a21" stroke="#34d399"/>
+                <text x="60" y="18" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="800">T5 苍穹奇点</text>
+                <text x="60" y="34" text-anchor="middle" fill="#cbd5e1" font-size="9.5">预热2刻 → 3D三轴</text>
+                <text x="60" y="54" text-anchor="middle" fill="#4ade80" font-size="10" font-weight="700">→ 终极奇点体</text>
+                <text x="60" y="66" text-anchor="middle" fill="#94a3b8" font-size="8.5">支持分步蓄轴集齐</text>
+              </g>
+            </svg>
+          </div>
+        `
+      },
+      {
+        title: '第 7 步：两步预热流程图（T4/T5）与 3D 多层立交',
+        html: `
+          <div class="tut-diagram">
+            <svg width="640" height="172" viewBox="0 0 640 172">
+              <!-- Top: Preheat flow -->
+              <text x="8" y="18" fill="#e2e8f0" font-size="11.5" font-weight="700">T4 / T5 两步淬火流程：</text>
+              <rect x="8" y="30" width="90" height="36" rx="6" fill="#131c28" stroke="#64748b"/>
+              <text x="53" y="49" text-anchor="middle" dominant-baseline="central" fill="#cbd5e1" font-size="11" font-weight="700">◇ 冷态粗坯</text>
+
+              <line x1="100" y1="48" x2="178" y2="48" stroke="#fb923c" stroke-width="2"/>
+              <text x="139" y="40" text-anchor="middle" fill="#fdba74" font-size="9.5" font-weight="700">温弧(4~8格)×2刻</text>
+
+              <rect x="180" y="30" width="136" height="36" rx="6" fill="#3a2010" stroke="#fb923c" stroke-width="1.8"/>
+              <text x="248" y="44" text-anchor="middle" fill="#fed7aa" font-size="11" font-weight="800">◇ 橙色激发态</text>
+              <text x="248" y="59" text-anchor="middle" fill="#fdba74" font-size="9">保温 2 刻 · 不会炸毁</text>
+
+              <line x1="318" y1="48" x2="438" y2="48" stroke="#4ade80" stroke-width="2"/>
+              <text x="378" y="40" text-anchor="middle" fill="#86efac" font-size="9.5" font-weight="700">长弧(≥12格)锁相</text>
+
+              <rect x="440" y="30" width="190" height="36" rx="6" fill="#0f2d22" stroke="#4ade80" stroke-width="1.8"/>
+              <text x="535" y="44" text-anchor="middle" fill="#bbf7d0" font-size="11" font-weight="800">✓ 成型！(T4 / T5)</text>
+              <text x="535" y="59" text-anchor="middle" fill="#6ee7b7" font-size="9">T5 可同刻三轴，也可分拍蓄轴</text>
+
+              <!-- Scorched branch -->
+              <path d="M53 68 L53 92 L176 92" fill="none" stroke="#f43f5e" stroke-dasharray="3 3" stroke-width="1.6"/>
+              <rect x="180" y="79" width="246" height="24" rx="5" fill="#3b0a18" stroke="#f43f5e"/>
+              <text x="303" y="92" text-anchor="middle" dominant-baseline="central" fill="#fda4af" font-size="10">✕ 没预热直接挨长弧/多轴 → 变废块堵路</text>
+
+              <!-- Bottom: 3D layers -->
+              <rect x="8" y="114" width="622" height="52" rx="7" fill="#0f1722" stroke="#1e2d3d"/>
+              <text x="20" y="133" fill="#bae6fd" font-size="11" font-weight="700">3D 多层立交：</text>
+              <rect x="116" y="122" width="84" height="34" rx="5" fill="#16283a" stroke="#38bdf8"/><text x="158" y="140" text-anchor="middle" dominant-baseline="central" fill="#e0f2fe" font-size="10.5" font-weight="700">Y=2 顶层</text>
+              <rect x="212" y="122" width="96" height="34" rx="5" fill="#1e3a5f" stroke="#4ade80" stroke-width="1.6"/><text x="260" y="140" text-anchor="middle" dominant-baseline="central" fill="#dcfce7" font-size="10.5" font-weight="700">Y=1 主加工层</text>
+              <rect x="320" y="122" width="84" height="34" rx="5" fill="#16283a" stroke="#f59e0b"/><text x="362" y="140" text-anchor="middle" dominant-baseline="central" fill="#fef3c7" font-size="10.5" font-weight="700">Y=0 底层</text>
+              <text x="518" y="134" text-anchor="middle" fill="#cbd5e1" font-size="10.5">按 <tspan fill="#fbbf24" font-weight="700">[ ]</tspan> 上下切层</text>
+              <text x="518" y="152" text-anchor="middle" fill="#94a3b8" font-size="10">按 <tspan fill="#fbbf24" font-weight="700">V</tspan> 并排同时看全部层</text>
+            </svg>
+          </div>
+          <ul class="tut-bullets">
+            <li>T5 分步蓄轴时，粗坯上方会直接显示已点亮的轴（如 <code>激X</code> → <code>激XZ</code>），凑齐三轴即成型。</li>
+          </ul>
+        `
+      },
+      {
+        title: '第 8 步：全自动产线 & 卡关一秒排错',
+        html: `
+          <div class="tut-diagram">
+            <svg width="640" height="150" viewBox="0 0 640 150">
+              <!-- Left: Automation loop -->
+              <rect x="4" y="6" width="320" height="138" rx="7" fill="#0f1722" stroke="#1e2d3d"/>
+              <text x="16" y="24" fill="#e2e8f0" font-size="11.5" font-weight="700">后期全自动循环（AE2 面板）</text>
+              <rect x="18" y="42" width="84" height="36" rx="6" fill="#0f2d22" stroke="#4ade80"/><text x="60" y="61" text-anchor="middle" dominant-baseline="central" fill="#bbf7d0" font-size="10.5" font-weight="700">破坏面板收走</text>
+              <text x="114" y="62" text-anchor="middle" fill="#94a3b8" font-size="14">→</text>
+              <rect x="126" y="42" width="84" height="36" rx="6" fill="#13263a" stroke="#38bdf8"/><text x="168" y="61" text-anchor="middle" dominant-baseline="central" fill="#bae6fd" font-size="10.5" font-weight="700">成型面板补坯</text>
+              <text x="222" y="62" text-anchor="middle" fill="#94a3b8" font-size="14">→</text>
+              <rect x="234" y="42" width="76" height="36" rx="6" fill="#2b1e0c" stroke="#f59e0b"/><text x="272" y="61" text-anchor="middle" dominant-baseline="central" fill="#fde68a" font-size="10.5" font-weight="700">电弧加工</text>
+              <text x="164" y="102" text-anchor="middle" fill="#94a3b8" font-size="10">MC 中 AE2 面板与线缆允许透弧，不挡光路</text>
+              <text x="164" y="124" text-anchor="middle" fill="#fbbf24" font-size="10">第三幕开放高阶省心件：可编程电极 / 偏转器 / 放电矩阵</text>
+
+              <!-- Right: Debug -->
+              <rect x="336" y="6" width="300" height="138" rx="7" fill="#0f1722" stroke="#1e2d3d"/>
+              <text x="348" y="24" fill="#e2e8f0" font-size="11.5" font-weight="700">卡关了别硬猜，看这两处：</text>
+              <rect x="350" y="38" width="272" height="38" rx="6" fill="#27141c" stroke="#f43f5e"/>
+              <text x="362" y="54" fill="#fda4af" font-size="10.5" font-weight="700">① 右侧「电路 · 诊断」红字/黄字</text>
+              <text x="362" y="69" fill="#cbd5e1" font-size="9.5">直接写出根因（冷空气太多/没连线/电量不足），点一下直达</text>
+              <rect x="350" y="88" width="272" height="38" rx="6" fill="#13263a" stroke="#38bdf8"/>
+              <text x="362" y="104" fill="#bae6fd" font-size="10.5" font-weight="700">② 顶部「提示 / 答案」按钮</text>
+              <text x="362" y="119" fill="#cbd5e1" font-size="9.5">随时看文字思路，或一键载入参考解看一遍完整动画！</text>
+            </svg>
+          </div>
+          <p style="font-size:12px">恭喜入门！点下方按钮直接开始挑战第 1 关吧。</p>
+        `,
+        demoLabel: '✓ 开始玩第 1 关',
+        onDemo: () => {
+          $('dlg-tutorial').close();
+          loadLevel(0, false);
+        }
+      }
+    ];
+
+    function renderTutorial() {
+      const s = TUT_STEPS[tutStep];
+      $('tut-step-badge').textContent = `${tutStep + 1} / ${TUT_STEPS.length}`;
+      $('tut-body').innerHTML = `<h3>${s.title}</h3>${s.html}`;
+      const dots = $('tut-dots');
+      dots.innerHTML = '';
+      TUT_STEPS.forEach((_, idx) => {
+        const d = document.createElement('span');
+        d.className = 'tut-dot' + (idx === tutStep ? ' active' : '');
+        d.title = `第 ${idx + 1} 步`;
+        d.addEventListener('click', () => { tutStep = idx; renderTutorial(); });
+        dots.appendChild(d);
+      });
+      $('btn-tut-prev').style.visibility = tutStep === 0 ? 'hidden' : 'visible';
+      $('btn-tut-next').textContent = tutStep === TUT_STEPS.length - 1 ? '完成' : '下一步 →';
+      const demoBtn = $('btn-tut-demo');
+      if (s.demoLabel && s.onDemo) {
+        demoBtn.style.display = '';
+        demoBtn.textContent = s.demoLabel;
+        demoBtn.onclick = s.onDemo;
+      } else {
+        demoBtn.style.display = 'none';
+        demoBtn.onclick = null;
+      }
+    }
+
+    function openTutorial(step) {
+      tutStep = typeof step === 'number' ? step : 0;
+      renderTutorial();
+      $('dlg-tutorial').showModal();
+      try { localStorage.setItem('arc_lab_tut_seen_v6', '1'); } catch {}
+    }
+
+    $('btn-tutorial').addEventListener('click', () => openTutorial(0));
+    $('btn-close-tut').addEventListener('click', () => $('dlg-tutorial').close());
+    $('btn-tut-prev').addEventListener('click', () => { if (tutStep > 0) { tutStep--; renderTutorial(); } });
+    $('btn-tut-next').addEventListener('click', () => {
+      if (tutStep < TUT_STEPS.length - 1) { tutStep++; renderTutorial(); }
+      else $('dlg-tutorial').close();
+    });
+    window.__openTutorial = openTutorial;
+
     $('btn-hint').addEventListener('click', () => {
       const lv = L.LEVELS[state.levelIdx];
       $('hint-title').textContent = `${lv.title} · 提示与参考解`;
@@ -4493,6 +5074,13 @@ dialog textarea {
   if (urlParams.has('tick')) {
     const tVal = Number(urlParams.get('tick'));
     if (!Number.isNaN(tVal)) { state.curTick = Math.max(0, Math.min(state.sim.frames.length - 1, tVal)); renderAll(); }
+  }
+  if (!reqLevel && !reqRef) {
+    let seen = false;
+    try { seen = localStorage.getItem('arc_lab_tut_seen_v6') === '1'; } catch {}
+    if (!seen && typeof window.__openTutorial === 'function') {
+      window.__openTutorial(0);
+    }
   }
 })();
 </script>
