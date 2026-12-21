@@ -16,6 +16,8 @@ import appeng.parts.AEBasePart;
 import com.moakiee.ae2lt.blockentity.AdvancedWirelessOverloadedControllerBlockEntity;
 import com.moakiee.ae2lt.client.gui.FrequencyScreen;
 import com.moakiee.ae2lt.client.gui.NetworkManagementScreen;
+import com.moakiee.ae2lt.client.gui.RemoteDeviceMenuNavigation;
+import com.moakiee.ae2lt.client.machine.OverloadDeviceWorkbenchScreen;
 import com.moakiee.ae2lt.grid.FrequencySecurityLevel;
 import com.moakiee.ae2lt.grid.WirelessFrequencyManager;
 import com.moakiee.ae2lt.logic.management.ManagementSnapshot;
@@ -42,6 +44,8 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 @EventBusSubscriber(modid = "ae2lt", value = Dist.CLIENT)
 public final class RemoteDeviceClientProbe {
     private static final BlockPos C = new BlockPos(0, 100, 0), FAR = new BlockPos(160, 100, 0);
+    private static final BlockPos WORKBENCH = FAR.south(3);
+    private static final String WORKBENCH_ID = "ae2lt:overload_device_workbench";
     private static int ticks, phase;
     private static boolean done;
     private static volatile Throwable failure;
@@ -92,6 +96,7 @@ public final class RemoteDeviceClientProbe {
                                 net.minecraft.resources.ResourceLocation.parse("extendedae:wireless_connect")).defaultBlockState());
                         level.setBlockAndUpdate(FAR.east(10), ModBlocks.OVERLOADED_IO_PORT.get().defaultBlockState());
                         level.setBlockAndUpdate(FAR.east(12), ModBlocks.LIGHTNING_COLLECTOR.get().defaultBlockState());
+                        level.setBlockAndUpdate(WORKBENCH, ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get().defaultBlockState());
                         var pigmee = BuiltInRegistries.BLOCK.get(net.minecraft.resources.ResourceLocation.parse("pigmeecraft:pigmee_pattern_provider"));
                         if (pigmee != Blocks.AIR) level.setBlockAndUpdate(FAR.east(14), pigmee.defaultBlockState());
                         var frequency = WirelessFrequencyManager.get().createFrequency(player, "Remote Config QA", 0xffffff, FrequencySecurityLevel.PRIVATE, "");
@@ -106,6 +111,8 @@ public final class RemoteDeviceClientProbe {
                     GridHelper.createConnection(controller.getActionableNode(), ((InterfaceBlockEntity)nether.getBlockEntity(FAR)).getActionableNode());
                     GridHelper.createConnection(controller.getActionableNode(), PartHelper.getPart(level, FAR.east(2), Direction.SOUTH).getGridNode());
                     GridHelper.createConnection(controller.getActionableNode(), ((appeng.api.networking.security.IActionHost)level.getBlockEntity(FAR.east(4))).getActionableNode());
+                    GridHelper.createConnection(controller.getActionableNode(),
+                            ((appeng.api.networking.security.IActionHost)level.getBlockEntity(WORKBENCH)).getActionableNode());
                     for (int offset : new int[]{6, 8, 10, 12, 14}) {
                         if (level.getBlockEntity(FAR.east(offset)) == null) continue;
                         GridHelper.createConnection(controller.getActionableNode(), ((appeng.api.networking.security.IActionHost)level.getBlockEntity(FAR.east(offset))).getActionableNode());
@@ -285,11 +292,79 @@ public final class RemoteDeviceClientProbe {
                     require(((NetworkManagementScreen)mc.screen).getMenu().feToAeEnabled, "toggle on not synchronized");
                     server(() -> require(((AdvancedWirelessOverloadedControllerBlockEntity)mc.getSingleplayerServer().overworld()
                             .getBlockEntity(C)).isFeToAeEnabled(), "toggle on did not reach controller"));
+                    click(tr("view.devices"));
+                }
+                case 60 -> search(WORKBENCH_ID);
+                case 61 -> { require(snapshot().devices() == 1, "workbench search"); row(0); }
+                case 62 -> { row(1); capture("remote-workbench-entry.png"); click(tr("configure")); }
+                case 63 -> {
+                    require(mc.level.getBlockEntity(WORKBENCH) == null, "workbench client chunk stayed unloaded");
+                    capture("remote-workbench.png");
+                    clickWorkbenchReturn(false);
+                }
+                case 64 -> {
+                    checkWorkbenchView();
+                    capture("remote-workbench-return.png");
+                    click(tr("configure"));
+                }
+                case 65 -> { mc.options.guiScale().set(3); mc.resizeDisplay(); }
+                case 66 -> {
+                    capture("remote-workbench-compact.png");
+                    clickWorkbenchReturn(true);
+                }
+                case 67 -> {
+                    checkWorkbenchView();
+                    mc.options.guiScale().set(2); mc.resizeDisplay();
+                    mc.player.closeContainer();
+                    server(() -> mc.getSingleplayerServer().overworld().setBlockAndUpdate(C.west(2),
+                            ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get().defaultBlockState()));
+                }
+                case 68 -> mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND,
+                        new BlockHitResult(Vec3.atCenterOf(C.west(2)), Direction.NORTH, C.west(2), false));
+                case 69 -> {
+                    require(mc.screen instanceof OverloadDeviceWorkbenchScreen && returnButtons().isEmpty()
+                            && RemoteDeviceMenuNavigation.extraAreas(mc.screen).isEmpty(), "local workbench navigation");
+                    capture("local-workbench.png");
                     finish(null); return;
                 }
             }
             phase++;
         } catch (Throwable problem) { finish(problem); }
+    }
+    private static void checkWorkbenchView() throws Exception {
+        require(searchValue().equals(WORKBENCH_ID) && snapshot().total() == 2
+                && snapshot().rows().get(1).id().equals(field(NetworkManagementScreen.class, "selected")),
+                "workbench return lost search, expanded group or selected device");
+    }
+    private static java.util.List<Button> returnButtons() {
+        return Minecraft.getInstance().screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                .filter(b -> b.getMessage().getString().equals(tr("return_devices"))).toList();
+    }
+    private static void clickWorkbenchReturn(boolean compact) throws Exception {
+        var mc = Minecraft.getInstance();
+        var bench = (OverloadDeviceWorkbenchScreen) mc.screen;
+        var buttons = returnButtons();
+        require(buttons.size() == 1, "expected one workbench return button");
+        var button = buttons.getFirst();
+        int x = button.getX(), y = button.getY(), right = x + button.getWidth(), bottom = y + button.getHeight();
+        require(button.visible && button.active && button.getTooltip() != null && x >= 0 && y >= 0
+                && right <= bench.width && bottom <= bench.height, "return button unavailable");
+        require(compact ? right <= bench.getGuiLeft() : bottom <= bench.getGuiTop(),
+                "return button overlaps the workbench toolbar");
+        var zones = RemoteDeviceMenuNavigation.extraAreas(bench);
+        require(zones.size() == 1
+                && zones.stream().anyMatch(r -> r.contains(x, y) && r.contains(right - 1, bottom - 1)),
+                "recipe viewer may cover return button");
+        // Drive the mouse handler so recipe viewers can intercept the click as they do in-game.
+        var window = mc.getWindow();
+        var move = net.minecraft.client.MouseHandler.class.getDeclaredMethod("onMove", long.class, double.class, double.class);
+        move.setAccessible(true);
+        move.invoke(mc.mouseHandler, window.getWindow(), (x + right) * 0.5 * window.getScreenWidth() / bench.width,
+                (y + bottom) * 0.5 * window.getScreenHeight() / bench.height);
+        var press = net.minecraft.client.MouseHandler.class.getDeclaredMethod("onPress", long.class, int.class, int.class, int.class);
+        press.setAccessible(true);
+        press.invoke(mc.mouseHandler, window.getWindow(), 0, 1, 0);
+        press.invoke(mc.mouseHandler, window.getWindow(), 0, 0, 0);
     }
     private static appeng.menu.AEBaseMenu nativeMenu() {
         require(Minecraft.getInstance().screen instanceof AEBaseScreen<?>, "native AE2 screen open");
@@ -335,7 +410,7 @@ public final class RemoteDeviceClientProbe {
     private static void server(Runnable action) { Minecraft.getInstance().getSingleplayerServer().execute(() -> { try { action.run(); } catch (Throwable t) { failure = t; } }); }
     private static void require(boolean condition, String message) { if (!condition) throw new AssertionError(message); }
     private static void finish(Throwable problem) {
-        done = true; String result = problem == null ? "REMOTE_DEVICE_CLIENT_PASS: native remote and cross-dimension configuration, priority edits, panel face, LT provider, controller submenu, inline tree expansion/collapse, retained pages, stale response rejection, top frequency settings, IO port, ExtendedAE wireless connector, overloaded IO port, frequency-capable native menu and optional Pigmee provider GUI round-trips, FE-to-AE toggle synchronization"
+        done = true; String result = problem == null ? "REMOTE_DEVICE_CLIENT_PASS: native remote and cross-dimension configuration, priority edits, panel face, LT provider, controller submenu, inline tree expansion/collapse, retained pages, stale response rejection, top frequency settings, IO port, ExtendedAE wireless connector, overloaded IO port, frequency-capable native menu and optional Pigmee provider GUI round-trips, FE-to-AE toggle synchronization, remote equipment workbench returns, compact layout and local workbench"
                 : "REMOTE_DEVICE_CLIENT_FAIL phase=" + phase + ": " + problem;
         System.out.println(result); if (problem != null) problem.printStackTrace();
         try { java.nio.file.Files.writeString(Minecraft.getInstance().gameDirectory.toPath().resolve("remote-device-result.txt"), result); } catch (Exception ignored) {}
