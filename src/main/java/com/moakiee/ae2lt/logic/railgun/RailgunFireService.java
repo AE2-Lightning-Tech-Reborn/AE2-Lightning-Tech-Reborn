@@ -20,14 +20,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 
-import appeng.api.config.Actionable;
-import appeng.api.networking.IGrid;
-import appeng.api.networking.security.IActionSource;
-
 import com.moakiee.ae2lt.config.AE2LTCommonConfig;
 import com.moakiee.ae2lt.config.RailgunDefaults;
 import com.moakiee.ae2lt.device.capability.DeviceCapability;
-import com.moakiee.ae2lt.device.energy.LightningCompensationPolicy;
 import com.moakiee.ae2lt.item.railgun.RailgunChargeTier;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleEntries;
 import com.moakiee.ae2lt.item.railgun.RailgunStructuralCore;
@@ -39,18 +34,7 @@ import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModDamageTypes;
 import com.moakiee.ae2lt.registry.ModMobEffects;
 
-/**
- * Central charged-fire service. Encapsulates the right-click charged fire path:
- * 1. Resolve bound grid; abort with HUD message if invalid.
- * 2. Deduct FE via the per-stack {@link RailgunEnergyBuffer} and extract EHV/HV
- *    ammunition from the network's storage. FE is refunded if EHV/HV fails.
- * 3. Raycast first target; build damage context; fan out chain + penetration +
- *    pulse hits.
- * 4. Apply damage to each target (ELECTROMAGNETIC damage type, manually
- *    armor-bypassed).
- * 5. Schedule terrain destruction job (if user has it enabled).
- * 6. Fire recoil + broadcast client effects.
- */
+/** Resolves a charged shot after the server has paid for its tier. */
 public final class RailgunFireService {
 
     private RailgunFireService() {}
@@ -72,11 +56,17 @@ public final class RailgunFireService {
         return countAccelerationFactor(mods);
     }
 
-    public static void fireCharged(ServerLevel level, ServerPlayer player, ItemStack stack, RailgunChargeTier tier) {
-        fireCharged(level, player, stack, tier, -1L);
+    public static void releaseCharged(ServerLevel level, ServerPlayer player, ItemStack stack) {
+        fireCharged(level, player, stack, RailgunChargeService.finish(player, stack), true);
     }
 
-    public static void fireCharged(ServerLevel level, ServerPlayer player, ItemStack stack, RailgunChargeTier tier, long chargedTicks) {
+    /** Immediate shots without a charging session must pay the full cost up front. */
+    public static void fireCharged(ServerLevel level, ServerPlayer player, ItemStack stack, RailgunChargeTier tier) {
+        fireCharged(level, player, stack, tier, false);
+    }
+
+    private static void fireCharged(ServerLevel level, ServerPlayer player, ItemStack stack,
+                                    RailgunChargeTier tier, boolean prepaid) {
         if (tier == RailgunChargeTier.HV) return;
         if (!RailgunStructuralCore.hasCore(stack)) {
             sendFail(player, "ae2lt.railgun.structural_core_required");
@@ -87,51 +77,16 @@ public final class RailgunFireService {
             sendFail(player, "ae2lt.railgun.core_required");
             return;
         }
-        var bound = RailgunBinding.resolve(stack, player);
-        if (!bound.success()) {
-            sendFail(player, RailgunBinding.failKey(bound.failure()));
-            return;
+        if (!prepaid) {
+            AmmoCost cost = AmmoCost.forCharged(tier, mods);
+            if (!RailgunPayment.tryPay(player, stack, mods, LightningKey.EXTREME_HIGH_VOLTAGE,
+                    cost.ehv(), cost.feEnergy())) return;
         }
-        IGrid grid = bound.grid();
 
         RailgunSettings settings = ModDataComponents.RAILGUN_SETTINGS.getOrDefault(stack, RailgunSettings.DEFAULT);
         boolean allowPlayerTargets = settings.allowsPlayerTargets(AE2LTCommonConfig.railgunDamagePlayers());
-        AmmoCost cost = AmmoCost.forCharged(tier, mods);
 
-        IActionSource src = IActionSource.ofPlayer(player);
-        var inv = grid.getStorageService().getInventory();
-
-        RailgunEnergyBuffer.refillFromNetwork(
-                stack,
-                player,
-                Math.max(0L, cost.feEnergy() - RailgunEnergyBuffer.read(stack)));
-        if (!RailgunEnergyBuffer.tryConsume(stack, player, cost.feEnergy())) {
-            sendFail(player, "ae2lt.railgun.fail.no_fe");
-            return;
-        }
-        // 2. Try EHV; fall back to HV compensation if the core module is present.
-        long ehvNeeded = cost.ehv();
-        long ehvGot = inv.extract(LightningKey.EXTREME_HIGH_VOLTAGE, ehvNeeded, Actionable.MODULATE, src);
-        long ehvShort = ehvNeeded - ehvGot;
-        if (ehvShort > 0L) {
-            int compensationRatio = LightningCompensationPolicy.bestRatio(mods.capabilities());
-            if (compensationRatio <= 0) {
-                inv.insert(LightningKey.EXTREME_HIGH_VOLTAGE, ehvGot, Actionable.MODULATE, src);
-                RailgunEnergyBuffer.refund(stack, cost.feEnergy());
-                sendFail(player, "ae2lt.railgun.fail.no_ehv");
-                return;
-            }
-            long needHv = LightningCompensationPolicy.highVoltageRequired(ehvShort, compensationRatio);
-            long gotHv = inv.extract(LightningKey.HIGH_VOLTAGE, needHv, Actionable.MODULATE, src);
-            if (gotHv < needHv) {
-                inv.insert(LightningKey.EXTREME_HIGH_VOLTAGE, ehvGot, Actionable.MODULATE, src);
-                inv.insert(LightningKey.HIGH_VOLTAGE, gotHv, Actionable.MODULATE, src);
-                RailgunEnergyBuffer.refund(stack, cost.feEnergy());
-                sendFail(player, "ae2lt.railgun.fail.no_compensation_hv");
-                return;
-            }
-        }
-        // 3. Raycast first hit.
+        // Raycast first hit.
         Vec3 from = player.getEyePosition();
         double range = RailgunRangePolicy.effectiveRange(
                 RailgunDefaults.CHARGED_RANGE,
@@ -151,7 +106,7 @@ public final class RailgunFireService {
 
         DamageContext ctx = DamageContext.buildCharged(player, tier, mods, level, allowPlayerTargets);
         Vec3 firstHitPos = ehr != null ? ehr.getLocation() : endBlock;
-        Entity directTarget = ehr != null ? ehr.getEntity() : null;
+        Entity primary = ehr != null ? ehr.getEntity() : null;
         List<RailgunChainResolver.Hit> hits = new ArrayList<>();
         int primaryId = -1;
         int chainTuningCount = countChainTuning(mods);
@@ -163,16 +118,20 @@ public final class RailgunFireService {
             case 1 -> 0.85D;
             default -> 1.0D;
         };
-        if (directTarget instanceof LivingEntity primary) {
+        if (primary != null) {
             primaryId = primary.getId();
             hits.add(new RailgunChainResolver.Hit(primary, ctx.firstDamage(), false, false));
-            if (settings.chainDamage()) {
-                hits.addAll(RailgunChainResolver.resolveChainForkedFrom(
-                        level, player, primary, ctx, Set.of(), null));
+            if (primary instanceof LivingEntity living) {
+                if (settings.chainDamage()) {
+                    hits.addAll(RailgunChainResolver.resolveChainForkedFrom(
+                            level, player, living, ctx, Set.of(), null));
+                }
+                if (tier.isMax()) {
+                    hits.addAll(RailgunChainResolver.resolvePenetration(level, player, living, ctx,
+                            RailgunDefaults.PENETRATION_MAX_TARGETS));
+                }
             }
             if (tier.isMax()) {
-                hits.addAll(RailgunChainResolver.resolvePenetration(level, player, primary, ctx,
-                        RailgunDefaults.PENETRATION_MAX_TARGETS));
                 hits.addAll(RailgunChainResolver.resolvePulse(level, player, primary.position(),
                         effectivePulseRadius, effectivePulseRatio, ctx, primaryId));
             }
@@ -199,8 +158,10 @@ public final class RailgunFireService {
         // splash victim and chain from there. All previously-hit IDs (primary + primary
         // chain + penetration + pulse + splash) are excluded so the splash chain only
         // jumps to fresh targets. The first arc visually starts at the impact center.
-        LivingEntity splashAnchor = findClosestSplashAnchor(hits, firstHitPos, primaryId);
-        if (settings.chainDamage() && splashAnchor != null) {
+        // A direct hit on a crystal or armor stand must not start a chain via its splash either.
+        LivingEntity splashAnchor = settings.chainDamage() && (primary == null || RailgunTargetRules.canChainThrough(primary))
+                ? findClosestSplashAnchor(hits, firstHitPos, primaryId) : null;
+        if (splashAnchor != null) {
             Set<Integer> alreadyHit = new HashSet<>();
             for (var h : hits) {
                 if (h.target() != null) alreadyHit.add(h.target().getId());
@@ -221,12 +182,8 @@ public final class RailgunFireService {
                             impactRadius * RailgunDefaults.OVERLOAD_EXECUTION_SPLASH_RADIUS_RATIO,
                             primaryId));
         }
-        if (directTarget != null && !(directTarget instanceof LivingEntity)) {
-            applyDirectNonLivingHit(level, player, directTarget, ctx.firstDamage(), stack, tier,
-                    allowPlayerTargets);
-        }
 
-        // 4. Terrain
+        // Terrain
         if (AE2LTCommonConfig.railgunTerrainDestructionEnabled() && settings.terrainDestruction()) {
             // Entity hits use their world-space location. Block hits retain the raw finite
             // coordinate supplied by the level because a level implementation may expose
@@ -245,10 +202,10 @@ public final class RailgunFireService {
             }
         }
 
-        // 5. Recoil
+        // Recoil
         RailgunRecoilService.apply(player, tier);
 
-        // 6. Broadcast client FX
+        // Broadcast client FX
         broadcastFire(
                 level,
                 player,
@@ -288,14 +245,24 @@ public final class RailgunFireService {
         int paralysisDur = RailgunDefaults.PARALYSIS_DURATION_TICKS;
         boolean overloadEligible = tier == RailgunChargeTier.EHV3 && !railgunStack.isEmpty();
 
-        Set<Integer> percentageTargets = new HashSet<>();
+        Set<Integer> moduleTargets = new HashSet<>();
         for (var hit : hits) {
-            LivingEntity target = hit.target();
-            if (!RailgunTargetRules.canAffect(player, target, allowPlayerTargets)) continue;
+            Entity entity = hit.target();
+            if (!RailgunTargetRules.canAffect(player, entity, allowPlayerTargets)) continue;
+            if (hit.chainPropagation() && !RailgunTargetRules.canChainThrough(entity)) continue;
+            boolean localHit = !ctx.isBeam() && tier != RailgunChargeTier.HV && !hit.chainPropagation()
+                    && executionScope.includes(entity);
+            if (!(entity instanceof LivingEntity target)) {
+                // Let the entity handle its own shields, explosions and removal first.
+                entity.hurt(ds, (float) hit.damage());
+                if (overloadEligible && localHit && !entity.isRemoved() && moduleTargets.add(entity.getId())) {
+                    OverloadExecutionService.onNonLivingHit(level, player, railgunStack, entity, allowPlayerTargets);
+                }
+                continue;
+            }
             double armorReduction = DamageContext.effectiveArmorReduction(target);
             double percentageBonus = 0;
-            if (!ctx.isBeam() && tier != RailgunChargeTier.HV && !hit.chainPropagation()
-                    && executionScope.includes(target) && percentageTargets.add(target.getId())) {
+            if (localHit && moduleTargets.add(target.getId())) {
                 percentageBonus = OverloadExecutionService.percentageBonus(player, railgunStack, target, tier);
             }
             double finalDamage = DamageContext.finalDamage(
@@ -314,36 +281,9 @@ public final class RailgunFireService {
             // Overload Execution belongs to the shot's direct/local impact set. Chain
             // propagation keeps its normal damage but must never carry execution onward.
             // The service itself re-checks the module + master switch.
-            if (overloadEligible
-                    && !hit.chainPropagation()
-                    && executionScope.includes(target)) {
+            if (overloadEligible && localHit) {
                 OverloadExecutionService.onHit(level, player, railgunStack, target, finalDamage);
             }
-        }
-    }
-
-    /**
-     * Applies only to the primary ray hit. Non-living projectile targets never enter
-     * chain, penetration or pulse lists, whose damage model requires LivingEntity.
-     */
-    private static void applyDirectNonLivingHit(
-            ServerLevel level,
-            ServerPlayer player,
-            Entity target,
-            double damage,
-            ItemStack railgunStack,
-            RailgunChargeTier tier,
-            boolean allowPlayerTargets) {
-        if (!RailgunTargetRules.canAffect(player, target, allowPlayerTargets)) return;
-
-        DamageSource source = new DamageSource(ModDamageTypes.electromagneticHolder(level), player, player);
-        target.hurt(source, (float) damage);
-
-        // A normal hit gets the entity's own damage behavior first. The configured
-        // execution-module fallback is direct-hit-only for non-living projectile targets.
-        if (tier == RailgunChargeTier.EHV3 && !railgunStack.isEmpty() && !target.isRemoved()) {
-            OverloadExecutionService.onDirectNonLivingHit(
-                    level, player, railgunStack, target, allowPlayerTargets);
         }
     }
 
@@ -354,7 +294,7 @@ public final class RailgunFireService {
         List<Vec3> chainPath = new ArrayList<>();
         Vec3 prev = firstHit;
         for (var h : hits) {
-            if (h.penetration() || h.pulse()) continue;
+            if (!h.chainPropagation()) continue;
             // A hit may carry an explicit chain-start override (used for splash-triggered
             // chains so the arc visually emanates from the impact center, not from the tail
             // of the primary chain).
@@ -380,7 +320,7 @@ public final class RailgunFireService {
     private record ExecutionScope(Vec3 center, double radius, int directTargetId) {
         private static final ExecutionScope NONE = new ExecutionScope(Vec3.ZERO, 0.0D, -1);
 
-        private boolean includes(LivingEntity target) {
+        private boolean includes(Entity target) {
             if (target.getId() == directTargetId) {
                 return true;
             }
@@ -402,8 +342,7 @@ public final class RailgunFireService {
         double bestSq = Double.MAX_VALUE;
         for (var h : hits) {
             if (!h.pulse()) continue;
-            LivingEntity t = h.target();
-            if (t == null || !t.isAlive()) continue;
+            if (!(h.target() instanceof LivingEntity t) || !RailgunTargetRules.canChainThrough(t) || !t.isAlive()) continue;
             if (t.getId() == primaryId) continue;
             double dSq = t.position().distanceToSqr(impactCenter);
             if (dSq < bestSq) {

@@ -679,7 +679,7 @@ public final class AE2LTCommonConfig {
                     .comment("FE energy consumed per tier-3 (max) charged shot.")
                     .defineInRange("feCostTier3", 200000L, 0L, Long.MAX_VALUE);
             railgunBeamHvCostInterval = builder
-                    .comment("HV beam consumes 1 HV every N settles (settle = 2 ticks). N=8 means ~1.25 HV/sec.")
+                    .comment("HV beam prepays 1 HV before the first settle and every N consecutive settles thereafter (2 ticks per settle).")
                     .defineInRange("beamHvCostInterval", 8, 1, 64);
             railgunEhvCostTier1 = builder
                     .comment("EHV consumed per tier-1 charged shot.")

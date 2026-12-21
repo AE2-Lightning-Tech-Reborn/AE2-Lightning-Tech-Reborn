@@ -38,21 +38,29 @@ The workbench binds the railgun to its ME network when the railgun is inserted. 
 
 Hold the attack key while the railgun is in the main hand to fire a beam with a base range of 64 blocks.
 
-Beam fire uses High Voltage Lightning only. By default, each 2-tick settle deals 20 damage, ignores 40% of armor reduction, consumes 400 FE, and consumes 1 High Voltage Lightning every 8 settles.
+Beam fire uses High Voltage Lightning only. By default, each 2-tick settle deals 20 damage, ignores 40% of armor reduction, consumes 400 FE, and prepays 1 High Voltage Lightning per 8 consecutive settles. Releasing and pressing Attack starts a new payment cycle.
 
 ### Charged Shot
 
 Hold use to charge, then release to fire. Releasing before the first charge tier produces no shot. Charged shots have a base range of 64 blocks.
 
-| Tier | Base Charge Time | Default Damage | Firing Cost |
+| Tier | Base Charge Time | Default Damage | Cumulative Tier Cost (plus charging drain) |
 |------|------------------|----------------|-------------|
 | EHV1 | 0.5 s | 100 | 8,000 FE + 32 EHV |
 | EHV2 | 1.2 s | 300 | 40,000 FE + 96 EHV |
 | EHV3 | 2.0 s | 600 | 200,000 FE + 256 EHV |
 
+Tiers charge only the difference on upgrade, with no extra fee on release or refund on cancel. If resources run short, the last paid tier is kept (or charging stops before EHV1).
+
 Charging also drains FE from the railgun buffer each tick: 1,000 / 4,000 / 10,000 FE for EHV1 / EHV2 / EHV3 charge progress. Charged shots have 80% armor bypass, apply electromagnetic paralysis for 2 seconds, and gain 25% damage during thunderstorms when the shooter can see the sky.
 
 Charged shots and EHV beams consume available EHV lightning first. With the core module installed, only the shortfall is compensated at **16 HV = 1 EHV**.
+
+## Damage & Execution Range
+
+* **Chains**: Jump only between living targets (excluding armor stands) and never carry execution. Max jump distance is 16 blocks for beams and 20 / 26 / 32 blocks by charge tier (+4 blocks in open-sky thunderstorms).
+* **Charged Splash**: 5.5 / 8 / 12-block radius by tier, hitting non-living entities such as end crystals, vehicles, and item frames. When disabled, full-charge direct hits still emit a 10-block pulse (+1.5 blocks per Compute Module).
+* **Full-Charge Execution**: Triggers on direct hits, or within **6 blocks** of impact (including vertical distance) when splash is enabled. Only Forced Death removes surviving non-living entities (e.g. end crystals); percentage damage requires targets with health.
 
 ## Recoil
 

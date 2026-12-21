@@ -234,12 +234,12 @@ public final class OverloadExecutionService {
     }
 
     /**
-     * Execution-module entry point for a directly hit, non-living projectile target.
+     * Execution-module entry point for direct and local-area non-living targets.
      * The ordinary shot callback runs first. OFF can add its ordinary-damage fallback,
      * FORCED can supply removal fallback, and NORMAL leaves the entity's damage behavior
-     * alone. This never participates in chains, penetration or local-area propagation.
+     * alone. The caller excludes chain propagation and hits outside the execution radius.
      */
-    public static void onDirectNonLivingHit(
+    public static void onNonLivingHit(
             ServerLevel level,
             ServerPlayer player,
             ItemStack stack,

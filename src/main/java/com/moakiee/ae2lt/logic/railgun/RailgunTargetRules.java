@@ -4,6 +4,7 @@ import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Player;
 
 import net.minecraftforge.common.util.FakePlayer;
@@ -12,6 +13,11 @@ import net.minecraftforge.common.util.FakePlayer;
 public final class RailgunTargetRules {
 
     private RailgunTargetRules() {}
+
+    /** Type check only. A lethal direct hit may still start a chain from its original victim. */
+    public static boolean canChainThrough(Entity target) {
+        return target instanceof LivingEntity && !(target instanceof ArmorStand);
+    }
 
     /**
      * Returns whether {@code target} may be affected by this shot.
