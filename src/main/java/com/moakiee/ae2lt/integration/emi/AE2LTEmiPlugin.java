@@ -2,6 +2,7 @@ package com.moakiee.ae2lt.integration.emi;
 
 
 import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.client.gui.RemoteDeviceMenuNavigation;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipes;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryComponent;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRegistration;
@@ -14,6 +15,7 @@ import dev.emi.emi.api.EmiPlugin;
 import dev.emi.emi.api.EmiRegistry;
 import dev.emi.emi.api.recipe.EmiRecipeCategory;
 import dev.emi.emi.api.stack.EmiStack;
+import dev.emi.emi.api.widget.Bounds;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -32,6 +34,11 @@ public final class AE2LTEmiPlugin implements EmiPlugin {
     @Override
     public void register(EmiRegistry registry) {
         EmiMultiblockInputEvents.register();
+        registry.addGenericExclusionArea((screen, areas) -> {
+            for (var area : RemoteDeviceMenuNavigation.extraAreas(screen)) {
+                areas.accept(new Bounds(area.getX(), area.getY(), area.getWidth(), area.getHeight()));
+            }
+        });
 
         registry.addRecipeHandler(
                 TianshuPatternEncodingTermMenu.TYPE,
