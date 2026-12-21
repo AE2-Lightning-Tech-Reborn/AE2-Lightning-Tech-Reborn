@@ -22,6 +22,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.config.AE2LTClientConfig;
+import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.tiangong.Gear;
 import com.moakiee.ae2lt.tiangong.PhasePackets;
 import com.moakiee.ae2lt.tiangong.PhasePackets.Button;
@@ -31,7 +32,7 @@ import com.moakiee.ae2lt.tiangong.PhasePackets.View;
 
 final class PhaseScreen extends Screen {
     private static final List<Page> SETTINGS = List.of(Page.FORMS, Page.MINING, Page.MODULES, Page.ENCHANT,
-            Page.PRESETS, Page.GROUPS, Page.WHEEL, Page.SHARE);
+            Page.MYTHIC, Page.PRESETS, Page.GROUPS, Page.WHEEL, Page.SHARE);
     private final ScreenStyle style = StyleManager.loadStyleDoc("/screens/common/common.json");
     private final PhaseList list = new PhaseList(this);
     private final PhasePresets presets = new PhasePresets(this);
@@ -289,7 +290,7 @@ final class PhaseScreen extends Screen {
     }
 
     private static boolean equipmentTab(Page tab) {
-        return tab == Page.MODULES || tab == Page.ENCHANT || tab == Page.FORMS || tab == Page.MINING;
+        return tab == Page.MODULES || tab == Page.ENCHANT || tab == Page.MYTHIC || tab == Page.FORMS || tab == Page.MINING;
     }
 
     @Override
@@ -412,6 +413,7 @@ final class PhaseScreen extends Screen {
             case ORDERS -> Items.CRAFTING_TABLE;
             case MODULES, STATUS -> Items.COMPARATOR;
             case ENCHANT -> Items.ENCHANTED_BOOK;
+            case MYTHIC -> ModItems.MYTHIC_MODULE == null ? Items.AMETHYST_SHARD : ModItems.MYTHIC_MODULE.get();
             case FORMS -> Items.NETHERITE_PICKAXE;
             case MINING -> Items.CLOCK;
             case PRESETS -> Items.WRITABLE_BOOK;

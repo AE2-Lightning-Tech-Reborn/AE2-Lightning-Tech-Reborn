@@ -48,7 +48,7 @@ public final class PhaseClientProbe {
         var menu = screen.getMenu();
         for (var slot : menu.slots) {
             if (!slot.isActive() || !slot.getItem().is(item)) continue;
-            if (menu.gridVisible() && slot.index >= 3) menu.transfer(slot.index, 0, true);
+            if (menu.gridVisible() && slot.index >= 3 && slot.index < OverloadDeviceWorkbenchMenu.ARMOR_START) menu.transfer(slot.index, 0, true);
             else mc.gameMode.handleInventoryMouseClick(menu.containerId, slot.index, 0, ClickType.QUICK_MOVE, mc.player);
             return true;
         }
@@ -397,8 +397,8 @@ public final class PhaseClientProbe {
                         for (char digit : "0.125".toCharArray()) screen.charTyped(digit, 0);
                         screen.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
                     } else if (sub == 2) {
-                        if (tool.a() != .13) {
-                            finish(mc, "Decimal mining coefficient did not round to 0.01 on round trip: " + tool.a());
+                        if (tool.a() != .125) {
+                            finish(mc, "Mining coefficient lost thousandths on round trip: " + tool.a());
                             return;
                         }
                         screen.keyPressed(GLFW.GLFW_KEY_TAB, 0, 0);
@@ -406,14 +406,14 @@ public final class PhaseClientProbe {
                         for (char digit : "9000".toCharArray()) screen.charTyped(digit, 0);
                         screen.mouseClicked(1, 1, 0);
                     } else if (sub == 3) {
-                        if (tool.a() != .13 || tool.b() != 1200) {
+                        if (tool.a() != .125 || tool.b() != 200) {
                             finish(mc, "Fixed time input was not clamped on focus loss");
                             return;
                         }
                         screen.keyPressed(GLFW.GLFW_KEY_TAB, 0, 0);
                         for (char digit : "0.01".toCharArray()) screen.charTyped(digit, 0);
                         screen.mouseClicked(1, 1, 0);
-                    } else if (tool.a() != 0.11 || tool.b() != 1200) {
+                    } else if (tool.a() != 0.1 || tool.b() != 200) {
                         finish(mc, "Stored but inactive Efficiency changed the mining lower bound");
                         return;
                     }

@@ -27,16 +27,18 @@ public record ToolSettings(Form form, List<Form> mining, List<Form> use, double 
     public static final List<Form> MINING = List.of(Form.PICK, Form.AXE, Form.SHOVEL, Form.HOE, Form.SWORD, Form.SHEARS);
     public static final List<Form> USE = List.of(Form.AXE, Form.HOE, Form.SHOVEL, Form.SHEARS, Form.WRENCH);
     private static final double NETHERITE_SPEED = 9.0;
-    public static final double STEP_A = 0.01;
-    public static final double BASE_A = 0.11;
-    public static final int MAX_B = 1200;
+    private static final int PRECISION_A = 3;
+    public static final double STEP_A = 0.001;
+    public static final double BASE_A = 0.1;
+    public static final int MAX_B = 200;
+    private static final int LEGACY_MAX_B = 1200;
     public static final ToolSettings DEFAULT = new ToolSettings(Form.AUTO, MINING.subList(0, 5),
             USE.subList(0, 3), BASE_A, 0, List.of());
     private static final Codec<Double> COEFFICIENT = Codec.of(Codec.doubleRange(0, 1),
             Codec.PASSTHROUGH.flatMap(raw -> raw.asNumber().flatMap(ToolSettings::readCoefficient)));
     private static final Codec<Integer> FIXED = Codec.of(Codec.intRange(0, MAX_B),
-            Codec.DOUBLE.flatMap(value -> value >= 0 && value <= MAX_B && value == Math.rint(value)
-                    ? DataResult.success(value.intValue()) : DataResult.error(() -> "Invalid fixed mining time")));
+            Codec.DOUBLE.flatMap(value -> value >= 0 && value <= LEGACY_MAX_B && value == Math.rint(value)
+                    ? DataResult.success(Math.min(MAX_B, value.intValue())) : DataResult.error(() -> "Invalid fixed mining time")));
     private static final Codec<Form> FORM = StringRepresentable.fromEnum(Form::values);
     private static final Codec<String> RAW_FORM = Codec.string(1, 32).validate(s ->
             s.matches("[a-z0-9_\\-]+") ? DataResult.success(s) : DataResult.error(() -> "Invalid form id: " + s));
@@ -118,25 +120,32 @@ public record ToolSettings(Form form, List<Form> mining, List<Form> use, double 
         return Form.AUTO;
     }
 
+    boolean appliesMiningTime(BlockState state) {
+        if (form != Form.AUTO) return form.effective(state);
+        if (mining.isEmpty()) return false;
+        if (select(state) != Form.AUTO) return true;
+        return !state.requiresCorrectToolForDrops() && MINING.stream().noneMatch(candidate -> candidate.effective(state));
+    }
+
     public boolean uses(Form candidate) {
         return form == candidate || form == Form.AUTO && use.contains(candidate);
     }
 
     public static double quantizeA(double coefficient) {
         return BigDecimal.valueOf(Math.clamp(coefficient, 0.0, 1.0))
-                .setScale(2, RoundingMode.HALF_UP)
+                .setScale(PRECISION_A, RoundingMode.HALF_UP)
                 .doubleValue();
     }
 
     public static double minimumA(int efficiency, boolean constant) {
         if (constant) return 0;
-        double exact = efficiency <= 0 ? 1.0 / NETHERITE_SPEED
-                : 1.0 / (NETHERITE_SPEED + (double) efficiency * efficiency + 1);
+        if (efficiency <= 0) return BASE_A;
+        double exact = 1.0 / (NETHERITE_SPEED + (double) efficiency * efficiency + 1);
         return Math.max(STEP_A, quantizeA(exact));
     }
 
     public static String formatA(double coefficient) {
-        return BigDecimal.valueOf(coefficient).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
+        return BigDecimal.valueOf(coefficient).setScale(PRECISION_A, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
     }
 
     public static int ticks(double coefficient, int fixed, double hardness) {
@@ -164,7 +173,7 @@ public record ToolSettings(Form form, List<Form> mining, List<Form> use, double 
     ToolSettings parseTime(String input, double lowerBound) {
         if (input.length() > 40) return null;
         var values = input.strip().split(" *[,，] *| +", -1);
-        if (values.length != 2 || !values[0].matches("(?:[0-9]+(?:[.][0-9]{1,2})?|[.][0-9]{1,2})")
+        if (values.length != 2 || !values[0].matches("(?:[0-9]+|[0-9]*[.][0-9]{1," + PRECISION_A + "})")
                 || !values[1].matches("[0-9]{1,4}")) return null;
         double raw = Double.parseDouble(values[0]);
         int fixed = Integer.parseInt(values[1]);

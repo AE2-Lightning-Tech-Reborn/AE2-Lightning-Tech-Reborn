@@ -70,9 +70,13 @@ final class PhaseProjection {
                 .sorted(Comparator.comparingLong(PhaseProjection::priority).reversed().thenComparing(PhaseResolver::id))
                 .toList();
         for (var original : candidates) {
-            boolean accepted = gear.armor() ? CelestweaveArmorState.installOneModule(projected, registries, original)
-                    : RailgunModuleStorage.INSTANCE.installOne(projected, original);
-            if (accepted) installed.merge(PhaseResolver.id(original), 1, Integer::sum);
+            for (int unit = 0; unit < original.getCount(); unit++) {
+                var single = original.copyWithCount(1);
+                boolean accepted = gear.armor() ? CelestweaveArmorState.installOneModule(projected, registries, single)
+                        : RailgunModuleStorage.INSTANCE.installOne(projected, single);
+                if (!accepted) break;
+                installed.merge(PhaseResolver.id(original), 1, Integer::sum);
+            }
         }
         return installed;
     }

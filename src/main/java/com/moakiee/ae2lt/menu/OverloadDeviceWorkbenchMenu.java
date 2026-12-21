@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import com.mojang.datafixers.util.Pair;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -11,6 +12,7 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
@@ -28,6 +30,7 @@ import com.moakiee.ae2lt.blockentity.OverloadDeviceWorkbenchBlockEntity;
 import com.moakiee.ae2lt.blockentity.workbench.StructuralSlotSpec;
 import com.moakiee.ae2lt.device.DeviceKind;
 import com.moakiee.ae2lt.device.DeviceSlotType;
+import com.moakiee.ae2lt.item.PhaseLockProjectionItem;
 import com.moakiee.ae2lt.logic.world.PlayerWorldActions;
 import com.moakiee.ae2lt.menu.hub.DeviceHubDisplayRules;
 import com.moakiee.ae2lt.registry.ModDataComponents;
@@ -58,6 +61,8 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
     public static final int INVENTORY_Y = 140;
     public static final int HOTBAR_Y = 198;
     public static final int GRID_X = 87, GRID_Y = 57, GRID_START = 39, PAGE_SIZE = 36;
+    public static final int ARMOR_START = GRID_START + PAGE_SIZE;
+    private static final int ARMOR_X = 9, ARMOR_Y = 175;
     public static final int ASSEMBLY = 0, LIBRARY = 1, ORDERS = 2;
 
     @GuiSync(0)
@@ -94,6 +99,7 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
     @GuiSync(20) public int moduleItem;
     @GuiSync(21) public int bankAccess;
     @GuiSync(22) public int linkedHere;
+    @GuiSync(23) public int mythicAvailable;
     public PhasePackets.View stationView;
     private final WorkbenchStorage storage;
     public static final int INSTALL_TICKS = 20;
@@ -146,6 +152,10 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
         for (int cell = 0; cell < PAGE_SIZE; cell++) {
             addSlot(storage.slot(cell), Ae2ltSlotSemantics.OVERLOAD_DEVICE_WORKBENCH_GRID);
         }
+        for (int part = 0; part < InventoryMenu.ARMOR_SLOT_COUNT; part++) {
+            var worn = playerInventory.player.inventoryMenu.getSlot(InventoryMenu.ARMOR_SLOT_START + part);
+            addSlot(new WornArmorSlot(worn, part), Ae2ltSlotSemantics.OVERLOAD_DEVICE_WORKBENCH_ARMOR);
+        }
 
         registerClientAction("uninstall", RowRequest.class, this::uninstall);
         registerClientAction("navigate", Navigation.class, this::navigate);
@@ -174,17 +184,22 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
         super.removed(player);
     }
 
+    public static boolean isGridSlot(int index) {
+        return index >= GRID_START && index < ARMOR_START;
+    }
+
     @Override
     public void clicked(int index, int button, ClickType type, Player player) {
-        if (index >= GRID_START || index >= 0 && !getSlot(index).isActive() || confirming()) return;
+        if (index >= slots.size() || isGridSlot(index) || index >= 0 && !getSlot(index).isActive() || confirming()) return;
         if (index >= 0 && index < 3 && isServerSide() && !canEdit()) return;
         super.clicked(index, button, type, player);
     }
 
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
-        if (isClientSide() || index < 0 || index >= GRID_START || !canEdit()
-                || !assemblyRoot() && !(index == 0 && standalone() && deviceSlot.isActive())) {
+        boolean worn = index >= ARMOR_START;
+        if (isClientSide() || index < 0 || index >= slots.size() || isGridSlot(index) || confirming() || !canEdit()
+                || !worn && !assemblyRoot() && !(index == 0 && standalone() && deviceSlot.isActive())) {
             return ItemStack.EMPTY;
         }
 
@@ -195,25 +210,31 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
 
         ItemStack sourceStack = sourceSlot.getItem();
         ItemStack original = sourceStack.copy();
-        ItemStack remainder;
-
-        if (isPlayerSideSlot(sourceSlot)) {
-            var destinations = getWorkbenchDestinationSlots(sourceStack);
-            if (destinations.isEmpty()) {
-                return ItemStack.EMPTY;
-            }
-            remainder = moveIntoSlots(sourceStack.copy(), destinations);
+        List<Slot> destinations;
+        if (worn) {
+            destinations = assemblyRoot() && !deviceSlot.hasItem() && deviceSlot.mayPlace(sourceStack)
+                    ? List.of(deviceSlot) : getPlayerDestinationSlots();
+        } else if (isPlayerSideSlot(sourceSlot)) {
+            destinations = getWorkbenchDestinationSlots(sourceStack);
         } else {
-            remainder = moveIntoSlots(sourceStack.copy(), getPlayerDestinationSlots());
+            destinations = getPlayerDestinationSlots();
+            if (sourceSlot == deviceSlot) {
+                destinations.addAll(0, getSlots(Ae2ltSlotSemantics.OVERLOAD_DEVICE_WORKBENCH_ARMOR));
+            }
         }
 
+        ItemStack remainder = moveIntoSlots(sourceStack.copy(), destinations);
         int moved = original.getCount() - remainder.getCount();
         if (moved <= 0) {
             return ItemStack.EMPTY;
         }
 
-        sourceSlot.remove(moved);
-        sourceSlot.setChanged();
+        if (worn) {
+            sourceSlot.setByPlayer(remainder, original);
+        } else {
+            sourceSlot.remove(moved);
+            sourceSlot.setChanged();
+        }
         return original;
     }
 
@@ -579,6 +600,27 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
             }
         }
         return remainder;
+    }
+
+    private static final class WornArmorSlot extends Slot {
+        private final Slot worn;
+
+        private WornArmorSlot(Slot worn, int part) {
+            super(worn.container, worn.getContainerSlot(), ARMOR_X + part % 2 * 18, ARMOR_Y + part / 2 * 18);
+            this.worn = worn;
+        }
+
+        @Override public int getMaxStackSize() { return worn.getMaxStackSize(); }
+        @Override public Pair<ResourceLocation, ResourceLocation> getNoItemIcon() { return worn.getNoItemIcon(); }
+        @Override public void setByPlayer(ItemStack stack, ItemStack previous) { worn.setByPlayer(stack, previous); }
+
+        @Override public boolean mayPlace(ItemStack stack) {
+            return !(stack.getItem() instanceof PhaseLockProjectionItem) && worn.mayPlace(stack);
+        }
+
+        @Override public boolean mayPickup(Player player) {
+            return !(getItem().getItem() instanceof PhaseLockProjectionItem) && worn.mayPickup(player);
+        }
     }
 
     private final class StructuralSlotContainer extends SimpleContainer {

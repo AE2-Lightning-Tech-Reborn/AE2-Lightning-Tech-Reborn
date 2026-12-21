@@ -31,7 +31,7 @@ public final class PhasePackets {
      * settings of the equipment show the rest. The client lists the pages that have rows.
      */
     public enum Page {
-        EQUIPMENT, FORGE, ORDERS, MODULES, ENCHANT, FORMS, MINING, PRESETS, GROUPS, WHEEL, SHARE, STATUS
+        EQUIPMENT, FORGE, ORDERS, MODULES, ENCHANT, FORMS, MINING, PRESETS, GROUPS, WHEEL, SHARE, STATUS, MYTHIC
     }
 
     /** What the client asks the player for before it sends a button's action. */

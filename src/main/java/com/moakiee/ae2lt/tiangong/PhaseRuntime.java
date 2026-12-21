@@ -39,8 +39,8 @@ public final class PhaseRuntime {
 
     /** Drops what the bank lends but keeps the chosen form, so the tool still shows it outside the hand. */
     private static void suspend(ItemStack stack) {
-        stack.remove(ModDataComponents.MYTHIC_PLAN);
         if (ModItems.MYTHIC_MODULE != null) MythicIntegration.clearProjection(stack);
+        else stack.remove(ModDataComponents.MYTHIC_PLAN);
         stack.remove(ModDataComponents.PHASE_ARMOR);
         stack.remove(ModDataComponents.PHASE_GUN);
         stack.remove(ModDataComponents.PHASE_ENCHANTMENTS);

@@ -20,7 +20,7 @@ final class PhaseImpact {
     private record Stock(List<ItemStack> originals, Map<String, Integer> amounts, Map<String, Integer> levels) {
         static Stock of(List<ItemStack> originals) {
             var amounts = new HashMap<String, Integer>();
-            for (var stack : originals) amounts.merge(PhaseResolver.id(stack), 1, Integer::sum);
+            for (var stack : originals) amounts.merge(PhaseResolver.id(stack), stack.getCount(), Integer::sum);
             var levels = new HashMap<String, Integer>();
             for (var entry : PhaseEnchantments.books(originals).entrySet()) {
                 levels.put(PhaseEnchantments.key(entry.getKey()), entry.getIntValue());
@@ -39,7 +39,7 @@ final class PhaseImpact {
                 var key = ResourceLocation.tryParse(entry.getKey());
                 var requiredItem = key == null ? null : BuiltInRegistries.ITEM.get(key);
                 int available = requiredItem != null && requiredItem != Items.AIR
-                        ? (int) originals.stream().filter(stack -> PhaseProjection.satisfies(stack, requiredItem)).count()
+                        ? originals.stream().filter(stack -> PhaseProjection.satisfies(stack, requiredItem)).mapToInt(ItemStack::getCount).sum()
                         : amounts.getOrDefault(entry.getKey(), 0);
                 count += Math.max(0, entry.getValue() - available);
             }

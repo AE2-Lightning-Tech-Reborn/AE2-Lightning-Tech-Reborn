@@ -220,14 +220,15 @@ final class TiangongPhaseLogicTest {
 
         var fast = ToolSettings.DEFAULT.withTime(0, 0);
         assertEquals(1, fast.ticks(50.0), "Minimum tick floor is 1");
-        assertEquals(1200, fast.withTime(0, 1200).ticks(50.0));
+        assertEquals(200, fast.withTime(0, 1200).ticks(50.0));
         var normal = ToolSettings.DEFAULT;
-        assertEquals(0.11, normal.a());
+        assertEquals(0.1, normal.a());
         assertEquals(5, normal.ticks(1.5));
-        assertEquals(10, normal.ticks(3.0));
-        assertEquals(165, normal.ticks(50.0));
+        assertEquals(9, normal.ticks(3.0));
+        assertEquals(150, normal.ticks(50.0));
+        assertEquals(165, normal.ticks(55.0));
         assertEquals(16, normal.withTime(.25, 4).ticks(1.5));
-        assertEquals(2700, normal.withTime(1, 1200).ticks(50.0));
+        assertEquals(1700, normal.withTime(1, 200).ticks(50.0));
         assertEquals(2, ToolSettings.ticks(0.03, 0, 1.5));
         assertEquals(45, ToolSettings.ticks(0.03, 0, 50));
         assertEquals(7, ToolSettings.ticks(.14, 0, 5.0 / 3));
@@ -239,26 +240,31 @@ final class TiangongPhaseLogicTest {
     void miningRangeAndDecimalInputUseTheExactEffectiveLowerBound() {
         var tool = ToolSettings.DEFAULT;
         assertEquals(tool.a(), ToolSettings.minimumA(0, false));
-        assertEquals(0.09, ToolSettings.minimumA(1, false));
-        assertEquals(0.07, ToolSettings.minimumA(2, false));
-        assertEquals(0.05, ToolSettings.minimumA(3, false));
-        assertEquals(0.04, ToolSettings.minimumA(4, false));
+        assertEquals(0.091, ToolSettings.minimumA(1, false));
+        assertEquals(0.071, ToolSettings.minimumA(2, false));
+        assertEquals(0.053, ToolSettings.minimumA(3, false));
+        assertEquals(0.038, ToolSettings.minimumA(4, false));
         assertEquals(0, ToolSettings.minimumA(5, true));
         double lower = ToolSettings.minimumA(5, false);
-        assertEquals(0.03, lower);
-        assertEquals(0.02, ToolSettings.minimumA(6, false));
-        assertEquals(0.01, ToolSettings.minimumA(8, false));
-        assertEquals(0.01, ToolSettings.minimumA(255, false));
-        assertEquals("0.11", ToolSettings.formatA(tool.a()));
+        assertEquals(0.029, lower);
+        assertEquals(0.022, ToolSettings.minimumA(6, false));
+        assertEquals(0.014, ToolSettings.minimumA(8, false));
+        assertEquals(0.011, ToolSettings.minimumA(9, false));
+        assertEquals(0.008, ToolSettings.minimumA(11, false));
+        assertEquals(0.001, ToolSettings.minimumA(255, false));
+        assertEquals("0.1", ToolSettings.formatA(tool.a()));
+        assertEquals("0.126", ToolSettings.formatA(.1255));
+        assertEquals(tool.withTime(.125, 0), tool.parseTime("0.125,0", lower));
+        assertEquals(tool.withTime(.001, 0), tool.parseTime(".001,0", 0));
         assertEquals("0.25", ToolSettings.formatA(.25));
         assertEquals("0.1", ToolSettings.formatA(.10));
-        assertEquals(tool.withTime(.25, 1200), tool.parseTime(".25,1200", lower));
+        assertEquals(tool.withTime(.25, 200), tool.parseTime(".25,200", lower));
         assertEquals(tool.withTime(1, 0), tool.parseTime("1.0,0", lower));
         assertEquals(tool.withTime(0, 7), tool.parseTime("0,7", 0));
         assertEquals(tool.withTime(lower, 3), tool.parseTime(lower + ",3", lower));
         assertNull(tool.parseTime("0.02,3", lower));
-        for (String bad : List.of("", ".,0", "-1,0", "0,0", "0.01,0", "0.005,0", "0.125,0", "1.01,3", "2,0", "1e-1,0",
-                "NaN,0", "Infinity,0", ".2,-1", "0.25,1.5", "0.25,1201", "0.25,0,", "0.25,,0", "0x1.0p0,0")) {
+        for (String bad : List.of("", ".,0", "-1,0", "0,0", "0.01,0", "0.028,0", "0.1251,0", "1.01,3", "2,0", "1e-1,0",
+                "NaN,0", "Infinity,0", ".2,-1", "0.25,1.5", "0.25,201", "0.25,0,", "0.25,,0", "0x1.0p0,0")) {
             assertNull(tool.parseTime(bad, lower), bad);
         }
         var requested = tool.withTime(lower, 3);
@@ -270,8 +276,8 @@ final class TiangongPhaseLogicTest {
 
     @Test
     void miningPersistenceAndExchangeKeepDoublesAndMigrateOnlyLegacyIntegers() {
-        for (double coefficient : List.of(0.0, 0.01, 0.03, 0.11, 0.12, 0.25, 1.0)) {
-            var tool = ToolSettings.DEFAULT.withTime(coefficient, 1200);
+        for (double coefficient : List.of(0.0, 0.001, 0.029, 0.1, 0.11, 0.125, 0.25, 1.0)) {
+            var tool = ToolSettings.DEFAULT.withTime(coefficient, 200);
             var setup = Setup.DEFAULT.tool(tool);
             var preset = new Preset("Mining", Gear.TOOL, Map.of(Gear.TOOL, setup));
             var profile = new PhaseProfile();
@@ -287,13 +293,13 @@ final class TiangongPhaseLogicTest {
         }
         var legacy = (CompoundTag) ToolSettings.CODEC.encodeStart(NbtOps.INSTANCE, ToolSettings.DEFAULT).getOrThrow();
         var json = ToolSettings.CODEC.encodeStart(JsonOps.INSTANCE, ToolSettings.DEFAULT).getOrThrow().getAsJsonObject();
-        for (var entry : Map.of(0, 0.0, 1, 0.11, 2, 0.11, 6, .2, 100, 1.0).entrySet()) {
+        for (var entry : Map.of(0, 0.0, 1, 0.1, 2, 0.1, 6, .2, 100, 1.0).entrySet()) {
             legacy.putInt("a", entry.getKey());
             json.addProperty("a", entry.getKey());
             assertEquals(entry.getValue(), ToolSettings.CODEC.parse(NbtOps.INSTANCE, legacy).getOrThrow().a());
             assertEquals(entry.getValue(), ToolSettings.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow().a());
         }
-        for (var entry : Map.of(1.0 / 9, 0.11, 1.0 / 35, 0.03, 1.0 / 65035, 0.01, .123456789012345, 0.12).entrySet()) {
+        for (var entry : Map.of(1.0 / 9, 0.111, 1.0 / 35, 0.029, 1.0 / 65035, 0.001, .123456789012345, 0.123).entrySet()) {
             legacy.putDouble("a", entry.getKey());
             json.addProperty("a", entry.getKey());
             assertEquals(entry.getValue(), ToolSettings.CODEC.parse(NbtOps.INSTANCE, legacy).getOrThrow().a());
@@ -304,6 +310,12 @@ final class TiangongPhaseLogicTest {
             assertTrue(ToolSettings.CODEC.parse(JsonOps.INSTANCE, json).isError());
         }
         json.addProperty("a", .25);
+        for (int previous : List.of(201, 1200)) {
+            legacy.putInt("b", previous);
+            json.addProperty("b", previous);
+            assertEquals(200, ToolSettings.CODEC.parse(NbtOps.INSTANCE, legacy).getOrThrow().b());
+            assertEquals(200, ToolSettings.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow().b());
+        }
         for (double invalid : List.of(-1.0, 3.5, 1201.0, 4294967296.0)) {
             json.addProperty("b", invalid);
             assertTrue(ToolSettings.CODEC.parse(JsonOps.INSTANCE, json).isError());

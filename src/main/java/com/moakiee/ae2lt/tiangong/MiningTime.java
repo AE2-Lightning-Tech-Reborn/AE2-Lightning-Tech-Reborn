@@ -21,8 +21,7 @@ public final class MiningTime {
         if (!(stack.getItem() instanceof TiangongItem) || event.getNewSpeed() <= 0 || event.getPosition().isEmpty()) return;
         var state = event.getState();
         var settings = TiangongItem.settings(stack);
-        var selected = settings.select(state);
-        if (selected == Form.AUTO || !selected.effective(state)) return;
+        if (!settings.appliesMiningTime(state)) return;
         float hardness = state.getDestroySpeed(player.level(), event.getPosition().get());
         if (hardness > 0 && Float.isFinite(hardness)) {
             if (settings.a() < ToolSettings.BASE_A && !stack.has(ModDataComponents.PHASE_ENCHANTMENTS)) {

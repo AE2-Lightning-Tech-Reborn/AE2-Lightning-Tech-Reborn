@@ -6,8 +6,10 @@ import java.util.List;
 import java.util.Map;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.Holder;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
@@ -87,6 +89,13 @@ public final class PhaseTooltip {
         stack.set(ModDataComponents.PHASE_SUMMARY, CustomData.of(tag));
     }
 
+    private static MutableComponent enchantmentLine(ItemStack stack, Holder<Enchantment> enchantment, int base, boolean active) {
+        int level = active && stack.has(ModDataComponents.MYTHIC_PLAN) ? stack.getEnchantmentLevel(enchantment) : base;
+        var line = Component.literal("  ").append(Enchantment.getFullname(enchantment, level));
+        if (level > base) line.append(Component.literal(" (+" + (level - base) + ")").withStyle(ChatFormatting.GREEN));
+        return line;
+    }
+
     public static void append(ItemStack stack, Item.TooltipContext context, List<Component> lines) {
         boolean isTool = stack.getItem() instanceof TiangongItem;
         boolean isArmor = stack.getItem() instanceof BaseCelestweaveArmorItem;
@@ -108,13 +117,12 @@ public final class PhaseTooltip {
         // Owned section: local enchantments and physically installed modules (armor/railgun).
         var ownedLines = new ArrayList<Component>();
         var localEnchants = stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY);
+        var effectiveEnchants = PhaseEnchantments.effective(stack);
         for (var entry : localEnchants.entrySet()) {
-            ownedLines.add(Component.literal("  ")
-                    .append(Enchantment.getFullname(entry.getKey(), entry.getIntValue()))
-                    .withStyle(ChatFormatting.GRAY));
+            boolean active = effectiveEnchants.getLevel(entry.getKey()) == entry.getIntValue();
+            ownedLines.add(enchantmentLine(stack, entry.getKey(), entry.getIntValue(), active).withStyle(ChatFormatting.GRAY));
         }
         var ownedModules = collectPhysicalModules(stack, isArmor, isGun);
-        var effectiveEnchants = PhaseEnchantments.effective(stack);
         var enchantModule = owner == null && effectiveEnchants.isEmpty()
                 ? ModuleInventory.enchantmentModule(stack) : ItemStack.EMPTY;
         int storedBooks = enchantModule.isEmpty() ? 0 : ModuleInventory.contents(enchantModule).size();
@@ -134,9 +142,7 @@ public final class PhaseTooltip {
             int eff = entry.getIntValue();
             int loc = localEnchants.getLevel(entry.getKey());
             if (eff > loc) {
-                sharedLines.add(Component.literal("  ")
-                        .append(Enchantment.getFullname(entry.getKey(), eff))
-                        .withStyle(ChatFormatting.AQUA));
+                sharedLines.add(enchantmentLine(stack, entry.getKey(), eff, true).withStyle(ChatFormatting.AQUA));
             }
         }
         var sharedModules = collectSharedModules(stack, isArmor, ownedModules);
@@ -146,7 +152,7 @@ public final class PhaseTooltip {
                     .append(entry.getValue() > 1 ? " ×" + entry.getValue() : "")
                     .withStyle(ChatFormatting.AQUA));
         }
-        if ((isTool || isGun) && ModItems.MYTHIC_MODULE != null) {
+        if (stack.has(ModDataComponents.MYTHIC_PLAN) && ModItems.MYTHIC_MODULE != null) {
             MythicIntegration.appendTooltipSummary(stack, context, sharedLines);
         }
 

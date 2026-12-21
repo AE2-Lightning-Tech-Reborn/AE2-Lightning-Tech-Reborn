@@ -22,7 +22,9 @@ public final class WorkbenchStorage {
     private final OverloadDeviceWorkbenchMenu menu;
     private final OverloadDeviceWorkbenchBlockEntity station;
     private final ServerPlayer player;
-    private final SimpleContainer visible = new SimpleContainer(PAGE_SIZE);
+    private final SimpleContainer visible = new SimpleContainer(PAGE_SIZE) {
+        @Override public int getMaxStackSize(ItemStack stack) { return 64; }
+    };
     private PhaseSession library;
     private PhaseSession local;
     private PhaseStorage.Bank bank;
@@ -42,7 +44,7 @@ public final class WorkbenchStorage {
             @Override public boolean isActive() { return menu.gridVisible() && menu.page * PAGE_SIZE + cell < menu.capacity; }
             @Override public boolean mayPickup(Player player) { return false; }
             @Override public boolean mayPlace(ItemStack stack) { return false; }
-            @Override public int getMaxStackSize() { return 1; }
+            @Override public int getMaxStackSize() { return 64; }
         };
     }
 
@@ -87,6 +89,26 @@ public final class WorkbenchStorage {
         if (menu.parent < 0) return menu.tab == ASSEMBLY ? menu.managedModule() : ItemStack.EMPTY;
         int index = originalIndex(menu.parent);
         return index < 0 ? ItemStack.EMPTY : bank.originals.get(index);
+    }
+
+    private ItemStack mythicTarget() {
+        if (menu.recovering != 0 || menu.tab == ORDERS) return ItemStack.EMPTY;
+        if (menu.parent >= 0 || menu.tab == ASSEMBLY && !menu.assemblyRoot()) {
+            var current = module();
+            return ModuleInventory.mythic(current) && current.getCount() == 1 ? current : ItemStack.EMPTY;
+        }
+        if (menu.tab == LIBRARY || menu.linkedHere != 0) {
+            if (bank == null) return ItemStack.EMPTY;
+            var target = ItemStack.EMPTY;
+            for (var candidate : bank.originals) {
+                if (!ModuleInventory.mythic(candidate)) continue;
+                if (!target.isEmpty() || candidate.getCount() != 1) return ItemStack.EMPTY;
+                target = candidate;
+            }
+            return target;
+        }
+        return ModuleInventory.installed(station.getInstalledDevice()).stream()
+                .filter(ModuleInventory::mythic).filter(menu::canManage).findFirst().orElse(ItemStack.EMPTY);
     }
 
     private void root(int tab) {
@@ -141,7 +163,17 @@ public final class WorkbenchStorage {
                 menu.page = 0;
             }
             case "forge" -> {
-                if (!menu.gridVisible() || !ModuleInventory.mythic(module())) return false;
+                if (menu.forging != 0) return false;
+                var target = mythicTarget();
+                if (target.isEmpty()) return false;
+                if (menu.parent < 0 && (menu.tab == LIBRARY || menu.linkedHere != 0)) {
+                    opened = target;
+                    menu.parent = bank.position(bank.originals.indexOf(target));
+                    menu.page = 0;
+                } else if (menu.assemblyRoot()) {
+                    menu.managedId = station.moduleTypeId(target);
+                    menu.page = 0;
+                }
                 menu.forging = 1;
             }
             case "gems" -> menu.forging = 0;
@@ -161,6 +193,7 @@ public final class WorkbenchStorage {
             local = null;
             root(ASSEMBLY);
             menu.bankAccess = 0;
+            menu.mythicAvailable = 0;
             menu.capacity = 0;
             visible.clearContent();
             shown = -1;
@@ -207,6 +240,7 @@ public final class WorkbenchStorage {
                     new PhasePackets.StationView(menu.containerId, PhasePackets.View.closed(Component.empty())));
         }
         menu.bankAccess = bank == null ? 0 : library.context != null && library.manages() ? 2 : 1;
+        menu.mythicAvailable = mythicTarget().isEmpty() ? 0 : 1;
         bankRevision = bank == null ? 0 : bank.revision;
         visible.clearContent();
         menu.capacity = menu.used = menu.moduleItem = menu.usable = 0;
@@ -263,24 +297,36 @@ public final class WorkbenchStorage {
             var original = cells.get(position);
             if (original.isEmpty() || !ItemStack.matches(original, source.getItem())) return false;
             if (request.shift() && !menu.hasRoom(original)) return hint("full");
-            cells.set(position, ItemStack.EMPTY);
-            if (request.shift()) menu.giveToPlayer(original.copy());
-            else menu.setCarried(original.copy());
+            int amount = request.shift() ? original.getCount() : Math.min(original.getMaxStackSize(),
+                    request.button() == 1 ? Math.ceilDiv(original.getCount(), 2) : original.getCount());
+            var taken = original.copyWithCount(amount);
+            cells.set(position, original.copyWithCount(original.getCount() - amount));
+            if (request.shift()) menu.giveToPlayer(taken);
+            else menu.setCarried(taken);
         } else {
             var incoming = fromPlayer ? source.getItem() : cursor;
             if (incoming.isEmpty() || fromPlayer && !source.mayPickup(player)) return false;
-            if (menu.used >= PhaseStorage.CAPACITY) return hint("limit");
-            if (module.isEmpty() ? !bank.canDeposit(incoming) : !ModuleInventory.accepts(module, incoming)) return hint("invalid");
-            int remaining = module.isEmpty() ? PhaseProjection.limit(incoming) - (int) cells.stream()
-                    .filter(item -> item.is(incoming.getItem())).count() : PhaseStorage.CAPACITY;
-            int moved = 0;
-            for (int offset = 0; offset < (fromPlayer ? menu.usable : 1) && moved < remaining && !incoming.isEmpty(); offset++) {
-                int target = fromPlayer ? (menu.page * PAGE_SIZE + offset) % menu.usable : position;
-                if (!cells.get(target).isEmpty()) continue;
-                cells.set(target, incoming.split(1));
-                moved++;
+            if (menu.capacity > PhaseStorage.CAPACITY || menu.usable <= 0) return hint("limit");
+            int amount = !fromPlayer && request.button() == 1 ? 1 : incoming.getCount();
+            int limit;
+            if (module.isEmpty()) {
+                amount = Math.min(amount, bank.allowance(incoming));
+                if (amount <= 0) return hint("invalid");
+                limit = incoming.getMaxStackSize();
+            } else {
+                if (!ModuleInventory.accepts(module, incoming)) {
+                    if (ModuleInventory.mythic(module) && MythicIntegration.isGem(incoming)) {
+                        return hint(MythicIntegration.uniqueGem(incoming) ? "unique_gem" : "gem_limit");
+                    }
+                    return hint("invalid");
+                }
+                limit = ModuleInventory.stackLimit(incoming);
+                amount = Math.min(amount, ModuleInventory.remaining(module, incoming));
             }
-            if (moved == 0) return false;
+            int moved = ModuleInventory.store(cells, incoming, fromPlayer ? menu.page * PAGE_SIZE : position,
+                    menu.usable, fromPlayer, amount, limit);
+            if (moved == 0) return hint(menu.used >= menu.capacity ? "limit" : "invalid");
+            incoming.shrink(moved);
             if (fromPlayer) source.setChanged();
             else menu.setCarried(incoming.isEmpty() ? ItemStack.EMPTY : incoming);
         }

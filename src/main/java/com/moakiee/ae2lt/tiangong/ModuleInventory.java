@@ -29,6 +29,10 @@ public final class ModuleInventory {
         return ModItems.MYTHIC_MODULE != null && stack.is(ModItems.MYTHIC_MODULE);
     }
 
+    static boolean mythicOption(String key) {
+        return key.startsWith("affix/") || key.startsWith("gem/") || key.startsWith("mythic_");
+    }
+
     public static boolean managed(ItemStack stack) {
         return !stack.isEmpty() && (stack.is(ModItems.ENCHANTMENT_MODULE) || mythic(stack));
     }
@@ -49,17 +53,50 @@ public final class ModuleInventory {
         if (input.isEmpty() || input.has(ModDataComponents.MODULE_CONTENTS)) return false;
         if (module.is(ModItems.ENCHANTMENT_MODULE)) return input.is(Items.ENCHANTED_BOOK)
                 && !input.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY).isEmpty();
-        return mythic(module) && MythicIntegration.isGem(input);
+        return mythic(module) && MythicIntegration.isGem(input) && remaining(module, input) > 0;
+    }
+
+    static int remaining(ItemStack module, ItemStack input) {
+        if (!mythic(module)) return input.getCount();
+        String id = MythicIntegration.gemId(input);
+        int stored = contents(module).stream().filter(MythicIntegration::isGem)
+                .filter(item -> MythicIntegration.gemId(item).equals(id))
+                .mapToInt(ItemStack::getCount).sum();
+        return Math.max(0, stackLimit(input) - stored);
+    }
+
+    static int store(List<ItemStack> slots, ItemStack incoming, int start, int size, boolean quick, int amount, int limit) {
+        int remaining = Math.min(amount, incoming.getCount());
+        int initial = remaining;
+        for (int pass = 0; pass < 2 && remaining > 0; pass++) {
+            for (int offset = 0; offset < (quick ? size : 1) && remaining > 0; offset++) {
+                int index = (start + offset) % size;
+                var current = slots.get(index);
+                if (current.isEmpty() != (pass == 1)) continue;
+                if (!current.isEmpty() && !ItemStack.isSameItemSameComponents(current, incoming)) continue;
+                int put = Math.min(remaining, limit - current.getCount());
+                if (put <= 0) continue;
+                slots.set(index, incoming.copyWithCount(current.getCount() + put));
+                remaining -= put;
+            }
+        }
+        return initial - remaining;
+    }
+
+    static int stackLimit(ItemStack input) {
+        if (ModItems.MYTHIC_MODULE != null && MythicIntegration.isGem(input)) return MythicIntegration.uniqueGem(input) ? 1 : 4;
+        return 64;
     }
 
     public static boolean insert(ItemStack module, ItemStack input) {
         if (!accepts(module, input) || module.getCount() != 1) return false;
         var items = slots(module);
-        int free = items.indexOf(ItemStack.EMPTY);
-        if (free < 0 || items.size() > PhaseStorage.CAPACITY) return false;
-        items.set(free, input.copyWithCount(1));
+        if (items.size() > PhaseStorage.CAPACITY) return false;
+        int limit = stackLimit(input);
+        int moved = store(items, input, 0, items.size(), true, remaining(module, input), limit);
+        if (moved == 0) return false;
         setContents(module, items);
-        input.shrink(1);
+        input.shrink(moved);
         return true;
     }
 
@@ -97,8 +134,8 @@ public final class ModuleInventory {
     public static boolean canInstall(ItemStack device, ItemStack module) {
         var gear = Gear.of(device);
         if (gear == null || !gear.hasCore(device) || device.has(ModDataComponents.PHASE_OWNER) || !managed(module)) return false;
-        if (mythic(module)) return (device.is(ModItems.TIANGONG) || device.is(ModItems.ELECTROMAGNETIC_RAILGUN))
-                && installed(device).stream().noneMatch(ModuleInventory::mythic);
+        if (mythic(module)) return installed(device).stream().noneMatch(ModuleInventory::mythic)
+                && !MythicIntegration.nativeArmorUpgrades(device);
         return enchantmentModule(device).isEmpty();
     }
 

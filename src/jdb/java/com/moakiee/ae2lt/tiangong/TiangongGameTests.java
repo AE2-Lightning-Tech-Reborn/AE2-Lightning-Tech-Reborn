@@ -17,12 +17,15 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
@@ -66,6 +69,61 @@ public final class TiangongGameTests {
             RailgunStructuralCore.setCore(stack, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
         }
         return stack;
+    }
+
+    @GameTest(template = "empty")
+    public static void workbenchArmorSlotsMirrorWornEquipment(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var pos = new BlockPos(2, 2, 2);
+        helper.setBlock(pos, ModBlocks.PHASE_DEVICE_WORKBENCH.get());
+        var station = (OverloadDeviceWorkbenchBlockEntity) level.getBlockEntity(helper.absolutePos(pos));
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "PhaseArmor"));
+        player.setPos(station.getBlockPos().above().getCenter());
+        player.setGameMode(GameType.SURVIVAL);
+        PhaseStorage.get(player).station(station);
+        var menu = new OverloadDeviceWorkbenchMenu(1, player.getInventory(), station);
+        player.containerMenu = menu;
+        menu.broadcastChanges();
+        var parts = List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET);
+        var gear = List.of(Gear.HEAD, Gear.CHEST, Gear.LEGS, Gear.FEET);
+        int first = OverloadDeviceWorkbenchMenu.ARMOR_START;
+        for (int part = 0; part < parts.size(); part++) {
+            var slot = menu.getSlot(first + part);
+            var stack = equippedWithCore(gear.get(part));
+            var body = parts.get(part);
+            helper.assertTrue(slot.getMaxStackSize() == 1 && slot.getNoItemIcon() != null
+                    && !slot.mayPlace(gear.get((part + 1) % parts.size()).item().getDefaultInstance()),
+                    body + " has a vanilla empty icon and only accepts matching armor");
+            menu.setCarried(stack.copy());
+            menu.clicked(slot.index, 0, ClickType.PICKUP, player);
+            helper.assertTrue(menu.getCarried().isEmpty() && ItemStack.matches(stack, player.getItemBySlot(body)),
+                    body + " click equips the actual player");
+            menu.clicked(slot.index, 0, ClickType.QUICK_MOVE, player);
+            var installed = station.getInstalledDevice().copy();
+            helper.assertTrue(player.getItemBySlot(body).isEmpty() && installed.is(stack.getItem()) && gear.get(part).hasCore(installed),
+                    body + " moves to the empty workbench");
+            menu.clicked(0, 0, ClickType.QUICK_MOVE, player);
+            helper.assertTrue(!station.hasInstalledDevice() && ItemStack.matches(installed, player.getItemBySlot(body)),
+                    body + " returns to the matching empty armor slot");
+        }
+        var helmet = player.getItemBySlot(EquipmentSlot.HEAD);
+        helmet.enchant(level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.BINDING_CURSE), 1);
+        menu.clicked(first, 0, ClickType.PICKUP, player);
+        helper.assertTrue(menu.getCarried().isEmpty() && menu.quickMoveStack(player, first).isEmpty()
+                && menu.getSlot(first).getItem() == helmet, "binding curse blocks both removal paths");
+        var projection = ModItems.PHASE_LOCK_PROJECTION.toStack();
+        player.setItemSlot(EquipmentSlot.CHEST, projection);
+        helper.assertTrue(!menu.getSlot(first + 1).mayPlace(projection) && !menu.getSlot(first + 1).mayPickup(player),
+                "phase lock mirrors cannot be transferred");
+        menu.navigate("library", 0);
+        helper.assertTrue(menu.gridVisible(), "library is open");
+        menu.transfer(first + 3, 0, true);
+        helper.assertTrue(menu.getSlot(first + 3).hasItem(), "storage transfer cannot address worn armor");
+        menu.clicked(first + 3, 0, ClickType.QUICK_MOVE, player);
+        helper.assertTrue(player.getItemBySlot(EquipmentSlot.FEET).isEmpty() && menu.used == 0
+                && player.getInventory().getItem(9).is(Gear.FEET.item()), "library shift unequips into the backpack");
+        menu.removed(player);
+        helper.succeed();
     }
 
     @GameTest(template = "empty", timeoutTicks = 180)
@@ -483,12 +541,28 @@ public final class TiangongGameTests {
         menu.navigate("enter", 17);
         menu.navigate("page", 1);
         helper.assertTrue(ItemStack.matches(book, menu.getSlot(grid + 7).getItem()), "nested slot stays put");
+        inventory.setItem(10, book.copy());
+        menu.transfer(4, 0, true);
+        helper.assertTrue(menu.used == 1 && menu.getSlot(grid + 7).getItem().getCount() == 2
+                && inventory.getItem(10).isEmpty(), "shift tops up identical books before using empty slots");
+        menu.transfer(grid + 7, 1, false);
+        helper.assertTrue(ItemStack.matches(book, menu.getCarried()) && ItemStack.matches(book, menu.getSlot(grid + 7).getItem()),
+                "cursor only takes a legal book stack");
+        menu.transfer(grid + 7, 1, false);
+        helper.assertTrue(menu.getCarried().isEmpty() && menu.getSlot(grid + 7).getItem().getCount() == 2,
+                "right click returns one intact copy");
+        var named = book.copy();
+        named.set(DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("Different"));
+        menu.setCarried(named);
+        menu.transfer(grid + 7, 0, false);
+        helper.assertTrue(ItemStack.matches(menu.getCarried(), named) && menu.used == 1, "different components do not merge");
+        menu.setCarried(ItemStack.EMPTY);
         var current = PhaseProfile.Setup.DEFAULT.tool(ToolSettings.DEFAULT.withEffects(List.of(PhaseEnchantments.key(efficiency))));
         bank.profile(player).current.put(Gear.TOOL, current);
         var take = new OverloadDeviceWorkbenchMenu.Transfer(menu.revision, grid + 7, 0, true);
         menu.transfer(take);
         menu.transfer(take);
-        helper.assertTrue(menu.used == 0 && !menu.confirming() && inventory.countItem(Items.ENCHANTED_BOOK) == 1
+        helper.assertTrue(menu.used == 0 && !menu.confirming() && inventory.countItem(Items.ENCHANTED_BOOK) == 2
                 && !bank.originals.get(1).has(ModDataComponents.MODULE_CONTENTS), "direct withdrawal exactly once");
         menu.navigate("back", 0);
         menu.navigate("page", 0);
@@ -1112,7 +1186,8 @@ public final class TiangongGameTests {
         helper.assertTrue(TiangongModuleStorage.INSTANCE.installOne(tool, module), "install full module");
         var restored = ItemStack.parse(lookup, tool.save(lookup)).orElseThrow();
         var returned = TiangongModuleStorage.INSTANCE.uninstallOne(restored, PhaseResolver.id(module));
-        helper.assertTrue(ModuleInventory.contents(returned).size() == 2 && ModuleInventory.installed(restored).isEmpty(),
+        helper.assertTrue(ModuleInventory.contents(returned).size() == 1 && ModuleInventory.contents(returned).getFirst().getCount() == 2
+                && ModuleInventory.installed(restored).isEmpty(),
                 "uninstall preserves both original books");
         var armor = equippedWithCore(Gear.CHEST);
         var low = ModItems.CELESTWEAVE_SUBMODULE_MATRIX_SHIELD.toStack();
@@ -1133,6 +1208,7 @@ public final class TiangongGameTests {
         var compute = ModItems.RAILGUN_MODULE_COMPUTE.toStack();
         helper.assertTrue(bank.deposit(compute.copy()) && bank.deposit(compute.copy()) && !bank.deposit(compute),
                 "stock capped by module type");
+        helper.assertTrue(bank.originals.size() == 1 && bank.originals.getFirst().getCount() == 2, "module units share a slot");
         var stock = new java.util.ArrayList<>(bank.originals);
         stock.add(ModItems.RAILGUN_FORM_MODULE.toStack());
         var projected = PhaseResolver.resolve(lookup, Gear.TOOL, tool, PhaseProfile.Setup.DEFAULT, stock, ItemEnchantments.EMPTY);
@@ -1388,7 +1464,7 @@ public final class TiangongGameTests {
         var bank = PhaseStorage.get(player).own(player);
         helper.assertTrue(bank.deposit(withBook(book.copy())), "deposit efficiency V");
         var context = new PhaseActions(player, player.getUUID(), bank);
-        helper.assertTrue(PhaseResolver.minimumA(context) == 0.11, "a book alone does not unlock speed");
+        helper.assertTrue(PhaseResolver.minimumA(context) == 0.1, "a book alone does not unlock speed");
         var enabled = new ToolSettings(Form.PICK, ToolSettings.MINING, ToolSettings.USE,
                 ToolSettings.BASE_A, 0, List.of(key), Map.of(key, 5));
         helper.assertTrue(context.edit(Map.of(Gear.TOOL, PhaseProfile.Setup.DEFAULT.tool(enabled))), "enable efficiency");
@@ -1396,34 +1472,34 @@ public final class TiangongGameTests {
         session.context = context;
         var builder = new PhaseRows(session);
         var time = builder.build().stream().filter(row -> row.page() == PhasePackets.Page.MINING).findFirst().orElseThrow();
-        double lower = 0.03;
+        double lower = 0.029;
         helper.assertTrue(builder.minimumA == lower, "effective V sets the mining page lower bound");
         var action = session.actions.get(time.action());
-        for (String invalid : List.of("0,0", "0.02,0", "0.125,0", "1.1,1", "NaN,3", ".25,4.5", ".25,1201")) {
+        for (String invalid : List.of("0,0", "0.028,0", "0.1255,0", "1.1,1", "NaN,3", ".25,4.5", ".25,201")) {
             helper.assertTrue(!action.test(new PhasePackets.Request(PhasePackets.START, time.action(), false, invalid, 0)),
                     "server must reject " + invalid);
         }
         helper.assertTrue(action.test(new PhasePackets.Request(PhasePackets.START, time.action(), false, lower + ",0", 0)),
-                "exact 0.01 boundary accepted");
+                "exact 0.001 boundary accepted");
         PhaseRuntime.refresh(player);
         var requested = context.current(Gear.TOOL);
         var pos = helper.absolutePos(BlockPos.ZERO);
         var state = Blocks.OBSIDIAN.defaultBlockState();
         float progress = state.getDestroyProgress(player, level, pos);
         helper.assertTrue(tool.getEnchantmentLevel(efficiency) == 5 && TiangongItem.settings(tool).a() == lower
-                && progress * 45 >= 1 && progress * 44 < 1, "efficiency must not be applied twice");
+                && progress * 44 >= 1 && progress * 43 < 1, "efficiency must not be applied twice");
         tool.remove(ModDataComponents.PHASE_ENCHANTMENTS);
         float suspended = state.getDestroyProgress(player, level, pos);
-        helper.assertTrue(suspended * 165 >= 1 && suspended * 164 < 1, "suspended projection cannot lend efficiency");
+        helper.assertTrue(suspended * 150 >= 1 && suspended * 149 < 1, "suspended projection cannot lend efficiency");
         PhaseRuntime.refresh(player);
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), registries);
         try {
             var label = tool.getHoverName();
             var view = new PhasePackets.View(UUID.randomUUID(), false, false, label, label, label, false, label,
-                    List.of(), List.of(time), List.of(), -1, lower, 1200, builder.minimumA, "");
+                    List.of(), List.of(time), List.of(), -1, lower, 200, builder.minimumA, "");
             PhasePackets.View.CODEC.encode(buffer, view);
             var decoded = PhasePackets.View.CODEC.decode(buffer);
-            helper.assertTrue(decoded.a() == lower && decoded.minimumA() == lower && decoded.b() == 1200
+            helper.assertTrue(decoded.a() == lower && decoded.minimumA() == lower && decoded.b() == 200
                     && buffer.readableBytes() == 0, "decimal mining view round trip");
         } finally {
             buffer.release();
@@ -1460,8 +1536,20 @@ public final class TiangongGameTests {
         var active = PhaseResolver.resolve(registries, Gear.TOOL, physical, local, List.of(), ItemEnchantments.EMPTY);
         var muted = PhaseResolver.resolve(registries, Gear.TOOL, physical, local.tool(local.tool().withEffects(List.of("!" + key))),
                 List.of(), ItemEnchantments.EMPTY);
-        helper.assertTrue(active.mining().a() == 0.05 && muted.mining().a() == ToolSettings.BASE_A,
+        helper.assertTrue(active.mining().a() == 0.053 && muted.mining().a() == ToolSettings.BASE_A,
                 "local efficiency follows its own switch");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void mythicWearablesAndSigils(GameTestHelper helper) {
+        if (ModItems.MYTHIC_MODULE != null) MythicChecks.wearablesAndSigils(helper);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void combinedMythicGemLevels(GameTestHelper helper) {
+        if (ModItems.MYTHIC_MODULE != null) MythicChecks.combinedGemLevels(helper);
         helper.succeed();
     }
 
@@ -1473,24 +1561,34 @@ public final class TiangongGameTests {
         player.setItemInHand(InteractionHand.MAIN_HAND, tool);
         helper.assertTrue(!EnchantmentHelper.canStoreEnchantments(tool), "direct enchantment");
         var pos = helper.absolutePos(BlockPos.ZERO);
-        record Timing(double coefficient, int fixed, int stone, int deepslate, int obsidian) {}
-        for (var timing : List.of(new Timing(0.11, 0, 5, 10, 165), new Timing(.25, 4, 16, 27, 379),
-                new Timing(0, 5, 5, 5, 5), new Timing(0, 0, 1, 1, 1), new Timing(1, 1200, 1245, 1290, 2700))) {
+        record Timing(double coefficient, int fixed, int stone, int deepslate, int obsidian, int reinforced) {}
+        for (var timing : List.of(new Timing(0.1, 0, 5, 9, 150, 165), new Timing(.25, 4, 16, 27, 379, 417),
+                new Timing(0, 5, 5, 5, 5, 5), new Timing(0, 0, 1, 1, 1, 1), new Timing(1, 200, 245, 290, 1700, 1850))) {
             var settings = ToolSettings.DEFAULT.withTime(timing.coefficient(), timing.fixed());
             var stock = timing.coefficient() == 0 ? List.of(ModItems.CONSTANT_MINING_MODULE.toStack()) : List.<ItemStack>of();
             var result = PhaseResolver.resolve(level.registryAccess(), Gear.TOOL, tool,
                     PhaseProfile.Setup.DEFAULT.tool(settings), stock, ItemEnchantments.EMPTY);
             PhaseResolver.publish(level.registryAccess(), Gear.TOOL, tool, result);
-            var expected = List.of(timing.stone(), timing.deepslate(), timing.obsidian()).iterator();
-            for (Block block : List.of(Blocks.STONE, Blocks.DEEPSLATE, Blocks.OBSIDIAN)) {
+            var expected = List.of(timing.stone(), timing.deepslate(), timing.obsidian(), timing.reinforced()).iterator();
+            for (Block block : List.of(Blocks.STONE, Blocks.DEEPSLATE, Blocks.OBSIDIAN, Blocks.REINFORCED_DEEPSLATE)) {
                 int ticks = expected.next();
                 float progress = block.defaultBlockState().getDestroyProgress(player, level, pos);
                 helper.assertTrue(progress * ticks >= 1 && progress * (ticks - 1) < 1, "progress " + block + " " + progress);
             }
         }
+        var reinforced = Blocks.REINFORCED_DEEPSLATE.defaultBlockState();
+        helper.assertTrue(!tool.isCorrectToolForDrops(reinforced) && Block.getDrops(reinforced, level, pos, null, player, tool).isEmpty(),
+                "fallback timing does not change drops");
+        helper.assertTrue(Blocks.BEDROCK.defaultBlockState().getDestroyProgress(player, level, pos) == 0,
+                "unbreakable blocks stay unbreakable");
+        var restricted = new ToolSettings(Form.AUTO, List.of(Form.SHOVEL), List.of(), ToolSettings.BASE_A, 0, List.of());
+        helper.assertTrue(!restricted.appliesMiningTime(Blocks.STONE.defaultBlockState())
+                && !restricted.appliesMiningTime(Blocks.OAK_LOG.defaultBlockState())
+                && !ToolSettings.DEFAULT.withForm(Form.PICK).appliesMiningTime(reinforced),
+                "unmatched fixed forms and disabled tools do not use fallback timing");
         var locked = PhaseResolver.resolve(level.registryAccess(), Gear.TOOL, tool,
                 PhaseProfile.Setup.DEFAULT.tool(ToolSettings.DEFAULT.withTime(0, 3)), List.of(), ItemEnchantments.EMPTY);
-        helper.assertTrue(!locked.missing().isEmpty() && locked.mining().a() == 0.11, "constant module removed");
+        helper.assertTrue(!locked.missing().isEmpty() && locked.mining().a() == 0.1, "constant module removed");
         tool.set(ModDataComponents.TIANGONG, ToolSettings.DEFAULT.withForm(Form.SHOVEL));
         helper.assertTrue(!tool.isCorrectToolForDrops(Blocks.STONE.defaultBlockState()), "fixed shovel");
         for (Form first : List.of(Form.SHEARS, Form.HOE)) {
