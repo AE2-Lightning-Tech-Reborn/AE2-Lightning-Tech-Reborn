@@ -9,6 +9,9 @@
     "MythicSalvagingMixin",
     "MythicLootCategoryMixin",
     "MythicGemCacheMixin",
+    "MythicLootWeaponMixin",
+    "MythicEnchantLootMixin",
+    "MythicTelepathicMixin",
     "MythicAugmentingMenuMixin",
     "MythicReforgingMenuMixin",
     "MythicReforgingResultSlotMixin"

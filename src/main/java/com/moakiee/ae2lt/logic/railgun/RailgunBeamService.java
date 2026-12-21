@@ -234,7 +234,7 @@ public final class RailgunBeamService {
 
         if (ehr != null) {
             Entity target = ehr.getEntity();
-            DamageSource ds = beamDamageSource(level, player, profile.ehv());
+            DamageSource ds = beamDamageSource(level, player, stack, profile.ehv());
             if (target instanceof LivingEntity primary) {
                 chainAnchor = primary;
                 ItemStack attackSource = PhaseEnchantments.attackSource(stack);
@@ -347,11 +347,11 @@ public final class RailgunBeamService {
         NetworkHandler.sendToTrackingChunk(level, player.chunkPosition(), pkt);
     }
 
-    private static DamageSource beamDamageSource(ServerLevel level, ServerPlayer player, boolean ehv) {
+    private static DamageSource beamDamageSource(ServerLevel level, ServerPlayer player, ItemStack stack, boolean ehv) {
         Holder<net.minecraft.world.damagesource.DamageType> h = ehv
                 ? ModDamageTypes.electromagneticEhvBeamHolder(level)
                 : ModDamageTypes.electromagneticHolder(level);
-        return new DamageSource(h, player, player);
+        return new RailgunDamageSource(h, player, stack);
     }
 
     private static void broadcastStop(ServerPlayer player) {

@@ -115,6 +115,7 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
 
     private boolean simpleModule(ItemStack stack) {
         return stack.is(ModItems.CONSTANT_MINING_MODULE)
+                || stack.is(ModItems.MAGNET_MODULE)
                 || stack.is(ModItems.TRIDENT_FORM_MODULE)
                 || stack.is(ModItems.MACE_FORM_MODULE)
                 || stack.is(ModItems.RAILGUN_FORM_MODULE)

@@ -338,7 +338,6 @@ final class MythicChecks {
                 "stale strength action refuses double spend");
         inventory.removeItem(10, 64);
 
-        // Verify Railgun mythic affix rank selection, looting-only enchantment rule, and tooltip summary.
         var looting = enchantments.getOrThrow(Enchantments.LOOTING);
         var gunLevels = new ItemEnchantments.Mutable(levels.toImmutable());
         gunLevels.set(looting, 3);
@@ -354,7 +353,7 @@ final class MythicChecks {
         PhaseResolver.publish(registry, Gear.GUN, linkedGun, gunRes);
         PhaseTooltip.publishSummary(linkedGun, "GemQA", "", false);
         helper.assertTrue(linkedGun.getEnchantmentLevel(looting) == 3 && linkedGun.getEnchantmentLevel(sharpness) == 0,
-                "railgun restricts enchantments to looting");
+                "railgun accepts looting but not sharpness");
         var gunTips = new java.util.ArrayList<net.minecraft.network.chat.Component>();
         linkedGun.getItem().appendHoverText(linkedGun, net.minecraft.world.item.Item.TooltipContext.of(level), gunTips,
                 net.minecraft.world.item.TooltipFlag.NORMAL);

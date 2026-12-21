@@ -114,7 +114,7 @@ public final class OverloadExecutionService {
                 ? settings.executionMode().forMultidimensional() : settings.executionMode();
         if (executionMode == RailgunExecutionMode.PERCENTAGE) return;
         DamageSource damageSource =
-                new DamageSource(ModDamageTypes.electromagneticHolder(level), player, player);
+                new RailgunDamageSource(ModDamageTypes.electromagneticHolder(level), player, stack);
         if (mods.hasMultidimensionalExecution()) {
             if (!executionMode.entersExecutionFlow()) {
                 applyOrdinaryDamage(target, damageSource, OFF_MULTIDIMENSIONAL_DAMAGE);

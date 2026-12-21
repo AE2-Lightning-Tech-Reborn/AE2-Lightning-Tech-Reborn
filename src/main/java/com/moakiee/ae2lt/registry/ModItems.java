@@ -477,6 +477,8 @@ public final class ModItems {
             ITEMS.registerSimpleItem("phase_module", new Item.Properties().stacksTo(16).fireResistant());
     public static final DeferredItem<Item> CONSTANT_MINING_MODULE =
             ITEMS.registerSimpleItem("constant_mining_module", new Item.Properties().stacksTo(16).fireResistant());
+    public static final DeferredItem<RailgunModuleItem> MAGNET_MODULE = ITEMS.register("magnet_module",
+            () -> new RailgunModuleItem(new Item.Properties().stacksTo(16).fireResistant(), RailgunModuleType.MAGNET));
     public static final DeferredItem<Item> TRIDENT_FORM_MODULE =
             ITEMS.registerSimpleItem("trident_form_module", new Item.Properties().stacksTo(16).fireResistant());
     public static final DeferredItem<Item> MACE_FORM_MODULE =

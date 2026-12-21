@@ -299,6 +299,10 @@ final class PhaseRows {
                         }
                     }
                 }
+                if (MagnetDrops.installed(stack)) {
+                    var mode = stack.getOrDefault(ModDataComponents.RAILGUN_SETTINGS, RailgunSettings.DEFAULT).magnetMode();
+                    appendRow(details, ModItems.MAGNET_MODULE.get().getDescription(), tr("magnet." + mode.getSerializedName()));
+                }
                 if (gear == Gear.GUN || Form.of(stack) == Form.RAILGUN)
                     appendRow(details, tr("summary.execution"), Component.translatable(model.executionMode().translationKey()));
             }
@@ -555,7 +559,8 @@ final class PhaseRows {
         else modules.addAll(projection.gun().entries());
         for (var item : ctx.bank.originals) {
             if (item.is(ModItems.ENCHANTMENT_MODULE) || ModuleInventory.mythic(item)
-                    || s.gear == Gear.TOOL && TiangongModuleStorage.INSTANCE.maxInstallAmount(item) > 0) modules.add(item);
+                    || s.gear == Gear.TOOL && !item.is(ModItems.MAGNET_MODULE)
+                    && TiangongModuleStorage.INSTANCE.maxInstallAmount(item) > 0) modules.add(item);
         }
         if (s.gear == Gear.GUN && !projection.gun().hasCore()) {
             line(page, "projected", ModItems.RAILGUN_MODULE_CORE.get(), RailgunModuleStorage.missingCoreModuleMessage(stack)).state(-1).add();
@@ -627,6 +632,13 @@ final class PhaseRows {
         var setup = ctx.current(gear);
         if (!ctx.usable(gear)) return;
         var stack = ctx.equipment.get(gear);
+        if (MagnetDrops.installed(stack)) {
+            var mode = setup.gun().magnetMode();
+            var magnet = ModItems.MAGNET_MODULE.get();
+            line(Page.MODULES, "modules", magnet, magnet.getDescription())
+                    .value(tr("magnet." + mode.getSerializedName())).hint(tr("magnet_hint"))
+                    .click(request -> setGun(setup.gun().withMagnetMode(mode.next()))).add();
+        }
         if (gear == Gear.GUN || gear == Gear.TOOL && Form.of(stack) == Form.RAILGUN) {
             var modules = RailgunModuleStorage.effective(stack);
             var gun = setup.gun();

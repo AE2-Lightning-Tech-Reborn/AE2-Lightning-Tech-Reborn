@@ -116,6 +116,7 @@ public final class MythicIntegration {
         return key.equals("affix/apotheosis:melee/attribute/violent")
                 || key.equals("affix/apotheosis:melee/attribute/murderous")
                 || key.equals("affix/apotheosis:melee/executing")
+                || key.equals("affix/apotheosis:melee/festive")
                 || key.equals("affix/apotheosis:generic/telepathic");
     }
 

@@ -72,6 +72,32 @@ public final class TiangongGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void magnetSources(GameTestHelper helper) {
+        MagnetChecks.sources(helper);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 140)
+    public static void magnetNetwork(GameTestHelper helper) {
+        MagnetChecks.network(helper);
+    }
+
+    @GameTest(template = "empty")
+    public static void magnetUltimine(GameTestHelper helper) throws ReflectiveOperationException {
+        if (net.neoforged.fml.ModList.get().isLoaded("ftbultimine")) MagnetChecks.ultimine(helper);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void magnetMythicLoot(GameTestHelper helper) {
+        if (ModItems.MYTHIC_MODULE != null && net.neoforged.fml.ModList.get().isLoaded("apothic_enchanting")) {
+            MagnetChecks.mythicLoot(helper, Gear.TOOL, Form.SWORD);
+            MagnetChecks.mythicLoot(helper, Gear.GUN, Form.RAILGUN);
+            MagnetChecks.mythicLoot(helper, Gear.TOOL, Form.RAILGUN);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void workbenchArmorSlotsMirrorWornEquipment(GameTestHelper helper) {
         var level = helper.getLevel();
         var pos = new BlockPos(2, 2, 2);

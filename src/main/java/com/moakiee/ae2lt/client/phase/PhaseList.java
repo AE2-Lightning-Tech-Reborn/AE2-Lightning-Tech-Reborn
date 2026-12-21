@@ -202,7 +202,7 @@ final class PhaseList {
         graphics.renderItem(row.icon().getDefaultInstance(), left + 4, top + 2);
         int right = left + width - 3;
         int textLeft = left + 23;
-        if (gun && row.value() != null) {
+        if (row.page() == Page.MODULES && row.value() != null) {
             int size = Math.min(width / 2, ui.font.width(row.value()) + 14);
             ui.button(graphics, "value:" + name, right - size, top + 2, size, row.value(), false,
                     () -> click(row), tip);
