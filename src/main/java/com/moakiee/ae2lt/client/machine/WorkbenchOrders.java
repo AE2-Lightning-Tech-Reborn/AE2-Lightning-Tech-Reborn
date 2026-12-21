@@ -7,12 +7,16 @@ import java.util.function.Consumer;
 
 import org.lwjgl.glfw.GLFW;
 
-import net.minecraft.client.Minecraft;
+import appeng.client.gui.Icon;
+import appeng.client.gui.style.ScreenStyle;
+import appeng.client.gui.widgets.AETextField;
+import appeng.client.gui.widgets.Scrollbar;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
 
+import com.moakiee.ae2lt.client.gui.GuiSprite;
+import com.moakiee.ae2lt.client.phase.PhaseUi;
 import com.moakiee.ae2lt.tiangong.OrderData;
 import com.moakiee.ae2lt.tiangong.PhasePackets.Button;
 import com.moakiee.ae2lt.tiangong.PhasePackets.Page;
@@ -20,23 +24,38 @@ import com.moakiee.ae2lt.tiangong.PhasePackets.Row;
 import com.moakiee.ae2lt.tiangong.PhasePackets.View;
 
 final class WorkbenchOrders {
-    private static final int WIDTH = 242, HEIGHT = 104, LEFT = 68, RIGHT = 70, RESULTS = WIDTH - RIGHT;
-    private static final int INK = 0xff272d32, MUTED = 0xff50595d, ALERT = 0xff8c381e, ACTIVE = 0xff145335;
-    private static final int PAPER = 0xffdedede, HOVER = 0xffadcde4, EDGE = 0xff888888;
-    private final List<Hit> hits = new ArrayList<>();
-    private int left, top, mouseX, mouseY, scopeOffset, resultOffset, scopeMax, resultMax;
-    private boolean runningOpen, readyOpen, onlySelected;
-    private EditBox search;
-    private Font font;
+    private static final int WIDTH = 242;
+    private static final int LEFT = 72;
+    private static final int RIGHT = 79;
+    private static final int RESULTS = WIDTH - RIGHT;
+    private static final int BODY_TOP = 18;
+    private static final int BODY_HEIGHT = 68;
+    private static final int ROW_HEIGHT = 17;
+    private static final int SCOPE_ROWS = BODY_HEIGHT / ROW_HEIGHT;
+    private static final int FOOTER_TOP = 88;
+    private static final int REFRESH_WIDTH = 48;
 
-    private record Hit(int left, int top, int width, int height, Component tip, Runnable action) {
-        boolean contains(double mouseX, double mouseY) {
-            return mouseX >= left && mouseY >= top && mouseX < left + width && mouseY < top + height;
-        }
-    }
+    private final Scrollbar scopeBar = new Scrollbar(Scrollbar.SMALL);
+    private final Scrollbar resultBar = new Scrollbar(Scrollbar.SMALL);
+    private AETextField search;
+    private boolean searching, runningOpen, readyOpen, onlySelected;
 
     private static Component tr(String key, Object... args) {
         return Component.translatable("ae2lt.phase.todo." + key, args);
+    }
+
+    void init(ScreenStyle style, Font font) {
+        String previous = search == null ? "" : search.getValue();
+        search = new AETextField(style, font, 0, 0, 92, 12);
+        search.setBordered(false);
+        search.setPlaceholder(tr("search"));
+        search.setMaxLength(64);
+        search.setResponder(value -> {
+            onlySelected = false;
+            resultBar.setCurrentScroll(0);
+        });
+        if (!previous.isEmpty()) search.setValue(previous);
+        search.setFocused(searching);
     }
 
     int count(View view) {
@@ -52,13 +71,7 @@ final class WorkbenchOrders {
         return selected ? total : 0;
     }
 
-    void render(GuiGraphics graphics, int left, int top, int mouseX, int mouseY, View view, Consumer<Button> send) {
-        this.left = left;
-        this.top = top;
-        this.mouseX = mouseX;
-        this.mouseY = mouseY;
-        font = Minecraft.getInstance().font;
-        hits.clear();
+    void render(PhaseUi ui, GuiGraphics graphics, int left, int top, View view, Consumer<Button> send) {
         var scope = new ArrayList<Row>();
         var results = new ArrayList<Row>();
         Row execute = null;
@@ -70,32 +83,18 @@ final class WorkbenchOrders {
                 case OrderData.STOCK, OrderData.CRAFT, OrderData.BLOCKED, OrderData.PROGRESS, OrderData.READY -> results.add(row);
             }
         }
-        graphics.fill(left, top, left + WIDTH, top + HEIGHT, 0xffc6c6c6);
-        graphics.fill(left, top + 14, left + LEFT, top + 84, PAPER);
-        graphics.fill(left + RIGHT, top + 14, left + WIDTH, top + 84, PAPER);
-        text(graphics, tr("scope"), left + 3, top + 3, LEFT - 5, INK);
-        int pinned = !scope.isEmpty() && OrderData.CUSTOM.equals(scope.getFirst().section()) ? 1 : 0;
-        scopeMax = Math.max(0, scope.size() - 5);
-        scopeOffset = Math.min(scopeOffset, scopeMax);
-        for (int index = 0; index < Math.min(scope.size(), 5); index++) {
-            var row = scope.get(index < pinned ? index : index + scopeOffset);
-            int rowTop = top + 14 + index * 14;
-            var tip = row.title().copy().append("\n").append(row.hint());
-            if (hit(left, rowTop, LEFT - 2, 14, tip, () -> send.accept(row.click())))
-                graphics.fill(left, rowTop, left + LEFT - 2, rowTop + 14, HOVER);
-            check(graphics, left + 2, rowTop + 2, row.check());
-            text(graphics, row.title(), left + 14, rowTop + 3, LEFT - 18, INK);
-        }
-        bar(graphics, left + LEFT - 2, top + 14 + pinned * 14, 70 - pinned * 14, scopeOffset, scopeMax, 5 - pinned);
+        ui.text(graphics, tr("scope"), left + 1, top + 4, LEFT - 2, ui.dark);
+        renderScope(ui, graphics, left, top + BODY_TOP, scope, send);
         if (execute == null) {
-            search = null;
+            stopSearch();
             onlySelected = false;
-            resultMax = resultOffset = 0;
-            empty(graphics, tr(scope.isEmpty() ? "save" : "pick"));
+            resultBar.setCurrentScroll(0);
+            ui.panel(graphics, left + RIGHT, top + BODY_TOP, RESULTS, BODY_HEIGHT);
+            empty(ui, graphics, left + RIGHT, top + BODY_TOP, RESULTS, BODY_HEIGHT, tr(scope.isEmpty() ? "save" : "pick"));
             return;
         }
-        header(graphics, view, results.size(), execute, send);
-        String query = search == null ? "" : search.getValue().strip().toLowerCase(Locale.ROOT);
+        header(ui, graphics, left + RIGHT, top, view, results.size(), execute, send);
+        String query = searching && search != null ? search.getValue().strip().toLowerCase(Locale.ROOT) : "";
         var visible = new ArrayList<Row>();
         int hidden = 0, running = 0, ready = 0;
         for (var row : results) {
@@ -118,63 +117,93 @@ final class WorkbenchOrders {
         }
         boolean folds = query.isEmpty() && (running > 0 || ready > 0);
         int capacity = folds ? 3 : 4;
-        resultMax = Math.max(0, visible.size() - capacity);
-        resultOffset = Math.min(resultOffset, resultMax);
+        int listHeight = capacity * ROW_HEIGHT;
+        int excess = Math.max(0, visible.size() - capacity);
+        int listWidth = excess > 0 ? RESULTS - 9 : RESULTS;
+        int right = left + RIGHT;
+        int listTop = top + BODY_TOP;
+        ui.panel(graphics, right, listTop, listWidth, listHeight);
+        int first = ui.scroll(graphics, resultBar, right, listTop, RESULTS, listHeight, excess);
         if (visible.isEmpty()) {
-            empty(graphics, tr(onlySelected ? "choose" : !query.isEmpty() ? "empty" : running > 0 ? "waiting" : "complete"));
+            empty(ui, graphics, right, listTop, listWidth, listHeight,
+                    tr(onlySelected ? "choose" : !query.isEmpty() ? "empty" : running > 0 ? "waiting" : "complete"));
         }
-        int height = folds ? 18 : 17;
-        for (int index = resultOffset; index < Math.min(visible.size(), resultOffset + capacity); index++) {
-            result(graphics, visible.get(index), top + 15 + (index - resultOffset) * height, height, send);
+        for (int index = first; index < Math.min(visible.size(), first + capacity); index++) {
+            result(ui, graphics, visible.get(index), right, listTop + (index - first) * ROW_HEIGHT, listWidth, index, send);
         }
-        bar(graphics, left + WIDTH - 2, top + 15, height * capacity, resultOffset, resultMax, capacity);
         if (folds) {
-            int half = running > 0 && ready > 0 ? RESULTS / 2 : RESULTS;
+            int foldTop = top + BODY_TOP + listHeight + 1;
+            int half = running > 0 && ready > 0 ? (RESULTS - 3) / 2 : RESULTS;
             if (running > 0) {
-                int first = visible.size() - (readyOpen ? ready : 0);
-                button(graphics, left + RIGHT, top + 70, half, 14, fold("progress", running, runningOpen), runningOpen, null, () -> {
-                    runningOpen = !runningOpen;
-                    resultOffset = runningOpen ? first : 0;
-                });
+                int target = visible.size() - (readyOpen ? ready : 0);
+                ui.button(graphics, "orders:fold_progress", right, foldTop, half,
+                        fold("progress", running, runningOpen), runningOpen, () -> {
+                            runningOpen = !runningOpen;
+                            resultBar.setCurrentScroll(runningOpen ? target : 0);
+                        }, null);
             }
-            if (ready > 0) button(graphics, left + WIDTH - half, top + 70, half, 14, fold("ready", ready, readyOpen), readyOpen, null, () -> {
-                readyOpen = !readyOpen;
-                resultOffset = readyOpen ? visible.size() : 0;
-            });
+            if (ready > 0) {
+                int x = running > 0 ? right + RESULTS - half : right;
+                ui.button(graphics, "orders:fold_ready", x, foldTop, half,
+                        fold("ready", ready, readyOpen), readyOpen, () -> {
+                            readyOpen = !readyOpen;
+                            resultBar.setCurrentScroll(readyOpen ? visible.size() : 0);
+                        }, null);
+            }
         }
-        footer(graphics, execute, results, hidden, send);
+        footer(ui, graphics, left, top + FOOTER_TOP, execute, results, hidden, send);
+    }
+
+    private void renderScope(PhaseUi ui, GuiGraphics graphics, int left, int top, List<Row> scope, Consumer<Button> send) {
+        int pinned = !scope.isEmpty() && OrderData.CUSTOM.equals(scope.getFirst().section()) ? 1 : 0;
+        int excess = Math.max(0, scope.size() - SCOPE_ROWS);
+        int listWidth = excess > 0 ? LEFT - 9 : LEFT;
+        ui.panel(graphics, left, top, listWidth, BODY_HEIGHT);
+        int offset = ui.scroll(graphics, scopeBar, left, top + pinned * ROW_HEIGHT,
+                LEFT, BODY_HEIGHT - pinned * ROW_HEIGHT, excess);
+        int shown = Math.min(scope.size(), SCOPE_ROWS);
+        for (int index = 0; index < shown; index++) {
+            var row = scope.get(index < pinned ? index : index + offset);
+            int rowTop = top + index * ROW_HEIGHT;
+            boolean checked = row.check() == 1;
+            boolean light = ui.row(graphics, left, rowTop, listWidth, ROW_HEIGHT, checked, checked ? 1 : 0);
+            if (checked) GuiSprite.FREQUENCY_TOOLTIP_CHECK.draw(graphics, left + listWidth - 10, rowTop + 5, 7, 6);
+            int textWidth = listWidth - (checked ? 16 : 8);
+            ui.text(graphics, row.title(), left + 5, rowTop + 5, textWidth, light ? PhaseUi.INK : PhaseUi.TEXT);
+            var tip = row.title().copy().append("\n").append(row.hint());
+            ui.area("orders:scope:" + index, left, rowTop, listWidth, ROW_HEIGHT,
+                    row.click() == null ? null : () -> send.accept(row.click()), tip);
+        }
+        if (pinned == 1 && scope.size() > 1) ui.divider(graphics, left, top + ROW_HEIGHT - 1, listWidth);
     }
 
     private static Component fold(String key, int count, boolean open) {
         return Component.literal(open ? "− " : "+ ").append(tr(key, count));
     }
 
-    private void header(GuiGraphics graphics, View view, int size, Row execute, Consumer<Button> send) {
-        int start = left + RIGHT;
-        if (search == null) {
+    private void header(PhaseUi ui, GuiGraphics graphics, int start, int top, View view, int size,
+                        Row execute, Consumer<Button> send) {
+        int refreshX = start + RESULTS - REFRESH_WIDTH;
+        boolean showSearchToggle = size > 3 || searching;
+        int titleEnd = showSearchToggle ? refreshX - 20 : refreshX - 2;
+        int titleWidth = Math.max(20, titleEnd - start);
+        if (!searching || search == null) {
             var title = view.failed() ? view.status() : tr("tasks", count(view));
-            text(graphics, title, start + 2, top + 3, 99, view.failed() ? ALERT : INK);
-            hit(start, top, 100, 14, title, null);
+            ui.text(graphics, title, start, top + 4, titleWidth, view.failed() ? ui.error : ui.dark);
+            ui.area("orders:status", start, top, titleWidth, PhaseUi.BUTTON, null, title);
         } else {
-            graphics.fill(start, top + 1, start + 102, top + 13, 0xff353535);
-            search.setPosition(start + 2, top + 3);
-            search.render(graphics, mouseX, mouseY, 0);
+            ui.field(graphics, search, start, top + 2, titleWidth);
         }
-        if (size > 3 || search != null) {
-            int icon = start + 103;
-            button(graphics, icon, top, 16, 14, Component.literal(search == null ? "" : "×"), false,
-                    tr("search"), this::toggleSearch);
-            if (search == null) {
-                graphics.renderOutline(icon + 4, top + 3, 6, 6, INK);
-                for (int step = 0; step < 3; step++)
-                    graphics.fill(icon + 9 + step, top + 8 + step, icon + 11 + step, top + 10 + step, INK);
-            }
+        if (showSearchToggle) {
+            ui.iconButton(graphics, "orders:search", refreshX - 18, top, 16,
+                    searching ? Icon.S_CLEAR : Icon.SEARCH_DEFAULT, this::toggleSearch, tr("search"));
         }
-        button(graphics, start + 120, top, 52, 14, tr("refresh"), false, null,
-                execute.buttons().isEmpty() ? null : () -> send.accept(execute.buttons().getFirst()));
+        ui.button(graphics, "orders:refresh", refreshX, top, REFRESH_WIDTH, tr("refresh"), false,
+                execute.buttons().isEmpty() ? null : () -> send.accept(execute.buttons().getFirst()), null);
     }
 
-    private void footer(GuiGraphics graphics, Row execute, List<Row> results, int hidden, Consumer<Button> send) {
+    private void footer(PhaseUi ui, GuiGraphics graphics, int left, int top, Row execute, List<Row> results,
+                        int hidden, Consumer<Button> send) {
         int types = 0, total = 0;
         for (var row : results) {
             if (row.check() != 1 || row.counts() == null) continue;
@@ -182,45 +211,61 @@ final class WorkbenchOrders {
             total += row.counts().amount();
         }
         var selected = tr("selected", types, total);
-        text(graphics, selected, left + 1, top + 91, LEFT - 2, INK);
-        hit(left, top + 85, LEFT, 19, selected, null);
-        button(graphics, left + RIGHT, top + 86, 78, 17, execute.title(), false, tr("submit_hint"),
-                execute.click() == null ? null : () -> send.accept(execute.click()));
+        ui.text(graphics, selected, left + 1, top + 4, LEFT - 2, ui.dark);
+        ui.area("orders:selected", left, top, LEFT, PhaseUi.BUTTON, null, selected);
+        int right = left + RIGHT;
+        int half = (RESULTS - 3) / 2;
+        ui.button(graphics, "orders:execute", right, top, half, execute.title(), false,
+                execute.click() == null ? null : () -> send.accept(execute.click()), tr("submit_hint"));
         var filter = onlySelected ? tr("show_all") : hidden > 0 ? tr("hidden", hidden) : tr("only");
-        button(graphics, left + 150, top + 86, 92, 17, filter, onlySelected, tr("filter_hint"), () -> {
+        ui.button(graphics, "orders:filter", right + RESULTS - half, top, half, filter, onlySelected, () -> {
             onlySelected = !onlySelected;
-            resultOffset = 0;
-        });
+            resultBar.setCurrentScroll(0);
+        }, tr("filter_hint"));
     }
 
-    private void result(GuiGraphics graphics, Row row, int rowTop, int height, Consumer<Button> send) {
-        int start = left + RIGHT;
+    private void result(PhaseUi ui, GuiGraphics graphics, Row row, int start, int rowTop, int width,
+                        int index, Consumer<Button> send) {
+        boolean checked = row.check() == 1;
+        int accent = row.state() < 0 ? -1 : checked ? 1 : 0;
+        boolean light = ui.row(graphics, start, rowTop, width, ROW_HEIGHT, checked, accent);
+        graphics.renderItem(row.icon().getDefaultInstance(), start + 3, rowTop);
+        int textLeft = start + 21;
+        int textWidth = width - (row.check() >= 0 ? 48 : 25);
+        int titleColor = light ? PhaseUi.INK : PhaseUi.TEXT;
+        if (row.value() == null) {
+            ui.text(graphics, row.title(), textLeft, rowTop + 5, textWidth, titleColor);
+        } else {
+            scaledText(ui.font, graphics, row.title(), textLeft, rowTop + 1, textWidth, 0.85f, titleColor);
+            int subColor = row.state() < 0 ? (light ? PhaseUi.WARNING_LIGHT : PhaseUi.WARNING)
+                    : row.check() >= 0 ? (light ? PhaseUi.ACTIVE_LIGHT : PhaseUi.ACTIVE)
+                    : (light ? PhaseUi.MUTED_LIGHT : PhaseUi.MUTED);
+            scaledText(ui.font, graphics, row.value(), textLeft, rowTop + 9, textWidth, 0.8f, subColor);
+        }
+        if (row.check() >= 0) ui.checkbox(graphics, start + width - 24, rowTop + 3, checked);
         var tip = row.title().copy();
         if (row.value() != null) tip.append("\n").append(row.value());
         tip.append("\n").append(row.hint());
-        if (hit(start, rowTop, RESULTS - 2, height, tip, row.click() == null ? null : () -> send.accept(row.click())))
-            graphics.fill(start, rowTop, left + WIDTH - 2, rowTop + height, HOVER);
-        graphics.renderItem(row.icon().getDefaultInstance(), start + 1, rowTop);
-        int width = RESULTS - (row.check() >= 0 ? 35 : 22);
-        text(graphics, row.title(), start + 19, rowTop, width, INK);
-        if (row.value() != null) text(graphics, row.value(), start + 19, rowTop + 8, width,
-                row.state() < 0 ? ALERT : row.check() >= 0 ? ACTIVE : MUTED);
-        if (row.check() >= 0) check(graphics, left + WIDTH - 14, rowTop + 3, row.check());
+        ui.area("orders:result:" + index, start, rowTop, width, ROW_HEIGHT,
+                row.click() == null ? null : () -> send.accept(row.click()), tip);
     }
 
-    private void empty(GuiGraphics graphics, Component label) {
-        var lines = font.split(label, RESULTS - 14);
-        int rowTop = top + 41 - lines.size() * 5;
+    private static void empty(PhaseUi ui, GuiGraphics graphics, int left, int top, int width, int height, Component label) {
+        var lines = ui.font.split(label, width - 12);
+        int rowTop = top + (height - lines.size() * 10) / 2;
         for (var line : lines) {
-            graphics.drawString(font, line, left + RIGHT + (RESULTS - font.width(line)) / 2, rowTop, MUTED, false);
+            graphics.drawString(ui.font, line, left + (width - ui.font.width(line)) / 2, rowTop, PhaseUi.MUTED, false);
             rowTop += 10;
         }
     }
 
-    private void text(GuiGraphics graphics, Component label, int start, int rowTop, int width, int color) {
+    private static void scaledText(Font font, GuiGraphics graphics, Component label, int start, int rowTop,
+                                   int width, float maxScale, int color) {
         String value = label.getString();
-        float scale = Math.clamp((float) width / Math.max(1, font.width(value)), 0.75f, 1f);
-        if (font.width(value) * scale > width) value = font.plainSubstrByWidth(value, (int) (width / scale) - font.width("…")) + "…";
+        float scale = Math.clamp((float) width / Math.max(1, font.width(value)), 0.75f, maxScale);
+        if (font.width(value) * scale > width) {
+            value = font.plainSubstrByWidth(value, (int) (width / scale) - font.width("…")) + "…";
+        }
         graphics.pose().pushPose();
         graphics.pose().translate(start, rowTop, 0);
         graphics.pose().scale(scale, scale, 1);
@@ -228,102 +273,54 @@ final class WorkbenchOrders {
         graphics.pose().popPose();
     }
 
-    private static void check(GuiGraphics graphics, int start, int rowTop, int checked) {
-        graphics.fill(start, rowTop, start + 10, rowTop + 10, 0xfffafafa);
-        graphics.renderOutline(start, rowTop, 10, 10, MUTED);
-        if (checked == 1) {
-            graphics.fill(start + 2, rowTop + 4, start + 4, rowTop + 6, ACTIVE);
-            for (int step = 0; step < 4; step++)
-                graphics.fill(start + 3 + step, rowTop + 6 - step, start + 5 + step, rowTop + 8 - step, ACTIVE);
-        }
-    }
-
-    private static void bar(GuiGraphics graphics, int start, int rowTop, int height, int offset, int max, int shown) {
-        if (max <= 0) return;
-        int size = Math.max(6, height * shown / (shown + max));
-        int position = rowTop + offset * (height - size) / max;
-        graphics.fill(start, position, start + 2, position + size, MUTED);
-    }
-
-    private boolean hit(int start, int rowTop, int width, int height, Component tip, Runnable action) {
-        var target = new Hit(start, rowTop, width, height, tip, action);
-        hits.add(target);
-        return target.contains(mouseX, mouseY);
-    }
-
-    private void button(GuiGraphics graphics, int start, int rowTop, int width, int height, Component label,
-                        boolean active, Component tip, Runnable action) {
-        boolean hover = hit(start, rowTop, width, height, tip == null ? label : tip, action);
-        graphics.fill(start, rowTop, start + width, rowTop + height,
-                action == null ? 0xffbcbcbc : hover ? 0xfff5f5f5 : active ? 0xffb6d5bc : PAPER);
-        graphics.renderOutline(start, rowTop, width, height, active ? ACTIVE : EDGE);
-        int margin = Math.max(3, (width - font.width(label)) / 2);
-        text(graphics, label, start + margin, rowTop + (height - 8) / 2, width - 2 * margin, action == null ? MUTED : INK);
-    }
-
-    boolean click(double mouseX, double mouseY, int button) {
-        if (mouseX < left || mouseY < top || mouseX >= left + WIDTH || mouseY >= top + HEIGHT) return false;
-        if (search != null && search.mouseClicked(mouseX, mouseY, button)) return true;
-        if (button == 0) for (var hit : hits) {
-            if (hit.action != null && hit.contains(mouseX, mouseY)) {
-                hit.action.run();
-                break;
-            }
-        }
-        return true;
-    }
-
-    boolean scroll(double mouseX, double mouseY, double delta) {
-        if (mouseX < left || mouseX >= left + WIDTH || mouseY < top + 14 || mouseY >= top + 84 || delta == 0) return false;
-        int step = delta > 0 ? -1 : 1;
-        if (mouseX < left + RIGHT) scopeOffset = Math.clamp(scopeOffset + step, 0, scopeMax);
-        else resultOffset = Math.clamp(resultOffset + step, 0, resultMax);
-        return true;
-    }
-
     private void toggleSearch() {
-        if (search != null) {
+        if (searching) {
             back();
             return;
         }
+        searching = true;
         onlySelected = false;
-        search = new EditBox(font, 98, 10, tr("search"));
-        search.setBordered(false);
-        search.setCanLoseFocus(false);
-        search.setHint(tr("search"));
-        search.setMaxLength(64);
-        search.setResponder(value -> {
-            onlySelected = false;
-            resultOffset = 0;
-        });
-        search.setFocused(true);
+        if (search != null) {
+            search.setValue("");
+            search.setFocused(true);
+        }
+    }
+
+    private void stopSearch() {
+        searching = false;
+        if (search != null) {
+            search.setValue("");
+            search.setFocused(false);
+        }
+    }
+
+    boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (!searching || search == null) return false;
+        if (search.isMouseOver(mouseX, mouseY)) {
+            search.setFocused(true);
+            search.mouseClicked(mouseX, mouseY, button);
+            return true;
+        }
+        search.setFocused(false);
+        return false;
     }
 
     boolean keyPressed(int key, int scan, int modifiers) {
-        if (search == null) return false;
+        if (!searching || search == null || !search.isFocused()) return false;
         if (key == GLFW.GLFW_KEY_ESCAPE) return back();
         search.keyPressed(key, scan, modifiers);
         return true;
     }
 
     boolean charTyped(char character, int modifiers) {
-        return search != null && search.charTyped(character, modifiers);
+        return searching && search != null && search.isFocused() && search.charTyped(character, modifiers);
     }
 
     boolean back() {
-        if (search == null && !onlySelected) return false;
-        search = null;
+        if (!searching && !onlySelected) return false;
+        stopSearch();
         onlySelected = false;
-        resultOffset = 0;
+        resultBar.setCurrentScroll(0);
         return true;
-    }
-
-    void tooltip(GuiGraphics graphics, int mouseX, int mouseY) {
-        for (var hit : hits) {
-            if (hit.tip != null && hit.contains(mouseX, mouseY)) {
-                graphics.renderTooltip(font, font.split(hit.tip, Math.min(234, graphics.guiWidth() - 20)), mouseX, mouseY);
-                return;
-            }
-        }
     }
 }

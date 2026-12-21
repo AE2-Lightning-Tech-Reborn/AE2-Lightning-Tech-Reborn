@@ -23,6 +23,8 @@ final class PixelGuiLayoutContractTest {
 
         String screen = Files.readString(Path.of(
                 "src/main/java/com/moakiee/ae2lt/client/machine/OverloadDeviceWorkbenchScreen.java"));
+        String orders = Files.readString(Path.of(
+                "src/main/java/com/moakiee/ae2lt/client/machine/WorkbenchOrders.java"));
         String menu = Files.readString(Path.of(
                 "src/main/java/com/moakiee/ae2lt/menu/OverloadDeviceWorkbenchMenu.java"));
 
@@ -31,6 +33,16 @@ final class PixelGuiLayoutContractTest {
         assertTrue(screen.contains("ui.frame("));
         assertTrue(screen.contains("ui.tabButton("));
         assertTrue(screen.contains("GuiSprite.COMMON_SLOT.draw("));
+        assertFalse(screen.contains("graphics.fill("));
+        assertFalse(screen.contains("graphics.renderOutline("));
+        assertTrue(orders.contains("AETextField"));
+        assertTrue(orders.contains("Scrollbar.SMALL"));
+        assertTrue(orders.contains("ui.panel("));
+        assertTrue(orders.contains("ui.button("));
+        assertTrue(orders.contains("ui.checkbox("));
+        assertFalse(orders.contains("graphics.fill("));
+        assertFalse(orders.contains("graphics.renderOutline("));
+        assertFalse(orders.contains("new EditBox("));
         assertFalse(screen.contains("SideButtonBar"));
         assertFalse(screen.contains("setScreen("));
         assertFalse(menu.contains("closeContainer("));

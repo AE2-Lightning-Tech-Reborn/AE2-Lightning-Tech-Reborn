@@ -24,17 +24,17 @@ import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.client.widgets.SmallScrollbarTrack;
 
 public final class PhaseUi {
-    static final int TEXT = 0xffffffff;
-    static final int INK = 0xff102840;
-    static final int MUTED = 0xffe2e6f2;
-    static final int MUTED_LIGHT = 0xff364b66;
-    static final int ACTIVE = 0xff5ee8a8;
-    static final int ACTIVE_LIGHT = 0xff146638;
-    static final int ACCENT = 0xff9cd8ff;
-    static final int WARNING = 0xffffd8d0;
-    static final int WARNING_LIGHT = 0xff8f221b;
-    static final int ROW = 20;
-    static final int BUTTON = 16;
+    public static final int TEXT = 0xffffffff;
+    public static final int INK = 0xff102840;
+    public static final int MUTED = 0xffe2e6f2;
+    public static final int MUTED_LIGHT = 0xff364b66;
+    public static final int ACTIVE = 0xff5ee8a8;
+    public static final int ACTIVE_LIGHT = 0xff146638;
+    public static final int ACCENT = 0xff9cd8ff;
+    public static final int WARNING = 0xffffd8d0;
+    public static final int WARNING_LIGHT = 0xff8f221b;
+    public static final int ROW = 20;
+    public static final int BUTTON = 16;
     private static final int BUTTON_TEXT_NORMAL = 0xfff2f2f2;
     private static final int BUTTON_TEXT_HOVER = 0xff517497;
     private static final int BUTTON_TEXT_DISABLED = 0xff413f54;
@@ -47,9 +47,9 @@ public final class PhaseUi {
     public record Hit(String id, Rect2i box, Runnable run, Component tip) {}
     private record Region(Rect2i box, Scrollbar bar) {}
 
-    final Font font;
+    public final Font font;
     public final int dark;
-    final int error;
+    public final int error;
     private final List<Hit> hits = new ArrayList<>();
     private final List<Region> regions = new ArrayList<>();
     private Scrollbar dragging;
@@ -147,7 +147,7 @@ public final class PhaseUi {
         return light;
     }
 
-    void divider(GuiGraphics graphics, int left, int y, int width) {
+    public void divider(GuiGraphics graphics, int left, int y, int width) {
         GuiSprite.COMMON_DIVIDER.draw(graphics, left, y, width, 1);
     }
 
@@ -205,7 +205,7 @@ public final class PhaseUi {
         area(id, left, top, width, BUTTON, run, tip == null && font.width(label) > width - 6 ? label : tip);
     }
 
-    void iconButton(GuiGraphics graphics, String id, int left, int top, int width, Icon icon, Runnable run,
+    public void iconButton(GuiGraphics graphics, String id, int left, int top, int width, Icon icon, Runnable run,
                     Component tip) {
         boolean hover = run != null && over(left, top, width, BUTTON);
         graphics.blitSprite(run == null ? DISABLED : hover ? LIT : NORMAL, left, top, width, BUTTON);
@@ -215,7 +215,7 @@ public final class PhaseUi {
         area(id, left, top, width, BUTTON, run, tip);
     }
 
-    void checkbox(GuiGraphics graphics, int left, int top, boolean checked) {
+    public void checkbox(GuiGraphics graphics, int left, int top, boolean checked) {
         graphics.blit(CHECKBOX, left, top, 0, checked ? 40 : 28, 22, 12, 64, 64);
     }
 
@@ -237,7 +237,7 @@ public final class PhaseUi {
         area(id, left, top, 18, 18, run, tip);
     }
 
-    void field(GuiGraphics graphics, AETextField field, int left, int top, int width) {
+    public void field(GuiGraphics graphics, AETextField field, int left, int top, int width) {
         int clamped = Math.min(126, width);
         field.move(new Point(left, top));
         if (field.getTooltipArea().getWidth() != clamped) {

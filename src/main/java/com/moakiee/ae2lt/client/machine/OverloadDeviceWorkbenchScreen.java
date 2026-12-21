@@ -13,7 +13,6 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ClickType;
@@ -54,7 +53,9 @@ public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen
     @Override protected void init() {
         super.init();
         topPos = Math.max(0, Math.min(topPos, height - imageHeight - 21));
-        ui = new PhaseUi(font, StyleManager.loadStyleDoc("/screens/common/common.json"));
+        var style = StyleManager.loadStyleDoc("/screens/common/common.json");
+        ui = new PhaseUi(font, style);
+        orders.init(style, font);
     }
 
     private static Component tr(String key, Object... args) {
@@ -116,7 +117,7 @@ public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen
         lastParent = menu.parent;
         if (menu.recovering != 0 || menu.forging != 0) actionPanel(graphics, left, top);
         else if (menu.tab == ORDERS) {
-            if (menu.stationView != null) orders.render(graphics, left, top, mouseX, mouseY, menu.stationView, this::send);
+            if (menu.stationView != null) orders.render(ui, graphics, left, top, menu.stationView, this::send);
         } else if (menu.gridVisible()) grid(graphics, left, top);
         else assembly(graphics, left, top);
         for (var slot : menu.slots) {
@@ -279,7 +280,8 @@ public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen
             if (menu.editable == 0 || position >= menu.usable) GuiSprite.COMMON_DIMMER.overlay(graphics, slot.x, slot.y, 16, 16);
             if (menu.tab != LIBRARY || menu.parent >= 0) continue;
             if (ModuleInventory.managed(slot.getItem())) GuiSprite.COMMON_ACCENT_SKY.draw(graphics, slot.x, slot.y + 14, 16, 2);
-            if (position == highlight && Util.getMillis() < highlightUntil) graphics.renderOutline(slot.x - 1, slot.y - 1, 18, 18, 0xff56d8ff);
+            if (position == highlight && Util.getMillis() < highlightUntil)
+                GuiSprite.COMMON_SLOT_SELECTED.draw(graphics, slot.x - 2, slot.y - 2, 20, 20);
         }
         graphics.pose().popPose();
     }
@@ -299,7 +301,6 @@ public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen
         if (!menu.confirming()) {
             renderTooltip(graphics, mouseX, mouseY);
             ui.tooltip(graphics);
-            if (orderPanel()) orders.tooltip(graphics, mouseX, mouseY);
             return;
         }
         ui.begin(mouseX, mouseY, partial);
@@ -320,6 +321,7 @@ public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen
         if (isQuickCrafting) return super.mouseClicked(mouseX, mouseY, button);
         consumed = true;
         if (drawnRevision != menu.revision || drawnView != menu.stationView) return true;
+        if (!menu.confirming() && orderPanel() && orders.mouseClicked(mouseX, mouseY, button)) return true;
         if (ui.startDrag(mouseX, mouseY, button)) { scrolling = true; return true; }
         var hit = ui.under(mouseX, mouseY);
         if (hit != null) {
@@ -331,7 +333,7 @@ public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen
             }
             return true;
         }
-        if (menu.confirming() || orderPanel() && orders.click(mouseX, mouseY, button)) return true;
+        if (menu.confirming()) return true;
         if (menu.gridVisible()) {
             for (int cell = 0; cell < PAGE_SIZE; cell++) {
                 var slot = menu.getSlot(GRID_START + cell);
@@ -365,7 +367,6 @@ public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen
     }
 
     @Override public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
-        if (!menu.confirming() && orderPanel() && orders.scroll(mouseX, mouseY, vertical)) return true;
         if (menu.gridVisible() && !menu.confirming() && !isQuickCrafting && vertical != 0
                 && isHovering(GRID_X, GRID_Y, 162, 72, mouseX, mouseY)) {
             int page = menu.page + (vertical < 0 ? 1 : -1);

@@ -292,16 +292,40 @@ public final class PhaseClientProbe {
             }
             case 4 -> {
                 if (!(mc.screen instanceof OverloadDeviceWorkbenchScreen assembly)) return;
+                sub = 0;
                 if (!click(assembly, 145, 25, 0)) finish(mc, "No order page");
                 else next(12);
             }
             case 5 -> {
                 if (!(mc.screen instanceof OverloadDeviceWorkbenchScreen assembly)) return;
-                shot(mc, "station_orders");
-                if (assembly.getMenu().stationView.rows().stream().noneMatch(row -> row.counts() != null))
-                    finish(mc, "Newly bound gear did not initialize the order scope");
-                else if (assembly.getMenu().tab != 2 || !click(assembly, 30, 25, 0)) finish(mc, "Cannot return to assembly");
-                else next(12);
+                if (sub == 0) {
+                    shot(mc, "station_orders");
+                    if (assembly.getMenu().stationView.rows().stream().noneMatch(row -> row.counts() != null)) {
+                        finish(mc, "Newly bound gear did not initialize the order scope");
+                        return;
+                    }
+                    if (!click(assembly, 167, 112, 0)) {
+                        finish(mc, "Cannot expand ready orders");
+                        return;
+                    }
+                    sub = 1;
+                    wait = 6;
+                } else if (sub == 1) {
+                    shot(mc, "station_orders_ready");
+                    if (!click(assembly, 209, 130, 0)) {
+                        finish(mc, "Cannot toggle only-selected filter");
+                        return;
+                    }
+                    sub = 2;
+                    wait = 6;
+                } else {
+                    shot(mc, "station_orders_filter");
+                    if (assembly.getMenu().tab != 2 || !click(assembly, 30, 25, 0)) finish(mc, "Cannot return to assembly");
+                    else {
+                        sub = 0;
+                        next(12);
+                    }
+                }
             }
             case 6 -> {
                 if (!(mc.screen instanceof OverloadDeviceWorkbenchScreen assembly)) return;
