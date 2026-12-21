@@ -11,6 +11,7 @@ import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
+import com.moakiee.ae2lt.tiangong.Gear;
 import com.moakiee.ae2lt.tiangong.PhasePackets.Button;
 import com.moakiee.ae2lt.tiangong.PhasePackets.Page;
 import com.moakiee.ae2lt.tiangong.PhasePackets.Row;
@@ -176,7 +177,7 @@ final class PhasePresets {
     }
 
     void begin(View view) {
-        draft = new Draft(view);
+        draft = new Draft(view, save.check() == 1);
     }
 
     void cancel() {
@@ -203,21 +204,33 @@ final class PhasePresets {
         int icon;
         boolean includeForm;
 
-        Draft(View view) {
+        Draft(View view, boolean includeForm) {
             scope = rows(view, "scope");
             icons = view.gear();
+            this.includeForm = includeForm;
             for (int index = 0; index < icons.size(); index++) {
                 if (icons.get(index).current()) icon = index;
             }
             for (int index = 0; index < scope.size(); index++) {
                 if (scope.get(index).check() == 1) mask |= 1 << (index + 10);
             }
-            includeForm = rows(view, "save_form").stream().anyMatch(row -> row.check() == 1);
+        }
+
+        Component formChoice() {
+            for (int index = 0; index < scope.size(); index++) {
+                var row = scope.get(index);
+                if ((mask & (1 << (index + 10))) != 0 && row.icon() == Gear.TOOL.item()) return row.value();
+            }
+            return null;
         }
     }
 
+    int dialogHeight() {
+        return draft.formChoice() == null ? 152 : 176;
+    }
+
     void dialog(PhaseUi ui, GuiGraphics graphics, AETextField entry, int left, int top, int width) {
-        ui.frame(graphics, left, top, width, 176);
+        ui.frame(graphics, left, top, width, dialogHeight());
         ui.text(graphics, tr("ui.create"), left + 9, top + 8, width - 18, ui.dark);
         ui.rule(graphics, left + 8, top + 20, width - 16);
         int fields = left + 74;
@@ -240,15 +253,23 @@ final class PhasePresets {
             ui.slot(graphics, "scope:" + index, fields + index * 22, top + 74, row.icon(), checked, checked,
                     () -> draft.mask ^= bit, row.title());
         }
-        ui.rule(graphics, left + 8, top + 97, width - 16);
-        ui.checkbox(graphics, left + 10, top + 104, draft.includeForm);
-        ui.text(graphics, tr("save_form"), left + 37, top + 106, width - 47, ui.dark);
-        ui.area("saveForm", left + 9, top + 102, width - 18, 16, () -> draft.includeForm = !draft.includeForm,
-                ui.font.width(tr("save_form")) > width - 47 ? tr("save_form") : null);
+        var switchTo = draft.formChoice();
+        if (switchTo != null) {
+            var keep = tr("b.toggle_form_on");
+            var label = tr("save_form");
+            int start = left + Math.max(44, ui.font.width(label) + 16);
+            int space = left + width - start - 10;
+            int keepWidth = Math.min(space / 2, ui.font.width(keep) + 14);
+            ui.text(graphics, label, left + 10, top + 105, start - left - 12, ui.dark);
+            ui.tabButton(graphics, "switchForm", start, top + 101, space - keepWidth - 3, switchTo,
+                    draft.includeForm, () -> draft.includeForm = true, null);
+            ui.tabButton(graphics, "keepForm", start + space - keepWidth, top + 101, keepWidth, keep,
+                    !draft.includeForm, () -> draft.includeForm = false, tr("keep_form_hint"));
+        }
         var hint = valid() ? tr("ui.save_source") : tr("ui.no_scope");
         var lines = ui.font.split(hint, width - 20);
         for (int index = 0; index < Math.min(2, lines.size()); index++) {
-            graphics.drawString(ui.font, lines.get(index), left + 10, top + 124 + index * 11,
+            graphics.drawString(ui.font, lines.get(index), left + 10, top + dialogHeight() - 52 + index * 11,
                     valid() ? ui.dark : ui.error, false);
         }
     }

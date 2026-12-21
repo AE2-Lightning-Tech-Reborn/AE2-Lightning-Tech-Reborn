@@ -81,6 +81,21 @@ public final class PhaseStorage extends SavedData {
             int limit = slots.size() - unavailable.size();
             positions = java.util.stream.IntStream.range(0, limit).filter(index -> !slots.get(index).isEmpty()).toArray();
             for (int index : positions) originals.add(slots.get(index).copy());
+            if (slots.size() > CAPACITY) positions = new int[0];
+        }
+
+        List<ItemStack> slots() {
+            var slots = new ArrayList<ItemStack>(java.util.Collections.nCopies(slotCount(), ItemStack.EMPTY));
+            for (int index = 0; index < originals.size(); index++) slots.set(position(index), originals.get(index));
+            return slots;
+        }
+
+        void adopt(Bank source) {
+            var slots = slots();
+            for (var item : source.originals) slots.set(slots.indexOf(ItemStack.EMPTY), item);
+            replaceSlots(slots);
+            source.originals.clear();
+            source.positions = new int[0];
         }
 
         private void loadPositions(int[] saved) {
@@ -111,7 +126,9 @@ public final class PhaseStorage extends SavedData {
 
         boolean deposit(ItemStack stack) {
             if (!canDeposit(stack)) return false;
-            originals.add(stack.split(1));
+            var cells = slots();
+            cells.set(cells.indexOf(ItemStack.EMPTY), stack.split(1));
+            replaceSlots(cells);
             revision++;
             return true;
         }
@@ -122,7 +139,9 @@ public final class PhaseStorage extends SavedData {
             var copy = original.copy();
             if (player.getInventory().getFreeSlot() < 0 && player.getInventory().getSlotWithRemainingSpace(copy) < 0) return false;
             if (!player.getInventory().add(copy) || !copy.isEmpty()) return false;
-            originals.remove(index);
+            var cells = slots();
+            cells.set(position(index), ItemStack.EMPTY);
+            replaceSlots(cells);
             revision++;
             return true;
         }

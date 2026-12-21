@@ -263,24 +263,6 @@ public class JEIPlugin implements IModPlugin {
                 clickableAreaHandler(43, 22, 36, 40, TeslaCoilCategory.TYPE));
         registration.addGuiContainerHandler(CrystalCatalyzerScreen.class,
                 clickableAreaHandler(74, 33, 35, 10, CrystalCatalyzerCategory.TYPE));
-        registration.addGuiContainerHandler(com.moakiee.ae2lt.client.machine.OverloadDeviceWorkbenchScreen.class,
-                new IGuiContainerHandler<>() {
-                    @Override
-                    public List<net.minecraft.client.renderer.Rect2i> getGuiExtraAreas(
-                            com.moakiee.ae2lt.client.machine.OverloadDeviceWorkbenchScreen screen) {
-                        var area = screen.phaseButtonArea();
-                        return area == null ? List.of() : List.of(area);
-                    }
-                });
-        registration.addGuiContainerHandler(com.moakiee.ae2lt.client.hub.DeviceHubScreen.class,
-                new IGuiContainerHandler<>() {
-                    @Override
-                    public List<net.minecraft.client.renderer.Rect2i> getGuiExtraAreas(
-                            com.moakiee.ae2lt.client.hub.DeviceHubScreen screen) {
-                        var area = screen.phaseButtonArea();
-                        return area == null ? List.of() : List.of(area);
-                    }
-                });
     }
 
     private static <T extends AbstractContainerScreen<?>> IGuiContainerHandler<T> clickableAreaHandler(

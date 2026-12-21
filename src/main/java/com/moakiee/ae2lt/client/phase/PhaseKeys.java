@@ -78,7 +78,7 @@ public final class PhaseKeys {
 
     private static void display(PhasePackets.View view) {
         var mc = Minecraft.getInstance();
-        if (mc.player == null) return;
+        if (mc.player == null || view.station()) return;
         if (view.session().equals(PhasePackets.START)) {
             if (mc.screen instanceof PhaseScreen) mc.setScreen(null);
             return;
@@ -90,8 +90,8 @@ public final class PhaseKeys {
                 PacketDistributor.sendToServer(new PhasePackets.Request(view.session(), PhasePackets.CLOSE, false, "", 0));
             }
             waiting = false;
-        } else if (mc.screen instanceof PhaseScreen screen && screen.station() == view.station()) {
+        } else if (mc.screen instanceof PhaseScreen screen) {
             screen.update(view);
-        } else if (mc.screen == null || mc.screen instanceof PhaseScreen) mc.setScreen(new PhaseScreen(view));
+        } else if (mc.screen == null) mc.setScreen(new PhaseScreen(view));
     }
 }

@@ -81,11 +81,6 @@ public final class PhaseRuntime {
         if (set != null) set.remove(presetName);
     }
 
-    /**
-     * Called after stock is deposited or upgraded in a bank. Checks every online member's
-     * previously degraded saved presets and prompts them if any are now fully restorable,
-     * without automatically switching their active configuration.
-     */
     static void notifyRestored(net.minecraft.server.MinecraftServer server, UUID owner, PhaseStorage.Bank bank) {
         for (var member : server.getPlayerList().getPlayers()) {
             if (PhaseStorage.get(server).access(member, owner) != bank) continue;
@@ -103,8 +98,8 @@ public final class PhaseRuntime {
                 }
                 readyNames.forEach(degraded::remove);
             }
-            if (!readyNames.isEmpty()) {
-                member.sendSystemMessage(Component.translatable("ae2lt.phase.restored_hint", String.join(", ", readyNames)));
+            if (readyNames.contains(profile.selected)) {
+                member.displayClientMessage(Component.translatable("ae2lt.phase.station.restored"), true);
             }
         }
     }

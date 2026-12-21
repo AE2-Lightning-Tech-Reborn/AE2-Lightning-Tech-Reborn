@@ -303,5 +303,34 @@ final class MythicChecks {
                 && player.getMainHandItem() == tool
                 && player.getInventory().countItem(Apoth.Items.GEM_DUST.value()) == 0
                 && player.getInventory().countItem(Apoth.Items.ARCANE_SANDS.value()) == 0, "upgrade cost and output");
+
+        player.setPos(station.getBlockPos().above().getCenter());
+        var store = PhaseStorage.get(player);
+        var library = store.banks.get(store.station(station));
+        var untouched = ModItems.MYTHIC_MODULE.toStack();
+        var second = ModItems.MYTHIC_MODULE.toStack();
+        library.originals.add(untouched);
+        library.originals.add(second);
+        var workbench = new com.moakiee.ae2lt.menu.OverloadDeviceWorkbenchMenu(6, player.getInventory(), station);
+        player.containerMenu = workbench;
+        workbench.broadcastChanges();
+        workbench.navigate("library", 0);
+        workbench.navigate("enter", 1);
+        workbench.navigate("forge", 0);
+        player.getInventory().add(new ItemStack(Apoth.Items.GODFORGED_PEARL.value(), 2));
+        int action = workbench.stationView.rows().stream().filter(row -> row.page() == PhasePackets.Page.FORGE)
+                .flatMap(row -> row.buttons().stream()).filter(button -> button.label().equals("upgrade"))
+                .findFirst().orElseThrow().action();
+        PhaseSession.handle(player, new PhasePackets.Request(workbench.stationView.session(), action, false, "", 0));
+        helper.assertTrue(workbench.confirming() && player.getInventory().countItem(Apoth.Items.GODFORGED_PEARL.value()) == 2,
+                "opening a forge preview spends nothing");
+        var confirm = new PhasePackets.Request(workbench.stationView.session(), PhasePackets.CONFIRM, false, "", 0);
+        PhaseSession.handle(player, confirm);
+        PhaseSession.handle(player, confirm);
+        helper.assertTrue(untouched.getOrDefault(ModDataComponents.MYTHIC_LEVEL, 0) == 0
+                && second.getOrDefault(ModDataComponents.MYTHIC_LEVEL, 0) == 1
+                && player.getInventory().countItem(Apoth.Items.GODFORGED_PEARL.value()) == 1,
+                "only the opened module is upgraded; duplicate confirmation does not consume another pearl");
+        workbench.removed(player);
     }
 }

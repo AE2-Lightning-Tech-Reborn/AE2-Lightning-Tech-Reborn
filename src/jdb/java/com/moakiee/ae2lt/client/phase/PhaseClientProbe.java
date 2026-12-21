@@ -20,7 +20,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 
 import com.moakiee.ae2lt.blockentity.OverloadDeviceWorkbenchBlockEntity;
 import com.moakiee.ae2lt.client.hub.DeviceHubKeyMappings;
-import com.moakiee.ae2lt.client.hub.DeviceHubScreen;
+import com.moakiee.ae2lt.menu.OverloadDeviceWorkbenchMenu;
 import com.moakiee.ae2lt.client.machine.OverloadDeviceWorkbenchScreen;
 import com.moakiee.ae2lt.config.AE2LTClientConfig;
 import com.moakiee.ae2lt.registry.ModBlocks;
@@ -32,14 +32,8 @@ import com.moakiee.ae2lt.tiangong.ModuleInventory;
 import com.moakiee.ae2lt.tiangong.PhasePackets.Page;
 import com.moakiee.ae2lt.tiangong.PhaseProfile;
 import com.moakiee.ae2lt.tiangong.PhaseStorage;
-import com.moakiee.ae2lt.tiangong.PhaseStorageMenu;
-import com.moakiee.ae2lt.tiangong.PhaseSession;
 import com.moakiee.ae2lt.tiangong.TiangongItem;
 
-/**
- * Walks the workstation's phase screen, the assembly screen, the equipment's phase settings and the
- * device hub through their buttons, dialogs and pages, then the wheel.
- */
 @EventBusSubscriber(modid = "ae2lt", value = Dist.CLIENT)
 public final class PhaseClientProbe {
     private static final String[] CONFIG = {"FORMS", "MINING", "ENCHANT", "GROUPS", "WHEEL", "SHARE", "PRESETS"};
@@ -47,14 +41,16 @@ public final class PhaseClientProbe {
     private static volatile BlockPos stationPos;
     private static volatile String failure;
     private static volatile boolean filled;
+    private static int stationId;
+    private static double pointerX, pointerY;
 
-    private static boolean quickMove(Minecraft mc, net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen, net.minecraft.world.item.Item item) {
+    private static boolean quickMove(Minecraft mc, OverloadDeviceWorkbenchScreen screen, net.minecraft.world.item.Item item) {
         var menu = screen.getMenu();
         for (var slot : menu.slots) {
-            if (slot.getItem().is(item)) {
-                mc.gameMode.handleInventoryMouseClick(menu.containerId, slot.index, 0, ClickType.QUICK_MOVE, mc.player);
-                return true;
-            }
+            if (!slot.isActive() || !slot.getItem().is(item)) continue;
+            if (menu.gridVisible() && slot.index >= 3) menu.transfer(slot.index, 0, true);
+            else mc.gameMode.handleInventoryMouseClick(menu.containerId, slot.index, 0, ClickType.QUICK_MOVE, mc.player);
+            return true;
         }
         return false;
     }
@@ -63,10 +59,10 @@ public final class PhaseClientProbe {
         Screenshot.grab(mc.gameDirectory, name + ".png", mc.getMainRenderTarget(), ignored -> {});
     }
 
-    /** Clicks the middle of an area with the mouse, so the screen's own event routing is what gets tested. */
-    private static boolean click(net.minecraft.client.gui.screens.Screen screen, net.minecraft.client.renderer.Rect2i area) {
-        return area != null && screen.mouseClicked(area.getX() + area.getWidth() / 2.0,
-                area.getY() + area.getHeight() / 2.0, 0);
+    private static boolean click(OverloadDeviceWorkbenchScreen screen, int horizontal, int vertical, int button) {
+        double mouseX = screen.getGuiLeft() + horizontal;
+        double mouseY = screen.getGuiTop() + vertical;
+        return screen.mouseClicked(mouseX, mouseY, button) && screen.mouseReleased(mouseX, mouseY, button);
     }
 
     @SubscribeEvent
@@ -132,7 +128,7 @@ public final class PhaseClientProbe {
                 }
                 if (!(mc.screen instanceof OverloadDeviceWorkbenchScreen assembly)) return;
                 var menu = assembly.getMenu();
-                if (assembly.phaseButtonArea() != null || !menu.standalone()) {
+                if (menu.isPhaseWorkbench() || !menu.standalone() || !menu.gridVisible()) {
                     shot(mc, "ordinary_failed");
                     finish(mc, "Ordinary workbench management failed: phase=" + menu.isPhaseWorkbench()
                             + ", item=" + menu.getSlot(0).getItem() + ", step=" + sub);
@@ -147,7 +143,7 @@ public final class PhaseClientProbe {
                         return;
                     }
                     shot(mc, "ordinary_stored");
-                    menu.requestWithdraw(0);
+                    menu.transfer(OverloadDeviceWorkbenchMenu.GRID_START, 0, true);
                 } else {
                     if (!ModuleInventory.contents(menu.managedModule()).isEmpty() || !quickMove(mc, assembly, ModItems.ENCHANTMENT_MODULE.get())) {
                         finish(mc, "Ordinary workbench did not return the book and module");
@@ -168,8 +164,6 @@ public final class PhaseClientProbe {
                 }
                 if (sub < 10) {
                     var menu = assembly.getMenu();
-                    int left = assembly.getGuiLeft();
-                    int top = assembly.getGuiTop();
                     boolean success = switch (sub) {
                         case 0 -> {
                             shot(mc, "ordinary");
@@ -181,20 +175,20 @@ public final class PhaseClientProbe {
                                     && quickMove(mc, assembly, ModItems.ULTIMATE_OVERLOAD_CORE.get());
                         }
                         case 2 -> menu.hasCoreInstalled() && quickMove(mc, assembly, ModItems.ENCHANTMENT_MODULE.get());
-                        case 3 -> menu.getInstalledModuleList().size() == 1 && assembly.mouseClicked(left + 90, top + 68, 0);
+                        case 3 -> menu.getInstalledModuleList().size() == 1 && click(assembly, 115, 65, 0);
                         case 4 -> {
                             shot(mc, "ordinary_selected");
-                            yield assembly.mouseClicked(left + 22, top + 106, 0);
+                            yield click(assembly, 220, 44, 0);
                         }
                         case 5 -> !menu.managedModule().isEmpty() && quickMove(mc, assembly, Items.ENCHANTED_BOOK);
                         case 6 -> {
                             shot(mc, "ordinary_managed");
                             yield ModuleInventory.contents(menu.managedModule()).size() == 1
-                                    && assembly.mouseClicked(left + 153, top + 68, 0);
+                                    && quickMove(mc, assembly, Items.ENCHANTED_BOOK);
                         }
                         case 7 -> ModuleInventory.contents(menu.managedModule()).isEmpty()
-                                && assembly.mouseClicked(left + 22, top + 106, 0);
-                        case 8 -> menu.managedModule().isEmpty() && assembly.mouseClicked(left + 153, top + 68, 0);
+                                && click(assembly, 34, 48, 0);
+                        case 8 -> menu.managedModule().isEmpty() && click(assembly, 225, 65, 0);
                         default -> menu.getInstalledModuleList().isEmpty() && quickMove(mc, assembly, ModItems.TIANGONG.get());
                     };
                     if (!success) {
@@ -245,64 +239,46 @@ public final class PhaseClientProbe {
                     wait = 18;
                     return;
                 }
-                if (sub <= 3) {
-                    if (!(mc.screen instanceof OverloadDeviceWorkbenchScreen assembly) || !assembly.getMenu().isPhaseWorkbench()) return;
-                    var rows = assembly.getMenu().getInstalledModuleList();
-                    if (sub == 0) shot(mc, "station_before_install");
-                    success = switch (sub) {
-                        case 0, 2 -> rows.isEmpty() && quickMove(mc, assembly, ModItems.PHASE_MODULE.get());
-                        case 1 -> {
-                            shot(mc, "station_installed");
-                            yield rows.size() == 1 && rows.getFirst().is(ModItems.PHASE_MODULE)
-                                    && assembly.mouseClicked(assembly.getGuiLeft() + 153, assembly.getGuiTop() + 68, 0);
-                        }
-                        default -> rows.size() == 1 && rows.getFirst().is(ModItems.PHASE_MODULE)
-                                && click(assembly, assembly.phaseButtonArea());
-                    };
-                } else if (sub == 4) {
-                    if (screen == null || !screen.station()) return;
-                    shot(mc, "station_bound");
-                    success = screen.hit("tab:STORAGE");
-                } else {
-                    if (!(mc.screen instanceof PhaseStorageScreen storage)) return;
-                    var menu = storage.getMenu();
-                    int gridLeft = storage.getGuiLeft() + PhaseStorageMenu.GRID_X + 8;
-                    int gridTop = storage.getGuiTop() + PhaseStorageMenu.GRID_Y + 8;
-                    success = switch (sub) {
-                        case 5 -> {
-                            shot(mc, "station_storage");
-                            yield menu.used() == 0 && quickMove(mc, storage, ModItems.ENCHANTMENT_MODULE.get());
-                        }
-                        case 6 -> menu.getSlot(0).getItem().is(ModItems.ENCHANTMENT_MODULE)
-                                && quickMove(mc, storage, ModItems.MACE_FORM_MODULE.get());
-                        case 7 -> {
-                            shot(mc, "station_stored");
-                            yield menu.used() == 2 && storage.mouseClicked(gridLeft, gridTop, 1);
-                        }
-                        case 8 -> {
-                            shot(mc, "station_module");
-                            yield menu.module().is(ModItems.ENCHANTMENT_MODULE) && quickMove(mc, storage, Items.ENCHANTED_BOOK);
-                        }
-                        case 9 -> {
-                            shot(mc, "station_book");
-                            yield menu.used() == 1 && menu.getSlot(0).getItem().is(Items.ENCHANTED_BOOK)
-                                    && storage.mouseClicked(gridLeft, gridTop, 0) && storage.mouseReleased(gridLeft, gridTop, 0);
-                        }
-                        case 10 -> menu.used() == 0 && menu.getCarried().is(Items.ENCHANTED_BOOK)
-                                && storage.mouseScrolled(gridLeft, gridTop, 0, -1) && menu.page() == 1
-                                && storage.mouseClicked(gridLeft + 36, gridTop, 0) && storage.mouseReleased(gridLeft + 36, gridTop, 0);
-                        case 11 -> menu.getSlot(38).getItem().is(Items.ENCHANTED_BOOK) && menu.getCarried().isEmpty()
-                                && quickMove(mc, storage, Items.ENCHANTED_BOOK);
-                        case 12 -> menu.used() == 0 && quickMove(mc, storage, Items.ENCHANTED_BOOK);
-                        case 13, 14 -> {
-                            var module = sub == 13 ? menu.module() : menu.getSlot(0).getItem();
-                            yield module.is(ModItems.ENCHANTMENT_MODULE) && (sub == 13 ? menu.used() == 1
-                                    : ModuleInventory.contents(module).size() == 1 && menu.used() == 2)
-                                    && storage.mouseClicked(storage.getGuiLeft() + 30, storage.getGuiTop() + storage.getYSize() - 16, 0);
-                        }
-                        default -> false;
-                    };
+                if (!(mc.screen instanceof OverloadDeviceWorkbenchScreen assembly) || !assembly.getMenu().isPhaseWorkbench()) return;
+                var menu = assembly.getMenu();
+                if (sub == 0) {
+                    stationId = menu.containerId;
+                    shot(mc, "station_before_install");
                 }
+                int grid = OverloadDeviceWorkbenchMenu.GRID_START;
+                var rows = menu.getInstalledModuleList();
+                success = menu.containerId == stationId && switch (sub) {
+                    case 0, 2 -> rows.isEmpty() && quickMove(mc, assembly, ModItems.PHASE_MODULE.get());
+                    case 1 -> rows.size() == 1 && rows.getFirst().is(ModItems.PHASE_MODULE) && click(assembly, 225, 65, 0);
+                    case 3 -> rows.size() == 1 && menu.linkedHere == 1 && click(assembly, 86, 25, 0);
+                    case 4, 5 -> menu.tab == 1 && click(assembly, 240, 46, 0);
+                    case 6 -> menu.page == 2 && menu.used == 0 && quickMove(mc, assembly, ModItems.ENCHANTMENT_MODULE.get());
+                    case 7 -> menu.getSlot(grid).getItem().is(ModItems.ENCHANTMENT_MODULE) && quickMove(mc, assembly, ModItems.MACE_FORM_MODULE.get());
+                    case 8 -> menu.used == 2 && click(assembly, 95, 69, 0);
+                    case 9 -> menu.getCarried().is(ModItems.ENCHANTMENT_MODULE) && click(assembly, 239, 123, 0);
+                    case 10 -> {
+                        shot(mc, "station_stored");
+                        pointerX = mc.mouseHandler.xpos();
+                        pointerY = mc.mouseHandler.ypos();
+                        yield menu.getSlot(grid + 35).getItem().is(ModItems.ENCHANTMENT_MODULE) && click(assembly, 239, 123, 1);
+                    }
+                    case 11 -> {
+                        shot(mc, "station_module");
+                        yield menu.parent == 107 && menu.page == 0 && menu.getCarried().isEmpty()
+                                && Math.abs(mc.mouseHandler.xpos() - pointerX) <= mc.getWindow().getGuiScale()
+                                && Math.abs(mc.mouseHandler.ypos() - pointerY) <= mc.getWindow().getGuiScale()
+                                && quickMove(mc, assembly, Items.ENCHANTED_BOOK);
+                    }
+                    case 12 -> menu.used == 1 && menu.getSlot(grid).getItem().is(Items.ENCHANTED_BOOK) && click(assembly, 95, 69, 0);
+                    case 13 -> menu.used == 0 && menu.getCarried().is(Items.ENCHANTED_BOOK) && click(assembly, 240, 46, 0);
+                    case 14 -> menu.page == 1 && click(assembly, 131, 69, 0);
+                    case 15 -> menu.getSlot(grid + 2).getItem().is(Items.ENCHANTED_BOOK) && quickMove(mc, assembly, Items.ENCHANTED_BOOK);
+                    case 16 -> menu.used == 0 && quickMove(mc, assembly, Items.ENCHANTED_BOOK);
+                    case 17 -> menu.used == 1 && click(assembly, 34, 48, 0);
+                    case 18 -> menu.parent < 0 && menu.page == 2 && menu.used == 2
+                            && ModuleInventory.contents(menu.getSlot(grid + 35).getItem()).size() == 1;
+                    default -> false;
+                };
                 if (!success) {
                     shot(mc, "station_failure");
                     finish(mc, "Station slot step failed: " + sub + " " + mc.screen + " "
@@ -312,29 +288,30 @@ public final class PhaseClientProbe {
                     return;
                 }
                 wait = sub == 0 || sub == 2 ? 32 : 13;
-                if (++sub > 14) next(18);
+                if (++sub > 18) next(18);
             }
             case 4 -> {
-                if (screen == null) return;
-                if (!screen.hit("tab:ORDERS")) finish(mc, "No order page");
-                else next(8);
+                if (!(mc.screen instanceof OverloadDeviceWorkbenchScreen assembly)) return;
+                if (!click(assembly, 145, 25, 0)) finish(mc, "No order page");
+                else next(12);
             }
             case 5 -> {
-                if (screen == null) return;
+                if (!(mc.screen instanceof OverloadDeviceWorkbenchScreen assembly)) return;
                 shot(mc, "station_orders");
-                if (!screen.hit("back")) finish(mc, "No way back to assembly");
-                else next(20);
+                if (assembly.getMenu().stationView.rows().stream().noneMatch(row -> row.counts() != null))
+                    finish(mc, "Newly bound gear did not initialize the order scope");
+                else if (assembly.getMenu().tab != 2 || !click(assembly, 30, 25, 0)) finish(mc, "Cannot return to assembly");
+                else next(12);
             }
             case 6 -> {
                 if (!(mc.screen instanceof OverloadDeviceWorkbenchScreen assembly)) return;
-                shot(mc, "assembly");
-                if (!click(assembly, assembly.phaseButtonArea())) finish(mc, "No phase button on the assembly screen");
-                else next(20);
+                if (!assembly.getMenu().assemblyRoot() || assembly.getMenu().containerId != stationId) finish(mc, "Station container replaced");
+                else next(10);
             }
             case 7 -> {
-                if (screen == null || !screen.station()) return;
+                if (!(mc.screen instanceof OverloadDeviceWorkbenchScreen assembly)) return;
                 shot(mc, "station_projected");
-                screen.onClose();
+                assembly.onClose();
                 server.execute(() -> {
                     var player = server.getPlayerList().getPlayer(uuid);
                     var station = (OverloadDeviceWorkbenchBlockEntity) player.level().getBlockEntity(stationPos);
@@ -362,7 +339,7 @@ public final class PhaseClientProbe {
                 next(16);
             }
             case 9 -> {
-                if (screen == null || screen.station()) {
+                if (screen == null) {
                     if (mc.screen != null) finish(mc, "Equipment hotkey opened " + mc.screen.getClass().getSimpleName());
                     return;
                 }
@@ -524,17 +501,16 @@ public final class PhaseClientProbe {
                     wait = 12;
                     return;
                 }
-                if (!screen.hit("back")) finish(mc, "No way to the device hub");
-                else next(20);
+                if (screen.hit("back")) finish(mc, "Player configuration still redirects to the old hub");
+                else next(10);
             }
             case 14 -> {
-                if (!(mc.screen instanceof DeviceHubScreen hub)) return;
-                shot(mc, "hub");
-                if (!click(hub, hub.phaseButtonArea())) finish(mc, "No phase button on the device hub");
-                else next(20);
+                if (screen == null) return;
+                shot(mc, "player_settings");
+                next(12);
             }
             case 15 -> {
-                if (screen == null || screen.station()) return;
+                if (screen == null) return;
                 screen.onClose();
                 next(12);
             }
@@ -689,34 +665,38 @@ public final class PhaseClientProbe {
                 server.execute(() -> {
                     var player = server.getPlayerList().getPlayer(uuid);
                     var station = (OverloadDeviceWorkbenchBlockEntity) player.level().getBlockEntity(stationPos);
-                    PhaseSession.open(player, station, false);
+                    station.openMenu(player, appeng.menu.locator.MenuLocators.forBlockEntity(station));
                 });
                 next(12);
             }
             case 34 -> {
-                if (screen == null) return;
-                if (!screen.hit("tab:STORAGE")) finish(mc, "Cannot reopen phase storage");
+                if (!(mc.screen instanceof OverloadDeviceWorkbenchScreen assembly)) return;
+                sub = 0;
+                if (!click(assembly, 86, 25, 0)) finish(mc, "Cannot reopen phase storage");
                 else next(16);
             }
             case 35 -> {
-                if (!(mc.screen instanceof PhaseStorageScreen storage)) return;
-                if (!quickMove(mc, storage, ModItems.ENCHANTMENT_MODULE.get())) finish(mc, "Missing original");
+                if (!(mc.screen instanceof OverloadDeviceWorkbenchScreen storage)) return;
+                if (sub++ < 2) {
+                    click(storage, 240, 46, 0);
+                    wait = 12;
+                } else if (!quickMove(mc, storage, ModItems.ENCHANTMENT_MODULE.get())) finish(mc, "Missing original");
                 else next(16);
             }
             case 36 -> {
-                if (!(mc.screen instanceof PhaseStorageScreen storage)) return;
+                if (!(mc.screen instanceof OverloadDeviceWorkbenchScreen storage)) return;
                 shot(mc, "station_affected");
-                if (storage.getMenu().warning().getString().isBlank() || storage.getMenu().used() != 2) {
-                    finish(mc, "An affected module was removed without a prompt");
+                if (storage.getMenu().confirming() || storage.getMenu().used != 1
+                        || !quickMove(mc, storage, ModItems.ENCHANTMENT_MODULE.get())) {
+                    finish(mc, "Affected original not directly retrievable");
                     return;
                 }
-                storage.keyPressed(GLFW.GLFW_KEY_ESCAPE, 0, 0);
-                next(10);
+                next(12);
             }
             case 37 -> {
-                if (!(mc.screen instanceof PhaseStorageScreen storage)) return;
-                if (storage.getMenu().used() != 2 || !storage.getMenu().warning().getString().isBlank()) {
-                    finish(mc, "Cancel did not preserve the original");
+                if (!(mc.screen instanceof OverloadDeviceWorkbenchScreen storage)) return;
+                if (storage.getMenu().used != 2 || storage.getMenu().confirming()) {
+                    finish(mc, "Direct deposit failed");
                     return;
                 }
                 storage.onClose();
@@ -744,19 +724,60 @@ public final class PhaseClientProbe {
                 var menu = assembly.getMenu();
                 if (menu.isPhaseWorkbench() || menu.getInstalledModuleList().size() != 1
                         || !menu.getInstalledModuleList().getFirst().is(ModItems.PHASE_MODULE)
-                        || !assembly.mouseClicked(assembly.getGuiLeft() + 153, assembly.getGuiTop() + 68, 0))
+                        || !click(assembly, 225, 65, 0))
                     finish(mc, "Ordinary phase removal button missing");
                 else next(14);
             }
-            default -> {
+            case 40 -> {
                 if (!(mc.screen instanceof OverloadDeviceWorkbenchScreen assembly)) return;
                 shot(mc, "ordinary_phase_removed");
                 var menu = assembly.getMenu();
-                finish(mc, menu.getInstalledModuleList().isEmpty() && !menu.getSlot(0).getItem().has(ModDataComponents.PHASE_OWNER)
+                if (!(menu.getInstalledModuleList().isEmpty() && !menu.getSlot(0).getItem().has(ModDataComponents.PHASE_OWNER)
                         && menu.hasCoreInstalled() && menu.getSlot(1).getItem().is(ModItems.ULTIMATE_OVERLOAD_CORE)
                         && mc.player.getInventory().countItem(ModItems.PHASE_MODULE.get()) == 1
-                        && mc.player.getInventory().countItem(ModItems.ENCHANTMENT_MODULE.get()) == 0
-                        ? "PASS" : "Ordinary workbench removal did not return exactly the phase module");
+                        && mc.player.getInventory().countItem(ModItems.ENCHANTMENT_MODULE.get()) == 0)) {
+                    finish(mc, "Ordinary workbench removal did not return exactly the phase module");
+                    return;
+                }
+                assembly.onClose();
+                server.execute(() -> {
+                    var player = server.getPlayerList().getPlayer(uuid);
+                    player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+                    var legs = Gear.LEGS.item().getDefaultInstance();
+                    com.moakiee.ae2lt.celestweave.state.ArmorPersistentData.setStructuralCore(legs, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
+                    if (!com.moakiee.ae2lt.celestweave.CelestweaveArmorState.installOneModule(legs, player.registryAccess(),
+                            ModItems.CELESTWEAVE_SUBMODULE_PHASE_FLIGHT.toStack())) failure = "Cannot install phase flight";
+                    player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.LEGS, legs);
+                });
+                next(15);
+            }
+            case 41 -> {
+                AE2LTClientConfig.rememberEquipmentPage(Gear.LEGS, Page.MODULES);
+                KeyMapping.click(DeviceHubKeyMappings.OPEN_CONFIG.getKey());
+                next(15);
+            }
+            case 42 -> {
+                if (screen == null) return;
+                shot(mc, "armor_expanded");
+                if (!screen.hit("module:LEGS:@flight")) finish(mc, "Missing flight group");
+                else next(6);
+            }
+            case 43 -> {
+                if (screen == null) return;
+                shot(mc, "armor_folded");
+                if (screen.hit("check:LEGS:@flight/flight_inertia") || !screen.hit("tab:PRESETS"))
+                    finish(mc, "Folded group still exposes a clickable child");
+                else next(6);
+            }
+            case 44 -> {
+                if (screen == null) return;
+                if (!screen.hit("newPreset")) finish(mc, "Cannot create an armor preset");
+                else next(6);
+            }
+            default -> {
+                if (screen == null) return;
+                shot(mc, "armor_save_scope");
+                finish(mc, screen.hit("switchForm") || screen.hit("keepForm") ? "Armor-only save exposes form options" : "PASS");
             }
         }
     }

@@ -17,7 +17,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
@@ -350,19 +349,69 @@ public final class TiangongGameTests {
         menu.receiveClientAction("uninstall", new com.google.gson.Gson().toJson(request));
     }
 
-    private static PhaseStorageMenu storageMenu(net.minecraft.server.level.ServerPlayer player,
-                                                OverloadDeviceWorkbenchBlockEntity station, int parent) {
-        var session = new PhaseSession(player, station, false);
-        session.context = new PhaseActions(player, session.owner, session.bank(), false);
-        PhaseSession.registerForTest(session);
-        PhaseSession.close(session);
-        var bank = session.context.bank;
-        var module = parent < 0 ? ItemStack.EMPTY : bank.originals.get(parent);
-        int size = parent < 0 ? bank.slotCount() : PhaseStorage.CAPACITY;
-        int usable = parent < 0 ? size - bank.unavailable.size() : size;
-        var menu = new PhaseStorageMenu(1, player.getInventory(), session, module, parent, 0, size, usable, session.manages());
+    private static OverloadDeviceWorkbenchMenu storageMenu(net.minecraft.server.level.ServerPlayer player,
+                                                          OverloadDeviceWorkbenchBlockEntity station) {
+        var menu = new OverloadDeviceWorkbenchMenu(1, player.getInventory(), station);
         player.containerMenu = menu;
+        menu.broadcastChanges();
+        menu.navigate("library", 0);
         return menu;
+    }
+
+    @GameTest(template = "empty")
+    public static void groupedModuleOptionsKeepSwitchAndSiblingValues(GameTestHelper helper) {
+        for (boolean linked : List.of(false, true)) {
+            var player = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.randomUUID(), "ModuleOptions"));
+            var chest = equippedWithCore(Gear.CHEST);
+            var legs = equippedWithCore(Gear.LEGS);
+            var shield = ModItems.CELESTWEAVE_SUBMODULE_PHASE_SHIELD.toStack();
+            var flight = ModItems.CELESTWEAVE_SUBMODULE_PHASE_FLIGHT.toStack();
+            var store = PhaseStorage.get(player);
+            var owner = linked ? UUID.randomUUID() : player.getUUID();
+            var bank = linked ? store.bank(owner, "Shared", 0) : store.own(player);
+            if (linked) {
+                chest.set(ModDataComponents.PHASE_OWNER, owner);
+                legs.set(ModDataComponents.PHASE_OWNER, owner);
+                helper.assertTrue(bank.deposit(shield.copy()) && bank.deposit(flight.copy()), "store armor modules");
+            } else {
+                helper.assertTrue(CelestweaveArmorState.installOneModule(chest, player.registryAccess(), shield)
+                        && CelestweaveArmorState.installOneModule(legs, player.registryAccess(), flight), "install armor modules");
+            }
+            player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, chest);
+            player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.LEGS, legs);
+            PhaseRuntime.refresh(player);
+            var session = new PhaseSession(player, null, false);
+            java.util.function.Function<Gear, List<PhasePackets.Row>> options = gear -> {
+                session.gear = gear;
+                session.actions.clear();
+                session.context = new PhaseActions(player, owner, bank);
+                return new PhaseRows(session).build().stream().filter(row -> !row.moduleId().isEmpty()).toList();
+            };
+            var protection = options.apply(Gear.CHEST);
+            helper.assertTrue(protection.size() == 2 && protection.getFirst().optionKey().isEmpty()
+                    && protection.getLast().optionKey().equals("hit_feedback")
+                    && protection.getFirst().moduleId().equals(protection.getLast().moduleId()), "shield feedback belongs to shield");
+            var request = new PhasePackets.Request(PhasePackets.START, 0, false, "", 1);
+            helper.assertTrue(session.actions.get(protection.getLast().action()).test(request), "change shield feedback");
+            PhaseRuntime.refresh(player);
+            var changed = options.apply(Gear.CHEST);
+            helper.assertTrue(changed.getFirst().check() == protection.getFirst().check()
+                    && changed.getLast().check() != protection.getLast().check(), "feedback does not toggle shield");
+            var movement = options.apply(Gear.LEGS);
+            helper.assertTrue(movement.size() == 5 && movement.stream().allMatch(row -> row.moduleId().equals(movement.getFirst().moduleId())),
+                    "phase flight contains four child options");
+            var speed = movement.stream().filter(row -> row.optionKey().equals("speed_multiplier")).findFirst().orElseThrow();
+            var inertia = movement.stream().filter(row -> row.optionKey().equals("flight_inertia")).findFirst().orElseThrow();
+            helper.assertTrue(session.actions.get(speed.action()).test(request), "change speed");
+            PhaseRuntime.refresh(player);
+            var adjusted = options.apply(Gear.LEGS);
+            helper.assertTrue(adjusted.stream().anyMatch(row -> row.optionKey().equals(speed.optionKey()) && !row.value().equals(speed.value()))
+                    && adjusted.stream().anyMatch(row -> row.optionKey().equals(inertia.optionKey()) && row.check() == inertia.check()),
+                    "speed changes without affecting inertia");
+            if (linked) helper.assertTrue(ItemStack.matches(shield, bank.originals.getFirst())
+                    && ItemStack.matches(flight, bank.originals.getLast()), "personal settings leave originals untouched");
+        }
+        helper.succeed();
     }
 
     @GameTest(template = "empty")
@@ -378,60 +427,86 @@ public final class TiangongGameTests {
         var store = PhaseStorage.get(player);
         var owner = store.station(station);
         var bank = store.banks.get(owner);
-        var menu = storageMenu(player, station, -1);
+        var menu = storageMenu(player, station);
+        int grid = OverloadDeviceWorkbenchMenu.GRID_START;
+        bank.profile(player).custom.put(Gear.TOOL, PhaseProfile.Setup.DEFAULT);
+        menu.navigate("orders", 0);
+        var custom = menu.stationView.rows().stream().filter(row -> row.section().equals(OrderData.CUSTOM)).findFirst().orElseThrow();
+        helper.assertTrue(custom.check() == 1 && menu.stationView.rows().stream().anyMatch(row -> row.counts() != null
+                && row.counts().network() < 0 && row.counts().installed() == 0), "new custom scope defaults on; offline stock remains unknown");
+        PhaseSession.handle(player, new PhasePackets.Request(menu.stationView.session(), custom.action(), false, "", 0));
+        menu.navigate("assembly", 0);
+        menu.navigate("orders", 0);
+        helper.assertTrue(menu.stationView.rows().stream().noneMatch(row -> row.counts() != null
+                || row.section().equals(OrderData.EXECUTE)), "explicit empty order scope survives navigation");
+        menu.navigate("library", 0);
         var inventory = player.getInventory();
         inventory.setItem(9, ModItems.MACE_FORM_MODULE.toStack(2));
-        menu.clicked(menu.size(), 0, ClickType.QUICK_MOVE, player);
+        menu.transfer(3, 0, true);
         helper.assertTrue(inventory.getItem(9).getCount() == 1 && bank.originals.size() == 1
-                && menu.used() == 1, "shift respects the per-type limit");
+                && menu.used == 1, "shift respects the per-type limit");
         menu.setCarried(ModItems.PHASE_MODULE.toStack());
-        menu.clicked(2, 0, ClickType.PICKUP, player);
-        helper.assertTrue(menu.getCarried().is(ModItems.PHASE_MODULE) && menu.used() == 1, "no phase module in bank");
+        menu.transfer(grid + 2, 0, false);
+        helper.assertTrue(menu.getCarried().is(ModItems.PHASE_MODULE) && menu.used == 1, "no phase module in bank");
         menu.setCarried(ModItems.ENCHANTMENT_MODULE.toStack());
-        menu.clicked(125, 0, ClickType.PICKUP, player);
+        menu.navigate("assembly", 0);
+        helper.assertTrue(menu.tab == OverloadDeviceWorkbenchMenu.LIBRARY, "cannot switch inventory while holding an item");
+        var obsolete = new OverloadDeviceWorkbenchMenu.Transfer(menu.revision, grid + 17, 0, false);
+        menu.navigate("page", 3);
+        menu.transfer(obsolete);
+        menu.transfer(grid + 20, 0, false);
+        helper.assertTrue(!menu.getCarried().isEmpty() && menu.used == 1, "stale and hidden slots are rejected");
+        menu.transfer(grid + 17, 0, false);
         helper.assertTrue(menu.getCarried().isEmpty() && bank.position(1) == 125, "place in last page");
-        var rival = storageMenu(other, station, -1);
-        var nested = storageMenu(player, station, 1);
+        var rival = storageMenu(other, station);
+        rival.navigate("page", 3);
+        menu.navigate("enter", 17);
+        helper.assertTrue(menu.parent == 125 && menu.page == 0 && player.containerMenu == menu, "enter in place");
         var book = Items.ENCHANTED_BOOK.getDefaultInstance();
         var levels = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
         var efficiency = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.EFFICIENCY);
         levels.set(efficiency, 3);
         book.set(DataComponents.STORED_ENCHANTMENTS, levels.toImmutable());
         book.set(DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("Slot QA"));
-        nested.setCarried(book.copy());
-        nested.clicked(43, 0, ClickType.PICKUP, player);
-        helper.assertTrue(nested.getCarried().isEmpty() && nested.used() == 1 && !rival.stillValid(other),
-                "editing a module invalidates another viewer's snapshot");
-        rival.clicked(125, 0, ClickType.QUICK_MOVE, other);
+        menu.navigate("page", 1);
+        menu.setCarried(book.copy());
+        menu.transfer(grid + 7, 0, false);
+        helper.assertTrue(menu.getCarried().isEmpty() && menu.used == 1, "nested original stored");
+        rival.transfer(grid + 17, 0, true);
         helper.assertTrue(other.getInventory().countItem(ModItems.ENCHANTMENT_MODULE.get()) == 0 && bank.originals.size() == 2,
                 "stale viewer cannot take the old module");
         var copy = PhaseStorage.load(store.save(new CompoundTag(), level.registryAccess()), level.registryAccess()).banks.get(owner);
-        helper.assertTrue(copy.position(1) == 125 && ItemStack.matches(book, ModuleInventory.contents(copy.originals.get(1)).getFirst()),
+        helper.assertTrue(copy.position(1) == 125 && ItemStack.matches(book, ModuleInventory.slots(copy.originals.get(1)).get(43)),
                 "slots and intact book survive a reload");
-        var reopened = storageMenu(player, station, 1);
-        helper.assertTrue(ItemStack.matches(book, reopened.getSlot(43).getItem()), "nested slot stays put");
+        menu.navigate("back", 0);
+        helper.assertTrue(menu.page == 3 && menu.parent < 0 && player.containerMenu == menu, "return to same library page");
+        menu.navigate("enter", 17);
+        menu.navigate("page", 1);
+        helper.assertTrue(ItemStack.matches(book, menu.getSlot(grid + 7).getItem()), "nested slot stays put");
         var current = PhaseProfile.Setup.DEFAULT.tool(ToolSettings.DEFAULT.withEffects(List.of(PhaseEnchantments.key(efficiency))));
         bank.profile(player).current.put(Gear.TOOL, current);
-        reopened.clicked(43, 0, ClickType.PICKUP, player);
-        helper.assertTrue(reopened.used() == 1 && reopened.getCarried().isEmpty()
-                && reopened.clickMenuButton(player, PhaseStorageMenu.CANCEL), "affected withdrawal is cancellable");
-        reopened.clicked(43, 0, ClickType.QUICK_MOVE, player);
-        helper.assertTrue(reopened.clickMenuButton(player, PhaseStorageMenu.CONFIRM) && reopened.used() == 0
-                && !reopened.clickMenuButton(player, PhaseStorageMenu.CONFIRM) && inventory.countItem(Items.ENCHANTED_BOOK) == 1
-                && !bank.originals.get(1).has(ModDataComponents.MODULE_CONTENTS), "confirmed withdrawal exactly once");
-        var full = storageMenu(player, station, -1);
+        var take = new OverloadDeviceWorkbenchMenu.Transfer(menu.revision, grid + 7, 0, true);
+        menu.transfer(take);
+        menu.transfer(take);
+        helper.assertTrue(menu.used == 0 && !menu.confirming() && inventory.countItem(Items.ENCHANTED_BOOK) == 1
+                && !bank.originals.get(1).has(ModDataComponents.MODULE_CONTENTS), "direct withdrawal exactly once");
+        menu.navigate("back", 0);
+        menu.navigate("page", 0);
         for (int index = 0; index < 36; index++) inventory.setItem(index, new ItemStack(Items.STONE, 64));
-        full.clicked(0, 0, ClickType.QUICK_MOVE, player);
-        helper.assertTrue(full.used() == 2 && bank.originals.size() == 2, "full backpack cannot consume an original");
-        full.clicked(0, 0, ClickType.PICKUP, player);
-        helper.assertTrue(full.getCarried().is(ModItems.MACE_FORM_MODULE) && bank.originals.size() == 1,
+        menu.transfer(grid, 0, true);
+        helper.assertTrue(menu.used == 2 && bank.originals.size() == 2, "full backpack cannot consume an original");
+        menu.transfer(grid, 0, false);
+        helper.assertTrue(menu.getCarried().is(ModItems.MACE_FORM_MODULE) && bank.originals.size() == 1,
                 "cursor can take a module even when inventory is full");
-        full.clicked(90, 0, ClickType.PICKUP, player);
-        helper.assertTrue(full.getCarried().isEmpty() && bank.position(0) == 90 && bank.position(1) == 125,
+        menu.navigate("page", 2);
+        menu.transfer(grid + 18, 0, false);
+        helper.assertTrue(menu.getCarried().isEmpty() && bank.position(0) == 90 && bank.position(1) == 125,
                 "rearranging slots does not shift other originals");
         player.setPos(station.getBlockPos().above(16).getCenter());
-        full.clicked(90, 0, ClickType.PICKUP, player);
-        helper.assertTrue(full.getCarried().isEmpty() && bank.originals.size() == 2, "distance rechecked on click");
+        menu.transfer(grid + 18, 0, false);
+        helper.assertTrue(menu.getCarried().isEmpty() && bank.originals.size() == 2, "distance rechecked on click");
+        menu.removed(player);
+        rival.removed(other);
         helper.succeed();
     }
 

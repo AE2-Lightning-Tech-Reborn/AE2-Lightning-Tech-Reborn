@@ -452,10 +452,10 @@ public final class MythicIntegration {
     }
 
     static void rows(PhaseSession s, PhaseRows menu) {
-        Gear gear = s.gear;
+        Gear gear = s.station != null && s.gear != Gear.GUN ? Gear.TOOL : s.gear;
         if (gear != Gear.TOOL && gear != Gear.GUN) return;
         var stock = s.station == null ? s.context.stock(gear) : s.context.bank.originals;
-        var module = module(stock);
+        var module = s.workbench == null ? module(stock) : forgeModule(s);
         if (module.isEmpty()) return;
         int level = module.getOrDefault(ModDataComponents.MYTHIC_LEVEL, 0);
         var setup = s.context.current(gear);
@@ -476,7 +476,8 @@ public final class MythicIntegration {
 
     private static void gemRows(PhaseSession s, PhaseRows menu, ItemStack module, Gear gear, Setup setup,
                                 int level, boolean manage) {
-        var stock = ModuleInventory.expanded(s.station == null ? s.context.stock(gear) : s.context.bank.originals);
+        var stock = s.workbench == null ? ModuleInventory.expanded(s.station == null ? s.context.stock(gear) : s.context.bank.originals)
+                : ModuleInventory.contents(module);
         var config = setup.options();
         var form = formFor(gear, setup.tool());
         int sockets = socketCount(module);
@@ -747,12 +748,19 @@ public final class MythicIntegration {
                 new Setup(setup.tool(), setup.modules(), options, setup.gun())));
     }
 
+    private static ItemStack forgeModule(PhaseSession session) {
+        var originals = session.context.bank.originals;
+        int index = session.forgeIndex;
+        return index >= 0 && index < originals.size() && ModuleInventory.mythic(originals.get(index))
+                ? originals.get(index) : ItemStack.EMPTY;
+    }
+
     static boolean improve(PhaseSession s, ItemStack first) {
         var originals = s.context.bank.originals;
-        var module = module(originals);
+        var module = s.workbench == null ? module(originals) : forgeModule(s);
         if (module.isEmpty() || !s.manages()) return false;
         boolean nested = !originals.contains(first);
-        var stock = nested ? new ArrayList<>(ModuleInventory.contents(module)) : originals;
+        var stock = nested ? ModuleInventory.slots(module) : originals;
         if (nested) {
             var firstCopy = first;
             first = stock.stream().filter(item -> ItemStack.matches(item, firstCopy)).findFirst().orElse(ItemStack.EMPTY);
@@ -784,7 +792,8 @@ public final class MythicIntegration {
                     String key = "upgrade" + gemId(first) + holder.id() + PhaseResolver.id(left) + a + PhaseResolver.id(right) + b;
                     var next = new ArrayList<>(stock);
                     next.set(next.indexOf(first), output);
-                    next.remove(other.get());
+                    if (nested) next.set(next.indexOf(other.get()), ItemStack.EMPTY);
+                    else next.remove(other.get());
                     var message = tr("gem_upgrade", output.getHoverName(), left.getHoverName(), a, right.getHoverName(), b).copy();
                     var preview = next;
                     if (nested) {
@@ -797,9 +806,11 @@ public final class MythicIntegration {
                     if (!s.confirm(key, message)) return false;
                     left.shrink(a);
                     right.shrink(b);
-                    stock.set(stock.indexOf(first), output);
-                    stock.remove(other.get());
-                    if (nested) ModuleInventory.setContents(module, stock);
+                    if (nested) ModuleInventory.setContents(module, next);
+                    else {
+                        stock.set(stock.indexOf(first), output);
+                        stock.remove(other.get());
+                    }
                     s.context.bank.revision++;
                     PhaseRuntime.recordDegradedAfterChange(player.getServer(), s.owner, s.context.bank);
                     for (var member : player.getServer().getPlayerList().getPlayers()) PhaseRuntime.refresh(member);

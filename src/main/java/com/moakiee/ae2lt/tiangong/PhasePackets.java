@@ -25,16 +25,13 @@ public final class PhasePackets {
     public static Consumer<View> display = view -> {};
 
     public static final int CANCEL = -6, CONFIRM = -7;
-    /** Leaves the phase screen for the workstation's assembly screen, or for the device hub. */
-    public static final int ASSEMBLY = -8;
-    public static final int STORAGE = -9;
 
     /**
      * A workstation shows the pages that move items: {@code EQUIPMENT} to {@code ORDERS}. The phase
      * settings of the equipment show the rest. The client lists the pages that have rows.
      */
     public enum Page {
-        EQUIPMENT, STORAGE, FORGE, ORDERS, MODULES, ENCHANT, FORMS, MINING, PRESETS, GROUPS, WHEEL, SHARE
+        EQUIPMENT, FORGE, ORDERS, MODULES, ENCHANT, FORMS, MINING, PRESETS, GROUPS, WHEEL, SHARE, STATUS
     }
 
     /** What the client asks the player for before it sends a button's action. */
@@ -71,7 +68,19 @@ public final class PhasePackets {
      * @param move    reorder action taking a signed distance in {@code position}, or -1
      */
     public record Row(Page page, String section, Item icon, Component title, Component hint, int state, int check,
-                      @Nullable Button click, int toggle, int move, List<Button> buttons) {
+                      @Nullable Button click, int toggle, int move, List<Button> buttons,
+                      String moduleId, String optionKey, @Nullable Component value, @Nullable OrderData.Counts counts) {
+        public Row(Page page, String section, Item icon, Component title, Component hint, int state, int check,
+                   @Nullable Button click, int toggle, int move, List<Button> buttons,
+                   String moduleId, String optionKey, @Nullable Component value) {
+            this(page, section, icon, title, hint, state, check, click, toggle, move, buttons, moduleId, optionKey, value, null);
+        }
+
+        public Row(Page page, String section, Item icon, Component title, Component hint, int state, int check,
+                   @Nullable Button click, int toggle, int move, List<Button> buttons) {
+            this(page, section, icon, title, hint, state, check, click, toggle, move, buttons, "", "", null);
+        }
+
         public int action() {
             return click == null ? -1 : click.action();
         }
@@ -86,6 +95,21 @@ public final class PhasePackets {
             buf.writeBoolean(click != null);
             if (click != null) click.write(buf);
             buf.writeCollection(buttons, (out, button) -> button.write(buf));
+            buf.writeUtf(moduleId);
+            buf.writeUtf(optionKey);
+            buf.writeBoolean(value != null);
+            if (value != null) ComponentSerialization.STREAM_CODEC.encode(buf, value);
+            if (page == Page.ORDERS) {
+                buf.writeBoolean(counts != null);
+                if (counts != null) {
+                    buf.writeVarInt(counts.required());
+                    buf.writeVarInt(counts.installed());
+                    buf.writeVarInt(counts.bag());
+                    buf.writeVarInt(counts.network());
+                    buf.writeVarInt(counts.calculating());
+                    buf.writeVarInt(counts.submitted());
+                }
+            }
         }
 
         private static Row read(RegistryFriendlyByteBuf buf) {
@@ -96,8 +120,14 @@ public final class PhasePackets {
             var hint = ComponentSerialization.STREAM_CODEC.decode(buf);
             int state = buf.readInt(), check = buf.readInt(), toggle = buf.readInt(), move = buf.readInt();
             var click = buf.readBoolean() ? Button.read(buf) : null;
-            return new Row(page, section, icon, title, hint, state, check, click, toggle, move,
-                    buf.readList(in -> Button.read(buf)));
+            var buttons = buf.readList(in -> Button.read(buf));
+            var moduleId = buf.readUtf();
+            var optionKey = buf.readUtf();
+            var value = buf.readBoolean() ? ComponentSerialization.STREAM_CODEC.decode(buf) : null;
+            var counts = page == Page.ORDERS && buf.readBoolean() ? new OrderData.Counts(buf.readVarInt(),
+                    buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt()) : null;
+            return new Row(page, section, icon, title, hint, state, check, click, toggle, move, buttons,
+                    moduleId, optionKey, value, counts);
         }
     }
 
@@ -185,19 +215,19 @@ public final class PhasePackets {
         }
     }
 
-    record StorageWarning(int container, Component message) implements CustomPacketPayload {
-        static final Type<StorageWarning> TYPE = new Type<>(NetworkInit.id("phase_storage_warning"));
-        static final StreamCodec<RegistryFriendlyByteBuf, StorageWarning> CODEC = StreamCodec.composite(
-                net.minecraft.network.codec.ByteBufCodecs.VAR_INT, StorageWarning::container,
-                ComponentSerialization.STREAM_CODEC, StorageWarning::message, StorageWarning::new);
+    record StationView(int container, View view) implements CustomPacketPayload {
+        static final Type<StationView> TYPE = new Type<>(NetworkInit.id("phase_station_view"));
+        static final StreamCodec<RegistryFriendlyByteBuf, StationView> CODEC = StreamCodec.composite(
+                net.minecraft.network.codec.ByteBufCodecs.VAR_INT, StationView::container,
+                View.CODEC, StationView::view, StationView::new);
 
-        @Override public Type<StorageWarning> type() { return TYPE; }
+        @Override public Type<StationView> type() { return TYPE; }
     }
 
     public static void register(PayloadRegistrar registrar) {
-        registrar.playToClient(StorageWarning.TYPE, StorageWarning.CODEC, (packet, ctx) -> ctx.enqueueWork(() -> {
-            if (ctx.player().containerMenu instanceof PhaseStorageMenu menu && menu.containerId == packet.container())
-                menu.showWarning(packet.message());
+        registrar.playToClient(StationView.TYPE, StationView.CODEC, (packet, ctx) -> ctx.enqueueWork(() -> {
+            if (ctx.player().containerMenu instanceof com.moakiee.ae2lt.menu.OverloadDeviceWorkbenchMenu menu
+                    && menu.containerId == packet.container()) menu.stationView = packet.view();
         }));
         registrar.playToServer(Request.TYPE, Request.CODEC, (packet, ctx) -> ctx.enqueueWork(() -> {
             if (ctx.player() instanceof ServerPlayer player) PhaseSession.handle(player, packet);
