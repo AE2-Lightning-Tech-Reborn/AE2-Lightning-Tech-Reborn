@@ -289,6 +289,7 @@ public final class TiangongItem extends Item implements DeviceItem {
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         var settings = settings(stack);
         var form = settings.form();
+        lines.add(Component.translatable("tooltip.ae2lt.experimental").withStyle(ChatFormatting.GOLD));
         lines.add(form.title());
         if (form == Form.RAILGUN) {
             lines.add(EnergyText.storedFe(RailgunEnergyBuffer.read(stack), RailgunEnergyBuffer.capacity(stack)));
