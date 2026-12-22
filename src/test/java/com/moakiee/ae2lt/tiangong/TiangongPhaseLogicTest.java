@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.network.chat.Component;
 
 import com.moakiee.ae2lt.item.railgun.RailgunSettings;
 import com.moakiee.ae2lt.tiangong.PhaseProfile.Preset;
@@ -23,6 +24,46 @@ import com.moakiee.ae2lt.tiangong.PhaseProfile.Setup;
  * PhaseOrders remaining math, and Mixin compatibility contracts on 1.20.1 Forge.
  */
 final class TiangongPhaseLogicTest {
+
+    @Test
+    void tiangongModelUsesForgeFormOrdinalsAndEmissiveFaces() throws Exception {
+        var model = com.google.gson.JsonParser.parseString(Files.readString(
+                Path.of("src/main/resources/assets/ae2lt/models/item/tiangong.json"))).getAsJsonObject();
+        var overrides = model.getAsJsonArray("overrides");
+        assertEquals(Form.values().length - 1, overrides.size());
+        Map.of(Form.TRIDENT, "ae2lt:item/tiangong_trident",
+                Form.RAILGUN, "ae2lt:item/electromagnetic_railgun",
+                Form.WRENCH, "ae2:item/certus_quartz_wrench").forEach((form, expected) -> {
+            var override = overrides.get(form.ordinal() - 1).getAsJsonObject();
+            assertEquals(form.ordinal() / 16f, override.getAsJsonObject("predicate").get("ae2lt:form").getAsFloat());
+            assertEquals(expected, override.get("model").getAsString());
+        });
+        int lights = 0;
+        for (var element : model.getAsJsonArray("elements")) {
+            for (var face : element.getAsJsonObject().getAsJsonObject("faces").entrySet()) {
+                var data = face.getValue().getAsJsonObject();
+                var key = data.get("texture").getAsString().substring(1);
+                if (!model.getAsJsonObject("textures").get(key).getAsString().startsWith("ae2lt:item/tiangong/light_")) continue;
+                var light = data.getAsJsonObject("forge_data");
+                assertNotNull(light);
+                assertEquals(15, light.get("block_light").getAsInt());
+                assertEquals(15, light.get("sky_light").getAsInt());
+                lights++;
+            }
+        }
+        assertTrue(lights > 0);
+    }
+
+    @Test
+    void mythicOnlyTooltipFollowsPhaseBinding() {
+        var mythic = new PhaseTooltip.MythicSummary(80, 4, List.of(Component.literal("Gem")), List.of());
+        for (boolean bound : new boolean[] { false, true }) {
+            var info = new PhaseTooltip.Snapshot(bound, "", "", false, List.of(), List.of(), List.of(), List.of(), mythic);
+            assertTrue(info.hasDetails());
+            assertEquals(bound, info.hasShared());
+            assertEquals(!bound, info.hasOwned());
+        }
+    }
 
     @Test
     void directShortcutsSwapOnlyTheChosenSlotsAndSurviveReload() {
