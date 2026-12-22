@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.logic.railgun;
 
+import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -108,7 +109,7 @@ public final class OverloadExecutionService {
         boolean allowPlayerTargets = settings.allowsPlayerTargets(AE2LTCommonConfig.railgunDamagePlayers());
         if (!RailgunTargetRules.canAffect(player, target, allowPlayerTargets)) return;
 
-        RailgunModuleEntries mods = stack.getOrDefault(ModDataComponents.RAILGUN_MODULE_ENTRIES.get(), RailgunModuleEntries.EMPTY);
+        RailgunModuleEntries mods = RailgunModuleStorage.effective(stack);
         RailgunExecutionMode executionMode = mods.hasMultidimensionalExecution()
                 ? settings.executionMode().forMultidimensional() : settings.executionMode();
         if (executionMode == RailgunExecutionMode.PERCENTAGE) return;
@@ -249,8 +250,7 @@ public final class OverloadExecutionService {
         if (target instanceof LivingEntity) return;
         if (!RailgunTargetRules.canAffect(player, target, allowPlayerTargets)) return;
 
-        RailgunModuleEntries mods = stack.getOrDefault(
-                ModDataComponents.RAILGUN_MODULE_ENTRIES.get(), RailgunModuleEntries.EMPTY);
+        RailgunModuleEntries mods = RailgunModuleStorage.effective(stack);
         boolean multidimensional = mods.hasMultidimensionalExecution();
         if (!multidimensional && !mods.hasOverloadExecution()) return;
 
@@ -310,7 +310,7 @@ public final class OverloadExecutionService {
     }
 
     private static RailgunModuleEntries moduleEntries(ItemStack stack) {
-        return stack.getOrDefault(ModDataComponents.RAILGUN_MODULE_ENTRIES.get(), RailgunModuleEntries.EMPTY);
+        return RailgunModuleStorage.effective(stack);
     }
 
     /** A mode change starts a new damage contract; stale remembered HP must not carry across. */

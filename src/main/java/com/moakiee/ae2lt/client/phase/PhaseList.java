@@ -1,0 +1,245 @@
+package com.moakiee.ae2lt.client.phase;
+
+import static com.moakiee.ae2lt.client.phase.PhaseScreen.tr;
+import static com.moakiee.ae2lt.client.phase.PhaseUi.ROW;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+
+import appeng.client.gui.Icon;
+import appeng.client.gui.widgets.Scrollbar;
+import net.minecraft.Util;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+
+import com.moakiee.ae2lt.client.gui.GuiSprite;
+import com.moakiee.ae2lt.tiangong.PhasePackets.Button;
+import com.moakiee.ae2lt.tiangong.PhasePackets.Page;
+import com.moakiee.ae2lt.tiangong.PhasePackets.Row;
+
+final class PhaseList {
+    private static final List<String> FORM_TABS = List.of("form", "mine", "use");
+    private final PhaseScreen screen;
+    private final PhaseModuleGroups modules = new PhaseModuleGroups();
+    private final Scrollbar bar = new Scrollbar(Scrollbar.SMALL);
+    private String group = "form";
+    private Row selection;
+    private long lastClick;
+
+    PhaseList(PhaseScreen screen) {
+        this.screen = screen;
+    }
+
+    void reset() {
+        bar.setCurrentScroll(0);
+        selection = null;
+    }
+
+    private void categories(PhaseUi ui, GuiGraphics graphics, int left, int top, int width) {
+        for (int index = 0; index < FORM_TABS.size(); index++) {
+            String section = FORM_TABS.get(index);
+            int start = left + index * (width + 3) / FORM_TABS.size();
+            int end = left + (index + 1) * (width + 3) / FORM_TABS.size() - 3;
+            ui.tabButton(graphics, "forms:" + section, start, top, end - start, tr("section." + section),
+                    section.equals(group), () -> {
+                        group = section;
+                        screen.clearSearch();
+                        reset();
+                    }, null);
+        }
+    }
+
+    private record Line(String section, Row row, PhaseModuleGroups.Group module) {}
+
+    private List<Line> lines(List<Row> rows, Page page, String filter) {
+        var sections = new LinkedHashMap<String, List<Row>>();
+        for (var row : rows) {
+            if (row.page() != page || page == Page.FORMS && !group.equals(row.section())) continue;
+            if (row.moduleId().isEmpty() && !filter.isEmpty()
+                    && !row.title().getString().toLowerCase(Locale.ROOT).contains(filter)) continue;
+            sections.computeIfAbsent(row.section(), key -> new ArrayList<>()).add(row);
+        }
+        var result = new ArrayList<Line>();
+        sections.forEach((section, items) -> {
+            if (items.stream().anyMatch(row -> !row.moduleId().isEmpty())) {
+                for (var module : modules.filter(items, filter)) {
+                    result.add(new Line(section, module.header(), module));
+                    for (var child : module.visible()) result.add(new Line(section, child, module));
+                }
+            } else {
+                if (page != Page.FORMS) result.add(new Line(section, null, null));
+                for (var item : items) result.add(new Line(section, item, null));
+            }
+        });
+        return result;
+    }
+
+    void draw(PhaseUi ui, GuiGraphics graphics, List<Row> rows, Page page, String filter,
+              int left, int top, int width, int height) {
+        if (page == Page.FORMS) {
+            categories(ui, graphics, left, top, width);
+            top += 21;
+            height -= 21;
+        }
+        var lines = lines(rows, page, filter);
+        int visible = Math.max(1, height / ROW);
+        int columns = page == Page.FORMS && group.equals("form") && width >= 250 ? 2 : 1;
+        int count = Math.ceilDiv(lines.size(), columns);
+        int listWidth = width - (count > visible ? 10 : 0);
+        ui.panel(graphics, left, top, listWidth, height);
+        int first = ui.scroll(graphics, bar, left, top, width, height, count - visible);
+        if (lines.isEmpty()) {
+            var message = tr(page == Page.MODULES && filter.isEmpty() ? "no_settings" : "nothing");
+            ui.centered(graphics, message, left + 5, top + height / 2 - 4, width - 10, PhaseUi.TEXT);
+        }
+        int cell = columns == 2 ? (listWidth - 1) / 2 : listWidth;
+        if (columns == 2) ui.vDivider(graphics, left + cell, top, height);
+        for (int index = 0; index < visible * columns && first * columns + index < lines.size(); index++) {
+            var line = lines.get(first * columns + index);
+            int at = top + index / columns * ROW;
+            if (line.row() == null) {
+                ui.headerBar(graphics, left, at, listWidth, ROW);
+                GuiSprite.COMMON_ACCENT_SKY.draw(graphics, left + 4, at + 5, 2, 10);
+                ui.text(graphics, tr("section." + line.section()), left + 10, at + 6, listWidth - 14, PhaseUi.TEXT);
+            } else if (line.module() != null) {
+                drawModule(ui, graphics, line.module(), line.row(), filter.isEmpty(), left, at, listWidth);
+            } else {
+                int col = index % columns;
+                int start = columns == 2 && col == 1 ? left + cell + 1 : left;
+                int space = columns == 2 && col == 1 ? listWidth - cell - 1 : cell;
+                drawRow(ui, graphics, line.row(), start, at, space);
+            }
+        }
+    }
+
+    private void drawModule(PhaseUi ui, GuiGraphics graphics, PhaseModuleGroups.Group module, Row row,
+                            boolean unfiltered, int left, int top, int width) {
+        boolean header = row == module.header();
+        boolean pending = !header && module.header().check() == 0;
+        boolean fold = header && module.count() > 1;
+        String id = header ? row.moduleId() : row.moduleId() + "/" + row.optionKey();
+        boolean light = ui.row(graphics, left, top, width, ROW, false, header ? row.state() : 0);
+        int color = light ? PhaseUi.INK : PhaseUi.TEXT;
+        int muted = light ? PhaseUi.MUTED_LIGHT : PhaseUi.MUTED;
+        var title = row.title().copy();
+        if (fold) title.append(" · ").append(tr("module_count", module.count()));
+        var tip = title.copy();
+        if (row.value() != null) tip.append(" · ").append(row.value());
+        tip.append("\n").append(row.hint());
+        ui.area("module:" + id, left, top, width, ROW,
+                fold && unfiltered ? () -> modules.toggle(id) : null, tip);
+        int start = left + 27;
+        int right = left + width - 4;
+        if (header) {
+            if (fold) graphics.drawString(ui.font, module.expanded() ? "▾" : "▸", left + 5, top + 6, color, false);
+            graphics.renderItem(row.icon().getDefaultInstance(), left + 14, top + 2);
+            start = left + 33;
+        } else {
+            ui.vDivider(graphics, left + 20, top, ROW);
+        }
+        if (row.check() >= 0) {
+            ui.checkbox(graphics, right - 22, top + 4, row.check() == 1);
+            ui.area("check:" + id, right - 24, top + 2, 26, PhaseUi.BUTTON, () -> screen.press(row.click()), tip);
+            right -= 27;
+        } else if (row.value() != null) {
+            int valueWidth = Math.clamp(ui.font.width(row.value()) + 10, 36, Math.max(36, width / 2 - 28));
+            ui.button(graphics, "next:" + id, right - 16, top + 2, 16, Component.literal("›"), false,
+                    () -> screen.send(row.action(), "", 1), tip);
+            right -= 17 + valueWidth;
+            ui.button(graphics, "value:" + id, right, top + 2, valueWidth, row.value(), false,
+                    () -> screen.press(row.click()), tip);
+            right -= 17;
+            ui.button(graphics, "prev:" + id, right, top + 2, 16, Component.literal("‹"), false,
+                    () -> screen.send(row.action(), "", -1), tip);
+            right -= 4;
+        }
+        for (var action : row.buttons().reversed()) {
+            int size = Math.clamp(ui.font.width(screen.label(action)) + 9, 26, Math.max(26, (width - 144) / 2));
+            right -= size;
+            screen.action(graphics, row, action, right, top + 2, size);
+            right -= 3;
+        }
+        var caption = pending ? tr("module_pending") : fold ? tr("module_count", module.count()) : null;
+        if (caption != null && !pending && ui.font.width(row.title()) + ui.font.width(caption) + 5 <= right - start) {
+            int size = ui.font.width(caption);
+            ui.text(graphics, caption, right - size, top + 6, size, muted);
+            right -= size + 5;
+            caption = null;
+        }
+        ui.text(graphics, row.title(), start, top + (caption == null ? 6 : 1), right - start, color);
+        if (caption != null) ui.text(graphics, caption, start, top + 11, right - start, muted);
+    }
+
+    private void click(Row row) {
+        if (row.click() != null) {
+            screen.press(row.click());
+        } else if (row.toggle() >= 0) {
+            screen.send(row.toggle(), "", 0);
+        } else {
+            long now = Util.getMillis();
+            if (row == selection && now - lastClick < 300) {
+                row.buttons().stream().filter(action -> action.label().equals("manage")).findFirst()
+                        .ifPresent(screen::press);
+            }
+            selection = row;
+            lastClick = now;
+        }
+    }
+
+    private void drawRow(PhaseUi ui, GuiGraphics graphics, Row row, int left, int top, int width) {
+        String name = row.title().getString();
+        var tip = row.title().copy();
+        if (row.value() != null) tip.append(" · ").append(row.value());
+        if (!row.hint().getString().isBlank()) tip.append("\n").append(row.hint());
+        boolean marked = row.state() > 0;
+        boolean light = ui.row(graphics, left, top, width, ROW, row == selection || marked, row.state());
+        boolean actionable = row.click() != null || row.toggle() >= 0
+                || row.buttons().stream().anyMatch(action -> action.label().equals("manage"));
+        boolean gun = row.page() == Page.MODULES && row.section().equals("gun");
+        ui.area("row:" + name, left, top, width, ROW, actionable && !gun ? () -> click(row) : null, tip);
+        graphics.renderItem(row.icon().getDefaultInstance(), left + 4, top + 2);
+        int right = left + width - 3;
+        int textLeft = left + 23;
+        if (gun && row.value() != null) {
+            int size = Math.min(width / 2, ui.font.width(row.value()) + 14);
+            ui.button(graphics, "value:" + name, right - size, top + 2, size, row.value(), false,
+                    () -> click(row), tip);
+            right -= size + 3;
+        }
+        if (row.buttons().stream().anyMatch(Button::menu)) {
+            int anchor = right - 18;
+            ui.button(graphics, "menu:" + name, anchor, top + 2, 18, Component.literal("…"), false,
+                    () -> screen.menu(row, anchor, top + ROW), tr("ui.more"));
+            right = anchor - 3;
+        }
+        if (row.move() >= 0) {
+            for (int direction : new int[] {1, -1}) {
+                ui.iconButton(graphics, (direction < 0 ? "up:" : "down:") + name, right - 16, top + 2, 16,
+                        direction < 0 ? Icon.S_ARROW_UP : Icon.S_ARROW_DOWN,
+                        () -> screen.send(row.move(), "", direction), tr(direction < 0 ? "b.up" : "b.down"));
+                right -= 19;
+            }
+        }
+        var actions = row.buttons().stream().filter(action -> !action.menu()).toList();
+        int available = right - textLeft - 40 - (row.check() >= 0 ? 26 : 0);
+        int needed = 0;
+        for (var action : actions) needed += ui.font.width(screen.label(action)) + 13;
+        for (var action : actions.reversed()) {
+            int desired = ui.font.width(screen.label(action)) + 13;
+            int size = needed <= available ? desired : Math.max(21, available * desired / needed);
+            screen.action(graphics, row, action, right - size + 3, top + 2, size - 3);
+            right -= size;
+        }
+        if (row.check() >= 0) {
+            ui.checkbox(graphics, right - 22, top + 4, row.check() == 1);
+            ui.area("check:" + name, right - 22, top + 2, 22, PhaseUi.BUTTON,
+                    row.toggle() >= 0 ? () -> screen.send(row.toggle(), "", 0) : actionable ? () -> click(row) : null, tip);
+            right -= 26;
+        }
+        ui.text(graphics, row.title(), textLeft, top + 6, right - textLeft - 2,
+                row.state() < 0 ? (light ? PhaseUi.MUTED_LIGHT : PhaseUi.MUTED)
+                        : (light ? PhaseUi.INK : PhaseUi.TEXT));
+    }
+}

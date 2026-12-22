@@ -14,15 +14,13 @@ class FloatingMatterCaptureContractTest {
     void captureUsesTheActuallyImpactedFrontFace() throws Exception {
         String capture = Files.readString(Path.of(
                 "src/main/java/com/moakiee/ae2lt/logic/world/FloatingMatterCapture.java"));
-        String bulletMixin = Files.readString(Path.of(
-                "src/main/java/com/moakiee/ae2lt/mixin/ShulkerBulletMixin.java"));
         String mixinConfig = Files.readString(Path.of("src/main/resources/ae2lt.mixins.json"));
 
         assertTrue(capture.contains("host.getPart(hit.getDirection())"));
         assertFalse(capture.contains("getDirection().getOpposite()"));
-        assertTrue(bulletMixin.contains("method = \"onHitBlock\""));
-        assertFalse(bulletMixin.contains("onEntityCollision"));
-        assertTrue(mixinConfig.contains("\"ShulkerBulletMixin\""));
+        assertTrue(capture.contains("ProjectileImpactEvent"));
+        assertTrue(capture.contains("event.setCanceled(true)"));
+        assertFalse(mixinConfig.contains("\"ShulkerBulletMixin\""));
         assertFalse(mixinConfig.contains("\"AnnihilationPlaneShulkerMixin\""));
     }
 }

@@ -2,6 +2,7 @@ package com.moakiee.ae2lt.client.tianshu;
 
 import appeng.api.config.Settings;
 import appeng.api.config.TerminalStyle;
+import com.moakiee.ae2lt.client.widgets.IconActionButton;
 import appeng.client.gui.AEBaseScreen;
 import appeng.client.gui.AESubScreen;
 import appeng.client.gui.Icon;
@@ -103,9 +104,9 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
         widgets.add("button_back", new TabButton(Icon.BACK,
                 Component.translatable("gui.back"), ignored -> onClose()));
         if (!aliasEditor) {
-            addToLeftToolbar(new AliasActionButton(Icon.ENTER,
+            addToLeftToolbar(new IconActionButton(Icon.ENTER,
                     Component.translatable("ae2lt.tianshu.upload.alias.add"), this::addMapping));
-            addToLeftToolbar(new AliasActionButton(Icon.COG,
+            addToLeftToolbar(new IconActionButton(Icon.COG,
                     TianshuUploadAliasScreen.text("title"), this::openAliasManagement));
         }
 
@@ -609,19 +610,4 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
     }
 
     private record IndexedTarget(int sourceIndex, TianshuUploadTargetData target) { }
-
-    private static final class AliasActionButton extends IconButton {
-        private final Icon icon;
-
-        private AliasActionButton(Icon icon, Component message, Runnable action) {
-            super(ignored -> action.run());
-            this.icon = icon;
-            setMessage(message);
-        }
-
-        @Override
-        protected Icon getIcon() {
-            return icon;
-        }
-    }
 }

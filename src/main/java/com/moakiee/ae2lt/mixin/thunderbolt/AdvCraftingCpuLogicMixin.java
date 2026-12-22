@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 
@@ -129,7 +130,7 @@ public abstract class AdvCraftingCpuLogicMixin {
 
     // ========================= Injection Handlers =========================
 
-    @Inject(method = "insert", at = @At("HEAD"))
+    @Inject(method = "insert", at = @At("HEAD"), require = 0)
     private void ae2lt$beginInsertContext(AEKey what, long amount, Actionable type,
                                           CallbackInfoReturnable<Long> cir) {
         if (!AE2LT_ADV_AVAILABLE) return;
@@ -142,6 +143,7 @@ public abstract class AdvCraftingCpuLogicMixin {
                     value = "INVOKE",
                     target = "Lappeng/crafting/inv/ListCraftingInventory;extract(Lappeng/api/stacks/AEKey;JLappeng/api/config/Actionable;)J",
                     ordinal = 0),
+            require = 0,
             remap = false)
     private long ae2lt$captureStrictWaitingMatch(ListCraftingInventory waitingFor, AEKey what, long amount,
                                                  Actionable mode, Operation<Long> original) {
@@ -154,34 +156,33 @@ public abstract class AdvCraftingCpuLogicMixin {
         return strictMatched;
     }
 
-    @Inject(method = "insert", at = @At("RETURN"), cancellable = true)
-    private void ae2lt$claimOverloadRemainder(AEKey what, long amount, Actionable type,
-                                              CallbackInfoReturnable<Long> cir) {
-        if (!AE2LT_ADV_AVAILABLE) return;
+    @ModifyReturnValue(method = "insert", at = @At("RETURN"), require = 0)
+    private long ae2lt$claimOverloadRemainder(long original, AEKey what, long amount, Actionable type) {
+        if (!AE2LT_ADV_AVAILABLE) return original;
 
         var ctx = this.ae2lt$insertContext;
         this.ae2lt$insertContext = null;
         if (ctx == null || what == null || ctx.getRequestedAmount() <= 0) {
-            return;
+            return original;
         }
 
         long remainder = Math.max(0L, ctx.getRequestedAmount() - ctx.getStrictMatched());
         if (remainder <= 0) {
-            return;
+            return original;
         }
 
         if (!OverloadCpuStateManager.INSTANCE.hasAnyPending(this)) {
-            return;
+            return original;
         }
 
         var preview = OverloadCpuStateManager.INSTANCE.claim(
                 this, what, remainder, Actionable.SIMULATE);
         if (!preview.claimedAnything()) {
-            return;
+            return original;
         }
 
         var job = ae2lt$getJob();
-        if (job == null) return;
+        if (job == null) return original;
         CraftingLink link = ae2lt$getJobLink(job);
         long requesterLimit = Math.min(
                 preview.claimedForRequester(),
@@ -197,7 +198,7 @@ public abstract class AdvCraftingCpuLogicMixin {
         if (type == Actionable.MODULATE) {
             claims = OverloadCpuStateManager.INSTANCE.commitPreview(this, claims);
         }
-        if (!claims.claimedAnything()) return;
+        if (!claims.claimedAnything()) return original;
 
         if (type == Actionable.MODULATE) {
             ae2lt$deductClaimedWaitingFor(claims);
@@ -211,13 +212,13 @@ public abstract class AdvCraftingCpuLogicMixin {
             if (cpu != null) {
                 ((AdvCraftingCpuAccessor) cpu).ae2lt$markDirty();
             }
-            cir.setReturnValue(cir.getReturnValue() + supplementalReturn);
+            return original + supplementalReturn;
         } else {
             long simulatedReturn = FinalOutputProgress.physicallyAcceptedAmount(
                     claims.claimedForInventory(),
                     claims.claimedForRequester(),
                     requesterAccepted);
-            cir.setReturnValue(cir.getReturnValue() + simulatedReturn);
+            return original + simulatedReturn;
         }
     }
 
@@ -226,6 +227,7 @@ public abstract class AdvCraftingCpuLogicMixin {
             at = @At(
                     value = "INVOKE",
                     target = "Lappeng/api/networking/crafting/ICraftingProvider;pushPattern(Lappeng/api/crafting/IPatternDetails;[Lappeng/api/stacks/KeyCounter;)Z"),
+            require = 0,
             remap = false)
     private boolean ae2lt$registerOverloadExpectedOutputs(ICraftingProvider provider, IPatternDetails details,
                                                           KeyCounter[] inputHolder, Operation<Boolean> original) {
@@ -281,7 +283,7 @@ public abstract class AdvCraftingCpuLogicMixin {
         return pushed;
     }
 
-    @Inject(method = "writeToNBT", at = @At("RETURN"))
+    @Inject(method = "writeToNBT", at = @At("RETURN"), require = 0)
     private void ae2lt$writeOverloadState(CompoundTag data, HolderLookup.Provider registries, CallbackInfo ci) {
         if (!AE2LT_ADV_AVAILABLE) return;
         var overloadStateTag = OverloadCpuStateManager.INSTANCE.writeToTag(this, registries);
@@ -292,7 +294,7 @@ public abstract class AdvCraftingCpuLogicMixin {
         }
     }
 
-    @Inject(method = "readFromNBT", at = @At("RETURN"))
+    @Inject(method = "readFromNBT", at = @At("RETURN"), require = 0)
     private void ae2lt$readOverloadState(CompoundTag data, HolderLookup.Provider registries, CallbackInfo ci) {
         if (!AE2LT_ADV_AVAILABLE) return;
         OverloadCpuStateManager.INSTANCE.clear(this);
@@ -309,7 +311,7 @@ public abstract class AdvCraftingCpuLogicMixin {
         }
     }
 
-    @Inject(method = "finishJob", at = @At("HEAD"))
+    @Inject(method = "finishJob", at = @At("HEAD"), require = 0)
     private void ae2lt$clearOverloadState(boolean success, CallbackInfo ci) {
         if (!AE2LT_ADV_AVAILABLE) return;
         OverloadCpuStateManager.INSTANCE.clear(this);

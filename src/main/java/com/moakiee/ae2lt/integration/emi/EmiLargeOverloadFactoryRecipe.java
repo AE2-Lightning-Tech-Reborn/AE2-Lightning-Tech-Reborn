@@ -10,6 +10,7 @@ import appeng.api.stacks.GenericStack;
 import appeng.client.gui.style.PaletteColor;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.integration.jei.category.LargeOverloadFactoryCategory;
 import com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryDisplayRecipe;
 import dev.emi.emi.api.recipe.BasicEmiRecipe;
@@ -31,13 +32,6 @@ final class EmiLargeOverloadFactoryRecipe extends BasicEmiRecipe {
     private static final int OUTPUT_COLS = 2;
     private static final int BASE_ROWS = 3;
     private static final int SLOT_SPACING = 18;
-
-    private static final int AE2_BG = 0xFFCBCCD4;
-    private static final int AE2_SLOT_BG = 0xFFADB0C4;
-    private static final int AE2_HI = 0xFFF2F2F2;
-    private static final int AE2_FRAME = 0xFF878FA5;
-    private static final int AE2_BORDER = 0xFF413F54;
-    private static final int AE2_SHADOW = 0xFF696D88;
 
     private final LargeFactoryDisplayRecipe recipe;
     private final List<EmiIngredient> displayInputs;
@@ -211,25 +205,18 @@ final class EmiLargeOverloadFactoryRecipe extends BasicEmiRecipe {
     }
 
     private static void drawAe2Panel(GuiGraphics graphics, int w, int h) {
-        graphics.fill(0, 0, w, h, AE2_BORDER);
-        graphics.fill(1, 1, w - 1, h - 1, AE2_BG);
-        graphics.fill(1, 1, w - 1, 2, AE2_HI);
-        graphics.fill(1, 1, 2, h - 1, AE2_HI);
-        graphics.fill(2, h - 2, w - 1, h - 1, AE2_SHADOW);
-        graphics.fill(w - 2, 2, w - 1, h - 1, AE2_SHADOW);
+        GuiSprite.COMMON_FRAME.draw(graphics, 0, 0, w, h);
     }
 
     private static void drawAe2SlotGrid(GuiGraphics graphics, int ox, int oy, int cols, int rows) {
         int w = cols * SLOT_SPACING + 4;
         int h = rows * SLOT_SPACING + 4;
-        graphics.fill(ox, oy, ox + w, oy + h, AE2_FRAME);
-        graphics.fill(ox + 1, oy + 1, ox + w - 1, oy + h - 1, AE2_HI);
-        graphics.fill(ox + 2, oy + 2, ox + w - 2, oy + h - 2, AE2_BG);
+        GuiSprite.COMMON_WELL.draw(graphics, ox, oy, w, h);
         for (int r = 0; r < rows; r++) {
             for (int c = 0; c < cols; c++) {
-                int sx = ox + 3 + c * SLOT_SPACING;
-                int sy = oy + 3 + r * SLOT_SPACING;
-                graphics.fill(sx, sy, sx + 16, sy + 16, AE2_SLOT_BG);
+                int sx = ox + 2 + c * SLOT_SPACING;
+                int sy = oy + 2 + r * SLOT_SPACING;
+                GuiSprite.COMMON_SLOT.draw(graphics, sx, sy, SLOT_SPACING, SLOT_SPACING);
             }
         }
     }

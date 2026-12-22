@@ -35,6 +35,9 @@ public final class LightningKeyClientInit {
     public static void onClientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
             RailgunClientBootstrap.install();
+            ItemProperties.register(ModItems.TIANGONG.get(),
+                    ResourceLocation.fromNamespaceAndPath(AE2LightningTech.MODID, "form"),
+                    (stack, level, entity, seed) -> com.moakiee.ae2lt.tiangong.Form.of(stack).ordinal() / 16f);
             ShieldHitFeedbackClientBootstrap.install();
 
             AEKeyRendering.register(LightningKeyType.INSTANCE, LightningKey.class, LightningKeyRenderHandler.INSTANCE);
@@ -71,7 +74,8 @@ public final class LightningKeyClientInit {
 
     @SubscribeEvent
     public static void registerClientExtensions(RegisterClientExtensionsEvent event) {
-        event.registerItem(RailgunClientExtensions.INSTANCE, ModItems.ELECTROMAGNETIC_RAILGUN.get());
+        event.registerItem(RailgunClientExtensions.INSTANCE,
+                ModItems.ELECTROMAGNETIC_RAILGUN.get(), ModItems.TIANGONG.get());
     }
 
     @SubscribeEvent

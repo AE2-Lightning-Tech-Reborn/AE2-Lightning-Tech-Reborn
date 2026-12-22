@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.mixin.mest;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.lhy.mest.integration.MestRecipeTransferContext;
 import com.lhy.mest.terminal.MESTMenu;
 import com.moakiee.ae2lt.integration.mest.client.MestTianshuClient;
@@ -15,8 +16,8 @@ public abstract class MestRecipeTargetMixin {
         var panel = MestTianshuClient.recipePanel(menu);
         if (panel != null) cir.setReturnValue(panel.isEncoding() ? MestRecipeTransferContext.Target.PATTERN_ENCODING : MestRecipeTransferContext.Target.CRAFTING);
     }
-    @Inject(method = "bothRecipeModulesVisible(Lcom/lhy/mest/terminal/MESTMenu;)Z", at = @At("HEAD"), cancellable = true)
-    private static void ae2lt$singleFocusedTarget(MESTMenu menu, CallbackInfoReturnable<Boolean> cir) {
-        if (MestTianshuClient.recipePanel(menu) != null) cir.setReturnValue(false);
+    @ModifyReturnValue(method = "bothRecipeModulesVisible(Lcom/lhy/mest/terminal/MESTMenu;)Z", at = @At("RETURN"))
+    private static boolean ae2lt$singleFocusedTarget(boolean original, MESTMenu menu) {
+        return original && MestTianshuClient.recipePanel(menu) == null;
     }
 }

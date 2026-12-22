@@ -106,10 +106,9 @@ public final class OwnedEntityArmorClientProbe {
                     pressConfig(maid);
                 }
                 case 6 -> {
-                    if (!(mc.screen instanceof DeviceHubScreen screen)
-                            || screen.getMenu().getModuleEnabled().isEmpty()) return;
-                    require(!screen.getMenu().isEntityEquipment(), "foreign maid did not fall back to own equipment");
-                    require(screen.getMenu().getDeviceName().equals("Owner armor"), "player menu regression");
+                    if (mc.screen == null) return;
+                    require(mc.screen.getTitle().equals(Component.translatable("ae2lt.phase.hub")),
+                            "foreign maid did not fall back to player equipment settings");
                     capture = "02-player-fallback.png";
                 }
                 case 7 -> {

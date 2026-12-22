@@ -9,7 +9,7 @@ import net.minecraft.world.item.ItemStack;
 import com.moakiee.ae2lt.config.RailgunDefaults;
 import com.moakiee.ae2lt.item.railgun.RailgunChargeTier;
 import com.moakiee.ae2lt.item.railgun.RailgunEnergyRules;
-import com.moakiee.ae2lt.item.railgun.RailgunModuleEntries;
+import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
 import com.moakiee.ae2lt.item.railgun.RailgunStructuralCore;
 import com.moakiee.ae2lt.me.key.LightningKey;
 import com.moakiee.ae2lt.registry.ModDataComponents;
@@ -43,10 +43,13 @@ public final class RailgunChargeService {
             player.stopUsingItem();
             return;
         }
-        var mods = stack.getOrDefault(ModDataComponents.RAILGUN_MODULE_ENTRIES.get(), RailgunModuleEntries.EMPTY);
+        var mods = RailgunModuleStorage.effective(stack);
         if (!mods.hasCore() || !RailgunStructuralCore.hasCore(stack)) {
-            RailgunFireService.sendFail(player, mods.hasCore()
-                    ? "ae2lt.railgun.structural_core_required" : "ae2lt.railgun.core_required");
+            if (mods.hasCore()) {
+                RailgunFireService.sendFail(player, "ae2lt.railgun.structural_core_required");
+            } else {
+                player.displayClientMessage(RailgunModuleStorage.missingCoreModuleMessage(stack), true);
+            }
             player.stopUsingItem();
             return;
         }

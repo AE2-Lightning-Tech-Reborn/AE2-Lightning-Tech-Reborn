@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.menu.hub;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -8,6 +9,22 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
 final class DeviceHubModuleConfigContractTest {
+
+    @Test
+    void personalGearUsesPhaseSettingsWhileOwnedEntitiesKeepTheirOwnMenu() throws Exception {
+        var root = Path.of("src/main/java/com/moakiee/ae2lt");
+        var keys = Files.readString(root.resolve("client/hub/DeviceHubKeyMappings.java"));
+        var host = Files.readString(root.resolve("menu/hub/DeviceHubHost.java"));
+        var hub = Files.readString(root.resolve("client/hub/DeviceHubScreen.java"));
+        var screen = Files.readString(root.resolve("client/phase/PhaseScreen.java"));
+        assertTrue(keys.contains("ArmorWearer.isOwnedBy(wearer, player)"));
+        assertTrue(keys.contains("new OpenEntityDeviceHubPacket(wearer.getId())"));
+        assertTrue(keys.contains("PhaseKeys.open()"));
+        assertTrue(host.contains("PhaseSession.open(player, null, false)"));
+        assertTrue(host.contains("new DeviceHubHost(tab, wearer)"));
+        assertFalse(hub.contains("PhaseKeys::open"));
+        assertFalse(screen.contains("to_hub"));
+    }
 
     @Test
     void hubSyncPacketCarriesSelectedModuleConfigRows() throws Exception {

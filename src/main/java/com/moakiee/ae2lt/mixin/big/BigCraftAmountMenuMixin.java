@@ -49,13 +49,7 @@ public abstract class BigCraftAmountMenuMixin extends AEBaseMenu implements BigA
     }
 
     @Override
-    public void broadcastChanges() {
-        ae2lt$refreshAvailability();
-        super.broadcastChanges();
-    }
-
-    @Unique
-    private void ae2lt$refreshAvailability() {
+    public void ae2lt$refreshAvailability() {
         if (!isClientSide()) {
             ae2lt$longAvailable = BigCraftingMenus.planningContext(getHost()) != null;
             ae2lt$bigAvailable = ae2lt$longAvailable && BigCraftingMenus.available(getHost()) != null;

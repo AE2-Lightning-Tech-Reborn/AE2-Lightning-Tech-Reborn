@@ -17,4 +17,6 @@ public interface BigAmountMenu extends com.moakiee.thunderbolt.api.crafting.Craf
     }
 
     void ae2lt$confirm(BigInteger amount, boolean missing, boolean autoStart);
+
+    default void ae2lt$refreshAvailability() {}
 }

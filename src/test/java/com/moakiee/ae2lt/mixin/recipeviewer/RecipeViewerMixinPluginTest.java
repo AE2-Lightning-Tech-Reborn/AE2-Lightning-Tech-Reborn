@@ -42,6 +42,7 @@ class RecipeViewerMixinPluginTest {
 
         assertEquals(legacy, applies(plugin, "JeiWirelessSupplyMixin"));
         assertEquals(!legacy, applies(plugin, "JeiWirelessSupplyServiceMixin"));
+        assertEquals(!legacy, applies(plugin, "JeiWirelessSupplyManagerMixin"));
         assertFalse(applies(plugin, "JeiWirelessSupplyContextAccessor"));
         assertTrue(plugin.shouldApplyMixin("unused",
                 "com.moakiee.ae2lt.mixin.recipeviewer.jei.JeiRecipeTransferButtonControllerMixin"));
@@ -57,6 +58,7 @@ class RecipeViewerMixinPluginTest {
         assertFalse(plugin.shouldApplyMixin("unused", ITEM_COUNT_MIXIN));
         assertFalse(applies(plugin, "JeiWirelessSupplyMixin"));
         assertFalse(applies(plugin, "JeiWirelessSupplyServiceMixin"));
+        assertFalse(applies(plugin, "JeiWirelessSupplyManagerMixin"));
         assertFalse(applies(plugin, "JeiWirelessSupplyContextAccessor"));
         assertFalse(plugin.shouldApplyMixin("unused",
                 "com.moakiee.ae2lt.mixin.recipeviewer.jei.JeiRecipeTransferButtonControllerMixin"));
