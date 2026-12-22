@@ -13,9 +13,11 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 import com.moakiee.ae2lt.network.NetworkInit;
+import com.moakiee.ae2lt.registry.ModItems;
 
 public final class PhasePackets {
     private PhasePackets() {}
@@ -66,6 +68,7 @@ public final class PhasePackets {
      * @param click   the row's own action, or null
      * @param toggle  action of the checkbox when it differs from {@code click}, else -1
      * @param move    reorder action taking a signed distance in {@code position}, or -1
+     * @param optionKey module setting key, or {@code gemId@purity} for mythic gem icons
      */
     public record Row(Page page, String section, Item icon, Component title, Component hint, int state, int check,
                       @Nullable Button click, int toggle, int move, List<Button> buttons,
@@ -83,6 +86,14 @@ public final class PhasePackets {
 
         public int action() {
             return click == null ? -1 : click.action();
+        }
+
+        public ItemStack iconStack() {
+            if (page == Page.MYTHIC && !optionKey.isEmpty() && ModItems.MYTHIC_MODULE != null) {
+                var gem = MythicIntegration.gemStack(optionKey);
+                if (!gem.isEmpty()) return gem;
+            }
+            return icon.getDefaultInstance();
         }
 
         private void write(RegistryFriendlyByteBuf buf) {

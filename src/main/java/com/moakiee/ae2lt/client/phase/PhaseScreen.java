@@ -229,8 +229,9 @@ final class PhaseScreen extends Screen {
 
     void action(GuiGraphics graphics, Row row, Button button, int left, int top, int width) {
         boolean marked = button.label().equals("pin") ? bound(button) : button.active();
+        var tip = row.section().equals("sockets") && button.label().equals("remove") ? tr("gem_remove") : null;
         ui.button(graphics, "b:" + button.label() + ":" + row.title().getString(), left, top, width, label(button),
-                marked, () -> press(row, button), null);
+                marked, () -> press(row, button), tip);
     }
 
     void press(Button button) {

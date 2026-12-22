@@ -154,16 +154,23 @@ public final class MythicIntegration {
     }
 
     private static GemInstance gem(Item form, String id, int slot) {
-        if (id == null) return null;
-        int split = id.lastIndexOf('@');
-        if (split <= 0 || !id.substring(split + 1).matches("[0-5]")) return null;
-        var key = ResourceLocation.tryParse(id.substring(0, split));
-        if (key == null) return null;
-        var holder = GemRegistry.INSTANCE.holder(key);
-        if (!holder.isBound()) return null;
-        var purity = Purity.values()[Integer.parseInt(id.substring(split + 1))];
-        var instance = GemInstance.socketed(form.getDefaultInstance(), holder.get().toStack(purity), slot);
+        var stack = gemStack(id);
+        if (stack.isEmpty()) return null;
+        var instance = GemInstance.socketed(form.getDefaultInstance(), stack, slot);
         return instance.isValid() ? instance : null;
+    }
+
+    static ItemStack gemStack(String id) {
+        if (id == null) return ItemStack.EMPTY;
+        int split = id.lastIndexOf('@');
+        if (split <= 0 || split != id.length() - 2) return ItemStack.EMPTY;
+        int purity = id.charAt(split + 1) - '0';
+        var purities = Purity.values();
+        if (purity < 0 || purity >= purities.length) return ItemStack.EMPTY;
+        var key = ResourceLocation.tryParse(id.substring(0, split));
+        if (key == null) return ItemStack.EMPTY;
+        var holder = GemRegistry.INSTANCE.holder(key);
+        return holder.isBound() ? holder.get().toStack(purities[purity]) : ItemStack.EMPTY;
     }
 
     private static boolean knownGem(String id, int slot) {
@@ -189,14 +196,8 @@ public final class MythicIntegration {
 
     static Component gemLabel(String id) {
         if (id == null) return Component.empty();
-        int split = id.lastIndexOf('@');
-        if (split <= 0 || !id.substring(split + 1).matches("[0-5]")) return Component.literal(id);
-        var key = ResourceLocation.tryParse(id.substring(0, split));
-        if (key == null) return Component.literal(id);
-        var holder = GemRegistry.INSTANCE.holder(key);
-        if (!holder.isBound()) return Component.literal(id);
-        var purity = Purity.values()[Integer.parseInt(id.substring(split + 1))];
-        return holder.get().toStack(purity).getHoverName();
+        var stack = gemStack(id);
+        return stack.isEmpty() ? Component.literal(id) : stack.getHoverName();
     }
 
     static Component affixLabel(Item form, String key, int rank) {
@@ -604,16 +605,17 @@ public final class MythicIntegration {
             sigilRows(s, menu, module, manage);
             return;
         }
+        var context = tooltip(s);
         for (int i = 0; i < SLOTS; i++) {
             String key = "gem/" + i;
             if (!config.containsKey(key)) continue;
             String id = config.get(key);
             var instance = gem(form, id, i);
-            var name = stock.stream().filter(MythicIntegration::isGem).filter(g -> gemId(g).equals(id))
-                    .findFirst().map(ItemStack::getHoverName).orElse(Component.literal(id));
+            var name = instance == null ? gemLabel(id) : instance.gemStack().getHoverName();
             var label = Component.literal((i + 1) + " · ").append(name);
             if (instance == null) label.append(" · ").append(tr("paused"));
-            menu.line(Page.MYTHIC, "sockets", Apoth.Items.GEM.value(), label).hint(tr("gem_remove"))
+            menu.line(page, "sockets", Apoth.Items.GEM.value(), label).optionKey(id)
+                    .hint(instance == null ? Component.empty() : instance.getSocketBonusTooltip(context))
                     .state(instance == null ? 0 : 1).button("remove", r -> edit(s, setup, key, null)).add();
         }
 
@@ -648,7 +650,8 @@ public final class MythicIntegration {
                         .append(groupName).append(" ×" + stacks.stream().mapToInt(ItemStack::getCount).sum())
                         .append(" (" + distinctPurities.size() + ")");
                 if (!anyCompatible) title.append(" · ").append(tr("unsupported"));
-                menu.line(page, "gems", representative.getItem(), title).hint(tr("gem_group_hint"))
+                menu.line(page, "gems", representative.getItem(), title).optionKey(gemId(representative))
+                        .hint(tr("gem_group_hint"))
                         .state(anyCompatible ? (expanded ? 1 : 0) : -1)
                         .click(r -> {
                             s.expandedGemType = expanded ? "" : typeKey;
@@ -680,9 +683,8 @@ public final class MythicIntegration {
                 var prefix = distinctPurities.size() > 1 ? "  " : "";
                 var title = Component.literal(prefix).append(original.getHoverName()).append(" ×" + total);
                 if (instance == null) title.append(" · ").append(knownGem(id, 0) ? tr("paused") : tr("unsupported"));
-                var hint = tr("gem_hint").copy();
-                if (instance != null) hint.append("\n").append(instance.getSocketBonusTooltip(tooltip(s)));
-                var line = menu.line(page, "gems", original.getItem(), title).hint(hint)
+                var line = menu.line(page, "gems", original.getItem(), title).optionKey(id)
+                        .hint(instance == null ? Component.empty() : instance.getSocketBonusTooltip(context))
                         .state(instance == null ? -1 : 0);
                 if (add != null && !full) line.button("socket_gem", add);
                 if (add != null && full) for (int n = 1; n <= sockets; n++) line.menu("slot", n, add);

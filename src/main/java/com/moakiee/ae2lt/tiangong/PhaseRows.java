@@ -88,6 +88,7 @@ final class PhaseRows {
         Line value(Component text) { value = text; return this; }
         Line counts(OrderData.Counts counts) { this.counts = counts; return this; }
         Line module(String id, String key) { moduleId = id; optionKey = key; return this; }
+        Line optionKey(String key) { optionKey = key; return this; }
         Line state(int value) { state = value; return this; }
         Line check(boolean on) { check = on ? 1 : 0; return this; }
         Line move(Predicate<Request> handler) { move = s.action(handler); return this; }

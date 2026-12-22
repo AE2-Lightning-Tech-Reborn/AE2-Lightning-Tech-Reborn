@@ -5,10 +5,12 @@ import java.util.Map;
 import java.util.UUID;
 
 import com.mojang.authlib.GameProfile;
+import io.netty.buffer.Unpooled;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
@@ -296,6 +298,29 @@ final class MythicChecks {
             MythicIntegration.rows(from, menu);
             return menu.rows;
         };
+        for (var form : List.of(Form.PICK, Form.SWORD, Form.WRENCH)) {
+            config.context.profile.edit(Map.of(Gear.TOOL, setup.tool(base.withForm(form))));
+            var sockets = mythic.apply(config).stream().filter(row -> row.section().equals("sockets")).toList();
+            var view = new PhasePackets.View(UUID.randomUUID(), false, false, Component.empty(), Component.empty(),
+                    Component.empty(), false, Component.empty(), List.of(), sockets, List.of(), -1, 0, 0, "");
+            var buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), registry);
+            try {
+                PhasePackets.View.CODEC.encode(buf, view);
+                var socket = PhasePackets.View.CODEC.decode(buf).rows().getFirst();
+                helper.assertTrue(ItemStack.isSameItemSameComponents(socket.iconStack(), gem)
+                        && socket.title().getString().contains(gem.getHoverName().getString()), "socket identity " + form);
+                if (form == Form.WRENCH) {
+                    helper.assertTrue(socket.state() == 0 && socket.hint().getString().isEmpty()
+                            && socket.title().toString().contains("ae2lt.phase.paused"), "paused socket hides bonus");
+                } else {
+                    var effect = form == Form.PICK ? "fortune" : "sharpness";
+                    helper.assertTrue(socket.hint().toString().contains(effect), "socket bonus " + socket.hint());
+                }
+            } finally {
+                buf.release();
+            }
+        }
+        config.context.profile.edit(Map.of(Gear.TOOL, setup));
         var press = new PhasePackets.Request(PhasePackets.START, 0, false, "", 0);
         var rows = mythic.apply(session);
         helper.assertTrue(rows.size() == 3 && !rows.getFirst().buttons().isEmpty()
@@ -388,7 +413,8 @@ final class MythicChecks {
                 && mythic.apply(session).stream().flatMap(row -> row.buttons().stream()).noneMatch(button ->
                 button.label().equals("socket") || button.label().equals("improve")), "four fixed sockets even on a legacy module");
         var groupRow = groupedRows.stream().filter(r -> r.title().getString().startsWith("▸ ")).findFirst();
-        helper.assertTrue(groupRow.isPresent(), "multi-purity gem is grouped by type");
+        helper.assertTrue(groupRow.isPresent() && MythicIntegration.gemId(groupRow.get().iconStack()).equals(oId),
+                "gem group shows the highest purity");
         helper.assertTrue(config.actions.get(groupRow.get().action()).test(press), "expand gem type group");
 
         String sixthName = compatibleGems.get(5).getHoverName().getString();
@@ -396,6 +422,8 @@ final class MythicChecks {
                 .filter(r -> r.title().getString().startsWith("  ") && r.title().getString().contains(sixthName))
                 .findFirst().orElseThrow();
         var slots = otherRow.buttons().stream().filter(button -> button.label().equals("slot")).toList();
+        helper.assertTrue(ItemStack.isSameItemSameComponents(otherRow.iconStack(), compatibleGems.get(5)),
+                "expanded gem shows its own purity");
         helper.assertTrue(slots.size() == 4 && slots.stream().allMatch(PhasePackets.Button::menu)
                 && otherRow.buttons().stream().noneMatch(button -> button.label().equals("socket_gem")),
                 "full sockets offer a slot menu");
