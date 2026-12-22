@@ -540,8 +540,8 @@ public final class MythicIntegration {
                 var current = affix(form, key, rank);
                 var upgraded = affix(form, key, rank + 1);
                 if (current == null || upgraded == null) continue;
-                preview.append("\n").append(current.getDescription()).append(" → ")
-                        .append(upgraded.getDescription());
+                preview.append("\n").append(current.getAugmentingText()).append(" → ")
+                        .append(upgraded.getAugmentingText());
             }
             if (!s.confirm("strength", preview)) return false;
             if (insufficient) {
@@ -586,7 +586,7 @@ public final class MythicIntegration {
         int free = 0;
         while (free < sockets && config.containsKey("gem/" + free)) free++;
         boolean full = free == sockets;
-        menu.line(page, "gems", Items.HOPPER, tr("gem_filter")).hint(tr("gem_filter_hint"))
+        menu.line(page, "gems", Items.HOPPER, tr("gem_filter"))
                 .check(s.filterCompatibleGems)
                 .click(r -> { s.filterCompatibleGems = !s.filterCompatibleGems; return true; }).add();
         for (var groupEntry : byType.entrySet()) {
@@ -659,7 +659,8 @@ public final class MythicIntegration {
         var enabled = config.entrySet().stream().filter(entry -> entry.getKey().startsWith("affix/"))
                 .map(entry -> affix(form, entry.getKey(), selectedRank(entry.getValue(), maximum)))
                 .filter(java.util.Objects::nonNull).toList();
-        if (!s.wheel) menu.line(Page.MYTHIC, "affix", module.getItem(), tr("affix_slots", enabled.size(), capacity)).add();
+        if (!s.wheel) menu.line(Page.MYTHIC, "affix", module.getItem(), tr("affix_slots", enabled.size(), capacity))
+                .hint(tr("affix_level_hint", maximum)).add();
         for (var id : AffixRegistry.INSTANCE.getKeys().stream().sorted().toList()) {
             String key = "affix/" + id;
             boolean on = config.containsKey(key);
@@ -676,8 +677,7 @@ public final class MythicIntegration {
                     .append(instance.getName(true));
             if (on) title.append(" · ").append(tr("affix_rank", rank, maximum));
             var member = new PhaseActions.Switch(gear, key, title, on);
-            var hint = instance.getDescription().copy().append("\n")
-                    .append(tr("affix_level_hint", maximum));
+            var hint = Component.empty().append(instance.getAugmentingText());
             Predicate<Request> choose = r -> {
                 String input = r.input().strip();
                 boolean explicitRank = input.matches("[1-5]");
@@ -726,8 +726,11 @@ public final class MythicIntegration {
                 return save(s, setup, next);
             };
             boolean crowded = !on && limit > 1 && selected.size() >= limit;
-            if (crowded) for (int n = 0; n < selected.size(); n++)
-                hint.append("\n" + (n + 1) + " · ").append(selected.get(n).getName(true));
+            if (crowded) {
+                hint.append("\n").append(tr("replace_affix").copy().withStyle(style -> style.withColor(0xA8E2FF)));
+                for (int n = 0; n < selected.size(); n++)
+                    hint.append("\n" + (n + 1) + " · ").append(selected.get(n).getName(true));
+            }
             var line = menu.line(Page.MYTHIC, "affix", module.getItem(), title).hint(hint)
                     .click(r -> choose.test(with(r, "")));
             for (int n = 1; n <= maximum; n++) {

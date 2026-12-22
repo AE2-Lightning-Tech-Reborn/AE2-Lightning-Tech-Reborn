@@ -134,7 +134,10 @@ public final class PhaseActions {
 
         Component detail() {
             var text = Component.empty();
-            for (var line : missing) text.append(line).append("\n");
+            for (int i = 0; i < missing.size(); i++) {
+                if (i > 0) text.append("\n");
+                text.append(missing.get(i));
+            }
             return text;
         }
     }

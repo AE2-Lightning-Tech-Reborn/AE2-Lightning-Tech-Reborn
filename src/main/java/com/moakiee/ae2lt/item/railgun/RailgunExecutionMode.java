@@ -50,6 +50,16 @@ public enum RailgunExecutionMode implements StringRepresentable {
         return "ae2lt.railgun.config.overload_execution_mode." + serializedName;
     }
 
+    public String tooltipKey(boolean chargedSplash) {
+        return switch (this) {
+            case PERCENTAGE -> "ae2lt.railgun.percentage.tooltip";
+            case OFF -> "ae2lt.railgun.config.execution_off.tooltip";
+            case NORMAL, FORCED -> chargedSplash
+                    ? "ae2lt.railgun.config.execution_area.tooltip"
+                    : "ae2lt.railgun.config.execution_direct.tooltip";
+        };
+    }
+
     @Override
     public String getSerializedName() {
         return serializedName;

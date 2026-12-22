@@ -167,12 +167,21 @@ final class PhaseRows {
         int shortcutIndex = 0;
         for (String key : profile.wheel) {
             var row = shortcuts.get(key);
-            String prefix = ++shortcutIndex + "  ";
-            var line = row == null
-                    ? line(Page.WHEEL, "wheel", Items.BARRIER, Component.literal(prefix + key)).hint(tr("missing")).state(-1)
-                    : line(Page.WHEEL, "wheel", row.icon(), Component.literal(prefix).append(row.title()))
-                            .hint(row.hint()).state(row.state());
-            if (row != null) line.click = row.click();
+            var title = Component.literal(++shortcutIndex + "  ");
+            Line line;
+            if (row == null) {
+                title.append(key.startsWith("s:") ? describeMember(key.substring(2)) : Component.literal(key));
+                line = line(Page.WHEEL, "wheel", Items.BARRIER, title).hint(tr("missing")).state(-1);
+            } else {
+                line = line(Page.WHEEL, "wheel", row.icon(), title.append(row.title())).hint(row.hint()).state(row.state());
+                line.click = row.click();
+                var member = key.startsWith("s:") ? switches.get(key.substring(2)) : null;
+                if (member != null) {
+                    var hint = Component.empty().append(member.gear().item().getDescription().copy().withStyle(STYLE_GEAR));
+                    if (!row.hint().getString().isBlank()) hint.append("\n").append(row.hint());
+                    line.hint(hint);
+                }
+            }
             if (!s.wheel) line.button(pin(key));
             line.move(r -> move(profile.wheel, key, r.position()))
                     .button("unpin", r -> profile.wheel.remove(key)).add();
@@ -402,9 +411,9 @@ final class PhaseRows {
 
     /** Phases travel as text on the clipboard; no item changes hands. */
     private void share() {
-        line(Page.SHARE, "share", Items.BOOK, tr("all_export")).hint(tr("share_hint"))
+        line(Page.SHARE, "share", Items.BOOK, tr("all_export"))
                 .click(r -> PhaseExchange.export(s, profile.presets, true)).add();
-        line(Page.SHARE, "share", Items.WRITABLE_BOOK, tr("custom_export")).hint(tr("share_hint"))
+        line(Page.SHARE, "share", Items.WRITABLE_BOOK, tr("custom_export"))
                 .click(Input.NAME, r -> !profile.custom.isEmpty() && PhaseExchange.export(s, List.of(new Preset(
                         r.input().isBlank() || r.input().length() > 32 ? "Custom" : r.input().strip(), s.gear,
                         profile.custom)), false)).add();
@@ -573,7 +582,7 @@ final class PhaseRows {
         var tool = old.tool();
         minimumA = PhaseResolver.minimumA(ctx);
         line(Page.MINING, "time", Items.CLOCK, tr("time", ToolSettings.formatA(Math.max(tool.a(), minimumA)), tool.b()))
-                .hint(tr("time_hint")).check(minimumA == 0)
+                .check(minimumA == 0)
                 .click(Input.TIME, r -> {
                     if (!old.equals(ctx.current(Gear.TOOL))) return false;
                     var next = tool.parseTime(r.input(), PhaseResolver.minimumA(ctx));
@@ -591,7 +600,7 @@ final class PhaseRows {
                 boolean on = order.contains(form);
                 var title = form.title().copy();
                 if (on) title = Component.literal((order.indexOf(form) + 1) + " · ").append(title);
-                var line = line(Page.FORMS, mining ? "mine" : "use", form.item(), title).hint(tr("priority_hint"))
+                var line = line(Page.FORMS, mining ? "mine" : "use", form.item(), title)
                         .check(on).click(r -> reorder(mining, form, 0, old));
                 if (on) line.move(r -> r.position() != 0 && reorder(mining, form, r.position(), old));
                 line.add();
@@ -645,7 +654,8 @@ final class PhaseRows {
                     ? gun.executionMode().forMultidimensional() : gun.executionMode();
             var next = mode.next(modules.hasOverloadExecution() && !modules.hasMultidimensionalExecution());
             line(Page.MODULES, "gun", Gear.GUN.item(), tr("summary.execution"))
-                    .value(Component.translatable(mode.translationKey())).hint(tr("gun_hint")).click(request -> {
+                    .value(Component.translatable(mode.translationKey()))
+                    .hint(Component.translatable(mode.tooltipKey(gun.chargedSplash()))).click(request -> {
                         if (!setGun(gun.withExecutionMode(next))) return false;
                         if (gun.executionMode() == RailgunExecutionMode.PERCENTAGE || next == RailgunExecutionMode.PERCENTAGE)
                             OverloadExecutionService.clearTrackedTargets(stack);
@@ -655,8 +665,13 @@ final class PhaseRows {
     }
 
     private void gun(String name, boolean on, RailgunSettings next) {
-        line(Page.MODULES, "gun", Gear.GUN.item(), tr("summary." + name)).hint(tr("gun_hint")).check(on).state(on ? 1 : 0)
-                .click(r -> setGun(next)).add();
+        var line = line(Page.MODULES, "gun", Gear.GUN.item(), tr("summary." + name));
+        switch (name) {
+            case "chain" -> line.hint(Component.translatable("ae2lt.railgun.config.chain_damage.tooltip"));
+            case "splash" -> line.hint(Component.translatable("ae2lt.railgun.config.charged_splash.tooltip"));
+            case "beam" -> line.hint(tr("beam_hint"));
+        }
+        line.check(on).state(on ? 1 : 0).click(r -> setGun(next)).add();
     }
 
     private boolean setGun(RailgunSettings next) {
@@ -691,15 +706,14 @@ final class PhaseRows {
             if (!option.editable() || option.kind() == CelestweaveArmorSubmoduleOptionUi.Kind.READ_ONLY) continue;
             var config = configs.stream().filter(entry -> entry.key().equals(option.key())).findFirst().orElse(null);
             if (config == null || !config.editable()) continue;
-            var hint = option.hint() == null ? tr("option_hint").copy() : option.hint().copy();
-            if (!member.on()) hint.append("\n").append(tr("module_pending"));
             var child = line(Page.MODULES, "modules", installed.stack().getItem(), option.label())
-                    .module(member.id(), option.key()).value(option.value()).hint(hint).click(request -> {
+                    .module(member.id(), option.key()).value(option.value()).click(request -> {
                         var next = request.position() < 0 ? config.previousValue() : config.nextValue();
                         if (next == null) return false;
                         var changed = withOption(ctx.current(gear), family + "/" + config.key(), next.toString());
                         return ctx.edit(Map.of(gear, changed));
                     });
+            if (option.hint() != null) child.hint(option.hint());
             if (option.kind() == CelestweaveArmorSubmoduleOptionUi.Kind.BOOLEAN)
                 child.check(ByteTag.valueOf(true).equals(config.value()));
             child.add();
@@ -758,11 +772,11 @@ final class PhaseRows {
             Enchantment enchantment = local ? localIndex.get(member.key().substring(1)) : index.get(member.key());
             boolean active = enchantment != null
                     && PhaseEnchantments.supports(gear, ctx.current(gear).tool().form(), enchantment);
-            var hint = gear.item().getDescription().copy();
-            if (!local && enchantment != null) hint.append(" · ").append(tr("max", enchantment.getMaxLevel()));
-            if (!toggle.disabled().isEmpty()) {
-                hint.append("\n").append(tr("disable"));
-                toggle.disabled().forEach(name -> hint.append(name).append(" "));
+            var hint = Component.empty();
+            if (!local && enchantment != null) hint.append(tr("max", enchantment.getMaxLevel()).copy().withStyle(STYLE_KEY));
+            if (active && !toggle.disabled().isEmpty()) {
+                if (!hint.getSiblings().isEmpty()) hint.append("\n");
+                hint.append(disabledNotice(toggle.disabled()));
             }
             var title = member.name().copy();
             if (!active || local && member.on() && !PhaseEnchantments.index(PhaseEnchantments.effective(
@@ -779,11 +793,7 @@ final class PhaseRows {
                     local ? ModItems.ENCHANTMENT_MODULE.get() : Items.ENCHANTED_BOOK, title)
                     .hint(hint).click(request -> {
                         if (!toggle.possible() || !ctx.edit(toggle.changes())) return false;
-                        if (!toggle.disabled().isEmpty()) {
-                            var notice = tr("disable").copy();
-                            toggle.disabled().forEach(name -> notice.append(name).append(" "));
-                            s.status = notice;
-                        }
+                        if (!toggle.disabled().isEmpty()) s.status = disabledNotice(toggle.disabled());
                         return true;
                     });
             if (!s.wheel && gear == s.gear) {
@@ -824,8 +834,7 @@ final class PhaseRows {
         }
         if (!s.wheel && ctx.usable(s.gear) && ctx.stock(s.gear).stream().anyMatch(item -> item.is(ModItems.ENCHANTMENT_MODULE.get()))
                 && rows.stream().noneMatch(row -> row.page() == Page.ENCHANT))
-            line(Page.ENCHANT, enchantmentSource(s.gear), Items.ENCHANTED_BOOK, tr("no_books"))
-                    .hint(tr("empty")).add();
+            line(Page.ENCHANT, enchantmentSource(s.gear), Items.ENCHANTED_BOOK, tr("no_books")).add();
     }
 
     private boolean membership(Switch member, String input) {
@@ -882,6 +891,15 @@ final class PhaseRows {
                 ? Component.translatable(enchant.getDescriptionId()) : Component.literal(enchantId));
     }
 
+    private static Component disabledNotice(List<Component> effects) {
+        var text = tr("disable").copy().withStyle(STYLE_WARN);
+        for (int i = 0; i < effects.size(); i++) {
+            if (i > 0) text.append(" · ");
+            text.append(effects.get(i));
+        }
+        return text;
+    }
+
     private void groups() {
         for (var entry : profile.groups.entrySet()) {
             var ids = entry.getValue();
@@ -889,13 +907,20 @@ final class PhaseRows {
             String name = entry.getKey();
             String key = "g:" + name;
             boolean all = toggle.on() == ids.size();
-            var hint = tr(all ? "turn_off" : "turn_on").copy();
+            var hint = Component.empty();
+            if (toggle.possible()) {
+                hint.append(tr(all ? "turn_off" : "turn_on").copy().withStyle(STYLE_GEAR));
+                if (!toggle.disabled().isEmpty()) hint.append("\n").append(disabledNotice(toggle.disabled()));
+            } else {
+                hint.append(tr("group_unavailable").copy().withStyle(STYLE_WARN));
+            }
+            var members = new LinkedHashMap<Gear, List<Component>>();
             for (var id : ids) {
                 var member = switches.get(id);
-                if (member == null) hint.append("\n").append(describeMember(id));
-                else hint.append("\n").append(member.gear().item().getDescription()).append(" · ").append(member.name());
+                if (member == null) hint.append("\n").append(describeMember(id).copy().withStyle(STYLE_WARN));
+                else members.computeIfAbsent(member.gear(), ignored -> new ArrayList<>()).add(member.name());
             }
-            toggle.disabled().forEach(c -> hint.append("\n").append(tr("disable")).append(c));
+            members.forEach((gear, names) -> appendJoinedRow(hint, gear.item().getDescription(), names, STYLE_VALUE));
             var line = line(Page.GROUPS, "groups", Items.REDSTONE_TORCH,
                     Component.literal(name + "  " + toggle.on() + "/" + ids.size())).hint(hint)
                     .state(!toggle.possible() ? -1 : all ? 1 : 0)
