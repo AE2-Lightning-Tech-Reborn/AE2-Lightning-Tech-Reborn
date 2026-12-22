@@ -384,13 +384,7 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
         String hint = switch (hovered) {
             case RAILGUN_SETTING_CHAIN_DAMAGE -> "ae2lt.railgun.config.chain_damage.tooltip";
             case RAILGUN_SETTING_CHARGED_SPLASH -> "ae2lt.railgun.config.charged_splash.tooltip";
-            case RAILGUN_SETTING_EXECUTION_MODE -> switch (menu.getExecutionMode()) {
-                case PERCENTAGE -> "ae2lt.railgun.percentage.tooltip";
-                case OFF -> "ae2lt.railgun.config.execution_off.tooltip";
-                case NORMAL, FORCED -> menu.isChargedSplash()
-                        ? "ae2lt.railgun.config.execution_area.tooltip"
-                        : "ae2lt.railgun.config.execution_direct.tooltip";
-            };
+            case RAILGUN_SETTING_EXECUTION_MODE -> menu.getExecutionMode().tooltipKey(menu.isChargedSplash());
             default -> null;
         };
         if (hint != null) {

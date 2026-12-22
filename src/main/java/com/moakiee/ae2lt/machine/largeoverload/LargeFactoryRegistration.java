@@ -44,7 +44,23 @@ public final class LargeFactoryRegistration {
                 return new LargeFactoryPartBlock(properties, component);
             });
             PARTS.put(component, block);
-            ITEMS.register(name, id -> new BlockItem(block.get(), new Item.Properties().setId(net.minecraft.resources.ResourceKey.create(Registries.ITEM, id)).useBlockDescriptionPrefix()));
+            ITEMS.register(name, id -> {
+                var itemProps = new Item.Properties().setId(net.minecraft.resources.ResourceKey.create(Registries.ITEM, id)).useBlockDescriptionPrefix();
+                if (component == LargeFactoryComponent.CONTROLLER) {
+                    return new BlockItem(block.get(), itemProps) {
+                        @Override
+                        public void appendHoverText(net.minecraft.world.item.ItemStack stack, Item.TooltipContext context,
+                                                    net.minecraft.world.item.component.TooltipDisplay display,
+                                                    java.util.function.Consumer<net.minecraft.network.chat.Component> lines,
+                                                    net.minecraft.world.item.TooltipFlag flag) {
+                            super.appendHoverText(stack, context, display, lines, flag);
+                            lines.accept(net.minecraft.network.chat.Component.translatable("tooltip.ae2lt.experimental")
+                                    .withStyle(net.minecraft.ChatFormatting.GOLD));
+                        }
+                    };
+                }
+                return new BlockItem(block.get(), itemProps);
+            });
         }
         for (var process : LargeFactoryRecipeAccess.Process.values()) if (!process.base() && process != LargeFactoryRecipeAccess.Process.FIRMAMENT) {
             PROCESS_CORES.put(process, ITEMS.register("large_factory_" + process.name().toLowerCase(java.util.Locale.ROOT) + "_process_core",

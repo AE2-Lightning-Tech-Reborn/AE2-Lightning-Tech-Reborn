@@ -38,7 +38,7 @@ The **Electromagnetic Railgun** is a network-bound modular weapon offering conti
 | Beam Mode | Default Per Pulse (Every 2 Ticks) | Lightning Cost | Requirement |
 |-----------|----------------------------------:|----------------|-------------|
 | **Standard Beam** | 20 base damage · 400 FE | 1 High Voltage prepaid per 8 consecutive pulses | Ultimate Overload Core installed |
-| **EHV Beam** | 200 base damage · 4,000 FE | 16 Extreme High Voltage per pulse | **Extreme High Voltage Beam Module** installed and toggled on in **Overload Device** (uses Overload Core substitution if EHV is low; halts if resources run out) |
+| **EHV Beam** | 200 base damage · 4,000 FE | 16 Extreme High Voltage per pulse | **Extreme High Voltage Beam Module** installed and toggled on in **Equipment Settings** (uses Overload Core substitution if EHV is low; halts if resources run out) |
 
 Releasing and pressing Attack starts a new payment cycle.
 
@@ -67,12 +67,31 @@ Base capacity is **1,000,000 FE**, expanding to **100,000,000**, **500,000,000**
 | Module | Max | Effect |
 |--------|----:|--------|
 | **Overload Core Module** | 1 | Unlocks charged shots and 16:1 EHV substitution |
-| **Extreme High Voltage Beam Module** | 1 | Enables EHV Beam toggle in the **Overload Device** menu |
+| **Extreme High Voltage Beam Module** | 1 | Enables EHV Beam toggle in **Equipment Settings** |
 | **Overload Compute Module** | 2 | Enhances chaining and targeting behavior |
 | **Overload Acceleration Module** | 2 | Reduces charge duration |
 | **Overload Range Module** | 2 | Extends effective range beyond the 64-block base |
-| **Overload Execution / Multidimensional Execution Module** | Exclusive (1 of 2) | Select execution mode in **Overload Device**: **Overload Execution** in Percentage mode adds **5% / 10% / 20%** max-HP bonus damage across EHV1/EHV2/EHV3 (subject to standard damage resolution and extra FE); **Multidimensional Execution** has no percentage tiers, upgrades execution behavior, and preserves original firing costs |
+| **Overload Execution / Multidimensional Execution Module** | Exclusive (1 of 2) | Select execution mode in **Equipment Settings**: **Overload Execution** in Percentage mode adds **5% / 10% / 20%** max-HP bonus damage across EHV1/EHV2/EHV3 (subject to standard damage resolution and extra FE); **Multidimensional Execution** has no percentage tiers, upgrades execution behavior, and preserves original firing costs |
+| **Enchantment Module** | 1 | Stores enchanted books and toggles individual enchantments (**Looting** only for Railgun); once installed, blocks Enchanting Tables, Anvil book combining, and Grindstones (Anvil renaming with an empty right slot still works) |
+| **Phase Module** | 1 | Links to a [Phase Device Workbench](devices-index.md) bank to project shared modules, enchantments, and upgrades; mutually exclusive with other physical modules (keeps the Ultimate Overload Core) |
+
+<OptionalSection modId="apotheosis">
+### Mythic Enhancement (Apotheosis)
+
+With Apotheosis installed, both the standalone Railgun and Tiangong's Railgun form support the <ItemLink id="ae2lt:mythic_module" /> (mapped to the melee loot category):
+
+* Supports compatible gems and raycast-integrated affixes: **attack damage attributes (Violent / Murderous)**, **Executing**, and **Telepathic** (requires mainhand).
+* Blocked from Apotheosis Reforging, Augmenting, Salvaging, and Smithing recipes. See [Tiangong](tiangong.md) for module enhancement and sigil rules.
+</OptionalSection>
+
+## Tiangong Railgun Form
+
+Installing a <ItemLink id="ae2lt:railgun_form_module" /> on [Tiangong](tiangong.md) unlocks Railgun form using the same beam, charging, recoil, and energy mechanics:
+
+* The form module includes built-in **Overload Core** functionality, while Tiangong still requires an **Ultimate Overload Core** and ME network binding.
+* The FE buffer, network binding, and firing toggles remain stored on Tiangong itself.
+* Other railgun modules and energy modules cannot be installed directly on Tiangong; link it with a **Phase Module** to project them from a phase bank.
 
 ## Configuration & Safety Toggles
 
-Damage multipliers, PvP rules, terrain destruction, and chaining limits are governed jointly by **server configuration** and your local switches inside **Overload Device** (<KeyBind id="key.ae2lt.open_config" />). Beams, charged impacts, chaining, and execution each evaluate their own range and cost rules independently.
+Damage multipliers, PvP rules, terrain destruction, and chaining limits are governed jointly by **server configuration** and your local switches inside **Equipment Settings** (<KeyBind id="key.ae2lt.open_config" />). Beams, charged impacts, chaining, and execution each evaluate their own range and cost rules independently.
