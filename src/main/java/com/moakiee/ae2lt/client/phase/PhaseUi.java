@@ -96,17 +96,32 @@ public final class PhaseUi {
     }
 
     public void tooltip(GuiGraphics graphics) {
+        tooltip(graphics, false);
+    }
+
+    void tooltip(GuiGraphics graphics, boolean canRead) {
         var hit = under(mouseX, mouseY);
         if (hit == null || hit.tip() == null || hit.tip().getString().isBlank()) return;
-        var lines = font.split(hit.tip(), Math.min(238, graphics.guiWidth() - 18));
-        if (lines.size() > 8) {
-            lines = new ArrayList<>(lines.subList(0, 7));
-            lines.add(PhaseScreen.tr("ui.read_more").getVisualOrderText());
-        }
         var box = hit.box();
+        int below = box.getY() + box.getHeight();
+        int room = Math.max(box.getY(), graphics.guiHeight() - below);
+        int limit = Math.clamp((room - 12) / 10, 2, 7);
+        int maxWidth = Math.min(238, graphics.guiWidth() - 18);
+        var lines = font.split(hit.tip(), maxWidth);
+        if (lines.size() == 2 && font.width(lines.getLast()) < maxWidth / 3 && !hit.tip().getString().contains("\n")) {
+            int balancedWidth = (font.width(lines.getFirst()) + font.width(lines.getLast())) / 2 + 10;
+            var balanced = font.split(hit.tip(), balancedWidth);
+            if (balanced.size() == 2) lines = balanced;
+        }
+        if (canRead && lines.size() > limit) {
+            lines = new ArrayList<>(lines.subList(0, limit - 1));
+            lines.add(PhaseScreen.tr("ui.read_more").copy().withColor(ACCENT & 0xffffff).getVisualOrderText());
+        }
         graphics.renderTooltip(font, lines, (width, height, pointerX, pointerY, tipWidth, tipHeight) -> {
-            int left = Math.clamp(pointerX + 9, 5, Math.max(5, width - tipWidth - 5));
-            int top = box.getY() + box.getHeight() + 6;
+            int left = pointerX + 10;
+            if (left + tipWidth > width - 5) left = pointerX - tipWidth - 10;
+            left = Math.clamp(left, 5, Math.max(5, width - tipWidth - 5));
+            int top = below + 6;
             if (top + tipHeight > height - 5) top = Math.max(5, box.getY() - tipHeight - 6);
             return new Vector2i(left, top);
         }, mouseX, mouseY);
@@ -165,6 +180,10 @@ public final class PhaseUi {
         String ellipsis = "…";
         if (width < font.width(ellipsis)) return "";
         return font.plainSubstrByWidth(value, width - font.width(ellipsis)) + ellipsis;
+    }
+
+    Component overflowTip(Component label, int width) {
+        return font.width(label) > width || label.getString().contains("\n") ? label : null;
     }
 
     public void text(GuiGraphics graphics, Component text, int left, int top, int width, int color) {

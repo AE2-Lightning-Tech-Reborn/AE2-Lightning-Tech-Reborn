@@ -338,6 +338,11 @@ final class MythicChecks {
         helper.assertTrue(chosen.stream().anyMatch(row -> row.section().equals("affix")
                 && row.buttons().stream().anyMatch(button -> button.label().equals("rank") && button.menu())),
                 "affix ranks are menu entries");
+        var attribute = chosen.stream().filter(row -> row.section().equals("affix") && row.check() == 1)
+                .findFirst().orElseThrow();
+        helper.assertTrue(!attribute.hint().getString().isBlank()
+                && !attribute.hint().toString().contains("ae2lt.phase.affix_level_hint"),
+                "attribute affix shows its numeric effect without the shared rank instructions");
         var sigil = Apoth.Items.SIGIL_OF_ENHANCEMENT.value();
         var inventory = player.getInventory();
         inventory.setItem(10, new ItemStack(sigil, 32));

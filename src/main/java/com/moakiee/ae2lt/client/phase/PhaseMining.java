@@ -217,7 +217,8 @@ final class PhaseMining {
         } else {
             ui.text(graphics, label, left + 7, top + 5, width - limitsW - 20, PhaseUi.TEXT);
         }
-        if (row != null) ui.area("parameter:" + parameter.key, left + 5, top + 2, width - 10, 14, null, row.hint());
+        if (row != null) ui.area("parameter:" + parameter.key, left + 5, top + 2, width - 10, 14, null,
+                tr("ui." + parameter.key + "_hint"));
         graphics.drawString(ui.font, limits, left + width - limitsW - 7, top + 5, PhaseUi.MUTED, false);
         int center = top + 18 + (height - 18) / 2;
         parameter.trackLeft = left + 10;

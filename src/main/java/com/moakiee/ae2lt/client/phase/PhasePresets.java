@@ -133,7 +133,7 @@ final class PhasePresets {
                 selected = lastClick = row;
                 lastTime = now;
             }
-        }, ui.font.width(row.title()) > room - 24 ? row.title() : null);
+        }, ui.overflowTip(row.title(), room - 24));
         if (menu) {
             int anchor = left + width - 20;
             ui.button(graphics, "menu:" + name, anchor, top + 2, 18, Component.literal("…"), false, () -> {
@@ -155,7 +155,7 @@ final class PhasePresets {
         ui.text(graphics, badge, left + width - badgeWidth - 2, top + 6, badgeWidth - 3,
                 row.state() < 0 ? PhaseUi.WARNING : row.state() > 0 ? PhaseUi.ACTIVE : PhaseUi.ACCENT);
         ui.text(graphics, row.title(), left + 23, top + 6, width - badgeWidth - 28, PhaseUi.TEXT);
-        ui.area("preview", left, top, width, PhaseUi.ROW, null, row.title());
+        ui.area("preview", left, top, width, PhaseUi.ROW, null, ui.overflowTip(row.title(), width - badgeWidth - 28));
         var actions = row.buttons().stream().filter(button -> !button.menu()).toList();
         int bottom = top + height - PhaseUi.BUTTON;
         int actionTop = actions.isEmpty() ? bottom : bottom - PhaseUi.BUTTON - 3;
@@ -239,7 +239,7 @@ final class PhasePresets {
         ui.text(graphics, tr("ui.icon"), left + 10, top + 52, 61, ui.dark);
         var scope = tr("section.scope");
         ui.text(graphics, scope, left + 10, top + 79, 61, ui.dark);
-        ui.area("scopeLabel", left + 9, top + 74, 62, 18, null, scope.copy().append("\n").append(tr("scope_hint")));
+        ui.area("scopeLabel", left + 9, top + 74, 62, 18, null, tr("scope_hint"));
         for (int index = 0; index < draft.icons.size(); index++) {
             int option = index;
             var slot = draft.icons.get(index);

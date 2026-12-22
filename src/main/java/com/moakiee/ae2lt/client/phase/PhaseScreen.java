@@ -475,7 +475,7 @@ final class PhaseScreen extends Screen {
             int size = Math.min(contentWidth / 3, font.width(label) + 14);
             int sourceWidth = contentWidth - size - 5;
             ui.text(graphics, status.title(), contentLeft, line + 26, sourceWidth, ui.dark);
-            ui.area("source", contentLeft, line + 22, sourceWidth, 16, null, status.title());
+            ui.area("source", contentLeft, line + 22, sourceWidth, 16, null, ui.overflowTip(status.title(), sourceWidth));
             ui.button(graphics, "status", contentLeft + contentWidth - size, line + 22, size, label, false, () -> {
                 reading = status.hint();
                 dialogScroll.setCurrentScroll(0);
@@ -495,7 +495,7 @@ final class PhaseScreen extends Screen {
         String right = ui.fit(corner, panelWidth - headingWidth - 30);
         int offset = left + panelWidth - font.width(right) - 9;
         graphics.drawString(font, right, offset, top + 8, ui.dark, false);
-        ui.area("bank", offset, top + 5, font.width(right), 14, null, corner);
+        ui.area("bank", offset, top + 5, font.width(right), 14, null, ui.overflowTip(corner, panelWidth - headingWidth - 30));
         ui.rule(graphics, left + 8, top + 20, panelWidth - 16);
     }
 
@@ -515,6 +515,7 @@ final class PhaseScreen extends Screen {
         boolean result = (view.failed() || statusTicks > 0) && !view.status().getString().isBlank();
         boolean failed = note != null || result && view.failed();
         var status = note != null ? note : result ? view.status() : page == Page.MINING ? tr("ui.formula")
+                : page == Page.MODULES && view.rows().stream().anyMatch(row -> row.section().equals("gun")) ? tr("footer_gun")
                 : tr("footer_" + page.name().toLowerCase(Locale.ROOT));
         int line = top + panelHeight - 23;
         int color = failed ? ui.error : result ? 0xff245f3e : ui.dark;
@@ -522,7 +523,7 @@ final class PhaseScreen extends Screen {
         bar.draw(graphics, contentLeft, line + 3, 2, 10);
         ui.text(graphics, status, contentLeft + 6, line + 4, contentWidth - 7, color);
         ui.area("footer", contentLeft, line, contentWidth, 16, null,
-                font.width(status) > contentWidth - 7 || status.getString().contains("\n") ? status : null);
+                ui.overflowTip(status, contentWidth - 7));
     }
 
     @Override
@@ -555,7 +556,7 @@ final class PhaseScreen extends Screen {
             else message(graphics);
             if (!pending) ui.tooltip(graphics);
             graphics.pose().popPose();
-        } else if (!pending) ui.tooltip(graphics);
+        } else if (!pending) ui.tooltip(graphics, true);
     }
 
     private void choices(GuiGraphics graphics, int line, Component accept, Runnable confirm, Runnable cancel) {
@@ -641,8 +642,10 @@ final class PhaseScreen extends Screen {
                     ? (hover ? PhaseUi.WARNING_LIGHT : PhaseUi.WARNING)
                     : (hover ? PhaseUi.INK : PhaseUi.TEXT);
             ui.text(graphics, label(button), start + 8, at + (itemHeight - 8) / 2, menuWidth - 22, textColor);
+            var tip = button.label().equals("malice_on") ? tr("malice_effect")
+                    : ui.overflowTip(label(button), menuWidth - 22);
             ui.area("m:" + button.label() + (button.position() == 0 ? "" : button.position()), start, at,
-                    menuWidth, itemHeight, () -> press(button), null);
+                    menuWidth, itemHeight, () -> press(button), tip);
         }
     }
 

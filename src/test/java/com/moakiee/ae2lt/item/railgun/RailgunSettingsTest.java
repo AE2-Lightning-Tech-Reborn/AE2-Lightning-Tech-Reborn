@@ -44,6 +44,16 @@ class RailgunSettingsTest {
     }
 
     @Test
+    void executionTooltipFollowsModeAndSplashSetting() {
+        for (var mode : new RailgunExecutionMode[] {RailgunExecutionMode.NORMAL, RailgunExecutionMode.FORCED}) {
+            assertEquals("ae2lt.railgun.config.execution_area.tooltip", mode.tooltipKey(true));
+            assertEquals("ae2lt.railgun.config.execution_direct.tooltip", mode.tooltipKey(false));
+        }
+        assertEquals("ae2lt.railgun.config.execution_off.tooltip", RailgunExecutionMode.OFF.tooltipKey(true));
+        assertEquals("ae2lt.railgun.percentage.tooltip", RailgunExecutionMode.PERCENTAGE.tooltipKey(false));
+    }
+
+    @Test
     void legacyBooleanExecutionSettingMigratesWithoutChangingBehavior() {
         RailgunSettings legacyNormal = RailgunSettings.CODEC.parse(
                 JsonOps.INSTANCE,
