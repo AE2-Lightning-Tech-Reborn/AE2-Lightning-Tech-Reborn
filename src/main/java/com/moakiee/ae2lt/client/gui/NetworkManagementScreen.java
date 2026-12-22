@@ -366,7 +366,7 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
         int footerTop = configureButton.getY() - oy;
         int selectionBoxWidth = 138;
         if (selectedRow != null) {
-            graphics.fill(9, footerTop + 5, 14, footerTop + 10, 0xFF1864AB);
+            GuiSprite.COMMON_ACCENT_BLUE.draw(graphics, 9, footerTop + 5, 5, 5);
             graphics.text(font, fit(selectionLabel, selectionBoxWidth - 14), 18, footerTop + 4, textColor(), false);
         } else {
             graphics.text(font, fit(selectionLabel, selectionBoxWidth - 4), 9, footerTop + 4, textColor(), false);
@@ -454,7 +454,7 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
             boolean rowSelected = row.id().equals(selected);
             var background = rowSelected
                     ? (hovered ? GuiSprite.NETWORK_ROW_SELECTED_HOVER : GuiSprite.NETWORK_ROW_SELECTED)
-                    : (hovered ? GuiSprite.NETWORK_ROW_HOVER : GuiSprite.NETWORK_ROW_NORMAL);
+                    : (hovered ? GuiSprite.COMMON_ROW_HOVER : GuiSprite.COMMON_ROW_NORMAL);
             background.draw(graphics, x, y, width, height);
 
             boolean tree = displayedView != null && displayedView.mode() != ManagementMode.ENERGY && displayedView.grouped();
@@ -463,8 +463,8 @@ public final class NetworkManagementScreen extends AEBaseScreen<NetworkManagemen
             if (row.group()) {
                 appeng.client.gui.style.Blitter.icon(row.state().equals("expanded") ? Icon.ARROW_DOWN : Icon.ARROW_RIGHT).dest(x + 1, y + 2).blit(graphics);
             } else if (tree) {
-                graphics.fill(x + 15, y + 2, x + 16, y + height - 2, COL_MUTED);
-                graphics.fill(x + 15, y + 11, x + 21, y + 12, COL_MUTED);
+                GuiSprite.COMMON_ACCENT_GRAY.draw(graphics, x + 15, y + 2, 1, height - 4);
+                GuiSprite.COMMON_ACCENT_GRAY.draw(graphics, x + 15, y + 11, 6, 1);
             }
             var item = BuiltInRegistries.ITEM.getValue(Identifier.parse(row.target().type()));
             if (item != net.minecraft.world.item.Items.AIR) graphics.item(new ItemStack(item), iconX, y + 2);

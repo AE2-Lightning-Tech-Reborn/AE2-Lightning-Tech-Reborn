@@ -1,24 +1,20 @@
 package com.moakiee.ae2lt.client.tianshu;
 
 import appeng.client.gui.me.common.TerminalSettingsScreen;
-import appeng.util.Icon;
-import appeng.client.gui.widgets.IconButton;
 import appeng.client.gui.widgets.OpenGuideButton;
 import appeng.items.tools.GuideItem;
 import guideme.GuidesCommon;
 import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.client.widgets.ItemIconButton;
 import com.moakiee.ae2lt.menu.TianshuMaintenanceMenu;
 import com.moakiee.ae2lt.mixin.client.AEBaseScreenAccessor;
 import com.moakiee.ae2lt.mixin.client.VerticalButtonBarAccessor;
 import com.moakiee.ae2lt.registry.ModItems;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.Item;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ScreenEvent;
-
-import java.util.List;
 
 @EventBusSubscriber(modid = AE2LightningTech.MODID, value = Dist.CLIENT)
 public final class TianshuTerminalSettingsHook {
@@ -56,35 +52,16 @@ public final class TianshuTerminalSettingsHook {
         var toolbar = ((AEBaseScreenAccessor) settings).ae2lt$getVerticalToolbar();
         var buttons = ((VerticalButtonBarAccessor) toolbar).ae2lt$getButtons();
         for (var existing : buttons) {
-            if (existing instanceof TianshuSettingsButton) return;
+            if (existing instanceof ItemIconButton) return;
         }
 
-        var button = new TianshuSettingsButton(ignored ->
-                settings.switchToScreen(new TianshuTerminalSettingsScreen(settings)));
+        var button = new ItemIconButton(
+                ModItems.TIANSHU_PATTERN_ENCODING_TERMINAL.get(),
+                Component.translatable("ae2lt.tianshu.settings.title"),
+                ignored -> settings.switchToScreen(new TianshuTerminalSettingsScreen(settings)));
         toolbar.add(button);
         // Init.Post runs after AE2 populated its toolbar. Register the new button
         // for this initialization; later re-initializations populate it normally.
         event.addListener(button);
-    }
-
-    private static final class TianshuSettingsButton extends IconButton {
-        private TianshuSettingsButton(OnPress onPress) {
-            super(onPress);
-        }
-
-        @Override
-        protected Icon getIcon() {
-            return null;
-        }
-
-        @Override
-        protected Item getItemOverlay() {
-            return ModItems.TIANSHU_PATTERN_ENCODING_TERMINAL.get();
-        }
-
-        @Override
-        public List<Component> getTooltipMessage() {
-            return List.of(Component.translatable("ae2lt.tianshu.settings.title"));
-        }
     }
 }

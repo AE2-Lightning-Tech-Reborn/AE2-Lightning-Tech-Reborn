@@ -7,7 +7,6 @@ import appeng.util.Icon;
 import appeng.client.gui.me.common.StackSizeRenderer;
 import appeng.client.gui.widgets.AE2Button;
 import appeng.client.gui.widgets.AETextField;
-import appeng.client.gui.widgets.IconButton;
 import appeng.client.gui.widgets.Scrollbar;
 import appeng.client.gui.widgets.TabButton;
 import appeng.menu.SlotSemantics;
@@ -15,6 +14,7 @@ import appeng.menu.slot.AppEngSlot;
 import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.style.ScreenStyle;
 import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
+import com.moakiee.ae2lt.client.widgets.IconActionButton;
 import com.moakiee.ae2lt.logic.tianshu.terminal.ClosedLoopDraftStatus;
 import com.moakiee.ae2lt.logic.tianshu.terminal.ClosedLoopResultPage;
 import com.moakiee.ae2lt.menu.Ae2ltSlotSemantics;
@@ -58,14 +58,14 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
     private final List<AE2Button> pageButtons;
     private final AETextField[] memberAmounts = new AETextField[TianshuPatternConfigLayout.VISIBLE_ROWS];
     private final int[] memberRows = new int[TianshuPatternConfigLayout.VISIBLE_ROWS];
-    private final ArrowButton[] memberUp = new ArrowButton[TianshuPatternConfigLayout.VISIBLE_ROWS];
-    private final ArrowButton[] memberDown = new ArrowButton[TianshuPatternConfigLayout.VISIBLE_ROWS];
-    private final Button[] outputRoles = new Button[TianshuPatternConfigLayout.VISIBLE_ROWS];
+    private final IconActionButton[] memberUp = new IconActionButton[TianshuPatternConfigLayout.VISIBLE_ROWS];
+    private final IconActionButton[] memberDown = new IconActionButton[TianshuPatternConfigLayout.VISIBLE_ROWS];
+    private final AE2Button[] outputRoles = new AE2Button[TianshuPatternConfigLayout.VISIBLE_ROWS];
     private Page page = Page.MEMBERS;
     private AETextField executionMultiplier;
     private AETextField storedMultiplier;
-    private ArrowButton previousCandidate;
-    private ArrowButton nextCandidate;
+    private IconActionButton previousCandidate;
+    private IconActionButton nextCandidate;
     private boolean syncingFields;
     @Nullable private ClosedLoopResultPage.Kind requestedResultKind;
     private int requestedResultRevision = Integer.MIN_VALUE;
@@ -106,12 +106,12 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
             com.moakiee.ae2lt.client.gui.DraftTextInput.bind(amount, TianshuClosedLoopPatternConfigScreen::isPositiveLongDraft, value -> submitMemberAmount(visibleRow, value));
             memberAmounts[row] = amount;
 
-            memberUp[row] = addRenderableWidget(new ArrowButton(
+            memberUp[row] = addRenderableWidget(new IconActionButton(
                     Icon.ARROW_UP,
                     Component.translatable("ae2lt.tianshu.closed_loop.move_up"),
                     ignored -> moveMember(visibleRow, -1)));
             memberUp[row].setPosition(leftPos + MEMBER_UP_X, topPos + rowY + 4);
-            memberDown[row] = addRenderableWidget(new ArrowButton(
+            memberDown[row] = addRenderableWidget(new IconActionButton(
                     Icon.ARROW_DOWN,
                     Component.translatable("ae2lt.tianshu.closed_loop.move_down"),
                     ignored -> moveMember(visibleRow, 1)));
@@ -132,12 +132,12 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
         storedMultiplier.setTooltipMessage(List.of(Component.translatable(
                 "ae2lt.tianshu.terminal.closed_loop.stored_task_multiplier.tooltip")));
 
-        previousCandidate = addRenderableWidget(new ArrowButton(
+        previousCandidate = addRenderableWidget(new IconActionButton(
                 Icon.ARROW_LEFT,
                 Component.translatable("ae2lt.tianshu.closed_loop.previous_candidate"),
                 ignored -> menu.selectClosedLoopCandidate(-1)));
         previousCandidate.setPosition(leftPos + 116, topPos + TianshuPatternConfigLayout.HEADER_HEIGHT + 4);
-        nextCandidate = addRenderableWidget(new ArrowButton(
+        nextCandidate = addRenderableWidget(new IconActionButton(
                 Icon.ARROW_RIGHT,
                 Component.translatable("ae2lt.tianshu.closed_loop.next_candidate"),
                 ignored -> menu.selectClosedLoopCandidate(1)));
@@ -594,26 +594,5 @@ final class TianshuClosedLoopPatternConfigScreen<M extends TianshuPatternEncodin
         EXTERNAL_INPUTS,
         SEEDS,
         SETTINGS
-    }
-
-    private static final class ArrowButton extends IconButton {
-        private final Icon icon;
-        private final Component tooltip;
-
-        private ArrowButton(Icon icon, Component tooltip, Button.OnPress onPress) {
-            super(onPress);
-            this.icon = icon;
-            this.tooltip = tooltip;
-        }
-
-        @Override
-        protected Icon getIcon() {
-            return icon;
-        }
-
-        @Override
-        public List<Component> getTooltipMessage() {
-            return List.of(tooltip);
-        }
     }
 }

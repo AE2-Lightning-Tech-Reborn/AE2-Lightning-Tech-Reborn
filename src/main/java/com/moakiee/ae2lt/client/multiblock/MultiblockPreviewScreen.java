@@ -4,13 +4,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import appeng.client.gui.widgets.AE2Button;
 import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.InteractiveMultiblockPreview;
 import com.moakiee.ae2lt.integration.recipeviewer.multiblock.MultiblockStructureRecipe;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -30,7 +30,7 @@ public final class MultiblockPreviewScreen extends Screen implements Interactive
     private final Direction facing;
     private final InteractiveMultiblockPreview preview;
     private final Runnable autoBuildAction;
-    private Button projectionButton;
+    private AE2Button projectionButton;
     private int left;
     private int top;
     private boolean pendingSelection;
@@ -92,32 +92,27 @@ public final class MultiblockPreviewScreen extends Screen implements Interactive
         top = (height - InteractiveMultiblockPreview.DEFAULT_HEIGHT - 24) / 2;
         int buttonY = top + InteractiveMultiblockPreview.DEFAULT_HEIGHT + 4;
         if (autoBuildAction != null) {
-            projectionButton = addRenderableWidget(Button.builder(
-                            Component.translatable("ae2lt.multiblock.projection.button_on"),
-                            ignored -> toggleWorldProjection())
-                    .bounds(left + 4, buttonY, 108, 20)
-                    .build());
-            addRenderableWidget(Button.builder(
-                            Component.translatable("ae2lt.multiblock.gui.auto_build"),
-                            ignored -> triggerAutoBuild())
-                    .bounds(left + 116, buttonY, 104, 20)
-                    .build());
-            addRenderableWidget(Button.builder(
-                            Component.translatable("gui.back"),
-                            ignored -> onClose())
-                    .bounds(left + 224, buttonY, 72, 20)
-                    .build());
+            projectionButton = addRenderableWidget(new AE2Button(
+                    left + 4, buttonY, 108, 20,
+                    Component.translatable("ae2lt.multiblock.projection.button_on"),
+                    ignored -> toggleWorldProjection()));
+            addRenderableWidget(new AE2Button(
+                    left + 116, buttonY, 104, 20,
+                    Component.translatable("ae2lt.multiblock.gui.auto_build"),
+                    ignored -> triggerAutoBuild()));
+            addRenderableWidget(new AE2Button(
+                    left + 224, buttonY, 72, 20,
+                    Component.translatable("gui.back"),
+                    ignored -> onClose()));
         } else {
-            projectionButton = addRenderableWidget(Button.builder(
-                            Component.translatable("ae2lt.multiblock.projection.button_on"),
-                            ignored -> toggleWorldProjection())
-                    .bounds(left + 20, buttonY, 126, 20)
-                    .build());
-            addRenderableWidget(Button.builder(
-                            Component.translatable("gui.back"),
-                            ignored -> onClose())
-                    .bounds(left + 154, buttonY, 126, 20)
-                    .build());
+            projectionButton = addRenderableWidget(new AE2Button(
+                    left + 20, buttonY, 126, 20,
+                    Component.translatable("ae2lt.multiblock.projection.button_on"),
+                    ignored -> toggleWorldProjection()));
+            addRenderableWidget(new AE2Button(
+                    left + 154, buttonY, 126, 20,
+                    Component.translatable("gui.back"),
+                    ignored -> onClose()));
         }
         updateButtonLabels();
     }
@@ -262,7 +257,7 @@ public final class MultiblockPreviewScreen extends Screen implements Interactive
     }
 
     private void drawSlot(GuiGraphicsExtractor graphics, Block block, int x, int y) {
-        GuiSprite.MULTIBLOCK_SLOT.draw(graphics, x, y, 18, 18);
+        GuiSprite.COMMON_SLOT.draw(graphics, x, y, 18, 18);
         graphics.item(new ItemStack(block), x + 1, y + 1);
     }
 }

@@ -213,13 +213,13 @@ public abstract class TianshuMaintenanceTermScreen<M extends MEStorageMenu & Tia
         if (repoEntry == null) return;
         var summary = menu.getMaintenanceSummaryEntry(repoEntry.getWhat());
         if (summary == null || !summary.ruleConfigured()) return;
-        int color = switch (InventoryMaintenanceBadge.from(summary.status())) {
-            case GREEN -> 0xFF33CC44;
-            case YELLOW -> 0xFFFFCC33;
-            case RED -> 0xFFDD3333;
-            case GRAY -> 0xFF888888;
+        var badge = switch (InventoryMaintenanceBadge.from(summary.status())) {
+            case GREEN -> GuiSprite.COMMON_ACCENT_GREEN;
+            case YELLOW -> GuiSprite.COMMON_ACCENT_AMBER;
+            case RED -> GuiSprite.COMMON_ACCENT_RED;
+            case GRAY -> GuiSprite.COMMON_ACCENT_GRAY;
         };
-        graphics.fill(slot.x + 12, slot.y, slot.x + 16, slot.y + 4, color);
+        badge.draw(graphics, slot.x + 12, slot.y, 4, 4);
     }
 
     private TianshuViewModeButton replaceViewModeButton() {
