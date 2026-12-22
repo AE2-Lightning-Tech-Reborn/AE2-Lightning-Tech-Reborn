@@ -57,7 +57,8 @@ public final class RecipeViewerMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.endsWith(".jei.JeiItemCountDecorationMixin")) return jeiDecoratesCustomRenderers;
         if (mixinClassName.endsWith(".jei.JeiMultiblockLayoutMixin")
                 || mixinClassName.endsWith(".jei.JeiRecipeTransferButtonControllerMixin")) return jeiSupplyPresent;
-        if (mixinClassName.endsWith(".jeisupply.JeiWirelessSupplyServiceMixin")) {
+        if (mixinClassName.endsWith(".jeisupply.JeiWirelessSupplyServiceMixin")
+                || mixinClassName.endsWith(".jeisupply.JeiWirelessSupplyManagerMixin")) {
             return jeiSupplyPresent;
         }
 
@@ -77,7 +78,7 @@ public final class RecipeViewerMixinPlugin implements IMixinConfigPlugin {
         return List.of("useless.OmniversalPatternJeiTransferMixin", "jei.JeiRecipeTransferButtonControllerMixin",
                 "jei.JeiItemCountDecorationMixin", "jei.JeiMultiblockLayoutMixin",
                 "emi.EmiEncodePatternTransferMixin", "emi.EmiRecipeTransferResultAccessor",
-                "jeisupply.JeiWirelessSupplyServiceMixin").stream()
+                "jeisupply.JeiWirelessSupplyServiceMixin", "jeisupply.JeiWirelessSupplyManagerMixin").stream()
                 .filter(name -> shouldApplyMixin("", mixinPackage + "." + name)).toList();
     }
 

@@ -27,7 +27,7 @@ public abstract class TileEntityBasicLaserMixin {
             at = @At(
                     value = "INVOKE",
                     target = "Lmekanism/api/lasers/ILaserDissipation;getDissipationPercent()F"),
-            require = 1)
+            require = 0)
     private float ae2lt$chargeCelestweaveFromAbsorbedLaser(
             ILaserDissipation dissipation,
             Operation<Float> original,

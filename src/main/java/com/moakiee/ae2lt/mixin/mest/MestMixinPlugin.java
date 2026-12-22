@@ -27,7 +27,7 @@ public final class MestMixinPlugin implements IMixinConfigPlugin {
     @Override public List<String> getMixins() {
         if (!present) return List.of();
         var common = Stream.of("EmbeddedStorageMenuMixin", "EmbeddedMenuActionsMixin", "MestMenuMixin",
-                "EmbeddedPickAllMixin", "MestReservedBlankMixin");
+                "EmbeddedPickAllMixin");
         var client = MixinEnvironment.getCurrentEnvironment().getSide() == MixinEnvironment.Side.CLIENT
                 ? Stream.of("MestScreenMixin", "EmbeddedClientPacketMixin", "EmbeddedVanillaClickMixin",
                         "EmbeddedSubScreenMixin", "MestRecipeTargetMixin", "MestEncodingMixin", "MestUselessBridgeMixin",
