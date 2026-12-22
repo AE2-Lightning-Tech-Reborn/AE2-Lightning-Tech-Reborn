@@ -11,6 +11,7 @@ import com.moakiee.ae2lt.device.energy.LightningCompensationPolicy;
 /** Pure installation and capability rules kept independent from Minecraft item bootstrap. */
 final class RailgunModuleRules {
     private static final Set<DeviceKind> RAILGUN_ONLY = Set.of(DeviceKind.RAILGUN);
+    private static final Set<DeviceKind> HANDHELD = Set.of(DeviceKind.RAILGUN, DeviceKind.TIANGONG);
     private static final Set<DeviceKind> CORE_ACCEPTS = Set.of(
             DeviceKind.RAILGUN,
             DeviceKind.CELESTWEAVE_CORE);
@@ -20,12 +21,13 @@ final class RailgunModuleRules {
 
     static int maxInstallAmount(RailgunModuleType type) {
         return switch (type) {
-            case CORE, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, EHV_BEAM -> 1;
+            case CORE, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, EHV_BEAM, MAGNET -> 1;
             case COMPUTE, ACCELERATION, RANGE -> 2;
         };
     }
 
     static Set<DeviceKind> acceptableDevices(RailgunModuleType type) {
+        if (type == RailgunModuleType.MAGNET) return HANDHELD;
         return type == RailgunModuleType.CORE ? CORE_ACCEPTS : RAILGUN_ONLY;
     }
 
@@ -36,6 +38,7 @@ final class RailgunModuleRules {
             case ACCELERATION -> DeviceSlotType.ACCELERATION;
             case RANGE -> DeviceSlotType.RANGE;
             case EHV_BEAM -> DeviceSlotType.EHV_BEAM;
+            case MAGNET -> DeviceSlotType.MAGNET;
             case OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION -> DeviceSlotType.OVERLOAD_EXECUTION;
         };
     }
@@ -44,7 +47,8 @@ final class RailgunModuleRules {
         if (type == RailgunModuleType.CORE && deviceKind == DeviceKind.CELESTWEAVE_CORE) {
             return slotType == DeviceSlotType.CHEST_MODULE;
         }
-        return deviceKind == DeviceKind.RAILGUN && slotType == acceptableSlot(type);
+        return slotType == acceptableSlot(type) && (deviceKind == DeviceKind.RAILGUN
+                || type == RailgunModuleType.MAGNET && deviceKind == DeviceKind.TIANGONG);
     }
 
     static List<DeviceCapability> capabilitiesFor(RailgunModuleType type) {
@@ -57,7 +61,7 @@ final class RailgunModuleRules {
             case ACCELERATION -> List.of(new DeviceCapability.AccelerationFactor(0.30D));
             case RANGE -> List.of(new DeviceCapability.RangeMultiplier(2.0D));
             case OVERLOAD_EXECUTION -> List.of(new DeviceCapability.OverloadExecutionTuning(0.02D, 200, 8));
-            case MULTIDIMENSIONAL_EXECUTION, EHV_BEAM -> List.of();
+            case MULTIDIMENSIONAL_EXECUTION, EHV_BEAM, MAGNET -> List.of();
         };
     }
 }

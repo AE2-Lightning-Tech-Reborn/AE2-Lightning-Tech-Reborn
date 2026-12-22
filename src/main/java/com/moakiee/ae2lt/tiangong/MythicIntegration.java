@@ -121,6 +121,7 @@ public final class MythicIntegration {
     private static boolean supportedRailgunAffix(String key) {
         return key.equals("affix/apotheosis:heavy_weapon/attribute/murderous")
                 || key.equals("affix/apotheosis:heavy_weapon/special/executing")
+                || key.equals("affix/apotheosis:sword/special/festive")
                 || key.equals("affix/apotheosis:telepathic");
     }
 

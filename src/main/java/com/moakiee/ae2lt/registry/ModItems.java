@@ -479,6 +479,8 @@ public final class ModItems {
             registerSimpleItem("phase_module", new Item.Properties().stacksTo(16).fireResistant());
     public static final RegistryObject<Item> CONSTANT_MINING_MODULE =
             registerSimpleItem("constant_mining_module", new Item.Properties().stacksTo(16).fireResistant());
+    public static final RegistryObject<RailgunModuleItem> MAGNET_MODULE = ITEMS.register("magnet_module",
+            () -> new RailgunModuleItem(new Item.Properties().stacksTo(16).fireResistant(), RailgunModuleType.MAGNET));
     public static final RegistryObject<Item> TRIDENT_FORM_MODULE =
             registerSimpleItem("trident_form_module", new Item.Properties().stacksTo(16).fireResistant());
     public static final RegistryObject<Item> RAILGUN_FORM_MODULE =

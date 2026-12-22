@@ -26,7 +26,8 @@ import com.moakiee.ae2lt.registry.ModItems;
 
 @Mod.EventBusSubscriber(modid = AE2LightningTech.MODID)
 public final class PhaseEnchantments {
-    private static final Set<String> RAILGUN_ENCHANTMENTS = Set.of("minecraft:looting");
+    private static final Set<String> RAILGUN_ENCHANTMENTS = Set.of("minecraft:looting",
+            "apotheosis:scavenger", "apotheosis:knowledge");
 
     private PhaseEnchantments() {}
 

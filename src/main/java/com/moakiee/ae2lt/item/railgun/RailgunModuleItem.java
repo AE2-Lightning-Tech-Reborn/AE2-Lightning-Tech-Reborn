@@ -77,7 +77,9 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
         super.appendHoverText(stack, level, tooltip, flag);
         ModuleTooltip.appendInstallInfo(this, tooltip);
-        if (type == RailgunModuleType.EHV_BEAM) {
+        if (type == RailgunModuleType.MAGNET) {
+            tooltip.add(Component.translatable("ae2lt.phase.magnet_hint"));
+        } else if (type == RailgunModuleType.EHV_BEAM) {
             tooltip.add(Component.translatable("ae2lt.railgun.ehv_beam.tooltip"));
         } else if (type == RailgunModuleType.OVERLOAD_EXECUTION) {
             tooltip.add(Component.translatable("ae2lt.railgun.percentage.tooltip"));

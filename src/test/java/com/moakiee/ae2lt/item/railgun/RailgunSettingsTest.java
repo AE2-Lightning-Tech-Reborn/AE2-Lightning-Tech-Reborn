@@ -11,6 +11,22 @@ import org.junit.jupiter.api.Test;
 
 class RailgunSettingsTest {
     @Test
+    void magnetModeDefaultsToNetworkAndSurvivesIndependentEdits() {
+        var old = JsonParser.parseString("""
+                {"terrain":false,"pvp":false,"execution_mode":"normal"}
+                """);
+        var settings = RailgunSettings.CODEC.parse(JsonOps.INSTANCE, old).result().orElseThrow();
+        assertEquals(RailgunSettings.MagnetMode.NETWORK, settings.magnetMode());
+        for (var mode : RailgunSettings.MagnetMode.values()) {
+            settings = settings.withMagnetMode(mode).withTerrain(true).withSound(false).withPvp(true)
+                    .withChainDamage(false).withChargedSplash(false).withEhvBeam(true)
+                    .withExecutionMode(RailgunExecutionMode.OFF);
+            var encoded = RailgunSettings.CODEC.encodeStart(JsonOps.INSTANCE, settings).result().orElseThrow();
+            assertEquals(mode, RailgunSettings.CODEC.parse(JsonOps.INSTANCE, encoded).result().orElseThrow().magnetMode());
+        }
+    }
+
+    @Test
     void playerTargetingRequiresItemOptInAndServerPermission() {
         assertTrue(new RailgunSettings(false, true, true, false, true, true).allowsPlayerTargets(true));
         assertFalse(new RailgunSettings(false, false, true, false, true, true).allowsPlayerTargets(true));

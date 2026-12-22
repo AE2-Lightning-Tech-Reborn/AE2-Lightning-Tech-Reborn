@@ -11,7 +11,8 @@ public enum RailgunModuleType implements StringRepresentable {
     OVERLOAD_EXECUTION("overload_execution"),
     RANGE("range"),
     MULTIDIMENSIONAL_EXECUTION("multidimensional_execution"),
-    EHV_BEAM("ehv_beam");
+    EHV_BEAM("ehv_beam"),
+    MAGNET("magnet");
 
     public static final Codec<RailgunModuleType> CODEC = StringRepresentable.fromEnum(RailgunModuleType::values);
     // 1.20.1 has no StreamCodec/ByteBufCodecs (1.21 API); module data crosses the network

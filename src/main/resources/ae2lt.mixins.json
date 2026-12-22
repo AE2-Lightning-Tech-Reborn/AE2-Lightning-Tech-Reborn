@@ -82,7 +82,10 @@
     "RemoteDeviceMenuValidityMixin",
     "RemoteDevicePacketGuardMixin",
     "TiangongShearsMixin",
-    "TiangongWrenchMixin"
+    "TiangongWrenchMixin",
+    "ItemEntityTargetAccessor",
+    "ServerPlayerGameModeMagnetMixin",
+    "BlockMagnetDropsMixin"
   ],
   "client": [
     "client.CtnhEnergyEncodingStyleMixin",

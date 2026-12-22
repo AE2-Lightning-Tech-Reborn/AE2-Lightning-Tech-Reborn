@@ -383,7 +383,8 @@ final class TiangongPhaseLogicTest {
         assertFalse(coreMixins.contains("MythicWorkbenchSlotMixin"),
                 "Fragile anonymous-class MythicWorkbenchSlotMixin must be removed");
         for (String forbidden : List.of("MythicSmithingMixin", "MythicSalvagingMixin",
-                "MythicLootCategoryMixin", "MythicGemCacheMixin")) {
+                "MythicLootCategoryMixin", "MythicGemCacheMixin", "MythicLootWeaponMixin",
+                "MythicEnchantLootMixin", "MythicTelepathicMixin")) {
             assertFalse(coreMixins.contains(forbidden),
                     "Optional Apotheosis mixin " + forbidden + " must be isolated into ae2lt.apotheosis.mixins.json");
         }
@@ -396,6 +397,9 @@ final class TiangongPhaseLogicTest {
                 "MythicSalvagingMixin",
                 "MythicLootCategoryMixin",
                 "MythicGemCacheMixin",
+                "MythicLootWeaponMixin",
+                "MythicEnchantLootMixin",
+                "MythicTelepathicMixin",
                 "MythicAugmentingMenuMixin",
                 "MythicReforgingMenuMixin",
                 "MythicReforgingResultSlotMixin");

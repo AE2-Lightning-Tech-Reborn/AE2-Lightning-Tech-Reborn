@@ -359,6 +359,7 @@ public class AE2LightningTech {
                         acceptCreative(output, ModItems.ENCHANTMENT_MODULE);
                         if (ModItems.MYTHIC_MODULE != null) acceptCreative(output, ModItems.MYTHIC_MODULE);
                         acceptCreative(output, ModItems.CONSTANT_MINING_MODULE);
+                        acceptCreative(output, ModItems.MAGNET_MODULE);
                         acceptCreative(output, ModItems.TRIDENT_FORM_MODULE);
                         acceptCreative(output, ModItems.RAILGUN_FORM_MODULE);
                         acceptCreative(output, ModItems.ELECTROMAGNETIC_RAILGUN);
@@ -419,6 +420,8 @@ public class AE2LightningTech {
                 event.enqueueWork(() -> {
                     com.moakiee.ae2lt.api.lightning.collector.CollectorCrystalApi.freeze();
                     com.moakiee.ae2lt.blockentity.workbench.DeviceWorkbenchAdapters.freezeItems();
+                    MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, com.moakiee.ae2lt.tiangong.MagnetDrops::blockDropJoin);
+                    MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, com.moakiee.ae2lt.tiangong.MagnetDrops::livingDrops);
                 }));
         modEventBus.addListener(this::onConfigChanged);
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, AE2LTCommonConfig.SPEC);
