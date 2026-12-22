@@ -30,7 +30,7 @@ public abstract class TileEntityBasicLaserMixin {
             at = @At(
                     value = "INVOKE",
                     target = "Lmekanism/api/math/FloatingLong;timesEqual(Lmekanism/api/math/FloatingLong;)Lmekanism/api/math/FloatingLong;"),
-            require = 1)
+            require = 0)
     private FloatingLong ae2lt$chargeCelestweaveFromAbsorbedLaser(
             FloatingLong remainingEnergy,
             FloatingLong retainedFraction,

@@ -62,7 +62,7 @@ public final class RailgunChargeLoopSound extends AbstractTickableSoundInstance 
             return;
         }
         ItemStack using = player.getUseItem();
-        if (!player.isUsingItem() || !(using.getItem() instanceof ElectromagneticRailgunItem)) {
+        if (!player.isUsingItem() || !ElectromagneticRailgunItem.active(using)) {
             requestStop();
         }
         long chargeTicks = ModDataComponents.RAILGUN_CHARGE_TICKS.getOrDefault(using, 0L);

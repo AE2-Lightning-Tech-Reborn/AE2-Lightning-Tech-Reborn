@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.client.railgun;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -8,7 +9,29 @@ import java.nio.file.Path;
 
 import org.junit.jupiter.api.Test;
 
+import net.minecraft.world.phys.Vec3;
+
 final class RailgunBeamRenderClientTest {
+
+    @Test
+    void turningAwayFromAnOldHitImmediatelyFollowsTheNewSightLine() {
+        Vec3 eye = new Vec3(2, 65, -4);
+        Vec3 oldHit = eye.add(0, 0, 4);
+        assertEquals(eye.add(128, 0, 0),
+                RailgunBeamRenderClient.aimPoint(eye, new Vec3(1, 0, 0), oldHit, 128));
+        assertEquals(eye.add(0, 0, -64),
+                RailgunBeamRenderClient.aimPoint(eye, new Vec3(0, 0, -1), oldHit, 64));
+    }
+
+    @Test
+    void confirmedDepthDoesNotPullTheBeamAwayFromTheCrosshair() {
+        Vec3 eye = new Vec3(23, 65, 20);
+        Vec3 look = new Vec3(0, 0, 1);
+        assertEquals(eye.add(0, 0, 12),
+                RailgunBeamRenderClient.aimPoint(eye, look, eye.add(0.4, -0.6, 12), 64));
+        assertEquals(eye.add(0, 0, 64),
+                RailgunBeamRenderClient.aimPoint(eye, look, eye.add(0, 0, 180), 64));
+    }
 
     @Test
     void localBeamUpdateUsesServerTrace() throws Exception {
@@ -24,14 +47,12 @@ final class RailgunBeamRenderClientTest {
     void localBeamRefreshDoesNotPerformClientEntityLock() throws Exception {
         String source = Files.readString(Path.of(
                 "src/main/java/com/moakiee/ae2lt/client/railgun/RailgunBeamRenderClient.java"));
-        String refreshLocalBeam = source.substring(source.indexOf("private static void refreshLocalBeam"));
-
         assertFalse(
-                refreshLocalBeam.contains("ProjectileUtil.getEntityHitResult"),
+                source.contains("ProjectileUtil.getEntityHitResult"),
                 "Local beam rendering must not visually lock onto a client-only entity hit.");
         assertFalse(
-                refreshLocalBeam.contains("lockedTargetPoint"),
-                "Local beam endpoint must come from the server trace, not client-only entity locking.");
+                source.contains("lockedTargetPoint"),
+                "Only the server may lock the beam onto an entity.");
     }
 
     @Test

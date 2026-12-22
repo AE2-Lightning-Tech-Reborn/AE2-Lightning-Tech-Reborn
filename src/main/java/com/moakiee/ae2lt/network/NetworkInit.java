@@ -45,7 +45,9 @@ public final class NetworkInit {
     // Version 21 adds the report revision and action to closed-loop requests.
     // Version 22 adds controller diagnostics and factory snapshots.
     // Version 23 adds elytra flight sync and frequency card mode cycling.
-    private static final String PROTOCOL_VERSION = "23";
+    // Version 24 adds Tiangong and Phase Workstation sync packets.
+    // Version 25 unifies workstation phase views, missing-parts counts, and module-grouped phase rows.
+    private static final String PROTOCOL_VERSION = "25";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             id("main"),
             () -> PROTOCOL_VERSION,
@@ -423,6 +425,7 @@ public final class NetworkInit {
         CHANNEL.registerMessage(nextPacketId++, LargeFactoryStatusPacket.class,
                 (packet, buf) -> LargeFactoryStatusPacket.encode(buf, packet), LargeFactoryStatusPacket::decode,
                 LargeFactoryStatusPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        nextPacketId = com.moakiee.ae2lt.tiangong.PhasePackets.register(CHANNEL, nextPacketId);
     }
 
     public static ResourceLocation id(String path) {

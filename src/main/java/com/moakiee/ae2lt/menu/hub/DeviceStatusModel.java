@@ -72,7 +72,7 @@ public record DeviceStatusModel(
         boolean powered = DeviceHubDisplayRules.powerAvailable(stored, gridReachable, appFlux);
 
         List<ModuleInfo> modules = new ArrayList<>();
-        for (var stack : CelestweaveArmorState.loadModuleStacks(armor, player.level().registryAccess())) {
+        for (var stack : CelestweaveArmorState.effectiveModules(armor, player.level().registryAccess())) {
             if (!(stack.getItem() instanceof CelestweaveArmorSubmoduleItem provider)) {
                 continue;
             }
@@ -115,7 +115,7 @@ public record DeviceStatusModel(
 
         boolean powered = DeviceHubDisplayRules.powerAvailable(stored, gridReachable, appFlux);
 
-        var entries = RailgunModuleStorage.entryData(railgun);
+        var entries = RailgunModuleStorage.effective(railgun);
         boolean hasStructuralCore = RailgunStructuralCore.hasCore(railgun);
         List<ModuleInfo> modules = new ArrayList<>();
         if (entries.hasCore()) {

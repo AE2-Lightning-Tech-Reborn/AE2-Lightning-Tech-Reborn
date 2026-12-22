@@ -543,13 +543,13 @@ public class TianshuPatternEncodingTermScreen<M extends TianshuPatternEncodingTe
             int color;
             int yOffset;
             if (!active) {
-                color = AE2GuiPalette.accent(getStyle(), 0xFF413F54);
+                color = 0xFFA0A0A0;
                 yOffset = -1;
             } else if (isHovered()) {
-                color = AE2GuiPalette.accent(getStyle(), 0xFF517497);
+                color = 0xFFFFFFA0;
                 yOffset = 0;
             } else {
-                color = 0xFFF2F2F2;
+                color = 0xFFE0E0E0;
                 yOffset = 1;
             }
 

@@ -22,10 +22,10 @@ class ToolbarButtonSourceContractTest {
         assertTrue(toggleSource.contains("extends IconButton"));
         assertTrue(toggleSource.contains("super.renderWidget("));
         assertTrue(toggleSource.contains("if (toolbarTexture != null)"));
+        assertTrue(toggleSource.contains("TESLA_COIL_MODE"));
         assertFalse(toggleSource.contains("dest(getX() - 1"));
 
         assertUsesNativeIconButton("widgets/PageButton.java");
-        assertUsesNativeIconButton("machine/TeslaCoilModeButton.java");
         assertUsesNativeIconButton("provider/ProviderBlockingModeButton.java");
     }
 

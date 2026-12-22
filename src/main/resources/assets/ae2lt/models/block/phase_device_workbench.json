@@ -1,0 +1,46 @@
+{
+  "parent": "ae2lt:block/overload_device_workbench",
+  "loader": "forge:composite",
+  "textures": {
+    "particle": "ae2lt:block/tianshu/quantum_supercomputing_unit"
+  },
+  "children": {
+    "workbench": {
+      "parent": "ae2lt:block/overload_device_workbench",
+      "textures": {
+        "particle": "ae2lt:block/overload_workplace"
+      }
+    },
+    "phase": {
+      "textures": {
+        "panel": "ae2lt:block/tianshu/quantum_supercomputing_unit",
+        "particle": "#panel"
+      },
+      "elements": [
+        {
+          "from": [2, 16, 2],
+          "to": [14, 16.01, 14],
+          "faces": {
+            "up": { "uv": [2, 2, 14, 14], "texture": "#panel", "cullface": "up" }
+          }
+        },
+        {
+          "from": [4, 2, 0.99],
+          "to": [12, 6, 15.01],
+          "faces": {
+            "north": { "uv": [4, 2, 12, 6], "texture": "#panel" },
+            "south": { "uv": [4, 2, 12, 6], "texture": "#panel" }
+          }
+        },
+        {
+          "from": [0.99, 2, 4],
+          "to": [15.01, 6, 12],
+          "faces": {
+            "east": { "uv": [4, 2, 12, 6], "texture": "#panel" },
+            "west": { "uv": [4, 2, 12, 6], "texture": "#panel" }
+          }
+        }
+      ]
+    }
+  }
+}

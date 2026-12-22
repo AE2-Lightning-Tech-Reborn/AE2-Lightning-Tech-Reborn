@@ -1,7 +1,10 @@
 package com.moakiee.ae2lt.celestweave;
 
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
+import com.moakiee.ae2lt.tiangong.PhaseEnchantments;
+import com.moakiee.ae2lt.tiangong.PhaseTooltip;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -57,7 +60,33 @@ public abstract class BaseCelestweaveArmorItem extends ArmorItem implements Devi
     public boolean isEnchantable(ItemStack stack) {
         // Celestweave uses FE instead of vanilla durability, so Item's default
         // MAX_DAMAGE-based enchantability check does not apply.
-        return true;
+        return !PhaseEnchantments.managed(stack);
+    }
+
+    @Override
+    public boolean isBookEnchantable(ItemStack stack, ItemStack book) {
+        return !PhaseEnchantments.managed(stack) && super.isBookEnchantable(stack, book);
+    }
+
+    @Override
+    public boolean canApplyAtEnchantingTable(ItemStack stack, net.minecraft.world.item.enchantment.Enchantment enchantment) {
+        return !PhaseEnchantments.managed(stack) && super.canApplyAtEnchantingTable(stack, enchantment);
+    }
+
+    @Override
+    public int getEnchantmentLevel(ItemStack stack, net.minecraft.world.item.enchantment.Enchantment enchantment) {
+        return Math.max(super.getEnchantmentLevel(stack, enchantment),
+                PhaseEnchantments.effective(stack).getOrDefault(enchantment, 0));
+    }
+
+    @Override
+    public Map<net.minecraft.world.item.enchantment.Enchantment, Integer> getAllEnchantments(ItemStack stack) {
+        return PhaseEnchantments.mergeWithNative(stack, super.getAllEnchantments(stack));
+    }
+
+    @Override
+    public boolean isFoil(ItemStack stack) {
+        return !PhaseEnchantments.effective(stack).isEmpty() || super.isFoil(stack);
     }
 
     @Override
@@ -68,6 +97,7 @@ public abstract class BaseCelestweaveArmorItem extends ArmorItem implements Devi
     @Override
     public void inventoryTick(ItemStack stack, Level level, Entity entity, int slotId, boolean isSelected) {
         super.inventoryTick(stack, level, entity, slotId, isSelected);
+        if (!level.isClientSide()) PhaseEnchantments.migrate(stack);
         if (!(entity instanceof LivingEntity player)) {
             return;
         }
@@ -90,6 +120,7 @@ public abstract class BaseCelestweaveArmorItem extends ArmorItem implements Devi
         long current = ArmorEnergyBuffer.read(stack, level == null ? null : level.registryAccess());
         long capacity = ArmorEnergyBuffer.capacity(stack, level == null ? null : level.registryAccess());
         tooltip.add(EnergyText.storedFe(current, capacity));
+        PhaseTooltip.append(stack, tooltip);
         tooltip.add(Component.translatable("ae2lt.celestweave.tooltip.workbench"));
         tooltip.add(DeviceHubTooltip.openConfigHint());
     }

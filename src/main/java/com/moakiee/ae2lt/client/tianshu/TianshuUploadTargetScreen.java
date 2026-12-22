@@ -8,7 +8,6 @@ import appeng.client.guidebook.PageAnchor;
 import appeng.client.gui.Icon;
 import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.widgets.AETextField;
-import appeng.client.gui.widgets.IconButton;
 import appeng.client.gui.widgets.Scrollbar;
 import appeng.client.gui.widgets.SettingToggleButton;
 import appeng.client.gui.widgets.TabButton;
@@ -16,6 +15,7 @@ import appeng.core.AEConfig;
 import appeng.menu.me.common.MEStorageMenu;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
+import com.moakiee.ae2lt.client.widgets.IconActionButton;
 import com.moakiee.ae2lt.config.AE2LTClientConfig;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuUploadTargetData;
 import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
@@ -107,9 +107,9 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
         widgets.add("button_back", new TabButton(Icon.ARROW_LEFT,
                 Component.translatable("gui.back"), ignored -> onClose()));
         if (!aliasEditor) {
-            addToLeftToolbar(new AliasActionButton(Icon.ENTER,
+            addToLeftToolbar(new IconActionButton(Icon.ENTER,
                     Component.translatable("ae2lt.tianshu.upload.alias.add"), this::addMapping));
-            addToLeftToolbar(new AliasActionButton(Icon.WRENCH,
+            addToLeftToolbar(new IconActionButton(Icon.WRENCH,
                     TianshuUploadAliasScreen.text("title"), this::openAliasManagement));
         }
 
@@ -612,19 +612,4 @@ public class TianshuUploadTargetScreen<M extends MEStorageMenu>
     }
 
     private record IndexedTarget(int sourceIndex, TianshuUploadTargetData target) { }
-
-    private static final class AliasActionButton extends IconButton {
-        private final Icon icon;
-
-        private AliasActionButton(Icon icon, Component message, Runnable action) {
-            super(ignored -> action.run());
-            this.icon = icon;
-            setMessage(message);
-        }
-
-        @Override
-        protected Icon getIcon() {
-            return icon;
-        }
-    }
 }

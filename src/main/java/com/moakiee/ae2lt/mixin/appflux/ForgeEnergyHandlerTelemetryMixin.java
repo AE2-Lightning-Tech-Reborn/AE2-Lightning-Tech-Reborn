@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Pseudo
 @Mixin(targets = "com.glodblock.github.appflux.common.me.energy.EnergyHandler", remap = false)
 public abstract class ForgeEnergyHandlerTelemetryMixin {
-    @Inject(method = "getHandler", at = @At("RETURN"), cancellable = true)
+    @Inject(method = "getHandler", at = @At("RETURN"), cancellable = true, require = 0)
     private static void ae2lt$locate(BlockEntity target, Direction side,
             CallbackInfoReturnable<EnergyHandler.SendAction> cir) {
         var action = cir.getReturnValue();
@@ -29,7 +29,7 @@ public abstract class ForgeEnergyHandlerTelemetryMixin {
     }
 
     @WrapOperation(method = "lambda$static$0", at = @At(value = "INVOKE",
-            target = "Lnet/minecraftforge/energy/IEnergyStorage;receiveEnergy(IZ)I"))
+            target = "Lnet/minecraftforge/energy/IEnergyStorage;receiveEnergy(IZ)I"), require = 0)
     private static int ae2lt$forgeReceipt(IEnergyStorage receiver, int amount, boolean simulate,
             Operation<Integer> original) {
         int accepted = original.call(receiver, amount, simulate);
@@ -39,7 +39,7 @@ public abstract class ForgeEnergyHandlerTelemetryMixin {
     }
 
     @WrapOperation(method = "lambda$static$3", at = @At(value = "INVOKE", ordinal = 1,
-            target = "Lcom/gregtechceu/gtceu/api/capability/compat/FeCompat;toFeLong(JI)J"))
+            target = "Lcom/gregtechceu/gtceu/api/capability/compat/FeCompat;toFeLong(JI)J"), require = 0)
     private static long ae2lt$gregtechReceipt(long eu, int ratio, Operation<Long> original) {
         long accepted = original.call(eu, ratio);
         AppFluxTelemetry.record(accepted);

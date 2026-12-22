@@ -1,5 +1,7 @@
 package com.moakiee.ae2lt.logic.railgun;
 
+import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
+
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -107,7 +109,7 @@ public final class OverloadExecutionService {
         boolean allowPlayerTargets = settings.allowsPlayerTargets(AE2LTCommonConfig.railgunDamagePlayers());
         if (!RailgunTargetRules.canAffect(player, target, allowPlayerTargets)) return;
 
-        RailgunModuleEntries mods = ModDataComponents.RAILGUN_MODULE_ENTRIES.getOrDefault(stack, RailgunModuleEntries.EMPTY);
+        RailgunModuleEntries mods = RailgunModuleStorage.effective(stack);
         RailgunExecutionMode executionMode = mods.hasMultidimensionalExecution()
                 ? settings.executionMode().forMultidimensional() : settings.executionMode();
         if (executionMode == RailgunExecutionMode.PERCENTAGE) return;
@@ -249,7 +251,7 @@ public final class OverloadExecutionService {
         if (target instanceof LivingEntity) return;
         if (!RailgunTargetRules.canAffect(player, target, allowPlayerTargets)) return;
 
-        RailgunModuleEntries mods = ModDataComponents.RAILGUN_MODULE_ENTRIES.getOrDefault(stack, RailgunModuleEntries.EMPTY);
+        RailgunModuleEntries mods = RailgunModuleStorage.effective(stack);
         boolean multidimensional = mods.hasMultidimensionalExecution();
         if (!multidimensional && !mods.hasOverloadExecution()) return;
 

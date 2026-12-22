@@ -1,5 +1,10 @@
 package com.moakiee.ae2lt.registry;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
@@ -8,14 +13,21 @@ import org.jetbrains.annotations.Nullable;
 import com.mojang.serialization.Codec;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraftforge.registries.ForgeRegistries;
 
 import com.moakiee.ae2lt.celestweave.phase.PhaseLockEnergySnapshot;
 import com.moakiee.ae2lt.celestweave.phase.PhaseLockProjectionLink;
 import com.moakiee.ae2lt.celestweave.state.CelestweaveModuleContainer;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleEntries;
 import com.moakiee.ae2lt.item.railgun.RailgunSettings;
+import com.moakiee.ae2lt.tiangong.TiangongModuleEntries;
+import com.moakiee.ae2lt.tiangong.ToolSettings;
 import com.moakiee.ae2lt.util.ItemStackTagSupport;
 
 /** Typed access to namespaced ItemStack NBT, persisted and synchronized with the stack. */
@@ -138,6 +150,58 @@ public final class ModDataComponents {
     /** Monotonic mirror version carried only by authoritative phase-locked armor. */
     public static final ComponentKey<Long> PHASE_LOCK_ARMOR_UPDATE = longKey(TAG_PREFIX + "phase_lock_armor_update");
 
+    // ---- 天工与相位系统组件 ----
+
+    public static final ComponentKey<ToolSettings> TIANGONG = codecKey(
+            TAG_PREFIX + "tiangong", ToolSettings.CODEC, ToolSettings.DEFAULT);
+
+    public static final ComponentKey<TiangongModuleEntries> TIANGONG_MODULES = new ComponentKey<>(
+            TAG_PREFIX + "tiangong_modules",
+            tag -> TiangongModuleEntries.load(tag.getCompound(TAG_PREFIX + "tiangong_modules")),
+            (tag, v) -> {
+                if (v == null || v.entries().isEmpty()) {
+                    tag.remove(TAG_PREFIX + "tiangong_modules");
+                } else {
+                    tag.put(TAG_PREFIX + "tiangong_modules", v.save());
+                }
+            });
+
+    public static final ComponentKey<UUID> PHASE_OWNER = uuidKey(TAG_PREFIX + "phase_owner");
+
+    public static final ComponentKey<List<ItemStack>> MODULE_CONTENTS = itemListKey(TAG_PREFIX + "module_contents");
+
+    public static final ComponentKey<ItemStack> EQUIPPED_ENCHANTMENT_MODULE = itemStackKey(
+            TAG_PREFIX + "equipped_enchantment_module");
+
+    public static final ComponentKey<ItemStack> EQUIPPED_MYTHIC_MODULE = itemStackKey(
+            TAG_PREFIX + "equipped_mythic_module");
+
+    public static final ComponentKey<Map<Enchantment, Integer>> LOCAL_ENCHANTMENTS = enchantmentMapKey(
+            TAG_PREFIX + "local_enchantments");
+
+    public static final ComponentKey<Map<Enchantment, Integer>> PHASE_ENCHANTMENTS = enchantmentMapKey(
+            TAG_PREFIX + "phase_enchantments");
+
+    public static final ComponentKey<CelestweaveModuleContainer> PHASE_ARMOR = new ComponentKey<>(
+            TAG_PREFIX + "phase_armor",
+            tag -> CelestweaveModuleContainer.load(tag.getCompound(TAG_PREFIX + "phase_armor")),
+            (tag, v) -> tag.put(TAG_PREFIX + "phase_armor", v.save()));
+
+    public static final ComponentKey<RailgunModuleEntries> PHASE_GUN = new ComponentKey<>(
+            TAG_PREFIX + "phase_gun",
+            tag -> RailgunModuleEntries.load(tag.getCompound(TAG_PREFIX + "phase_gun")),
+            (tag, v) -> tag.put(TAG_PREFIX + "phase_gun", v.save()));
+
+    public static final ComponentKey<CompoundTag> MYTHIC_PLAN = compoundKey(TAG_PREFIX + "mythic_plan");
+
+    public static final ComponentKey<CompoundTag> PHASE_SUMMARY = compoundKey(TAG_PREFIX + "phase_summary");
+
+    public static final ComponentKey<Integer> MYTHIC_LEVEL = intKey(TAG_PREFIX + "mythic_level");
+
+    public static final ComponentKey<Integer> MYTHIC_SOCKET_BASE = intKey(TAG_PREFIX + "mythic_socket_base");
+
+    public static final ComponentKey<Integer> MYTHIC_SOCKET_MODIFIER = intKey(TAG_PREFIX + "mythic_socket_modifier");
+
     // ---- 组件构造助手 ----
 
     /** Codec 组件：NbtOps 编解码（仅用于纯数据 record，不依赖 registry 上下文）。 */
@@ -154,6 +218,96 @@ public final class ModDataComponents {
 
     private static ComponentKey<Boolean> boolKey(String key) {
         return new ComponentKey<>(key, tag -> tag.getBoolean(key), (tag, v) -> tag.putBoolean(key, v));
+    }
+
+    private static ComponentKey<Integer> intKey(String key) {
+        return new ComponentKey<>(key, tag -> tag.getInt(key), (tag, v) -> tag.putInt(key, v));
+    }
+
+    private static ComponentKey<UUID> uuidKey(String key) {
+        return new ComponentKey<>(
+                key,
+                tag -> tag.hasUUID(key) ? tag.getUUID(key) : null,
+                (tag, v) -> {
+                    if (v == null) tag.remove(key);
+                    else tag.putUUID(key, v);
+                });
+    }
+
+    private static ComponentKey<CompoundTag> compoundKey(String key) {
+        return new ComponentKey<>(
+                key,
+                tag -> tag.getCompound(key).copy(),
+                (tag, v) -> {
+                    if (v == null || v.isEmpty()) tag.remove(key);
+                    else tag.put(key, v.copy());
+                });
+    }
+
+    private static ComponentKey<List<ItemStack>> itemListKey(String key) {
+        return new ComponentKey<>(
+                key,
+                tag -> {
+                    var list = tag.getList(key, Tag.TAG_COMPOUND);
+                    var items = new ArrayList<ItemStack>(list.size());
+                    for (int i = 0; i < list.size(); i++) {
+                        var entry = list.getCompound(i);
+                        items.add(entry.isEmpty() ? ItemStack.EMPTY : ItemStack.of(entry));
+                    }
+                    return List.copyOf(items);
+                },
+                (tag, v) -> {
+                    if (v == null) {
+                        tag.remove(key);
+                        return;
+                    }
+                    int last = v.size() - 1;
+                    while (last >= 0 && v.get(last).isEmpty()) {
+                        last--;
+                    }
+                    if (last < 0) {
+                        tag.remove(key);
+                        return;
+                    }
+                    var list = new ListTag();
+                    for (int i = 0; i <= last; i++) {
+                        var stack = v.get(i);
+                        list.add(stack.isEmpty() ? new CompoundTag() : stack.save(new CompoundTag()));
+                    }
+                    tag.put(key, list);
+                });
+    }
+
+    private static ComponentKey<Map<Enchantment, Integer>> enchantmentMapKey(String key) {
+        return new ComponentKey<>(
+                key,
+                tag -> {
+                    var mapTag = tag.getCompound(key);
+                    var result = new LinkedHashMap<Enchantment, Integer>();
+                    for (String id : mapTag.getAllKeys()) {
+                        var loc = ResourceLocation.tryParse(id);
+                        var enchant = loc == null ? null : ForgeRegistries.ENCHANTMENTS.getValue(loc);
+                        int lvl = mapTag.getInt(id);
+                        if (enchant != null && lvl > 0) {
+                            result.put(enchant, lvl);
+                        }
+                    }
+                    return Map.copyOf(result);
+                },
+                (tag, v) -> {
+                    if (v == null) {
+                        tag.remove(key);
+                        return;
+                    }
+                    var mapTag = new CompoundTag();
+                    for (var entry : v.entrySet()) {
+                        var loc = ForgeRegistries.ENCHANTMENTS.getKey(entry.getKey());
+                        if (loc != null && entry.getValue() != null && entry.getValue() > 0) {
+                            mapTag.putInt(loc.toString(), entry.getValue());
+                        }
+                    }
+                    tag.put(key, mapTag);
+                });
     }
 
     /**

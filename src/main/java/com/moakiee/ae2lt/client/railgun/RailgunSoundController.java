@@ -76,7 +76,7 @@ public final class RailgunSoundController {
         // -- Charge ramp + tier-lock cues + sustain loop --
         ItemStack using = player.getUseItem();
         boolean charging = player.isUsingItem()
-                && using.getItem() instanceof ElectromagneticRailgunItem
+                && ElectromagneticRailgunItem.active(using)
                 && RailgunSettings.soundEnabled(using);
         if (charging) {
             long chargeTicks = ModDataComponents.RAILGUN_CHARGE_TICKS.getOrDefault(using, 0L);
@@ -158,11 +158,11 @@ public final class RailgunSoundController {
 
     private static ItemStack localRailgunStack(LocalPlayer player) {
         ItemStack main = player.getMainHandItem();
-        if (main.getItem() instanceof ElectromagneticRailgunItem) {
+        if (ElectromagneticRailgunItem.active(main)) {
             return main;
         }
         ItemStack offhand = player.getOffhandItem();
-        return offhand.getItem() instanceof ElectromagneticRailgunItem ? offhand : ItemStack.EMPTY;
+        return ElectromagneticRailgunItem.active(offhand) ? offhand : ItemStack.EMPTY;
     }
 
     @SubscribeEvent

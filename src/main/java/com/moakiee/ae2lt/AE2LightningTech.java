@@ -317,6 +317,7 @@ public class AE2LightningTech {
 
                         // 苍穹织雷装备、能量模块
                         acceptCreative(output, ModBlocks.OVERLOAD_DEVICE_WORKBENCH);
+                        acceptCreative(output, ModBlocks.PHASE_DEVICE_WORKBENCH);
                         acceptCreative(output, ModItems.OVERLOAD_MODULE_BASE);
                         acceptCreative(output, ModItems.CELESTWEAVE_OCULUS);
                         acceptCreative(output, ModItems.CELESTWEAVE_CORE);
@@ -353,6 +354,13 @@ public class AE2LightningTech {
                         acceptCreative(output, ModItems.CELESTWEAVE_SUBMODULE_MOVEMENT_ASSIST);
 
                         // 电磁炮与模块
+                        acceptCreative(output, ModItems.TIANGONG);
+                        acceptCreative(output, ModItems.PHASE_MODULE);
+                        acceptCreative(output, ModItems.ENCHANTMENT_MODULE);
+                        if (ModItems.MYTHIC_MODULE != null) acceptCreative(output, ModItems.MYTHIC_MODULE);
+                        acceptCreative(output, ModItems.CONSTANT_MINING_MODULE);
+                        acceptCreative(output, ModItems.TRIDENT_FORM_MODULE);
+                        acceptCreative(output, ModItems.RAILGUN_FORM_MODULE);
                         acceptCreative(output, ModItems.ELECTROMAGNETIC_RAILGUN);
                         acceptCreative(output, ModItems.RAILGUN_MODULE_CORE);
                         acceptCreative(output, ModItems.RAILGUN_MODULE_COMPUTE);
@@ -475,7 +483,7 @@ public class AE2LightningTech {
 
         var stack = event.getObject();
         var item = stack.getItem();
-        if (item == ModItems.ELECTROMAGNETIC_RAILGUN.get()) {
+        if (item == ModItems.ELECTROMAGNETIC_RAILGUN.get() || item == ModItems.TIANGONG.get()) {
             attachItemEnergy(event, () -> RailgunEnergyBuffer.asEnergyStorage(stack));
         } else if (item == ModItems.CELESTWEAVE_OCULUS.get()
                 || item == ModItems.CELESTWEAVE_CORE.get()
@@ -959,13 +967,15 @@ public class AE2LightningTech {
                     null,
                     AtmosphericIonizerBlockEntity::serverTick);
 
-            var overloadDeviceWorkbenchBlock = ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get();
             var overloadDeviceWorkbenchBeType = ModBlockEntities.OVERLOAD_DEVICE_WORKBENCH.get();
-            overloadDeviceWorkbenchBlock.setBlockEntity(
-                    OverloadDeviceWorkbenchBlockEntity.class,
-                    overloadDeviceWorkbenchBeType,
-                    null,
-                    OverloadDeviceWorkbenchBlockEntity::serverTick);
+            for (var workbench : java.util.List.of(
+                    ModBlocks.OVERLOAD_DEVICE_WORKBENCH, ModBlocks.PHASE_DEVICE_WORKBENCH)) {
+                workbench.get().setBlockEntity(
+                        OverloadDeviceWorkbenchBlockEntity.class,
+                        overloadDeviceWorkbenchBeType,
+                        null,
+                        OverloadDeviceWorkbenchBlockEntity::serverTick);
+            }
 
             var crystalCatalyzerBlock = ModBlocks.CRYSTAL_CATALYZER.get();
             var crystalCatalyzerBeType = ModBlockEntities.CRYSTAL_CATALYZER.get();
@@ -1071,7 +1081,7 @@ public class AE2LightningTech {
                     atmosphericIonizerBlock.asItem());
             appeng.blockentity.AEBaseBlockEntity.registerBlockEntityItem(
                     overloadDeviceWorkbenchBeType,
-                    overloadDeviceWorkbenchBlock.asItem());
+                    ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get().asItem());
             appeng.blockentity.AEBaseBlockEntity.registerBlockEntityItem(
                     crystalCatalyzerBeType,
                     crystalCatalyzerBlock.asItem());

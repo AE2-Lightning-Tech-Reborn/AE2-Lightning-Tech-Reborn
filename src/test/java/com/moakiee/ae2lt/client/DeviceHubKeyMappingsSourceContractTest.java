@@ -28,6 +28,7 @@ class DeviceHubKeyMappingsSourceContractTest {
 
         assertTrue(deviceHub.contains("event.phase != TickEvent.Phase.END"));
         assertTrue(deviceHub.contains("OPEN_CONFIG.consumeClick()"));
-        assertTrue(deviceHub.contains("new OpenDeviceHubPacket(defaultTab)"));
+        assertTrue(deviceHub.contains("PhaseKeys.open()"));
+        assertTrue(deviceHub.contains("new OpenEntityDeviceHubPacket("));
     }
 }

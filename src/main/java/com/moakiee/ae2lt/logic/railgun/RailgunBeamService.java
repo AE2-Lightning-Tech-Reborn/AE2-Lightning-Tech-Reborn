@@ -1,5 +1,9 @@
 package com.moakiee.ae2lt.logic.railgun;
 
+import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
+import com.moakiee.ae2lt.tiangong.PhaseEnchantments;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -102,7 +106,7 @@ public final class RailgunBeamService {
                 continue;
             }
             ItemStack stack = player.getItemInHand(s.hand);
-            if (!(stack.getItem() instanceof ElectromagneticRailgunItem)) {
+            if (!ElectromagneticRailgunItem.active(stack)) {
                 it.remove();
                 broadcastStop(player);
                 continue;
@@ -133,7 +137,7 @@ public final class RailgunBeamService {
             RailgunFireService.sendFail(player, "ae2lt.railgun.structural_core_required");
             return false;
         }
-        RailgunModuleEntries mods = ModDataComponents.RAILGUN_MODULE_ENTRIES.getOrDefault(stack, RailgunModuleEntries.EMPTY);
+        RailgunModuleEntries mods = RailgunModuleStorage.effective(stack);
         RailgunSettings settings = ModDataComponents.RAILGUN_SETTINGS.getOrDefault(stack, RailgunSettings.DEFAULT);
         boolean allowPlayerTargets = settings.allowsPlayerTargets(AE2LTCommonConfig.railgunDamagePlayers());
 
@@ -157,10 +161,18 @@ public final class RailgunBeamService {
         if (target != null) {
             DamageSource ds = beamDamageSource(level, player, profile.ehv());
             if (target instanceof LivingEntity primary) {
+                ItemStack attackSource = PhaseEnchantments.attackSource(stack);
+                double attributeBonus = RailgunFireService.attackAttributeDamageBonus(player, stack);
+                float modifiedDamage = (float) (ctx.firstDamage() + attributeBonus)
+                        + EnchantmentHelper.getDamageBonus(attackSource, primary.getMobType());
                 double armorReduction = DamageContext.effectiveArmorReduction(primary);
                 double finalDamage = DamageContext.finalDamage(
-                        ctx.firstDamage(), ctx.bypassRatio(), armorReduction);
-                primary.hurt(ds, (float) finalDamage);
+                        modifiedDamage, ctx.bypassRatio(), armorReduction);
+                boolean hurt = primary.hurt(ds, (float) finalDamage);
+                if (hurt) {
+                    EnchantmentHelper.doPostDamageEffects(player, primary);
+                    RailgunFireService.applyWeaponKnockback(player, attackSource, primary);
+                }
                 if (primary.isAlive() && RailgunDefaults.PARALYSIS_DURATION_TICKS > 0) {
                     primary.addEffect(new net.minecraft.world.effect.MobEffectInstance(
                             com.moakiee.ae2lt.registry.ModMobEffects.ELECTROMAGNETIC_PARALYSIS.get(),

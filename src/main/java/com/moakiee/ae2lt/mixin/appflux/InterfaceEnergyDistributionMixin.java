@@ -21,7 +21,7 @@ public abstract class InterfaceEnergyDistributionMixin {
     @Shadow protected IManagedGridNode mainNode;
     @Shadow protected IActionSource actionSource;
 
-    @Inject(method = "distribute()V", at = @At("HEAD"), cancellable = true, remap = false)
+    @Inject(method = "distribute()V", at = @At("HEAD"), cancellable = true, require = 0, remap = false)
     private void ae2lt$routeAdjacentOutput(CallbackInfo ci) {
         if (!(host instanceof OverloadedInterfaceBlockEntity overloaded)) return;
         ci.cancel();

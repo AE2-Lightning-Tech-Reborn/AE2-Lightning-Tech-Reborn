@@ -16,6 +16,7 @@ import appeng.client.gui.widgets.ToggleButton;
 import appeng.core.localization.ButtonToolTips;
 import appeng.core.localization.GuiText;
 import appeng.menu.SlotSemantics;
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.Rect2i;
@@ -103,7 +104,7 @@ final class TianshuCraftingEncodingPanel extends TianshuEncodingModePanel {
     private void drawSlotGreenBackground(Rect2i bounds, GuiGraphics graphics, Slot slot) {
         int slotX = bounds.getX() + slot.x;
         int slotY = bounds.getY() + slot.y;
-        graphics.fill(slotX, slotY, slotX + 16, slotY + 16, 0x7F00FF00);
+        GuiSprite.COMMON_SLOT_FLUID_SUB.draw(graphics, slotX, slotY, 16, 16);
     }
 
     @Override

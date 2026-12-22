@@ -1,10 +1,15 @@
 package com.moakiee.ae2lt.config;
 
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import net.minecraftforge.common.ForgeConfigSpec;
 
+import com.moakiee.ae2lt.tiangong.Gear;
+import com.moakiee.ae2lt.tiangong.PhasePackets.Page;
+
 public final class AE2LTClientConfig {
+    private static final EnumMap<Gear, ForgeConfigSpec.EnumValue<Page>> EQUIPMENT_PAGES = new EnumMap<>(Gear.class);
     public static final ForgeConfigSpec SPEC;
     private static final ForgeConfigSpec.EnumValue<TianshuUploadTrigger> TIANSHU_UPLOAD_TRIGGER;
     private static final ForgeConfigSpec.EnumValue<TianshuUploadMatchMode> TIANSHU_UPLOAD_MATCH_MODE;
@@ -49,10 +54,27 @@ public final class AE2LTClientConfig {
                 .comment("Render formed Tianshu and matter-warping core effects")
                 .define("multiblockCoreEffects", true);
         builder.pop();
+        builder.push("equipmentPages");
+        for (var gear : Gear.values()) {
+            EQUIPMENT_PAGES.put(gear, builder.defineEnum(gear.name().toLowerCase(Locale.ROOT),
+                    gear == Gear.TOOL ? Page.FORMS : Page.MODULES));
+        }
+        builder.pop();
         SPEC = builder.build();
     }
 
     private AE2LTClientConfig() {
+    }
+
+    public static Page equipmentPage(Gear gear) {
+        return EQUIPMENT_PAGES.get(gear).get();
+    }
+
+    public static void rememberEquipmentPage(Gear gear, Page page) {
+        var value = EQUIPMENT_PAGES.get(gear);
+        if (value.get() == page) return;
+        value.set(page);
+        if (SPEC.isLoaded()) SPEC.save();
     }
 
     public static TianshuUploadTrigger uploadTrigger() {

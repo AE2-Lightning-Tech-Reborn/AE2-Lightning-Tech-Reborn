@@ -1,0 +1,20 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.moakiee.ae2lt.mixin.apotheosis",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "ae2lt.refmap.json",
+  "plugin": "com.moakiee.ae2lt.mixin.apotheosis.ApotheosisMixinPlugin",
+  "mixins": [
+    "MythicSmithingMixin",
+    "MythicSalvagingMixin",
+    "MythicLootCategoryMixin",
+    "MythicGemCacheMixin",
+    "MythicAugmentingMenuMixin",
+    "MythicReforgingMenuMixin",
+    "MythicReforgingResultSlotMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

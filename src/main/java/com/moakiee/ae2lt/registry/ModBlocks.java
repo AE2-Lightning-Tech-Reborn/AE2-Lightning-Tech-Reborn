@@ -242,6 +242,9 @@ public final class ModBlocks {
     public static final RegistryObject<OverloadDeviceWorkbenchBlock> OVERLOAD_DEVICE_WORKBENCH =
             registerBlock("overload_device_workbench", OverloadDeviceWorkbenchBlock::new);
 
+    public static final RegistryObject<OverloadDeviceWorkbenchBlock> PHASE_DEVICE_WORKBENCH =
+            registerBlock("phase_device_workbench", OverloadDeviceWorkbenchBlock::new);
+
     public static final RegistryObject<TianshuSupercomputerStructureBlock> TIANSHU_SUPERCOMPUTER_CASING =
             registerBlock("tianshu_supercomputer_casing", () -> new TianshuSupercomputerStructureBlock(MATRIX_MACHINE_PROPERTIES));
 

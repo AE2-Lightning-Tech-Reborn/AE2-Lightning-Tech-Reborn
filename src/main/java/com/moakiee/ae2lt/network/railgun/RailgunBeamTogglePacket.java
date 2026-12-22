@@ -28,7 +28,7 @@ public record RailgunBeamTogglePacket(boolean firing, InteractionHand hand) {
             ServerPlayer p = ctx.getSender();
             if (p == null) return;
             ItemStack stack = p.getItemInHand(pkt.hand());
-            if (pkt.firing() && !(stack.getItem() instanceof ElectromagneticRailgunItem)) return;
+            if (pkt.firing() && !ElectromagneticRailgunItem.active(stack)) return;
             RailgunBeamService.setFiring(p, pkt.hand(), pkt.firing());
         });
         ctx.setPacketHandled(true);

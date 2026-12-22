@@ -1,6 +1,8 @@
 package com.moakiee.ae2lt.blockentity;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -8,6 +10,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -15,14 +18,15 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.api.distmarker.Dist;
 
 import appeng.api.implementations.blockentities.IWirelessAccessPoint;
+import appeng.api.inventories.InternalInventory;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.util.DimensionalBlockPos;
 import appeng.blockentity.grid.AENetworkBlockEntity;
 import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuLocator;
+import appeng.util.SettingsFrom;
 import appeng.util.inv.AppEngInternalInventory;
-import appeng.api.inventories.InternalInventory;
 import appeng.util.inv.InternalInventoryHost;
 
 import com.moakiee.ae2lt.blockentity.workbench.DeviceWorkbenchAdapter;
@@ -31,21 +35,83 @@ import com.moakiee.ae2lt.blockentity.workbench.StructuralSlotSpec;
 import com.moakiee.ae2lt.menu.OverloadDeviceWorkbenchMenu;
 import com.moakiee.ae2lt.registry.ModBlockEntities;
 import com.moakiee.ae2lt.registry.ModBlocks;
+import com.moakiee.ae2lt.registry.ModDataComponents;
+import com.moakiee.ae2lt.registry.ModItems;
+import com.moakiee.ae2lt.tiangong.Gear;
+import com.moakiee.ae2lt.tiangong.ModuleInventory;
+import com.moakiee.ae2lt.tiangong.PhaseResolver;
+import com.moakiee.ae2lt.tiangong.PhaseRuntime;
+import com.moakiee.ae2lt.tiangong.PhaseSession;
 
 public class OverloadDeviceWorkbenchBlockEntity extends AENetworkBlockEntity
         implements InternalInventoryHost, IWirelessAccessPoint {
     private static final String TAG_DEVICE_INV = "DeviceInv";
+    private static final String TAG_PHASE_BANK = "PhaseBank";
+    @Nullable
+    private UUID phaseBank;
 
     private final AppEngInternalInventory deviceInventory = new AppEngInternalInventory(this, 1, 1) {
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
-            return DeviceWorkbenchAdapters.get(stack).isPresent();
+            return DeviceWorkbenchAdapters.get(stack).isPresent() || ModuleInventory.managed(stack);
         }
     };
 
     public OverloadDeviceWorkbenchBlockEntity(BlockPos pos, BlockState blockState) {
         super(ModBlockEntities.OVERLOAD_DEVICE_WORKBENCH.get(), pos, blockState);
         getMainNode().setIdlePowerUsage(0.0D);
+    }
+
+    public boolean isPhaseWorkbench() {
+        return getBlockState().is(ModBlocks.PHASE_DEVICE_WORKBENCH.get());
+    }
+
+    /** The phase bank kept by this workstation when its grid has no overload frequency. */
+    public UUID phaseBank() {
+        if (phaseBank == null) {
+            phaseBank = UUID.randomUUID();
+            saveChanges();
+        }
+        return phaseBank;
+    }
+
+    @Nullable
+    public UUID phaseBankOrNull() {
+        return phaseBank;
+    }
+
+    /** The overload frequency of this workstation's grid, or 0. */
+    public int phaseFrequency() {
+        var grid = getMainNode().getGrid();
+        int found = 0;
+        if (grid == null) return found;
+        // AE2 indexes machines by exact class.
+        for (var type : List.of(WirelessOverloadedControllerBlockEntity.class,
+                AdvancedWirelessOverloadedControllerBlockEntity.class)) {
+            for (var controller : grid.getMachines(type)) {
+                int id = controller.getFrequencyId();
+                if (id > 0 && (found == 0 || id < found)) found = id;
+            }
+        }
+        return found;
+    }
+
+    // The bank outlives the block: a dismantled workstation carries its id to wherever it is placed next.
+    @Override
+    public void exportSettings(SettingsFrom mode, CompoundTag output, @Nullable Player player) {
+        super.exportSettings(mode, output, player);
+        if (mode == SettingsFrom.DISMANTLE_ITEM && phaseBank != null) {
+            output.putUUID(TAG_PHASE_BANK, phaseBank);
+        }
+    }
+
+    @Override
+    public void importSettings(SettingsFrom mode, CompoundTag input, @Nullable Player player) {
+        super.importSettings(mode, input, player);
+        if (mode == SettingsFrom.DISMANTLE_ITEM && input.hasUUID(TAG_PHASE_BANK)) {
+            phaseBank = input.getUUID(TAG_PHASE_BANK);
+            saveChanges();
+        }
     }
 
     public AppEngInternalInventory getDeviceInventory() {
@@ -86,12 +152,20 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkBlockEntity
                 : adapter.getStructuralSlot(getInstalledDevice(), registries, spec);
     }
 
+    public boolean coreLocked(HolderLookup.Provider registries) {
+        var device = getInstalledDevice();
+        var gear = Gear.of(device);
+        return gear != null && gear.hasCore(device)
+                && (ModDataComponents.PHASE_OWNER.has(device) || PhaseSession.hasEntityModules(device, registries));
+    }
+
     public boolean canPlaceStructural(
             HolderLookup.Provider registries,
             StructuralSlotSpec spec,
             ItemStack stack) {
         var adapter = currentAdapter();
         return adapter != null
+                && !coreLocked(registries)
                 && adapter.canPlaceStructural(getInstalledDevice(), registries, spec, stack);
     }
 
@@ -100,7 +174,7 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkBlockEntity
             StructuralSlotSpec spec,
             ItemStack stack) {
         var adapter = currentAdapter();
-        if (adapter == null) {
+        if (adapter == null || coreLocked(registries)) {
             return;
         }
         adapter.setStructuralSlot(getInstalledDevice(), registries, spec, stack);
@@ -113,7 +187,7 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkBlockEntity
             StructuralSlotSpec spec,
             int amount) {
         var adapter = currentAdapter();
-        if (adapter == null || amount <= 0) {
+        if (adapter == null || amount <= 0 || coreLocked(registries)) {
             return ItemStack.EMPTY;
         }
         var removed = adapter.removeStructuralSlot(getInstalledDevice(), registries, spec, amount);
@@ -131,29 +205,76 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkBlockEntity
             ItemStack carried) {
         var adapter = currentAdapter();
         return adapter != null
+                && !coreLocked(registries)
                 && adapter.mayPickupStructural(getInstalledDevice(), registries, spec, player, carried);
     }
 
     public List<ItemStack> getModuleList(HolderLookup.Provider registries) {
         var adapter = currentAdapter();
-        return adapter == null
-                ? List.of()
-                : adapter.listModuleEntries(getInstalledDevice(), registries);
+        var device = getInstalledDevice();
+        if (adapter == null) return List.of();
+        var modules = new ArrayList<>(adapter.listModuleEntries(device, registries));
+        if (!device.is(ModItems.TIANGONG.get())) modules.addAll(ModuleInventory.installed(device));
+        var phase = phaseModule(device);
+        if (!phase.isEmpty()) modules.add(0, phase);
+        return modules;
+    }
+
+    private static boolean phaseDevice(ItemStack device) {
+        return device.getCount() == 1 && Gear.of(device) != null && !ModDataComponents.PHASE_LOCK_PROJECTION_LINK.has(device);
+    }
+
+    private static ItemStack phaseModule(ItemStack device) {
+        if (!ModDataComponents.PHASE_OWNER.has(device) || !phaseDevice(device)) return ItemStack.EMPTY;
+        if (!ModDataComponents.MODULE_CONTENTS.has(device)) return ModItems.PHASE_MODULE.get().getDefaultInstance();
+        var originals = ModuleInventory.contents(device);
+        if (originals.size() != 1) return ItemStack.EMPTY;
+        var module = originals.get(0);
+        return module.is(ModItems.PHASE_MODULE.get()) && module.getCount() == 1 ? module : ItemStack.EMPTY;
     }
 
     public boolean canInstallOneModule(HolderLookup.Provider registries, ItemStack candidate) {
         var adapter = currentAdapter();
-        return adapter != null
-                && adapter.canInstallOne(getInstalledDevice(), registries, candidate);
+        var device = getInstalledDevice();
+        if (adapter == null || candidate == null || candidate.isEmpty() || ModDataComponents.PHASE_OWNER.has(device)) return false;
+        if (candidate.is(ModItems.PHASE_MODULE.get())) return isPhaseWorkbench() && phaseDevice(device)
+                && Gear.of(device).hasCore(device) && !ModDataComponents.MODULE_CONTENTS.has(device) && !PhaseSession.hasEntityModules(device, registries);
+        if (ModuleInventory.managed(candidate)) return Gear.of(device) != null
+                && ModuleInventory.canInstall(device, candidate);
+        return adapter.canInstallOne(device, registries, candidate);
+    }
+
+    public boolean installPhaseModule(ServerPlayer player, ItemStack device, UUID bank, ItemStack module) {
+        if (device != getInstalledDevice() || !module.is(ModItems.PHASE_MODULE.get()) || module.getCount() != 1
+                || !canInstallOneModule(player.level().registryAccess(), module)
+                || bank == null || !bank.equals(PhaseSession.moduleBank(player, this))) return false;
+        PhaseSession.initializeModuleProfile(player, bank, device);
+        ModuleInventory.setContents(device, List.of(module.split(1)));
+        ModDataComponents.PHASE_OWNER.set(device, bank);
+        saveChangedInventory(deviceInventory);
+        return true;
+    }
+
+    public ItemStack uninstallPhaseModule(ServerPlayer player, ItemStack device) {
+        if (device != getInstalledDevice() || !PhaseSession.canAccessModule(player, this)) return ItemStack.EMPTY;
+        var module = phaseModule(device);
+        if (module.isEmpty()) return ItemStack.EMPTY;
+        ModDataComponents.MODULE_CONTENTS.remove(device);
+        ModDataComponents.PHASE_OWNER.remove(device);
+        PhaseRuntime.clear(device);
+        saveChangedInventory(deviceInventory);
+        return module;
     }
 
     public boolean installOneModule(HolderLookup.Provider registries, ItemStack candidate) {
         var adapter = currentAdapter();
-        if (adapter == null || candidate == null || candidate.isEmpty()) {
+        if (adapter == null || candidate == null || candidate.isEmpty() || candidate.is(ModItems.PHASE_MODULE.get())) {
             return false;
         }
         var device = getInstalledDevice();
-        if (!adapter.installOne(device, registries, candidate)) {
+        if (!canInstallOneModule(registries, candidate)) return false;
+        if (!(ModuleInventory.managed(candidate) ? ModuleInventory.install(device, candidate)
+                : adapter.installOne(device, registries, candidate))) {
             return false;
         }
         adapter.onModulesChanged(device, registries, dist());
@@ -167,7 +288,9 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkBlockEntity
             return ItemStack.EMPTY;
         }
         var device = getInstalledDevice();
-        var detached = adapter.uninstallOne(device, registries, typeId);
+        var detached = !device.is(ModItems.TIANGONG.get())
+                && ModuleInventory.installed(device).stream().anyMatch(item -> PhaseResolver.id(item).equals(typeId))
+                ? ModuleInventory.remove(device, typeId) : adapter.uninstallOne(device, registries, typeId);
         if (detached.isEmpty()) {
             return ItemStack.EMPTY;
         }
@@ -182,7 +305,9 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkBlockEntity
             return ItemStack.EMPTY;
         }
         var device = getInstalledDevice();
-        var detached = adapter.uninstallAll(device, registries, typeId);
+        var detached = !device.is(ModItems.TIANGONG.get())
+                && ModuleInventory.installed(device).stream().anyMatch(item -> PhaseResolver.id(item).equals(typeId))
+                ? ModuleInventory.remove(device, typeId) : adapter.uninstallAll(device, registries, typeId);
         if (detached.isEmpty()) {
             return ItemStack.EMPTY;
         }
@@ -193,11 +318,13 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkBlockEntity
 
     public String moduleTypeId(ItemStack stack) {
         var adapter = currentAdapter();
+        if (stack.is(ModItems.PHASE_MODULE.get()) || ModuleInventory.managed(stack)) return PhaseResolver.id(stack);
         return adapter == null ? "" : adapter.moduleTypeId(stack);
     }
 
     public int moduleMaxInstallAmount(ItemStack stack) {
         var adapter = currentAdapter();
+        if (stack.is(ModItems.PHASE_MODULE.get()) || ModuleInventory.managed(stack)) return 1;
         return adapter == null ? 0 : adapter.maxInstallAmount(stack);
     }
 
@@ -227,12 +354,14 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkBlockEntity
     public void saveAdditional(CompoundTag data) {
         super.saveAdditional(data);
         deviceInventory.writeToNBT(data, TAG_DEVICE_INV);
+        if (phaseBank != null) data.putUUID(TAG_PHASE_BANK, phaseBank);
     }
 
     @Override
     public void loadTag(CompoundTag data) {
         super.loadTag(data);
         deviceInventory.readFromNBT(data, TAG_DEVICE_INV);
+        phaseBank = data.hasUUID(TAG_PHASE_BANK) ? data.getUUID(TAG_PHASE_BANK) : null;
         bindInsertedDevice();
     }
 
@@ -253,7 +382,7 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkBlockEntity
 
     @Override
     protected net.minecraft.world.item.Item getItemFromBlockEntity() {
-        return ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get().asItem();
+        return getBlockState().getBlock().asItem();
     }
 
     @Override

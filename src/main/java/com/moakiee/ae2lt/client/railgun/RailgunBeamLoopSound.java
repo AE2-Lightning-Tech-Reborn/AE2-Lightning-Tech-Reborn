@@ -67,8 +67,8 @@ public final class RailgunBeamLoopSound extends AbstractTickableSoundInstance {
             stop();
             return;
         }
-        boolean holdingRailgun = player.getMainHandItem().getItem() instanceof ElectromagneticRailgunItem
-                || player.getOffhandItem().getItem() instanceof ElectromagneticRailgunItem;
+        boolean holdingRailgun = ElectromagneticRailgunItem.active(player.getMainHandItem())
+                || ElectromagneticRailgunItem.active(player.getOffhandItem());
         if (!holdingRailgun) {
             requestStop();
         }

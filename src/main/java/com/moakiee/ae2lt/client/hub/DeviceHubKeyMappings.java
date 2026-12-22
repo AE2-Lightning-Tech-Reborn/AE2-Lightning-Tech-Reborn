@@ -1,29 +1,26 @@
 package com.moakiee.ae2lt.client.hub;
-import com.moakiee.ae2lt.network.NetworkInit;
 
 import org.lwjgl.glfw.GLFW;
 
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 
 import com.moakiee.ae2lt.AE2LightningTech;
-import com.moakiee.ae2lt.menu.hub.DeviceHubMenu;
-import com.moakiee.ae2lt.network.DashPacket;
-import com.moakiee.ae2lt.network.hub.OpenDeviceHubPacket;
-import com.moakiee.ae2lt.network.hub.OpenEntityDeviceHubPacket;
 import com.moakiee.ae2lt.celestweave.ArmorWearer;
-import com.moakiee.ae2lt.celestweave.BaseCelestweaveArmorItem;
-import com.moakiee.ae2lt.item.PhaseLockProjectionItem;
-import com.moakiee.ae2lt.item.railgun.ElectromagneticRailgunItem;
+import com.moakiee.ae2lt.client.phase.PhaseEntry;
+import com.moakiee.ae2lt.client.phase.PhaseKeys;
+import com.moakiee.ae2lt.network.DashPacket;
+import com.moakiee.ae2lt.network.NetworkInit;
+import com.moakiee.ae2lt.network.hub.OpenEntityDeviceHubPacket;
+import com.moakiee.ae2lt.registry.ModItems;
 
 @Mod.EventBusSubscriber(modid = AE2LightningTech.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class DeviceHubKeyMappings {
@@ -53,10 +50,8 @@ public final class DeviceHubKeyMappings {
         private DeviceHubRuntimeHandler() {
         }
 
-        @SubscribeEvent
+        @SubscribeEvent(priority = EventPriority.HIGHEST)
         public static void onClientTick(TickEvent.ClientTickEvent event) {
-            // NeoForge's ClientTickEvent.Post maps to Forge's END phase. Keeping this
-            // listener on one phase also prevents a held key from being observed twice.
             if (event.phase != TickEvent.Phase.END) {
                 return;
             }
@@ -70,66 +65,28 @@ public final class DeviceHubKeyMappings {
             }
 
             while (OPEN_CONFIG.consumeClick()) {
-                if (minecraft.hitResult instanceof EntityHitResult hit
+                var player = minecraft.player;
+                if (!player.getMainHandItem().is(ModItems.TIANGONG.get()) && !player.getOffhandItem().is(ModItems.TIANGONG.get())
+                        && minecraft.hitResult instanceof EntityHitResult hit
                         && hit.getEntity() instanceof LivingEntity wearer
-                        && ArmorWearer.isOwnedBy(wearer, minecraft.player)
-                        && hasEntityDevice(wearer)) {
-                    NetworkInit.sendToServer(new OpenEntityDeviceHubPacket(wearer.getId()));
-                    continue;
-                }
-                int defaultTab = -1;
-                if (minecraft.player.getMainHandItem().getItem() instanceof ElectromagneticRailgunItem
-                        || minecraft.player.getOffhandItem().getItem() instanceof ElectromagneticRailgunItem) {
-                    defaultTab = DeviceHubMenu.TAB_RAILGUN;
-                }
-
-                if (defaultTab < 0) {
-                    for (EquipmentSlot slot : new EquipmentSlot[]{
-                            EquipmentSlot.CHEST,
-                            EquipmentSlot.HEAD,
-                            EquipmentSlot.LEGS,
-                            EquipmentSlot.FEET}) {
-                        if (minecraft.player.getItemBySlot(slot).getItem()
-                                instanceof PhaseLockProjectionItem projection
-                                && projection.equipmentSlot() == slot) {
-                            defaultTab = tabFor(slot);
-                            break;
-                        }
-                    }
-                }
-
-                if (defaultTab < 0) {
-                    for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.CHEST, EquipmentSlot.HEAD, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
-                        ItemStack armor = minecraft.player.getItemBySlot(slot);
-                        if (armor.getItem() instanceof BaseCelestweaveArmorItem) {
-                            defaultTab = tabFor(slot);
-                            break;
-                        }
-                    }
-                }
-
-                if (defaultTab >= 0) {
-                    NetworkInit.sendToServer(new OpenDeviceHubPacket(defaultTab));
+                        && ArmorWearer.isOwnedBy(wearer, player) && PhaseEntry.equipped(wearer)) {
+                    if (useEquipmentKey(minecraft)) NetworkInit.sendToServer(new OpenEntityDeviceHubPacket(wearer.getId()));
+                } else if (PhaseEntry.equipped(player) && useEquipmentKey(minecraft)) {
+                    PhaseKeys.open();
                 }
             }
         }
 
-        private static boolean hasEntityDevice(LivingEntity wearer) {
-            for (var armor : wearer.getArmorSlots()) {
-                if (armor.getItem() instanceof BaseCelestweaveArmorItem) return true;
+        private static boolean useEquipmentKey(Minecraft minecraft) {
+            if (!OPEN_CONFIG.isDefault()) return true;
+            for (var binding : minecraft.options.keyMappings) {
+                if (!binding.getName().equals("key.curios.open.desc") || !binding.isDefault()
+                        || !OPEN_CONFIG.getKey().equals(binding.getKey())) continue;
+                if (net.minecraft.client.gui.screens.Screen.hasShiftDown()) return false;
+                binding.consumeClick();
+                break;
             }
-            return wearer.getMainHandItem().getItem() instanceof ElectromagneticRailgunItem
-                    || wearer.getOffhandItem().getItem() instanceof ElectromagneticRailgunItem;
-        }
-
-        private static int tabFor(EquipmentSlot slot) {
-            return switch (slot) {
-                case HEAD -> DeviceHubMenu.TAB_HELMET;
-                case CHEST -> DeviceHubMenu.TAB_CHESTPLATE;
-                case LEGS -> DeviceHubMenu.TAB_LEGGINGS;
-                case FEET -> DeviceHubMenu.TAB_BOOTS;
-                default -> -1;
-            };
+            return true;
         }
     }
 }

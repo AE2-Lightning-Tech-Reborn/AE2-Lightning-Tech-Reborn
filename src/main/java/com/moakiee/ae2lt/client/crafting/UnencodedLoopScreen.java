@@ -67,12 +67,12 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
     private static final float FIT_MARGIN = 14;
     private static final double DRAG_THRESHOLD = 3;
 
-    // Light palette built from the crafting report texture's slate greys and the mod's lightning blue.
-    private static final int GRID = 0xFFD3D6E0;
-    private static final int LEGEND_BAR = 0xFFE3E5EC;
-    private static final int SHADOW = 0x22413F54;
-    private static final int EDGE = 0xFF878FA5;
-    private static final int MUTED = 0xFF696D88;
+    // Light palette built from the crafting report texture's neutral grays and the mod's lightning blue.
+    private static final int GRID = 0xFFD0D0D0;
+    private static final int LEGEND_BAR = 0xFFDBDBDB;
+    private static final int SHADOW = 0x22000000;
+    private static final int EDGE = 0xFF7A7A7A;
+    private static final int MUTED = 0xFF666666;
     private static final int ACCENT = 0xFF1864AB;
     private static final int SEED = 0xFFD9383A;
     private static final int EXTERNAL = 0xFF7B64C8;
@@ -80,13 +80,13 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
     private static final int BYPRODUCT = 0xFFC48A1C;
     private static final int RETURN = 0xFF2B8FB3;
     private static final int LOOP_BLUE = 0xFF3D7CC9;
-    private static final int STEP = 0xFF696D88;
+    private static final int STEP = 0xFF666666;
     private static final int REGION_FILL = 0xFFE4ECF8;
     private static final int REGION_HEADER = 0xFFD2E0F4;
     private static final int REGION_BORDER = 0xFF9DBCE4;
 
-    // ECO PatternUploadScreen-style row folding palette adapted to AE2LT slate tones.
-    private static final int LIST_TREE_LINE = 0xFF7D8198;
+    // ECO PatternUploadScreen-style row folding palette adapted to vanilla neutral tones.
+    private static final int LIST_TREE_LINE = 0xFF777777;
     private static final int STATUS_OK = 0xFF3C9A62;
     private static final int STATUS_REFILL = 0xFF3D7CC9;
     private static final int STATUS_PARTIAL = 0xFFC48A1C;
@@ -524,8 +524,9 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
         float cursor = x;
         for (var role : roles) {
             String label = roleLabel(role).getString();
-            quadFill(graphics, cursor, y + 0.5f, cursor + 5, y + 5.5f, roleColor(role));
-            quadFill(graphics, cursor + 1, y + 1.5f, cursor + 4, y + 4.5f, roleFill(role));
+            int cx = Math.round(cursor);
+            GuiSprite.COMMON_OUTLINE.drawTinted(graphics, cx, y, 5, 5, roleColor(role));
+            GuiSprite.COMMON_SWATCH_FILL.overlayTinted(graphics, cx + 1, y + 1, 3, 3, roleFill(role));
             text(graphics, label, cursor + 7, y + 1, textColor(), scale);
             cursor += 9 + font.width(label) * scale;
         }
@@ -749,11 +750,11 @@ final class UnencodedLoopScreen extends AESubScreen<CraftConfirmMenu, AE2LtCraft
             if (row.child()) {
                 int branchY = y + h / 2;
                 int spineBottom = row.lastChild() ? branchY + 1 : y + h;
-                quadFill(graphics, listX + 4, y, listX + 5, spineBottom, LIST_TREE_LINE);
-                quadFill(graphics, listX + 4, branchY, listX + 9, branchY + 1, LIST_TREE_LINE);
+                GuiSprite.COMMON_ACCENT_GRAY.draw(graphics, listX + 4, y, 1, spineBottom - y);
+                GuiSprite.COMMON_ACCENT_GRAY.draw(graphics, listX + 4, branchY, 5, 1);
                 var item = row.item();
                 if (item != null) {
-                    quadFill(graphics, listX + 11, y + 3, listX + 13, y + h - 3, materialBarColor(item));
+                    GuiSprite.COMMON_SWATCH_FILL.overlayTinted(graphics, listX + 11, y + 3, 2, h - 6, materialBarColor(item));
                 }
             }
         }

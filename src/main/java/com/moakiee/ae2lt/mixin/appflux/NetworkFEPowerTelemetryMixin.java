@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(targets = "com.glodblock.github.appflux.common.caps.NetworkFEPower", remap = false)
 public abstract class NetworkFEPowerTelemetryMixin {
     @Shadow @Final private IActionSource source;
-    @Inject(method = "extractEnergy", at = @At("RETURN"), remap = false)
+    @Inject(method = "extractEnergy", at = @At("RETURN"), require = 0, remap = false)
     private void ae2lt$receipt(int maximum, boolean simulate, CallbackInfoReturnable<Integer> cir) {
         if (!simulate) PowerTelemetry.record(source, null, cir.getReturnValueI(), true);
     }

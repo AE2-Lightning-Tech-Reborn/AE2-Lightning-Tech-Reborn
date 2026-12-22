@@ -1,0 +1,62 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "minecraft:item/diamond_pickaxe"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "ae2lt:form": 0.0625
+      },
+      "model": "minecraft:item/netherite_pickaxe"
+    },
+    {
+      "predicate": {
+        "ae2lt:form": 0.125
+      },
+      "model": "minecraft:item/netherite_axe"
+    },
+    {
+      "predicate": {
+        "ae2lt:form": 0.1875
+      },
+      "model": "minecraft:item/netherite_shovel"
+    },
+    {
+      "predicate": {
+        "ae2lt:form": 0.25
+      },
+      "model": "minecraft:item/netherite_hoe"
+    },
+    {
+      "predicate": {
+        "ae2lt:form": 0.3125
+      },
+      "model": "minecraft:item/shears"
+    },
+    {
+      "predicate": {
+        "ae2lt:form": 0.375
+      },
+      "model": "minecraft:item/netherite_sword"
+    },
+    {
+      "predicate": {
+        "ae2lt:form": 0.4375
+      },
+      "model": "ae2lt:item/tiangong_trident"
+    },
+    {
+      "predicate": {
+        "ae2lt:form": 0.5
+      },
+      "model": "ae2lt:item/electromagnetic_railgun"
+    },
+    {
+      "predicate": {
+        "ae2lt:form": 0.5625
+      },
+      "model": "ae2:item/certus_quartz_wrench"
+    }
+  ]
+}

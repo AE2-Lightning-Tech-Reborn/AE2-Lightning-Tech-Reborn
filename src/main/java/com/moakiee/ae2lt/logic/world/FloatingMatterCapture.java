@@ -7,17 +7,31 @@ import appeng.api.stacks.AEItemKey;
 import appeng.api.storage.StorageHelper;
 import appeng.me.helpers.MachineSource;
 import appeng.parts.automation.AnnihilationPlanePart;
+import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.config.AE2LTCommonConfig;
 import com.moakiee.ae2lt.registry.ModItems;
 import net.minecraft.world.entity.projectile.ShulkerBullet;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraftforge.event.entity.ProjectileImpactEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 
 /** Handles conversion of Shulker bullets that strike the front of an Annihilation Plane. */
+@Mod.EventBusSubscriber(modid = AE2LightningTech.MODID)
 public final class FloatingMatterCapture {
 
     private FloatingMatterCapture() {
+    }
+
+    @SubscribeEvent
+    public static void onProjectileImpact(ProjectileImpactEvent event) {
+        if (event.getProjectile() instanceof ShulkerBullet bullet
+                && event.getRayTraceResult() instanceof BlockHitResult hit
+                && tryCapture(bullet, hit)) {
+            event.setImpactResult(ProjectileImpactEvent.ImpactResult.STOP_AT_CURRENT_NO_DAMAGE);
+        }
     }
 
     public static boolean tryCapture(ShulkerBullet bullet, BlockHitResult hit) {

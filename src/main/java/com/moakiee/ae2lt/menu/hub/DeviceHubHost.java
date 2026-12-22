@@ -13,6 +13,8 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraftforge.network.NetworkHooks;
 import com.moakiee.ae2lt.item.railgun.ElectromagneticRailgunItem;
 import com.moakiee.ae2lt.celestweave.phase.CelestweaveEquipmentAccess;
+import com.moakiee.ae2lt.tiangong.Gear;
+import com.moakiee.ae2lt.tiangong.PhaseSession;
 
 /**
  * MenuProvider that opens the unified DeviceHub UI.
@@ -41,13 +43,10 @@ public class DeviceHubHost implements MenuProvider {
         return new DeviceHubMenu(containerId, playerInventory, defaultTab, wearer == null ? player : wearer);
     }
 
-    /** Open the hub for a player with the given default tab. */
     public static void open(ServerPlayer player, int defaultTab) {
-        int resolvedTab = resolveDefaultTab(player, defaultTab);
-        if (resolvedTab < 0) {
-            return;
-        }
-        NetworkHooks.openScreen(player, new DeviceHubHost(resolvedTab), buf -> buf.writeVarInt(resolvedTab));
+        if (!player.isAlive() || player.isSpectator() || player.containerMenu != player.inventoryMenu
+                || Gear.equipped(player).isEmpty()) return;
+        PhaseSession.open(player, null, false);
     }
 
     public static boolean canConfigure(Player player, LivingEntity wearer) {
@@ -57,7 +56,11 @@ public class DeviceHubHost implements MenuProvider {
     }
 
     public static void openForEntity(ServerPlayer player, LivingEntity wearer) {
-        if (wearer == player || !canConfigure(player, wearer) || !player.hasLineOfSight(wearer)) return;
+        if (wearer == player) {
+            open(player, DeviceHubMenu.TAB_CHESTPLATE);
+            return;
+        }
+        if (!canConfigure(player, wearer) || !player.hasLineOfSight(wearer)) return;
         int tab = resolveDefaultTab(wearer, DeviceHubMenu.TAB_CHESTPLATE);
         if (tab >= 0) {
             NetworkHooks.openScreen(player, new DeviceHubHost(tab, wearer), buf -> {

@@ -39,7 +39,6 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
     private static final int GUI_HEIGHT = 223;
 
     private static final int TEXT_ON_DARK_BG = 0xFFFFFFFF;
-    private static final int ROW_DIVIDER = 0xFF878DA4;
     private static final int BUTTON_TEXT = TEXT_ON_DARK_BG;
 
     private static final int TAB_COUNT = 5;
@@ -267,7 +266,7 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
                     && mouseY < rowY + MODULE_ROW_H;
             if (hovered || idx == selectedModuleIndex) {
                 var row = idx == selectedModuleIndex ? GuiSprite.HUB_ROW_SELECTED : GuiSprite.HUB_ROW_HOVER;
-                row.draw(gfx, leftPos + MODULE_LIST_X - 1, rowY - 1,
+                row.overlay(gfx, leftPos + MODULE_LIST_X - 1, rowY - 1,
                         MODULE_LIST_RIGHT - MODULE_LIST_X + 1, MODULE_ROW_H);
             }
 
@@ -284,11 +283,11 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
             }
 
             if (i < Math.min(moduleNameKeys.size(), MODULE_VISIBLE_ROWS) - 1) {
-                gfx.fill(leftPos + MODULE_LIST_X,
+                GuiSprite.COMMON_DIVIDER.overlay(gfx,
+                        leftPos + MODULE_LIST_X,
                         rowY + MODULE_ROW_H - 1,
-                        leftPos + MODULE_LIST_RIGHT,
-                        rowY + MODULE_ROW_H,
-                        ROW_DIVIDER);
+                        MODULE_LIST_RIGHT - MODULE_LIST_X,
+                        1);
             }
         }
 
@@ -330,7 +329,9 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
             }
             String value = menu.getModuleConfigValues().get(configIndex);
             boolean editable = menu.getModuleConfigEditable().get(configIndex);
-            gfx.drawString(font, moduleConfigLabel(configIndex),
+            int labelMaxWidth = CONFIG_BUTTON_X - CONFIG_ROW_X - 4;
+            String labelText = truncate(font, moduleConfigLabel(configIndex).getString(), labelMaxWidth);
+            gfx.drawString(font, Component.literal(labelText),
                     x, rowY + 1, TEXT_ON_DARK_BG, false);
             drawConfigValueButton(gfx, leftPos + CONFIG_BUTTON_X, rowY - 1, value, editable, mouseX, mouseY);
             rowY += CONFIG_ROW_H;
@@ -358,7 +359,8 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
             if (settingIndex != RAILGUN_SETTING_EXECUTION_MODE) {
                 drawSettingRow(gfx, x, rowY, label, railgunSettingEnabled(settingIndex));
             } else {
-                gfx.drawString(font, label, x, rowY + 1, TEXT_ON_DARK_BG, false);
+                String labelText = truncate(font, label.getString(), CONFIG_BUTTON_X - CONFIG_ROW_X - 4);
+                gfx.drawString(font, Component.literal(labelText), x, rowY + 1, TEXT_ON_DARK_BG, false);
                 drawConfigValueButton(
                         gfx,
                         leftPos + CONFIG_BUTTON_X,
@@ -435,7 +437,8 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
     }
 
     private void drawSettingRow(GuiGraphics gfx, int x, int y, Component label, boolean on) {
-        gfx.drawString(font, label, x, y + 1, TEXT_ON_DARK_BG, false);
+        String labelText = truncate(font, label.getString(), MODULE_CHECKBOX_X - CONFIG_ROW_X - 6);
+        gfx.drawString(font, Component.literal(labelText), x, y + 1, TEXT_ON_DARK_BG, false);
         drawCheckbox(gfx, leftPos + MODULE_CHECKBOX_X, y, on);
     }
 

@@ -72,14 +72,16 @@
     "EjectGhostBEMixin",
     "MenuTypeBuilderAccessor",
     "AEBaseMenuAccessor",
-    "ShulkerBulletMixin",
     "big.BigTerminalMenuMixin",
     "big.BigCraftAmountMenuMixin",
+    "big.BigCraftAmountBroadcastMixin",
     "big.BigCraftingStatusEntryMixin",
     "big.BigCpuListEntryMixin",
     "RemoteDeviceMenuOpenerMixin",
     "RemoteDeviceMenuValidityMixin",
-    "RemoteDevicePacketGuardMixin"
+    "RemoteDevicePacketGuardMixin",
+    "TiangongShearsMixin",
+    "TiangongWrenchMixin"
   ],
   "client": [
     "client.CtnhEnergyEncodingStyleMixin",
@@ -90,7 +92,6 @@
     "client.CraftingCPURecoveryTitleMixin",
     "client.CableBusContainerRenderMixin",
     "client.CableBusBakedModelMixin",
-    "client.SettingToggleButtonMixin",
     "client.PatternProviderScreenAccessor",
     "client.ProviderScreenWidgetOwnershipMixin",
     "client.ProviderWidgetContainerMixin",
