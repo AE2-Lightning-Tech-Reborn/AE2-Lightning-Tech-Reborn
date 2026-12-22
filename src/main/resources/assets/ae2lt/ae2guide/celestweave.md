@@ -74,7 +74,9 @@ With Mekanism installed, two dedicated chestplate modules are supported:
 
 ## Shield Costs, Undying & Substitution
 
-* **Phase Shield**: Covers up to **1,024 damage** per hit at **20,000 FE + 2 Extreme High Voltage Lightning** per point.
+* **Phase Shield**: On successful payment, absorbs the first **1,024 damage** of each hit, then reduces the remainder by **80%** for ordinary damage or **50%** for hard damage. It cancels all environmental damage and automatically extinguishes fire. No Matrix Shield is needed.
+  * Only the first 1,024 points per hit cost **20,000 FE + 2 Extreme High Voltage Lightning** per point. Within each fixed **20-tick** window, you pay only the increase over the highest previous charge, up to **20,480,000 FE + 2,048 EHV** in total. Billing resets when the window ends.
+  * For example, ordinary hits of 512, 2,048 and 1,024 in one window leave 0, 204.8 and 0 damage after shielding. You pay for 512, 512 and 0 points respectively.
 * **Overload Protection**: Shield absorption and death prevention share a fixed **20-tick** billing window:
   * Standard shielding only pays the incremental difference up to the window's highest hit, capped at **2 GFE** and **1,024 EHV** per window.
   * Death prevention scales with triggers within the window, up to **20 GFE** and **16,384 EHV**.

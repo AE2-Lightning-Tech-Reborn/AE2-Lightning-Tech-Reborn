@@ -60,15 +60,33 @@ public final class LightningKeyClientInit {
         }
     }
 
+    private static final class TiangongFormModelProperty implements RangeSelectItemModelProperty {
+        private static final TiangongFormModelProperty INSTANCE = new TiangongFormModelProperty();
+        private static final MapCodec<TiangongFormModelProperty> CODEC = MapCodec.unit(INSTANCE);
+
+        @Override
+        public float get(ItemStack stack, @Nullable ClientLevel level, @Nullable ItemOwner owner, int seed) {
+            return com.moakiee.ae2lt.tiangong.Form.of(stack).ordinal() / 16.0F;
+        }
+
+        @Override
+        public MapCodec<TiangongFormModelProperty> type() {
+            return CODEC;
+        }
+    }
+
     @SubscribeEvent
     public static void registerItemModelProperties(RegisterRangeSelectItemModelPropertyEvent event) {
         event.register(Identifier.fromNamespaceAndPath(AE2LightningTech.MODID, "cell_type"),
                 CellTypeModelProperty.CODEC);
+        event.register(Identifier.fromNamespaceAndPath(AE2LightningTech.MODID, "form"),
+                TiangongFormModelProperty.CODEC);
     }
 
     @SubscribeEvent
     public static void registerClientExtensions(RegisterClientExtensionsEvent event) {
-        event.registerItem(RailgunClientExtensions.INSTANCE, ModItems.ELECTROMAGNETIC_RAILGUN.get());
+        event.registerItem(RailgunClientExtensions.INSTANCE,
+                ModItems.ELECTROMAGNETIC_RAILGUN.get(), ModItems.TIANGONG.get());
     }
 
     @SubscribeEvent

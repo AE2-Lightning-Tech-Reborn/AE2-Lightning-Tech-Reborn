@@ -1,0 +1,80 @@
+---
+navigation:
+  title: Tiangong
+  icon: ae2lt:tiangong
+  parent: devices-index.md
+  position: 30
+item_ids:
+  - ae2lt:tiangong
+  - ae2lt:phase_module
+  - ae2lt:enchantment_module
+  - ae2lt:constant_mining_module
+  - ae2lt:trident_form_module
+  - ae2lt:mace_form_module
+  - ae2lt:railgun_form_module
+---
+
+# Tiangong
+
+<ItemImage id="ae2lt:tiangong" scale="2" float="left" />
+
+**Tiangong** is an unbreakable multi-form modular tool supporting automatic/fixed forms, exact mining-time control, enchantment modules, and shared phase banks. Install 1 <ItemLink id="ae2lt:ultimate_overload_core" /> in an [Overload Device Workbench](devices-index.md) before use; Railgun form also requires an ME network binding.
+
+## Forms
+
+* **Base Forms**: Auto, Pickaxe, Axe, Shovel, Hoe, Shears, Sword, and Wrench. Fixed forms inherit the corresponding tool's mining rules, attributes, and right-click interactions; Wrench form applies to AE2 devices only.
+* **Auto Form**: Matches mining and right-click interactions according to the enabled list and priority order in **Equipment Settings**. By default, Pickaxe, Axe, Shovel, Hoe, and Sword are enabled for mining, and Axe, Hoe, and Shovel for right-click; Shears and Wrench start disabled.
+* **Module-Unlocked Forms**:
+  * **Trident Form** (requires <ItemLink id="ae2lt:trident_form_module" />): Throws a non-pickup phase projection carrying active enchantments (excluding Loyalty) while the tool stays in hand; Riptide works normally.
+  * **Mace Form** (requires <ItemLink id="ae2lt:mace_form_module" />): Uses standard mace attacks and smash bonuses.
+  * **Railgun Form** (requires <ItemLink id="ae2lt:railgun_form_module" />): Uses the [Electromagnetic Railgun](electromagnetic-railgun.md) beam, charging, and energy mechanics; includes built-in Overload Core functionality, though an Ultimate Overload Core is still required.
+
+Tiangong retains its form appearance when unequipped; projected enchantments and modules from a phase bank are suspended while not held.
+
+## Mining Time
+
+For valid breakable blocks, break time is calculated in whole ticks (zero-hardness blocks follow vanilla behavior):
+
+`max(1, ceil(30 × hardness × a) + b)`
+
+* **Hardness Factor `a`**: Defaults to `0.1`, step `0.001`, maximum `1`. Active Efficiency level `L > 0` (including active gem bonuses) lowers the minimum to `1 / (9 + L² + 1)` rounded to 3 decimal places (minimum `0.001`), without altering your current setting. Installing a <ItemLink id="ae2lt:constant_mining_module" /> unlocks `a = 0`.
+* **Fixed Extra Time `b`**: Integer `0–200` ticks.
+* **Auto Form Fallback**: When mining forms are enabled, blocks with no dedicated efficient tool and no required tool tag also follow this formula without changing drops.
+
+## Available Modules
+
+Tiangong accepts at most 1 of each compatible module directly. Linking it to a [Phase Device Workbench](devices-index.md) with a <ItemLink id="ae2lt:phase_module" /> switches it to phase-bank projection (which can also project other railgun modules and energy modules for Railgun form).
+
+| Module | Effect |
+|--------|--------|
+| **Constant Mining Module** | Lowers the minimum hardness factor `a` to `0` |
+| **Trident Form Module** | Unlocks Trident form |
+| **Mace Form Module** | Unlocks Mace form |
+| **Railgun Form Module** | Unlocks Railgun form (includes Overload Core functionality) |
+| **Enchantment Module** | Stores enchanted books and toggles individual enchantments in **Equipment Settings** |
+| **Phase Module** | Links to a Phase Device Workbench bank; mutually exclusive with other physical modules (keeps the Ultimate Overload Core) |
+
+### Enchantment Module
+
+* Tiangong cannot be enchanted via Enchanting Tables, Anvil book combining, or Grindstones (Anvils still allow renaming or clearing custom names with an empty right slot).
+* Open the module in a workbench to store or withdraw whole enchanted books (128-slot capacity; books are not merged or upgraded; duplicate enchantments use the highest stored level; conflicting enchantments may coexist in storage).
+* All forms share one enchantment selection. Enchantments incompatible with the active form pause automatically and resume when switching back; Railgun form supports **Looting** only.
+
+<OptionalSection modId="apotheosis">
+### Mythic Enhancement Module (Apotheosis)
+
+With Apotheosis installed, Tiangong, Celestweave armor, and the standalone Electromagnetic Railgun can install or project a <ItemLink id="ae2lt:mythic_module" />:
+
+* **Sockets & Gems**: Fixed at 4 sockets; socket expansion and gem upgrading remain in Apotheosis. Gem storage counts per gem type and purity: up to 4 ordinary gems or 1 unique gem per tier, and an item cannot socket two copies of the same unique gem.
+* **Enhancement & Sigils**: Upgrade module strength at a workbench from 20% to 100% in 20% steps, costing **64 Sigils of Enhancement** and **600 experience levels** per step. At max strength, consume 1 **Sigil of Supremacy** (raises cap-tracking affixes to 1.5 with no extra slot cost) followed by 1 **Sigil of Malice** (raises one active level-dependent affix to 2.0 at the cost of 1 extra affix slot).
+* **Category & Protection**: Fixed forms map to their vanilla tool loot categories, Auto uses the highest-priority enabled tool category, and Railgun form maps to melee; incompatible gems and affixes pause automatically. Tiangong and the Railgun are blocked from Apotheosis Reforging, Augmenting, Salvaging, and Smithing recipes.
+</OptionalSection>
+
+## Controls & Quick Switching
+
+* **Equipment Settings** (<KeyBind id="key.ae2lt.open_config" />, default `G`): Configure forms and priorities, mining parameters, modules, enchantments, mythic options, phase presets (up to 16 named presets, optionally saving Tiangong's form), groups, and clipboard share codes.
+* **Tiangong and Phase Wheel** (<KeyBind id="key.ae2lt.phase_wheel" />, default `X`):
+  * **Tap**: Return Tiangong to Auto form.
+  * **Hold (5 ticks)**: Open the split radial wheel. The upper outer ring selects forms; the lower outer ring selects named phases (scroll while pointing in the lower half to flip pages). The upper center returns to Auto form; the lower center restores the current custom setup. Release to confirm.
+  * **Partial Apply**: Hold `Shift` while releasing on a named phase to apply available parts when items are missing, without overwriting the saved preset requirements.
+* **Equipment Shortcuts**: Up to 8 shortcut slots (`key.ae2lt.phase_slot_1`–`key.ae2lt.phase_slot_8`) can be bound individually in Controls.

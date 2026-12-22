@@ -11,6 +11,22 @@ import org.junit.jupiter.api.Test;
 
 class RailgunSettingsTest {
     @Test
+    void magnetModeDefaultsToNetworkAndSurvivesIndependentEdits() {
+        var old = JsonParser.parseString("""
+                {"terrain":false,"pvp":false,"execution_mode":"normal"}
+                """);
+        var settings = RailgunSettings.CODEC.parse(JsonOps.INSTANCE, old).getOrThrow();
+        assertEquals(RailgunSettings.MagnetMode.NETWORK, settings.magnetMode());
+        for (var mode : RailgunSettings.MagnetMode.values()) {
+            settings = settings.withMagnetMode(mode).withTerrain(true).withSound(false).withPvp(true)
+                    .withChainDamage(false).withChargedSplash(false).withEhvBeam(true)
+                    .withExecutionMode(RailgunExecutionMode.OFF);
+            var encoded = RailgunSettings.CODEC.encodeStart(JsonOps.INSTANCE, settings).getOrThrow();
+            assertEquals(mode, RailgunSettings.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow().magnetMode());
+        }
+    }
+
+    @Test
     void playerTargetingRequiresItemOptInAndServerPermission() {
         assertTrue(new RailgunSettings(false, true, true, false, true, true).allowsPlayerTargets(true));
         assertFalse(new RailgunSettings(false, false, true, false, true, true).allowsPlayerTargets(true));
@@ -41,6 +57,16 @@ class RailgunSettingsTest {
         assertFalse(RailgunExecutionMode.PERCENTAGE.forcesRemoval());
         assertEquals(RailgunExecutionMode.FORCED, RailgunExecutionMode.NORMAL.next());
         assertEquals(RailgunExecutionMode.OFF, RailgunExecutionMode.FORCED.next());
+    }
+
+    @Test
+    void executionTooltipFollowsModeAndSplashSetting() {
+        for (var mode : new RailgunExecutionMode[] {RailgunExecutionMode.NORMAL, RailgunExecutionMode.FORCED}) {
+            assertEquals("ae2lt.railgun.config.execution_area.tooltip", mode.tooltipKey(true));
+            assertEquals("ae2lt.railgun.config.execution_direct.tooltip", mode.tooltipKey(false));
+        }
+        assertEquals("ae2lt.railgun.config.execution_off.tooltip", RailgunExecutionMode.OFF.tooltipKey(true));
+        assertEquals("ae2lt.railgun.percentage.tooltip", RailgunExecutionMode.PERCENTAGE.tooltipKey(false));
     }
 
     @Test

@@ -23,60 +23,34 @@ final class PixelGuiLayoutContractTest {
 
         String screen = Files.readString(Path.of(
                 "src/main/java/com/moakiee/ae2lt/client/machine/OverloadDeviceWorkbenchScreen.java"));
+        String orders = Files.readString(Path.of(
+                "src/main/java/com/moakiee/ae2lt/client/machine/WorkbenchOrders.java"));
         String menu = Files.readString(Path.of(
                 "src/main/java/com/moakiee/ae2lt/menu/OverloadDeviceWorkbenchMenu.java"));
 
-        assertTrue(screen.contains("\"textures/gui/overload_workplace_gui.png\""));
-        assertTrue(screen.contains("TEXTURE_WIDTH = 320"));
-        assertTrue(screen.contains("TEXTURE_HEIGHT = 256"));
-        assertTrue(screen.contains("GUI_WIDTH = 176"));
-        assertTrue(screen.contains("GUI_HEIGHT = 245"));
-        assertTrue(screen.contains("AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR)"));
-        assertTrue(screen.contains("TEXT_ON_DARK_BG = 0xFFFFFFFF"));
-        assertTrue(screen.contains("STATUS_X = 44"));
-        assertTrue(screen.contains("STATUS_Y = 22"));
-        assertTrue(screen.contains("MODULE_HEADER_Y = 49"));
-        assertTrue(screen.contains("MODULE_ROW_X = 42"));
-        assertTrue(screen.contains("MODULE_ROW_Y = 60"));
-        assertTrue(screen.contains("MODULE_ROW_WIDTH = 118"));
-        assertTrue(screen.contains("MODULE_ROW_HEIGHT = 17"));
-        assertTrue(screen.contains("MODULE_ICON_X = 44"));
-        assertTrue(screen.contains("MODULE_NAME_X = 67"));
-        assertTrue(screen.contains("VISIBLE_ROWS = 5"));
-        assertTrue(screen.contains("REMOVE_BUTTON_X = 148"));
-        assertTrue(screen.contains("SCROLLBAR_X = 164"));
-        assertTrue(screen.contains("SCROLLBAR_Y = 61"));
-        assertTrue(screen.contains("SCROLLBAR_THUMB_SRC_X = 180"));
-        assertTrue(screen.contains("SCROLLBAR_THUMB_SRC_Y = 0"));
-        assertTrue(screen.contains("SCROLLBAR_THUMB_HOVER_SRC_Y = 17"));
-        assertTrue(screen.contains("MODULE_ROW_SRC_X = 180"));
-        assertTrue(screen.contains("MODULE_ROW_SRC_Y = 90"));
-        assertTrue(screen.contains("MODULE_ROW_SELECTED_SRC_Y = 111"));
-        assertTrue(screen.contains("REMOVE_BUTTON_SRC_X = 191"));
-        assertTrue(screen.contains("REMOVE_BUTTON_SRC_Y = 5"));
-        assertTrue(screen.contains("REMOVE_BUTTON_HOVER_SRC_X = 202"));
-        assertTrue(screen.contains("REMOVE_BUTTON_HOVER_SRC_Y = 6"));
-        assertTrue(screen.contains("ARROW_PROGRESS_SRC_X = 180"));
-        assertTrue(screen.contains("ARROW_PROGRESS_SRC_Y = 48"));
-        assertTrue(screen.contains("ARROW_PROGRESS_WIDTH = 28"));
-        assertTrue(screen.contains("ARROW_PROGRESS_HEIGHT = 38"));
-        assertTrue(screen.contains("ARROW_PROGRESS_X = 8"));
-        assertTrue(screen.contains("ARROW_PROGRESS_Y = 97"));
-        assertFalse(screen.contains("PROGRESS_SRC_Y = 35"));
-        assertFalse(screen.contains("PROGRESS_SRC_WIDTH = 72"));
-        assertTrue(screen.contains("ae2lt.overload_device_workbench.screen.network.online"));
-        assertFalse(screen.contains("Grid:"));
-        assertFalse(screen.contains("screen.armor_summary"));
-        assertFalse(screen.contains("screen.railgun_modules"));
-        assertTrue(menu.contains("DEVICE_X = 13"));
-        assertTrue(menu.contains("DEVICE_Y = 20"));
-        assertTrue(menu.contains("STRUCTURAL_X = 13"));
-        assertTrue(menu.contains("STRUCTURAL_Y = 48"));
-        assertTrue(menu.contains("INPUT_X = 13"));
-        assertTrue(menu.contains("INPUT_Y = 74"));
-        assertTrue(menu.contains("INVENTORY_X = 8"));
-        assertTrue(menu.contains("INVENTORY_Y = 161"));
-        assertTrue(menu.contains("HOTBAR_Y = 219"));
+        assertTrue(screen.contains("GUI_WIDTH = 256"));
+        assertTrue(screen.contains("GUI_HEIGHT = 219"));
+        assertTrue(screen.contains("ui.frame("));
+        assertTrue(screen.contains("ui.tabButton("));
+        assertTrue(screen.contains("GuiSprite.COMMON_SLOT.draw("));
+        assertFalse(screen.contains("graphics.fill("));
+        assertFalse(screen.contains("graphics.renderOutline("));
+        assertTrue(orders.contains("AETextField"));
+        assertTrue(orders.contains("Scrollbar.SMALL"));
+        assertTrue(orders.contains("ui.panel("));
+        assertTrue(orders.contains("ui.button("));
+        assertTrue(orders.contains("ui.checkbox("));
+        assertFalse(orders.contains("graphics.fill("));
+        assertFalse(orders.contains("graphics.renderOutline("));
+        assertFalse(orders.contains("new EditBox("));
+        assertFalse(screen.contains("SideButtonBar"));
+        assertFalse(screen.contains("setScreen("));
+        assertFalse(menu.contains("closeContainer("));
+        assertTrue(menu.contains("GRID_START = 39, PAGE_SIZE = 36"));
+        assertTrue(menu.contains("GRID_X = 87, GRID_Y = 57"));
+        assertTrue(menu.contains("INVENTORY_X = 87"));
+        assertTrue(menu.contains("INVENTORY_Y = 140"));
+        assertTrue(menu.contains("HOTBAR_Y = 198"));
 
         String english = Files.readString(Path.of("src/main/resources/assets/ae2lt/lang/en_us.json"));
         String chinese = Files.readString(Path.of("src/main/resources/assets/ae2lt/lang/zh_cn.json"));
@@ -162,7 +136,7 @@ final class PixelGuiLayoutContractTest {
         assertTrue(screen.contains("hideAllMenuSlots();"));
         assertTrue(screen.contains("slot.x = HIDDEN_SLOT_POS"));
         assertTrue(screen.contains("slot.y = HIDDEN_SLOT_POS"));
-        assertFalse(screen.contains("public void renderSlot(GuiGraphicsExtractor graphics, Slot slot)"));
+        assertFalse(screen.contains("public void renderSlot(GuiGraphics graphics, Slot slot)"));
         assertFalse(screen.contains("hideParentSlots();"));
         assertFalse(screen.contains("graphics.fill(offsetX"));
 

@@ -13,7 +13,7 @@ Key areas covered by this addon:
 * **Lightning & Processing Lines**: Capture natural or artificial lightning strikes as High Voltage and Extreme High Voltage Lightning in the ME network, and combine them with FE power to run the Simulation Room, Assembly Chamber, Overload Processing Factory, Crystal Catalyzer, and Mining Factory.
 * **Overloaded Networking**: Expand channel capacity, remote connectivity, and high-throughput automation with the Overloaded ME Controller, Overloaded Cables, wireless links, Overloaded Pattern Providers, Overloaded ME Interfaces, and the Overloaded IO Port.
 * **Tianshu Computing & Terminals**: Build the Tianshu Matter Warping Matrix and Tianshu Supercomputer alongside the two Tianshu Terminals for large-scale crafting, closed-loop automation, and inventory maintenance.
-* **Firmament Materials & Overload Devices**: Harvest Firmament materials in the End to assemble and configure Celestweave armor and the Electromagnetic Railgun.
+* **Firmament Materials & Overload Devices**: Harvest Firmament materials in the End to assemble and configure Celestweave armor, the Electromagnetic Railgun, and Tiangong.
 
 > Throughout this guide, **AE** refers to ME network power, **FE** refers to machine and device energy, and **High Voltage / Extreme High Voltage Lightning** refers to the lightning resources stored in your ME network.
 
@@ -28,4 +28,4 @@ Key areas covered by this addon:
 * [Tianshu Pattern Encoding Terminal](terminals/pattern-encoding-terminal.md) — Pattern encoding, auto-upload, upload aliases, closed-loop patterns, and inventory maintenance
 * [Tianshu Crafting Terminal](terminals/crafting-terminal.md) — Crafting, Smithing, Overload Alloy Anvil, Stonecutting, and Cell Workbench pages
 * [Overloaded Network](overloaded-network/overloaded-network-index.md) — Overloaded ME Controller, Overloaded Cable, Wireless Network, Overloaded Frequency Card, and network devices
-* [Overload Devices](devices-index.md) — Overload Device Workbench, Celestweave armor, and Electromagnetic Railgun
+* [Overload Devices](devices-index.md) — Overload/Phase Device Workbenches, Celestweave armor, Electromagnetic Railgun, and Tiangong
