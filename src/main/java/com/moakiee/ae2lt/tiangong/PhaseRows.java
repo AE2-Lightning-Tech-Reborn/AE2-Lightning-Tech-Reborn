@@ -329,7 +329,7 @@ final class PhaseRows {
             }
         }
         line(Page.STATUS, "status", gear.item(), source(stack)).value(equipmentName(gear, stack)).hint(details).add();
-        if (rows.stream().anyMatch(row -> row.page() == Page.MODULES || row.page() == Page.ENCHANT && row.click() != null)) return;
+        if (rows.stream().anyMatch(row -> row.page() == Page.MODULES)) return;
         boolean local = !stack.has(ModDataComponents.PHASE_OWNER);
         var message = !gear.hasCore(stack) ? tr("core_first") : !ctx.usable(gear) ? tr("source_denied")
                 : passive ? tr("modules_passive") : local ? tr("modules_local")

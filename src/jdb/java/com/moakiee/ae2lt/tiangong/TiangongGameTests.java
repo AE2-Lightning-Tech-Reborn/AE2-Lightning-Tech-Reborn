@@ -1627,6 +1627,39 @@ public final class TiangongGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void moduleTabSurvivesEnchantmentCompatibilityChanges(GameTestHelper helper) {
+        var player = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.randomUUID(), "ModuleTabQA"));
+        var tool = equippedWithCore(Gear.TOOL);
+        var book = Items.ENCHANTED_BOOK.getDefaultInstance();
+        var levels = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+        levels.set(player.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.EFFICIENCY), 5);
+        book.set(DataComponents.STORED_ENCHANTMENTS, levels.toImmutable());
+        helper.assertTrue(ModuleInventory.install(tool, withBook(book)), "install a mining enchantment");
+        player.setItemInHand(InteractionHand.MAIN_HAND, tool);
+        var session = new PhaseSession(player, null, false);
+        session.context = new PhaseActions(player, player.getUUID(), PhaseStorage.get(player).own(player));
+        for (var form : List.of(Form.AUTO, Form.PICK, Form.SWORD)) {
+            helper.assertTrue(session.context.form(form), "switch to " + form);
+            PhaseRuntime.refresh(player);
+            session.actions.clear();
+            var rows = new PhaseRows(session).build();
+            var enchant = rows.stream().filter(row -> row.page() == PhasePackets.Page.ENCHANT
+                    && row.optionKey().equals("TOOL:minecraft:efficiency")).findFirst().orElseThrow();
+            helper.assertTrue((enchant.click() != null) == (form != Form.SWORD), "efficiency compatibility: " + form);
+            var modules = rows.stream().filter(row -> row.page() == PhasePackets.Page.MODULES).toList();
+            helper.assertTrue(modules.size() == 1 && modules.getFirst().click() == null
+                    && modules.getFirst().title().equals(PhaseSession.tr("modules_local")), "one module fallback: " + form);
+        }
+        helper.assertTrue(TiangongModuleStorage.INSTANCE.installOne(tool, ModItems.MAGNET_MODULE.toStack()), "install magnet");
+        PhaseRuntime.refresh(player);
+        session.actions.clear();
+        var modules = new PhaseRows(session).build().stream().filter(row -> row.page() == PhasePackets.Page.MODULES).toList();
+        helper.assertTrue(!modules.isEmpty() && modules.stream().allMatch(row -> row.moduleId().equals("TOOL:@magnet")),
+                "real module controls replace the fallback");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void projectedRailgunAndPhysicalBooks(GameTestHelper helper) {
         var lookup = helper.getLevel().registryAccess();
         var gun = equippedWithCore(Gear.GUN);
