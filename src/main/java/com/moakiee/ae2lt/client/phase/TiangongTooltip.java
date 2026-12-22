@@ -353,6 +353,12 @@ public final class TiangongTooltip implements TooltipComponent, ClientTooltipCom
                 chips.add(new Chip(tr("chip.mythic", snapshot.mythicStrength()), ChipTone.PURPLE, ChipIcon.NONE));
             }
             rows.add(new ChipRow(Component.translatable("ae2lt.phase.tooltip.owned"), GOLD, chips));
+            if (snapshot.equipmentBook()) {
+                rows.add(new NoteRow(Component.translatable("ae2lt.phase.sealed_book"), GOLD, false));
+            }
+            if (snapshot.sealedMythic()) {
+                rows.add(new NoteRow(Component.translatable("ae2lt.phase.sealed_mythic"), MUTED, false));
+            }
             if (details) {
                 appendEnchantEntries(rows, snapshot.ownedEnchants(), MUTED);
                 appendModuleEntries(rows, snapshot.ownedModules(), TITLE);

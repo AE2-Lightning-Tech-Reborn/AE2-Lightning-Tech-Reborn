@@ -124,10 +124,12 @@ public final class PhaseActions {
     }
 
     ItemEnchantments books(Gear gear) {
-        if (linked(gear)) return books;
+        if (linked(gear)) return PhaseEnchantments.withEquipmentBook(equipment.get(gear), bank.originals, books);
         var source = sources.get(gear);
         if (source == null || source.bank() == null) return ItemEnchantments.EMPTY;
-        return source.link() == null ? ModuleInventory.availableBooks(stock(gear)) : PhaseEnchantments.books(stock(gear));
+        var stock = stock(gear);
+        var available = source.link() == null ? ModuleInventory.availableBooks(stock) : PhaseEnchantments.books(stock);
+        return PhaseEnchantments.withEquipmentBook(equipment.get(gear), stock, available);
     }
 
     record Preview(Map<Gear, Setup> allowed, List<Component> missing) {

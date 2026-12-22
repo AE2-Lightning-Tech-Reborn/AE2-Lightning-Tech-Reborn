@@ -84,6 +84,7 @@ public final class PhaseResolver {
         }
         var local = stack.has(ModDataComponents.PHASE_OWNER) ? ItemEnchantments.EMPTY
                 : stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY);
+        books = PhaseEnchantments.withEquipmentBook(stack, stock, books);
         var available = PhaseEnchantments.index(books);
         var retained = new ArrayList<String>();
         for (var key : tool.enabled()) {
@@ -137,12 +138,12 @@ public final class PhaseResolver {
         if (gear.armor()) options.putAll(validateOptions(projected, registries, target.options(), missing));
         if (target.options().keySet().stream().anyMatch(ModuleInventory::mythicOption)) {
             if (ModItems.MYTHIC_MODULE == null) missing.add(Component.literal("Apotheosis"));
-            else if (MythicIntegration.nativeArmorUpgrades(stack)) missing.add(PhaseSession.tr("native_armor"));
             else options.putAll(MythicIntegration.resolve(gear, tool, target.options(), ModuleInventory.expanded(stock), missing));
         }
         var actual = new Setup(tool, target.modules(), options, target.gun());
-        var levels = PhaseEnchantments.resolve(gear, tool, books, local,
-                stack.getOrDefault(net.minecraft.core.component.DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY));
+        var fixed = stock.stream().anyMatch(item -> item.is(ModItems.ENCHANTMENT_MODULE)) ? ItemEnchantments.EMPTY
+                : stack.getOrDefault(net.minecraft.core.component.DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
+        var levels = PhaseEnchantments.resolve(gear, tool, books, local, fixed);
         double lowerBound = minimumA(levels, constant);
         if (gear == Gear.TOOL && !constant && !options.isEmpty() && ModItems.MYTHIC_MODULE != null) {
             projected.set(ModDataComponents.TIANGONG, tool);

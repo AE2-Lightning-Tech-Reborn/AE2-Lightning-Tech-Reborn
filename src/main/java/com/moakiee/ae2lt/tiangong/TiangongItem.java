@@ -233,6 +233,7 @@ public final class TiangongItem extends Item implements DeviceItem {
         var projection = new ItemStack(Items.TRIDENT);
         EnchantmentHelper.setEnchantments(projection, levels.toImmutable());
         var thrown = new ThrownTrident(level, player, projection);
+        MagnetDrops.markTrident(stack, thrown);
         thrown.shootFromRotation(player, player.getXRot(), player.getYRot(), 0, 2.5F, 1);
         thrown.pickup = AbstractArrow.Pickup.DISALLOWED;
         level.addFreshEntity(thrown);

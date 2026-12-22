@@ -352,12 +352,18 @@ public final class PhaseClientProbe {
                     }
                     station.getDeviceInventory().setItemDirect(0, ItemStack.EMPTY);
                     player.setItemInHand(InteractionHand.MAIN_HAND, tool);
+                    var gunBooks = new net.minecraft.world.item.enchantment.ItemEnchantments.Mutable(
+                            net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY);
+                    gunBooks.set(player.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+                            .getOrThrow(net.minecraft.world.item.enchantment.Enchantments.LOOTING), 1);
+                    player.getOffhandItem().set(ModDataComponents.LOCAL_ENCHANTMENTS, gunBooks.toImmutable());
                 });
                 next(15);
             }
             case 8 -> {
                 if (mc.screen != null || !mc.player.getMainHandItem().is(ModItems.TIANGONG)) return;
                 AE2LTClientConfig.rememberEquipmentPage(Gear.TOOL, Page.FORMS);
+                AE2LTClientConfig.rememberEquipmentPage(Gear.GUN, Page.ENCHANT);
                 KeyMapping.click(DeviceHubKeyMappings.OPEN_CONFIG.getKey());
                 sub = 0;
                 next(16);
@@ -367,10 +373,11 @@ public final class PhaseClientProbe {
                     if (mc.screen != null) finish(mc, "Equipment hotkey opened " + mc.screen.getClass().getSimpleName());
                     return;
                 }
-                if (page == 0 && sub < 2) {
+                if (page == 0 && sub < 3) {
                     if (sub == 0 && (!screen.hit("forms:form") || !screen.hit("gear:1"))
-                            || sub == 1 && (screen.hit("forms:form") || !screen.hit("gear:0"))) {
-                        finish(mc, "Tool and gun did not open their respective pages");
+                            || sub == 1 && (!screen.hit("filter:all") || !screen.hit("gear:0"))
+                            || sub == 2 && (!screen.hit("filter:all") || !screen.hit("tab:FORMS"))) {
+                        finish(mc, "Equipment switch did not fall back to or keep the enchantment page: " + sub);
                         return;
                     }
                     sub++;
