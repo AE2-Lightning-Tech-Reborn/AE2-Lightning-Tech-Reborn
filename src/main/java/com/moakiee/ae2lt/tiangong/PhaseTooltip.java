@@ -116,6 +116,9 @@ public final class PhaseTooltip {
 
         // Owned section: local enchantments and physically installed modules (armor/railgun).
         var ownedLines = new ArrayList<Component>();
+        var equipmentBook = PhaseEnchantments.equipmentBook(stack);
+        if (!equipmentBook.isEmpty()) ownedLines.add(PhaseSession.tr("sealed_book").copy().withStyle(ChatFormatting.GOLD));
+        if (stack.has(ModDataComponents.SEALED_MYTHIC)) ownedLines.add(PhaseSession.tr("sealed_mythic").copy().withStyle(ChatFormatting.LIGHT_PURPLE));
         var localEnchants = stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY);
         var effectiveEnchants = PhaseEnchantments.effective(stack);
         for (var entry : localEnchants.entrySet()) {
@@ -141,7 +144,9 @@ public final class PhaseTooltip {
         for (var entry : effectiveEnchants.entrySet()) {
             int eff = entry.getIntValue();
             int loc = localEnchants.getLevel(entry.getKey());
-            if (eff > loc) {
+            if (eff > loc && (owner == null || equipmentBook.getLevel(entry.getKey()) >= eff)) {
+                ownedLines.add(enchantmentLine(stack, entry.getKey(), eff, true).withStyle(ChatFormatting.GRAY));
+            } else if (eff > loc) {
                 sharedLines.add(enchantmentLine(stack, entry.getKey(), eff, true).withStyle(ChatFormatting.AQUA));
             }
         }

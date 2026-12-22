@@ -16,6 +16,7 @@ import com.moakiee.ae2lt.item.railgun.RailgunSettings;
 import com.moakiee.ae2lt.tiangong.TiangongModuleEntries;
 import com.moakiee.thunderbolt.core.storage.cell.IndexedCellSummary;
 
+import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -67,6 +68,14 @@ public final class ModDataComponents {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<ItemEnchantments>> LOCAL_ENCHANTMENTS =
             DATA_COMPONENTS.registerComponentType("local_enchantments", builder -> builder
                     .persistent(ItemEnchantments.CODEC).networkSynchronized(ItemEnchantments.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<ItemEnchantments>> SEALED_ENCHANTMENTS =
+            DATA_COMPONENTS.registerComponentType("sealed_enchantments", builder -> builder
+                    .persistent(ItemEnchantments.CODEC).networkSynchronized(ItemEnchantments.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<DataComponentPatch>> SEALED_MYTHIC =
+            DATA_COMPONENTS.registerComponentType("sealed_mythic", builder -> builder
+                    .persistent(DataComponentPatch.CODEC).networkSynchronized(DataComponentPatch.STREAM_CODEC));
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<ItemEnchantments>> PHASE_ENCHANTMENTS =
             DATA_COMPONENTS.registerComponentType("phase_enchantments", builder -> builder

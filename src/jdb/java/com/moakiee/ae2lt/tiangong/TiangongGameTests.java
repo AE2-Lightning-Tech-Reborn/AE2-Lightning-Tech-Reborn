@@ -72,6 +72,87 @@ public final class TiangongGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void groupChecklist(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "GroupQA"));
+        var tool = equippedWithCore(Gear.TOOL);
+        tool.set(ModDataComponents.PHASE_OWNER, player.getUUID());
+        player.setItemInHand(InteractionHand.MAIN_HAND, tool);
+        var bank = PhaseStorage.get(player).own(player);
+        var module = ModItems.ENCHANTMENT_MODULE.toStack();
+        for (var enchant : List.of(Enchantments.EFFICIENCY, Enchantments.FORTUNE, Enchantments.SILK_TOUCH)) {
+            var levels = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+            levels.set(level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(enchant), 1);
+            var book = new ItemStack(Items.ENCHANTED_BOOK);
+            book.set(DataComponents.STORED_ENCHANTMENTS, levels.toImmutable());
+            helper.assertTrue(ModuleInventory.insert(module, book), "store test book");
+        }
+        helper.assertTrue(bank.deposit(module), "store enchantment module");
+        var session = new PhaseSession(player, null, false);
+        session.context = new PhaseActions(player, player.getUUID(), bank);
+        var profile = session.context.profile;
+        var before = profile.get(Gear.TOOL);
+        String speed = "TOOL:minecraft:efficiency";
+        String fortune = "TOOL:minecraft:fortune";
+        String silk = "TOOL:minecraft:silk_touch";
+        profile.groups.put("Dig", List.of(speed));
+        profile.groups.put("Silk", List.of(silk));
+        profile.wheel.add("g:Dig");
+        var builder = new PhaseRows(session);
+        var rows = builder.build();
+        var button = rows.stream().filter(row -> row.optionKey().equals(fortune)).flatMap(row -> row.buttons().stream())
+                .filter(entry -> entry.label().equals("group")).findFirst().orElseThrow();
+        helper.assertTrue(button.input() == PhasePackets.Input.NONE && session.actions.get(button.action()).test(null),
+                "open membership list without typing a name");
+        var panel = builder.groupPanel();
+        helper.assertTrue(panel.membership() && !panel.choices().getFirst().blocked() && panel.choices().getLast().blocked(),
+                "mutually exclusive group is marked before save");
+        var handler = session.actions.get(panel.action());
+        for (String bad : List.of("Extra\n0,1", "Extra\n0,0", "Extra\n99", "Silk\n0", "Extra\n-1")) {
+            helper.assertTrue(!handler.test(new PhasePackets.Request(PhasePackets.START, panel.action(), false, bad, 0))
+                    && profile.groups.size() == 2 && profile.groups.get("Dig").equals(List.of(speed)), "atomic reject " + bad);
+        }
+        helper.assertTrue(handler.test(new PhasePackets.Request(PhasePackets.START, panel.action(), false, "Extra\n0", 0))
+                && profile.groups.get("Dig").equals(List.of(speed, fortune)) && profile.groups.get("Extra").equals(List.of(fortune)),
+                "join and create in one request");
+        new PhaseGroups("", "Dig", false).open(session);
+        var edit = builder.groupPanel();
+        helper.assertTrue(!edit.membership() && edit.choices().stream().filter(PhasePackets.GroupChoice::checked).count() == 2,
+                "edit shows current members");
+        var buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), level.registryAccess());
+        try {
+            var text = tool.getHoverName();
+            var view = new PhasePackets.View(UUID.randomUUID(), false, false, text, text, text, false, text,
+                    List.of(), List.of(), List.of(), -1, 0.1, 0, 0.1, "", edit);
+            PhasePackets.View.CODEC.encode(buf, view);
+            helper.assertTrue(edit.equals(PhasePackets.View.CODEC.decode(buf).groupPanel()) && buf.readableBytes() == 0,
+                    "group panel round trip");
+        } finally {
+            buf.release();
+        }
+        helper.assertTrue(session.actions.get(edit.action()).test(new PhasePackets.Request(PhasePackets.START, edit.action(), false,
+                "Mining\n0", 0)) && profile.groups.get("Mining").size() == 1 && !profile.groups.containsKey("Dig")
+                && profile.wheel.contains("g:Mining") && !profile.wheel.contains("g:Dig"), "rename preserves shortcut");
+        new PhaseGroups("", "Mining", true).open(session);
+        var copy = builder.groupPanel();
+        helper.assertTrue(session.actions.get(copy.action()).test(new PhasePackets.Request(PhasePackets.START, copy.action(), false,
+                "Copy\n0", 0)) && profile.groups.get("Copy").equals(profile.groups.get("Mining"))
+                && before.equals(profile.get(Gear.TOOL)), "copy and edit do not change current settings");
+        new PhaseGroups(profile.groups.get("Mining").getFirst(), "", false).open(session);
+        var remove = builder.groupPanel();
+        int keepExtra = new java.util.ArrayList<>(profile.groups.keySet()).indexOf("Extra");
+        String retained = profile.groups.get("Mining").equals(profile.groups.get("Extra")) ? Integer.toString(keepExtra) : "";
+        var request = new PhasePackets.Request(PhasePackets.START, remove.action(), false, "\n" + retained, 0);
+        var save = session.actions.get(remove.action());
+        helper.assertTrue(!save.test(request) && !session.confirm.isEmpty() && profile.groups.containsKey("Mining")
+                && profile.groups.containsKey("Copy") && profile.wheel.contains("g:Mining"), "empty groups require confirmation");
+        helper.assertTrue(save.test(request) && !profile.groups.containsKey("Mining") && !profile.groups.containsKey("Copy")
+                && !profile.wheel.contains("g:Mining") && profile.groups.containsKey("Extra") && profile.groups.containsKey("Silk"),
+                "confirmed removal deletes only emptied groups and their shortcuts");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void magnetSources(GameTestHelper helper) {
         MagnetChecks.sources(helper);
     }
@@ -278,6 +359,65 @@ public final class TiangongGameTests {
                 "phase-bound Tiangong refuses physical module installation");
         helper.assertTrue(!storage.canInstallOne(tool, ModItems.PHASE_MODULE.toStack()),
                 "a second phase module cannot enter physical storage");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void linkedArmorBookStaysWithItsOwner(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var pos = new BlockPos(2, 2, 2);
+        helper.setBlock(pos, ModBlocks.PHASE_DEVICE_WORKBENCH.get());
+        var station = (OverloadDeviceWorkbenchBlockEntity) level.getBlockEntity(helper.absolutePos(pos));
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "LinkedBooksQA"));
+        player.setPos(station.getBlockPos().above().getCenter());
+        var store = PhaseStorage.get(player);
+        var owner = store.station(station);
+        var bank = store.banks.get(owner);
+        var protection = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.PROTECTION);
+        var chest = equippedWithCore(Gear.CHEST);
+        chest.enchant(protection, 3);
+        var nativeLevels = chest.get(DataComponents.ENCHANTMENTS);
+        station.getDeviceInventory().setItemDirect(0, chest);
+        helper.assertTrue(station.installPhaseModule(player, chest, owner, ModItems.PHASE_MODULE.toStack())
+                && chest.getEnchantmentLevel(protection) == 3 && !PhaseEnchantments.managed(chest),
+                "binding without an enchantment module leaves native protection active");
+        helper.assertTrue(bank.deposit(ModItems.ENCHANTMENT_MODULE.toStack()), "deposit an empty module");
+        var stationSession = new PhaseSession(player, station, false);
+        stationSession.context = new PhaseActions(player, owner, bank, false);
+        PhaseSession.registerForTest(stationSession);
+        var setup = PhaseProfile.Setup.DEFAULT.tool(ToolSettings.DEFAULT.withEffects(List.of("minecraft:protection")));
+        var preset = new PhaseProfile.Preset("Protection", Gear.CHEST, Map.of(Gear.CHEST, setup));
+        helper.assertTrue(chest.getEnchantmentLevel(protection) == 0 && PhaseEnchantments.managed(chest)
+                && new OrderDemand(stationSession.context, List.of(preset)).manual.isEmpty(),
+                "the workbench sees the armor book without ordering a second copy");
+        PhaseSession.close(stationSession);
+        var restored = ItemStack.parse(level.registryAccess(), chest.save(level.registryAccess())).orElseThrow();
+        station.getDeviceInventory().setItemDirect(0, ItemStack.EMPTY);
+        player.setItemSlot(EquipmentSlot.CHEST, restored);
+        var helmet = equippedWithCore(Gear.HEAD);
+        helmet.set(ModDataComponents.PHASE_OWNER, owner);
+        player.setItemSlot(EquipmentSlot.HEAD, helmet);
+        PhaseRuntime.refresh(player);
+        var context = new PhaseActions(player, owner, bank);
+        helper.assertTrue(context.books.isEmpty() && context.books(Gear.HEAD).isEmpty()
+                && context.books(Gear.CHEST).getLevel(protection) == 3 && context.preview(preset).valid()
+                && !context.preview(Map.of(Gear.HEAD, setup)).valid(), "the book is private even within the same bank");
+        helper.assertTrue(context.apply(preset, false), "activate the armor book through a phase");
+        PhaseRuntime.refresh(player);
+        helper.assertTrue(restored.getEnchantmentLevel(protection) == 3 && helmet.getEnchantmentLevel(protection) == 0
+                && bank.withdraw(player, 0), "withdraw the empty module while the book is active");
+        PhaseRuntime.refresh(player);
+        helper.assertTrue(nativeLevels.equals(restored.get(DataComponents.ENCHANTMENTS)) && !PhaseEnchantments.managed(restored)
+                && PhaseEnchantments.effective(restored).isEmpty(), "withdrawal restores native levels without a projection");
+        helper.assertTrue(bank.deposit(ModItems.ENCHANTMENT_MODULE.toStack()), "return a module to the bank");
+        PhaseRuntime.refresh(player);
+        helper.assertTrue(restored.get(DataComponents.ENCHANTMENTS).isEmpty() && restored.getEnchantmentLevel(protection) == 3,
+                "restocking resumes the saved selection");
+        player.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+        station.getDeviceInventory().setItemDirect(0, restored);
+        helper.assertTrue(station.uninstallPhaseModule(player, restored).is(ModItems.PHASE_MODULE)
+                && nativeLevels.equals(restored.get(DataComponents.ENCHANTMENTS)) && !PhaseEnchantments.managed(restored)
+                && PhaseEnchantments.books(bank.originals).isEmpty(), "unbinding restores the saved book to the armor alone");
         helper.succeed();
     }
 
@@ -1319,6 +1459,115 @@ public final class TiangongGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void nativeHandheldBooksSurviveMigration(GameTestHelper helper) {
+        var registries = helper.getLevel().registryAccess();
+        var registry = registries.lookupOrThrow(Registries.ENCHANTMENT);
+        for (var gear : List.of(Gear.TOOL, Gear.GUN)) {
+            var device = equippedWithCore(gear);
+            var enchantment = registry.getOrThrow(gear == Gear.TOOL ? Enchantments.FORTUNE : Enchantments.LOOTING);
+            var levels = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+            levels.set(enchantment, 3);
+            var original = levels.toImmutable();
+            device.set(DataComponents.ENCHANTMENTS, original);
+            PhaseEnchantments.migrate(device);
+            var module = ModItems.ENCHANTMENT_MODULE.toStack();
+            helper.assertTrue(ModuleInventory.install(device, module) && device.getEnchantmentLevel(enchantment) == 0,
+                    gear + " accepts an empty module without manufacturing a legacy module first");
+            var settings = ToolSettings.DEFAULT.withForm(gear == Gear.TOOL ? Form.PICK : Form.RAILGUN)
+                    .withEffects(List.of(PhaseEnchantments.key(enchantment)));
+            var result = PhaseResolver.resolve(registries, gear, device, PhaseProfile.Setup.DEFAULT.tool(settings),
+                    ModuleInventory.installed(device), ItemEnchantments.EMPTY);
+            PhaseResolver.publish(registries, gear, device, result);
+            helper.assertTrue(device.getEnchantmentLevel(enchantment) == 3, gear + " can use its native book: " + result.missing());
+            var returned = ModuleInventory.remove(device, PhaseResolver.id(module));
+            PhaseEnchantments.migrate(device);
+            helper.assertTrue(original.equals(device.get(DataComponents.ENCHANTMENTS)) && device.getEnchantmentLevel(enchantment) == 3
+                    && ModuleInventory.enchantmentModule(device).isEmpty() && PhaseEnchantments.books(List.of(returned)).isEmpty(),
+                    gear + " keeps the restored enchantment on subsequent ticks without a second module");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void nativeArmorEnchantmentsAreVirtualBooks(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "ArmorBooksQA"));
+        var registry = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+        var protection = registry.getOrThrow(Enchantments.PROTECTION);
+        var thorns = registry.getOrThrow(Enchantments.THORNS);
+        var chest = equippedWithCore(Gear.CHEST);
+        chest.enchant(protection, 3);
+        chest.enchant(thorns, 2);
+        var originalLevels = chest.get(DataComponents.ENCHANTMENTS);
+        var empty = ModItems.ENCHANTMENT_MODULE.toStack();
+        helper.assertTrue(ModuleInventory.install(chest, empty), "install empty enchantment module on enchanted armor");
+        helper.assertTrue(chest.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY).isEmpty()
+                && chest.getEnchantmentLevel(protection) == 0, "native protection leaves the armor and starts disabled");
+        player.setItemSlot(EquipmentSlot.CHEST, chest);
+        var session = new PhaseSession(player, null, false);
+        session.context = new PhaseActions(player, player.getUUID(), PhaseStorage.get(player).own(player));
+        PhaseRuntime.refresh(player);
+        helper.assertTrue(session.context.books(Gear.CHEST).getLevel(protection) == 3 && chest.getEnchantmentLevel(protection) == 0
+                && ModuleInventory.contents(ModuleInventory.enchantmentModule(chest)).isEmpty(),
+                "protection III is available but neither active nor extractable");
+        toggleChestProtection(helper, session, false);
+        helper.assertTrue(chest.getEnchantmentLevel(protection) == 3
+                && session.context.books(Gear.CHEST).getLevel(thorns) == 2 && chest.getEnchantmentLevel(thorns) == 0
+                && chest.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY).isEmpty(),
+                "enabling protection III does not enable thorns II from the same virtual book");
+        toggleChestProtection(helper, session, true);
+        helper.assertTrue(chest.getEnchantmentLevel(protection) == 0, "disabling the virtual book removes protection");
+        var returned = ModuleInventory.remove(chest, PhaseResolver.id(empty));
+        helper.assertTrue(originalLevels.equals(chest.get(DataComponents.ENCHANTMENTS)) && chest.getEnchantmentLevel(protection) == 3
+                && chest.getEnchantmentLevel(thorns) == 2 && session.context.books(Gear.CHEST).isEmpty(),
+                "removing the module restores all of the armor's own enchantments");
+        helper.assertTrue(returned.is(ModItems.ENCHANTMENT_MODULE) && ModuleInventory.contents(returned).isEmpty()
+                && returned.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY).isEmpty()
+                && PhaseEnchantments.books(List.of(returned)).isEmpty(), "the empty module takes no book or legacy levels with it");
+
+        var legacy = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+        legacy.set(registry.getOrThrow(Enchantments.UNBREAKING), 1);
+        for (int bookLevel : List.of(2, 4)) {
+            var levels = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+            levels.set(protection, bookLevel);
+            var book = new ItemStack(Items.ENCHANTED_BOOK);
+            book.set(DataComponents.STORED_ENCHANTMENTS, levels.toImmutable());
+            var module = withBook(book);
+            module.set(ModDataComponents.LOCAL_ENCHANTMENTS, legacy.toImmutable());
+            var original = module.copy();
+            helper.assertTrue(ModuleInventory.install(chest, module), "reinstall with a real protection book and legacy levels");
+            int highest = Math.max(3, bookLevel);
+            helper.assertTrue(session.context.books(Gear.CHEST).getLevel(protection) == highest,
+                    "only the strongest protection book is offered: " + highest);
+            toggleChestProtection(helper, session, false);
+            helper.assertTrue(chest.getEnchantmentLevel(protection) == highest, "real and virtual levels do not add: " + highest);
+            toggleChestProtection(helper, session, true);
+            helper.assertTrue(ItemStack.matches(ModuleInventory.remove(chest, PhaseResolver.id(module)), original)
+                    && originalLevels.equals(chest.get(DataComponents.ENCHANTMENTS)), "real book, legacy levels and armor stay separate");
+        }
+        var otherChest = equippedWithCore(Gear.CHEST);
+        helper.assertTrue(ModuleInventory.install(otherChest, returned), "reuse the empty module on another chestplate");
+        player.setItemSlot(EquipmentSlot.CHEST, otherChest);
+        PhaseRuntime.refresh(player);
+        var other = new PhaseActions(player, player.getUUID(), session.context.bank);
+        helper.assertTrue(other.books(Gear.CHEST).isEmpty() && otherChest.getEnchantmentLevel(protection) == 0,
+                "the original chestplate's protection does not follow the module");
+        helper.succeed();
+    }
+
+    private static void toggleChestProtection(GameTestHelper helper, PhaseSession session, boolean wasEnabled) {
+        session.actions.clear();
+        var rows = new PhaseRows(session).build().stream().filter(row -> row.page() == PhasePackets.Page.ENCHANT
+                && row.optionKey().equals("CHEST:minecraft:protection")).toList();
+        helper.assertTrue(rows.size() == 1 && rows.getFirst().icon() == Items.ENCHANTED_BOOK && rows.getFirst().click() != null
+                && rows.getFirst().check() == (wasEnabled ? 1 : 0), "one ordinary protection book switch, enabled: " + wasEnabled);
+        int action = rows.getFirst().action();
+        helper.assertTrue(session.actions.get(action).test(new PhasePackets.Request(PhasePackets.START, action, false, "", 0)),
+                "toggle protection from the enchantment page");
+        PhaseRuntime.refresh(session.player);
+    }
+
+    @GameTest(template = "empty")
     public static void projectedRailgunAndPhysicalBooks(GameTestHelper helper) {
         var lookup = helper.getLevel().registryAccess();
         var gun = equippedWithCore(Gear.GUN);
@@ -1564,6 +1813,12 @@ public final class TiangongGameTests {
                 List.of(), ItemEnchantments.EMPTY);
         helper.assertTrue(active.mining().a() == 0.053 && muted.mining().a() == ToolSettings.BASE_A,
                 "local efficiency follows its own switch");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void nativeMythicArmorUpgradesAreSealed(GameTestHelper helper) {
+        if (ModItems.MYTHIC_MODULE != null) MythicChecks.nativeArmorUpgrades(helper);
         helper.succeed();
     }
 

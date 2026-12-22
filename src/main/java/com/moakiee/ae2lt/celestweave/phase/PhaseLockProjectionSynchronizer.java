@@ -210,6 +210,8 @@ final class PhaseLockProjectionSynchronizer {
                 && type != ModDataComponents.EQUIPPED_MYTHIC_MODULE.get()
                 && type != ModDataComponents.MODULE_CONTENTS.get()
                 && type != ModDataComponents.LOCAL_ENCHANTMENTS.get()
+                && type != ModDataComponents.SEALED_ENCHANTMENTS.get()
+                && type != ModDataComponents.SEALED_MYTHIC.get()
                 && type != ModDataComponents.PHASE_ENCHANTMENTS.get()
                 && type != ModDataComponents.PHASE_ARMOR.get()
                 && type != ModDataComponents.PHASE_SUMMARY.get()
@@ -228,6 +230,8 @@ final class PhaseLockProjectionSynchronizer {
         projection.remove(ModDataComponents.PHASE_LOCK_ARMOR_UPDATE.get());
         projection.remove(ModDataComponents.EQUIPPED_ENCHANTMENT_MODULE);
         projection.remove(ModDataComponents.EQUIPPED_MYTHIC_MODULE);
+        projection.remove(ModDataComponents.SEALED_ENCHANTMENTS);
+        projection.remove(ModDataComponents.SEALED_MYTHIC);
         projection.remove(ModDataComponents.MODULE_CONTENTS);
         projection.remove(ModDataComponents.CELESTWEAVE_STRUCTURAL_CORE.get());
         projection.remove(ModDataComponents.CELESTWEAVE_ENERGY_BUFFER.get());

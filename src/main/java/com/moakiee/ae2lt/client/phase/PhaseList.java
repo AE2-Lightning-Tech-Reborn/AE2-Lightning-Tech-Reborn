@@ -4,15 +4,19 @@ import static com.moakiee.ae2lt.client.phase.PhaseScreen.tr;
 import static com.moakiee.ae2lt.client.phase.PhaseUi.ROW;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import appeng.client.gui.Icon;
 import appeng.client.gui.widgets.Scrollbar;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Item;
 
 import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.tiangong.PhasePackets.Button;
@@ -23,7 +27,15 @@ final class PhaseList {
     private static final List<String> FORM_TABS = List.of("form", "mine", "use");
     private final PhaseScreen screen;
     private final PhaseModuleGroups modules = new PhaseModuleGroups();
-    private final Scrollbar bar = new Scrollbar(Scrollbar.SMALL);
+    private record Location(Item gear, Page page, String section) {}
+    private final Map<Location, Scrollbar> positions = new HashMap<>();
+    private final Map<String, Integer> enchantOrder = new HashMap<>();
+    private Scrollbar bar;
+    private Location location;
+    private List<Row> sockets = List.of();
+    private int selectedSocket = -1;
+    private String filterMode = "all";
+    private static final List<String> FILTERS = List.of("all", "on", "available", "paused", "conflict");
     private String group = "form";
     private Row selection;
     private long lastClick;
@@ -33,8 +45,31 @@ final class PhaseList {
     }
 
     void reset() {
-        bar.setCurrentScroll(0);
+        if (bar != null) bar.setCurrentScroll(0);
         selection = null;
+    }
+
+    void leave() {
+        enchantOrder.clear();
+        filterMode = "all";
+        selection = null;
+        location = null;
+        selectedSocket = -1;
+    }
+
+    void clearPositions() {
+        positions.clear();
+        leave();
+    }
+
+    private void enter(Item gear, Page page) {
+        var next = new Location(gear, page, page == Page.FORMS ? group : "");
+        if (next.equals(location)) return;
+        selection = null;
+        selectedSocket = -1;
+        enchantOrder.clear();
+        location = next;
+        bar = positions.computeIfAbsent(next, ignored -> new Scrollbar(Scrollbar.SMALL));
     }
 
     private void categories(PhaseUi ui, GuiGraphics graphics, int left, int top, int width) {
@@ -46,38 +81,129 @@ final class PhaseList {
                     section.equals(group), () -> {
                         group = section;
                         screen.clearSearch();
-                        reset();
                     }, null);
         }
     }
 
     private record Line(String section, Row row, PhaseModuleGroups.Group module) {}
 
+    private boolean visible(Row row) {
+        if (row.page() != Page.ENCHANT && row.page() != Page.MYTHIC) return true;
+        return switch (filterMode) {
+            case "on" -> row.check() == 1 && row.state() >= 0 && !row.section().equals("gems");
+            case "available" -> row.state() >= 0 && row.state() != 2 && (row.click() != null || !row.buttons().isEmpty());
+            case "paused" -> row.state() < 0;
+            case "conflict" -> row.state() == 2;
+            default -> true;
+        };
+    }
+
+    private static boolean matches(Row row, String filter) {
+        return filter.isEmpty() || row.title().getString().toLowerCase(Locale.ROOT).contains(filter)
+                || row.optionKey().toLowerCase(Locale.ROOT).contains(filter)
+                || row.hint().getString().toLowerCase(Locale.ROOT).contains(filter);
+    }
+
+    private void filters(PhaseUi ui, GuiGraphics graphics, int left, int top, int width) {
+        for (int index = 0; index < FILTERS.size(); index++) {
+            String mode = FILTERS.get(index);
+            int start = left + index * (width + 2) / FILTERS.size();
+            int end = left + (index + 1) * (width + 2) / FILTERS.size() - 2;
+            ui.tabButton(graphics, "filter:" + mode, start, top, end - start, tr("filter." + mode),
+                    mode.equals(filterMode), () -> {
+                        filterMode = mode;
+                        reset();
+                    }, null);
+        }
+    }
+
+    boolean removeGem(String hit) {
+        for (int index = 0; index < sockets.size(); index++) {
+            if (!hit.equals("socket:" + index)) continue;
+            var remove = sockets.get(index).buttons().stream().filter(button -> button.label().equals("remove")).findFirst();
+            remove.ifPresent(screen::press);
+            return true;
+        }
+        return false;
+    }
+
+    private void sockets(PhaseUi ui, GuiGraphics graphics, int left, int top, int width) {
+        int active = -1;
+        for (int index = 0; index < sockets.size(); index++) {
+            var socket = sockets.get(index);
+            boolean selected = socket.state() > 0;
+            boolean filled = !socket.buttons().isEmpty();
+            if (selected) active = index;
+            int start = left + index * (width + 3) / sockets.size();
+            int end = left + (index + 1) * (width + 3) / sockets.size() - 3;
+            boolean light = ui.row(graphics, start, top, end - start, 22, selected, filled ? 1 : 0);
+            int color = light ? PhaseUi.INK : filled ? PhaseUi.ACTIVE : PhaseUi.MUTED;
+            graphics.drawString(ui.font, Integer.toString(index + 1), start + 4, top + 7, color, false);
+            int available = end - start - 16;
+            String title = socket.title().getString();
+            if (ui.font.width(title) <= available) {
+                ui.text(graphics, socket.title(), start + 13, top + 7, available, color);
+            } else {
+                String prefix = ui.font.plainSubstrByWidth(title, available);
+                int split = prefix.lastIndexOf(' ') + 1;
+                if (split == 0) split = ui.font.plainSubstrByWidth(title, ui.font.width(title) / 2).length();
+                if (split == 0 || split > prefix.length() || ui.font.width(title.substring(split)) > available) split = prefix.length();
+                ui.text(graphics, Component.literal(title.substring(0, split).strip()), start + 13, top + 2, available, color);
+                ui.text(graphics, Component.literal(title.substring(split).strip()), start + 13, top + 12, available, color);
+            }
+            ui.area("socket:" + index, start, top, end - start, 22, () -> screen.press(socket.click()),
+                    socket.title().copy().append("\n").append(socket.hint()));
+        }
+        if (active != selectedSocket && active >= 0) {
+            reset();
+            filterMode = "all";
+        }
+        selectedSocket = active;
+    }
+
     private List<Line> lines(List<Row> rows, Page page, String filter) {
         var sections = new LinkedHashMap<String, List<Row>>();
         for (var row : rows) {
             if (row.page() != page || page == Page.FORMS && !group.equals(row.section())) continue;
-            if (row.moduleId().isEmpty() && !filter.isEmpty()
-                    && !row.title().getString().toLowerCase(Locale.ROOT).contains(filter)) continue;
+            if (page == Page.MYTHIC && (row.section().equals("sockets") || row.section().equals("myth"))) continue;
+            if (page == Page.MYTHIC && row.section().equals("gems") && row.check() >= 0) {
+                if (filterMode.equals("all")) sections.computeIfAbsent("gems", key -> new ArrayList<>());
+                continue;
+            }
+            if (page == Page.ENCHANT) enchantOrder.putIfAbsent(row.optionKey(), enchantOrder.size());
+            if (!visible(row) || row.moduleId().isEmpty() && !matches(row, filter)) continue;
             sections.computeIfAbsent(row.section(), key -> new ArrayList<>()).add(row);
         }
         var result = new ArrayList<Line>();
         sections.forEach((section, items) -> {
+            if (page == Page.ENCHANT) items.sort(Comparator.comparingInt(row -> enchantOrder.get(row.optionKey())));
             if (items.stream().anyMatch(row -> !row.moduleId().isEmpty())) {
                 for (var module : modules.filter(items, filter)) {
                     result.add(new Line(section, module.header(), module));
                     for (var child : module.visible()) result.add(new Line(section, child, module));
                 }
             } else {
-                if (page != Page.FORMS) result.add(new Line(section, null, null));
+                if (page != Page.FORMS && page != Page.GROUPS && !section.equals("affix")) result.add(new Line(section, null, null));
                 for (var item : items) result.add(new Line(section, item, null));
             }
         });
         return result;
     }
 
-    void draw(PhaseUi ui, GuiGraphics graphics, List<Row> rows, Page page, String filter,
+    void draw(PhaseUi ui, GuiGraphics graphics, List<Row> rows, Page page, Item gear, String filter,
               int left, int top, int width, int height) {
+        enter(gear, page);
+        sockets = page == Page.MYTHIC ? rows.stream().filter(row -> row.section().equals("sockets")).toList() : List.of();
+        if (!sockets.isEmpty()) {
+            sockets(ui, graphics, left, top, width);
+            top += 25;
+            height -= 25;
+        }
+        if ((page == Page.ENCHANT || page == Page.MYTHIC) && height >= 62) {
+            filters(ui, graphics, left, top, width);
+            top += 19;
+            height -= 19;
+        }
         if (page == Page.FORMS) {
             categories(ui, graphics, left, top, width);
             top += 21;
@@ -102,7 +228,15 @@ final class PhaseList {
             if (line.row() == null) {
                 ui.headerBar(graphics, left, at, listWidth, ROW);
                 GuiSprite.COMMON_ACCENT_SKY.draw(graphics, left + 4, at + 5, 2, 10);
-                ui.text(graphics, tr("section." + line.section()), left + 10, at + 6, listWidth - 14, PhaseUi.TEXT);
+                if (line.section().equals("gems")) {
+                    var summary = rows.stream().filter(row -> row.section().equals("myth")).findFirst().orElse(null);
+                    var compatible = rows.stream().filter(row -> row.section().equals("gems") && row.check() >= 0).findFirst().orElse(null);
+                    ui.text(graphics, summary == null ? tr("section.gems") : summary.title(), left + 10, at + 6, listWidth - 83, PhaseUi.TEXT);
+                    if (summary != null) ui.area("myth:summary", left, at, listWidth - 69, ROW, null, summary.hint());
+                    if (compatible != null) ui.button(graphics, "myth:compatible", left + listWidth - 68, at + 2, 65,
+                            tr("filter.compatible"), compatible.check() > 0, () -> screen.press(compatible.click()),
+                            compatible.title().copy().append("\n").append(compatible.hint()));
+                } else ui.text(graphics, tr("section." + line.section()), left + 10, at + 6, listWidth - 14, PhaseUi.TEXT);
             } else if (line.module() != null) {
                 drawModule(ui, graphics, line.module(), line.row(), filter.isEmpty(), left, at, listWidth);
             } else {
@@ -193,8 +327,9 @@ final class PhaseList {
         var tip = row.title().copy();
         if (row.value() != null) tip.append(" · ").append(row.value());
         if (!row.hint().getString().isBlank()) tip.append("\n").append(row.hint());
-        boolean marked = row.state() > 0;
+        boolean marked = row.state() == 1;
         boolean light = ui.row(graphics, left, top, width, ROW, row == selection || marked, row.state());
+        if (row.state() == 2) GuiSprite.COMMON_ACCENT_RED.draw(graphics, left, top, 2, ROW);
         boolean actionable = row.click() != null || row.toggle() >= 0
                 || row.buttons().stream().anyMatch(action -> action.label().equals("manage"));
         boolean gun = row.page() == Page.MODULES && row.section().equals("gun");

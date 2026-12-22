@@ -15,6 +15,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.crafting.SmithingRecipeInput;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
@@ -23,8 +24,11 @@ import net.neoforged.neoforge.common.util.FakePlayerFactory;
 
 import dev.shadowsoffire.apotheosis.Apoth;
 import dev.shadowsoffire.apotheosis.affix.AffixHelper;
+import dev.shadowsoffire.apotheosis.affix.AffixRegistry;
+import dev.shadowsoffire.apotheosis.affix.ItemAffixes;
 import dev.shadowsoffire.apotheosis.affix.augmenting.AugmentingMenu;
 import dev.shadowsoffire.apotheosis.affix.reforging.ReforgingMenu;
+import dev.shadowsoffire.apotheosis.loot.RarityRegistry;
 import dev.shadowsoffire.apotheosis.socket.WithdrawalRecipe;
 import dev.shadowsoffire.apotheosis.socket.gem.GemRegistry;
 import dev.shadowsoffire.apotheosis.socket.gem.Purity;
@@ -35,6 +39,76 @@ import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
 
 final class MythicChecks {
+    static void nativeArmorUpgrades(GameTestHelper helper) {
+        var registry = helper.getLevel().registryAccess();
+        var chest = TiangongGameTests.equippedWithCore(Gear.CHEST);
+        var rare = RarityRegistry.INSTANCE.holder(ResourceLocation.parse("apotheosis:rare"));
+        var ironforged = AffixRegistry.INSTANCE.holder(ResourceLocation.parse("apotheosis:armor/attribute/ironforged"));
+        var ballast = GemRegistry.INSTANCE.holder(ResourceLocation.parse("apotheosis:core/ballast")).get().toStack(Purity.NORMAL);
+        AffixHelper.setRarity(chest, rare.get());
+        AffixHelper.setAffixes(chest, ItemAffixes.EMPTY.toBuilder().put(ironforged, 0.5f).build());
+        AffixHelper.setName(chest, Component.literal("Ironforged"));
+        chest.set(Apoth.Components.SOCKETS, 2);
+        chest.set(Apoth.Components.SOCKETED_GEMS, ItemContainerContents.fromItems(List.of(ItemStack.EMPTY, ballast)));
+        var originalArmor = chest.save(registry);
+        var upgrades = List.of(Apoth.Components.RARITY, Apoth.Components.AFFIXES, Apoth.Components.AFFIX_NAME,
+                Apoth.Components.SOCKETS, Apoth.Components.SOCKETED_GEMS);
+        var enchanted = chest.copy();
+        helper.assertTrue(ModuleInventory.install(enchanted, ModItems.ENCHANTMENT_MODULE.toStack())
+                && upgrades.stream().allMatch(component -> chest.get(component).equals(enchanted.get(component))),
+                "an enchantment module leaves native Apotheosis upgrades in place");
+
+        var module = ModItems.MYTHIC_MODULE.toStack();
+        var surge = GemRegistry.INSTANCE.holder(ResourceLocation.parse("apotheosis:the_end/endersurge")).get().toStack(Purity.PERFECT);
+        helper.assertTrue(ModuleInventory.insert(module, surge.copy()), "stock the mythic module with a different gem");
+        var originalModule = module.copy();
+        helper.assertTrue(ModuleInventory.canInstall(chest, module) && ModuleInventory.install(chest, module),
+                "native armor upgrades allow a physical mythic module");
+        var stock = ModuleInventory.installed(chest);
+        helper.assertTrue(upgrades.stream().noneMatch(chest::has) && stock.size() == 1 && ItemStack.matches(stock.getFirst(), originalModule),
+                "native upgrades leave the armor without entering the installed module");
+        var sealedGem = new PhaseProfile.Setup(ToolSettings.DEFAULT, Map.of(),
+                Map.of("gem/0", MythicIntegration.gemId(ballast)), PhaseProfile.Setup.DEFAULT.gun());
+        var unavailable = PhaseResolver.resolve(registry, Gear.CHEST, chest, sealedGem, stock, ItemEnchantments.EMPTY);
+        helper.assertTrue(!unavailable.missing().isEmpty() && !unavailable.actual().options().containsKey("gem/0"),
+                "a sealed gem cannot satisfy a projection request");
+
+        var stalwart = ResourceLocation.parse("apotheosis:armor/attribute/stalwart");
+        var plan = new PhaseProfile.Setup(ToolSettings.DEFAULT, Map.of(),
+                Map.of("gem/0", MythicIntegration.gemId(surge), "affix/" + stalwart, "1"), sealedGem.gun());
+        var result = PhaseResolver.resolve(registry, Gear.CHEST, chest, plan, stock, ItemEnchantments.EMPTY);
+        helper.assertTrue(result.missing().isEmpty(), "project the module's own upgrades: " + result.missing());
+        PhaseResolver.publish(registry, Gear.CHEST, chest, result);
+        var gems = chest.getOrDefault(Apoth.Components.SOCKETED_GEMS, ItemContainerContents.EMPTY).stream()
+                .filter(gem -> !gem.isEmpty()).toList();
+        var affixes = chest.getOrDefault(Apoth.Components.AFFIXES, ItemAffixes.EMPTY);
+        var mythic = RarityRegistry.INSTANCE.holder(ResourceLocation.parse("apotheosis:mythic"));
+        helper.assertTrue(chest.has(ModDataComponents.MYTHIC_PLAN) && mythic.equals(chest.get(Apoth.Components.RARITY))
+                && !chest.has(Apoth.Components.AFFIX_NAME) && affixes.size() == 1 && affixes.keySet().contains(AffixRegistry.INSTANCE.holder(stalwart))
+                && chest.getOrDefault(Apoth.Components.SOCKETS, 0) == MythicIntegration.socketCount(module)
+                && gems.size() == 1 && ItemStack.matches(gems.getFirst(), surge), "only the module's projection is visible");
+        PhaseRuntime.clear(chest);
+        helper.assertTrue(!chest.has(ModDataComponents.MYTHIC_PLAN) && upgrades.stream().noneMatch(chest::has),
+                "clearing the projection does not unseal native upgrades");
+        PhaseResolver.publish(registry, Gear.CHEST, chest, result);
+        var reloaded = ItemStack.parse(registry, chest.save(registry)).orElseThrow();
+        var returned = ModuleInventory.remove(reloaded, PhaseResolver.id(module));
+        helper.assertTrue(ItemStack.matches(returned, originalModule), "uninstall after reload returns the original module and gem");
+        helper.assertTrue(originalArmor.equals(reloaded.save(registry)), "uninstall restores the exact native armor including socket order");
+        var books = ModItems.ENCHANTMENT_MODULE.toStack();
+        ModuleInventory.syncLinked(reloaded, List.of(books, returned));
+        helper.assertTrue(PhaseEnchantments.managed(reloaded) && upgrades.stream().noneMatch(reloaded::has),
+                "both projected modules seal their respective upgrades");
+        ModuleInventory.syncLinked(reloaded, List.of(books));
+        helper.assertTrue(PhaseEnchantments.managed(reloaded) && upgrades.stream().allMatch(component ->
+                enchanted.get(component).equals(reloaded.get(component))), "withdrawing mythic keeps the enchantment seal");
+        ModuleInventory.syncLinked(reloaded, List.of(returned));
+        helper.assertTrue(!PhaseEnchantments.managed(reloaded) && upgrades.stream().noneMatch(reloaded::has),
+                "withdrawing the enchantment module keeps the mythic seal");
+        ModuleInventory.syncLinked(reloaded, List.of());
+        helper.assertTrue(originalArmor.equals(reloaded.save(registry)), "empty bank restores all native upgrades");
+    }
+
     static void wearablesAndSigils(GameTestHelper helper) {
         var level = helper.getLevel();
         var registry = level.registryAccess();
@@ -186,6 +260,112 @@ final class MythicChecks {
                 "unsocketing restores base levels, mining limit and tooltip");
     }
 
+    private static List<PhasePackets.Row> mythicRows(PhaseSession session) {
+        session.actions.clear();
+        var menu = new PhaseRows(session);
+        MythicIntegration.rows(session, menu);
+        return menu.rows;
+    }
+
+    private static List<PhasePackets.Row> sockets(List<PhasePackets.Row> rows) {
+        return rows.stream().filter(row -> row.page() == PhasePackets.Page.MYTHIC && row.section().equals("sockets")).toList();
+    }
+
+    private static PhasePackets.Row gemRow(List<PhasePackets.Row> rows, ItemStack gem) {
+        return rows.stream().filter(row -> row.section().equals("gems") && row.title().getSiblings().contains(gem.getHoverName()))
+                .findFirst().orElseThrow();
+    }
+
+    private static void checkSockets(GameTestHelper helper, PhaseSession session, ItemStack module, ItemStack earth, ItemStack higher) {
+        var ballast = GemRegistry.INSTANCE.holder(ResourceLocation.parse("apotheosis:core/ballast")).get();
+        var ordinary = ballast.toStack(Purity.NORMAL);
+        var incompatible = GemRegistry.INSTANCE.holder(ResourceLocation.parse("apotheosis:overworld/royalty")).get().toStack(Purity.NORMAL);
+        helper.assertTrue(ModuleInventory.insert(module, ordinary.copyWithCount(2)) && ModuleInventory.insert(module, incompatible.copy()),
+                "stock two ordinary gems and a non-sword gem");
+        var original = module.copy();
+        var profile = session.context.profile;
+        var empty = PhaseProfile.Setup.DEFAULT.tool(ToolSettings.DEFAULT.withForm(Form.SWORD));
+        profile.edit(Map.of(Gear.TOOL, empty));
+        var press = new PhasePackets.Request(PhasePackets.START, 0, false, "", 0);
+        var rows = mythicRows(session);
+        var cards = sockets(rows);
+        helper.assertTrue(cards.size() == 4 && cards.stream().allMatch(row -> row.title().equals(PhaseSession.tr("gem_empty"))
+                && row.state() == 0 && row.click() != null && row.buttons().isEmpty() && !row.hint().getString().isEmpty()),
+                "four selectable empty sockets without remove actions");
+        var disabled = gemRow(rows, incompatible);
+        helper.assertTrue(disabled.state() == -1 && disabled.click() == null && disabled.buttons().isEmpty()
+                && disabled.hint().equals(PhaseSession.tr("unsupported")), "an incompatible gem explains why it cannot be used");
+        helper.assertTrue(session.actions.get(cards.get(2).action()).test(press) && session.selectedSocket == 2,
+                "select the third socket");
+        cards = sockets(mythicRows(session));
+        helper.assertTrue(cards.get(2).state() == 1 && cards.stream().filter(row -> row.state() == 1).count() == 1
+                && session.actions.get(cards.get(2).action()).test(press) && session.selectedSocket == -1,
+                "click the selected socket again to deselect it");
+        session.actions.get(sockets(mythicRows(session)).get(2).action()).test(press);
+        var group = mythicRows(session).stream().filter(row -> row.title().getString().startsWith("▸ ")).findFirst().orElseThrow();
+        helper.assertTrue(session.actions.get(group.action()).test(press) && session.selectedSocket == 2,
+                "expanding purities keeps the target socket");
+        var insert = session.actions.get(gemRow(mythicRows(session), earth).action());
+        helper.assertTrue(!insert.test(new PhasePackets.Request(PhasePackets.START, 0, false, "", 1))
+                && profile.get(Gear.TOOL).equals(empty) && session.selectedSocket == 2, "a forged position cannot redirect a click");
+        helper.assertTrue(insert.test(press) && session.selectedSocket == -1 && !insert.test(press)
+                && MythicIntegration.gemId(earth).equals(profile.get(Gear.TOOL).options().get("gem/2"))
+                && !profile.get(Gear.TOOL).options().containsKey("gem/0"), "fill exactly the selected socket once");
+        cards = sockets(mythicRows(session));
+        helper.assertTrue(cards.get(2).title().equals(earth.getHoverName()) && cards.get(2).state() == 0
+                && cards.get(2).buttons().getFirst().label().equals("remove"), "occupied title has no index or selection marker");
+        session.actions.get(cards.get(1).action()).test(press);
+        rows = mythicRows(session);
+        var duplicate = gemRow(rows, higher);
+        helper.assertTrue(duplicate.click() == null && duplicate.buttons().isEmpty() && duplicate.state() == -1
+                && duplicate.title().getSiblings().contains(PhaseSession.tr("gem_unique_used", 3)),
+                "another purity cannot duplicate a unique gem in a different socket");
+        session.actions.get(sockets(rows).get(2).action()).test(press);
+        var replace = session.actions.get(gemRow(mythicRows(session), higher).action());
+        var before = profile.get(Gear.TOOL);
+        helper.assertTrue(!replace.test(press) && !session.confirm.isEmpty() && session.selectedSocket == 2
+                && profile.get(Gear.TOOL).equals(before), "replacing the same unique type in place still requires confirmation");
+        var withdrawn = module.copy();
+        ModuleInventory.setContents(withdrawn, List.of(earth));
+        session.context.bank.originals.set(0, withdrawn);
+        helper.assertTrue(!replace.test(press) && session.status.equals(PhaseSession.tr("gem_shortage"))
+                && session.selectedSocket == 2 && profile.get(Gear.TOOL).equals(before), "confirmation rechecks the requested purity");
+        session.context.bank.originals.set(0, module);
+        helper.assertTrue(replace.test(press) && session.selectedSocket == -1
+                && MythicIntegration.gemId(higher).equals(profile.get(Gear.TOOL).options().get("gem/2")),
+                "confirm a purity change in the occupied socket");
+        session.confirm = "";
+        for (int slot = 0; slot < 2; slot++) {
+            var available = gemRow(mythicRows(session), ordinary);
+            var auto = available.buttons().stream().filter(button -> button.label().equals("socket_gem")).findFirst().orElseThrow();
+            helper.assertTrue(available.title().getSiblings().contains(PhaseSession.tr("gem_usage", slot, 2))
+                    && session.actions.get(auto.action()).test(press)
+                    && MythicIntegration.gemId(ordinary).equals(profile.get(Gear.TOOL).options().get("gem/" + slot)),
+                    "auto-fill the first empty socket, counting copies in the stack");
+        }
+        rows = mythicRows(session);
+        var exhausted = gemRow(rows, ordinary);
+        helper.assertTrue(exhausted.click() == null && exhausted.buttons().isEmpty() && exhausted.state() == -1
+                && exhausted.title().getSiblings().contains(PhaseSession.tr("gem_usage", 2, 2))
+                && exhausted.title().getSiblings().contains(PhaseSession.tr("gem_shortage")), "no third copy in storage");
+        var remove = sockets(rows).get(2).buttons().getFirst();
+        helper.assertTrue(session.actions.get(remove.action()).test(press) && !profile.get(Gear.TOOL).options().containsKey("gem/2")
+                && profile.get(Gear.TOOL).options().containsKey("gem/1") && sockets(mythicRows(session)).get(2).buttons().isEmpty()
+                && ItemStack.matches(original, module), "remove only the chosen projection and leave the originals untouched");
+        String lower = MythicIntegration.gemId(ballast.toStack(Purity.FLAWED));
+        profile.edit(Map.of(Gear.TOOL, new PhaseProfile.Setup(empty.tool(), Map.of(), Map.of("gem/3", lower), empty.gun())));
+        rows = mythicRows(session);
+        helper.assertTrue(sockets(rows).get(3).title().equals(ordinary.getHoverName())
+                && gemRow(rows, ordinary).title().getSiblings().contains(PhaseSession.tr("gem_usage", 1, 2)),
+                "when a higher purity fills a preset, charge its actual stack in the display");
+        var filter = rows.stream().filter(row -> row.title().equals(PhaseSession.tr("gem_filter"))).findFirst().orElseThrow();
+        helper.assertTrue(session.actions.get(filter.action()).test(press) && mythicRows(session).stream()
+                .noneMatch(row -> row.title().getSiblings().contains(incompatible.getHoverName())),
+                "the form filter hides incompatible gems without hiding the sockets");
+        session.filterCompatibleGems = false;
+        session.expandedGemType = "";
+    }
+
     static void test(GameTestHelper helper) {
         var registry = helper.getLevel().registryAccess();
         var enchantments = registry.lookupOrThrow(Registries.ENCHANTMENT);
@@ -289,22 +469,15 @@ final class MythicChecks {
 
         var config = new PhaseSession(player, null, false);
         config.context = session.context;
-        // Every view numbers its actions afresh, as the session does when it sends one.
-        java.util.function.Function<PhaseSession, List<PhasePackets.Row>> mythic = from -> {
-            from.actions.clear();
-            var menu = new PhaseRows(from);
-            MythicIntegration.rows(from, menu);
-            return menu.rows;
-        };
         var press = new PhasePackets.Request(PhasePackets.START, 0, false, "", 0);
-        var rows = mythic.apply(session);
+        var rows = mythicRows(session);
         helper.assertTrue(rows.size() == 3 && !rows.getFirst().buttons().isEmpty()
                 && rows.stream().allMatch(row -> row.page() == PhasePackets.Page.FORGE)
                 && rows.stream().noneMatch(row -> row.section().equals("affix") || row.section().equals("sockets")
                         || row.buttons().stream().anyMatch(button -> button.label().equals("socket_gem"))),
                 "the workstation lists only what costs items");
         int upgrade = rows.getFirst().buttons().getFirst().action();
-        var chosen = mythic.apply(config);
+        var chosen = mythicRows(config);
         helper.assertTrue(chosen.stream().allMatch(row -> row.page() == PhasePackets.Page.MYTHIC)
                 && chosen.stream().noneMatch(row -> row.buttons().stream().anyMatch(button ->
                         button.label().equals("upgrade") || button.label().equals("socket")
@@ -360,6 +533,22 @@ final class MythicChecks {
         helper.assertTrue(gunTips.stream().anyMatch(c -> c.toString().contains("ae2lt.phase.tooltip.mythic_header")),
                 "Railgun tooltip shows mythic gem/affix summary");
 
+        player.setItemInHand(InteractionHand.OFF_HAND, linkedGun);
+        var shortcut = new PhaseSession(player, null, true);
+        shortcut.context = new PhaseActions(player, player.getUUID(), bank);
+        var profile = shortcut.context.profile;
+        var toolBefore = profile.get(Gear.TOOL);
+        String gunAffix = "affix/apotheosis:melee/attribute/violent";
+        profile.wheel.addFirst("s:GUN:" + gunAffix);
+        var actionRow = new PhaseRows(shortcut).build().getFirst();
+        helper.assertTrue(shortcut.gear == Gear.TOOL && actionRow.click() != null, "offhand affix available on tool shortcut list");
+        helper.assertTrue(shortcut.actions.get(actionRow.action()).test(press), "activate the gun affix shortcut");
+        helper.assertTrue(profile.get(Gear.GUN).options().containsKey(gunAffix) && profile.get(Gear.TOOL).equals(toolBefore),
+                "the offhand gun shortcut never overwrites the selected tool");
+        profile.wheel.removeFirst();
+        player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+
+        checkSockets(helper, config, savedModule, gem, higherEarth);
         var compatibleGems = new java.util.ArrayList<ItemStack>();
         for (var holder : GemRegistry.INSTANCE.getValues().stream()
                 .sorted(java.util.Comparator.comparing(g -> GemRegistry.INSTANCE.getKey(g).toString())).toList()) {
@@ -380,31 +569,41 @@ final class MythicChecks {
         for (int i = 0; i < 5; i++) fullSlots.put("gem/" + i, MythicIntegration.gemId(compatibleGems.get(i)));
         session.context.profile.edit(Map.of(Gear.TOOL, new PhaseProfile.Setup(
                 ToolSettings.DEFAULT.withForm(Form.SWORD), Map.of(), fullSlots, setup.gun())));
-        var groupedRows = mythic.apply(config);
+        var groupedRows = mythicRows(config);
         savedModule.set(ModDataComponents.MYTHIC_SOCKET_MODIFIER, 1);
         helper.assertTrue(MythicIntegration.socketCount(savedModule) == 4
                 && groupedRows.stream().filter(row -> row.section().equals("sockets")).count() == 4
-                && mythic.apply(session).stream().flatMap(row -> row.buttons().stream()).noneMatch(button ->
+                && mythicRows(session).stream().flatMap(row -> row.buttons().stream()).noneMatch(button ->
                 button.label().equals("socket") || button.label().equals("improve")), "four fixed sockets even on a legacy module");
         var groupRow = groupedRows.stream().filter(r -> r.title().getString().startsWith("▸ ")).findFirst();
         helper.assertTrue(groupRow.isPresent(), "multi-purity gem is grouped by type");
         helper.assertTrue(config.actions.get(groupRow.get().action()).test(press), "expand gem type group");
 
-        String sixthName = compatibleGems.get(5).getHoverName().getString();
-        var otherRow = mythic.apply(config).stream()
-                .filter(r -> r.title().getString().startsWith("  ") && r.title().getString().contains(sixthName))
-                .findFirst().orElseThrow();
+        var otherRow = gemRow(mythicRows(config), compatibleGems.get(5));
         var slots = otherRow.buttons().stream().filter(button -> button.label().equals("slot")).toList();
         helper.assertTrue(slots.size() == 4 && slots.stream().allMatch(PhasePackets.Button::menu)
                 && otherRow.buttons().stream().noneMatch(button -> button.label().equals("socket_gem")),
                 "full sockets offer a slot menu");
         var first = new PhasePackets.Request(PhasePackets.START, 0, false, "", slots.getFirst().position());
+        helper.assertTrue(!config.actions.get(slots.getLast().action()).test(first) && config.confirm.isEmpty(),
+                "the full-socket menu binds each action to its advertised position");
         helper.assertTrue(!config.actions.get(slots.getFirst().action()).test(first)
                 && !oId.equals(session.context.profile.get(Gear.TOOL).options().get("gem/0")), "replacing asks first");
         helper.assertTrue(config.actions.get(slots.getFirst().action()).test(first)
                 && oId.equals(session.context.profile.get(Gear.TOOL).options().get("gem/0")), "gem/0 replaced");
+        config.confirm = "";
+        var full = sockets(mythicRows(config));
+        helper.assertTrue(config.actions.get(full.get(3).action()).test(press), "select a socket even when full");
+        var direct = gemRow(mythicRows(config), compatibleGems.get(0));
+        helper.assertTrue(direct.click() != null && direct.buttons().stream().noneMatch(PhasePackets.Button::menu)
+                && !config.actions.get(direct.action()).test(press) && config.selectedSocket == 3 && !config.confirm.isEmpty()
+                && config.actions.get(direct.action()).test(press) && config.selectedSocket == -1
+                && fullSlots.get("gem/0").equals(config.context.current(Gear.TOOL).options().get("gem/3"))
+                && oId.equals(config.context.current(Gear.TOOL).options().get("gem/0")),
+                "a selected full socket bypasses the menu, not the confirmation");
+        config.confirm = "";
 
-        var filterToggle = mythic.apply(config).stream()
+        var filterToggle = mythicRows(config).stream()
                 .filter(r -> r.title().toString().contains("ae2lt.phase.gem_filter")).findFirst().orElseThrow();
         helper.assertTrue(filterToggle.check() == 0 && config.actions.get(filterToggle.action()).test(press)
                 && config.filterCompatibleGems, "gem filter toggled on");

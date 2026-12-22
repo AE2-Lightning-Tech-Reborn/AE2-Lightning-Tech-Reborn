@@ -117,10 +117,40 @@ public final class PhaseEnchantments {
         return stack.getItem() instanceof BaseCelestweaveArmorItem || stack.getItem() instanceof ElectromagneticRailgunItem;
     }
 
-    /** The tool, and gear with an enchantment module, keep their enchantments in the module's component. */
+    static void seal(ItemStack stack) {
+        if (stack.has(ModDataComponents.SEALED_ENCHANTMENTS)) return;
+        var original = stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
+        stack.set(ModDataComponents.SEALED_ENCHANTMENTS, original);
+        if (!original.isEmpty()) stack.set(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
+    }
+
+    static void restore(ItemStack stack) {
+        var original = stack.remove(ModDataComponents.SEALED_ENCHANTMENTS);
+        if (original == null) return;
+        stack.remove(ModDataComponents.PHASE_ENCHANTMENTS);
+        if (!original.isEmpty()) stack.set(DataComponents.ENCHANTMENTS, original);
+    }
+
+    public static ItemEnchantments equipmentBook(ItemStack stack) {
+        return stack.getOrDefault(ModDataComponents.SEALED_ENCHANTMENTS, ItemEnchantments.EMPTY);
+    }
+
+    static ItemEnchantments withEquipmentBook(ItemStack stack, List<ItemStack> stock, ItemEnchantments books) {
+        var original = stack.getOrDefault(ModDataComponents.SEALED_ENCHANTMENTS,
+                stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY));
+        if (original.isEmpty() || stock.stream().noneMatch(item -> item.is(ModItems.ENCHANTMENT_MODULE))) return books;
+        ItemEnchantments.Mutable combined = null;
+        for (var entry : original.entrySet()) {
+            if (books.getLevel(entry.getKey()) >= entry.getIntValue()) continue;
+            if (combined == null) combined = new ItemEnchantments.Mutable(books);
+            combined.upgrade(entry.getKey(), entry.getIntValue());
+        }
+        return combined == null ? books : combined.toImmutable();
+    }
+
     public static void migrate(ItemStack stack) {
-        if (!(stack.getItem() instanceof TiangongItem) && !(legacy(stack) && stack.has(ModDataComponents.LOCAL_ENCHANTMENTS)))
-            return;
+        if (stack.has(ModDataComponents.SEALED_ENCHANTMENTS) || !stack.has(ModDataComponents.LOCAL_ENCHANTMENTS)) return;
+        if (!(stack.getItem() instanceof TiangongItem) && !legacy(stack)) return;
         var old = stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
         if (!old.isEmpty()) {
             var merged = new ItemEnchantments.Mutable(
@@ -136,6 +166,9 @@ public final class PhaseEnchantments {
         if (gear != null && !gear.hasCore(stack)) return ItemEnchantments.EMPTY;
         var source = stack.getOrDefault(ModDataComponents.PHASE_ENCHANTMENTS,
                 stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY));
+        if (gear == Gear.TOOL && source.isEmpty() && !stack.has(ModDataComponents.SEALED_ENCHANTMENTS)) {
+            source = stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
+        }
         if (stack.getItem() instanceof ElectromagneticRailgunItem
                 || stack.getItem() instanceof TiangongItem && Form.of(stack) == Form.RAILGUN) {
             var result = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
@@ -161,14 +194,10 @@ public final class PhaseEnchantments {
         return source;
     }
 
-    /**
-     * Whether the enchanting table, anvil and grindstone must leave this stack alone. The tool takes its
-     * enchantments from modules only. Armor and the railgun are enchanted the vanilla way until an
-     * enchantment module is installed; the module then holds their enchantments.
-     */
     public static boolean managed(ItemStack stack) {
         return stack.getItem() instanceof TiangongItem || stack.is(ModItems.ENCHANTMENT_MODULE)
-                || legacy(stack) && stack.has(ModDataComponents.LOCAL_ENCHANTMENTS);
+                || legacy(stack) && (stack.has(ModDataComponents.LOCAL_ENCHANTMENTS)
+                || stack.has(ModDataComponents.SEALED_ENCHANTMENTS));
     }
 
     /**

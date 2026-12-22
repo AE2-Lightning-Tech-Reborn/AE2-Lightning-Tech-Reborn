@@ -149,11 +149,17 @@ final class PhaseRows {
             if (s.gear == Gear.TOOL && ctx.usable(Gear.TOOL)) priorities();
             modules();
         }
-        if (ModItems.MYTHIC_MODULE != null && s.wheel) {
+        if (ModItems.MYTHIC_MODULE != null) {
             for (var gear : Gear.values()) {
-                MythicIntegration.affixRowsForWheel(s, this, gear);
+                if (gear == s.gear && !s.wheel) continue;
+                String prefix = gear + ":affix/";
+                if (s.groupEditor != null || profile.wheel.stream().anyMatch(key -> key.startsWith("s:" + prefix))
+                        || profile.groups.values().stream().flatMap(List::stream).anyMatch(key -> key.startsWith(prefix))) {
+                    MythicIntegration.linkedAffixRows(s, this, gear);
+                }
             }
-        } else if (ModItems.MYTHIC_MODULE != null && ctx.usable(s.gear)) MythicIntegration.rows(s, this);
+        }
+        if (!s.wheel && ModItems.MYTHIC_MODULE != null && ctx.usable(s.gear)) MythicIntegration.rows(s, this);
         forms();
         effects();
         if (!s.wheel) equipmentStatus();
@@ -171,7 +177,7 @@ final class PhaseRows {
             var line = row == null
                     ? line(Page.WHEEL, "wheel", Items.BARRIER, Component.literal(prefix + key)).hint(tr("missing")).state(-1)
                     : line(Page.WHEEL, "wheel", row.icon(), Component.literal(prefix).append(row.title()))
-                            .hint(row.hint()).state(row.state());
+                            .hint(row.hint()).state(row.state() == 2 ? 0 : row.state());
             if (row != null) line.click = row.click();
             if (!s.wheel) line.button(pin(key));
             line.move(r -> move(profile.wheel, key, r.position()))
@@ -208,6 +214,8 @@ final class PhaseRows {
             result.add(new Slot(slot.item(), equipmentLabel(slot, stack),
                     state, slot == s.gear, s.action(request -> {
                         if (!ctx.equipment.containsKey(slot)) return false;
+                        s.selectedSocket = -1;
+                        s.expandedGemType = "";
                         s.gear = slot;
                         return true;
                     })));
@@ -247,6 +255,8 @@ final class PhaseRows {
     private MutableComponent equipmentLabel(Gear gear, ItemStack stack) {
         var name = equipmentName(gear, stack).append("\n").append(source(stack));
         if (!gear.hasCore(stack)) name.append("\n").append(tr("core_first"));
+        if (!PhaseEnchantments.equipmentBook(stack).isEmpty()) name.append("\n").append(tr("sealed_book_hint"));
+        if (stack.has(ModDataComponents.SEALED_MYTHIC)) name.append("\n").append(tr("sealed_mythic_hint"));
         return name;
     }
 
@@ -680,8 +690,9 @@ final class PhaseRows {
     void effect(Switch member, Line line) {
         var key = "s:" + member.id();
         switches.put(member.id(), member);
+        if (line.moduleId.isEmpty()) line.module("", member.id());
         var row = line.check(member.on()).state(member.on() ? 1 : line.state)
-                .button("group", Input.NAME, r -> membership(member, r.input())).button(pin(key)).row();
+                .button(groupButton(member)).button(pin(key)).row();
         shortcuts.put(key, row);
         if (!s.wheel && s.gear == member.gear()) rows.add(row);
     }
@@ -772,6 +783,8 @@ final class PhaseRows {
                     && PhaseEnchantments.supports(gear, ctx.current(gear).tool().form(), enchantment);
             var hint = gear.item().getDescription().copy();
             if (!local) hint.append(" · ").append(tr("max", index.get(member.key()).value().getMaxLevel()));
+            int nativeLevel = enchantment == null ? 0 : PhaseEnchantments.equipmentBook(ctx.equipment.get(gear)).getLevel(enchantment);
+            if (nativeLevel > 0) hint.append("\n").append(tr("native_book_source", Enchantment.getFullname(enchantment, nativeLevel)));
             if (!toggle.disabled().isEmpty()) {
                 hint.append("\n").append(tr("disable"));
                 toggle.disabled().forEach(name -> hint.append(name).append(" "));
@@ -782,7 +795,7 @@ final class PhaseRows {
             if (!active) {
                 if (!s.wheel && gear == s.gear) {
                     enchantRows.add(line(Page.ENCHANT, enchantmentSource(gear), Items.ENCHANTED_BOOK, title)
-                            .hint(hint).state(-1).row());
+                            .module("", member.id()).hint(hint).state(-1).row());
                     enchantOrder.add(new Boolean[]{false, false});
                 }
                 continue;
@@ -801,8 +814,9 @@ final class PhaseRows {
             if (!s.wheel && gear == s.gear) {
                 var key = "s:" + member.id();
                 switches.put(member.id(), member);
-                var row = builtLine.check(member.on()).state(member.on() ? 1 : builtLine.state)
-                        .button("group", Input.NAME, r -> membership(member, r.input())).button(pin(key)).row();
+                var row = builtLine.module("", member.id()).check(member.on())
+                        .state(!toggle.disabled().isEmpty() ? 2 : member.on() ? 1 : builtLine.state)
+                        .button(groupButton(member)).button(pin(key)).row();
                 shortcuts.put(key, row);
                 enchantRows.add(row);
                 enchantOrder.add(new Boolean[]{true, member.on()});
@@ -827,7 +841,7 @@ final class PhaseRows {
                 int minimum = current.tool().minimum().getOrDefault(id, 1);
                 if (index.containsKey(id) && books.getLevel(index.get(id)) >= minimum) continue;
                 line(Page.ENCHANT, "unavailable", Items.BARRIER, PhaseEnchantments.label(s.player.registryAccess(), id, minimum))
-                        .hint(tr("missing")).state(-1).button("remove", request -> {
+                        .module("", s.gear + ":" + id).hint(tr("missing")).state(-1).button("remove", request -> {
                             var enabled = new ArrayList<>(current.tool().enabled());
                             enabled.remove(id);
                             return ctx.edit(Map.of(s.gear, current.tool(current.tool().withEffects(enabled))));
@@ -840,33 +854,14 @@ final class PhaseRows {
                     .hint(tr("empty")).add();
     }
 
-    private boolean membership(Switch member, String input) {
-        String name = input.strip();
-        if (name.isBlank() || name.length() > 32) {
-            s.status = tr("conflict");
-            return false;
-        }
-        if (!profile.groups.containsKey(name) && profile.groups.size() >= 32) {
-            s.status = tr("group_limit");
-            return false;
-        }
-        var list = new ArrayList<>(profile.groups.getOrDefault(name, List.of()));
-        if (!list.remove(member.id())) {
-            if (list.size() >= 64) {
-                s.status = tr("group_limit");
-                return false;
-            }
-            list.add(member.id());
-            if (!ctx.toggle(list, switches).possible()) {
-                s.status = tr("group_conflict_effects");
-                return false;
-            }
-        }
-        if (list.isEmpty()) {
-            profile.groups.remove(name);
-            profile.wheel.remove("g:" + name);
-        } else profile.groups.put(name, List.copyOf(list));
-        return true;
+    private Button groupButton(Switch member) {
+        int count = (int) profile.groups.values().stream().filter(ids -> ids.contains(member.id())).count();
+        return new Button("group", s.action(request -> new PhaseGroups(member.id(), "", false).open(s)),
+                Input.NONE, count, count > 0, false);
+    }
+
+    PhasePackets.GroupPanel groupPanel() {
+        return s.groupEditor.panel(s, switches, this::describeMember);
     }
 
     private Component describeMember(String id) {
@@ -894,6 +889,8 @@ final class PhaseRows {
     }
 
     private void groups() {
+        if (!s.wheel) line(Page.GROUPS, "groups", Items.WRITABLE_BOOK, tr("group.create"))
+                .hint(tr("new_group")).click(request -> new PhaseGroups("", "", false).open(s)).add();
         for (var entry : profile.groups.entrySet()) {
             var ids = entry.getValue();
             var toggle = ctx.toggle(ids, switches);
@@ -910,7 +907,9 @@ final class PhaseRows {
             var line = line(Page.GROUPS, "groups", Items.REDSTONE_TORCH,
                     Component.literal(name + "  " + toggle.on() + "/" + ids.size())).hint(hint)
                     .state(!toggle.possible() ? -1 : all ? 1 : 0)
-                    .click(r -> toggle.possible() && ctx.edit(toggle.changes()));
+                    .click(r -> toggle.possible() && ctx.edit(toggle.changes()))
+                    .button("edit_group", request -> new PhaseGroups("", name, false).open(s))
+                    .menu("copy", 0, request -> new PhaseGroups("", name, true).open(s));
             line.buttons.add(new Button("delete", s.action(r -> {
                 if (!s.confirm(key, tr("confirm_delete", name))) return false;
                 profile.groups.remove(name);
