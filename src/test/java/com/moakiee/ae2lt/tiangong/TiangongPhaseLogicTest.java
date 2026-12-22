@@ -341,7 +341,7 @@ final class TiangongPhaseLogicTest {
         String coreMixins = Files.readString(Path.of("src/main/resources/ae2lt.mixins.json"));
         assertFalse(coreMixins.contains("MythicWorkbenchSlotMixin"),
                 "Fragile anonymous-class MythicWorkbenchSlotMixin must be removed");
-        for (String forbidden : List.of("MythicSmithingMixin", "MythicSalvagingMixin",
+        for (String forbidden : List.of("FirmamentAffixMixin", "MythicSmithingMixin", "MythicSalvagingMixin",
                 "MythicLootCategoryMixin", "MythicGemCacheMixin", "MythicLootWeaponMixin",
                 "MythicEnchantLootMixin", "MythicTelepathicMixin")) {
             assertFalse(coreMixins.contains(forbidden),
@@ -352,6 +352,7 @@ final class TiangongPhaseLogicTest {
         assertTrue(apothMixins.contains("\"required\": false"));
         assertTrue(apothMixins.contains("ApotheosisMixinPlugin"));
         var expectedApoth = List.of(
+                "FirmamentAffixMixin",
                 "MythicSmithingMixin",
                 "MythicSalvagingMixin",
                 "MythicLootCategoryMixin",

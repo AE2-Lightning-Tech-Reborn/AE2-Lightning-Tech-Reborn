@@ -101,6 +101,10 @@ public final class ModDataComponents {
             DATA_COMPONENTS.registerComponentType("mythic_level", builder -> builder.persistent(Codec.intRange(0, 4))
                     .networkSynchronized(ByteBufCodecs.VAR_INT));
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> FIRMAMENT_ASCENDED =
+            DATA_COMPONENTS.registerComponentType("firmament_ascended", builder -> builder.persistent(Codec.BOOL)
+                    .networkSynchronized(ByteBufCodecs.BOOL));
+
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<MythicSigils>> MYTHIC_SIGILS =
             DATA_COMPONENTS.registerComponentType("mythic_sigils", builder -> builder.persistent(MythicSigils.CODEC)
                     .networkSynchronized(StreamCodec.composite(

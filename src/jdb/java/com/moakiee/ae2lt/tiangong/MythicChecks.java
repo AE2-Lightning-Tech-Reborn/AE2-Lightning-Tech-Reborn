@@ -8,6 +8,7 @@ import com.mojang.authlib.GameProfile;
 import io.netty.buffer.Unpooled;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -15,6 +16,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
@@ -24,6 +27,8 @@ import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 
+import dev.shadowsoffire.apothic_attributes.modifiers.StackAttributeModifiers;
+import dev.shadowsoffire.apothic_attributes.modifiers.StackAttributeModifiersEvent;
 import dev.shadowsoffire.apotheosis.Apoth;
 import dev.shadowsoffire.apotheosis.affix.AffixHelper;
 import dev.shadowsoffire.apotheosis.affix.AffixRegistry;
@@ -31,11 +36,14 @@ import dev.shadowsoffire.apotheosis.affix.ItemAffixes;
 import dev.shadowsoffire.apotheosis.affix.augmenting.AugmentingMenu;
 import dev.shadowsoffire.apotheosis.affix.reforging.ReforgingMenu;
 import dev.shadowsoffire.apotheosis.loot.RarityRegistry;
+import dev.shadowsoffire.apotheosis.socket.SocketHelper;
 import dev.shadowsoffire.apotheosis.socket.WithdrawalRecipe;
 import dev.shadowsoffire.apotheosis.socket.gem.GemRegistry;
 import dev.shadowsoffire.apotheosis.socket.gem.Purity;
+import dev.shadowsoffire.apotheosis.util.ApothMiscUtil;
 
 import com.moakiee.ae2lt.blockentity.OverloadDeviceWorkbenchBlockEntity;
+import com.moakiee.ae2lt.machine.lightningassembly.recipe.LightningAssemblyRecipe;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
@@ -300,6 +308,119 @@ final class MythicChecks {
                 "unsocketing restores base levels, mining limit and tooltip");
     }
 
+    private static void checkFirmament(GameTestHelper helper, ItemStack module) {
+        var level = helper.getLevel();
+        var registry = level.registryAccess();
+        var quality = RarityRegistry.INSTANCE.holder(ResourceLocation.parse("ae2lt:firmament"));
+        var recipe = (LightningAssemblyRecipe) level.getRecipeManager().byKey(
+                ResourceLocation.parse("ae2lt:lightning_assembly/firmament_marrow")).orElseThrow().value();
+        var breach = GemRegistry.INSTANCE.holder(ResourceLocation.parse("apotheosis:core/breach")).get();
+        var surge = GemRegistry.INSTANCE.holder(ResourceLocation.parse("apotheosis:the_end/endersurge")).get();
+        var requiredGem = recipe.inputs().get(3).ingredient();
+        helper.assertTrue(requiredGem.test(breach.toStack(Purity.PERFECT)) && !requiredGem.test(breach.toStack(Purity.NORMAL))
+                && !requiredGem.test(surge.toStack(Purity.PERFECT)), "marrow requires a perfect Breach gem");
+        helper.assertTrue(quality.isBound() && MythicIntegration.moduleInfo(module).strengthPercent() == 100
+                && MythicIntegration.socketCount(module) == 8, "ascend directly to full strength and eight sockets");
+        var paired = surge.toStack(Purity.PERFECT).copyWithCount(3);
+        helper.assertTrue(ModuleInventory.insert(module, paired) && paired.getCount() == 1
+                && !ModuleInventory.insert(module, paired), "store two copies per unique gem purity");
+        var lower = surge.toStack(Purity.FLAWLESS);
+        String lowerId = MythicIntegration.gemId(lower);
+        helper.assertTrue(ModuleInventory.insert(module, lower), "other purities have separate storage");
+        var ballast = GemRegistry.INSTANCE.holder(ResourceLocation.parse("apotheosis:core/ballast")).get().toStack(Purity.NORMAL);
+        String ordinaryId = MythicIntegration.gemId(ballast);
+        var ordinary = ballast.copyWithCount(9);
+        helper.assertTrue(ModuleInventory.insert(module, ordinary) && ordinary.getCount() == 1
+                && !ModuleInventory.insert(module, ordinary), "store only eight ordinary gems per purity");
+        String surgeId = MythicIntegration.gemId(paired);
+        var loaded = ItemStack.parse(registry, module.save(registry)).orElseThrow();
+        var stock = ModuleInventory.expanded(List.of(loaded));
+        var missing = new java.util.ArrayList<Component>();
+        var options = new java.util.LinkedHashMap<String, String>();
+        for (int slot = 0; slot < 8; slot++) options.put("gem/" + slot, ordinaryId);
+        options.put("gem/8", surgeId);
+        var full = MythicIntegration.resolve(Form.PICK, options, stock, missing);
+        helper.assertTrue(missing.isEmpty() && full.values().stream().filter(ordinaryId::equals).count() == 8
+                && !full.containsKey("gem/8") && !ModuleInventory.accepts(loaded, ballast),
+                "all eight copies survive reload, with no ninth socket or extra storage");
+        options.remove("gem/8");
+        options.put("gem/6", surgeId);
+        options.put("gem/7", surgeId);
+        options.put("affix/apotheosis:breaker/attribute/destructive", "rank:3");
+        var tool = TiangongGameTests.equippedWithCore(Gear.TOOL);
+        var fortune = registry.lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.FORTUNE);
+        var books = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+        books.set(fortune, 3);
+        var settings = ToolSettings.DEFAULT.withForm(Form.PICK).withEffects(List.of("minecraft:fortune"));
+        var setup = new PhaseProfile.Setup(settings, Map.of(), options, PhaseProfile.Setup.DEFAULT.gun());
+        var resolved = PhaseResolver.resolve(registry, Gear.TOOL, tool, setup, List.of(loaded), books.toImmutable());
+        PhaseResolver.publish(registry, Gear.TOOL, tool, resolved);
+        helper.assertTrue(resolved.missing().isEmpty() && quality.equals(tool.get(Apoth.Components.RARITY))
+                && tool.getOrDefault(Apoth.Components.SOCKETS, 0) == 8
+                && tool.get(Apoth.Components.SOCKETED_GEMS).stream().filter(stack -> !stack.isEmpty()).count() == 8
+                && tool.getEnchantmentLevel(fortune) == 7 && AffixHelper.getAffixes(tool).values().stream()
+                .anyMatch(affix -> affix.level() == 0.6f), "two real endersurges and legacy rank after reload");
+        options.put("gem/3", lowerId);
+        var actual = MythicIntegration.resolve(Form.PICK, options, stock, missing);
+        helper.assertTrue(!missing.isEmpty() && !actual.containsKey("gem/3"), "third unique blocked across purities");
+        checkFirmamentGemEffects(helper, loaded);
+    }
+
+    private static ItemStack projectPair(GameTestHelper helper, ItemStack module, Gear gear, Form form, String path, int expected) {
+        var gem = GemRegistry.INSTANCE.holder(ResourceLocation.parse("apotheosis:" + path)).get().toStack(Purity.PERFECT);
+        var source = module.copy();
+        ModuleInventory.setContents(source, List.of(gem.copyWithCount(2)));
+        String id = MythicIntegration.gemId(gem);
+        var setup = new PhaseProfile.Setup(ToolSettings.DEFAULT.withForm(form), Map.of(),
+                Map.of("gem/7", id, "gem/6", id), PhaseProfile.Setup.DEFAULT.gun());
+        var device = TiangongGameTests.equippedWithCore(gear);
+        var registry = helper.getLevel().registryAccess();
+        var resolved = PhaseResolver.resolve(registry, gear, device, setup, List.of(source), ItemEnchantments.EMPTY);
+        PhaseResolver.publish(registry, gear, device, resolved);
+        var sockets = SocketHelper.getGems(device);
+        helper.assertTrue(resolved.missing().isEmpty() && resolved.actual().options().containsKey("gem/7")
+                && sockets.streamValidGems().count() == expected
+                && sockets.get(6).isValid() && sockets.get(7).isValid() == (expected == 2),
+                path + " on " + gear + "/" + form + " should project " + expected + " valid gems");
+        return device;
+    }
+
+    private static void checkGemModifiers(GameTestHelper helper, ItemStack device, Holder<Attribute> attribute, double amount) {
+        var attributes = new StackAttributeModifiersEvent(device, StackAttributeModifiers.EMPTY);
+        SocketHelper.getGems(device).addModifiers(attributes);
+        var modifiers = attributes.getModifiers().stream().filter(entry -> entry.attribute().equals(attribute))
+                .map(entry -> entry.modifier()).toList();
+        helper.assertTrue(modifiers.size() == 2 && !modifiers.getFirst().id().equals(modifiers.getLast().id())
+                && modifiers.stream().allMatch(modifier -> Math.abs(modifier.amount() - amount) < 0.0001),
+                "two distinct modifiers on " + attribute + ": " + modifiers);
+    }
+
+    private static void checkFirmamentGemEffects(GameTestHelper helper, ItemStack module) {
+        checkGemModifiers(helper, projectPair(helper, module, Gear.TOOL, Form.PICK, "core/breach", 2),
+                Attributes.BLOCK_INTERACTION_RANGE, 3);
+        checkGemModifiers(helper, projectPair(helper, module, Gear.TOOL, Form.SWORD, "overworld/verdant_ruin", 2),
+                Attributes.ARMOR, -0.1);
+        checkGemModifiers(helper, projectPair(helper, module, Gear.HEAD, Form.AUTO, "overworld/royalty", 2),
+                Attributes.MAX_HEALTH, 0.15);
+
+        var player = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.randomUUID(), "GemPairQA"));
+        var damage = helper.getLevel().damageSources();
+        var chest = projectPair(helper, module, Gear.CHEST, Form.AUTO, "core/combatant", 2);
+        float physical = SocketHelper.getGems(chest).onHurt(damage.playerAttack(player), player, 100);
+        helper.assertTrue(Math.abs(physical - 52.5625f) < 0.001f, "two physical reductions apply sequentially");
+        var helmet = projectPair(helper, module, Gear.HEAD, Form.AUTO, "the_end/mageslayer", 2);
+        player.setHealth(5);
+        float magic = SocketHelper.getGems(helmet).onHurt(damage.magic(), player, 10);
+        helper.assertTrue(Math.abs(magic - 4.225f) < 0.001f && Math.abs(player.getHealth() - 10.775f) < 0.001f,
+                "each mage slayer heals only the magic damage it prevents");
+        var sword = projectPair(helper, module, Gear.TOOL, Form.SWORD, "core/combatant", 2);
+        double durability = SocketHelper.getGems(sword).getDurabilityBonusPercentage().reduce(0, ApothMiscUtil::duraProd);
+        helper.assertTrue(Math.abs(durability - 0.64) < 0.0001, "two durability bonuses use the native product");
+        projectPair(helper, module, Gear.TOOL, Form.PICK, "overworld/royalty", 2);
+        projectPair(helper, module, Gear.TOOL, Form.PICK, "overworld/verdant_ruin", 1);
+        projectPair(helper, module, Gear.TOOL, Form.PICK, "the_nether/molten_breach", 1);
+    }
+
     private static List<PhasePackets.Row> mythicRows(PhaseSession session) {
         session.actions.clear();
         var menu = new PhaseRows(session);
@@ -404,6 +525,48 @@ final class MythicChecks {
                 "the form filter hides incompatible gems without hiding the sockets");
         session.filterCompatibleGems = false;
         session.expandedGemType = "";
+
+        var ascended = module.copy();
+        ascended.set(ModDataComponents.FIRMAMENT_ASCENDED, true);
+        ascended.set(ModDataComponents.MYTHIC_LEVEL, 4);
+        ModuleInventory.setContents(ascended, List.of(ordinary.copyWithCount(8)));
+        session.context.bank.originals.set(0, ascended);
+        var previous = profile.get(Gear.TOOL);
+        var filled = new java.util.LinkedHashMap<String, String>();
+        for (int slot = 0; slot < 6; slot++) filled.put("gem/" + slot, MythicIntegration.gemId(ordinary));
+        profile.edit(Map.of(Gear.TOOL, new PhaseProfile.Setup(empty.tool(), Map.of(), filled, empty.gun())));
+        for (int slot = 6; slot < 8; slot++) {
+            cards = sockets(mythicRows(session));
+            helper.assertTrue(cards.size() == 8 && session.actions.get(cards.get(slot).action()).test(press)
+                    && session.selectedSocket == slot, "select Firmament socket " + (slot + 1));
+            var add = gemRow(mythicRows(session), ordinary);
+            helper.assertTrue(session.actions.get(add.action()).test(press)
+                    && MythicIntegration.gemId(ordinary).equals(profile.get(Gear.TOOL).options().get("gem/" + slot)),
+                    "fill Firmament socket " + (slot + 1));
+        }
+        rows = mythicRows(session);
+        var lastRemove = sockets(rows).get(7).buttons().getFirst();
+        helper.assertTrue(gemRow(rows, ordinary).title().getSiblings().contains(PhaseSession.tr("gem_usage", 8, 8))
+                && session.actions.get(lastRemove.action()).test(press) && !profile.get(Gear.TOOL).options().containsKey("gem/7")
+                && profile.get(Gear.TOOL).options().keySet().stream().filter(key -> key.startsWith("gem/")).count() == 7
+                && ModuleInventory.remaining(ascended, ordinary) == 0,
+                "remove only socket eight and keep all originals");
+        var verdant = GemRegistry.INSTANCE.holder(ResourceLocation.parse("apotheosis:overworld/verdant_ruin")).get();
+        var lesser = verdant.toStack(Purity.FLAWLESS);
+        var perfect = verdant.toStack(Purity.PERFECT);
+        ModuleInventory.setContents(ascended, List.of(lesser, perfect));
+        var pair = Map.of("gem/6", MythicIntegration.gemId(lesser), "gem/7", MythicIntegration.gemId(perfect));
+        profile.edit(Map.of(Gear.TOOL, new PhaseProfile.Setup(empty.tool(), Map.of(), pair, empty.gun())));
+        helper.assertTrue(session.context.form(Form.PICK), "switch to a single-effect form with a pair installed");
+        rows = sockets(mythicRows(session));
+        helper.assertTrue(rows.get(6).hint().getString().contains(PhaseSession.tr("gem_single_effect", 8).getString())
+                && profile.get(Gear.TOOL).options().entrySet().containsAll(pair.entrySet()),
+                "keep the lower purity dormant without dropping its configuration");
+        helper.assertTrue(session.context.form(Form.SWORD) && sockets(mythicRows(session)).stream().skip(6)
+                .allMatch(card -> card.hint().getSiblings().contains(PhaseSession.tr("gem_usage", 1, 1))),
+                "restore both gems on returning to a compatible form");
+        session.context.bank.originals.set(0, module);
+        profile.edit(Map.of(Gear.TOOL, previous));
     }
 
     static void test(GameTestHelper helper) {
@@ -535,7 +698,7 @@ final class MythicChecks {
         config.context.profile.edit(Map.of(Gear.TOOL, setup));
         var press = new PhasePackets.Request(PhasePackets.START, 0, false, "", 0);
         var rows = mythicRows(session);
-        helper.assertTrue(rows.size() == 3 && !rows.getFirst().buttons().isEmpty()
+        helper.assertTrue(rows.size() == 4 && !rows.getFirst().buttons().isEmpty()
                 && rows.stream().allMatch(row -> row.page() == PhasePackets.Page.FORGE)
                 && rows.stream().noneMatch(row -> row.section().equals("affix") || row.section().equals("sockets")
                         || row.buttons().stream().anyMatch(button -> button.label().equals("socket_gem"))),
@@ -765,6 +928,31 @@ final class MythicChecks {
         workbench.broadcastChanges();
         workbench.navigate("forge", 0);
         helper.assertTrue(workbench.forging == 1 && workbench.parent < 0, "standalone module opens its own page");
+        var marrow = ModItems.FIRMAMENT_MARROW.get();
+        int ascend = workbench.stationView.rows().stream().flatMap(row -> row.buttons().stream())
+                .filter(button -> button.label().equals("ascend")).findFirst().orElseThrow().action();
+        inventory.setItem(10, new ItemStack(marrow, 32));
+        inventory.setItem(11, new ItemStack(marrow, 32));
+        int previousLevels = player.experienceLevel;
+        PhaseSession.handle(player, new PhasePackets.Request(workbench.stationView.session(), ascend, false, "", 0));
+        helper.assertTrue(workbench.confirming() && inventory.countItem(marrow) == 64, "ascension preview is free");
+        inventory.removeItem(11, 1);
+        PhaseSession.handle(player, new PhasePackets.Request(workbench.stationView.session(), PhasePackets.CONFIRM, false, "", 0));
+        helper.assertTrue(inventory.countItem(marrow) == 63 && MythicIntegration.socketCount(station.getInstalledDevice()) == 4,
+                "ascension rechecks the material before spending");
+        inventory.setItem(11, new ItemStack(marrow, 32));
+        workbench.broadcastChanges();
+        int retry = workbench.stationView.rows().stream().flatMap(row -> row.buttons().stream())
+                .filter(button -> button.label().equals("ascend")).findFirst().orElseThrow().action();
+        PhaseSession.handle(player, new PhasePackets.Request(workbench.stationView.session(), retry, false, "", 0));
+        var ascendConfirm = new PhasePackets.Request(workbench.stationView.session(), PhasePackets.CONFIRM, false, "", 0);
+        PhaseSession.handle(player, ascendConfirm);
+        PhaseSession.handle(player, ascendConfirm);
+        workbench.broadcastChanges();
+        helper.assertTrue(inventory.countItem(marrow) == 0 && player.experienceLevel == previousLevels
+                && workbench.stationView.rows().stream().flatMap(row -> row.buttons().stream()).noneMatch(button ->
+                button.label().equals("ascend") || button.label().equals("upgrade")), "ascension is permanent and costs no levels");
+        checkFirmament(helper, station.getInstalledDevice().copy());
         workbench.navigate("gems", 0);
         helper.assertTrue(workbench.gridVisible(), "return to gem inventory");
         var localTool = TiangongGameTests.equippedWithCore(Gear.TOOL);

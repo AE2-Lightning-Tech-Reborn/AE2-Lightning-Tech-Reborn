@@ -300,11 +300,13 @@ public final class WorkbenchStorage {
             } else {
                 if (!ModuleInventory.accepts(module, incoming)) {
                     if (ModuleInventory.mythic(module) && MythicIntegration.isGem(incoming)) {
-                        return hint(MythicIntegration.uniqueGem(incoming) ? "unique_gem" : "gem_limit");
+                        int cap = MythicIntegration.gemStorageLimit(module, incoming);
+                        player.displayClientMessage(Component.translatable("ae2lt.phase.station.gem_capacity", cap), true);
+                        return false;
                     }
                     return hint("invalid");
                 }
-                limit = ModuleInventory.stackLimit(incoming);
+                limit = ModuleInventory.stackLimit(module, incoming);
                 amount = Math.min(amount, ModuleInventory.remaining(module, incoming));
             }
             int moved = ModuleInventory.store(cells, incoming, fromPlayer ? menu.page * PAGE_SIZE : position,

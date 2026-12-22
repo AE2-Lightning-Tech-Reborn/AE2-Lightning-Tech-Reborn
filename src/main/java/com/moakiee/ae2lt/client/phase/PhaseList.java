@@ -29,6 +29,7 @@ final class PhaseList {
     private static final List<String> FORM_TABS = List.of("form", "mine", "use");
     private static final List<String> FILTERS = List.of("all", "on", "available", "paused", "conflict");
     private static final List<String> SORTS = List.of("default", "name", "state");
+    private static final int SOCKET_ROW_HEIGHT = 25;
     private final PhaseScreen screen;
     private final PhaseModuleGroups modules = new PhaseModuleGroups();
     private record Location(Item gear, Page page, String section) {}
@@ -144,15 +145,18 @@ final class PhaseList {
         return false;
     }
 
-    private void sockets(PhaseUi ui, GuiGraphics graphics, int left, int top, int width) {
+    private int sockets(PhaseUi ui, GuiGraphics graphics, int left, int firstTop, int width) {
+        int columns = Math.min(4, sockets.size());
         int active = -1;
         for (int index = 0; index < sockets.size(); index++) {
             var socket = sockets.get(index);
             boolean selected = socket.state() > 0;
             boolean filled = !socket.buttons().isEmpty();
             if (selected) active = index;
-            int start = left + index * (width + 3) / sockets.size();
-            int end = left + (index + 1) * (width + 3) / sockets.size() - 3;
+            int column = index % columns;
+            int top = firstTop + index / columns * SOCKET_ROW_HEIGHT;
+            int start = left + column * (width + 3) / columns;
+            int end = left + (column + 1) * (width + 3) / columns - 3;
             boolean light = ui.row(graphics, start, top, end - start, 22, selected, filled ? 1 : 0);
             int color = light ? PhaseUi.INK : filled ? PhaseUi.ACTIVE : PhaseUi.MUTED;
             graphics.drawString(ui.font, Integer.toString(index + 1), start + 4, top + 7, color, false);
@@ -162,7 +166,7 @@ final class PhaseList {
             String title = socket.title().getString();
             if (ui.font.width(title) <= available) {
                 ui.text(graphics, socket.title(), textLeft, top + 7, available, color);
-            } else {
+            } else if (available >= 10) {
                 String prefix = ui.font.plainSubstrByWidth(title, available);
                 int split = prefix.lastIndexOf(' ') + 1;
                 if (split == 0) split = ui.font.plainSubstrByWidth(title, ui.font.width(title) / 2).length();
@@ -178,6 +182,7 @@ final class PhaseList {
             filterMode = FILTERS.getFirst();
         }
         selectedSocket = active;
+        return Math.ceilDiv(sockets.size(), columns) * SOCKET_ROW_HEIGHT;
     }
 
     private static int stateOrder(Row row) {
@@ -248,9 +253,9 @@ final class PhaseList {
         enter(gear, page);
         sockets = page == Page.MYTHIC ? rows.stream().filter(row -> row.section().equals("sockets")).toList() : List.of();
         if (!sockets.isEmpty()) {
-            sockets(ui, graphics, left, top, width);
-            top += 25;
-            height -= 25;
+            int socketHeight = sockets(ui, graphics, left, top, width);
+            top += socketHeight;
+            height -= socketHeight;
         }
         if ((page == Page.ENCHANT || page == Page.MYTHIC) && height >= 62) {
             int split = (width - 3) / 2;

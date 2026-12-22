@@ -294,7 +294,7 @@ public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen
             if (menu.parent >= 0 || !menu.managedId.isEmpty()) back(graphics, left + 3, top + 1);
             else ui.text(graphics, tr("mythic"), left + 3, top + 5, 69, ui.dark);
             mythicTabs(graphics, left + 79, top + 1);
-            if (!rows.isEmpty()) {
+            if (!rows.isEmpty() && rows.size() <= 3) {
                 var cost = rows.getFirst().hint();
                 ui.text(graphics, cost, left + 3, top + 88, 236, ui.dark);
                 ui.area("cost", left, top + 82, 242, 18, null, cost);
@@ -303,7 +303,7 @@ public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen
             back(graphics, left, top);
             ui.text(graphics, label("recover"), left + 72, top + 4, 165, ui.dark);
         }
-        int visible = processing ? 3 : 4;
+        int visible = processing && rows.size() <= 3 ? 3 : 4;
         int height = visible * PhaseUi.ROW + 2;
         int rowWidth = rows.size() > visible ? 232 : 242;
         ui.panel(graphics, left, top + 18, rowWidth, height);
