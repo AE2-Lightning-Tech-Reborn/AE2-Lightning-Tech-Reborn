@@ -24,4 +24,4 @@ Main features:
 * [Tianshu Supercomputer](tianshu/tianshu-index.md) — Shared crafting storage, concurrent jobs, and configurable computing units
 * [Tianshu Pattern Encoding Terminal](terminals/pattern-encoding-terminal.md) — Pattern encoding, upload, and inventory maintenance
 * [Overloaded Network](overloaded-network/overloaded-network-index.md) — Overloaded ME Controller, Cable, Interface and Pattern Provider
-* [Overload Devices](devices-index.md) — Electromagnetic Railgun, Celestweave armor and their modules
+* [Overload Devices](devices-index.md) — Overload/Phase Device Workbenches, Electromagnetic Railgun, Celestweave armor, and Tiangong

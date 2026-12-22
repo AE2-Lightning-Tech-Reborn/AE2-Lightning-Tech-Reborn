@@ -76,17 +76,36 @@ Wearing the complete Celestweave set (<ItemLink id="ae2lt:celestweave_oculus" />
 | Overload Compute Module | 2 | Enables and improves chain arcs; at max charge, strengthens the EMP pulse |
 | Overload Acceleration Module | 2 | Each module adds +1 charge unit per tick, reducing charge time |
 | Overload Range Module | 2 | Multiplies continuous-beam and charged-shot range: one module gives 2x range and two give 4x |
-| EHV Beam Module | 1 | Enable in the Device Hub: every 2 ticks, consumes 16 EHV lightning and 4,000 FE for 200 base damage; disable to restore the ordinary HV beam |
+| EHV Beam Module | 1 | Enable in **Equipment Settings**: every 2 ticks, consumes 16 EHV lightning and 4,000 FE for 200 base damage; disable to restore the ordinary HV beam |
 | Overload Execution Module | 1 | Percentage mode supports all three charged tiers; other modes trigger only on EHV3 charged hits; in an active execution mode it spends an additional 20,000,000 FE to record the target's health, and repeated hits can complete the execution |
 | Multidimensional Execution Module | 1 | Replaces Overload Execution: an eligible EHV3 hit ignores the health threshold and the module's additional FE / Lightning cost; its exact result follows the shared Execution Method setting |
+| Enchantment Module | 1 | Stores enchanted books and toggles individual enchantments (**Looting** only for Railgun); once installed, blocks Enchanting Tables, Anvil book combining, and Grindstones (Anvil renaming with an empty right slot still works) |
+| Phase Module | 1 | Links to a [Phase Device Workbench](devices-index.md) bank to project shared modules, enchantments, and upgrades; mutually exclusive with other physical modules (keeps the Ultimate Overload Core) |
 
 Without compute modules, chain arcs are disabled. With two acceleration modules, charge progress accumulates at three times the base rate.
 
 Overload Execution and Multidimensional Execution occupy the same execution slot and cannot be installed together. The Multidimensional module removes the execution surcharge; charging and firing the railgun still use the ordinary shot costs listed above.
 
-## Device Hub Settings
+<OptionalSection modId="apotheosis">
+### Mythic Enhancement (Apotheosis)
 
-Open the Overload Device Hub with the default key G while holding the railgun.
+With Apotheosis installed, both the standalone Railgun and Tiangong's Railgun form support the <ItemLink id="ae2lt:mythic_module" /> (mapped to the Heavy Weapon loot category):
+
+* Supports compatible gems and raycast-integrated affixes: **attack damage attribute (Murderous)**, **Executing**, and **Telepathic** (requires mainhand).
+* Blocked from Apotheosis Reforging, Augmenting, Salvaging, and Smithing recipes. See [Tiangong](tiangong.md) for module enhancement rules.
+</OptionalSection>
+
+## Tiangong Railgun Form
+
+Installing a <ItemLink id="ae2lt:railgun_form_module" /> on [Tiangong](tiangong.md) unlocks Railgun form using the same beam, charging, recoil, and energy mechanics:
+
+* The form module includes built-in **Overload Core** functionality, while Tiangong still requires an **Ultimate Overload Core** and ME network binding.
+* The FE buffer, network binding, and firing toggles remain stored on Tiangong itself.
+* Other railgun modules and energy modules cannot be installed directly on Tiangong; link it with a **Phase Module** to project them from a phase bank.
+
+## Equipment Settings
+
+Press <KeyBind id="key.ae2lt.open_config" /> (default `G`) while holding the railgun to open **Equipment Settings**:
 
 * **Terrain Destruction** controls whether charged shots break terrain, ignoring claim protection. It is off by default and can still be disabled by server config
 * **PVP** allows the railgun to damage other players when enabled. When disabled, players are not targeted or damaged
