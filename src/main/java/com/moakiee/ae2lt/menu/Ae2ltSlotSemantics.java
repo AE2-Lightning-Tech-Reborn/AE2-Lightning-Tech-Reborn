@@ -91,8 +91,12 @@ public final class Ae2ltSlotSemantics {
             SlotSemantics.register("AE2LT_OVERLOAD_DEVICE_WORKBENCH_DEVICE", false);
     public static final SlotSemantic OVERLOAD_DEVICE_WORKBENCH_CORE =
             SlotSemantics.register("AE2LT_OVERLOAD_DEVICE_WORKBENCH_CORE", false);
+    public static final SlotSemantic OVERLOAD_DEVICE_WORKBENCH_GRID =
+            SlotSemantics.register("AE2LT_OVERLOAD_DEVICE_WORKBENCH_GRID", false);
     public static final SlotSemantic OVERLOAD_DEVICE_WORKBENCH_MODULE =
             SlotSemantics.register("AE2LT_OVERLOAD_DEVICE_WORKBENCH_MODULE", false);
+    public static final SlotSemantic OVERLOAD_DEVICE_WORKBENCH_ARMOR =
+            SlotSemantics.register("AE2LT_OVERLOAD_DEVICE_WORKBENCH_ARMOR", true);
 
     private Ae2ltSlotSemantics() {
     }

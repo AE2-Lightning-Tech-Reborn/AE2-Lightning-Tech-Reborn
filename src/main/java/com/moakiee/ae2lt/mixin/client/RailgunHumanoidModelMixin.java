@@ -17,10 +17,9 @@ public class RailgunHumanoidModelMixin {
     @Inject(method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/HumanoidRenderState;)V", at = @At("RETURN"))
     private void ae2lt$poseRailgun(HumanoidRenderState state, CallbackInfo ci) {
         HumanoidArm arm = null;
-        if (state.getMainHandItemStack().getItem() instanceof ElectromagneticRailgunItem) {
+        if (ElectromagneticRailgunItem.active(state.getMainHandItemStack())) {
             arm = state.mainArm;
-        } else if (state.getUseItemStackForArm(state.mainArm.getOpposite()).getItem()
-                instanceof ElectromagneticRailgunItem) {
+        } else if (ElectromagneticRailgunItem.active(state.getUseItemStackForArm(state.mainArm.getOpposite()))) {
             arm = state.mainArm.getOpposite();
         }
         if (arm == null) {

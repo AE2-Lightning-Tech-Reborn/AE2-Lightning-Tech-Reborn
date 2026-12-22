@@ -36,9 +36,6 @@ public final class RailgunClientFx {
         Vec3 plasmaOrigin = shooter == null
                 ? p.from()
                 : RailgunVisuals.computeBarrelOrigin(shooter, partialTick);
-        Vec3 plasmaEnd = shooter == null
-                ? hit
-                : RailgunVisuals.computeBarrelEndpoint(shooter, plasmaOrigin, p.from(), hit, partialTick);
 
         // 1. Volumetric impact burst: dual ground shockwave + 3D plasma dome + pillar + starburst
         float radius = p.impactRadius();
@@ -66,10 +63,10 @@ public final class RailgunClientFx {
 
         // 3. Headline hypervelocity railgun shot: coaxial beam + twin helices + Mach shock rings
         int shotLife = isMax ? 28 : 18 + tier * 3;
-        RailgunArcRenderer.spawnRailgunShot(plasmaOrigin, plasmaEnd, tier, isMax, shotLife);
+        RailgunArcRenderer.spawnRailgunShot(plasmaOrigin, hit, tier, isMax, shotLife);
         // Companion jagged plasma arc crackling around the main hypervelocity trajectory
-        RailgunArcRenderer.spawnPlasma(plasmaOrigin, plasmaEnd,
-                Math.max(10, (int) Math.round(plasmaOrigin.distanceTo(plasmaEnd) * 1.2D)),
+        RailgunArcRenderer.spawnPlasma(plasmaOrigin, hit,
+                Math.max(10, (int) Math.round(plasmaOrigin.distanceTo(hit) * 1.2D)),
                 isMax ? 0.34F : 0.20F,
                 isMax ? 22 : 16);
 

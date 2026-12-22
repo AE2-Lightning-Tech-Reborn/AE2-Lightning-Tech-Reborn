@@ -466,6 +466,37 @@ public final class ModItems {
     public static final DeferredItem<Item> OVERLOAD_MODULE_BASE =
             ITEMS.registerSimpleItem("overload_module_base", () -> new Item.Properties());
 
+    public static final DeferredItem<Item> MYTHIC_MODULE =
+            net.neoforged.fml.ModList.get() != null && net.neoforged.fml.ModList.get().isLoaded("apotheosis")
+                    ? ITEMS.register("mythic_module", registryId -> new Item(
+                            registeredProperties(new Item.Properties(), registryId).stacksTo(1).fireResistant()
+                                    .component(ModDataComponents.MYTHIC_SOCKET_BASE.get(), 4)
+                                    .component(ModDataComponents.MYTHIC_SOCKET_MODIFIER.get(), 0))) : null;
+    public static final DeferredItem<Item> PHASE_MODULE =
+            ITEMS.registerSimpleItem("phase_module", () -> new Item.Properties().stacksTo(16).fireResistant());
+    public static final DeferredItem<Item> CONSTANT_MINING_MODULE =
+            ITEMS.registerSimpleItem("constant_mining_module", () -> new Item.Properties().stacksTo(16).fireResistant());
+    public static final DeferredItem<RailgunModuleItem> MAGNET_MODULE = ITEMS.register("magnet_module",
+            registryId -> new RailgunModuleItem(
+                    registeredProperties(new Item.Properties(), registryId).stacksTo(16).fireResistant(),
+                    RailgunModuleType.MAGNET));
+    public static final DeferredItem<Item> TRIDENT_FORM_MODULE =
+            ITEMS.registerSimpleItem("trident_form_module", () -> new Item.Properties().stacksTo(16).fireResistant());
+    public static final DeferredItem<Item> MACE_FORM_MODULE =
+            ITEMS.registerSimpleItem("mace_form_module", () -> new Item.Properties().stacksTo(16).fireResistant());
+    public static final DeferredItem<Item> RAILGUN_FORM_MODULE =
+            ITEMS.registerSimpleItem("railgun_form_module", () -> new Item.Properties().stacksTo(16).fireResistant());
+    public static final DeferredItem<Item> ENCHANTMENT_MODULE =
+            ITEMS.registerSimpleItem("enchantment_module", () -> new Item.Properties().stacksTo(1).fireResistant());
+
+    public static final DeferredItem<com.moakiee.ae2lt.tiangong.TiangongItem> TIANGONG = ITEMS.registerItem(
+            "tiangong",
+            com.moakiee.ae2lt.tiangong.TiangongItem::new,
+            () -> new Item.Properties().durability(2031)
+                    .component(net.minecraft.core.component.DataComponents.UNBREAKABLE,
+                            net.minecraft.util.Unit.INSTANCE)
+                    .rarity(Rarity.EPIC).fireResistant());
+
     // ── Electromagnetic Railgun (终末期 BiS 武器) ─────────────────────────────
     public static final DeferredItem<ElectromagneticRailgunItem> ELECTROMAGNETIC_RAILGUN = ITEMS.registerItem(
             "electromagnetic_railgun",

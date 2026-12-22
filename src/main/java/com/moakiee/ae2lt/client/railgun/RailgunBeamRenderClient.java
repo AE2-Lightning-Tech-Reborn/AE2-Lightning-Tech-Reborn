@@ -7,6 +7,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.PoseStack;
 
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.resources.Identifier;
@@ -16,13 +17,18 @@ import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
 
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 
 import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.config.RailgunDefaults;
 import com.moakiee.ae2lt.item.railgun.ElectromagneticRailgunItem;
+import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
+import com.moakiee.ae2lt.logic.railgun.RailgunRangePolicy;
 import com.moakiee.ae2lt.network.railgun.RailgunBeamUpdatePacket;
 
 /**
@@ -68,6 +74,7 @@ public final class RailgunBeamRenderClient {
 
     private static volatile boolean localRequestedFiring = false;
     private static volatile boolean localFiring = false;
+    private static double localRange = RailgunDefaults.BEAM_RANGE;
 
     /** Per-shooter beam state (mutable; updated in place by packet handler). */
     public static final class BeamState {
@@ -96,8 +103,31 @@ public final class RailgunBeamRenderClient {
             return new BeamGeometry(s.from, s.to);
         }
         Vec3 origin = RailgunVisuals.computeBarrelOrigin(shooter, partialTick);
-        Vec3 endpoint = RailgunVisuals.computeBarrelEndpoint(shooter, origin, s.from, s.to, partialTick);
+        Vec3 endpoint = shooter == mc.player ? localEndpoint(mc, shooter, partialTick, s.to) : s.to;
         return new BeamGeometry(origin, endpoint);
+    }
+
+    private static Vec3 localEndpoint(Minecraft mc, Player player, float partialTick, Vec3 confirmed) {
+        Camera camera = mc.gameRenderer.getMainCamera();
+        boolean firstPerson = mc.options.getCameraType().isFirstPerson();
+        Vec3 eye = firstPerson ? camera.position() : player.getEyePosition(partialTick);
+        var forward = camera.forwardVector();
+        Vec3 look = firstPerson ? new Vec3(forward.x(), forward.y(), forward.z()) : player.getViewVector(partialTick);
+        Vec3 end = aimPoint(eye, look, confirmed, localRange);
+        var wall = player.level().clip(new ClipContext(eye, end,
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+        if (wall.getType() == HitResult.Type.MISS) return end;
+        double distance = eye.distanceTo(wall.getLocation());
+        return distance < eye.distanceTo(end) ? eye.add(look.scale(distance)) : end;
+    }
+
+    static Vec3 aimPoint(Vec3 eye, Vec3 look, Vec3 confirmed, double range) {
+        double depth = confirmed.subtract(eye).dot(look);
+        if (depth > 0.0D && depth < range) {
+            Vec3 projected = eye.add(look.scale(depth));
+            if (projected.distanceToSqr(confirmed) <= 1.0D) return projected;
+        }
+        return eye.add(look.scale(range));
     }
 
     private RailgunBeamRenderClient() {}
@@ -144,6 +174,8 @@ public final class RailgunBeamRenderClient {
         if (isLocal) {
             if (!localRequestedFiring) return;
             localFiring = true;
+            localRange = RailgunRangePolicy.effectiveRange(RailgunDefaults.BEAM_RANGE,
+                    RailgunModuleStorage.effective(mc.player.getMainHandItem()).capabilities());
         }
         ACTIVE.compute(p.shooterId(), (k, prev) -> {
             if (prev == null) {
@@ -168,18 +200,22 @@ public final class RailgunBeamRenderClient {
         if (mc.level == null) return;
         long now = event.getLevel().getGameTime();
         float partialTick = event.getDeltaTracker().getGameTimeDeltaPartialTick(true);
-        refreshLocalBeam(mc, now, partialTick);
         ACTIVE.entrySet().removeIf(entry -> now - entry.getValue().lastUpdateTick > STALE_TICKS);
+        refreshLocalBeam(mc);
         if (ACTIVE.isEmpty()) return;
         double smoothTime = now + partialTick;
         float pulse = 0.94F + 0.11F * (float) Math.sin(smoothTime * PULSE_RATE);
         var beams = new java.util.ArrayList<RenderBeam>(ACTIVE.size());
         for (BeamState state : ACTIVE.values()) {
-            beams.add(new RenderBeam(resolveBeamGeometry(state, mc, partialTick), state.ehv));
+            BeamGeometry g = resolveBeamGeometry(state, mc, partialTick);
+            beams.add(new RenderBeam(g, state.ehv));
+            if (now - state.lastArcTick >= ARC_INTERVAL_TICKS) {
+                state.lastArcTick = now;
+                spawnCrackleArcs(mc, g, state.ehv);
+            }
         }
         event.getRenderState().setRenderData(RENDER_BEAMS,
                 new Frame(java.util.List.copyOf(beams), pulse, smoothTime));
-        spawnCrackleArcs(mc, now, partialTick);
     }
 
     @SubscribeEvent
@@ -204,16 +240,12 @@ public final class RailgunBeamRenderClient {
     }
 
 
-    private static void refreshLocalBeam(Minecraft mc, long now, float partialTick) {
+    private static void refreshLocalBeam(Minecraft mc) {
         if (!localFiring || mc.player == null || mc.level == null) return;
         ItemStack stack = mc.player.getMainHandItem();
-        if (!(stack.getItem() instanceof ElectromagneticRailgunItem) || mc.screen != null) {
+        if (!ElectromagneticRailgunItem.active(stack) || mc.screen != null || !ACTIVE.containsKey(mc.player.getUUID())) {
             setLocalFiring(false);
-            return;
         }
-
-        // Server update packets own the beam trace. Per-frame rendering still
-        // resolves the current barrel origin/direction in resolveBeamGeometry().
     }
 
     private static void addBeam(VertexConsumer bb, org.joml.Matrix4f matrix,
@@ -579,32 +611,26 @@ public final class RailgunBeamRenderClient {
         bb.addVertex(matrix, (float) (bx + sx), (float) (by + sy), (float) (bz + sz)).setColor(r, g, b, alpha);
     }
 
-    private static void spawnCrackleArcs(Minecraft mc, long now, float partialTick) {
-        if (mc.level == null) return;
-        for (BeamState s : ACTIVE.values()) {
-            if (now - s.lastArcTick < ARC_INTERVAL_TICKS) continue;
-            s.lastArcTick = now;
-            BeamGeometry g = resolveBeamGeometry(s, mc, partialTick);
-            Vec3 axis = g.endpoint.subtract(g.origin);
-            double len = axis.length();
-            if (len < 1.0D) continue;
-            int n = 1 + mc.level.getRandom().nextInt(2);
-            for (int i = 0; i < n; i++) {
-                double t = 0.08D + mc.level.getRandom().nextDouble() * 0.86D;
-                Vec3 fromArc = g.origin.add(axis.scale(t));
-                Vec3 randDir = new Vec3(
-                        mc.level.getRandom().nextDouble() - 0.5D,
-                        mc.level.getRandom().nextDouble() - 0.5D,
-                        mc.level.getRandom().nextDouble() - 0.5D);
-                if (randDir.lengthSqr() < 1.0E-6D) continue;
-                randDir = randDir.normalize().scale(0.45D + mc.level.getRandom().nextDouble() * 0.85D);
-                Vec3 toArc = fromArc.add(randDir);
-                int lifetime = 7 + mc.level.getRandom().nextInt(5);
-                if (s.ehv) {
-                    RailgunArcRenderer.spawnImpactSpark(fromArc, toArc, lifetime);
-                } else {
-                    RailgunArcRenderer.spawnBeamSpark(fromArc, toArc, lifetime);
-                }
+    private static void spawnCrackleArcs(Minecraft mc, BeamGeometry g, boolean ehv) {
+        Vec3 axis = g.endpoint.subtract(g.origin);
+        double len = axis.length();
+        if (len < 1.0D) return;
+        int n = 1 + mc.level.getRandom().nextInt(2);
+        for (int i = 0; i < n; i++) {
+            double t = 0.08D + mc.level.getRandom().nextDouble() * 0.86D;
+            Vec3 fromArc = g.origin.add(axis.scale(t));
+            Vec3 randDir = new Vec3(
+                    mc.level.getRandom().nextDouble() - 0.5D,
+                    mc.level.getRandom().nextDouble() - 0.5D,
+                    mc.level.getRandom().nextDouble() - 0.5D);
+            if (randDir.lengthSqr() < 1.0E-6D) continue;
+            randDir = randDir.normalize().scale(0.45D + mc.level.getRandom().nextDouble() * 0.85D);
+            Vec3 toArc = fromArc.add(randDir);
+            int lifetime = 7 + mc.level.getRandom().nextInt(5);
+            if (ehv) {
+                RailgunArcRenderer.spawnImpactSpark(fromArc, toArc, lifetime);
+            } else {
+                RailgunArcRenderer.spawnBeamSpark(fromArc, toArc, lifetime);
             }
         }
     }

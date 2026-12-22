@@ -23,6 +23,7 @@ import net.neoforged.api.distmarker.Dist;
 import com.moakiee.ae2lt.device.DeviceItem;
 import com.moakiee.ae2lt.device.DeviceKind;
 import com.moakiee.ae2lt.celestweave.service.ArmorTickService;
+import com.moakiee.ae2lt.tiangong.PhaseEnchantments;
 import com.moakiee.ae2lt.util.DeviceHubTooltip;
 import com.moakiee.ae2lt.util.EnergyText;
 
@@ -51,8 +52,14 @@ public abstract class BaseCelestweaveArmorItem extends Item implements DeviceIte
     }
 
     @Override
+    public boolean supportsEnchantment(ItemStack stack, net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> enchantment) {
+        return !PhaseEnchantments.managed(stack) && super.supportsEnchantment(stack, enchantment);
+    }
+
+    @Override
     public void inventoryTick(ItemStack stack, ServerLevel level, Entity entity, EquipmentSlot slot) {
         super.inventoryTick(stack, level, entity, slot);
+        if (!level.isClientSide()) PhaseEnchantments.migrate(stack);
         if (!(entity instanceof LivingEntity player)) {
             return;
         }
@@ -73,6 +80,7 @@ public abstract class BaseCelestweaveArmorItem extends Item implements DeviceIte
         long current = ArmorEnergyBuffer.read(stack, level == null ? null : level.registryAccess());
         long capacity = ArmorEnergyBuffer.capacity(stack, level == null ? null : level.registryAccess());
         tooltip.accept(EnergyText.storedFe(current, capacity));
+        com.moakiee.ae2lt.tiangong.PhaseTooltip.append(stack, context, tooltip);
         tooltip.accept(Component.translatable("ae2lt.celestweave.tooltip.workbench"));
         tooltip.accept(DeviceHubTooltip.openConfigHint());
     }

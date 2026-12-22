@@ -623,6 +623,10 @@ dependencies {
     testRuntimeOnly "maven.modrinth:industrial-foregoing:pbwMDevX"
     testRuntimeOnly "maven.modrinth:titanium:1IFYGFtY"
     compileOnly "curse.maven:flux-networks-248020:6089446"
+    compileOnly "maven.modrinth:apotheosis:zu7FY2Ww"
+    compileOnly "maven.modrinth:placebo:lfQEq8kr"
+    compileOnly "maven.modrinth:apothic-attributes:lLLTcZXk"
+    compileOnly "maven.modrinth:apothic-enchanting:5yksP3X6"
 
     testImplementation "org.junit.jupiter:junit-jupiter:5.10.2"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher"

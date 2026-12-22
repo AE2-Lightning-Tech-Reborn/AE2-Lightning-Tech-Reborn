@@ -68,7 +68,9 @@
     "ShapelessRecipeIngredientsAccessor",
     "TransmuteColoringRecipeAccessor",
     "RemoteDeviceMenuOpenerMixin",
-    "RemoteDeviceMenuValidityMixin"
+    "RemoteDeviceMenuValidityMixin",
+    "TiangongShearsMixin",
+    "TiangongWrenchMixin"
   ],
   "client": [
     "client.EncodingHelperAccessor",

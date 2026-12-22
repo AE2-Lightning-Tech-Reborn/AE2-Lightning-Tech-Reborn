@@ -35,6 +35,7 @@ public final class NetworkInit {
     @SubscribeEvent
     public static void register(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar("6");
+        com.moakiee.ae2lt.tiangong.PhasePackets.register(registrar.versioned("7"));
         registrar.playToClient(LargeFactoryCatalogPacket.TYPE, LargeFactoryCatalogPacket.STREAM_CODEC, LargeFactoryCatalogPacket::handle);
         registrar.playToClient(LargeFactoryStatusPacket.TYPE, LargeFactoryStatusPacket.STREAM_CODEC, LargeFactoryStatusPacket::handle);
         registrar.playToClient(MultiblockIssueHighlightPacket.TYPE, MultiblockIssueHighlightPacket.STREAM_CODEC, MultiblockIssueHighlightPacket::handle);

@@ -15,6 +15,7 @@ import com.moakiee.ae2lt.device.capability.DeviceCapability;
 import com.moakiee.ae2lt.device.module.OverloadDeviceModuleItem;
 import com.moakiee.ae2lt.celestweave.ArmorEnergyModuleItem;
 import com.moakiee.ae2lt.registry.ModDataComponents;
+import com.moakiee.ae2lt.registry.ModItems;
 
 /**
  * Persistent state for one Celestweave armor piece. Backed by the immutable
@@ -76,7 +77,7 @@ public final class ArmorPersistentData {
     }
 
     public static boolean hasStructuralCore(ItemStack armor) {
-        return !structuralCore(armor).isEmpty();
+        return structuralCore(armor).is(ModItems.ULTIMATE_OVERLOAD_CORE);
     }
 
     public static List<ItemStack> loadModuleStacks(ItemStack armor, HolderLookup.Provider registries) {

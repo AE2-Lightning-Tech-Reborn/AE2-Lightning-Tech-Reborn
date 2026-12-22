@@ -17,6 +17,7 @@ import com.moakiee.ae2lt.device.module.OverloadDeviceModuleItem;
 
 public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem {
     private static final Set<DeviceKind> RAILGUN_ONLY = Set.of(DeviceKind.RAILGUN);
+    private static final Set<DeviceKind> HANDHELD = Set.of(DeviceKind.RAILGUN, DeviceKind.TIANGONG);
     private static final Set<DeviceKind> CORE_ACCEPTS = Set.of(DeviceKind.RAILGUN, DeviceKind.CELESTWEAVE_CORE);
 
     private final RailgunModuleType type;
@@ -36,24 +37,30 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
 
     static int maxInstallAmount(RailgunModuleType type) {
         return switch (type) {
-            case CORE, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, EHV_BEAM -> 1;
+            case CORE, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, EHV_BEAM, MAGNET -> 1;
             case COMPUTE, ACCELERATION, RANGE -> 2;
         };
     }
 
     @Override
     public Set<DeviceKind> acceptableDevices() {
+        if (type == RailgunModuleType.MAGNET) return HANDHELD;
         return type == RailgunModuleType.CORE ? CORE_ACCEPTS : RAILGUN_ONLY;
     }
 
     @Override
     public DeviceSlotType acceptableSlot() {
+        return slot(type);
+    }
+
+    private static DeviceSlotType slot(RailgunModuleType type) {
         return switch (type) {
             case CORE -> DeviceSlotType.CORE;
             case COMPUTE -> DeviceSlotType.COMPUTE;
             case ACCELERATION -> DeviceSlotType.ACCELERATION;
             case RANGE -> DeviceSlotType.RANGE;
             case EHV_BEAM -> DeviceSlotType.EHV_BEAM;
+            case MAGNET -> DeviceSlotType.MAGNET;
             case OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION -> DeviceSlotType.OVERLOAD_EXECUTION;
         };
     }
@@ -67,14 +74,8 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
         if (type == RailgunModuleType.CORE && deviceKind == DeviceKind.CELESTWEAVE_CORE) {
             return slotType == DeviceSlotType.CHEST_MODULE;
         }
-        return deviceKind == DeviceKind.RAILGUN && slotType == switch (type) {
-            case CORE -> DeviceSlotType.CORE;
-            case COMPUTE -> DeviceSlotType.COMPUTE;
-            case ACCELERATION -> DeviceSlotType.ACCELERATION;
-            case RANGE -> DeviceSlotType.RANGE;
-            case EHV_BEAM -> DeviceSlotType.EHV_BEAM;
-            case OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION -> DeviceSlotType.OVERLOAD_EXECUTION;
-        };
+        return slotType == slot(type) && (deviceKind == DeviceKind.RAILGUN
+                || type == RailgunModuleType.MAGNET && deviceKind == DeviceKind.TIANGONG);
     }
 
     @Override
@@ -99,7 +100,7 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
             case ACCELERATION -> List.of(new DeviceCapability.AccelerationFactor(0.30D));
             case RANGE -> List.of(new DeviceCapability.RangeMultiplier(2.0D));
             case OVERLOAD_EXECUTION -> List.of(new DeviceCapability.OverloadExecutionTuning(0.02D, 200, 8));
-            case MULTIDIMENSIONAL_EXECUTION, EHV_BEAM -> List.of();
+            case MULTIDIMENSIONAL_EXECUTION, EHV_BEAM, MAGNET -> List.of();
         };
     }
 
@@ -107,7 +108,9 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
     public void appendHoverText(ItemStack stack, TooltipContext context, net.minecraft.world.item.component.TooltipDisplay display, java.util.function.Consumer<Component> tooltip, TooltipFlag flag) {
         super.appendHoverText(stack, context, display, tooltip, flag);
         ModuleTooltip.appendInstallInfo(this, tooltip);
-        if (type == RailgunModuleType.EHV_BEAM) {
+        if (type == RailgunModuleType.MAGNET) {
+            tooltip.accept(Component.translatable("ae2lt.phase.magnet_hint"));
+        } else if (type == RailgunModuleType.EHV_BEAM) {
             tooltip.accept(Component.translatable("ae2lt.railgun.ehv_beam.tooltip"));
         } else if (type == RailgunModuleType.OVERLOAD_EXECUTION) {
             tooltip.accept(Component.translatable("ae2lt.railgun.percentage.tooltip"));
