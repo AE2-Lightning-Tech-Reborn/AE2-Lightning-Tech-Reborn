@@ -10,6 +10,7 @@ import net.minecraft.world.item.ItemStack;
 import com.moakiee.ae2lt.config.RailgunDefaults;
 import com.moakiee.ae2lt.item.railgun.ElectromagneticRailgunItem;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleEntries;
+import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
 import com.moakiee.ae2lt.logic.railgun.RailgunFireService;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModSounds;
@@ -42,8 +43,7 @@ public final class RailgunChargeRampSound extends AbstractTickableSoundInstance 
     }
 
     private static float rampPitchForStack(ItemStack stack) {
-        RailgunModuleEntries mods = stack.getOrDefault(
-                ModDataComponents.RAILGUN_MODULE_ENTRIES.get(), RailgunModuleEntries.EMPTY);
+        RailgunModuleEntries mods = RailgunModuleStorage.effective(stack);
         int accel = RailgunFireService.countAccelerationModules(mods);
         if (accel <= 0) {
             return 1.0F;
@@ -72,7 +72,7 @@ public final class RailgunChargeRampSound extends AbstractTickableSoundInstance 
             return;
         }
         ItemStack using = player.getUseItem();
-        if (!player.isUsingItem() || !(using.getItem() instanceof ElectromagneticRailgunItem)) {
+        if (!player.isUsingItem() || !ElectromagneticRailgunItem.active(using)) {
             requestStop();
         }
         long chargeTicks = using.getOrDefault(ModDataComponents.RAILGUN_CHARGE_TICKS.get(), 0L);

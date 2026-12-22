@@ -12,7 +12,7 @@ public final class RailgunEnergyModuleStorage {
 
     public static long capacityFe(ItemStack railgun) {
         long capacity = 0L;
-        for (ItemStack module : RailgunModuleStorage.INSTANCE.listEntries(railgun)) {
+        for (ItemStack module : RailgunModuleStorage.effective(railgun).entries()) {
             if (module.getItem() instanceof ArmorEnergyModuleItem energyModule) {
                 capacity = Math.max(capacity, energyModule.capacityFe());
                 continue;

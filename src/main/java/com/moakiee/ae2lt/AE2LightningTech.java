@@ -303,6 +303,7 @@ public class AE2LightningTech {
 
                         // 苍穹织雷装备、能量模块
                         output.accept(ModBlocks.OVERLOAD_DEVICE_WORKBENCH);
+                        output.accept(ModBlocks.PHASE_DEVICE_WORKBENCH);
                         output.accept(ModBlocks.OVERLOAD_ALLOY_ANVIL);
                         output.accept(ModItems.OVERLOAD_MODULE_BASE);
                         output.accept(ModItems.CELESTWEAVE_OCULUS);
@@ -340,6 +341,15 @@ public class AE2LightningTech {
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_MOVEMENT_ASSIST);
 
                         // 电磁炮与模块
+                        output.accept(ModItems.TIANGONG);
+                        output.accept(ModItems.PHASE_MODULE);
+                        output.accept(ModItems.ENCHANTMENT_MODULE);
+                        if (ModItems.MYTHIC_MODULE != null) output.accept(ModItems.MYTHIC_MODULE);
+                        output.accept(ModItems.CONSTANT_MINING_MODULE);
+                        output.accept(ModItems.MAGNET_MODULE);
+                        output.accept(ModItems.TRIDENT_FORM_MODULE);
+                        output.accept(ModItems.MACE_FORM_MODULE);
+                        output.accept(ModItems.RAILGUN_FORM_MODULE);
                         output.accept(ModItems.ELECTROMAGNETIC_RAILGUN);
                         output.accept(ModItems.RAILGUN_MODULE_CORE);
                         output.accept(ModItems.RAILGUN_MODULE_COMPUTE);
@@ -397,6 +407,8 @@ public class AE2LightningTech {
                 event.enqueueWork(() -> {
                     com.moakiee.ae2lt.api.lightning.collector.CollectorCrystalApi.freeze();
                     com.moakiee.ae2lt.blockentity.workbench.DeviceWorkbenchAdapters.freezeItems();
+                    NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, com.moakiee.ae2lt.tiangong.MagnetDrops::blockDrops);
+                    NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, com.moakiee.ae2lt.tiangong.MagnetDrops::livingDrops);
                 }));
         modEventBus.addListener(this::onConfigChanged);
         modContainer.registerConfig(ModConfig.Type.LOCAL, AE2LTCommonConfig.SPEC, "ae2lt-common.toml");
@@ -497,7 +509,7 @@ public class AE2LightningTech {
                 Capabilities.Energy.ITEM,
                 (stack, context) -> LegacyTransferBridge.itemEnergy(context,
                         ModDataComponents.RAILGUN_ENERGY_BUFFER.get(), RailgunEnergyBuffer::capacity),
-                ModItems.ELECTROMAGNETIC_RAILGUN.get());
+                ModItems.ELECTROMAGNETIC_RAILGUN.get(), ModItems.TIANGONG.get());
 
         event.registerItem(
                 Capabilities.Energy.ITEM,
@@ -870,13 +882,15 @@ public class AE2LightningTech {
                     null,
                     AtmosphericIonizerBlockEntity::serverTick);
 
-            var overloadDeviceWorkbenchBlock = ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get();
             var overloadDeviceWorkbenchBeType = ModBlockEntities.OVERLOAD_DEVICE_WORKBENCH.get();
-            overloadDeviceWorkbenchBlock.setBlockEntity(
-                    OverloadDeviceWorkbenchBlockEntity.class,
-                    overloadDeviceWorkbenchBeType,
-                    null,
-                    OverloadDeviceWorkbenchBlockEntity::serverTick);
+            for (var workbench : java.util.List.of(
+                    ModBlocks.OVERLOAD_DEVICE_WORKBENCH, ModBlocks.PHASE_DEVICE_WORKBENCH)) {
+                workbench.get().setBlockEntity(
+                        OverloadDeviceWorkbenchBlockEntity.class,
+                        overloadDeviceWorkbenchBeType,
+                        null,
+                        OverloadDeviceWorkbenchBlockEntity::serverTick);
+            }
 
             var crystalCatalyzerBlock = ModBlocks.CRYSTAL_CATALYZER.get();
             var crystalCatalyzerBeType = ModBlockEntities.CRYSTAL_CATALYZER.get();
@@ -983,7 +997,7 @@ public class AE2LightningTech {
                     atmosphericIonizerBlock.asItem());
             appeng.blockentity.AEBaseBlockEntity.registerBlockEntityItem(
                     overloadDeviceWorkbenchBeType,
-                    overloadDeviceWorkbenchBlock.asItem());
+                    ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get().asItem());
             appeng.blockentity.AEBaseBlockEntity.registerBlockEntityItem(
                     crystalCatalyzerBeType,
                     crystalCatalyzerBlock.asItem());

@@ -42,7 +42,7 @@ public final class RailgunHudRenderer {
 
         if (!mc.player.isUsingItem()) return;
         ItemStack stack = mc.player.getUseItem();
-        if (!(stack.getItem() instanceof ElectromagneticRailgunItem)) return;
+        if (!ElectromagneticRailgunItem.active(stack)) return;
 
         long ticks = stack.getOrDefault(ModDataComponents.RAILGUN_CHARGE_TICKS.get(), 0L);
         int t1 = RailgunDefaults.CHARGE_TICKS_TIER1;

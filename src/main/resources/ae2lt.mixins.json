@@ -68,7 +68,9 @@
     "TransmuteColoringRecipeAccessor",
     "InscriberProcessorRecipeLoaderMixin",
     "RemoteDeviceMenuOpenerMixin",
-    "RemoteDeviceMenuValidityMixin"
+    "RemoteDeviceMenuValidityMixin",
+    "TiangongShearsMixin",
+    "TiangongWrenchMixin"
   ],
   "client": [
     "client.EncodingHelperAccessor",

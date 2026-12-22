@@ -20,6 +20,7 @@ public final class DeviceWorkbenchAdapters {
         register(ArmorWorkbenchAdapter.LEGGINGS);
         register(ArmorWorkbenchAdapter.BOOTS);
         register(RailgunWorkbenchAdapter.INSTANCE);
+        register(TiangongWorkbenchAdapter.INSTANCE);
     }
 
     private DeviceWorkbenchAdapters() {}

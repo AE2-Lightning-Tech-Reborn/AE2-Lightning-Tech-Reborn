@@ -246,7 +246,8 @@ public final class ModBlockEntities {
                     "overload_device_workbench",
                     () -> com.moakiee.ae2lt.recipe.compat.LegacyBlockEntityTypes.of(
                             OverloadDeviceWorkbenchBlockEntity::new,
-                            ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get())
+                            ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get(),
+                            ModBlocks.PHASE_DEVICE_WORKBENCH.get())
                             );
 
     private ModBlockEntities() {

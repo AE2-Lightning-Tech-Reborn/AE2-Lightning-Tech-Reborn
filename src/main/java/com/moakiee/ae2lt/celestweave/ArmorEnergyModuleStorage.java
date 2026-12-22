@@ -11,6 +11,8 @@ public final class ArmorEnergyModuleStorage {
     }
 
     public static long capacityFe(ItemStack armor, HolderLookup.Provider registries) {
+        var phase = armor.get(com.moakiee.ae2lt.registry.ModDataComponents.PHASE_ARMOR);
+        if (phase != null && phase.energyModuleCapacityFe().isPresent()) return phase.energyModuleCapacityFe().get();
         // Cache hit: skip module NBT reparse entirely (tick-path hot loop). The cache is
         // written on every saveModuleStacks, so it stays fresh across install/uninstall.
         if (CelestweaveArmorState.hasCachedEnergyModuleCapacityFe(armor)) {

@@ -32,7 +32,7 @@ public final class RailgunClientExtensions implements IClientItemExtensions {
 
     @Override
     public HumanoidModel.ArmPose getArmPose(LivingEntity entity, InteractionHand hand, ItemStack stack) {
-        return stack.getItem() instanceof ElectromagneticRailgunItem
+        return ElectromagneticRailgunItem.active(stack)
                 ? HumanoidModel.ArmPose.CROSSBOW_HOLD
                 : null;
     }
@@ -41,23 +41,25 @@ public final class RailgunClientExtensions implements IClientItemExtensions {
     public boolean applyForgeHandTransform(PoseStack poseStack, net.minecraft.client.renderer.state.level.PlayerRenderState player, HumanoidArm arm,
                                            ItemStack itemInHand, float partialTick,
                                            float equipProcess, float swingProcess) {
-        if (!(itemInHand.getItem() instanceof ElectromagneticRailgunItem)) {
+        if (!ElectromagneticRailgunItem.active(itemInHand)) {
             return false;
         }
-
-        int side = arm == HumanoidArm.RIGHT ? 1 : -1;
 
         // Keep the gun locked in a shouldered position while preserving the
         // vanilla equip dip. Starting right-click use calls ItemInHandRenderer#itemUsed,
         // so suppress that one-frame hand-height reset while the railgun is charging.
         boolean charging = player.avatarRenderState != null && player.avatarRenderState.isUsingItem
                 && player.avatarRenderState.useItemHand.asArm(player.avatarRenderState.mainArm) == arm;
-        float equipDip = charging ? 0.0F : equipProcess;
+        applyGrip(poseStack, arm, charging ? 0.0F : equipProcess);
+        return true;
+    }
+
+    static void applyGrip(PoseStack poseStack, HumanoidArm arm, float equipDip) {
+        int side = arm == HumanoidArm.RIGHT ? 1 : -1;
         poseStack.translate(side * 0.48F, -0.49F - 0.6F * equipDip, -0.98F);
         poseStack.rotate(Axis.XP.rotationDegrees(-4.0F));
         poseStack.rotate(Axis.YP.rotationDegrees(side * -2.0F));
         poseStack.rotate(Axis.ZP.rotationDegrees(side * -3.0F));
-        return true;
     }
 
     public static void poseRailgunArms(HumanoidModel<?> model, HumanoidArm activeArm) {

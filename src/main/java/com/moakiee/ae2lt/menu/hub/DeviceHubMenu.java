@@ -398,6 +398,7 @@ public class DeviceHubMenu extends AbstractContainerMenu {
         var sub = submodules.get(moduleIndex);
         boolean current = CelestweaveArmorState.isSubmoduleEnabled(deviceStack, sub);
         CelestweaveArmorState.setSubmoduleEnabled(deviceStack, sub, !current);
+        com.moakiee.ae2lt.tiangong.PhaseRuntime.hubEdited(player, deviceStack);
         if (current && PhaseLockSubmodule.INSTANCE.id().equals(sub.id())
                 && wearer instanceof ServerPlayer wearerPlayer) {
             PhaseLockService.release(wearerPlayer);
@@ -411,6 +412,7 @@ public class DeviceHubMenu extends AbstractContainerMenu {
         if (railgun.isEmpty()) return;
         RailgunSettings s = railgun.getOrDefault(ModDataComponents.RAILGUN_SETTINGS.get(), RailgunSettings.DEFAULT);
         railgun.set(ModDataComponents.RAILGUN_SETTINGS.get(), s.withTerrain(!s.terrainDestruction()));
+        com.moakiee.ae2lt.tiangong.PhaseRuntime.hubEdited(player, railgun);
     }
 
     public void toggleRailgunPvp() {
@@ -419,6 +421,7 @@ public class DeviceHubMenu extends AbstractContainerMenu {
         if (railgun.isEmpty()) return;
         RailgunSettings s = railgun.getOrDefault(ModDataComponents.RAILGUN_SETTINGS.get(), RailgunSettings.DEFAULT);
         railgun.set(ModDataComponents.RAILGUN_SETTINGS.get(), s.withPvp(!s.pvp()));
+        com.moakiee.ae2lt.tiangong.PhaseRuntime.hubEdited(player, railgun);
     }
 
     public void toggleRailgunSound() {
@@ -427,6 +430,7 @@ public class DeviceHubMenu extends AbstractContainerMenu {
         if (railgun.isEmpty()) return;
         RailgunSettings s = railgun.getOrDefault(ModDataComponents.RAILGUN_SETTINGS.get(), RailgunSettings.DEFAULT);
         railgun.set(ModDataComponents.RAILGUN_SETTINGS.get(), s.withSound(!s.soundEnabled()));
+        com.moakiee.ae2lt.tiangong.PhaseRuntime.hubEdited(player, railgun);
     }
 
     public void toggleRailgunChainDamage() {
@@ -435,6 +439,7 @@ public class DeviceHubMenu extends AbstractContainerMenu {
         if (railgun.isEmpty()) return;
         RailgunSettings s = railgun.getOrDefault(ModDataComponents.RAILGUN_SETTINGS.get(), RailgunSettings.DEFAULT);
         railgun.set(ModDataComponents.RAILGUN_SETTINGS.get(), s.withChainDamage(!s.chainDamage()));
+        com.moakiee.ae2lt.tiangong.PhaseRuntime.hubEdited(player, railgun);
     }
 
     public void cycleRailgunExecutionMode() {
@@ -442,11 +447,12 @@ public class DeviceHubMenu extends AbstractContainerMenu {
         ItemStack railgun = findDevice(player, TAB_RAILGUN);
         if (railgun.isEmpty()) return;
         RailgunSettings s = railgun.getOrDefault(ModDataComponents.RAILGUN_SETTINGS.get(), RailgunSettings.DEFAULT);
-        var modules = RailgunModuleStorage.entryData(railgun);
+        var modules = RailgunModuleStorage.effective(railgun);
         RailgunExecutionMode mode = modules.hasMultidimensionalExecution()
                 ? s.executionMode().forMultidimensional() : s.executionMode();
         RailgunExecutionMode next = mode.next(modules.hasOverloadExecution() && !modules.hasMultidimensionalExecution());
         railgun.set(ModDataComponents.RAILGUN_SETTINGS.get(), s.withExecutionMode(next));
+        com.moakiee.ae2lt.tiangong.PhaseRuntime.hubEdited(player, railgun);
         if (s.executionMode() == RailgunExecutionMode.PERCENTAGE || next == RailgunExecutionMode.PERCENTAGE) {
             OverloadExecutionService.clearTrackedTargets(railgun);
         }
@@ -455,9 +461,10 @@ public class DeviceHubMenu extends AbstractContainerMenu {
     public void toggleRailgunEhvBeam() {
         if (!(getPlayer() instanceof ServerPlayer player)) return;
         ItemStack railgun = findDevice(player, TAB_RAILGUN);
-        if (railgun.isEmpty() || !RailgunModuleStorage.entryData(railgun).hasEhvBeam()) return;
+        if (railgun.isEmpty() || !RailgunModuleStorage.effective(railgun).hasEhvBeam()) return;
         RailgunSettings settings = railgun.getOrDefault(ModDataComponents.RAILGUN_SETTINGS.get(), RailgunSettings.DEFAULT);
         railgun.set(ModDataComponents.RAILGUN_SETTINGS.get(), settings.withEhvBeam(!settings.ehvBeamEnabled()));
+        com.moakiee.ae2lt.tiangong.PhaseRuntime.hubEdited(player, railgun);
     }
 
     public void toggleRailgunChargedSplash() {
@@ -468,6 +475,7 @@ public class DeviceHubMenu extends AbstractContainerMenu {
         railgun.set(
                 ModDataComponents.RAILGUN_SETTINGS.get(),
                 s.withChargedSplash(!s.chargedSplash()));
+        com.moakiee.ae2lt.tiangong.PhaseRuntime.hubEdited(player, railgun);
     }
 
     public void cycleSelectedModuleConfig(int optionIndex) {
@@ -486,6 +494,7 @@ public class DeviceHubMenu extends AbstractContainerMenu {
         var next = config.nextValue();
         if (next == null) return;
         submodule.setConfig(deviceStack, config.key(), next);
+        com.moakiee.ae2lt.tiangong.PhaseRuntime.hubEdited(player, deviceStack);
         if (!(wearer instanceof ServerPlayer wearerPlayer)) {
             return;
         }

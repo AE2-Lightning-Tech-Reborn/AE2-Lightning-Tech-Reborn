@@ -63,6 +63,7 @@ public final class ArmorEnergyModuleItem extends Item implements OverloadDeviceM
 
     public static DeviceSlotType acceptableSlotFor(DeviceKind kind) {
         return switch (kind) {
+            case TIANGONG -> DeviceSlotType.OVERLOAD_EXECUTION;
             case CELESTWEAVE_OCULUS -> DeviceSlotType.HEAD_MODULE;
             case CELESTWEAVE_CORE -> DeviceSlotType.CHEST_MODULE;
             case CELESTWEAVE_CONDUIT -> DeviceSlotType.LEGS_MODULE;

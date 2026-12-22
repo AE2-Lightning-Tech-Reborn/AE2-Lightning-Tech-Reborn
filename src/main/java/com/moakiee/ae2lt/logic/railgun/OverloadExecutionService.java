@@ -107,12 +107,12 @@ public final class OverloadExecutionService {
         boolean allowPlayerTargets = settings.allowsPlayerTargets(AE2LTCommonConfig.railgunDamagePlayers());
         if (!RailgunTargetRules.canAffect(player, target, allowPlayerTargets)) return;
 
-        RailgunModuleEntries mods = stack.getOrDefault(ModDataComponents.RAILGUN_MODULE_ENTRIES.get(), RailgunModuleEntries.EMPTY);
+        RailgunModuleEntries mods = com.moakiee.ae2lt.item.railgun.RailgunModuleStorage.effective(stack);
         RailgunExecutionMode executionMode = mods.hasMultidimensionalExecution()
                 ? settings.executionMode().forMultidimensional() : settings.executionMode();
         if (executionMode == RailgunExecutionMode.PERCENTAGE) return;
         DamageSource damageSource =
-                new DamageSource(ModDamageTypes.electromagneticHolder(level), player, player);
+                new RailgunDamageSource(ModDamageTypes.electromagneticHolder(level), player, stack);
         if (mods.hasMultidimensionalExecution()) {
             if (!executionMode.entersExecutionFlow()) {
                 applyOrdinaryDamage(target, damageSource, OFF_MULTIDIMENSIONAL_DAMAGE);
@@ -248,8 +248,7 @@ public final class OverloadExecutionService {
         if (target instanceof LivingEntity) return;
         if (!RailgunTargetRules.canAffect(player, target, allowPlayerTargets)) return;
 
-        RailgunModuleEntries mods = stack.getOrDefault(
-                ModDataComponents.RAILGUN_MODULE_ENTRIES.get(), RailgunModuleEntries.EMPTY);
+        RailgunModuleEntries mods = com.moakiee.ae2lt.item.railgun.RailgunModuleStorage.effective(stack);
         boolean multidimensional = mods.hasMultidimensionalExecution();
         if (!multidimensional && !mods.hasOverloadExecution()) return;
 
@@ -309,7 +308,7 @@ public final class OverloadExecutionService {
     }
 
     private static RailgunModuleEntries moduleEntries(ItemStack stack) {
-        return stack.getOrDefault(ModDataComponents.RAILGUN_MODULE_ENTRIES.get(), RailgunModuleEntries.EMPTY);
+        return com.moakiee.ae2lt.item.railgun.RailgunModuleStorage.effective(stack);
     }
 
     /** A mode change starts a new damage contract; stale remembered HP must not carry across. */
