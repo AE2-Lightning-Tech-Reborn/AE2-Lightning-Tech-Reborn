@@ -37,6 +37,41 @@ public final class PhaseTooltip {
     private static final String TAG_PRESET = "preset";
     private static final String TAG_PARTIAL = "partial";
 
+    public record EnchantEntry(Component name, int bonus) {}
+
+    public record ModuleEntry(Component name, int count, int storedBooks) {}
+
+    public record Snapshot(
+            boolean bound,
+            String baseName,
+            String presetName,
+            boolean partial,
+            List<EnchantEntry> ownedEnchants,
+            List<ModuleEntry> ownedModules,
+            List<EnchantEntry> sharedEnchants,
+            List<ModuleEntry> sharedModules,
+            int mythicStrength,
+            int mythicActiveGems,
+            int mythicSockets,
+            List<Component> mythicGems,
+            List<Component> mythicAffixes) {
+        public boolean hasOwned() {
+            return !ownedEnchants.isEmpty() || !ownedModules.isEmpty();
+        }
+
+        public boolean hasShared() {
+            return !sharedEnchants.isEmpty() || !sharedModules.isEmpty() || hasMythic();
+        }
+
+        public boolean hasMythic() {
+            return mythicStrength > 0 && (!mythicGems.isEmpty() || !mythicAffixes.isEmpty());
+        }
+
+        public boolean hasDetails() {
+            return hasOwned() || hasShared();
+        }
+    }
+
     private PhaseTooltip() {}
 
     @SubscribeEvent
@@ -94,6 +129,99 @@ public final class PhaseTooltip {
         var line = Component.literal("  ").append(Enchantment.getFullname(enchantment, level));
         if (level > base) line.append(Component.literal(" (+" + (level - base) + ")").withStyle(ChatFormatting.GREEN));
         return line;
+    }
+
+    public static Snapshot inspect(ItemStack stack) {
+        boolean isTool = stack.getItem() instanceof TiangongItem;
+        boolean isArmor = stack.getItem() instanceof BaseCelestweaveArmorItem;
+        boolean isGun = stack.getItem() instanceof ElectromagneticRailgunItem;
+        if (!isTool && !isArmor && !isGun) return null;
+
+        var summary = stack.get(ModDataComponents.PHASE_SUMMARY);
+        var owner = stack.get(ModDataComponents.PHASE_OWNER);
+        String baseName = "";
+        String presetName = "";
+        boolean partial = false;
+        if (summary != null) {
+            var tag = summary.copyTag();
+            baseName = tag.getString(TAG_BASE);
+            presetName = tag.getString(TAG_PRESET);
+            partial = tag.getBoolean(TAG_PARTIAL);
+        }
+        String resolvedBase = owner == null ? "" : baseName.isEmpty() ? owner.toString().substring(0, 8) : baseName;
+
+        var ownedEnchants = new ArrayList<EnchantEntry>();
+        var localEnchants = stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY);
+        var effectiveEnchants = PhaseEnchantments.effective(stack);
+        for (var entry : localEnchants.entrySet()) {
+            boolean active = effectiveEnchants.getLevel(entry.getKey()) == entry.getIntValue();
+            int base = entry.getIntValue();
+            int level = active && stack.has(ModDataComponents.MYTHIC_PLAN) ? stack.getEnchantmentLevel(entry.getKey()) : base;
+            ownedEnchants.add(new EnchantEntry(Enchantment.getFullname(entry.getKey(), level), Math.max(0, level - base)));
+        }
+
+        var ownedModulesMap = collectPhysicalModules(stack, isArmor, isGun);
+        var enchantModule = owner == null && effectiveEnchants.isEmpty()
+                ? ModuleInventory.enchantmentModule(stack) : ItemStack.EMPTY;
+        int storedBooks = enchantModule.isEmpty() ? 0 : ModuleInventory.contents(enchantModule).size();
+        var ownedModules = new ArrayList<ModuleEntry>();
+        for (var entry : ownedModulesMap.entrySet()) {
+            int books = entry.getKey() == ModItems.ENCHANTMENT_MODULE.get() ? storedBooks : 0;
+            ownedModules.add(new ModuleEntry(entry.getKey().getDescription(), entry.getValue(), books));
+        }
+
+        var sharedEnchants = new ArrayList<EnchantEntry>();
+        for (var entry : effectiveEnchants.entrySet()) {
+            int eff = entry.getIntValue();
+            int loc = localEnchants.getLevel(entry.getKey());
+            if (eff > loc) {
+                int level = stack.has(ModDataComponents.MYTHIC_PLAN) ? stack.getEnchantmentLevel(entry.getKey()) : eff;
+                sharedEnchants.add(new EnchantEntry(Enchantment.getFullname(entry.getKey(), level), Math.max(0, level - eff)));
+            }
+        }
+        var sharedModulesMap = collectSharedModules(stack, isArmor, ownedModulesMap);
+        var sharedModules = new ArrayList<ModuleEntry>();
+        for (var entry : sharedModulesMap.entrySet()) {
+            sharedModules.add(new ModuleEntry(entry.getKey().getDescription(), entry.getValue(), 0));
+        }
+
+        int mythicStrength = 0;
+        int mythicActiveGems = 0;
+        int mythicSockets = 0;
+        List<Component> mythicGems = List.of();
+        List<Component> mythicAffixes = List.of();
+        if (stack.has(ModDataComponents.MYTHIC_PLAN) && ModItems.MYTHIC_MODULE != null) {
+            var mythic = MythicIntegration.projectionSummary(stack);
+            if (mythic != null) {
+                mythicStrength = mythic.strengthPercent();
+                mythicActiveGems = mythic.activeGems();
+                mythicSockets = mythic.displaySockets();
+                mythicGems = mythic.gems();
+                mythicAffixes = mythic.affixes();
+            }
+        }
+
+        if (owner == null) {
+            ownedEnchants.addAll(sharedEnchants);
+            ownedModules.addAll(sharedModules);
+            sharedEnchants = new ArrayList<>();
+            sharedModules = new ArrayList<>();
+        }
+
+        return new Snapshot(
+                owner != null,
+                resolvedBase,
+                presetName,
+                partial,
+                List.copyOf(ownedEnchants),
+                List.copyOf(ownedModules),
+                List.copyOf(sharedEnchants),
+                List.copyOf(sharedModules),
+                mythicStrength,
+                mythicActiveGems,
+                mythicSockets,
+                mythicGems,
+                mythicAffixes);
     }
 
     public static void append(ItemStack stack, Item.TooltipContext context, List<Component> lines) {

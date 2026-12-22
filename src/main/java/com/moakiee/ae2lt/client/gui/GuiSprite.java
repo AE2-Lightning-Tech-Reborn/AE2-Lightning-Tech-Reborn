@@ -111,6 +111,7 @@ public enum GuiSprite {
     NETWORK_LOCATE_SELECTED_HOVER("network/locate_selected_hover"),
     NETWORK_ROW_SELECTED("network/row_selected"),
     NETWORK_ROW_SELECTED_HOVER("network/row_selected_hover"),
+    PHASE_TOOLTIP_CHIP("phase/tooltip_chip_phase"),
     TIANSHU_MAINTENANCE_FOOTER("tianshu/maintenance_footer"),
     TIANSHU_ROW_EVEN("tianshu/row_even"),
     TIANSHU_ROW_HOVER("tianshu/row_hover"),

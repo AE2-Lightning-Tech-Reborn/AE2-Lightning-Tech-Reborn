@@ -210,12 +210,26 @@ public final class MythicIntegration {
         return Component.literal(key);
     }
 
-    static Component moduleStatsLine(ItemStack module) {
-        if (module.isEmpty() || !module.is(ModItems.MYTHIC_MODULE)) return Component.empty();
+    public record ModuleInfo(int strengthPercent, int sockets, int maxSockets, int gems, int capacity, int sigilStage) {}
+
+    public record ProjectionSummary(int strengthPercent, int activeGems, int displaySockets,
+                                    List<Component> gems, List<Component> affixes) {}
+
+    public static ModuleInfo moduleInfo(ItemStack module) {
+        if (module.isEmpty() || !module.is(ModItems.MYTHIC_MODULE)) {
+            return new ModuleInfo(0, 0, SLOTS, 0, PhaseStorage.CAPACITY, 0);
+        }
         int level = module.getOrDefault(ModDataComponents.MYTHIC_LEVEL, 0);
+        int stage = sigils(module);
         int sockets = socketCount(module);
         int gems = (int) ModuleInventory.contents(module).stream().filter(MythicIntegration::isGem).count();
-        return tr("tip.mythic_stats", strengthPercent(level, sigils(module)), sockets, SLOTS, gems, PhaseStorage.CAPACITY);
+        return new ModuleInfo(strengthPercent(level, stage), sockets, SLOTS, gems, PhaseStorage.CAPACITY, stage);
+    }
+
+    static Component moduleStatsLine(ItemStack module) {
+        if (module.isEmpty() || !module.is(ModItems.MYTHIC_MODULE)) return Component.empty();
+        var info = moduleInfo(module);
+        return tr("tip.mythic_stats", info.strengthPercent(), info.sockets(), info.maxSockets(), info.gems(), info.capacity());
     }
 
     private static int sigils(ItemStack module) {
@@ -461,8 +475,7 @@ public final class MythicIntegration {
         }
     }
 
-    /** Appends active shared mythic gem & affix summary lines into Tiangong / Railgun tooltips. */
-    static void appendTooltipSummary(ItemStack stack, Item.TooltipContext context, List<Component> out) {
+    public static ProjectionSummary projectionSummary(ItemStack stack) {
         int sockets = stack.getOrDefault(Apoth.Components.SOCKETS, 0);
         int activeGems = 0;
         var gemNames = new ArrayList<Component>();
@@ -483,20 +496,27 @@ public final class MythicIntegration {
                 affixNames.add(af.getName(true));
             }
         }
-        if (activeGems > 0 || !affixNames.isEmpty()) {
-            var summary = stack.getOrDefault(ModDataComponents.MYTHIC_PLAN, CustomData.EMPTY);
-            var tag = summary.copyTag();
-            int percent = strengthPercent(tag.getInt(LEVEL), tag.getInt(SIGILS));
-            int displaySockets = Math.max(sockets, activeGems);
-            out.add(Component.literal("  ")
-                    .append(tr("tooltip.mythic_header", percent, activeGems, displaySockets, affixNames.size()))
-                    .withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE));
-            for (var g : gemNames) {
-                out.add(Component.literal("    ").append(g).withStyle(net.minecraft.ChatFormatting.AQUA));
-            }
-            for (var a : affixNames) {
-                out.add(Component.literal("    ").append(a).withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE));
-            }
+        if (activeGems == 0 && affixNames.isEmpty()) return null;
+        var summary = stack.getOrDefault(ModDataComponents.MYTHIC_PLAN, CustomData.EMPTY);
+        var tag = summary.copyTag();
+        int percent = strengthPercent(tag.getInt(LEVEL), tag.getInt(SIGILS));
+        return new ProjectionSummary(percent, activeGems, Math.max(sockets, activeGems),
+                List.copyOf(gemNames), List.copyOf(affixNames));
+    }
+
+    /** Appends active shared mythic gem & affix summary lines into Tiangong / Railgun tooltips. */
+    static void appendTooltipSummary(ItemStack stack, Item.TooltipContext context, List<Component> out) {
+        var info = projectionSummary(stack);
+        if (info == null) return;
+        out.add(Component.literal("  ")
+                .append(tr("tooltip.mythic_header", info.strengthPercent(), info.activeGems(),
+                        info.displaySockets(), info.affixes().size()))
+                .withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE));
+        for (var g : info.gems()) {
+            out.add(Component.literal("    ").append(g).withStyle(net.minecraft.ChatFormatting.AQUA));
+        }
+        for (var a : info.affixes()) {
+            out.add(Component.literal("    ").append(a).withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE));
         }
     }
 

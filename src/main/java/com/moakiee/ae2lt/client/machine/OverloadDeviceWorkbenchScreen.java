@@ -93,14 +93,19 @@ public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen
         ui.frame(graphics, leftPos, topPos, imageWidth, imageHeight);
         int left = leftPos + 7, top = topPos + 34;
         boolean mythic = menu.mythicAvailable != 0;
-        ui.text(graphics, title, left, topPos + 5, menu.isPhaseWorkbench() ? 129 : 240, ui.dark);
         if (menu.isPhaseWorkbench()) {
+            int titleLimit = Math.min(font.width(title), 124);
+            ui.text(graphics, title, left, topPos + 5, titleLimit, ui.dark);
             var view = menu.stationView;
             boolean recover = !rows("bank").isEmpty() && menu.forging == 0;
             var bank = menu.bankAccess == 0 ? label("denied") : view == null ? tr("storage") : view.bank();
-            var display = Component.literal(ui.fit(bank, 95) + (recover ? " ▾" : ""));
-            ui.text(graphics, display, left + 242 - font.width(display), topPos + 5, 110, ui.dark);
-            ui.area("recover", left + 132, topPos + 4, 110, 13, recover ? () -> go("recover") : null,
+            String suffix = recover ? " ▾" : "";
+            int bankMax = Math.max(48, 242 - titleLimit - 8);
+            var display = Component.literal(ui.fit(bank, Math.max(24, bankMax - font.width(suffix))) + suffix);
+            int displayWidth = font.width(display);
+            ui.text(graphics, display, left + 242 - displayWidth, topPos + 5, bankMax, ui.dark);
+            int hitWidth = Math.min(bankMax, Math.max(displayWidth + 4, 48));
+            ui.area("recover", left + 242 - hitWidth, topPos + 4, hitWidth, 13, recover ? () -> go("recover") : null,
                     bank.copy().append("\n").append(label(menu.bankAccess == 2 ? "manager" : menu.bankAccess == 1 ? "readonly" : "denied")));
             if (view != null) missing = orders.count(view);
             tab(graphics, "assembly", ASSEMBLY, 0, mythic ? 44 : 53, label("assembly"));
@@ -111,8 +116,11 @@ public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen
             int networkStart = mythic ? 187 : 176;
             ui.text(graphics, network, left + networkStart, topPos + 19, 242 - networkStart, ui.dark);
             ui.area("network", left + networkStart, topPos + 15, 242 - networkStart, 16, null, network);
-        } else if (mythic) tab(graphics, "assembly", ASSEMBLY, 0, 53, label("assembly"));
-        else ui.text(graphics, label("assembly"), left, topPos + 23, 220, ui.dark);
+        } else {
+            ui.text(graphics, title, left, topPos + 5, 240, ui.dark);
+            if (mythic) tab(graphics, "assembly", ASSEMBLY, 0, 53, label("assembly"));
+            else ui.text(graphics, label("assembly"), left, topPos + 23, 220, ui.dark);
+        }
         if (mythic) {
             ui.tabButton(graphics, "forge", left + (menu.isPhaseWorkbench() ? 145 : 55), topPos + 15,
                     menu.isPhaseWorkbench() ? 39 : 53, tr("mythic"), menu.forging != 0, () -> go("forge"),
