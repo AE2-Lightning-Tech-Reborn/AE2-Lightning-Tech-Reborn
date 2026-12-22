@@ -3,6 +3,7 @@ package com.moakiee.ae2lt.client.machine;
 import appeng.client.gui.style.PaletteColor;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.client.gui.SideButtonBar;
 
 import com.moakiee.ae2lt.logic.compute.ComputeTier;
@@ -104,7 +105,7 @@ public abstract class MultiblockControllerScreen<T extends AbstractContainerMenu
     protected void markHeatRange(GuiGraphicsExtractor graphics, double low, double high) {
         for (double edge : new double[] {low, high}) {
             int marker = 18 + (int) Math.round(BAR_WIDTH * edge);
-            graphics.fill(marker, 103, marker + 1, 110, 0xFFF2F2F2);
+            GuiSprite.COMMON_ACCENT_WHITE.draw(graphics, marker, 103, 1, 7);
         }
     }
 

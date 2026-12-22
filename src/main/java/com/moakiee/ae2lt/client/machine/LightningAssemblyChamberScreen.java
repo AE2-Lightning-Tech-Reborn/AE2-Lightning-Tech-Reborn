@@ -26,12 +26,14 @@ import appeng.menu.SlotSemantics;
 import com.moakiee.ae2lt.client.gui.LargeStackCountRenderer;
 import com.moakiee.ae2lt.client.gui.LightningStatusIconWidget;
 import com.moakiee.ae2lt.client.gui.LightningStatusLines;
+import com.moakiee.ae2lt.client.widgets.MachineEnergyBar;
+import com.moakiee.ae2lt.client.widgets.MachineProgressBar;
 import com.moakiee.ae2lt.menu.LightningAssemblyChamberMenu;
 
 public class LightningAssemblyChamberScreen extends AEBaseScreen<LightningAssemblyChamberMenu> {
 
-    private final LightningAssemblyEnergyBar energyBar;
-    private final LightningAssemblyProcessWidget processWidget;
+    private final MachineEnergyBar energyBar;
+    private final MachineProgressBar processWidget;
     private final ToggleButton autoExportButton;
     private final ActionButton configureOutputButton;
 
@@ -52,10 +54,14 @@ public class LightningAssemblyChamberScreen extends AEBaseScreen<LightningAssemb
 
         addToLeftToolbar(FrequencyBindingClient.createToolbarButton(menu));
 
-        this.processWidget = new LightningAssemblyProcessWidget(menu, style.getImage("processOverlay"));
+        this.processWidget = new MachineProgressBar(menu::getProgress, style.getImage("processOverlay"));
         widgets.add("processArea", processWidget);
 
-        this.energyBar = new LightningAssemblyEnergyBar(menu, style.getImage("energyBar"));
+        this.energyBar = new MachineEnergyBar(
+                menu::getStoredEnergy,
+                menu::getEnergyCapacity,
+                style.getImage("energyBar"),
+                "ae2lt.gui.lightning_assembly.energy.tooltip");
         widgets.add("energyBar", energyBar);
 
         this.autoExportButton = new ToggleButton(
@@ -73,7 +79,7 @@ public class LightningAssemblyChamberScreen extends AEBaseScreen<LightningAssemb
 
         this.configureOutputButton = new ActionButton(
                 ActionItems.COG,
-                () -> switchToScreen(new LightningAssemblyOutputConfigScreen(this)));
+                () -> switchToScreen(createOutputConfigScreen()));
         this.configureOutputButton.setMessage(
                 Component.translatable("ae2lt.gui.lightning_assembly.configure_output"));
         addToLeftToolbar(this.configureOutputButton);
@@ -105,6 +111,15 @@ public class LightningAssemblyChamberScreen extends AEBaseScreen<LightningAssemb
         list.add(GuiText.CompatibleUpgrades.text());
         list.addAll(Upgrades.getTooltipLinesForMachine(menu.getHost().getUpgrades().getUpgradableItem()));
         return list;
+    }
+
+    public MachineOutputConfigScreen<LightningAssemblyChamberMenu, LightningAssemblyChamberScreen> createOutputConfigScreen() {
+        return new MachineOutputConfigScreen<>(
+                this,
+                Component.translatable("block.ae2lt.lightning_assembly_chamber"),
+                Component.translatable("ae2lt.gui.lightning_assembly.output_config"),
+                "ae2lt.gui.lightning_assembly.output_side.clear",
+                "ae2lt.gui.lightning_simulation.output_side");
     }
 
     @Override

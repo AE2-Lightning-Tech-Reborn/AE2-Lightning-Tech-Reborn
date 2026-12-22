@@ -4,13 +4,13 @@ import appeng.client.gui.style.FluidBlitter;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.neoforged.neoforge.fluids.FluidStack;
 
-final class TankFluidRenderer {
+public final class TankFluidRenderer {
     private static final int TILE = 16;
 
     private TankFluidRenderer() {}
 
-    static void draw(GuiGraphicsExtractor graphics, FluidStack stack, int capacity, int x, int y,
-                     int width, int height, boolean blend) {
+    public static void draw(GuiGraphicsExtractor graphics, FluidStack stack, int capacity, int x, int y,
+                            int width, int height, boolean blend) {
         if (stack.isEmpty()) return;
         int filled = (int) Math.min(height, Math.round((double) height * stack.getAmount() / Math.max(1, capacity)));
         if (filled <= 0) return;

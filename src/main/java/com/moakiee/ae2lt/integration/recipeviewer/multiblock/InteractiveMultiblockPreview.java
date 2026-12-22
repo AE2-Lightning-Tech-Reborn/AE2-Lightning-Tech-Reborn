@@ -318,8 +318,7 @@ public final class InteractiveMultiblockPreview {
         int titleX = PAD + 20;
         drawFit(g, font, recipe.title().getString(), titleX, PAD + 4, rightTag.x() - titleX - 4, INK);
         int sepX = rail.right() + 1;
-        g.fill(sepX, PAD + 1, sepX + 1, PAD + HEADER_H - 1, SHADOW);
-        g.fill(sepX + 1, PAD + 1, sepX + 2, PAD + HEADER_H - 1, LIGHT);
+        GuiSprite.COMMON_SEPARATOR_V.draw(g, sepX, PAD + 1, 2, HEADER_H - 2);
     }
 
     private static void drawPixelIcon(GuiGraphicsExtractor g, PixelIcon icon, int left, int top, int color) {
@@ -385,7 +384,7 @@ public final class InteractiveMultiblockPreview {
                 pose.popMatrix();
             }
             if (focus || c == controller) {
-                g.outline(x, y, tile - 1, tile - 1, focus ? ACCENT : CONTROLLER_MARK);
+                GuiSprite.COMMON_OUTLINE.drawTinted(g, x, y, tile - 1, tile - 1, focus ? ACCENT : CONTROLLER_MARK);
             }
         }
     }
@@ -394,16 +393,16 @@ public final class InteractiveMultiblockPreview {
         var pos = recipe.controller();
         if (pos.getX() == 0) {
             int markerY = gridY + pos.getZ() * tile;
-            g.fill(gridX - 3, markerY, gridX - 1, markerY + tile - 1, CONTROLLER_MARK);
+            GuiSprite.MULTIBLOCK_CONTROLLER_MARK.draw(g, gridX - 3, markerY, 2, tile - 1);
         } else if (pos.getX() == recipe.sizeX() - 1) {
             int markerY = gridY + pos.getZ() * tile;
-            g.fill(gridX + gridW + 1, markerY, gridX + gridW + 3, markerY + tile - 1, CONTROLLER_MARK);
+            GuiSprite.MULTIBLOCK_CONTROLLER_MARK.draw(g, gridX + gridW + 1, markerY, 2, tile - 1);
         } else if (pos.getZ() == 0) {
             int markerX = gridX + pos.getX() * tile;
-            g.fill(markerX, gridY - 3, markerX + tile - 1, gridY - 1, CONTROLLER_MARK);
+            GuiSprite.MULTIBLOCK_CONTROLLER_MARK.draw(g, markerX, gridY - 3, tile - 1, 2);
         } else {
             int markerX = gridX + pos.getX() * tile;
-            g.fill(markerX, gridY + gridH + 1, markerX + tile - 1, gridY + gridH + 3, CONTROLLER_MARK);
+            GuiSprite.MULTIBLOCK_CONTROLLER_MARK.draw(g, markerX, gridY + gridH + 1, tile - 1, 2);
         }
     }
 
@@ -419,11 +418,11 @@ public final class InteractiveMultiblockPreview {
                     : included ? GuiSprite.MULTIBLOCK_ROW : GuiSprite.MULTIBLOCK_HIDDEN);
             int innerBottom = i > 0 ? row.bottom() - 1 : row.bottom();
             if (i > 0) {
-                g.fill(row.x(), row.bottom() - 1, row.right(), row.bottom(), DIVIDER);
+                GuiSprite.COMMON_DIVIDER.draw(g, row.x(), row.bottom() - 1, row.w(), 1);
             }
             Block match = material != null ? material : isolate;
             if (current || match != null && containsMaterial(i, match)) {
-                g.fill(row.x(), row.y(), row.x() + 2, innerBottom, ACCENT);
+                GuiSprite.COMMON_ACCENT_BLUE.draw(g, row.x(), row.y(), 2, innerBottom - row.y());
             }
             if (!compactRail) {
                 new Rect(row.x() + 2, row.y(), row.w() - 2, innerBottom - row.y())

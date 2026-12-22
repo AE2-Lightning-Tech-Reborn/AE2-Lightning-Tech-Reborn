@@ -288,11 +288,11 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
             }
 
             if (i < Math.min(moduleNameKeys.size(), MODULE_VISIBLE_ROWS) - 1) {
-                gfx.fill(leftPos + MODULE_LIST_X,
+                GuiSprite.COMMON_DIVIDER.overlay(gfx,
+                        leftPos + MODULE_LIST_X,
                         rowY + MODULE_ROW_H - 1,
-                        leftPos + MODULE_LIST_RIGHT,
-                        rowY + MODULE_ROW_H,
-                        ROW_DIVIDER);
+                        MODULE_LIST_RIGHT - MODULE_LIST_X,
+                        1);
             }
         }
 

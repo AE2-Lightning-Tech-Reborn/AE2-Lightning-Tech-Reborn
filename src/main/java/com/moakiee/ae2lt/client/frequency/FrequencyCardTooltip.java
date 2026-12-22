@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.client.frequency;
 
 import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.grid.FrequencyDisplayName;
 import com.moakiee.ae2lt.item.OverloadedFrequencyCardData;
 import com.moakiee.ae2lt.item.OverloadedFrequencyCardItem;
@@ -108,20 +109,17 @@ public final class FrequencyCardTooltip implements TooltipComponent, ClientToolt
     public void extractImage(Font font, int x, int y, int width, int height, GuiGraphicsExtractor g) {
         int panelWidth = getWidth(font);
         int tint = data.isBound() ? 0x76E6DF : 0xACA8BC;
-        for (int i = 0; i < 3; i++) {
-            int left = x + 1 + 3 * i;
-            g.fill(left, y + 9 - i * 2, left + 2, y + 12, 0xFF000000 | tint);
-        }
+        GuiSprite.FREQUENCY_TOOLTIP_SIGNAL.overlayTinted(g, x + 1, y + 3, 8, 9, tint);
         var label = label("frequency");
         g.text(font, label, x + 14, y + 4, 0xFFC6C3D4, false);
         g.text(font, frequency, x + 20 + font.width(label), y + 4, 0xFF000000 | tint, false);
-        g.fill(x, y + 15, x + panelWidth, y + 16, 0xFF453750);
+        GuiSprite.FREQUENCY_TOOLTIP_DIVIDER.draw(g, x, y + 15, panelWidth, 1);
 
         row(g, font, x, y + 19, panelWidth, manual,
                 data.manualMode().includesMe(), data.manualMode().includesFe());
         row(g, font, x, y + 33, panelWidth, automatic, data.autoConnect(), data.autoConnectEnergy());
         if (controls.isEmpty()) return;
-        g.fill(x, y + 48, x + panelWidth, y + 49, 0xFF453750);
+        GuiSprite.FREQUENCY_TOOLTIP_DIVIDER.draw(g, x, y + 48, panelWidth, 1);
         controls.sort(Comparator.comparingInt(control -> font.width(control.input())));
         int top = y + 53;
         for (var control : controls) {
@@ -141,19 +139,16 @@ public final class FrequencyCardTooltip implements TooltipComponent, ClientToolt
                              boolean enabled, boolean available) {
         boolean active = enabled && available;
         int ink = active ? color : available ? 0xACA6BD : 0x80778F;
-        int bg = active ? (color == ME ? 0xFF382655 : 0xFF493222) : 0xFF251E30;
-        g.fill(x, y + 1, x + 34, y + 11, bg);
-        g.fill(x + 1, y, x + 33, y + 12, bg);
+        var chipBg = active
+                ? (color == ME ? GuiSprite.FREQUENCY_TOOLTIP_CHIP_ME : GuiSprite.FREQUENCY_TOOLTIP_CHIP_FE)
+                : GuiSprite.FREQUENCY_TOOLTIP_CHIP_OFF;
+        chipBg.draw(g, x, y, 34, 12);
         if (active) {
-            for (int i = 0; i < 3; i++) g.fill(x + 4 + i, y + 5 + i, x + 5 + i, y + 7 + i, 0xFF000000 | ink);
-            for (int i = 0; i < 5; i++) g.fill(x + 6 + i, y + 7 - i, x + 7 + i, y + 9 - i, 0xFF000000 | ink);
+            GuiSprite.FREQUENCY_TOOLTIP_CHECK.overlayTinted(g, x + 4, y + 3, 7, 6, ink);
         } else if (!available) {
-            for (int i = 0; i < 5; i++) {
-                g.fill(x + 5 + i, y + 4 + i, x + 6 + i, y + 5 + i, 0xFF000000 | ink);
-                g.fill(x + 5 + i, y + 8 - i, x + 6 + i, y + 9 - i, 0xFF000000 | ink);
-            }
+            GuiSprite.FREQUENCY_TOOLTIP_CROSS.overlayTinted(g, x + 5, y + 4, 5, 5, ink);
         } else {
-            g.fill(x + 5, y + 5, x + 10, y + 7, 0xFF000000 | ink);
+            GuiSprite.FREQUENCY_TOOLTIP_DASH.overlayTinted(g, x + 5, y + 5, 5, 2, ink);
         }
         g.text(font, name, x + 15, y + 2, 0xFF000000 | ink, false);
     }

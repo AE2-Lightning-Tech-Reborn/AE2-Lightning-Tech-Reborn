@@ -9,15 +9,13 @@ import appeng.client.gui.widgets.AETextField;
 import appeng.client.gui.widgets.TabButton;
 import appeng.menu.me.common.MEStorageMenu;
 import appeng.client.gui.style.PaletteColor;
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import com.mojang.blaze3d.platform.InputConstants;
 
 /** Shared panel geometry and container-preserving navigation for upload alias pages. */
 abstract class TianshuUploadAliasScreen<M extends MEStorageMenu> extends AESubScreen<M, AEBaseScreen<M>> {
-    protected static final Identifier PANEL_TEXTURE = Identifier.fromNamespaceAndPath(
-            "ae2lt", "textures/gui/wireless_overloaded_home.png");
     private final TabButton back;
     private final Component heading;
 
@@ -72,18 +70,7 @@ abstract class TianshuUploadAliasScreen<M extends MEStorageMenu> extends AESubSc
 
     @Override
     public void drawBG(GuiGraphicsExtractor g, int x, int y, int mouseX, int mouseY, float partialTicks) {
-        int[] sourceX = {0, 10, 185, 195};
-        int[] sourceY = {0, 18, 155, 157};
-        int[] targetX = {0, 10, imageWidth - 10, imageWidth};
-        int[] targetY = {0, 18, imageHeight - 2, imageHeight};
-        for (int row = 0; row < 3; row++) {
-            for (int column = 0; column < 3; column++) {
-                g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, PANEL_TEXTURE, x + targetX[column], y + targetY[row],
-                        targetX[column + 1] - targetX[column], targetY[row + 1] - targetY[row],
-                        sourceX[column], sourceY[row], sourceX[column + 1] - sourceX[column],
-                        row == 1 ? 1 : sourceY[row + 1] - sourceY[row], 256, 256);
-            }
-        }
+        GuiSprite.COMMON_FRAME.draw(g, x, y, imageWidth, imageHeight);
         // AE2 19.x paints only the first 126 pixels of an input's textured interior.
         // Continue that same texture for these wider forms, behind the normal widget rendering.
         var texture = appeng.client.gui.style.Blitter.texture("guis/text_field.png", 128, 128);
