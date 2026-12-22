@@ -1527,6 +1527,7 @@
   "item.ae2lt.trident_form_module": "トライデント形態モジュール",
   "item.ae2lt.railgun_form_module": "レールガン形態モジュール",
   "item.ae2lt.enchantment_module": "エンチャントモジュール",
+  "tooltip.ae2lt.experimental": "[実験的]",
   "item.ae2lt.tiangong": "天工",
   "key.ae2lt.phase_wheel": "天工とフェーズホイール",
   "ae2lt.phase.radial.release": "形態かフェーズを選び、%s を離して決定",

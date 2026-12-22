@@ -2291,6 +2291,7 @@
   "item.ae2lt.trident_form_module": "三叉戟形态模块",
   "item.ae2lt.railgun_form_module": "电磁炮形态模块",
   "item.ae2lt.enchantment_module": "附魔模块",
+  "tooltip.ae2lt.experimental": "[实验性]",
   "item.ae2lt.tiangong": "天工",
   "ae2lt.tiangong.install_core": "在过载装备工作站安装极限过载核心以解锁配置",
   "ae2lt.tiangong.hint": "%s 配置 · 长按 %s 打开形态与相位轮盘",

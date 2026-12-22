@@ -2291,6 +2291,7 @@
   "item.ae2lt.trident_form_module": "Trident Form Module",
   "item.ae2lt.railgun_form_module": "Railgun Form Module",
   "item.ae2lt.enchantment_module": "Enchantment Module",
+  "tooltip.ae2lt.experimental": "[Experimental]",
   "item.ae2lt.tiangong": "Tiangong",
   "ae2lt.tiangong.install_core": "Install an Ultimate Overload Core at an Overload Device Workbench to unlock settings.",
   "ae2lt.tiangong.hint": "%s Settings · Hold %s for forms and phases",

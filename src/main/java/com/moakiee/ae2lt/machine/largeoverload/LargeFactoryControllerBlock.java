@@ -1,10 +1,17 @@
 package com.moakiee.ae2lt.machine.largeoverload;
 
+import java.util.List;
+import org.jetbrains.annotations.Nullable;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
@@ -28,6 +35,11 @@ public final class LargeFactoryControllerBlock extends LargeFactoryPartBlock imp
     public LargeFactoryControllerBlock(Properties properties) {
         super(properties, LargeFactoryComponent.CONTROLLER);
         registerDefaultState(defaultBlockState().setValue(FACING, Direction.NORTH).setValue(ONLINE, false).setValue(WORKING, false));
+    }
+    @Override
+    public void appendHoverText(ItemStack stack, @Nullable BlockGetter level, List<Component> lines, TooltipFlag flag) {
+        super.appendHoverText(stack, level, lines, flag);
+        lines.add(Component.translatable("tooltip.ae2lt.experimental").withStyle(ChatFormatting.GOLD));
     }
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         super.createBlockStateDefinition(builder);
