@@ -16,6 +16,7 @@ import appeng.core.definitions.AEItems;
 import appeng.menu.SlotSemantics;
 import appeng.menu.slot.AppEngSlot;
 import appeng.menu.slot.FakeSlot;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import appeng.api.inventories.InternalInventory;
 import appeng.util.inv.AppEngInternalInventory;
@@ -235,8 +236,6 @@ public class TianshuPatternEncodingTermMenu extends PatternEncodingTermMenu impl
         omniversalOutputSlots = addOmniversalSlots(omniversalOutputs, Ae2ltSlotSemantics.TIANSHU_OMNIVERSAL_OUTPUTS);
         omniversalMoldSlots = addOmniversalSlots(omniversalMolds, Ae2ltSlotSemantics.TIANSHU_OMNIVERSAL_MOLDS);
         for (var slot : omniversalMoldSlots) slot.setHideAmount(true);
-        var inheritedBlankPatternSlot = (AppEngSlot) getSlots(SlotSemantics.BLANK_PATTERN).get(0);
-        inheritedBlankPatternSlot.setSlotEnabled(false);
         this.closedLoopMemberInventory = new AppEngInternalInventory(new InternalInventoryHost() {
             @Override
             public void onChangeInventory(InternalInventory inv, int slot) {
@@ -340,6 +339,13 @@ public class TianshuPatternEncodingTermMenu extends PatternEncodingTermMenu impl
     }
 
     @Override
+    public void clicked(int slotId, int button, ClickType type, Player player) {
+        // Creative clone reads getItem() without consulting mayPickup().
+        if (slotId >= 0 && slotId < slots.size() && slots.get(slotId) instanceof TianshuBlankPatternSlot) return;
+        super.clicked(slotId, button, type, player);
+    }
+
+    @Override
     public void broadcastChanges() {
         if (isServerSide() && GridNodeAccess.getGridIfPresent(getNetworkNode()) == null) {
             setValidMenu(false);
@@ -347,7 +353,7 @@ public class TianshuPatternEncodingTermMenu extends PatternEncodingTermMenu impl
         }
         if (isServerSide()) {
             canUndoUpload = uploadUndo.available();
-            returnLegacyBlankPatternsToNetwork();
+            returnHiddenBlankPatternsToNetwork();
             tianshuMode = tianshuHost.getTianshuEncodingMode();
             var selected = resolveOrBindTianshu();
             maintenanceAvailable = selected != null
@@ -2290,6 +2296,7 @@ public class TianshuPatternEncodingTermMenu extends PatternEncodingTermMenu impl
             ae2EncodingInProgress = true;
             try {
                 stagedNetworkBlank = stageNetworkBlankPattern();
+                if (!stagedNetworkBlank && encodedInventory.getStackInSlot(0).isEmpty()) return;
                 try (var ignored = ExtendedAEPlusEncodingCompat.suppressAutomaticUpload(this)) {
                     super.encode();
                 }
@@ -2544,13 +2551,13 @@ public class TianshuPatternEncodingTermMenu extends PatternEncodingTermMenu impl
         refundableEncodedPattern = ItemStack.EMPTY;
     }
 
-    /** Clears a blank left by an older menu version that staged it in the hidden input inventory. */
-    private void returnLegacyBlankPatternsToNetwork() {
+    /** Return real blanks left by older terminals or external writers. Read the host, never the virtual slot. */
+    private void returnHiddenBlankPatternsToNetwork() {
         if (!isServerSide() || !isConnectedToNetwork()) return;
         var blankInventory = tianshuHost.getLogic().getBlankPatternInv();
         var stack = blankInventory.getStackInSlot(0);
         if (!AEItems.BLANK_PATTERN.isSameAs(stack)) return;
-        var blankPatternKey = AEItemKey.of(AEItems.BLANK_PATTERN.asItem());
+        var blankPatternKey = AEItemKey.of(stack);
         long inserted = StorageHelper.poweredInsert(
                 powerSource, storage, blankPatternKey, stack.getCount(), getActionSource());
         if (inserted <= 0) return;
