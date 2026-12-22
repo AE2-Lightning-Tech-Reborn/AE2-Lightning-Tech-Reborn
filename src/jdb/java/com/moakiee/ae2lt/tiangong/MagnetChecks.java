@@ -15,6 +15,7 @@ import net.minecraft.network.Connection;
 import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
@@ -57,6 +58,7 @@ import com.moakiee.ae2lt.registry.ModItems;
 
 final class MagnetChecks {
     private static final BlockPos BASE = new BlockPos(2, 2, 2);
+    private static final ResourceLocation DIAMOND = ResourceLocation.withDefaultNamespace("diamond");
 
     private MagnetChecks() {}
 
@@ -216,10 +218,15 @@ final class MagnetChecks {
         var source = level.damageSources().trident(trident, player);
         NeoForge.EVENT_BUS.post(new LivingDropsEvent(victim, source, unrelated, true));
         helper.assertTrue(unrelated.size() == 1, "an ordinary trident never borrows the held magnet");
+        var rejected = new ItemEntity(level, 0, 0, 0, new ItemStack(Items.DIAMOND));
+        unrelated.add(rejected);
+        tool.set(ModDataComponents.MAGNET_FILTERS, MagnetFilters.DEFAULT.edit(0, DIAMOND));
         MagnetDrops.markTrident(tool, trident);
+        tool.remove(ModDataComponents.MAGNET_FILTERS);
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
         NeoForge.EVENT_BUS.post(new LivingDropsEvent(victim, source, unrelated, true));
-        helper.assertTrue(unrelated.isEmpty() && inventory.countItem(Items.EMERALD) == 1, "projected trident after swapping hands");
+        helper.assertTrue(unrelated.equals(List.of(rejected)) && inventory.countItem(Items.DIAMOND) == 0
+                && inventory.countItem(Items.EMERALD) == 1, "projected trident retains its filters after swapping hands");
         player.setItemInHand(InteractionHand.OFF_HAND, gun);
         var damage = DamageContext.buildBeam(player, RailgunModuleStorage.entryData(gun), level, false);
         RailgunFireService.applyAll(level, player, List.of(new RailgunChainResolver.Hit(victim, 100, false, false)),
@@ -248,12 +255,23 @@ final class MagnetChecks {
             var rows = new PhaseRows(session).build().stream().filter(entry -> entry.page() == PhasePackets.Page.MODULES
                     && entry.icon() == ModItems.MAGNET_MODULE.get()).toList();
             var header = rows.getFirst();
-            var destination = rows.getLast();
-            helper.assertTrue(rows.size() == 2 && header.moduleId().equals("TOOL:@magnet") && header.optionKey().isEmpty()
+            var destination = rows.get(1);
+            var filters = rows.getLast();
+            helper.assertTrue(rows.size() == 3 && header.moduleId().equals("TOOL:@magnet") && header.optionKey().isEmpty()
                     && header.value() == null && header.check() >= 0 && header.moduleId().equals(destination.moduleId())
-                    && destination.optionKey().equals("destination") && destination.value() != null && destination.check() < 0,
-                    "magnet power and destination use the same module group");
+                    && destination.optionKey().equals("destination") && destination.value() != null && destination.check() < 0
+                    && header.moduleId().equals(filters.moduleId()) && filters.optionKey().equals("filters")
+                    && filters.buttons().getFirst().label().equals(MagnetFilters.BUTTON), "magnet controls share a group");
             if (header.check() == 0) {
+                int action = filters.buttons().getFirst().action();
+                var edit = session.actions.get(action);
+                int before = inventory.countItem(Items.DIAMOND);
+                helper.assertTrue(before > 0 && edit.test(new PhasePackets.Request(PhasePackets.START, action, false,
+                        DIAMOND.toString(), 26)) && inventory.countItem(Items.DIAMOND) == before
+                        && !gun.has(ModDataComponents.MAGNET_FILTERS), "G edits only this device without taking a sample");
+                helper.assertTrue(!edit.test(new PhasePackets.Request(PhasePackets.START, action, false, "minecraft:nether_star", 0))
+                        && !edit.test(new PhasePackets.Request(PhasePackets.START, action, false, "", 54)),
+                        "reject absent samples and invalid slots");
                 helper.assertTrue(session.actions.get(destination.action()).test(press), "preset inventory while off");
                 PhaseRuntime.refresh(player);
                 helper.assertTrue(!drops(player, tool, 2).isEmpty(), "changing the target does not enable the magnet");
@@ -261,6 +279,9 @@ final class MagnetChecks {
             helper.assertTrue(session.actions.get(header.action()).test(press), "toggle magnet in G");
             PhaseRuntime.refresh(player);
             helper.assertTrue(tool.get(ModDataComponents.RAILGUN_SETTINGS).magnetMode() == expected, "mode " + expected);
+            if (expected == RailgunSettings.MagnetMode.INVENTORY) {
+                helper.assertTrue(drops(player, tool, 2).size() == 1, "pickup blacklist survives re-enabling inventory mode");
+            }
         }
         helper.assertTrue(HandheldModules.destination(session.context.current(Gear.TOOL)) == RailgunSettings.MagnetMode.INVENTORY,
                 "turning off remembers the configured target");
@@ -288,7 +309,12 @@ final class MagnetChecks {
         helper.assertTrue(result.missing().isEmpty() && MagnetDrops.installed(weapon), label + " both modules active");
         var pos = player.blockPosition().east(2);
         var drop = new ItemEntity(level, pos.getX(), pos.getY(), pos.getZ(), new ItemStack(Items.DIAMOND, 5));
-        var loot = new ArrayList<>(List.of(drop));
+        var ground = new ItemEntity(level, pos.getX(), pos.getY(), pos.getZ(), new ItemStack(Items.EMERALD, 3));
+        var bag = new ItemEntity(level, pos.getX(), pos.getY(), pos.getZ(), new ItemStack(Items.GOLD_INGOT, 4));
+        weapon.set(ModDataComponents.MAGNET_FILTERS, MagnetFilters.DEFAULT
+                .edit(0, ResourceLocation.withDefaultNamespace("emerald"))
+                .edit(27, ResourceLocation.withDefaultNamespace("gold_ingot")));
+        var loot = new ArrayList<>(List.of(drop, ground, bag));
         if (form == Form.PICK) {
             player.setItemInHand(InteractionHand.MAIN_HAND, weapon);
             NeoForge.EVENT_BUS.post(new BlockDropsEvent(level, pos, Blocks.DIAMOND_ORE.defaultBlockState(), null, loot, player, weapon.copy()));
@@ -300,7 +326,10 @@ final class MagnetChecks {
             victim.discard();
         }
         helper.assertTrue(drop.position().equals(player.position()), label + " native Telepathic moved the drop");
-        helper.assertTrue(loot.isEmpty() && player.getInventory().countItem(Items.DIAMOND) == 0
+        helper.assertTrue(loot.equals(List.of(ground)) && ground.getItem().getCount() == 3
+                && player.getInventory().countItem(Items.EMERALD) == 0 && player.getInventory().countItem(Items.GOLD_INGOT) == 4,
+                label + " Telepathic drops obey both filters");
+        helper.assertTrue(player.getInventory().countItem(Items.DIAMOND) == 0
                 && storage.extract(AEItemKey.of(Items.DIAMOND), 64, Actionable.MODULATE, IActionSource.ofPlayer(player)) == 5,
                 label + " ME gets all five Telepathic drops exactly once");
     }
@@ -330,6 +359,21 @@ final class MagnetChecks {
             var key = AEItemKey.of(Items.DIAMOND);
             helper.assertTrue(drops(player, tool, 6).isEmpty() && player.getInventory().countItem(Items.DIAMOND) == 0
                     && storage.extract(key, 10, Actionable.MODULATE, source) == 6, "network first without duplication");
+            var filtered = tool.copy();
+            var other = player(helper);
+            filtered.set(ModDataComponents.MAGNET_FILTERS, MagnetFilters.DEFAULT.edit(0, DIAMOND));
+            var blocked = drops(other, filtered, 6);
+            helper.assertTrue(blocked.size() == 1 && blocked.getFirst().getItem().getCount() == 6
+                    && other.getInventory().countItem(Items.DIAMOND) == 0
+                    && storage.extract(key, 10, Actionable.SIMULATE, source) == 0, "pickup rejection skips both destinations");
+            filtered.set(ModDataComponents.MAGNET_FILTERS, MagnetFilters.DEFAULT.edit(53, DIAMOND));
+            var inventory = other.getInventory();
+            for (int slot = 0; slot < inventory.items.size(); slot++) inventory.setItem(slot, new ItemStack(Items.STONE, 64));
+            inventory.setItem(1, new ItemStack(Items.DIAMOND, 62));
+            var overflow = drops(other, filtered, 5);
+            helper.assertTrue(inventory.countItem(Items.DIAMOND) == 64 && overflow.size() == 1
+                    && overflow.getFirst().getItem().getCount() == 3 && drops(other, filtered, 4).getFirst().getItem().getCount() == 4
+                    && storage.extract(key, 10, Actionable.SIMULATE, source) == 0, "rejected ME inserts never void overflow");
             tool.set(ModDataComponents.RAILGUN_SETTINGS, RailgunSettings.DEFAULT.withMagnetMode(RailgunSettings.MagnetMode.INVENTORY));
             helper.assertTrue(drops(player, tool, 3).isEmpty() && player.getInventory().countItem(Items.DIAMOND) == 3
                     && storage.extract(key, 10, Actionable.SIMULATE, source) == 0, "inventory only bypasses a working ME network");

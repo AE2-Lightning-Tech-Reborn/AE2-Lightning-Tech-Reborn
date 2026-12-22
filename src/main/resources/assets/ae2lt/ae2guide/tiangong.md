@@ -43,7 +43,7 @@ For valid breakable blocks, break time is calculated in whole ticks (zero-hardne
 
 ## Available Modules
 
-Tiangong accepts at most 1 of each compatible module directly. Linking it to a [Phase Device Workbench](devices-index.md) with a <ItemLink id="ae2lt:phase_module" /> switches it to phase-bank projection (which can also project other railgun modules and energy modules for Railgun form).
+Tiangong accepts two Compute and two Acceleration modules, and one of each other compatible module. Linking it to a [Phase Device Workbench](devices-index.md) with a <ItemLink id="ae2lt:phase_module" /> switches it to phase-bank projection. Melee modules do not require Railgun form.
 
 | Module | Effect |
 |--------|--------|
@@ -51,8 +51,28 @@ Tiangong accepts at most 1 of each compatible module directly. Linking it to a [
 | **Trident Form Module** | Unlocks Trident form |
 | **Mace Form Module** | Unlocks Mace form |
 | **Railgun Form Module** | Unlocks Railgun form (includes Overload Core functionality) |
+| **Overload Compute Module** | Up to +16 melee damage per module, in steps of 1 |
+| **Overload Acceleration Module** | Up to +5.0 melee speed per module, in steps of 0.1 |
+| **Overload / Multidimensional Execution Module** | Exclusive. Sets base melee damage to 300 / ∞ respectively. A bank with both projects Multidimensional |
+| **Energy Module** | One tier at a time: T1 / T2 / T3 provide 100M / 500M / 2,000M FE |
+| **Magnet Module** | Collects this device's own drops with separate pickup and ME filters |
 | **Enchantment Module** | Stores enchanted books and toggles individual enchantments in **Equipment Settings** |
 | **Phase Module** | Links to a Phase Device Workbench bank; mutually exclusive with other physical modules (keeps the Ultimate Overload Core) |
+
+### Melee and Execution
+
+Expand Compute or Acceleration in **Equipment Settings → Modules**. Click the number to enter a bonus or use the arrows to adjust it. Phases save both switches and values. Railgun form uses the same modules for chaining and charging instead of adding melee bonuses to shots.
+
+Turning execution off retains base damage: **332** with Overload and two maxed Compute modules, or maximum finite float damage through normal direct hits with Multidimensional. Execution mode is shared with Railgun form. Melee execution only affects the directly hit living target, not sweeps, thrown tridents or secondary damage.
+
+* **Overload** tracks health across healing in normal and forced modes. Percentage mode instead adds ordinary damage at the highest charge tier's rate (20% of max health by default). Each activation costs **20M FE**. With the default 1M FE buffer, install and charge an energy module first. Low power does not remove base damage.
+* **Multidimensional** triggers death immediately. Forced mode also removes non-player targets. No extra FE or percentage mode.
+
+### Magnet Filters
+
+Expand Magnet and edit the pickup and ME filters. Click a sample in your inventory, then a virtual slot; right-click to clear. Each 27-slot list matches item types and has its own allow/deny mode. Copy and swap change only slot contents. Both lists default to empty deny lists and are stored on the device.
+
+Rejected pickups stay on the ground. In ME-first mode, rejected ME items and network overflow go to inventory; excess stays on the ground. The magnet does not collect unrelated drops or XP.
 
 ### Enchantment Module
 

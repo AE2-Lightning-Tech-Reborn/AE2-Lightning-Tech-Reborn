@@ -15,6 +15,7 @@ import com.moakiee.ae2lt.tiangong.PhaseEnchantments;
 import com.moakiee.ae2lt.tiangong.PhaseStorage;
 import com.moakiee.ae2lt.tiangong.PhaseTooltip;
 import com.moakiee.ae2lt.tiangong.TiangongItem;
+import com.moakiee.ae2lt.tiangong.TiangongModuleStorage;
 import com.moakiee.ae2lt.tiangong.ToolSettings;
 import com.moakiee.ae2lt.util.EnergyText;
 import com.mojang.datafixers.util.Either;
@@ -32,6 +33,7 @@ import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
@@ -39,6 +41,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
+import net.neoforged.neoforge.client.event.GatherSkippedAttributeTooltipsEvent;
 import net.neoforged.neoforge.client.event.RenderTooltipEvent;
 
 @EventBusSubscriber(modid = AE2LightningTech.MODID, value = Dist.CLIENT)
@@ -70,6 +73,11 @@ public final class TiangongTooltip implements TooltipComponent, ClientTooltipCom
     @SubscribeEvent
     public static void register(RegisterClientTooltipComponentFactoriesEvent event) {
         event.register(TiangongTooltip.class, tooltip -> tooltip);
+    }
+
+    @SubscribeEvent
+    public static void skipFiniteDamage(GatherSkippedAttributeTooltipsEvent event) {
+        if (TiangongItem.infiniteMelee(event.getStack())) event.skipId(Item.BASE_ATTACK_DAMAGE_ID);
     }
 
     /** Keep the text version for consumers without support for custom tooltip components. */
@@ -231,7 +239,10 @@ public final class TiangongTooltip implements TooltipComponent, ClientTooltipCom
                 tr("label.form"), form.title(), PHASE, statusChip));
 
         var infoRows = new ArrayList<Row>();
-        if (form == Form.RAILGUN) {
+        if (TiangongItem.infiniteMelee(stack)) {
+            infoRows.add(new NoteRow(Component.translatable("ae2lt.phase.melee.infinite"), PURPLE, false));
+        }
+        if (form == Form.RAILGUN || TiangongModuleStorage.effective(stack).hasOverloadExecution()) {
             infoRows.add(new EnergyRow(tr("label.energy"),
                     RailgunEnergyBuffer.read(stack), RailgunEnergyBuffer.capacity(stack)));
         }
