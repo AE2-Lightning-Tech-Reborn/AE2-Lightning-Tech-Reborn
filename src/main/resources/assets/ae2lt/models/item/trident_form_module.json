@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "ae2lt:item/module_water_breathing"
+    "layer0": "ae2lt:item/trident_form_module"
   }
 }
