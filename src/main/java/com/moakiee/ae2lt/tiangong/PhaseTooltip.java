@@ -8,7 +8,6 @@ import java.util.Map;
 import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
@@ -34,6 +33,35 @@ public final class PhaseTooltip {
     private static final String TAG_BASE = "base";
     private static final String TAG_PRESET = "preset";
     private static final String TAG_PARTIAL = "partial";
+
+    public record EnchantEntry(Component name, int bonus) {}
+
+    public record ModuleEntry(Component name, int count, int storedBooks) {}
+
+    public record Snapshot(
+            boolean bound,
+            String baseName,
+            String presetName,
+            boolean partial,
+            List<EnchantEntry> ownedEnchants,
+            List<ModuleEntry> ownedModules,
+            List<EnchantEntry> sharedEnchants,
+            List<ModuleEntry> sharedModules,
+            MythicSummary mythic) {
+        public boolean hasOwned() {
+            return !ownedEnchants.isEmpty() || !ownedModules.isEmpty() || !bound && mythic != null;
+        }
+
+        public boolean hasShared() {
+            return !sharedEnchants.isEmpty() || !sharedModules.isEmpty() || bound && mythic != null;
+        }
+
+        public boolean hasDetails() {
+            return hasOwned() || hasShared();
+        }
+    }
+
+    public record MythicSummary(int strengthPercent, int sockets, List<Component> gems, List<Component> affixes) {}
 
     private PhaseTooltip() {}
 
@@ -85,18 +113,16 @@ public final class PhaseTooltip {
         ModDataComponents.PHASE_SUMMARY.set(stack, tag);
     }
 
-    private static MutableComponent enchantmentLine(ItemStack stack, Enchantment enchantment, int base, boolean active) {
+    private static EnchantEntry enchantment(ItemStack stack, Enchantment enchantment, int base, boolean active) {
         int level = active && ModDataComponents.MYTHIC_PLAN.has(stack) ? stack.getEnchantmentLevel(enchantment) : base;
-        var line = Component.literal("  ").append(enchantment.getFullname(level));
-        if (level > base) line.append(Component.literal(" (+" + (level - base) + ")").withStyle(ChatFormatting.GREEN));
-        return line;
+        return new EnchantEntry(enchantment.getFullname(level), Math.max(0, level - base));
     }
 
-    public static void append(ItemStack stack, List<Component> lines) {
+    public static Snapshot inspect(ItemStack stack) {
         boolean isTool = stack.getItem() instanceof TiangongItem;
         boolean isArmor = stack.getItem() instanceof BaseCelestweaveArmorItem;
         boolean isGun = stack.getItem() instanceof ElectromagneticRailgunItem;
-        if (!isTool && !isArmor && !isGun) return;
+        if (!isTool && !isArmor && !isGun) return null;
 
         var summary = ModDataComponents.PHASE_SUMMARY.get(stack);
         var owner = ModDataComponents.PHASE_OWNER.get(stack);
@@ -109,78 +135,94 @@ public final class PhaseTooltip {
             partial = summary.getBoolean(TAG_PARTIAL);
         }
 
-        // Owned section: local enchantments and physically installed modules (armor/railgun).
-        var ownedLines = new ArrayList<Component>();
-        var localEnchants = ModDataComponents.LOCAL_ENCHANTMENTS.getOrDefault(stack, Map.of());
-        var effectiveEnchants = PhaseEnchantments.effective(stack);
-        for (var entry : localEnchants.entrySet()) {
-            boolean active = effectiveEnchants.getOrDefault(entry.getKey(), 0) == entry.getValue();
-            ownedLines.add(enchantmentLine(stack, entry.getKey(), entry.getValue(), active).withStyle(ChatFormatting.GRAY));
-        }
-        var ownedModules = collectPhysicalModules(stack, isArmor, isGun);
-        var enchantModule = owner == null && effectiveEnchants.isEmpty()
+        if (owner != null && baseName.isEmpty()) baseName = owner.toString().substring(0, 8);
+        var ownedEnchants = new ArrayList<EnchantEntry>();
+        var sharedEnchants = new ArrayList<EnchantEntry>();
+        var local = ModDataComponents.LOCAL_ENCHANTMENTS.getOrDefault(stack, Map.of());
+        var effective = PhaseEnchantments.effective(stack);
+        local.forEach((enchant, level) -> ownedEnchants.add(enchantment(stack, enchant, level,
+                level.equals(effective.get(enchant)))));
+        effective.forEach((enchant, level) -> {
+            if (level > local.getOrDefault(enchant, 0)) {
+                sharedEnchants.add(enchantment(stack, enchant, level, true));
+            }
+        });
+
+        var physical = collectPhysicalModules(stack, isArmor, isGun);
+        var enchantModule = owner == null && effective.isEmpty()
                 ? ModuleInventory.enchantmentModule(stack) : ItemStack.EMPTY;
         int storedBooks = enchantModule.isEmpty() ? 0 : ModuleInventory.contents(enchantModule).size();
-        for (var entry : ownedModules.entrySet()) {
-            var line = Component.literal("  ")
-                    .append(entry.getKey().getDescription())
-                    .append(entry.getValue() > 1 ? " ×" + entry.getValue() : "");
-            if (storedBooks > 0 && entry.getKey() == ModItems.ENCHANTMENT_MODULE.get()) {
-                line.append(" · " + storedBooks + "/" + PhaseStorage.CAPACITY);
-            }
-            ownedLines.add(line.withStyle(ChatFormatting.GRAY));
-        }
-
-        // Shared section: effective shared enchantments, shared modules (beyond owned), mythic gems & affixes.
-        var sharedLines = new ArrayList<Component>();
-        for (var entry : effectiveEnchants.entrySet()) {
-            int eff = entry.getValue();
-            int loc = localEnchants.getOrDefault(entry.getKey(), 0);
-            if (eff > loc) {
-                sharedLines.add(enchantmentLine(stack, entry.getKey(), eff, true).withStyle(ChatFormatting.AQUA));
-            }
-        }
-        var sharedModules = collectSharedModules(stack, isArmor, ownedModules);
-        for (var entry : sharedModules.entrySet()) {
-            sharedLines.add(Component.literal("  ")
-                    .append(entry.getKey().getDescription())
-                    .append(entry.getValue() > 1 ? " ×" + entry.getValue() : "")
-                    .withStyle(ChatFormatting.AQUA));
-        }
-        if (ModDataComponents.MYTHIC_PLAN.has(stack) && ModItems.MYTHIC_MODULE != null) {
-            MythicIntegration.appendTooltipSummary(stack, sharedLines);
-        }
+        var ownedModules = new ArrayList<ModuleEntry>();
+        var sharedModules = new ArrayList<ModuleEntry>();
+        physical.forEach((item, count) -> ownedModules.add(new ModuleEntry(item.getDescription(), count,
+                item == ModItems.ENCHANTMENT_MODULE.get() ? storedBooks : 0)));
+        collectSharedModules(stack, isArmor, physical).forEach((item, count) ->
+                sharedModules.add(new ModuleEntry(item.getDescription(), count, 0)));
 
         if (owner == null) {
-            ownedLines.addAll(sharedLines);
-            if (!presetName.isEmpty()) {
-                var status = Component.translatable("ae2lt.phase.tooltip.phase_only", Component.literal(presetName));
-                if (partial) status.append(" · ").append(Component.translatable("ae2lt.phase.tooltip.partial_tag"));
-                ownedLines.add(status.withStyle(ChatFormatting.DARK_AQUA));
-            }
+            ownedEnchants.addAll(sharedEnchants);
+            ownedModules.addAll(sharedModules);
+            sharedEnchants.clear();
+            sharedModules.clear();
         }
-        if (!ownedLines.isEmpty()) {
-            lines.add(Component.translatable("ae2lt.phase.tooltip.owned").withStyle(ChatFormatting.GOLD));
-            lines.addAll(ownedLines);
-        }
+        var mythic = ModItems.MYTHIC_MODULE != null && ModDataComponents.MYTHIC_PLAN.has(stack)
+                ? MythicIntegration.projectionSummary(stack) : null;
+        return new Snapshot(owner != null, baseName, presetName, partial,
+                List.copyOf(ownedEnchants), List.copyOf(ownedModules),
+                List.copyOf(sharedEnchants), List.copyOf(sharedModules), mythic);
+    }
 
-        if (owner != null) {
+    public static void append(ItemStack stack, List<Component> lines) {
+        var info = inspect(stack);
+        if (info == null) return;
+        if (info.hasOwned() || !info.bound() && !info.presetName().isEmpty()) {
+            lines.add(Component.translatable("ae2lt.phase.tooltip.owned").withStyle(ChatFormatting.GOLD));
+            appendEntries(lines, info.ownedEnchants(), info.ownedModules(), ChatFormatting.GRAY);
+            if (!info.bound()) appendMythic(lines, info.mythic());
+        }
+        if (info.bound()) {
             lines.add(Component.translatable("ae2lt.phase.tooltip.shared").withStyle(ChatFormatting.AQUA));
-            var baseLabel = baseName.isEmpty() ? owner.toString().substring(0, 8) : baseName;
-            var phaseLabel = presetName.isEmpty()
-                    ? Component.translatable("ae2lt.phase.custom")
-                    : Component.literal(presetName);
-            var statusLine = Component.literal("  ")
-                    .append(Component.translatable("ae2lt.phase.tooltip.binding", baseLabel, phaseLabel));
-            if (partial) {
-                statusLine.append(" · ").append(Component.translatable("ae2lt.phase.tooltip.partial_tag"));
-            }
-            lines.add(statusLine.withStyle(ChatFormatting.DARK_AQUA));
-            lines.addAll(sharedLines);
-            lines.add(Component.literal("  ")
-                    .append(Component.translatable("ae2lt.phase.tooltip.station_only"))
+        }
+        if (info.bound() || !info.presetName().isEmpty()) {
+            var phase = info.presetName().isEmpty() ? Component.translatable("ae2lt.phase.custom")
+                    : Component.literal(info.presetName());
+            var status = info.bound() ? Component.literal("  ")
+                    .append(Component.translatable("ae2lt.phase.tooltip.binding", info.baseName(), phase))
+                    : Component.translatable("ae2lt.phase.tooltip.phase_only", phase);
+            if (info.partial()) status.append(" · ").append(Component.translatable("ae2lt.phase.tooltip.partial_tag"));
+            lines.add(status.withStyle(ChatFormatting.DARK_AQUA));
+        }
+        if (info.bound()) {
+            appendEntries(lines, info.sharedEnchants(), info.sharedModules(), ChatFormatting.AQUA);
+            appendMythic(lines, info.mythic());
+            lines.add(Component.literal("  ").append(Component.translatable("ae2lt.phase.tooltip.station_only"))
                     .withStyle(ChatFormatting.DARK_GRAY));
         }
+    }
+
+    private static void appendEntries(List<Component> lines, List<EnchantEntry> enchants,
+                                      List<ModuleEntry> modules, ChatFormatting color) {
+        for (var entry : enchants) {
+            var line = Component.literal("  ").append(entry.name());
+            if (entry.bonus() > 0) {
+                line.append(Component.literal(" (+" + entry.bonus() + ")").withStyle(ChatFormatting.GREEN));
+            }
+            lines.add(line.withStyle(color));
+        }
+        for (var entry : modules) {
+            var line = Component.literal("  ").append(entry.name());
+            if (entry.count() > 1) line.append(" ×" + entry.count());
+            if (entry.storedBooks() > 0) line.append(" · " + entry.storedBooks() + "/" + PhaseStorage.CAPACITY);
+            lines.add(line.withStyle(color));
+        }
+    }
+
+    private static void appendMythic(List<Component> lines, MythicSummary info) {
+        if (info == null) return;
+        lines.add(Component.literal("  ").append(PhaseSession.tr("tooltip.mythic_header", info.strengthPercent(),
+                info.gems().size(), info.sockets(), info.affixes().size())).withStyle(ChatFormatting.LIGHT_PURPLE));
+        for (var gem : info.gems()) lines.add(Component.literal("    ").append(gem).withStyle(ChatFormatting.AQUA));
+        for (var affix : info.affixes()) lines.add(Component.literal("    ").append(affix).withStyle(ChatFormatting.LIGHT_PURPLE));
     }
 
     private static Map<Item, Integer> collectPhysicalModules(ItemStack stack, boolean isArmor, boolean isGun) {

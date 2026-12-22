@@ -12,7 +12,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Predicate;
 
-import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
@@ -234,12 +233,17 @@ public final class MythicIntegration {
         return Component.literal(key);
     }
 
-    static Component moduleStatsLine(ItemStack module) {
-        if (module.isEmpty() || ModItems.MYTHIC_MODULE == null || !module.is(ModItems.MYTHIC_MODULE.get())) return Component.empty();
-        int level = ModDataComponents.MYTHIC_LEVEL.getOrDefault(module, 0);
-        int sockets = socketCount(module);
+    public record ModuleInfo(int strengthPercent, int sockets, int maxSockets, int gems, int capacity) {}
+
+    public static ModuleInfo moduleInfo(ItemStack module) {
+        int level = Mth.clamp(ModDataComponents.MYTHIC_LEVEL.getOrDefault(module, 0), 0, 4);
         int gems = (int) ModuleInventory.contents(module).stream().filter(MythicIntegration::isGem).count();
-        return tr("tip.mythic_stats", (level + 1) * 20, sockets, SLOTS, gems, PhaseStorage.CAPACITY);
+        return new ModuleInfo((level + 1) * 20, socketCount(module), SLOTS, gems, PhaseStorage.CAPACITY);
+    }
+
+    static Component moduleStatsLine(ItemStack module) {
+        var info = moduleInfo(module);
+        return tr("tip.mythic_stats", info.strengthPercent(), info.sockets(), info.maxSockets(), info.gems(), info.capacity());
     }
 
     static Component optionSummary(Gear gear, ToolSettings tool, String key, String value) {
@@ -453,14 +457,11 @@ public final class MythicIntegration {
         }
     }
 
-    /** Appends active shared mythic gem & affix summary lines into Tiangong / Railgun tooltips. */
-    static void appendTooltipSummary(ItemStack stack, List<Component> out) {
+    static PhaseTooltip.MythicSummary projectionSummary(ItemStack stack) {
         int sockets = SocketHelper.getSockets(stack);
-        int activeGems = 0;
         var gemNames = new ArrayList<Component>();
         var socketed = SocketHelper.getGems(stack);
         for (var gem : socketed.streamValidGems().toList()) {
-            activeGems++;
             gemNames.add(gem.gemStack().getHoverName());
         }
         var affixNames = new ArrayList<Component>();
@@ -473,20 +474,11 @@ public final class MythicIntegration {
                 affixNames.add(af.getName(true));
             }
         }
-        if (activeGems > 0 || !affixNames.isEmpty()) {
-            var tag = ModDataComponents.MYTHIC_PLAN.get(stack);
-            int percent = (Mth.clamp(tag != null ? tag.getInt(LEVEL) : 0, 0, 4) + 1) * 20;
-            int displaySockets = Math.max(sockets, activeGems);
-            out.add(Component.literal("  ")
-                    .append(tr("tooltip.mythic_header", percent, activeGems, displaySockets, affixNames.size()))
-                    .withStyle(ChatFormatting.LIGHT_PURPLE));
-            for (var g : gemNames) {
-                out.add(Component.literal("    ").append(g).withStyle(ChatFormatting.AQUA));
-            }
-            for (var a : affixNames) {
-                out.add(Component.literal("    ").append(a).withStyle(ChatFormatting.LIGHT_PURPLE));
-            }
-        }
+        if (gemNames.isEmpty() && affixNames.isEmpty()) return null;
+        var tag = ModDataComponents.MYTHIC_PLAN.get(stack);
+        int percent = (Mth.clamp(tag != null ? tag.getInt(LEVEL) : 0, 0, 4) + 1) * 20;
+        return new PhaseTooltip.MythicSummary(percent, Math.max(sockets, gemNames.size()),
+                List.copyOf(gemNames), List.copyOf(affixNames));
     }
 
     static void rows(PhaseSession s, PhaseRows menu) {
