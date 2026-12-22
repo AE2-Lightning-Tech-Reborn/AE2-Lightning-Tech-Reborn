@@ -18,9 +18,11 @@ import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.celestweave.state.CelestweaveModuleContainer;
+import com.moakiee.ae2lt.item.railgun.RailgunExecutionMode;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleEntries;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
 import com.moakiee.ae2lt.item.railgun.RailgunSettings;
+import com.moakiee.ae2lt.logic.railgun.OverloadExecutionService;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.tiangong.PhaseProfile.Setup;
@@ -136,6 +138,7 @@ public final class PhaseResolver {
         }
         var options = new LinkedHashMap<String, String>();
         if (gear.armor()) options.putAll(validateOptions(projected, registries, target.options(), missing));
+        else HandheldModules.retainPaused(target, options);
         if (target.options().keySet().stream().anyMatch(ModuleInventory::mythicOption)) {
             if (ModItems.MYTHIC_MODULE == null) missing.add(Component.literal("Apotheosis"));
             else options.putAll(MythicIntegration.resolve(gear, tool, target.options(), ModuleInventory.expanded(stock), missing));
@@ -244,6 +247,10 @@ public final class PhaseResolver {
             }
         } else {
             stack.set(ModDataComponents.PHASE_GUN, result.gun());
+            var previous = stack.getOrDefault(ModDataComponents.RAILGUN_SETTINGS, RailgunSettings.DEFAULT).executionMode();
+            var next = actual.gun().executionMode();
+            if (previous != next && (previous == RailgunExecutionMode.PERCENTAGE || next == RailgunExecutionMode.PERCENTAGE))
+                OverloadExecutionService.clearTrackedTargets(stack);
             stack.set(ModDataComponents.RAILGUN_SETTINGS, actual.gun());
         }
     }

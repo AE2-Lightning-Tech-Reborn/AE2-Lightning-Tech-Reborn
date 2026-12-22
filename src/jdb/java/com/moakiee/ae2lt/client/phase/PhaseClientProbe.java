@@ -789,18 +789,24 @@ public final class PhaseClientProbe {
             }
             case 42 -> {
                 if (screen == null) return;
+                if (screen.hit("check:LEGS:@flight/flight_inertia") || !screen.hit("module:LEGS:@flight"))
+                    finish(mc, "Flight group must start folded");
+                else next(6);
+            }
+            case 43 -> {
+                if (screen == null) return;
                 shot(mc, "armor_expanded");
                 if (!screen.hit("module:LEGS:@flight")) finish(mc, "Missing flight group");
                 else next(6);
             }
-            case 43 -> {
+            case 44 -> {
                 if (screen == null) return;
                 shot(mc, "armor_folded");
                 if (screen.hit("check:LEGS:@flight/flight_inertia") || !screen.hit("tab:PRESETS"))
                     finish(mc, "Folded group still exposes a clickable child");
                 else next(6);
             }
-            case 44 -> {
+            case 45 -> {
                 if (screen == null) return;
                 if (!screen.hit("newPreset")) finish(mc, "Cannot create an armor preset");
                 else next(6);

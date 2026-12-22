@@ -31,7 +31,7 @@ import com.moakiee.ae2lt.celestweave.module.SaturationSubmodule;
 import com.moakiee.ae2lt.item.railgun.RailgunExecutionMode;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
 import com.moakiee.ae2lt.item.railgun.RailgunSettings;
-import com.moakiee.ae2lt.logic.railgun.OverloadExecutionService;
+import com.moakiee.ae2lt.item.railgun.RailgunSettings.MagnetMode;
 import com.moakiee.ae2lt.logic.railgun.RailgunEnergyBuffer;
 import com.moakiee.ae2lt.menu.hub.DeviceHubDisplayRules;
 import com.moakiee.ae2lt.menu.hub.DeviceStatusModel;
@@ -146,9 +146,9 @@ final class PhaseRows {
             if (s.forgeIndex < 0) orders();
             return rows;
         }
-        if (!s.wheel) {
-            if (s.gear == Gear.TOOL && ctx.usable(Gear.TOOL)) priorities();
-            modules();
+        if (!s.wheel && s.gear == Gear.TOOL && ctx.usable(Gear.TOOL)) priorities();
+        for (var gear : List.of(Gear.TOOL, Gear.GUN)) {
+            if (ctx.usable(gear)) handheldModules(gear);
         }
         if (ModItems.MYTHIC_MODULE != null) {
             for (var gear : Gear.values()) {
@@ -648,43 +648,61 @@ final class PhaseRows {
         }
     }
 
-    private void modules() {
-        Gear gear = s.gear;
+    private void handheldModules(Gear gear) {
         var setup = ctx.current(gear);
-        if (!ctx.usable(gear)) return;
+        var gun = setup.gun();
         var stack = ctx.equipment.get(gear);
         if (MagnetDrops.installed(stack)) {
-            var mode = setup.gun().magnetMode();
             var magnet = ModItems.MAGNET_MODULE.get();
-            line(Page.MODULES, "modules", magnet, magnet.getDescription())
-                    .value(tr("magnet." + mode.getSerializedName())).hint(tr("magnet_hint"))
-                    .click(request -> setGun(setup.gun().withMagnetMode(mode.next()))).add();
-        }
-        if (gear == Gear.GUN || gear == Gear.TOOL && Form.of(stack) == Form.RAILGUN) {
-            var modules = RailgunModuleStorage.effective(stack);
-            var gun = setup.gun();
-            gun("sound", gun.soundEnabled(), gun.withSound(!gun.soundEnabled()));
-            gun("chain", gun.chainDamage(), gun.withChainDamage(!gun.chainDamage()));
-            gun("splash", gun.chargedSplash(), gun.withChargedSplash(!gun.chargedSplash()));
-            if (modules.hasEhvBeam()) gun("beam", gun.ehvBeamEnabled(), gun.withEhvBeam(!gun.ehvBeamEnabled()));
-            gun("pvp", gun.pvp(), gun.withPvp(!gun.pvp()));
-            if (com.moakiee.ae2lt.config.AE2LTCommonConfig.railgunTerrainDestructionEnabled()) {
-                gun("terrain", gun.terrainDestruction(), gun.withTerrain(!gun.terrainDestruction()));
-            } else {
-                line(Page.MODULES, "gun", Gear.GUN.item(), tr("summary.terrain")).hint(tr("terrain_disabled"))
-                        .check(false).state(-1).add();
+            boolean enabled = gun.magnetMode() != MagnetMode.OFF;
+            var member = new Switch(gear, HandheldModules.MAGNET, magnet.getDescription(), enabled);
+            moduleHeader(member, magnet, tr("magnet_hint"));
+            if (!s.wheel && s.gear == gear) {
+                var destination = HandheldModules.destination(setup);
+                var next = destination == MagnetMode.NETWORK ? MagnetMode.INVENTORY : MagnetMode.NETWORK;
+                line(Page.MODULES, "modules", magnet, tr("magnet.destination"))
+                        .module(member.id(), "destination").value(tr("magnet." + destination.getSerializedName()))
+                        .hint(tr("magnet_hint")).click(request -> ctx.edit(Map.of(gear,
+                                HandheldModules.magnet(setup, enabled, next)))).add();
             }
-            var mode = modules.hasMultidimensionalExecution()
-                    ? gun.executionMode().forMultidimensional() : gun.executionMode();
-            var next = mode.next(modules.hasOverloadExecution() && !modules.hasMultidimensionalExecution());
-            line(Page.MODULES, "gun", Gear.GUN.item(), tr("summary.execution"))
-                    .value(Component.translatable(mode.translationKey()))
-                    .hint(Component.translatable(mode.tooltipKey(gun.chargedSplash()))).click(request -> {
-                        if (!setGun(gun.withExecutionMode(next))) return false;
-                        if (gun.executionMode() == RailgunExecutionMode.PERCENTAGE || next == RailgunExecutionMode.PERCENTAGE)
-                            OverloadExecutionService.clearTrackedTargets(stack);
-                        return true;
-                    }).add();
+        }
+        if (gear == Gear.TOOL && Form.of(stack) != Form.RAILGUN) return;
+        var modules = RailgunModuleStorage.effective(stack);
+        if (modules.hasEhvBeam()) {
+            var beam = ModItems.RAILGUN_MODULE_EHV_BEAM.get();
+            moduleHeader(new Switch(gear, HandheldModules.BEAM, beam.getDescription(), gun.ehvBeamEnabled()), beam, tr("beam_hint"));
+        }
+        if (modules.hasAnyExecution()) {
+            boolean multi = modules.hasMultidimensionalExecution();
+            var item = multi ? ModItems.RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION.get() : ModItems.RAILGUN_MODULE_OVERLOAD_EXECUTION.get();
+            boolean enabled = gun.executionMode() != RailgunExecutionMode.OFF;
+            var member = new Switch(gear, HandheldModules.EXECUTION, item.getDescription(), enabled);
+            var mode = HandheldModules.execution(setup);
+            var selected = multi ? mode.forMultidimensional() : mode;
+            var current = enabled ? selected : RailgunExecutionMode.OFF;
+            moduleHeader(member, item, Component.translatable(current.tooltipKey(gun.chargedSplash())));
+            if (!s.wheel && s.gear == gear) {
+                var choices = multi ? List.of(RailgunExecutionMode.NORMAL, RailgunExecutionMode.FORCED)
+                        : List.of(RailgunExecutionMode.PERCENTAGE, RailgunExecutionMode.NORMAL, RailgunExecutionMode.FORCED);
+                line(Page.MODULES, "modules", item, Component.translatable("ae2lt.railgun.config.overload_execution_mode"))
+                        .module(member.id(), "mode").value(Component.translatable(selected.translationKey()))
+                        .hint(Component.translatable(selected.tooltipKey(gun.chargedSplash()))).click(request -> {
+                            int index = choices.indexOf(selected) + (request.position() < 0 ? -1 : 1);
+                            var next = choices.get(Math.floorMod(index, choices.size()));
+                            return ctx.edit(Map.of(gear, HandheldModules.execution(setup, enabled, next)));
+                        }).add();
+            }
+        }
+        if (s.wheel || s.gear != gear) return;
+        gun("sound", gun.soundEnabled(), gun.withSound(!gun.soundEnabled()));
+        gun("chain", gun.chainDamage(), gun.withChainDamage(!gun.chainDamage()));
+        gun("splash", gun.chargedSplash(), gun.withChargedSplash(!gun.chargedSplash()));
+        gun("pvp", gun.pvp(), gun.withPvp(!gun.pvp()));
+        if (com.moakiee.ae2lt.config.AE2LTCommonConfig.railgunTerrainDestructionEnabled()) {
+            gun("terrain", gun.terrainDestruction(), gun.withTerrain(!gun.terrainDestruction()));
+        } else {
+            line(Page.MODULES, "gun", Gear.GUN.item(), tr("summary.terrain")).hint(tr("terrain_disabled"))
+                    .check(false).state(-1).add();
         }
     }
 
@@ -693,7 +711,6 @@ final class PhaseRows {
         switch (name) {
             case "chain" -> line.hint(Component.translatable("ae2lt.railgun.config.chain_damage.tooltip"));
             case "splash" -> line.hint(Component.translatable("ae2lt.railgun.config.charged_splash.tooltip"));
-            case "beam" -> line.hint(tr("beam_hint"));
         }
         line.check(on).state(on ? 1 : 0).click(r -> setGun(next)).add();
     }
@@ -714,17 +731,21 @@ final class PhaseRows {
         if (!s.wheel && s.gear == member.gear()) rows.add(row);
     }
 
+    private void moduleHeader(Switch member, Item item, Component hint) {
+        var header = line(Page.MODULES, "modules", item, member.name())
+                .module(member.id(), "").hint(hint).click(request -> {
+                    var toggle = ctx.toggle(List.of(member.id()), switches);
+                    return toggle.possible() && ctx.edit(toggle.changes());
+                });
+        effect(member, header);
+    }
+
     private void armorModule(Gear gear, ItemStack stack, CelestweaveArmorState.InstalledSubmodule installed) {
         var sub = installed.submodule();
         String family = PhaseProjection.family(sub.id());
         var member = new Switch(gear, "@" + family, sub.name(), CelestweaveArmorState.isSubmoduleEnabled(stack, sub));
         if (switches.containsKey(member.id())) return;
-        var header = line(Page.MODULES, "modules", installed.stack().getItem(), member.name())
-                .module(member.id(), "").hint(sub.description()).click(request -> {
-                    var toggle = ctx.toggle(List.of(member.id()), switches);
-                    return toggle.possible() && ctx.edit(toggle.changes());
-                });
-        effect(member, header);
+        moduleHeader(member, installed.stack().getItem(), sub.description());
         if (s.wheel || gear != s.gear) return;
         var configs = sub.getConfigs(stack);
         for (var option : sub.getConfigUI(stack)) {
@@ -891,7 +912,15 @@ final class PhaseRows {
                 break;
             }
         }
-        if (key.startsWith("@")) return prefix.copy().append(" · ").append(Component.literal(key.substring(1)));
+        if (key.startsWith("@")) {
+            var name = switch (key) {
+                case HandheldModules.MAGNET -> ModItems.MAGNET_MODULE.get().getDescription();
+                case HandheldModules.BEAM -> ModItems.RAILGUN_MODULE_EHV_BEAM.get().getDescription();
+                case HandheldModules.EXECUTION -> tr("summary.execution");
+                default -> Component.literal(key.substring(1));
+            };
+            return prefix.copy().append(" · ").append(name);
+        }
         if (key.startsWith("affix/")) {
             return prefix.copy().append(" · ").append(ModItems.MYTHIC_MODULE != null
                     ? MythicIntegration.affixLabel(target, key, 1) : Component.literal(key.substring(6)));
@@ -1076,6 +1105,7 @@ final class PhaseRows {
             for (var entry : setup.options().entrySet()) {
                 String key = entry.getKey();
                 String value = entry.getValue();
+                if (key.equals(HandheldModules.DESTINATION) || key.equals(HandheldModules.MODE)) continue;
                 if (ModuleInventory.mythicOption(key)) {
                     var label = ModItems.MYTHIC_MODULE != null
                             ? MythicIntegration.optionSummary(gear, setup.tool(), key, value)

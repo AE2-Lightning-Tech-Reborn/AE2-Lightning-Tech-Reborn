@@ -241,13 +241,29 @@ final class MagnetChecks {
         var session = new PhaseSession(player, null, false);
         session.context = new PhaseActions(player, player.getUUID(), bank);
         session.gear = Gear.TOOL;
-        for (var expected : List.of(RailgunSettings.MagnetMode.INVENTORY, RailgunSettings.MagnetMode.OFF)) {
-            var row = new PhaseRows(session).build().stream().filter(entry -> entry.page() == PhasePackets.Page.MODULES
-                    && entry.icon() == ModItems.MAGNET_MODULE.get()).findFirst().orElseThrow();
-            helper.assertTrue(session.actions.get(row.action()).test(null), "cycle magnet in G");
+        var press = new PhasePackets.Request(PhasePackets.START, 0, false, "", 0);
+        for (var expected : List.of(RailgunSettings.MagnetMode.OFF, RailgunSettings.MagnetMode.INVENTORY,
+                RailgunSettings.MagnetMode.OFF)) {
+            session.actions.clear();
+            var rows = new PhaseRows(session).build().stream().filter(entry -> entry.page() == PhasePackets.Page.MODULES
+                    && entry.icon() == ModItems.MAGNET_MODULE.get()).toList();
+            var header = rows.getFirst();
+            var destination = rows.getLast();
+            helper.assertTrue(rows.size() == 2 && header.moduleId().equals("TOOL:@magnet") && header.optionKey().isEmpty()
+                    && header.value() == null && header.check() >= 0 && header.moduleId().equals(destination.moduleId())
+                    && destination.optionKey().equals("destination") && destination.value() != null && destination.check() < 0,
+                    "magnet power and destination use the same module group");
+            if (header.check() == 0) {
+                helper.assertTrue(session.actions.get(destination.action()).test(press), "preset inventory while off");
+                PhaseRuntime.refresh(player);
+                helper.assertTrue(!drops(player, tool, 2).isEmpty(), "changing the target does not enable the magnet");
+            }
+            helper.assertTrue(session.actions.get(header.action()).test(press), "toggle magnet in G");
             PhaseRuntime.refresh(player);
             helper.assertTrue(tool.get(ModDataComponents.RAILGUN_SETTINGS).magnetMode() == expected, "mode " + expected);
         }
+        helper.assertTrue(HandheldModules.destination(session.context.current(Gear.TOOL)) == RailgunSettings.MagnetMode.INVENTORY,
+                "turning off remembers the configured target");
         helper.assertTrue(!drops(player, tool, 2).isEmpty() && drops(player, gun, 2).isEmpty(), "independent per-device switch");
         for (int slot = 0; slot < inventory.items.size(); slot++) inventory.setItem(slot, new ItemStack(Items.STONE, 64));
         inventory.setItem(1, new ItemStack(Items.DIAMOND, 62));

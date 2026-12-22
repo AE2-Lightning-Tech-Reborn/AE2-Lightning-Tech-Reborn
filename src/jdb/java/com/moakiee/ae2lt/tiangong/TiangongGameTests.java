@@ -50,6 +50,7 @@ import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.grid.FrequencySecurityLevel;
 import com.moakiee.ae2lt.grid.WirelessFrequency;
 import com.moakiee.ae2lt.grid.WirelessFrequencyManager;
+import com.moakiee.ae2lt.item.railgun.RailgunExecutionMode;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
 import com.moakiee.ae2lt.item.railgun.RailgunSettings;
 import com.moakiee.ae2lt.item.railgun.RailgunStructuralCore;
@@ -583,6 +584,61 @@ public final class TiangongGameTests {
         menu.broadcastChanges();
         menu.navigate("library", 0);
         return menu;
+    }
+
+    @GameTest(template = "empty")
+    public static void handheldModuleSwitchesAndOptions(GameTestHelper helper) {
+        var player = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.randomUUID(), "HandModuleQA"));
+        var gun = equippedWithCore(Gear.GUN);
+        var storage = RailgunModuleStorage.INSTANCE;
+        helper.assertTrue(storage.installOne(gun, ModItems.RAILGUN_MODULE_OVERLOAD_EXECUTION.toStack())
+                && storage.installOne(gun, ModItems.RAILGUN_MODULE_EHV_BEAM.toStack())
+                && storage.installOne(gun, ModItems.MAGNET_MODULE.toStack()), "install three adjustable gun modules");
+        player.setItemInHand(InteractionHand.MAIN_HAND, gun);
+        var session = new PhaseSession(player, null, false);
+        var bank = PhaseStorage.get(player).own(player);
+        session.context = new PhaseActions(player, player.getUUID(), bank);
+        var press = new PhasePackets.Request(PhasePackets.START, 0, false, "", 0);
+        java.util.function.BiFunction<String, String, PhasePackets.Row> find = (family, key) -> {
+            session.actions.clear();
+            return new PhaseRows(session).build().stream().filter(row -> row.page() == PhasePackets.Page.MODULES
+                    && row.moduleId().equals("GUN:@" + family) && row.optionKey().equals(key)).findFirst().orElseThrow();
+        };
+        var power = find.apply("execution", "");
+        helper.assertTrue(power.check() == 1 && session.actions.get(power.action()).test(press), "turn execution off");
+        var mode = find.apply("execution", "mode");
+        helper.assertTrue(mode.value() != null && session.actions.get(mode.action()).test(press), "adjust the paused mode");
+        PhaseRuntime.refresh(player);
+        helper.assertTrue(gun.get(ModDataComponents.RAILGUN_SETTINGS).executionMode() == RailgunExecutionMode.OFF,
+                "adjusting the mode does not turn on execution");
+        var beam = find.apply("ehv_beam", "");
+        helper.assertTrue(beam.check() == 0 && session.actions.get(beam.action()).test(press), "enable the beam independently");
+        var paused = session.context.current(Gear.GUN);
+        var saved = PhaseProfile.Setup.CODEC.encodeStart(com.mojang.serialization.JsonOps.INSTANCE, paused).getOrThrow();
+        var restored = PhaseProfile.Setup.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE, saved).getOrThrow();
+        helper.assertTrue(HandheldModules.execution(restored) == RailgunExecutionMode.FORCED && restored.gun().ehvBeamEnabled(),
+                "a phase keeps the preconfigured mode across other toggles and save/load");
+        var resume = find.apply("execution", "");
+        helper.assertTrue(resume.check() == 0 && session.actions.get(resume.action()).test(press), "resume execution");
+        PhaseRuntime.refresh(player);
+        var settings = gun.get(ModDataComponents.RAILGUN_SETTINGS);
+        helper.assertTrue(settings.executionMode() == RailgunExecutionMode.FORCED && settings.ehvBeamEnabled(),
+                "restored mode and independent beam switch are effective");
+        session.context.profile.groups.put("Switches", List.of("GUN:@magnet", "GUN:@ehv_beam"));
+        helper.assertTrue(session.context.profile.assignShortcut("s:GUN:@magnet", 0), "pin magnet to the first wheel slot");
+        var wheel = new PhaseSession(player, null, true);
+        wheel.context = session.context;
+        var shortcut = new PhaseRows(wheel).build().getFirst();
+        helper.assertTrue(shortcut.icon() == ModItems.MAGNET_MODULE.get() && shortcut.click() != null
+                && wheel.actions.get(shortcut.action()).test(press)
+                && session.context.current(Gear.GUN).gun().magnetMode() == RailgunSettings.MagnetMode.OFF,
+                "the wheel toggles the module, not its destination");
+        var group = new PhaseRows(session).build().stream().filter(row -> row.page() == PhasePackets.Page.GROUPS
+                && row.title().getString().startsWith("Switches")).findFirst().orElseThrow();
+        helper.assertTrue(session.actions.get(group.action()).test(press)
+                && session.context.current(Gear.GUN).gun().magnetMode() == RailgunSettings.MagnetMode.NETWORK
+                && session.context.current(Gear.GUN).gun().ehvBeamEnabled(), "group enables both independent switches");
+        helper.succeed();
     }
 
     @GameTest(template = "empty")

@@ -255,7 +255,7 @@ final class PhaseList {
                             boolean unfiltered, int left, int top, int width) {
         boolean header = row == module.header();
         boolean pending = !header && module.header().check() == 0;
-        boolean fold = header && module.count() > 1;
+        boolean fold = header && module.count() > 0;
         String id = header ? row.moduleId() : row.moduleId() + "/" + row.optionKey();
         boolean light = ui.row(graphics, left, top, width, ROW, false, header ? row.state() : 0);
         int color = light ? PhaseUi.INK : PhaseUi.TEXT;

@@ -269,6 +269,10 @@ public final class PhaseActions {
                 continue;
             }
             if (key.startsWith("@")) {
+                if (!gear.armor()) {
+                    changes.put(gear, HandheldModules.toggle(old, key, enable));
+                    continue;
+                }
                 var options = new LinkedHashMap<>(old.options());
                 options.put(PhaseProjection.family(key.substring(1)), Boolean.toString(enable));
                 changes.put(gear, new Setup(old.tool(), old.modules(), options, old.gun()));

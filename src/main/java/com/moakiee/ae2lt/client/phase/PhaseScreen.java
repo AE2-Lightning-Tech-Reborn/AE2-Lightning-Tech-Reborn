@@ -535,7 +535,6 @@ final class PhaseScreen extends Screen {
         boolean result = (view.failed() || statusTicks > 0) && !view.status().getString().isBlank();
         boolean failed = note != null || result && view.failed();
         var status = note != null ? note : result ? view.status() : page == Page.MINING ? tr("ui.formula")
-                : page == Page.MODULES && view.rows().stream().anyMatch(row -> row.section().equals("gun")) ? tr("footer_gun")
                 : tr("footer_" + page.name().toLowerCase(Locale.ROOT));
         int line = top + panelHeight - 23;
         int color = failed ? ui.error : result ? 0xff245f3e : ui.dark;
