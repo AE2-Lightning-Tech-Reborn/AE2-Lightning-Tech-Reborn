@@ -171,7 +171,7 @@ public final class MythicIntegration {
         return RarityRegistry.byOrdinal(ordinal);
     }
 
-    private static ItemStack gemStackFromId(String id) {
+    static ItemStack gemStack(String id) {
         if (id == null) return ItemStack.EMPTY;
         int split = id.lastIndexOf('@');
         if (split <= 0 || !id.substring(split + 1).matches("[0-9]+")) return ItemStack.EMPTY;
@@ -179,7 +179,13 @@ public final class MythicIntegration {
         if (key == null) return ItemStack.EMPTY;
         var holder = GemRegistry.INSTANCE.holder(key);
         if (!holder.isBound()) return ItemStack.EMPTY;
-        var rarity = rarityByOrdinal(Integer.parseInt(id.substring(split + 1)));
+        int ordinal;
+        try {
+            ordinal = Integer.parseInt(id.substring(split + 1));
+        } catch (NumberFormatException invalid) {
+            return ItemStack.EMPTY;
+        }
+        var rarity = rarityByOrdinal(ordinal);
         if (!rarity.isBound()) return ItemStack.EMPTY;
         return GemRegistry.createGemStack(holder.get(), rarity.get());
     }
@@ -189,7 +195,7 @@ public final class MythicIntegration {
     }
 
     private static GemInstance gem(Item form, String id, int slot) {
-        var gemStack = gemStackFromId(id);
+        var gemStack = gemStack(id);
         if (gemStack.isEmpty()) return null;
         var instance = GemInstance.socketed(category(form), gemStack);
         return instance.isValid() ? instance : null;
@@ -218,7 +224,7 @@ public final class MythicIntegration {
 
     static Component gemLabel(String id) {
         if (id == null) return Component.empty();
-        var stack = gemStackFromId(id);
+        var stack = gemStack(id);
         return stack.isEmpty() ? Component.literal(id) : stack.getHoverName();
     }
 
@@ -562,11 +568,11 @@ public final class MythicIntegration {
             if (!config.containsKey(key)) continue;
             String id = config.get(key);
             var instance = gem(form, id, i);
-            var name = stock.stream().filter(MythicIntegration::isGem).filter(g -> gemId(g).equals(id))
-                    .findFirst().map(ItemStack::getHoverName).orElse(Component.literal(id));
+            var name = instance == null ? gemLabel(id) : instance.gemStack().getHoverName();
             var label = Component.literal((i + 1) + " · ").append(name);
             if (instance == null) label.append(" · ").append(tr("paused"));
-            menu.line(Page.MYTHIC, "sockets", Adventure.Items.GEM.get(), label).hint(tr("gem_remove"))
+            menu.line(page, "sockets", Adventure.Items.GEM.get(), label).optionKey(id)
+                    .hint(instance == null ? Component.empty() : instance.getSocketBonusTooltip())
                     .state(instance == null ? 0 : 1).button("remove", r -> edit(s, setup, key, null)).add();
         }
 
@@ -601,7 +607,8 @@ public final class MythicIntegration {
                         .append(groupName).append(" ×" + stacks.stream().mapToInt(ItemStack::getCount).sum())
                         .append(" (" + distinctRarities.size() + ")");
                 if (!anyCompatible) title.append(" · ").append(tr("unsupported"));
-                menu.line(page, "gems", representative.getItem(), title).hint(tr("gem_group_hint"))
+                menu.line(page, "gems", representative.getItem(), title).optionKey(gemId(representative))
+                        .hint(tr("gem_group_hint"))
                         .state(anyCompatible ? (expanded ? 1 : 0) : -1)
                         .click(r -> {
                             s.expandedGemType = expanded ? "" : typeKey;
@@ -633,9 +640,8 @@ public final class MythicIntegration {
                 var prefix = distinctRarities.size() > 1 ? "  " : "";
                 var title = Component.literal(prefix).append(original.getHoverName()).append(" ×" + total);
                 if (instance == null) title.append(" · ").append(knownGem(id, 0) ? tr("paused") : tr("unsupported"));
-                var hint = tr("gem_hint").copy();
-                if (instance != null) hint.append("\n").append(instance.getSocketBonusTooltip());
-                var line = menu.line(page, "gems", original.getItem(), title).hint(hint)
+                var line = menu.line(page, "gems", original.getItem(), title).optionKey(id)
+                        .hint(instance == null ? Component.empty() : instance.getSocketBonusTooltip())
                         .state(instance == null ? -1 : 0);
                 if (add != null && !full) line.button("socket_gem", add);
                 if (add != null && full) for (int n = 1; n <= sockets; n++) line.menu("slot", n, add);

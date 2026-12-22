@@ -202,7 +202,7 @@ final class PhaseList {
                 || row.buttons().stream().anyMatch(action -> action.label().equals("manage"));
         boolean gun = row.page() == Page.MODULES && row.section().equals("gun");
         ui.area("row:" + name, left, top, width, ROW, actionable && !gun ? () -> click(row) : null, tip);
-        graphics.renderItem(row.icon().getDefaultInstance(), left + 4, top + 2);
+        graphics.renderItem(row.iconStack(), left + 4, top + 2);
         int right = left + width - 3;
         int textLeft = left + 23;
         if (gun && row.value() != null) {
@@ -214,7 +214,7 @@ final class PhaseList {
         if (row.buttons().stream().anyMatch(Button::menu)) {
             int anchor = right - 18;
             ui.button(graphics, "menu:" + name, anchor, top + 2, 18, Component.literal("…"), false,
-                    () -> screen.menu(row, anchor, top + ROW), tr("ui.more"));
+                    () -> screen.menu(row, anchor, top + ROW), tr(row.section().equals("gems") ? "gem_hint" : "ui.more"));
             right = anchor - 3;
         }
         if (row.move() >= 0) {

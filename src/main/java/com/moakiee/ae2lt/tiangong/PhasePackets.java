@@ -12,11 +12,14 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.network.NetworkDirection;
 import net.minecraftforge.network.NetworkEvent;
 import net.minecraftforge.network.simple.SimpleChannel;
+
+import com.moakiee.ae2lt.registry.ModItems;
 
 public final class PhasePackets {
     private PhasePackets() {}
@@ -68,6 +71,7 @@ public final class PhasePackets {
      * @param click   the row's own action, or null
      * @param toggle  action of the checkbox when it differs from {@code click}, else -1
      * @param move    reorder action taking a signed distance in {@code position}, or -1
+     * @param optionKey module setting key, or {@code gemId@rarity} for mythic gem icons
      */
     public record Row(Page page, String section, Item icon, Component title, Component hint, int state, int check,
                       @Nullable Button click, int toggle, int move, List<Button> buttons,
@@ -85,6 +89,14 @@ public final class PhasePackets {
 
         public int action() {
             return click == null ? -1 : click.action();
+        }
+
+        public ItemStack iconStack() {
+            if (page == Page.MYTHIC && !optionKey.isEmpty() && ModItems.MYTHIC_MODULE != null) {
+                var gem = MythicIntegration.gemStack(optionKey);
+                if (!gem.isEmpty()) return gem;
+            }
+            return icon.getDefaultInstance();
         }
 
         private void write(FriendlyByteBuf buf) {
