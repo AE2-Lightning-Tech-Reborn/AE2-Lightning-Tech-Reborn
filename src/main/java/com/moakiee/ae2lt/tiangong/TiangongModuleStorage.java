@@ -49,6 +49,7 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
     public boolean installOne(ItemStack device, ItemStack candidate) {
         if (!canInstallOne(device, candidate)) return false;
         if (candidate.is(ModItems.ENCHANTMENT_MODULE.get())) return ModuleInventory.install(device, candidate);
+        if (ModuleInventory.mythic(candidate)) MythicIntegration.seal(device);
         var entries = new ArrayList<>(ModDataComponents.TIANGONG_MODULES
                 .getOrDefault(device, TiangongModuleEntries.EMPTY).copies());
         entries.add(candidate.copyWithCount(1));
@@ -71,6 +72,7 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
             else entry.shrink(1);
             ModDataComponents.TIANGONG_MODULES.set(device, new TiangongModuleEntries(entries));
             PhaseRuntime.clear(device);
+            if (ModuleInventory.mythic(removed)) MythicIntegration.restore(device);
             return removed;
         }
         return ItemStack.EMPTY;
@@ -89,6 +91,7 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
             entries.remove(index);
             ModDataComponents.TIANGONG_MODULES.set(device, new TiangongModuleEntries(entries));
             PhaseRuntime.clear(device);
+            if (ModuleInventory.mythic(entry)) MythicIntegration.restore(device);
             return entry;
         }
         return ItemStack.EMPTY;

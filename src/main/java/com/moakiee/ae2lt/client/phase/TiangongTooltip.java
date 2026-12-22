@@ -334,17 +334,17 @@ public final class TiangongTooltip implements TooltipComponent, ClientTooltipCom
             List<Row> rows, PhaseTooltip.Snapshot snapshot, boolean details) {
         if (snapshot.hasOwned()) {
             appendSection(rows, false, snapshot.ownedModules(), snapshot.ownedEnchants(),
-                    snapshot.bound() ? null : snapshot.mythic(), details);
+                    snapshot.bound() ? null : snapshot.mythic(), details, snapshot.equipmentBook(), snapshot.sealedMythic());
         }
         if (snapshot.hasShared()) {
             if (snapshot.hasOwned() && details) rows.add(SpacerRow.SMALL);
-            appendSection(rows, true, snapshot.sharedModules(), snapshot.sharedEnchants(), snapshot.mythic(), details);
+            appendSection(rows, true, snapshot.sharedModules(), snapshot.sharedEnchants(), snapshot.mythic(), details, false, false);
         }
     }
 
     private static void appendSection(List<Row> rows, boolean shared, List<PhaseTooltip.ModuleEntry> modules,
                                       List<PhaseTooltip.EnchantEntry> enchants, PhaseTooltip.MythicSummary mythic,
-                                      boolean details) {
+                                      boolean details, boolean equipmentBook, boolean sealedMythic) {
         var chips = new ArrayList<Chip>();
         if (!modules.isEmpty()) {
             chips.add(new Chip(tr("chip.modules", totalCount(modules)),
@@ -358,6 +358,12 @@ public final class TiangongTooltip implements TooltipComponent, ClientTooltipCom
         }
         var title = Component.translatable(shared ? "ae2lt.phase.tooltip.shared" : "ae2lt.phase.tooltip.owned");
         rows.add(new ChipRow(title, shared ? PHASE : GOLD, chips));
+        if (equipmentBook) {
+            rows.add(new NoteRow(Component.translatable("ae2lt.phase.sealed_book"), GOLD, false));
+        }
+        if (sealedMythic) {
+            rows.add(new NoteRow(Component.translatable("ae2lt.phase.sealed_mythic"), MUTED, false));
+        }
         if (!details) return;
         appendEnchantEntries(rows, enchants, shared ? PHASE : MUTED);
         appendModuleEntries(rows, modules, shared ? PHASE : TITLE);

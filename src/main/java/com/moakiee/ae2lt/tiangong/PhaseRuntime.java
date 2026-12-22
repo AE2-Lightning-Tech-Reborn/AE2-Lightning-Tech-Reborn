@@ -130,6 +130,7 @@ public final class PhaseRuntime {
             if (stack.isEmpty()) continue;
             PhaseEnchantments.migrate(stack);
             if (!gear.hasCore(stack)) {
+                if (ModDataComponents.PHASE_OWNER.has(stack)) ModuleInventory.syncLinked(stack, List.of());
                 if (last != null || ModDataComponents.PHASE_ENCHANTMENTS.has(stack) || ModDataComponents.PHASE_SUMMARY.has(stack)
                         || ModDataComponents.PHASE_ARMOR.has(stack) || ModDataComponents.PHASE_GUN.has(stack)
                         || ModDataComponents.TIANGONG.has(stack) || ModDataComponents.MYTHIC_PLAN.has(stack)) {
@@ -156,6 +157,7 @@ public final class PhaseRuntime {
             }
             var bank = owner == null ? store.own(player) : store.access(player, owner, true);
             if (bank == null) {
+                ModuleInventory.syncLinked(stack, List.of());
                 if (ModDataComponents.PHASE_ENCHANTMENTS.has(stack) || ModDataComponents.PHASE_SUMMARY.has(stack)) clear(stack);
                 if (cache != null) cache.remove(gear);
                 continue;
@@ -176,6 +178,7 @@ public final class PhaseRuntime {
                     && Objects.equals(last.physical(), physical) && Objects.equals(last.core(), core)
                     && ModDataComponents.PHASE_ENCHANTMENTS.has(stack)) continue;
             List<ItemStack> stock = owner == null ? ModuleInventory.installed(stack) : bank.originals;
+            if (owner != null) ModuleInventory.syncLinked(stack, stock);
             Map<Enchantment, Integer> books = owner == null ? ModuleInventory.availableBooks(stock) : PhaseEnchantments.books(stock);
             var result = PhaseResolver.resolve(player.level().registryAccess(), gear, stack, desired, stock, books);
             PhaseResolver.publish(player.level().registryAccess(), gear, stack, result);

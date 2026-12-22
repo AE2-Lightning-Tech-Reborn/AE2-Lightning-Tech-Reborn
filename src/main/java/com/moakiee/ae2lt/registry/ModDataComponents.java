@@ -179,6 +179,11 @@ public final class ModDataComponents {
     public static final ComponentKey<Map<Enchantment, Integer>> LOCAL_ENCHANTMENTS = enchantmentMapKey(
             TAG_PREFIX + "local_enchantments");
 
+    public static final ComponentKey<Map<Enchantment, Integer>> SEALED_ENCHANTMENTS = enchantmentMapKey(
+            TAG_PREFIX + "sealed_enchantments");
+
+    public static final ComponentKey<CompoundTag> SEALED_MYTHIC = compoundKey(TAG_PREFIX + "sealed_mythic");
+
     public static final ComponentKey<Map<Enchantment, Integer>> PHASE_ENCHANTMENTS = enchantmentMapKey(
             TAG_PREFIX + "phase_enchantments");
 

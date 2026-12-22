@@ -132,10 +132,42 @@ public final class PhaseEnchantments {
         return stack.getItem() instanceof BaseCelestweaveArmorItem || stack.getItem() instanceof ElectromagneticRailgunItem;
     }
 
-    /** The tool, and gear with an enchantment module, keep their enchantments in the module's component. */
+    static void seal(ItemStack stack) {
+        if (ModDataComponents.SEALED_ENCHANTMENTS.has(stack)) return;
+        var original = tagEnchantments(stack);
+        ModDataComponents.SEALED_ENCHANTMENTS.set(stack, original);
+        if (!original.isEmpty()) EnchantmentHelper.setEnchantments(Map.of(), stack);
+    }
+
+    static void restore(ItemStack stack) {
+        if (!ModDataComponents.SEALED_ENCHANTMENTS.has(stack)) return;
+        var original = ModDataComponents.SEALED_ENCHANTMENTS.getOrDefault(stack, Map.of());
+        ModDataComponents.SEALED_ENCHANTMENTS.remove(stack);
+        ModDataComponents.PHASE_ENCHANTMENTS.remove(stack);
+        if (!original.isEmpty()) EnchantmentHelper.setEnchantments(original, stack);
+    }
+
+    public static Map<Enchantment, Integer> equipmentBook(ItemStack stack) {
+        return ModDataComponents.SEALED_ENCHANTMENTS.getOrDefault(stack, Map.of());
+    }
+
+    static Map<Enchantment, Integer> withEquipmentBook(ItemStack stack, List<ItemStack> stock, Map<Enchantment, Integer> books) {
+        var original = ModDataComponents.SEALED_ENCHANTMENTS.has(stack)
+                ? ModDataComponents.SEALED_ENCHANTMENTS.getOrDefault(stack, Map.of())
+                : tagEnchantments(stack);
+        if (original.isEmpty() || stock.stream().noneMatch(item -> item.is(ModItems.ENCHANTMENT_MODULE.get()))) return books;
+        Map<Enchantment, Integer> combined = null;
+        for (var entry : original.entrySet()) {
+            if (books.getOrDefault(entry.getKey(), 0) >= entry.getValue()) continue;
+            if (combined == null) combined = new LinkedHashMap<>(books);
+            combined.merge(entry.getKey(), entry.getValue(), Math::max);
+        }
+        return combined == null ? books : Map.copyOf(combined);
+    }
+
     public static void migrate(ItemStack stack) {
-        if (!(stack.getItem() instanceof TiangongItem) && !(legacy(stack) && ModDataComponents.LOCAL_ENCHANTMENTS.has(stack)))
-            return;
+        if (ModDataComponents.SEALED_ENCHANTMENTS.has(stack) || !ModDataComponents.LOCAL_ENCHANTMENTS.has(stack)) return;
+        if (!(stack.getItem() instanceof TiangongItem) && !legacy(stack)) return;
         var old = tagEnchantments(stack);
         if (!old.isEmpty()) {
             var merged = new LinkedHashMap<>(ModDataComponents.LOCAL_ENCHANTMENTS.getOrDefault(stack, Map.of()));
@@ -150,6 +182,9 @@ public final class PhaseEnchantments {
         if (gear != null && !gear.hasCore(stack)) return Map.of();
         var source = ModDataComponents.PHASE_ENCHANTMENTS.getOrDefault(stack,
                 ModDataComponents.LOCAL_ENCHANTMENTS.getOrDefault(stack, Map.of()));
+        if (gear == Gear.TOOL && source.isEmpty() && !ModDataComponents.SEALED_ENCHANTMENTS.has(stack)) {
+            source = tagEnchantments(stack);
+        }
         if (stack.getItem() instanceof ElectromagneticRailgunItem
                 || stack.getItem() instanceof TiangongItem && Form.of(stack) == Form.RAILGUN) {
             var result = new LinkedHashMap<Enchantment, Integer>();
@@ -183,7 +218,8 @@ public final class PhaseEnchantments {
 
     public static boolean managed(ItemStack stack) {
         return stack.getItem() instanceof TiangongItem || stack.is(ModItems.ENCHANTMENT_MODULE.get())
-                || legacy(stack) && ModDataComponents.LOCAL_ENCHANTMENTS.has(stack);
+                || legacy(stack) && (ModDataComponents.LOCAL_ENCHANTMENTS.has(stack)
+                || ModDataComponents.SEALED_ENCHANTMENTS.has(stack));
     }
 
     public static boolean mythicProtected(ItemStack stack) {

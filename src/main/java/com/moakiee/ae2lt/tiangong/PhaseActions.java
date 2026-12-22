@@ -123,10 +123,12 @@ public final class PhaseActions {
     }
 
     Map<Enchantment, Integer> books(Gear gear) {
-        if (linked(gear)) return books;
+        if (linked(gear)) return PhaseEnchantments.withEquipmentBook(equipment.get(gear), bank.originals, books);
         var source = sources.get(gear);
         if (source == null || source.bank() == null) return Map.of();
-        return source.link() == null ? ModuleInventory.availableBooks(stock(gear)) : PhaseEnchantments.books(stock(gear));
+        var stock = stock(gear);
+        var available = source.link() == null ? ModuleInventory.availableBooks(stock) : PhaseEnchantments.books(stock);
+        return PhaseEnchantments.withEquipmentBook(equipment.get(gear), stock, available);
     }
 
     record Preview(Map<Gear, Setup> allowed, List<Component> missing) {
@@ -266,6 +268,10 @@ public final class PhaseActions {
                 continue;
             }
             if (key.startsWith("@")) {
+                if (!gear.armor()) {
+                    changes.put(gear, HandheldModules.toggle(old, key, enable));
+                    continue;
+                }
                 var options = new LinkedHashMap<>(old.options());
                 options.put(PhaseProjection.family(key.substring(1)), Boolean.toString(enable));
                 changes.put(gear, new Setup(old.tool(), old.modules(), options, old.gun()));

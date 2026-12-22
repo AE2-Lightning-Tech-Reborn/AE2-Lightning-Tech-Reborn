@@ -233,6 +233,9 @@ public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen
         var mode = menu.editable == 0 ? label("readonly") : label(module.isEmpty() ? "originals" : ModuleInventory.mythic(module) ? "gems" : "books");
         ui.centered(graphics, mode, left, top + 74, 72, PhaseUi.TEXT);
         ui.area("mode", left, top + 65, 72, 30, null, menu.editable == 0 ? tr("storage_member") : mode);
+        if (!menu.managedId.isEmpty() || menu.parent >= 0 && menu.linkedHere != 0) {
+            sealedUpgrades(graphics, module, left, top + 86);
+        }
         var name = module.isEmpty() ? tr("storage") : module.getHoverName();
         ui.text(graphics, name, right, top + 5, 94, ui.dark);
         ui.area("name", right, top, 94, 18, null, name);
@@ -247,6 +250,20 @@ public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen
             var slot = menu.getSlot(GRID_START + cell);
             if (!slot.isActive()) GuiSprite.COMMON_DIMMER.overlay(graphics, leftPos + slot.x, topPos + slot.y, 16, 16);
         }
+    }
+
+    private void sealedUpgrades(GuiGraphics graphics, ItemStack module, int left, int top) {
+        var device = menu.getSlot(0).getItem();
+        boolean mythic = ModuleInventory.mythic(module);
+        var book = com.moakiee.ae2lt.tiangong.PhaseEnchantments.equipmentBook(device);
+        if (!ModuleInventory.managed(module) || (mythic ? !ModDataComponents.SEALED_MYTHIC.has(device) : book.isEmpty())) return;
+        String key = mythic ? "sealed_mythic" : "sealed_book";
+        var hint = tr(key + "_hint").copy();
+        if (!mythic) {
+            for (var entry : book.entrySet()) hint.append("\n").append(entry.getKey().getFullname(entry.getValue()));
+        }
+        ui.centered(graphics, tr(key), left, top, 72, 0xffffd779);
+        ui.area("sealed", left, top - 2, 72, 13, null, hint);
     }
 
     private void back(GuiGraphics graphics, int left, int top) {

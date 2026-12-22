@@ -159,13 +159,49 @@ public final class PhasePackets {
         }
     }
 
+    public record GroupChoice(Item icon, Component label, Component hint, boolean checked, boolean blocked) {
+        private void write(FriendlyByteBuf buf) {
+            buf.writeVarInt(Item.getId(icon));
+            buf.writeComponent(label);
+            buf.writeComponent(hint);
+            buf.writeBoolean(checked).writeBoolean(blocked);
+        }
+
+        private static GroupChoice read(FriendlyByteBuf buf) {
+            return new GroupChoice(Item.byId(buf.readVarInt()), buf.readComponent(),
+                    buf.readComponent(), buf.readBoolean(), buf.readBoolean());
+        }
+    }
+
+    public record GroupPanel(int action, boolean membership, Component title, String name, List<GroupChoice> choices) {
+        private void write(FriendlyByteBuf buf) {
+            buf.writeVarInt(action).writeBoolean(membership);
+            buf.writeComponent(title);
+            buf.writeUtf(name, 32);
+            buf.writeCollection(choices, (out, choice) -> choice.write(out));
+        }
+
+        private static GroupPanel read(FriendlyByteBuf buf) {
+            return new GroupPanel(buf.readVarInt(), buf.readBoolean(), buf.readComponent(),
+                    buf.readUtf(32), buf.readList(GroupChoice::read));
+        }
+    }
+
     /**
      * @param status result of the last action; {@code failed} tells whether it was refused
      * @param prompt non-empty when the last action waits for the player to confirm it
      */
     public record View(UUID session, boolean wheel, boolean station, Component bank, Component phase,
                        Component status, boolean failed, Component prompt, List<Slot> gear, List<Row> rows,
-                       List<Row> forms, int custom, double a, int b, double minimumA, String clipboard) {
+                       List<Row> forms, int custom, double a, int b, double minimumA, String clipboard,
+                       @Nullable GroupPanel groupPanel) {
+        public View(UUID session, boolean wheel, boolean station, Component bank, Component phase,
+                    Component status, boolean failed, Component prompt, List<Slot> gear, List<Row> rows,
+                    List<Row> forms, int custom, double a, int b, double minimumA, String clipboard) {
+            this(session, wheel, station, bank, phase, status, failed, prompt, gear, rows, forms,
+                    custom, a, b, minimumA, clipboard, null);
+        }
+
         public View(UUID session, boolean wheel, boolean station, Component bank, Component phase,
                     Component status, boolean failed, Component prompt, List<Slot> gear, List<Row> rows,
                     List<Row> forms, int custom, double a, int b, String clipboard) {
@@ -192,6 +228,8 @@ public final class PhasePackets {
             buf.writeCollection(forms, (out, row) -> row.write(out));
             buf.writeInt(custom).writeDouble(a).writeInt(b).writeDouble(minimumA);
             buf.writeUtf(clipboard);
+            buf.writeBoolean(groupPanel != null);
+            if (groupPanel != null) groupPanel.write(buf);
         }
 
         static View read(FriendlyByteBuf buf) {
@@ -205,7 +243,7 @@ public final class PhasePackets {
             return new View(session, wheel, station, bank, phase, status, failed, prompt,
                     buf.readList(Slot::read), buf.readList(Row::read),
                     buf.readList(Row::read), buf.readInt(), buf.readDouble(), buf.readInt(),
-                    buf.readDouble(), buf.readUtf());
+                    buf.readDouble(), buf.readUtf(), buf.readBoolean() ? GroupPanel.read(buf) : null);
         }
 
         static void handle(View packet, Supplier<NetworkEvent.Context> ctxSupplier) {

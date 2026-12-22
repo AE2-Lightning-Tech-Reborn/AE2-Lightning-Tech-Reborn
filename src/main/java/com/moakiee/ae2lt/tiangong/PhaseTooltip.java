@@ -43,13 +43,15 @@ public final class PhaseTooltip {
             String baseName,
             String presetName,
             boolean partial,
+            boolean equipmentBook,
+            boolean sealedMythic,
             List<EnchantEntry> ownedEnchants,
             List<ModuleEntry> ownedModules,
             List<EnchantEntry> sharedEnchants,
             List<ModuleEntry> sharedModules,
             MythicSummary mythic) {
         public boolean hasOwned() {
-            return !ownedEnchants.isEmpty() || !ownedModules.isEmpty() || !bound && mythic != null;
+            return equipmentBook || sealedMythic || !ownedEnchants.isEmpty() || !ownedModules.isEmpty() || !bound && mythic != null;
         }
 
         public boolean hasShared() {
@@ -138,13 +140,15 @@ public final class PhaseTooltip {
         if (owner != null && baseName.isEmpty()) baseName = owner.toString().substring(0, 8);
         var ownedEnchants = new ArrayList<EnchantEntry>();
         var sharedEnchants = new ArrayList<EnchantEntry>();
+        var equipmentBook = PhaseEnchantments.equipmentBook(stack);
         var local = ModDataComponents.LOCAL_ENCHANTMENTS.getOrDefault(stack, Map.of());
         var effective = PhaseEnchantments.effective(stack);
         local.forEach((enchant, level) -> ownedEnchants.add(enchantment(stack, enchant, level,
                 level.equals(effective.get(enchant)))));
         effective.forEach((enchant, level) -> {
             if (level > local.getOrDefault(enchant, 0)) {
-                sharedEnchants.add(enchantment(stack, enchant, level, true));
+                var destination = equipmentBook.getOrDefault(enchant, 0) >= level ? ownedEnchants : sharedEnchants;
+                destination.add(enchantment(stack, enchant, level, true));
             }
         });
 
@@ -168,6 +172,7 @@ public final class PhaseTooltip {
         var mythic = ModItems.MYTHIC_MODULE != null && ModDataComponents.MYTHIC_PLAN.has(stack)
                 ? MythicIntegration.projectionSummary(stack) : null;
         return new Snapshot(owner != null, baseName, presetName, partial,
+                !equipmentBook.isEmpty(), ModDataComponents.SEALED_MYTHIC.has(stack),
                 List.copyOf(ownedEnchants), List.copyOf(ownedModules),
                 List.copyOf(sharedEnchants), List.copyOf(sharedModules), mythic);
     }
@@ -177,6 +182,8 @@ public final class PhaseTooltip {
         if (info == null) return;
         if (info.hasOwned() || !info.bound() && !info.presetName().isEmpty()) {
             lines.add(Component.translatable("ae2lt.phase.tooltip.owned").withStyle(ChatFormatting.GOLD));
+            if (info.equipmentBook()) lines.add(Component.literal("  ").append(PhaseSession.tr("sealed_book")).withStyle(ChatFormatting.GOLD));
+            if (info.sealedMythic()) lines.add(Component.literal("  ").append(PhaseSession.tr("sealed_mythic")).withStyle(ChatFormatting.LIGHT_PURPLE));
             appendEntries(lines, info.ownedEnchants(), info.ownedModules(), ChatFormatting.GRAY);
             if (!info.bound()) appendMythic(lines, info.mythic());
         }

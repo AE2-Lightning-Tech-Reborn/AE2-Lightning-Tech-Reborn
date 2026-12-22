@@ -58,6 +58,8 @@ public final class PhaseSession {
     private Request pendingRequest;
     Component prompt = Component.empty();
     String expandedGemType = "";
+    int selectedSocket = -1;
+    PhaseGroups groupEditor;
     boolean filterCompatibleGems;
     private ItemStack device = ItemStack.EMPTY;
     private ItemStack deviceSnapshot = ItemStack.EMPTY;
@@ -138,6 +140,13 @@ public final class PhaseSession {
             device = station.getInstalledDevice();
             deviceSnapshot = device.copy();
             var target = Gear.of(device);
+            if (target != null && !localForge() && owner.equals(ModDataComponents.PHASE_OWNER.get(device))) {
+                ModuleInventory.syncLinked(device, target.hasCore(device) ? bank.originals : List.of());
+                if (!ItemStack.matches(deviceSnapshot, device)) {
+                    station.saveChangedInventory(station.getDeviceInventory());
+                    deviceSnapshot = device.copy();
+                }
+            }
             gear = target == null ? Gear.TOOL : target;
             context.stationDevice(target, device);
             manager = manages();
@@ -387,7 +396,9 @@ public final class PhaseSession {
         var view = new View(token, wheel, station != null, bankName(bank),
                 profile.selected.isEmpty() ? tr("custom") : Component.literal(profile.selected),
                 status, failed, ask, builder.gear(), rows, forms, custom,
-                Math.max(tool.a(), builder.minimumA), tool.b(), builder.minimumA, export);
+                Math.max(tool.a(), builder.minimumA), tool.b(), builder.minimumA, export,
+                groupEditor == null || wheel || station != null ? null : builder.groupPanel());
+        groupEditor = null;
         if (workbench != null) {
             workbench.stationView = view;
             if (player.connection != null) NetworkInit.sendToPlayer(player, new PhasePackets.StationView(workbench.containerId, view));
@@ -423,7 +434,9 @@ public final class PhaseSession {
 
     public static void initializeModuleProfile(ServerPlayer player, UUID owner, ItemStack device) {
         var store = PhaseStorage.get(player);
-        var profile = store.banks.get(owner).profile(player);
+        var bank = store.banks.get(owner);
+        ModuleInventory.syncLinked(device, bank.originals);
+        var profile = bank.profile(player);
         var slot = Gear.of(device);
         var initial = PhaseResolver.capture(player.level().registryAccess(), slot, device, PhaseProfile.Setup.DEFAULT);
         profile.current.putIfAbsent(slot, initial);

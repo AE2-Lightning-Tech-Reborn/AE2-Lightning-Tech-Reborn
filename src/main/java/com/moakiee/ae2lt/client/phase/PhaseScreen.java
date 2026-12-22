@@ -50,6 +50,7 @@ final class PhaseScreen extends Screen {
     private Item nextGear;
     private Button asking;
     private PhaseShortcutDialog shortcut;
+    private PhaseGroupDialog groups;
     private Row menu;
     private int menuLeft, menuTop;
     private Component reading, note;
@@ -92,7 +93,7 @@ final class PhaseScreen extends Screen {
             search.setPlaceholder(tr("search"));
             search.setResponder(value -> {
                 list.reset();
-                presets.reset();
+                if (page == Page.PRESETS) presets.reset();
             });
             entry = field();
             entry.setMaxLength(32);
@@ -151,13 +152,24 @@ final class PhaseScreen extends Screen {
         menu = null;
         reading = null;
         if (getFocused() == entry || modal()) setFocused(null);
+        if (next.groupPanel() != null && groups != null && next.failed()) groups.retry(next.groupPanel(), next.status());
+        else groups = next.groupPanel() == null ? null : new PhaseGroupDialog(this, next.groupPanel());
         if (!view.clipboard().isEmpty()) minecraft.keyboardHandler.setClipboard(view.clipboard());
         pages = pages(view);
-        if (changedGear || !pages.contains(page)) {
+        if (changedGear) setFocused(null);
+        if (!pages.contains(page)) {
             setFocused(null);
+            clearSearch();
+            list.leave();
             page = initialPage();
+        } else if (changedGear && configurableGear() != null && equipmentTab(page)) {
+            AE2LTClientConfig.rememberEquipmentPage(configurableGear(), page);
         }
-        if (changedGear || changedBank) clearSearch();
+        if (changedBank) {
+            clearSearch();
+            list.clearPositions();
+            presets.reset();
+        }
         if (mining != null) mining.update(view);
         presets.update(view, changedBank);
         dialogScroll.setCurrentScroll(0);
@@ -180,23 +192,23 @@ final class PhaseScreen extends Screen {
     }
 
     void clearSearch() {
-        list.reset();
-        presets.reset();
-        if (search != null) search.setValue("");
+        if (search != null && !search.getValue().isEmpty()) search.setValue("");
     }
 
     private void navigate(Page tab) {
+        if (tab == page) return;
         if (page == Page.MINING && mining != null && mining.editing()) mining.commit();
         setFocused(null);
+        clearSearch();
+        list.leave();
         page = tab;
         var gear = configurableGear();
         if (gear != null) AE2LTClientConfig.rememberEquipmentPage(gear, tab);
         note = null;
-        clearSearch();
     }
 
     private boolean modal() {
-        return shortcut != null || asking != null || menu != null || reading != null || !view.prompt().getString().isEmpty();
+        return groups != null || shortcut != null || asking != null || menu != null || reading != null || !view.prompt().getString().isEmpty();
     }
 
     void send(int action, String input, int position) {
@@ -219,6 +231,7 @@ final class PhaseScreen extends Screen {
     }
 
     Component label(Button button) {
+        if (button.label().equals("group") && button.position() > 0) return tr("group.count", button.position());
         if (bound(button)) return PhaseKeys.shortcut(button.position() - 1).getTranslatedKeyMessage();
         if (button.label().equals("toggle_form_off") && menu != null && menu.value() != null) return menu.value();
         return tr("b." + button.label(), button.position());
@@ -294,6 +307,7 @@ final class PhaseScreen extends Screen {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (pending) return true;
+        if (groups != null && groups.focus(mouseX, mouseY, button)) return true;
         if (shortcut != null && button >= 2) {
             shortcut.capture(InputConstants.Type.MOUSE.getOrCreate(button));
             return true;
@@ -310,13 +324,15 @@ final class PhaseScreen extends Screen {
                 if (mining.editing() && (hit == null || !hit.id().startsWith("slider:"))) mining.commit();
             } else if (search.isMouseOver(mouseX, mouseY)) {
                 setFocused(search);
-                search.mouseClicked(mouseX, mouseY, button);
+                if (button == 1) clearSearch();
+                else search.mouseClicked(mouseX, mouseY, button);
                 return true;
             }
             setFocused(null);
         }
         if (ui.startDrag(mouseX, mouseY, button)) return true;
         if (hit == null) return true;
+        if (button == 1 && !modal() && page == Page.MYTHIC && list.removeGem(hit.id())) return true;
         if (button == 1 && hit.tip() != null && !modal()) {
             reading = hit.tip();
             dialogScroll.setCurrentScroll(0);
@@ -359,7 +375,11 @@ final class PhaseScreen extends Screen {
             }
             return true;
         }
-        if (shortcut != null) {
+        if (groups != null) {
+            if (escape) closeGroups();
+            else if (enter) groups.submit();
+            else groups.keyPressed(key, scan, modifiers);
+        } else if (shortcut != null) {
             if (escape) shortcut = null;
             else if (enter) shortcut.submit(this);
             else shortcut.keyPressed(key, scan);
@@ -512,7 +532,6 @@ final class PhaseScreen extends Screen {
         boolean result = (view.failed() || statusTicks > 0) && !view.status().getString().isBlank();
         boolean failed = note != null || result && view.failed();
         var status = note != null ? note : result ? view.status() : page == Page.MINING ? tr("ui.formula")
-                : page == Page.MODULES && view.rows().stream().anyMatch(row -> row.section().equals("gun")) ? tr("footer_gun")
                 : tr("footer_" + page.name().toLowerCase(Locale.ROOT));
         int line = top + panelHeight - 23;
         int color = failed ? ui.error : result ? 0xff245f3e : ui.dark;
@@ -540,14 +559,17 @@ final class PhaseScreen extends Screen {
         String filter = search.getValue().strip().toLowerCase(Locale.ROOT);
         if (page == Page.PRESETS) presets.draw(ui, graphics, contentLeft, listTop, contentWidth, height, filter);
         else if (page == Page.MINING) mining.draw(ui, graphics, contentLeft, listTop, contentWidth, height);
-        else list.draw(ui, graphics, view.rows(), page, filter, contentLeft, listTop, contentWidth, height);
+        else list.draw(ui, graphics, view.rows(), page, equipmentTab(page) ? currentGear(view) : net.minecraft.world.item.Items.AIR,
+                filter, contentLeft, listTop, contentWidth, height);
         footer(graphics);
         if (modal) {
             ui.begin(mouseX, mouseY, partial);
             graphics.pose().pushPose();
             graphics.pose().translate(0, 0, 400);
             GuiSprite.COMMON_DIMMER.overlay(graphics, left + 2, top + 2, panelWidth - 4, panelHeight - 4);
-            if (shortcut != null) shortcut.draw(ui, graphics, width / 2, this.height / 2, Math.min(298, panelWidth - 12),
+            if (groups != null) groups.draw(ui, graphics, width / 2, this.height / 2,
+                    Math.min(308, panelWidth - 12), Math.min(228, panelHeight - 12));
+            else if (shortcut != null) shortcut.draw(ui, graphics, width / 2, this.height / 2, Math.min(298, panelWidth - 12),
                     () -> shortcut.submit(this), () -> shortcut = null);
             else if (asking != null) input(graphics);
             else if (menu != null) overflow(graphics);
@@ -557,7 +579,13 @@ final class PhaseScreen extends Screen {
         } else if (!pending) ui.tooltip(graphics, true);
     }
 
-    private void choices(GuiGraphics graphics, int line, Component accept, Runnable confirm, Runnable cancel) {
+    void closeGroups() {
+        groups = null;
+        setFocused(null);
+        ui.begin(-1, -1, 0);
+    }
+
+    void choices(GuiGraphics graphics, int line, Component accept, Runnable confirm, Runnable cancel) {
         int middle = width / 2;
         ui.button(graphics, "confirm", middle - 72, line, 68, accept, false, confirm, null);
         ui.button(graphics, "cancel", middle + 4, line, 68, tr("b.cancel"), false, cancel, null);

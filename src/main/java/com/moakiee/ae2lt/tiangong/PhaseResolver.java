@@ -16,9 +16,11 @@ import net.minecraft.world.item.enchantment.Enchantments;
 
 import com.moakiee.ae2lt.celestweave.CelestweaveArmorState;
 import com.moakiee.ae2lt.celestweave.state.CelestweaveModuleContainer;
+import com.moakiee.ae2lt.item.railgun.RailgunExecutionMode;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleEntries;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
 import com.moakiee.ae2lt.item.railgun.RailgunSettings;
+import com.moakiee.ae2lt.logic.railgun.OverloadExecutionService;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.tiangong.PhaseProfile.Setup;
@@ -79,6 +81,7 @@ public final class PhaseResolver {
         }
         var local = ModDataComponents.PHASE_OWNER.has(stack) ? Map.<Enchantment, Integer>of()
                 : ModDataComponents.LOCAL_ENCHANTMENTS.getOrDefault(stack, Map.of());
+        books = PhaseEnchantments.withEquipmentBook(stack, stock, books);
         var available = PhaseEnchantments.index(books);
         var retained = new ArrayList<String>();
         for (var key : tool.enabled()) {
@@ -130,13 +133,15 @@ public final class PhaseResolver {
         }
         var options = new LinkedHashMap<String, String>();
         if (gear.armor()) options.putAll(validateOptions(projected, registries, target.options(), missing));
+        else HandheldModules.retainPaused(target, options);
         if (target.options().keySet().stream().anyMatch(ModuleInventory::mythicOption)) {
             if (ModItems.MYTHIC_MODULE == null) missing.add(Component.literal("Apotheosis"));
-            else if (MythicIntegration.nativeArmorUpgrades(stack)) missing.add(PhaseSession.tr("native_armor"));
             else options.putAll(MythicIntegration.resolve(gear, tool, target.options(), ModuleInventory.expanded(stock), missing));
         }
         var actual = new Setup(tool, target.modules(), options, target.gun());
-        var levels = PhaseEnchantments.resolve(gear, tool, books, local, PhaseEnchantments.tagEnchantments(stack));
+        var fixed = stock.stream().anyMatch(item -> item.is(ModItems.ENCHANTMENT_MODULE.get())) ? Map.<Enchantment, Integer>of()
+                : PhaseEnchantments.tagEnchantments(stack);
+        var levels = PhaseEnchantments.resolve(gear, tool, books, local, fixed);
         double lowerBound = minimumA(levels, constant);
         if (gear == Gear.TOOL && !constant && !options.isEmpty() && ModItems.MYTHIC_MODULE != null) {
             ModDataComponents.TIANGONG.set(projected, tool);
@@ -236,6 +241,10 @@ public final class PhaseResolver {
             }
         } else {
             ModDataComponents.PHASE_GUN.set(stack, result.gun());
+            var previous = ModDataComponents.RAILGUN_SETTINGS.getOrDefault(stack, RailgunSettings.DEFAULT).executionMode();
+            var next = actual.gun().executionMode();
+            if (previous != next && (previous == RailgunExecutionMode.PERCENTAGE || next == RailgunExecutionMode.PERCENTAGE))
+                OverloadExecutionService.clearTrackedTargets(stack);
             ModDataComponents.RAILGUN_SETTINGS.set(stack, actual.gun());
         }
     }

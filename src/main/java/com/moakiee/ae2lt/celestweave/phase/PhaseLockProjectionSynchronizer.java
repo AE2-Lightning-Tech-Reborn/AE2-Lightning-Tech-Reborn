@@ -271,6 +271,8 @@ final class PhaseLockProjectionSynchronizer {
         ModDataComponents.PHASE_LOCK_ARMOR_UPDATE.remove(projection);
         ModDataComponents.EQUIPPED_ENCHANTMENT_MODULE.remove(projection);
         ModDataComponents.EQUIPPED_MYTHIC_MODULE.remove(projection);
+        ModDataComponents.SEALED_ENCHANTMENTS.remove(projection);
+        ModDataComponents.SEALED_MYTHIC.remove(projection);
         ModDataComponents.MODULE_CONTENTS.remove(projection);
         ModDataComponents.CELESTWEAVE_STRUCTURAL_CORE.remove(projection);
         ModDataComponents.CELESTWEAVE_ENERGY_BUFFER.remove(projection);

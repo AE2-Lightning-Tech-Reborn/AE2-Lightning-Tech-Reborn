@@ -58,7 +58,7 @@ final class TiangongPhaseLogicTest {
     void mythicOnlyTooltipFollowsPhaseBinding() {
         var mythic = new PhaseTooltip.MythicSummary(80, 4, List.of(Component.literal("Gem")), List.of());
         for (boolean bound : new boolean[] { false, true }) {
-            var info = new PhaseTooltip.Snapshot(bound, "", "", false, List.of(), List.of(), List.of(), List.of(), mythic);
+            var info = new PhaseTooltip.Snapshot(bound, "", "", false, false, false, List.of(), List.of(), List.of(), List.of(), mythic);
             assertTrue(info.hasDetails());
             assertEquals(bound, info.hasShared());
             assertEquals(!bound, info.hasOwned());
@@ -471,7 +471,8 @@ final class TiangongPhaseLogicTest {
             assertTrue(json.has("ae2lt.phase.footer_mythic"), lang);
             assertTrue(json.has("ae2lt.phase.station.unique_gem"), lang);
             assertTrue(json.has("ae2lt.phase.station.gem_limit"), lang);
-            assertTrue(json.has("ae2lt.phase.native_armor"), lang);
+            assertTrue(json.has("ae2lt.phase.sealed_book"), lang);
+            assertTrue(json.has("ae2lt.phase.sealed_mythic"), lang);
             assertTrue(json.has("ae2lt.phase.affix_slots"), lang);
         }
         assertTrue(menu.contains("ARMOR_START = GRID_START + PAGE_SIZE"));
