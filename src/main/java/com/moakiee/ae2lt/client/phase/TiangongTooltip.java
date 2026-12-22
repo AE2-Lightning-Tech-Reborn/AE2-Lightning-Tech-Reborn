@@ -480,13 +480,14 @@ public final class TiangongTooltip implements TooltipComponent, ClientTooltipCom
                 new Chip(Component.literal(info.gems() + " / " + info.capacity()),
                         info.gems() > 0 ? ChipTone.PHASE : ChipTone.OFF,
                         info.gems() > 0 ? ChipIcon.CHECK : ChipIcon.DASH))));
+        var sigils = info.sigils();
         rows.add(new ChipRow(tr("label.sigils"), TITLE, List.of(
                 new Chip(tr("chip.supremacy"),
-                        info.sigilStage() >= 1 ? ChipTone.PURPLE : ChipTone.OFF,
-                        info.sigilStage() >= 1 ? ChipIcon.CHECK : ChipIcon.DASH),
-                new Chip(tr("chip.malice"),
-                        info.sigilStage() >= 2 ? ChipTone.GOLD : ChipTone.OFF,
-                        info.sigilStage() >= 2 ? ChipIcon.CHECK : ChipIcon.DASH))));
+                        sigils.supremacy() ? ChipTone.PURPLE : ChipTone.OFF,
+                        sigils.supremacy() ? ChipIcon.CHECK : ChipIcon.DASH),
+                new Chip(tr("chip.malice", sigils.malice()),
+                        sigils.malice() > 0 ? ChipTone.GOLD : ChipTone.OFF,
+                        sigils.malice() > 0 ? ChipIcon.CHECK : ChipIcon.DASH))));
         rows.add(DividerRow.INSTANCE);
         rows.add(new NoteRow(Component.translatable("ae2lt.phase.tip.mythic_module"), MUTED, false));
         return new TiangongTooltip(rows, 146);

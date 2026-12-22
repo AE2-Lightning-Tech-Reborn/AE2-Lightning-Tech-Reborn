@@ -66,7 +66,7 @@ Tiangong accepts at most 1 of each compatible module directly. Linking it to a [
 With Apotheosis installed, Tiangong, Celestweave armor, and the standalone Electromagnetic Railgun can install or project a <ItemLink id="ae2lt:mythic_module" />:
 
 * **Sockets & Gems**: Fixed at 4 sockets; socket expansion and gem upgrading remain in Apotheosis. Gem storage counts per gem type and purity: up to 4 ordinary gems or 1 unique gem per tier, and an item cannot socket two copies of the same unique gem.
-* **Enhancement & Sigils**: Upgrade module strength at a workbench from 20% to 100% in 20% steps, costing **64 Sigils of Enhancement** and **600 experience levels** per step. At max strength, consume 1 **Sigil of Supremacy** (raises cap-tracking affixes to 1.5 with no extra slot cost) followed by 1 **Sigil of Malice** (raises one active level-dependent affix to 2.0 at the cost of 1 extra affix slot).
+* **Enhancement & Sigils**: Upgrade module strength at a workbench from 20% to 100% in 20% steps, costing **64 Sigils of Enhancement** and **600 experience levels** per step. At full strength, install either sigil first. You can install multiple **Sigils of Malice**. Each lets you select one active level-dependent affix in G to boost to 2.0 for one extra affix slot. A single **Sigil of Supremacy** raises affixes set to the highest rank to 1.5 and removes the extra slot cost of all Malice boosts.
 * **Category & Protection**: Fixed forms map to their vanilla tool loot categories, Auto uses the highest-priority enabled tool category, and Railgun form maps to melee; incompatible gems and affixes pause automatically. Tiangong and the Railgun are blocked from Apotheosis Reforging, Augmenting, Salvaging, and Smithing recipes.
 </OptionalSection>
 

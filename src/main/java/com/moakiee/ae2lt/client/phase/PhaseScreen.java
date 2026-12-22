@@ -336,6 +336,7 @@ final class PhaseScreen extends Screen {
         if (ui.startDrag(mouseX, mouseY, button)) return true;
         if (hit == null) return true;
         if (button == 1 && !modal() && page == Page.MYTHIC && list.removeGem(hit.id())) return true;
+        if (button == 1 && !modal() && list.cycle(hit.id(), -1)) return true;
         if (button == 1 && hit.tip() != null && !modal()) {
             reading = hit.tip();
             dialogScroll.setCurrentScroll(0);

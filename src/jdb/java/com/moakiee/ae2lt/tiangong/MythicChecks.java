@@ -167,20 +167,57 @@ final class MythicChecks {
         player.containerMenu = menu;
         menu.broadcastChanges();
         menu.navigate("forge", 0);
-        for (var sigil : List.of(Apoth.Items.SIGIL_OF_SUPREMACY.value(), Apoth.Items.SIGIL_OF_MALICE.value())) {
+        var malice = Apoth.Items.SIGIL_OF_MALICE.value();
+        var supremacy = Apoth.Items.SIGIL_OF_SUPREMACY.value();
+        int installed = 0;
+        boolean supreme = false;
+        for (var sigil : List.of(malice, malice, supremacy, malice)) {
             player.getInventory().add(new ItemStack(sigil, 2));
+            int before = player.getInventory().countItem(sigil);
             var button = menu.stationView.rows().stream().filter(row -> row.icon() == sigil)
                     .flatMap(row -> row.buttons().stream()).findFirst().orElseThrow();
             PhaseSession.handle(player, new PhasePackets.Request(menu.stationView.session(), button.action(), false, "", 0));
-            helper.assertTrue(menu.confirming() && player.getInventory().countItem(sigil) == 2, "sigil preview costs nothing");
+            helper.assertTrue(menu.confirming() && player.getInventory().countItem(sigil) == before, "sigil preview costs nothing");
             var confirm = new PhasePackets.Request(menu.stationView.session(), PhasePackets.CONFIRM, false, "", 0);
             PhaseSession.handle(player, confirm);
             PhaseSession.handle(player, confirm);
             menu.broadcastChanges();
-            helper.assertTrue(player.getInventory().countItem(sigil) == 1, "one sigil per unlock");
+            helper.assertTrue(player.getInventory().countItem(sigil) == before - 1, "one sigil per confirmation");
+            if (sigil == malice) installed++;
+            else supreme = true;
+            var current = station.getInstalledDevice();
+            var info = MythicIntegration.moduleInfo(current);
+            helper.assertTrue(info.sigils().equals(new MythicSigils(supreme, installed))
+                    && info.strengthPercent() == (supreme ? 150 : 100), "independent sigils and normal cap");
+            var pair = new PhaseProfile.Setup(ToolSettings.DEFAULT.withForm(Form.PICK), Map.of(), Map.of(
+                    "affix/apotheosis:breaker/attribute/destructive", "malice",
+                    "affix/apotheosis:breaker/attribute/experienced", "malice",
+                    "affix/apotheosis:breaker/attribute/lengthy", "max"), plan.gun());
+            var resolved = PhaseResolver.resolve(registry, Gear.TOOL, tool, pair, List.of(current), ItemEnchantments.EMPTY);
+            PhaseResolver.publish(registry, Gear.TOOL, tool, resolved);
+            var live = AffixHelper.getAffixes(tool).values();
+            float cap = supreme ? 1.5f : 1f;
+            helper.assertTrue(resolved.missing().isEmpty() == (installed >= 2) && live.size() == 3
+                    && live.stream().filter(affix -> affix.level() == 2f).count() == Math.min(installed, 2)
+                    && live.stream().anyMatch(affix -> affix.level() == cap), "one boost per installed sigil");
         }
         var unlocked = station.getInstalledDevice();
-        helper.assertTrue(unlocked.getOrDefault(ModDataComponents.MYTHIC_SIGILS, 0) == 2, "upgrades belong to module");
+        helper.assertTrue(menu.stationView.rows().stream().filter(row -> row.icon() == supremacy)
+                .allMatch(row -> row.buttons().isEmpty()), "supremacy cannot be purchased twice");
+        var saved = ItemStack.parse(registry, unlocked.save(registry)).orElseThrow();
+        helper.assertTrue(new MythicSigils(true, 3).equals(saved.get(ModDataComponents.MYTHIC_SIGILS)), "sigils survive reload");
+        var fourBoosts = Map.of("affix/apotheosis:breaker/attribute/destructive", "malice",
+                "affix/apotheosis:breaker/attribute/experienced", "malice",
+                "affix/apotheosis:breaker/attribute/lengthy", "malice",
+                "affix/apotheosis:breaker/attribute/submerged", "malice");
+        for (boolean hasSupremacy : new boolean[] {false, true}) {
+            saved.set(ModDataComponents.MYTHIC_SIGILS, new MythicSigils(hasSupremacy, 4));
+            var missing = new java.util.ArrayList<Component>();
+            var actual = MythicIntegration.resolve(Form.PICK, fourBoosts, List.of(saved), missing);
+            helper.assertTrue(missing.isEmpty() == hasSupremacy
+                    && actual.values().stream().filter("malice"::equals).count() == (hasSupremacy ? 4 : 3),
+                    "supremacy waives all extra slots, not the base slots");
+        }
         menu.navigate("gems", 0);
         int grid = com.moakiee.ae2lt.menu.OverloadDeviceWorkbenchMenu.GRID_START;
         var unique = surge.copyWithCount(3);
@@ -686,7 +723,12 @@ final class MythicChecks {
         workbench.navigate("forge", 0);
         helper.assertTrue(workbench.mythicAvailable == 0 && workbench.forging == 0, "ambiguous bank needs an explicit target");
         workbench.navigate("enter", 1);
-        helper.assertTrue(workbench.mythicAvailable == 1, "opened module exposes the mythic page");
+        helper.assertTrue(workbench.mythicAvailable == 1, "opened mythic module offers management");
+        workbench.navigate("page", 1);
+        workbench.navigate("forge", 0);
+        workbench.navigate("gems", 0);
+        helper.assertTrue(workbench.gridVisible() && workbench.parent == 1 && workbench.page == 1,
+                "switching between management and inventory keeps the selected module and page");
         workbench.navigate("forge", 0);
         inventory.setItem(10, new ItemStack(sigil, 64));
         inventory.setItem(11, new ItemStack(sigil, 64));
@@ -705,7 +747,20 @@ final class MythicChecks {
                 && inventory.countItem(sigil) == 64 && player.experienceLevel == 600,
                 "only the opened module is upgraded; duplicate confirmation does not spend twice");
         workbench.broadcastChanges();
+        workbench.navigate("back", 0);
+        helper.assertTrue(workbench.parent == -1 && workbench.tab == com.moakiee.ae2lt.menu.OverloadDeviceWorkbenchMenu.LIBRARY
+                && workbench.gridVisible(), "management returns directly to the library");
         workbench.navigate("assembly", 0);
+        var linkedTool = TiangongGameTests.equippedWithCore(Gear.TOOL);
+        linkedTool.set(ModDataComponents.PHASE_OWNER, store.station(station));
+        station.getDeviceInventory().setItemDirect(0, linkedTool);
+        workbench.broadcastChanges();
+        workbench.navigate("projected_forge", 1);
+        helper.assertTrue(workbench.forging == 1 && workbench.parent == 1, "management targets the second projected original");
+        workbench.navigate("back", 0);
+        workbench.navigate("projected", 0);
+        helper.assertTrue(workbench.gridVisible() && workbench.parent == 0, "projection inventory targets the first original");
+        workbench.navigate("back", 0);
         station.getDeviceInventory().setItemDirect(0, ModItems.MYTHIC_MODULE.toStack());
         workbench.broadcastChanges();
         workbench.navigate("forge", 0);
@@ -719,6 +774,17 @@ final class MythicChecks {
         workbench.navigate("forge", 0);
         helper.assertTrue(workbench.forging == 1 && ModuleInventory.mythic(workbench.managedModule()),
                 "assembly opens the installed module directly");
+        workbench.navigate("back", 0);
+        helper.assertTrue(workbench.assemblyRoot(), "management returns to installed modules");
+        helper.assertTrue(station.installOneModule(registry, ModItems.ENCHANTMENT_MODULE.toStack()), "install enchantment alongside mythic");
+        workbench.broadcastChanges();
+        int enchantIndex = ModuleInventory.mythic(workbench.getInstalledModuleList().getFirst()) ? 1 : 0;
+        workbench.navigate("forge", enchantIndex);
+        helper.assertTrue(workbench.assemblyRoot() && workbench.forging == 0, "enchantment row cannot open another module's management");
+        workbench.navigate("manage", enchantIndex);
+        workbench.navigate("forge", 0);
+        helper.assertTrue(workbench.gridVisible() && workbench.mythicAvailable == 0
+                && workbench.managedModule().is(ModItems.ENCHANTMENT_MODULE), "enchantment module is inventory only");
         workbench.removed(player);
     }
 }

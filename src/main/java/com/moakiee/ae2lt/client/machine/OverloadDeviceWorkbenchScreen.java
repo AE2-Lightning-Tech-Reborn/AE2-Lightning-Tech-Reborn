@@ -94,7 +94,6 @@ public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen
         ui.begin(menu.confirming() ? -1 : mouseX, menu.confirming() ? -1 : mouseY, partial);
         ui.frame(graphics, leftPos, topPos, imageWidth, imageHeight);
         int left = leftPos + 7, top = topPos + 34;
-        boolean mythic = menu.mythicAvailable != 0;
         if (menu.isPhaseWorkbench()) {
             int titleLimit = Math.min(font.width(title), 124);
             ui.text(graphics, title, left, topPos + 5, titleLimit, ui.dark);
@@ -110,23 +109,16 @@ public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen
             ui.area("recover", left + 242 - hitWidth, topPos + 4, hitWidth, 13, recover ? () -> go("recover") : null,
                     bank.copy().append("\n").append(label(menu.bankAccess == 2 ? "manager" : menu.bankAccess == 1 ? "readonly" : "denied")));
             if (view != null) missing = orders.count(view);
-            tab(graphics, "assembly", ASSEMBLY, 0, mythic ? 44 : 53, label("assembly"));
-            tab(graphics, "library", LIBRARY, mythic ? 46 : 55, mythic ? 45 : 54, tr("storage"));
-            tab(graphics, "orders", ORDERS, mythic ? 93 : 111, mythic ? 50 : 61,
+            tab(graphics, "assembly", ASSEMBLY, 0, 53, label("assembly"));
+            tab(graphics, "library", LIBRARY, 55, 54, tr("storage"));
+            tab(graphics, "orders", ORDERS, 111, 61,
                     tr("ui.incomplete").copy().append(missing > 0 ? " " + missing : ""));
             var network = label(menu.gridConnected == 0 ? "offline" : "online");
-            int networkStart = mythic ? 187 : 176;
-            ui.text(graphics, network, left + networkStart, topPos + 19, 242 - networkStart, ui.dark);
-            ui.area("network", left + networkStart, topPos + 15, 242 - networkStart, 16, null, network);
+            ui.text(graphics, network, left + 176, topPos + 19, 66, ui.dark);
+            ui.area("network", left + 176, topPos + 15, 66, 16, null, network);
         } else {
             ui.text(graphics, title, left, topPos + 5, 240, ui.dark);
-            if (mythic) tab(graphics, "assembly", ASSEMBLY, 0, 53, label("assembly"));
-            else ui.text(graphics, label("assembly"), left, topPos + 23, 220, ui.dark);
-        }
-        if (mythic) {
-            ui.tabButton(graphics, "forge", left + (menu.isPhaseWorkbench() ? 145 : 55), topPos + 15,
-                    menu.isPhaseWorkbench() ? 39 : 53, tr("mythic"), menu.forging != 0, () -> go("forge"),
-                    tr("workbench.forge_hint"));
+            ui.text(graphics, label("assembly"), left, topPos + 23, 220, ui.dark);
         }
         ui.rule(graphics, left, top - 3, 242);
         if (lastParent >= 0 && menu.parent < 0 && menu.tab == LIBRARY) {
@@ -157,7 +149,24 @@ public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen
 
     private void tab(GuiGraphics graphics, String id, int tab, int offset, int width, Component title) {
         ui.tabButton(graphics, id, leftPos + 7 + offset, topPos + 15, width, title,
-                tab == menu.tab && menu.recovering == 0 && menu.forging == 0, () -> go(id), null);
+                tab == menu.tab && menu.recovering == 0, () -> go(id), null);
+    }
+
+    private void moduleActions(GuiGraphics graphics, int right, int top, int width, int index, boolean projected, boolean mythic) {
+        int start = right - (mythic ? width * 2 + 2 : width);
+        ui.button(graphics, "inventory:" + index, start, top, width, tr("b.inventory"), false,
+                () -> menu.navigate(projected ? "projected" : "manage", index),
+                projected ? tr("equipment_phase_modules_hint") : tr("workbench.manage_hint"));
+        if (mythic) ui.button(graphics, "manage:" + index, right - width, top, width, tr("b.manage"), false,
+                () -> menu.navigate(projected ? "projected_forge" : "forge", index), tr("workbench.forge_hint"));
+    }
+
+    private void mythicTabs(GuiGraphics graphics, int left, int top) {
+        boolean managing = menu.forging != 0;
+        ui.tabButton(graphics, "gems", left, top, 46, tr("b.inventory"), !managing,
+                () -> { if (managing) go("gems"); }, tr("section.gems"));
+        ui.tabButton(graphics, "forge", left + 48, top, 46, tr("b.manage"), managing,
+                () -> { if (!managing) go("forge"); }, tr("workbench.forge_hint"));
     }
 
     private void assembly(GuiGraphics graphics, int left, int top) {
@@ -177,11 +186,12 @@ public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen
         var status = !menu.hasDeviceInserted() ? label("empty") : !menu.hasCoreInstalled() && menu.getSlot(1).isActive() ? tr("core_first")
                 : !bound ? deviceText("modules", modules.size()) : !menu.isPhaseWorkbench() ? tr("bound")
                 : menu.bankAccess == 0 ? label("denied") : label(menu.linkedHere != 0 ? "bound" : "other");
-        boolean manage = selected >= 0 && menu.canManage(modules.get(selected));
-        ui.text(graphics, status, list, top + 5, manage ? 108 : 161, ui.dark);
-        ui.area("status", list, top, 162, 16, null, status);
-        if (manage) ui.button(graphics, "manage", list + 110, top, 52, tr("b.manage"), false,
-                () -> menu.navigate("manage", selected), null);
+        boolean inventory = selected >= 0 && menu.canManage(modules.get(selected));
+        boolean mythic = inventory && ModuleInventory.mythic(modules.get(selected));
+        int statusWidth = mythic ? 65 : inventory ? 107 : 162;
+        ui.text(graphics, mythic ? selectedStack.getHoverName() : status, list, top + 5, statusWidth, ui.dark);
+        ui.area("status", list, top, statusWidth, 16, null, status);
+        if (inventory) moduleActions(graphics, list + 162, top, mythic ? 46 : 52, selected, false, mythic);
         int count = modules.size() + projected.size() + (projected.isEmpty() ? 0 : 1);
         int first = ui.scroll(graphics, assembly, list, top + 18, 163, 83, count - 4);
         int width = count > 4 ? 153 : 162;
@@ -197,7 +207,8 @@ public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen
             boolean light = ui.row(graphics, list, row, width, 19, selected == index, 0);
             graphics.renderItem(item, list + 3, row + 1);
             boolean open = preview != null && preview.state() == 1 && ModuleInventory.managed(item);
-            int space = preview == null || open ? 38 : 0;
+            boolean projectedMythic = open && ModuleInventory.mythic(item);
+            int space = preview == null ? 38 : !open ? 0 : projectedMythic ? 84 : 42;
             var name = preview == null ? item.getHoverName().copy().append(" " + (ModuleInventory.managed(item)
                     ? ModuleInventory.contents(item).size() + "/128" : item.getCount() + "/" + menu.getModuleMaxInstallAmount(item))) : preview.title();
             ui.text(graphics, name, list + 21, row + 6, width - space - 24, light ? INK : LIGHT);
@@ -207,8 +218,7 @@ public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen
             if (preview == null) ui.button(graphics, "remove:" + index, list + width - 37, row + 1, 36,
                     label("remove"), false, () -> menu.requestUninstall(target, hasShiftDown()),
                     deviceText("uninstall_one").copy().append("\n").append(deviceText("uninstall_all")));
-            else if (open) ui.button(graphics, "view:" + index, list + width - 37, row + 1, 36, label("view"), false,
-                    () -> menu.navigate("projected", projection), preview.hint());
+            else if (open) moduleActions(graphics, list + width - 1, row + 1, 40, projection, true, projectedMythic);
         }
     }
 
@@ -239,9 +249,12 @@ public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen
         if (!menu.managedId.isEmpty() || menu.parent >= 0 && menu.linkedHere != 0) {
             sealedUpgrades(graphics, module, left, top + 86);
         }
-        var name = module.isEmpty() ? tr("storage") : module.getHoverName();
-        ui.text(graphics, name, right, top + 5, 94, ui.dark);
-        ui.area("name", right, top, 94, 18, null, name);
+        if (menu.mythicAvailable != 0) mythicTabs(graphics, right, top + 1);
+        else {
+            var name = module.isEmpty() ? tr("storage") : module.getHoverName();
+            ui.text(graphics, name, right, top + 5, 94, ui.dark);
+            ui.area("name", right, top, 94, 18, null, name);
+        }
         int pages = Math.ceilDiv(menu.capacity, PAGE_SIZE);
         int page = menu.page;
         ui.button(graphics, "previous", right + 97, top + 1, 16, Component.literal("<"), false,
@@ -278,21 +291,25 @@ public final class OverloadDeviceWorkbenchScreen extends AbstractContainerScreen
         if (menu.stationView == null) return;
         var rows = processing ? menu.stationView.rows().stream().filter(row -> row.page() == PhasePackets.Page.FORGE).toList() : rows("bank");
         if (processing) {
-            ui.button(graphics, "gems", left, top, 66, tr("section.gems"), false, () -> go("gems"), null);
+            if (menu.parent >= 0 || !menu.managedId.isEmpty()) back(graphics, left + 3, top + 1);
+            else ui.text(graphics, tr("mythic"), left + 3, top + 5, 69, ui.dark);
+            mythicTabs(graphics, left + 79, top + 1);
             if (!rows.isEmpty()) {
                 var cost = rows.getFirst().hint();
-                ui.text(graphics, cost, left + 72, top + 4, 170, ui.dark);
-                ui.area("cost", left + 72, top, 170, 16, null, cost);
+                ui.text(graphics, cost, left + 3, top + 88, 236, ui.dark);
+                ui.area("cost", left, top + 82, 242, 18, null, cost);
             }
         } else {
             back(graphics, left, top);
             ui.text(graphics, label("recover"), left + 72, top + 4, 165, ui.dark);
         }
-        int rowWidth = rows.size() > 4 ? 232 : 242;
-        ui.panel(graphics, left, top + 18, rowWidth, 82);
-        int first = ui.scroll(graphics, processing ? forge : recovery, left, top + 18, 242, 82, rows.size() - 4);
-        if (rows.isEmpty()) ui.centered(graphics, label("changed"), left + 4, top + 55, rowWidth - 8, PhaseUi.MUTED);
-        for (int index = first; index < Math.min(rows.size(), first + 4); index++) {
+        int visible = processing ? 3 : 4;
+        int height = visible * PhaseUi.ROW + 2;
+        int rowWidth = rows.size() > visible ? 232 : 242;
+        ui.panel(graphics, left, top + 18, rowWidth, height);
+        int first = ui.scroll(graphics, processing ? forge : recovery, left, top + 18, 242, height, rows.size() - visible);
+        if (rows.isEmpty()) ui.centered(graphics, label("changed"), left + 4, top + 14 + height / 2, rowWidth - 8, PhaseUi.MUTED);
+        for (int index = first; index < Math.min(rows.size(), first + visible); index++) {
             var row = rows.get(index);
             int rowTop = top + 19 + (index - first) * 20;
             boolean light = ui.row(graphics, left, rowTop, rowWidth, 19, row.check() == 1, 0);

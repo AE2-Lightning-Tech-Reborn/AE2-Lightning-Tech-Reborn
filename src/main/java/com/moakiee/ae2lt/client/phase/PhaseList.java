@@ -3,6 +3,7 @@ package com.moakiee.ae2lt.client.phase;
 import static com.moakiee.ae2lt.client.phase.PhaseScreen.tr;
 import static com.moakiee.ae2lt.client.phase.PhaseUi.ROW;
 
+import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -14,6 +15,7 @@ import java.util.Map;
 import appeng.client.gui.Icon;
 import appeng.client.gui.widgets.Scrollbar;
 import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
@@ -25,6 +27,8 @@ import com.moakiee.ae2lt.tiangong.PhasePackets.Row;
 
 final class PhaseList {
     private static final List<String> FORM_TABS = List.of("form", "mine", "use");
+    private static final List<String> FILTERS = List.of("all", "on", "available", "paused", "conflict");
+    private static final List<String> SORTS = List.of("default", "name", "state");
     private final PhaseScreen screen;
     private final PhaseModuleGroups modules = new PhaseModuleGroups();
     private record Location(Item gear, Page page, String section) {}
@@ -34,8 +38,9 @@ final class PhaseList {
     private Location location;
     private List<Row> sockets = List.of();
     private int selectedSocket = -1;
-    private String filterMode = "all";
-    private static final List<String> FILTERS = List.of("all", "on", "available", "paused", "conflict");
+    private String filterMode = FILTERS.getFirst();
+    private String sortMode = SORTS.getFirst();
+    private EffectCache effects;
     private String group = "form";
     private Row selection;
     private long lastClick;
@@ -47,11 +52,14 @@ final class PhaseList {
     void reset() {
         if (bar != null) bar.setCurrentScroll(0);
         selection = null;
+        effects = null;
     }
 
     void leave() {
         enchantOrder.clear();
-        filterMode = "all";
+        effects = null;
+        filterMode = FILTERS.getFirst();
+        sortMode = SORTS.getFirst();
         selection = null;
         location = null;
         selectedSocket = -1;
@@ -68,6 +76,7 @@ final class PhaseList {
         selection = null;
         selectedSocket = -1;
         enchantOrder.clear();
+        effects = null;
         location = next;
         bar = positions.computeIfAbsent(next, ignored -> new Scrollbar(Scrollbar.SMALL));
     }
@@ -85,7 +94,8 @@ final class PhaseList {
         }
     }
 
-    private record Line(String section, Row row, PhaseModuleGroups.Group module) {}
+    record Line(String section, Row row, PhaseModuleGroups.Group module) {}
+    private record EffectCache(List<Row> source, Page page, String query, String language, List<Line> lines) {}
 
     private boolean visible(Row row) {
         if (row.page() != Page.ENCHANT && row.page() != Page.MYTHIC) return true;
@@ -104,17 +114,24 @@ final class PhaseList {
                 || row.hint().getString().toLowerCase(Locale.ROOT).contains(filter);
     }
 
-    private void filters(PhaseUi ui, GuiGraphics graphics, int left, int top, int width) {
-        for (int index = 0; index < FILTERS.size(); index++) {
-            String mode = FILTERS.get(index);
-            int start = left + index * (width + 2) / FILTERS.size();
-            int end = left + (index + 1) * (width + 2) / FILTERS.size() - 2;
-            ui.tabButton(graphics, "filter:" + mode, start, top, end - start, tr("filter." + mode),
-                    mode.equals(filterMode), () -> {
-                        filterMode = mode;
-                        reset();
-                    }, null);
-        }
+    private static String step(List<String> modes, String current, int direction) {
+        return modes.get(Math.floorMod(modes.indexOf(current) + direction, modes.size()));
+    }
+
+    boolean cycle(String id, int direction) {
+        if (id.startsWith("filter:")) filterMode = step(FILTERS, filterMode, direction);
+        else if (id.startsWith("sort:")) sortMode = step(SORTS, sortMode, direction);
+        else return false;
+        reset();
+        return true;
+    }
+
+    private void cycleButton(PhaseUi ui, GuiGraphics graphics, int left, int top, int width,
+                             String kind, List<String> modes, String current) {
+        String id = kind + ":" + current;
+        var label = tr(kind + ".current", tr(kind + "." + current));
+        var tip = tr("cycle_hint", tr(kind + "." + step(modes, current, 1)), tr(kind + "." + step(modes, current, -1)));
+        ui.button(graphics, id, left, top, width, label, !current.equals(modes.getFirst()), () -> cycle(id, 1), tip);
     }
 
     boolean removeGem(String hit) {
@@ -158,19 +175,47 @@ final class PhaseList {
         }
         if (active != selectedSocket && active >= 0) {
             reset();
-            filterMode = "all";
+            filterMode = FILTERS.getFirst();
         }
         selectedSocket = active;
     }
 
-    private List<Line> lines(List<Row> rows, Page page, String filter) {
+    private static int stateOrder(Row row) {
+        if (row.state() < 0) return 3;
+        if (row.check() == 1) return 0;
+        return row.state() == 2 ? 2 : 1;
+    }
+
+    private static String sortName(Row row) {
+        return (row.value() == null ? row.title() : row.value()).getString();
+    }
+
+    private static String gemType(Row row) {
+        String key = row.optionKey();
+        int purity = key.lastIndexOf('@');
+        return purity < 0 ? key : key.substring(0, purity);
+    }
+
+    List<Line> lines(List<Row> rows, Page page, String filter, String language) {
+        boolean sortable = page == Page.ENCHANT || page == Page.MYTHIC;
+        if (effects != null && effects.source() == rows && effects.page() == page
+                && effects.query().equals(filter) && effects.language().equals(language)) return effects.lines();
+        Comparator<Row> order = switch (sortMode) {
+            case "name" -> Comparator.comparing(PhaseList::sortName, Collator.getInstance(Locale.forLanguageTag(language.replace('_', '-'))));
+            case "state" -> Comparator.comparingInt(PhaseList::stateOrder);
+            default -> null;
+        };
+        var gemHeads = new HashMap<String, Row>();
         var sections = new LinkedHashMap<String, List<Row>>();
         for (var row : rows) {
             if (row.page() != page || page == Page.FORMS && !group.equals(row.section())) continue;
             if (page == Page.MYTHIC && (row.section().equals("sockets") || row.section().equals("myth"))) continue;
-            if (page == Page.MYTHIC && row.section().equals("gems") && row.check() >= 0) {
-                if (filterMode.equals("all")) sections.computeIfAbsent("gems", key -> new ArrayList<>());
-                continue;
+            if (page == Page.MYTHIC && row.section().equals("gems")) {
+                if (row.check() >= 0) {
+                    if (filterMode.equals("all")) sections.computeIfAbsent("gems", key -> new ArrayList<>());
+                    continue;
+                }
+                if (order != null) gemHeads.putIfAbsent(gemType(row), row);
             }
             if (page == Page.ENCHANT) enchantOrder.putIfAbsent(row.optionKey(), enchantOrder.size());
             if (!visible(row) || row.moduleId().isEmpty() && !matches(row, filter)) continue;
@@ -179,6 +224,11 @@ final class PhaseList {
         var result = new ArrayList<Line>();
         sections.forEach((section, items) -> {
             if (page == Page.ENCHANT) items.sort(Comparator.comparingInt(row -> enchantOrder.get(row.optionKey())));
+            if (sortable && order != null && items.size() > 1) {
+                if (section.equals("gems")) items.sort(Comparator.comparing(row -> gemHeads.get(gemType(row)), order));
+                else if (section.equals("affix") && items.getFirst().check() < 0) items.subList(1, items.size()).sort(order);
+                else items.sort(order);
+            }
             if (items.stream().anyMatch(row -> !row.moduleId().isEmpty())) {
                 for (var module : modules.filter(items, filter)) {
                     result.add(new Line(section, module.header(), module));
@@ -189,6 +239,7 @@ final class PhaseList {
                 for (var item : items) result.add(new Line(section, item, null));
             }
         });
+        if (sortable) effects = new EffectCache(rows, page, filter, language, result);
         return result;
     }
 
@@ -202,7 +253,9 @@ final class PhaseList {
             height -= 25;
         }
         if ((page == Page.ENCHANT || page == Page.MYTHIC) && height >= 62) {
-            filters(ui, graphics, left, top, width);
+            int split = (width - 3) / 2;
+            cycleButton(ui, graphics, left, top, split, "filter", FILTERS, filterMode);
+            cycleButton(ui, graphics, left + split + 3, top, width - split - 3, "sort", SORTS, sortMode);
             top += 19;
             height -= 19;
         }
@@ -211,7 +264,7 @@ final class PhaseList {
             top += 21;
             height -= 21;
         }
-        var lines = lines(rows, page, filter);
+        var lines = lines(rows, page, filter, Minecraft.getInstance().options.languageCode);
         int visible = Math.max(1, height / ROW);
         int columns = page == Page.FORMS && group.equals("form") && width >= 250 ? 2 : 1;
         int count = Math.ceilDiv(lines.size(), columns);

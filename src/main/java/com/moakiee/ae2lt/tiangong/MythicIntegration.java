@@ -52,6 +52,7 @@ public final class MythicIntegration {
     private static final int SLOTS = 4;
     private static final String LEVEL = "mythic_level";
     private static final String SIGILS = "mythic_sigils";
+    private static final String MALICE_COUNT = "mythic_malice_count";
     private static final String MALICE = "malice";
     private static final int SUPREME_RANK = 6;
     private static final int MALICE_RANK = 7;
@@ -147,6 +148,21 @@ public final class MythicIntegration {
         return limits;
     }
 
+    private static int slotCount(Map<AffixType, Integer> limits) {
+        return limits.values().stream().mapToInt(Integer::intValue).sum();
+    }
+
+    private static int maliceLimit() {
+        int capacity = 0;
+        for (var form : Form.values()) {
+            if (form != Form.AUTO) capacity = Math.max(capacity, slotCount(limits(form.item())));
+        }
+        for (var gear : Gear.values()) {
+            if (gear.armor()) capacity = Math.max(capacity, slotCount(limits(gear.item())));
+        }
+        return capacity;
+    }
+
     private static AffixInstance affix(Item form, String key, int level) {
         if (form instanceof ElectromagneticRailgunItem && !supportedRailgunAffix(key)) return null;
         if (level < 1 || level > MALICE_RANK) return null;
@@ -228,20 +244,20 @@ public final class MythicIntegration {
         return Component.literal(key);
     }
 
-    public record ModuleInfo(int strengthPercent, int sockets, int maxSockets, int gems, int capacity, int sigilStage) {}
+    public record ModuleInfo(int strengthPercent, int sockets, int maxSockets, int gems, int capacity, MythicSigils sigils) {}
 
     public record ProjectionSummary(int strengthPercent, int activeGems, int displaySockets,
                                     List<Component> gems, List<Component> affixes) {}
 
     public static ModuleInfo moduleInfo(ItemStack module) {
         if (module.isEmpty() || !module.is(ModItems.MYTHIC_MODULE)) {
-            return new ModuleInfo(0, 0, SLOTS, 0, PhaseStorage.CAPACITY, 0);
+            return new ModuleInfo(0, 0, SLOTS, 0, PhaseStorage.CAPACITY, MythicSigils.NONE);
         }
         int level = module.getOrDefault(ModDataComponents.MYTHIC_LEVEL, 0);
-        int stage = sigils(module);
+        var sigils = sigils(module);
         int sockets = socketCount(module);
         int gems = (int) ModuleInventory.contents(module).stream().filter(MythicIntegration::isGem).count();
-        return new ModuleInfo(strengthPercent(level, stage), sockets, SLOTS, gems, PhaseStorage.CAPACITY, stage);
+        return new ModuleInfo(strengthPercent(level, sigils.supremacy()), sockets, SLOTS, gems, PhaseStorage.CAPACITY, sigils);
     }
 
     static Component moduleStatsLine(ItemStack module) {
@@ -250,16 +266,17 @@ public final class MythicIntegration {
         return tr("tip.mythic_stats", info.strengthPercent(), info.sockets(), info.maxSockets(), info.gems(), info.capacity());
     }
 
-    private static int sigils(ItemStack module) {
-        return module.getOrDefault(ModDataComponents.MYTHIC_LEVEL, 0) == 4 ? module.getOrDefault(ModDataComponents.MYTHIC_SIGILS, 0) : 0;
+    private static MythicSigils sigils(ItemStack module) {
+        return module.getOrDefault(ModDataComponents.MYTHIC_LEVEL, 0) == 4
+                ? module.getOrDefault(ModDataComponents.MYTHIC_SIGILS, MythicSigils.NONE) : MythicSigils.NONE;
     }
 
-    private static int strengthPercent(int level, int stage) {
-        return stage > 0 ? 150 : (level + 1) * 20;
+    private static int strengthPercent(int level, boolean supremacy) {
+        return supremacy ? 150 : (level + 1) * 20;
     }
 
-    private static int maximumRank(int level, int stage) {
-        return stage > 0 ? SUPREME_RANK : level + 1;
+    private static int maximumRank(int level, boolean supremacy) {
+        return supremacy ? SUPREME_RANK : level + 1;
     }
 
     static Component optionSummary(Gear gear, ToolSettings tool, String key, String value) {
@@ -285,18 +302,31 @@ public final class MythicIntegration {
             missing.add(ModItems.MYTHIC_MODULE.get().getDescription());
             return Map.of();
         }
-        var result = new LinkedHashMap<String, String>();
         int level = module.getOrDefault(ModDataComponents.MYTHIC_LEVEL, 0);
-        int stage = sigils(module);
-        int maximum = maximumRank(level, stage);
+        var sigils = sigils(module);
+        int maximum = maximumRank(level, sigils.supremacy());
         int sockets = socketCount(module);
+        var result = selectAffixes(form, requested, maximum, sigils, missing);
+        selectGems(form, requested, stock, result, missing, sockets);
+        if (!result.isEmpty()) {
+            result.put(LEVEL, Integer.toString(level));
+            result.put(SIGILS, sigils.supremacy() ? "1" : "0");
+            result.put(MALICE_COUNT, Integer.toString(sigils.malice()));
+            result.put(SOCKET_COUNT, Integer.toString(sockets));
+        }
+        return result;
+    }
+
+    private static Map<String, String> selectAffixes(Item form, Map<String, String> requested, int maximum,
+                                                      MythicSigils sigils, List<Component> missing) {
+        var result = new LinkedHashMap<String, String>();
         var limits = limits(form);
-        String charged = null;
+        var charged = new ArrayList<String>();
         List<Affix> active = new ArrayList<>();
         for (String key : requested.keySet().stream().sorted().toList()) {
             if (!key.startsWith("affix/")) continue;
             String selection = requested.get(key);
-            int rank = selectedRank(selection, maximum);
+            int rank = selectedRank(selection, Math.max(1, maximum));
             var instance = affix(form, key, rank);
             if (instance == null) {
                 // A form change suspends previously chosen effects without erasing the selection.
@@ -304,7 +334,7 @@ public final class MythicIntegration {
                 else missing.add(affixLabel(form, key, rank));
                 continue;
             }
-            if (rank == MALICE_RANK && (stage < 2 || charged != null || instance.isLevelIndependent())) {
+            if (rank == MALICE_RANK && instance.isLevelIndependent()) {
                 missing.add(tr("malice_unavailable"));
                 selection = "max";
             } else if (rank != MALICE_RANK && rank > maximum) {
@@ -321,18 +351,13 @@ public final class MythicIntegration {
             }
             limits.merge(type, -1, Integer::sum);
             active.add(af);
-            if (MALICE.equals(selection)) charged = key;
+            if (MALICE.equals(selection)) charged.add(key);
             result.put(key, selection);
         }
-        if (charged != null && limits.values().stream().noneMatch(remaining -> remaining > 0)) {
-            result.put(charged, "max");
-            missing.add(tr("malice_full"));
-        }
-        selectGems(form, requested, stock, result, missing, sockets);
-        if (!result.isEmpty()) {
-            result.put(LEVEL, Integer.toString(level));
-            result.put(SIGILS, Integer.toString(stage));
-            result.put(SOCKET_COUNT, Integer.toString(sockets));
+        int allowed = sigils.usableMalice(slotCount(limits));
+        for (int index = allowed; index < charged.size(); index++) {
+            result.put(charged.get(index), "max");
+            missing.add(tr(index >= sigils.malice() ? "malice_limit" : "malice_full"));
         }
         return result;
     }
@@ -373,16 +398,10 @@ public final class MythicIntegration {
     static List<Component> missingAffixRanks(Gear gear, ToolSettings tool, Map<String, String> requested,
                                              List<ItemStack> stock) {
         var module = module(stock);
-        int maximum = module.isEmpty() ? 0 : maximumRank(module.getOrDefault(ModDataComponents.MYTHIC_LEVEL, 0), sigils(module));
-        var form = formFor(gear, tool);
+        var sigils = sigils(module);
+        int maximum = module.isEmpty() ? 0 : maximumRank(module.getOrDefault(ModDataComponents.MYTHIC_LEVEL, 0), sigils.supremacy());
         var missing = new ArrayList<Component>();
-        for (var entry : requested.entrySet()) {
-            if (!entry.getKey().startsWith("affix/")) continue;
-            int rank = selectedRank(entry.getValue(), Math.max(1, maximum));
-            if (rank == MALICE_RANK && sigils(module) == 2) continue;
-            if (rank > maximum && affix(form, entry.getKey(), rank) != null)
-                missing.add(affixLabel(form, entry.getKey(), rank).copy().append(" · " + rank + "/" + maximum));
-        }
+        selectAffixes(formFor(gear, tool), requested, maximum, sigils, missing);
         return missing;
     }
 
@@ -433,8 +452,9 @@ public final class MythicIntegration {
 
         var rarity = RarityRegistry.INSTANCE.holder(MYTHIC);
         int level = parseClamped(choices.get(LEVEL), 0, 4, 0);
-        int stage = level == 4 ? parseClamped(choices.get(SIGILS), 0, 2, 0) : 0;
-        int maximum = maximumRank(level, stage);
+        int flag = level == 4 ? parseClamped(choices.get(SIGILS), 0, 2, 0) : 0;
+        int maximum = maximumRank(level, flag > 0);
+        int malice = level == 4 ? parseClamped(choices.get(MALICE_COUNT), 0, Integer.MAX_VALUE, flag == 2 ? 1 : 0) : 0;
         int sockets = parseClamped(choices.get(SOCKET_COUNT), 0, SLOTS, 0);
         if (!rarity.isBound()) {
             clearProjection(stack);
@@ -446,9 +466,14 @@ public final class MythicIntegration {
         for (String key : choices.keySet()) {
             if (!key.startsWith("affix/")) continue;
             int rank = selectedRank(choices.get(key), maximum);
-            if (rank > maximum && !(rank == MALICE_RANK && stage == 2)) continue;
+            if (rank > maximum && rank != MALICE_RANK) continue;
             var instance = affix(form, key, rank);
-            if (instance != null) affixes.put(instance.affix(), instance.level());
+            if (instance == null) continue;
+            if (rank == MALICE_RANK) {
+                if (malice == 0 || instance.isLevelIndependent()) continue;
+                malice--;
+            }
+            affixes.put(instance.affix(), instance.level());
         }
         seal(stack);
         AffixHelper.setRarity(stack, rarity.get());
@@ -469,7 +494,7 @@ public final class MythicIntegration {
         stack.set(Apoth.Components.SOCKETED_GEMS, ItemContainerContents.fromItems(gems));
         var summary = new CompoundTag();
         summary.putInt(LEVEL, level);
-        summary.putInt(SIGILS, stage);
+        summary.putInt(SIGILS, flag);
         stack.set(ModDataComponents.MYTHIC_PLAN, CustomData.of(summary));
     }
 
@@ -515,7 +540,7 @@ public final class MythicIntegration {
         if (activeGems == 0 && affixNames.isEmpty()) return null;
         var summary = stack.getOrDefault(ModDataComponents.MYTHIC_PLAN, CustomData.EMPTY);
         var tag = summary.copyTag();
-        int percent = strengthPercent(tag.getInt(LEVEL), tag.getInt(SIGILS));
+        int percent = strengthPercent(tag.getInt(LEVEL), tag.getInt(SIGILS) > 0);
         return new ProjectionSummary(percent, activeGems, Math.max(sockets, activeGems),
                 List.copyOf(gemNames), List.copyOf(affixNames));
     }
@@ -611,7 +636,7 @@ public final class MythicIntegration {
             PhaseRuntime.notifyRestored(s.player.server, s.owner, s.context.bank);
             return true;
         };
-        menu.line(page, "myth", module.getItem(), tr("myth", strengthPercent(level, sigils(module)), count, sockets))
+        menu.line(page, "myth", module.getItem(), tr("myth", strengthPercent(level, sigils(module).supremacy()), count, sockets))
                 .hint(level >= 4 ? tr("max_strength") : manage ? cost : tr("strength_station")).state(1)
                 .button("upgrade", upgrade).add();
         if (forge) {
@@ -662,7 +687,7 @@ public final class MythicIntegration {
                 if (!anyCompatible) title.append(" · ").append(tr("unsupported"));
                 else if (occupied >= 0) title.append(" · ").append(tr("gem_unique_used", occupied + 1));
                 else if (used >= total) title.append(" · ").append(tr("gem_shortage"));
-                menu.line(page, "gems", representative.getItem(), title).optionKey(gemId(representative))
+                menu.line(page, "gems", representative.getItem(), title).optionKey(gemId(representative)).value(groupName)
                         .hint(tr("gem_group_hint"))
                         .state(anyCompatible ? (expanded ? 1 : 0) : -1)
                         .click(r -> {
@@ -677,8 +702,9 @@ public final class MythicIntegration {
                 var instance = gem(form, id, preview);
                 if (s.filterCompatibleGems && instance == null) continue;
                 var prefix = distinctPurities.size() > 1 ? "  " : "";
-                var title = Component.literal(prefix).append(original.getHoverName()).append(" · ").append(usage.label(id));
-                var line = menu.line(page, "gems", original.getItem(), title).optionKey(id);
+                var gemName = original.getHoverName();
+                var title = Component.literal(prefix).append(gemName).append(" · ").append(usage.label(id));
+                var line = menu.line(page, "gems", original.getItem(), title).optionKey(id).value(gemName);
                 Component blocked = usage.problem(id, instance, target);
                 if (target < 0 && instance != null) {
                     for (int slot = 0; slot < sockets; slot++) {
@@ -801,29 +827,36 @@ public final class MythicIntegration {
     }
 
     private static void sigilRows(PhaseSession session, PhaseRows menu, ItemStack module, boolean manage) {
-        int stage = sigils(module);
+        var installed = sigils(module);
+        int limit = maliceLimit();
         for (int index = 0; index < 2; index++) {
-            var item = index == 0 ? Apoth.Items.SIGIL_OF_SUPREMACY.value() : Apoth.Items.SIGIL_OF_MALICE.value();
-            var description = tr(index == 0 ? "supremacy" : "malice");
-            boolean unlocked = stage > index;
-            boolean available = manage && stage == index && module.getOrDefault(ModDataComponents.MYTHIC_LEVEL, 0) == 4;
+            boolean supreme = index == 0;
+            var item = supreme ? Apoth.Items.SIGIL_OF_SUPREMACY.value() : Apoth.Items.SIGIL_OF_MALICE.value();
+            var description = tr(supreme ? "supremacy" : "malice");
+            boolean full = supreme ? installed.supremacy() : installed.malice() >= limit;
+            boolean available = manage && !full && module.getOrDefault(ModDataComponents.MYTHIC_LEVEL, 0) == 4;
             var title = description.copy();
-            if (unlocked) title.append(" · ").append(tr("sigil_unlocked"));
-            var hint = tr(index == 0 ? "supremacy_hint" : "malice_hint");
-            menu.line(Page.FORGE, "myth", item, title).hint(hint).state(unlocked ? 1 : 0)
+            if (!supreme) title.append(" · " + installed.malice() + "/" + limit);
+            else if (full) title.append(" · ").append(tr("sigil_unlocked"));
+            var hint = tr(supreme ? "supremacy_hint" : "malice_hint");
+            menu.line(Page.FORGE, "myth", item, title).hint(hint).state((supreme ? installed.supremacy() : installed.malice() > 0) ? 1 : 0)
                     .button("unlock_sigil", !available ? null : request -> {
                         var bank = session.context.bank;
-                        if (!session.manages() || !bank.originals.contains(module) || sigils(module) != stage
-                                || module.getOrDefault(ModDataComponents.MYTHIC_LEVEL, 0) != 4) return false;
+                        if (!session.manages() || !bank.originals.contains(module) || !sigils(module).equals(installed)
+                                || module.getOrDefault(ModDataComponents.MYTHIC_LEVEL, 0) != 4
+                                || !supreme && installed.malice() >= maliceLimit()) return false;
                         int slot = session.player.getInventory().findSlotMatchingItem(item.getDefaultInstance());
                         if (slot < 0) {
                             session.status = tr("sigil_missing", item.getDescription());
                             return false;
                         }
-                        if (!session.confirm("sigil:" + stage, tr("sigil_confirm", item.getDescription(), description).copy()
+                        if (!session.confirm(supreme ? "sigil:supremacy" : "sigil:malice:" + installed.malice(),
+                                tr("sigil_confirm", item.getDescription(), description).copy()
                                 .append("\n").append(hint))) return false;
                         session.player.getInventory().removeItem(slot, 1);
-                        module.set(ModDataComponents.MYTHIC_SIGILS, stage + 1);
+                        module.set(ModDataComponents.MYTHIC_SIGILS, supreme
+                                ? new MythicSigils(true, installed.malice())
+                                : new MythicSigils(installed.supremacy(), installed.malice() + 1));
                         bank.revision++;
                         for (var member : session.player.server.getPlayerList().getPlayers()) PhaseRuntime.refresh(member);
                         PhaseRuntime.notifyRestored(session.player.server, session.owner, bank);
@@ -835,21 +868,22 @@ public final class MythicIntegration {
     private static void affixRows(PhaseSession s, PhaseRows menu, ItemStack module, Gear gear, Setup setup, int level) {
         var config = setup.options();
         var form = formFor(gear, setup.tool());
-        int stage = sigils(module);
-        int maximum = maximumRank(level, stage);
+        var sigils = sigils(module);
+        int maximum = maximumRank(level, sigils.supremacy());
         int normalRank = level + 1;
         var limits = limits(form);
-        int capacity = limits.values().stream().mapToInt(Integer::intValue).sum();
+        int capacity = slotCount(limits);
         var enabled = config.entrySet().stream().filter(entry -> entry.getKey().startsWith("affix/"))
                 .map(entry -> affix(form, entry.getKey(), selectedRank(entry.getValue(), maximum)))
                 .filter(java.util.Objects::nonNull).toList();
-        boolean charged = stage == 2 && enabled.stream().anyMatch(instance -> instance.level() == Affix.MAX_LEVEL);
-        int used = enabled.size() + (charged ? 1 : 0);
+        int charged = (int) enabled.stream().filter(instance -> instance.level() == Affix.MAX_LEVEL).count();
+        int extra = sigils.extraSlots(charged);
+        int used = enabled.size() + extra;
         if (!s.wheel && s.gear == gear) {
             var rules = tr("affix_level_hint", normalRank).copy();
-            if (stage >= 1) rules.append("\n").append(tr("supremacy_effect"));
-            if (stage == 2) rules.append("\n").append(tr("malice_effect"));
-            menu.line(Page.MYTHIC, "affix", module.getItem(), tr("affix_slots", used, capacity, charged ? 1 : 0))
+            if (sigils.supremacy()) rules.append("\n").append(tr("supremacy_effect"));
+            if (sigils.malice() > 0) rules.append("\n").append(tr("malice_effect"));
+            menu.line(Page.MYTHIC, "affix", module.getItem(), tr("affix_slots", used, capacity, charged, sigils.malice(), extra))
                     .hint(rules).add();
         }
         var context = tooltip(s);
@@ -864,8 +898,9 @@ public final class MythicIntegration {
             if (limit == 0) continue;
             var selected = enabled.stream()
                     .filter(af -> af.getAffix().definition().type() == type).sorted(Comparator.comparing(af -> af.affix().getId())).toList();
+            var affixName = instance.getName(true);
             var title = tr(type.getSerializedName()).copy().append(" " + selected.size() + "/" + limit + " · ")
-                    .append(instance.getName(true));
+                    .append(affixName);
             if (on) title.append(" · ").append(rank == MALICE_RANK ? tr("malice") : rank == SUPREME_RANK ? tr("supremacy")
                     : tr("affix_rank", rank, normalRank));
             var member = new PhaseActions.Switch(gear, key, title, on);
@@ -923,6 +958,10 @@ public final class MythicIntegration {
                             conflicts.forEach(a -> note.append(a.getName(true)).append(" "));
                             s.status = note;
                         }
+                        if (used >= capacity && conflicts.isEmpty() && extra > 0) {
+                            s.status = tr("malice_full");
+                            return false;
+                        }
                         next.put(key, explicitRank ? "rank:" + input : "max");
                         return save(s, gear, setup, next);
                     };
@@ -939,24 +978,21 @@ public final class MythicIntegration {
                 for (int n = 0; n < selected.size(); n++)
                     hint.append("\n" + (n + 1) + " · ").append(selected.get(n).getName(true));
             }
-            var line = menu.line(Page.MYTHIC, "affix", module.getItem(), title).hint(hint).state(conflict ? 2 : 0)
+            var line = menu.line(Page.MYTHIC, "affix", module.getItem(), title).value(affixName).hint(hint).state(conflict ? 2 : 0)
                     .click(r -> choose.test(with(r, "")));
             for (int n = 1; n <= normalRank; n++) {
                 String value = Integer.toString(n);
                 line.menu("rank", n, r -> choose.test(with(r, value)));
             }
             line.menu("rank_max", 0, r -> choose.test(with(r, "max")));
-            if (on && stage == 2 && !instance.isLevelIndependent()) {
-                boolean active = MALICE.equals(config.get(key));
+            boolean active = MALICE.equals(config.get(key));
+            if (on && (active || sigils.malice() > 0 && !instance.isLevelIndependent())) {
                 line.menu(active ? "malice_off" : "malice_on", 0, request -> {
-                    if (!active && !charged && used >= capacity) {
-                        s.status = tr("malice_full");
+                    if (!active && charged >= sigils.usableMalice(capacity - enabled.size())) {
+                        s.status = tr(charged >= sigils.malice() ? "malice_limit" : "malice_full");
                         return false;
                     }
-                    var next = new LinkedHashMap<>(config);
-                    next.replaceAll((option, value) -> option.startsWith("affix/") && MALICE.equals(value) ? "max" : value);
-                    if (!active) next.put(key, MALICE);
-                    return save(s, gear, setup, next);
+                    return edit(s, gear, setup, key, active ? "max" : MALICE);
                 });
             }
             if (crowded) for (int n = 1; n <= selected.size(); n++) {

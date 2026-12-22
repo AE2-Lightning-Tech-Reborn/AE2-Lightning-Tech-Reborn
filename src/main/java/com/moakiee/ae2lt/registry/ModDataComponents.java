@@ -13,6 +13,7 @@ import com.moakiee.ae2lt.celestweave.phase.PhaseLockProjectionLink;
 import com.moakiee.ae2lt.celestweave.state.CelestweaveModuleContainer;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleEntries;
 import com.moakiee.ae2lt.item.railgun.RailgunSettings;
+import com.moakiee.ae2lt.tiangong.MythicSigils;
 import com.moakiee.ae2lt.tiangong.TiangongModuleEntries;
 import com.moakiee.thunderbolt.core.storage.cell.IndexedCellSummary;
 
@@ -100,9 +101,12 @@ public final class ModDataComponents {
             DATA_COMPONENTS.registerComponentType("mythic_level", builder -> builder.persistent(Codec.intRange(0, 4))
                     .networkSynchronized(ByteBufCodecs.VAR_INT));
 
-    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> MYTHIC_SIGILS =
-            DATA_COMPONENTS.registerComponentType("mythic_sigils", builder -> builder.persistent(Codec.intRange(0, 2))
-                    .networkSynchronized(ByteBufCodecs.VAR_INT));
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<MythicSigils>> MYTHIC_SIGILS =
+            DATA_COMPONENTS.registerComponentType("mythic_sigils", builder -> builder.persistent(MythicSigils.CODEC)
+                    .networkSynchronized(StreamCodec.composite(
+                            ByteBufCodecs.BOOL, MythicSigils::supremacy,
+                            ByteBufCodecs.VAR_INT, MythicSigils::malice,
+                            MythicSigils::new)));
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> MYTHIC_SOCKET_BASE =
             DATA_COMPONENTS.registerComponentType("mythic_socket_base", builder -> builder
