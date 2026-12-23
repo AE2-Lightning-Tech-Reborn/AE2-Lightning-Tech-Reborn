@@ -195,6 +195,24 @@
 - 命令：`./gradlew runArcGameTestServer -Pae2ltArcTestsOnly=true`
 - 结果：**`All 8 required tests passed :)`**（8/8 通过，耗时 `1.694 s`），且完整服务端启动日志中零 `ae2lt` 配方/战利品表/标签/数据包警告或报错。
 
+---
+
+## 打磨第 5 轮：资源完整性、UX 可读性、热路径零装箱优化与全仓库回归
+
+### 审查重点
+逐项扫描 23 个电弧方块的 BlockState 笛卡尔积、`en_us.json` / `zh_cn.json` 全量静态与动态枚举键（含占位符数量对齐）、`sounds.json` 全量 `.ogg` 路径与字幕、GuideME 双语文档引用 ID、手持分析仪差值 HUD 逻辑，并运行全仓库 `./gradlew test` 回归（2,025 个测试）。
+
+### 发现并修复的问题（3 项）
+1. **缺失 2 条动态诊断本地化键**：静态扫描发现 `ArcTransitionOutcome.DiagnosticCode` 中 `FORMED_SIMULTANEOUS` 与 `FORMED_STEPPED_AXES` 对应的 `hud.ae2lt.arc.diag.*` 键在双语语言文件中缺失。已在 `en_us.json` 与 `zh_cn.json` 补全，并移除 `ArcAssetAndServerBoundaryTest` 对这两项的豁免校验。
+2. **手持分析仪 HUD 热态长弧误报冷击穿超宽**：`ArcAnalyzerHudOverlay.formatRayDeltaHint` 原先未传入电路活跃态 `c.active()`，导致已热态稳定运行的 `L=12` 高能长弧因 `coldGap > 2` 被误标为“冷击穿超宽”。修复为仅冷态报告冷击穿差值，热态精准显示长弧/温弧/死区差值，并为激活偏转器支路附加 `[偏转优先]` / `[Deflected Priority]` 标识。
+3. **压测步进器零装箱再优化**：在 2,025 测试并发回归中，`SteadyStateStepper` 因每刻全棋盘 9,720 格扫描与 `HashMap<Integer, ...>` 装箱触发 7.45ms GC 抖动。改为稀疏活跃粗坯/触媒紧凑数组 + 可复用平铺数组，彻底消除每刻装箱分配。
+
+### 验证命令与真实结果
+- 全仓库单元测试：`./gradlew test` → **2,025/2,025 通过**（含全量压测 `avg=0.2186 ms/t, heapDelta=-0.25 KB`；`BUILD SUCCESSFUL`）。
+- 独立压测复测：`./gradlew test --tests com.moakiee.ae2lt.arc.ArcPerformanceBenchmarkTest --rerun-tasks --info`
+  - 实测：**`avg=0.0925 ms/t, p50=0.0922 ms/t, p95=0.1100 ms/t, p99=0.1467 ms/t, max=0.1751 ms/t, bfsRebuilds=1, heapDelta=+0.00 KB`**（较 0.5ms 目标裕量 5.4×）。
+
+
 
 
 

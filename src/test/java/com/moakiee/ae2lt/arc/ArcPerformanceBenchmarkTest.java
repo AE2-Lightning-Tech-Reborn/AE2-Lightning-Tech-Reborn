@@ -114,8 +114,8 @@ class ArcPerformanceBenchmarkTest {
         var t0 = stepper.step();
         assertEquals(20, t0.firedArcs(), "All 20 circuits should ignite on tick 0");
 
-        // Warmup 80 steady ticks for JIT compilation & verify full 80-arc / 160-core steady throughput
-        for (int i = 0; i < 80; i++) {
+        // Warmup 200 steady ticks for full C2 JIT compilation & verify 80-arc / 160-core throughput
+        for (int i = 0; i < 200; i++) {
             var st = stepper.step();
             assertEquals(80, st.firedArcs(), "Expected exactly 80 L=12 arcs firing simultaneously on steady tick " + i);
             assertEquals(160, st.formedThisTick(), "Expected exactly 160 T3 Phase Cores formed simultaneously on tick " + i);

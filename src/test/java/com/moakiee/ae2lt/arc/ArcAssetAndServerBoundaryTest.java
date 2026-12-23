@@ -134,12 +134,11 @@ class ArcAssetAndServerBoundaryTest {
             required.add("hud.ae2lt.arc.status." + s.name().toLowerCase(Locale.ROOT));
         }
         for (ArcTransitionOutcome.DiagnosticCode d : ArcTransitionOutcome.DiagnosticCode.values()) {
-            if (d != ArcTransitionOutcome.DiagnosticCode.NONE
-                    && d != ArcTransitionOutcome.DiagnosticCode.FORMED_SIMULTANEOUS
-                    && d != ArcTransitionOutcome.DiagnosticCode.FORMED_STEPPED_AXES) {
+            if (d != ArcTransitionOutcome.DiagnosticCode.NONE) {
                 required.add("hud.ae2lt.arc.diag." + d.name().toLowerCase(Locale.ROOT));
             }
         }
+        required.add("hud.ae2lt.arc.delta.deflected");
         for (ArcProductBehavior b : ArcProductBehavior.values()) {
             required.add("jei.ae2lt.arc_processing.behavior." + b.getSerializedName());
         }

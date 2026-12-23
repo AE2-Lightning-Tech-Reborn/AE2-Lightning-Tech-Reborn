@@ -347,12 +347,27 @@ public final class ArcBoardSimulator {
             int[][][] ownerGrid,
             long curTick
     ) {
+        return traceRay3D(board, sx, sy, sz, startDir, cid, items, ionized, pistonHeadGrid, ownerGrid, curTick,
+                new int[ArcConstants.MAX_RAY_STEPS], new byte[ArcConstants.MAX_RAY_STEPS]);
+    }
+
+    private static ArcRayResult traceRay3D(
+            Board board,
+            int sx, int sy, int sz,
+            ArcDirection startDir,
+            int cid,
+            DynamicItem[][][] items,
+            boolean[][][] ionized,
+            @Nullable Object[][][] pistonHeadGrid,
+            int[][][] ownerGrid,
+            long curTick,
+            int[] visitedCells,
+            byte[] visitedMasks
+    ) {
         int cx = sx, cy = sy, cz = sz;
         ArcDirection dir = startDir;
         int bounces = 0;
         List<ArcRayStep> steps = new ArrayList<>(16);
-        int[] visitedCells = new int[ArcConstants.MAX_RAY_STEPS];
-        byte[] visitedMasks = new byte[ArcConstants.MAX_RAY_STEPS];
         int visitedCount = 0;
 
         for (int stepIdx = 0; stepIdx < ArcConstants.MAX_RAY_STEPS; stepIdx++) {
@@ -827,18 +842,35 @@ public final class ArcBoardSimulator {
     public static final class SteadyStateStepper {
         private final Board board;
         private final int L, H, W, maxAxes;
-        private DynamicItem[][][] items;
-        private DynamicItem[][][] nextItems;
+        private final DynamicItem[][][] items;
         private boolean[][][] arcIonized;
         private boolean[][][] nextArcIonized;
-        private boolean[][][] effectiveIonized;
+        private final boolean[][][] effectiveIonized;
         private final Object[][][] pistonHeadGrid;
         private final List<int[]> pistonPositions = new ArrayList<>();
         private final List<int[]> collectorPositions = new ArrayList<>();
         private final List<int[]> feederPositions = new ArrayList<>();
         private final List<int[]> posElectrodePositions = new ArrayList<>();
-        private final List<int[]> activeItemPositions = new ArrayList<>();
-        private final Map<Integer, CircuitRuntime> runtimes = new LinkedHashMap<>();
+        private final int[] activeBlankFlat;
+        private int activeBlankCount;
+        private final boolean[] isTrackedBlank;
+        private final int[] catalystFlat;
+        private int catalystCount;
+        private final boolean[] isTrackedCatalyst;
+        private final int[] dirtyIonizedFlat;
+        private int dirtyIonizedCount;
+        private final int[] nextDirtyIonizedFlat;
+        private int nextDirtyIonizedCount;
+        private final int[] scratchVisitedCells = new int[ArcConstants.MAX_RAY_STEPS];
+        private final byte[] scratchVisitedMasks = new byte[ArcConstants.MAX_RAY_STEPS];
+        @SuppressWarnings("unchecked")
+        private final List<ArcHit>[] cellHitsFlat;
+        private final int[] dirtyHitCells;
+        private int dirtyHitCount;
+        private final CircuitRuntime[] circuitRuntimes;
+        private final int[] circuitIdToSlot;
+        private final List<ArcRayResult>[] openBySlot;
+        private final int[] totalElectrodesBySlot;
         private ConnectivityResult cachedConn;
         private boolean connectivityDirty = false;
         private long totalHarvested;
@@ -847,18 +879,27 @@ public final class ArcBoardSimulator {
         private long totalBfsRebuilds;
         private int tick;
 
+        @SuppressWarnings("unchecked")
         public SteadyStateStepper(Board board) {
             this.board = board;
             this.L = board.layers;
             this.H = board.height;
             this.W = board.width;
             this.maxAxes = L > 1 ? 3 : 2;
+            int totalCells = L * H * W;
             this.items = new DynamicItem[L][H][W];
-            this.nextItems = new DynamicItem[L][H][W];
             this.arcIonized = new boolean[L][H][W];
             this.nextArcIonized = new boolean[L][H][W];
             this.effectiveIonized = new boolean[L][H][W];
             this.pistonHeadGrid = new Object[L][H][W];
+            this.activeBlankFlat = new int[totalCells];
+            this.isTrackedBlank = new boolean[totalCells];
+            this.catalystFlat = new int[totalCells];
+            this.isTrackedCatalyst = new boolean[totalCells];
+            this.dirtyIonizedFlat = new int[totalCells];
+            this.nextDirtyIonizedFlat = new int[totalCells];
+            this.cellHitsFlat = new List[totalCells];
+            this.dirtyHitCells = new int[totalCells];
 
             for (int y = 0; y < L; y++) {
                 for (int z = 0; z < H; z++) {
@@ -867,6 +908,7 @@ public final class ArcBoardSimulator {
                         if (b != null) {
                             if (b.type() == BlockType.BLANK && b.blankRule() != null) {
                                 items[y][z][x] = DynamicItem.blank(b.blankRule());
+                                trackBlank((y * H + z) * W + x);
                             } else if (b.type() == BlockType.PISTON) {
                                 pistonPositions.add(new int[]{x, y, z});
                             } else if (b.type() == BlockType.POS || b.type() == BlockType.PROG_POS) {
@@ -881,9 +923,36 @@ public final class ArcBoardSimulator {
 
             this.cachedConn = solveConnectivity(board, items);
             this.totalBfsRebuilds = 1;
+            int maxCid = 0;
+            for (CircuitConfig cfg : board.circuits.values()) {
+                if (cfg.id() > maxCid) maxCid = cfg.id();
+            }
+            this.circuitIdToSlot = new int[maxCid + 1];
+            Arrays.fill(this.circuitIdToSlot, -1);
+            this.circuitRuntimes = new CircuitRuntime[board.circuits.size()];
+            this.openBySlot = new List[board.circuits.size()];
+            this.totalElectrodesBySlot = new int[board.circuits.size()];
+            int slot = 0;
             for (CircuitConfig cfg : board.circuits.values()) {
                 int bonusE = cachedConn.matrixCounts().getOrDefault(cfg.id(), 0) * ArcConstants.MATRIX_BONUS_ENERGY;
-                runtimes.put(cfg.id(), new CircuitRuntime(cfg, cfg.maxEnergy() + bonusE));
+                this.circuitRuntimes[slot] = new CircuitRuntime(cfg, cfg.maxEnergy() + bonusE);
+                this.openBySlot[slot] = new ArrayList<>(8);
+                this.circuitIdToSlot[cfg.id()] = slot;
+                slot++;
+            }
+        }
+
+        private void trackBlank(int flat) {
+            if (!isTrackedBlank[flat]) {
+                isTrackedBlank[flat] = true;
+                activeBlankFlat[activeBlankCount++] = flat;
+            }
+        }
+
+        private void trackCatalyst(int flat) {
+            if (!isTrackedCatalyst[flat]) {
+                isTrackedCatalyst[flat] = true;
+                catalystFlat[catalystCount++] = flat;
             }
         }
 
@@ -949,67 +1018,87 @@ public final class ArcBoardSimulator {
                 boolean isSolid = blk != null && blk.type() != BlockType.BLANK;
                 if (!isSolid && items[p[1]][p[2]][p[0]] == null && pistonHeadGrid[p[1]][p[2]][p[0]] == null) {
                     items[p[1]][p[2]][p[0]] = DynamicItem.blank(fdr.rule());
+                    trackBlank((p[1] * H + p[2]) * W + p[0]);
                 }
             }
 
-            // Phase 0.5: Event-driven topology cache + ionization field
+            // Phase 0.5: Event-driven topology cache + sparse ionization field
             if (connectivityDirty) {
                 cachedConn = solveConnectivity(board, items);
                 connectivityDirty = false;
                 totalBfsRebuilds++;
             }
-            for (int y = 0; y < L; y++) {
-                for (int z = 0; z < H; z++) {
-                    System.arraycopy(arcIonized[y][z], 0, effectiveIonized[y][z], 0, W);
-                    Arrays.fill(nextArcIonized[y][z], false);
-                }
+            for (int i = 0; i < dirtyIonizedCount; i++) {
+                int flat = dirtyIonizedFlat[i];
+                int x = flat % W;
+                int rem = flat / W;
+                int z = rem % H;
+                int y = rem / H;
+                effectiveIonized[y][z][x] = arcIonized[y][z][x];
             }
-            activeItemPositions.clear();
-            for (int y = 0; y < L; y++) {
-                for (int z = 0; z < H; z++) {
-                    for (int x = 0; x < W; x++) {
-                        DynamicItem it = items[y][z][x];
-                        if (it == null) continue;
-                        if (it.kind() == ItemKind.BLANK) {
-                            activeItemPositions.add(new int[]{x, y, z});
-                        } else if (it.kind() == ItemKind.PRODUCT
-                                && it.rule().productBehavior() == ArcProductBehavior.IONIZING_CATALYST) {
-                            effectiveIonized[y][z][x] = true;
-                            for (ArcDirection d : ArcDirection.VALUES) {
-                                int nx = x + d.dx(), ny = y + d.dy(), nz = z + d.dz();
-                                if (board.inBounds(nx, ny, nz)) {
-                                    effectiveIonized[ny][nz][nx] = true;
-                                }
-                            }
+            // Apply live catalyst aura and prune harvested catalysts
+            int writeCat = 0;
+            for (int i = 0; i < catalystCount; i++) {
+                int flat = catalystFlat[i];
+                int x = flat % W;
+                int rem = flat / W;
+                int z = rem % H;
+                int y = rem / H;
+                DynamicItem it = items[y][z][x];
+                if (it != null && it.kind() == ItemKind.PRODUCT
+                        && it.rule().productBehavior() == ArcProductBehavior.IONIZING_CATALYST) {
+                    catalystFlat[writeCat++] = flat;
+                    effectiveIonized[y][z][x] = true;
+                    for (ArcDirection d : ArcDirection.VALUES) {
+                        int nx = x + d.dx(), ny = y + d.dy(), nz = z + d.dz();
+                        if (board.inBounds(nx, ny, nz)) {
+                            effectiveIonized[ny][nz][nx] = true;
+                        }
+                    }
+                } else {
+                    isTrackedCatalyst[flat] = false;
+                    effectiveIonized[y][z][x] = arcIonized[y][z][x];
+                    for (ArcDirection d : ArcDirection.VALUES) {
+                        int nx = x + d.dx(), ny = y + d.dy(), nz = z + d.dz();
+                        if (board.inBounds(nx, ny, nz)) {
+                            effectiveIonized[ny][nz][nx] = arcIonized[ny][nz][nx];
                         }
                     }
                 }
             }
+            catalystCount = writeCat;
 
             // Phase 1: Raycast from cached electrode coordinates
-            Map<Integer, List<ArcRayResult>> openByCircuit = new HashMap<>(runtimes.size() * 2);
-            Map<Integer, Integer> totalElectrodeByCircuit = new HashMap<>(runtimes.size() * 2);
-            for (int i = 0; i < posElectrodePositions.size(); i++) {
+            for (int s = 0; s < circuitRuntimes.length; s++) {
+                openBySlot[s].clear();
+                totalElectrodesBySlot[s] = 0;
+            }
+            int[][][] ownerGrid = cachedConn.owner();
+            for (int i = 0, n = posElectrodePositions.size(); i < n; i++) {
                 int[] p = posElectrodePositions.get(i);
                 int x = p[0], y = p[1], z = p[2];
                 StaticBlock blk = board.blocks[y][z][x];
                 if (blk.type() == BlockType.PROG_POS && blk.schedule() != null && !blk.schedule().isActive(t)) continue;
-                int cid = cachedConn.owner()[y][z][x];
-                if (cid < 0) continue;
-                CircuitRuntime rt = runtimes.get(cid);
-                if (rt == null || !rt.config.enabled()) continue;
-                totalElectrodeByCircuit.merge(cid, 1, Integer::sum);
-                ArcRayResult res = traceRay3D(board, x, y, z, blk.dir(), cid, items, effectiveIonized, pistonHeadGrid, cachedConn.owner(), t);
+                int cid = ownerGrid[y][z][x];
+                if (cid < 0 || cid >= circuitIdToSlot.length) continue;
+                int slot = circuitIdToSlot[cid];
+                if (slot < 0) continue;
+                CircuitRuntime rt = circuitRuntimes[slot];
+                if (!rt.config.enabled()) continue;
+                totalElectrodesBySlot[slot]++;
+                ArcRayResult res = traceRay3D(board, x, y, z, blk.dir(), cid, items, effectiveIonized,
+                        pistonHeadGrid, ownerGrid, t, scratchVisitedCells, scratchVisitedMasks);
                 if (res.valid()) {
-                    openByCircuit.computeIfAbsent(cid, k -> new ArrayList<>(4)).add(res);
+                    openBySlot[slot].add(res);
                 }
             }
 
             // Phase 2: Route & Pay
-            Map<Integer, List<ArcHit>> cellHits = new HashMap<>(256);
             int firedNow = 0;
             int tickPower = 0;
-            for (CircuitRuntime rt : runtimes.values()) {
+            nextDirtyIonizedCount = 0;
+            for (int slot = 0; slot < circuitRuntimes.length; slot++) {
+                CircuitRuntime rt = circuitRuntimes[slot];
                 if (!rt.config.enabled()) continue;
                 int cid = rt.config.id();
                 int matCount = cachedConn.matrixCounts().getOrDefault(cid, 0);
@@ -1017,13 +1106,11 @@ public final class ArcBoardSimulator {
                 int effMaxPower = rt.config.maxPower() + matCount * ArcConstants.MATRIX_BONUS_POWER;
                 if (rt.energy > effMaxEnergy) rt.energy = effMaxEnergy;
 
-                List<ArcRayResult> open = openByCircuit.getOrDefault(cid, Collections.emptyList());
-                boolean hasAny = totalElectrodeByCircuit.getOrDefault(cid, 0) > 0;
                 ArcRouteSelector.SelectionResult sel = ArcRouteSelector.selectAndPay(
                         cachedConn.shortedCircuits().contains(cid),
                         rt.config.schedule().isActive(t),
-                        hasAny,
-                        open,
+                        totalElectrodesBySlot[slot] > 0,
+                        openBySlot[slot],
                         rt.active,
                         rt.ignitionTick,
                         t,
@@ -1036,7 +1123,9 @@ public final class ArcBoardSimulator {
                     rt.energy -= sel.totalCost();
                     totalEnergySpent += sel.totalCost();
                     tickPower += sel.totalCost();
-                    for (ArcRayResult p : sel.firedPaths()) {
+                    List<ArcRayResult> fired = sel.firedPaths();
+                    for (int fi = 0, fn = fired.size(); fi < fn; fi++) {
+                        ArcRayResult p = fired.get(fi);
                         firedNow++;
                         totalFiredArcs++;
                         List<ArcRayStep> steps = p.steps();
@@ -1044,48 +1133,92 @@ public final class ArcBoardSimulator {
                             ArcRayStep s = steps.get(si);
                             if (s.ionizesAndHits()) {
                                 int flatKey = (s.y() * H + s.z()) * W + s.x();
-                                cellHits.computeIfAbsent(flatKey, k -> new ArrayList<>(2))
-                                        .add(new ArcHit(cid, s.axis(), p.length(), sel.age(), sel.surge(), t));
-                                nextArcIonized[s.y()][s.z()][s.x()] = true;
+                                List<ArcHit> list = cellHitsFlat[flatKey];
+                                if (list == null) {
+                                    list = new ArrayList<>(2);
+                                    cellHitsFlat[flatKey] = list;
+                                }
+                                if (list.isEmpty()) {
+                                    dirtyHitCells[dirtyHitCount++] = flatKey;
+                                }
+                                list.add(new ArcHit(cid, s.axis(), p.length(), sel.age(), sel.surge(), t));
+                                if (!nextArcIonized[s.y()][s.z()][s.x()]) {
+                                    nextArcIonized[s.y()][s.z()][s.x()] = true;
+                                    nextDirtyIonizedFlat[nextDirtyIonizedCount++] = flatKey;
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // Phase 3 & 4: Evaluate ONLY active blank cells (mirrors WorldArcTickManager)
+            // Phase 3 & 4: Evaluate ONLY tracked blank cells (O(activeBlanks), zero world scan)
             int formedNow = 0;
-            for (int i = 0; i < activeItemPositions.size(); i++) {
-                int[] p = activeItemPositions.get(i);
-                int x = p[0], y = p[1], z = p[2];
+            int writeBlank = 0;
+            for (int i = 0; i < activeBlankCount; i++) {
+                int flatKey = activeBlankFlat[i];
+                int x = flatKey % W;
+                int rem = flatKey / W;
+                int z = rem % H;
+                int y = rem / H;
                 DynamicItem it = items[y][z][x];
-                int flatKey = (y * H + z) * W + x;
-                List<ArcHit> hits = cellHits.getOrDefault(flatKey, Collections.emptyList());
+                if (it == null || it.kind() != ItemKind.BLANK) {
+                    isTrackedBlank[flatKey] = false;
+                    continue;
+                }
+                List<ArcHit> hits = cellHitsFlat[flatKey];
+                if (hits == null) hits = Collections.emptyList();
                 ArcTransitionOutcome out = ArcRecipeEvaluator.evaluate(it.rule(), it.blankState(), hits, maxAxes);
                 switch (out.kind()) {
                     case FORMED_PRODUCT -> {
                         items[y][z][x] = DynamicItem.product(it.rule(), out.resonantPrismKind());
+                        isTrackedBlank[flatKey] = false;
                         if (it.rule().productBehavior() == ArcProductBehavior.CONDUCTOR_BRIDGE) {
                             connectivityDirty = true;
+                        } else if (it.rule().productBehavior() == ArcProductBehavior.IONIZING_CATALYST) {
+                            trackCatalyst(flatKey);
                         }
                         formedNow++;
                     }
-                    case SCORCHED -> items[y][z][x] = DynamicItem.scorched(it.rule());
+                    case SCORCHED -> {
+                        items[y][z][x] = DynamicItem.scorched(it.rule());
+                        isTrackedBlank[flatKey] = false;
+                    }
                     default -> {
+                        activeBlankFlat[writeBlank++] = flatKey;
                         if (!out.nextState().equals(it.blankState())) {
                             items[y][z][x] = new DynamicItem(ItemKind.BLANK, it.rule(), out.nextState(), null);
                         }
                     }
                 }
             }
+            activeBlankCount = writeBlank;
 
-            // Swap ionization buffers
+            // Clear dirty hit lists without reallocating
+            for (int i = 0; i < dirtyHitCount; i++) {
+                cellHitsFlat[dirtyHitCells[i]].clear();
+            }
+            dirtyHitCount = 0;
+
+            // Clear previous arcIonized & effectiveIonized sparsely, then swap buffers
+            for (int i = 0; i < dirtyIonizedCount; i++) {
+                int flat = dirtyIonizedFlat[i];
+                int x = flat % W;
+                int rem = flat / W;
+                int z = rem % H;
+                int y = rem / H;
+                arcIonized[y][z][x] = false;
+                effectiveIonized[y][z][x] = false;
+            }
             boolean[][][] tmpIon = arcIonized;
             arcIonized = nextArcIonized;
             nextArcIonized = tmpIon;
+            System.arraycopy(nextDirtyIonizedFlat, 0, dirtyIonizedFlat, 0, nextDirtyIonizedCount);
+            dirtyIonizedCount = nextDirtyIonizedCount;
 
             // Recharge
-            for (CircuitRuntime rt : runtimes.values()) {
+            for (int slot = 0; slot < circuitRuntimes.length; slot++) {
+                CircuitRuntime rt = circuitRuntimes[slot];
                 if (!rt.config.enabled() || rt.config.chargeRate() <= 0) continue;
                 int matCount = cachedConn.matrixCounts().getOrDefault(rt.config.id(), 0);
                 int effMaxEnergy = rt.config.maxEnergy() + matCount * ArcConstants.MATRIX_BONUS_ENERGY;

@@ -76,7 +76,7 @@ public final class ArcAnalyzerHudOverlay implements LayeredDraw.Layer {
                 if (shown >= 2) break;
                 shown++;
                 if (r.valid()) {
-                    Component deltaHint = formatRayDeltaHint(r);
+                    Component deltaHint = formatRayDeltaHint(r, c.active());
                     lines.add(new Line(
                             Component.translatable("hud.ae2lt.arc.analyzer.ray_open",
                                     r.length(), r.resistance(), r.coldGap(), r.cost(), deltaHint),
@@ -140,22 +140,25 @@ public final class ArcAnalyzerHudOverlay implements LayeredDraw.Layer {
         }
     }
 
-    private static Component formatRayDeltaHint(ArcAnalyzerSnapshotPacket.RaySnapshot r) {
-        if (r.coldGap() > ArcConstants.COLD_IGNITION_MAX_GAP) {
-            return Component.translatable("hud.ae2lt.arc.delta.cold_too_wide",
+    private static Component formatRayDeltaHint(ArcAnalyzerSnapshotPacket.RaySnapshot r, boolean circuitActive) {
+        Component base;
+        if (!circuitActive && r.coldGap() > ArcConstants.COLD_IGNITION_MAX_GAP) {
+            base = Component.translatable("hud.ae2lt.arc.delta.cold_too_wide",
                     r.coldGap() - ArcConstants.COLD_IGNITION_MAX_GAP);
-        }
-        if (r.length() < ArcConstants.LONG_ARC_MIN_LENGTH && r.length() >= ArcConstants.WARM_ARC_MAX_LENGTH + 1) {
-            return Component.translatable("hud.ae2lt.arc.delta.need_long",
+        } else if (r.length() < ArcConstants.LONG_ARC_MIN_LENGTH && r.length() >= ArcConstants.WARM_ARC_MAX_LENGTH + 1) {
+            base = Component.translatable("hud.ae2lt.arc.delta.need_long",
                     ArcConstants.LONG_ARC_MIN_LENGTH - r.length());
+        } else if (r.length() >= ArcConstants.LONG_ARC_MIN_LENGTH) {
+            base = Component.translatable("hud.ae2lt.arc.delta.long_ok");
+        } else if (r.length() >= ArcConstants.WARM_ARC_MIN_LENGTH && r.length() <= ArcConstants.WARM_ARC_MAX_LENGTH) {
+            base = Component.translatable("hud.ae2lt.arc.delta.warm_ok");
+        } else {
+            base = Component.translatable("hud.ae2lt.arc.delta.short_gap");
         }
-        if (r.length() >= ArcConstants.LONG_ARC_MIN_LENGTH) {
-            return Component.translatable("hud.ae2lt.arc.delta.long_ok");
+        if (r.priority() > 0) {
+            return Component.translatable("hud.ae2lt.arc.delta.deflected", base);
         }
-        if (r.length() >= ArcConstants.WARM_ARC_MIN_LENGTH && r.length() <= ArcConstants.WARM_ARC_MAX_LENGTH) {
-            return Component.translatable("hud.ae2lt.arc.delta.warm_ok");
-        }
-        return Component.translatable("hud.ae2lt.arc.delta.short_gap");
+        return base;
     }
 
     private record Line(Component text, int color) {
