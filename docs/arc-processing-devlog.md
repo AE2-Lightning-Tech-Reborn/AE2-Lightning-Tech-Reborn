@@ -212,6 +212,24 @@
 - 独立压测复测：`./gradlew test --tests com.moakiee.ae2lt.arc.ArcPerformanceBenchmarkTest --rerun-tasks --info`
   - 实测：**`avg=0.0925 ms/t, p50=0.0922 ms/t, p95=0.1100 ms/t, p99=0.1467 ms/t, max=0.1751 ms/t, bfsRebuilds=1, heapDelta=+0.00 KB`**（较 0.5ms 目标裕量 5.4×）。
 
+---
+
+## 打磨第 6 轮：代码审计、安全边界与跨维/断线稳定性审查
+
+### 审查重点
+全量扫描 `src/main/java/com/moakiee/ae2lt/arc/` 的 `TODO`/`FIXME`/`System.out`/调试残留，逐行审查 C→S 网络包（`ArcDeviceConfigPacket`、`ArcAnalyzerQueryPacket`）距离/加载/越界校验，以及多人服玩家下线与客户端跨维度切换生命周期。
+
+### 发现并修复的问题（3 项）
+1. **多人服离线玩家 UUID 残留**：`WorldArcTickManager.PLAYER_LOOKED_POS` 原先仅在停服时清空，新增 `PlayerEvent.PlayerLoggedOutEvent` 监听在玩家下线时立即清理。
+2. **分析仪 C→S 准星查询缺少视距校验**：`WorldArcTickManager.handleAnalyzerQuery` 新增 64 格平方距离上限校验，拒绝伪造包探测远处已加载区块电路。
+3. **客户端跨维切换缓存清理与压测预热稳定**：`ArcClientEvents` 监测 `mc.level.dimension()` 切换自动调用 `ArcClientState.clear()`，并对非单调 `gameTime` 做防卡顿保护；`ArcPerformanceBenchmarkTest` 预热从 200 刻提高至 500 刻确保 HotSpot C2 稳定编译。
+
+### 验证命令与真实结果
+- 扫描结果：`src/main/java/com/moakiee/ae2lt/arc/` 零 `TODO`、零 `FIXME`、零 `System.out`/`printStackTrace`、零 Mixin。
+- 电弧全量单测 + 压测：`./gradlew test --tests "com.moakiee.ae2lt.arc.*"` → **35/35 通过**，实测 **`avg=0.0990 ms/t, p50=0.0901 ms/t, p95=0.1359 ms/t, p99=0.1889 ms/t, max=0.1964 ms/t, bfsRebuilds=1, heapDelta=-0.25 KB`**。
+- NeoForge GameTestServer：`./gradlew runArcGameTestServer -Pae2ltArcTestsOnly=true` → **`All 8 required tests passed :)`**（耗时 `1.587 s`）。
+
+
 
 
 

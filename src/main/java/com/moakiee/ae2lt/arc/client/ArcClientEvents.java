@@ -7,8 +7,10 @@ import com.moakiee.ae2lt.arc.network.ArcClientPacketBridge;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.neoforged.api.distmarker.Dist;
@@ -35,6 +37,7 @@ public final class ArcClientEvents {
     private static final DustParticleOptions CATALYST_PARTICLE = new DustParticleOptions(new Vector3f(0.96F, 0.62F, 0.04F), 0.75F);
 
     private static @Nullable BlockPos lastQueriedPos;
+    private static @Nullable ResourceKey<Level> lastDimension;
     private static long lastQueryGameTime = -100L;
 
     private ArcClientEvents() {
@@ -69,6 +72,7 @@ public final class ArcClientEvents {
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         ArcClientState.clear();
         lastQueriedPos = null;
+        lastDimension = null;
         lastQueryGameTime = -100L;
     }
 
@@ -77,6 +81,13 @@ public final class ArcClientEvents {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null || mc.isPaused()) {
             return;
+        }
+        ResourceKey<Level> dim = mc.level.dimension();
+        if (!Objects.equals(dim, lastDimension)) {
+            ArcClientState.clear();
+            lastQueriedPos = null;
+            lastQueryGameTime = -100L;
+            lastDimension = dim;
         }
         long gameTime = mc.level.getGameTime();
 
@@ -111,7 +122,7 @@ public final class ArcClientEvents {
             if (hit instanceof BlockHitResult bhr && hit.getType() == HitResult.Type.BLOCK) {
                 looked = bhr.getBlockPos();
             }
-            if (!Objects.equals(looked, lastQueriedPos) || gameTime - lastQueryGameTime >= 10L) {
+            if (!Objects.equals(looked, lastQueriedPos) || Math.abs(gameTime - lastQueryGameTime) >= 10L) {
                 lastQueriedPos = looked;
                 lastQueryGameTime = gameTime;
                 PacketDistributor.sendToServer(new ArcAnalyzerQueryPacket(looked));

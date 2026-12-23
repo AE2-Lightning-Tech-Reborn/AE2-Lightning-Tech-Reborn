@@ -66,6 +66,7 @@ import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
@@ -181,6 +182,10 @@ public final class WorldArcTickManager {
     }
 
     public static void handleAnalyzerQuery(ServerPlayer player, @Nullable BlockPos lookedPos) {
+        if (lookedPos != null
+                && player.distanceToSqr(lookedPos.getX() + 0.5, lookedPos.getY() + 0.5, lookedPos.getZ() + 0.5) > 64.0 * 64.0) {
+            lookedPos = null;
+        }
         if (lookedPos == null) {
             PLAYER_LOOKED_POS.remove(player.getUUID());
         } else {
@@ -268,6 +273,11 @@ public final class WorldArcTickManager {
         if (event.getLevel() instanceof ServerLevel serverLevel) {
             DIMENSIONS.remove(serverLevel.dimension());
         }
+    }
+
+    @SubscribeEvent
+    public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        PLAYER_LOOKED_POS.remove(event.getEntity().getUUID());
     }
 
     @SubscribeEvent

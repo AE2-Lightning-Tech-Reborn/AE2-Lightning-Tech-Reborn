@@ -65,7 +65,9 @@ public final class ArcClientState {
     }
 
     public static @Nullable ArcAnalyzerSnapshotPacket getAnalyzerSnapshot(long clientGameTime) {
-        if (analyzerSnapshot == null || clientGameTime - snapshotReceivedGameTime > 40L) {
+        if (analyzerSnapshot == null
+                || clientGameTime < snapshotReceivedGameTime
+                || clientGameTime - snapshotReceivedGameTime > 40L) {
             return null;
         }
         return analyzerSnapshot;
