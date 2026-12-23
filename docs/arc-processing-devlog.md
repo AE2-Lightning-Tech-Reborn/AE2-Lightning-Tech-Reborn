@@ -82,4 +82,20 @@
 ### 发现并修复的问题
 - 修正防电护甲类名引用为 `BaseCelestweaveArmorItem`，并新增 `ae2lt:arc_insulated_armor` 物品标签支持早期绝缘护甲扩展。
 
+---
+
+## 批 4：4 套设备 GUI、客户端电弧渲染与手持分析仪 HUD
+
+### 本批改动
+- 新增 `com.moakiee.ae2lt.arc.client`（严格 `Dist.CLIENT` 隔离）：
+  - `ArcClientState` & `ArcClientEvents`：客户端状态缓存、静默电离/触媒粒子、`ArcClientPacketBridge` 回调注册，以及手持分析仪时的低频准星注视查询。
+  - `ArcWorldRenderer`：监听 `RenderLevelStageEvent.AFTER_TRANSLUCENT_BLOCKS`，绘制过载脉冲粗白芯多偏移电弧与稳态细电弧，以及手持分析仪时的 4 色全息勘测光路、红色阻断立方框与放电器高亮。
+  - `ArcAnalyzerHudOverlay`：通过 `RegisterGuiLayersEvent` 注册差值导向 HUD（如还差几格达到 `L>=12`、冷空气超出几格、`⚡过载 X/4`、预热/保温/蓄轴进度与失败原因）。
+  - `ArcDischargerScreen`、`ArcScheduleScreen`（共享 2–16 拍位编辑与全局电弧刻实时游标）、`ArcSequencerScreen`（+6 面红石输出开关）、`ProgrammableElectrodeScreen`、`ArcDeflectorScreen`，全部注册进 `ModScreens`。
+
+### 验证命令与真实结果
+- 命令：`./gradlew test --tests "com.moakiee.ae2lt.arc.*"`
+- 结果：全量编译零错误，**17/17 单元测试通过**（`BUILD SUCCESSFUL in 15s`）。
+
+
 
