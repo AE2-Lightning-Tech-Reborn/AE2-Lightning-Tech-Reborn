@@ -69,6 +69,7 @@
     "TransmuteColoringRecipeAccessor",
     "RemoteDeviceMenuOpenerMixin",
     "RemoteDeviceMenuValidityMixin",
+    "TiangongMeleeMixin",
     "TiangongShearsMixin",
     "TiangongWrenchMixin"
   ],

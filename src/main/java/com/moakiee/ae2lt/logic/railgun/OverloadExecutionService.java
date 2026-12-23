@@ -131,6 +131,23 @@ public final class OverloadExecutionService {
             applyOrdinaryDamage(target, damageSource, OFF_OVERLOAD_DAMAGE);
             return;
         }
+        recordedHit(level, player, stack, target, damageSource, executionMode, damage, target.getHealth());
+    }
+
+    public static void meleeHit(ServerPlayer player, ItemStack stack, LivingEntity target, DamageSource source,
+                                RailgunExecutionMode mode, boolean multidimensional, float damage, float healthBefore) {
+        if (!mode.entersExecutionFlow() || !target.isAlive() || target.isDeadOrDying()
+                || CelestweaveArmorUndyingHandler.wasProtectedThisTick(target)) return;
+        if (multidimensional) {
+            execute(target, Math.max(damage, target.getHealth()), source, mode.forcesRemoval());
+        } else {
+            recordedHit(player.level(), player, stack, target, source, mode, damage, healthBefore);
+        }
+    }
+
+    private static void recordedHit(ServerLevel level, ServerPlayer player, ItemStack stack, LivingEntity target,
+                                    DamageSource damageSource, RailgunExecutionMode executionMode,
+                                    double damage, double healthBefore) {
         int maxTracked = AE2LTCommonConfig.overloadExecutionMaxTracked();
         int decayWindow = AE2LTCommonConfig.overloadExecutionDecayWindowTicks();
         double decayPower = AE2LTCommonConfig.overloadExecutionDecayPower();
@@ -156,7 +173,7 @@ public final class OverloadExecutionService {
         // 1. Resolve "basis HP" from the record (or current HP if no record / expired).
         double basis;
         if (existingIdx < 0) {
-            basis = currentHp;
+            basis = healthBefore;
         } else {
             CompoundTag entry = targets.getCompoundOrEmpty(existingIdx);
             double recorded = entry.getDoubleOr(TAG_RECORDED_HP, 0.0D);
@@ -165,12 +182,12 @@ public final class OverloadExecutionService {
             if (elapsed >= decayWindow) {
                 // Window expired — record is stale, drop it and start fresh.
                 targets.remove(existingIdx);
-                basis = currentHp;
+                basis = healthBefore;
             } else {
                 double x = Math.max(0.0D, Math.min(1.0D, (double) elapsed / (double) decayWindow));
                 double f = Math.pow(x, decayPower);
                 double recovery = Math.max(0.0D, maxHp - recorded) * f;
-                basis = Math.min(recorded + recovery, currentHp);
+                basis = Math.min(recorded + recovery, healthBefore);
             }
         }
 
@@ -199,9 +216,7 @@ public final class OverloadExecutionService {
             target.invulnerableTime = 0;
             target.setHealth((float) finalHp);
             // Visual feedback — recompute combat tracker without re-running damage rules.
-            target.getCombatTracker().recordDamage(
-                    new DamageSource(ModDamageTypes.electromagneticHolder(level), player, player),
-                    (float) (currentHp - finalHp));
+            target.getCombatTracker().recordDamage(damageSource, (float) (currentHp - finalHp));
             target.hurtTime = 10;
             target.hurtDuration = 10;
             target.gameEvent(GameEvent.ENTITY_DAMAGE);
@@ -297,6 +312,10 @@ public final class OverloadExecutionService {
             case EHV3 -> AE2LTCommonConfig.railgunPercentageTier3();
             default -> 0;
         };
+        return paidPercentageBonus(player, stack, target, fraction);
+    }
+
+    public static double paidPercentageBonus(ServerPlayer player, ItemStack stack, LivingEntity target, double fraction) {
         double bonus = RailgunPercentageDamage.bonus(target.getMaxHealth(), fraction);
         if (bonus == 0) return 0;
         long feCost = RailgunEnergyRules.overloadExecutionCostFe();
@@ -314,6 +333,7 @@ public final class OverloadExecutionService {
 
     /** A mode change starts a new damage contract; stale remembered HP must not carry across. */
     public static void clearTrackedTargets(ItemStack stack) {
+        if (!stack.has(DataComponents.CUSTOM_DATA)) return;
         CompoundTag data = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
         if (data.contains(TAG_TARGETS)) {
             data.remove(TAG_TARGETS);

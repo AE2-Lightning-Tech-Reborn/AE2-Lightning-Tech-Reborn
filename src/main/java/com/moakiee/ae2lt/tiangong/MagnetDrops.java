@@ -2,6 +2,7 @@ package com.moakiee.ae2lt.tiangong;
 
 import java.util.Collection;
 
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -52,10 +53,32 @@ public final class MagnetDrops {
                 : MagnetMode.OFF;
     }
 
+    static boolean editFilters(ServerPlayer player, Gear gear, ItemStack tool, PhasePackets.Request request) {
+        if (player.containerMenu != player.inventoryMenu || gear.find(player) != tool || !installed(tool)) return false;
+        int position = request.position();
+        if (position < MagnetFilters.SWAP || position >= MagnetFilters.SIZE * 2) return false;
+        var item = MagnetFilters.EMPTY;
+        if (!request.input().isEmpty()) {
+            if (position < 0) return false;
+            var sample = player.getInventory().getNonEquipmentItems().stream()
+                    .filter(stack -> !stack.isEmpty() && PhaseResolver.id(stack).equals(request.input())).findFirst();
+            if (sample.isEmpty()) return false;
+            item = BuiltInRegistries.ITEM.getKey(sample.get().getItem());
+        }
+        var next = tool.getOrDefault(ModDataComponents.MAGNET_FILTERS, MagnetFilters.DEFAULT).edit(position, item);
+        if (next.equals(MagnetFilters.DEFAULT)) tool.remove(ModDataComponents.MAGNET_FILTERS);
+        else tool.set(ModDataComponents.MAGNET_FILTERS, next);
+        player.getInventory().setChanged();
+        player.inventoryMenu.broadcastChanges();
+        return true;
+    }
+
     static void markTrident(ItemStack tool, ThrownTrident trident) {
         var mode = mode(tool);
         if (mode == MagnetMode.OFF) return;
         trident.getPersistentData().putBoolean(TRIDENT_MARK, true);
+        var filters = tool.get(ModDataComponents.MAGNET_FILTERS);
+        if (filters != null) trident.getWeaponItem().set(ModDataComponents.MAGNET_FILTERS, filters);
         var target = RailgunBinding.getBoundPos(tool);
         if (mode == MagnetMode.NETWORK && target != null) {
             trident.getWeaponItem().set(AEComponents.WIRELESS_LINK_TARGET, target);
@@ -86,6 +109,7 @@ public final class MagnetDrops {
 
     private static void collect(ServerPlayer player, ItemStack tool, MagnetMode mode, Collection<ItemEntity> drops) {
         if (mode == MagnetMode.OFF) return;
+        var filters = tool.getOrDefault(ModDataComponents.MAGNET_FILTERS, MagnetFilters.DEFAULT);
         var grid = mode == MagnetMode.NETWORK ? RailgunBinding.resolve(tool, player).grid() : null;
         var inventory = player.getInventory();
         var iterator = drops.iterator();
@@ -93,8 +117,10 @@ public final class MagnetDrops {
             var drop = iterator.next();
             if (drop.isRemoved() || drop.getItem().isEmpty()
                     || drop.getTarget() != null && !player.getUUID().equals(drop.getTarget())) continue;
+            var item = BuiltInRegistries.ITEM.getKey(drop.getItem().getItem());
+            if (!filters.pickup().allows(item)) continue;
             var remaining = drop.getItem().copy();
-            if (grid != null) {
+            if (grid != null && filters.insert().allows(item)) {
                 long inserted = StorageHelper.poweredInsert(grid.getEnergyService(), grid.getStorageService().getInventory(),
                         AEItemKey.of(remaining), remaining.getCount(), IActionSource.ofPlayer(player), Actionable.MODULATE);
                 remaining.shrink((int) inserted);

@@ -18,6 +18,7 @@ import com.moakiee.ae2lt.celestweave.phase.PhaseLockProjectionLink;
 import com.moakiee.ae2lt.celestweave.state.CelestweaveModuleContainer;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleEntries;
 import com.moakiee.ae2lt.item.railgun.RailgunSettings;
+import com.moakiee.ae2lt.tiangong.MagnetFilters;
 import com.moakiee.ae2lt.tiangong.MythicSigils;
 import com.moakiee.ae2lt.tiangong.TiangongModuleEntries;
 import com.moakiee.ae2lt.tiangong.ToolSettings;
@@ -190,6 +191,10 @@ public final class ModDataComponents {
                     builder -> builder
                             .persistent(ItemStackTemplate.CODEC)
                             .networkSynchronized(ItemStackTemplate.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<MagnetFilters>> MAGNET_FILTERS =
+            DATA_COMPONENTS.registerComponentType("magnet_filters", builder -> builder
+                    .persistent(MagnetFilters.CODEC).networkSynchronized(ByteBufCodecs.fromCodec(MagnetFilters.CODEC)));
 
     /** Persistent UI toggles for the railgun (terrain destruction, PVP). */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<RailgunSettings>>

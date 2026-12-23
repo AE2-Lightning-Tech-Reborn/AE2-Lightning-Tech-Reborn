@@ -249,7 +249,8 @@ public final class PhaseResolver {
             stack.set(ModDataComponents.PHASE_GUN, result.gun());
             var previous = stack.getOrDefault(ModDataComponents.RAILGUN_SETTINGS, RailgunSettings.DEFAULT).executionMode();
             var next = actual.gun().executionMode();
-            if (previous != next && (previous == RailgunExecutionMode.PERCENTAGE || next == RailgunExecutionMode.PERCENTAGE))
+            if (gear == Gear.TOOL && !result.gun().hasOverloadExecution()
+                    || previous != next && (previous == RailgunExecutionMode.PERCENTAGE || next == RailgunExecutionMode.PERCENTAGE))
                 OverloadExecutionService.clearTrackedTargets(stack);
             stack.set(ModDataComponents.RAILGUN_SETTINGS, actual.gun());
         }
