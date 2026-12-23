@@ -37,6 +37,14 @@ public final class ModuleInventory {
         return !stack.isEmpty() && (stack.is(ModItems.ENCHANTMENT_MODULE) || mythic(stack));
     }
 
+    public static void syncLinked(ItemStack device, List<ItemStack> stock) {
+        if (stock.stream().anyMatch(item -> item.is(ModItems.ENCHANTMENT_MODULE))) PhaseEnchantments.seal(device);
+        else PhaseEnchantments.restore(device);
+        if (ModItems.MYTHIC_MODULE == null) return;
+        if (stock.stream().anyMatch(ModuleInventory::mythic)) MythicIntegration.seal(device);
+        else MythicIntegration.restore(device);
+    }
+
     public static List<ItemStack> contents(ItemStack module) {
         var items = module.getOrDefault(ModDataComponents.MODULE_CONTENTS, ItemContainerContents.EMPTY);
         return items.stream().filter(item -> !item.isEmpty()).map(ItemStack::copy).toList();
@@ -62,7 +70,7 @@ public final class ModuleInventory {
         int stored = contents(module).stream().filter(MythicIntegration::isGem)
                 .filter(item -> MythicIntegration.gemId(item).equals(id))
                 .mapToInt(ItemStack::getCount).sum();
-        return Math.max(0, stackLimit(input) - stored);
+        return Math.max(0, stackLimit(module, input) - stored);
     }
 
     static int store(List<ItemStack> slots, ItemStack incoming, int start, int size, boolean quick, int amount, int limit) {
@@ -83,8 +91,8 @@ public final class ModuleInventory {
         return initial - remaining;
     }
 
-    static int stackLimit(ItemStack input) {
-        if (ModItems.MYTHIC_MODULE != null && MythicIntegration.isGem(input)) return MythicIntegration.uniqueGem(input) ? 1 : 4;
+    static int stackLimit(ItemStack module, ItemStack input) {
+        if (mythic(module) && MythicIntegration.isGem(input)) return MythicIntegration.gemStorageLimit(module, input);
         return 64;
     }
 
@@ -92,7 +100,7 @@ public final class ModuleInventory {
         if (!accepts(module, input) || module.getCount() != 1) return false;
         var items = slots(module);
         if (items.size() > PhaseStorage.CAPACITY) return false;
-        int limit = stackLimit(input);
+        int limit = stackLimit(module, input);
         int moved = store(items, input, 0, items.size(), true, remaining(module, input), limit);
         if (moved == 0) return false;
         setContents(module, items);
@@ -134,8 +142,7 @@ public final class ModuleInventory {
     public static boolean canInstall(ItemStack device, ItemStack module) {
         var gear = Gear.of(device);
         if (gear == null || !gear.hasCore(device) || device.has(ModDataComponents.PHASE_OWNER) || !managed(module)) return false;
-        if (mythic(module)) return installed(device).stream().noneMatch(ModuleInventory::mythic)
-                && !MythicIntegration.nativeArmorUpgrades(device);
+        if (mythic(module)) return installed(device).stream().noneMatch(ModuleInventory::mythic);
         return enchantmentModule(device).isEmpty();
     }
 
@@ -144,12 +151,9 @@ public final class ModuleInventory {
         if (mythic(module) && device.is(ModItems.TIANGONG))
             return TiangongModuleStorage.INSTANCE.installOne(device, module);
         if (module.is(ModItems.ENCHANTMENT_MODULE)) {
-            var levels = new ItemEnchantments.Mutable(module.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY));
-            var nativeLevels = device.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
-            for (var entry : nativeLevels.entrySet()) levels.upgrade(entry.getKey(), entry.getIntValue());
-            if (!nativeLevels.isEmpty()) device.set(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
-            device.set(ModDataComponents.LOCAL_ENCHANTMENTS, levels.toImmutable());
-        }
+            PhaseEnchantments.seal(device);
+            device.set(ModDataComponents.LOCAL_ENCHANTMENTS, module.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY));
+        } else if (mythic(module)) MythicIntegration.seal(device);
         write(device, module);
         return true;
     }
@@ -177,12 +181,15 @@ public final class ModuleInventory {
             device.remove(ModDataComponents.EQUIPPED_ENCHANTMENT_MODULE);
             device.remove(ModDataComponents.LOCAL_ENCHANTMENTS);
             PhaseRuntime.clear(device);
+            if (!module.isEmpty()) PhaseEnchantments.restore(device);
             return module;
         }
         if (ModItems.MYTHIC_MODULE != null && id.equals(PhaseResolver.id(ModItems.MYTHIC_MODULE.toStack()))) {
+            if (device.is(ModItems.TIANGONG)) return TiangongModuleStorage.INSTANCE.uninstallOne(device, id);
             var module = device.getOrDefault(ModDataComponents.EQUIPPED_MYTHIC_MODULE, ItemStack.EMPTY);
             device.remove(ModDataComponents.EQUIPPED_MYTHIC_MODULE);
             PhaseRuntime.clear(device);
+            if (!module.isEmpty()) MythicIntegration.restore(device);
             return module.copy();
         }
         return ItemStack.EMPTY;

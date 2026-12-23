@@ -43,7 +43,7 @@ For valid breakable blocks, break time is calculated in whole ticks (zero-hardne
 
 ## Available Modules
 
-Tiangong accepts at most 1 of each compatible module directly. Linking it to a [Phase Device Workbench](devices-index.md) with a <ItemLink id="ae2lt:phase_module" /> switches it to phase-bank projection (which can also project other railgun modules and energy modules for Railgun form).
+Tiangong accepts two Compute and two Acceleration modules, and one of each other compatible module. Linking it to a [Phase Device Workbench](devices-index.md) with a <ItemLink id="ae2lt:phase_module" /> switches it to phase-bank projection. Melee modules do not require Railgun form.
 
 | Module | Effect |
 |--------|--------|
@@ -51,8 +51,28 @@ Tiangong accepts at most 1 of each compatible module directly. Linking it to a [
 | **Trident Form Module** | Unlocks Trident form |
 | **Mace Form Module** | Unlocks Mace form |
 | **Railgun Form Module** | Unlocks Railgun form (includes Overload Core functionality) |
+| **Overload Compute Module** | Up to +16 melee damage per module, in steps of 1 |
+| **Overload Acceleration Module** | Up to +5.0 melee speed per module, in steps of 0.1 |
+| **Overload / Multidimensional Execution Module** | Exclusive. Sets base melee damage to 300 / ∞ respectively. A bank with both projects Multidimensional |
+| **Energy Module** | One tier at a time: T1 / T2 / T3 provide 100M / 500M / 2,000M FE |
+| **Magnet Module** | Collects this device's own drops with separate pickup and ME filters |
 | **Enchantment Module** | Stores enchanted books and toggles individual enchantments in **Equipment Settings** |
 | **Phase Module** | Links to a Phase Device Workbench bank; mutually exclusive with other physical modules (keeps the Ultimate Overload Core) |
+
+### Melee and Execution
+
+Expand Compute or Acceleration in **Equipment Settings → Modules**. Click the number to enter a bonus or use the arrows to adjust it. Phases save both switches and values. Railgun form uses the same modules for chaining and charging instead of adding melee bonuses to shots.
+
+Turning execution off retains base damage: **332** with Overload and two maxed Compute modules, or maximum finite float damage through normal direct hits with Multidimensional. Execution mode is shared with Railgun form. Melee execution only affects the directly hit living target, not sweeps, thrown tridents or secondary damage.
+
+* **Overload** tracks health across healing in normal and forced modes. Percentage mode instead adds ordinary damage at the highest charge tier's rate (20% of max health by default). Each activation costs **20M FE**. With the default 1M FE buffer, install and charge an energy module first. Low power does not remove base damage.
+* **Multidimensional** triggers death immediately. Forced mode also removes non-player targets. No extra FE or percentage mode.
+
+### Magnet Filters
+
+Expand Magnet and edit the pickup and ME filters. Click a sample in your inventory, then a virtual slot; right-click to clear. Each 27-slot list matches item types and has its own allow/deny mode. Copy and swap change only slot contents. Both lists default to empty deny lists and are stored on the device.
+
+Rejected pickups stay on the ground. In ME-first mode, rejected ME items and network overflow go to inventory; excess stays on the ground. The magnet does not collect unrelated drops or XP.
 
 ### Enchantment Module
 
@@ -65,8 +85,9 @@ Tiangong accepts at most 1 of each compatible module directly. Linking it to a [
 
 With Apotheosis installed, Tiangong, Celestweave armor, and the standalone Electromagnetic Railgun can install or project a <ItemLink id="ae2lt:mythic_module" />:
 
-* **Sockets & Gems**: Fixed at 4 sockets; socket expansion and gem upgrading remain in Apotheosis. Gem storage counts per gem type and purity: up to 4 ordinary gems or 1 unique gem per tier, and an item cannot socket two copies of the same unique gem.
-* **Enhancement & Sigils**: Upgrade module strength at a workbench from 20% to 100% in 20% steps, costing **64 Sigils of Enhancement** and **600 experience levels** per step. At max strength, consume 1 **Sigil of Supremacy** (raises cap-tracking affixes to 1.5 with no extra slot cost) followed by 1 **Sigil of Malice** (raises one active level-dependent affix to 2.0 at the cost of 1 extra affix slot).
+* **Firmament Ascension**: Spend 64 Firmament Marrow in the workbench's Manage tab at any upgrade level. Ascension is permanent, keeps your settings and sets base strength to 100%. Firmament grants 8 stat, 5 basic effect and 3 ability slots, with up to 16 Malice sigils. Normal affix strength has 10 ranks.
+* **Sockets & Gems**: Mythic has 4 sockets and stores 4 ordinary or 1 unique gem per type and purity. Firmament has 8 sockets and stores 8 ordinary or 2 unique gems per type and purity. Mythic allows one unique gem per type across purities. Firmament allows two for attributes, enchantments, damage reduction, durability, Mage Slayer, drop conversion and frozen drops. Other effects still allow one. For example, two Verdant Ruin gems work on a sword, but only one provides area mining on a pickaxe. Each damage reduction applies to the remaining damage.
+* **Enhancement & Sigils**: Upgrade module strength at a workbench from 20% to 100% in 20% steps, costing **64 Sigils of Enhancement** and **600 experience levels** per step. At full strength, install either sigil first. You can install multiple **Sigils of Malice**. Each lets you select one active level-dependent affix in G to boost to 2.0 for one extra affix slot. A single **Sigil of Supremacy** raises affixes set to the highest rank to 1.5 and removes the extra slot cost of all Malice boosts.
 * **Category & Protection**: Fixed forms map to their vanilla tool loot categories, Auto uses the highest-priority enabled tool category, and Railgun form maps to melee; incompatible gems and affixes pause automatically. Tiangong and the Railgun are blocked from Apotheosis Reforging, Augmenting, Salvaging, and Smithing recipes.
 </OptionalSection>
 

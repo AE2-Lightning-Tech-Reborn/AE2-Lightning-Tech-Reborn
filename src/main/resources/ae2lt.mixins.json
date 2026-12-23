@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "TiangongShearsMixin",
+    "TiangongMeleeMixin",
     "TiangongWrenchMixin",
     "mmcr.PatternBatchPlanningMixin",
     "InscriberProcessorRecipeLoaderMixin",
@@ -23,6 +24,7 @@
     "CraftingCPURecordAccessor",
     "TimeWheelCraftingCPUCyclerMixin",
     "AEBaseMenuManagedSlotClickMixin",
+    "TianshuBlankPatternSlotMixin",
     "AnnihilationPlaneFirmamentDustMixin",
     "PatternProviderLogicAccessor",
     "PatternMigrationRefundMixin",

@@ -72,7 +72,6 @@ final class OrderDemand {
     }
 
     OrderDemand(PhaseActions context, List<Preset> selected) {
-        var spells = PhaseEnchantments.index(context.books);
         var levels = new LinkedHashMap<String, Integer>();
         var bookLinks = new LinkedHashMap<String, Links>();
         for (var preset : selected) {
@@ -90,11 +89,13 @@ final class OrderDemand {
                     if (unlock != null) require(unlock, 1, gear, preset);
                 }
                 if (gear == Gear.TOOL && tool.a() == 0) require(ModItems.CONSTANT_MINING_MODULE.get(), 1, gear, preset);
+                var books = context.linked(gear) ? context.books(gear) : context.books;
                 for (var id : tool.enabled()) {
                     if (id.startsWith("!")) continue;
                     require(ModItems.ENCHANTMENT_MODULE.get(), 1, gear, preset);
                     int minimum = tool.minimum().getOrDefault(id, 1);
-                    if (!spells.containsKey(id) || context.books.getLevel(spells.get(id)) < minimum) {
+                    var spell = PhaseEnchantments.lookup(context.player.registryAccess(), id);
+                    if (spell == null || books.getLevel(spell) < minimum) {
                         levels.merge(id, minimum, Math::max);
                         bookLinks.computeIfAbsent(id, ignored -> new Links()).add(gear, preset);
                     }

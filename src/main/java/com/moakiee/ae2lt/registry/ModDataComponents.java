@@ -13,9 +13,12 @@ import com.moakiee.ae2lt.celestweave.phase.PhaseLockProjectionLink;
 import com.moakiee.ae2lt.celestweave.state.CelestweaveModuleContainer;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleEntries;
 import com.moakiee.ae2lt.item.railgun.RailgunSettings;
+import com.moakiee.ae2lt.tiangong.MagnetFilters;
+import com.moakiee.ae2lt.tiangong.MythicSigils;
 import com.moakiee.ae2lt.tiangong.TiangongModuleEntries;
 import com.moakiee.thunderbolt.core.storage.cell.IndexedCellSummary;
 
+import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -68,6 +71,14 @@ public final class ModDataComponents {
             DATA_COMPONENTS.registerComponentType("local_enchantments", builder -> builder
                     .persistent(ItemEnchantments.CODEC).networkSynchronized(ItemEnchantments.STREAM_CODEC));
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<ItemEnchantments>> SEALED_ENCHANTMENTS =
+            DATA_COMPONENTS.registerComponentType("sealed_enchantments", builder -> builder
+                    .persistent(ItemEnchantments.CODEC).networkSynchronized(ItemEnchantments.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<DataComponentPatch>> SEALED_MYTHIC =
+            DATA_COMPONENTS.registerComponentType("sealed_mythic", builder -> builder
+                    .persistent(DataComponentPatch.CODEC).networkSynchronized(DataComponentPatch.STREAM_CODEC));
+
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<ItemEnchantments>> PHASE_ENCHANTMENTS =
             DATA_COMPONENTS.registerComponentType("phase_enchantments", builder -> builder
                     .networkSynchronized(ItemEnchantments.STREAM_CODEC));
@@ -91,9 +102,16 @@ public final class ModDataComponents {
             DATA_COMPONENTS.registerComponentType("mythic_level", builder -> builder.persistent(Codec.intRange(0, 4))
                     .networkSynchronized(ByteBufCodecs.VAR_INT));
 
-    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> MYTHIC_SIGILS =
-            DATA_COMPONENTS.registerComponentType("mythic_sigils", builder -> builder.persistent(Codec.intRange(0, 2))
-                    .networkSynchronized(ByteBufCodecs.VAR_INT));
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> FIRMAMENT_ASCENDED =
+            DATA_COMPONENTS.registerComponentType("firmament_ascended", builder -> builder.persistent(Codec.BOOL)
+                    .networkSynchronized(ByteBufCodecs.BOOL));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<MythicSigils>> MYTHIC_SIGILS =
+            DATA_COMPONENTS.registerComponentType("mythic_sigils", builder -> builder.persistent(MythicSigils.CODEC)
+                    .networkSynchronized(StreamCodec.composite(
+                            ByteBufCodecs.BOOL, MythicSigils::supremacy,
+                            ByteBufCodecs.VAR_INT, MythicSigils::malice,
+                            MythicSigils::new)));
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> MYTHIC_SOCKET_BASE =
             DATA_COMPONENTS.registerComponentType("mythic_socket_base", builder -> builder
@@ -170,6 +188,10 @@ public final class ModDataComponents {
                     builder -> builder
                             .persistent(ItemStack.OPTIONAL_CODEC)
                             .networkSynchronized(ItemStack.OPTIONAL_STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<MagnetFilters>> MAGNET_FILTERS =
+            DATA_COMPONENTS.registerComponentType("magnet_filters", builder -> builder
+                    .persistent(MagnetFilters.CODEC).networkSynchronized(ByteBufCodecs.fromCodec(MagnetFilters.CODEC)));
 
     /** Persistent UI toggles for the railgun (terrain destruction, PVP). */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<RailgunSettings>>

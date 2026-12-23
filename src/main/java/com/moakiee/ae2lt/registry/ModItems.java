@@ -468,6 +468,10 @@ public final class ModItems {
     public static final DeferredItem<Item> OVERLOAD_MODULE_BASE =
             ITEMS.registerSimpleItem("overload_module_base", new Item.Properties());
 
+    public static final DeferredItem<Item> FIRMAMENT_MARROW =
+            net.neoforged.fml.ModList.get() != null && net.neoforged.fml.ModList.get().isLoaded("apotheosis")
+                    ? ITEMS.registerSimpleItem("firmament_marrow", new Item.Properties().fireResistant()) : null;
+
     public static final DeferredItem<Item> MYTHIC_MODULE =
             net.neoforged.fml.ModList.get() != null && net.neoforged.fml.ModList.get().isLoaded("apotheosis")
                     ? ITEMS.register("mythic_module", () -> new Item(new Item.Properties().stacksTo(1).fireResistant()
@@ -477,6 +481,8 @@ public final class ModItems {
             ITEMS.registerSimpleItem("phase_module", new Item.Properties().stacksTo(16).fireResistant());
     public static final DeferredItem<Item> CONSTANT_MINING_MODULE =
             ITEMS.registerSimpleItem("constant_mining_module", new Item.Properties().stacksTo(16).fireResistant());
+    public static final DeferredItem<RailgunModuleItem> MAGNET_MODULE = ITEMS.register("magnet_module",
+            () -> new RailgunModuleItem(new Item.Properties().stacksTo(16).fireResistant(), RailgunModuleType.MAGNET));
     public static final DeferredItem<Item> TRIDENT_FORM_MODULE =
             ITEMS.registerSimpleItem("trident_form_module", new Item.Properties().stacksTo(16).fireResistant());
     public static final DeferredItem<Item> MACE_FORM_MODULE =

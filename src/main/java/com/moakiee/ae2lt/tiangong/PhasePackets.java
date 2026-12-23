@@ -63,7 +63,7 @@ public final class PhasePackets {
 
     /**
      * @param section language key suffix under {@code ae2lt.phase.section.}; rows are grouped under it
-     * @param state   -1 unavailable, 0 neutral, 1 active
+     * @param state   -1 unavailable, 0 neutral, 1 active, 2 replaces another effect
      * @param check   -1 no checkbox, 0 unchecked, 1 checked
      * @param click   the row's own action, or null
      * @param toggle  action of the checkbox when it differs from {@code click}, else -1
@@ -156,15 +156,51 @@ public final class PhasePackets {
         }
     }
 
+    public record GroupChoice(Item icon, Component label, Component hint, boolean checked, boolean blocked) {
+        private void write(RegistryFriendlyByteBuf buf) {
+            buf.writeVarInt(Item.getId(icon));
+            ComponentSerialization.STREAM_CODEC.encode(buf, label);
+            ComponentSerialization.STREAM_CODEC.encode(buf, hint);
+            buf.writeBoolean(checked).writeBoolean(blocked);
+        }
+
+        private static GroupChoice read(RegistryFriendlyByteBuf buf) {
+            return new GroupChoice(Item.byId(buf.readVarInt()), ComponentSerialization.STREAM_CODEC.decode(buf),
+                    ComponentSerialization.STREAM_CODEC.decode(buf), buf.readBoolean(), buf.readBoolean());
+        }
+    }
+
+    public record GroupPanel(int action, boolean membership, Component title, String name, List<GroupChoice> choices) {
+        private void write(RegistryFriendlyByteBuf buf) {
+            buf.writeVarInt(action).writeBoolean(membership);
+            ComponentSerialization.STREAM_CODEC.encode(buf, title);
+            buf.writeUtf(name, 32);
+            buf.writeCollection(choices, (out, choice) -> choice.write(buf));
+        }
+
+        private static GroupPanel read(RegistryFriendlyByteBuf buf) {
+            return new GroupPanel(buf.readVarInt(), buf.readBoolean(), ComponentSerialization.STREAM_CODEC.decode(buf),
+                    buf.readUtf(32), buf.readList(in -> GroupChoice.read(buf)));
+        }
+    }
+
     /**
      * @param status result of the last action; {@code failed} tells whether it was refused
      * @param prompt non-empty when the last action waits for the player to confirm it
      */
     public record View(UUID session, boolean wheel, boolean station, Component bank, Component phase,
                        Component status, boolean failed, Component prompt, List<Slot> gear, List<Row> rows,
-                       List<Row> forms, int custom, double a, int b, double minimumA, String clipboard) implements CustomPacketPayload {
+                       List<Row> forms, int custom, double a, int b, double minimumA, String clipboard,
+                       @Nullable GroupPanel groupPanel) implements CustomPacketPayload {
         static final Type<View> TYPE = new Type<>(NetworkInit.id("phase_view"));
         static final StreamCodec<RegistryFriendlyByteBuf, View> CODEC = StreamCodec.ofMember(View::write, View::read);
+
+        public View(UUID session, boolean wheel, boolean station, Component bank, Component phase,
+                    Component status, boolean failed, Component prompt, List<Slot> gear, List<Row> rows,
+                    List<Row> forms, int custom, double a, int b, double minimumA, String clipboard) {
+            this(session, wheel, station, bank, phase, status, failed, prompt, gear, rows, forms,
+                    custom, a, b, minimumA, clipboard, null);
+        }
 
         public View(UUID session, boolean wheel, boolean station, Component bank, Component phase,
                     Component status, boolean failed, Component prompt, List<Slot> gear, List<Row> rows,
@@ -191,6 +227,8 @@ public final class PhasePackets {
             buf.writeCollection(forms, (out, row) -> row.write(buf));
             buf.writeInt(custom).writeDouble(a).writeInt(b).writeDouble(minimumA);
             buf.writeUtf(clipboard);
+            buf.writeBoolean(groupPanel != null);
+            if (groupPanel != null) groupPanel.write(buf);
         }
 
         private static View read(RegistryFriendlyByteBuf buf) {
@@ -204,7 +242,7 @@ public final class PhasePackets {
             return new View(session, wheel, station, bank, phase, status, failed, prompt,
                     buf.readList(in -> Slot.read(buf)), buf.readList(in -> Row.read(buf)),
                     buf.readList(in -> Row.read(buf)), buf.readInt(), buf.readDouble(), buf.readInt(),
-                    buf.readDouble(), buf.readUtf());
+                    buf.readDouble(), buf.readUtf(), buf.readBoolean() ? GroupPanel.read(buf) : null);
         }
     }
 

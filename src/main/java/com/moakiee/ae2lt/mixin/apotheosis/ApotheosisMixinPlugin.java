@@ -25,6 +25,9 @@ public final class ApotheosisMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (targetClassName.startsWith("dev.shadowsoffire.apothic_enchanting.")) {
+            return LoadingModList.get().getModFileById("apothic_enchanting") != null;
+        }
         return apotheosisPresent;
     }
 

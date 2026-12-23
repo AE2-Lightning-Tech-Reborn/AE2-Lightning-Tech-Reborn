@@ -271,7 +271,7 @@ public final class RailgunFireService {
         if (hits.isEmpty()) return;
         Holder<net.minecraft.world.damagesource.DamageType> damageHolder =
                 ModDamageTypes.electromagneticHolder(level);
-        DamageSource ds = new DamageSource(damageHolder, player, player);
+        DamageSource ds = new RailgunDamageSource(damageHolder, player, railgunStack);
         ItemStack attackSource = railgunStack.isEmpty() ? ItemStack.EMPTY : PhaseEnchantments.attackSource(railgunStack);
         boolean damagePlayers = AE2LTCommonConfig.railgunDamagePlayers();
         boolean allowPlayerTargets = damagePlayers && ctx.pvp();

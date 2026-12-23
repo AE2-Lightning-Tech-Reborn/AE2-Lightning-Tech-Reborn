@@ -261,6 +261,7 @@ public class OverloadDeviceWorkbenchBlockEntity extends AENetworkedBlockEntity
         device.remove(ModDataComponents.MODULE_CONTENTS);
         device.remove(ModDataComponents.PHASE_OWNER);
         PhaseRuntime.clear(device);
+        ModuleInventory.syncLinked(device, List.of());
         saveChangedInventory(deviceInventory);
         return module;
     }

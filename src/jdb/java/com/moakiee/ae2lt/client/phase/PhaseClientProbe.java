@@ -108,6 +108,7 @@ public final class PhaseClientProbe {
                     player.getInventory().setItem(11, book);
                     player.getInventory().setItem(12, ModItems.TIANGONG.toStack());
                     player.getInventory().setItem(13, ModItems.ULTIMATE_OVERLOAD_CORE.toStack());
+                    if (ModItems.MYTHIC_MODULE != null) player.getInventory().setItem(14, ModItems.MYTHIC_MODULE.toStack());
                     var station = (OverloadDeviceWorkbenchBlockEntity) player.level().getBlockEntity(pos);
                     station.getDeviceInventory().setItemDirect(0, ModItems.ENCHANTMENT_MODULE.toStack());
                     stationPos = pos;
@@ -162,7 +163,8 @@ public final class PhaseClientProbe {
                     finish(mc, "Removing the independent module did not end management");
                     return;
                 }
-                if (sub < 10) {
+                if (sub == 9 && ModItems.MYTHIC_MODULE == null) sub = 17;
+                if (sub < 18) {
                     var menu = assembly.getMenu();
                     boolean success = switch (sub) {
                         case 0 -> {
@@ -180,7 +182,8 @@ public final class PhaseClientProbe {
                             shot(mc, "ordinary_selected");
                             yield click(assembly, 220, 44, 0);
                         }
-                        case 5 -> !menu.managedModule().isEmpty() && quickMove(mc, assembly, Items.ENCHANTED_BOOK);
+                        case 5 -> menu.gridVisible() && menu.mythicAvailable == 0 && !menu.managedModule().isEmpty()
+                                && quickMove(mc, assembly, Items.ENCHANTED_BOOK);
                         case 6 -> {
                             shot(mc, "ordinary_managed");
                             yield ModuleInventory.contents(menu.managedModule()).size() == 1
@@ -189,13 +192,30 @@ public final class PhaseClientProbe {
                         case 7 -> ModuleInventory.contents(menu.managedModule()).isEmpty()
                                 && click(assembly, 34, 48, 0);
                         case 8 -> menu.managedModule().isEmpty() && click(assembly, 225, 65, 0);
+                        case 9 -> menu.getInstalledModuleList().isEmpty() && quickMove(mc, assembly, ModItems.MYTHIC_MODULE.get());
+                        case 10 -> menu.getInstalledModuleList().size() == 1 && click(assembly, 115, 65, 0);
+                        case 11 -> {
+                            shot(mc, "mythic_selected");
+                            yield click(assembly, 220, 44, 0);
+                        }
+                        case 12 -> {
+                            shot(mc, "mythic_manage");
+                            yield menu.forging == 1 && !menu.gridVisible() && click(assembly, 108, 44, 0);
+                        }
+                        case 13 -> {
+                            shot(mc, "mythic_inventory");
+                            yield menu.gridVisible() && menu.mythicAvailable == 1 && click(assembly, 240, 44, 0);
+                        }
+                        case 14 -> menu.page == 1 && click(assembly, 155, 44, 0);
+                        case 15 -> menu.forging == 1 && click(assembly, 34, 44, 0);
+                        case 16 -> menu.assemblyRoot() && click(assembly, 225, 65, 0);
                         default -> menu.getInstalledModuleList().isEmpty() && quickMove(mc, assembly, ModItems.TIANGONG.get());
                     };
                     if (!success) {
                         finish(mc, "Ordinary installed module step failed: " + sub);
                         return;
                     }
-                    wait = sub == 2 ? 32 : 12;
+                    wait = sub == 2 || sub == 9 ? 32 : 12;
                     sub++;
                     return;
                 }
@@ -352,12 +372,18 @@ public final class PhaseClientProbe {
                     }
                     station.getDeviceInventory().setItemDirect(0, ItemStack.EMPTY);
                     player.setItemInHand(InteractionHand.MAIN_HAND, tool);
+                    var gunBooks = new net.minecraft.world.item.enchantment.ItemEnchantments.Mutable(
+                            net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY);
+                    gunBooks.set(player.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+                            .getOrThrow(net.minecraft.world.item.enchantment.Enchantments.LOOTING), 1);
+                    player.getOffhandItem().set(ModDataComponents.LOCAL_ENCHANTMENTS, gunBooks.toImmutable());
                 });
                 next(15);
             }
             case 8 -> {
                 if (mc.screen != null || !mc.player.getMainHandItem().is(ModItems.TIANGONG)) return;
                 AE2LTClientConfig.rememberEquipmentPage(Gear.TOOL, Page.FORMS);
+                AE2LTClientConfig.rememberEquipmentPage(Gear.GUN, Page.ENCHANT);
                 KeyMapping.click(DeviceHubKeyMappings.OPEN_CONFIG.getKey());
                 sub = 0;
                 next(16);
@@ -367,10 +393,11 @@ public final class PhaseClientProbe {
                     if (mc.screen != null) finish(mc, "Equipment hotkey opened " + mc.screen.getClass().getSimpleName());
                     return;
                 }
-                if (page == 0 && sub < 2) {
+                if (page == 0 && sub < 3) {
                     if (sub == 0 && (!screen.hit("forms:form") || !screen.hit("gear:1"))
-                            || sub == 1 && (screen.hit("forms:form") || !screen.hit("gear:0"))) {
-                        finish(mc, "Tool and gun did not open their respective pages");
+                            || sub == 1 && (!screen.hit("filter:all") || !screen.hit("sort:default") || !screen.hit("gear:0"))
+                            || sub == 2 && (!screen.hit("filter:on") || !screen.hit("sort:name") || !screen.hit("tab:FORMS"))) {
+                        finish(mc, "Equipment switch did not fall back to or keep the enchantment page: " + sub);
                         return;
                     }
                     sub++;
@@ -782,18 +809,24 @@ public final class PhaseClientProbe {
             }
             case 42 -> {
                 if (screen == null) return;
+                if (screen.hit("check:LEGS:@flight/flight_inertia") || !screen.hit("module:LEGS:@flight"))
+                    finish(mc, "Flight group must start folded");
+                else next(6);
+            }
+            case 43 -> {
+                if (screen == null) return;
                 shot(mc, "armor_expanded");
                 if (!screen.hit("module:LEGS:@flight")) finish(mc, "Missing flight group");
                 else next(6);
             }
-            case 43 -> {
+            case 44 -> {
                 if (screen == null) return;
                 shot(mc, "armor_folded");
                 if (screen.hit("check:LEGS:@flight/flight_inertia") || !screen.hit("tab:PRESETS"))
                     finish(mc, "Folded group still exposes a clickable child");
                 else next(6);
             }
-            case 44 -> {
+            case 45 -> {
                 if (screen == null) return;
                 if (!screen.hit("newPreset")) finish(mc, "Cannot create an armor preset");
                 else next(6);

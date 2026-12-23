@@ -20,7 +20,7 @@ final class PhaseModuleGroupsTest {
     }
 
     @Test
-    void firstMultiOptionGroupOpensAndSearchingDoesNotRewriteFoldsOrSwitches() {
+    void allOptionGroupsStartClosedAndSearchingDoesNotRewriteFoldsOrSwitches() {
         var groups = new PhaseModuleGroups();
         var shield = row("CHEST:@protection", "", "Shield");
         var feedback = row(shield.moduleId(), "hit_feedback", "Feedback");
@@ -32,11 +32,13 @@ final class PhaseModuleGroupsTest {
         var forces = row(lock.moduleId(), "forces", "External forces");
         var rows = List.of(feedback, shield, flight, lock, forces, speed, armor, inertia);
         var initial = groups.filter(rows, "");
-        assertEquals(List.of(feedback), initial.getFirst().visible());
-        assertEquals(List.of(speed, inertia), initial.get(1).visible());
-        assertFalse(initial.getLast().expanded());
+        assertTrue(initial.stream().noneMatch(PhaseModuleGroups.Group::expanded));
+        assertTrue(initial.stream().allMatch(group -> group.visible().isEmpty()));
 
         groups.toggle(shield.moduleId());
+        groups.toggle(flight.moduleId());
+        assertEquals(List.of(feedback), groups.filter(rows, "").getFirst().visible());
+        assertEquals(List.of(speed, inertia), groups.filter(rows, "").get(1).visible());
         groups.toggle(flight.moduleId());
         var found = groups.filter(rows, "inertia");
         assertEquals(1, found.size());
@@ -49,6 +51,9 @@ final class PhaseModuleGroupsTest {
         assertEquals(List.of(feedback), restored.getFirst().visible());
         assertTrue(restored.get(1).visible().isEmpty());
         assertFalse(restored.getLast().expanded());
+        groups.toggle(shield.moduleId());
+        assertEquals(List.of(feedback), groups.filter(rows, "feedback").getFirst().visible());
+        assertFalse(groups.filter(rows, "").getFirst().expanded());
         assertTrue(rows.stream().allMatch(option -> option.check() == 0));
     }
 
@@ -64,11 +69,12 @@ final class PhaseModuleGroupsTest {
         groups.toggle(first.moduleId());
         var other = groups.filter(List.of(second, row(second.moduleId(), "speed", "Speed"),
                 row(second.moduleId(), "lock", "Lock")), "");
-        assertTrue(other.getFirst().expanded());
+        assertFalse(other.getFirst().expanded());
         var upgrade = row(first.moduleId(), "", "Phase flight");
         var current = groups.filter(List.of(bare, upgrade, glide, speed, row(first.moduleId(), "mode", "Mode")), "");
         assertEquals(0, current.getFirst().count());
-        assertFalse(current.getLast().expanded());
+        assertFalse(current.getFirst().expanded());
+        assertTrue(current.getLast().expanded());
         assertEquals(3, current.getLast().count());
     }
 }

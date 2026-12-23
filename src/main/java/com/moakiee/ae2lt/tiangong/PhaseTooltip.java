@@ -46,6 +46,8 @@ public final class PhaseTooltip {
             String baseName,
             String presetName,
             boolean partial,
+            boolean equipmentBook,
+            boolean sealedMythic,
             List<EnchantEntry> ownedEnchants,
             List<ModuleEntry> ownedModules,
             List<EnchantEntry> sharedEnchants,
@@ -53,10 +55,11 @@ public final class PhaseTooltip {
             int mythicStrength,
             int mythicActiveGems,
             int mythicSockets,
+            boolean firmament,
             List<Component> mythicGems,
             List<Component> mythicAffixes) {
         public boolean hasOwned() {
-            return !ownedEnchants.isEmpty() || !ownedModules.isEmpty();
+            return equipmentBook || sealedMythic || !ownedEnchants.isEmpty() || !ownedModules.isEmpty();
         }
 
         public boolean hasShared() {
@@ -98,7 +101,7 @@ public final class PhaseTooltip {
             lines.add(Component.translatable("ae2lt.phase.tip.enchantment_module").withStyle(ChatFormatting.DARK_GRAY));
         } else if (ModuleInventory.mythic(stack)) {
             lines.add(MythicIntegration.moduleStatsLine(stack).copy().withStyle(ChatFormatting.LIGHT_PURPLE));
-            lines.add(Component.translatable("ae2lt.phase.tip.mythic_module").withStyle(ChatFormatting.DARK_GRAY));
+            for (var tip : MythicIntegration.moduleTips(stack)) lines.add(tip.copy().withStyle(ChatFormatting.DARK_GRAY));
         } else if (stack.is(ModItems.PHASE_MODULE)) {
             lines.add(Component.translatable("ae2lt.phase.tip.phase_module").withStyle(ChatFormatting.GRAY));
         } else if (stack.is(ModItems.CONSTANT_MINING_MODULE)) {
@@ -151,6 +154,7 @@ public final class PhaseTooltip {
         String resolvedBase = owner == null ? "" : baseName.isEmpty() ? owner.toString().substring(0, 8) : baseName;
 
         var ownedEnchants = new ArrayList<EnchantEntry>();
+        var equipmentBook = PhaseEnchantments.equipmentBook(stack);
         var localEnchants = stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY);
         var effectiveEnchants = PhaseEnchantments.effective(stack);
         for (var entry : localEnchants.entrySet()) {
@@ -176,7 +180,8 @@ public final class PhaseTooltip {
             int loc = localEnchants.getLevel(entry.getKey());
             if (eff > loc) {
                 int level = stack.has(ModDataComponents.MYTHIC_PLAN) ? stack.getEnchantmentLevel(entry.getKey()) : eff;
-                sharedEnchants.add(new EnchantEntry(Enchantment.getFullname(entry.getKey(), level), Math.max(0, level - eff)));
+                var destination = equipmentBook.getLevel(entry.getKey()) >= eff ? ownedEnchants : sharedEnchants;
+                destination.add(new EnchantEntry(Enchantment.getFullname(entry.getKey(), level), Math.max(0, level - eff)));
             }
         }
         var sharedModulesMap = collectSharedModules(stack, isArmor, ownedModulesMap);
@@ -188,6 +193,7 @@ public final class PhaseTooltip {
         int mythicStrength = 0;
         int mythicActiveGems = 0;
         int mythicSockets = 0;
+        boolean firmament = false;
         List<Component> mythicGems = List.of();
         List<Component> mythicAffixes = List.of();
         if (stack.has(ModDataComponents.MYTHIC_PLAN) && ModItems.MYTHIC_MODULE != null) {
@@ -196,6 +202,7 @@ public final class PhaseTooltip {
                 mythicStrength = mythic.strengthPercent();
                 mythicActiveGems = mythic.activeGems();
                 mythicSockets = mythic.displaySockets();
+                firmament = mythic.firmament();
                 mythicGems = mythic.gems();
                 mythicAffixes = mythic.affixes();
             }
@@ -213,6 +220,8 @@ public final class PhaseTooltip {
                 resolvedBase,
                 presetName,
                 partial,
+                !equipmentBook.isEmpty(),
+                stack.has(ModDataComponents.SEALED_MYTHIC),
                 List.copyOf(ownedEnchants),
                 List.copyOf(ownedModules),
                 List.copyOf(sharedEnchants),
@@ -220,6 +229,7 @@ public final class PhaseTooltip {
                 mythicStrength,
                 mythicActiveGems,
                 mythicSockets,
+                firmament,
                 mythicGems,
                 mythicAffixes);
     }
@@ -244,6 +254,9 @@ public final class PhaseTooltip {
 
         // Owned section: local enchantments and physically installed modules (armor/railgun).
         var ownedLines = new ArrayList<Component>();
+        var equipmentBook = PhaseEnchantments.equipmentBook(stack);
+        if (!equipmentBook.isEmpty()) ownedLines.add(PhaseSession.tr("sealed_book").copy().withStyle(ChatFormatting.GOLD));
+        if (stack.has(ModDataComponents.SEALED_MYTHIC)) ownedLines.add(PhaseSession.tr("sealed_mythic").copy().withStyle(ChatFormatting.LIGHT_PURPLE));
         var localEnchants = stack.getOrDefault(ModDataComponents.LOCAL_ENCHANTMENTS, ItemEnchantments.EMPTY);
         var effectiveEnchants = PhaseEnchantments.effective(stack);
         for (var entry : localEnchants.entrySet()) {
@@ -269,7 +282,9 @@ public final class PhaseTooltip {
         for (var entry : effectiveEnchants.entrySet()) {
             int eff = entry.getIntValue();
             int loc = localEnchants.getLevel(entry.getKey());
-            if (eff > loc) {
+            if (eff > loc && (owner == null || equipmentBook.getLevel(entry.getKey()) >= eff)) {
+                ownedLines.add(enchantmentLine(stack, entry.getKey(), eff, true).withStyle(ChatFormatting.GRAY));
+            } else if (eff > loc) {
                 sharedLines.add(enchantmentLine(stack, entry.getKey(), eff, true).withStyle(ChatFormatting.AQUA));
             }
         }

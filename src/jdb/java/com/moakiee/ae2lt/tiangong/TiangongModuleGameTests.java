@@ -1,0 +1,148 @@
+package com.moakiee.ae2lt.tiangong;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import com.mojang.authlib.GameProfile;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import com.moakiee.ae2lt.blockentity.OverloadDeviceWorkbenchBlockEntity;
+import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
+import com.moakiee.ae2lt.item.railgun.RailgunModuleType;
+import com.moakiee.ae2lt.registry.ModBlocks;
+import com.moakiee.ae2lt.registry.ModDataComponents;
+import com.moakiee.ae2lt.registry.ModItems;
+import com.moakiee.ae2lt.tiangong.PhaseProfile.Setup;
+
+@GameTestHolder("ae2lt_tiangong")
+@PrefixGameTestTemplate(false)
+public final class TiangongModuleGameTests {
+    @GameTest(template = "empty")
+    public static void sharedModulesSurviveFormsAndWorkbenchRemoval(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var lookup = level.registryAccess();
+        var pos = new BlockPos(2, 2, 2);
+        helper.setBlock(pos, ModBlocks.PHASE_DEVICE_WORKBENCH.get());
+        var station = (OverloadDeviceWorkbenchBlockEntity) level.getBlockEntity(helper.absolutePos(pos));
+        var compute = ModItems.RAILGUN_MODULE_COMPUTE.toStack();
+        var acceleration = ModItems.RAILGUN_MODULE_ACCELERATION.toStack();
+        var execution = ModItems.RAILGUN_MODULE_OVERLOAD_EXECUTION.toStack();
+        var multi = ModItems.RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION.toStack();
+        var magnet = ModItems.MAGNET_MODULE.toStack();
+        compute.set(DataComponents.CUSTOM_NAME, Component.literal("Compute QA"));
+        station.getDeviceInventory().setItemDirect(0, ModItems.TIANGONG.toStack());
+        helper.assertTrue(!station.canInstallOneModule(lookup, compute), "the structural core is still required");
+        var tool = TiangongGameTests.equippedWithCore(Gear.TOOL);
+        tool.set(ModDataComponents.TIANGONG_MODULES, new TiangongModuleEntries(List.of(magnet)));
+        station.getDeviceInventory().setItemDirect(0, tool);
+        helper.assertTrue(!station.canInstallOneModule(lookup, magnet)
+                && TiangongModuleStorage.effective(tool).getCount(RailgunModuleType.MAGNET) == 1, "legacy magnet");
+        for (var module : List.of(compute, acceleration)) {
+            helper.assertTrue(station.moduleMaxInstallAmount(module) == 2 && station.installOneModule(lookup, module)
+                    && station.installOneModule(lookup, module) && !station.installOneModule(lookup, module), "two per type");
+        }
+        helper.assertTrue(station.installOneModule(lookup, execution) && !station.installOneModule(lookup, multi)
+                && !station.installOneModule(lookup, execution), "one shared execution slot");
+        helper.assertTrue(station.getModuleList(lookup).size() == 4 && station.coreLocked(lookup)
+                && !station.canInstallOneModule(lookup, ModItems.PHASE_MODULE.toStack()), "one row per physical type");
+        for (var module : List.of(ModItems.RAILGUN_MODULE_CORE, ModItems.RAILGUN_MODULE_EHV_BEAM, ModItems.RAILGUN_MODULE_RANGE)) {
+            helper.assertTrue(!station.canInstallOneModule(lookup, module.toStack()), "gun-only modules stay gun-only");
+        }
+        var restored = ItemStack.parse(lookup, tool.save(lookup)).orElseThrow();
+        station.getDeviceInventory().setItemDirect(0, restored);
+        var physical = TiangongModuleStorage.effective(restored);
+        helper.assertTrue(physical.computeCount() == 2 && physical.accelerationCount() == 2 && physical.hasOverloadExecution()
+                && !physical.hasCore(), "physical inventory works before the first refresh without the gun form");
+        helper.assertTrue(station.installOneModule(lookup, ModItems.RAILGUN_FORM_MODULE.toStack()), "unlock gun form");
+        for (var form : List.of(Form.SWORD, Form.RAILGUN, Form.PICK)) {
+            var target = Setup.DEFAULT.tool(ToolSettings.DEFAULT.withForm(form));
+            var result = PhaseResolver.resolve(lookup, Gear.TOOL, restored, target, ModuleInventory.installed(restored),
+                    ItemEnchantments.EMPTY);
+            PhaseResolver.publish(lookup, Gear.TOOL, restored, result);
+            var active = TiangongModuleStorage.effective(restored);
+            helper.assertTrue(Form.of(restored) == form && active.computeCount() == 2 && active.accelerationCount() == 2
+                    && active.hasOverloadExecution() && RailgunModuleStorage.entryData(restored).entries().isEmpty(),
+                    "one inventory across forms: " + form);
+        }
+        helper.assertTrue(ItemStack.matches(station.uninstallOneModule(lookup, station.moduleTypeId(compute)), compute)
+                && TiangongModuleStorage.effective(restored).computeCount() == 1
+                && station.installOneModule(lookup, compute) && TiangongModuleStorage.effective(restored).computeCount() == 2,
+                "single removal and reinstall update effective counts immediately");
+        helper.assertTrue(ItemStack.matches(station.uninstallAllOfModule(lookup, station.moduleTypeId(compute)),
+                compute.copyWithCount(2)), "bulk removal preserves count and components");
+        helper.assertTrue(station.uninstallOneModule(lookup, station.moduleTypeId(execution)).is(execution.getItem())
+                && station.installOneModule(lookup, multi) && !station.canInstallOneModule(lookup, execution), "reverse exclusion");
+        for (var entry : station.getModuleList(lookup)) {
+            helper.assertTrue(ItemStack.matches(entry, station.uninstallAllOfModule(lookup, station.moduleTypeId(entry))),
+                    "dismantle only owned modules");
+        }
+        helper.assertTrue(!station.coreLocked(lookup) && station.canInstallOneModule(lookup, ModItems.PHASE_MODULE.toStack()),
+                "no hidden second inventory");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void phaseSharesCombatStockWithoutGrantingGunForm(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "SharedStock"));
+        var bank = PhaseStorage.get(player).own(player);
+        var compute = ModItems.RAILGUN_MODULE_COMPUTE.toStack();
+        var acceleration = ModItems.RAILGUN_MODULE_ACCELERATION.toStack();
+        var execution = ModItems.RAILGUN_MODULE_OVERLOAD_EXECUTION.toStack();
+        var multi = ModItems.RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION.toStack();
+        for (var module : List.of(compute, acceleration)) {
+            helper.assertTrue(bank.deposit(module.copy()) && bank.deposit(module.copy()) && !bank.deposit(module.copy()),
+                    "two originals per type");
+        }
+        for (var module : List.of(execution, multi, ModItems.MAGNET_MODULE.toStack(), ModItems.RAILGUN_MODULE_CORE.toStack(),
+                ModItems.RAILGUN_MODULE_EHV_BEAM.toStack(), ModItems.RAILGUN_MODULE_RANGE.toStack())) {
+            helper.assertTrue(bank.deposit(module.copy()), "store original");
+        }
+        var tool = TiangongGameTests.equippedWithCore(Gear.TOOL);
+        tool.set(ModDataComponents.PHASE_OWNER, player.getUUID());
+        player.setItemInHand(InteractionHand.MAIN_HAND, tool);
+        var setup = new Setup(ToolSettings.DEFAULT, Map.of(PhaseResolver.id(compute), 2, PhaseResolver.id(acceleration), 2,
+                PhaseResolver.id(execution), 1), Map.of(), Setup.DEFAULT.gun());
+        var preset = new PhaseProfile.Preset("Shared", Gear.TOOL, Map.of(Gear.TOOL, setup));
+        var context = new PhaseActions(player, player.getUUID(), bank);
+        var demand = PhaseOrders.demand(context, List.of(preset));
+        helper.assertTrue(context.preview(preset).valid() && demand.items().get(compute.getItem()) == 2
+                && !demand.items().containsKey(ModItems.RAILGUN_FORM_MODULE.get()), "no gun form dependency in orders");
+        PhaseRuntime.refresh(player);
+        var active = TiangongModuleStorage.effective(tool);
+        helper.assertTrue(active.computeCount() == 2 && active.accelerationCount() == 2 && active.hasMultidimensionalExecution()
+                && !active.hasOverloadExecution() && active.getCount(RailgunModuleType.MAGNET) == 1
+                && !active.hasCore() && !active.hasEhvBeam() && active.getCount(RailgunModuleType.RANGE) == 0,
+                "only shared modules project, highest execution tier wins");
+        helper.assertTrue(ModuleInventory.installed(tool).isEmpty() && !TiangongModuleStorage.INSTANCE.installOne(tool, compute)
+                && TiangongModuleStorage.INSTANCE.uninstallAll(tool, PhaseResolver.id(compute)).isEmpty()
+                && bank.originals.getFirst().getCount() == 2, "projection neither consumes nor returns originals");
+        var gun = TiangongGameTests.equippedWithCore(Gear.GUN);
+        var gunView = PhaseResolver.resolve(level.registryAccess(), Gear.GUN, gun, Setup.DEFAULT, bank.originals,
+                ItemEnchantments.EMPTY).gun();
+        helper.assertTrue(gunView.hasCore() && gunView.hasEhvBeam() && gunView.getCount(RailgunModuleType.RANGE) == 1
+                && gunView.computeCount() == 2, "the standalone gun keeps its original projection");
+        helper.assertTrue(bank.withdraw(player, 3) && bank.withdraw(player, 0), "withdraw higher tier and compute");
+        PhaseRuntime.refresh(player);
+        var fallback = TiangongModuleStorage.effective(tool);
+        var check = new PhaseActions(player, player.getUUID(), bank).preview(preset);
+        helper.assertTrue(fallback.hasOverloadExecution() && !fallback.hasMultidimensionalExecution()
+                && fallback.computeCount() == 0 && check.missing().contains(compute.getItem().getDescription())
+                && !check.missing().contains(execution.getItem().getDescription()), "tier fallback and missing stock hint");
+        PhaseRuntime.clear(tool);
+        helper.assertTrue(TiangongModuleStorage.effective(tool).entries().isEmpty(), "no borrowed modules after suspension");
+        helper.succeed();
+    }
+}

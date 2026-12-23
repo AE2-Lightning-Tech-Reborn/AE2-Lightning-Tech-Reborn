@@ -8,12 +8,17 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -144,7 +149,40 @@ public final class TiangongItem extends Item implements DeviceItem {
 
     @Override
     public ItemAttributeModifiers getDefaultAttributeModifiers(ItemStack stack) {
-        return Form.of(stack).item().components().getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY);
+        var settings = settings(stack);
+        var attributes = settings.form().item().components().getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS,
+                ItemAttributeModifiers.EMPTY);
+        if (settings.form() == Form.RAILGUN) return attributes;
+        var modules = TiangongModuleStorage.effective(stack);
+        var melee = settings.melee();
+        int damage = melee.damageBonus(modules.computeCount());
+        double speed = melee.speedBonus(modules.accelerationCount());
+        if (!modules.hasMultidimensionalExecution() && (modules.hasOverloadExecution() || damage > 0)) {
+            double base = modules.hasOverloadExecution() ? MeleeSettings.OVERLOAD_BASE_DAMAGE - 1
+                    : baseModifier(attributes, Attributes.ATTACK_DAMAGE, BASE_ATTACK_DAMAGE_ID);
+            attributes = attributes.withModifierAdded(Attributes.ATTACK_DAMAGE,
+                    new AttributeModifier(BASE_ATTACK_DAMAGE_ID, base + damage, AttributeModifier.Operation.ADD_VALUE),
+                    EquipmentSlotGroup.MAINHAND);
+        }
+        if (speed > 0) {
+            double base = baseModifier(attributes, Attributes.ATTACK_SPEED, BASE_ATTACK_SPEED_ID);
+            attributes = attributes.withModifierAdded(Attributes.ATTACK_SPEED,
+                    new AttributeModifier(BASE_ATTACK_SPEED_ID, base + speed, AttributeModifier.Operation.ADD_VALUE),
+                    EquipmentSlotGroup.MAINHAND);
+        }
+        return attributes;
+    }
+
+    private static double baseModifier(ItemAttributeModifiers attributes, Holder<Attribute> attribute, ResourceLocation id) {
+        for (var entry : attributes.modifiers()) {
+            if (entry.matches(attribute, id)) return entry.modifier().amount();
+        }
+        return 0;
+    }
+
+    public static boolean infiniteMelee(ItemStack stack) {
+        return stack.getItem() instanceof TiangongItem && Form.of(stack) != Form.RAILGUN
+                && TiangongModuleStorage.effective(stack).hasMultidimensionalExecution();
     }
 
     @Override
@@ -233,6 +271,7 @@ public final class TiangongItem extends Item implements DeviceItem {
         var projection = new ItemStack(Items.TRIDENT);
         EnchantmentHelper.setEnchantments(projection, levels.toImmutable());
         var thrown = new ThrownTrident(level, player, projection);
+        MagnetDrops.markTrident(stack, thrown);
         thrown.shootFromRotation(player, player.getXRot(), player.getYRot(), 0, 2.5F, 1);
         thrown.pickup = AbstractArrow.Pickup.DISALLOWED;
         level.addFreshEntity(thrown);
@@ -291,7 +330,8 @@ public final class TiangongItem extends Item implements DeviceItem {
         var form = settings.form();
         lines.add(Component.translatable("tooltip.ae2lt.experimental").withStyle(ChatFormatting.GOLD));
         lines.add(form.title());
-        if (form == Form.RAILGUN) {
+        if (infiniteMelee(stack)) lines.add(Component.translatable("ae2lt.phase.melee.infinite").withStyle(ChatFormatting.LIGHT_PURPLE));
+        if (form == Form.RAILGUN || TiangongModuleStorage.effective(stack).hasOverloadExecution()) {
             lines.add(EnergyText.storedFe(RailgunEnergyBuffer.read(stack), RailgunEnergyBuffer.capacity(stack)));
         }
         if (form == Form.TRIDENT) lines.add(Component.translatable("ae2lt.tiangong.thrown"));
