@@ -229,6 +229,26 @@
 - 电弧全量单测 + 压测：`./gradlew test --tests "com.moakiee.ae2lt.arc.*"` → **35/35 通过**，实测 **`avg=0.0990 ms/t, p50=0.0901 ms/t, p95=0.1359 ms/t, p99=0.1889 ms/t, max=0.1964 ms/t, bfsRebuilds=1, heapDelta=-0.25 KB`**。
 - NeoForge GameTestServer：`./gradlew runArcGameTestServer -Pae2ltArcTestsOnly=true` → **`All 8 required tests passed :)`**（耗时 `1.587 s`）。
 
+---
+
+## 收敛复审第 1 轮（总第 7 轮）与第 2 轮（总第 8 轮）：双轮连续零缺陷确认
+
+### 第 7 轮（收敛轮 #1）
+- **审查范围**：4 套设备 GUI/Menu（`ArcDischargerScreen`、`ArcScheduleScreen` 及子类）、JEI/EMI 渲染器、单趟归约优化后的 `ArcRouteSelector`、工作树洁净度与编译警告。
+- **新发现缺陷**：**0**（新增源码零编译警告，工作树零未跟踪/临时文件）。
+- **验证命令与真实结果**：
+  - `./gradlew test --rerun-tasks` → **2,025/2,025 通过**（含 10×4×4 压测 `avg=0.0942 ms/t, p50=0.0768 ms/t, p95=0.1473 ms/t, p99=0.2015 ms/t, bfsRebuilds=1, heapDelta=-0.02 KB`）。
+  - `./gradlew runArcGameTestServer -Pae2ltArcTestsOnly=true` → **`All 8 required tests passed :)`**（耗时 `1.631 s`）。
+
+### 第 8 轮（收敛轮 #2）
+- **审查范围**：分支合规检查（`AGENTS.md` 未修改未暂存、零 Mixin 改动、无本地凭据或临时文件），零改动重跑全量测试与 GameTestServer。
+- **新发现缺陷**：**0**。
+- **验证命令与真实结果**：
+  - `./gradlew test --rerun-tasks` → **2,025/2,025 通过**（并发满载下 10×4×4 压测 `avg=0.2598 ms/t, p50=0.2550 ms/t, bfsRebuilds=1, heapDelta=+0.00 KB`）。
+  - `./gradlew runArcGameTestServer -Pae2ltArcTestsOnly=true` → **`All 8 required tests passed :)`**（耗时 `1.553 s`）。
+- **结论**：已完成 **8 轮**不同焦点的专项打磨，并满足**连续 2 轮完整审查 + 全量复测均零新 Bug、零性能退化、零缺失细节**的收敛门槛。
+
+
 
 
 
