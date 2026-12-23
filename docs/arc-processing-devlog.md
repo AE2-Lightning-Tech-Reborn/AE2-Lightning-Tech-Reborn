@@ -133,6 +133,25 @@
 - 命令：`./gradlew test --tests "com.moakiee.ae2lt.arc.*"`
 - 结果：编译零错误，**21/21 通过**（`BUILD SUCCESSFUL in 16s`）。
 
+---
+
+## 打磨第 2 轮：对抗性测试与异常路径轰炸
+
+### 审查重点
+构建极端边界与对抗性测试 `ArcAdversarialAndEdgeCaseTest`，覆盖随机打乱候选路顺序无关性、双电路正交并发与电路顺序反转、3D 跨层导电接触短路、等阻平局超峰/超储能整组熄弧零扣能、冷态多轴瞬时失谐、矩阵桥接短路、偏转器休眠零附耗/双偏转叠加+8/不可绕过冷击穿、T4 锁相轴确定性优先级、T5 重复同轴不续温与温弧保留已蓄轴、双活塞争抢同一目标格与 Schedule/Binding 极端边界。同时静态审计服务端热路径与多世界配方索引缓存。
+
+### 发现并修复的问题（4 项）
+1. **单人集成服务端 `ArcRecipeIndex` 缓存抖动**：原先使用单个静态 `lastManager` 槽位，在单人集成服（同 JVM 内 `ServerLevel` 与 `ClientLevel` 持有不同 `RecipeManager`）下两端交替访问会持续驱逐重建索引。重构为 `WeakHashMap<RecipeManager, CacheEntry>` 隔离缓存，消除抖动且无世界卸载泄漏。
+2. **拆掉瞬间放电矩阵当拍未先钳位旧能量**：`WorldArcTickManager` Phase 2 在调用 `ArcRouteSelector.selectAndPay` 前直接传入 `be.getEnergy()`，导致拆掉矩阵后当拍可短暂透支旧储能上限。改为调用前先按 `Math.min(be.getEnergy(), be.getEffectiveMaxEnergy(matCount))` 钳位。
+3. **非导电方块邻域通知误触发全维度 BFS**：`onBlockNeighborNotify` 与 `onBlockTopologyChanged` 原先对包络盒内任意方块更新（红石粉/时序器翻转、活塞推棱镜、AE2 面板放/收粗坯、纯视觉态变更）都设置 `topologyDirtyAll = true`。改为 `markDirtyIfConductiveRelevant` 精确判定：仅当该格原属导电网络或新状态具备导电性（含同格替换不同导电方块）时才标脏。
+4. **粗坯热态视觉切换冗余邻域更新**：Phase 4 中粗坯仅 `HEAT` 属性变更改为 `Block.UPDATE_CLIENTS`，真实相变（成型/失谐）保持 `Block.UPDATE_ALL`。
+
+### 验证命令与真实结果
+- 新增 `ArcAdversarialAndEdgeCaseTest`（13 项对抗测试）
+- 命令：`./gradlew test --tests "com.moakiee.ae2lt.arc.*"`
+- 结果：编译零错误，**34/34 通过**（`BUILD SUCCESSFUL in 8s`）。
+
+
 
 
 

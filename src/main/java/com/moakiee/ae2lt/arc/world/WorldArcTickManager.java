@@ -104,7 +104,7 @@ public final class WorldArcTickManager {
             public void onBlockTopologyChanged(ServerLevel level, BlockPos pos) {
                 DimensionState dim = DIMENSIONS.get(level.dimension());
                 if (dim != null) {
-                    dim.markDirtyNear(pos);
+                    dim.markDirtyIfConductiveRelevant(level, pos, level.getBlockState(pos), true);
                 }
             }
 
@@ -224,7 +224,7 @@ public final class WorldArcTickManager {
         if (event.getLevel() instanceof ServerLevel serverLevel) {
             DimensionState dim = DIMENSIONS.get(serverLevel.dimension());
             if (dim != null) {
-                dim.markDirtyNear(event.getPos());
+                dim.markDirtyIfConductiveRelevant(serverLevel, event.getPos(), event.getState(), false);
             }
         }
     }
@@ -507,6 +507,30 @@ public final class WorldArcTickManager {
         DimensionState() {
             nodeOwner.defaultReturnValue(OWNER_NONE);
             scratchVisitedAxis.defaultReturnValue((byte) 0);
+        }
+
+        void markDirtyIfConductiveRelevant(
+                ServerLevel level, BlockPos pos, BlockState newState, boolean allowConductiveSwap
+        ) {
+            if (topologyDirtyAll || loadedDischargers.isEmpty()) {
+                return;
+            }
+            long posLong = pos.asLong();
+            boolean wasNode = nodeOwner.containsKey(posLong);
+            ArcRecipeIndex.Snapshot recipes = ArcRecipeIndex.get(level);
+            BlockState effective = newState.is(net.minecraft.world.level.block.Blocks.MOVING_PISTON)
+                    ? WorldArcMediumClassifier.resolveEffectiveState(level, pos)
+                    : newState;
+            boolean isNowConductive = WorldArcMediumClassifier.isConductiveState(effective, recipes);
+            if (!wasNode && !isNowConductive) {
+                // Non-conductive update (redstone, sequencer, piston prism, blank/T2-T5) cannot alter conductive topology
+                return;
+            }
+            if (!allowConductiveSwap && wasNode && isNowConductive) {
+                // NeighborNotify from an already-owned conductive block toggling pure visual state (POWERED/SURGE/ACTIVE)
+                return;
+            }
+            markDirtyNear(pos);
         }
 
         void markDirtyNear(BlockPos pos) {
@@ -924,6 +948,9 @@ public final class WorldArcTickManager {
                     prevIgnition = -1L;
                 }
 
+                // Clamp stored energy to current effective capacity before discharge (e.g. if an Instant Discharge Matrix was broken)
+                int availableEnergy = Math.min(be.getEnergy(), be.getEffectiveMaxEnergy(matCount));
+
                 ArcRouteSelector.SelectionResult sel = ArcRouteSelector.selectAndPay(
                         shorted,
                         redstoneOn,
@@ -932,7 +959,7 @@ public final class WorldArcTickManager {
                         wasActive,
                         prevIgnition,
                         arcTick,
-                        be.getEnergy(),
+                        availableEnergy,
                         be.getEffectiveMaxPower(matCount)
                 );
 
@@ -1058,7 +1085,11 @@ public final class WorldArcTickManager {
 
             for (PendingTransform pt : pendingTransforms) {
                 BlockPos pos = BlockPos.of(pt.posLong());
-                level.setBlock(pos, pt.newState(), Block.UPDATE_ALL);
+                int updateFlags = (pt.outcome().kind() == ArcTransitionOutcome.Kind.FORMED_PRODUCT
+                        || pt.outcome().kind() == ArcTransitionOutcome.Kind.SCORCHED)
+                        ? Block.UPDATE_ALL
+                        : Block.UPDATE_CLIENTS;
+                level.setBlock(pos, pt.newState(), updateFlags);
                 switch (pt.outcome().kind()) {
                     case FORMED_PRODUCT -> {
                         if (pt.recipe().productBehavior() == ArcProductBehavior.IONIZING_CATALYST) {

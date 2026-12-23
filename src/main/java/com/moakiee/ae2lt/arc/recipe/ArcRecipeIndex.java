@@ -15,17 +15,22 @@ import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
  * O(1) IdentityHashMap index of all loaded ae2lt:arc_processing recipes.
- * Automatically refreshes when the RecipeManager or its recipe collection changes (e.g. /reload).
+ * Automatically refreshes when a RecipeManager's recipe collection changes (e.g. /reload),
+ * and isolates ServerLevel vs ClientLevel RecipeManagers cleanly via WeakHashMap so
+ * singleplayer integrated servers never thrash the cache.
  */
 public final class ArcRecipeIndex {
     private static final Logger LOG = LoggerFactory.getLogger(ArcRecipeIndex.class);
 
-    private static volatile @Nullable RecipeManager lastManager;
-    private static volatile int lastRecipeHash;
-    private static volatile Snapshot cached = Snapshot.EMPTY;
+    private record CacheEntry(int signature, Snapshot snapshot) {
+    }
+
+    private static final Object LOCK = new Object();
+    private static final Map<RecipeManager, CacheEntry> CACHE = new WeakHashMap<>();
 
     public record Snapshot(
             Map<Block, ArcProcessingRecipe> byInputBlock,
@@ -46,16 +51,21 @@ public final class ArcRecipeIndex {
         List<RecipeHolder<ArcProcessingRecipe>> holders =
                 manager.getAllRecipesFor(ModRecipeTypes.ARC_PROCESSING_TYPE.get());
         int hash = computeQuickSignature(holders);
-        if (manager == lastManager && hash == lastRecipeHash) {
-            return cached;
+        synchronized (LOCK) {
+            CacheEntry entry = CACHE.get(manager);
+            if (entry != null && entry.signature() == hash) {
+                return entry.snapshot();
+            }
+            Snapshot rebuilt = buildSnapshot(holders);
+            CACHE.put(manager, new CacheEntry(hash, rebuilt));
+            return rebuilt;
         }
-        return rebuild(manager, holders, hash);
     }
 
     public static void invalidate() {
-        lastManager = null;
-        lastRecipeHash = 0;
-        cached = Snapshot.EMPTY;
+        synchronized (LOCK) {
+            CACHE.clear();
+        }
     }
 
     private static int computeQuickSignature(List<RecipeHolder<ArcProcessingRecipe>> holders) {
@@ -68,15 +78,7 @@ public final class ArcRecipeIndex {
         return h;
     }
 
-    private static synchronized Snapshot rebuild(
-            RecipeManager manager,
-            List<RecipeHolder<ArcProcessingRecipe>> holders,
-            int hash
-    ) {
-        if (manager == lastManager && hash == lastRecipeHash) {
-            return cached;
-        }
-
+    private static Snapshot buildSnapshot(List<RecipeHolder<ArcProcessingRecipe>> holders) {
         // Deterministic sort by recipe ResourceLocation so duplicate input blocks resolve deterministically
         List<RecipeHolder<ArcProcessingRecipe>> sorted = new ArrayList<>(holders);
         sorted.sort(Comparator.comparing(RecipeHolder::id));
@@ -109,10 +111,6 @@ public final class ArcRecipeIndex {
             validAll.add(recipe);
         }
 
-        Snapshot snap = new Snapshot(byInput, byOutput, List.copyOf(validAll));
-        lastManager = manager;
-        lastRecipeHash = hash;
-        cached = snap;
-        return snap;
+        return new Snapshot(byInput, byOutput, List.copyOf(validAll));
     }
 }

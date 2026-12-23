@@ -70,8 +70,7 @@ public final class WorldArcMediumClassifier {
         return state;
     }
 
-    public static boolean isConductive(ServerLevel level, BlockPos pos, ArcRecipeIndex.Snapshot recipes) {
-        BlockState state = resolveEffectiveState(level, pos);
+    public static boolean isConductiveState(BlockState state, ArcRecipeIndex.Snapshot recipes) {
         Block block = state.getBlock();
         if (block == ArcRegistration.ARC_DISCHARGER.get()
                 || block == ArcRegistration.ARC_CONDUCTOR.get()
@@ -83,6 +82,10 @@ public final class WorldArcMediumClassifier {
             return true;
         }
         return recipes.productBehaviors().get(block) == ArcProductBehavior.CONDUCTOR_BRIDGE;
+    }
+
+    public static boolean isConductive(ServerLevel level, BlockPos pos, ArcRecipeIndex.Snapshot recipes) {
+        return isConductiveState(resolveEffectiveState(level, pos), recipes);
     }
 
     public static boolean isCatalyst(BlockState state, ArcRecipeIndex.Snapshot recipes) {
