@@ -49,6 +49,8 @@ public class TextureToggleButton extends TextureToolbarButton {
         OVERLOAD_MODE(texture("overloaded_off"), texture("overloaded_on")),
         // 水晶催化器 Mode { CRYSTAL=off, DUST=on }。
         CRYSTAL_CATALYZER_MODE(texture("catalyzer_crystal_mode"), texture("catalyzer_dust_mode")),
+        // 特斯拉线圈模式 { HIGH_VOLTAGE=off, EXTREME_HIGH_VOLTAGE=on }。
+        TESLA_COIL_MODE(texture("lightning"), texture("lightning_high_voltage")),
         // 频率配置入口。机器与无线终端共用同一图标和工具栏样式。
         FREQUENCY_BIND(texture("frequency_select")),
         // 天枢有线与无线样板编码终端共用的库存维持入口。

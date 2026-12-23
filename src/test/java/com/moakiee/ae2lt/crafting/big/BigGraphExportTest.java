@@ -9,6 +9,8 @@ import java.util.concurrent.CancellationException;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Items;
@@ -71,7 +73,9 @@ class BigGraphExportTest {
         }
     }
 
-    @Test void firstSlotCanYieldTheScarceKeyToAFixedSlot() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void firstSlotCanYieldTheScarceKeyToAFixedSlot(boolean useV3) {
         var a = AEItemKey.of(Items.IRON_INGOT);
         var b = AEItemKey.of(Items.COPPER_INGOT);
         var p = AEItemKey.of(Items.STONE);
@@ -97,10 +101,11 @@ class BigGraphExportTest {
         var snapshot = BigGraphExport.collect(crafting, null, out, stock, Set.of());
         assertTrue(snapshot.truncated());
         assertEquals(64, snapshot.patterns().size());
-        var result = snapshot.plan(out, n);
+        var result = snapshot.plan(out, n, useV3);
         assertTrue(result.executable(), () -> "missing " + result.missing());
         assertEquals(n, result.program().required().get(b));
-        var shortPlan = new BigGraphExport.Snapshot(snapshot.patterns(), Map.of(), true).plan(out, BigInteger.ONE);
+        var shortPlan = new BigGraphExport.Snapshot(snapshot.patterns(), Map.of(), true)
+                .plan(out, BigInteger.ONE, useV3);
         assertFalse(shortPlan.executable());
         assertFalse(shortPlan.verified());
         assertFalse(shortPlan.missing().isEmpty());

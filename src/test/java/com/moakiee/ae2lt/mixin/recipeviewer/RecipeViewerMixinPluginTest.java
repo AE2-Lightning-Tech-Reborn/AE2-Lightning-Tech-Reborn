@@ -16,6 +16,15 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 class RecipeViewerMixinPluginTest {
     private static final String MIXIN_PACKAGE = "com.moakiee.ae2lt.mixin.recipeviewer.jeisupply.";
+    private static final String ITEM_COUNT_MIXIN = "com.moakiee.ae2lt.mixin.recipeviewer.jei.JeiItemCountMixin";
+
+    @ParameterizedTest
+    @CsvSource({"19.27.0.336, false", "19.70.0.469, false", "19.71.0.470, true", "19.76.1.484, true"})
+    void handlesItemCountsOnlyWhenJeiDecoratesCustomRenderers(String version, boolean enabled) {
+        var plugin = new RecipeViewerMixinPlugin();
+        plugin.configureJeiTransfer(modFile(version));
+        assertEquals(enabled, plugin.shouldApplyMixin("unused", ITEM_COUNT_MIXIN));
+    }
 
     @ParameterizedTest
     @CsvSource({
@@ -33,6 +42,7 @@ class RecipeViewerMixinPluginTest {
 
         assertEquals(legacy, applies(plugin, "JeiWirelessSupplyMixin"));
         assertEquals(!legacy, applies(plugin, "JeiWirelessSupplyServiceMixin"));
+        assertEquals(!legacy, applies(plugin, "JeiWirelessSupplyManagerMixin"));
         assertFalse(applies(plugin, "JeiWirelessSupplyContextAccessor"));
         assertTrue(plugin.shouldApplyMixin("unused",
                 "com.moakiee.ae2lt.mixin.recipeviewer.jei.JeiRecipeTransferButtonControllerMixin"));
@@ -45,8 +55,10 @@ class RecipeViewerMixinPluginTest {
         var plugin = new RecipeViewerMixinPlugin();
         plugin.configureJeiTransfer(null);
 
+        assertFalse(plugin.shouldApplyMixin("unused", ITEM_COUNT_MIXIN));
         assertFalse(applies(plugin, "JeiWirelessSupplyMixin"));
         assertFalse(applies(plugin, "JeiWirelessSupplyServiceMixin"));
+        assertFalse(applies(plugin, "JeiWirelessSupplyManagerMixin"));
         assertFalse(applies(plugin, "JeiWirelessSupplyContextAccessor"));
         assertFalse(plugin.shouldApplyMixin("unused",
                 "com.moakiee.ae2lt.mixin.recipeviewer.jei.JeiRecipeTransferButtonControllerMixin"));

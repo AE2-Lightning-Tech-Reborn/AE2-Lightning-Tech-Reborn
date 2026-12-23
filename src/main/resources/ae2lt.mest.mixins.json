@@ -1,5 +1,5 @@
 {
-  "required": true,
+  "required": false,
   "minVersion": "0.8",
   "package": "com.moakiee.ae2lt.mixin.mest",
   "compatibilityLevel": "JAVA_21",
@@ -8,8 +8,7 @@
     "EmbeddedStorageMenuMixin",
     "EmbeddedMenuActionsMixin",
     "MestMenuMixin",
-    "EmbeddedPickAllMixin",
-    "MestReservedBlankMixin"
+    "EmbeddedPickAllMixin"
   ],
   "client": [
     "MestScreenMixin",
@@ -23,6 +22,6 @@
     "MestJeiWorkstationMixin"
   ],
   "injectors": {
-    "defaultRequire": 1
+    "defaultRequire": 0
   }
 }

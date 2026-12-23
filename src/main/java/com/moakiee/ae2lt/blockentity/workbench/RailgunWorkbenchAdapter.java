@@ -6,10 +6,7 @@ import java.util.function.Predicate;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.world.item.ItemStack;
 
-import appeng.menu.SlotSemantic;
-
 import com.moakiee.ae2lt.device.DeviceKind;
-import com.moakiee.ae2lt.device.DeviceSlotType;
 import com.moakiee.ae2lt.device.energy.DeviceEnergyBuffer;
 import com.moakiee.ae2lt.device.energy.NetworkBoundEnergyBuffer;
 import com.moakiee.ae2lt.device.module.DeviceModuleStorage;
@@ -18,16 +15,10 @@ import com.moakiee.ae2lt.device.network.RailgunNetworkBinding;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleEntries;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleItem;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleStorage;
-import com.moakiee.ae2lt.item.railgun.RailgunStructuralCore;
 import com.moakiee.ae2lt.celestweave.ArmorEnergyModuleItem;
-import com.moakiee.ae2lt.registry.ModItems;
 
-public final class RailgunWorkbenchAdapter implements DeviceWorkbenchAdapter {
+public final class RailgunWorkbenchAdapter extends HandheldWorkbenchAdapter {
     public static final RailgunWorkbenchAdapter INSTANCE = new RailgunWorkbenchAdapter();
-
-    private static final List<StructuralSlotSpec> STRUCTURAL_SLOTS = List.of(
-            slot(0, com.moakiee.ae2lt.device.DeviceSlotType.CORE,
-                    com.moakiee.ae2lt.menu.Ae2ltSlotSemantics.OVERLOAD_DEVICE_WORKBENCH_CORE));
 
     private RailgunWorkbenchAdapter() {}
 
@@ -49,11 +40,6 @@ public final class RailgunWorkbenchAdapter implements DeviceWorkbenchAdapter {
     @Override
     public DeviceNetworkBinding networkBinding() {
         return RailgunNetworkBinding.INSTANCE;
-    }
-
-    @Override
-    public List<StructuralSlotSpec> structuralSlots() {
-        return STRUCTURAL_SLOTS;
     }
 
     @Override
@@ -101,61 +87,5 @@ public final class RailgunWorkbenchAdapter implements DeviceWorkbenchAdapter {
         return stack.getItem() instanceof RailgunModuleItem module
                 ? module.getMaxInstallAmount()
                 : 0;
-    }
-
-    @Override
-    public ItemStack getStructuralSlot(ItemStack device, HolderLookup.Provider registries, StructuralSlotSpec spec) {
-        return switch (spec.slotType()) {
-            case CORE -> RailgunStructuralCore.getCore(device);
-            default -> ItemStack.EMPTY;
-        };
-    }
-
-    @Override
-    public void setStructuralSlot(
-            ItemStack device,
-            HolderLookup.Provider registries,
-            StructuralSlotSpec spec,
-            ItemStack stack) {
-        if (!stack.isEmpty() && !canPlaceStructural(device, registries, spec, stack)) {
-            return;
-        }
-        switch (spec.slotType()) {
-            case CORE -> RailgunStructuralCore.setCore(device, stack);
-            default -> {
-            }
-        }
-    }
-
-    @Override
-    public ItemStack removeStructuralSlot(
-            ItemStack device,
-            HolderLookup.Provider registries,
-            StructuralSlotSpec spec,
-            int amount) {
-        return switch (spec.slotType()) {
-            case CORE -> RailgunStructuralCore.removeCore(device, amount);
-            default -> ItemStack.EMPTY;
-        };
-    }
-
-    @Override
-    public boolean canPlaceStructural(
-            ItemStack device,
-            HolderLookup.Provider registries,
-            StructuralSlotSpec spec,
-            ItemStack stack) {
-        if (device.isEmpty() || stack.isEmpty()) {
-            return false;
-        }
-        return switch (spec.slotType()) {
-            case CORE -> stack.is(ModItems.ULTIMATE_OVERLOAD_CORE.get())
-                    && RailgunStructuralCore.canInstallCore(device, stack);
-            default -> false;
-        };
-    }
-
-    private static StructuralSlotSpec slot(int index, DeviceSlotType type, SlotSemantic semantic) {
-        return new StructuralSlotSpec(index, type, semantic);
     }
 }

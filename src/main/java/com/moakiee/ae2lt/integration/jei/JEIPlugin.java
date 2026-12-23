@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.List;
 
 import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.client.gui.RemoteDeviceMenuNavigation;
 import com.moakiee.ae2lt.compat.OptionalIntegrationGuard;
 import com.moakiee.ae2lt.client.machine.CrystalCatalyzerScreen;
 import com.moakiee.ae2lt.client.machine.LightningAssemblyChamberScreen;
@@ -32,6 +33,7 @@ import com.moakiee.ae2lt.menu.TianshuWirelessPatternEncodingTermMenu;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
+import mezz.jei.api.gui.handlers.IGlobalGuiHandler;
 import mezz.jei.api.gui.handlers.IGuiClickableArea;
 import mezz.jei.api.gui.handlers.IGuiContainerHandler;
 import mezz.jei.api.recipe.RecipeType;
@@ -42,6 +44,7 @@ import mezz.jei.api.registration.IRecipeRegistration;
 import mezz.jei.api.registration.IRecipeTransferRegistration;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.neoforged.fml.ModList;
@@ -246,6 +249,12 @@ public class JEIPlugin implements IModPlugin {
 
     @Override
     public void registerGuiHandlers(IGuiHandlerRegistration registration) {
+        registration.addGlobalGuiHandler(new IGlobalGuiHandler() {
+            @Override
+            public List<Rect2i> getGuiExtraAreas() {
+                return RemoteDeviceMenuNavigation.extraAreas(Minecraft.getInstance().screen);
+            }
+        });
         registration.addGhostIngredientHandler(com.moakiee.ae2lt.client.tianshu.TianshuCraftingTermScreen.class,
                 new TianshuCraftingGhostHandler());
         registration.addGuiContainerHandler(LightningAssemblyChamberScreen.class,

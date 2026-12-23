@@ -1,5 +1,9 @@
 package com.moakiee.ae2lt.registry;
 
+import java.util.UUID;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import com.moakiee.ae2lt.tiangong.ToolSettings;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
@@ -9,13 +13,18 @@ import com.moakiee.ae2lt.celestweave.phase.PhaseLockProjectionLink;
 import com.moakiee.ae2lt.celestweave.state.CelestweaveModuleContainer;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleEntries;
 import com.moakiee.ae2lt.item.railgun.RailgunSettings;
+import com.moakiee.ae2lt.tiangong.MagnetFilters;
+import com.moakiee.ae2lt.tiangong.MythicSigils;
+import com.moakiee.ae2lt.tiangong.TiangongModuleEntries;
 import com.moakiee.thunderbolt.core.storage.cell.IndexedCellSummary;
 
+import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.component.CustomData;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -32,6 +41,85 @@ public final class ModDataComponents {
 
     public static final DeferredRegister.DataComponents DATA_COMPONENTS =
             DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, AE2LightningTech.MODID);
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<ToolSettings>> TIANGONG =
+            DATA_COMPONENTS.registerComponentType("tiangong", builder -> builder
+                    .persistent(ToolSettings.CODEC).networkSynchronized(ByteBufCodecs.fromCodec(ToolSettings.CODEC)));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<TiangongModuleEntries>>
+            TIANGONG_MODULES = DATA_COMPONENTS.registerComponentType("tiangong_modules", builder -> builder
+                    .persistent(TiangongModuleEntries.CODEC)
+                    .networkSynchronized(TiangongModuleEntries.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<UUID>> PHASE_OWNER =
+            DATA_COMPONENTS.registerComponentType("phase_owner", builder -> builder
+                    .persistent(UUIDUtil.CODEC).networkSynchronized(UUIDUtil.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<ItemContainerContents>> MODULE_CONTENTS =
+            DATA_COMPONENTS.registerComponentType("module_contents", builder -> builder
+                    .persistent(ItemContainerContents.CODEC).networkSynchronized(ItemContainerContents.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<ItemStack>> EQUIPPED_ENCHANTMENT_MODULE =
+            DATA_COMPONENTS.registerComponentType("equipped_enchantment_module", builder -> builder
+                    .persistent(ItemStack.CODEC).networkSynchronized(ItemStack.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<ItemStack>> EQUIPPED_MYTHIC_MODULE =
+            DATA_COMPONENTS.registerComponentType("equipped_mythic_module", builder -> builder
+                    .persistent(ItemStack.CODEC).networkSynchronized(ItemStack.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<ItemEnchantments>> LOCAL_ENCHANTMENTS =
+            DATA_COMPONENTS.registerComponentType("local_enchantments", builder -> builder
+                    .persistent(ItemEnchantments.CODEC).networkSynchronized(ItemEnchantments.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<ItemEnchantments>> SEALED_ENCHANTMENTS =
+            DATA_COMPONENTS.registerComponentType("sealed_enchantments", builder -> builder
+                    .persistent(ItemEnchantments.CODEC).networkSynchronized(ItemEnchantments.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<DataComponentPatch>> SEALED_MYTHIC =
+            DATA_COMPONENTS.registerComponentType("sealed_mythic", builder -> builder
+                    .persistent(DataComponentPatch.CODEC).networkSynchronized(DataComponentPatch.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<ItemEnchantments>> PHASE_ENCHANTMENTS =
+            DATA_COMPONENTS.registerComponentType("phase_enchantments", builder -> builder
+                    .networkSynchronized(ItemEnchantments.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<CelestweaveModuleContainer>> PHASE_ARMOR =
+            DATA_COMPONENTS.registerComponentType("phase_armor", builder -> builder
+                    .networkSynchronized(CelestweaveModuleContainer.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<RailgunModuleEntries>> PHASE_GUN =
+            DATA_COMPONENTS.registerComponentType("phase_gun", builder -> builder
+                    .networkSynchronized(RailgunModuleEntries.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<CustomData>> MYTHIC_PLAN =
+            DATA_COMPONENTS.registerComponentType("mythic_plan", builder -> builder
+                    .persistent(CustomData.CODEC).networkSynchronized(CustomData.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<CustomData>> PHASE_SUMMARY =
+            DATA_COMPONENTS.registerComponentType("phase_summary", builder -> builder.networkSynchronized(CustomData.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> MYTHIC_LEVEL =
+            DATA_COMPONENTS.registerComponentType("mythic_level", builder -> builder.persistent(Codec.intRange(0, 4))
+                    .networkSynchronized(ByteBufCodecs.VAR_INT));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> FIRMAMENT_ASCENDED =
+            DATA_COMPONENTS.registerComponentType("firmament_ascended", builder -> builder.persistent(Codec.BOOL)
+                    .networkSynchronized(ByteBufCodecs.BOOL));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<MythicSigils>> MYTHIC_SIGILS =
+            DATA_COMPONENTS.registerComponentType("mythic_sigils", builder -> builder.persistent(MythicSigils.CODEC)
+                    .networkSynchronized(StreamCodec.composite(
+                            ByteBufCodecs.BOOL, MythicSigils::supremacy,
+                            ByteBufCodecs.VAR_INT, MythicSigils::malice,
+                            MythicSigils::new)));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> MYTHIC_SOCKET_BASE =
+            DATA_COMPONENTS.registerComponentType("mythic_socket_base", builder -> builder
+                    .persistent(Codec.intRange(0, 4)).networkSynchronized(ByteBufCodecs.VAR_INT));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> MYTHIC_SOCKET_MODIFIER =
+            DATA_COMPONENTS.registerComponentType("mythic_socket_modifier", builder -> builder
+                    .persistent(Codec.intRange(-4, 1)).networkSynchronized(ByteBufCodecs.VAR_INT));
 
     /** Display summary only; the cell UUID and world inventory retain their existing storage. */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<IndexedCellSummary>>
@@ -100,6 +188,10 @@ public final class ModDataComponents {
                     builder -> builder
                             .persistent(ItemStack.OPTIONAL_CODEC)
                             .networkSynchronized(ItemStack.OPTIONAL_STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<MagnetFilters>> MAGNET_FILTERS =
+            DATA_COMPONENTS.registerComponentType("magnet_filters", builder -> builder
+                    .persistent(MagnetFilters.CODEC).networkSynchronized(ByteBufCodecs.fromCodec(MagnetFilters.CODEC)));
 
     /** Persistent UI toggles for the railgun (terrain destruction, PVP). */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<RailgunSettings>>

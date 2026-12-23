@@ -1,11 +1,13 @@
 package com.moakiee.ae2lt.integration.mest;
 
+import appeng.core.definitions.AEItems;
 import appeng.menu.me.common.MEStorageMenu;
 import com.lhy.mest.terminal.MESTMenu;
 import com.moakiee.ae2lt.menu.TianshuCraftingTermMenu;
 import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
 import com.moakiee.ae2lt.menu.TianshuMaintenanceSession;
 import com.moakiee.ae2lt.menu.extension.EmbeddedTerminalMenu;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
 /** Native controllers without another open container or another copy of the cursor stack. */
@@ -63,6 +65,13 @@ final class MestTianshuMenus {
         }
         @Override public int getTianshuSelectionRevision() {
             return crafting == null ? super.getTianshuSelectionRevision() : crafting.getTianshuSelectionRevision();
+        }
+        @Override public boolean stageSharedBlankPattern(Slot outputSlot) {
+            if (outer == null || !outer.getLinkStatus().connected() || outputSlot.hasItem()) return false;
+            var supply = outer.getBlankPatternSlot();
+            if (!AEItems.BLANK_PATTERN.is(supply.getItem())) return false;
+            outputSlot.set(supply.remove(1));
+            return true;
         }
     }
 }

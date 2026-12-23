@@ -86,7 +86,13 @@ import com.moakiee.ae2lt.me.cell.FixedInfiniteCellHandler;
 
 import com.moakiee.ae2lt.logic.provider.MachineAdapterRegistry;
 import com.moakiee.ae2lt.logic.craft.BatchPatternEligibility;
+import com.moakiee.ae2lt.crafting.big.TianshuExactCraftingBackend;
+import com.moakiee.ae2lt.logic.tianshu.loop.AutoLoopPlanning;
 import com.moakiee.thunderbolt.CoreConfig;
+import com.moakiee.thunderbolt.api.crafting.CraftingPlanningEngines;
+import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltPlanningEngine;
+import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine;
+import com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV3PlanningEngine;
 import com.moakiee.thunderbolt.core.crafting.batch.BatchExecutor;
 import com.moakiee.thunderbolt.api.channel.ChannelSourceRegistry;
 import com.moakiee.ae2lt.api.patternprovider.WirelessPatternProviderPolicy;
@@ -293,6 +299,7 @@ public class AE2LightningTech {
 
                         // 苍穹织雷装备、能量模块
                         output.accept(ModBlocks.OVERLOAD_DEVICE_WORKBENCH);
+                        output.accept(ModBlocks.PHASE_DEVICE_WORKBENCH);
                         output.accept(ModBlocks.OVERLOAD_ALLOY_ANVIL);
                         output.accept(ModItems.OVERLOAD_MODULE_BASE);
                         output.accept(ModItems.CELESTWEAVE_OCULUS);
@@ -330,6 +337,16 @@ public class AE2LightningTech {
                         output.accept(ModItems.CELESTWEAVE_SUBMODULE_MOVEMENT_ASSIST);
 
                         // 电磁炮与模块
+                        output.accept(ModItems.TIANGONG);
+                        output.accept(ModItems.PHASE_MODULE);
+                        output.accept(ModItems.ENCHANTMENT_MODULE);
+                        if (ModItems.MYTHIC_MODULE != null) output.accept(ModItems.MYTHIC_MODULE);
+                        if (ModItems.FIRMAMENT_MARROW != null) output.accept(ModItems.FIRMAMENT_MARROW);
+                        output.accept(ModItems.CONSTANT_MINING_MODULE);
+                        output.accept(ModItems.MAGNET_MODULE);
+                        output.accept(ModItems.TRIDENT_FORM_MODULE);
+                        output.accept(ModItems.MACE_FORM_MODULE);
+                        output.accept(ModItems.RAILGUN_FORM_MODULE);
                         output.accept(ModItems.ELECTROMAGNETIC_RAILGUN);
                         output.accept(ModItems.RAILGUN_MODULE_CORE);
                         output.accept(ModItems.RAILGUN_MODULE_COMPUTE);
@@ -382,6 +399,8 @@ public class AE2LightningTech {
                 event.enqueueWork(() -> {
                     com.moakiee.ae2lt.api.lightning.collector.CollectorCrystalApi.freeze();
                     com.moakiee.ae2lt.blockentity.workbench.DeviceWorkbenchAdapters.freezeItems();
+                    NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, com.moakiee.ae2lt.tiangong.MagnetDrops::blockDrops);
+                    NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, com.moakiee.ae2lt.tiangong.MagnetDrops::livingDrops);
                 }));
         modEventBus.addListener(this::onConfigChanged);
         modContainer.registerConfig(ModConfig.Type.COMMON, AE2LTCommonConfig.SPEC);
@@ -485,7 +504,7 @@ public class AE2LightningTech {
         event.registerItem(
                 Capabilities.EnergyStorage.ITEM,
                 (stack, context) -> RailgunEnergyBuffer.asEnergyStorage(stack),
-                ModItems.ELECTROMAGNETIC_RAILGUN.get());
+                ModItems.ELECTROMAGNETIC_RAILGUN.get(), ModItems.TIANGONG.get());
 
         event.registerItem(
                 Capabilities.EnergyStorage.ITEM,
@@ -762,11 +781,9 @@ public class AE2LightningTech {
         BatchExecutor.registerBatchEligibilityRule(BatchPatternEligibility::isEligible);
         event.enqueueWork(() -> {
             com.moakiee.ae2lt.compat.mmcr.MmcrBatchIntegration.initialize();
-            com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine.registerLoopFallback(
-                    com.moakiee.ae2lt.logic.tianshu.loop.AutoLoopPlanning::capture);
-            com.moakiee.thunderbolt.api.crafting.CraftingPlanningEngines.registerExactBackend(
-                    com.moakiee.thunderbolt.core.crafting.planner.ThunderboltV2PlanningEngine.ID,
-                    com.moakiee.ae2lt.crafting.big.TianshuExactCraftingBackend.INSTANCE);
+            ThunderboltPlanningEngine.registerLoopFallback(AutoLoopPlanning::capture);
+            CraftingPlanningEngines.registerExactBackend(ThunderboltV3PlanningEngine.ID, TianshuExactCraftingBackend.INSTANCE);
+            CraftingPlanningEngines.registerExactBackend(ThunderboltV2PlanningEngine.ID, TianshuExactCraftingBackend.INSTANCE);
             com.moakiee.ae2lt.logic.management.RemoteDeviceLocator.register();
             appeng.api.networking.GridServices.register(
                     com.moakiee.ae2lt.logic.management.NetworkDeviceIndex.class,
@@ -857,13 +874,15 @@ public class AE2LightningTech {
                     null,
                     AtmosphericIonizerBlockEntity::serverTick);
 
-            var overloadDeviceWorkbenchBlock = ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get();
             var overloadDeviceWorkbenchBeType = ModBlockEntities.OVERLOAD_DEVICE_WORKBENCH.get();
-            overloadDeviceWorkbenchBlock.setBlockEntity(
-                    OverloadDeviceWorkbenchBlockEntity.class,
-                    overloadDeviceWorkbenchBeType,
-                    null,
-                    OverloadDeviceWorkbenchBlockEntity::serverTick);
+            for (var workbench : java.util.List.of(
+                    ModBlocks.OVERLOAD_DEVICE_WORKBENCH, ModBlocks.PHASE_DEVICE_WORKBENCH)) {
+                workbench.get().setBlockEntity(
+                        OverloadDeviceWorkbenchBlockEntity.class,
+                        overloadDeviceWorkbenchBeType,
+                        null,
+                        OverloadDeviceWorkbenchBlockEntity::serverTick);
+            }
 
             var crystalCatalyzerBlock = ModBlocks.CRYSTAL_CATALYZER.get();
             var crystalCatalyzerBeType = ModBlockEntities.CRYSTAL_CATALYZER.get();
@@ -970,7 +989,7 @@ public class AE2LightningTech {
                     atmosphericIonizerBlock.asItem());
             appeng.blockentity.AEBaseBlockEntity.registerBlockEntityItem(
                     overloadDeviceWorkbenchBeType,
-                    overloadDeviceWorkbenchBlock.asItem());
+                    ModBlocks.OVERLOAD_DEVICE_WORKBENCH.get().asItem());
             appeng.blockentity.AEBaseBlockEntity.registerBlockEntityItem(
                     crystalCatalyzerBeType,
                     crystalCatalyzerBlock.asItem());

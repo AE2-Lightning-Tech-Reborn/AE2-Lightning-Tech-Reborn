@@ -10,6 +10,7 @@ import appeng.menu.locator.MenuLocators;
 import com.moakiee.ae2lt.client.compat.JeiRecipeTransferMetadata;
 import com.moakiee.ae2lt.client.tianshu.TianshuPatternEncodingTermScreen;
 import com.moakiee.ae2lt.client.tianshu.TianshuRecipeTransferContext;
+import com.moakiee.ae2lt.integration.jei.category.LightningSimulationCategory;
 import com.moakiee.ae2lt.integration.jei.category.MultiblockStructureCategory;
 import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
 import com.moakiee.ae2lt.registry.ModItems;
@@ -19,13 +20,17 @@ import java.nio.file.Path;
 import java.util.List;
 import mezz.jei.api.constants.RecipeTypes;
 import mezz.jei.api.gui.IRecipeLayoutDrawable;
+import mezz.jei.api.gui.ingredient.IRecipeSlotDrawable;
 import mezz.jei.api.gui.inputs.IJeiUserInput;
 import mezz.jei.common.Internal;
 import mezz.jei.gui.recipes.RecipeTransferButtonController;
 import mezz.jei.gui.recipes.RecipesGui;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -53,6 +58,7 @@ public final class JeiCompatibilityClientProbe {
                 case 0 -> {
                     require(mc.gameDirectory.toPath().toAbsolutePath().normalize().endsWith("jei-compat-client"), "isolated game directory");
                     mc.options.pauseOnLostFocus = false;
+                    checkLargeStackCount(mc);
                     server(() -> {
                         var player = mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());
                         player.closeContainer();
@@ -81,6 +87,41 @@ public final class JeiCompatibilityClientProbe {
                 default -> throw new AssertionError("Unexpected phase");
             }
         } catch (Throwable error) { error.printStackTrace(); finish(false, error.toString()); }
+    }
+
+    private static void checkLargeStackCount(Minecraft mc) {
+        var runtime = Internal.getJeiRuntime();
+        var manager = runtime.getRecipeManager();
+        var type = LightningSimulationCategory.TYPE;
+        var recipe = manager.createRecipeLookup(type).get()
+                .filter(r -> r.getResultStack().is(ModItems.PERFECT_ELECTRO_CHIME_CRYSTAL.get()))
+                .findFirst().orElseThrow();
+        var layout = manager.createRecipeLayoutDrawable(manager.getRecipeCategory(type), recipe,
+                runtime.getJeiHelpers().getFocusFactory().getEmptyFocusGroup()).orElseThrow();
+        var slot = (IRecipeSlotDrawable) layout.getRecipeSlotsView().getSlotViews().stream()
+                .filter(s -> s.getDisplayedItemStack().orElseThrow().is(ModItems.OVERLOAD_SINGULARITY.get()))
+                .findFirst().orElseThrow();
+        var graphics = new GuiGraphics(mc, mc.renderBuffers().bufferSource()) {
+            int iconCount;
+            boolean nativeCount;
+
+            @Override
+            public void renderFakeItem(ItemStack stack, int x, int y) {
+                iconCount = stack.getCount();
+                super.renderFakeItem(stack, x, y);
+            }
+
+            @Override
+            public void renderItemDecorations(Font font, ItemStack stack, int x, int y) {
+                nativeCount |= stack.getCount() > 1;
+                super.renderItemDecorations(font, stack, x, y);
+            }
+        };
+        slot.draw(graphics);
+        graphics.flush();
+        require(graphics.iconCount == 1024 && !graphics.nativeCount, "only LT draws the singularity count");
+        require(slot.getDisplayedItemStack().orElseThrow().getCount() == 1024
+                && slot.getItemStacks().findFirst().orElseThrow().getCount() == 1024, "slot retains 1024 for transfer");
     }
 
     private static void exerciseTransfer() throws Exception {

@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import appeng.client.gui.widgets.SettingToggleButton;
 import com.moakiee.ae2lt.client.widgets.SettingToggleButtonAccess;
 
 /**
@@ -61,6 +62,10 @@ public final class PatternProviderToolbarButtonHider {
         }
         if (shouldHideToolbarButtonClassName(button.getClass().getName())) {
             return true;
+        }
+        if (button instanceof SettingToggleButton<?> toggleButton) {
+            var setting = toggleButton.getSetting();
+            return setting != null && shouldHideToolbarButtonSettingName(setting.getName());
         }
         if (!(button instanceof SettingToggleButtonAccess accessor)) {
             return false;

@@ -28,6 +28,8 @@
     "ae2lt:wireless_receiver",
     "ae2lt:wireless_overloaded_controller",
     "ae2lt:advanced_wireless_overloaded_controller",
+    "ae2lt:overload_device_workbench",
+    "ae2lt:phase_device_workbench",
     "ae2lt:tianshu_supercomputer_casing",
     "ae2lt:phase_change_cooling_unit",
     "ae2lt:tianshu_supercomputer_glass",

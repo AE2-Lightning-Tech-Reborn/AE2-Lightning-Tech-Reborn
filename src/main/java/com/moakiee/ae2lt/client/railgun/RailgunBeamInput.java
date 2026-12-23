@@ -37,7 +37,7 @@ public final class RailgunBeamInput {
     public static void onPlayerTick(PlayerTickEvent.Pre e) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || e.getEntity() != mc.player) return;
-        boolean holdingGun = mc.player.getMainHandItem().getItem() instanceof ElectromagneticRailgunItem;
+        boolean holdingGun = ElectromagneticRailgunItem.active(mc.player.getMainHandItem());
         boolean attackPressed = mc.options.keyAttack.isDown() && mc.screen == null && holdingGun;
         if (attackPressed != firing) {
             firing = attackPressed;
@@ -52,7 +52,7 @@ public final class RailgunBeamInput {
         if (mc.player == null) return;
         if (!e.isAttack()) return;
         ItemStack main = mc.player.getMainHandItem();
-        if (main.getItem() instanceof ElectromagneticRailgunItem) {
+        if (ElectromagneticRailgunItem.active(main)) {
             e.setCanceled(true);
             e.setSwingHand(false);
         }
@@ -60,7 +60,7 @@ public final class RailgunBeamInput {
 
     @SubscribeEvent
     public static void onAttackEntity(AttackEntityEvent e) {
-        if (e.getEntity().getMainHandItem().getItem() instanceof ElectromagneticRailgunItem) {
+        if (ElectromagneticRailgunItem.active(e.getEntity().getMainHandItem())) {
             e.setCanceled(true);
         }
     }

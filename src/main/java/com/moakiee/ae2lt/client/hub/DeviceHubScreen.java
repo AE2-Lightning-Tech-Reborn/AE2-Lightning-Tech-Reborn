@@ -285,11 +285,11 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
             }
 
             if (i < Math.min(moduleNameKeys.size(), MODULE_VISIBLE_ROWS) - 1) {
-                gfx.fill(leftPos + MODULE_LIST_X,
+                GuiSprite.COMMON_DIVIDER.overlay(gfx,
+                        leftPos + MODULE_LIST_X,
                         rowY + MODULE_ROW_H - 1,
-                        leftPos + MODULE_LIST_RIGHT,
-                        rowY + MODULE_ROW_H,
-                        ROW_DIVIDER);
+                        MODULE_LIST_RIGHT - MODULE_LIST_X,
+                        1);
             }
         }
 
@@ -372,6 +372,22 @@ public class DeviceHubScreen extends AbstractContainerScreen<DeviceHubMenu> {
             rowY += CONFIG_ROW_H;
         }
         renderConfigScrollBar(gfx, railgunSettingCount(), mouseX, mouseY);
+
+        int dy = mouseY - y;
+        if (mouseX < x || mouseX >= leftPos + MODULE_LIST_RIGHT || dy < 0 || dy >= CONFIG_VISIBLE_ROWS * CONFIG_ROW_H) {
+            return;
+        }
+        int hovered = configScrollOffset + dy / CONFIG_ROW_H;
+        String hint = switch (hovered) {
+            case RAILGUN_SETTING_CHAIN_DAMAGE -> "ae2lt.railgun.config.chain_damage.tooltip";
+            case RAILGUN_SETTING_CHARGED_SPLASH -> "ae2lt.railgun.config.charged_splash.tooltip";
+            case RAILGUN_SETTING_EXECUTION_MODE -> menu.getExecutionMode().tooltipKey(menu.isChargedSplash());
+            default -> null;
+        };
+        if (hint != null) {
+            gfx.renderComponentTooltip(font, List.of(railgunSettingLabel(hovered), Component.translatable(hint)),
+                    mouseX, mouseY);
+        }
     }
 
     private int railgunSettingCount() {

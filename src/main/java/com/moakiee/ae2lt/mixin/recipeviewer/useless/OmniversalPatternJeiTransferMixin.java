@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Pseudo
 @Mixin(targets = "com.sorrowmist.useless.compat.jei.OmniversalPatternJeiTransferHandler", remap = false)
 public abstract class OmniversalPatternJeiTransferMixin {
-    @Inject(method = "transferOmniversalRecipe", at = @At("HEAD"), cancellable = true, require = 1)
+    @Inject(method = "transferOmniversalRecipe", at = @At("HEAD"), cancellable = true, require = 0)
     private static void ae2lt$selectDedicatedOmniversalPage(
             PatternEncodingTermMenu menu, AlloyFurnaceRecipeCatalog.Entry entry,
             IRecipeSlotsView slots, Player player, boolean maxTransfer, boolean doTransfer,
