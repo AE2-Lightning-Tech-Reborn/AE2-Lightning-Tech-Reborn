@@ -63,7 +63,7 @@ public final class PhaseTooltip {
         }
     }
 
-    public record MythicSummary(int strengthPercent, int sockets, List<Component> gems, List<Component> affixes) {}
+    public record MythicSummary(boolean firmament, int strengthPercent, int sockets, List<Component> gems, List<Component> affixes) {}
 
     private PhaseTooltip() {}
 
@@ -91,7 +91,9 @@ public final class PhaseTooltip {
             lines.add(Component.translatable("ae2lt.phase.tip.enchantment_module").withStyle(ChatFormatting.DARK_GRAY));
         } else if (ModuleInventory.mythic(stack)) {
             lines.add(MythicIntegration.moduleStatsLine(stack).copy().withStyle(ChatFormatting.LIGHT_PURPLE));
-            lines.add(Component.translatable("ae2lt.phase.tip.mythic_module").withStyle(ChatFormatting.DARK_GRAY));
+            for (var tip : MythicIntegration.moduleTips(stack)) {
+                lines.add(tip.copy().withStyle(ChatFormatting.DARK_GRAY));
+            }
         } else if (stack.is(ModItems.PHASE_MODULE.get())) {
             lines.add(Component.translatable("ae2lt.phase.tip.phase_module").withStyle(ChatFormatting.GRAY));
         } else if (stack.is(ModItems.CONSTANT_MINING_MODULE.get())) {
@@ -226,7 +228,8 @@ public final class PhaseTooltip {
 
     private static void appendMythic(List<Component> lines, MythicSummary info) {
         if (info == null) return;
-        lines.add(Component.literal("  ").append(PhaseSession.tr("tooltip.mythic_header", info.strengthPercent(),
+        lines.add(Component.literal("  ").append(PhaseSession.tr(
+                info.firmament() ? "tooltip.firmament_header" : "tooltip.mythic_header", info.strengthPercent(),
                 info.gems().size(), info.sockets(), info.affixes().size())).withStyle(ChatFormatting.LIGHT_PURPLE));
         for (var gem : info.gems()) lines.add(Component.literal("    ").append(gem).withStyle(ChatFormatting.AQUA));
         for (var affix : info.affixes()) lines.add(Component.literal("    ").append(affix).withStyle(ChatFormatting.LIGHT_PURPLE));

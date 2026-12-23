@@ -354,7 +354,8 @@ public final class TiangongTooltip implements TooltipComponent, ClientTooltipCom
             chips.add(new Chip(tr("chip.enchants", enchants.size()), ChipTone.PURPLE, ChipIcon.NONE));
         }
         if (mythic != null) {
-            chips.add(new Chip(tr("chip.mythic", mythic.strengthPercent()), ChipTone.PURPLE, ChipIcon.NONE));
+            chips.add(new Chip(tr(mythic.firmament() ? "chip.firmament" : "chip.mythic", mythic.strengthPercent()),
+                    mythic.firmament() ? ChipTone.PHASE : ChipTone.PURPLE, ChipIcon.NONE));
         }
         var title = Component.translatable(shared ? "ae2lt.phase.tooltip.shared" : "ae2lt.phase.tooltip.owned");
         rows.add(new ChipRow(title, shared ? PHASE : GOLD, chips));
@@ -401,12 +402,13 @@ public final class TiangongTooltip implements TooltipComponent, ClientTooltipCom
 
     private static void appendMythicEntries(List<Row> rows, PhaseTooltip.MythicSummary mythic) {
         var meta = Component.literal(mythic.gems().size() + "/" + mythic.sockets());
-        rows.add(new SectionRow(tr("chip.mythic", mythic.strengthPercent()), PURPLE, meta, PURPLE));
+        int color = mythic.firmament() ? PHASE : PURPLE;
+        rows.add(new SectionRow(tr(mythic.firmament() ? "chip.firmament" : "chip.mythic", mythic.strengthPercent()), color, meta, color));
         for (var gem : mythic.gems()) {
             rows.add(new EntryRow(gem, PHASE, Component.empty(), MUTED));
         }
         for (var affix : mythic.affixes()) {
-            rows.add(new EntryRow(affix, PURPLE, Component.empty(), MUTED));
+            rows.add(new EntryRow(affix, color, Component.empty(), MUTED));
         }
     }
 
@@ -446,17 +448,20 @@ public final class TiangongTooltip implements TooltipComponent, ClientTooltipCom
     private static TiangongTooltip buildMythicModule(ItemStack stack) {
         var info = MythicIntegration.moduleInfo(stack);
         var rows = new ArrayList<Row>();
-        rows.add(new HeaderRow(ItemStack.EMPTY, true, PURPLE,
-                tr("label.strength"), Component.literal(info.strengthPercent() + "%"), PURPLE,
+        int accent = info.firmament() ? PHASE : PURPLE;
+        rows.add(new HeaderRow(ItemStack.EMPTY, true, accent,
+                tr("label.strength"), Component.literal(info.strengthPercent() + "%"), accent,
                 new Chip(Component.literal(info.sockets() + " / " + info.maxSockets()),
-                        ChipTone.PURPLE, ChipIcon.CHECK)));
+                        info.firmament() ? ChipTone.PHASE : ChipTone.PURPLE, ChipIcon.CHECK)));
         rows.add(DividerRow.INSTANCE);
         rows.add(new ChipRow(tr("label.gems"), TITLE, List.of(
                 new Chip(Component.literal(info.gems() + " / " + info.capacity()),
                         info.gems() > 0 ? ChipTone.PHASE : ChipTone.OFF,
                         info.gems() > 0 ? ChipIcon.CHECK : ChipIcon.DASH))));
         rows.add(DividerRow.INSTANCE);
-        rows.add(new NoteRow(Component.translatable("ae2lt.phase.tip.mythic_module"), MUTED, false));
+        for (var tip : MythicIntegration.moduleTips(stack)) {
+            rows.add(new NoteRow(tip, MUTED, false));
+        }
         return new TiangongTooltip(rows, 146);
     }
 

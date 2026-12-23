@@ -203,6 +203,8 @@ public final class ModDataComponents {
 
     public static final ComponentKey<Integer> MYTHIC_LEVEL = intKey(TAG_PREFIX + "mythic_level");
 
+    public static final ComponentKey<Boolean> FIRMAMENT_ASCENDED = boolKey(TAG_PREFIX + "firmament_ascended");
+
     public static final ComponentKey<Integer> MYTHIC_SOCKET_BASE = intKey(TAG_PREFIX + "mythic_socket_base");
 
     public static final ComponentKey<Integer> MYTHIC_SOCKET_MODIFIER = intKey(TAG_PREFIX + "mythic_socket_modifier");

@@ -358,6 +358,7 @@ public class AE2LightningTech {
                         acceptCreative(output, ModItems.PHASE_MODULE);
                         acceptCreative(output, ModItems.ENCHANTMENT_MODULE);
                         if (ModItems.MYTHIC_MODULE != null) acceptCreative(output, ModItems.MYTHIC_MODULE);
+                        if (ModItems.FIRMAMENT_MARROW != null) acceptCreative(output, ModItems.FIRMAMENT_MARROW);
                         acceptCreative(output, ModItems.CONSTANT_MINING_MODULE);
                         acceptCreative(output, ModItems.MAGNET_MODULE);
                         acceptCreative(output, ModItems.TRIDENT_FORM_MODULE);

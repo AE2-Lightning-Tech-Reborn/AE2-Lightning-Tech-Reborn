@@ -1,0 +1,33 @@
+{
+  "ordinal": 6,
+  "color": "#94DCFF",
+  "material": "ae2lt:firmament_marrow",
+  "weight": 0,
+  "quality": 0,
+  "rules": [
+    { "type": "stat", "chance": 1.0 },
+    { "type": "stat", "chance": 1.0 },
+    { "type": "stat", "chance": 1.0 },
+    { "type": "stat", "chance": 1.0 },
+    { "type": "stat", "chance": 1.0 },
+    { "type": "stat", "chance": 1.0 },
+    { "type": "stat", "chance": 1.0 },
+    { "type": "stat", "chance": 1.0 },
+    { "type": "ability", "chance": 1.0 },
+    { "type": "ability", "chance": 1.0 },
+    { "type": "ability", "chance": 1.0 },
+    { "type": "ability", "chance": 1.0 },
+    { "type": "ability", "chance": 1.0 },
+    { "type": "ability", "chance": 1.0 },
+    { "type": "ability", "chance": 1.0 },
+    { "type": "ability", "chance": 1.0 },
+    { "type": "socket", "chance": 1.0 },
+    { "type": "socket", "chance": 1.0 },
+    { "type": "socket", "chance": 1.0 },
+    { "type": "socket", "chance": 1.0 },
+    { "type": "socket", "chance": 1.0 },
+    { "type": "socket", "chance": 1.0 },
+    { "type": "socket", "chance": 1.0 },
+    { "type": "socket", "chance": 1.0 }
+  ]
+}

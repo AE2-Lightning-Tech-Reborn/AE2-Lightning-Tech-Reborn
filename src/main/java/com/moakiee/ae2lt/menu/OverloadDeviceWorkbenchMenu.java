@@ -378,10 +378,12 @@ public class OverloadDeviceWorkbenchMenu extends AEBaseMenu {
             storage.hint(inputOccupied() ? "busy" : "carried");
             return;
         }
-        if (request.action().equals("manage")) {
+        boolean forge = request.action().equals("forge");
+        if (request.action().equals("manage") || forge && assemblyRoot()) {
             var module = installedRow(new RowRequest(revision, request.index(), false));
-            if (!canManage(module)) return;
+            if (!canManage(module) || forge && !ModuleInventory.mythic(module)) return;
             managedId = host.moduleTypeId(module);
+            forging = forge ? 1 : 0;
             page = 0;
         } else if (!storage.navigate(request.action(), request.index())) return;
         storage.refresh(true);

@@ -15,7 +15,8 @@
     "MythicTelepathicMixin",
     "MythicAugmentingMenuMixin",
     "MythicReforgingMenuMixin",
-    "MythicReforgingResultSlotMixin"
+    "MythicReforgingResultSlotMixin",
+    "FirmamentAffixMixin"
   ],
   "injectors": {
     "defaultRequire": 0

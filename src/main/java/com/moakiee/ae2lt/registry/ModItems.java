@@ -475,6 +475,10 @@ public final class ModItems {
             hasApotheosis()
                     ? ITEMS.register("mythic_module", () -> new Item(new Item.Properties().stacksTo(1).fireResistant()))
                     : null;
+    public static final RegistryObject<Item> FIRMAMENT_MARROW =
+            hasApotheosis()
+                    ? ITEMS.register("firmament_marrow", () -> new Item(new Item.Properties().stacksTo(64).fireResistant()))
+                    : null;
     public static final RegistryObject<Item> PHASE_MODULE =
             registerSimpleItem("phase_module", new Item.Properties().stacksTo(16).fireResistant());
     public static final RegistryObject<Item> CONSTANT_MINING_MODULE =

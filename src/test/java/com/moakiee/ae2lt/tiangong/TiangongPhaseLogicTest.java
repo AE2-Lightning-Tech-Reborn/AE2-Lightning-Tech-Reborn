@@ -56,7 +56,7 @@ final class TiangongPhaseLogicTest {
 
     @Test
     void mythicOnlyTooltipFollowsPhaseBinding() {
-        var mythic = new PhaseTooltip.MythicSummary(80, 4, List.of(Component.literal("Gem")), List.of());
+        var mythic = new PhaseTooltip.MythicSummary(false, 80, 4, List.of(Component.literal("Gem")), List.of());
         for (boolean bound : new boolean[] { false, true }) {
             var info = new PhaseTooltip.Snapshot(bound, "", "", false, false, false, List.of(), List.of(), List.of(), List.of(), mythic);
             assertTrue(info.hasDetails());
@@ -382,7 +382,7 @@ final class TiangongPhaseLogicTest {
         String coreMixins = Files.readString(Path.of("src/main/resources/ae2lt.mixins.json"));
         assertFalse(coreMixins.contains("MythicWorkbenchSlotMixin"),
                 "Fragile anonymous-class MythicWorkbenchSlotMixin must be removed");
-        for (String forbidden : List.of("MythicSmithingMixin", "MythicSalvagingMixin",
+        for (String forbidden : List.of("FirmamentAffixMixin", "MythicSmithingMixin", "MythicSalvagingMixin",
                 "MythicLootCategoryMixin", "MythicGemCacheMixin", "MythicLootWeaponMixin",
                 "MythicEnchantLootMixin", "MythicTelepathicMixin")) {
             assertFalse(coreMixins.contains(forbidden),
@@ -393,6 +393,7 @@ final class TiangongPhaseLogicTest {
         assertTrue(apothMixins.contains("\"required\": false"));
         assertTrue(apothMixins.contains("ApotheosisMixinPlugin"));
         var expectedApoth = List.of(
+                "FirmamentAffixMixin",
                 "MythicSmithingMixin",
                 "MythicSalvagingMixin",
                 "MythicLootCategoryMixin",
@@ -479,6 +480,6 @@ final class TiangongPhaseLogicTest {
         assertTrue(menu.contains("isGridSlot("));
         assertTrue(menu.contains("mythicAvailable"));
         assertTrue(screen.contains("isGridSlot("));
-        assertTrue(screen.contains("ui.panel(graphics, left, top + 18, rowWidth, 82)"));
+        assertTrue(screen.contains("ui.panel(graphics, left, top + 18, rowWidth, height)"));
     }
 }

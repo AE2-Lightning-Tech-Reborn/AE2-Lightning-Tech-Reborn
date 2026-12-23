@@ -1,0 +1,25 @@
+{
+  "conditions": [
+    { "type": "forge:mod_loaded", "modid": "apotheosis" }
+  ],
+  "type": "ae2lt:lightning_assembly",
+  "priority": 0,
+  "inputs": [
+    { "ingredient": { "item": "apotheosis:mythic_material" }, "count": 64 },
+    { "ingredient": { "item": "ae2lt:firmament_superconducting_wire" }, "count": 64 },
+    { "ingredient": { "item": "ae2lt:lightning_collapse_matrix" }, "count": 4 },
+    {
+      "ingredient": {
+        "type": "forge:partial_nbt",
+        "item": "apotheosis:gem",
+        "nbt": "{gem:\"apotheosis:core/breach\",affix_data:{rarity:\"apotheosis:mythic\"}}"
+      },
+      "count": 1
+    },
+    { "ingredient": { "item": "ae2lt:entangled_topological_lattice" }, "count": 2 }
+  ],
+  "result": { "id": "ae2lt:firmament_marrow", "count": 1 },
+  "totalEnergy": 128000000,
+  "lightningCost": 4096,
+  "lightningTier": "extreme_high_voltage"
+}

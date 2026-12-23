@@ -76,7 +76,7 @@ public final class ModuleInventory {
         int stored = contents(module).stream().filter(MythicIntegration::isGem)
                 .filter(item -> MythicIntegration.gemId(item).equals(id))
                 .mapToInt(ItemStack::getCount).sum();
-        return Math.max(0, stackLimit(input) - stored);
+        return Math.max(0, stackLimit(module, input) - stored);
     }
 
     static int store(List<ItemStack> slots, ItemStack incoming, int start, int size, boolean quick, int amount, int limit) {
@@ -97,8 +97,8 @@ public final class ModuleInventory {
         return initial - remaining;
     }
 
-    static int stackLimit(ItemStack input) {
-        if (ModItems.MYTHIC_MODULE != null && MythicIntegration.isGem(input)) return MythicIntegration.uniqueGem(input) ? 1 : 4;
+    static int stackLimit(ItemStack module, ItemStack input) {
+        if (mythic(module) && MythicIntegration.isGem(input)) return MythicIntegration.gemStorageLimit(module, input);
         return 64;
     }
 
@@ -106,7 +106,7 @@ public final class ModuleInventory {
         if (!accepts(module, input) || module.getCount() != 1) return false;
         var items = slots(module);
         if (items.size() > PhaseStorage.CAPACITY) return false;
-        int limit = stackLimit(input);
+        int limit = stackLimit(module, input);
         int moved = store(items, input, 0, items.size(), true, remaining(module, input), limit);
         if (moved == 0) return false;
         setContents(module, items);
