@@ -1,6 +1,6 @@
 # AE2 Lightning Tech：Minecraft 26.1.2
 
-Minecraft 26.1.2 版本使用 Java 25 和 NeoForge 26.1.2.126。客户端与服务端安装 `ae2lt-2.2.0-alpha+26.1.2.jar`、`thunderbolt-2.1.0-alpha+26.1.2.jar`，以及对应版本的 AE2 和 GuideME。
+Minecraft 26.1.2 版本使用 Java 25 和 NeoForge 26.1.2.126。客户端与服务端安装 `ae2lt-2.2.0-alpha.2+26.1.2.jar`、`thunderbolt-2.1.0-alpha.2+26.1.2.jar`，以及对应版本的 AE2 和 GuideME。
 
 ## 依赖与构建
 
