@@ -91,24 +91,10 @@ public final class WorkbenchStorage {
         return index < 0 ? ItemStack.EMPTY : bank.originals.get(index);
     }
 
-    private ItemStack mythicTarget() {
-        if (menu.recovering != 0 || menu.tab == ORDERS) return ItemStack.EMPTY;
-        if (menu.parent >= 0 || menu.tab == ASSEMBLY && !menu.assemblyRoot()) {
-            var current = module();
-            return ModuleInventory.mythic(current) && current.getCount() == 1 ? current : ItemStack.EMPTY;
-        }
-        if (menu.tab == LIBRARY || menu.linkedHere != 0) {
-            if (bank == null) return ItemStack.EMPTY;
-            var target = ItemStack.EMPTY;
-            for (var candidate : bank.originals) {
-                if (!ModuleInventory.mythic(candidate)) continue;
-                if (!target.isEmpty() || candidate.getCount() != 1) return ItemStack.EMPTY;
-                target = candidate;
-            }
-            return target;
-        }
-        return ModuleInventory.installed(station.getInstalledDevice()).stream()
-                .filter(ModuleInventory::mythic).filter(menu::canManage).findFirst().orElse(ItemStack.EMPTY);
+    private boolean mythicOpen() {
+        if (!menu.gridVisible()) return false;
+        var current = module();
+        return ModuleInventory.mythic(current) && current.getCount() == 1;
     }
 
     private void root(int tab) {
@@ -138,11 +124,12 @@ public final class WorkbenchStorage {
             }
             case "back" -> {
                 if (menu.recovering != 0) menu.recovering = 0;
-                else if (menu.forging != 0) menu.forging = 0;
+                else if (menu.forging != 0 && menu.parent < 0 && menu.standalone()) menu.forging = 0;
                 else root(menu.tab);
             }
-            case "enter", "projected" -> {
+            case "enter", "projected", "projected_forge" -> {
                 if (bank == null || menu.parent >= 0 || menu.recovering != 0) return false;
+                boolean forge = action.equals("projected_forge");
                 int target = -1;
                 if (action.equals("enter")) {
                     if (menu.tab != LIBRARY || index < 0 || index >= PAGE_SIZE) return false;
@@ -151,34 +138,29 @@ public final class WorkbenchStorage {
                     if (!menu.assemblyRoot() || menu.linkedHere != 1) return false;
                     var rows = menu.stationView.rows().stream().filter(row -> row.section().equals("projected")).toList();
                     if (index < 0 || index >= rows.size() || rows.get(index).state() != 1) return false;
+                    var icon = rows.get(index).icon();
+                    long earlier = rows.subList(0, index).stream().filter(row -> row.icon() == icon).count();
                     for (int original = 0; original < bank.originals.size(); original++) {
-                        if (bank.originals.get(original).is(rows.get(index).icon())) { target = original; break; }
+                        if (!bank.originals.get(original).is(icon)) continue;
+                        if (earlier-- == 0) { target = original; break; }
                     }
                 }
                 if (target < 0) return false;
                 var item = bank.originals.get(target);
-                if (!ModuleInventory.managed(item) || item.getCount() != 1) return false;
+                if (!ModuleInventory.managed(item) || item.getCount() != 1 || forge && !ModuleInventory.mythic(item)) return false;
                 opened = item;
                 menu.parent = bank.position(target);
+                menu.forging = forge ? 1 : 0;
                 menu.page = 0;
             }
             case "forge" -> {
-                if (menu.forging != 0) return false;
-                var target = mythicTarget();
-                if (target.isEmpty()) return false;
-                if (menu.parent < 0 && (menu.tab == LIBRARY || menu.linkedHere != 0)) {
-                    int original = bank.originals.indexOf(target);
-                    if (original < 0) return false;
-                    opened = target;
-                    menu.parent = bank.position(original);
-                    menu.page = 0;
-                } else if (menu.assemblyRoot()) {
-                    menu.managedId = station.moduleTypeId(target);
-                    menu.page = 0;
-                }
+                if (!mythicOpen()) return false;
                 menu.forging = 1;
             }
-            case "gems" -> menu.forging = 0;
+            case "gems" -> {
+                if (menu.forging == 0) return false;
+                menu.forging = 0;
+            }
             default -> { return false; }
         }
         return true;
@@ -242,7 +224,7 @@ public final class WorkbenchStorage {
                     new PhasePackets.StationView(menu.containerId, PhasePackets.View.closed(Component.empty())));
         }
         menu.bankAccess = bank == null ? 0 : library.context != null && library.manages() ? 2 : 1;
-        menu.mythicAvailable = mythicTarget().isEmpty() ? 0 : 1;
+        menu.mythicAvailable = mythicOpen() ? 1 : 0;
         bankRevision = bank == null ? 0 : bank.revision;
         visible.clearContent();
         menu.capacity = menu.used = menu.moduleItem = menu.usable = 0;
@@ -318,11 +300,14 @@ public final class WorkbenchStorage {
             } else {
                 if (!ModuleInventory.accepts(module, incoming)) {
                     if (ModuleInventory.mythic(module) && MythicIntegration.isGem(incoming)) {
-                        return hint(MythicIntegration.uniqueGem(incoming) ? "unique_gem" : "gem_limit");
+                        int cap = MythicIntegration.gemStorageLimit(module, incoming);
+                        com.moakiee.ae2lt.recipe.compat.LegacyPlayerMessages.display(
+                                player, Component.translatable("ae2lt.phase.station.gem_capacity", cap), true);
+                        return false;
                     }
                     return hint("invalid");
                 }
-                limit = ModuleInventory.stackLimit(incoming);
+                limit = ModuleInventory.stackLimit(module, incoming);
                 amount = Math.min(amount, ModuleInventory.remaining(module, incoming));
             }
             int moved = ModuleInventory.store(cells, incoming, fromPlayer ? menu.page * PAGE_SIZE : position,
