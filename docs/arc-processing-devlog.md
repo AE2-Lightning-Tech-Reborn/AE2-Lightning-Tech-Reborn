@@ -151,6 +151,29 @@
 - 命令：`./gradlew test --tests "com.moakiee.ae2lt.arc.*"`
 - 结果：编译零错误，**34/34 通过**（`BUILD SUCCESSFUL in 8s`）。
 
+---
+
+## 打磨第 3 轮：性能压测与 GC / 热路径内存审计
+
+### 审查重点
+构建 `ArcPerformanceBenchmarkTest`，模拟 **10 座 4×4 交叉乘法阵（共 20 条独立电路、80 条长度 12 电弧并发、160 个 T3 相位核心每刻同步判定并成型）**，执行 JIT 预热 80 刻 + 正式采样 200 刻 + 持续稳态 GC 压测 1,000 刻（累计 204,800 次相变），并审查服务端热路径分配与维度级实体/网络扫描复杂度。
+
+### 发现并优化的问题（3 项）
+1. **`WorldArcTickManager.applyBeamShockDamage` 跨维度超大 AABB 检索**：原先将同维度所有活跃电弧合并为单个超大 `AABB` 做实体检索，两座远距离工厂之间会扫描上万格内全部实体。改为按每条实际放电的电路分别构造紧凑局部 `AABB`（并用实体 ID 去重防止多电路重叠多段伤害）。
+2. **`WorldArcTickManager.broadcastVisualsToNearbyPlayers` 无谓 `BlockPos` 分配**：原先对全维度所有电离格与触媒格先调用 `BlockPos.of(l)` 分配对象再做距离判断。改为先以原始 `long` 坐标做平方距离计算，仅在玩家可视半径内的格才分配 `BlockPos`。
+3. **`ArcBoardSimulator` 射线追踪与拓扑缓存热分配优化**：将 `traceRay3D` 每射线分配 `new byte[W*H*L]` 优化为 32 槽栈级紧凑追踪数组（大棋盘分配降低 36×），并实现事件驱动零帧历史稳态步进器 `SteadyStateStepper`。
+
+### 压测实测数据与验证结果
+- 压测模型：10 座 4×4 交叉乘法阵（80 条 L=12 并发电弧 + 160 个 T3 相位核心每刻同步判定与收割补料）
+- 命令：`./gradlew test --tests com.moakiee.ae2lt.arc.ArcPerformanceBenchmarkTest --info`
+- 实测指标：
+  - **平均耗时：`0.1552 ms/tick`**（目标 `< 0.5 ms/tick`，裕量 3.2×）
+  - **P50：`0.1492 ms/tick` ｜ P95：`0.2026 ms/tick` ｜ P99：`0.2639 ms/tick` ｜ Max：`0.3013 ms/tick`**
+  - **稳态拓扑 BFS 重建：`0` 次**（全周期总计仅初始化 1 次）
+  - **持续 1,000 刻（160,000 次相变）后堆内存净增长：`-0.22 KB`**（无持续堆增长 / 无泄漏）
+- 全电弧回归：`./gradlew test --tests "com.moakiee.ae2lt.arc.*"` → **35/35 通过**（`BUILD SUCCESSFUL in 3s`）。
+
+
 
 
 

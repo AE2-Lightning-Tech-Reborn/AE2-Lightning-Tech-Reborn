@@ -928,6 +928,7 @@ public final class WorldArcTickManager {
             LongOpenHashSet nextArcIonized = new LongOpenHashSet();
             List<ArcVisualSyncPacket.ArcBeamData> firedBeams = new ArrayList<>();
             LongOpenHashSet activeBeamCells = new LongOpenHashSet();
+            List<AABB> firingCircuitBoxes = new ArrayList<>();
 
             for (int idx = 0; idx < nDischargers; idx++) {
                 ArcDischargerBlockEntity be = dischargerBes[idx];
@@ -983,11 +984,20 @@ public final class WorldArcTickManager {
                     }
 
                     int colorIdx = Math.floorMod(Long.hashCode(dLong), 4);
+                    int bMinX = Integer.MAX_VALUE, bMinY = Integer.MAX_VALUE, bMinZ = Integer.MAX_VALUE;
+                    int bMaxX = Integer.MIN_VALUE, bMaxY = Integer.MIN_VALUE, bMaxZ = Integer.MIN_VALUE;
                     for (ArcRayResult p : sel.firedPaths()) {
                         firedBeams.add(new ArcVisualSyncPacket.ArcBeamData(
                                 dLong, colorIdx, sel.surge(), sel.age(), p.length(), extractPolylinePoints(p)));
                         for (ArcRayStep s : p.steps()) {
-                            long stepLong = BlockPos.asLong(s.x(), s.y(), s.z());
+                            int sx = s.x(), sy = s.y(), sz = s.z();
+                            if (sx < bMinX) bMinX = sx;
+                            if (sy < bMinY) bMinY = sy;
+                            if (sz < bMinZ) bMinZ = sz;
+                            if (sx > bMaxX) bMaxX = sx;
+                            if (sy > bMaxY) bMaxY = sy;
+                            if (sz > bMaxZ) bMaxZ = sz;
+                            long stepLong = BlockPos.asLong(sx, sy, sz);
                             activeBeamCells.add(stepLong);
                             if (s.ionizesAndHits()) {
                                 List<ArcHit> list = cellHits.get(stepLong);
@@ -999,6 +1009,9 @@ public final class WorldArcTickManager {
                                 nextArcIonized.add(stepLong);
                             }
                         }
+                    }
+                    if (bMinX <= bMaxX) {
+                        firingCircuitBoxes.add(new AABB(bMinX, bMinY, bMinZ, bMaxX + 1.0, bMaxY + 1.0, bMaxZ + 1.0));
                     }
                 }
             }
@@ -1115,8 +1128,8 @@ public final class WorldArcTickManager {
             arcIonized.addAll(nextArcIonized);
 
             // Living entity shock along active beams (ItemEntity is explicitly NEVER harmed)
-            if (ArcProcessingConfig.enableArcEntityDamage() && !activeBeamCells.isEmpty()) {
-                applyBeamShockDamage(level, activeBeamCells);
+            if (ArcProcessingConfig.enableArcEntityDamage() && !firingCircuitBoxes.isEmpty()) {
+                applyBeamShockDamage(level, activeBeamCells, firingCircuitBoxes);
             }
 
             // Recharge all loaded dischargers
@@ -1175,42 +1188,40 @@ public final class WorldArcTickManager {
             }
         }
 
-        private void applyBeamShockDamage(ServerLevel level, LongOpenHashSet activeBeamCells) {
+        private void applyBeamShockDamage(ServerLevel level, LongOpenHashSet activeBeamCells, List<AABB> circuitBoxes) {
             float dmg = ArcProcessingConfig.arcEntityDamageAmount();
             if (dmg <= 0.0F) {
                 return;
             }
-            int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
-            int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
-            LongIterator it = activeBeamCells.iterator();
-            while (it.hasNext()) {
-                long l = it.nextLong();
-                int x = BlockPos.getX(l), y = BlockPos.getY(l), z = BlockPos.getZ(l);
-                if (x < minX) minX = x;
-                if (y < minY) minY = y;
-                if (z < minZ) minZ = z;
-                if (x > maxX) maxX = x;
-                if (y > maxY) maxY = y;
-                if (z > maxZ) maxZ = z;
-            }
-            AABB box = new AABB(minX, minY, minZ, maxX + 1.0, maxY + 1.0, maxZ + 1.0);
-            List<Entity> candidates = level.getEntities((Entity) null, box,
-                    e -> e instanceof LivingEntity && !(e instanceof ItemEntity) && e.isAlive());
-            if (candidates.isEmpty()) {
-                return;
-            }
-            DamageSource src = new DamageSource(ModDamageTypes.arcShockHolder(level));
-            for (Entity entity : candidates) {
-                LivingEntity living = (LivingEntity) entity;
-                if (living instanceof Player p && (p.isCreative() || p.isSpectator())) {
+            DamageSource src = null;
+            Set<Integer> shockedEntityIds = null;
+            for (int i = 0, n = circuitBoxes.size(); i < n; i++) {
+                List<Entity> candidates = level.getEntities((Entity) null, circuitBoxes.get(i),
+                        e -> e instanceof LivingEntity && !(e instanceof ItemEntity) && e.isAlive());
+                if (candidates.isEmpty()) {
                     continue;
                 }
-                if (isShockInsulated(living)) {
-                    continue;
+                if (src == null) {
+                    src = new DamageSource(ModDamageTypes.arcShockHolder(level));
                 }
-                BlockPos ePos = living.blockPosition();
-                if (activeBeamCells.contains(ePos.asLong()) || activeBeamCells.contains(ePos.above().asLong())) {
-                    living.hurt(src, dmg);
+                for (Entity entity : candidates) {
+                    LivingEntity living = (LivingEntity) entity;
+                    if (living instanceof Player p && (p.isCreative() || p.isSpectator())) {
+                        continue;
+                    }
+                    if (isShockInsulated(living)) {
+                        continue;
+                    }
+                    BlockPos ePos = living.blockPosition();
+                    if (activeBeamCells.contains(ePos.asLong()) || activeBeamCells.contains(ePos.above().asLong())) {
+                        if (circuitBoxes.size() > 1) {
+                            if (shockedEntityIds == null) shockedEntityIds = new HashSet<>();
+                            if (!shockedEntityIds.add(living.getId())) {
+                                continue;
+                            }
+                        }
+                        living.hurt(src, dmg);
+                    }
                 }
             }
         }
@@ -1254,17 +1265,23 @@ public final class WorldArcTickManager {
                 List<BlockPos> localIon = new ArrayList<>();
                 LongIterator ionIt = ionizedCells.iterator();
                 while (ionIt.hasNext() && localIon.size() < 256) {
-                    BlockPos p = BlockPos.of(ionIt.nextLong());
-                    if (p.distToCenterSqr(px, py, pz) <= rangeSq) {
-                        localIon.add(p);
+                    long l = ionIt.nextLong();
+                    double dx = BlockPos.getX(l) + 0.5 - px;
+                    double dy = BlockPos.getY(l) + 0.5 - py;
+                    double dz = BlockPos.getZ(l) + 0.5 - pz;
+                    if (dx * dx + dy * dy + dz * dz <= rangeSq) {
+                        localIon.add(BlockPos.of(l));
                     }
                 }
                 List<BlockPos> localCat = new ArrayList<>();
                 LongIterator catIt = catalystCells.iterator();
                 while (catIt.hasNext() && localCat.size() < 128) {
-                    BlockPos p = BlockPos.of(catIt.nextLong());
-                    if (p.distToCenterSqr(px, py, pz) <= rangeSq) {
-                        localCat.add(p);
+                    long l = catIt.nextLong();
+                    double dx = BlockPos.getX(l) + 0.5 - px;
+                    double dy = BlockPos.getY(l) + 0.5 - py;
+                    double dz = BlockPos.getZ(l) + 0.5 - pz;
+                    if (dx * dx + dy * dy + dz * dz <= rangeSq) {
+                        localCat.add(BlockPos.of(l));
                     }
                 }
                 if (!localBeams.isEmpty() || !localIon.isEmpty() || !localCat.isEmpty()) {

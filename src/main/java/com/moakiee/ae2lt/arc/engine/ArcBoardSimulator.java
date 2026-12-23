@@ -351,8 +351,9 @@ public final class ArcBoardSimulator {
         ArcDirection dir = startDir;
         int bounces = 0;
         List<ArcRayStep> steps = new ArrayList<>(16);
-        int cellCount = board.layers * board.height * board.width;
-        byte[] visitedAxisMask = new byte[cellCount];
+        int[] visitedCells = new int[ArcConstants.MAX_RAY_STEPS];
+        byte[] visitedMasks = new byte[ArcConstants.MAX_RAY_STEPS];
+        int visitedCount = 0;
 
         for (int stepIdx = 0; stepIdx < ArcConstants.MAX_RAY_STEPS; stepIdx++) {
             cx += dir.dx();
@@ -408,10 +409,18 @@ public final class ArcBoardSimulator {
                     continue;
                 }
                 int flatIdx = (cy * board.height + cz) * board.width + cx;
-                if ((visitedAxisMask[flatIdx] & dir.axis().bit()) != 0) {
-                    return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.COAXIAL_SELF_LOOP);
+                byte axisBit = (byte) dir.axis().bit();
+                int vIdx = findVisitedCell(visitedCells, visitedCount, flatIdx);
+                if (vIdx >= 0) {
+                    if ((visitedMasks[vIdx] & axisBit) != 0) {
+                        return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.COAXIAL_SELF_LOOP);
+                    }
+                    visitedMasks[vIdx] |= axisBit;
+                } else {
+                    visitedCells[visitedCount] = flatIdx;
+                    visitedMasks[visitedCount] = axisBit;
+                    visitedCount++;
                 }
-                visitedAxisMask[flatIdx] |= (byte) dir.axis().bit();
 
                 if (behavior == ArcProductBehavior.CONDUCTOR_BRIDGE) {
                     boolean isIon = ionized[cy][cz][cx];
@@ -464,20 +473,36 @@ public final class ArcBoardSimulator {
                     }
                     case BALLAST -> {
                         int flatIdx = (cy * board.height + cz) * board.width + cx;
-                        if ((visitedAxisMask[flatIdx] & dir.axis().bit()) != 0) {
-                            return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.COAXIAL_SELF_LOOP);
+                        byte axisBit = (byte) dir.axis().bit();
+                        int vIdx = findVisitedCell(visitedCells, visitedCount, flatIdx);
+                        if (vIdx >= 0) {
+                            if ((visitedMasks[vIdx] & axisBit) != 0) {
+                                return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.COAXIAL_SELF_LOOP);
+                            }
+                            visitedMasks[vIdx] |= axisBit;
+                        } else {
+                            visitedCells[visitedCount] = flatIdx;
+                            visitedMasks[visitedCount] = axisBit;
+                            visitedCount++;
                         }
-                        visitedAxisMask[flatIdx] |= (byte) dir.axis().bit();
                         steps.add(new ArcRayStep(cx, cy, cz, dir, dir, dir.axis(), ArcRayStep.StepKind.BALLAST, null, false,
                                 ArcConstants.RESISTANCE_BALLAST, 1));
                         continue;
                     }
                     case DEFLECTOR -> {
                         int flatIdx = (cy * board.height + cz) * board.width + cx;
-                        if ((visitedAxisMask[flatIdx] & dir.axis().bit()) != 0) {
-                            return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.COAXIAL_SELF_LOOP);
+                        byte axisBit = (byte) dir.axis().bit();
+                        int vIdx = findVisitedCell(visitedCells, visitedCount, flatIdx);
+                        if (vIdx >= 0) {
+                            if ((visitedMasks[vIdx] & axisBit) != 0) {
+                                return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.COAXIAL_SELF_LOOP);
+                            }
+                            visitedMasks[vIdx] |= axisBit;
+                        } else {
+                            visitedCells[visitedCount] = flatIdx;
+                            visitedMasks[visitedCount] = axisBit;
+                            visitedCount++;
                         }
-                        visitedAxisMask[flatIdx] |= (byte) dir.axis().bit();
                         boolean active = blk.schedule() == null || blk.schedule().isActive(curTick);
                         boolean isIon = ionized[cy][cz][cx];
                         steps.add(new ArcRayStep(cx, cy, cz, dir, dir, dir.axis(),
@@ -495,10 +520,18 @@ public final class ArcBoardSimulator {
 
             // Air or Blank
             int flatIdx = (cy * board.height + cz) * board.width + cx;
-            if ((visitedAxisMask[flatIdx] & dir.axis().bit()) != 0) {
-                return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.COAXIAL_SELF_LOOP);
+            byte axisBit = (byte) dir.axis().bit();
+            int vIdx = findVisitedCell(visitedCells, visitedCount, flatIdx);
+            if (vIdx >= 0) {
+                if ((visitedMasks[vIdx] & axisBit) != 0) {
+                    return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.COAXIAL_SELF_LOOP);
+                }
+                visitedMasks[vIdx] |= axisBit;
+            } else {
+                visitedCells[visitedCount] = flatIdx;
+                visitedMasks[visitedCount] = axisBit;
+                visitedCount++;
             }
-            visitedAxisMask[flatIdx] |= (byte) dir.axis().bit();
             boolean isIon = ionized[cy][cz][cx];
             boolean coldExempt = item != null && item.kind() == ItemKind.BLANK && item.rule().coldGapExempt();
             steps.add(new ArcRayStep(cx, cy, cz, dir, dir, dir.axis(),
@@ -776,5 +809,306 @@ public final class ArcBoardSimulator {
         }
 
         return new SimulationResult(frames, totalEnergySpent, peakPower, totalScorched, harvested);
+    }
+
+    private static int findVisitedCell(int[] visitedCells, int count, int flatIdx) {
+        for (int i = 0; i < count; i++) {
+            if (visitedCells[i] == flatIdx) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Event-driven, low-allocation steady-state stepper mirroring WorldArcTickManager's
+     * cached-topology production execution (no historical Frame retention) for stress & GC benchmarks.
+     */
+    public static final class SteadyStateStepper {
+        private final Board board;
+        private final int L, H, W, maxAxes;
+        private DynamicItem[][][] items;
+        private DynamicItem[][][] nextItems;
+        private boolean[][][] arcIonized;
+        private boolean[][][] nextArcIonized;
+        private boolean[][][] effectiveIonized;
+        private final Object[][][] pistonHeadGrid;
+        private final List<int[]> pistonPositions = new ArrayList<>();
+        private final List<int[]> collectorPositions = new ArrayList<>();
+        private final List<int[]> feederPositions = new ArrayList<>();
+        private final List<int[]> posElectrodePositions = new ArrayList<>();
+        private final List<int[]> activeItemPositions = new ArrayList<>();
+        private final Map<Integer, CircuitRuntime> runtimes = new LinkedHashMap<>();
+        private ConnectivityResult cachedConn;
+        private boolean connectivityDirty = false;
+        private long totalHarvested;
+        private long totalFiredArcs;
+        private long totalEnergySpent;
+        private long totalBfsRebuilds;
+        private int tick;
+
+        public SteadyStateStepper(Board board) {
+            this.board = board;
+            this.L = board.layers;
+            this.H = board.height;
+            this.W = board.width;
+            this.maxAxes = L > 1 ? 3 : 2;
+            this.items = new DynamicItem[L][H][W];
+            this.nextItems = new DynamicItem[L][H][W];
+            this.arcIonized = new boolean[L][H][W];
+            this.nextArcIonized = new boolean[L][H][W];
+            this.effectiveIonized = new boolean[L][H][W];
+            this.pistonHeadGrid = new Object[L][H][W];
+
+            for (int y = 0; y < L; y++) {
+                for (int z = 0; z < H; z++) {
+                    for (int x = 0; x < W; x++) {
+                        StaticBlock b = board.blocks[y][z][x];
+                        if (b != null) {
+                            if (b.type() == BlockType.BLANK && b.blankRule() != null) {
+                                items[y][z][x] = DynamicItem.blank(b.blankRule());
+                            } else if (b.type() == BlockType.PISTON) {
+                                pistonPositions.add(new int[]{x, y, z});
+                            } else if (b.type() == BlockType.POS || b.type() == BlockType.PROG_POS) {
+                                posElectrodePositions.add(new int[]{x, y, z});
+                            }
+                        }
+                        if (board.collectors[y][z][x] != null) collectorPositions.add(new int[]{x, y, z});
+                        if (board.feeders[y][z][x] != null) feederPositions.add(new int[]{x, y, z});
+                    }
+                }
+            }
+
+            this.cachedConn = solveConnectivity(board, items);
+            this.totalBfsRebuilds = 1;
+            for (CircuitConfig cfg : board.circuits.values()) {
+                int bonusE = cachedConn.matrixCounts().getOrDefault(cfg.id(), 0) * ArcConstants.MATRIX_BONUS_ENERGY;
+                runtimes.put(cfg.id(), new CircuitRuntime(cfg, cfg.maxEnergy() + bonusE));
+            }
+        }
+
+        public record StepStats(int firedArcs, int harvestedThisTick, int formedThisTick, int tickPower) {
+        }
+
+        public StepStats step() {
+            int t = this.tick++;
+            // Clear piston heads only where pistons could extend
+            for (int i = 0; i < pistonPositions.size(); i++) {
+                int[] p = pistonPositions.get(i);
+                StaticBlock blk = board.blocks[p[1]][p[2]][p[0]];
+                ArcDirection d = blk.dir();
+                if (d != null) {
+                    int tx = p[0] + d.dx(), ty = p[1] + d.dy(), tz = p[2] + d.dz();
+                    if (board.inBounds(tx, ty, tz)) {
+                        pistonHeadGrid[ty][tz][tx] = null;
+                    }
+                }
+            }
+
+            // Phase 0a: Pistons
+            for (int i = 0; i < pistonPositions.size(); i++) {
+                int[] p = pistonPositions.get(i);
+                StaticBlock blk = board.blocks[p[1]][p[2]][p[0]];
+                if (blk.schedule() != null && !blk.schedule().isActive(t)) continue;
+                ArcDirection d = blk.dir();
+                if (d == null) continue;
+                int tx = p[0] + d.dx(), ty = p[1] + d.dy(), tz = p[2] + d.dz();
+                if (!board.inBounds(tx, ty, tz)) continue;
+                StaticBlock targetBlk = board.blocks[ty][tz][tx];
+                boolean occupied = (targetBlk != null && targetBlk.type() != BlockType.BLANK)
+                        || items[ty][tz][tx] != null
+                        || pistonHeadGrid[ty][tz][tx] != null;
+                if (!occupied) {
+                    pistonHeadGrid[ty][tz][tx] = blk.pistonWallHead() ? Boolean.TRUE : blk.prismKind();
+                }
+            }
+
+            // Phase 0b: Collectors
+            int harvestedNow = 0;
+            for (int i = 0; i < collectorPositions.size(); i++) {
+                int[] p = collectorPositions.get(i);
+                Collector col = board.collectors[p[1]][p[2]][p[0]];
+                if (!col.schedule().isActive(t)) continue;
+                DynamicItem it = items[p[1]][p[2]][p[0]];
+                if (it != null && it.kind() == ItemKind.PRODUCT && pistonHeadGrid[p[1]][p[2]][p[0]] == null) {
+                    if (it.rule().productBehavior() == ArcProductBehavior.CONDUCTOR_BRIDGE) {
+                        connectivityDirty = true;
+                    }
+                    items[p[1]][p[2]][p[0]] = null;
+                    harvestedNow++;
+                    totalHarvested++;
+                }
+            }
+
+            // Phase 0c: Feeders
+            for (int i = 0; i < feederPositions.size(); i++) {
+                int[] p = feederPositions.get(i);
+                Feeder fdr = board.feeders[p[1]][p[2]][p[0]];
+                if (!fdr.schedule().isActive(t)) continue;
+                StaticBlock blk = board.blocks[p[1]][p[2]][p[0]];
+                boolean isSolid = blk != null && blk.type() != BlockType.BLANK;
+                if (!isSolid && items[p[1]][p[2]][p[0]] == null && pistonHeadGrid[p[1]][p[2]][p[0]] == null) {
+                    items[p[1]][p[2]][p[0]] = DynamicItem.blank(fdr.rule());
+                }
+            }
+
+            // Phase 0.5: Event-driven topology cache + ionization field
+            if (connectivityDirty) {
+                cachedConn = solveConnectivity(board, items);
+                connectivityDirty = false;
+                totalBfsRebuilds++;
+            }
+            for (int y = 0; y < L; y++) {
+                for (int z = 0; z < H; z++) {
+                    System.arraycopy(arcIonized[y][z], 0, effectiveIonized[y][z], 0, W);
+                    Arrays.fill(nextArcIonized[y][z], false);
+                }
+            }
+            activeItemPositions.clear();
+            for (int y = 0; y < L; y++) {
+                for (int z = 0; z < H; z++) {
+                    for (int x = 0; x < W; x++) {
+                        DynamicItem it = items[y][z][x];
+                        if (it == null) continue;
+                        if (it.kind() == ItemKind.BLANK) {
+                            activeItemPositions.add(new int[]{x, y, z});
+                        } else if (it.kind() == ItemKind.PRODUCT
+                                && it.rule().productBehavior() == ArcProductBehavior.IONIZING_CATALYST) {
+                            effectiveIonized[y][z][x] = true;
+                            for (ArcDirection d : ArcDirection.VALUES) {
+                                int nx = x + d.dx(), ny = y + d.dy(), nz = z + d.dz();
+                                if (board.inBounds(nx, ny, nz)) {
+                                    effectiveIonized[ny][nz][nx] = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Phase 1: Raycast from cached electrode coordinates
+            Map<Integer, List<ArcRayResult>> openByCircuit = new HashMap<>(runtimes.size() * 2);
+            Map<Integer, Integer> totalElectrodeByCircuit = new HashMap<>(runtimes.size() * 2);
+            for (int i = 0; i < posElectrodePositions.size(); i++) {
+                int[] p = posElectrodePositions.get(i);
+                int x = p[0], y = p[1], z = p[2];
+                StaticBlock blk = board.blocks[y][z][x];
+                if (blk.type() == BlockType.PROG_POS && blk.schedule() != null && !blk.schedule().isActive(t)) continue;
+                int cid = cachedConn.owner()[y][z][x];
+                if (cid < 0) continue;
+                CircuitRuntime rt = runtimes.get(cid);
+                if (rt == null || !rt.config.enabled()) continue;
+                totalElectrodeByCircuit.merge(cid, 1, Integer::sum);
+                ArcRayResult res = traceRay3D(board, x, y, z, blk.dir(), cid, items, effectiveIonized, pistonHeadGrid, cachedConn.owner(), t);
+                if (res.valid()) {
+                    openByCircuit.computeIfAbsent(cid, k -> new ArrayList<>(4)).add(res);
+                }
+            }
+
+            // Phase 2: Route & Pay
+            Map<Integer, List<ArcHit>> cellHits = new HashMap<>(256);
+            int firedNow = 0;
+            int tickPower = 0;
+            for (CircuitRuntime rt : runtimes.values()) {
+                if (!rt.config.enabled()) continue;
+                int cid = rt.config.id();
+                int matCount = cachedConn.matrixCounts().getOrDefault(cid, 0);
+                int effMaxEnergy = rt.config.maxEnergy() + matCount * ArcConstants.MATRIX_BONUS_ENERGY;
+                int effMaxPower = rt.config.maxPower() + matCount * ArcConstants.MATRIX_BONUS_POWER;
+                if (rt.energy > effMaxEnergy) rt.energy = effMaxEnergy;
+
+                List<ArcRayResult> open = openByCircuit.getOrDefault(cid, Collections.emptyList());
+                boolean hasAny = totalElectrodeByCircuit.getOrDefault(cid, 0) > 0;
+                ArcRouteSelector.SelectionResult sel = ArcRouteSelector.selectAndPay(
+                        cachedConn.shortedCircuits().contains(cid),
+                        rt.config.schedule().isActive(t),
+                        hasAny,
+                        open,
+                        rt.active,
+                        rt.ignitionTick,
+                        t,
+                        rt.energy,
+                        effMaxPower
+                );
+                rt.active = sel.nextActive();
+                rt.ignitionTick = sel.nextIgnitionTick();
+                if (sel.status() == ArcRouteSelector.CircuitStatus.FIRING) {
+                    rt.energy -= sel.totalCost();
+                    totalEnergySpent += sel.totalCost();
+                    tickPower += sel.totalCost();
+                    for (ArcRayResult p : sel.firedPaths()) {
+                        firedNow++;
+                        totalFiredArcs++;
+                        List<ArcRayStep> steps = p.steps();
+                        for (int si = 0, sn = steps.size(); si < sn; si++) {
+                            ArcRayStep s = steps.get(si);
+                            if (s.ionizesAndHits()) {
+                                int flatKey = (s.y() * H + s.z()) * W + s.x();
+                                cellHits.computeIfAbsent(flatKey, k -> new ArrayList<>(2))
+                                        .add(new ArcHit(cid, s.axis(), p.length(), sel.age(), sel.surge(), t));
+                                nextArcIonized[s.y()][s.z()][s.x()] = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Phase 3 & 4: Evaluate ONLY active blank cells (mirrors WorldArcTickManager)
+            int formedNow = 0;
+            for (int i = 0; i < activeItemPositions.size(); i++) {
+                int[] p = activeItemPositions.get(i);
+                int x = p[0], y = p[1], z = p[2];
+                DynamicItem it = items[y][z][x];
+                int flatKey = (y * H + z) * W + x;
+                List<ArcHit> hits = cellHits.getOrDefault(flatKey, Collections.emptyList());
+                ArcTransitionOutcome out = ArcRecipeEvaluator.evaluate(it.rule(), it.blankState(), hits, maxAxes);
+                switch (out.kind()) {
+                    case FORMED_PRODUCT -> {
+                        items[y][z][x] = DynamicItem.product(it.rule(), out.resonantPrismKind());
+                        if (it.rule().productBehavior() == ArcProductBehavior.CONDUCTOR_BRIDGE) {
+                            connectivityDirty = true;
+                        }
+                        formedNow++;
+                    }
+                    case SCORCHED -> items[y][z][x] = DynamicItem.scorched(it.rule());
+                    default -> {
+                        if (!out.nextState().equals(it.blankState())) {
+                            items[y][z][x] = new DynamicItem(ItemKind.BLANK, it.rule(), out.nextState(), null);
+                        }
+                    }
+                }
+            }
+
+            // Swap ionization buffers
+            boolean[][][] tmpIon = arcIonized;
+            arcIonized = nextArcIonized;
+            nextArcIonized = tmpIon;
+
+            // Recharge
+            for (CircuitRuntime rt : runtimes.values()) {
+                if (!rt.config.enabled() || rt.config.chargeRate() <= 0) continue;
+                int matCount = cachedConn.matrixCounts().getOrDefault(rt.config.id(), 0);
+                int effMaxEnergy = rt.config.maxEnergy() + matCount * ArcConstants.MATRIX_BONUS_ENERGY;
+                rt.energy = Math.min(effMaxEnergy, rt.energy + rt.config.chargeRate());
+            }
+
+            return new StepStats(firedNow, harvestedNow, formedNow, tickPower);
+        }
+
+        public long totalHarvested() {
+            return totalHarvested;
+        }
+
+        public long totalFiredArcs() {
+            return totalFiredArcs;
+        }
+
+        public long totalEnergySpent() {
+            return totalEnergySpent;
+        }
+
+        public long totalBfsRebuilds() {
+            return totalBfsRebuilds;
+        }
     }
 }
