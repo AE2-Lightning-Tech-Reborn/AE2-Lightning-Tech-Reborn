@@ -59,3 +59,27 @@
 - 发现 `ArcProcessingRecipe.Serializer` 初版在 `RecordCodecBuilder.apply` 内直接构造对象，导致非法 JSON 抛 `IllegalArgumentException` 而不是返回 `DataResult.error`，同时耦合了 `net.minecraft.world.item.crafting.Recipe.<clinit>`。抽取纯 DFU 编解码器 `ArcRecipeRuleCodec`（先 `flatXmap` 校验再构造）后，8 类非法 JSON 全部优雅返回错误且零 Bootstrap 依赖。
 - 修正 `ArcAnalyzerBindings.STREAM_CODEC` 类型为 `StreamCodec<ByteBuf, ArcAnalyzerBindings>` 以匹配 `GlobalPos.STREAM_CODEC`。
 
+---
+
+## 批 3：维度级服务端结算器、事件驱动拓扑缓存与网络协议
+
+### 本批改动
+- 新增 `WorldArcSavedData`：按维度持久化非冷态预热/蓄轴粗坯稀疏表与 T3 触媒坐标表；故意不持久化瞬态 1 刻电离余辉表，确保卸载/重载后零幽灵电离格。
+- 新增 `WorldArcMediumClassifier`：统一透弧/阻弧判据，包含 `MovingPistonBlockEntity` 过渡态提前解析、AE2 `CableBus`/`IPartHost`（成型/破坏面板与细线缆）透弧、空气与无碰撞干植物透弧、全部电弧透弧方块与流体/玻璃/固体阻断。
+- 新增 `WorldArcTickManager`：挂载 `ServerTickEvent.Post` 在全局 `gameTime % arcTickInterval == 0` 边界集中结算：
+  - 同步推进步进红石器；
+  - 事件驱动 AABB 脏标记有界导电 BFS（`level.isLoaded` 跨区块保护、`partialUnloaded` 告警、多放电器连通 `SHORT` 短路保护）；
+  - 零分配 `MutableBlockPos` 3D 射线步进 + Phase 2 确定性选路与整组付能 + Phase 3 通用配方判定 + Phase 4 原子世界写回与音效触发；
+  - 仅对未绝缘 `LivingEntity` 施加可控电击（绝不伤害 `ItemEntity`，支持 `BaseCelestweaveArmorItem` 与 `ae2lt:arc_insulated_armor` 标签免疫）；
+  - 监听 `EntityJoinLevelEvent` 中的 `LightningBolt` 直充附近放电器（UUID 防重入）；
+  - 按需向 64 格内玩家同步击发折线，向手持电弧分析仪玩家下发最多 4 路电路诊断与准星差值提示。
+- 新增 4 个网络包（`ArcVisualSyncPacket`、`ArcAnalyzerSnapshotPacket`、`ArcAnalyzerQueryPacket`、`ArcDeviceConfigPacket`）及 Dedicated Server 安全的 `ArcClientPacketBridge`，注册进 `NetworkInit`。
+
+### 验证命令与真实结果
+- 命令：`./gradlew test --tests "com.moakiee.ae2lt.arc.*"`
+- 结果：全量编译零错误，**17/17 单元测试通过**（`BUILD SUCCESSFUL in 15s`）。
+
+### 发现并修复的问题
+- 修正防电护甲类名引用为 `BaseCelestweaveArmorItem`，并新增 `ae2lt:arc_insulated_armor` 物品标签支持早期绝缘护甲扩展。
+
+
