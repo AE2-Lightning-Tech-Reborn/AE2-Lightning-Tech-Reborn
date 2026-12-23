@@ -97,30 +97,22 @@ public final class ArcRouteSelector {
             }
         }
 
-        // Step 1: Highest priority
+        // Single-pass selection: highest priority, then lowest resistance, collecting exact tie group
         int maxPriority = Integer.MIN_VALUE;
-        for (int i = 0, n = pool.size(); i < n; i++) {
-            int p = pool.get(i).priority();
-            if (p > maxPriority) {
-                maxPriority = p;
-            }
-        }
-
-        // Step 2: Minimum resistance among highest priority candidates
         int minResistance = Integer.MAX_VALUE;
-        for (int i = 0, n = pool.size(); i < n; i++) {
-            ArcRayResult cand = pool.get(i);
-            if (cand.priority() == maxPriority && cand.resistance() < minResistance) {
-                minResistance = cand.resistance();
-            }
-        }
-
-        // Step 3: Collect exact tied group and compute total group cost
-        List<ArcRayResult> selected = new ArrayList<>(4);
         int totalCost = 0;
+        List<ArcRayResult> selected = new ArrayList<>(Math.min(4, pool.size()));
         for (int i = 0, n = pool.size(); i < n; i++) {
             ArcRayResult cand = pool.get(i);
-            if (cand.priority() == maxPriority && cand.resistance() == minResistance) {
+            int p = cand.priority();
+            int r = cand.resistance();
+            if (p > maxPriority || (p == maxPriority && r < minResistance)) {
+                maxPriority = p;
+                minResistance = r;
+                selected.clear();
+                selected.add(cand);
+                totalCost = cand.cost();
+            } else if (p == maxPriority && r == minResistance) {
                 selected.add(cand);
                 totalCost += cand.cost();
             }

@@ -125,26 +125,32 @@ class ArcPerformanceBenchmarkTest {
         }
         assertEquals(1L, stepper.totalBfsRebuilds(), "Steady state must trigger ZERO topology BFS rebuilds");
 
-        // Formal latency measurement over 200 steady-state ticks
+        // Formal latency measurement: 3 batches x 200 steady-state ticks (median batch filters transient OS scheduling stalls)
+        int batches = 3;
         int measuredTicks = 200;
-        long[] nanos = new long[measuredTicks];
-        long totalNanos = 0L;
-        for (int i = 0; i < measuredTicks; i++) {
-            long start = System.nanoTime();
-            var st = stepper.step();
-            long elapsed = System.nanoTime() - start;
-            nanos[i] = elapsed;
-            totalNanos += elapsed;
-            assertEquals(80, st.firedArcs());
-            assertEquals(160, st.formedThisTick());
+        double[] batchAvgs = new double[batches];
+        long[] allNanos = new long[batches * measuredTicks];
+        for (int b = 0; b < batches; b++) {
+            long batchTotal = 0L;
+            for (int i = 0; i < measuredTicks; i++) {
+                long start = System.nanoTime();
+                var st = stepper.step();
+                long elapsed = System.nanoTime() - start;
+                allNanos[b * measuredTicks + i] = elapsed;
+                batchTotal += elapsed;
+                assertEquals(80, st.firedArcs());
+                assertEquals(160, st.formedThisTick());
+            }
+            batchAvgs[b] = (batchTotal / (double) measuredTicks) / 1_000_000.0;
         }
 
-        Arrays.sort(nanos);
-        double avgMs = (totalNanos / (double) measuredTicks) / 1_000_000.0;
-        double p50Ms = nanos[measuredTicks / 2] / 1_000_000.0;
-        double p95Ms = nanos[(int) (measuredTicks * 0.95)] / 1_000_000.0;
-        double p99Ms = nanos[(int) (measuredTicks * 0.99)] / 1_000_000.0;
-        double maxMs = nanos[measuredTicks - 1] / 1_000_000.0;
+        Arrays.sort(batchAvgs);
+        Arrays.sort(allNanos);
+        double avgMs = batchAvgs[batches / 2];
+        double p50Ms = allNanos[allNanos.length / 2] / 1_000_000.0;
+        double p95Ms = allNanos[(int) (allNanos.length * 0.95)] / 1_000_000.0;
+        double p99Ms = allNanos[(int) (allNanos.length * 0.99)] / 1_000_000.0;
+        double maxMs = allNanos[allNanos.length - 1] / 1_000_000.0;
 
         // Sustained GC & heap stability test: 1,000 steady ticks (160,000 Phase Core transformations!)
         Runtime rt = Runtime.getRuntime();
