@@ -305,8 +305,14 @@ final class LargeFactoryRecipeContractTest {
         Map<String, Integer> bag = new TreeMap<>();
         for (JsonElement e : recipe.getAsJsonArray("inputs")) {
             JsonObject obj = e.getAsJsonObject();
-            String ing = obj.get("ingredient").getAsString();
-            String key = ing.startsWith("#") ? "t:" + ing.substring(1) : "i:" + ing;
+            JsonElement raw = obj.get("ingredient");
+            String key;
+            if (raw.isJsonPrimitive()) {
+                String ing = raw.getAsString();
+                key = ing.startsWith("#") ? "t:" + ing.substring(1) : "i:" + ing;
+            } else {
+                key = "c:" + raw;
+            }
             bag.merge(key, obj.get("count").getAsInt(), Integer::sum);
         }
         return bag.toString();

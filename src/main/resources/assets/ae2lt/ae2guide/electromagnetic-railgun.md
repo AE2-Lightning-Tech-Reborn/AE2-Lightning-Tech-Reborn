@@ -71,6 +71,7 @@ Base capacity is **1,000,000 FE**, expanding to **100,000,000**, **500,000,000**
 | **Overload Compute Module** | 2 | Enhances chaining and targeting behavior |
 | **Overload Acceleration Module** | 2 | Reduces charge duration |
 | **Overload Range Module** | 2 | Extends effective range beyond the 64-block base |
+| **Magnet Module** | 1 | Collects only this device's drops with the same pickup and ME filters as [Tiangong](tiangong.md) |
 | **Overload Execution / Multidimensional Execution Module** | Exclusive (1 of 2) | Select execution mode in **Equipment Settings**: **Overload Execution** in Percentage mode adds **5% / 10% / 20%** max-HP bonus damage across EHV1/EHV2/EHV3 (subject to standard damage resolution and extra FE); **Multidimensional Execution** has no percentage tiers, upgrades execution behavior, and preserves original firing costs |
 | **Enchantment Module** | 1 | Stores enchanted books and toggles individual enchantments (**Looting** only for Railgun); once installed, blocks Enchanting Tables, Anvil book combining, and Grindstones (Anvil renaming with an empty right slot still works) |
 | **Phase Module** | 1 | Links to a [Phase Device Workbench](devices-index.md) bank to project shared modules, enchantments, and upgrades; mutually exclusive with other physical modules (keeps the Ultimate Overload Core) |
@@ -90,7 +91,7 @@ Installing a <ItemLink id="ae2lt:railgun_form_module" /> on [Tiangong](tiangong.
 
 * The form module includes built-in **Overload Core** functionality, while Tiangong still requires an **Ultimate Overload Core** and ME network binding.
 * The FE buffer, network binding, and firing toggles remain stored on Tiangong itself.
-* Other railgun modules and energy modules cannot be installed directly on Tiangong; link it with a **Phase Module** to project them from a phase bank.
+* Tiangong accepts Compute, Acceleration, Execution, Magnet and Energy modules directly. Range and EHV Beam still require phase-bank projection.
 
 ## Configuration & Safety Toggles
 
