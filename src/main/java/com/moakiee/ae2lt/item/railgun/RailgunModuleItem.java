@@ -16,6 +16,7 @@ import com.moakiee.ae2lt.device.DeviceSlotType;
 import com.moakiee.ae2lt.device.capability.DeviceCapability;
 import com.moakiee.ae2lt.device.module.ModuleTooltip;
 import com.moakiee.ae2lt.device.module.OverloadDeviceModuleItem;
+import com.moakiee.ae2lt.tiangong.MeleeSettings;
 
 public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem {
     private final RailgunModuleType type;
@@ -77,6 +78,12 @@ public class RailgunModuleItem extends Item implements OverloadDeviceModuleItem 
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
         super.appendHoverText(stack, level, tooltip, flag);
         ModuleTooltip.appendInstallInfo(this, tooltip);
+        if (type == RailgunModuleType.COMPUTE || type == RailgunModuleType.ACCELERATION) {
+            tooltip.add(Component.translatable("ae2lt.phase.melee." + type.getSerializedName()));
+        } else if (type == RailgunModuleType.OVERLOAD_EXECUTION || type == RailgunModuleType.MULTIDIMENSIONAL_EXECUTION) {
+            tooltip.add(Component.translatable("ae2lt.phase.melee.execution",
+                    type == RailgunModuleType.OVERLOAD_EXECUTION ? MeleeSettings.OVERLOAD_BASE_DAMAGE : "∞"));
+        }
         if (type == RailgunModuleType.MAGNET) {
             tooltip.add(Component.translatable("ae2lt.phase.magnet_hint"));
         } else if (type == RailgunModuleType.EHV_BEAM) {

@@ -82,6 +82,7 @@
     "RemoteDeviceMenuValidityMixin",
     "RemoteDevicePacketGuardMixin",
     "TiangongShearsMixin",
+    "TiangongMeleeMixin",
     "TiangongWrenchMixin",
     "ItemEntityTargetAccessor",
     "ServerPlayerGameModeMagnetMixin",

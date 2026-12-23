@@ -27,8 +27,11 @@ final class RailgunModuleRules {
     }
 
     static Set<DeviceKind> acceptableDevices(RailgunModuleType type) {
-        if (type == RailgunModuleType.MAGNET) return HANDHELD;
-        return type == RailgunModuleType.CORE ? CORE_ACCEPTS : RAILGUN_ONLY;
+        return switch (type) {
+            case COMPUTE, ACCELERATION, OVERLOAD_EXECUTION, MULTIDIMENSIONAL_EXECUTION, MAGNET -> HANDHELD;
+            case CORE -> CORE_ACCEPTS;
+            case RANGE, EHV_BEAM -> RAILGUN_ONLY;
+        };
     }
 
     static DeviceSlotType acceptableSlot(RailgunModuleType type) {
@@ -47,8 +50,7 @@ final class RailgunModuleRules {
         if (type == RailgunModuleType.CORE && deviceKind == DeviceKind.CELESTWEAVE_CORE) {
             return slotType == DeviceSlotType.CHEST_MODULE;
         }
-        return slotType == acceptableSlot(type) && (deviceKind == DeviceKind.RAILGUN
-                || type == RailgunModuleType.MAGNET && deviceKind == DeviceKind.TIANGONG);
+        return deviceKind != null && slotType == acceptableSlot(type) && acceptableDevices(type).contains(deviceKind);
     }
 
     static List<DeviceCapability> capabilitiesFor(RailgunModuleType type) {

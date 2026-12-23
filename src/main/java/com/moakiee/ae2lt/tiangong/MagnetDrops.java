@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.UUID;
 
 import net.minecraft.core.GlobalPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
@@ -38,6 +39,7 @@ import com.moakiee.ae2lt.registry.ModItems;
 public final class MagnetDrops {
     private static final String TRIDENT_MARK = "ae2lt:magnet_trident";
     private static final String TRIDENT_TARGET = "ae2lt:magnet_target";
+    private static final String TRIDENT_FILTERS = "ae2lt:magnet_filters";
 
     private record MiningContext(Level level, ServerPlayer player, ItemStack tool, MagnetMode mode, int depth) {}
 
@@ -65,10 +67,36 @@ public final class MagnetDrops {
                 : MagnetMode.OFF;
     }
 
+    static boolean editFilters(ServerPlayer player, Gear gear, ItemStack tool, PhasePackets.Request request) {
+        if (player.containerMenu != player.inventoryMenu || gear.find(player) != tool || !installed(tool)) return false;
+        int position = request.position();
+        if (position < MagnetFilters.SWAP || position >= MagnetFilters.SIZE * 2) return false;
+        var item = MagnetFilters.EMPTY;
+        if (!request.input().isEmpty()) {
+            if (position < 0) return false;
+            var sample = player.getInventory().items.stream()
+                    .filter(stack -> !stack.isEmpty() && PhaseResolver.id(stack).equals(request.input())).findFirst();
+            if (sample.isEmpty()) return false;
+            item = BuiltInRegistries.ITEM.getKey(sample.get().getItem());
+        }
+        var next = ModDataComponents.MAGNET_FILTERS.getOrDefault(tool, MagnetFilters.DEFAULT).edit(position, item);
+        if (next.equals(MagnetFilters.DEFAULT)) ModDataComponents.MAGNET_FILTERS.remove(tool);
+        else ModDataComponents.MAGNET_FILTERS.set(tool, next);
+        player.getInventory().setChanged();
+        player.inventoryMenu.broadcastChanges();
+        return true;
+    }
+
     static void markTrident(ItemStack tool, ThrownTrident trident) {
         var mode = mode(tool);
         if (mode == MagnetMode.OFF) return;
         trident.getPersistentData().putBoolean(TRIDENT_MARK, true);
+        if (ModDataComponents.MAGNET_FILTERS.has(tool)) {
+            var filters = ModDataComponents.MAGNET_FILTERS.getOrDefault(tool, MagnetFilters.DEFAULT);
+            MagnetFilters.CODEC.encodeStart(NbtOps.INSTANCE, filters)
+                    .result()
+                    .ifPresent(tag -> trident.getPersistentData().put(TRIDENT_FILTERS, tag));
+        }
         var target = RailgunBinding.getBoundPos(tool);
         if (mode == MagnetMode.NETWORK && target != null) {
             GlobalPos.CODEC.encodeStart(NbtOps.INSTANCE, target)
@@ -114,13 +142,17 @@ public final class MagnetDrops {
         if (source.is(DamageTypes.TRIDENT) && source.getDirectEntity() instanceof ThrownTrident trident
                 && trident.getOwner() == player && trident.getPersistentData().getBoolean(TRIDENT_MARK)) {
             var data = trident.getPersistentData();
+            var carrier = new ItemStack(Items.TRIDENT);
+            if (data.contains(TRIDENT_FILTERS, Tag.TAG_COMPOUND)) {
+                MagnetFilters.CODEC.parse(NbtOps.INSTANCE, data.get(TRIDENT_FILTERS)).result()
+                        .ifPresent(f -> ModDataComponents.MAGNET_FILTERS.set(carrier, f));
+            }
             if (data.contains(TRIDENT_TARGET, Tag.TAG_COMPOUND)) {
                 var bound = GlobalPos.CODEC.parse(NbtOps.INSTANCE, data.get(TRIDENT_TARGET)).result().orElse(null);
-                var carrier = new ItemStack(Items.TRIDENT);
                 if (bound != null) RailgunBinding.bind(carrier, bound);
                 collect(player, carrier, bound != null ? MagnetMode.NETWORK : MagnetMode.INVENTORY, event.getDrops());
             } else {
-                collect(player, ItemStack.EMPTY, MagnetMode.INVENTORY, event.getDrops());
+                collect(player, carrier, MagnetMode.INVENTORY, event.getDrops());
             }
         } else if (source instanceof RailgunDamageSource shot) {
             var weapon = shot.getWeaponItem();
@@ -133,29 +165,33 @@ public final class MagnetDrops {
 
     private static void collect(ServerPlayer player, ItemStack tool, MagnetMode mode, Collection<ItemEntity> drops) {
         if (mode == MagnetMode.OFF) return;
+        var filters = ModDataComponents.MAGNET_FILTERS.getOrDefault(tool, MagnetFilters.DEFAULT);
         var grid = mode == MagnetMode.NETWORK ? RailgunBinding.resolve(tool, player).grid() : null;
         var inventory = new PlayerMainInvWrapper(player.getInventory());
         var iterator = drops.iterator();
         while (iterator.hasNext()) {
             var drop = iterator.next();
-            if (absorb(player, grid, inventory, drop)) iterator.remove();
+            if (absorb(player, grid, filters, inventory, drop)) iterator.remove();
         }
     }
 
     private static boolean collectDrop(ServerPlayer player, ItemStack tool, MagnetMode mode, ItemEntity drop) {
         if (mode == MagnetMode.OFF) return false;
+        var filters = ModDataComponents.MAGNET_FILTERS.getOrDefault(tool, MagnetFilters.DEFAULT);
         var grid = mode == MagnetMode.NETWORK ? RailgunBinding.resolve(tool, player).grid() : null;
         var inventory = new PlayerMainInvWrapper(player.getInventory());
-        return absorb(player, grid, inventory, drop);
+        return absorb(player, grid, filters, inventory, drop);
     }
 
-    private static boolean absorb(ServerPlayer player, appeng.api.networking.IGrid grid,
+    private static boolean absorb(ServerPlayer player, appeng.api.networking.IGrid grid, MagnetFilters filters,
                                   PlayerMainInvWrapper inventory, ItemEntity drop) {
         UUID target = ((ItemEntityTargetAccessor) drop).ae2lt$getTarget();
         if (drop.isRemoved() || drop.getItem().isEmpty()
                 || target != null && !player.getUUID().equals(target)) return false;
+        var item = BuiltInRegistries.ITEM.getKey(drop.getItem().getItem());
+        if (!filters.pickup().allows(item)) return false;
         var remaining = drop.getItem().copy();
-        if (grid != null) {
+        if (grid != null && filters.insert().allows(item)) {
             long inserted = StorageHelper.poweredInsert(grid.getEnergyService(), grid.getStorageService().getInventory(),
                     AEItemKey.of(remaining), remaining.getCount(), IActionSource.ofPlayer(player));
             remaining.shrink((int) inserted);

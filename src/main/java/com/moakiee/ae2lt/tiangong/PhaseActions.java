@@ -311,7 +311,7 @@ public final class PhaseActions {
             if (effects.size() > 128) return new Toggle(Map.of(), List.of(member.name()), on, false);
             var tool = old.tool();
             changes.put(gear, old.tool(new ToolSettings(tool.form(), tool.mining(), tool.use(), tool.a(), tool.b(),
-                    effects, minimum)));
+                    effects, minimum, tool.unsupportedForm(), tool.melee())));
         }
         return new Toggle(changes, disabled, on, canEdit(changes, preview(changes)));
     }

@@ -26,6 +26,7 @@ import com.moakiee.ae2lt.celestweave.phase.PhaseLockProjectionLink;
 import com.moakiee.ae2lt.celestweave.state.CelestweaveModuleContainer;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleEntries;
 import com.moakiee.ae2lt.item.railgun.RailgunSettings;
+import com.moakiee.ae2lt.tiangong.MagnetFilters;
 import com.moakiee.ae2lt.tiangong.TiangongModuleEntries;
 import com.moakiee.ae2lt.tiangong.ToolSettings;
 import com.moakiee.ae2lt.util.ItemStackTagSupport;
@@ -204,6 +205,9 @@ public final class ModDataComponents {
     public static final ComponentKey<Integer> MYTHIC_LEVEL = intKey(TAG_PREFIX + "mythic_level");
 
     public static final ComponentKey<Boolean> FIRMAMENT_ASCENDED = boolKey(TAG_PREFIX + "firmament_ascended");
+
+    public static final ComponentKey<MagnetFilters> MAGNET_FILTERS = codecKey(
+            TAG_PREFIX + "magnet_filters", MagnetFilters.CODEC, MagnetFilters.DEFAULT);
 
     public static final ComponentKey<Integer> MYTHIC_SOCKET_BASE = intKey(TAG_PREFIX + "mythic_socket_base");
 

@@ -14,6 +14,7 @@ import com.moakiee.ae2lt.tiangong.PhaseEnchantments;
 import com.moakiee.ae2lt.tiangong.PhaseStorage;
 import com.moakiee.ae2lt.tiangong.PhaseTooltip;
 import com.moakiee.ae2lt.tiangong.TiangongItem;
+import com.moakiee.ae2lt.tiangong.TiangongModuleStorage;
 import com.moakiee.ae2lt.tiangong.ToolSettings;
 import com.moakiee.ae2lt.util.EnergyText;
 import com.mojang.datafixers.util.Either;
@@ -94,7 +95,7 @@ public final class TiangongTooltip implements TooltipComponent, ClientTooltipCom
         } else if (ModuleInventory.mythic(stack)) {
             replaceRange(lines,
                     line -> isKey(line, "ae2lt.phase.tip.mythic_stats"),
-                    line -> isKey(line, "ae2lt.phase.tip.mythic_module"),
+                    line -> isKey(line, "ae2lt.phase.tip.mythic_module") || isKey(line, "ae2lt.phase.tip.firmament_unique"),
                     buildMythicModule(stack));
         } else if (stack.is(ModItems.PHASE_MODULE.get())) {
             replaceSingle(lines, "ae2lt.phase.tip.phase_module",
@@ -225,7 +226,10 @@ public final class TiangongTooltip implements TooltipComponent, ClientTooltipCom
                 tr("label.form"), form.title(), PHASE, statusChip));
 
         var infoRows = new ArrayList<Row>();
-        if (form == Form.RAILGUN) {
+        if (TiangongItem.infiniteMelee(stack)) {
+            infoRows.add(new NoteRow(Component.translatable("ae2lt.phase.melee.infinite"), PURPLE, false));
+        }
+        if (form == Form.RAILGUN || TiangongModuleStorage.effective(stack).hasOverloadExecution()) {
             infoRows.add(new EnergyRow(tr("label.energy"),
                     RailgunEnergyBuffer.read(stack), RailgunEnergyBuffer.capacity(stack)));
         }

@@ -6,8 +6,11 @@ import java.util.stream.Stream;
 
 import net.minecraft.world.item.ItemStack;
 
+import com.moakiee.ae2lt.celestweave.ArmorEnergyModuleItem;
 import com.moakiee.ae2lt.device.DeviceKind;
 import com.moakiee.ae2lt.device.module.DeviceModuleStorage;
+import com.moakiee.ae2lt.item.railgun.RailgunModuleEntries;
+import com.moakiee.ae2lt.item.railgun.RailgunModuleItem;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
 
@@ -16,6 +19,29 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
 
     private TiangongModuleStorage() {}
 
+    public static boolean isSharedModule(ItemStack stack) {
+        return sharedLimit(stack) > 0;
+    }
+
+    private static int sharedLimit(ItemStack stack) {
+        if (stack.getItem() instanceof ArmorEnergyModuleItem) return 1;
+        return stack.getItem() instanceof RailgunModuleItem module && module.acceptableDevices().contains(DeviceKind.TIANGONG)
+                ? module.getMaxInstallAmount() : 0;
+    }
+
+    private static TiangongModuleEntries physical(ItemStack device) {
+        return ModDataComponents.TIANGONG_MODULES.getOrDefault(device, TiangongModuleEntries.EMPTY);
+    }
+
+    public static RailgunModuleEntries effective(ItemStack device) {
+        if (!Gear.TOOL.hasCore(device) || !device.is(ModItems.TIANGONG.get())) return RailgunModuleEntries.EMPTY;
+        if (ModDataComponents.PHASE_GUN.has(device)) return ModDataComponents.PHASE_GUN.get(device);
+        if (ModDataComponents.PHASE_OWNER.has(device)) return RailgunModuleEntries.EMPTY;
+        var entries = physical(device).entries();
+        if (entries.isEmpty()) return RailgunModuleEntries.EMPTY;
+        return new RailgunModuleEntries(entries.stream().filter(TiangongModuleStorage::isSharedModule).toList());
+    }
+
     @Override
     public DeviceKind deviceKind() {
         return DeviceKind.TIANGONG;
@@ -23,8 +49,7 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
 
     @Override
     public List<ItemStack> listEntries(ItemStack device) {
-        var entries = new ArrayList<>(ModDataComponents.TIANGONG_MODULES
-                .getOrDefault(device, TiangongModuleEntries.EMPTY).copies());
+        var entries = new ArrayList<>(physical(device).copies());
         var enchantment = ModuleInventory.enchantmentModule(device);
         if (!enchantment.isEmpty()) entries.add(enchantment);
         return List.copyOf(entries);
@@ -38,11 +63,22 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
 
     @Override
     public boolean canInstallOne(ItemStack device, ItemStack candidate) {
-        if (!Gear.TOOL.hasCore(device) || candidate == null || candidate.isEmpty()
-                || ModDataComponents.PHASE_OWNER.has(device) || candidate.is(ModItems.PHASE_MODULE.get())) return false;
-        String id = moduleTypeId(candidate);
-        if (!simpleModule(candidate) && !candidate.is(ModItems.ENCHANTMENT_MODULE.get())) return false;
-        return getCount(device, id) < 1;
+        if (!Gear.TOOL.hasCore(device) || !device.is(ModItems.TIANGONG.get()) || candidate == null || candidate.isEmpty()
+                || ModDataComponents.PHASE_OWNER.has(device)) return false;
+        int limit = maxInstallAmount(candidate);
+        if (limit == 0) return false;
+        if (candidate.is(ModItems.ENCHANTMENT_MODULE.get())) return ModuleInventory.canInstall(device, candidate);
+        var entries = physical(device);
+        if (candidate.getItem() instanceof ArmorEnergyModuleItem)
+            return entries.entries().stream().noneMatch(entry -> entry.getItem() instanceof ArmorEnergyModuleItem);
+        if (candidate.getItem() instanceof RailgunModuleItem incoming) {
+            for (var entry : entries.entries()) {
+                if (entry.getItem() instanceof RailgunModuleItem installed
+                        && installed.acceptableSlot() == incoming.acceptableSlot()
+                        && !ItemStack.isSameItemSameTags(entry, candidate)) return false;
+            }
+        }
+        return entries.getCount(moduleTypeId(candidate)) < limit;
     }
 
     @Override
@@ -50,10 +86,10 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
         if (!canInstallOne(device, candidate)) return false;
         if (candidate.is(ModItems.ENCHANTMENT_MODULE.get())) return ModuleInventory.install(device, candidate);
         if (ModuleInventory.mythic(candidate)) MythicIntegration.seal(device);
-        var entries = new ArrayList<>(ModDataComponents.TIANGONG_MODULES
-                .getOrDefault(device, TiangongModuleEntries.EMPTY).copies());
+        var entries = new ArrayList<>(physical(device).copies());
         entries.add(candidate.copyWithCount(1));
         ModDataComponents.TIANGONG_MODULES.set(device, new TiangongModuleEntries(entries));
+        if (isSharedModule(candidate)) ModDataComponents.PHASE_GUN.remove(device);
         return true;
     }
 
@@ -62,8 +98,7 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
         if (typeId == null || typeId.isBlank()) return ItemStack.EMPTY;
         if (typeId.equals(TiangongModuleEntries.id(ModItems.ENCHANTMENT_MODULE.get().getDefaultInstance())))
             return ModuleInventory.remove(device, typeId);
-        var entries = new ArrayList<>(ModDataComponents.TIANGONG_MODULES
-                .getOrDefault(device, TiangongModuleEntries.EMPTY).copies());
+        var entries = new ArrayList<>(physical(device).copies());
         for (int index = 0; index < entries.size(); index++) {
             var entry = entries.get(index);
             if (!typeId.equals(TiangongModuleEntries.id(entry))) continue;
@@ -83,8 +118,7 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
         if (typeId == null || typeId.isBlank()) return ItemStack.EMPTY;
         if (typeId.equals(TiangongModuleEntries.id(ModItems.ENCHANTMENT_MODULE.get().getDefaultInstance())))
             return uninstallOne(device, typeId);
-        var entries = new ArrayList<>(ModDataComponents.TIANGONG_MODULES
-                .getOrDefault(device, TiangongModuleEntries.EMPTY).copies());
+        var entries = new ArrayList<>(physical(device).copies());
         for (int index = 0; index < entries.size(); index++) {
             var entry = entries.get(index);
             if (!typeId.equals(TiangongModuleEntries.id(entry))) continue;
@@ -113,14 +147,11 @@ public final class TiangongModuleStorage implements DeviceModuleStorage {
     }
 
     public int maxInstallAmount(ItemStack stack) {
-        return simpleModule(stack) || stack.is(ModItems.ENCHANTMENT_MODULE.get()) ? 1 : 0;
-    }
-
-    private boolean simpleModule(ItemStack stack) {
-        return stack.is(ModItems.CONSTANT_MINING_MODULE.get())
-                || stack.is(ModItems.MAGNET_MODULE.get())
+        if (stack.is(ModItems.ENCHANTMENT_MODULE.get())
+                || stack.is(ModItems.CONSTANT_MINING_MODULE.get())
                 || stack.is(ModItems.TRIDENT_FORM_MODULE.get())
                 || stack.is(ModItems.RAILGUN_FORM_MODULE.get())
-                || ModItems.MYTHIC_MODULE != null && stack.is(ModItems.MYTHIC_MODULE.get());
+                || ModuleInventory.mythic(stack)) return 1;
+        return sharedLimit(stack);
     }
 }

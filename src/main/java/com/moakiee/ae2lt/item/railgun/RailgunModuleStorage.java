@@ -13,6 +13,8 @@ import com.moakiee.ae2lt.device.module.DeviceModuleStorage;
 import com.moakiee.ae2lt.celestweave.ArmorEnergyModuleItem;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
+import com.moakiee.ae2lt.tiangong.TiangongItem;
+import com.moakiee.ae2lt.tiangong.TiangongModuleStorage;
 
 public final class RailgunModuleStorage implements DeviceModuleStorage {
     public static final RailgunModuleStorage INSTANCE = new RailgunModuleStorage();
@@ -144,6 +146,7 @@ public final class RailgunModuleStorage implements DeviceModuleStorage {
 
     /** Gameplay only. Installation and dismantling always read the physical entries. */
     public static RailgunModuleEntries effective(ItemStack device) {
+        if (device.getItem() instanceof TiangongItem) return TiangongModuleStorage.effective(device);
         return ModDataComponents.PHASE_GUN.getOrDefault(device, entryData(device));
     }
 

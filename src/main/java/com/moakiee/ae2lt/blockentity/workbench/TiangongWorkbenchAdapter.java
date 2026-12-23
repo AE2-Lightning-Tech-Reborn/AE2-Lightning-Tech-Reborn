@@ -4,13 +4,11 @@ import java.util.List;
 import java.util.function.Predicate;
 
 import net.minecraft.core.HolderLookup;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-
-import appeng.api.stacks.AEKey;
 
 import com.moakiee.ae2lt.device.DeviceKind;
 import com.moakiee.ae2lt.device.energy.DeviceEnergyBuffer;
+import com.moakiee.ae2lt.device.energy.NetworkBoundEnergyBuffer;
 import com.moakiee.ae2lt.device.module.DeviceModuleStorage;
 import com.moakiee.ae2lt.device.network.DeviceNetworkBinding;
 import com.moakiee.ae2lt.device.network.RailgunNetworkBinding;
@@ -20,19 +18,11 @@ import com.moakiee.ae2lt.tiangong.TiangongModuleStorage;
 public final class TiangongWorkbenchAdapter extends HandheldWorkbenchAdapter {
     public static final TiangongWorkbenchAdapter INSTANCE = new TiangongWorkbenchAdapter();
 
-    private static final DeviceEnergyBuffer NO_ENERGY = new DeviceEnergyBuffer() {
-        @Override public long stored(ItemStack stack) { return 0; }
-        @Override public long capacity(ItemStack stack) { return 0; }
-        @Override public boolean tryConsume(ItemStack stack, ServerPlayer player, long amount) { return false; }
-        @Override public void refill(ItemStack stack, ServerPlayer player) {}
-        @Override public boolean tryConsumeKey(ItemStack stack, ServerPlayer player, AEKey key, long amount) { return false; }
-    };
-
     private TiangongWorkbenchAdapter() {}
 
     @Override public DeviceKind deviceKind() { return DeviceKind.TIANGONG; }
     @Override public DeviceModuleStorage moduleStorage() { return TiangongModuleStorage.INSTANCE; }
-    @Override public DeviceEnergyBuffer energyBuffer() { return NO_ENERGY; }
+    @Override public DeviceEnergyBuffer energyBuffer() { return NetworkBoundEnergyBuffer.INSTANCE; }
     @Override public DeviceNetworkBinding networkBinding() { return RailgunNetworkBinding.INSTANCE; }
 
     @Override

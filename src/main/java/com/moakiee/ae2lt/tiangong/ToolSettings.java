@@ -14,14 +14,14 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.state.BlockState;
 
 public record ToolSettings(Form form, List<Form> mining, List<Form> use, double a, int b, List<String> enabled,
-                           Map<String, Integer> minimum, String unsupportedForm) {
+                           Map<String, Integer> minimum, String unsupportedForm, MeleeSettings melee) {
     public ToolSettings(Form form, List<Form> mining, List<Form> use, double a, int b, List<String> enabled) {
-        this(form, mining, use, a, b, enabled, Map.of(), "");
+        this(form, mining, use, a, b, enabled, Map.of());
     }
 
     public ToolSettings(Form form, List<Form> mining, List<Form> use, double a, int b, List<String> enabled,
                         Map<String, Integer> minimum) {
-        this(form, mining, use, a, b, enabled, minimum, "");
+        this(form, mining, use, a, b, enabled, minimum, "", MeleeSettings.DEFAULT);
     }
 
     public static final List<Form> MINING = List.of(Form.PICK, Form.AXE, Form.SHOVEL, Form.HOE, Form.SWORD, Form.SHEARS);
@@ -69,7 +69,8 @@ public record ToolSettings(Form form, List<Form> mining, List<Form> use, double 
             boundedList(boundedString(1, 160), 0, 128).fieldOf("enabled").forGetter(ToolSettings::enabled),
             Codec.unboundedMap(boundedString(1, 160), Codec.intRange(1, 255))
                     .optionalFieldOf("minimum", Map.of()).forGetter(ToolSettings::minimum),
-            boundedString(0, 32).optionalFieldOf("unsupported_form", "").forGetter(ToolSettings::unsupportedForm)
+            boundedString(0, 32).optionalFieldOf("unsupported_form", "").forGetter(ToolSettings::unsupportedForm),
+            MeleeSettings.CODEC.optionalFieldOf("melee", MeleeSettings.DEFAULT).forGetter(ToolSettings::melee)
     ).apply(i, ToolSettings::fromSerialized));
 
     private static DataResult<Double> readCoefficient(Number number) {
@@ -92,7 +93,7 @@ public record ToolSettings(Form form, List<Form> mining, List<Form> use, double 
 
     private static ToolSettings fromSerialized(String formId, List<String> miningIds, List<String> useIds,
                                                double a, int b, List<String> enabled,
-                                               Map<String, Integer> minimum, String unsupported) {
+                                               Map<String, Integer> minimum, String unsupported, MeleeSettings melee) {
         Form known = parseKnownForm(formId);
         Form resolvedForm = known != null ? known : Form.AUTO;
         String resolvedUnsupported = known == null ? formId : (unsupported == null ? "" : unsupported);
@@ -100,7 +101,7 @@ public record ToolSettings(Form form, List<Form> mining, List<Form> use, double 
                 .filter(java.util.Objects::nonNull).toList();
         List<Form> resolvedUse = useIds.stream().map(ToolSettings::parseKnownForm)
                 .filter(java.util.Objects::nonNull).toList();
-        return new ToolSettings(resolvedForm, resolvedMining, resolvedUse, a, b, enabled, minimum, resolvedUnsupported);
+        return new ToolSettings(resolvedForm, resolvedMining, resolvedUse, a, b, enabled, minimum, resolvedUnsupported, melee);
     }
 
     public String serializedForm() {
@@ -180,7 +181,7 @@ public record ToolSettings(Form form, List<Form> mining, List<Form> use, double 
     }
 
     public ToolSettings withTime(double coefficient, int fixed) {
-        return new ToolSettings(form, mining, use, coefficient, fixed, enabled, minimum, unsupportedForm);
+        return new ToolSettings(form, mining, use, coefficient, fixed, enabled, minimum, unsupportedForm, melee);
     }
 
     ToolSettings forMining(double lowerBound) {
@@ -200,10 +201,14 @@ public record ToolSettings(Form form, List<Form> mining, List<Form> use, double 
     }
 
     public ToolSettings withForm(Form next) {
-        return new ToolSettings(next, mining, use, a, b, enabled, minimum, "");
+        return new ToolSettings(next, mining, use, a, b, enabled, minimum, "", melee);
+    }
+
+    public ToolSettings withMelee(MeleeSettings next) {
+        return new ToolSettings(form, mining, use, a, b, enabled, minimum, unsupportedForm, next);
     }
 
     public ToolSettings withEffects(List<String> next) {
-        return new ToolSettings(form, mining, use, a, b, next, minimum, unsupportedForm);
+        return new ToolSettings(form, mining, use, a, b, next, minimum, unsupportedForm, melee);
     }
 }

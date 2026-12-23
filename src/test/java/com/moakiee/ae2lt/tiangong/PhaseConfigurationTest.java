@@ -16,6 +16,23 @@ import com.moakiee.ae2lt.tiangong.PhaseProfile.Setup;
 
 final class PhaseConfigurationTest {
     @Test
+    void firmamentGemsKeepAllEightPositionsInCustomAndSavedPhases() {
+        var profile = new PhaseProfile();
+        var gems = new java.util.LinkedHashMap<String, String>();
+        for (int slot = 0; slot < 6; slot++) gems.put("gem/" + slot, "apotheosis:core/ballast@3");
+        gems.put("gem/6", "apotheosis:the_end/endersurge@4");
+        gems.put("gem/7", "apotheosis:the_end/endersurge@5");
+        var setup = new Setup(ToolSettings.DEFAULT.withForm(Form.PICK), Map.of(), gems, Setup.DEFAULT.gun());
+        var targets = Map.of(Gear.TOOL, setup);
+        profile.edit(targets);
+        assertTrue(PhaseRows.saveSnapshot(profile, "Firmament", Gear.TOOL, targets, true));
+        var json = PhaseProfile.CODEC.encodeStart(JsonOps.INSTANCE, profile).result().orElseThrow();
+        var loaded = PhaseProfile.CODEC.parse(JsonOps.INSTANCE, json).result().orElseThrow();
+        assertEquals(gems, loaded.custom.get(Gear.TOOL).options());
+        assertEquals(gems, loaded.presets.get(0).targets().get(Gear.TOOL).options());
+    }
+
+    @Test
     void onlySuccessfulSnapshotsContainingTheToolChangeTheFormPreference() {
         var profile = new PhaseProfile();
         assertTrue(profile.saveForm);

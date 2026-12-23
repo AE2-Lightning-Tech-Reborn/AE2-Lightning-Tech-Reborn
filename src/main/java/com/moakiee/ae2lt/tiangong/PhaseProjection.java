@@ -67,7 +67,7 @@ final class PhaseProjection {
         boolean toolOnly = gear == Gear.TOOL && !RailgunModuleStorage.entryData(projected).hasCore();
         var installed = new LinkedHashMap<String, Integer>();
         var candidates = stock.stream().filter(item -> item.getItem() instanceof OverloadDeviceModuleItem)
-                .filter(item -> !toolOnly || item.is(ModItems.MAGNET_MODULE.get()))
+                .filter(item -> !toolOnly || TiangongModuleStorage.isSharedModule(item))
                 .sorted(Comparator.comparingLong(PhaseProjection::priority).reversed().thenComparing(PhaseResolver::id))
                 .toList();
         for (var original : candidates) {

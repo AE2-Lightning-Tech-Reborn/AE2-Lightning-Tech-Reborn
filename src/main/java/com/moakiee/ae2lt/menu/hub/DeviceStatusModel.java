@@ -22,6 +22,8 @@ import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmoduleOptionUi;
 import com.moakiee.ae2lt.celestweave.module.CelestweaveArmorSubmoduleItem;
 import com.moakiee.ae2lt.device.network.ArmorNetworkBinding;
 import com.moakiee.ae2lt.registry.ModDataComponents;
+import com.moakiee.ae2lt.tiangong.Form;
+import com.moakiee.ae2lt.tiangong.TiangongItem;
 
 /**
  * Immutable snapshot of a device's current status, built server-side and synced to the client.
@@ -116,6 +118,10 @@ public record DeviceStatusModel(
         boolean powered = DeviceHubDisplayRules.powerAvailable(stored, gridReachable, appFlux);
 
         var entries = RailgunModuleStorage.effective(railgun);
+        var melee = railgun.getItem() instanceof TiangongItem && Form.of(railgun) != Form.RAILGUN
+                ? TiangongItem.settings(railgun).melee() : null;
+        RailgunSettings settings = ModDataComponents.RAILGUN_SETTINGS.getOrDefault(railgun, RailgunSettings.DEFAULT);
+        boolean execution = settings.executionMode() != RailgunExecutionMode.OFF;
         boolean hasStructuralCore = RailgunStructuralCore.hasCore(railgun);
         List<ModuleInfo> modules = new ArrayList<>();
         if (entries.hasCore()) {
@@ -125,28 +131,27 @@ public record DeviceStatusModel(
             modules.add(new ModuleInfo(
                     "ae2lt.device_hub.module.railgun.compute",
                     entries.computeCount(),
-                    true));
+                    melee == null || melee.compute()));
         }
         if (entries.accelerationCount() > 0) {
             modules.add(new ModuleInfo(
                     "ae2lt.device_hub.module.railgun.acceleration",
                     entries.accelerationCount(),
-                    true));
+                    melee == null || melee.acceleration()));
         }
         if (entries.hasOverloadExecution()) {
             modules.add(new ModuleInfo(
                     RAILGUN_OVERLOAD_MODULE_KEY,
                     1,
-                    true));
+                    execution));
         }
         if (entries.hasMultidimensionalExecution()) {
             modules.add(new ModuleInfo(
                     RAILGUN_MULTIDIMENSIONAL_MODULE_KEY,
                     1,
-                    true));
+                    execution));
         }
 
-        RailgunSettings settings = ModDataComponents.RAILGUN_SETTINGS.getOrDefault(railgun, RailgunSettings.DEFAULT);
         if (entries.hasEhvBeam()) {
             modules.add(new ModuleInfo("ae2lt.device_hub.module.railgun.ehv_beam", 1, settings.ehvBeamEnabled()));
         }

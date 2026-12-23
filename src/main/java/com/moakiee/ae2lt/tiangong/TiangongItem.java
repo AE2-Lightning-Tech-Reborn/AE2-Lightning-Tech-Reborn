@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
+import com.google.common.collect.ImmutableMultimap;
 import com.google.common.collect.Multimap;
 import org.jetbrains.annotations.Nullable;
 
@@ -23,6 +24,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.ThrownTrident;
@@ -162,8 +164,47 @@ public final class TiangongItem extends Item implements DeviceItem {
 
     @Override
     public Multimap<Attribute, AttributeModifier> getAttributeModifiers(EquipmentSlot slot, ItemStack stack) {
-        Item delegate = Form.of(stack).item();
-        return delegate.getAttributeModifiers(slot, delegate.getDefaultInstance());
+        var settings = settings(stack);
+        Item delegate = settings.form().item();
+        var attributes = delegate.getAttributeModifiers(slot, delegate.getDefaultInstance());
+        if (slot != EquipmentSlot.MAINHAND || settings.form() == Form.RAILGUN) return attributes;
+        var modules = TiangongModuleStorage.effective(stack);
+        var melee = settings.melee();
+        int damage = melee.damageBonus(modules.computeCount());
+        double speed = melee.speedBonus(modules.accelerationCount());
+        boolean multi = modules.hasMultidimensionalExecution();
+        boolean replaceDamage = !multi && (modules.hasOverloadExecution() || damage > 0);
+        if (!multi && !replaceDamage && speed <= 0) return attributes;
+        var builder = ImmutableMultimap.<Attribute, AttributeModifier>builder();
+        double baseDamage = 0;
+        double baseSpeed = 0;
+        for (var entry : attributes.entries()) {
+            var attr = entry.getKey();
+            var mod = entry.getValue();
+            if (attr == Attributes.ATTACK_DAMAGE && BASE_ATTACK_DAMAGE_UUID.equals(mod.getId())) {
+                baseDamage = mod.getAmount();
+                if (multi || replaceDamage) continue;
+            } else if (attr == Attributes.ATTACK_SPEED && BASE_ATTACK_SPEED_UUID.equals(mod.getId())) {
+                baseSpeed = mod.getAmount();
+                if (speed > 0) continue;
+            }
+            builder.put(attr, mod);
+        }
+        if (replaceDamage) {
+            double base = modules.hasOverloadExecution() ? MeleeSettings.OVERLOAD_BASE_DAMAGE - 1 : baseDamage;
+            builder.put(Attributes.ATTACK_DAMAGE,
+                    new AttributeModifier(BASE_ATTACK_DAMAGE_UUID, "Weapon modifier", base + damage, AttributeModifier.Operation.ADDITION));
+        }
+        if (speed > 0) {
+            builder.put(Attributes.ATTACK_SPEED,
+                    new AttributeModifier(BASE_ATTACK_SPEED_UUID, "Weapon modifier", baseSpeed + speed, AttributeModifier.Operation.ADDITION));
+        }
+        return builder.build();
+    }
+
+    public static boolean infiniteMelee(ItemStack stack) {
+        return stack.getItem() instanceof TiangongItem && Form.of(stack) != Form.RAILGUN
+                && TiangongModuleStorage.effective(stack).hasMultidimensionalExecution();
     }
 
     @Override
@@ -302,7 +343,8 @@ public final class TiangongItem extends Item implements DeviceItem {
         var form = settings.form();
         lines.add(Component.translatable("tooltip.ae2lt.experimental").withStyle(ChatFormatting.GOLD));
         lines.add(form.title());
-        if (form == Form.RAILGUN) {
+        if (infiniteMelee(stack)) lines.add(Component.translatable("ae2lt.phase.melee.infinite").withStyle(ChatFormatting.LIGHT_PURPLE));
+        if (form == Form.RAILGUN || TiangongModuleStorage.effective(stack).hasOverloadExecution()) {
             lines.add(EnergyText.storedFe(RailgunEnergyBuffer.read(stack), RailgunEnergyBuffer.capacity(stack)));
         }
         if (form == Form.TRIDENT) lines.add(Component.translatable("ae2lt.tiangong.thrown"));
