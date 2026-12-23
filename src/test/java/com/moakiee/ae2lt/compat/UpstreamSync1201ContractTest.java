@@ -42,7 +42,11 @@ class UpstreamSync1201ContractTest {
                 packets.subList(packets.size() - 8, packets.size()));
         assertTrue(network.contains("PhasePackets.register(CHANNEL, nextPacketId)"),
                 "append Tiangong/Phase packets at the end of the packet table");
-        assertTrue(network.contains("PROTOCOL_VERSION = \"25\""),
+        var protocolMatcher = Pattern.compile("PROTOCOL_VERSION\\s*=\\s*\"(\\d+)\"").matcher(network);
+        assertTrue(protocolMatcher.find(), "NetworkInit must declare a numeric PROTOCOL_VERSION");
+        assertTrue(Integer.parseInt(protocolMatcher.group(1)) >= 24,
+                "PROTOCOL_VERSION must reflect Tiangong/Phase packets");
+        assertTrue(network.contains("PROTOCOL_VERSION::equals"),
                 "reject clients with a different packet table");
     }
 

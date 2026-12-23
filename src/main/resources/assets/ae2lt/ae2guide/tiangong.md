@@ -8,6 +8,7 @@ item_ids:
   - ae2lt:tiangong
   - ae2lt:phase_module
   - ae2lt:enchantment_module
+  - ae2lt:mythic_module
   - ae2lt:constant_mining_module
   - ae2lt:trident_form_module
   - ae2lt:railgun_form_module
