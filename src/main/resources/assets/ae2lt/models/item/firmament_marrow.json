@@ -1,14 +1,6 @@
 {
-  "loader": "forge:item_layers",
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "minecraft:item/ender_pearl",
-    "layer1": "ae2lt:item/firmament_essence"
-  },
-  "forge_data": {
-    "layers": {
-      "0": { "color": "FF92CDFF", "block_light": 10, "sky_light": 10 },
-      "1": { "color": "FFFFF2CA", "block_light": 15, "sky_light": 15 }
-    }
+    "layer0": "ae2lt:item/firmament_marrow"
   }
 }
