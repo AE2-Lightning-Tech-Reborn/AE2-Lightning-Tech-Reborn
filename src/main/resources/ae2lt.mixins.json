@@ -69,6 +69,7 @@
     "InscriberProcessorRecipeLoaderMixin",
     "RemoteDeviceMenuOpenerMixin",
     "RemoteDeviceMenuValidityMixin",
+    "TiangongMeleeMixin",
     "TiangongShearsMixin",
     "TiangongWrenchMixin"
   ],
