@@ -1,15 +1,12 @@
 package com.moakiee.ae2lt.arc.item;
 
 import com.moakiee.ae2lt.arc.ArcRegistration;
-import com.moakiee.ae2lt.arc.block.ArcElectrodeBlock;
 import com.moakiee.ae2lt.arc.block.ArcPrismBlock;
-import com.moakiee.ae2lt.arc.block.ProgrammableElectrodeBlock;
 import com.moakiee.ae2lt.arc.engine.ArcConstants;
 import com.moakiee.ae2lt.arc.world.ArcTopologyHooks;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -68,32 +65,13 @@ public class ArcAnalyzerItem extends Item {
         Block block = state.getBlock();
         boolean sneaking = player.isShiftKeyDown();
 
-        // 1. Prism rotation on plain right-click
+        // 1. Prism rotation on plain right-click (prisms are non-conductive, zero conflict with circuit locking)
         if (!sneaking && block instanceof ArcPrismBlock) {
             return ArcPrismBlock.cycleOrientation(level, pos, state, player);
         }
 
-        // 2. Electrode rotation on plain right-click when targeting electrode face directly with shift?
-        // Actually: plain right-click on Discharger/Conductor/Matrix locks circuit;
-        // plain right-click on Electrode rotates if not powered or locks if powered;
-        // let's make it crisp and predictable:
-        // - Shift+Right-click on any conductive arc block -> toggle in 4-circuit multi-watch group
-        // - Plain right-click on Prism -> cycle 6 prism orientations
-        // - Plain right-click on Electrode (pos/neg/prog) -> if clicked face != current facing, point toward clicked face, else lock circuit
-        // - Plain right-click on Discharger/Conductor/Matrix -> lock single circuit
-        if (!sneaking && (block instanceof ArcElectrodeBlock || block instanceof ProgrammableElectrodeBlock)) {
-            Direction curFacing = state.getValue(ArcElectrodeBlock.FACING);
-            Direction nextFacing = Direction.values()[(curFacing.ordinal() + 1) % Direction.values().length];
-            if (!level.isClientSide) {
-                level.setBlock(pos, state.setValue(ArcElectrodeBlock.FACING, nextFacing), Block.UPDATE_ALL);
-                level.playSound(null, pos, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.4F, 1.4F);
-                player.displayClientMessage(
-                        Component.translatable("message.ae2lt.arc.electrode_rotated", nextFacing.getName()),
-                        true);
-            }
-            return InteractionResult.sidedSuccess(level.isClientSide);
-        }
-
+        // 2. Conductive arc nodes (Discharger/Conductor/Electrodes/Matrix/Alloy):
+        //    Right-click locks single circuit; Shift+Right-click toggles in 4-circuit watch group.
         if (isBindableConductiveBlock(block)) {
             if (level instanceof ServerLevel serverLevel) {
                 BlockPos dischargerPos = block == ArcRegistration.ARC_DISCHARGER.get()

@@ -36,6 +36,11 @@ public class ProgrammableElectrodeBlock extends ArcTopologyBlock implements Enti
     }
 
     @Override
+    protected boolean affectsArcTopology(BlockState oldState, BlockState newState) {
+        return oldState.getValue(FACING) != newState.getValue(FACING);
+    }
+
+    @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(FACING, ACTIVE);
     }

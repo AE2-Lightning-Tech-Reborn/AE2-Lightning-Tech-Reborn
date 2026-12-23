@@ -115,6 +115,25 @@
 - 命令：`./gradlew test --tests "com.moakiee.ae2lt.arc.*"`
 - 结果：全量编译零错误，**21/21 单元测试通过**（`BUILD SUCCESSFUL in 12s`）。
 
+---
+
+## 打磨第 1 轮：规则与边界一致性深度审查
+
+### 审查重点
+逐行对照 10 类边界裁决、`arc-lab.html` 与 MC 世界服务端实现，排查 MC 侧与纯引擎之间的规则漂移、拓扑缓存失效与交互冲突。
+
+### 发现并修复的问题（5 项）
+1. **稳态每刻误标脏全图 BFS 的性能 Bug**：`ArcTopologyBlock.onPlace` 原实现使用 `!oldState.equals(state)`，导致 `POWERED / ACTIVE / SURGE / SHORTED / HEAT` 等纯视觉状态变化每电弧刻都清空并重跑全图 BFS。重构为 `affectsArcTopology(oldState, newState)` 仅在方块变更或 `FACING / PRISM_KIND` 等物理拓扑属性变化时标脏。
+2. **Phase 1/2 交织写世界破坏快照隔离**：`WorldArcTickManager.stepArcTick` 原先在单循环内边做射线探测边修改视觉 `BlockState`。拆分为严格纯只读 Phase 1（全电路射线探测）→ Phase 2（全电路选路与整组付能）→ Phase 3（配方判定）→ Phase 4（统一原子提交相变与视觉态）。
+3. **自定义 Datapack 触媒漏登记**：Phase 4 成型 `IONIZING_CATALYST` 成品时显式调用 `saved.addCatalyst(posLong)`，确保自定义 Datapack 方块作为触媒也能正确辐射 6 邻格。
+4. **配置改 `arcTickInterval` 导致过载年龄异常**：在 Phase 2 增加 `prevIgnition > arcTick` 保护，防止服务端管理员修改电弧刻步长后出现负年龄或永久过载。
+5. **分析仪普通右键电极冲突**：移除 `ArcAnalyzerItem` 普通右键电极强制旋转行为（改为导电节点一律右键锁定、潜行右键多路绑定，折弧棱镜右键旋转 6 态），并将电极 6 向旋转移至 `ArcElectrodeBlock` 空手潜行右键，避免观测产线时误转电极。
+
+### 验证命令与真实结果
+- 命令：`./gradlew test --tests "com.moakiee.ae2lt.arc.*"`
+- 结果：编译零错误，**21/21 通过**（`BUILD SUCCESSFUL in 16s`）。
+
+
 
 
 

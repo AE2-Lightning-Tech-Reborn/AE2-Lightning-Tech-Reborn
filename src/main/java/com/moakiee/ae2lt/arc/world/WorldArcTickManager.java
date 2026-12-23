@@ -835,72 +835,111 @@ public final class WorldArcTickManager {
             ensureTopologyCurrent(level, recipes);
             LongOpenHashSet effectiveIonized = buildEffectiveIonized(level, recipes);
 
-            // Phase 1 & 2: Deterministic sorted order across all loaded dischargers
+            // Phase 1: Pure read-only raycast across ALL loaded dischargers on the exact same frozen world snapshot
             long[] dischargerKeys = loadedDischargers.toLongArray();
             Arrays.sort(dischargerKeys);
 
-            Long2ObjectOpenHashMap<List<ArcHit>> cellHits = new Long2ObjectOpenHashMap<>();
-            LongOpenHashSet nextArcIonized = new LongOpenHashSet();
-            List<ArcVisualSyncPacket.ArcBeamData> firedBeams = new ArrayList<>();
-            LongOpenHashSet activeBeamCells = new LongOpenHashSet();
+            int nDischargers = dischargerKeys.length;
+            ArcDischargerBlockEntity[] dischargerBes = new ArcDischargerBlockEntity[nDischargers];
+            CircuitNetwork[] dischargerNets = new CircuitNetwork[nDischargers];
+            boolean[] dischargerHasAnyElectrode = new boolean[nDischargers];
+            @SuppressWarnings("unchecked")
+            List<ArcRayResult>[] dischargerOpenPaths = new List[nDischargers];
+            Long2ObjectOpenHashMap<BlockState> pendingVisualUpdates = new Long2ObjectOpenHashMap<>();
 
-            for (int idx = 0; idx < dischargerKeys.length; idx++) {
+            for (int idx = 0; idx < nDischargers; idx++) {
                 long dLong = dischargerKeys[idx];
                 BlockPos dPos = BlockPos.of(dLong);
                 if (!level.isLoaded(dPos) || !(level.getBlockEntity(dPos) instanceof ArcDischargerBlockEntity be)) {
                     continue;
                 }
+                dischargerBes[idx] = be;
                 CircuitNetwork net = networks.get(dLong);
+                dischargerNets[idx] = net;
                 boolean shorted = net != null && net.shorted;
-                boolean partialUnloaded = net != null && net.partialUnloaded;
-                int matCount = net != null ? net.matrixCount : 0;
 
-                // Update visual ACTIVE state of programmable electrodes & deflectors in this network (only on change)
                 if (net != null && !shorted) {
                     for (BlockPos pPos : net.progElectrodes) {
                         if (level.isLoaded(pPos) && level.getBlockEntity(pPos) instanceof ProgrammableElectrodeBlockEntity pbe) {
                             boolean pActive = pbe.isEmissionActive(arcTick);
                             BlockState pSt = level.getBlockState(pPos);
-                            if (pSt.hasProperty(ProgrammableElectrodeBlock.ACTIVE) && pSt.getValue(ProgrammableElectrodeBlock.ACTIVE) != pActive) {
-                                level.setBlock(pPos, pSt.setValue(ProgrammableElectrodeBlock.ACTIVE, pActive), Block.UPDATE_CLIENTS);
+                            if (pSt.hasProperty(ProgrammableElectrodeBlock.ACTIVE)
+                                    && pSt.getValue(ProgrammableElectrodeBlock.ACTIVE) != pActive) {
+                                pendingVisualUpdates.put(pPos.asLong(), pSt.setValue(ProgrammableElectrodeBlock.ACTIVE, pActive));
                             }
                         }
                     }
-                }
 
-                boolean redstoneOn = be.consumeRedstoneEnableForArcTick(level.hasNeighborSignal(dPos));
-                List<ArcRayResult> openPaths = Collections.emptyList();
-                boolean hasAnyElectrode = false;
-                if (net != null && !shorted) {
                     List<ArcRayResult> allRays = traceAllElectrodes(level, net, recipes, effectiveIonized, arcTick, true);
-                    hasAnyElectrode = !allRays.isEmpty();
-                    if (hasAnyElectrode) {
-                        openPaths = new ArrayList<>(allRays.size());
+                    dischargerHasAnyElectrode[idx] = !allRays.isEmpty();
+                    if (!allRays.isEmpty()) {
+                        List<ArcRayResult> open = new ArrayList<>(allRays.size());
                         for (ArcRayResult r : allRays) {
                             if (r.valid()) {
-                                openPaths.add(r);
+                                open.add(r);
+                            }
+                            for (ArcRayStep s : r.steps()) {
+                                if (s.kind() == ArcRayStep.StepKind.DEFLECTOR_ON || s.kind() == ArcRayStep.StepKind.DEFLECTOR_OFF) {
+                                    scratchPos.set(s.x(), s.y(), s.z());
+                                    BlockState defSt = level.getBlockState(scratchPos);
+                                    boolean wantOn = s.kind() == ArcRayStep.StepKind.DEFLECTOR_ON;
+                                    if (defSt.getBlock() instanceof ArcDeflectorBlock
+                                            && defSt.getValue(ArcDeflectorBlock.ACTIVE) != wantOn) {
+                                        pendingVisualUpdates.put(scratchPos.asLong(), defSt.setValue(ArcDeflectorBlock.ACTIVE, wantOn));
+                                    }
+                                }
                             }
                         }
+                        dischargerOpenPaths[idx] = open;
+                    } else {
+                        dischargerOpenPaths[idx] = Collections.emptyList();
                     }
+                } else {
+                    dischargerOpenPaths[idx] = Collections.emptyList();
+                }
+            }
+
+            // Phase 2: Route & Pay for every circuit (no world block writes yet)
+            Long2ObjectOpenHashMap<List<ArcHit>> cellHits = new Long2ObjectOpenHashMap<>();
+            LongOpenHashSet nextArcIonized = new LongOpenHashSet();
+            List<ArcVisualSyncPacket.ArcBeamData> firedBeams = new ArrayList<>();
+            LongOpenHashSet activeBeamCells = new LongOpenHashSet();
+
+            for (int idx = 0; idx < nDischargers; idx++) {
+                ArcDischargerBlockEntity be = dischargerBes[idx];
+                if (be == null) continue;
+                long dLong = dischargerKeys[idx];
+                BlockPos dPos = BlockPos.of(dLong);
+                CircuitNetwork net = dischargerNets[idx];
+                boolean shorted = net != null && net.shorted;
+                boolean partialUnloaded = net != null && net.partialUnloaded;
+                int matCount = net != null ? net.matrixCount : 0;
+
+                boolean redstoneOn = be.consumeRedstoneEnableForArcTick(level.hasNeighborSignal(dPos));
+                boolean wasActive = be.isArcActive();
+                long prevIgnition = be.getIgnitionArcTick();
+                // Guard against config arcTickInterval changes jumping arcTick backwards relative to saved ignitionArcTick
+                if (wasActive && (prevIgnition < 0L || prevIgnition > arcTick)) {
+                    wasActive = false;
+                    prevIgnition = -1L;
                 }
 
-                boolean wasActive = be.isArcActive();
                 ArcRouteSelector.SelectionResult sel = ArcRouteSelector.selectAndPay(
                         shorted,
                         redstoneOn,
-                        hasAnyElectrode,
-                        openPaths,
+                        dischargerHasAnyElectrode[idx],
+                        dischargerOpenPaths[idx],
                         wasActive,
-                        be.getIgnitionArcTick(),
+                        prevIgnition,
                         arcTick,
                         be.getEnergy(),
                         be.getEffectiveMaxPower(matCount)
                 );
 
                 be.applyTickSettlement(sel, matCount, shorted, partialUnloaded);
-                updateDischargerBlockState(level, dPos, sel.nextActive(), sel.surge(), shorted);
+                queueDischargerVisualState(level, dPos, sel.nextActive(), sel.surge(), shorted, pendingVisualUpdates);
                 if (net != null) {
-                    updateConductivePoweredStates(level, net, sel.status() == ArcRouteSelector.CircuitStatus.FIRING);
+                    queueConductiveVisualStates(level, net, sel.status() == ArcRouteSelector.CircuitStatus.FIRING, pendingVisualUpdates);
                 }
 
                 if (shorted && !be.isRemoved()) {
@@ -931,15 +970,6 @@ public final class WorldArcTickManager {
                                 }
                                 list.add(new ArcHit(dLong, s.axis(), p.length(), sel.age(), sel.surge(), arcTick));
                                 nextArcIonized.add(stepLong);
-                            }
-                            if (s.kind() == ArcRayStep.StepKind.DEFLECTOR_ON || s.kind() == ArcRayStep.StepKind.DEFLECTOR_OFF) {
-                                scratchPos.set(s.x(), s.y(), s.z());
-                                BlockState defSt = level.getBlockState(scratchPos);
-                                boolean wantOn = s.kind() == ArcRayStep.StepKind.DEFLECTOR_ON;
-                                if (defSt.getBlock() instanceof ArcDeflectorBlock
-                                        && defSt.getValue(ArcDeflectorBlock.ACTIVE) != wantOn) {
-                                    level.setBlock(scratchPos, defSt.setValue(ArcDeflectorBlock.ACTIVE, wantOn), Block.UPDATE_CLIENTS);
-                                }
                             }
                         }
                     }
@@ -1018,11 +1048,23 @@ public final class WorldArcTickManager {
             // Phase 4: Atomic world writeback, entity shock (never ItemEntity), recharge, and on-demand sync
             pendingBlankStates.long2ObjectEntrySet().fastForEach(e -> saved.setBlankState(e.getLongKey(), e.getValue()));
 
+            // Commit pure visual BlockState updates (never dirtying conductive topology)
+            pendingVisualUpdates.long2ObjectEntrySet().fastForEach(e -> {
+                BlockPos pos = BlockPos.of(e.getLongKey());
+                if (level.isLoaded(pos)) {
+                    level.setBlock(pos, e.getValue(), Block.UPDATE_CLIENTS);
+                }
+            });
+
             for (PendingTransform pt : pendingTransforms) {
                 BlockPos pos = BlockPos.of(pt.posLong());
                 level.setBlock(pos, pt.newState(), Block.UPDATE_ALL);
                 switch (pt.outcome().kind()) {
                     case FORMED_PRODUCT -> {
+                        if (pt.recipe().productBehavior() == ArcProductBehavior.IONIZING_CATALYST) {
+                            // Explicitly register custom datapack catalyst blocks as well as built-in T3 Phase Core
+                            saved.addCatalyst(pt.posLong());
+                        }
                         if (pt.recipe().productBehavior() == ArcProductBehavior.CONDUCTOR_BRIDGE) {
                             level.playSound(null, pos, ModSounds.ARC_ALLOY_WELD.get(), SoundSource.BLOCKS, 0.7F, 1.0F);
                         } else {
@@ -1067,7 +1109,10 @@ public final class WorldArcTickManager {
             }
         }
 
-        private void updateDischargerBlockState(ServerLevel level, BlockPos pos, boolean active, boolean surge, boolean shorted) {
+        private void queueDischargerVisualState(
+                ServerLevel level, BlockPos pos, boolean active, boolean surge, boolean shorted,
+                Long2ObjectOpenHashMap<BlockState> out
+        ) {
             BlockState st = level.getBlockState(pos);
             if (st.getBlock() != ArcRegistration.ARC_DISCHARGER.get()) {
                 return;
@@ -1075,13 +1120,16 @@ public final class WorldArcTickManager {
             if (st.getValue(ArcDischargerBlock.ACTIVE) != active
                     || st.getValue(ArcDischargerBlock.SURGE) != surge
                     || st.getValue(ArcDischargerBlock.SHORTED) != shorted) {
-                level.setBlock(pos, st.setValue(ArcDischargerBlock.ACTIVE, active)
+                out.put(pos.asLong(), st.setValue(ArcDischargerBlock.ACTIVE, active)
                         .setValue(ArcDischargerBlock.SURGE, surge)
-                        .setValue(ArcDischargerBlock.SHORTED, shorted), Block.UPDATE_CLIENTS);
+                        .setValue(ArcDischargerBlock.SHORTED, shorted));
             }
         }
 
-        private void updateConductivePoweredStates(ServerLevel level, CircuitNetwork net, boolean powered) {
+        private void queueConductiveVisualStates(
+                ServerLevel level, CircuitNetwork net, boolean powered,
+                Long2ObjectOpenHashMap<BlockState> out
+        ) {
             LongIterator it = net.nodes.iterator();
             while (it.hasNext()) {
                 long nLong = it.nextLong();
@@ -1089,9 +1137,9 @@ public final class WorldArcTickManager {
                 if (!level.isLoaded(scratchPos)) continue;
                 BlockState st = level.getBlockState(scratchPos);
                 if (st.getBlock() instanceof ArcConductorBlock && st.getValue(ArcConductorBlock.POWERED) != powered) {
-                    level.setBlock(scratchPos, st.setValue(ArcConductorBlock.POWERED, powered), Block.UPDATE_CLIENTS);
+                    out.put(nLong, st.setValue(ArcConductorBlock.POWERED, powered));
                 } else if (st.getBlock() instanceof ArcElectrodeBlock && st.getValue(ArcElectrodeBlock.POWERED) != powered) {
-                    level.setBlock(scratchPos, st.setValue(ArcElectrodeBlock.POWERED, powered), Block.UPDATE_CLIENTS);
+                    out.put(nLong, st.setValue(ArcElectrodeBlock.POWERED, powered));
                 }
             }
         }

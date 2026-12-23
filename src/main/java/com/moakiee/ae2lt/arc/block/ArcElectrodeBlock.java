@@ -1,7 +1,14 @@
 package com.moakiee.ae2lt.arc.block;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
@@ -10,6 +17,7 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.phys.BlockHitResult;
 
 /**
  * Six-way static positive or negative electrode block (zero BE, zero per-tick overhead).
@@ -30,6 +38,26 @@ public class ArcElectrodeBlock extends ArcTopologyBlock {
 
     public boolean isPositive() {
         return positive;
+    }
+
+    @Override
+    protected boolean affectsArcTopology(BlockState oldState, BlockState newState) {
+        return oldState.getValue(FACING) != newState.getValue(FACING);
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+        if (player.isShiftKeyDown()) {
+            if (!level.isClientSide) {
+                Direction cur = state.getValue(FACING);
+                Direction next = Direction.values()[(cur.ordinal() + 1) % Direction.values().length];
+                level.setBlock(pos, state.setValue(FACING, next), Block.UPDATE_ALL);
+                level.playSound(null, pos, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.4F, 1.4F);
+                player.displayClientMessage(Component.translatable("message.ae2lt.arc.electrode_rotated", next.getName()), true);
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
+        return InteractionResult.PASS;
     }
 
     @Override

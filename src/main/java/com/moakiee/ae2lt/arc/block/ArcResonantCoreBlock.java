@@ -20,6 +20,11 @@ public class ArcResonantCoreBlock extends ArcTopologyBlock {
     }
 
     @Override
+    protected boolean affectsArcTopology(BlockState oldState, BlockState newState) {
+        return oldState.getValue(PRISM_KIND) != newState.getValue(PRISM_KIND);
+    }
+
+    @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(PRISM_KIND);
     }
