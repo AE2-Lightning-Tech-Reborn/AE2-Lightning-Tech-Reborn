@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "RPR",
+    "PNP",
+    "RPR"
+  ],
+  "key": {
+    "R": {
+      "item": "ae2lt:resonant_core_block"
+    },
+    "P": {
+      "item": "ae2lt:phase_core_block"
+    },
+    "N": {
+      "item": "minecraft:nether_star"
+    }
+  },
+  "result": {
+    "id": "ae2lt:celestial_blank",
+    "count": 2
+  }
+}

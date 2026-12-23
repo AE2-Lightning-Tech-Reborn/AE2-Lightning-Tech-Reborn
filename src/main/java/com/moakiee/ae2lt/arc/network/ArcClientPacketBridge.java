@@ -4,7 +4,7 @@ import java.util.function.Consumer;
 
 /**
  * Dedicated-server-safe bridge for S->C arc packets.
- * Client init registers handlers here; common code never references net.minecraft.client.* classes.
+ * Client init registers handlers here so common code stays free of client-only classes.
  */
 public final class ArcClientPacketBridge {
     private static volatile Consumer<ArcVisualSyncPacket> visualHandler = pkt -> {

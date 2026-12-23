@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "CPC",
+    "PEP",
+    "CPC"
+  ],
+  "key": {
+    "C": {
+      "item": "ae2lt:phase_crystal_block"
+    },
+    "P": {
+      "item": "ae2lt:phase_core_block"
+    },
+    "E": {
+      "item": "minecraft:ender_pearl"
+    }
+  },
+  "result": {
+    "id": "ae2lt:resonant_blank",
+    "count": 2
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "ae2lt:block/ionized_alloy_blank"
+  },
+  "render_type": "translucent"
+}

@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "ae2lt:block/celestial_blank_0"
+  },
+  "render_type": "translucent"
+}

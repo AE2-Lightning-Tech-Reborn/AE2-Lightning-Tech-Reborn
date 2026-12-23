@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "ae2lt:block/resonant_core_vertical"
+  },
+  "render_type": "translucent"
+}

@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "ae2lt:block/arc_high_resistance_lattice"
+  },
+  "render_type": "cutout"
+}

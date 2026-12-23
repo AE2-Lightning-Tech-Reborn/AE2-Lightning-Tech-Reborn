@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "PRP",
+    "MZM",
+    "PRP"
+  ],
+  "key": {
+    "P": {
+      "item": "ae2lt:phase_core_block"
+    },
+    "R": {
+      "item": "ae2lt:resonant_core_block"
+    },
+    "M": {
+      "item": "ae2lt:arc_prism"
+    },
+    "Z": {
+      "item": "ae2lt:arc_high_resistance_lattice"
+    }
+  },
+  "result": {
+    "id": "ae2lt:arc_deflector",
+    "count": 1
+  }
+}

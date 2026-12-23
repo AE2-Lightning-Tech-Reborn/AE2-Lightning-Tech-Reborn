@@ -97,5 +97,24 @@
 - 命令：`./gradlew test --tests "com.moakiee.ae2lt.arc.*"`
 - 结果：全量编译零错误，**17/17 单元测试通过**（`BUILD SUCCESSFUL in 15s`）。
 
+---
+
+## 批 5：JEI / EMI / GuideME 与全量资产、配方、战利品表及双语本地化
+
+### 本批改动
+- **JEI / EMI 集成**：新增 `ArcProcessingCategory`（挂入 `JEIPlugin`）与 `EmiArcProcessingRecipe`（挂入 `AE2LTEmiCategories`），自动从 `ae2lt:arc_processing` Datapack 配方渲染输入粗坯、成品与失谐废块、弧长刻度、过载要求、正交轴数、预热保温与成品拓扑行为，关联放电器与手持分析仪作为催化剂。
+- **GuideME 双语手册**：新增 `ae2guide/arc-processing.md` 与 `ae2guide/_zh_cn/arc-processing.md` 并挂接至主目录 `index.md`，覆盖三条物理定律、五档一图流、3 套最小可抄生存蓝图（T1 静态直烧与焊闸、三排高阻 T2 晶体线、三棱镜单弧自交 T3 核心）、退火复原与三大高阶设备契约。
+- **全量资产与数据**：
+  - 生成全部 23 个方块与手持分析仪的 `blockstates`、`models/block`、`models/item`、41 张 16×16 像素艺术 RGBA PNG 纹理与 `loot_table/blocks`（含 T4 谐振核心掉落无朝向标准物品）。
+  - 生成 4 个失谐废块 100% 退火复原配方（熔炉 + 高炉）与 17 个符合四阶段双轨定价原则的合成表。
+  - 更新 `minecraft:mineable/pickaxe` 标签与新增 `ae2lt:arc_insulated_armor` 绝缘护甲标签。
+  - 在 `en_us.json` 与 `zh_cn.json` 成对补全 129 条语言键。
+- 新增 `ArcAssetAndServerBoundaryTest` 自动化校验全部资产无缺失/无死引用、双语键成对完整与 Dedicated Server 零客户端类污染。
+
+### 验证命令与真实结果
+- 命令：`./gradlew test --tests "com.moakiee.ae2lt.arc.*"`
+- 结果：全量编译零错误，**21/21 单元测试通过**（`BUILD SUCCESSFUL in 12s`）。
+
+
 
 

@@ -21,6 +21,7 @@ Key areas covered by this addon:
 
 * [Getting Started](getting-started.md) — From your first Budding Overload Crystal to a working Lightning production line
 * [Lightning System](lightning/lightning-index.md) — Lightning strikes, Lightning Collector, Tesla Coil, Lightning Storage Cells, and Overload TNT
+* [World Arc Processing](arc-processing.md) — Open-world 3D high-voltage arc physics, T1–T5 phase-transforming materials, prisms, and Arc Analyzer
 * [Processing Machines](machines/machines-index.md) — Lightning Simulation Room, Lightning Assembly Chamber, Overload Processing Factory, Large Overload Processing Factory, Crystal Catalyzer, Mining Factory, and Atmospheric Ionizer
 * [Materials & Items](materials/materials-index.md) — Overload materials, Lightning Collapse Matrix, Firmament materials, and Floating Matter
 * [Tianshu Matter Warping Matrix](matrix/matrix-index.md) — High-throughput parallel crafting for Molecular Assembler-compatible patterns

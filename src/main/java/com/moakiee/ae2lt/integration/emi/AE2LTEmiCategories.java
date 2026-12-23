@@ -40,6 +40,9 @@ public final class AE2LTEmiCategories {
     static final EmiRecipeCategory LARGE_OVERLOAD_FACTORY = category(
             "large_overload_factory",
             EmiStack.of(LargeFactoryRegistration.block(LargeFactoryComponent.CONTROLLER)));
+    static final EmiRecipeCategory ARC_PROCESSING = category(
+            "arc_processing",
+            EmiStack.of(com.moakiee.ae2lt.arc.ArcRegistration.ARC_DISCHARGER.get()));
 
     private AE2LTEmiCategories() {
     }
@@ -60,6 +63,9 @@ public final class AE2LTEmiCategories {
         addCategory(registry, FIRMAMENT_CONVERSION, ModBlocks.FIRMAMENT_CONVERSION_CORE.toStack());
         addCategory(registry, LARGE_OVERLOAD_FACTORY,
                 new ItemStack(LargeFactoryRegistration.block(LargeFactoryComponent.CONTROLLER)));
+        addCategory(registry, ARC_PROCESSING,
+                new ItemStack(com.moakiee.ae2lt.arc.ArcRegistration.ARC_DISCHARGER.get()),
+                new ItemStack(com.moakiee.ae2lt.arc.ArcRegistration.ARC_ANALYZER.get()));
 
         EmiOverloadGrowthRecipe.registerAll(registry);
         EmiTeslaCoilRecipe.registerAll(registry);
@@ -79,6 +85,8 @@ public final class AE2LTEmiCategories {
                 .map(EmiCrystalCatalyzerRecipe::new).forEach(registry::addRecipe);
         registry.getRecipeManager().getAllRecipesFor(ModRecipeTypes.FIRMAMENT_CONVERSION_TYPE.get()).stream()
                 .map(EmiFirmamentConversionRecipe::new).forEach(registry::addRecipe);
+        registry.getRecipeManager().getAllRecipesFor(ModRecipeTypes.ARC_PROCESSING_TYPE.get()).stream()
+                .map(EmiArcProcessingRecipe::new).forEach(registry::addRecipe);
         // Defer large-factory EMI recipe construction until all EmiPlugin#register calls have finished,
         // so AE2 and addon EmiStackConverters (e.g. Applied Mekanistics chemicals) are registered first.
         registry.addDeferredRecipes(consumer ->

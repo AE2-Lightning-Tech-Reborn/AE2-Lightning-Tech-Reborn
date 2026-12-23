@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:smelting",
+  "ingredient": {
+    "item": "ae2lt:scorched_resonant_blank"
+  },
+  "result": {
+    "id": "ae2lt:resonant_blank"
+  },
+  "experience": 0.5,
+  "cookingtime": 160
+}

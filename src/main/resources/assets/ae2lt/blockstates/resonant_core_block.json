@@ -1,0 +1,26 @@
+{
+  "variants": {
+    "prism_kind=slash": {
+      "model": "ae2lt:block/resonant_core_block_slash"
+    },
+    "prism_kind=backslash": {
+      "model": "ae2lt:block/resonant_core_block_backslash"
+    },
+    "prism_kind=xu": {
+      "model": "ae2lt:block/resonant_core_block_vertical"
+    },
+    "prism_kind=xd": {
+      "model": "ae2lt:block/resonant_core_block_vertical",
+      "x": 90
+    },
+    "prism_kind=zu": {
+      "model": "ae2lt:block/resonant_core_block_vertical",
+      "y": 90
+    },
+    "prism_kind=zd": {
+      "model": "ae2lt:block/resonant_core_block_vertical",
+      "x": 90,
+      "y": 90
+    }
+  }
+}
