@@ -1,16 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "ae2lt:item/firmament_marrow",
-    "tints": [
-      {
-        "type": "minecraft:constant",
-        "value": 9620991
-      },
-      {
-        "type": "minecraft:constant",
-        "value": 16773834
-      }
-    ]
+    "model": "ae2lt:item/firmament_marrow"
   }
 }
