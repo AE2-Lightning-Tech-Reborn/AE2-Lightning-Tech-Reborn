@@ -5,6 +5,7 @@ import com.moakiee.ae2lt.celestweave.BaseCelestweaveArmorItem;
 import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.item.railgun.ElectromagneticRailgunItem;
 import com.moakiee.ae2lt.logic.railgun.RailgunEnergyBuffer;
+import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.tiangong.Form;
 import com.moakiee.ae2lt.tiangong.Gear;
@@ -90,7 +91,7 @@ public final class TiangongTooltip implements TooltipComponent, ClientTooltipCom
         } else if (ModuleInventory.mythic(stack)) {
             replaceRange(lines,
                     line -> isKey(line, "ae2lt.phase.tip.mythic_stats"),
-                    line -> isKey(line, "ae2lt.phase.tip.mythic_module"),
+                    line -> isKey(line, "ae2lt.phase.tip.mythic_module") || isKey(line, "ae2lt.phase.tip.firmament_unique"),
                     buildMythicModule(stack));
         } else if (stack.is(ModItems.PHASE_MODULE)) {
             replaceSingle(lines, "ae2lt.phase.tip.phase_module",
@@ -349,7 +350,7 @@ public final class TiangongTooltip implements TooltipComponent, ClientTooltipCom
                         ChipTone.PURPLE, ChipIcon.NONE));
             }
             if (ownedMythic) {
-                chips.add(new Chip(tr("chip.mythic", snapshot.mythicStrength()), ChipTone.PURPLE, ChipIcon.NONE));
+                chips.add(new Chip(mythicLabel(snapshot), snapshot.firmament() ? ChipTone.PHASE : ChipTone.PURPLE, ChipIcon.NONE));
             }
             rows.add(new ChipRow(Component.translatable("ae2lt.phase.tooltip.owned"), GOLD, chips));
             if (snapshot.equipmentBook()) {
@@ -381,7 +382,7 @@ public final class TiangongTooltip implements TooltipComponent, ClientTooltipCom
                         ChipTone.PURPLE, ChipIcon.NONE));
             }
             if (snapshot.hasMythic()) {
-                chips.add(new Chip(tr("chip.mythic", snapshot.mythicStrength()), ChipTone.PURPLE, ChipIcon.NONE));
+                chips.add(new Chip(mythicLabel(snapshot), snapshot.firmament() ? ChipTone.PHASE : ChipTone.PURPLE, ChipIcon.NONE));
             }
             rows.add(new ChipRow(Component.translatable("ae2lt.phase.tooltip.shared"), PHASE, chips));
             if (details) {
@@ -423,9 +424,14 @@ public final class TiangongTooltip implements TooltipComponent, ClientTooltipCom
         }
     }
 
+    private static Component mythicLabel(PhaseTooltip.Snapshot snapshot) {
+        return tr(snapshot.firmament() ? "chip.firmament" : "chip.mythic", snapshot.mythicStrength());
+    }
+
     private static void appendMythicEntries(List<Row> rows, PhaseTooltip.Snapshot snapshot) {
         var meta = Component.literal(snapshot.mythicActiveGems() + "/" + snapshot.mythicSockets());
-        rows.add(new SectionRow(tr("chip.mythic", snapshot.mythicStrength()), PURPLE, meta, PURPLE));
+        int color = snapshot.firmament() ? 0x94DCFF : PURPLE;
+        rows.add(new SectionRow(mythicLabel(snapshot), color, meta, color));
         for (var gem : snapshot.mythicGems()) {
             rows.add(new EntryRow(gem, PHASE, Component.empty(), MUTED));
         }
@@ -469,25 +475,28 @@ public final class TiangongTooltip implements TooltipComponent, ClientTooltipCom
 
     private static TiangongTooltip buildMythicModule(ItemStack stack) {
         var info = MythicIntegration.moduleInfo(stack);
+        boolean ascended = stack.getOrDefault(ModDataComponents.FIRMAMENT_ASCENDED, false);
+        int color = ascended ? 0x94DCFF : PURPLE;
         var rows = new ArrayList<Row>();
-        rows.add(new HeaderRow(ItemStack.EMPTY, true, PURPLE,
-                tr("label.strength"), Component.literal(info.strengthPercent() + "%"), PURPLE,
+        rows.add(new HeaderRow(ItemStack.EMPTY, true, color,
+                ascended ? Component.translatable("ae2lt.phase.firmament") : tr("label.strength"), Component.literal(info.strengthPercent() + "%"), color,
                 new Chip(Component.literal(info.sockets() + " / " + info.maxSockets()),
-                        ChipTone.PURPLE, ChipIcon.CHECK)));
+                        ascended ? ChipTone.PHASE : ChipTone.PURPLE, ChipIcon.CHECK)));
         rows.add(DividerRow.INSTANCE);
         rows.add(new ChipRow(tr("label.gems"), TITLE, List.of(
                 new Chip(Component.literal(info.gems() + " / " + info.capacity()),
                         info.gems() > 0 ? ChipTone.PHASE : ChipTone.OFF,
                         info.gems() > 0 ? ChipIcon.CHECK : ChipIcon.DASH))));
+        var sigils = info.sigils();
         rows.add(new ChipRow(tr("label.sigils"), TITLE, List.of(
                 new Chip(tr("chip.supremacy"),
-                        info.sigilStage() >= 1 ? ChipTone.PURPLE : ChipTone.OFF,
-                        info.sigilStage() >= 1 ? ChipIcon.CHECK : ChipIcon.DASH),
-                new Chip(tr("chip.malice"),
-                        info.sigilStage() >= 2 ? ChipTone.GOLD : ChipTone.OFF,
-                        info.sigilStage() >= 2 ? ChipIcon.CHECK : ChipIcon.DASH))));
+                        sigils.supremacy() ? ChipTone.PURPLE : ChipTone.OFF,
+                        sigils.supremacy() ? ChipIcon.CHECK : ChipIcon.DASH),
+                new Chip(tr("chip.malice", sigils.malice()),
+                        sigils.malice() > 0 ? ChipTone.GOLD : ChipTone.OFF,
+                        sigils.malice() > 0 ? ChipIcon.CHECK : ChipIcon.DASH))));
         rows.add(DividerRow.INSTANCE);
-        rows.add(new NoteRow(Component.translatable("ae2lt.phase.tip.mythic_module"), MUTED, false));
+        for (var tip : MythicIntegration.moduleTips(stack)) rows.add(new NoteRow(tip, MUTED, false));
         return new TiangongTooltip(rows, 146);
     }
 

@@ -55,6 +55,7 @@ public final class PhaseTooltip {
             int mythicStrength,
             int mythicActiveGems,
             int mythicSockets,
+            boolean firmament,
             List<Component> mythicGems,
             List<Component> mythicAffixes) {
         public boolean hasOwned() {
@@ -100,7 +101,7 @@ public final class PhaseTooltip {
             lines.add(Component.translatable("ae2lt.phase.tip.enchantment_module").withStyle(ChatFormatting.DARK_GRAY));
         } else if (ModuleInventory.mythic(stack)) {
             lines.add(MythicIntegration.moduleStatsLine(stack).copy().withStyle(ChatFormatting.LIGHT_PURPLE));
-            lines.add(Component.translatable("ae2lt.phase.tip.mythic_module").withStyle(ChatFormatting.DARK_GRAY));
+            for (var tip : MythicIntegration.moduleTips(stack)) lines.add(tip.copy().withStyle(ChatFormatting.DARK_GRAY));
         } else if (stack.is(ModItems.PHASE_MODULE)) {
             lines.add(Component.translatable("ae2lt.phase.tip.phase_module").withStyle(ChatFormatting.GRAY));
         } else if (stack.is(ModItems.CONSTANT_MINING_MODULE)) {
@@ -192,6 +193,7 @@ public final class PhaseTooltip {
         int mythicStrength = 0;
         int mythicActiveGems = 0;
         int mythicSockets = 0;
+        boolean firmament = false;
         List<Component> mythicGems = List.of();
         List<Component> mythicAffixes = List.of();
         if (stack.has(ModDataComponents.MYTHIC_PLAN) && ModItems.MYTHIC_MODULE != null) {
@@ -200,6 +202,7 @@ public final class PhaseTooltip {
                 mythicStrength = mythic.strengthPercent();
                 mythicActiveGems = mythic.activeGems();
                 mythicSockets = mythic.displaySockets();
+                firmament = mythic.firmament();
                 mythicGems = mythic.gems();
                 mythicAffixes = mythic.affixes();
             }
@@ -226,6 +229,7 @@ public final class PhaseTooltip {
                 mythicStrength,
                 mythicActiveGems,
                 mythicSockets,
+                firmament,
                 mythicGems,
                 mythicAffixes);
     }

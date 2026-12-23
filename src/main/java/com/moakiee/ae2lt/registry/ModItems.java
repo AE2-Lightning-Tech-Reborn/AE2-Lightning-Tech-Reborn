@@ -466,6 +466,10 @@ public final class ModItems {
     public static final DeferredItem<Item> OVERLOAD_MODULE_BASE =
             ITEMS.registerSimpleItem("overload_module_base", () -> new Item.Properties());
 
+    public static final DeferredItem<Item> FIRMAMENT_MARROW =
+            net.neoforged.fml.ModList.get() != null && net.neoforged.fml.ModList.get().isLoaded("apotheosis")
+                    ? ITEMS.registerSimpleItem("firmament_marrow", () -> new Item.Properties().fireResistant()) : null;
+
     public static final DeferredItem<Item> MYTHIC_MODULE =
             net.neoforged.fml.ModList.get() != null && net.neoforged.fml.ModList.get().isLoaded("apotheosis")
                     ? ITEMS.register("mythic_module", registryId -> new Item(
