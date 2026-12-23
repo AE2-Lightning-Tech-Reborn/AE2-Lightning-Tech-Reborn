@@ -104,6 +104,9 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 10px 0; }
 .seg.cloud { background: #6fb7c9; }
 .seg.nucleus { background: #c98fd9; }
 .seg.halo { background: #55607a; }
+.seg.stars { background: #f28c38; }
+.seg.galaxy { background: #38b2ac; }
+.seg.horizon { background: #222638; }
 .seg.dotbig { width: 12px; height: 12px; border-radius: 3px; }
 .universe .bar { height: 26px; border-radius: 6px; }
 .universe .bar .seg { min-width: 0; }
@@ -114,3 +117,49 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 10px 0; }
 .strike .progress span { background: #f4c542; }
 .strike .progress.over span { background: var(--danger); }
 .warn { color: var(--danger); font-weight: 600; }
+
+/* 工作台导航与扩展视图样式 */
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.tabs .btn { padding: 6px 14px; font-weight: 500; }
+.tabs .btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; font-variant-numeric: tabular-nums; }
+.tbl th, .tbl td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.tbl th { color: var(--muted); font-weight: 600; }
+.codebox {
+  width: 100%;
+  min-height: 220px;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  resize: vertical;
+}
+pre.codeview {
+  margin: 6px 0;
+  padding: 10px;
+  border-radius: 6px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre;
+}
+.pillgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; }
+.pillcard {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: var(--bg);
+}
+.pillcard b { display: block; font-size: 16px; font-variant-numeric: tabular-nums; }
+.pillcard span { font-size: 12px; color: var(--muted); }
+.prio-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 0; border-top: 1px solid var(--line); }
+.prio-name { min-width: 6em; font-weight: 600; }
+

@@ -15,7 +15,19 @@ function stripModuleSyntax(code) {
     .replace(/^export\s+(?=(const|let|function|class|async)\b)/gm, '');
 }
 
-const script = ['src/params.js', 'src/core.js', 'src/advisor.js', 'web/app.js'].map((p) => `// —— ${p} ——\n${stripModuleSyntax(read(p))}`).join('\n');
+const script = [
+  'src/params.js',
+  'src/core.js',
+  'src/advisor.js',
+  'src/strategies.js',
+  'src/runner.js',
+  'src/automation.js',
+  'src/economy.js',
+  'src/cluster.js',
+  'web/app.js',
+]
+  .map((p) => `// —— ${p} ——\n${stripModuleSyntax(read(p))}`)
+  .join('\n');
 if (/^\s*(import|export)\s/m.test(script)) throw new Error('打包后仍残留 import/export');
 
 const html = `<!doctype html>
