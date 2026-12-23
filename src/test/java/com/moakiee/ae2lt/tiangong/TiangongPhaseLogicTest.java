@@ -470,8 +470,7 @@ final class TiangongPhaseLogicTest {
             assertTrue(json.has("ae2lt.phase.nav_gear"), lang);
             assertTrue(json.has("ae2lt.phase.mythic"), lang);
             assertTrue(json.has("ae2lt.phase.footer_mythic"), lang);
-            assertTrue(json.has("ae2lt.phase.station.unique_gem"), lang);
-            assertTrue(json.has("ae2lt.phase.station.gem_limit"), lang);
+            assertTrue(json.has("ae2lt.phase.station.gem_capacity"), lang);
             assertTrue(json.has("ae2lt.phase.sealed_book"), lang);
             assertTrue(json.has("ae2lt.phase.sealed_mythic"), lang);
             assertTrue(json.has("ae2lt.phase.affix_slots"), lang);

@@ -76,6 +76,7 @@ Wearing the complete Celestweave set (<ItemLink id="ae2lt:celestweave_oculus" />
 | Overload Compute Module | 2 | Enables and improves chain arcs; at max charge, strengthens the EMP pulse |
 | Overload Acceleration Module | 2 | Each module adds +1 charge unit per tick, reducing charge time |
 | Overload Range Module | 2 | Multiplies continuous-beam and charged-shot range: one module gives 2x range and two give 4x |
+| Magnet Module | 1 | Collects only this device's drops with the same pickup and ME filters as [Tiangong](tiangong.md) |
 | EHV Beam Module | 1 | Enable in **Equipment Settings**: every 2 ticks, consumes 16 EHV lightning and 4,000 FE for 200 base damage; disable to restore the ordinary HV beam |
 | Overload Execution Module | 1 | Percentage mode supports all three charged tiers; other modes trigger only on EHV3 charged hits; in an active execution mode it spends an additional 20,000,000 FE to record the target's health, and repeated hits can complete the execution |
 | Multidimensional Execution Module | 1 | Replaces Overload Execution: an eligible EHV3 hit ignores the health threshold and the module's additional FE / Lightning cost; its exact result follows the shared Execution Method setting |
@@ -101,7 +102,7 @@ Installing a <ItemLink id="ae2lt:railgun_form_module" /> on [Tiangong](tiangong.
 
 * The form module includes built-in **Overload Core** functionality, while Tiangong still requires an **Ultimate Overload Core** and ME network binding.
 * The FE buffer, network binding, and firing toggles remain stored on Tiangong itself.
-* Other railgun modules and energy modules cannot be installed directly on Tiangong; link it with a **Phase Module** to project them from a phase bank.
+* Tiangong accepts Compute, Acceleration, Execution, Magnet and Energy modules directly. Range and EHV Beam still require phase-bank projection.
 
 ## Equipment Settings
 

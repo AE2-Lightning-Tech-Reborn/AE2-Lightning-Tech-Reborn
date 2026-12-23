@@ -25,6 +25,7 @@ import com.moakiee.ae2lt.config.AE2LTClientConfig;
 import com.moakiee.ae2lt.network.NetworkInit;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.tiangong.Gear;
+import com.moakiee.ae2lt.tiangong.MagnetFilters;
 import com.moakiee.ae2lt.tiangong.PhasePackets;
 import com.moakiee.ae2lt.tiangong.PhasePackets.Button;
 import com.moakiee.ae2lt.tiangong.PhasePackets.Page;
@@ -50,6 +51,7 @@ final class PhaseScreen extends Screen {
     private Item nextGear;
     private Button asking;
     private PhaseShortcutDialog shortcut;
+    private MagnetFilterDialog magnet;
     private PhaseGroupDialog groups;
     private Row menu;
     private int menuLeft, menuTop;
@@ -148,6 +150,7 @@ final class PhaseScreen extends Screen {
         statusTicks = 100;
         if (shortcut != null && !next.failed() && !changedBank) shortcut.accepted();
         shortcut = null;
+        if (magnet != null && (changedGear || changedBank || next.failed() || !magnet.refresh(next))) magnet = null;
         asking = null;
         menu = null;
         reading = null;
@@ -208,7 +211,7 @@ final class PhaseScreen extends Screen {
     }
 
     private boolean modal() {
-        return groups != null || shortcut != null || asking != null || menu != null || reading != null || !view.prompt().getString().isEmpty();
+        return magnet != null || groups != null || shortcut != null || asking != null || menu != null || reading != null || !view.prompt().getString().isEmpty();
     }
 
     void send(int action, String input, int position) {
@@ -251,6 +254,12 @@ final class PhaseScreen extends Screen {
     private void press(Row row, Button button) {
         if (button == null || pending) return;
         menu = null;
+        if (button.label().equals(MagnetFilters.BUTTON)) {
+            magnet = new MagnetFilterDialog(this, currentGear(view), button.action());
+            setFocused(null);
+            ui.begin(-1, -1, 0);
+            return;
+        }
         if (button.label().equals("pin")) {
             shortcut = new PhaseShortcutDialog(view.rows(), row, button);
             setFocused(null);
@@ -332,7 +341,12 @@ final class PhaseScreen extends Screen {
         }
         if (ui.startDrag(mouseX, mouseY, button)) return true;
         if (hit == null) return true;
+        if (magnet != null && button == 1) {
+            magnet.clear(hit.id());
+            return true;
+        }
         if (button == 1 && !modal() && page == Page.MYTHIC && list.removeGem(hit.id())) return true;
+        if (button == 1 && !modal() && list.cycle(hit.id(), -1)) return true;
         if (button == 1 && hit.tip() != null && !modal()) {
             reading = hit.tip();
             dialogScroll.setCurrentScroll(0);
@@ -365,6 +379,10 @@ final class PhaseScreen extends Screen {
     public boolean keyPressed(int key, int scan, int modifiers) {
         boolean enter = key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER;
         boolean escape = key == GLFW.GLFW_KEY_ESCAPE;
+        if (magnet != null) {
+            if (escape || minecraft.options.keyInventory.matches(key, scan)) magnet = null;
+            return true;
+        }
         if (pending) {
             if (escape) {
                 if (mining.editing()) mining.cancel();
@@ -567,7 +585,8 @@ final class PhaseScreen extends Screen {
             graphics.pose().pushPose();
             graphics.pose().translate(0, 0, 400);
             GuiSprite.COMMON_DIMMER.overlay(graphics, left + 2, top + 2, panelWidth - 4, panelHeight - 4);
-            if (groups != null) groups.draw(ui, graphics, width / 2, this.height / 2,
+            if (magnet != null) magnet.draw(ui, graphics, width / 2, this.height / 2, () -> magnet = null);
+            else if (groups != null) groups.draw(ui, graphics, width / 2, this.height / 2,
                     Math.min(308, panelWidth - 12), Math.min(228, panelHeight - 12));
             else if (shortcut != null) shortcut.draw(ui, graphics, width / 2, this.height / 2, Math.min(298, panelWidth - 12),
                     () -> shortcut.submit(this), () -> shortcut = null);
