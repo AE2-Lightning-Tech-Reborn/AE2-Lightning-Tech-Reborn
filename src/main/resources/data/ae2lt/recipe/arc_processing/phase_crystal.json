@@ -1,0 +1,11 @@
+{
+  "type": "ae2lt:arc_processing",
+  "input_block": "ae2lt:phase_crystal_blank",
+  "output_block": "ae2lt:phase_crystal_block",
+  "min_length": 12,
+  "require_surge": true,
+  "min_axes": 1,
+  "allow_stepped_axes": false,
+  "cold_gap_exempt": false,
+  "product_behavior": "insulator"
+}

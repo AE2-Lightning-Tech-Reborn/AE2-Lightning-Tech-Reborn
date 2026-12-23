@@ -31,8 +31,31 @@
 - 编写测试期间，引擎准确捕获测试布线中的垂直 6 邻接短路与 11 格欠长问题，验证了 6 邻接短路保护与阻力选路逻辑。
 
 ### 下一步待办
-- 批 2：Datapack `ae2lt:arc_processing` 配方类型与序列化、23 个电弧方块 + 方块实体 + 手持电弧分析仪 + 配置 + 伤害类型注册。
 - 批 3：维度级服务端结算器 `WorldArcTickManager`（事件驱动脏标记缓存、跨区块安全、AE2 面板透弧、活塞过渡态、ME 闪电/FE/雷击供能、音效）。
-- 批 4：4 套设备 GUI/Menu/Screen、网络同步、客户端世界电弧渲染、手持分析仪 HUD 与全息光路。
+- 批 4：4 套设备 GUI/Screen、网络同步、客户端世界电弧渲染、手持分析仪 HUD 与全息光路。
 - 批 5：JEI / EMI / GuideME 与全部资产（blockstates / models / textures / loot_tables / recipes / tags / lang）。
 - 批 6：MC 侧 GameTest 端到端集成 + 至少 6 轮反偷懒专项审查、对抗测试、10×4×4 压测与清尾。
+
+---
+
+## 批 2：Datapack 配方、全部 23 个电弧方块、4 类方块实体、手持分析仪与注册体系
+
+### 本批改动
+- 新增 `ArcProcessingConfig` 并挂入 `AE2LTCommonConfig`（`arcTickInterval` 强制偶数且 `>=4`，网络节点上限、放电器默认参数、ME/FE/雷击回充与生物电击开关）。
+- 新增 Datapack 配方 `ae2lt:arc_processing`：`ArcRecipeRuleCodec`、`ArcProcessingRecipe`、`ArcRecipeIndex`（O(1) `IdentityHashMap` 缓存，自动随 `RecipeManager` 刷新，重复输入方块按 ID 字典序确定性裁决），并内置 T1–T5 全部 5 个 JSON 配方文件。
+- 新增全部 23 个电弧方块与对应物品注册（`ArcRegistration`）：
+  - 基础元件：`arc_discharger`、`arc_conductor`（6 向连接细管碰撞箱）、`arc_positive_electrode`、`arc_negative_electrode`、`arc_insulator`、`arc_prism`（6 态 45° 双面镜，`PushReaction.NORMAL`）、`arc_high_resistance_lattice`、`arc_sequencer`（步进红石器）。
+  - 三大官方高阶设备：`programmable_arc_electrode`、`arc_deflector`、`instant_discharge_matrix`。
+  - 五档粗坯（`HEAT` 0..2 状态）、五档成品（含 T4 `ArcResonantCoreBlock` 6 态相变棱镜）、两档失谐废块。
+- 新增 4 类方块实体（`ArcDischargerBlockEntity` 支持 AE2 `IGridNode` + FE + 雷击直充 + 4 种红石模式含单次脉冲、`ArcSequencerBlockEntity`、`ProgrammableElectrodeBlockEntity`、`ArcDeflectorBlockEntity`）与 4 个对应 Menu，注册手持电弧分析仪 `ArcAnalyzerItem` 与 `ARC_ANALYZER_BINDINGS` DataComponent（最多 4 路绑定）。
+- 注册自定义伤害类型 `ae2lt:arc_shock`（含 JSON）与 8 个电弧音效事件（`ModSounds` + `sounds.json`）。
+- 接入 `AE2LightningTech` 主模组构造与创造物品栏。
+
+### 验证命令与真实结果
+- 命令：`./gradlew test --tests "com.moakiee.ae2lt.arc.*"`
+- 结果：**17/17 通过**（`ArcEngineRulesTest` 15 项 + `ArcRecipeCodecTest` 2 项，`BUILD SUCCESSFUL in 20s`）。
+
+### 发现并修复的问题
+- 发现 `ArcProcessingRecipe.Serializer` 初版在 `RecordCodecBuilder.apply` 内直接构造对象，导致非法 JSON 抛 `IllegalArgumentException` 而不是返回 `DataResult.error`，同时耦合了 `net.minecraft.world.item.crafting.Recipe.<clinit>`。抽取纯 DFU 编解码器 `ArcRecipeRuleCodec`（先 `flatXmap` 校验再构造）后，8 类非法 JSON 全部优雅返回错误且零 Bootstrap 依赖。
+- 修正 `ArcAnalyzerBindings.STREAM_CODEC` 类型为 `StreamCodec<ByteBuf, ArcAnalyzerBindings>` 以匹配 `GlobalPos.STREAM_CODEC`。
+

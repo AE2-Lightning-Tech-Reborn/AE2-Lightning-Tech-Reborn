@@ -1,0 +1,49 @@
+package com.moakiee.ae2lt.arc.block;
+
+import com.moakiee.ae2lt.arc.blockentity.ArcDeflectorBlockEntity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.phys.BlockHitResult;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Official high-tier device: Arc Deflector.
+ * Arc-permeable, grants priority=1 (+4 energy cost) when active on current arc tick.
+ */
+public class ArcDeflectorBlock extends ArcTopologyBlock implements EntityBlock {
+    public static final BooleanProperty ACTIVE = BooleanProperty.create("active");
+
+    public ArcDeflectorBlock(Properties properties) {
+        super(properties.noOcclusion());
+        registerDefaultState(stateDefinition.any().setValue(ACTIVE, true));
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        builder.add(ACTIVE);
+    }
+
+    @Override
+    public @Nullable BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return new ArcDeflectorBlockEntity(pos, state);
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+        if (!level.isClientSide && player instanceof ServerPlayer serverPlayer) {
+            if (level.getBlockEntity(pos) instanceof ArcDeflectorBlockEntity be) {
+                serverPlayer.openMenu(be, buf -> buf.writeBlockPos(pos));
+            }
+        }
+        return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+}

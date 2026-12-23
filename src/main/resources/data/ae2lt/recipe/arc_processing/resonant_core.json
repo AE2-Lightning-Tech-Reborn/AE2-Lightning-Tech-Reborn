@@ -1,0 +1,18 @@
+{
+  "type": "ae2lt:arc_processing",
+  "input_block": "ae2lt:resonant_blank",
+  "output_block": "ae2lt:resonant_core_block",
+  "min_length": 12,
+  "require_surge": false,
+  "min_axes": 1,
+  "allow_stepped_axes": false,
+  "cold_gap_exempt": false,
+  "preheat": {
+    "min_length": 4,
+    "max_length": 8,
+    "ticks": 2,
+    "max_hold": 2,
+    "scorched_block": "ae2lt:scorched_resonant_blank"
+  },
+  "product_behavior": "resonant_prism"
+}
