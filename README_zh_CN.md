@@ -8,7 +8,7 @@
 </p>
 <p align="center"><a href="README.md">English</a> · <strong>简体中文</strong></p>
 
-本分支使用 **Minecraft 26.3**、**NeoForge 26.3.0.119** 和 **Java 25**，依赖 AE2 **26.3.3-alpha** 与 Thunderbolt Core **2.1.0-alpha+26.3**。
+本分支使用 **Minecraft 26.3**、**NeoForge 26.3.0.119** 和 **Java 25**，依赖 AE2 **26.3.3-alpha** 与 Thunderbolt Core **2.1.0-alpha.2+26.3**。
 
 > 猪咪、设备、建材、研究笔记、仪式与首登礼物已拆到独立模组 [猪咪工艺](https://github.com/AE2-Lightning-Tech-Reborn/Pigmee-Craft)，详见[拆分说明](docs/pigmee-tech-extraction.zh-CN.md)。雷暴发生器、可观测黑洞、多维展开三个进度及 Applied Create 玩偶雷击彩蛋由闪电科技提供，无需安装猪咪工艺。
 
