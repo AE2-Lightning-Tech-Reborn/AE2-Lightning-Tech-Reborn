@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.arc.block;
 
 import com.moakiee.ae2lt.arc.blockentity.ArcDischargerBlockEntity;
+import com.moakiee.ae2lt.arc.world.ArcTopologyHooks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
@@ -39,6 +40,14 @@ public class ArcDischargerBlock extends ArcTopologyBlock implements EntityBlock 
     @Override
     public @Nullable BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         return new ArcDischargerBlockEntity(pos, state);
+    }
+
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        super.onPlace(state, level, pos, oldState, movedByPiston);
+        if (!level.isClientSide && !oldState.is(state.getBlock())) {
+            ArcTopologyHooks.notifyDischargerLoaded(level, pos);
+        }
     }
 
     @Override

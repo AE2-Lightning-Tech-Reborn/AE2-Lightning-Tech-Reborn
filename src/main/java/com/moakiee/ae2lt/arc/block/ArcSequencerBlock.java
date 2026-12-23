@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.arc.block;
 
 import com.moakiee.ae2lt.arc.blockentity.ArcSequencerBlockEntity;
+import com.moakiee.ae2lt.arc.world.ArcTopologyHooks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
@@ -36,6 +37,14 @@ public class ArcSequencerBlock extends Block implements EntityBlock {
     @Override
     public @Nullable BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         return new ArcSequencerBlockEntity(pos, state);
+    }
+
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        super.onPlace(state, level, pos, oldState, movedByPiston);
+        if (!level.isClientSide && !oldState.is(state.getBlock())) {
+            ArcTopologyHooks.notifySequencerLoaded(level, pos);
+        }
     }
 
     @Override

@@ -331,6 +331,12 @@ neoForge {
             systemProperty 'neoforge.enabledGameTestNamespaces', 'ae2lt_anvil'
         }
 
+        arcGameTestServer {
+            type = "gameTestServer"
+            gameDirectory = project.file('build/arc-gametest')
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'ae2lt_arc'
+        }
+
         overloadFactoryGameTestServer {
             type = "gameTestServer"
             gameDirectory = project.file('run-overload-factory-gametest')
@@ -578,6 +584,9 @@ if (providers.gradleProperty('ae2ltWiredTargetGameTestsOnly').getOrElse('false')
 if (providers.gradleProperty('ae2ltAlloyAnvilTestsOnly').getOrElse('false').toBoolean()) {
     sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/block/OverloadAlloyAnvilGameTests.java',
                                    'com/moakiee/ae2lt/client/OverloadAlloyAnvilClientProbe.java'])
+}
+if (providers.gradleProperty('ae2ltArcTestsOnly').getOrElse('false').toBoolean()) {
+    sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/arc/ArcProcessingGameTests.java'])
 }
 if (providers.gradleProperty('ae2ltOverloadFactoryTestsOnly').getOrElse('false').toBoolean()) {
     sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/debug/OverloadFactoryReactionGameTests.java',

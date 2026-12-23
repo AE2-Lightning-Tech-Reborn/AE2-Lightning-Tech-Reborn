@@ -173,6 +173,29 @@
   - **持续 1,000 刻（160,000 次相变）后堆内存净增长：`-0.22 KB`**（无持续堆增长 / 无泄漏）
 - 全电弧回归：`./gradlew test --tests "com.moakiee.ae2lt.arc.*"` → **35/35 通过**（`BUILD SUCCESSFUL in 3s`）。
 
+---
+
+## 打磨第 4 轮：MC 侧端到端集成与 NeoForge GameTestServer 实测
+
+### 审查重点
+新增 `ae2lt_arc` GameTest 命名空间、20×12×20 空模板、`arcGameTestServer` 运行配置与 `ArcProcessingGameTests`（8 项端到端测试），在真实 Minecraft 1.21.1 + NeoForge 21.1.220 + AE2 `GameTestServer` 中完整实测：
+1. 全部 5 档 Datapack 配方加载、两种失谐废块熔炉/高炉 100% 退火、T4 谐振核心 6 态挖掘无朝向掉落；
+2. 介质透弧与阻断：空气与 AE2 `CABLE_BUS` 透弧、玻璃与水严格阻断；
+3. T1 离子化合金静态直烧（`coldGapExempt`）+ 活跃电弧格内 `ItemEntity`（钻石）100% 存活零破坏；
+4. T2 相位晶体仅在 L=12 过载脉冲期成型且成型后即刻转为绝缘阻断体；
+5. T3 相位核心单弧三棱镜正交自交成型 + 登记至 `WorldArcSavedData` 永久触媒索引；
+6. T4 谐振核心冷击瞬时失谐 + 2 拍温弧预热（`HEAT=1→2`）+ X 轴 L=12 锁相偏振为 `/`（`SLASH`）；
+7. T5 穹宇奇点核心 2 拍预热 + X→Z→Y（经 `XU` 棱镜折转）三维分步蓄轴成型；
+8. 粘性活塞真实推动 `arc_prism` 保留 `prism_kind` 朝向 + `ArcDischargerBlockEntity` NBT 保存/重载全字段一致性。
+
+### 发现并修复的问题（1 项真实运行时 Bug）
+1. **放电器/时序器放置当刻漏注册 Bug**：首次启动 `runArcGameTestServer` 时，6 项放电器测试全部返回初始态 `REDSTONE_OFF`。根因是 NeoForge 1.21.1 中 `BlockEntity.onLoad()` 延迟至区块实体注册队列才触发，若放电器或时序器恰巧在 `gameTime % ARC_TICK_INTERVAL == 0` 当刻被放置，`WorldArcTickManager.loadedDischargers` 尚未收录该方块。修复为在 `ArcDischargerBlock.onPlace` 与 `ArcSequencerBlock.onPlace` 同步登记（`LongOpenHashSet` 幂等，`onLoad` 仍负责区块加载与存档重载）。
+
+### 验证命令与真实结果
+- 命令：`./gradlew runArcGameTestServer -Pae2ltArcTestsOnly=true`
+- 结果：**`All 8 required tests passed :)`**（8/8 通过，耗时 `1.694 s`），且完整服务端启动日志中零 `ae2lt` 配方/战利品表/标签/数据包警告或报错。
+
+
 
 
 
