@@ -13,9 +13,7 @@ public final class ArcProcessingConfig {
     private static ModConfigSpec.IntValue dischargerDefaultChargeRate;
     private static ModConfigSpec.IntValue dischargerDefaultMaxPower;
     private static ModConfigSpec.IntValue fePerArcEnergy;
-    private static ModConfigSpec.IntValue hvLightningPerArcEnergy;
-    private static ModConfigSpec.IntValue lightningStrikeRechargeAmount;
-    private static ModConfigSpec.BooleanValue allowBaseElectrostaticRecharge;
+    private static ModConfigSpec.IntValue arcEnergyPerEhvLightning;
     private static ModConfigSpec.BooleanValue enableArcEntityDamage;
     private static ModConfigSpec.DoubleValue arcEntityDamageAmount;
     private static ModConfigSpec.IntValue visualSyncRangeBlocks;
@@ -41,17 +39,11 @@ public final class ArcProcessingConfig {
                 .comment("Default base peak power per Arc Tick of an Arc Discharger.")
                 .defineInRange("dischargerDefaultMaxPower", 24, 4, 1024);
         fePerArcEnergy = builder
-                .comment("Forge Energy (FE) consumed per 1 unit of arc energy when recharging via FE.")
-                .defineInRange("fePerArcEnergy", 1000, 0, 1_000_000);
-        hvLightningPerArcEnergy = builder
-                .comment("High-Voltage Lightning units extracted from AE2 grid per 1 unit of arc energy when available.")
-                .defineInRange("hvLightningPerArcEnergy", 1, 0, 1024);
-        lightningStrikeRechargeAmount = builder
-                .comment("Arc energy restored directly to nearby dischargers when struck by world lightning.")
-                .defineInRange("lightningStrikeRechargeAmount", 80, 0, 4096);
-        allowBaseElectrostaticRecharge = builder
-                .comment("When true, dischargers recharge at their base rate even without external FE/ME supply (preferring ME lightning and FE when present).")
-                .define("allowBaseElectrostaticRecharge", true);
+                .comment("FE consumed per point of arc energy restored.")
+                .defineInRange("fePerArcEnergy", 1000, 1, 1_000_000);
+        arcEnergyPerEhvLightning = builder
+                .comment("Recharge points supplied by one unit of Extreme High-Voltage Lightning, in addition to FE.")
+                .defineInRange("arcEnergyPerEhvLightning", 12, 1, 1024);
         enableArcEntityDamage = builder
                 .comment("Whether living entities inside active arc beam cells take shock damage (item entities are never harmed).")
                 .define("enableArcEntityDamage", true);
@@ -91,16 +83,8 @@ public final class ArcProcessingConfig {
         return fePerArcEnergy != null ? fePerArcEnergy.get() : 1000;
     }
 
-    public static int hvLightningPerArcEnergy() {
-        return hvLightningPerArcEnergy != null ? hvLightningPerArcEnergy.get() : 1;
-    }
-
-    public static int lightningStrikeRechargeAmount() {
-        return lightningStrikeRechargeAmount != null ? lightningStrikeRechargeAmount.get() : 80;
-    }
-
-    public static boolean allowBaseElectrostaticRecharge() {
-        return allowBaseElectrostaticRecharge == null || allowBaseElectrostaticRecharge.get();
+    public static int arcEnergyPerEhvLightning() {
+        return arcEnergyPerEhvLightning != null ? arcEnergyPerEhvLightning.get() : 12;
     }
 
     public static boolean enableArcEntityDamage() {

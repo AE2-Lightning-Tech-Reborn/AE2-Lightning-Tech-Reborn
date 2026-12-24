@@ -193,6 +193,14 @@ class ArcAdversarialAndEdgeCaseTest {
                 fakeOpenRay(1, 2, 12, 24, 0, 0),
                 fakeOpenRay(2, 3, 12, 24, 0, 0)
         );
+        var base = ArcRouteSelector.selectAndPay(false, true, true, threeEqual, true, 0, 1, 80, 24);
+        assertEquals(ArcRouteSelector.CircuitStatus.INSUFFICIENT_POWER, base.status());
+        assertEquals(0, base.totalCost());
+        var matrix = ArcRouteSelector.selectAndPay(false, true, true, threeEqual, true, 0, 1, 80,
+                24 + ArcConstants.MATRIX_BONUS_POWER);
+        assertEquals(3, matrix.firedPaths().size());
+        assertEquals(36, matrix.totalCost());
+
         // Total cost = 36, maxPower = 48 (OK), but energy = 35 (1 short!) -> whole group extinguishes
         var res = ArcRouteSelector.selectAndPay(false, true, true, threeEqual, true, 0L, 1L, 35, 48);
         assertEquals(ArcRouteSelector.CircuitStatus.INSUFFICIENT_ENERGY, res.status());

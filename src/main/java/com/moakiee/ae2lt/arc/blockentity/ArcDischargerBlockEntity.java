@@ -3,12 +3,12 @@ package com.moakiee.ae2lt.arc.blockentity;
 import appeng.api.config.Actionable;
 import appeng.api.networking.GridFlags;
 import appeng.api.networking.GridHelper;
-import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.IGridNodeListener;
 import appeng.api.networking.IManagedGridNode;
 import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.IActionSource;
+import appeng.api.storage.MEStorage;
 import appeng.api.util.AECableType;
 import com.moakiee.ae2lt.api.lightning.LightningTier;
 import com.moakiee.ae2lt.arc.ArcProcessingConfig;
@@ -17,6 +17,7 @@ import com.moakiee.ae2lt.arc.engine.ArcConstants;
 import com.moakiee.ae2lt.arc.engine.ArcHit;
 import com.moakiee.ae2lt.arc.engine.ArcRouteSelector;
 import com.moakiee.ae2lt.arc.world.ArcTopologyHooks;
+import com.moakiee.ae2lt.logic.energy.AppFluxHelper;
 import com.moakiee.ae2lt.me.key.LightningKey;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -40,8 +41,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * High-voltage Arc Discharger block entity.
  * Acts as a unique circuit identity (keyed by BlockPos) for World Arc Processing.
- * Supports AE2 grid lightning extraction, FE energy buffer, direct world lightning recharge,
- * and 4 redstone modes (HIGH / LOW / ALWAYS / SINGLE_PULSE).
+ * Each recharge point requires both FE and prepaid EHV lightning credit.
  */
 public class ArcDischargerBlockEntity extends BlockEntity
         implements IActionHost, appeng.api.networking.IInWorldGridNodeHost, MenuProvider {
@@ -124,6 +124,11 @@ public class ArcDischargerBlockEntity extends BlockEntity
     private int pulseRemainingTicks;
     private boolean lastRedstoneHigh;
     private int feBuffer;
+    private int lightningCredit;
+    private int lastRecharge;
+    private boolean meOnline;
+    private boolean missingFe;
+    private boolean missingLightning;
 
     // Diagnostic telemetry from latest settled arc tick
     private ArcRouteSelector.CircuitStatus lastStatus = ArcRouteSelector.CircuitStatus.REDSTONE_OFF;
@@ -141,7 +146,6 @@ public class ArcDischargerBlockEntity extends BlockEntity
         this.maxEnergy = ArcProcessingConfig.dischargerDefaultMaxEnergy();
         this.chargeRate = ArcProcessingConfig.dischargerDefaultChargeRate();
         this.maxPower = ArcProcessingConfig.dischargerDefaultMaxPower();
-        this.energy = this.maxEnergy;
         this.mainNode = GridHelper.createManagedNode(this, new IGridNodeListener<ArcDischargerBlockEntity>() {
             @Override
             public void onSaveChanges(ArcDischargerBlockEntity nodeOwner, IGridNode node) {
@@ -153,6 +157,7 @@ public class ArcDischargerBlockEntity extends BlockEntity
                 nodeOwner.setChanged();
             }
         });
+        this.mainNode.setInWorldNode(true);
         this.mainNode.setFlags(GridFlags.REQUIRE_CHANNEL);
         this.mainNode.setIdlePowerUsage(1.0D);
         this.mainNode.setVisualRepresentation(ArcRegistration.ARC_DISCHARGER.get());
@@ -235,72 +240,80 @@ public class ArcDischargerBlockEntity extends BlockEntity
         };
     }
 
-    /**
-     * Direct world lightning recharge (called when a LightningBolt strikes nearby).
-     */
-    public void rechargeFromWorldLightning(int amount) {
-        if (amount <= 0) return;
-        int cap = getEffectiveMaxEnergy();
-        int next = Math.min(cap, energy + amount);
-        if (next != energy) {
-            energy = next;
-            setChanged();
-            syncToClient();
-        }
-    }
-
-    /**
-     * Phase 4 recharge: prioritizes AE2 grid High-Voltage Lightning, then FE buffer, then base electrostatic recharge if configured.
-     */
+    /** Recharge after discharge. Only whole points debit both local balances. */
     public void rechargeOneArcTick(int matrixCount) {
-        this.lastMatrixCount = matrixCount;
-        int cap = getEffectiveMaxEnergy(matrixCount);
-        if (energy > cap) {
-            energy = cap;
-        }
-        int needed = Math.min(chargeRate, cap - energy);
-        if (needed <= 0) {
-            return;
-        }
+        lastMatrixCount = matrixCount;
+        int capacity = getEffectiveMaxEnergy(matrixCount);
+        energy = Math.min(energy, capacity);
+        int demand = Math.min(chargeRate, capacity - energy);
+        IGridNode node = mainNode.getNode();
+        meOnline = node != null && node.isActive();
+        lastRecharge = 0;
+        missingFe = false;
+        missingLightning = false;
+        if (demand <= 0) return;
 
-        int gained = 0;
+        MEStorage inventory = meOnline ? node.getGrid().getStorageService().getInventory() : null;
+        int price = ArcProcessingConfig.fePerArcEnergy();
+        int pointsPerUnit = ArcProcessingConfig.arcEnergyPerEhvLightning();
+        var lightning = LightningKey.of(LightningTier.EXTREME_HIGH_VOLTAGE);
+        var fe = AppFluxHelper.isAvailable() ? AppFluxHelper.FE_KEY : null;
 
-        // 1. Try ME grid HV lightning first
-        int hvPerUnit = ArcProcessingConfig.hvLightningPerArcEnergy();
-        if (hvPerUnit > 0) {
-            IGridNode node = mainNode.getNode();
-            if (node != null && node.isActive()) {
-                IGrid grid = node.getGrid();
-                long wantedHv = (long) needed * hvPerUnit;
-                long extracted = grid.getStorageService().getInventory().extract(
-                        LightningKey.of(LightningTier.HIGH_VOLTAGE),
-                        wantedHv,
-                        Actionable.MODULATE,
-                        actionSource);
-                int units = (int) (extracted / hvPerUnit);
-                gained += units;
-                needed -= units;
+        // Simulate both resources before drawing either. Bound FE by this beat and buffer space.
+        int availableFe = feBuffer;
+        int availableCredit = lightningCredit;
+        if (inventory != null) {
+            int gap = (int) Math.min(MAX_FE_BUFFER, (long) demand * price) - feBuffer;
+            if (gap > 0 && fe != null) {
+                availableFe += (int) inventory.extract(fe, gap, Actionable.SIMULATE, actionSource);
+            }
+            if (demand > lightningCredit) {
+                int units = Math.ceilDiv(demand - lightningCredit, pointsPerUnit);
+                availableCredit += (int) inventory.extract(lightning, units, Actionable.SIMULATE, actionSource) * pointsPerUnit;
             }
         }
 
-        // 2. Try FE buffer next
-        int fePerUnit = ArcProcessingConfig.fePerArcEnergy();
-        if (needed > 0 && fePerUnit > 0 && feBuffer >= fePerUnit) {
-            int affordable = Math.min(needed, feBuffer / fePerUnit);
-            feBuffer -= affordable * fePerUnit;
-            gained += affordable;
-            needed -= affordable;
-        }
+        int target = Math.min(demand, Math.min(availableFe / price, availableCredit));
+        missingFe = availableFe / price < demand;
+        missingLightning = availableCredit < demand;
+        if (target == 0) return;
 
-        // 3. Base electrostatic recharge fallback (when enabled in config)
-        if (needed > 0 && ArcProcessingConfig.allowBaseElectrostaticRecharge()) {
-            gained += needed;
+        // A competing machine can invalidate either estimate. Keep partial receipts in the buffers.
+        if (inventory != null && fe != null && target * price > feBuffer) {
+            feBuffer += (int) inventory.extract(fe, target * price - feBuffer, Actionable.MODULATE, actionSource);
         }
+        int affordable = Math.min(target, feBuffer / price);
+        missingFe |= affordable < target;
+        if (inventory != null && affordable > lightningCredit) {
+            int units = Math.ceilDiv(affordable - lightningCredit, pointsPerUnit);
+            lightningCredit += (int) inventory.extract(lightning, units, Actionable.MODULATE, actionSource) * pointsPerUnit;
+        }
+        lastRecharge = Math.min(affordable, lightningCredit);
+        missingLightning |= lastRecharge < affordable;
+        feBuffer -= lastRecharge * price;
+        lightningCredit -= lastRecharge;
+        energy += lastRecharge;
+        setChanged();
+    }
 
-        if (gained > 0) {
-            energy = Math.min(cap, energy + gained);
-            setChanged();
-        }
+    public int getLightningCredit() {
+        return lightningCredit;
+    }
+
+    public int getLastRecharge() {
+        return lastRecharge;
+    }
+
+    public boolean isMeOnline() {
+        return meOnline;
+    }
+
+    public boolean isMissingFe() {
+        return missingFe;
+    }
+
+    public boolean isMissingLightning() {
+        return missingLightning;
     }
 
     public void applyTickSettlement(
@@ -473,6 +486,11 @@ public class ArcDischargerBlockEntity extends BlockEntity
         tag.putInt("PulseRemaining", pulseRemainingTicks);
         tag.putBoolean("LastRedstoneHigh", lastRedstoneHigh);
         tag.putInt("FeBuffer", feBuffer);
+        tag.putInt("LightningCredit", lightningCredit);
+        tag.putInt("LastRecharge", lastRecharge);
+        tag.putBoolean("MeOnline", meOnline);
+        tag.putBoolean("MissingFe", missingFe);
+        tag.putBoolean("MissingLightning", missingLightning);
         tag.putString("LastStatus", lastStatus.name());
         tag.putInt("LastMatrixCount", lastMatrixCount);
         tag.putBoolean("LastShorted", lastShorted);
@@ -492,7 +510,7 @@ public class ArcDischargerBlockEntity extends BlockEntity
         chargeRate = tag.contains("ChargeRate") ? Math.max(0, tag.getInt("ChargeRate")) : ArcProcessingConfig.dischargerDefaultChargeRate();
         maxPower = tag.contains("MaxPower") ? Math.max(4, tag.getInt("MaxPower")) : ArcProcessingConfig.dischargerDefaultMaxPower();
         lastMatrixCount = Math.max(0, tag.getInt("LastMatrixCount"));
-        energy = tag.contains("Energy") ? Math.max(0, Math.min(getEffectiveMaxEnergy(), tag.getInt("Energy"))) : maxEnergy;
+        energy = Math.clamp(tag.getInt("Energy"), 0, getEffectiveMaxEnergy());
         String modeStr = tag.getString("RedstoneMode");
         redstoneMode = RedstoneMode.HIGH;
         for (RedstoneMode m : RedstoneMode.VALUES) {
@@ -505,7 +523,12 @@ public class ArcDischargerBlockEntity extends BlockEntity
         ignitionArcTick = tag.contains("IgnitionArcTick") ? tag.getLong("IgnitionArcTick") : -1L;
         pulseRemainingTicks = Math.max(0, tag.getInt("PulseRemaining"));
         lastRedstoneHigh = tag.getBoolean("LastRedstoneHigh");
-        feBuffer = Math.max(0, Math.min(MAX_FE_BUFFER, tag.getInt("FeBuffer")));
+        feBuffer = Math.clamp(tag.getInt("FeBuffer"), 0, MAX_FE_BUFFER);
+        lightningCredit = Math.max(0, tag.getInt("LightningCredit"));
+        lastRecharge = tag.getInt("LastRecharge");
+        meOnline = tag.getBoolean("MeOnline");
+        missingFe = tag.getBoolean("MissingFe");
+        missingLightning = tag.getBoolean("MissingLightning");
         try {
             if (tag.contains("LastStatus")) {
                 lastStatus = ArcRouteSelector.CircuitStatus.valueOf(tag.getString("LastStatus"));

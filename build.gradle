@@ -586,7 +586,12 @@ if (providers.gradleProperty('ae2ltAlloyAnvilTestsOnly').getOrElse('false').toBo
                                    'com/moakiee/ae2lt/client/OverloadAlloyAnvilClientProbe.java'])
 }
 if (providers.gradleProperty('ae2ltArcTestsOnly').getOrElse('false').toBoolean()) {
-    sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/arc/ArcProcessingGameTests.java'])
+    sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/arc/*GameTests.java'])
+    if (providers.gradleProperty('ae2ltArcWithoutAppFlux').getOrElse('false').toBoolean()) {
+        configurations.matching { it.name in ['runtimeClasspath', 'jdbRuntimeClasspath'] }.configureEach {
+            exclude group: 'curse.maven', module: 'applied-flux-965012'
+        }
+    }
 }
 if (providers.gradleProperty('ae2ltOverloadFactoryTestsOnly').getOrElse('false').toBoolean()) {
     sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/debug/OverloadFactoryReactionGameTests.java',

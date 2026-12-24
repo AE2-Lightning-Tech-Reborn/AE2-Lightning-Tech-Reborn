@@ -53,7 +53,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
@@ -64,7 +63,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
@@ -95,7 +93,6 @@ public final class WorldArcTickManager {
     private static final long OWNER_SHORT = Long.MIN_VALUE;
 
     private static final Map<ResourceKey<Level>, DimensionState> DIMENSIONS = new HashMap<>();
-    private static final Set<UUID> CONSUMED_LIGHTNING_BOLTS = new HashSet<>();
     private static final Map<UUID, BlockPos> PLAYER_LOOKED_POS = new HashMap<>();
 
     static {
@@ -234,40 +231,6 @@ public final class WorldArcTickManager {
     }
 
     @SubscribeEvent
-    public static void onEntityJoinLevel(EntityJoinLevelEvent event) {
-        if (event.getLevel().isClientSide() || !(event.getLevel() instanceof ServerLevel level)) {
-            return;
-        }
-        if (!(event.getEntity() instanceof LightningBolt bolt)) {
-            return;
-        }
-        if (!CONSUMED_LIGHTNING_BOLTS.add(bolt.getUUID())) {
-            return;
-        }
-        if (CONSUMED_LIGHTNING_BOLTS.size() > 1024) {
-            CONSUMED_LIGHTNING_BOLTS.clear();
-            CONSUMED_LIGHTNING_BOLTS.add(bolt.getUUID());
-        }
-        int recharge = ArcProcessingConfig.lightningStrikeRechargeAmount();
-        if (recharge <= 0) {
-            return;
-        }
-        DimensionState dim = DIMENSIONS.get(level.dimension());
-        if (dim == null || dim.loadedDischargers.isEmpty()) {
-            return;
-        }
-        BlockPos strikePos = bolt.blockPosition();
-        LongIterator it = dim.loadedDischargers.iterator();
-        while (it.hasNext()) {
-            BlockPos dPos = BlockPos.of(it.nextLong());
-            if (dPos.distSqr(strikePos) <= 64.0 && level.isLoaded(dPos)
-                    && level.getBlockEntity(dPos) instanceof ArcDischargerBlockEntity be) {
-                be.rechargeFromWorldLightning(recharge);
-            }
-        }
-    }
-
-    @SubscribeEvent
     public static void onLevelUnload(LevelEvent.Unload event) {
         if (event.getLevel() instanceof ServerLevel serverLevel) {
             DIMENSIONS.remove(serverLevel.dimension());
@@ -282,7 +245,6 @@ public final class WorldArcTickManager {
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
         DIMENSIONS.clear();
-        CONSUMED_LIGHTNING_BOLTS.clear();
         PLAYER_LOOKED_POS.clear();
         ArcRecipeIndex.invalidate();
     }
