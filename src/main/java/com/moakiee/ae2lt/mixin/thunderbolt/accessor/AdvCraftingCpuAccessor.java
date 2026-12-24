@@ -9,6 +9,12 @@ import appeng.api.stacks.GenericStack;
 @Pseudo
 @Mixin(targets = "net.pedroksl.advanced_ae.common.cluster.AdvCraftingCPU", remap = false)
 public interface AdvCraftingCpuAccessor {
+    @Invoker("getGrid")
+    appeng.api.networking.IGrid ae2lt$getGrid();
+
+    @Invoker("getSrc")
+    appeng.api.networking.security.IActionSource ae2lt$getSrc();
+
     @Invoker("markDirty")
     void ae2lt$markDirty();
 

@@ -110,25 +110,28 @@ public final class LargeFactoryExecutor {
     }
 
     static long executeActiveSingleInput(LargeFactoryHatchBlockEntity hatch, LargeFactoryControllerBlockEntity controller,
-            LargeFactoryHatchBlockEntity.Entry entry, long singleInputAmount, long requested,
+            LargeFactoryHatchBlockEntity.Entry entry, long singleInputAmount, long requested, int portions,
             DeferredCraftingProvider.OutputSink returns) {
-        return executeActiveCore(hatch, controller, entry, null, singleInputAmount, requested, returns);
+        return executeActiveCore(hatch, controller, entry, null, singleInputAmount, requested, portions, returns);
     }
 
     static long executeActive(LargeFactoryHatchBlockEntity hatch, LargeFactoryControllerBlockEntity controller,
-            LargeFactoryHatchBlockEntity.Entry entry, Map<AEKey, Long> inputs, long requested,
+            LargeFactoryHatchBlockEntity.Entry entry, Map<AEKey, Long> inputs, long requested, int portions,
             DeferredCraftingProvider.OutputSink returns) {
-        return executeActiveCore(hatch, controller, entry, inputs, 0L, requested, returns);
+        return executeActiveCore(hatch, controller, entry, inputs, 0L, requested, portions, returns);
     }
 
     /** Zero-allocation synchronous active path; preserves every billing, ownership and revalidation invariant. */
     private static long executeActiveCore(LargeFactoryHatchBlockEntity hatch, LargeFactoryControllerBlockEntity controller,
             LargeFactoryHatchBlockEntity.Entry entry, Map<AEKey, Long> inputs, long singleInputAmount,
-            long requested, DeferredCraftingProvider.OutputSink returns) {
+            long requested, int portions, DeferredCraftingProvider.OutputSink returns) {
         if (requested <= 0 || controller == null || hatch.passive() || hatch.processing()
                 || !LargeFactoryWorkBudget.take(hatch, LargeFactoryWorkBudget.Work.DISPATCH)) return 0;
         var account = hatch.account();
-        if (account == null || !account.resources.isEmpty() || !controller.enterExecution()) return 0;
+        if (account == null) return 0;
+        long retained = entry.virtualRecipe == null ? 0 : account.resources.getOrDefault(entry.singleOutputKey, 0L);
+        if (!account.resources.isEmpty() && (retained == 0 || account.resources.size() != 1)) return 0;
+        if (!controller.enterExecution()) return 0;
         hatch.processing(true);
         try {
             long generation = controller.capabilityVersion();
@@ -150,7 +153,7 @@ public final class LargeFactoryExecutor {
                     for (long amount : inputs.values()) copies = Math.min(copies, Long.MAX_VALUE / amount);
                 }
                 if (entry.singleOutputKey != null) {
-                    copies = Math.min(copies, Long.MAX_VALUE / entry.singleOutputAmount);
+                    copies = Math.min(copies, Long.MAX_VALUE / entry.singleOutputAmount / portions);
                 } else {
                     for (long amount : entry.outputs.values()) copies = Math.min(copies, Long.MAX_VALUE / amount);
                 }
@@ -191,7 +194,8 @@ public final class LargeFactoryExecutor {
             long scaledSingleOut = 0L;
             Map<AEKey, Long> multiOutputs = null;
             if (singleOutKey != null) {
-                scaledSingleOut = Math.multiplyExact(entry.singleOutputAmount, copies);
+                scaledSingleOut = Math.multiplyExact(entry.singleOutputAmount, Math.multiplyExact(copies, portions));
+                if (scaledSingleOut > Long.MAX_VALUE - retained) return 0;
             } else {
                 multiOutputs = LargeFactoryAmounts.scale(entry.outputs, copies);
             }
@@ -227,7 +231,7 @@ public final class LargeFactoryExecutor {
                 controller.consumeEnergy(externalEnergy, totalEnergy);
                 account.resources.clear();
                 if (singleOutKey != null) {
-                    account.resources.put(singleOutKey, scaledSingleOut);
+                    account.resources.put(singleOutKey, retained + scaledSingleOut);
                 } else {
                     account.resources.putAll(multiOutputs);
                 }

@@ -4,6 +4,15 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 
 class LargeFactoryOperationBudgetTest {
+    @Test
+    void crystalPortionsDoublePerTierIndependentlyOfTheOperationBudget() {
+        assertEquals(32, LargeFactoryConfig.crystalBatchSize(LargeFactoryComponent.CORE_T1));
+        assertEquals(64, LargeFactoryConfig.crystalBatchSize(LargeFactoryComponent.CORE_T2));
+        assertEquals(128, LargeFactoryConfig.crystalBatchSize(LargeFactoryComponent.CORE_T3));
+        assertEquals(256, LargeFactoryConfig.crystalBatchSize(LargeFactoryComponent.CORE_T4));
+    }
+
+
     @org.junit.jupiter.api.Test void configChangesPreserveAlreadyCommittedOperations() {
         var budget = new LargeFactoryOperationBudget(100);
         try (var reservation = budget.reserve(1, 80, 1)) { reservation.commit(80); }

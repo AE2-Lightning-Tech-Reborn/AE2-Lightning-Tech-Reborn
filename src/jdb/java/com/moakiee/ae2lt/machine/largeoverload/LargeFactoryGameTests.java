@@ -6,6 +6,9 @@ import appeng.api.config.Actionable;
 import appeng.api.config.PowerUnit;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.networking.security.IActionSource;
+import appeng.api.networking.crafting.ICraftingLink;
+import appeng.api.networking.crafting.ICraftingRequester;
+import com.google.common.collect.ImmutableSet;
 import appeng.api.stacks.*;
 import appeng.api.storage.MEStorage;
 import appeng.core.definitions.AEBlocks;
@@ -777,6 +780,258 @@ public final class LargeFactoryGameTests {
         f.crystal.inventory().setItemDirect(0, new ItemStack(ModBlocks.FLAWLESS_BUDDING_OVERLOAD_CRYSTAL.get(), 8));
         return f.crystal.entries().stream().filter(e -> e.virtualRecipe.getPath()
                 .equals("crystal_catalyzer/flawless_budding_overload_crystal")).findFirst().orElseThrow();
+    }
+
+    @GameTest(template = "empty", batch = "crystal_order", timeoutTicks = 300)
+    public static void crystalOrderUsesWholeBatchesAndOneTail(GameTestHelper h) {
+        new Fixture(h, false, false).ready(f -> {
+            var entry = installCrystal(f);
+            var grid = f.crystal.getMainNode().getGrid();
+            var crafting = (appeng.me.service.CraftingService) grid.getCraftingService();
+            grid.getStorageService().addGlobalStorageProvider(m -> m.mount(f.store, 0));
+            var water = AEFluidKey.of(Fluids.WATER);
+            var product = entry.pattern.getPrimaryOutput().what();
+            var cpu = createCpu(h, grid);
+            f.store.put(water, 2000);
+            f.store.put(LightningKey.HIGH_VOLTAGE, 2);
+            f.controller.receiveEnergy(400_000, false);
+            f.controller.toggleNetworkEnergy();
+            h.startSequence().thenWaitUntil(() -> h.assertTrue(!crafting.getCraftingFor(product).isEmpty(),
+                    "crystal pattern published")).thenExecute(() -> {
+                for (long existing : new long[]{1, 513, 0}) {
+                    var stock = new appeng.crafting.inv.ListCraftingInventory(key -> {});
+                    stock.insert(water, 2000, Actionable.MODULATE);
+                    if (existing > 0) stock.insert(product, existing, Actionable.MODULATE);
+                    var attempt = com.moakiee.thunderbolt.core.crafting.planner.FastCraftingPlanner.tryAttempt(
+                            crafting, new appeng.crafting.inv.ChildCraftingSimulationState(stock), h.getLevel(), product, 513, false);
+                    var plan = attempt.plan();
+                    h.assertTrue(plan != null, "expected plan with stock " + existing + ": " + attempt);
+                    long plannedWater = existing == 0 ? 2000 : existing == 1 ? 1000 : 0;
+                    long produced = plan.patternTimes().entrySet().stream()
+                            .mapToLong(e -> e.getKey().getPrimaryOutput().amount() * e.getValue()).sum();
+                    h.assertTrue(plan.usedItems().get(water) == plannedWater && plan.usedItems().get(product) == existing
+                            && produced == (existing == 0 ? 528 : 513), "unexpected crystal plan: " + plan);
+                    if (existing == 0) {
+                        var result = cpu.getCraftingLogic().trySubmitJob(grid, plan, IActionSource.empty(), null);
+                        h.assertTrue(result.successful(), "submit crystal batch job: " + result);
+                    }
+                }
+            }).thenWaitUntil(() -> {
+                cpu.getCraftingLogic().tickCraftingLogic(grid.getEnergyService(), crafting, 32, Long.MAX_VALUE);
+                h.assertTrue(!cpu.getCraftingLogic().hasJob(), "waiting for full and tail batches");
+            }).thenExecute(() -> h.assertTrue(f.store.get(product) == 528 && f.store.get(water) == 0
+                    && f.store.get(LightningKey.HIGH_VOLTAGE) == 0 && f.controller.energyStored() == 0,
+                    "T1 charges exactly twice and returns surplus: " + f.store.items)).thenSucceed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "crystal_reroute", timeoutTicks = 400)
+    public static void nativeCpuReassignsAnUnavailableT2OrderToT1(GameTestHelper h) {
+        new Fixture(h, false, false).ready(f -> {
+            var source = installCrystal(f).pattern;
+            var grid = f.crystal.getMainNode().getGrid();
+            var crafting = grid.getCraftingService();
+            var product = source.getPrimaryOutput().what();
+            var water = AEFluidKey.of(Fluids.WATER);
+            f.store.put(water, 2000);
+            f.store.put(LightningKey.HIGH_VOLTAGE, 2);
+            grid.getStorageService().addGlobalStorageProvider(m -> m.mount(f.store, 0));
+            f.controller.receiveEnergy(400_000, false);
+            f.controller.toggleNetworkEnergy();
+            var cpuPos = f.pos(CRYSTAL).south().above();
+            h.setBlock(cpuPos, AEBlocks.CRAFTING_STORAGE_4K.block());
+            appeng.blockentity.crafting.CraftingBlockEntity block = h.getBlockEntity(cpuPos);
+            h.startSequence().thenWaitUntil(() -> h.assertTrue(!crafting.getCraftingFor(product).isEmpty()
+                    && block.getCluster() != null && block.getCluster().isActive() && block.getCluster().getGrid() == grid,
+                    "T1 and native CPU connected")).thenExecute(() -> {
+                var old = source.getDefinition().toStack();
+                net.minecraft.world.item.component.CustomData.update(net.minecraft.core.component.DataComponents.CUSTOM_DATA,
+                        old, tag -> {
+                            tag.putUUID("FactoryHatch", UUID.randomUUID());
+                            tag.putInt(CrystalBatchPatterns.LIMIT, 64);
+                        });
+                var task = CrystalBatchPatterns.task(PatternDetailsHelper.decodePattern(old, h.getLevel()), 33, 0);
+                var used = new KeyCounter();
+                used.add(water, 1000);
+                var plan = new appeng.crafting.CraftingPlan(new GenericStack(product, 513), 100, false, false,
+                        used, new KeyCounter(), new KeyCounter(), Map.of(task, 1L));
+                h.assertTrue(block.getCluster().submitJob(grid, plan, IActionSource.empty(), null).successful(),
+                        "submit pending order from an absent T2 hatch");
+            }).thenWaitUntil(() -> h.assertTrue(!block.getCluster().isBusy() && f.store.get(product) == 528
+                    && f.store.get(water) == 0 && f.store.get(LightningKey.HIGH_VOLTAGE) == 0,
+                    "reassigned T1 batch: " + f.store.items)).thenSucceed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "crystal_same_tick", timeoutTicks = 300)
+    public static void nativeFullBatchAndTailShareOneTick(GameTestHelper h) {
+        new Fixture(h, false, false).ready(f -> {
+            var source = installCrystal(f).pattern;
+            var grid = f.crystal.getMainNode().getGrid();
+            grid.getStorageService().addGlobalStorageProvider(m -> m.mount(f.store, 0));
+            f.store.put(LightningKey.HIGH_VOLTAGE, 2);
+            f.controller.receiveEnergy(400_000, false);
+            f.controller.toggleNetworkEnergy();
+            var input = new KeyCounter();
+            input.add(AEFluidKey.of(Fluids.WATER), 1000);
+            var full = CrystalBatchPatterns.task(source, 32, 0);
+            var tail = CrystalBatchPatterns.task(source, 8, 0);
+            h.startSequence().thenWaitUntil(() -> h.assertTrue(f.crystal.pushPattern(full, new KeyCounter[]{input}),
+                    "first batch")).thenExecute(() -> {
+                h.assertTrue(f.crystal.pushPattern(tail, new KeyCounter[]{input}), "tail in same tick");
+                h.assertTrue(f.crystal.account().resources.get(source.getPrimaryOutput().what()) == 640
+                        && f.controller.energyStored() == 0 && f.store.get(LightningKey.HIGH_VOLTAGE) == 0,
+                        "two bills, 640 crystals");
+            }).thenSucceed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "crystal_network", timeoutTicks = 400)
+    public static void crystalNetworkRequestCountsStockBeforeRounding(GameTestHelper h) {
+        new Fixture(h, false, false).ready(f -> {
+            var entry = installCrystal(f);
+            var grid = f.crystal.getMainNode().getGrid();
+            var crafting = (appeng.me.service.CraftingService) grid.getCraftingService();
+            var water = AEFluidKey.of(Fluids.WATER);
+            var product = entry.pattern.getPrimaryOutput().what();
+            f.store.put(water, 1000);
+            f.store.put(product, 1);
+            f.store.put(LightningKey.HIGH_VOLTAGE, 1);
+            grid.getStorageService().addGlobalStorageProvider(m -> m.mount(f.store, 0));
+            f.controller.receiveEnergy(200_000, false);
+            f.controller.toggleNetworkEnergy();
+            var cpuPos = f.pos(CRYSTAL).south().above();
+            h.setBlock(cpuPos, AEBlocks.CRAFTING_STORAGE_4K.block());
+            appeng.blockentity.crafting.CraftingBlockEntity block = h.getBlockEntity(cpuPos);
+            var requester = new appeng.api.networking.crafting.ICraftingSimulationRequester() {
+                public IActionSource getActionSource() { return IActionSource.empty(); }
+                public appeng.api.networking.IGridNode getGridNode() { return f.crystal.getMainNode().getNode(); }
+            };
+            h.startSequence().thenWaitUntil(() -> h.assertTrue(!crafting.getCraftingFor(product).isEmpty()
+                    && block.getCluster() != null && block.getCluster().isActive() && block.getCluster().getGrid() == grid,
+                    "crystal pattern published")).thenExecute(() -> {
+                var future = crafting.beginCraftingCalculation(h.getLevel(), requester, product, 513,
+                        appeng.api.networking.crafting.CalculationStrategy.REPORT_MISSING_ITEMS);
+                h.startSequence().thenWaitUntil(() -> h.assertTrue(future.isDone(), "ME planning"))
+                        .thenExecute(() -> {
+                            try {
+                                var plan = future.get();
+                                h.assertTrue(!plan.simulation() && plan.usedItems().get(water) == 1000
+                                        && plan.usedItems().get(product) == 1, "stock first: " + plan);
+                                h.assertTrue(block.getCluster().submitJob(grid, plan, IActionSource.empty(), null)
+                                        .successful(), "network plan submitted");
+                            } catch (Exception e) {
+                                throw new AssertionError(e);
+                            }
+                        }).thenWaitUntil(() -> {
+                            h.assertTrue(!block.getCluster().isBusy() && f.store.get(product) == 513,
+                                    "forward one existing item and craft 512: " + f.store.items);
+                        }).thenSucceed();
+            });
+        });
+    }
+
+    @GameTest(template = "empty", batch = "crystal_resume", timeoutTicks = 300)
+    public static void reloadAfter512DeliversOneAndReturnsFifteen(GameTestHelper h) {
+        new Fixture(h, false, false).ready(f -> {
+            var entry = installCrystal(f);
+            var grid = f.crystal.getMainNode().getGrid();
+            var crafting = (appeng.me.service.CraftingService) grid.getCraftingService();
+            grid.getStorageService().addGlobalStorageProvider(m -> m.mount(f.store, 0));
+            var water = AEFluidKey.of(Fluids.WATER);
+            var product = entry.pattern.getPrimaryOutput().what();
+            var cpu = createCpu(h, grid);
+            var restored = createCpu(h, grid);
+            f.store.put(water, 2000);
+            f.store.put(LightningKey.HIGH_VOLTAGE, 1);
+            f.controller.receiveEnergy(400_000, false);
+            f.controller.toggleNetworkEnergy();
+            var recipient = new ICraftingRequester() {
+                long received;
+                public appeng.api.networking.IGridNode getActionableNode() { return f.crystal.getMainNode().getNode(); }
+                public ImmutableSet<ICraftingLink> getRequestedJobs() { return ImmutableSet.of(); }
+                public void jobStateChange(ICraftingLink link) {}
+                public long insertCraftedItems(ICraftingLink link, AEKey key, long amount, Actionable mode) {
+                    h.assertTrue(key.equals(product) && received + amount <= 513, "only requested output is offered");
+                    if (mode == Actionable.MODULATE) received += amount;
+                    return amount;
+                }
+            };
+            h.startSequence().thenWaitUntil(() -> h.assertTrue(!crafting.getCraftingFor(product).isEmpty(),
+                    "crystal pattern published")).thenExecute(() -> {
+                var stock = new appeng.crafting.inv.ListCraftingInventory(key -> {});
+                stock.insert(water, 2000, Actionable.MODULATE);
+                var plan = com.moakiee.thunderbolt.core.crafting.planner.FastCraftingPlanner.tryAttempt(
+                        crafting, new appeng.crafting.inv.ChildCraftingSimulationState(stock), h.getLevel(), product, 513, false).plan();
+                var result = cpu.getCraftingLogic().trySubmitJob(grid, plan, IActionSource.empty(), recipient);
+                h.assertTrue(result.successful(), "submit T1 order to requester");
+            }).thenWaitUntil(() -> {
+                cpu.getCraftingLogic().tickCraftingLogic(grid.getEnergyService(), crafting, 32, Long.MAX_VALUE);
+                h.assertTrue(recipient.received == 512, "first batch delivered " + recipient.received);
+            }).thenExecute(() -> {
+                var tag = new CompoundTag();
+                cpu.writeToNBT(tag, h.getLevel().registryAccess());
+                restored.readFromNBT(tag, h.getLevel().registryAccess());
+                restored.resolvePendingLoad();
+                h.assertTrue(restored.getCraftingLogic().getStored(water) == 1000, "only tail water remains");
+                f.store.put(LightningKey.HIGH_VOLTAGE, 1);
+            }).thenWaitUntil(() -> {
+                restored.getCraftingLogic().tickCraftingLogic(grid.getEnergyService(), crafting, 32, Long.MAX_VALUE);
+                h.assertTrue(!restored.getCraftingLogic().hasJob() && f.store.get(product) == 15, "tail delivered");
+            }).thenExecute(() -> h.assertTrue(recipient.received == 513 && f.controller.energyStored() == 0
+                    && f.store.get(water) == 0 && f.store.get(LightningKey.HIGH_VOLTAGE) == 0,
+                    "stock and billing after reload")).thenSucceed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "crystal_replan", timeoutTicks = 400)
+    public static void crystalCoreUpgradeReleasesWaterAndDowngradeWaitsForRefill(GameTestHelper h) {
+        new Fixture(h, false, false).ready(f -> {
+            var entry = installCrystal(f);
+            var grid = f.crystal.getMainNode().getGrid();
+            var crafting = (appeng.me.service.CraftingService) grid.getCraftingService();
+            grid.getStorageService().addGlobalStorageProvider(m -> m.mount(f.store, 0));
+            var water = AEFluidKey.of(Fluids.WATER);
+            var product = entry.pattern.getPrimaryOutput().what();
+            var cpu = createCpu(h, grid);
+            var logic = cpu.getCraftingLogic();
+            f.store.put(water, 2000);
+            f.controller.toggleNetworkEnergy();
+            Runnable tick = () -> logic.tickCraftingLogic(grid.getEnergyService(), crafting, 32, Long.MAX_VALUE);
+            h.startSequence().thenWaitUntil(() -> h.assertTrue(!crafting.getCraftingFor(product).isEmpty(),
+                    "T1 pattern published")).thenExecute(() -> {
+                var stock = new appeng.crafting.inv.ListCraftingInventory(key -> {});
+                stock.insert(water, 2000, Actionable.MODULATE);
+                var plan = com.moakiee.thunderbolt.core.crafting.planner.FastCraftingPlanner.tryAttempt(
+                        crafting, new appeng.crafting.inv.ChildCraftingSimulationState(stock), h.getLevel(), product, 513, false).plan();
+                h.assertTrue(logic.trySubmitJob(grid, plan, IActionSource.empty(), null).successful(), "submit T1 order");
+                tick.run();
+                h.setBlock(f.pos(LargeFactoryStructure.CORE), LargeFactoryRegistration.block(LargeFactoryComponent.CORE_T2));
+            }).thenWaitUntil(() -> {
+                tick.run();
+                h.assertTrue(f.controller.formed() && f.store.get(water) == 1000, "upgrade releases one bucket");
+            }).thenExecute(() -> {
+                var stock = new appeng.crafting.inv.ListCraftingInventory(key -> {});
+                stock.insert(water, 1000, Actionable.MODULATE);
+                var plan = com.moakiee.thunderbolt.core.crafting.planner.FastCraftingPlanner.tryAttempt(
+                        crafting, new appeng.crafting.inv.ChildCraftingSimulationState(stock), h.getLevel(), product, 513, false).plan();
+                h.assertTrue(plan.usedItems().get(water) == 1000 && plan.patternTimes().size() == 1
+                        && plan.patternTimes().keySet().iterator().next().getPrimaryOutput().amount() == 528, "T2 tail");
+                f.store.put(water, 0);
+                h.setBlock(f.pos(LargeFactoryStructure.CORE), LargeFactoryRegistration.block(LargeFactoryComponent.CORE_T1));
+            }).thenWaitUntil(() -> h.assertTrue(f.controller.formed() && f.controller.core() == LargeFactoryComponent.CORE_T1
+                    && !crafting.getCraftingFor(product).isEmpty(), "T1 restored")).thenExecute(() -> {
+                f.store.put(LightningKey.HIGH_VOLTAGE, 2);
+                f.controller.receiveEnergy(400_000, false);
+                tick.run();
+                h.assertTrue(f.store.get(LightningKey.HIGH_VOLTAGE) == 2, "wait for extra water before dispatch");
+                f.store.put(water, 1000);
+            }).thenWaitUntil(() -> {
+                tick.run();
+                h.assertTrue(!logic.hasJob(), "finish replanned T1 order");
+            }).thenExecute(() -> h.assertTrue(f.store.get(product) == 528 && f.store.get(water) == 0
+                    && f.store.get(LightningKey.HIGH_VOLTAGE) == 0, "replanned bill")).thenSucceed();
+        });
     }
 
     @GameTest(template = "empty", batch = "crystal_passive", timeoutTicks = 300)
