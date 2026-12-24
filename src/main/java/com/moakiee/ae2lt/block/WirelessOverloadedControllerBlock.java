@@ -1,30 +1,24 @@
 package com.moakiee.ae2lt.block;
 
 import appeng.api.features.GridLinkables;
-import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.storage.loot.LootParams;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 
 import com.moakiee.ae2lt.blockentity.WirelessOverloadedControllerBlockEntity;
-import com.moakiee.ae2lt.grid.FrequencyBindingHelper;
 import com.moakiee.ae2lt.grid.FrequencySecurityLevel;
 import com.moakiee.ae2lt.grid.WirelessFrequencyManager;
 import com.moakiee.ae2lt.menu.FrequencyMenu;
@@ -34,25 +28,6 @@ import com.moakiee.ae2lt.menu.FrequencyMenu;
  * Opens the frequency management GUI on right-click.
  */
 public class WirelessOverloadedControllerBlock extends OverloadedControllerBlock {
-
-    @Override
-    public List<ItemStack> getDrops(BlockState state, LootParams.Builder builder) {
-        var drops = new ArrayList<>(super.getDrops(state, builder));
-        var blockEntity = builder.getOptionalParameter(LootContextParams.BLOCK_ENTITY);
-        if (blockEntity instanceof WirelessOverloadedControllerBlockEntity controller) {
-            int frequencyId = controller.getFrequencyId();
-            if (frequencyId > 0) {
-                var blockEntityData = new CompoundTag();
-                blockEntityData.putInt(FrequencyBindingHelper.TAG_FREQUENCY_ID, frequencyId);
-                for (var drop : drops) {
-                    if (drop.is(asItem())) {
-                        BlockItem.setBlockEntityData(drop, controller.getType(), blockEntityData.copy());
-                    }
-                }
-            }
-        }
-        return drops;
-    }
 
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack,
