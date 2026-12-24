@@ -50,7 +50,7 @@ public class ArcDischargerScreen extends AbstractContainerScreen<ArcDischargerMe
     public ArcDischargerScreen(ArcDischargerMenu menu, Inventory inv, Component title) {
         super(menu, inv, title);
         this.imageWidth = 176;
-        this.imageHeight = 108;
+        this.imageHeight = 160;
     }
 
     @Override
@@ -62,7 +62,11 @@ public class ArcDischargerScreen extends AbstractContainerScreen<ArcDischargerMe
 
     @Override
     protected void renderBg(GuiGraphics gui, float partialTick, int mouseX, int mouseY) {
-        gui.blit(TEXTURE, leftPos, topPos, 0, 0, imageWidth, imageHeight, 256, 256);
+        // Extend the flat center of the readout well without stretching the frame or bar.
+        gui.blit(TEXTURE, leftPos, topPos, 0, 0, imageWidth, 56, 256, 256);
+        gui.blit(TEXTURE, leftPos, topPos + 56, imageWidth, imageHeight - 68, 0, 56,
+                imageWidth, 40, 256, 256);
+        gui.blit(TEXTURE, leftPos, topPos + imageHeight - 12, 0, 96, imageWidth, 12, 256, 256);
         if (sideBar != null) {
             sideBar.renderBackground(gui);
         }
@@ -132,16 +136,28 @@ public class ArcDischargerScreen extends AbstractContainerScreen<ArcDischargerMe
                         be.getEnergy(), be.getEffectiveMaxEnergy(), be.getLastMatrixCount())
                 : Component.translatable("gui.ae2lt.arc.discharger.energy",
                         be.getEnergy(), be.getEffectiveMaxEnergy());
-        gui.drawString(font, FittingText.fit(energyLine.getString(), 152, font::width), 12, 59, textColor, false);
+        drawLine(gui, 59, energyLine, textColor);
+        drawLine(gui, 72, Component.translatable("gui.ae2lt.arc.discharger.power",
+                be.getEffectiveMaxPower(), be.getLastTickCost()), textColor);
+        drawLine(gui, 85, Component.translatable("gui.ae2lt.arc.discharger.recharge",
+                be.getLastRecharge(), be.getChargeRate()), textColor);
+        drawLine(gui, 98, Component.translatable("gui.ae2lt.arc.discharger.fe_buffer", be.getFeBuffer()), textColor);
+        drawLine(gui, 111, Component.translatable("gui.ae2lt.arc.discharger.credit", be.getLightningCredit()), textColor);
+        drawLine(gui, 124, Component.translatable(be.isMeOnline()
+                ? "gui.ae2lt.arc.discharger.online" : "gui.ae2lt.arc.discharger.offline"),
+                be.isMeOnline() ? 0xFF166534 : 0xFF92400E);
+        if (be.isMissingFe() || be.isMissingLightning()) {
+            String key = be.isMissingFe() && be.isMissingLightning() ? "missing_both"
+                    : be.isMissingFe() ? "missing_fe" : "missing_lightning";
+            drawLine(gui, 137, Component.translatable("gui.ae2lt.arc.discharger." + key), 0xFF991B1B);
+        } else if (be.getRedstoneMode() == ArcDischargerBlockEntity.RedstoneMode.SINGLE_PULSE) {
+            drawLine(gui, 137, Component.translatable("gui.ae2lt.arc.discharger.pulse_hint",
+                    be.getPulseRemainingTicks()), textColor);
+        }
+    }
 
-        Component powerLine = Component.translatable("gui.ae2lt.arc.discharger.power",
-                be.getEffectiveMaxPower(), be.getChargeRate(), be.getLastTickCost());
-        gui.drawString(font, FittingText.fit(powerLine.getString(), 152, font::width), 12, 72, textColor, false);
-
-        Component footerLine = be.getRedstoneMode() == ArcDischargerBlockEntity.RedstoneMode.SINGLE_PULSE
-                ? Component.translatable("gui.ae2lt.arc.discharger.pulse_hint", be.getPulseRemainingTicks())
-                : Component.translatable("gui.ae2lt.arc.discharger.fe_buffer", be.getFeBuffer());
-        gui.drawString(font, FittingText.fit(footerLine.getString(), 152, font::width), 12, 85, textColor, false);
+    private void drawLine(GuiGraphics gui, int y, Component line, int color) {
+        gui.drawString(font, FittingText.fit(line.getString(), 152, font::width), 12, y, color, false);
     }
 
     @Override
@@ -180,9 +196,10 @@ public class ArcDischargerScreen extends AbstractContainerScreen<ArcDischargerMe
             ArcDischargerBlockEntity.RedstoneMode mode = be != null
                     ? be.getRedstoneMode() : ArcDischargerBlockEntity.RedstoneMode.HIGH;
             Component modeLabel = Component.translatable("gui.ae2lt.arc.redstone." + mode.getSerializedName());
-            return List.of(
-                    Component.translatable("gui.ae2lt.arc.discharger.redstone_btn", modeLabel)
-            );
+            Component modeText = Component.translatable("gui.ae2lt.arc.discharger.redstone_btn", modeLabel);
+            return mode == ArcDischargerBlockEntity.RedstoneMode.SINGLE_PULSE
+                    ? List.of(modeText, Component.translatable("gui.ae2lt.arc.discharger.pulse_hint", be.getPulseRemainingTicks()))
+                    : List.of(modeText);
         }
     }
 }

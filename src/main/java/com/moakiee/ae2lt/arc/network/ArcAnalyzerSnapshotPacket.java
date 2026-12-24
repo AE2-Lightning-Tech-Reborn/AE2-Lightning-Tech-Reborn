@@ -25,6 +25,8 @@ public record ArcAnalyzerSnapshotPacket(
         @Nullable TargetBlockHint targetHint
 ) implements CustomPacketPayload {
 
+    public static final int MAX_RAYS = 64;
+
     public static final Type<ArcAnalyzerSnapshotPacket> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath(AE2LightningTech.MODID, "arc_analyzer_snapshot"));
 
@@ -80,7 +82,7 @@ public record ArcAnalyzerSnapshotPacket(
             BlockPos dischargerPos,
             int energy,
             int effMaxEnergy,
-            int chargeRate,
+            boolean hysteresisLatched,
             int effMaxPower,
             int matrixCount,
             boolean active,
@@ -98,7 +100,7 @@ public record ArcAnalyzerSnapshotPacket(
             buf.writeBlockPos(c.dischargerPos);
             buf.writeVarInt(c.energy);
             buf.writeVarInt(c.effMaxEnergy);
-            buf.writeVarInt(c.chargeRate);
+            buf.writeBoolean(c.hysteresisLatched);
             buf.writeVarInt(c.effMaxPower);
             buf.writeVarInt(c.matrixCount);
             buf.writeBoolean(c.active);
@@ -120,7 +122,7 @@ public record ArcAnalyzerSnapshotPacket(
             BlockPos pos = buf.readBlockPos();
             int energy = buf.readVarInt();
             int maxE = buf.readVarInt();
-            int charge = buf.readVarInt();
+            boolean latched = buf.readBoolean();
             int maxP = buf.readVarInt();
             int mat = buf.readVarInt();
             boolean active = buf.readBoolean();
@@ -131,12 +133,12 @@ public record ArcAnalyzerSnapshotPacket(
             ArcRouteSelector.CircuitStatus status = buf.readEnum(ArcRouteSelector.CircuitStatus.class);
             int dReq = buf.readVarInt();
             int dLim = buf.readVarInt();
-            int rayCount = Math.min(64, Math.max(0, buf.readVarInt()));
+            int rayCount = Math.min(MAX_RAYS, Math.max(0, buf.readVarInt()));
             List<RaySnapshot> rays = new ArrayList<>(rayCount);
             for (int i = 0; i < rayCount; i++) {
                 rays.add(RaySnapshot.read(buf));
             }
-            return new CircuitSnapshot(color, pos, energy, maxE, charge, maxP, mat, active, age, surge, shorted, partial, status, dReq, dLim, rays);
+            return new CircuitSnapshot(color, pos, energy, maxE, latched, maxP, mat, active, age, surge, shorted, partial, status, dReq, dLim, rays);
         }
     }
 

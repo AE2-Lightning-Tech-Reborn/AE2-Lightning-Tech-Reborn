@@ -99,6 +99,9 @@ public final class ArcAnalyzerHudOverlay implements LayeredDraw.Layer {
                             c.dischargerPos().toShortString(), c.energy(), c.effMaxEnergy(), c.effMaxPower(), badge),
                     col, dot));
 
+            if (c.hysteresisLatched()) {
+                rows.add(Row.line(Component.translatable("hud.ae2lt.arc.latched"), 0xFFFDE68A, DOT_AMBER));
+            }
             int shown = 0;
             for (ArcAnalyzerSnapshotPacket.RaySnapshot r : c.rays()) {
                 if (shown >= 2) break;
@@ -112,7 +115,7 @@ public final class ArcAnalyzerHudOverlay implements LayeredDraw.Layer {
                     rows.add(Row.line(
                             Component.translatable("hud.ae2lt.arc.analyzer.ray_open",
                                     Component.translatable(r.fired() ? "hud.ae2lt.arc.fired" : "hud.ae2lt.arc.unselected"),
-                                    r.length(), r.resistance(), r.coldGap(), r.fired() ? r.cost() : 0, deltaHint),
+                                    r.length(), r.resistance(), r.coldGap(), r.cost(), deltaHint),
                             0xFFE2E8F0, DOT_NONE));
                 } else {
                     Component reason = Component.translatable("hud.ae2lt.arc.block_reason."

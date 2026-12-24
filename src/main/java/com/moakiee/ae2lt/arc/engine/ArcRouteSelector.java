@@ -138,11 +138,13 @@ public final class ArcRouteSelector {
 
         boolean hysteresisLatched = false;
         if (!wasCold) {
-            int chosenLen = selected.get(0).length();
-            int chosenRes = selected.get(0).resistance();
+            int longestSelected = 0;
+            for (ArcRayResult path : selected) {
+                longestSelected = Math.max(longestSelected, path.length());
+            }
             for (int i = 0, n = openCandidates.size(); i < n; i++) {
                 ArcRayResult p = openCandidates.get(i);
-                if (p.length() < chosenLen && p.resistance() > chosenRes) {
+                if (p.length() < longestSelected && p.resistance() > minResistance) {
                     hysteresisLatched = true;
                     break;
                 }

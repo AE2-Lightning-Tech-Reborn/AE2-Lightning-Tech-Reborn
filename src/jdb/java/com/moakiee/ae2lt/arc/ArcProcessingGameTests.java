@@ -2,6 +2,7 @@ package com.moakiee.ae2lt.arc;
 
 import appeng.core.definitions.AEBlocks;
 import com.moakiee.ae2lt.arc.block.ArcBlankBlock;
+import com.moakiee.ae2lt.arc.block.ArcDeflectorBlock;
 import com.moakiee.ae2lt.arc.block.ArcElectrodeBlock;
 import com.moakiee.ae2lt.arc.block.ArcPrismBlock;
 import com.moakiee.ae2lt.arc.block.ArcResonantCoreBlock;
@@ -101,6 +102,20 @@ public final class ArcProcessingGameTests {
     private static void placeNeg(GameTestHelper helper, BlockPos rel, Direction facing) {
         helper.getLevel().setBlockAndUpdate(helper.absolutePos(rel),
                 ArcRegistration.ARC_NEGATIVE_ELECTRODE.get().defaultBlockState().setValue(ArcElectrodeBlock.FACING, facing));
+    }
+
+    @GameTest(template = "empty")
+    public static void idleDeflectorFollowsGlobalBeat(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 2, 2));
+        level.setBlockAndUpdate(pos, ArcRegistration.ARC_DEFLECTOR.get().defaultBlockState());
+        var deflector = (ArcDeflectorBlockEntity) level.getBlockEntity(pos);
+        deflector.setSchedule(ArcSchedule.cycle(2, 1 << (int) ((nextManualArcTick + 1) % 2)));
+        stepArc(level);
+        check(!level.getBlockState(pos).getValue(ArcDeflectorBlock.ACTIVE), "Idle mirror stayed lit on straight beat");
+        stepArc(level);
+        check(level.getBlockState(pos).getValue(ArcDeflectorBlock.ACTIVE), "Idle mirror did not light on turning beat");
+        helper.succeed();
     }
 
     @GameTest(template = "empty")

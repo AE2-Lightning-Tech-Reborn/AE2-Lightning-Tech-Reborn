@@ -55,10 +55,16 @@ Observe these **4 wiring rules**:
 
 ## Discharger Parameters & Redstone Modes
 
-Right-click an <ItemLink id="ae2lt:arc_discharger" /> to view its energy bar, peak limit, and left-side redstone mode toggle:
+Right-click an <ItemLink id="ae2lt:arc_discharger" /> to check the last beat's energy use and recharge, FE buffer, lightning credit and ME connection. Use the left sidebar to change redstone mode.
 
-* **Default Ratings**: Capacity `80`, peak power `24/t`, recharge `+12/t` per Arc Tick.
-* **Recharging**: Draws from connected ME High-Voltage Lightning or external FE when available, alongside base electrostatic recharge; world lightning strikes directly refill arc energy.
+A new discharger starts empty. It stores 80 arc energy and can discharge up to 24 per beat. Connect both supplies and let the meter fill before applying redstone.
+
+1. Connect an ME cable with one free channel and store **Extreme High Voltage (EHV) Lightning** on the network. Each unit provides 12 recharge points. Unspent credit stays in the discharger.
+2. Supply **FE** through an energy cable or an adjacent machine. With Applied Flux, the discharger can draw FE from storage on the same ME network after using its local buffer. Every point also costs 1,000 FE.
+3. Every 10 game ticks by default, the machine discharges first and then restores up to 12 points, even when idle. New energy is available on the next beat.
+
+Filling an empty discharger costs 80,000 FE and 7 units of EHV lightning, leaving 4 credits. If the ME connection drops, stored energy can still fire arcs and local FE and credit can still recharge the machine.
+
 * **Redstone Modes**:
   * **Active High** (default): Operates while powered by redstone.
   * **Active Low**: Operates without redstone.

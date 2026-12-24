@@ -26,9 +26,9 @@ All arc circuits evaluate synchronously on a single global clock advancing once 
 
 ## 2. Cold Ignition vs. Sustained Arcing
 
-* **Cold Ignition (circuit did not fire on the previous tick)**: A candidate path may contain at most **2 cold air blocks** (`coldGap ≤ 2`).
-* **Sustained Arcing (circuit fired on the previous tick)**: While uninterrupted, the circuit ignores the `coldGap ≤ 2` restriction and may jump to any open branch on the same circuit up to the maximum length (`32` blocks).
-* **Cells exempt from cold-air count (`cold = 0`)**:
+* **Cold ignition** applies if the circuit did not fire on the previous beat. A path can contain up to two cold cells. Air and deflectors each count as one cold cell unless ionized.
+* **Sustained arcing** lets a circuit that fired on the previous beat switch to an open branch with more than two cold cells.
+* **Cells exempt from the cold count**
   1. Cells ionized by an arc on the immediately preceding Arc Tick (1-tick afterglow).
   2. <ItemLink id="ae2lt:ionized_alloy_blank" /> (T1 blank).
   3. <ItemLink id="ae2lt:phase_core_block" /> (T3 product) and its **6 direct neighbors** (permanent ionization).
@@ -54,7 +54,7 @@ Each beat, the discharger traces the available paths and picks the lowest total 
 
 ## 4. Length Tiers & Surge Pulse (`1–4` Ticks)
 
-Arc length `L` is the number of blocks traversed between Positive and Negative Electrodes (excluding both electrodes; maximum `32`):
+The arc must reach the negative electrode within 32 steps from the positive electrode. Arc length `L` counts the blocks between the electrodes, including turns and excluding both endpoints. The maximum length is 31 blocks.
 
 | Length Range | Tier | Role |
 | :---: | --- | --- |

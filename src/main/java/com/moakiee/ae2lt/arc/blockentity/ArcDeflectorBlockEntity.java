@@ -28,6 +28,24 @@ public class ArcDeflectorBlockEntity extends BlockEntity implements MenuProvider
         super(ArcRegistration.ARC_DEFLECTOR_BE.get(), pos, state);
     }
 
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        ArcTopologyHooks.notifyDeflectorPresence(level, worldPosition, true);
+    }
+
+    @Override
+    public void setRemoved() {
+        super.setRemoved();
+        ArcTopologyHooks.notifyDeflectorPresence(level, worldPosition, false);
+    }
+
+    @Override
+    public void onChunkUnloaded() {
+        super.onChunkUnloaded();
+        ArcTopologyHooks.notifyDeflectorPresence(level, worldPosition, false);
+    }
+
     public ArcSchedule getSchedule() {
         return schedule;
     }
@@ -40,9 +58,6 @@ public class ArcDeflectorBlockEntity extends BlockEntity implements MenuProvider
         this.schedule = new ArcSchedule(safeMode, safePeriod, safeMask, 0L);
         setChanged();
         syncToClient();
-        if (level != null) {
-            ArcTopologyHooks.notifyBlockChanged(level, worldPosition);
-        }
     }
 
     public ArcPrismKind getMirror() {

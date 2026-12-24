@@ -19,8 +19,11 @@ import com.moakiee.ae2lt.arc.engine.ArcRouteSelector;
 import com.moakiee.ae2lt.arc.engine.ArcSchedule;
 import com.moakiee.ae2lt.arc.engine.ArcTransitionOutcome;
 import com.moakiee.ae2lt.arc.item.ArcAnalyzerBindings;
+import com.moakiee.ae2lt.arc.network.ArcAnalyzerSnapshotPacket;
+import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.Test;
 
@@ -358,6 +361,37 @@ class ArcAdversarialAndEdgeCaseTest {
 
         SimulationResult sim = ArcBoardSimulator.simulate(board, 1);
         assertEquals(1, sim.frames().get(0).blockedPistons());
+    }
+
+    @Test
+    void hotPathHintSurvivesEitherOrderOfAnUnequalLengthTie() {
+        var shortPath = fakeOpenRay(0, 0, 4, 8, 4, 0);
+        var longPath = fakeOpenRay(1, 0, 8, 8, 0, 1);
+        var bypass = fakeOpenRay(2, 0, 6, 12, 6, 0);
+        for (var paths : List.of(List.of(shortPath, longPath, bypass), List.of(longPath, shortPath, bypass))) {
+            var result = ArcRouteSelector.selectAndPay(false, true, true, paths, true, 0, 1, 24, 24);
+            assertEquals(12, result.totalCost());
+            assertTrue(result.hysteresisLatched());
+        }
+    }
+
+    @Test
+    void analyzerCodecPreservesTurnOrderAndActualPayment() {
+        var ray = new ArcAnalyzerSnapshotPacket.RaySnapshot(true, 12, 14, 2, 12, true, "E→N N→U",
+                ArcBlockReason.NONE, BlockPos.ZERO, List.of(BlockPos.ZERO, BlockPos.ZERO.east()));
+        var idle = new ArcAnalyzerSnapshotPacket.RaySnapshot(true, 8, 16, 8, 0, false, "E→E",
+                ArcBlockReason.NONE, BlockPos.ZERO, List.of());
+        var circuit = new ArcAnalyzerSnapshotPacket.CircuitSnapshot(0, BlockPos.ZERO, 68, 80, true, 24,
+                0, true, 1, true, false, false, ArcRouteSelector.CircuitStatus.FIRING, 12, 24, List.of(ray, idle));
+        var packet = new ArcAnalyzerSnapshotPacket(12, true, List.of(circuit), null);
+        var buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            ArcAnalyzerSnapshotPacket.STREAM_CODEC.encode(buffer, packet);
+            assertEquals(packet, ArcAnalyzerSnapshotPacket.STREAM_CODEC.decode(buffer));
+            assertEquals(0, buffer.readableBytes());
+        } finally {
+            buffer.release();
+        }
     }
 
     @Test

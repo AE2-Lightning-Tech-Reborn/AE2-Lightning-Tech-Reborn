@@ -248,6 +248,12 @@ class ArcEngineRulesTest {
         var lRay = ArcBoardSimulator.traceRay3D(longBoard, 1, 0, 1, ArcDirection.E, 0, lItems, lIon, lPis, lConn.owner(), 0);
         assertFalse(lRay.valid());
         assertEquals(ArcBlockReason.MAX_RAY_STEPS, lRay.blockReason());
+        longBoard.setBlock(33, 0, 1, StaticBlock.neg(ArcDirection.W));
+        lConn = ArcBoardSimulator.solveConnectivity(longBoard, lItems);
+        var lastStep = ArcBoardSimulator.traceRay3D(longBoard, 1, 0, 1, ArcDirection.E, 0,
+                lItems, lIon, lPis, lConn.owner(), 0);
+        assertTrue(lastStep.valid());
+        assertEquals(31, lastStep.cost());
 
         // 3. Perpendicular prism side hit (E hitting ZU prism in ZY plane)
         Board sideBoard = new Board(1, 6, 3)

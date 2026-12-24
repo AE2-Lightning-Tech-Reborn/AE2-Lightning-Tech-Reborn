@@ -2,6 +2,7 @@ package com.moakiee.ae2lt.arc.block;
 
 import com.moakiee.ae2lt.arc.blockentity.ArcDeflectorBlockEntity;
 import com.moakiee.ae2lt.arc.item.ArcAnalyzerItem;
+import com.moakiee.ae2lt.arc.world.ArcTopologyHooks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -33,6 +34,14 @@ public class ArcDeflectorBlock extends ArcTopologyBlock implements EntityBlock {
     @Override
     public @Nullable BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         return new ArcDeflectorBlockEntity(pos, state);
+    }
+
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        super.onPlace(state, level, pos, oldState, movedByPiston);
+        if (!oldState.is(this)) {
+            ArcTopologyHooks.notifyDeflectorPresence(level, pos, true);
+        }
     }
 
     @Override

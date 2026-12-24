@@ -16,6 +16,7 @@ public final class ArcTopologyHooks {
         void onDischargerUnloaded(ServerLevel level, BlockPos pos);
         void onSequencerLoaded(ServerLevel level, BlockPos pos);
         void onSequencerUnloaded(ServerLevel level, BlockPos pos);
+        void onDeflectorPresenceChanged(ServerLevel level, BlockPos pos, boolean loaded);
         void onCatalystAdded(ServerLevel level, BlockPos pos);
         void onCatalystRemoved(ServerLevel level, BlockPos pos);
         void onBlankRemoved(ServerLevel level, BlockPos pos);
@@ -73,6 +74,13 @@ public final class ArcTopologyHooks {
             if (l != null) {
                 l.onSequencerUnloaded(serverLevel, pos);
             }
+        }
+    }
+
+    public static void notifyDeflectorPresence(Level level, BlockPos pos, boolean loaded) {
+        Listener l = listener;
+        if (level instanceof ServerLevel serverLevel && l != null) {
+            l.onDeflectorPresenceChanged(serverLevel, pos, loaded);
         }
     }
 

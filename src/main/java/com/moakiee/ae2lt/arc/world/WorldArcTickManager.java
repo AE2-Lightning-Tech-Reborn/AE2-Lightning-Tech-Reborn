@@ -10,6 +10,7 @@ import com.moakiee.ae2lt.arc.block.ArcDischargerBlock;
 import com.moakiee.ae2lt.arc.block.ArcElectrodeBlock;
 import com.moakiee.ae2lt.arc.block.ArcPrismBlock;
 import com.moakiee.ae2lt.arc.block.ProgrammableElectrodeBlock;
+import com.moakiee.ae2lt.arc.blockentity.ArcDeflectorBlockEntity;
 import com.moakiee.ae2lt.arc.blockentity.ArcDischargerBlockEntity;
 import com.moakiee.ae2lt.arc.blockentity.ArcSequencerBlockEntity;
 import com.moakiee.ae2lt.arc.blockentity.ProgrammableElectrodeBlockEntity;
@@ -117,6 +118,7 @@ public final class WorldArcTickManager {
                 DimensionState dim = DIMENSIONS.get(level.dimension());
                 if (dim != null) {
                     dim.loadedDischargers.remove(pos.asLong());
+                    dim.lastTraces.remove(pos.asLong());
                     dim.topologyDirtyAll = true;
                 }
             }
@@ -131,6 +133,16 @@ public final class WorldArcTickManager {
                 DimensionState dim = DIMENSIONS.get(level.dimension());
                 if (dim != null) {
                     dim.loadedSequencers.remove(pos.asLong());
+                }
+            }
+
+            @Override
+            public void onDeflectorPresenceChanged(ServerLevel level, BlockPos pos, boolean loaded) {
+                if (loaded) {
+                    getOrCreate(level).loadedDeflectors.add(pos.asLong());
+                } else {
+                    DimensionState dim = DIMENSIONS.get(level.dimension());
+                    if (dim != null) dim.loadedDeflectors.remove(pos.asLong());
                 }
             }
 
@@ -305,21 +317,16 @@ public final class WorldArcTickManager {
                 }
                 long key = dPos.asLong();
                 CircuitNetwork net = dim.networks.get(key);
-                List<ArcAnalyzerSnapshotPacket.RaySnapshot> raySnaps = new ArrayList<>();
-                if (net != null && !net.shorted) {
-                    for (ArcRayResult ray : net.lastRays) {
-                        raySnaps.add(toRaySnapshot(ray, net.lastFired.contains(ray)));
-                    }
-                }
                 int matCount = net != null ? net.matrixCount : be.getLastMatrixCount();
                 boolean shorted = net != null ? net.shorted : be.isLastShorted();
+                CircuitTrace trace = shorted ? null : dim.lastTraces.get(key);
                 boolean partial = net != null ? net.partialUnloaded : be.isLastPartialUnloaded();
                 circuitSnaps.add(new ArcAnalyzerSnapshotPacket.CircuitSnapshot(
                         i,
                         dPos,
                         be.getEnergy(),
                         be.getEffectiveMaxEnergy(matCount),
-                        be.getChargeRate(),
+                        trace != null && trace.selection().hysteresisLatched(),
                         be.getEffectiveMaxPower(matCount),
                         matCount,
                         be.isArcActive(),
@@ -330,7 +337,7 @@ public final class WorldArcTickManager {
                         be.getLastStatus(),
                         be.getLastDetailRequired(),
                         be.getLastDetailLimit(),
-                        raySnaps
+                        trace == null ? List.of() : trace.snapshots()
                 ));
             }
         }
@@ -394,7 +401,7 @@ public final class WorldArcTickManager {
                 r.length(),
                 r.resistance(),
                 r.coldGapCount(),
-                r.cost(),
+                fired ? r.cost() : 0,
                 fired,
                 directions.toString(),
                 r.blockReason(),
@@ -430,15 +437,31 @@ public final class WorldArcTickManager {
     private record PendingTransform(long posLong, BlockState newState, ArcTransitionOutcome outcome, ArcProcessingRecipe recipe) {
     }
 
+    // Conductive products can trigger a topology rebuild between settlement and the HUD query.
+    record CircuitTrace(List<ArcRayResult> rays, ArcRouteSelector.SelectionResult selection) {
+        List<ArcAnalyzerSnapshotPacket.RaySnapshot> snapshots() {
+            int limit = Math.min(rays.size(), ArcAnalyzerSnapshotPacket.MAX_RAYS);
+            var result = new ArrayList<ArcAnalyzerSnapshotPacket.RaySnapshot>(limit);
+            // The HUD shows only the first two paths. Preserve paid branches before trimming.
+            for (ArcRayResult ray : selection.firedPaths()) {
+                if (result.size() == limit) return result;
+                result.add(toRaySnapshot(ray, true));
+            }
+            for (ArcRayResult ray : rays) {
+                if (result.size() == limit) break;
+                if (!selection.firedPaths().contains(ray)) result.add(toRaySnapshot(ray, false));
+            }
+            return result;
+        }
+    }
+
     private static final class CircuitNetwork {
         final long dischargerPosLong;
         final LongOpenHashSet nodes = new LongOpenHashSet();
         final List<BlockPos> posElectrodes = new ArrayList<>();
         final List<BlockPos> progElectrodes = new ArrayList<>();
         final List<BlockPos> negElectrodes = new ArrayList<>();
-        // Preserve the pre-discharge ionization and actual selection for analyzer queries.
-        List<ArcRayResult> lastRays = List.of();
-        List<ArcRayResult> lastFired = List.of();
+        List<ArcRayResult> rays = List.of();
         int matrixCount;
         boolean shorted;
         boolean partialUnloaded;
@@ -470,9 +493,11 @@ public final class WorldArcTickManager {
     private static final class DimensionState {
         final LongOpenHashSet loadedDischargers = new LongOpenHashSet();
         final LongOpenHashSet loadedSequencers = new LongOpenHashSet();
+        final LongOpenHashSet loadedDeflectors = new LongOpenHashSet();
         final Long2ObjectOpenHashMap<CircuitNetwork> networks = new Long2ObjectOpenHashMap<>();
         final Long2LongOpenHashMap nodeOwner = new Long2LongOpenHashMap();
         final LongOpenHashSet arcIonized = new LongOpenHashSet();
+        final Long2ObjectOpenHashMap<CircuitTrace> lastTraces = new Long2ObjectOpenHashMap<>();
         final Long2ObjectOpenHashMap<BlankDiag> lastBlankDiagnostics = new Long2ObjectOpenHashMap<>();
 
         // Reusable zero-GC scratch structures for raycasting and BFS
@@ -825,6 +850,7 @@ public final class WorldArcTickManager {
                 return;
             }
             lastSettledArcTick = arcTick;
+            lastTraces.clear();
 
             // Phase 0: Advance loaded Arc Sequencers (vanilla redstone emitters)
             if (!loadedSequencers.isEmpty()) {
@@ -834,6 +860,18 @@ public final class WorldArcTickManager {
                     if (level.isLoaded(scratchPos) && level.getBlockEntity(scratchPos) instanceof ArcSequencerBlockEntity seq) {
                         seq.advanceArcTick(arcTick);
                     }
+                }
+            }
+
+            // A mirror follows its schedule even when an upstream turn diverts the beam.
+            for (long key : loadedDeflectors.toLongArray()) {
+                scratchPos.set(key);
+                if (!level.isLoaded(scratchPos)
+                        || !(level.getBlockEntity(scratchPos) instanceof ArcDeflectorBlockEntity deflector)) continue;
+                BlockState state = deflector.getBlockState();
+                boolean active = deflector.activeMirror(arcTick) != null;
+                if (state.getValue(ArcDeflectorBlock.ACTIVE) != active) {
+                    level.setBlock(deflector.getBlockPos(), state.setValue(ArcDeflectorBlock.ACTIVE, active), Block.UPDATE_CLIENTS);
                 }
             }
 
@@ -885,24 +923,13 @@ public final class WorldArcTickManager {
                     }
 
                     List<ArcRayResult> allRays = traceAllElectrodes(level, net, recipes, effectiveIonized, arcTick);
-                    net.lastRays = allRays;
+                    net.rays = allRays;
                     dischargerHasAnyElectrode[idx] = !allRays.isEmpty();
                     if (!allRays.isEmpty()) {
                         List<ArcRayResult> open = new ArrayList<>(allRays.size());
                         for (ArcRayResult r : allRays) {
                             if (r.valid()) {
                                 open.add(r);
-                            }
-                            for (ArcRayStep s : r.steps()) {
-                                if (s.kind() == ArcRayStep.StepKind.DEFLECTOR_ON || s.kind() == ArcRayStep.StepKind.DEFLECTOR_OFF) {
-                                    scratchPos.set(s.x(), s.y(), s.z());
-                                    BlockState defSt = level.getBlockState(scratchPos);
-                                    boolean wantOn = s.kind() == ArcRayStep.StepKind.DEFLECTOR_ON;
-                                    if (defSt.getBlock() instanceof ArcDeflectorBlock
-                                            && defSt.getValue(ArcDeflectorBlock.ACTIVE) != wantOn) {
-                                        pendingVisualUpdates.put(scratchPos.asLong(), defSt.setValue(ArcDeflectorBlock.ACTIVE, wantOn));
-                                    }
-                                }
                             }
                         }
                         dischargerOpenPaths[idx] = open;
@@ -958,7 +985,9 @@ public final class WorldArcTickManager {
                 be.applyTickSettlement(sel, matCount, shorted, partialUnloaded);
                 queueDischargerVisualState(level, dPos, sel.nextActive(), sel.surge(), shorted, pendingVisualUpdates);
                 if (net != null) {
-                    net.lastFired = sel.firedPaths();
+                    if (!net.shorted && !net.rays.isEmpty()) {
+                        lastTraces.put(dLong, new CircuitTrace(net.rays, sel));
+                    }
                     queueConductiveVisualStates(level, net, sel.status() == ArcRouteSelector.CircuitStatus.FIRING, pendingVisualUpdates);
                 }
 

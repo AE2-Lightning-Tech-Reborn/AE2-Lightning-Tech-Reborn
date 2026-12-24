@@ -84,7 +84,7 @@ public final class ArcWorldRenderer {
                 for (ArcAnalyzerSnapshotPacket.RaySnapshot ray : circuit.rays()) {
                     List<BlockPos> pts = ray.points();
                     if (pts.size() >= 2) {
-                        float alpha = ray.valid() ? 0.65F : 0.45F;
+                        float alpha = ray.fired() ? 0.85F : ray.valid() ? 0.35F : 0.55F;
                         float rr = ray.valid() ? r : 1.0F;
                         float gg = ray.valid() ? g : 0.35F;
                         float bb = ray.valid() ? b : 0.35F;
