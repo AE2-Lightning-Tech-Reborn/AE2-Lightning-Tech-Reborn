@@ -10,9 +10,9 @@ item_ids:
   - ae2lt:phase_crystal_block
   - ae2lt:phase_core_blank
   - ae2lt:phase_core_block
-  - ae2lt:resonant_blank
-  - ae2lt:resonant_core_block
-  - ae2lt:scorched_resonant_blank
+  - ae2lt:firmament_arc_blank
+  - ae2lt:firmament_arc_core_block
+  - ae2lt:scorched_firmament_arc_blank
   - ae2lt:celestial_blank
   - ae2lt:celestial_singularity_core_block
   - ae2lt:scorched_celestial_blank
@@ -66,7 +66,7 @@ item_ids:
 
 ## T4 & T5：两阶段热态预热与锁相机制
 
-<ItemLink id="ae2lt:resonant_blank" /> 与 <ItemLink id="ae2lt:celestial_blank" /> 拥有内部热态，必须先温和预热、再高能锁相：
+<ItemLink id="ae2lt:firmament_arc_blank" /> 与 <ItemLink id="ae2lt:celestial_blank" /> 拥有内部热态，必须先温和预热、再高能锁相：
 
 1. **阶段 A — 温弧预热**：用**单轴温弧（`L = 4–8` 格）**连续击中 **2 拍**。
    * 仅打 1 拍就中断时，预热进度归零。
@@ -74,11 +74,11 @@ item_ids:
    * 保温窗口内若再次受到合法温弧击中，保温倒计时会刷新回满；超时冷却后退回冷态。
 2. **阶段 B — 高能长弧锁相**：在激发态保温窗口内切换为 **`L ≥ 12`** 高能长弧完成锁相。
 
-### T4：谐振相变核心
+### T4：穹弧核心
 
-<RecipeFor id="ae2lt:resonant_blank" />
+<RecipeFor id="ae2lt:firmament_arc_blank" />
 
-* **锁相条件**：激发态下受到任意**单轴 `L ≥ 12`** 长弧击中一次即成型为 <ItemLink id="ae2lt:resonant_core_block" />。
+* **锁相条件**：激发态下受到任意**单轴 `L ≥ 12`** 长弧击中一次即成型为 <ItemLink id="ae2lt:firmament_arc_core_block" />。
 * **成品极化规律**：成品是一块**相变折弧棱镜**，其朝向由锁相轴决定——**X 轴 → `/`**、**Z 轴 → `\`**、**Y 轴 → `X↗`**。
 
 ### T5：天体奇点核心
@@ -94,7 +94,7 @@ item_ids:
 
 ## 失谐废块与 100% 退火复原
 
-在**冷态**（尚未完成 2 拍温弧预热）下，如果 <ItemLink id="ae2lt:resonant_blank" /> 或 <ItemLink id="ae2lt:celestial_blank" /> 遭到 `L ≥ 12` 长弧或多轴击中，会立即冷淬为 <ItemLink id="ae2lt:scorched_resonant_blank" /> 或 <ItemLink id="ae2lt:scorched_celestial_blank" />：
+在**冷态**（尚未完成 2 拍温弧预热）下，如果 <ItemLink id="ae2lt:firmament_arc_blank" /> 或 <ItemLink id="ae2lt:celestial_blank" /> 遭到 `L ≥ 12` 长弧或多轴击中，会立即冷淬为 <ItemLink id="ae2lt:scorched_firmament_arc_blank" /> 或 <ItemLink id="ae2lt:scorched_celestial_blank" />：
 
 * 失谐废块表现为**永久绝缘体**，会卡停当前光路以提示时序异常。
 * 将失谐废块挖下后放进熔炉或高炉烧制，即可 **100% 退火还原为原粗坯**，不会造成任何原料永久损失。

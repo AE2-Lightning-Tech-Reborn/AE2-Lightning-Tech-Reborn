@@ -12,7 +12,7 @@ import com.moakiee.ae2lt.arc.block.ArcElectrodeBlock;
 import com.moakiee.ae2lt.arc.block.ArcInsulatorBlock;
 import com.moakiee.ae2lt.arc.block.ArcPrismBlock;
 import com.moakiee.ae2lt.arc.block.ArcProductBlock;
-import com.moakiee.ae2lt.arc.block.ArcResonantCoreBlock;
+import com.moakiee.ae2lt.arc.block.ArcFirmamentCoreBlock;
 import com.moakiee.ae2lt.arc.block.ArcScorchedBlock;
 import com.moakiee.ae2lt.arc.block.ArcSequencerBlock;
 import com.moakiee.ae2lt.arc.block.InstantDischargeMatrixBlock;
@@ -117,7 +117,7 @@ public final class ArcRegistration {
     public static final DeferredBlock<ArcBlankBlock> PHASE_CORE_BLANK = registerBlock("phase_core_blank",
             () -> new ArcBlankBlock(crystalProps(3.0F, 8.0F), false));
 
-    public static final DeferredBlock<ArcBlankBlock> RESONANT_BLANK = registerBlock("resonant_blank",
+    public static final DeferredBlock<ArcBlankBlock> FIRMAMENT_ARC_BLANK = registerBlock("firmament_arc_blank",
             () -> new ArcBlankBlock(crystalProps(3.5F, 10.0F)
                     .lightLevel(s -> s.getValue(ArcBlankBlock.HEAT) * 6), true));
 
@@ -135,14 +135,14 @@ public final class ArcRegistration {
     public static final DeferredBlock<ArcProductBlock> PHASE_CORE_BLOCK = registerBlock("phase_core_block",
             () -> new ArcProductBlock(crystalProps(4.5F, 14.0F).lightLevel(s -> 12), ArcProductBehavior.IONIZING_CATALYST));
 
-    public static final DeferredBlock<ArcResonantCoreBlock> RESONANT_CORE_BLOCK = registerBlock("resonant_core_block",
-            () -> new ArcResonantCoreBlock(crystalProps(4.5F, 14.0F).lightLevel(s -> 10)));
+    public static final DeferredBlock<ArcFirmamentCoreBlock> FIRMAMENT_ARC_CORE_BLOCK = registerBlock("firmament_arc_core_block",
+            () -> new ArcFirmamentCoreBlock(crystalProps(4.5F, 14.0F).lightLevel(s -> 10)));
 
     public static final DeferredBlock<ArcProductBlock> CELESTIAL_SINGULARITY_CORE_BLOCK = registerBlock("celestial_singularity_core_block",
             () -> new ArcProductBlock(crystalProps(5.5F, 20.0F).lightLevel(s -> 15), ArcProductBehavior.INSULATOR));
 
     // --- Scorched detuned waste blocks (recoverable 100% via annealing) ---
-    public static final DeferredBlock<ArcScorchedBlock> SCORCHED_RESONANT_BLANK = registerBlock("scorched_resonant_blank",
+    public static final DeferredBlock<ArcScorchedBlock> SCORCHED_FIRMAMENT_ARC_BLANK = registerBlock("scorched_firmament_arc_blank",
             () -> new ArcScorchedBlock(BlockBehaviour.Properties.of()
                     .strength(3.0F, 6.0F).sound(SoundType.BASALT).requiresCorrectToolForDrops()));
 
@@ -214,9 +214,9 @@ public final class ArcRegistration {
         output.accept(PHASE_CRYSTAL_BLOCK);
         output.accept(PHASE_CORE_BLANK);
         output.accept(PHASE_CORE_BLOCK);
-        output.accept(RESONANT_BLANK);
-        output.accept(RESONANT_CORE_BLOCK);
-        output.accept(SCORCHED_RESONANT_BLANK);
+        output.accept(FIRMAMENT_ARC_BLANK);
+        output.accept(FIRMAMENT_ARC_CORE_BLOCK);
+        output.accept(SCORCHED_FIRMAMENT_ARC_BLANK);
         output.accept(CELESTIAL_BLANK);
         output.accept(CELESTIAL_SINGULARITY_CORE_BLOCK);
         output.accept(SCORCHED_CELESTIAL_BLANK);
@@ -227,9 +227,9 @@ public final class ArcRegistration {
                 ARC_DISCHARGER, ARC_CONDUCTOR, ARC_POSITIVE_ELECTRODE, ARC_NEGATIVE_ELECTRODE,
                 ARC_INSULATOR, ARC_PRISM, ARC_HIGH_RESISTANCE_LATTICE, ARC_SEQUENCER,
                 PROGRAMMABLE_ARC_ELECTRODE, ARC_DEFLECTOR, INSTANT_DISCHARGE_MATRIX,
-                IONIZED_ALLOY_BLANK, PHASE_CRYSTAL_BLANK, PHASE_CORE_BLANK, RESONANT_BLANK, CELESTIAL_BLANK,
-                IONIZED_ALLOY_BLOCK, PHASE_CRYSTAL_BLOCK, PHASE_CORE_BLOCK, RESONANT_CORE_BLOCK, CELESTIAL_SINGULARITY_CORE_BLOCK,
-                SCORCHED_RESONANT_BLANK, SCORCHED_CELESTIAL_BLANK
+                IONIZED_ALLOY_BLANK, PHASE_CRYSTAL_BLANK, PHASE_CORE_BLANK, FIRMAMENT_ARC_BLANK, CELESTIAL_BLANK,
+                IONIZED_ALLOY_BLOCK, PHASE_CRYSTAL_BLOCK, PHASE_CORE_BLOCK, FIRMAMENT_ARC_CORE_BLOCK, CELESTIAL_SINGULARITY_CORE_BLOCK,
+                SCORCHED_FIRMAMENT_ARC_BLANK, SCORCHED_CELESTIAL_BLANK
         );
     }
 

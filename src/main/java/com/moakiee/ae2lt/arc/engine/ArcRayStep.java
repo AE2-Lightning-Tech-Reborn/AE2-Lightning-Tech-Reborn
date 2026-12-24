@@ -34,7 +34,7 @@ public record ArcRayStep(
         ALLOY_BRIDGE,
         CORE_CATALYST,
         PRISM,
-        RESONANT_PRISM,
+        PHASE_PRISM,
         BALLAST,
         DEFLECTOR_ON,
         DEFLECTOR_OFF
@@ -47,7 +47,7 @@ public record ArcRayStep(
     public boolean ionizesAndHits() {
         return switch (kind) {
             case AIR, BLANK, ALLOY_BRIDGE, CORE_CATALYST, DEFLECTOR_ON, DEFLECTOR_OFF -> true;
-            case PRISM, RESONANT_PRISM, BALLAST -> false;
+            case PRISM, PHASE_PRISM, BALLAST -> false;
         };
     }
 }

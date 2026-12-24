@@ -9,7 +9,7 @@ public enum ArcProductBehavior implements StringRepresentable {
     CONDUCTOR_BRIDGE("conductor_bridge"),
     INSULATOR("insulator"),
     IONIZING_CATALYST("ionizing_catalyst"),
-    RESONANT_PRISM("resonant_prism");
+    PHASE_PRISM("phase_prism");
 
     private final String serializedName;
 

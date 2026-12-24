@@ -408,16 +408,16 @@ public final class ArcBoardSimulator {
                 if (behavior == ArcProductBehavior.INSULATOR) {
                     return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.PRODUCT_INSULATOR);
                 }
-                if (behavior == ArcProductBehavior.RESONANT_PRISM) {
+                if (behavior == ArcProductBehavior.PHASE_PRISM) {
                     ArcPrismKind pk = item.productPrismKind() != null ? item.productPrismKind() : ArcPrismKind.SLASH;
                     if (bounces >= ArcConstants.MAX_PRISM_BOUNCES) {
                         return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.MAX_PRISM_BOUNCES);
                     }
                     ArcDirection outDir = pk.reflect(dir);
                     if (outDir == null) {
-                        return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.RESONANT_PRISM_SIDE_BLOCKED);
+                        return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.PHASE_PRISM_SIDE_BLOCKED);
                     }
-                    steps.add(new ArcRayStep(cx, cy, cz, dir, outDir, dir.axis(), ArcRayStep.StepKind.RESONANT_PRISM, pk, false,
+                    steps.add(new ArcRayStep(cx, cy, cz, dir, outDir, dir.axis(), ArcRayStep.StepKind.PHASE_PRISM, pk, false,
                             ArcConstants.RESISTANCE_COLD, 1));
                     dir = outDir;
                     bounces++;
@@ -774,7 +774,7 @@ public final class ArcBoardSimulator {
                         if (hits == null) hits = Collections.emptyList();
                         ArcTransitionOutcome out = ArcRecipeEvaluator.evaluate(it.rule(), it.blankState(), hits, maxAxes);
                         switch (out.kind()) {
-                            case FORMED_PRODUCT -> nextItems[y][z][x] = DynamicItem.product(it.rule(), out.resonantPrismKind());
+                            case FORMED_PRODUCT -> nextItems[y][z][x] = DynamicItem.product(it.rule(), out.phasePrismKind());
                             case SCORCHED -> {
                                 nextItems[y][z][x] = DynamicItem.scorched(it.rule());
                                 totalScorched++;
@@ -1175,7 +1175,7 @@ public final class ArcBoardSimulator {
                 ArcTransitionOutcome out = ArcRecipeEvaluator.evaluate(it.rule(), it.blankState(), hits, maxAxes);
                 switch (out.kind()) {
                     case FORMED_PRODUCT -> {
-                        items[y][z][x] = DynamicItem.product(it.rule(), out.resonantPrismKind());
+                        items[y][z][x] = DynamicItem.product(it.rule(), out.phasePrismKind());
                         isTrackedBlank[flatKey] = false;
                         if (it.rule().productBehavior() == ArcProductBehavior.CONDUCTOR_BRIDGE) {
                             connectivityDirty = true;

@@ -19,7 +19,7 @@ navigation:
   <ItemIcon id="ae2lt:ionized_alloy_block" />
   <ItemIcon id="ae2lt:phase_crystal_block" />
   <ItemIcon id="ae2lt:phase_core_block" />
-  <ItemIcon id="ae2lt:resonant_core_block" />
+  <ItemIcon id="ae2lt:firmament_arc_core_block" />
   <ItemIcon id="ae2lt:celestial_singularity_core_block" />
 </ItemGrid>
 
@@ -42,5 +42,5 @@ navigation:
 | **T1** | <ItemLink id="ae2lt:ionized_alloy_block" /> | 弧长 `L ≥ 4`（温弧及以上）；其粗坯不算冷空气 | **金属导体桥（`R = 1`）** — 6 邻格导电且低阻透弧 |
 | **T2** | <ItemLink id="ae2lt:phase_crystal_block" /> | **过载脉冲（1～4 刻）** + 高能长弧（`L ≥ 12`） | **绝对绝缘体** — 永久阻断经过它的电弧光路 |
 | **T3** | <ItemLink id="ae2lt:phase_core_block" /> | **正交双轴**同刻高能长弧（`L ≥ 12`） | **永久电离触媒** — 自身及 6 邻格永久 `R = 1`、`0` 冷空气 |
-| **T4** | <ItemLink id="ae2lt:resonant_core_block" /> | 单轴温弧（`4–8`）预热 `2` 拍 → 单轴长弧（`L ≥ 12`）锁相 | **相变折弧棱镜** — 依锁相轴极化为 90° 偏折棱镜（`X→/`、`Z→\`、`Y→X↗`） |
+| **T4** | <ItemLink id="ae2lt:firmament_arc_core_block" /> | 单轴温弧（`4–8`）预热 `2` 拍 → 单轴长弧（`L ≥ 12`）锁相 | **相变折弧棱镜** — 依锁相轴极化为 90° 偏折棱镜（`X→/`、`Z→\`、`Y→X↗`） |
 | **T5** | <ItemLink id="ae2lt:celestial_singularity_core_block" /> | 单轴温弧（`4–8`）预热 `2` 拍 → **X / Y / Z 三轴**长弧（`L ≥ 12`）锁相 | **奇点绝缘体** — 终局高阶相变产物 |

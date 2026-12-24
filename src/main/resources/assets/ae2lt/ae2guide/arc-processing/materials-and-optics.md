@@ -10,9 +10,9 @@ item_ids:
   - ae2lt:phase_crystal_block
   - ae2lt:phase_core_blank
   - ae2lt:phase_core_block
-  - ae2lt:resonant_blank
-  - ae2lt:resonant_core_block
-  - ae2lt:scorched_resonant_blank
+  - ae2lt:firmament_arc_blank
+  - ae2lt:firmament_arc_core_block
+  - ae2lt:scorched_firmament_arc_blank
   - ae2lt:celestial_blank
   - ae2lt:celestial_singularity_core_block
   - ae2lt:scorched_celestial_blank
@@ -66,7 +66,7 @@ This section documents Arc Prism optical rules alongside the exact transformatio
 
 ## T4 & T5: Two-Stage Preheat & Lock-In
 
-<ItemLink id="ae2lt:resonant_blank" /> and <ItemLink id="ae2lt:celestial_blank" /> track internal thermal state and require gentle preheating before high-energy lock-in:
+<ItemLink id="ae2lt:firmament_arc_blank" /> and <ItemLink id="ae2lt:celestial_blank" /> track internal thermal state and require gentle preheating before high-energy lock-in:
 
 1. **Stage A — Warm Preheat**: Strike with a **single-axis Warm Arc (`L = 4–8`)** for **2 consecutive ticks**.
    * Interrupting after 1 tick resets preheat progress to `0`.
@@ -74,11 +74,11 @@ This section documents Arc Prism optical rules alongside the exact transformatio
    * Additional Warm Arc hits during the hold window refresh the timer; letting the window expire cools the blank back to cold.
 2. **Stage B — High-Energy Lock-In**: Strike with **`L ≥ 12`** during the Excited hold window.
 
-### T4: Resonant Core Block
+### T4: Firmament Arc Core
 
-<RecipeFor id="ae2lt:resonant_blank" />
+<RecipeFor id="ae2lt:firmament_arc_blank" />
 
-* **Lock-In**: A single **`L ≥ 12`** hit along any one axis during the Excited window forms <ItemLink id="ae2lt:resonant_core_block" />.
+* **Lock-In**: A single **`L ≥ 12`** hit along any one axis during the Excited window forms <ItemLink id="ae2lt:firmament_arc_core_block" />.
 * **Polarization**: The formed block acts as a **Phase Prism** oriented by its lock-in axis — **`X → /`**, **`Z → \`**, **`Y → X↗`**.
 
 ### T5: Celestial Singularity Core Block
@@ -94,7 +94,7 @@ This section documents Arc Prism optical rules alongside the exact transformatio
 
 ## Scorched Waste & 100% Annealing
 
-Striking a **cold** (unpreheated) <ItemLink id="ae2lt:resonant_blank" /> or <ItemLink id="ae2lt:celestial_blank" /> with a `L ≥ 12` arc or multiple simultaneous axes cold-quenches it into <ItemLink id="ae2lt:scorched_resonant_blank" /> or <ItemLink id="ae2lt:scorched_celestial_blank" />:
+Striking a **cold** (unpreheated) <ItemLink id="ae2lt:firmament_arc_blank" /> or <ItemLink id="ae2lt:celestial_blank" /> with a `L ≥ 12` arc or multiple simultaneous axes cold-quenches it into <ItemLink id="ae2lt:scorched_firmament_arc_blank" /> or <ItemLink id="ae2lt:scorched_celestial_blank" />:
 
 * Scorched blocks are **permanent insulators** that halt the affected beam to signal a timing error.
 * Smelting or blasting a scorched block recovers **100%** of the original blank with no permanent material loss.

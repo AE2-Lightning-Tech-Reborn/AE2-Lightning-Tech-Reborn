@@ -6,7 +6,7 @@ import com.moakiee.ae2lt.arc.ArcRegistration;
 import com.moakiee.ae2lt.arc.block.ArcDeflectorBlock;
 import com.moakiee.ae2lt.arc.block.ArcElectrodeBlock;
 import com.moakiee.ae2lt.arc.block.ArcPrismBlock;
-import com.moakiee.ae2lt.arc.block.ArcResonantCoreBlock;
+import com.moakiee.ae2lt.arc.block.ArcFirmamentCoreBlock;
 import com.moakiee.ae2lt.arc.block.ArcScorchedBlock;
 import com.moakiee.ae2lt.arc.block.ProgrammableElectrodeBlock;
 import com.moakiee.ae2lt.arc.blockentity.ArcDeflectorBlockEntity;
@@ -46,7 +46,7 @@ public final class WorldArcMediumClassifier {
         public MediumType type;
         public ArcRayStep.StepKind stepKind;
         public @Nullable ArcPrismKind prismKind;
-        public boolean resonantPrism;
+        public boolean phasePrism;
         public int resistance;
         public int coldGap;
         public @Nullable ArcDirection negFacing;
@@ -117,7 +117,7 @@ public final class WorldArcMediumClassifier {
         }
 
         out.prismKind = null;
-        out.resonantPrism = false;
+        out.phasePrism = false;
         out.negFacing = null;
         out.blockReason = ArcBlockReason.NONE;
 
@@ -148,21 +148,21 @@ public final class WorldArcMediumClassifier {
             return;
         }
 
-        // 4. Prisms (built-in 45° prism & T4 Resonant Core phase-transformed prism)
+        // 4. Prisms (built-in 45° prism & T4 Firmament Arc Core phase-transformed prism)
         if (block instanceof ArcPrismBlock) {
             out.type = MediumType.PRISM;
             out.stepKind = ArcRayStep.StepKind.PRISM;
             out.prismKind = state.getValue(ArcPrismBlock.PRISM_KIND);
-            out.resonantPrism = false;
+            out.phasePrism = false;
             out.resistance = ArcConstants.RESISTANCE_COLD;
             out.coldGap = 1;
             return;
         }
-        if (block instanceof ArcResonantCoreBlock) {
+        if (block instanceof ArcFirmamentCoreBlock) {
             out.type = MediumType.PRISM;
-            out.stepKind = ArcRayStep.StepKind.RESONANT_PRISM;
-            out.prismKind = state.getValue(ArcResonantCoreBlock.PRISM_KIND);
-            out.resonantPrism = true;
+            out.stepKind = ArcRayStep.StepKind.PHASE_PRISM;
+            out.prismKind = state.getValue(ArcFirmamentCoreBlock.PRISM_KIND);
+            out.phasePrism = true;
             out.resistance = ArcConstants.RESISTANCE_COLD;
             out.coldGap = 1;
             return;
@@ -231,12 +231,12 @@ public final class WorldArcMediumClassifier {
                     out.coldGap = 0;
                     return;
                 }
-                case RESONANT_PRISM -> {
+                case PHASE_PRISM -> {
                     out.type = MediumType.PRISM;
-                    out.stepKind = ArcRayStep.StepKind.RESONANT_PRISM;
+                    out.stepKind = ArcRayStep.StepKind.PHASE_PRISM;
                     out.prismKind = state.hasProperty(ArcPrismBlock.PRISM_KIND)
                             ? state.getValue(ArcPrismBlock.PRISM_KIND) : ArcPrismKind.SLASH;
-                    out.resonantPrism = true;
+                    out.phasePrism = true;
                     out.resistance = ArcConstants.RESISTANCE_COLD;
                     out.coldGap = 1;
                     return;

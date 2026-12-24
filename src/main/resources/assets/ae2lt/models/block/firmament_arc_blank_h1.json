@@ -2,6 +2,6 @@
   "parent": "ae2lt:block/arc_blank_core_medium",
   "textures": {
     "frame": "ae2lt:block/arc_frame_t4",
-    "core": "ae2lt:block/resonant_blank_1"
+    "core": "ae2lt:block/firmament_arc_blank_1"
   }
 }

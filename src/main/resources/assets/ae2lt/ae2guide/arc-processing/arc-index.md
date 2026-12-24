@@ -19,7 +19,7 @@ navigation:
   <ItemIcon id="ae2lt:ionized_alloy_block" />
   <ItemIcon id="ae2lt:phase_crystal_block" />
   <ItemIcon id="ae2lt:phase_core_block" />
-  <ItemIcon id="ae2lt:resonant_core_block" />
+  <ItemIcon id="ae2lt:firmament_arc_core_block" />
   <ItemIcon id="ae2lt:celestial_singularity_core_block" />
 </ItemGrid>
 
@@ -40,5 +40,5 @@ A defining feature of this system is **topological feedback**: once a blank tran
 | **T1** | <ItemLink id="ae2lt:ionized_alloy_block" /> | Arc length `L ≥ 4` (Warm Arc or longer); its blank counts as `0` cold air | **Conductor Bridge (`R = 1`)** — conducts 6-adjacent power and lowers path resistance |
 | **T2** | <ItemLink id="ae2lt:phase_crystal_block" /> | **Surge Pulse (`1–4` ticks)** + High-Energy Long Arc (`L ≥ 12`) | **Absolute Insulator** — blocks arcs passing through its cell |
 | **T3** | <ItemLink id="ae2lt:phase_core_block" /> | **2 orthogonal axes** simultaneous Long Arc (`L ≥ 12`) | **Permanent Ionizing Catalyst** — self and 6 neighbors stay `R = 1`, `0` cold air |
-| **T4** | <ItemLink id="ae2lt:resonant_core_block" /> | Single-axis Warm Arc (`4–8`) preheat `2` ticks → single-axis Long Arc (`L ≥ 12`) lock | **Phase Prism** — polarizes into a 90° prism (`X→/`, `Z→\`, `Y→X↗`) |
+| **T4** | <ItemLink id="ae2lt:firmament_arc_core_block" /> | Single-axis Warm Arc (`4–8`) preheat `2` ticks → single-axis Long Arc (`L ≥ 12`) lock | **Phase Prism** — polarizes into a 90° prism (`X→/`, `Z→\`, `Y→X↗`) |
 | **T5** | <ItemLink id="ae2lt:celestial_singularity_core_block" /> | Single-axis Warm Arc (`4–8`) preheat `2` ticks → **X / Y / Z 3-axis** Long Arc (`L ≥ 12`) lock | **Singularity Insulator** — apex phase-transformed material |

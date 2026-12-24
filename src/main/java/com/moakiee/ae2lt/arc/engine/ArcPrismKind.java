@@ -94,7 +94,7 @@ public enum ArcPrismKind implements StringRepresentable {
     }
 
     /**
-     * Deterministic T4 Resonant Core polarization rule from lock-in axis mask (matches arc-lab.html line 1763):
+     * Deterministic T4 Firmament Arc Core polarization rule from lock-in axis mask (matches arc-lab.html line 1763):
      * X -> '/', else Z -> '\\', else Y -> 'XU'.
      */
     public static ArcPrismKind fromLockAxisMask(int lockAxisMask) {

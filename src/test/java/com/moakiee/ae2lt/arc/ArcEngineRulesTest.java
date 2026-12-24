@@ -407,7 +407,7 @@ class ArcEngineRulesTest {
         Board board = new Board(1, 16, 15)
                 .addCircuit(0, 48, 0, 12, ArcSchedule.always())
                 .setBlock(0, 0, 1, StaticBlock.generator(0))
-                .setBlock(7, 0, 8, StaticBlock.blank(ArcBuiltinRules.T4_RESONANT))
+                .setBlock(7, 0, 8, StaticBlock.blank(ArcBuiltinRules.T4_FIRMAMENT_ARC))
                 .setBlock(10, 0, 8, StaticBlock.blank(ArcBuiltinRules.T2_CRYSTAL))
                 .setBlock(1, 0, 1, StaticBlock.pos(ArcDirection.E))
                 .setBlock(4, 0, 1, StaticBlock.neg(ArcDirection.W))
@@ -426,7 +426,7 @@ class ArcEngineRulesTest {
 
         SimulationResult sim = ArcBoardSimulator.simulate(board, 6);
         assertEquals(0, sim.totalScorched());
-        // t=3: T4 resonant core locks along Z axis -> polarizes into BACKSLASH ('\') prism
+        // t=3: T4 Firmament Arc Core locks along Z axis -> polarizes into BACKSLASH ('\') prism
         DynamicItem resItem = sim.frames().get(3).items()[0][8][7];
         assertEquals(ItemKind.PRODUCT, resItem.kind());
         assertEquals(ArcPrismKind.BACKSLASH, resItem.productPrismKind());
@@ -599,7 +599,7 @@ class ArcEngineRulesTest {
         var scorchLong = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T5_CELESTIAL, ArcBlankState.COLD,
                 List.of(new ArcHit(0, ArcAxis.X, 12, 1, true, 1)), 3);
         assertEquals(ArcTransitionOutcome.Kind.SCORCHED, scorchLong.kind());
-        var scorchMulti = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T4_RESONANT, new ArcBlankState(1, 0, 0),
+        var scorchMulti = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T4_FIRMAMENT_ARC, new ArcBlankState(1, 0, 0),
                 List.of(new ArcHit(0, ArcAxis.X, 6, 1, true, 1), new ArcHit(1, ArcAxis.Z, 6, 1, true, 1)), 3);
         assertEquals(ArcTransitionOutcome.Kind.SCORCHED, scorchMulti.kind());
     }
@@ -612,7 +612,7 @@ class ArcEngineRulesTest {
                 .setBlock(1, 0, 1, StaticBlock.progPos(ArcDirection.E, ArcSchedule.onceBits(1, 0, 0, 0)))
                 .setBlock(4, 0, 1, StaticBlock.neg(ArcDirection.W))
                 .setBlock(1, 0, 12, StaticBlock.pos(ArcDirection.E))
-                .setBlock(3, 0, 12, StaticBlock.blank(ArcBuiltinRules.T4_RESONANT))
+                .setBlock(3, 0, 12, StaticBlock.blank(ArcBuiltinRules.T4_FIRMAMENT_ARC))
                 .setBlock(5, 0, 12, StaticBlock.deflector(ArcPrismKind.SLASH, ArcSchedule.onceBits(0, 0, 0, 1)))
                 .setBlock(6, 0, 12, StaticBlock.neg(ArcDirection.W))
                 .setBlock(5, 0, 3, StaticBlock.neg(ArcDirection.S))

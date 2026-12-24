@@ -46,7 +46,7 @@
 - 新增全部 23 个电弧方块与对应物品注册（`ArcRegistration`）：
   - 基础元件：`arc_discharger`、`arc_conductor`（6 向连接细管碰撞箱）、`arc_positive_electrode`、`arc_negative_electrode`、`arc_insulator`、`arc_prism`（6 态 45° 双面镜，`PushReaction.NORMAL`）、`arc_high_resistance_lattice`、`arc_sequencer`（步进红石器）。
   - 三大官方高阶设备：`programmable_arc_electrode`、`arc_deflector`、`instant_discharge_matrix`。
-  - 五档粗坯（`HEAT` 0..2 状态）、五档成品（含 T4 `ArcResonantCoreBlock` 6 态相变棱镜）、两档失谐废块。
+  - 五档粗坯（`HEAT` 0..2 状态）、五档成品（含 T4 `ArcFirmamentCoreBlock` 6 态相变棱镜）、两档失谐废块。
 - 新增 4 类方块实体（`ArcDischargerBlockEntity` 支持 AE2 `IGridNode` + FE + 雷击直充 + 4 种红石模式含单次脉冲、`ArcSequencerBlockEntity`、`ProgrammableElectrodeBlockEntity`、`ArcDeflectorBlockEntity`）与 4 个对应 Menu，注册手持电弧分析仪 `ArcAnalyzerItem` 与 `ARC_ANALYZER_BINDINGS` DataComponent（最多 4 路绑定）。
 - 注册自定义伤害类型 `ae2lt:arc_shock`（含 JSON）与 8 个电弧音效事件（`ModSounds` + `sounds.json`）。
 - 接入 `AE2LightningTech` 主模组构造与创造物品栏。
@@ -105,7 +105,7 @@
 - **JEI / EMI 集成**：新增 `ArcProcessingCategory`（挂入 `JEIPlugin`）与 `EmiArcProcessingRecipe`（挂入 `AE2LTEmiCategories`），自动从 `ae2lt:arc_processing` Datapack 配方渲染输入粗坯、成品与失谐废块、弧长刻度、过载要求、正交轴数、预热保温与成品拓扑行为，关联放电器与手持分析仪作为催化剂。
 - **GuideME 双语手册**：新增 `ae2guide/arc-processing.md` 与 `ae2guide/_zh_cn/arc-processing.md` 并挂接至主目录 `index.md`，覆盖三条物理定律、五档一图流、3 套最小可抄生存蓝图（T1 静态直烧与焊闸、三排高阻 T2 晶体线、三棱镜单弧自交 T3 核心）、退火复原与三大高阶设备契约。
 - **全量资产与数据**：
-  - 生成全部 23 个方块与手持分析仪的 `blockstates`、`models/block`、`models/item`、41 张 16×16 像素艺术 RGBA PNG 纹理与 `loot_table/blocks`（含 T4 谐振核心掉落无朝向标准物品）。
+  - 生成全部 23 个方块与手持分析仪的 `blockstates`、`models/block`、`models/item`、41 张 16×16 像素艺术 RGBA PNG 纹理与 `loot_table/blocks`（含 T4 穹弧核心掉落无朝向标准物品）。
   - 生成 4 个失谐废块 100% 退火复原配方（熔炉 + 高炉）与 17 个符合四阶段双轨定价原则的合成表。
   - 更新 `minecraft:mineable/pickaxe` 标签与新增 `ae2lt:arc_insulated_armor` 绝缘护甲标签。
   - 在 `en_us.json` 与 `zh_cn.json` 成对补全 129 条语言键。
@@ -179,12 +179,12 @@
 
 ### 审查重点
 新增 `ae2lt_arc` GameTest 命名空间、20×12×20 空模板、`arcGameTestServer` 运行配置与 `ArcProcessingGameTests`（8 项端到端测试），在真实 Minecraft 1.21.1 + NeoForge 21.1.220 + AE2 `GameTestServer` 中完整实测：
-1. 全部 5 档 Datapack 配方加载、两种失谐废块熔炉/高炉 100% 退火、T4 谐振核心 6 态挖掘无朝向掉落；
+1. 全部 5 档 Datapack 配方加载、两种失谐废块熔炉/高炉 100% 退火、T4 穹弧核心 6 态挖掘无朝向掉落；
 2. 介质透弧与阻断：空气与 AE2 `CABLE_BUS` 透弧、玻璃与水严格阻断；
 3. T1 离子化合金静态直烧（`coldGapExempt`）+ 活跃电弧格内 `ItemEntity`（钻石）100% 存活零破坏；
 4. T2 相位晶体仅在 L=12 过载脉冲期成型且成型后即刻转为绝缘阻断体；
 5. T3 相位核心单弧三棱镜正交自交成型 + 登记至 `WorldArcSavedData` 永久触媒索引；
-6. T4 谐振核心冷击瞬时失谐 + 2 拍温弧预热（`HEAT=1→2`）+ X 轴 L=12 锁相偏振为 `/`（`SLASH`）；
+6. T4 穹弧核心冷击瞬时失谐 + 2 拍温弧预热（`HEAT=1→2`）+ X 轴 L=12 锁相偏振为 `/`（`SLASH`）；
 7. T5 穹宇奇点核心 2 拍预热 + X→Z→Y（经 `XU` 棱镜折转）三维分步蓄轴成型；
 8. 粘性活塞真实推动 `arc_prism` 保留 `prism_kind` 朝向 + `ArcDischargerBlockEntity` NBT 保存/重载全字段一致性。
 

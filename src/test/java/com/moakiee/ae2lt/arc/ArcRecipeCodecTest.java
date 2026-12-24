@@ -28,7 +28,7 @@ class ArcRecipeCodecTest {
                 "ionized_alloy.json",
                 "phase_crystal.json",
                 "phase_core.json",
-                "resonant_core.json",
+                "firmament_arc_core.json",
                 "celestial_singularity_core.json"
         );
         for (String name : files) {
@@ -63,7 +63,7 @@ class ArcRecipeCodecTest {
                     assertEquals(2, r.minAxes());
                     assertEquals(ArcProductBehavior.IONIZING_CATALYST, r.productBehavior());
                 }
-                case "resonant_core.json" -> {
+                case "firmament_arc_core.json" -> {
                     assertEquals(12, r.minLength());
                     assertEquals(1, r.minAxes());
                     assertFalse(r.allowSteppedAxes());
@@ -72,7 +72,7 @@ class ArcRecipeCodecTest {
                     assertEquals(8, r.preheat().maxLength());
                     assertEquals(2, r.preheat().ticks());
                     assertEquals(2, r.preheat().maxHold());
-                    assertEquals(ArcProductBehavior.RESONANT_PRISM, r.productBehavior());
+                    assertEquals(ArcProductBehavior.PHASE_PRISM, r.productBehavior());
                 }
                 case "celestial_singularity_core.json" -> {
                     assertEquals(12, r.minLength());
@@ -103,20 +103,20 @@ class ArcRecipeCodecTest {
                 {"input_block":"ae2lt:ionized_alloy_blank","output_block":"ae2lt:ionized_alloy_blank","min_length":4}
                 """,
                 """
-                {"input_block":"ae2lt:resonant_blank","output_block":"ae2lt:resonant_core_block","min_length":12,
-                 "preheat":{"min_length":4,"max_length":12,"ticks":2,"max_hold":2,"scorched_block":"ae2lt:scorched_resonant_blank"}}
+                {"input_block":"ae2lt:firmament_arc_blank","output_block":"ae2lt:firmament_arc_core_block","min_length":12,
+                 "preheat":{"min_length":4,"max_length":12,"ticks":2,"max_hold":2,"scorched_block":"ae2lt:scorched_firmament_arc_blank"}}
                 """,
                 """
-                {"input_block":"ae2lt:resonant_blank","output_block":"ae2lt:resonant_core_block","min_length":12,
-                 "preheat":{"min_length":9,"max_length":4,"ticks":2,"max_hold":2,"scorched_block":"ae2lt:scorched_resonant_blank"}}
+                {"input_block":"ae2lt:firmament_arc_blank","output_block":"ae2lt:firmament_arc_core_block","min_length":12,
+                 "preheat":{"min_length":9,"max_length":4,"ticks":2,"max_hold":2,"scorched_block":"ae2lt:scorched_firmament_arc_blank"}}
                 """,
                 """
-                {"input_block":"ae2lt:resonant_blank","output_block":"ae2lt:resonant_core_block","min_length":12,
-                 "preheat":{"min_length":4,"max_length":8,"ticks":0,"max_hold":2,"scorched_block":"ae2lt:scorched_resonant_blank"}}
+                {"input_block":"ae2lt:firmament_arc_blank","output_block":"ae2lt:firmament_arc_core_block","min_length":12,
+                 "preheat":{"min_length":4,"max_length":8,"ticks":0,"max_hold":2,"scorched_block":"ae2lt:scorched_firmament_arc_blank"}}
                 """,
                 """
-                {"input_block":"ae2lt:resonant_blank","output_block":"ae2lt:resonant_core_block","min_length":12,
-                 "preheat":{"min_length":4,"max_length":8,"ticks":2,"max_hold":-1,"scorched_block":"ae2lt:scorched_resonant_blank"}}
+                {"input_block":"ae2lt:firmament_arc_blank","output_block":"ae2lt:firmament_arc_core_block","min_length":12,
+                 "preheat":{"min_length":4,"max_length":8,"ticks":2,"max_hold":-1,"scorched_block":"ae2lt:scorched_firmament_arc_blank"}}
                 """
         );
 

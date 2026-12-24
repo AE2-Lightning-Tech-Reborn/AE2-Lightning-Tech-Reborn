@@ -34,9 +34,9 @@ class ArcAssetAndServerBoundaryTest {
             "arc_discharger", "arc_conductor", "arc_positive_electrode", "arc_negative_electrode",
             "arc_insulator", "arc_prism", "arc_high_resistance_lattice", "arc_sequencer",
             "programmable_arc_electrode", "arc_deflector", "instant_discharge_matrix",
-            "ionized_alloy_blank", "phase_crystal_blank", "phase_core_blank", "resonant_blank", "celestial_blank",
-            "ionized_alloy_block", "phase_crystal_block", "phase_core_block", "resonant_core_block", "celestial_singularity_core_block",
-            "scorched_resonant_blank", "scorched_celestial_blank"
+            "ionized_alloy_blank", "phase_crystal_blank", "phase_core_blank", "firmament_arc_blank", "celestial_blank",
+            "ionized_alloy_block", "phase_crystal_block", "phase_core_block", "firmament_arc_core_block", "celestial_singularity_core_block",
+            "scorched_firmament_arc_blank", "scorched_celestial_blank"
     );
 
     @Test
@@ -224,8 +224,8 @@ class ArcAssetAndServerBoundaryTest {
     @Test
     void allArcCraftingAndAnnealingRecipesAreValidJson() throws IOException {
         List<String> expectedRecipes = List.of(
-                "arc_anneal_resonant_smelting.json",
-                "arc_anneal_resonant_blasting.json",
+                "arc_anneal_firmament_arc_smelting.json",
+                "arc_anneal_firmament_arc_blasting.json",
                 "arc_anneal_celestial_smelting.json",
                 "arc_anneal_celestial_blasting.json",
                 "arc_analyzer.json",
@@ -240,7 +240,7 @@ class ArcAssetAndServerBoundaryTest {
                 "ionized_alloy_blank.json",
                 "phase_crystal_blank.json",
                 "phase_core_blank.json",
-                "resonant_blank.json",
+                "firmament_arc_blank.json",
                 "celestial_blank.json",
                 "programmable_arc_electrode.json",
                 "instant_discharge_matrix.json",

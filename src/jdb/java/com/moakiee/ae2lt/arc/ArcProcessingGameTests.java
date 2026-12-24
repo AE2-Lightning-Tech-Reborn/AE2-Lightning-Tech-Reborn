@@ -5,7 +5,7 @@ import com.moakiee.ae2lt.arc.block.ArcBlankBlock;
 import com.moakiee.ae2lt.arc.block.ArcDeflectorBlock;
 import com.moakiee.ae2lt.arc.block.ArcElectrodeBlock;
 import com.moakiee.ae2lt.arc.block.ArcPrismBlock;
-import com.moakiee.ae2lt.arc.block.ArcResonantCoreBlock;
+import com.moakiee.ae2lt.arc.block.ArcFirmamentCoreBlock;
 import com.moakiee.ae2lt.arc.block.ProgrammableElectrodeBlock;
 import com.moakiee.ae2lt.arc.blockentity.ArcDeflectorBlockEntity;
 import com.moakiee.ae2lt.arc.blockentity.ArcDischargerBlockEntity;
@@ -151,26 +151,26 @@ public final class ArcProcessingGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void recipesAnnealingAndOrientationlessResonantDrop(GameTestHelper helper) {
+    public static void recipesAnnealingAndOrientationlessFirmamentArcDrop(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         ArcRecipeIndex.Snapshot snap = ArcRecipeIndex.get(level);
         check(snap.all().size() >= 5, "Expected at least 5 arc_processing datapack recipes, got " + snap.all().size());
         check(snap.byInputBlock().containsKey(ArcRegistration.IONIZED_ALLOY_BLANK.get()), "Missing T1 recipe");
         check(snap.byInputBlock().containsKey(ArcRegistration.PHASE_CRYSTAL_BLANK.get()), "Missing T2 recipe");
         check(snap.byInputBlock().containsKey(ArcRegistration.PHASE_CORE_BLANK.get()), "Missing T3 recipe");
-        check(snap.byInputBlock().containsKey(ArcRegistration.RESONANT_BLANK.get()), "Missing T4 recipe");
+        check(snap.byInputBlock().containsKey(ArcRegistration.FIRMAMENT_ARC_BLANK.get()), "Missing T4 recipe");
         check(snap.byInputBlock().containsKey(ArcRegistration.CELESTIAL_BLANK.get()), "Missing T5 recipe");
 
         // Verify 100% annealing recovery via both smelting and blasting
-        SingleRecipeInput resIn = new SingleRecipeInput(new ItemStack(ArcRegistration.SCORCHED_RESONANT_BLANK.get()));
+        SingleRecipeInput resIn = new SingleRecipeInput(new ItemStack(ArcRegistration.SCORCHED_FIRMAMENT_ARC_BLANK.get()));
         var resSmelt = level.getRecipeManager().getRecipeFor(RecipeType.SMELTING, resIn, level)
-                .orElseThrow(() -> new AssertionError("Missing resonant smelting annealing recipe"));
+                .orElseThrow(() -> new AssertionError("Missing firmament arc smelting annealing recipe"));
         var resBlast = level.getRecipeManager().getRecipeFor(RecipeType.BLASTING, resIn, level)
-                .orElseThrow(() -> new AssertionError("Missing resonant blasting annealing recipe"));
-        check(resSmelt.value().assemble(resIn, level.registryAccess()).is(ArcRegistration.RESONANT_BLANK.get().asItem()),
-                "Resonant smelting must yield resonant_blank");
-        check(resBlast.value().assemble(resIn, level.registryAccess()).is(ArcRegistration.RESONANT_BLANK.get().asItem()),
-                "Resonant blasting must yield resonant_blank");
+                .orElseThrow(() -> new AssertionError("Missing firmament arc blasting annealing recipe"));
+        check(resSmelt.value().assemble(resIn, level.registryAccess()).is(ArcRegistration.FIRMAMENT_ARC_BLANK.get().asItem()),
+                "Firmament Arc smelting must yield firmament_arc_blank");
+        check(resBlast.value().assemble(resIn, level.registryAccess()).is(ArcRegistration.FIRMAMENT_ARC_BLANK.get().asItem()),
+                "Firmament Arc blasting must yield firmament_arc_blank");
 
         SingleRecipeInput celIn = new SingleRecipeInput(new ItemStack(ArcRegistration.SCORCHED_CELESTIAL_BLANK.get()));
         var celSmelt = level.getRecipeManager().getRecipeFor(RecipeType.SMELTING, celIn, level)
@@ -182,17 +182,17 @@ public final class ArcProcessingGameTests {
         check(celBlast.value().assemble(celIn, level.registryAccess()).is(ArcRegistration.CELESTIAL_BLANK.get().asItem()),
                 "Celestial blasting must yield celestial_blank");
 
-        // Verify mining Resonant Core in ANY orientation drops plain orientation-less item
+        // Verify mining Firmament Arc Core in ANY orientation drops plain orientation-less item
         ItemStack pick = new ItemStack(Items.IRON_PICKAXE);
         BlockPos dropPos = helper.absolutePos(new BlockPos(2, 2, 2));
         for (ArcPrismKind kind : ArcPrismKind.values()) {
-            BlockState st = ArcRegistration.RESONANT_CORE_BLOCK.get().defaultBlockState()
-                    .setValue(ArcResonantCoreBlock.PRISM_KIND, kind);
+            BlockState st = ArcRegistration.FIRMAMENT_ARC_CORE_BLOCK.get().defaultBlockState()
+                    .setValue(ArcFirmamentCoreBlock.PRISM_KIND, kind);
             var drops = Block.getDrops(st, level, dropPos, null, null, pick);
-            check(drops.size() == 1 && drops.getFirst().is(ArcRegistration.RESONANT_CORE_BLOCK.get().asItem()),
-                    "Resonant core drop failed for orientation " + kind);
+            check(drops.size() == 1 && drops.getFirst().is(ArcRegistration.FIRMAMENT_ARC_CORE_BLOCK.get().asItem()),
+                    "Firmament Arc Core drop failed for orientation " + kind);
             check(drops.getFirst().getComponentsPatch().isEmpty(),
-                    "Resonant core drop must be orientation-less (no custom component patch)");
+                    "Firmament Arc Core drop must be orientation-less (no custom component patch)");
         }
         helper.succeed();
     }
@@ -373,7 +373,7 @@ public final class ArcProcessingGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void t4ResonantPreheatLockPolarizationAndColdScorch(GameTestHelper helper) {
+    public static void t4FirmamentArcPreheatLockPolarizationAndColdScorch(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         ArcDischargerBlockEntity gen = placeDischarger(helper, new BlockPos(2, 1, 2), 200, 0, 24);
         ProgrammableElectrodeBlockEntity ign = placeProgPos(helper, new BlockPos(2, 2, 3), Direction.EAST, ArcSchedule.always());
@@ -405,18 +405,18 @@ public final class ArcProcessingGameTests {
         wire(helper, new BlockPos(8, 1, 10), new BlockPos(8, 2, 10));
 
         BlockPos blankPos = helper.absolutePos(new BlockPos(8, 2, 6));
-        level.setBlockAndUpdate(blankPos, ArcRegistration.RESONANT_BLANK.get().defaultBlockState());
+        level.setBlockAndUpdate(blankPos, ArcRegistration.FIRMAMENT_ARC_BLANK.get().defaultBlockState());
 
         // Part A: Cold ignition (tick 0) then direct L=12 without preheat -> SCORCHED!
         stepArc(level);
         ign.setSchedule(ArcSchedule.cycle(16, 0));
         lockProg.setSchedule(ArcSchedule.always());
         stepArc(level);
-        check(level.getBlockState(blankPos).is(ArcRegistration.SCORCHED_RESONANT_BLANK.get()),
-                "Unpreheated L=12 hit on T4 must scorch into scorched_resonant_blank!");
+        check(level.getBlockState(blankPos).is(ArcRegistration.SCORCHED_FIRMAMENT_ARC_BLANK.get()),
+                "Unpreheated L=12 hit on T4 must scorch into scorched_firmament_arc_blank!");
 
-        // Part B: Replace with fresh resonant_blank, preheat 2 warm ticks (L=6), then X-axis L=12 lock -> SLASH prism!
-        level.setBlockAndUpdate(blankPos, ArcRegistration.RESONANT_BLANK.get().defaultBlockState());
+        // Part B: Replace with fresh firmament_arc_blank, preheat 2 warm ticks (L=6), then X-axis L=12 lock -> SLASH prism!
+        level.setBlockAndUpdate(blankPos, ArcRegistration.FIRMAMENT_ARC_BLANK.get().defaultBlockState());
         lockProg.setSchedule(ArcSchedule.cycle(16, 0));
         warmProg.setSchedule(ArcSchedule.always());
         stepArc(level); // heat 0 -> 1
@@ -428,10 +428,10 @@ public final class ArcProcessingGameTests {
         lockProg.setSchedule(ArcSchedule.always());
         stepArc(level); // X-axis L=12 lock!
         BlockState formed = level.getBlockState(blankPos);
-        check(formed.is(ArcRegistration.RESONANT_CORE_BLOCK.get()),
-                "Preheated T4 should form resonant_core_block, got " + formed.getBlock());
-        check(formed.getValue(ArcResonantCoreBlock.PRISM_KIND) == ArcPrismKind.SLASH,
-                "X-axis lock must polarize T4 to SLASH ('/'), got " + formed.getValue(ArcResonantCoreBlock.PRISM_KIND));
+        check(formed.is(ArcRegistration.FIRMAMENT_ARC_CORE_BLOCK.get()),
+                "Preheated T4 should form firmament_arc_core_block, got " + formed.getBlock());
+        check(formed.getValue(ArcFirmamentCoreBlock.PRISM_KIND) == ArcPrismKind.SLASH,
+                "X-axis lock must polarize T4 to SLASH ('/'), got " + formed.getValue(ArcFirmamentCoreBlock.PRISM_KIND));
 
         helper.succeed();
     }

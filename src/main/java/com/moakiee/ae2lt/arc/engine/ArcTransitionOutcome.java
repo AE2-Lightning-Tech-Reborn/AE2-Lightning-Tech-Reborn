@@ -8,7 +8,7 @@ import org.jetbrains.annotations.Nullable;
 public record ArcTransitionOutcome(
         Kind kind,
         ArcBlankState nextState,
-        @Nullable ArcPrismKind resonantPrismKind,
+        @Nullable ArcPrismKind phasePrismKind,
         DiagnosticCode diagnostic,
         int detailA,
         int detailB

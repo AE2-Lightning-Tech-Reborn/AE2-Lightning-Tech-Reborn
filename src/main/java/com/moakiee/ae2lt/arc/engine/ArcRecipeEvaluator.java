@@ -70,7 +70,7 @@ public final class ArcRecipeEvaluator {
 
         int qualifyingAxes = ArcAxis.axisCount(qualifyingAxisMask);
         if (qualifyingAxes >= requiredAxes) {
-            ArcPrismKind prism = rule.productBehavior() == ArcProductBehavior.RESONANT_PRISM
+            ArcPrismKind prism = rule.productBehavior() == ArcProductBehavior.PHASE_PRISM
                     ? ArcPrismKind.fromLockAxisMask(qualifyingAxisMask)
                     : null;
             return ArcTransitionOutcome.formed(
@@ -234,10 +234,10 @@ public final class ArcRecipeEvaluator {
 
         // Case 3: Excited state (heat >= targetHeat)
         if (!rule.allowSteppedAxes()) {
-            // Single-tick lock-in (e.g. T4 Resonant Core or custom strict multi-axis recipe)
+            // Single-tick lock-in (e.g. T4 Firmament Arc Core or custom strict multi-axis recipe)
             int longAxesCount = ArcAxis.axisCount(qualifyingLongAxisMask);
             if (longAxesCount >= requiredAxes) {
-                ArcPrismKind prism = rule.productBehavior() == ArcProductBehavior.RESONANT_PRISM
+                ArcPrismKind prism = rule.productBehavior() == ArcProductBehavior.PHASE_PRISM
                         ? ArcPrismKind.fromLockAxisMask(qualifyingLongAxisMask)
                         : null;
                 return ArcTransitionOutcome.formed(
@@ -286,7 +286,7 @@ public final class ArcRecipeEvaluator {
 
             if (combinedCount >= requiredAxes) {
                 boolean simultaneous = ArcAxis.axisCount(qualifyingLongAxisMask) >= requiredAxes;
-                ArcPrismKind prism = rule.productBehavior() == ArcProductBehavior.RESONANT_PRISM
+                ArcPrismKind prism = rule.productBehavior() == ArcProductBehavior.PHASE_PRISM
                         ? ArcPrismKind.fromLockAxisMask(combinedMask)
                         : null;
                 return ArcTransitionOutcome.formed(

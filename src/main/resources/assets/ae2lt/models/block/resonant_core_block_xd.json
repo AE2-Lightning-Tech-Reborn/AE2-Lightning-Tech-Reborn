@@ -1,7 +1,0 @@
-{
-  "parent": "ae2lt:block/arc_prism_template_xd",
-  "textures": {
-    "frame": "ae2lt:block/resonant_core_frame",
-    "mirror": "ae2lt:block/resonant_core_mirror"
-  }
-}

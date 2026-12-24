@@ -19,9 +19,9 @@ public final class ArcBuiltinRules {
     public static final ResourceLocation CORE_BLANK_ID = rl("phase_core_blank");
     public static final ResourceLocation CORE_BLOCK_ID = rl("phase_core_block");
 
-    public static final ResourceLocation RESONANT_BLANK_ID = rl("resonant_blank");
-    public static final ResourceLocation RESONANT_BLOCK_ID = rl("resonant_core_block");
-    public static final ResourceLocation SCORCHED_RESONANT_ID = rl("scorched_resonant_blank");
+    public static final ResourceLocation FIRMAMENT_ARC_BLANK_ID = rl("firmament_arc_blank");
+    public static final ResourceLocation FIRMAMENT_ARC_CORE_BLOCK_ID = rl("firmament_arc_core_block");
+    public static final ResourceLocation SCORCHED_FIRMAMENT_ARC_ID = rl("scorched_firmament_arc_blank");
 
     public static final ResourceLocation CELESTIAL_BLANK_ID = rl("celestial_blank");
     public static final ResourceLocation CELESTIAL_BLOCK_ID = rl("celestial_singularity_core_block");
@@ -66,10 +66,10 @@ public final class ArcBuiltinRules {
             ArcProductBehavior.IONIZING_CATALYST
     );
 
-    public static final ArcRecipeRule T4_RESONANT = new ArcRecipeRule(
-            rl("arc_processing/resonant_core"),
-            RESONANT_BLANK_ID,
-            RESONANT_BLOCK_ID,
+    public static final ArcRecipeRule T4_FIRMAMENT_ARC = new ArcRecipeRule(
+            rl("arc_processing/firmament_arc_core"),
+            FIRMAMENT_ARC_BLANK_ID,
+            FIRMAMENT_ARC_CORE_BLOCK_ID,
             ArcConstants.LONG_ARC_MIN_LENGTH,
             false,
             1,
@@ -80,9 +80,9 @@ public final class ArcBuiltinRules {
                     ArcConstants.WARM_ARC_MAX_LENGTH,
                     ArcConstants.DEFAULT_PREHEAT_TICKS,
                     ArcConstants.DEFAULT_MAX_HOLD,
-                    SCORCHED_RESONANT_ID
+                    SCORCHED_FIRMAMENT_ARC_ID
             ),
-            ArcProductBehavior.RESONANT_PRISM
+            ArcProductBehavior.PHASE_PRISM
     );
 
     public static final ArcRecipeRule T5_CELESTIAL = new ArcRecipeRule(
@@ -105,14 +105,14 @@ public final class ArcBuiltinRules {
     );
 
     public static final List<ArcRecipeRule> ALL = List.of(
-            T1_ALLOY, T2_CRYSTAL, T3_CORE, T4_RESONANT, T5_CELESTIAL
+            T1_ALLOY, T2_CRYSTAL, T3_CORE, T4_FIRMAMENT_ARC, T5_CELESTIAL
     );
 
     public static final Map<ResourceLocation, ArcRecipeRule> BY_BLANK = Map.of(
             ALLOY_BLANK_ID, T1_ALLOY,
             CRYSTAL_BLANK_ID, T2_CRYSTAL,
             CORE_BLANK_ID, T3_CORE,
-            RESONANT_BLANK_ID, T4_RESONANT,
+            FIRMAMENT_ARC_BLANK_ID, T4_FIRMAMENT_ARC,
             CELESTIAL_BLANK_ID, T5_CELESTIAL
     );
 

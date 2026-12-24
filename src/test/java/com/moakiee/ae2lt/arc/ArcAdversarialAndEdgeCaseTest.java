@@ -157,7 +157,7 @@ class ArcAdversarialAndEdgeCaseTest {
                 new ArcHit(0, ArcAxis.X, 6, 1, true, 1),
                 new ArcHit(1, ArcAxis.Z, 6, 1, true, 1)
         );
-        var t4Scorch = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T4_RESONANT, ArcBlankState.COLD, xzWarm, 3);
+        var t4Scorch = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T4_FIRMAMENT_ARC, ArcBlankState.COLD, xzWarm, 3);
         var t5Scorch = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T5_CELESTIAL, ArcBlankState.COLD, xzWarm, 3);
         assertEquals(ArcTransitionOutcome.Kind.SCORCHED, t4Scorch.kind());
         assertEquals(ArcTransitionOutcome.Kind.SCORCHED, t5Scorch.kind());
@@ -218,28 +218,28 @@ class ArcAdversarialAndEdgeCaseTest {
     void t4LockAxisPolarization_isOrderIndependentAndDeterministic() {
         ArcBlankState excited = new ArcBlankState(2, 0, 0);
         // X + Z simultaneous -> always SLASH regardless of hit ordering
-        var xz = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T4_RESONANT, excited, List.of(
+        var xz = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T4_FIRMAMENT_ARC, excited, List.of(
                 new ArcHit(0, ArcAxis.X, 12, 2, true, 3),
                 new ArcHit(1, ArcAxis.Z, 12, 2, true, 3)
         ), 3);
-        var zx = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T4_RESONANT, excited, List.of(
+        var zx = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T4_FIRMAMENT_ARC, excited, List.of(
                 new ArcHit(1, ArcAxis.Z, 12, 2, true, 3),
                 new ArcHit(0, ArcAxis.X, 12, 2, true, 3)
         ), 3);
-        assertEquals(ArcPrismKind.SLASH, xz.resonantPrismKind());
-        assertEquals(ArcPrismKind.SLASH, zx.resonantPrismKind());
+        assertEquals(ArcPrismKind.SLASH, xz.phasePrismKind());
+        assertEquals(ArcPrismKind.SLASH, zx.phasePrismKind());
 
         // Z + Y -> BACKSLASH; Y only -> XU
-        var zy = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T4_RESONANT, excited, List.of(
+        var zy = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T4_FIRMAMENT_ARC, excited, List.of(
                 new ArcHit(0, ArcAxis.Y, 12, 2, true, 3),
                 new ArcHit(1, ArcAxis.Z, 12, 2, true, 3)
         ), 3);
-        assertEquals(ArcPrismKind.BACKSLASH, zy.resonantPrismKind());
+        assertEquals(ArcPrismKind.BACKSLASH, zy.phasePrismKind());
 
-        var yOnly = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T4_RESONANT, excited, List.of(
+        var yOnly = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T4_FIRMAMENT_ARC, excited, List.of(
                 new ArcHit(0, ArcAxis.Y, 12, 2, true, 3)
         ), 3);
-        assertEquals(ArcPrismKind.XU, yOnly.resonantPrismKind());
+        assertEquals(ArcPrismKind.XU, yOnly.phasePrismKind());
     }
 
     @Test

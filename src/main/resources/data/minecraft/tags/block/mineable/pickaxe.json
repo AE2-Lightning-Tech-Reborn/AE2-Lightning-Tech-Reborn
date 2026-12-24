@@ -95,14 +95,14 @@
     "ae2lt:ionized_alloy_blank",
     "ae2lt:phase_crystal_blank",
     "ae2lt:phase_core_blank",
-    "ae2lt:resonant_blank",
+    "ae2lt:firmament_arc_blank",
     "ae2lt:celestial_blank",
     "ae2lt:ionized_alloy_block",
     "ae2lt:phase_crystal_block",
     "ae2lt:phase_core_block",
-    "ae2lt:resonant_core_block",
+    "ae2lt:firmament_arc_core_block",
     "ae2lt:celestial_singularity_core_block",
-    "ae2lt:scorched_resonant_blank",
+    "ae2lt:scorched_firmament_arc_blank",
     "ae2lt:scorched_celestial_blank"
   ]
 }

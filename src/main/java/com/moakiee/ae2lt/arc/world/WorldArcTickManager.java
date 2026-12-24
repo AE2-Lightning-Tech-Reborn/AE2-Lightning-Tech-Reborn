@@ -803,8 +803,8 @@ public final class WorldArcTickManager {
                         ArcDirection outDir = pk != null ? pk.reflect(dir) : null;
                         if (outDir == null) {
                             return ArcRayResult.blocked(circuitKey, sx, sy, sz, startDir, steps,
-                                    cx, cy, cz, scratchProbe.resonantPrism
-                                            ? ArcBlockReason.RESONANT_PRISM_SIDE_BLOCKED
+                                    cx, cy, cz, scratchProbe.phasePrism
+                                            ? ArcBlockReason.PHASE_PRISM_SIDE_BLOCKED
                                             : ArcBlockReason.PRISM_SIDE_BLOCKED);
                         }
                         steps.add(new ArcRayStep(cx, cy, cz, dir, outDir, dir.axis(),
@@ -1078,10 +1078,10 @@ public final class WorldArcTickManager {
                         Block outBlock = recipe.resolveOutputBlock();
                         if (outBlock != null) {
                             BlockState outState = outBlock.defaultBlockState();
-                            if (recipe.productBehavior() == ArcProductBehavior.RESONANT_PRISM
+                            if (recipe.productBehavior() == ArcProductBehavior.PHASE_PRISM
                                     && outState.hasProperty(ArcPrismBlock.PRISM_KIND)
-                                    && out.resonantPrismKind() != null) {
-                                outState = outState.setValue(ArcPrismBlock.PRISM_KIND, out.resonantPrismKind());
+                                    && out.phasePrismKind() != null) {
+                                outState = outState.setValue(ArcPrismBlock.PRISM_KIND, out.phasePrismKind());
                             }
                             pendingTransforms.add(new PendingTransform(posLong, outState, out, recipe));
                             pendingBlankStates.put(posLong, ArcBlankState.COLD);
