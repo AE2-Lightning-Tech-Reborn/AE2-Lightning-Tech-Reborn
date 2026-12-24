@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>电弧增产试算 · AE2LT</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#172f3a;--muted:#52666c;--line:#d0dbd8;--paper:#f5f6ef;--green:#086d60;--accent:#ffc28e}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 system-ui,"Microsoft Yahei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1140px;margin:auto;padding:30px 28px}
+header,nav,.spread{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding-bottom:22px}nav{font-size:13px}
+a{color:var(--green);text-underline-offset:4px}
+h1,h2,p{margin:0}h1{font-size:clamp(26px,4vw,34px);letter-spacing:.04em}h2{font-size:18px;margin-bottom:14px}
+small,.note,p{color:var(--muted);font-size:13px}
+.eyebrow{letter-spacing:.16em;font-size:12px;font-weight:700;color:var(--green)}
+.layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:22px;align-items:start}
+form,article{background:#fff;border:1px solid var(--line);border-radius:12px;padding:21px}
+label{display:block;font-weight:600;font-size:14px}
+select,button{font:inherit;color:inherit;border:1px solid #a9bfbb;background:white;border-radius:6px;padding:8px}
+select{display:block;width:100%;margin:6px 0 16px;font-weight:400}
+button{cursor:pointer;font-size:13px;padding:5px 11px}
+button:hover{background:#e9f7f0}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #df9038}
+input{width:100%;margin:14px 0;accent-color:var(--green)}
+#water{color:var(--green);font-weight:700}
+hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+section{display:grid;gap:16px;min-width:0}
+article{min-width:0}
+.big{font-size:clamp(23px,3vw,34px);line-height:1.35;font-weight:700;letter-spacing:-.02em}
+.pair,.triple{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+.triple{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.triple strong{display:block;font-size:clamp(17px,2vw,22px)}
+.bar{display:flex;background:#d8e7df;border-radius:5px;height:12px;margin:13px 0 7px;overflow:hidden}
+.bar i{display:block;background:var(--green)}
+.saved{color:var(--green);font-weight:650}
+.dark{background:#173842;color:white;border-color:#173842}
+.dark p,.dark small{color:#c3d7d8}.dark strong{color:var(--accent)}.dark hr{border-color:#42616a;margin:14px 0}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:7px 4px;text-align:right;border-bottom:1px solid #e1e8e7}
+th{font-weight:500;color:var(--muted)}th:first-child,td:first-child{text-align:left}
+td:last-child{font-weight:650}
+footer{padding:17px 0}details{margin-top:12px;font-size:13px}summary{cursor:pointer;font-weight:650}
+@media(max-width:860px){.layout{grid-template-columns:1fr}main{padding:18px}.options{display:grid;grid-template-columns:1fr 1fr;gap:0 15px}}
+@media(max-width:555px){main{padding:14px}.triple,.options{grid-template-columns:1fr}.triple>div{display:flex;align-items:baseline;justify-content:space-between}.pair{gap:10px}form,article{padding:15px}table{font-size:12px}.big{font-size:24px}.spread{gap:6px}.layout{gap:14px}td,th{padding:7px 2px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><div class="eyebrow">AE2LT　／　电弧加工　·　评审稿</div><h1>电弧增产试算</h1></div>
+<nav><a href="世界交互与材料增产提案.md">评审总案</a><a href="材料增产与量子配装核算.md">计算依据</a><button type="button" id="reset">还原示例</button></nav></header>
+<div class="layout">
+<form id="controls">
+<h2>选择生产方案</h2>
+<div class="options">
+<label>订单目标<select id="goal"><option value="0">天枢超算量子主核心</option><option value="1">大型工厂处理核心 T2</option><option selected value="2">整套量子配装</option></select></label>
+<label>总装路线<select id="route"><option value="0">A　晶格机加工</option><option selected value="1">B　电弧精工</option></select></label>
+<label>一颗下界之星用于<select id="star"><option value="1">原方 · 1 个过载奇点</option><option selected value="4">试验 · 4 个过载奇点</option><option value="8">对照 · 8 个过载奇点</option></select></label>
+<label>一枚回响碎片用于<select id="echo"><option value="1">原方 · 1 个极限核心</option><option selected value="8">试验 · 8 个极限核心</option><option value="16">对照 · 16 个极限核心</option></select></label>
+</div>
+<hr>
+<div class="spread"><label for="sim">完美电鸣水晶</label><span id="water"></span></div>
+<input type="range" min="0" max="119" value="0" step="1" id="sim" aria-label="模拟室升级的水晶数">
+<div class="spread"><button type="button" id="none">全雷暴培养</button><button type="button" id="all">全模拟室</button></div>
+<hr>
+<p>星核与回响晶格各用一次。整批走精炼，尾数走原配方。对照组按产量等比例增加其他原料和机器费用。</p>
+</form>
+<section aria-live="polite">
+<article>
+<div class="spread"><h2>还需采集多少</h2><p id="description"></p></div>
+<div class="pair" id="results"></div>
+<hr>
+<div class="triple" id="batches"></div>
+</article>
+<article class="dark">
+<h2>新增电弧开销</h2>
+<div class="triple" id="cost"></div>
+<hr>
+<p id="time"></p><p id="extra"></p>
+</article>
+<article>
+<h2>核对两条总装路线</h2>
+<p id="compare"></p>
+<table><thead><tr><th scope="col">整批用料</th><th scope="col">A 晶格</th><th scope="col">B 电弧</th></tr></thead><tbody id="rows"></tbody></table>
+<details><summary>查看当前路线的机器费用与计算口径</summary>
+<p id="machine"></p><p>只计模拟室加工过载奇点、极限核心、完美水晶升级和矩阵。投入的普通电鸣水晶、合金板、其他上游生产与总装另算。额外放电按单格专线，双轴两台、脉冲一台，每台每批各补 13 点。每台初始预付余额为零，按 12 点一单位独立向上取整。</p>
+</details>
+</article>
+</section>
+</div>
+<footer><p>配方快照 9f65a173　·　无 Applied Flux　·　默认 10 游戏刻一拍，20 TPS。工时按每 3 拍收补一次估算，不含建线、上游备料、机器等待和原有电弧工时。</p></footer>
+</main>
+<script>
+"use strict";
+// 每行按矩阵、完美水晶、极限核心、雷暴路线过载奇点、直接投入的 AE2 奇点、过载合金板排列。
+const orders = [
+  [[4,4,66,1072,8,1120],[2,2,33,538,4,568]],
+  [[110,110,1826,29328,8,30976],[84,84,1349,21630,4,21868]],
+  [[182,185,3086,49632,284,56922],[116,119,1927,31015,140,33390]]
+];
+function estimate([m,w,c,s,d,p],u,b,e) {
+  const n=s+256*u, x=b===1?0:Math.floor(n/b), y=e===1?0:Math.floor(c/e);
+  return {m,w,c,n,p,u,x,y,q:256*n+d,stars:x+n-b*x,echoes:y+c-e*y,
+    energy:26*x+13*y,ehv:2*Math.ceil(13*x/12)+Math.ceil(13*y/12),
+    machine:n+8*c+50*m+10*u,hv:8*n,extreme:8*c+128*m+512*u};
+}
+const el=id=>document.getElementById(id);
+const fmt=n=>n.toLocaleString("zh-CN");
+const duration=count=>count<40?fmt(count*1.5)+" 秒":count<2400?(count/40).toFixed(2)+" 分钟":(count/2400).toFixed(2)+" 小时";
+function required(label,now,total) {
+  return '<div><p>'+label+'</p><div class="big">'+fmt(now)+'</div><div class="bar"><i style="width:'+100*now/total+'%"></i></div><p>原需 '+fmt(total)+'</p><span class="saved">节省 '+fmt(total-now)+' · '+(100*(1-now/total)).toFixed(1)+'%</span></div>';
+}
+const stat=(label,value)=>'<div><small>'+label+'</small><strong>'+value+'</strong></div>';
+function render() {
+  const pair=orders[+el("goal").value], route=+el("route").value;
+  const slider=el("sim"), w=pair[route][1], old=+slider.max;
+  if(old!==w){const next=Math.round(slider.value*w/old);slider.max=w;slider.value=next}
+  const u=+slider.value,b=+el("star").value,e=+el("echo").value;
+  const both=pair.map(row=>estimate(row,Math.round(row[1]*u/w),b,e)), v=both[route];
+  el("water").textContent="模拟 "+u+" / "+w;
+  el("description").textContent="雷暴培养 "+(w-u)+" 枚，模拟室升级 "+u+" 枚";
+  el("results").innerHTML=required("下界之星",v.stars,v.n)+required("回响碎片",v.echoes,v.c);
+  el("batches").innerHTML=stat("星核晶格",fmt(v.x)+" 块")+stat("回响晶格",fmt(v.y)+" 块")+stat("原方奇点 / 核心",fmt(v.n-v.x*b)+" / "+fmt(v.c-v.y*e));
+  el("cost").innerHTML=stat("补回用电",fmt(v.energy*1000)+" FE")+stat("极高压闪电",fmt(v.ehv)+" 单位")+stat("双线并行工时",duration(Math.max(v.x,v.y)));
+  el("time").textContent="星线 "+duration(v.x)+"，回响线 "+duration(v.y)+"。额外极高压相当于下列机器核算段的 "+(100*v.ehv/v.extreme).toFixed(1)+"%。";
+  el("extra").textContent="灵魂沙、煤炭块各 "+fmt(4*v.x)+" 个，紫水晶碎片、幽匿块各 "+fmt(4*v.y)+" 个。";
+  el("compare").textContent="保持相同的模拟室占比，按枚四舍五入。A 用 "+both[0].u+" 枚，B 用 "+both[1].u+" 枚模拟水晶。";
+  const lines=[["下界之星","stars"],["回响碎片","echoes"],["AE2 奇点","q"],["过载奇点","n"],["极限过载核心","c"],["闪电坍缩矩阵","m"],["完美电鸣水晶","w"],["过载合金板","p"],["制板用下界合金锭","p",16]];
+  el("rows").innerHTML=lines.map(([title,key,k=1])=>'<tr><th scope="row">'+title+'</th>'+both.map(a=>'<td>'+fmt(a[key]*k)+'</td>').join("")+'</tr>').join("");
+  el("machine").textContent="模拟室合计 "+fmt(v.machine)+" M FE、"+fmt(v.hv)+" 高压、"+fmt(v.extreme)+" 极高压。";
+}
+el("controls").addEventListener("input",render);
+el("reset").onclick=()=>{el("controls").reset();render()};
+el("none").onclick=()=>{el("sim").value=0;render()};
+el("all").onclick=()=>{el("sim").value=el("sim").max;render()};
+render();
+</script>
+</body>
+</html>
