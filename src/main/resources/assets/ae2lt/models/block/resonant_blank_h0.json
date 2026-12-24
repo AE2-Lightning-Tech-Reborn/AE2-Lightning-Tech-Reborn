@@ -1,7 +1,7 @@
 {
-  "parent": "minecraft:block/cube_all",
+  "parent": "ae2lt:block/arc_blank_core_small",
   "textures": {
-    "all": "ae2lt:block/resonant_blank_0"
-  },
-  "render_type": "translucent"
+    "frame": "ae2lt:block/arc_frame_t4",
+    "core": "ae2lt:block/resonant_blank_0"
+  }
 }

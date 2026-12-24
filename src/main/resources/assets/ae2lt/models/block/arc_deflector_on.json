@@ -1,7 +1,7 @@
 {
-  "parent": "minecraft:block/cube_all",
+  "parent": "ae2lt:block/arc_deflector_template",
   "textures": {
-    "all": "ae2lt:block/arc_deflector_on"
-  },
-  "render_type": "translucent"
+    "frame": "ae2lt:block/arc_deflector_frame",
+    "coil": "ae2lt:block/arc_deflector_coil_on"
+  }
 }
