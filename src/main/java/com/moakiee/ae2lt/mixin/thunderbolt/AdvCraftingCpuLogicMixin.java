@@ -21,7 +21,6 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 
 import appeng.api.config.Actionable;
-import com.moakiee.ae2lt.machine.largeoverload.CrystalCpuJob;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEKey;
@@ -45,14 +44,6 @@ import com.moakiee.ae2lt.overload.runtime.pattern.OverloadedProviderOnlyPatternD
 @Pseudo
 @Mixin(targets = "net.pedroksl.advanced_ae.common.logic.AdvCraftingCPULogic", remap = false)
 public abstract class AdvCraftingCpuLogicMixin {
-
-    @Inject(method = "tickCraftingLogic", at = @At("HEAD"))
-    private void ae2lt$repriceCrystals(CallbackInfo ci) {
-        if (ae2lt$getJob() instanceof CrystalCpuJob crystals && ae2lt$getCpu() instanceof AdvCraftingCpuAccessor cpu
-                && crystals.ae2lt$refreshCrystalTasks(cpu.ae2lt$getGrid(), cpu.ae2lt$getSrc(), ae2lt$getInventory())) {
-            cpu.ae2lt$markDirty();
-        }
-    }
 
     // --- Safe reflection lookups: return null on failure instead of crashing ---
 

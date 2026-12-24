@@ -17,7 +17,6 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 
 import appeng.api.config.Actionable;
-import com.moakiee.ae2lt.machine.largeoverload.CrystalCpuJob;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEKey;
@@ -47,16 +46,6 @@ public abstract class CraftingCpuLogicMixin {
     @Unique
     @Nullable
     private InsertContext ae2lt$insertContext;
-
-    @Inject(method = "tickCraftingLogic", at = @At("HEAD"))
-    private void ae2lt$repriceCrystals(CallbackInfo ci) {
-        var job = ((CraftingCpuLogicAccessor) this).ae2lt$getJob();
-        if (job instanceof CrystalCpuJob crystals && cluster.isActive()
-                && crystals.ae2lt$refreshCrystalTasks(cluster.getGrid(), cluster.getSrc(),
-                        ((appeng.crafting.execution.CraftingCpuLogic) (Object) this).getInventory())) {
-            cluster.markDirty();
-        }
-    }
 
     @Inject(method = "insert", at = @At("HEAD"))
     private void ae2lt$beginInsertContext(AEKey what, long amount, Actionable type,

@@ -425,7 +425,6 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         // AE2 keeps the full definition in pending jobs. Reindexing or moving a catalyst
         // must preserve that identity while recipe access and costs are checked again.
         net.minecraft.world.item.component.CustomData.update(net.minecraft.core.component.DataComponents.CUSTOM_DATA, item, tag -> {
-            tag.putInt(CrystalBatchPatterns.LIMIT, LargeFactoryConfig.crystalBatchSize(controller().core()));
             tag.putUUID("FactoryHatch", accountId); tag.putString("FactoryRecipe", recipe.id().toString());
         });
         var pattern = PatternDetailsHelper.decodePattern(item, level);
@@ -468,26 +467,10 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         var entry = resolvedEntries.get(pattern);
         if (entry == null) {
             entry = publishedEntries.get(pattern.getDefinition());
-            if (entry == null && crystal() && !passive) entry = findCrystalTask(pattern);
             if (entry != null) resolvedEntries.put(pattern, entry);
         }
         return entry;
     }
-    private Entry findCrystalTask(IPatternDetails pattern) {
-        var tag = CrystalBatchPatterns.metadata(pattern);
-        if (tag == null || !accountId.equals(tag.getUUID("FactoryHatch"))) return null;
-        int portions = CrystalBatchPatterns.portions(pattern);
-        for (var candidate : publishedEntries.values()) {
-            if (!candidate.virtualRecipe.toString().equals(tag.getString("FactoryRecipe"))) continue;
-            var base = CrystalBatchPatterns.metadata(candidate.pattern);
-            if (portions < 0 || portions > base.getInt(CrystalBatchPatterns.LIMIT)) return null;
-            long stock = portions == 0 ? pattern.getPrimaryOutput().amount() : 0;
-            var expected = CrystalBatchPatterns.task(candidate.pattern, portions, stock);
-            return expected.getDefinition().equals(pattern.getDefinition()) ? candidate : null;
-        }
-        return null;
-    }
-
     LargeFactoryRecipe verifyBoundEntry(Entry entry, LargeFactoryControllerBlockEntity controller) {
         if (controller == null || entry.bound == null || !enabled(entry) || !containsEntryUnrefreshed(entry)) return null;
         return controller.access().allows(entry.bound.processId()) && hasCatalyst(entry.bound) ? entry.bound : null;
@@ -553,15 +536,9 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
         if (passive || processing) return null;
         var controller = readyController();
         var account = account();
-        return controller == null || account == null || !canAcceptBatch(account)
+        return controller == null || account == null || !account.resources.isEmpty()
                 || controller.budget().remainingOperations(level.getGameTime()) <= 0 ? null : controller;
     }
-    // Native AE2 collects returns next tick. Allow a tail to join its full batch in this tick only.
-    private boolean canAcceptBatch(LargeFactoryLedger.Account account) {
-        return account.resources.isEmpty() || crystal() && deliveryTick == level.getGameTime() + 1
-                && account.resources.size() == 1;
-    }
-
     @Override public long getBatchCapacity(IPatternDetails details) {
         var controller = availableController();
         if (controller == null) return 0;
@@ -610,29 +587,12 @@ public final class LargeFactoryHatchBlockEntity extends AENetworkedBlockEntity
             }
             if (multiKey) break;
         }
-        int portions = entry.virtualRecipe == null ? 1 : CrystalBatchPatterns.portions(details);
-        if (portions == 0) {
-            if (multiKey || !entry.singleOutputKey.equals(singleKey)
-                    || singleAmount != details.getPrimaryOutput().amount()) return requested;
-            var account = account();
-            var origin = origin(getMainNode().getGrid());
-            if (account == null || !account.resources.isEmpty() || origin == null) return requested;
-            account.origin = origin;
-            account.resources.put(singleKey, singleAmount);
-            deliverAfter(level.getGameTime() + 1);
-            ledgerChanged();
-            if (returns != null && returns.enqueue(singleKey, singleAmount)) {
-                account.resources.remove(singleKey);
-                ledgerChanged();
-            }
-            return requested - 1;
-        }
         if (!multiKey && singleKey != null && entry.matchesBoundSingleInput(singleKey, singleAmount)) {
-            return requested - LargeFactoryExecutor.executeActiveSingleInput(this, controller, entry, singleAmount, requested, portions, returns);
+            return requested - LargeFactoryExecutor.executeActiveSingleInput(this, controller, entry, singleAmount, requested, returns);
         }
         Map<AEKey, Long> actual;
         try { actual = LargeFactoryAmounts.flatten(template); } catch (IllegalArgumentException | ArithmeticException invalid) { return requested; }
-        return requested - LargeFactoryExecutor.executeActive(this, controller, entry, actual, requested, portions, returns);
+        return requested - LargeFactoryExecutor.executeActive(this, controller, entry, actual, requested, returns);
     }
     @Override public boolean pushPattern(IPatternDetails details, KeyCounter[] inputs) { return pushBatchWithReturns(details, inputs, 1, null) == 0; }
     @Override public boolean pushPattern(IPatternDetails details, KeyCounter[] inputs, OutputSink returns) { return pushBatchWithReturns(details, inputs, 1, returns) == 0; }

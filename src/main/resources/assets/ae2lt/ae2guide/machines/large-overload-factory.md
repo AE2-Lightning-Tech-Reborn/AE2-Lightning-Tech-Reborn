@@ -78,14 +78,6 @@ Place the Controller in the center of the front face with the central core direc
 * **On-Demand vs. Passive**: Toggled per hatch. **On demand** fulfills ME crafting requests; **Passive** runs continuously from network stock without exposing patterns to CPUs.
 * **Entries**: Switch to **Entries** on the left toolbar to toggle individual entries and hover for match status, scaled count, FE, and Lightning costs.
 
-## Crystal catalysis
-
-Install the Crystal Catalyzer Process Core in the Process Core Hatch and leave a catalyst in the Crystal Hatch. One portion equals the base output of the small catalyzer. T1 through T4 process up to **32, 64, 128 and 256 portions** per batch. Each batch uses one factory operation and pays the recipe’s fluid and Lightning costs once, with the factory multiplier applied to FE.
-
-On demand, ME uses available stock first and rounds the shortfall up to whole portions. The last batch makes only the portions needed and costs a full batch. With Flawless Budding Overload Crystal and no stock, a request for 513 crystals takes 33 portions. T1 uses two buckets of water in two batches. T2 uses one bucket in one batch. Both produce 528 crystals and return the extra 15 to ME.
-
-Passive production runs full batches directly from ME storage. Switching modes or changing the core preserves products awaiting delivery.
-
 ## Processing Cores, Power & Lightning
 
 <ItemGrid>

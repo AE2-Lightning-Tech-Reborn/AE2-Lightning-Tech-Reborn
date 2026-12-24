@@ -77,8 +77,6 @@ import com.moakiee.ae2lt.crafting.runtime.OrderPriority;
 import com.moakiee.ae2lt.crafting.runtime.ProviderOrderPriorities;
 import com.moakiee.thunderbolt.core.crafting.support.CraftingPatternDelegates;
 import com.moakiee.thunderbolt.core.crafting.support.CraftingProviderRevision;
-import com.moakiee.ae2lt.machine.largeoverload.CrystalBatchReplan;
-import com.moakiee.ae2lt.machine.largeoverload.CrystalBatchPatterns;
 import com.moakiee.thunderbolt.core.crafting.support.FinalOutputProgress;
 import com.moakiee.thunderbolt.core.crafting.loop.IPrioritizedCraftingTask;
 import com.moakiee.thunderbolt.core.crafting.loop.ReusableSeedPattern;
@@ -722,18 +720,6 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             }
         }
 
-        if (!activeJob.suspended && activeJob.crystals.update(cpu.getGrid(), cpu.getSrc(), inventory,
-                activeJob.tasks, task -> task.value, (pattern, copies) -> {
-                    var task = new TaskProgress(pattern);
-                    task.value = copies;
-                    return task;
-                })) {
-            activeJob.rebuildTaskIndices();
-            activeJob.inputAllocator = activeJob.createAllocator();
-            clearTaskWheel();
-            invalidateNonBatchCache();
-            cpu.markDirty();
-        }
         prepareScheduler(activeJob, now);
         physicalMaintenanceTick = now;
         if (taskQueue.dueCount() == 0) {
@@ -3466,12 +3452,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         }
 
         var entries = new ArrayList<>(activeJob.tasks.entrySet());
-        entries.sort((left, right) -> {
-            int order = CraftingTaskPriorities.compare(left.getKey(), right.getKey());
-            if (order != 0) return order;
-            return Integer.compare(CrystalBatchPatterns.dispatchOrder(left.getKey()),
-                    CrystalBatchPatterns.dispatchOrder(right.getKey()));
-        });
+        entries.sort((left, right) -> CraftingTaskPriorities.compare(left.getKey(), right.getKey()));
         for (var entry : entries) {
             if (entry.getValue().value > 0) {
                 scheduleRebuiltTask(activeJob, entry.getKey());
@@ -3915,14 +3896,9 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
         private final Map<IPatternDetails, TaskProgress> tasks = new HashMap<>();
         private final Map<Object, List<IPatternDetails>> tasksByOutputPrimary = new HashMap<>();
         private boolean hasPrioritizedTasks;
-        private final CrystalBatchReplan crystals = new CrystalBatchReplan();
-        private ExecutionInputAllocator inputAllocator = createAllocator();
-
-        private ExecutionInputAllocator createAllocator() {
-            return new ExecutionInputAllocator(tasks, task -> task.value, true, true,
-                    (pattern, slot) -> pattern instanceof ExecuteLoopPattern loop && loop.isInputSeedSlot(slot));
-        }
-
+        private final ExecutionInputAllocator inputAllocator = new ExecutionInputAllocator(
+                tasks, task -> task.value, true, true,
+                (pattern, slot) -> pattern instanceof ExecuteLoopPattern loop && loop.isInputSeedSlot(slot));
         private final SharedBatchSeedConsumerState sharedBatchSeedConsumers =
                 new SharedBatchSeedConsumerState();
         private final ElapsedTimeTracker timeTracker;
