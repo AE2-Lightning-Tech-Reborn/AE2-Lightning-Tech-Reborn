@@ -124,6 +124,8 @@ configurations {
 
 def interfaceSchedulingOnly = providers.gradleProperty('ae2ltInterfaceSchedulingGameTestsOnly').getOrElse('false').toBoolean()
 def interfaceAcceptance = providers.gradleProperty('interfaceAcceptance').getOrElse('false')
+def arcTestsOnly = providers.gradleProperty('ae2ltArcTestsOnly').getOrElse('false').toBoolean()
+def arcWithoutAppFlux = arcTestsOnly && providers.gradleProperty('ae2ltArcWithoutAppFlux').getOrElse('false').toBoolean()
 
 neoForge {
     // Specify the version of NeoForge to use.
@@ -333,7 +335,7 @@ neoForge {
 
         arcGameTestServer {
             type = "gameTestServer"
-            gameDirectory = project.file('build/arc-gametest')
+            gameDirectory = project.file(arcWithoutAppFlux ? 'build/arc-gametest-no-appflux' : 'build/arc-gametest')
             systemProperty 'neoforge.enabledGameTestNamespaces', 'ae2lt_arc'
         }
 
@@ -585,9 +587,9 @@ if (providers.gradleProperty('ae2ltAlloyAnvilTestsOnly').getOrElse('false').toBo
     sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/block/OverloadAlloyAnvilGameTests.java',
                                    'com/moakiee/ae2lt/client/OverloadAlloyAnvilClientProbe.java'])
 }
-if (providers.gradleProperty('ae2ltArcTestsOnly').getOrElse('false').toBoolean()) {
+if (arcTestsOnly) {
     sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/arc/*GameTests.java'])
-    if (providers.gradleProperty('ae2ltArcWithoutAppFlux').getOrElse('false').toBoolean()) {
+    if (arcWithoutAppFlux) {
         configurations.matching { it.name in ['runtimeClasspath', 'jdbRuntimeClasspath'] }.configureEach {
             exclude group: 'curse.maven', module: 'applied-flux-965012'
         }
