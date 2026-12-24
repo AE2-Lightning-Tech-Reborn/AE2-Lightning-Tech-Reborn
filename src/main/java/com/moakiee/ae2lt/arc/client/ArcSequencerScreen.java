@@ -27,10 +27,16 @@ public class ArcSequencerScreen extends ArcScheduleScreen<ArcSequencerMenu> {
     private static final ResourceLocation TEXTURE =
             ResourceLocation.fromNamespaceAndPath(AE2LightningTech.MODID, "textures/guis/arc_sequencer.png");
 
-    private final FaceToggleButton[] faceButtons = new FaceToggleButton[6];
+    // Intuitive compass-clockwise horizontal order followed by vertical up/down
+    private static final Direction[] DISPLAY_ORDER = {
+            Direction.EAST, Direction.SOUTH, Direction.WEST, Direction.NORTH,
+            Direction.UP, Direction.DOWN
+    };
+
+    private final FaceToggleButton[] faceButtons = new FaceToggleButton[DISPLAY_ORDER.length];
 
     public ArcSequencerScreen(ArcSequencerMenu menu, Inventory inv, Component title) {
-        super(menu, inv, title, TEXTURE, 196, 134);
+        super(menu, inv, title, TEXTURE, 196, 140);
     }
 
     @Override
@@ -46,12 +52,13 @@ public class ArcSequencerScreen extends ArcScheduleScreen<ArcSequencerMenu> {
 
     @Override
     protected void initExtraWidgets() {
-        Direction[] dirs = Direction.values();
-        // 6 buttons of 18x20 spaced at 28px stride inside the (8, 95, 180, 31) recessed tray
-        int startX = leftPos + 19;
-        int y = topPos + 100;
-        for (int i = 0; i < dirs.length; i++) {
-            faceButtons[i] = addRenderableWidget(new FaceToggleButton(i, dirs[i], startX + i * 28, y));
+        // 4 horizontal (E, S, W, N) + vertical divider + 2 vertical (U, D) symmetrically centered in (8, 101, 180, 31)
+        int y = topPos + 107;
+        for (int i = 0; i < DISPLAY_ORDER.length; i++) {
+            int bx = i < 4
+                    ? leftPos + 21 + i * 25
+                    : leftPos + 132 + (i - 4) * 25;
+            faceButtons[i] = addRenderableWidget(new FaceToggleButton(DISPLAY_ORDER[i], bx, y));
         }
     }
 
@@ -66,12 +73,10 @@ public class ArcSequencerScreen extends ArcScheduleScreen<ArcSequencerMenu> {
     }
 
     private final class FaceToggleButton extends AbstractButton {
-        private final int dirIdx;
         private final Direction dir;
 
-        FaceToggleButton(int dirIdx, Direction dir, int x, int y) {
+        FaceToggleButton(Direction dir, int x, int y) {
             super(x, y, 18, 20, Component.translatable("gui.ae2lt.arc.face_short." + dir.getName()));
-            this.dirIdx = dirIdx;
             this.dir = dir;
         }
 
@@ -82,7 +87,7 @@ public class ArcSequencerScreen extends ArcScheduleScreen<ArcSequencerMenu> {
 
         @Override
         public void onPress() {
-            sendConfig(ArcDeviceConfigPacket.Action.TOGGLE_OUTPUT_FACE, dirIdx);
+            sendConfig(ArcDeviceConfigPacket.Action.TOGGLE_OUTPUT_FACE, dir.get3DDataValue());
         }
 
         @Override
@@ -94,11 +99,11 @@ public class ArcSequencerScreen extends ArcScheduleScreen<ArcSequencerMenu> {
             bg.getBlitter().dest(getX(), getY() + yOffset, 18, 20).zOffset(2).blit(gui);
 
             Component label = getMessage();
-            int lw = font.width(label);
             int color = on ? 0xFF1A3A5C : AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR);
             gui.pose().pushPose();
             gui.pose().translate(0, 0, 4);
-            gui.drawString(font, label, getX() + (18 - lw) / 2, getY() + 6 + yOffset, color, false);
+            gui.drawString(font, label, centeredTextX(getX(), width, font.width(label)),
+                    getY() + 5 + yOffset, color, false);
             gui.pose().popPose();
         }
 

@@ -32,14 +32,15 @@ import java.util.List;
  */
 public abstract class ArcScheduleScreen<M extends AbstractContainerMenu> extends AbstractContainerScreen<M> {
     protected static final int TILE_W = 20;
-    protected static final int TILE_H = 18;
-    protected static final int SPRITE_Y = 150;
+    protected static final int TILE_H = 20;
+    protected static final int SPRITE_Y = 152;
     protected static final int SPRITE_OFF_U = 0;
     protected static final int SPRITE_OFF_HOVER_U = 24;
     protected static final int SPRITE_ON_U = 48;
     protected static final int SPRITE_ON_HOVER_U = 72;
     protected static final int SPRITE_DISABLED_U = 96;
-    protected static final int SPRITE_CURSOR_U = 120;
+    protected static final int SPRITE_EMPTY_U = 120;
+    protected static final int SPRITE_CURSOR_U = 144;
 
     private final ResourceLocation texture;
     private SideButtonBar sideBar;
@@ -90,13 +91,13 @@ public abstract class ArcScheduleScreen<M extends AbstractContainerMenu> extends
         this.periodPlusBtn.setPosition(x + 161, y + 20);
         addRenderableWidget(this.periodPlusBtn);
 
-        // 2 rows x 8 columns of textured 20x18 beat tiles inside the (8, 42, 180, 48) recessed tray
+        // 2 rows x 8 columns of AE2-styled 20x20 beat tiles inside the (8, 42, 180, 54) recessed tray
         stepButtons.clear();
         for (int i = 0; i < ArcSchedule.MAX_DEVICE_PERIOD; i++) {
             int col = i % 8;
             int row = i / 8;
             int bx = x + 11 + col * 22;
-            int by = y + 46 + row * 21;
+            int by = y + 48 + row * 24;
             stepButtons.add(addRenderableWidget(new StepTileButton(i, bx, by)));
         }
 
@@ -124,7 +125,7 @@ public abstract class ArcScheduleScreen<M extends AbstractContainerMenu> extends
         }
         for (int i = 0; i < stepButtons.size(); i++) {
             StepTileButton btn = stepButtons.get(i);
-            btn.visible = i < sched.period();
+            btn.visible = true;
             btn.active = isCycle && i < sched.period();
         }
     }
@@ -147,6 +148,12 @@ public abstract class ArcScheduleScreen<M extends AbstractContainerMenu> extends
         }
     }
 
+    protected int centeredTextX(int boxX, int boxW, int textWidth) {
+        // Minecraft font.width() includes a 1px trailing spacing after the last glyph.
+        int inkWidth = Math.max(1, textWidth - 1);
+        return boxX + (boxW - inkWidth) / 2;
+    }
+
     @Override
     protected void renderLabels(GuiGraphics gui, int mouseX, int mouseY) {
         int textColor = AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR);
@@ -160,25 +167,13 @@ public abstract class ArcScheduleScreen<M extends AbstractContainerMenu> extends
         gui.drawString(font, FittingText.fit(modeLabel.getString(), 78, font::width), 12, 26, textColor, false);
 
         Component periodLabel = Component.translatable("gui.ae2lt.arc.schedule.period", sched.period());
-        int pw = font.width(periodLabel);
-        gui.drawString(font, periodLabel, 118 + (40 - pw) / 2, 26, textColor, false);
+        gui.drawString(font, periodLabel, centeredTextX(118, 40, font.width(periodLabel)), 26, textColor, false);
     }
 
     @Override
     public void render(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
         renderBackground(gui, mouseX, mouseY, partialTick);
         super.render(gui, mouseX, mouseY, partialTick);
-
-        // Draw live global Arc Tick amber cursor frame on top of active step tile
-        ArcSchedule sched = getSchedule();
-        if (sched.mode() != ArcSchedule.Mode.ALWAYS && sched.period() > 0) {
-            int curStep = sched.currentStep(currentGlobalArcTick());
-            if (curStep >= 0 && curStep < sched.period() && curStep < stepButtons.size()) {
-                StepTileButton curBtn = stepButtons.get(curStep);
-                gui.blit(texture, curBtn.getX() - 1, curBtn.getY() - 1,
-                        SPRITE_CURSOR_U, SPRITE_Y, 22, 20, 256, 256);
-            }
-        }
 
         renderTooltip(gui, mouseX, mouseY);
         renderExtraTooltips(gui, mouseX, mouseY);
@@ -232,21 +227,36 @@ public abstract class ArcScheduleScreen<M extends AbstractContainerMenu> extends
 
         @Override
         protected void renderWidget(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
-            boolean enabled = getSchedule().isStepEnabled(step);
+            ArcSchedule sched = getSchedule();
+            if (step >= sched.period()) {
+                gui.blit(texture, getX(), getY(), SPRITE_EMPTY_U, SPRITE_Y, TILE_W, TILE_H, 256, 256);
+                return;
+            }
+
+            boolean enabled = sched.isStepEnabled(step);
+            boolean pressed = active && isHovered();
+            int yOffset = pressed ? 1 : 0;
             int u;
             if (!active) {
                 u = SPRITE_DISABLED_U;
             } else if (enabled) {
-                u = isHovered() ? SPRITE_ON_HOVER_U : SPRITE_ON_U;
+                u = pressed ? SPRITE_ON_HOVER_U : SPRITE_ON_U;
             } else {
-                u = isHovered() ? SPRITE_OFF_HOVER_U : SPRITE_OFF_U;
+                u = pressed ? SPRITE_OFF_HOVER_U : SPRITE_OFF_U;
             }
-            gui.blit(texture, getX(), getY(), u, SPRITE_Y, TILE_W, TILE_H, 256, 256);
+            gui.blit(texture, getX(), getY() + yOffset, u, SPRITE_Y, TILE_W, TILE_H, 256, 256);
+
+            // Overlay crisp AE2-styled live beat indicator synced with button press offset
+            if (active && sched.mode() != ArcSchedule.Mode.ALWAYS && sched.period() > 0
+                    && sched.currentStep(currentGlobalArcTick()) == step) {
+                gui.blit(texture, getX(), getY() + yOffset, SPRITE_CURSOR_U, SPRITE_Y, TILE_W, TILE_H, 256, 256);
+            }
 
             String label = String.valueOf(step);
-            int lw = font.width(label);
-            int color = !active ? 0xFF6B7088 : (enabled ? 0xFFFFFFFF : AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR));
-            gui.drawString(font, label, getX() + (TILE_W - lw) / 2, getY() + 5, color, enabled && active);
+            int color = !active ? 0xFF686D82
+                    : (enabled ? 0xFF1A3A5C : AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR));
+            gui.drawString(font, label, centeredTextX(getX(), TILE_W, font.width(label)),
+                    getY() + 5 + yOffset, color, false);
         }
 
         @Override

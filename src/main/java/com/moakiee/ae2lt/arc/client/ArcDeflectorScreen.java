@@ -17,7 +17,7 @@ public class ArcDeflectorScreen extends ArcScheduleScreen<ArcDeflectorMenu> {
             ResourceLocation.fromNamespaceAndPath(AE2LightningTech.MODID, "textures/guis/arc_schedule.png");
 
     public ArcDeflectorScreen(ArcDeflectorMenu menu, Inventory inv, Component title) {
-        super(menu, inv, title, TEXTURE, 196, 98);
+        super(menu, inv, title, TEXTURE, 196, 104);
     }
 
     @Override

@@ -17,7 +17,7 @@ public class ProgrammableElectrodeScreen extends ArcScheduleScreen<ProgrammableE
             ResourceLocation.fromNamespaceAndPath(AE2LightningTech.MODID, "textures/guis/arc_schedule.png");
 
     public ProgrammableElectrodeScreen(ProgrammableElectrodeMenu menu, Inventory inv, Component title) {
-        super(menu, inv, title, TEXTURE, 196, 98);
+        super(menu, inv, title, TEXTURE, 196, 104);
     }
 
     @Override
