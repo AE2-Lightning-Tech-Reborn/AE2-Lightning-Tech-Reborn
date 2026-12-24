@@ -1,0 +1,32 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "EFE"
+  ],
+  "key": {
+    "A": {
+      "item": "ae2lt:arc_prism"
+    },
+    "B": {
+      "item": "ae2lt:tianshu_supercomputer_port"
+    },
+    "C": {
+      "item": "ae2lt:phase_core_block"
+    },
+    "D": {
+      "item": "ae2lt:large_overload_casing"
+    },
+    "E": {
+      "item": "ae2lt:overloaded_interface"
+    },
+    "F": {
+      "item": "ae2lt:matter_warping_matrix_port"
+    }
+  },
+  "result": {
+    "id": "ae2lt:large_overload_process_core_hatch",
+    "count": 1
+  }
+}

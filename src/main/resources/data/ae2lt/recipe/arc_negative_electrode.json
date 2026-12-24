@@ -1,22 +1,22 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    " Q ",
-    "CIC",
-    " R "
+    " A ",
+    "BAB",
+    "CDC"
   ],
   "key": {
-    "Q": {
-      "item": "minecraft:quartz"
+    "A": {
+      "item": "ae2:charged_certus_quartz_crystal"
+    },
+    "B": {
+      "item": "ae2lt:overload_alloy"
     },
     "C": {
-      "item": "minecraft:copper_ingot"
+      "item": "ae2lt:arc_conductor"
     },
-    "I": {
-      "item": "minecraft:iron_ingot"
-    },
-    "R": {
-      "item": "minecraft:redstone"
+    "D": {
+      "item": "ae2lt:overload_crystal"
     }
   },
   "result": {

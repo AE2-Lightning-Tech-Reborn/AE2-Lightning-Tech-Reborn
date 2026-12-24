@@ -17,6 +17,13 @@ Key areas covered by this addon:
 
 > Throughout this guide, **AE** refers to ME network power, **FE** refers to machine and device energy, and **High Voltage / Extreme High Voltage Lightning** refers to the lightning resources stored in your ME network.
 
+## Progression
+
+1. **Before Quantum**, start with [arc processing](arc-processing/getting-started.md) or [topological lattices](machines/overload-processing-factory.md).
+2. **Quantum** equipment generally supports either route. Switch between them as needed.
+3. **Overload** requires both routes. You can obtain main cores and equipment before building a T3 factory.
+4. **Multidimensional** parts are available through Creative mode or custom modpacks.
+
 ## Table of Contents
 
 * [Getting Started](getting-started.md) — From your first Budding Overload Crystal to a working Lightning production line

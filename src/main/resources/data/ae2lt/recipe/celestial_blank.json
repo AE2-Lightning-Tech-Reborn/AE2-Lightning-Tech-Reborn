@@ -1,19 +1,28 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    "RPR",
-    "PNP",
-    "RPR"
+    "ABA",
+    "CDC",
+    "EFE"
   ],
   "key": {
-    "R": {
+    "A": {
       "item": "ae2lt:firmament_arc_core_block"
     },
-    "P": {
+    "B": {
+      "item": "minecraft:nether_star"
+    },
+    "C": {
       "item": "ae2lt:phase_core_block"
     },
-    "N": {
-      "item": "minecraft:nether_star"
+    "D": {
+      "item": "ae2lt:ultimate_overload_core"
+    },
+    "E": {
+      "item": "ae2lt:firmament_essence"
+    },
+    "F": {
+      "item": "ae2lt:firmament_alloy_block"
     }
   },
   "result": {

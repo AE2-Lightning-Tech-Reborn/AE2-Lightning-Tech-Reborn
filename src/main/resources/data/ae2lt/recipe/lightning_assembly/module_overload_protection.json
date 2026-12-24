@@ -22,6 +22,12 @@
     },
     {
       "ingredient": {
+        "item": "ae2lt:celestial_singularity_core_block"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
         "item": "ae2lt:lightning_collapse_matrix"
       },
       "count": 16
@@ -34,19 +40,19 @@
     },
     {
       "ingredient": {
-        "item": "minecraft:golden_apple"
+        "item": "minecraft:totem_of_undying"
       },
-      "count": 256
+      "count": 32
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:enchanted_golden_apple"
+      },
+      "count": 8
     },
     {
       "ingredient": {
         "item": "minecraft:echo_shard"
-      },
-      "count": 64
-    },
-    {
-      "ingredient": {
-        "item": "minecraft:totem_of_undying"
       },
       "count": 64
     }

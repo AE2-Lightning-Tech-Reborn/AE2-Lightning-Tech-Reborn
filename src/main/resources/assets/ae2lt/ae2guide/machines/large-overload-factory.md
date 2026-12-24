@@ -33,6 +33,8 @@ item_ids:
 
 The **Large Overload Processing Factory** is a fixed **3×3×3** multiblock processor that completes batches instantaneously whenever ingredients, power, and Lightning are available, consolidating late-game production lines into a single structure. Its central core sets both the shared throughput limit and operating mode (ordinary processing or dedicated Firmament conversion), while the nine rear slots accept functional hatches.
 
+Either lattices or arc processing can get a T1 factory running. You’ll need both to reach T2 or add process cores.
+
 ## Structure & Construction
 
 Place the Controller in the center of the front face with the central core directly behind it. The entire 3×3 rear face serves as nine hatch slots (all four horizontal facings are supported).

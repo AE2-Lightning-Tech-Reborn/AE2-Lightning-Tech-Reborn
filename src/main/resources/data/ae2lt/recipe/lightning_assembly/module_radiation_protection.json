@@ -22,22 +22,28 @@
     },
     {
       "ingredient": {
-        "item": "ae2lt:dense_topological_lattice"
+        "item": "mekanism:pellet_polonium"
       },
-      "count": 8
+      "count": 4
     },
     {
       "ingredient": {
         "tag": "c:storage_blocks/lead"
       },
       "count": 16
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:dense_topological_lattice"
+      },
+      "count": 4
     }
   ],
   "result": {
     "id": "ae2lt:module_radiation_protection",
     "count": 1
   },
-  "totalEnergy": 12000000,
-  "lightningCost": 48,
+  "totalEnergy": 16000000,
+  "lightningCost": 64,
   "lightningTier": "high_voltage"
 }

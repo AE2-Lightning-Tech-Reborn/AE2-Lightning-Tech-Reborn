@@ -12,15 +12,13 @@ item_ids:
 
 # High-Tier Devices & AE2 Compatibility
 
-Three high-tier devices expand compact scheduling, peak power capacity, and non-mechanical routing, while AE2 permeability enables unobtrusive automation.
+The [lattice route](../machines/overload-processing-factory.md) unlocks all three devices before your first discharge.
 
 > All three devices obey the **exact same physical laws** (`coldGap ≤ 2`, `1 block = 1 energy`, `SHORT` protection).
 
 ## 1. Programmable Arc Electrode
 
 <ItemLink id="ae2lt:programmable_arc_electrode" /> integrates a cycle schedule directly into a Positive Electrode:
-
-<RecipeFor id="ae2lt:programmable_arc_electrode" />
 
 * Right-click to toggle **Always On / Cycle**, configure a `2–16` step period, and select active emission beats synchronized to the global Arc Tick.
 * Inactive beats suppress emission without requiring pistons or mechanical shutters.
@@ -30,14 +28,10 @@ Three high-tier devices expand compact scheduling, peak power capacity, and non-
 
 <ItemLink id="ae2lt:instant_discharge_matrix" /> expands a Discharger's electrical budget when wired into the same conductive network (multiple matrices stack):
 
-<RecipeFor id="ae2lt:instant_discharge_matrix" />
-
 * **Per Matrix**: **`+48/t`** peak power and **`+80`** energy capacity (recharge rate is unchanged).
 * Three simultaneous 12-block arcs draw 36 energy. One matrix raises the peak to 72.
 
 ## 3. Arc Deflector
-
-<RecipeFor id="ae2lt:arc_deflector" />
 
 Right-click with the analyzer to cycle through six mirrors. Use an empty hand to select always on or a 2–16 beat cycle. Selected beats turn the arc 90° in either direction along the mirror. Other beats pass straight through. A `/` mirror turns an eastbound arc north. Off-plane entry or a missing receiver blocks that path. Deflectors and prisms share a limit of six turns per arc.
 

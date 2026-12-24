@@ -17,6 +17,13 @@ AE2 闪电科技（AE2 Lightning Tech）是 Applied Energistics 2 的中后期�
 
 > 在本指南中，**AE** 指 ME 网络供电，**FE** 指机器与装备的外部或网络电能，**高压闪电 / 极高压闪电** 指存储在 ME 网络中的闪电资源。
 
+## 科技进度
+
+1. **量子前**可先搭建[电弧产线](arc-processing/getting-started.md)，也可先发展[拓扑晶格](machines/overload-processing-factory.md)。
+2. **量子阶段**的大部分设备可任选一条路线，两条路线也能混用。
+3. **过载阶段**需要两条产线协作。主核心和装备可在建成大型工厂 T3 前取得。
+4. **多维阶段**的部件由创造模式或整合包提供。
+
 ## 内容导航
 
 * [入门指南](getting-started.md) — 从获取第一块过载水晶母岩到搭建首套闪电产线

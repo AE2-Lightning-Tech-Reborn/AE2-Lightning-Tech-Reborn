@@ -1,6 +1,9 @@
 package com.moakiee.ae2lt.arc;
 
+import appeng.api.parts.PartHelper;
+import appeng.api.util.AEColor;
 import appeng.core.definitions.AEBlocks;
+import appeng.core.definitions.AEParts;
 import com.moakiee.ae2lt.arc.block.ArcBlankBlock;
 import com.moakiee.ae2lt.arc.block.ArcDeflectorBlock;
 import com.moakiee.ae2lt.arc.block.ArcElectrodeBlock;
@@ -31,6 +34,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -89,14 +93,29 @@ public final class ArcProcessingGameTests {
                 ArcRegistration.ARC_POSITIVE_ELECTRODE.get().defaultBlockState().setValue(ArcElectrodeBlock.FACING, facing));
     }
 
-    private static ProgrammableElectrodeBlockEntity placeProgPos(GameTestHelper helper, BlockPos rel, Direction facing, ArcSchedule schedule) {
-        BlockPos abs = helper.absolutePos(rel);
-        helper.getLevel().setBlockAndUpdate(abs,
-                ArcRegistration.PROGRAMMABLE_ARC_ELECTRODE.get().defaultBlockState().setValue(ProgrammableElectrodeBlock.FACING, facing));
-        ProgrammableElectrodeBlockEntity be = (ProgrammableElectrodeBlockEntity) helper.getLevel().getBlockEntity(abs);
-        check(be != null, "Missing ProgrammableElectrodeBlockEntity at " + rel);
-        be.setSchedule(schedule);
-        return be;
+    private interface ArcGate {
+        void open(boolean enabled);
+    }
+
+    private static ArcGate gate(GameTestHelper helper, BlockPos rel, Direction facing,
+                                boolean programmable, boolean enabled) {
+        var level = helper.getLevel();
+        var pos = helper.absolutePos(rel);
+        ArcGate gate;
+        if (programmable) {
+            level.setBlockAndUpdate(pos, ArcRegistration.PROGRAMMABLE_ARC_ELECTRODE.get()
+                    .defaultBlockState().setValue(ProgrammableElectrodeBlock.FACING, facing));
+            var electrode = (ProgrammableElectrodeBlockEntity) level.getBlockEntity(pos);
+            check(electrode != null, "Missing programmable electrode at " + rel);
+            gate = open -> electrode.setSchedule(open ? ArcSchedule.always() : ArcSchedule.cycle(16, 0));
+        } else {
+            placePos(helper, rel, facing);
+            // Sample the two settled positions of a piston-driven insulating shutter.
+            gate = open -> level.setBlockAndUpdate(pos.relative(facing),
+                    open ? Blocks.AIR.defaultBlockState() : ArcRegistration.ARC_INSULATOR.get().defaultBlockState());
+        }
+        gate.open(enabled);
+        return gate;
     }
 
     private static void placeNeg(GameTestHelper helper, BlockPos rel, Direction facing) {
@@ -270,17 +289,18 @@ public final class ArcProcessingGameTests {
 
     @GameTest(template = "empty")
     public static void t2PhaseCrystalFormsOnlyDuringSurgeLongArcAndBecomesInsulator(GameTestHelper helper) {
+        t2(helper, true);
+    }
+
+    @GameTest(template = "empty")
+    public static void t2WithOrdinaryElectrodes(GameTestHelper helper) {
+        t2(helper, false);
+    }
+
+    private static void t2(GameTestHelper helper, boolean programmable) {
         ServerLevel level = helper.getLevel();
         ArcDischargerBlockEntity gen = placeDischarger(helper, new BlockPos(2, 1, 2), 100, 0, 20);
-        // Ignition gap at z=3 (2 cells) driven by programmable electrode ON only at current tick
-        long ignTick = nextManualArcTick;
-        placeProgPos(helper, new BlockPos(2, 2, 3), Direction.EAST, ArcSchedule.onceBits(1));
-        // Use explicit single-tick cycle or pulse? Wait: programmable electrode uses arcTick!
-        // Use a simple piston or manually toggle programmable electrode between tick 0 and tick 1:
-        ProgrammableElectrodeBlockEntity prog = (ProgrammableElectrodeBlockEntity)
-                level.getBlockEntity(helper.absolutePos(new BlockPos(2, 2, 3)));
-        check(prog != null, "Missing prog electrode");
-        prog.setSchedule(ArcSchedule.always());
+        var ignition = gate(helper, new BlockPos(2, 2, 3), Direction.EAST, programmable, true);
         placeNeg(helper, new BlockPos(5, 2, 3), Direction.WEST);
 
         // Main L=12 line at z=6: pos(2,2,6 E) -> neg(15,2,6 W), blank at (8,2,6)
@@ -288,6 +308,18 @@ public final class ArcProcessingGameTests {
         placeNeg(helper, new BlockPos(15, 2, 6), Direction.WEST);
         BlockPos blankPos = helper.absolutePos(new BlockPos(8, 2, 6));
         level.setBlockAndUpdate(blankPos, ArcRegistration.PHASE_CRYSTAL_BLANK.get().defaultBlockState());
+        var player = FakePlayerFactory.getMinecraft(level);
+        for (var side : new Direction[]{Direction.WEST, Direction.EAST}) {
+            var pos = blankPos.relative(side);
+            PartHelper.setPart(level, pos, null, player, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            var face = side.getOpposite();
+            if (side == Direction.WEST) {
+                PartHelper.setPart(level, pos, face, player, AEParts.FORMATION_PLANE.get());
+            } else {
+                PartHelper.setPart(level, pos, face, player, AEParts.ANNIHILATION_PLANE.get());
+            }
+            check(PartHelper.getPart(level, pos, face) != null, "Missing AE2 plane at " + pos);
+        }
 
         // Wire on y=1
         wire(helper, new BlockPos(2, 1, 2), new BlockPos(2, 1, 6));
@@ -306,7 +338,7 @@ public final class ArcProcessingGameTests {
         check(level.getBlockState(blankPos).is(ArcRegistration.PHASE_CRYSTAL_BLANK.get()), "Should not form on tick 0");
 
         // Disable ignition electrode so Tick 1 (age=1, SURGE!) jumps to L=12 main branch
-        prog.setSchedule(ArcSchedule.cycle(16, 0));
+        ignition.open(false);
         stepArc(level);
         check(gen.getLastStatus() == ArcRouteSelector.CircuitStatus.FIRING && gen.isInSurge(),
                 "Tick 1 surge failed: " + gen.getLastStatus() + " age=" + gen.getLastAge());
@@ -323,10 +355,19 @@ public final class ArcProcessingGameTests {
 
     @GameTest(template = "empty")
     public static void t3PhaseCoreSelfIntersectionAndPermanentCatalystAura(GameTestHelper helper) {
+        t3(helper, true);
+    }
+
+    @GameTest(template = "empty")
+    public static void t3WithOrdinaryElectrodes(GameTestHelper helper) {
+        t3(helper, false);
+    }
+
+    private static void t3(GameTestHelper helper, boolean programmable) {
         ServerLevel level = helper.getLevel();
         ArcDischargerBlockEntity gen = placeDischarger(helper, new BlockPos(2, 1, 2), 100, 0, 24);
         // Ignition gap at z=3
-        ProgrammableElectrodeBlockEntity prog = placeProgPos(helper, new BlockPos(2, 2, 3), Direction.EAST, ArcSchedule.always());
+        var ignition = gate(helper, new BlockPos(2, 2, 3), Direction.EAST, programmable, true);
         placeNeg(helper, new BlockPos(5, 2, 3), Direction.WEST);
 
         // Single-arc 3-prism self-intersection loop (L=12) crossing (6,2,6) on both X and Z!
@@ -361,7 +402,7 @@ public final class ArcProcessingGameTests {
         check(gen.getLastStatus() == ArcRouteSelector.CircuitStatus.FIRING, "Tick 0 ignition failed");
 
         // Tick 1: jump to 13-cell 3-prism self-intersection loop -> forms T3 Phase Core!
-        prog.setSchedule(ArcSchedule.cycle(16, 0));
+        ignition.open(false);
         stepArc(level);
         check(gen.getLastStatus() == ArcRouteSelector.CircuitStatus.FIRING, "Tick 1 self-intersection failed: " + gen.getLastStatus());
         check(level.getBlockState(corePos).is(ArcRegistration.PHASE_CORE_BLOCK.get()),
@@ -374,20 +415,24 @@ public final class ArcProcessingGameTests {
 
     @GameTest(template = "empty")
     public static void t4FirmamentArcPreheatLockPolarizationAndColdScorch(GameTestHelper helper) {
+        t4(helper, true);
+    }
+
+    @GameTest(template = "empty")
+    public static void t4WithOrdinaryElectrodes(GameTestHelper helper) {
+        t4(helper, false);
+    }
+
+    private static void t4(GameTestHelper helper, boolean programmable) {
         ServerLevel level = helper.getLevel();
         ArcDischargerBlockEntity gen = placeDischarger(helper, new BlockPos(2, 1, 2), 200, 0, 24);
-        ProgrammableElectrodeBlockEntity ign = placeProgPos(helper, new BlockPos(2, 2, 3), Direction.EAST, ArcSchedule.always());
+        var ign = gate(helper, new BlockPos(2, 2, 3), Direction.EAST, programmable, true);
         placeNeg(helper, new BlockPos(5, 2, 3), Direction.WEST);
 
-        // Warm line L=6 at z=6: pos(5,2,6 E) -> neg(12,2,6 W), blank at (8,2,6)
-        // High-energy line L=12 at z=6: pos(2,2,6 E) -> neg(15,2,6 W), blank at (8,2,6)
-        // Wait: put warm line on z=6 using a programmable electrode at (5,2,6) and removable/toggleable neg!
-        // Simpler: warm line along Z-axis? No, T4 X-axis lock test -> warm along Z (L=6) and lock along X (L=12)!
-        // Warm line Z-axis (L=6): progPos(8,2,3 S) -> neg(8,2,10 N) passing through (8,2,6) (cells z=4..9 = 6 cells!)
-        // Lock line X-axis (L=12): progPos(2,2,6 E) -> neg(15,2,6 W) passing through (8,2,6) (cells x=3..14 = 12 cells!)
-        ProgrammableElectrodeBlockEntity warmProg = placeProgPos(helper, new BlockPos(8, 2, 3), Direction.SOUTH, ArcSchedule.cycle(16, 0));
+        // The six-block Z preheat and twelve-block X lock cross at the blank.
+        var warmGate = gate(helper, new BlockPos(8, 2, 3), Direction.SOUTH, programmable, false);
         placeNeg(helper, new BlockPos(8, 2, 10), Direction.NORTH);
-        ProgrammableElectrodeBlockEntity lockProg = placeProgPos(helper, new BlockPos(2, 2, 6), Direction.EAST, ArcSchedule.cycle(16, 0));
+        var lockGate = gate(helper, new BlockPos(2, 2, 6), Direction.EAST, programmable, false);
         placeNeg(helper, new BlockPos(15, 2, 6), Direction.WEST);
 
         // Wire everything on y=1
@@ -409,23 +454,23 @@ public final class ArcProcessingGameTests {
 
         // Part A: Cold ignition (tick 0) then direct L=12 without preheat -> SCORCHED!
         stepArc(level);
-        ign.setSchedule(ArcSchedule.cycle(16, 0));
-        lockProg.setSchedule(ArcSchedule.always());
+        ign.open(false);
+        lockGate.open(true);
         stepArc(level);
         check(level.getBlockState(blankPos).is(ArcRegistration.SCORCHED_FIRMAMENT_ARC_BLANK.get()),
                 "Unpreheated L=12 hit on T4 must scorch into scorched_firmament_arc_blank!");
 
         // Part B: Replace with fresh firmament_arc_blank, preheat 2 warm ticks (L=6), then X-axis L=12 lock -> SLASH prism!
         level.setBlockAndUpdate(blankPos, ArcRegistration.FIRMAMENT_ARC_BLANK.get().defaultBlockState());
-        lockProg.setSchedule(ArcSchedule.cycle(16, 0));
-        warmProg.setSchedule(ArcSchedule.always());
+        lockGate.open(false);
+        warmGate.open(true);
         stepArc(level); // heat 0 -> 1
         check(level.getBlockState(blankPos).getValue(ArcBlankBlock.HEAT) == 1, "Expected HEAT=1 after 1 warm tick");
         stepArc(level); // heat 1 -> 2 (excited!)
         check(level.getBlockState(blankPos).getValue(ArcBlankBlock.HEAT) == 2, "Expected HEAT=2 after 2 warm ticks");
 
-        warmProg.setSchedule(ArcSchedule.cycle(16, 0));
-        lockProg.setSchedule(ArcSchedule.always());
+        warmGate.open(false);
+        lockGate.open(true);
         stepArc(level); // X-axis L=12 lock!
         BlockState formed = level.getBlockState(blankPos);
         check(formed.is(ArcRegistration.FIRMAMENT_ARC_CORE_BLOCK.get()),
@@ -438,35 +483,30 @@ public final class ArcProcessingGameTests {
 
     @GameTest(template = "empty")
     public static void t5CelestialCore3DSteppedAxisAccumulation(GameTestHelper helper) {
+        t5(helper, true);
+    }
+
+    @GameTest(template = "empty")
+    public static void t5WithOrdinaryElectrodes(GameTestHelper helper) {
+        t5(helper, false);
+    }
+
+    private static void t5(GameTestHelper helper, boolean programmable) {
         ServerLevel level = helper.getLevel();
-        // 3D T5 setup around center blank at (8, 6, 8) using 20x12x20 template!
-        // Wait: template height is 12 (y=0..11), so vertical L=12 needs 2 prisms bending horizontally into vertical!
-        // Y-axis L=12 via prism bend:
-        // progPos(2,2,8 E) -> (3..7,2,8) [5] -> prism XU at (8,2,8) bends E->U [6] -> (8,3..8,8) [12! passes (8,6,8) on Y-axis!] -> neg(8,9,8 DOWN)
-        // Wait: count exact steps for Y-line:
-        // (3,2,8),(4,2,8),(5,2,8),(6,2,8),(7,2,8) = 5
-        // (8,2,8) prism XU (E->U) = 6
-        // (8,3,8),(8,4,8),(8,5,8),(8,6,8 [Y!]),(8,7,8),(8,8,8) = 12 steps!
-        // neg at (8,9,8) facing DOWN!
-        // X-axis L=12: progPos(1,6,8 E) -> (2..13,6,8) [12! passes (8,6,8) on X!] -> neg(14,6,8 W)
-        // Z-axis L=12: progPos(8,6,1 S) -> (8,6,2..13) [12! passes (8,6,8) on Z!] -> neg(8,6,14 N)
-        // Warm Z-line L=6: progPos(8,6,4 S)? No, that would block Z-axis L=12! Put warm line via Y-prism or X-axis:
-        // Actually put warm line at X-axis using a second progPos? Wait: progPos blocks incoming rays!
-        // Even cleaner: warm line along X using prism? No: warm line on Z-axis at (8,6,8) isn't blocked if we use a Deflector or just toggleable electrodes,
-        // OR put warm line along X using (5,2,8) -> wait: X-axis L=12 is at (1..14,6,8), Z-axis L=12 is at (8,6,1..14), Y-axis L=12 is at (8,2..9,8)!
-        // We can simply place warm line's progPos at (5,6,8) during warm ticks, then remove it before X-axis L=12 lock! (Just like a piston or clean stage setup)
+        // Fold the Y path upwards to fit a twelve-block lock inside the test structure.
+        // Remove the short preheat line before firing the long X path through the same blank.
         ArcDischargerBlockEntity gen = placeDischarger(helper, new BlockPos(1, 1, 1), 300, 0, 32);
-        ProgrammableElectrodeBlockEntity ign = placeProgPos(helper, new BlockPos(2, 1, 2), Direction.EAST, ArcSchedule.always());
+        var ign = gate(helper, new BlockPos(2, 1, 2), Direction.EAST, programmable, true);
         placeNeg(helper, new BlockPos(5, 1, 2), Direction.WEST);
 
-        // Build all 3 long-axis lines (initially disabled via schedule)
-        ProgrammableElectrodeBlockEntity xLock = placeProgPos(helper, new BlockPos(1, 6, 8), Direction.EAST, ArcSchedule.cycle(16, 0));
+        // Build all 3 long-axis lines (initially closed)
+        var xLock = gate(helper, new BlockPos(1, 6, 8), Direction.EAST, programmable, false);
         placeNeg(helper, new BlockPos(14, 6, 8), Direction.WEST);
 
-        ProgrammableElectrodeBlockEntity zLock = placeProgPos(helper, new BlockPos(8, 6, 1), Direction.SOUTH, ArcSchedule.cycle(16, 0));
+        var zLock = gate(helper, new BlockPos(8, 6, 1), Direction.SOUTH, programmable, false);
         placeNeg(helper, new BlockPos(8, 6, 14), Direction.NORTH);
 
-        ProgrammableElectrodeBlockEntity yLock = placeProgPos(helper, new BlockPos(2, 2, 8), Direction.EAST, ArcSchedule.cycle(16, 0));
+        var yLock = gate(helper, new BlockPos(2, 2, 8), Direction.EAST, programmable, false);
         level.setBlockAndUpdate(helper.absolutePos(new BlockPos(8, 2, 8)),
                 ArcRegistration.ARC_PRISM.get().defaultBlockState().setValue(ArcPrismBlock.PRISM_KIND, ArcPrismKind.XU));
         placeNeg(helper, new BlockPos(8, 9, 8), Direction.DOWN);
@@ -507,7 +547,7 @@ public final class ArcProcessingGameTests {
         check(gen.getLastStatus() == ArcRouteSelector.CircuitStatus.FIRING, "T5 tick 0 ignition failed");
 
         // Tick 1 & 2: warm preheat L=6 -> HEAT=2
-        ign.setSchedule(ArcSchedule.cycle(16, 0));
+        ign.open(false);
         stepArc(level);
         check(level.getBlockState(blankPos).getValue(ArcBlankBlock.HEAT) == 1, "T5 expected HEAT=1");
         stepArc(level);
@@ -518,19 +558,19 @@ public final class ArcProcessingGameTests {
         level.setBlockAndUpdate(helper.absolutePos(warmNegRel), Blocks.AIR.defaultBlockState());
 
         // Tick 3: stepped lock X-axis (L=12)
-        xLock.setSchedule(ArcSchedule.always());
+        xLock.open(true);
         stepArc(level);
         check(level.getBlockState(blankPos).is(ArcRegistration.CELESTIAL_BLANK.get()), "T5 needs 3 axes, only X locked so far");
 
         // Tick 4: stepped lock Z-axis (L=12)
-        xLock.setSchedule(ArcSchedule.cycle(16, 0));
-        zLock.setSchedule(ArcSchedule.always());
+        xLock.open(false);
+        zLock.open(true);
         stepArc(level);
         check(level.getBlockState(blankPos).is(ArcRegistration.CELESTIAL_BLANK.get()), "T5 needs 3 axes, X+Z locked so far");
 
         // Tick 5: stepped lock Y-axis (L=12 via XU prism) -> FORMS T5 Celestial Singularity Core!
-        zLock.setSchedule(ArcSchedule.cycle(16, 0));
-        yLock.setSchedule(ArcSchedule.always());
+        zLock.open(false);
+        yLock.open(true);
         stepArc(level);
         check(level.getBlockState(blankPos).is(ArcRegistration.CELESTIAL_SINGULARITY_CORE_BLOCK.get()),
                 "T5 Celestial Singularity Core should form on 3rd orthogonal axis (Y) lock! got "

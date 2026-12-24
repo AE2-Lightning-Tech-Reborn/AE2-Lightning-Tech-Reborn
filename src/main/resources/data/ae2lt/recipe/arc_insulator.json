@@ -1,18 +1,18 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    "DCD",
-    "COC",
-    "DCD"
+    "ABA",
+    "BCB",
+    "ABA"
   ],
   "key": {
-    "D": {
+    "A": {
+      "item": "ae2:smooth_sky_stone_block"
+    },
+    "B": {
       "item": "minecraft:deepslate"
     },
     "C": {
-      "item": "minecraft:clay_ball"
-    },
-    "O": {
       "item": "minecraft:obsidian"
     }
   },

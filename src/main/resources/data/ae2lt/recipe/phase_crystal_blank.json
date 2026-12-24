@@ -1,19 +1,22 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    "QAQ",
-    "ADA",
-    "QAQ"
+    "ABA",
+    "CDC",
+    "ABA"
   ],
   "key": {
-    "Q": {
-      "item": "minecraft:quartz"
-    },
     "A": {
       "item": "ae2lt:ionized_alloy_block"
     },
+    "B": {
+      "item": "ae2lt:overload_crystal_block"
+    },
+    "C": {
+      "item": "ae2:fluix_block"
+    },
     "D": {
-      "item": "minecraft:amethyst_shard"
+      "item": "minecraft:amethyst_block"
     }
   },
   "result": {

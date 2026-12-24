@@ -1,0 +1,43 @@
+{
+  "type": "ae2lt:lightning_assembly",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": {
+        "item": "ae2lt:overload_device_workbench"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:entangled_topological_lattice"
+      },
+      "count": 6
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:lightning_collapse_matrix"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:firmament_alloy_ingot"
+      },
+      "count": 64
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:firmament_essence"
+      },
+      "count": 32
+    }
+  ],
+  "result": {
+    "id": "ae2lt:phase_device_workbench",
+    "count": 1
+  },
+  "totalEnergy": 32000000,
+  "lightningCost": 256,
+  "lightningTier": "extreme_high_voltage"
+}

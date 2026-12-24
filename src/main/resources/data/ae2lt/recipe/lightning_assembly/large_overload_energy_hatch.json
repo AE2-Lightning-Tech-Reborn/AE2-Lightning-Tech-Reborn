@@ -1,0 +1,49 @@
+{
+  "type": "ae2lt:lightning_assembly",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": {
+        "item": "ae2lt:large_overload_casing"
+      },
+      "count": 1
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:tesla_coil"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:overloaded_cable"
+      },
+      "count": 64
+    },
+    {
+      "ingredient": {
+        "item": "ae2:dense_energy_cell"
+      },
+      "count": 64
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:dense_topological_lattice"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:ultimate_overload_core"
+      },
+      "count": 2
+    }
+  ],
+  "result": {
+    "id": "ae2lt:large_overload_energy_hatch",
+    "count": 1
+  },
+  "totalEnergy": 24000000,
+  "lightningCost": 128,
+  "lightningTier": "extreme_high_voltage"
+}

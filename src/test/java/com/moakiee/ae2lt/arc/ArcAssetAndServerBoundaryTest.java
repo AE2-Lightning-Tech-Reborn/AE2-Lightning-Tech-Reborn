@@ -242,9 +242,9 @@ class ArcAssetAndServerBoundaryTest {
                 "phase_core_blank.json",
                 "firmament_arc_blank.json",
                 "celestial_blank.json",
-                "programmable_arc_electrode.json",
-                "instant_discharge_matrix.json",
-                "arc_deflector.json"
+                "lightning_assembly/programmable_arc_electrode.json",
+                "lightning_assembly/instant_discharge_matrix.json",
+                "lightning_assembly/arc_deflector.json"
         );
         for (String f : expectedRecipes) {
             Path p = DATA.resolve("recipe/" + f);

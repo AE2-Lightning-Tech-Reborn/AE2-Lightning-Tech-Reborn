@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "AAA",
+    "BCB",
+    "AAA"
+  ],
+  "key": {
+    "A": {
+      "item": "ae2lt:lightning_collapse_matrix"
+    },
+    "B": {
+      "item": "ae2lt:overload_processing_factory"
+    },
+    "C": {
+      "item": "ae2lt:firmament_arc_core_block"
+    }
+  },
+  "result": {
+    "id": "ae2lt:large_overload_core_t1",
+    "count": 1
+  }
+}

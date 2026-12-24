@@ -6,19 +6,7 @@
       "ingredient": {
         "item": "ae2lt:matter_warping_matrix_quantum_main_core"
       },
-      "count": 8
-    },
-    {
-      "ingredient": {
-        "item": "ae2lt:lightning_collapse_matrix"
-      },
-      "count": 64
-    },
-    {
-      "ingredient": {
-        "item": "ae2lt:overload_machine_frame"
-      },
-      "count": 1024
+      "count": 4
     },
     {
       "ingredient": {
@@ -28,7 +16,31 @@
     },
     {
       "ingredient": {
+        "item": "ae2lt:celestial_singularity_core_block"
+      },
+      "count": 8
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:lightning_collapse_matrix"
+      },
+      "count": 32
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:overload_machine_frame"
+      },
+      "count": 256
+    },
+    {
+      "ingredient": {
         "item": "ae2lt:floating_matter"
+      },
+      "count": 32
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:gilded_blackstone"
       },
       "count": 64
     }
@@ -37,7 +49,7 @@
     "id": "ae2lt:matter_warping_matrix_overload_main_core",
     "count": 1
   },
-  "totalEnergy": 120000000,
-  "lightningCost": 16384,
+  "totalEnergy": 160000000,
+  "lightningCost": 4096,
   "lightningTier": "extreme_high_voltage"
 }

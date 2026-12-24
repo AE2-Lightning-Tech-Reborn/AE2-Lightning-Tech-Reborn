@@ -1,0 +1,73 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "extendedae"
+    }
+  ],
+  "type": "ae2lt:lightning_assembly",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": {
+        "item": "extendedae:crystal_assembler"
+      },
+      "count": 16
+    },
+    {
+      "ingredient": {
+        "item": "extendedae:assembler_matrix_crafter"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "extendedae:assembler_matrix_speed"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "extendedae:entro_block"
+      },
+      "count": 24
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:firmament_arc_core_block"
+      },
+      "count": 6
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:phase_core_block"
+      },
+      "count": 12
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:lightning_collapse_matrix"
+      },
+      "count": 3
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:entangled_topological_lattice"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:firmament_superconducting_wire"
+      },
+      "count": 12
+    }
+  ],
+  "result": {
+    "id": "ae2lt:large_factory_crystal_assembler_process_core",
+    "count": 1
+  },
+  "totalEnergy": 64000000,
+  "lightningCost": 512,
+  "lightningTier": "extreme_high_voltage"
+}

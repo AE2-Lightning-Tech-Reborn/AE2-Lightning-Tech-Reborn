@@ -1,25 +1,25 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    "RQR",
-    "ATA",
-    "IRI"
+    "ABA",
+    "CDE",
+    "DBD"
   ],
   "key": {
-    "R": {
-      "item": "minecraft:redstone"
-    },
-    "Q": {
-      "item": "minecraft:comparator"
-    },
     "A": {
+      "item": "ae2lt:overload_alloy"
+    },
+    "B": {
       "item": "ae2lt:ionized_alloy_block"
     },
-    "T": {
-      "item": "minecraft:repeater"
+    "C": {
+      "item": "minecraft:comparator"
     },
-    "I": {
-      "item": "minecraft:iron_ingot"
+    "D": {
+      "item": "minecraft:redstone"
+    },
+    "E": {
+      "item": "minecraft:repeater"
     }
   },
   "result": {

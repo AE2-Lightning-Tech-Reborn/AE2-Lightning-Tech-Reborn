@@ -17,6 +17,8 @@ item_ids:
 
 This section covers the minimal components required for a valid arc circuit, mandatory wiring rules, and Discharger power and redstone modes.
 
+Ordinary electrodes, redstone, pistons and AE2 planes can handle all five tiers.
+
 ## Minimal Closed-Loop Wiring
 
 Rotate the 3D diagram below to inspect how a Discharger connects to both electrodes across a basic `2`-block spark gap:

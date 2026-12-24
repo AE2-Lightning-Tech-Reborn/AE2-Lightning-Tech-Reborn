@@ -1,0 +1,49 @@
+{
+  "type": "ae2lt:lightning_assembly",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": {
+        "item": "ae2lt:large_overload_casing"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:overloaded_interface"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:tianshu_supercomputer_port"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:matter_warping_matrix_port"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:entangled_topological_lattice"
+      },
+      "count": 1
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:lightning_collapse_matrix"
+      },
+      "count": 1
+    }
+  ],
+  "result": {
+    "id": "ae2lt:large_overload_process_core_hatch",
+    "count": 1
+  },
+  "totalEnergy": 32000000,
+  "lightningCost": 256,
+  "lightningTier": "extreme_high_voltage"
+}

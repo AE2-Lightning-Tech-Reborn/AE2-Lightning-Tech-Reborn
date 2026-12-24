@@ -1,22 +1,22 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    "ICI",
-    "RQR",
-    "ICI"
+    "ABA",
+    "CDC",
+    "ABA"
   ],
   "key": {
-    "I": {
-      "item": "minecraft:iron_ingot"
+    "A": {
+      "item": "ae2lt:overload_alloy"
+    },
+    "B": {
+      "item": "ae2lt:overload_crystal_block"
     },
     "C": {
-      "item": "minecraft:copper_block"
+      "item": "ae2lt:overload_processor"
     },
-    "R": {
-      "item": "minecraft:redstone_block"
-    },
-    "Q": {
-      "item": "minecraft:quartz_block"
+    "D": {
+      "item": "ae2lt:overload_machine_frame"
     }
   },
   "result": {

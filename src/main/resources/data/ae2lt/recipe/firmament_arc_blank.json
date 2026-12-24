@@ -1,23 +1,26 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    "CPC",
-    "PEP",
-    "CPC"
+    "ABA",
+    "CDC",
+    "ABA"
   ],
   "key": {
-    "C": {
-      "item": "ae2lt:phase_crystal_block"
-    },
-    "P": {
+    "A": {
       "item": "ae2lt:phase_core_block"
     },
-    "E": {
-      "item": "minecraft:ender_pearl"
+    "B": {
+      "item": "ae2lt:phase_crystal_block"
+    },
+    "C": {
+      "item": "ae2lt:firmament_alloy_ingot"
+    },
+    "D": {
+      "item": "ae2lt:overload_singularity"
     }
   },
   "result": {
     "id": "ae2lt:firmament_arc_blank",
-    "count": 2
+    "count": 1
   }
 }

@@ -1,19 +1,22 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    "CCC",
-    "IRI",
-    "CCC"
+    "ABA",
+    "CDC",
+    "ABA"
   ],
   "key": {
-    "C": {
+    "A": {
       "item": "minecraft:copper_ingot"
     },
-    "I": {
-      "item": "minecraft:iron_ingot"
+    "B": {
+      "item": "ae2lt:overload_alloy"
     },
-    "R": {
-      "item": "minecraft:redstone"
+    "C": {
+      "item": "ae2lt:overload_crystal_dust"
+    },
+    "D": {
+      "item": "ae2:fluix_glass_cable"
     }
   },
   "result": {

@@ -1,19 +1,22 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    "IAI",
-    "ACA",
-    "IAI"
+    "ABA",
+    "CDC",
+    "ABA"
   ],
   "key": {
-    "I": {
-      "item": "minecraft:iron_bars"
-    },
     "A": {
+      "item": "ae2:quartz_glass"
+    },
+    "B": {
       "item": "ae2lt:ionized_alloy_block"
     },
     "C": {
-      "item": "minecraft:amethyst_shard"
+      "item": "ae2lt:overload_crystal_dust"
+    },
+    "D": {
+      "item": "minecraft:iron_bars"
     }
   },
   "result": {

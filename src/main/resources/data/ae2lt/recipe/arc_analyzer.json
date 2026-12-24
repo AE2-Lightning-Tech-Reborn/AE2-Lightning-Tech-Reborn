@@ -1,19 +1,25 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    " QG",
-    " IQ",
-    "I  "
+    "ABA",
+    "DED",
+    "C C"
   ],
   "key": {
-    "I": {
-      "item": "minecraft:iron_ingot"
+    "A": {
+      "item": "ae2lt:overload_crystal"
     },
-    "Q": {
-      "item": "minecraft:quartz"
+    "B": {
+      "item": "ae2:quartz_glass"
     },
-    "G": {
+    "C": {
+      "item": "ae2lt:overload_alloy"
+    },
+    "D": {
       "item": "minecraft:copper_ingot"
+    },
+    "E": {
+      "item": "minecraft:redstone"
     }
   },
   "result": {

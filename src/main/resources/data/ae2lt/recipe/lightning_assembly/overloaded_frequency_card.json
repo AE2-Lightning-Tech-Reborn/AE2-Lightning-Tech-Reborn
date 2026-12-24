@@ -6,7 +6,7 @@
       "ingredient": {
         "item": "ae2:advanced_card"
       },
-      "count": 1
+      "count": 2
     },
     {
       "ingredient": {
@@ -25,13 +25,19 @@
         "item": "ae2lt:overload_singularity"
       },
       "count": 1
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:dense_topological_lattice"
+      },
+      "count": 1
     }
   ],
   "result": {
     "id": "ae2lt:overloaded_frequency_card",
     "count": 1
   },
-  "totalEnergy": 1000000,
-  "lightningCost": 16,
+  "totalEnergy": 8000000,
+  "lightningCost": 32,
   "lightningTier": "extreme_high_voltage"
 }

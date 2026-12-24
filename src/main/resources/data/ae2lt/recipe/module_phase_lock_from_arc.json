@@ -1,0 +1,32 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "EFE"
+  ],
+  "key": {
+    "A": {
+      "item": "ae2lt:firmament_arc_core_block"
+    },
+    "B": {
+      "item": "minecraft:lodestone"
+    },
+    "C": {
+      "item": "ae2lt:phase_core_block"
+    },
+    "D": {
+      "item": "ae2lt:overload_module_base"
+    },
+    "E": {
+      "item": "ae2lt:lightning_collapse_matrix"
+    },
+    "F": {
+      "item": "minecraft:respawn_anchor"
+    }
+  },
+  "result": {
+    "id": "ae2lt:module_phase_lock",
+    "count": 1
+  }
+}
