@@ -1,7 +1,7 @@
 package com.moakiee.ae2lt.arc.engine;
 
 /**
- * Authoritative v4 World Arc Processing constants, kept 100% aligned with arc-lab.html.
+ * Shared world and simulator limits for arc processing.
  */
 public final class ArcConstants {
     public static final int MAX_RAY_STEPS = 32;
@@ -20,11 +20,6 @@ public final class ArcConstants {
     public static final int RESISTANCE_COLD = 2;
     public static final int RESISTANCE_IONIZED = 1;
     public static final int RESISTANCE_BALLAST = 6;
-
-    public static final int BASE_STEP_COST = 1;
-    public static final int DEFLECTOR_EXTRA_COST = 4;
-    public static final int PRIORITY_NORMAL = 0;
-    public static final int PRIORITY_DEFLECTOR = 1;
 
     public static final int MATRIX_BONUS_POWER = 48;
     public static final int MATRIX_BONUS_ENERGY = 80;

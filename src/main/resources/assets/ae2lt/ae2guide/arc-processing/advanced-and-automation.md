@@ -33,18 +33,15 @@ Three high-tier devices expand compact scheduling, peak power capacity, and non-
 <RecipeFor id="ae2lt:instant_discharge_matrix" />
 
 * **Per Matrix**: **`+48/t`** peak power and **`+80`** energy capacity (recharge rate is unchanged).
-* Supports firing multiple concurrent Long Arcs or paths traversing multiple active Deflectors beyond the default `24/t` ceiling.
-* Acts as a conductive node — do not use it to bridge two separate Dischargers.
+* Three simultaneous 12-block arcs draw 36 energy. One matrix raises the peak to 72.
 
 ## 3. Arc Deflector
 
-<ItemLink id="ae2lt:arc_deflector" /> sits directly inside an arc path to override routing priority on scheduled beats:
-
 <RecipeFor id="ae2lt:arc_deflector" />
 
-* Right-click to configure its cycle period and active beats.
-* On **active beats**, any open path traversing the Deflector gains **top routing priority (`priority = 1 > 0`)**, superseding lower-resistance paths.
-* **Cost & Limit**: Adds **`+4` energy** per active Deflector traversed and **cannot bypass `coldGap ≤ 2`** cold ignition.
+Right-click with the analyzer to cycle through six mirrors. Use an empty hand to select always on or a 2–16 beat cycle. Selected beats turn the arc 90° in either direction along the mirror. Other beats pass straight through. A `/` mirror turns an eastbound arc north. Off-plane entry or a missing receiver blocks that path. Deflectors and prisms share a limit of six turns per arc.
+
+Place the deflector downstream of a T4 blank. After ignition, send two straight 4-block arcs, then turn toward a distant receiver for a 12-block arc. These three beats cost 20 energy and lock the blank on its incoming axis. Disable lower-resistance bypasses with programmable electrodes to keep the path firing.
 
 ## AE2 Cable & Plane Permeability
 

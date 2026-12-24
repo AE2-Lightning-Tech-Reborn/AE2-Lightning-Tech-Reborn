@@ -599,31 +599,32 @@ class ArcEngineRulesTest {
     }
 
     @Test
-    void officialDevices_deflectorPriorityAndCost_matrixBonus_shortProtection() {
-        // Deflector grants priority=1 > 0 over shorter lower-R path, charges +4 extra cost,
-        // and CANNOT bypass coldGap <= 2!
-        Board board = new Board(1, 12, 8)
-                .addCircuit(0, 60, 0, 20, ArcSchedule.always())
+    void downstreamTurnLocksT4OnOriginalAxisForTwentyEnergyAfterIgnition() {
+        Board board = new Board(1, 9, 14)
+                .addCircuit(0, 22, 0, 12, ArcSchedule.always())
                 .setBlock(0, 0, 1, StaticBlock.generator(0))
-                // Short gap L=2 at z=1 (coldGap=2, R=4)
-                .setBlock(1, 0, 1, StaticBlock.pos(ArcDirection.E))
+                .setBlock(1, 0, 1, StaticBlock.progPos(ArcDirection.E, ArcSchedule.onceBits(1, 0, 0, 0)))
                 .setBlock(4, 0, 1, StaticBlock.neg(ArcDirection.W))
-                // Longer deflected branch L=6 at z=4 (coldGap=6, R=12, cost=6+4=10)
-                .setBlock(1, 0, 4, StaticBlock.pos(ArcDirection.E))
-                .setBlock(4, 0, 4, StaticBlock.deflector(ArcSchedule.always()))
-                .setBlock(8, 0, 4, StaticBlock.neg(ArcDirection.W))
-                .wirePath(new int[]{0, 0, 1}, new int[]{1, 0, 1})
-                .wirePath(new int[]{0, 0, 1}, new int[]{0, 0, 6}, new int[]{9, 0, 6}, new int[]{9, 0, 1}, new int[]{4, 0, 1})
-                .wirePath(new int[]{0, 0, 4}, new int[]{1, 0, 4}).wirePath(new int[]{8, 0, 4}, new int[]{9, 0, 4});
+                .setBlock(1, 0, 12, StaticBlock.pos(ArcDirection.E))
+                .setBlock(3, 0, 12, StaticBlock.blank(ArcBuiltinRules.T4_RESONANT))
+                .setBlock(5, 0, 12, StaticBlock.deflector(ArcPrismKind.SLASH, ArcSchedule.onceBits(0, 0, 0, 1)))
+                .setBlock(6, 0, 12, StaticBlock.neg(ArcDirection.W))
+                .setBlock(5, 0, 3, StaticBlock.neg(ArcDirection.S))
+                .wirePath(new int[]{0, 0, 1}, new int[]{0, 0, 12}, new int[]{1, 0, 12})
+                .wirePath(new int[]{0, 0, 1}, new int[]{0, 0, 0}, new int[]{7, 0, 0}, new int[]{7, 0, 12})
+                .wirePath(new int[]{4, 0, 0}, new int[]{4, 0, 1})
+                .wirePath(new int[]{5, 0, 0}, new int[]{5, 0, 3});
+        SimulationResult sim = ArcBoardSimulator.simulate(board, 3);
+        assertEquals(22, sim.totalEnergySpent());
+        assertEquals(ArcPrismKind.SLASH, sim.lastFrame().items()[0][12][3].productPrismKind());
+        var turn = sim.lastFrame().circuitResults().get(0).firedPaths().getFirst();
+        assertEquals(12, turn.length());
+        assertEquals(1, turn.steps().get(3).resistance());
+        assertEquals(0, turn.steps().get(3).coldGap());
+    }
 
-        SimulationResult sim = ArcBoardSimulator.simulate(board, 2);
-        // t=0 (cold): deflected path has coldGap=6 > 2 so CANNOT ignite -> falls back to L=2 gap!
-        assertEquals(2, sim.frames().get(0).circuitResults().get(0).totalCost());
-        assertFalse(sim.frames().get(0).circuitResults().get(0).deflected());
-        // t=1 (hot): deflected path (priority=1, R=12, cost=10) overrides shorter L=2 gap (priority=0, R=2)!
-        assertTrue(sim.frames().get(1).circuitResults().get(0).deflected());
-        assertEquals(10, sim.frames().get(1).circuitResults().get(0).totalCost());
-
+    @Test
+    void officialDevices_matrixBonus_shortProtection() {
         // Short protection + Discharge Matrix bonus
         Board shortBoard = new Board(1, 8, 5)
                 .addCircuit(0, 20, 0, 12, ArcSchedule.always())

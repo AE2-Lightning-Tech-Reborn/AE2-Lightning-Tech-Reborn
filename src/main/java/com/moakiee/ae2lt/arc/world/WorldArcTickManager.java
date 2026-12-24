@@ -10,7 +10,6 @@ import com.moakiee.ae2lt.arc.block.ArcDischargerBlock;
 import com.moakiee.ae2lt.arc.block.ArcElectrodeBlock;
 import com.moakiee.ae2lt.arc.block.ArcPrismBlock;
 import com.moakiee.ae2lt.arc.block.ProgrammableElectrodeBlock;
-import com.moakiee.ae2lt.arc.blockentity.ArcDeflectorBlockEntity;
 import com.moakiee.ae2lt.arc.blockentity.ArcDischargerBlockEntity;
 import com.moakiee.ae2lt.arc.blockentity.ArcSequencerBlockEntity;
 import com.moakiee.ae2lt.arc.blockentity.ProgrammableElectrodeBlockEntity;
@@ -337,7 +336,6 @@ public final class WorldArcTickManager {
 
         List<ArcAnalyzerSnapshotPacket.CircuitSnapshot> circuitSnaps = new ArrayList<>(watchedDischargers.size());
         if (dim != null) {
-            LongOpenHashSet effectiveIonized = dim.buildEffectiveIonized(level, recipes);
             for (int i = 0; i < watchedDischargers.size(); i++) {
                 BlockPos dPos = watchedDischargers.get(i);
                 if (!level.isLoaded(dPos) || !(level.getBlockEntity(dPos) instanceof ArcDischargerBlockEntity be)) {
@@ -347,9 +345,8 @@ public final class WorldArcTickManager {
                 CircuitNetwork net = dim.networks.get(key);
                 List<ArcAnalyzerSnapshotPacket.RaySnapshot> raySnaps = new ArrayList<>();
                 if (net != null && !net.shorted) {
-                    List<ArcRayResult> rays = dim.traceAllElectrodes(level, net, recipes, effectiveIonized, arcTick, true);
-                    for (ArcRayResult r : rays) {
-                        raySnaps.add(toRaySnapshot(r));
+                    for (ArcRayResult ray : net.lastRays) {
+                        raySnaps.add(toRaySnapshot(ray, net.lastFired.contains(ray)));
                     }
                 }
                 int matCount = net != null ? net.matrixCount : be.getLastMatrixCount();
@@ -421,7 +418,14 @@ public final class WorldArcTickManager {
         );
     }
 
-    private static ArcAnalyzerSnapshotPacket.RaySnapshot toRaySnapshot(ArcRayResult r) {
+    private static ArcAnalyzerSnapshotPacket.RaySnapshot toRaySnapshot(ArcRayResult r, boolean fired) {
+        StringBuilder directions = new StringBuilder();
+        for (ArcRayStep step : r.steps()) {
+            if (step.kind() == ArcRayStep.StepKind.DEFLECTOR_ON || step.kind() == ArcRayStep.StepKind.DEFLECTOR_OFF) {
+                if (!directions.isEmpty()) directions.append(" ");
+                directions.append(step.dirIn().name()).append("→").append(step.dirOut().name());
+            }
+        }
         List<BlockPos> pts = extractPolylinePoints(r);
         return new ArcAnalyzerSnapshotPacket.RaySnapshot(
                 r.valid(),
@@ -429,7 +433,8 @@ public final class WorldArcTickManager {
                 r.resistance(),
                 r.coldGapCount(),
                 r.cost(),
-                r.priority(),
+                fired,
+                directions.toString(),
                 r.blockReason(),
                 new BlockPos(r.blockedX(), r.blockedY(), r.blockedZ()),
                 pts
@@ -469,6 +474,9 @@ public final class WorldArcTickManager {
         final List<BlockPos> posElectrodes = new ArrayList<>();
         final List<BlockPos> progElectrodes = new ArrayList<>();
         final List<BlockPos> negElectrodes = new ArrayList<>();
+        // Preserve the pre-discharge ionization and actual selection for analyzer queries.
+        List<ArcRayResult> lastRays = List.of();
+        List<ArcRayResult> lastFired = List.of();
         int matrixCount;
         boolean shorted;
         boolean partialUnloaded;
@@ -720,8 +728,7 @@ public final class WorldArcTickManager {
                 CircuitNetwork net,
                 ArcRecipeIndex.Snapshot recipes,
                 LongOpenHashSet effectiveIonized,
-                long arcTick,
-                boolean includeBlocked
+                long arcTick
         ) {
             List<ArcRayResult> results = new ArrayList<>(net.posElectrodes.size() + net.progElectrodes.size());
             for (BlockPos pos : net.posElectrodes) {
@@ -730,9 +737,7 @@ public final class WorldArcTickManager {
                 if (st.getBlock() != ArcRegistration.ARC_POSITIVE_ELECTRODE.get()) continue;
                 ArcDirection dir = ArcDirection.fromMcDirection(st.getValue(ArcElectrodeBlock.FACING));
                 ArcRayResult r = traceSingleRay(level, pos, dir, net.dischargerPosLong, recipes, effectiveIonized, arcTick);
-                if (r.valid() || includeBlocked) {
-                    results.add(r);
-                }
+                results.add(r);
             }
             for (BlockPos pos : net.progElectrodes) {
                 if (!level.isLoaded(pos)) continue;
@@ -743,9 +748,7 @@ public final class WorldArcTickManager {
                 if (!active) continue;
                 ArcDirection dir = ArcDirection.fromMcDirection(st.getValue(ProgrammableElectrodeBlock.FACING));
                 ArcRayResult r = traceSingleRay(level, pos, dir, net.dischargerPosLong, recipes, effectiveIonized, arcTick);
-                if (r.valid() || includeBlocked) {
-                    results.add(r);
-                }
+                results.add(r);
             }
             return results;
         }
@@ -830,8 +833,23 @@ public final class WorldArcTickManager {
                                     cx, cy, cz, ArcBlockReason.COAXIAL_SELF_LOOP);
                         }
                         scratchVisitedAxis.put(cellLong, (byte) (prevMask | axisBit));
-                        steps.add(new ArcRayStep(cx, cy, cz, dir, dir, dir.axis(),
-                                scratchProbe.stepKind, null, isIon, scratchProbe.resistance, scratchProbe.coldGap));
+                        if (scratchProbe.stepKind == ArcRayStep.StepKind.DEFLECTOR_ON
+                                || scratchProbe.stepKind == ArcRayStep.StepKind.DEFLECTOR_OFF) {
+                            if (scratchProbe.prismKind != null && ++bounces > ArcConstants.MAX_PRISM_BOUNCES) {
+                                return ArcRayResult.blocked(circuitKey, sx, sy, sz, startDir, steps,
+                                        cx, cy, cz, ArcBlockReason.MAX_PRISM_BOUNCES);
+                            }
+                            ArcRayStep step = ArcRayStep.deflector(cx, cy, cz, dir, scratchProbe.prismKind, isIon);
+                            if (step == null) {
+                                return ArcRayResult.blocked(circuitKey, sx, sy, sz, startDir, steps,
+                                        cx, cy, cz, ArcBlockReason.DEFLECTOR_SIDE_BLOCKED);
+                            }
+                            steps.add(step);
+                            dir = step.dirOut();
+                        } else {
+                            steps.add(new ArcRayStep(cx, cy, cz, dir, dir, dir.axis(),
+                                    scratchProbe.stepKind, null, isIon, scratchProbe.resistance, scratchProbe.coldGap));
+                        }
                     }
                 }
             }
@@ -904,7 +922,8 @@ public final class WorldArcTickManager {
                         }
                     }
 
-                    List<ArcRayResult> allRays = traceAllElectrodes(level, net, recipes, effectiveIonized, arcTick, true);
+                    List<ArcRayResult> allRays = traceAllElectrodes(level, net, recipes, effectiveIonized, arcTick);
+                    net.lastRays = allRays;
                     dischargerHasAnyElectrode[idx] = !allRays.isEmpty();
                     if (!allRays.isEmpty()) {
                         List<ArcRayResult> open = new ArrayList<>(allRays.size());
@@ -977,6 +996,7 @@ public final class WorldArcTickManager {
                 be.applyTickSettlement(sel, matCount, shorted, partialUnloaded);
                 queueDischargerVisualState(level, dPos, sel.nextActive(), sel.surge(), shorted, pendingVisualUpdates);
                 if (net != null) {
+                    net.lastFired = sel.firedPaths();
                     queueConductiveVisualStates(level, net, sel.status() == ArcRouteSelector.CircuitStatus.FIRING, pendingVisualUpdates);
                 }
 

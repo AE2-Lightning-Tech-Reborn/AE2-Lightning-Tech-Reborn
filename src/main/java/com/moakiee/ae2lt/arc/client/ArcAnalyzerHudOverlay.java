@@ -103,11 +103,16 @@ public final class ArcAnalyzerHudOverlay implements LayeredDraw.Layer {
             for (ArcAnalyzerSnapshotPacket.RaySnapshot r : c.rays()) {
                 if (shown >= 2) break;
                 shown++;
+                if (!r.deflectorDirections().isEmpty()) {
+                    rows.add(Row.line(Component.translatable("hud.ae2lt.arc.delta.deflected", r.deflectorDirections()),
+                            0xFFBAE6FD, DOT_NONE));
+                }
                 if (r.valid()) {
                     Component deltaHint = formatRayDeltaHint(r, c.active());
                     rows.add(Row.line(
                             Component.translatable("hud.ae2lt.arc.analyzer.ray_open",
-                                    r.length(), r.resistance(), r.coldGap(), r.cost(), deltaHint),
+                                    Component.translatable(r.fired() ? "hud.ae2lt.arc.fired" : "hud.ae2lt.arc.unselected"),
+                                    r.length(), r.resistance(), r.coldGap(), r.fired() ? r.cost() : 0, deltaHint),
                             0xFFE2E8F0, DOT_NONE));
                 } else {
                     Component reason = Component.translatable("hud.ae2lt.arc.block_reason."
@@ -237,9 +242,6 @@ public final class ArcAnalyzerHudOverlay implements LayeredDraw.Layer {
             base = Component.translatable("hud.ae2lt.arc.delta.warm_ok");
         } else {
             base = Component.translatable("hud.ae2lt.arc.delta.short_gap");
-        }
-        if (r.priority() > 0) {
-            return Component.translatable("hud.ae2lt.arc.delta.deflected", base);
         }
         return base;
     }

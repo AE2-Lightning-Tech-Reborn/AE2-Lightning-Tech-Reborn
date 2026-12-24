@@ -2,6 +2,7 @@ package com.moakiee.ae2lt.arc;
 
 import com.moakiee.ae2lt.arc.engine.ArcAxis;
 import com.moakiee.ae2lt.arc.engine.ArcBlankState;
+import com.moakiee.ae2lt.arc.engine.ArcBlockReason;
 import com.moakiee.ae2lt.arc.engine.ArcBoardSimulator;
 import com.moakiee.ae2lt.arc.engine.ArcBoardSimulator.Board;
 import com.moakiee.ae2lt.arc.engine.ArcBoardSimulator.SimulationResult;
@@ -265,41 +266,78 @@ class ArcAdversarialAndEdgeCaseTest {
         assertTrue(cooled.nextState().isCold());
     }
 
+    private static ArcRayResult trace(Board board, long tick) {
+        return ArcBoardSimulator.traceRay3D(board, 0, 0, 10, ArcDirection.E, 0,
+                new ArcBoardSimulator.DynamicItem[1][16][16], new boolean[1][16][16],
+                new Object[1][16][16], new int[1][16][16], tick);
+    }
+
     @Test
-    void deflectorInactiveChargesZeroExtra_doubleActiveChargesPlusEight_neverBypassesColdGap() {
-        // Inactive deflector: priority=0, cost = L (no +4)
-        // Double active deflectors: priority=1, cost = L + 8
-        Board board = new Board(1, 10, 6)
-                .addCircuit(0, 60, 0, 30, ArcSchedule.always())
-                .setBlock(0, 0, 1, StaticBlock.generator(0))
-                .setBlock(1, 0, 1, StaticBlock.pos(ArcDirection.E)).setBlock(4, 0, 1, StaticBlock.neg(ArcDirection.W))
-                .setBlock(1, 0, 3, StaticBlock.pos(ArcDirection.E))
-                .setBlock(3, 0, 3, StaticBlock.deflector(ArcSchedule.onceBits(0, 1, 0)))
-                .setBlock(5, 0, 3, StaticBlock.deflector(ArcSchedule.onceBits(0, 1, 0)))
-                .setBlock(8, 0, 3, StaticBlock.neg(ArcDirection.W)) // L = 6
-                .wirePath(new int[]{0, 0, 1}, new int[]{0, 0, 5}, new int[]{9, 0, 5}, new int[]{9, 0, 1}, new int[]{4, 0, 1})
-                .wirePath(new int[]{0, 0, 3}, new int[]{1, 0, 3}).wirePath(new int[]{8, 0, 3}, new int[]{9, 0, 3});
+    void scheduledTurnsChargeOnlyDistanceAndNeverFallBack() {
+        Board b = new Board(1, 16, 16)
+                .setBlock(2, 0, 10, StaticBlock.deflector(ArcPrismKind.SLASH, ArcSchedule.cycle(3, 6)))
+                .setBlock(9, 0, 10, StaticBlock.neg(ArcDirection.W));
+        assertEquals(8, trace(b, 0).cost());
+        assertFalse(trace(b, 1).valid());
+        b.setBlock(2, 0, 7, StaticBlock.deflector(ArcPrismKind.SLASH, ArcSchedule.cycle(3, 4)))
+                .setBlock(2, 0, 3, StaticBlock.neg(ArcDirection.S))
+                .setBlock(6, 0, 7, StaticBlock.neg(ArcDirection.W));
+        for (int i = 0; i < 3; i++) {
+            var ray = trace(b, i);
+            assertTrue(ray.valid());
+            assertEquals(8, ray.length());
+            assertEquals(8, ray.cost());
+            assertEquals(i, ray.steps().stream().filter(s -> s.dirIn() != s.dirOut()).count());
+            assertEquals(ArcAxis.X, ray.steps().get(1).axis());
+            assertEquals(i == 0 ? ArcDirection.E : ArcDirection.N, ray.steps().get(1).dirOut());
+        }
+        b.setBlock(2, 0, 10, StaticBlock.deflector(ArcPrismKind.ZU, ArcSchedule.cycle(2, 2)));
+        assertTrue(trace(b, 0).valid());
+        assertEquals(ArcBlockReason.DEFLECTOR_SIDE_BLOCKED, trace(b, 1).blockReason());
+    }
 
-        SimulationResult sim = ArcBoardSimulator.simulate(board, 3);
-        // t=0: cold -> L=2 gap fires (deflectors OFF)
-        assertEquals(2, sim.frames().get(0).circuitResults().get(0).totalCost());
-        // t=1: both deflectors ON -> L=6 overrides L=2 with cost = 6 + 2*4 = 14!
-        assertTrue(sim.frames().get(1).circuitResults().get(0).deflected());
-        assertEquals(14, sim.frames().get(1).circuitResults().get(0).totalCost());
-        // t=2: both deflectors OFF -> priority=0, L=2 (R=4) beats L=6 (R=6) with cost=2!
-        assertFalse(sim.frames().get(2).circuitResults().get(0).deflected());
-        assertEquals(2, sim.frames().get(2).circuitResults().get(0).totalCost());
+    @Test
+    void turningSharesBounceBudgetWithPrisms() {
+        Board b = new Board(1, 16, 16);
+        for (int i = 1; i <= 3; i++) {
+            b.setBlock(i, 0, 11 - i, StaticBlock.prism(ArcPrismKind.SLASH));
+            b.setBlock(i, 0, 10 - i, StaticBlock.prism(ArcPrismKind.SLASH));
+        }
+        b.setBlock(4, 0, 7, StaticBlock.deflector(ArcPrismKind.SLASH, ArcSchedule.cycle(2, 2)))
+                .setBlock(5, 0, 7, StaticBlock.neg(ArcDirection.W));
+        assertEquals(7, trace(b, 0).cost());
+        assertEquals(ArcBlockReason.MAX_PRISM_BOUNCES, trace(b, 1).blockReason());
+    }
 
-        // Cold circuit with ONLY a 3-cell deflected branch -> still fails coldGap <= 2!
-        Board coldDefl = new Board(1, 8, 4)
-                .addCircuit(0, 40, 0, 20, ArcSchedule.always())
-                .setBlock(0, 0, 1, StaticBlock.generator(0))
-                .setBlock(1, 0, 1, StaticBlock.pos(ArcDirection.E))
-                .setBlock(3, 0, 1, StaticBlock.deflector(ArcSchedule.always()))
-                .setBlock(5, 0, 1, StaticBlock.neg(ArcDirection.W)) // 3 cold cells!
-                .wirePath(new int[]{0, 0, 1}, new int[]{0, 0, 3}, new int[]{5, 0, 3}, new int[]{5, 0, 1});
-        SimulationResult coldSim = ArcBoardSimulator.simulate(coldDefl, 1);
-        assertEquals(ArcRouteSelector.CircuitStatus.COLD_GAP_TOO_WIDE, coldSim.frames().get(0).circuitResults().get(0).status());
+    @Test
+    void deflectorCompetesByResistanceAndSharesAtomicPayment() {
+        Board b = new Board(1, 16, 16)
+                .setBlock(4, 0, 10, StaticBlock.deflector(ArcPrismKind.SLASH, ArcSchedule.always()))
+                .setBlock(4, 0, 1, StaticBlock.neg(ArcDirection.S));
+        var turn = trace(b, 0);
+        var tie = List.of(turn, fakeOpenRay(1, 0, 12, 24, 12, 0));
+        var paid = ArcRouteSelector.selectAndPay(false, true, true, tie, true, 0, 1, 24, 24);
+        assertEquals(24, paid.totalCost());
+        assertEquals(2, paid.firedPaths().size());
+        var failed = ArcRouteSelector.selectAndPay(false, true, true, tie, true, 0, 1, 23, 24);
+        assertEquals(ArcRouteSelector.CircuitStatus.INSUFFICIENT_ENERGY, failed.status());
+        assertEquals(0, failed.totalCost());
+        assertTrue(failed.firedPaths().isEmpty());
+
+        var low = fakeOpenRay(0, 0, 4, 8, 4, 0);
+        b.setBlock(4, 0, 6, StaticBlock.neg(ArcDirection.S));
+        var chosen = ArcRouteSelector.selectAndPay(false, true, true, List.of(trace(b, 0), low), true, 0, 1, 24, 24);
+        assertEquals(List.of(low), chosen.firedPaths());
+        assertEquals(4, chosen.totalCost());
+        var hot = fakeOpenRay(1, 0, 7, 7, 0, 1);
+        assertTrue(ArcRouteSelector.selectAndPay(false, true, true, List.of(hot, low), true, 0, 1, 24, 24)
+                .hysteresisLatched());
+
+        b.setBlock(2, 0, 10, StaticBlock.deflector(ArcPrismKind.SLASH, ArcSchedule.always()))
+                .setBlock(2, 0, 8, StaticBlock.neg(ArcDirection.S));
+        var cold = ArcRouteSelector.selectAndPay(false, true, true, List.of(trace(b, 0)), false, -1, 0, 24, 24);
+        assertEquals(ArcRouteSelector.CircuitStatus.COLD_GAP_TOO_WIDE, cold.status());
+        assertEquals(3, cold.detailRequired());
     }
 
     @Test

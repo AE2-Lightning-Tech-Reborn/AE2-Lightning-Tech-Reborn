@@ -21,6 +21,14 @@ public class ArcDeflectorScreen extends ArcScheduleScreen<ArcDeflectorMenu> {
     }
 
     @Override
+    protected Component scheduleTitle() {
+        ArcDeflectorBlockEntity be = menu.getBlockEntity();
+        if (be == null) return title;
+        var mirror = be.getMirror();
+        return Component.translatable("gui.ae2lt.arc.deflector.turn", mirror.symbol(), mirror.plane());
+    }
+
+    @Override
     protected BlockPos getDevicePos() {
         return menu.getBlockPos();
     }

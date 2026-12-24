@@ -1,7 +1,9 @@
 package com.moakiee.ae2lt.arc.block;
 
 import com.moakiee.ae2lt.arc.blockentity.ArcDeflectorBlockEntity;
+import com.moakiee.ae2lt.arc.item.ArcAnalyzerItem;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -15,10 +17,6 @@ import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * Official high-tier device: Arc Deflector.
- * Arc-permeable, grants priority=1 (+4 energy cost) when active on current arc tick.
- */
 public class ArcDeflectorBlock extends ArcTopologyBlock implements EntityBlock {
     public static final BooleanProperty ACTIVE = BooleanProperty.create("active");
 
@@ -41,6 +39,12 @@ public class ArcDeflectorBlock extends ArcTopologyBlock implements EntityBlock {
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
         if (!level.isClientSide && player instanceof ServerPlayer serverPlayer) {
             if (level.getBlockEntity(pos) instanceof ArcDeflectorBlockEntity be) {
+                if (player.getMainHandItem().getItem() instanceof ArcAnalyzerItem) {
+                    var mirror = be.cycleMirror();
+                    player.displayClientMessage(Component.translatable(
+                            "message.ae2lt.arc.deflector_rotated", mirror.symbol(), mirror.plane()), true);
+                    return InteractionResult.SUCCESS;
+                }
                 serverPlayer.openMenu(be, buf -> buf.writeBlockPos(pos));
             }
         }

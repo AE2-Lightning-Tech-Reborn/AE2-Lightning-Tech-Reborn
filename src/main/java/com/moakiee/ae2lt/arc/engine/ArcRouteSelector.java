@@ -8,7 +8,7 @@ import java.util.List;
  * Stateless, order-independent Phase 2 route selector and group energy payer.
  * Implements all v4 routing laws:
  * - Cold ignition requires coldGapCount <= 2
- * - Priority descending (deflector active = 1 > normal = 0), then resistance R ascending
+ * - Minimum total resistance among feasible paths
  * - Exact ties fire together and pay together; if total cost exceeds effMaxPower or currentEnergy, the whole group extinguishes
  */
 public final class ArcRouteSelector {
@@ -36,7 +36,6 @@ public final class ArcRouteSelector {
             int age,
             boolean surge,
             boolean sparkTriggered,
-            boolean deflected,
             boolean hysteresisLatched,
             int detailRequired,
             int detailLimit
@@ -97,22 +96,18 @@ public final class ArcRouteSelector {
             }
         }
 
-        // Single-pass selection: highest priority, then lowest resistance, collecting exact tie group
-        int maxPriority = Integer.MIN_VALUE;
         int minResistance = Integer.MAX_VALUE;
         int totalCost = 0;
         List<ArcRayResult> selected = new ArrayList<>(Math.min(4, pool.size()));
         for (int i = 0, n = pool.size(); i < n; i++) {
             ArcRayResult cand = pool.get(i);
-            int p = cand.priority();
             int r = cand.resistance();
-            if (p > maxPriority || (p == maxPriority && r < minResistance)) {
-                maxPriority = p;
+            if (r < minResistance) {
                 minResistance = r;
                 selected.clear();
                 selected.add(cand);
                 totalCost = cand.cost();
-            } else if (p == maxPriority && r == minResistance) {
+            } else if (r == minResistance) {
                 selected.add(cand);
                 totalCost += cand.cost();
             }
@@ -131,7 +126,6 @@ public final class ArcRouteSelector {
         boolean surge = ArcHit.isSurgeAge(age);
 
         boolean sparkTriggered = false;
-        boolean deflected = maxPriority > ArcConstants.PRIORITY_NORMAL;
         if (wasCold) {
             for (int i = 0, n = selected.size(); i < n; i++) {
                 ArcRayResult p = selected.get(i);
@@ -143,7 +137,7 @@ public final class ArcRouteSelector {
         }
 
         boolean hysteresisLatched = false;
-        if (!wasCold && !deflected) {
+        if (!wasCold) {
             int chosenLen = selected.get(0).length();
             int chosenRes = selected.get(0).resistance();
             for (int i = 0, n = openCandidates.size(); i < n; i++) {
@@ -164,7 +158,6 @@ public final class ArcRouteSelector {
                 age,
                 surge,
                 sparkTriggered,
-                deflected,
                 hysteresisLatched,
                 totalCost,
                 effMaxPower
@@ -179,7 +172,6 @@ public final class ArcRouteSelector {
                 false,
                 -1L,
                 -1,
-                false,
                 false,
                 false,
                 false,

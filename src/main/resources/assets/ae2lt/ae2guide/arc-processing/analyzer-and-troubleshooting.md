@@ -40,11 +40,11 @@ Use the <ItemLink id="ae2lt:arc_analyzer" /> whenever a circuit fails to fire, r
 | **`Cold Gap` exceeded** | Cold circuit has no open path with `coldGap ≤ 2` | Reduce cold-air count or ignite via a short path before switching branches |
 | **`Negative unpowered` / `Other circuit negative`** | Negative Electrode is not wired to the same Discharger as the Positive Electrode | Connect both electrodes back to the **same** Discharger with <ItemLink id="ae2lt:arc_conductor" /> |
 | **`Negative wrong facing`** | Negative Electrode front face is not opposite the incoming ray | **Shift + Right-click** the electrode with an empty hand to rotate |
-| **`Peak Exceeded`** | Single-tick energy cost (including tied branches and Deflector `+4`) exceeds peak power (`24/t` default) | Break resistance ties with High-Resistance Lattices or add <ItemLink id="ae2lt:instant_discharge_matrix" /> |
+| **`Peak Exceeded`** | Single-tick energy cost (including tied branches) exceeds peak power (`24/t` default) | Break resistance ties with High-Resistance Lattices or add <ItemLink id="ae2lt:instant_discharge_matrix" /> |
 | **`Low Energy`** | Stored energy is below the required tick cost | Connect FE or ME High-Voltage Lightning, or add recharge ticks to the schedule |
 | **T2 blank hit with `L ≥ 12` does not form** | Circuit passed tick `4` and settled out of Surge Pulse | Extinguish the circuit for at least `1` tick and re-ignite |
 | **T3 blank does not form** | Axes are not orthogonal, did not arrive on the **same Arc Tick**, or length is `< 12` | Verify perpendicular axes, same-tick arrival, and `L ≥ 12` on both rays |
 | **T4 / T5 turned into Scorched waste** | Received `L ≥ 12` or multi-axis hits without completing `2` ticks of Warm Arc (`4–8`) preheat | Smelt or blast to recover **100%** of the blank, then check preheat-to-lock timing |
-| **Arc keeps taking an older branch** | Ionized afterglow lowered the previous branch to `R = 1`, outcompeting a cold branch (`R = 2`) | Adjust resistance gradients, temporarily block the old branch, or activate an <ItemLink id="ae2lt:arc_deflector" /> |
+| **Arc keeps taking an older branch** | Ionized afterglow lowered the previous branch to `R = 1`, outcompeting a cold branch (`R = 2`) | Adjust resistance gradients, temporarily block the old branch, or disable the old branch with a programmable electrode |
 
 > **Safety Note**: Living entities inside an active arc beam take electric shock damage; **dropped items are never destroyed by arcs**.

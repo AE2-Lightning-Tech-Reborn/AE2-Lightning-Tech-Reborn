@@ -61,7 +61,7 @@
 1. **放电**　用拍初储能支付本拍费用。每条弧按实际弧长扣能，每格 1 点。偏转器所在格计入弧长，转向不额外耗能。并列齐射整组支付，超峰值或余能不足时整组熄弧，放电费用为零。
 2. **计算可补点数**　先取储能空位与回充上限的较小值，再按整点 FE 和闪电可用额度限制。储能已满或无法补足 1 点时不提取新资源。停弧时仍可回充。
 3. **按实际到账量结算**　先用已有闪电余额，确有缺口时按整单位提取闪电。网络模拟提取仅用于估算。若多台设备竞争库存，实际取到的 FE 进入本机缓存，实际取到的闪电计入余额。只对最终补入的点数同时扣除缓存 FE 和闪电额度。未用完的两种资源保留，不重复扣费。
-4. **保存状态**　拍末新增的电弧能从下一拍起可用。分别持久化电弧能、FE 缓存和闪电余额。闪电余额代表已付费的可回充点数，不能直接放电，也不占用 80 点储能空间。旧存档保留已有能量和 FE，缺失的闪电余额按 0 处理。
+4. **保存状态**　拍末新增的电弧能从下一拍起可用。分别持久化电弧能、FE 缓存和闪电余额。闪电余额代表已付费的可回充点数，不能直接放电，也不占用 80 点储能空间。
 
 例如储能从 80 点降至 68 点，闪电余额为 0，本机有 5,000 FE。若网络有足够的 FE 和极高压闪电，本拍从网络补取 7,000 FE 和 1 单位极高压闪电。回充后储能为 80 点，FE 缓存为 0，闪电余额为 0 点。下一次再补 12 点时，仍需支付 12,000 FE 和 1 单位极高压闪电。
 
@@ -72,7 +72,7 @@
 以下问题依据 `feat/arc-processing` 的 `82f1a355` 及当前 AE2 依赖（CurseForge 文件 7027323）做静态核对。勾选前需完成对应的修复和回归验证。
 
 - [ ] **ME 线缆无法发现放电器节点。** [ArcRegistration.registerCapabilities](../../src/main/java/com/moakiee/ae2lt/arc/ArcRegistration.java) 已注册节点宿主，但 [ArcDischargerBlockEntity](../../src/main/java/com/moakiee/ae2lt/arc/blockentity/ArcDischargerBlockEntity.java) 构造时没有启用 `setInWorldNode(true)`。AE2 默认创建普通节点，`GridHelper.getExposedNode` 只接受对外暴露的世界节点。在 `mainNode.create` 前启用世界节点，保留单频道要求。用真实线缆分别验证先放机器和先铺线，再检查在线状态、频道和网络库存的实际变化。
-- [ ] **反复拆放能恢复满电。** 构造器将 `energy` 设为 `maxEnergy`，`loadAdditional` 缺少 `Energy` 时也回退到满电。[普通掉落表](../../src/main/resources/data/ae2lt/loot_table/blocks/arc_discharger.json) 不携带原储能。新制和无储能数据的放电器从 0 开始。验证断供耗尽后挖下重放仍为 0，旧存档已有的储能和 FE 在重载后保持不变。
+- [ ] **反复拆放能恢复满电。** 构造器将 `energy` 设为 `maxEnergy`，`loadAdditional` 缺少 `Energy` 时也回退到满电。[普通掉落表](../../src/main/resources/data/ae2lt/loot_table/blocks/arc_discharger.json) 不携带原储能。新制和无储能数据的放电器从 0 开始。验证断供耗尽后挖下重放仍为 0，设备已有的储能和 FE 在重载后保持不变。
 - [ ] **旧换算逻辑可能扣掉不足一份的闪电。** `rechargeOneArcTick` 先实际提取再整除，未处理余数。旧配置 `hvLightningPerArcEnergy = 2` 时，若只取到 1 单位，就会扣库存但得到 0 点。新逻辑按到账整单位增加可用额度，跨拍保留余量。用部分回充、存档重载和两台机器竞争库存验证总量守恒。
 - [ ] **默认供能逻辑扣资源却没有额外收益，手册提示会误导排障。** 旧逻辑先扣网络高压闪电和 FE，免费静电补齐相同的每拍上限。[中文排障指南](../../src/main/resources/assets/ae2lt/ae2guide/_zh_cn/arc-processing/analyzer-and-troubleshooting.md) 却提示接电能加速回充。移除免费兜底，同步中英文入门与排障页面。用空载、缺 FE、缺闪电和满速供能分别核对库存、实际回充量与界面提示。
 
@@ -81,7 +81,7 @@
 ### 新供能规则的实现
 
 - [ ] **移除放电器的世界雷击直充。** 删除 `WorldArcTickManager.onEntityJoinLevel` 中的落雷监听及去重缓存、`rechargeFromWorldLightning`、`lightningStrikeRechargeAmount` 和中英文手册中的直充说明。现有实现会给附近多台放电器同时补能，同一道雷还可能被收集器再次捕获。移除放电器的处理路径即可，保留闪电收集器、地面物品转化和 ME 库存提取。
-- [ ] 以极高压闪电额度和 FE 共同支付常规回充，使用 `LightningKey.of(LightningTier.EXTREME_HIGH_VOLTAGE)`。在[供能配置](../../src/main/java/com/moakiee/ae2lt/arc/ArcProcessingConfig.java)中以“每单位极高压闪电可支持的点数”命名新参数，避免沿用含义相反的旧配置。旧存档缺失的闪电余额按 0 处理。
+- [ ] 以极高压闪电额度和 FE 共同支付常规回充，使用 `LightningKey.of(LightningTier.EXTREME_HIGH_VOLTAGE)`。在[供能配置](../../src/main/java/com/moakiee/ae2lt/arc/ArcProcessingConfig.java)中以“每单位极高压闪电可支持的点数”命名新参数，避免沿用含义相反的旧配置。
 - [ ] 接入[应用通量](../../src/main/java/com/moakiee/ae2lt/logic/energy/AppFluxHelper.java)。检查兼容模块及 `FE_KEY`，按本拍缺口限量提取。直接将整个 FE 缓存传入 `pullPowerFromNetwork` 会按缓存空位请求，需限制本次接收量。
 - [ ] 放电器界面区分电弧能、FE 缓存、闪电余额、实际回充与峰值。分别提示缺 FE、缺极高压闪电、ME 离线、峰值不足和余能不足。分析仪保留光路诊断。
 

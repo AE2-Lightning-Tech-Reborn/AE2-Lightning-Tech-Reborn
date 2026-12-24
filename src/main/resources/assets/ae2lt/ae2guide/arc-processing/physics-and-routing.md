@@ -39,10 +39,7 @@ All arc circuits evaluate synchronously on a single global clock advancing once 
 
 ## 3. Resistance Routing & Energy Budget
 
-A single circuit may host multiple electrode pairs. Each Arc Tick, the Discharger evaluates all open paths using two tiers of selection:
-
-1. **Routing Priority**: Paths passing through an active <ItemLink id="ae2lt:arc_deflector" /> (`priority = 1`) take precedence over standard paths (`priority = 0`).
-2. **Lowest Total Resistance `R`**:
+Each beat, the discharger traces the available paths and picks the lowest total resistance. Cold starts admit only paths with at most two cold cells. A deflector has resistance 2 when cold and 1 when ionized, whether it turns the beam or passes it straight through.
 
 | Cell Type | Resistance `R` | Base Energy Cost |
 | --- | :---: | :---: |
@@ -50,7 +47,7 @@ A single circuit may host multiple electrode pairs. Each Arc Tick, the Discharge
 | Ionized air, T1 Ionized Alloy, T3 Catalyst & 6 neighbors | **1** | 1 |
 | <ItemLink id="ae2lt:arc_high_resistance_lattice" /> | **6** | **Still 1** |
 
-* **Energy Rule**: Base energy equals path length `L` (**1 block = 1 energy**). <ItemLink id="ae2lt:arc_high_resistance_lattice" /> raises resistance by `+4` with **zero additional energy cost**; only an active Arc Deflector adds `+4` energy per traversed block.
+* Each fired path costs one energy per block, including lattices and deflectors.
 * **Tie-Firing & All-or-Nothing Budget**: Paths tied for lowest total resistance fire **simultaneously** and sum their energy costs. If the combined cost exceeds peak power (default `24/t`) or stored energy, the entire tied group extinguishes rather than firing partially. High-Resistance Lattices can create controlled resistance gradients to prevent unintended ties.
 
 <RecipeFor id="ae2lt:arc_high_resistance_lattice" />

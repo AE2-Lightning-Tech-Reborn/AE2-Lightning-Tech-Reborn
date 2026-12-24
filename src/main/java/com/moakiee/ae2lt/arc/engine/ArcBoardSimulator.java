@@ -18,7 +18,7 @@ import java.util.Set;
  * Phase 0a (Pistons) -> 0b (Collectors) -> 0c (Feeders)
  * -> Phase 0.5 (6-neighbor conductivity BFS + SHORT protection + Matrix bonus + T3 Catalyst aura)
  * -> Phase 1 (3D Raycast)
- * -> Phase 2 (Priority + Resistance routing + all-or-nothing payment via ArcRouteSelector)
+ * -> Phase 2 (Resistance routing + all-or-nothing payment via ArcRouteSelector)
  * -> Phase 3 (Recipe state transitions via ArcRecipeEvaluator)
  * -> Phase 4 (Atomic writeback + generator recharge)
  *
@@ -82,8 +82,8 @@ public final class ArcBoardSimulator {
             return new StaticBlock(BlockType.BALLAST, -1, null, null, null, null, false);
         }
 
-        public static StaticBlock deflector(ArcSchedule schedule) {
-            return new StaticBlock(BlockType.DEFLECTOR, -1, null, null, schedule, null, false);
+        public static StaticBlock deflector(ArcPrismKind mirror, ArcSchedule schedule) {
+            return new StaticBlock(BlockType.DEFLECTOR, -1, null, mirror, schedule, null, false);
         }
 
         public static StaticBlock matrix() {
@@ -518,13 +518,17 @@ public final class ArcBoardSimulator {
                             visitedMasks[visitedCount] = axisBit;
                             visitedCount++;
                         }
-                        boolean active = blk.schedule() == null || blk.schedule().isActive(curTick);
-                        boolean isIon = ionized[cy][cz][cx];
-                        steps.add(new ArcRayStep(cx, cy, cz, dir, dir, dir.axis(),
-                                active ? ArcRayStep.StepKind.DEFLECTOR_ON : ArcRayStep.StepKind.DEFLECTOR_OFF,
-                                null, isIon,
-                                isIon ? ArcConstants.RESISTANCE_IONIZED : ArcConstants.RESISTANCE_COLD,
-                                isIon ? 0 : 1));
+                        ArcPrismKind mirror = blk.schedule() == null || blk.schedule().isActive(curTick)
+                                ? blk.prismKind() : null;
+                        if (mirror != null && ++bounces > ArcConstants.MAX_PRISM_BOUNCES) {
+                            return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.MAX_PRISM_BOUNCES);
+                        }
+                        ArcRayStep step = ArcRayStep.deflector(cx, cy, cz, dir, mirror, ionized[cy][cz][cx]);
+                        if (step == null) {
+                            return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.DEFLECTOR_SIDE_BLOCKED);
+                        }
+                        steps.add(step);
+                        dir = step.dirOut();
                         continue;
                     }
                     case BLANK -> {

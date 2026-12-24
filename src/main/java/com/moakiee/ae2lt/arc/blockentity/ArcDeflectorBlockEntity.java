@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.arc.blockentity;
 
 import com.moakiee.ae2lt.arc.ArcRegistration;
+import com.moakiee.ae2lt.arc.engine.ArcPrismKind;
 import com.moakiee.ae2lt.arc.engine.ArcSchedule;
 import com.moakiee.ae2lt.arc.world.ArcTopologyHooks;
 import net.minecraft.core.BlockPos;
@@ -19,13 +20,8 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * Official high-tier device: Arc Deflector.
- * Non-conductive arc-permeable medium. When active on the current arc tick,
- * any path passing through it receives top routing priority (priority=1 > 0)
- * at an extra cost of +4 energy per active deflector traversed (cannot bypass coldGap <= 2).
- */
 public class ArcDeflectorBlockEntity extends BlockEntity implements MenuProvider {
+    private ArcPrismKind mirror = ArcPrismKind.SLASH;
     private ArcSchedule schedule = ArcSchedule.always();
 
     public ArcDeflectorBlockEntity(BlockPos pos, BlockState state) {
@@ -49,8 +45,19 @@ public class ArcDeflectorBlockEntity extends BlockEntity implements MenuProvider
         }
     }
 
-    public boolean isDeflectorActive(long arcTick) {
-        return schedule.isActive(arcTick);
+    public ArcPrismKind getMirror() {
+        return mirror;
+    }
+
+    public @Nullable ArcPrismKind activeMirror(long arcTick) {
+        return schedule.isActive(arcTick) ? mirror : null;
+    }
+
+    public ArcPrismKind cycleMirror() {
+        mirror = mirror.next();
+        setChanged();
+        syncToClient();
+        return mirror;
     }
 
     public void syncToClient() {
@@ -63,6 +70,7 @@ public class ArcDeflectorBlockEntity extends BlockEntity implements MenuProvider
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
+        tag.putString("Mirror", mirror.getSerializedName());
         tag.putString("ScheduleMode", schedule.mode().getSerializedName());
         tag.putInt("Period", schedule.period());
         tag.putInt("BitMask", schedule.bitMask());
@@ -71,6 +79,13 @@ public class ArcDeflectorBlockEntity extends BlockEntity implements MenuProvider
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
+        mirror = ArcPrismKind.SLASH;
+        for (ArcPrismKind kind : ArcPrismKind.VALUES) {
+            if (kind.getSerializedName().equals(tag.getString("Mirror"))) {
+                mirror = kind;
+                break;
+            }
+        }
         ArcSchedule.Mode mode = "cycle".equals(tag.getString("ScheduleMode")) ? ArcSchedule.Mode.CYCLE : ArcSchedule.Mode.ALWAYS;
         int period = tag.contains("Period") ? Math.max(ArcSchedule.MIN_DEVICE_PERIOD, Math.min(ArcSchedule.MAX_DEVICE_PERIOD, tag.getInt("Period"))) : 8;
         int mask = tag.contains("BitMask") ? tag.getInt("BitMask") : 0xFF;

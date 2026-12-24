@@ -154,10 +154,14 @@ public abstract class ArcScheduleScreen<M extends AbstractContainerMenu> extends
         return boxX + (boxW - inkWidth) / 2;
     }
 
+    protected Component scheduleTitle() {
+        return title;
+    }
+
     @Override
     protected void renderLabels(GuiGraphics gui, int mouseX, int mouseY) {
         int textColor = AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR);
-        gui.drawString(font, FittingText.fit(title.getString(), imageWidth - 16, font::width), 8, 6, textColor, false);
+        gui.drawString(font, FittingText.fit(scheduleTitle().getString(), imageWidth - 16, font::width), 8, 6, textColor, false);
 
         ArcSchedule sched = getSchedule();
         boolean isCycle = sched.mode() != ArcSchedule.Mode.ALWAYS;

@@ -41,16 +41,16 @@
 | 路径限制 | 每次转向与固定棱镜共用单弧 6 次折射上限。直行不计折射。保留 32 格步进上限和同轴重入保护 |
 | 介质 | 沿用偏转器现有电离行为。冷态阻力 2、计 1 冷格，电离后阻力 1、计 0 冷格。转向本身不提高或降低阻力 |
 | 操作与提示 | 用分析仪调整镜面，设备界面配置拍位。显示入射方向、出射方向和实际路径长度。分析仪分别标出转向受阻和畅通但未被选中的情况 |
-| 旧存档 | 保留方块 ID 和已有排程。建议旧设备缺少朝向时先直行，并提示玩家确认镜面后再启用转向 |
+| 默认镜面 | 新设备使用 `/`，用分析仪右键切换镜面 |
 
 ## 开工清单
 
-- [ ] 给偏转器增加可保存、同步的镜面朝向。射线探测直接读取本拍排程，不能依赖上一次放电留下的亮灭贴图。
-- [ ] 统一 [世界射线探测](../../src/main/java/com/moakiee/ae2lt/arc/world/WorldArcTickManager.java) 和 [Java 模拟器](../../src/main/java/com/moakiee/ae2lt/arc/engine/ArcBoardSimulator.java) 的转向、阻断、折射计数及电离行为。世界渲染按实际拐点绘制。
-- [ ] 移除 `ArcConstants.DEFLECTOR_EXTRA_COST` 及相关计费分支。单弧按实际步数扣能，齐射按各弧长度之和校验峰值与余能。同步更新单次和多次转向的能耗断言。
-- [ ] 清理 [路径结果](../../src/main/java/com/moakiee/ae2lt/arc/engine/ArcRayResult.java) 和 [选路器](../../src/main/java/com/moakiee/ae2lt/arc/engine/ArcRouteSelector.java) 的优先级字段、常量和特殊分支。经过偏转器的线路同样可以触发热路自锁诊断。
-- [ ] 同步调整分析仪网络包、HUD、设备界面、双语提示和 GuideME。旧提示“偏转优先”改为实际方向与弧长，避免暗示转向路径必然放电。
-- [ ] 将 [引擎规则测试](../../src/test/java/com/moakiee/ae2lt/arc/ArcEngineRulesTest.java) 和 [边界测试](../../src/test/java/com/moakiee/ae2lt/arc/ArcAdversarialAndEdgeCaseTest.java) 中的优先抢弧断言改为按阻力竞争。补充实际世界中排程切换和朝向重载的 GameTest。
+- [x] 给偏转器增加可保存、同步的镜面朝向。射线探测直接读取本拍排程，不能依赖上一次放电留下的亮灭贴图。
+- [x] 统一 [世界射线探测](../../src/main/java/com/moakiee/ae2lt/arc/world/WorldArcTickManager.java) 和 [Java 模拟器](../../src/main/java/com/moakiee/ae2lt/arc/engine/ArcBoardSimulator.java) 的转向、阻断、折射计数及电离行为。世界渲染按实际拐点绘制。
+- [x] 移除 `ArcConstants.DEFLECTOR_EXTRA_COST` 及相关计费分支。单弧按实际步数扣能，齐射按各弧长度之和校验峰值与余能。同步更新单次和多次转向的能耗断言。
+- [x] 清理 [路径结果](../../src/main/java/com/moakiee/ae2lt/arc/engine/ArcRayResult.java) 和 [选路器](../../src/main/java/com/moakiee/ae2lt/arc/engine/ArcRouteSelector.java) 的优先级字段、常量和特殊分支。经过偏转器的线路同样可以触发热路自锁诊断。
+- [x] 同步调整分析仪网络包、HUD、设备界面、双语提示和 GuideME。旧提示“偏转优先”改为实际方向与弧长，避免暗示转向路径必然放电。
+- [x] 将 [引擎规则测试](../../src/test/java/com/moakiee/ae2lt/arc/ArcEngineRulesTest.java) 和 [边界测试](../../src/test/java/com/moakiee/ae2lt/arc/ArcAdversarialAndEdgeCaseTest.java) 中的优先抢弧断言改为按阻力竞争。补充实际世界中排程切换和朝向重载的 GameTest。
 
 ## 验收用例
 

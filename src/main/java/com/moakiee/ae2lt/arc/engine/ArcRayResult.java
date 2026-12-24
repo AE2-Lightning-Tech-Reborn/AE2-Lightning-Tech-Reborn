@@ -19,10 +19,8 @@ public record ArcRayResult(
         List<ArcRayStep> steps,
         int length,
         int resistance,
-        int priority,
         int coldGapCount,
         int ballastCount,
-        int deflectorCount,
         int cost,
         int blockedX,
         int blockedY,
@@ -38,26 +36,21 @@ public record ArcRayResult(
         int resistance = 0;
         int coldGap = 0;
         int ballasts = 0;
-        int deflectors = 0;
         for (int i = 0, n = steps.size(); i < n; i++) {
             ArcRayStep s = steps.get(i);
             resistance += s.resistance();
             coldGap += s.coldGap();
             if (s.kind() == ArcRayStep.StepKind.BALLAST) {
                 ballasts++;
-            } else if (s.kind() == ArcRayStep.StepKind.DEFLECTOR_ON) {
-                deflectors++;
             }
         }
         int len = steps.size();
-        int priority = deflectors > 0 ? ArcConstants.PRIORITY_DEFLECTOR : ArcConstants.PRIORITY_NORMAL;
-        int cost = len * ArcConstants.BASE_STEP_COST + deflectors * ArcConstants.DEFLECTOR_EXTRA_COST;
         return new ArcRayResult(
                 true, circuitKey,
                 fromX, fromY, fromZ, fromDir,
                 toX, toY, toZ, toDir,
                 steps,
-                len, resistance, priority, coldGap, ballasts, deflectors, cost,
+                len, resistance, coldGap, ballasts, len,
                 toX, toY, toZ, ArcBlockReason.NONE
         );
     }
@@ -74,7 +67,7 @@ public record ArcRayResult(
                 fromX, fromY, fromZ, fromDir,
                 blockedX, blockedY, blockedZ, fromDir,
                 steps,
-                steps.size(), 0, 0, 0, 0, 0, 0,
+                steps.size(), 0, 0, 0, 0,
                 blockedX, blockedY, blockedZ, reason
         );
     }

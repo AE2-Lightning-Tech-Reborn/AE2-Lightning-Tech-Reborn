@@ -34,7 +34,8 @@ public record ArcAnalyzerSnapshotPacket(
             int resistance,
             int coldGap,
             int cost,
-            int priority,
+            boolean fired,
+            String deflectorDirections,
             ArcBlockReason blockReason,
             BlockPos blockedAt,
             List<BlockPos> points
@@ -45,7 +46,8 @@ public record ArcAnalyzerSnapshotPacket(
             buf.writeVarInt(r.resistance);
             buf.writeVarInt(r.coldGap);
             buf.writeVarInt(r.cost);
-            buf.writeVarInt(r.priority);
+            buf.writeBoolean(r.fired);
+            buf.writeUtf(r.deflectorDirections, 128);
             buf.writeEnum(r.blockReason);
             buf.writeBlockPos(r.blockedAt);
             buf.writeVarInt(r.points.size());
@@ -60,7 +62,8 @@ public record ArcAnalyzerSnapshotPacket(
             int res = buf.readVarInt();
             int cold = buf.readVarInt();
             int cost = buf.readVarInt();
-            int pri = buf.readVarInt();
+            boolean fired = buf.readBoolean();
+            String directions = buf.readUtf(128);
             ArcBlockReason reason = buf.readEnum(ArcBlockReason.class);
             BlockPos blockedAt = buf.readBlockPos();
             int n = Math.min(64, Math.max(0, buf.readVarInt()));
@@ -68,7 +71,7 @@ public record ArcAnalyzerSnapshotPacket(
             for (int i = 0; i < n; i++) {
                 pts.add(buf.readBlockPos());
             }
-            return new RaySnapshot(valid, len, res, cold, cost, pri, reason, blockedAt, pts);
+            return new RaySnapshot(valid, len, res, cold, cost, fired, directions, reason, blockedAt, pts);
         }
     }
 

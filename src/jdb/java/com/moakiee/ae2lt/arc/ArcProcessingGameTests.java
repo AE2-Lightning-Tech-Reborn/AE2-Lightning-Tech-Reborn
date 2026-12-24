@@ -6,6 +6,7 @@ import com.moakiee.ae2lt.arc.block.ArcElectrodeBlock;
 import com.moakiee.ae2lt.arc.block.ArcPrismBlock;
 import com.moakiee.ae2lt.arc.block.ArcResonantCoreBlock;
 import com.moakiee.ae2lt.arc.block.ProgrammableElectrodeBlock;
+import com.moakiee.ae2lt.arc.blockentity.ArcDeflectorBlockEntity;
 import com.moakiee.ae2lt.arc.blockentity.ArcDischargerBlockEntity;
 import com.moakiee.ae2lt.arc.blockentity.ProgrammableElectrodeBlockEntity;
 import com.moakiee.ae2lt.arc.engine.ArcPrismKind;
@@ -100,6 +101,38 @@ public final class ArcProcessingGameTests {
     private static void placeNeg(GameTestHelper helper, BlockPos rel, Direction facing) {
         helper.getLevel().setBlockAndUpdate(helper.absolutePos(rel),
                 ArcRegistration.ARC_NEGATIVE_ELECTRODE.get().defaultBlockState().setValue(ArcElectrodeBlock.FACING, facing));
+    }
+
+    @GameTest(template = "empty")
+    public static void deflectorSwitchesOnGlobalBeatAndRestoresMirror(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos source = new BlockPos(1, 2, 6);
+        var gen = placeDischarger(helper, source, 80, 0, 24);
+        placePos(helper, new BlockPos(2, 2, 6), Direction.EAST);
+        placeNeg(helper, new BlockPos(5, 2, 6), Direction.WEST);
+        placeNeg(helper, new BlockPos(4, 2, 2), Direction.SOUTH);
+        wire(helper, source, new BlockPos(1, 1, 6));
+        wire(helper, new BlockPos(1, 1, 6), new BlockPos(5, 1, 6));
+        wire(helper, new BlockPos(4, 1, 6), new BlockPos(4, 1, 2));
+        BlockPos pos = helper.absolutePos(new BlockPos(4, 2, 6));
+        level.setBlockAndUpdate(pos, ArcRegistration.ARC_DEFLECTOR.get().defaultBlockState());
+        var deflector = (ArcDeflectorBlockEntity) level.getBlockEntity(pos);
+        var schedule = ArcSchedule.cycle(2, 1 << (int) ((nextManualArcTick + 1) % 2));
+        deflector.setSchedule(schedule);
+        CompoundTag tag = deflector.saveWithoutMetadata(level.registryAccess());
+        deflector.cycleMirror();
+        deflector.loadWithComponents(tag, level.registryAccess());
+        check(deflector.getMirror() == ArcPrismKind.SLASH, "Mirror did not reload");
+        stepArc(level);
+        check(gen.getLastTickCost() == 2, "Inactive beat should fire east");
+        stepArc(level);
+        check(gen.getLastTickCost() == 5 && gen.getEnergy() == 73, "Active beat should fire north");
+        check(deflector.getSchedule().equals(schedule), "Schedule did not reload");
+        level.setBlockAndUpdate(pos.north(), Blocks.STONE.defaultBlockState());
+        stepArc(level);
+        stepArc(level);
+        check(gen.getLastStatus() == ArcRouteSelector.CircuitStatus.NO_OPEN_PATH, "Blocked turn fell back east");
+        helper.succeed();
     }
 
     @GameTest(template = "empty")

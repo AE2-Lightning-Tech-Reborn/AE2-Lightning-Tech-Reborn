@@ -177,15 +177,12 @@ public final class WorldArcMediumClassifier {
             return;
         }
 
-        // 6. Arc Deflector (arc-permeable, priority=1 & +4 cost when active)
+        // Keep the incident-axis guard for both modes. ACTIVE is visual state only.
         if (block instanceof ArcDeflectorBlock) {
-            boolean active = level.getBlockEntity(pos) instanceof ArcDeflectorBlockEntity be
-                    ? be.isDeflectorActive(arcTick)
-                    : state.getValue(ArcDeflectorBlock.ACTIVE);
             out.type = MediumType.PASS_THROUGH;
-            out.stepKind = active ? ArcRayStep.StepKind.DEFLECTOR_ON : ArcRayStep.StepKind.DEFLECTOR_OFF;
-            out.resistance = ionized ? ArcConstants.RESISTANCE_IONIZED : ArcConstants.RESISTANCE_COLD;
-            out.coldGap = ionized ? 0 : 1;
+            out.prismKind = level.getBlockEntity(pos) instanceof ArcDeflectorBlockEntity be
+                    ? be.activeMirror(arcTick) : null;
+            out.stepKind = out.prismKind == null ? ArcRayStep.StepKind.DEFLECTOR_OFF : ArcRayStep.StepKind.DEFLECTOR_ON;
             return;
         }
 
