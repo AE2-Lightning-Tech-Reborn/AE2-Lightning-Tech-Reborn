@@ -237,11 +237,10 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
     }
 
     public boolean isReadyToCommit() {
-        long totalEnergy = lockedEnergy;
         return lockedMode != null
                 && lockedBatchSize > 0L
                 && processingTicksSpent >= TeslaCoilMode.PROCESS_TICKS
-                && consumedEnergy >= totalEnergy;
+                && consumedEnergy >= lockedEnergy;
     }
 
     public void advanceProgress(long amount) {

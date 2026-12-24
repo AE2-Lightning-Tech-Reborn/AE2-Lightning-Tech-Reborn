@@ -49,6 +49,26 @@ public final class TeslaCoilGameTests {
             tick.run();
             h.assertTrue(coil.getProcessingTicksSpent() == 2 && coil.getEnergyStorage().getEnergyStored() == 3_200_000,
                     "insufficient FE preserves progress");
+            coil.cycleMode();
+            var saved = coil.saveWithoutMetadata(h.getLevel().registryAccess());
+            var restored = new TeslaCoilBlockEntity(coil.getBlockPos(), coil.getBlockState());
+            restored.loadWithComponents(saved, h.getLevel().registryAccess());
+            h.assertTrue(restored.currentBatch().size() == 64 && restored.currentBatch().input() == 512
+                    && restored.getConsumedEnergy() == 12_800_000 && restored.getProcessingTicksSpent() == 2
+                    && restored.currentBatch().mode() != restored.getSelectedMode()
+                    && restored.getRequiredEnergyForNextTick() == 6_400_000, "locked batch survives mode change and reload");
+            saved.remove("LockedEnergy");
+            saved.remove("LockedInput");
+            saved.putLong("LockedBatchSize", 1);
+            saved.putLong("ConsumedEnergy", 200_000);
+            restored.loadWithComponents(saved, h.getLevel().registryAccess());
+            h.assertTrue(restored.currentBatch().input() == 8 && restored.getRequiredEnergyForNextTick() == 100_000,
+                    "legacy EHV lock retains one portion");
+            saved.putString("LockedMode", "high_voltage");
+            saved.putLong("LockedBatchSize", 512);
+            restored.loadWithComponents(saved, h.getLevel().registryAccess());
+            h.assertTrue(restored.currentBatch().size() == 512 && restored.currentBatch().input() == 1024,
+                    "legacy HV lock is not capped by matrix count");
             var removed = coil.getInventory().extractItem(1, 1, false);
             coil.getEnergyStorage().receiveEnergy(12_800_000, false);
             tick.run();
@@ -64,7 +84,12 @@ public final class TeslaCoilGameTests {
             h.assertTrue(coil.pendingAmount() == 60 && storage.get(hv) == 452 && storage.get(ehv) == 256,
                     "partial extraction leaves a refund");
             storage.shortKey = null;
+            removed = coil.getInventory().extractItem(1, 1, false);
             tick.run();
+            tick.run();
+            h.assertTrue(coil.isReadyToCommit() && storage.get(hv) == 512 && storage.get(ehv) == 256,
+                    "refund completes but paid conversion waits for matrices");
+            coil.getInventory().insertItem(1, removed, false);
             tick.run();
             h.assertTrue(coil.pendingAmount() == 24 && storage.get(hv) == 0 && storage.get(ehv) == 296,
                     "only undelivered EHV remains");

@@ -38,17 +38,17 @@ public class TeslaCoilScreen extends RedstoneMachineScreen<TeslaCoilMenu> {
         widgets.add("energyBar", energyBar);
 
         widgets.add("lightningStatus", new LightningStatusIconWidget(() -> {
-            var lines = new ArrayList<>(List.of(
-                LightningStatusLines.title(),
-                menu.getStatusMessage(),
-                LightningStatusLines.progress(menu.getProgress()),
-                LightningStatusLines.energy(menu.getStoredEnergy(), menu.getEnergyCapacity()),
-                LightningStatusLines.extremeHighVoltage(menu.getExtremeHighVoltageAvailable()),
-                menu.getBatchMessage(),
-                menu.getMatrixMessage()));
+            var lines = new ArrayList<Component>();
+            lines.add(LightningStatusLines.title());
+            lines.add(menu.getStatusMessage());
+            lines.add(LightningStatusLines.progress(menu.getProgress()));
+            lines.add(LightningStatusLines.energy(menu.getStoredEnergy(), menu.getEnergyCapacity()));
             if (menu.getHighVoltageAvailable() >= 0) {
-                lines.add(4, LightningStatusLines.highVoltage(menu.getHighVoltageAvailable()));
+                lines.add(LightningStatusLines.highVoltage(menu.getHighVoltageAvailable()));
             }
+            lines.add(LightningStatusLines.extremeHighVoltage(menu.getExtremeHighVoltageAvailable()));
+            lines.add(menu.getBatchMessage());
+            lines.add(menu.getMatrixMessage());
             return lines;
         }));
 
