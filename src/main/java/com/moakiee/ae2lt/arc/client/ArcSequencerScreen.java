@@ -95,10 +95,10 @@ public class ArcSequencerScreen extends ArcScheduleScreen<ArcSequencerMenu> {
 
             Component label = getMessage();
             int lw = font.width(label);
-            int color = on ? 0xFFFFFFFF : AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR);
+            int color = on ? 0xFF1A3A5C : AE2GuiPalette.color(PaletteColor.DEFAULT_TEXT_COLOR);
             gui.pose().pushPose();
             gui.pose().translate(0, 0, 4);
-            gui.drawString(font, label, getX() + (18 - lw) / 2, getY() + 6 + yOffset, color, on);
+            gui.drawString(font, label, getX() + (18 - lw) / 2, getY() + 6 + yOffset, color, false);
             gui.pose().popPose();
         }
 

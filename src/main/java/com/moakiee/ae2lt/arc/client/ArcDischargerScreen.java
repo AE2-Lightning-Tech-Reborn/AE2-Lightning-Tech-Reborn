@@ -132,16 +132,16 @@ public class ArcDischargerScreen extends AbstractContainerScreen<ArcDischargerMe
                         be.getEnergy(), be.getEffectiveMaxEnergy(), be.getLastMatrixCount())
                 : Component.translatable("gui.ae2lt.arc.discharger.energy",
                         be.getEnergy(), be.getEffectiveMaxEnergy());
-        gui.drawString(font, FittingText.fit(energyLine.getString(), 152, font::width), 12, 58, textColor, false);
+        gui.drawString(font, FittingText.fit(energyLine.getString(), 152, font::width), 12, 59, textColor, false);
 
         Component powerLine = Component.translatable("gui.ae2lt.arc.discharger.power",
                 be.getEffectiveMaxPower(), be.getChargeRate(), be.getLastTickCost());
-        gui.drawString(font, FittingText.fit(powerLine.getString(), 152, font::width), 12, 73, textColor, false);
+        gui.drawString(font, FittingText.fit(powerLine.getString(), 152, font::width), 12, 72, textColor, false);
 
         Component footerLine = be.getRedstoneMode() == ArcDischargerBlockEntity.RedstoneMode.SINGLE_PULSE
                 ? Component.translatable("gui.ae2lt.arc.discharger.pulse_hint", be.getPulseRemainingTicks())
                 : Component.translatable("gui.ae2lt.arc.discharger.fe_buffer", be.getFeBuffer());
-        gui.drawString(font, FittingText.fit(footerLine.getString(), 152, font::width), 12, 88, textColor, false);
+        gui.drawString(font, FittingText.fit(footerLine.getString(), 152, font::width), 12, 85, textColor, false);
     }
 
     @Override

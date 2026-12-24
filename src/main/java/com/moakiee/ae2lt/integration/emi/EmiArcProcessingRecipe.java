@@ -8,7 +8,6 @@ import dev.emi.emi.api.stack.EmiStack;
 import dev.emi.emi.api.widget.WidgetHolder;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.block.Block;
@@ -17,12 +16,11 @@ import java.util.List;
 
 /**
  * Clean, standard-styled native EMI recipe card mirroring ArcProcessingCategory.
+ * Uses native EMI slots and filling arrow with symmetric layout and centered condition lines.
  */
 final class EmiArcProcessingRecipe extends BasicEmiRecipe {
-    private static final ResourceLocation ARROW_TEXTURE =
-            EmiRecipeWidgets.texture("guis/crystal_catalyzer.png");
     private static final int WIDTH = 168;
-    private static final int HEIGHT = 76;
+    private static final int HEIGHT = 80;
 
     private final ArcProcessingRecipe recipe;
 
@@ -46,20 +44,20 @@ final class EmiArcProcessingRecipe extends BasicEmiRecipe {
     @Override
     public void addWidgets(WidgetHolder widgets) {
         boolean hasScorched = outputs.size() > 1;
-        int inX = hasScorched ? 16 : 34;
-        int arrowX = hasScorched ? 45 : 66;
-        int outX = hasScorched ? 92 : 116;
+        int inX = hasScorched ? 24 : 42;
+        int arrowX = hasScorched ? 52 : 72;
+        int outX = hasScorched ? 86 : 108;
 
         if (!inputs.isEmpty()) {
             EmiRecipeWidgets.addSlot(widgets, inputs.get(0), inX, 8);
         }
-        widgets.addAnimatedTexture(ARROW_TEXTURE, arrowX, 11, 35, 10, 176, 18, 1_600, true, false, false);
+        widgets.addFillingArrow(arrowX, 8, 1_600);
         if (!outputs.isEmpty()) {
             EmiRecipeWidgets.addSlot(widgets, outputs.get(0), outX, 8).recipeContext(this);
         }
         if (hasScorched) {
-            widgets.addText(Component.literal("/"), 119, 12, 0x6E6E6E, false);
-            EmiRecipeWidgets.addSlot(widgets, outputs.get(1), 134, 8)
+            widgets.addText(Component.literal("/"), 113, 13, 0x6E6E6E, false);
+            EmiRecipeWidgets.addSlot(widgets, outputs.get(1), 126, 8)
                     .recipeContext(this)
                     .appendTooltip(Component.translatable("jei.ae2lt.arc_processing.scorched_tip")
                             .withStyle(ChatFormatting.GRAY));
@@ -68,7 +66,7 @@ final class EmiArcProcessingRecipe extends BasicEmiRecipe {
         List<Component> lines = ArcProcessingDisplayLines.build(recipe);
         int lineStep = 11;
         int blockH = lines.size() * lineStep - 2;
-        int startY = 30 + Math.max(0, (44 - blockH) / 2);
+        int startY = 32 + Math.max(0, (46 - blockH) / 2);
         for (int i = 0; i < lines.size(); i++) {
             EmiRecipeWidgets.centeredText(widgets, lines.get(i), WIDTH / 2, startY + i * lineStep);
         }

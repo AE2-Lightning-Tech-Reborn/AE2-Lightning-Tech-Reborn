@@ -164,9 +164,9 @@ class ArcAssetAndServerBoundaryTest {
                 "subtitles.ae2lt.arc.short_alarm"
         ));
 
-        for (String guiPng : List.of("arc_discharger.png", "arc_schedule.png", "arc_sequencer.png")) {
+        for (String guiPng : List.of("arc_discharger.png", "arc_schedule.png", "arc_sequencer.png", "arc_hud_panel.png")) {
             Path png = ASSETS.resolve("textures/guis/" + guiPng);
-            assertTrue(Files.isRegularFile(png), "Missing AE2-style GUI atlas: " + png);
+            assertTrue(Files.isRegularFile(png), "Missing GUI texture atlas: " + png);
             byte[] bytes = Files.readAllBytes(png);
             assertTrue(bytes.length > 24 && bytes[0] == (byte) 0x89 && bytes[1] == (byte) 'P', "Invalid GUI PNG: " + png);
         }
@@ -176,13 +176,29 @@ class ArcAssetAndServerBoundaryTest {
             assertTrue(zh.has(key) && !zh.get(key).getAsString().isBlank(), "Missing zh_cn key: " + key);
         }
 
-        // GuideME pages exist in both EN and ZH and bind all 24 arc items in item_ids
-        Path enGuide = ASSETS.resolve("ae2guide/arc-processing.md");
-        Path zhGuide = ASSETS.resolve("ae2guide/_zh_cn/arc-processing.md");
-        assertTrue(Files.isRegularFile(enGuide));
-        assertTrue(Files.isRegularFile(zhGuide));
-        String enGuideText = Files.readString(enGuide);
-        String zhGuideText = Files.readString(zhGuide);
+        // Multi-page GuideME chapter exists in both EN and ZH and binds all 24 arc items across sub-pages
+        List<String> guidePages = List.of(
+                "arc-processing/arc-index.md",
+                "arc-processing/getting-started.md",
+                "arc-processing/physics-and-routing.md",
+                "arc-processing/materials-and-optics.md",
+                "arc-processing/advanced-and-automation.md",
+                "arc-processing/analyzer-and-troubleshooting.md"
+        );
+        StringBuilder enAll = new StringBuilder();
+        StringBuilder zhAll = new StringBuilder();
+        for (String rel : guidePages) {
+            Path enPage = ASSETS.resolve("ae2guide/" + rel);
+            Path zhPage = ASSETS.resolve("ae2guide/_zh_cn/" + rel);
+            assertTrue(Files.isRegularFile(enPage), "Missing EN GuideME page: " + enPage);
+            assertTrue(Files.isRegularFile(zhPage), "Missing ZH GuideME page: " + zhPage);
+            enAll.append(Files.readString(enPage)).append('\n');
+            zhAll.append(Files.readString(zhPage)).append('\n');
+        }
+        Path basicCircuitSnbt = ASSETS.resolve("ae2guide/assets/assemblies/arc_basic_circuit.snbt");
+        assertTrue(Files.isRegularFile(basicCircuitSnbt), "Missing GuideME basic circuit SNBT: " + basicCircuitSnbt);
+        String enGuideText = enAll.toString();
+        String zhGuideText = zhAll.toString();
         for (String id : ALL_BLOCKS) {
             assertTrue(enGuideText.contains("  - ae2lt:" + id), "EN GuideME missing item_ids binding: " + id);
             assertTrue(zhGuideText.contains("  - ae2lt:" + id), "ZH GuideME missing item_ids binding: " + id);

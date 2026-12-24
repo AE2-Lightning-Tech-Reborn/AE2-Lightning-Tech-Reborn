@@ -1,26 +1,42 @@
 package com.moakiee.ae2lt.arc.client;
 
+import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.arc.engine.ArcAxis;
 import com.moakiee.ae2lt.arc.engine.ArcConstants;
 import com.moakiee.ae2lt.arc.network.ArcAnalyzerSnapshotPacket;
-import com.moakiee.ae2lt.client.gui.GuiSprite;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.LayeredDraw;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
- * First-person difference-oriented HUD rendered while holding the Arc Analyzer.
- * Shows bound/followed circuit status, surge window countdown, ray length/cold-gap deltas,
- * and blank preheat/axis-accumulation progress.
+ * First-person telemetry HUD rendered while holding the Arc Analyzer.
+ * Uses a dark translucent 9-slice texture atlas ({@code textures/guis/arc_hud_panel.png})
+ * with high-contrast typography, status dots, and hairline section dividers.
  */
 public final class ArcAnalyzerHudOverlay implements LayeredDraw.Layer {
     public static final ArcAnalyzerHudOverlay INSTANCE = new ArcAnalyzerHudOverlay();
+
+    private static final ResourceLocation HUD_TEXTURE =
+            ResourceLocation.fromNamespaceAndPath(AE2LightningTech.MODID, "textures/guis/arc_hud_panel.png");
+    private static final int TEX_SIZE = 64;
+    private static final int CARD_SIZE = 24;
+    private static final int SLICE = 6;
+
+    private static final int DOT_NONE = -1;
+    private static final int DOT_CYAN = 0;
+    private static final int DOT_SURGE = 1;
+    private static final int DOT_GREEN = 2;
+    private static final int DOT_AMBER = 3;
+    private static final int DOT_RED = 4;
 
     private ArcAnalyzerHudOverlay() {
     }
@@ -40,103 +56,170 @@ public final class ArcAnalyzerHudOverlay implements LayeredDraw.Layer {
         }
 
         Font font = mc.font;
-        List<Line> lines = new ArrayList<>();
+        List<Row> rows = new ArrayList<>();
 
-        lines.add(new Line(
-                Component.translatable(snap.boundMode()
-                        ? "hud.ae2lt.arc.analyzer.header_bound"
-                        : "hud.ae2lt.arc.analyzer.header_auto", snap.circuits().size()),
-                0xFF7DD3FC));
+        Component headerText = Component.translatable(snap.boundMode()
+                ? "hud.ae2lt.arc.analyzer.header_bound"
+                : "hud.ae2lt.arc.analyzer.header_auto", snap.circuits().size());
+        rows.add(Row.header(headerText));
+
+        if (!snap.circuits().isEmpty()) {
+            rows.add(Row.divider());
+        }
 
         for (ArcAnalyzerSnapshotPacket.CircuitSnapshot c : snap.circuits()) {
-            int col = ArcClientState.circuitColor(c.colorIndex());
+            int col;
+            int dot;
             Component badge;
             if (c.shorted()) {
                 badge = Component.translatable("hud.ae2lt.arc.status.shorted");
-                col = 0xFFF87171;
+                col = 0xFFFCA5A5;
+                dot = DOT_RED;
             } else if (c.partialUnloaded()) {
                 badge = Component.translatable("hud.ae2lt.arc.status.unloaded");
-                col = 0xFFFBBF24;
+                col = 0xFFFDE68A;
+                dot = DOT_AMBER;
             } else if (c.surge()) {
                 badge = Component.translatable("hud.ae2lt.arc.status.surge", c.age(), ArcConstants.SURGE_MAX_AGE);
+                col = 0xFFE0F7FF;
+                dot = DOT_SURGE;
             } else if (c.active()) {
                 badge = Component.translatable("hud.ae2lt.arc.status.steady", c.age());
+                col = 0xFFBAE6FD;
+                dot = DOT_CYAN;
             } else {
-                badge = Component.translatable("hud.ae2lt.arc.status." + c.status().name().toLowerCase(java.util.Locale.ROOT),
+                badge = Component.translatable("hud.ae2lt.arc.status." + c.status().name().toLowerCase(Locale.ROOT),
                         c.detailRequired(), c.detailLimit());
+                col = 0xFFFDE68A;
+                dot = DOT_AMBER;
             }
 
-            lines.add(new Line(
+            rows.add(Row.line(
                     Component.translatable("hud.ae2lt.arc.analyzer.circuit_row",
                             c.dischargerPos().toShortString(), c.energy(), c.effMaxEnergy(), c.effMaxPower(), badge),
-                    col));
+                    col, dot));
 
-            // Difference-oriented ray summary (up to 2 rays per circuit to keep HUD clean)
             int shown = 0;
             for (ArcAnalyzerSnapshotPacket.RaySnapshot r : c.rays()) {
                 if (shown >= 2) break;
                 shown++;
                 if (r.valid()) {
                     Component deltaHint = formatRayDeltaHint(r, c.active());
-                    lines.add(new Line(
+                    rows.add(Row.line(
                             Component.translatable("hud.ae2lt.arc.analyzer.ray_open",
                                     r.length(), r.resistance(), r.coldGap(), r.cost(), deltaHint),
-                            0xFFE2E8F0));
+                            0xFFE2E8F0, DOT_NONE));
                 } else {
                     Component reason = Component.translatable("hud.ae2lt.arc.block_reason."
-                            + r.blockReason().name().toLowerCase(java.util.Locale.ROOT));
-                    lines.add(new Line(
+                            + r.blockReason().name().toLowerCase(Locale.ROOT));
+                    rows.add(Row.line(
                             Component.translatable("hud.ae2lt.arc.analyzer.ray_blocked", r.length(), reason),
-                            0xFFFCA5A5));
+                            0xFFFCA5A5, DOT_NONE));
                 }
             }
         }
 
         ArcAnalyzerSnapshotPacket.TargetBlockHint hint = snap.targetHint();
         if (hint != null) {
-            lines.add(new Line(Component.translatable("hud.ae2lt.arc.analyzer.target_header",
-                    Component.translatable(hint.blockKey())), 0xFFCBD5E1));
+            rows.add(Row.divider());
+            rows.add(Row.line(Component.translatable("hud.ae2lt.arc.analyzer.target_header",
+                    Component.translatable(hint.blockKey())), 0xFFF8FAFC, DOT_GREEN));
             if (hint.targetHeat() > 0) {
                 if (hint.heat() >= hint.targetHeat()) {
-                    lines.add(new Line(Component.translatable("hud.ae2lt.arc.analyzer.target_excited",
-                            hint.idleTicks(), hint.maxHold()), 0xFFFDE047));
+                    rows.add(Row.line(Component.translatable("hud.ae2lt.arc.analyzer.target_excited",
+                            hint.idleTicks(), hint.maxHold()), 0xFFFDE047, DOT_NONE));
                 } else {
-                    lines.add(new Line(Component.translatable("hud.ae2lt.arc.analyzer.target_preheat",
-                            hint.heat(), hint.targetHeat()), 0xFFFDBA74));
+                    rows.add(Row.line(Component.translatable("hud.ae2lt.arc.analyzer.target_preheat",
+                            hint.heat(), hint.targetHeat()), 0xFFFDBA74, DOT_NONE));
                 }
             }
             if (hint.requiredAxes() > 1) {
                 String axesStr = hint.lockedAxesMask() == 0 ? "-" : ArcAxis.formatMask(hint.lockedAxesMask());
-                lines.add(new Line(Component.translatable("hud.ae2lt.arc.analyzer.target_axes",
-                        axesStr, ArcAxis.axisCount(hint.lockedAxesMask()), hint.requiredAxes()), 0xFF6EE7B7));
+                rows.add(Row.line(Component.translatable("hud.ae2lt.arc.analyzer.target_axes",
+                        axesStr, ArcAxis.axisCount(hint.lockedAxesMask()), hint.requiredAxes()), 0xFF6EE7B7, DOT_NONE));
             }
-            lines.add(new Line(Component.translatable("hud.ae2lt.arc.analyzer.target_req",
+            rows.add(Row.line(Component.translatable("hud.ae2lt.arc.analyzer.target_req",
                     hint.minLength(),
                     hint.requireSurge() ? Component.translatable("hud.ae2lt.arc.req.surge") : Component.empty()),
-                    0xFF94A3B8));
+                    0xFFCBD5E1, DOT_NONE));
             if (!hint.lastFailureKey().isEmpty()) {
-                lines.add(new Line(Component.translatable(hint.lastFailureKey(), hint.failureParamA(), hint.failureParamB()),
-                        0xFFFCA5A5));
+                rows.add(Row.line(Component.literal("  ").append(
+                                Component.translatable(hint.lastFailureKey(), hint.failureParamA(), hint.failureParamB())),
+                        0xFFFCA5A5, DOT_NONE));
             }
         }
 
-        int maxWidth = 120;
-        for (Line line : lines) {
-            int w = font.width(line.text);
-            if (w > maxWidth) maxWidth = w;
+        int padX = 8;
+        int padY = 6;
+        int maxWidth = 124;
+        int contentH = 0;
+        for (Row row : rows) {
+            if (row.kind == RowKind.DIVIDER) {
+                contentH += 5;
+            } else {
+                int prefixW = row.kind == RowKind.HEADER ? 13 : (row.dotIndex >= 0 ? 8 : 0);
+                int w = prefixW + font.width(row.text);
+                if (w > maxWidth) maxWidth = w;
+                contentH += 11;
+            }
         }
-        int pad = 6;
-        int boxW = maxWidth + pad * 2;
-        int boxH = lines.size() * 11 + pad * 2 - 2;
-        int x = gui.guiWidth() - boxW - 8;
+
+        int boxW = maxWidth + padX * 2;
+        int boxH = contentH + padY * 2 - 2;
+        int x = Math.max(6, gui.guiWidth() - boxW - 8);
         int y = 8;
 
-        GuiSprite.COMMON_PANEL.draw(gui, x, y, boxW, boxH);
+        RenderSystem.enableBlend();
+        drawNineSliceCard(gui, x, y, boxW, boxH);
 
-        int ty = y + pad;
-        for (Line line : lines) {
-            gui.drawString(font, line.text, x + pad, ty, line.color, true);
-            ty += 11;
+        int ty = y + padY;
+        for (Row row : rows) {
+            if (row.kind == RowKind.DIVIDER) {
+                gui.blit(HUD_TEXTURE, x + padX, ty + 1, boxW - padX * 2, 2, 28, 0, 16, 2, TEX_SIZE, TEX_SIZE);
+                ty += 5;
+            } else if (row.kind == RowKind.HEADER) {
+                gui.blit(HUD_TEXTURE, x + padX, ty - 1, 28, 14, 10, 10, TEX_SIZE, TEX_SIZE);
+                gui.drawString(font, row.text, x + padX + 13, ty, row.color, true);
+                ty += 11;
+            } else {
+                int textX = x + padX;
+                if (row.dotIndex >= 0) {
+                    int dotU = 28 + row.dotIndex * 6;
+                    gui.blit(HUD_TEXTURE, textX, ty + 2, dotU, 6, 5, 5, TEX_SIZE, TEX_SIZE);
+                    textX += 8;
+                }
+                gui.drawString(font, row.text, textX, ty, row.color, true);
+                ty += 11;
+            }
+        }
+        RenderSystem.disableBlend();
+    }
+
+    private static void drawNineSliceCard(GuiGraphics gui, int x, int y, int w, int h) {
+        int s = SLICE;
+        int midTex = CARD_SIZE - s * 2;
+        int midW = Math.max(0, w - s * 2);
+        int midH = Math.max(0, h - s * 2);
+
+        // Corners
+        gui.blit(HUD_TEXTURE, x, y, 0, 0, s, s, TEX_SIZE, TEX_SIZE);
+        gui.blit(HUD_TEXTURE, x + w - s, y, CARD_SIZE - s, 0, s, s, TEX_SIZE, TEX_SIZE);
+        gui.blit(HUD_TEXTURE, x, y + h - s, 0, CARD_SIZE - s, s, s, TEX_SIZE, TEX_SIZE);
+        gui.blit(HUD_TEXTURE, x + w - s, y + h - s, CARD_SIZE - s, CARD_SIZE - s, s, s, TEX_SIZE, TEX_SIZE);
+
+        // Edges
+        if (midW > 0) {
+            gui.blit(HUD_TEXTURE, x + s, y, midW, s, s, 0, midTex, s, TEX_SIZE, TEX_SIZE);
+            gui.blit(HUD_TEXTURE, x + s, y + h - s, midW, s, s, CARD_SIZE - s, midTex, s, TEX_SIZE, TEX_SIZE);
+        }
+        if (midH > 0) {
+            gui.blit(HUD_TEXTURE, x, y + s, s, midH, 0, s, s, midTex, TEX_SIZE, TEX_SIZE);
+            gui.blit(HUD_TEXTURE, x + w - s, y + s, s, midH, CARD_SIZE - s, s, s, midTex, TEX_SIZE, TEX_SIZE);
+        }
+
+        // Center
+        if (midW > 0 && midH > 0) {
+            gui.blit(HUD_TEXTURE, x + s, y + s, midW, midH, s, s, midTex, midTex, TEX_SIZE, TEX_SIZE);
         }
     }
 
@@ -161,6 +244,19 @@ public final class ArcAnalyzerHudOverlay implements LayeredDraw.Layer {
         return base;
     }
 
-    private record Line(Component text, int color) {
+    private enum RowKind { HEADER, LINE, DIVIDER }
+
+    private record Row(RowKind kind, Component text, int color, int dotIndex) {
+        static Row header(Component text) {
+            return new Row(RowKind.HEADER, text, 0xFFE6F4FF, DOT_NONE);
+        }
+
+        static Row line(Component text, int color, int dotIndex) {
+            return new Row(RowKind.LINE, text, color, dotIndex);
+        }
+
+        static Row divider() {
+            return new Row(RowKind.DIVIDER, Component.empty(), 0, DOT_NONE);
+        }
     }
 }
