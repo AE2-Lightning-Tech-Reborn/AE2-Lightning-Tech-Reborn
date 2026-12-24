@@ -10,6 +10,31 @@ import org.junit.jupiter.api.Test;
 
 class LargeFactoryRecipeAccessTest {
     @Test
+    void processCoresFollowLoadedMods() {
+        for (int mask = 0; mask < 8; mask++) {
+            var mods = new java.util.HashSet<String>();
+            var expected = EnumSet.of(SIMULATION, ASSEMBLY, CATALYZER);
+            if ((mask & 1) != 0) {
+                mods.add("neoecoae");
+                expected.add(INTEGRATED_WORKSTATION);
+            }
+            if ((mask & 2) != 0) {
+                mods.add("ae2cs");
+                expected.addAll(EnumSet.of(CRYSTAL_AGGREGATOR, CRYSTAL_PULVERIZER, CIRCUIT_ETCHER));
+            }
+            if ((mask & 4) != 0) {
+                mods.add("extendedae");
+                expected.add(CRYSTAL_ASSEMBLER);
+            }
+            var actual = EnumSet.noneOf(LargeFactoryRecipeAccess.Process.class);
+            for (var process : LargeFactoryRecipeAccess.Process.values()) {
+                if (process.hasProcessCore() && process.enabled(mods::contains)) actual.add(process);
+            }
+            assertEquals(expected, actual, mods.toString());
+        }
+    }
+
+    @Test
     void ordinaryBaseTypesNeedNoProcessCore() {
         for (var core : new LargeFactoryComponent[]{LargeFactoryComponent.CORE_T1, LargeFactoryComponent.CORE_T2,
                 LargeFactoryComponent.CORE_T3, LargeFactoryComponent.CORE_T4}) {

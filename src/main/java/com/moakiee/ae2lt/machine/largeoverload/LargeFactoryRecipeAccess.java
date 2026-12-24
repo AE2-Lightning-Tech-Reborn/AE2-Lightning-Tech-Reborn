@@ -4,11 +4,14 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import org.jetbrains.annotations.Nullable;
 
+import com.moakiee.ae2lt.AE2LightningTech;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.fml.ModList;
 
 /** Source recipe type controls access; the recipe ID namespace or output item never grants access. */
 public final class LargeFactoryRecipeAccess {
@@ -107,5 +110,19 @@ public final class LargeFactoryRecipeAccess {
 
         public ResourceLocation type() { return type; }
         public boolean base() { return base; }
+
+        boolean hasProcessCore() {
+            return !base && this != FIRMAMENT;
+        }
+
+        boolean enabled(Predicate<String> modLoaded) {
+            return !hasProcessCore() || AE2LightningTech.MODID.equals(type.getNamespace())
+                    || modLoaded.test(type.getNamespace());
+        }
+
+        boolean enabled() {
+            var mods = ModList.get();
+            return mods == null || enabled(mods::isLoaded);
+        }
     }
 }

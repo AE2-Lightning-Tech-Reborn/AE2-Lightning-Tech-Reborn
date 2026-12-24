@@ -129,7 +129,7 @@ public final class LargeFactoryRecipes {
         }
         var processByType = new IdentityHashMap<RecipeType<?>, LargeFactoryRecipeAccess.Process>();
         for (var process : LargeFactoryRecipeAccess.Process.values()) {
-            if (process.base()) continue;
+            if (process.base() || !LargeFactoryProcessRegistry.isRegistered(process.type())) continue;
             var type = BuiltInRegistries.RECIPE_TYPE.get(process.type());
             if (type != null) processByType.put(type, process);
         }
