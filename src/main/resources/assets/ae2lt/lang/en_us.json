@@ -2523,7 +2523,7 @@
   "item.ae2lt.arc_analyzer": "Arc Analyzer",
   "tooltip.ae2lt.arc_analyzer.mode_auto": "Mode: Auto-follow crosshair",
   "tooltip.ae2lt.arc_analyzer.bound_count": "Watching %s/%s bound circuits",
-  "tooltip.ae2lt.arc_analyzer.usage": "R-Click: Lock circuit / Rotate prism or electrode | Shift+R-Click: Toggle multi-watch (max 4) or clear on air",
+  "tooltip.ae2lt.arc_analyzer.usage": "R-Click: Lock circuit / Rotate prism | Shift+R-Click: Toggle multi-watch (max 4) or clear on air",
   "message.ae2lt.arc.prism_rotated": "Arc Prism oriented to %s (%s plane)",
   "message.ae2lt.arc.electrode_rotated": "Electrode facing %s",
   "message.ae2lt.arc.analyzer_unpowered": "Not connected to an Arc Discharger (or circuit is SHORTED)",

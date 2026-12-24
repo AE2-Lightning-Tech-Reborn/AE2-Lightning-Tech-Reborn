@@ -21,7 +21,7 @@ AE2 闪电科技（AE2 Lightning Tech）是 Applied Energistics 2 的中后期�
 
 * [入门指南](getting-started.md) — 从获取第一块过载水晶母岩到搭建首套闪电产线
 * [闪电系统](lightning/lightning-index.md) — 雷击机制、闪电收集器、特斯拉线圈、闪电存储元件与过载TNT
-* [世界电弧加工](arc-processing.md) — 开放空间三维高压电弧物理、T1–T5 相变材料、折弧棱镜与手持电弧分析仪
+* [世界电弧加工](arc-processing.md) — 开放空间三维高压电弧物理、T1–T5 相变材料、折弧棱镜与电弧分析仪
 * [加工机器](machines/machines-index.md) — 闪电模拟室、闪电装配室、过载处理工厂、大型过载处理工厂、水晶催化器、挖掘工厂与大气电离仪
 * [材料与物品](materials/materials-index.md) — 过载系列材料、闪电坍缩矩阵、苍穹材料与漂浮物质
 * [天枢物质扭曲矩阵](matrix/matrix-index.md) — 分子装配室兼容样板的大规模并行合成多方块

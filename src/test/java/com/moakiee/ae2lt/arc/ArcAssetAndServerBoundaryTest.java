@@ -160,9 +160,19 @@ class ArcAssetAndServerBoundaryTest {
             assertTrue(zh.has(key) && !zh.get(key).getAsString().isBlank(), "Missing zh_cn key: " + key);
         }
 
-        // GuideME pages exist in both EN and ZH
-        assertTrue(Files.isRegularFile(ASSETS.resolve("ae2guide/arc-processing.md")));
-        assertTrue(Files.isRegularFile(ASSETS.resolve("ae2guide/_zh_cn/arc-processing.md")));
+        // GuideME pages exist in both EN and ZH and bind all 24 arc items in item_ids
+        Path enGuide = ASSETS.resolve("ae2guide/arc-processing.md");
+        Path zhGuide = ASSETS.resolve("ae2guide/_zh_cn/arc-processing.md");
+        assertTrue(Files.isRegularFile(enGuide));
+        assertTrue(Files.isRegularFile(zhGuide));
+        String enGuideText = Files.readString(enGuide);
+        String zhGuideText = Files.readString(zhGuide);
+        for (String id : ALL_BLOCKS) {
+            assertTrue(enGuideText.contains("  - ae2lt:" + id), "EN GuideME missing item_ids binding: " + id);
+            assertTrue(zhGuideText.contains("  - ae2lt:" + id), "ZH GuideME missing item_ids binding: " + id);
+        }
+        assertTrue(enGuideText.contains("  - ae2lt:arc_analyzer"), "EN GuideME missing item_ids binding: arc_analyzer");
+        assertTrue(zhGuideText.contains("  - ae2lt:arc_analyzer"), "ZH GuideME missing item_ids binding: arc_analyzer");
     }
 
     @Test

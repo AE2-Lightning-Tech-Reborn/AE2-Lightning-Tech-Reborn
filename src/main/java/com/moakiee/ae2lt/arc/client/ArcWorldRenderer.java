@@ -23,7 +23,7 @@ import java.util.List;
 /**
  * Zero-entity world-space renderer for:
  * 1. Live fired arc beams (thick bright-white-core surge pulse arcs vs slim steady arcs)
- * 2. Handheld Arc Analyzer holographic candidate paths, blocked red boxes, and bound discharger highlights
+ * 2. Arc Analyzer holographic candidate paths, blocked red boxes, and bound discharger highlights
  */
 @EventBusSubscriber(modid = AE2LightningTech.MODID, value = Dist.CLIENT)
 public final class ArcWorldRenderer {

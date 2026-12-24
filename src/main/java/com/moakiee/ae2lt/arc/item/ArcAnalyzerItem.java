@@ -27,9 +27,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import java.util.List;
 
 /**
- * Handheld Arc Analyzer & basic arc wrench.
+ * Arc Analyzer & prism orientation tool.
  * - Default auto-follow crosshair (no binding required)
- * - Right-click prism / electrode: rotate orientation
+ * - Right-click prism: rotate 6 orientations
  * - Right-click discharger or connected conductor/electrode/matrix: lock single circuit
  * - Shift+Right-click discharger/conductor/electrode/matrix: toggle in 4-circuit watch group
  * - Shift+Right-click air: clear bindings and return to auto-follow mode
