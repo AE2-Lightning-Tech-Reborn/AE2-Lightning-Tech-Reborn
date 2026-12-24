@@ -3,6 +3,7 @@ package com.moakiee.ae2lt.arc.client;
 import com.moakiee.ae2lt.arc.engine.ArcAxis;
 import com.moakiee.ae2lt.arc.engine.ArcConstants;
 import com.moakiee.ae2lt.arc.network.ArcAnalyzerSnapshotPacket;
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -130,8 +131,7 @@ public final class ArcAnalyzerHudOverlay implements LayeredDraw.Layer {
         int x = gui.guiWidth() - boxW - 8;
         int y = 8;
 
-        gui.fill(x, y, x + boxW, y + boxH, 0xCC0F172A);
-        gui.renderOutline(x, y, boxW, boxH, 0xFF38BDF8);
+        GuiSprite.COMMON_PANEL.draw(gui, x, y, boxW, boxH);
 
         int ty = y + pad;
         for (Line line : lines) {

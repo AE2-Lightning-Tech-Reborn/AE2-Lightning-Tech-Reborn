@@ -144,6 +144,15 @@ class ArcAssetAndServerBoundaryTest {
         }
         required.addAll(List.of(
                 "jei.ae2lt.arc_processing.title",
+                "jei.ae2lt.arc_processing.length_single",
+                "jei.ae2lt.arc_processing.length_multi",
+                "jei.ae2lt.arc_processing.scorched_tip",
+                "gui.ae2lt.arc.discharger.energy",
+                "gui.ae2lt.arc.discharger.energy_matrix",
+                "gui.ae2lt.arc.schedule.period_dec",
+                "gui.ae2lt.arc.schedule.period_inc",
+                "gui.ae2lt.arc.face.on",
+                "gui.ae2lt.arc.face.off",
                 "death.attack.ae2lt.arc_shock",
                 "subtitles.ae2lt.arc.ignite",
                 "subtitles.ae2lt.arc.surge",
@@ -154,6 +163,13 @@ class ArcAssetAndServerBoundaryTest {
                 "subtitles.ae2lt.arc.scorch",
                 "subtitles.ae2lt.arc.short_alarm"
         ));
+
+        for (String guiPng : List.of("arc_discharger.png", "arc_schedule.png", "arc_sequencer.png")) {
+            Path png = ASSETS.resolve("textures/guis/" + guiPng);
+            assertTrue(Files.isRegularFile(png), "Missing AE2-style GUI atlas: " + png);
+            byte[] bytes = Files.readAllBytes(png);
+            assertTrue(bytes.length > 24 && bytes[0] == (byte) 0x89 && bytes[1] == (byte) 'P', "Invalid GUI PNG: " + png);
+        }
 
         for (String key : required) {
             assertTrue(en.has(key) && !en.get(key).getAsString().isBlank(), "Missing en_us key: " + key);

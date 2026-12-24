@@ -2,8 +2,8 @@ package com.moakiee.ae2lt.integration.jei.category;
 
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.arc.ArcRegistration;
-import com.moakiee.ae2lt.arc.engine.ArcPreheatSpec;
 import com.moakiee.ae2lt.arc.recipe.ArcProcessingRecipe;
+import com.moakiee.ae2lt.integration.recipeviewer.ArcProcessingDisplayLines;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
@@ -12,24 +12,40 @@ import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
+import net.minecraft.ChatFormatting;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 
+import java.util.List;
+
 /**
- * JEI category automatically rendering ae2lt:arc_processing datapack recipes:
- * input blank -> output product (+ optional scorched waste), arc length tier,
- * surge pulse, orthogonal axes, preheat/hold timing, and formed topological behavior.
+ * Clean, standard-styled JEI category for ae2lt:arc_processing recipes.
+ * Matches AE2LT's TeslaCoilCategory aesthetics with symmetric top slots, animated progress arrow,
+ * and centered concise condition lines without overlap.
  */
 public class ArcProcessingCategory implements IRecipeCategory<ArcProcessingRecipe> {
     public static final RecipeType<ArcProcessingRecipe> TYPE =
             RecipeType.create(AE2LightningTech.MODID, "arc_processing", ArcProcessingRecipe.class);
 
-    private static final int WIDTH = 172;
-    private static final int HEIGHT = 82;
+    private static final int WIDTH = 168;
+    private static final int HEIGHT = 76;
+    private static final int TEXT_COLOR = 0x404040;
+    private static final int MUTED_COLOR = 0x6E6E6E;
+
+    private static final ResourceLocation ARROW_TEXTURE =
+            ResourceLocation.fromNamespaceAndPath(AE2LightningTech.MODID, "textures/guis/crystal_catalyzer.png");
+    private static final int ARROW_U = 176;
+    private static final int ARROW_V = 18;
+    private static final int ARROW_W = 35;
+    private static final int ARROW_H = 10;
+    private static final long PROCESS_CYCLE_MS = 1600L;
 
     private final IDrawable icon;
 
@@ -66,59 +82,60 @@ public class ArcProcessingCategory implements IRecipeCategory<ArcProcessingRecip
     public void setRecipe(IRecipeLayoutBuilder builder, ArcProcessingRecipe recipe, IFocusGroup focuses) {
         Block inBlock = recipe.resolveInputBlock();
         Block outBlock = recipe.resolveOutputBlock();
+        Block scorched = recipe.resolveScorchedBlock();
+        boolean hasScorched = scorched != null;
+
+        int inX = hasScorched ? 16 : 34;
+        int outX = hasScorched ? 92 : 116;
+
         if (inBlock != null) {
-            builder.addSlot(RecipeIngredientRole.INPUT, 10, 10)
+            builder.addSlot(RecipeIngredientRole.INPUT, inX, 8)
                     .setStandardSlotBackground()
                     .addItemStack(new ItemStack(inBlock));
         }
         if (outBlock != null) {
-            builder.addSlot(RecipeIngredientRole.OUTPUT, 144, 10)
+            builder.addSlot(RecipeIngredientRole.OUTPUT, outX, 8)
                     .setStandardSlotBackground()
                     .addItemStack(new ItemStack(outBlock));
         }
-        Block scorched = recipe.resolveScorchedBlock();
-        if (scorched != null) {
-            builder.addSlot(RecipeIngredientRole.OUTPUT, 144, 58)
+        if (hasScorched) {
+            builder.addSlot(RecipeIngredientRole.OUTPUT, 134, 8)
                     .setStandardSlotBackground()
-                    .addItemStack(new ItemStack(scorched));
+                    .addItemStack(new ItemStack(scorched))
+                    .addRichTooltipCallback((view, tooltip) ->
+                            tooltip.add(Component.translatable("jei.ae2lt.arc_processing.scorched_tip")
+                                    .withStyle(ChatFormatting.GRAY)));
         }
     }
 
     @Override
     public void draw(ArcProcessingRecipe recipe, IRecipeSlotsView recipeSlotsView, GuiGraphics gui, double mouseX, double mouseY) {
         Font font = Minecraft.getInstance().font;
-        // Subtle dark arc header strip & arrow
-        gui.fill(34, 16, 136, 20, 0xFF38BDF8);
-        gui.drawString(font, ">>>", 76, 8, 0xFF0284C7, false);
+        boolean hasScorched = recipe.resolveScorchedBlock() != null;
 
-        int y = 32;
-        Component lenLine = Component.translatable("jei.ae2lt.arc_processing.length",
-                recipe.minLength(),
-                recipe.minAxes(),
-                recipe.requireSurge() ? Component.translatable("jei.ae2lt.arc_processing.surge_yes") : Component.empty());
-        gui.drawString(font, lenLine, 6, y, 0xFF202020, false);
-        y += 12;
+        int arrowX = hasScorched ? 45 : 66;
+        drawAnimatedArrow(gui, arrowX, 11);
 
-        ArcPreheatSpec preheat = recipe.preheat();
-        if (preheat != null) {
-            gui.drawString(font, Component.translatable("jei.ae2lt.arc_processing.preheat",
-                    preheat.minLength(), preheat.maxLength(), preheat.ticks(), preheat.maxHold()),
-                    6, y, 0xFF7C2D12, false);
-            y += 12;
-        } else if (recipe.coldGapExempt()) {
-            gui.drawString(font, Component.translatable("jei.ae2lt.arc_processing.cold_exempt"),
-                    6, y, 0xFF0369A1, false);
-            y += 12;
+        if (hasScorched) {
+            gui.drawString(font, "/", 119, 12, MUTED_COLOR, false);
         }
 
-        if (recipe.allowSteppedAxes()) {
-            gui.drawString(font, Component.translatable("jei.ae2lt.arc_processing.stepped_axes"),
-                    6, y, 0xFF047857, false);
-            y += 12;
+        List<Component> lines = ArcProcessingDisplayLines.build(recipe);
+        int lineStep = 11;
+        int blockH = lines.size() * lineStep - 2;
+        int startY = 30 + Math.max(0, (44 - blockH) / 2);
+        for (int i = 0; i < lines.size(); i++) {
+            Component line = lines.get(i);
+            int x = (WIDTH - font.width(line)) / 2;
+            gui.drawString(font, line, Math.max(4, x), startY + i * lineStep, TEXT_COLOR, false);
         }
+    }
 
-        Component behavior = Component.translatable("jei.ae2lt.arc_processing.behavior."
-                + recipe.productBehavior().getSerializedName());
-        gui.drawString(font, behavior, 6, Math.min(y, 68), 0xFF4338CA, false);
+    private static void drawAnimatedArrow(GuiGraphics gui, int x, int y) {
+        long elapsed = Util.getMillis() % PROCESS_CYCLE_MS;
+        int fillW = Mth.clamp((int) Math.ceil((elapsed / (double) PROCESS_CYCLE_MS) * ARROW_W), 0, ARROW_W);
+        if (fillW > 0) {
+            gui.blit(ARROW_TEXTURE, x, y, ARROW_U, ARROW_V, fillW, ARROW_H, 256, 256);
+        }
     }
 }
