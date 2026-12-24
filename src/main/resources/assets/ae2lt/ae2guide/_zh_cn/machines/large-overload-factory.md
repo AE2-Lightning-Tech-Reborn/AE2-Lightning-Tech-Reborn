@@ -24,7 +24,6 @@ item_ids:
   - ae2lt:large_factory_integrated_workstation_process_core
   - ae2lt:large_factory_crystal_aggregator_process_core
   - ae2lt:large_factory_crystal_pulverizer_process_core
-  - ae2lt:large_factory_circuit_etcher_process_core
   - ae2lt:large_factory_crystal_assembler_process_core
 ---
 
@@ -118,7 +117,7 @@ item_ids:
 </OptionalSection>
 
 <OptionalSection modId="ae2cs">
-* **AE2 Crystal Science**：分别放入 <ItemLink id="ae2lt:large_factory_crystal_aggregator_process_core" />、<ItemLink id="ae2lt:large_factory_crystal_pulverizer_process_core" />、<ItemLink id="ae2lt:large_factory_circuit_etcher_process_core" /> 开放晶体聚合、晶体粉碎与电路蚀刻配方。
+* 安装 **AE2 Crystal Science** 后，<ItemLink id="ae2lt:large_factory_crystal_aggregator_process_core" /> 解锁晶体聚合配方，<ItemLink id="ae2lt:large_factory_crystal_pulverizer_process_core" /> 解锁晶体粉碎配方。
 </OptionalSection>
 
 <OptionalSection modId="extendedae">

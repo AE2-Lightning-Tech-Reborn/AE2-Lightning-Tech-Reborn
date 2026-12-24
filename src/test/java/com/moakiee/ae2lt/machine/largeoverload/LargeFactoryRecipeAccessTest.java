@@ -26,9 +26,15 @@ class LargeFactoryRecipeAccessTest {
         var access = new LargeFactoryRecipeAccess(LargeFactoryComponent.CORE_T2, Set.of(CRYSTAL_AGGREGATOR));
         assertTrue(access.allows(CRYSTAL_AGGREGATOR.type()));
         assertFalse(access.allows(CRYSTAL_PULVERIZER.type()));
-        assertFalse(access.allows(CIRCUIT_ETCHER.type()));
         assertFalse(access.allows(CRYSTAL_ASSEMBLER.type()));
         assertFalse(access.allows(ResourceLocation.parse("ae2cs:unknown_recipe")));
+    }
+
+    @Test
+    void crystalScienceProvidesOnlyAggregationAndPulverization() {
+        var processes = EnumSet.allOf(LargeFactoryRecipeAccess.Process.class);
+        processes.removeIf(process -> !process.type().getNamespace().equals("ae2cs"));
+        assertEquals(EnumSet.of(CRYSTAL_AGGREGATOR, CRYSTAL_PULVERIZER), processes);
     }
 
     @Test

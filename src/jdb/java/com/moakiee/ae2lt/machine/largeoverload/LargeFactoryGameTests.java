@@ -438,7 +438,7 @@ public final class LargeFactoryGameTests {
         for (var recipe : catalog) {
             String getter = switch (recipe.process()) {
                 case INTEGRATED_WORKSTATION -> "energy";
-                case CRYSTAL_AGGREGATOR, CRYSTAL_PULVERIZER, CIRCUIT_ETCHER -> "energyCost";
+                case CRYSTAL_AGGREGATOR, CRYSTAL_PULVERIZER -> "energyCost";
                 default -> null;
             };
             if (getter == null && recipe.process() != LargeFactoryRecipeAccess.Process.CRYSTAL_ASSEMBLER) continue;
