@@ -2,6 +2,7 @@ package com.moakiee.ae2lt.client.machine;
 
 import com.moakiee.ae2lt.client.frequency.FrequencyBindingClient;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import net.minecraft.client.gui.GuiGraphics;
@@ -36,14 +37,20 @@ public class TeslaCoilScreen extends RedstoneMachineScreen<TeslaCoilMenu> {
                 "ae2lt.gui.tesla_coil.energy.tooltip");
         widgets.add("energyBar", energyBar);
 
-        widgets.add("lightningStatus", new LightningStatusIconWidget(() -> List.of(
+        widgets.add("lightningStatus", new LightningStatusIconWidget(() -> {
+            var lines = new ArrayList<>(List.of(
                 LightningStatusLines.title(),
                 menu.getStatusMessage(),
                 LightningStatusLines.progress(menu.getProgress()),
                 LightningStatusLines.energy(menu.getStoredEnergy(), menu.getEnergyCapacity()),
-                LightningStatusLines.highVoltage(menu.getHighVoltageAvailable()),
                 LightningStatusLines.extremeHighVoltage(menu.getExtremeHighVoltageAvailable()),
-                menu.getMatrixMessage())));
+                menu.getBatchMessage(),
+                menu.getMatrixMessage()));
+            if (menu.getHighVoltageAvailable() >= 0) {
+                lines.add(4, LightningStatusLines.highVoltage(menu.getHighVoltageAvailable()));
+            }
+            return lines;
+        }));
 
         this.modeButton = new TextureToggleButton(
                 TextureToggleButton.ButtonType.TESLA_COIL_MODE, btn -> menu.clientCycleMode());

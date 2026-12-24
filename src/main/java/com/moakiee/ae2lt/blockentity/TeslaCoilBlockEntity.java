@@ -26,6 +26,10 @@ import com.moakiee.ae2lt.machine.common.MachineRedstoneControl;
 import com.moakiee.ae2lt.machine.common.RedstoneControlledMachine;
 import com.moakiee.ae2lt.machine.teslacoil.TeslaCoilAutomationInventory;
 import com.moakiee.ae2lt.machine.teslacoil.TeslaCoilEnergyStorage;
+import com.moakiee.ae2lt.machine.teslacoil.TeslaCoilBatch;
+import com.moakiee.ae2lt.registry.ModDataComponents;
+import appeng.util.SettingsFrom;
+import net.minecraft.world.item.component.CustomData;
 import com.moakiee.ae2lt.machine.teslacoil.TeslaCoilInventory;
 import com.moakiee.ae2lt.machine.teslacoil.TeslaCoilLogic;
 import com.moakiee.ae2lt.machine.teslacoil.TeslaCoilMode;
@@ -74,6 +78,11 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
     private TeslaCoilMode selectedMode = TeslaCoilMode.HIGH_VOLTAGE;
     private TeslaCoilMode lockedMode;
     private long lockedBatchSize = 0L;
+    private long lockedEnergy;
+    private long lockedInput;
+    private long pendingAmount;
+    private TeslaCoilMode pendingMode;
+    private boolean refund;
     private long consumedEnergy;
     private int processingTicksSpent;
     private boolean working;
@@ -157,10 +166,19 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
         return selectedMode;
     }
 
-    public long getCurrentTotalEnergy() {
-        TeslaCoilMode mode = lockedMode != null ? lockedMode : selectedMode;
-        long batchSize = lockedMode != null ? lockedBatchSize : getBatchSizeForMode(mode);
-        return getTotalEnergyFor(mode, batchSize);
+    public TeslaCoilBatch currentBatch() {
+        if (lockedMode != null) {
+            return new TeslaCoilBatch(lockedMode, lockedBatchSize, lockedInput, lockedEnergy, TeslaCoilStatus.READY);
+        }
+        if (pendingAmount > 0) {
+            return new TeslaCoilBatch(pendingMode, pendingAmount, 0, 0, TeslaCoilStatus.DELIVERY);
+        }
+        var mode = selectedMode;
+        return TeslaCoilBatch.preview(mode, getInstalledMatrixCount(),
+                inventory.getStackInSlot(TeslaCoilInventory.SLOT_DUST).getCount(),
+                mode == TeslaCoilMode.HIGH_VOLTAGE ? mode.requiredDust() : mode.requiredHighVoltage(),
+                mode.totalEnergy(), ENERGY_CAPACITY, amount -> simulateExtract(LightningKey.HIGH_VOLTAGE, amount),
+                amount -> simulateInsert(mode.outputKey(), amount));
     }
 
     public void cycleMode() {
@@ -174,36 +192,18 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
         return lockedMode != null;
     }
 
-    public boolean lockSelectedMode() {
-        if (lockedMode != null || !canStartSelectedMode()) {
-            return false;
-        }
-
+    public boolean lockSelectedMode(TeslaCoilBatch batch) {
+        if (lockedMode != null || pendingAmount > 0 || batch.mode() != selectedMode || batch.size() <= 0
+                || energyStorage.getStoredEnergyLong() < batch.firstPayment()) return false;
         lockedMode = selectedMode;
-        lockedBatchSize = getBatchSizeForMode(selectedMode);
-        if (lockedBatchSize <= 0L) {
-            lockedMode = null;
-            return false;
-        }
+        lockedBatchSize = batch.size();
+        lockedInput = batch.input();
+        lockedEnergy = batch.energy();
         saveChanges();
         markForClientUpdate();
-        logic.onStateChanged();
         return true;
     }
 
-    public boolean hasLocalStartPrerequisites() {
-        return hasLocalPrerequisites(selectedMode, getBatchSizeForMode(selectedMode));
-    }
-
-    /**
-     * 仅检查本地槽位是否具备开始一次操作的最小资源 —— 即 HV 模式至少 1 份粉、
-     * EHV 模式装了矩阵 —— 不考虑 ME 网络能否接收输出 / 提供 HV 输入。
-     *
-     * <p>用于决定能否安全 SLEEP：本地资源耗尽时 sleep 会通过
-     * {@link #onInventoryChanged()} 在补给到位时重新 alertDevice 唤醒；
-     * 但"本地够、网络满"这种情况不能 sleep —— 网络存量变化不会回调到本设备,
-     * 一旦 sleep 就会卡死直到玩家手动碰库存。</p>
-     */
     public boolean hasLocalResourcesForMinimumOperation() {
         return switch (selectedMode) {
             case HIGH_VOLTAGE -> {
@@ -216,27 +216,9 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
     }
 
     public boolean hasLockedModeLocalPrerequisites() {
-        return lockedMode != null && hasLocalPrerequisites(lockedMode, lockedBatchSize);
-    }
-
-    public boolean canStartSelectedMode() {
-        long batchSize = getBatchSizeForMode(selectedMode);
-        return batchSize > 0L
-                && hasLocalPrerequisites(selectedMode, batchSize)
-                && canCommitAgainstNetwork(selectedMode, batchSize);
-    }
-
-    public boolean hasEnoughEnergyForSelectedStart() {
-        return getBatchSizeForMode(selectedMode) > 0L
-                && energyStorage.getStoredEnergyLong() >= getRequiredEnergyForSelectedStart();
-    }
-
-    public long getRequiredEnergyForSelectedStart() {
-        long batchSize = getBatchSizeForMode(selectedMode);
-        return batchSize > 0L ? selectedMode.requiredEnergyForTick(
-                        0,
-                        0L,
-                        getTotalEnergyFor(selectedMode, batchSize)) : 0L;
+        return lockedMode != null && (lockedMode == TeslaCoilMode.HIGH_VOLTAGE
+                ? inventory.hasRequiredDust(Math.toIntExact(lockedInput))
+                : TeslaCoilBatch.parallelism(getInstalledMatrixCount()) >= lockedBatchSize);
     }
 
     public long getConsumedEnergy() {
@@ -251,19 +233,11 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
         if (lockedMode == null) {
             return 0L;
         }
-        return lockedMode.requiredEnergyForTick(processingTicksSpent, consumedEnergy, getLockedTotalEnergy());
-    }
-
-    public double getProgress() {
-        long totalEnergy = getLockedTotalEnergy();
-        if (lockedMode == null || totalEnergy <= 0L) {
-            return 0.0D;
-        }
-        return Math.min(1.0D, (double) consumedEnergy / (double) totalEnergy);
+        return lockedMode.requiredEnergyForTick(processingTicksSpent, consumedEnergy, lockedEnergy);
     }
 
     public boolean isReadyToCommit() {
-        long totalEnergy = getLockedTotalEnergy();
+        long totalEnergy = lockedEnergy;
         return lockedMode != null
                 && lockedBatchSize > 0L
                 && processingTicksSpent >= TeslaCoilMode.PROCESS_TICKS
@@ -271,43 +245,40 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
     }
 
     public void advanceProgress(long amount) {
-        if (lockedMode == null || amount <= 0L) {
+        if (lockedMode == null || amount < 0L) {
             return;
         }
 
-        consumedEnergy = Math.min(getLockedTotalEnergy(), consumedEnergy + amount);
+        consumedEnergy = Math.min(lockedEnergy, consumedEnergy + amount);
         processingTicksSpent = Math.min(TeslaCoilMode.PROCESS_TICKS, processingTicksSpent + 1);
         saveChanges();
         markForClientUpdate();
     }
 
-    public TeslaCoilStatus getStatus() {
+    public TeslaCoilStatus getStatus(TeslaCoilBatch batch) {
         if (!redstoneControl.isEnabled()) return TeslaCoilStatus.REDSTONE_PAUSED;
+        if (!getMainNode().isActive()) return TeslaCoilStatus.WAITING_NETWORK;
+        if (pendingAmount > 0) return refund ? TeslaCoilStatus.REFUND : TeslaCoilStatus.DELIVERY;
         if (lockedMode == null) {
-            return TeslaCoilStatus.IDLE;
+            if (batch.size() == 0) return batch.status();
+            return energyStorage.getStoredEnergyLong() < batch.firstPayment()
+                    ? TeslaCoilStatus.WAITING_FE : TeslaCoilStatus.READY;
         }
-
-        if (isReadyToCommit()) {
-            if (!hasLocalPrerequisites(lockedMode, lockedBatchSize)) {
-                return TeslaCoilStatus.WAITING_INPUTS;
-            }
-            return canCommitAgainstNetwork(lockedMode, lockedBatchSize)
-                    ? TeslaCoilStatus.READY
-                    : TeslaCoilStatus.WAITING_NETWORK;
+        if (!hasLockedModeLocalPrerequisites()) {
+            return lockedMode == TeslaCoilMode.HIGH_VOLTAGE ? TeslaCoilStatus.WAITING_INPUTS : TeslaCoilStatus.MATRIX;
         }
+        if (isReadyToCommit()) return settlementStatus();
+        return energyStorage.getStoredEnergyLong() >= getRequiredEnergyForNextTick()
+                ? TeslaCoilStatus.CHARGING : TeslaCoilStatus.WAITING_FE;
+    }
 
-        if (!hasLocalPrerequisites(lockedMode, lockedBatchSize)) {
-            return TeslaCoilStatus.WAITING_INPUTS;
+    private TeslaCoilStatus settlementStatus() {
+        if (lockedMode == TeslaCoilMode.EXTREME_HIGH_VOLTAGE && lockedInput > 0
+                && simulateExtract(LightningKey.HIGH_VOLTAGE, lockedInput) < lockedInput) {
+            return TeslaCoilStatus.HIGH_VOLTAGE;
         }
-
-        long required = getRequiredEnergyForNextTick();
-        if (required <= 0L) {
-            return TeslaCoilStatus.READY;
-        }
-
-        return energyStorage.getStoredEnergyLong() >= required
-                ? TeslaCoilStatus.CHARGING
-                : TeslaCoilStatus.WAITING_FE;
+        return simulateInsert(lockedMode.outputKey(), lockedBatchSize) < lockedBatchSize
+                ? TeslaCoilStatus.FULL : TeslaCoilStatus.READY;
     }
 
     public long getAvailableHighVoltage() {
@@ -318,26 +289,47 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
         return getAvailableLightning(LightningKey.EXTREME_HIGH_VOLTAGE);
     }
 
-    public boolean isMatrixInstalled() {
-        return inventory.hasMatrix();
+    public long pendingAmount() {
+        return pendingAmount;
+    }
+
+    public boolean flushPending() {
+        if (pendingAmount == 0) return true;
+        long accepted = insert(pendingMode.outputKey(), pendingAmount);
+        if (accepted > 0) {
+            pendingAmount -= accepted;
+            saveChanges();
+        }
+        return pendingAmount == 0;
     }
 
     public boolean commitLockedMode() {
-        if (lockedMode == null
-                || lockedBatchSize <= 0L
-                || !canCommitAgainstNetwork(lockedMode, lockedBatchSize)
-                || !hasLocalPrerequisites(lockedMode, lockedBatchSize)) {
-            return false;
+        if (pendingAmount > 0 || !isReadyToCommit() || !hasLockedModeLocalPrerequisites()
+                || settlementStatus() != TeslaCoilStatus.READY) return false;
+
+        if (lockedMode == TeslaCoilMode.HIGH_VOLTAGE) {
+            var dust = inventory.extractItem(TeslaCoilInventory.SLOT_DUST, (int) lockedInput, false);
+            if (dust.getCount() != lockedInput) {
+                inventory.insertItem(TeslaCoilInventory.SLOT_DUST, dust, false);
+                return false;
+            }
+        } else if (lockedInput > 0) {
+            long extracted = extract(LightningKey.HIGH_VOLTAGE, lockedInput);
+            if (extracted < lockedInput) {
+                refund = true;
+                pendingMode = TeslaCoilMode.HIGH_VOLTAGE;
+                pendingAmount = extracted;
+                flushPending();
+                saveChanges();
+                return false;
+            }
         }
 
-        boolean committed = switch (lockedMode) {
-            case HIGH_VOLTAGE -> commitHighVoltage();
-            case EXTREME_HIGH_VOLTAGE -> commitExtremeHighVoltage();
-        };
-        if (!committed) {
-            return false;
-        }
-
+        // Once the inputs are spent, only the undelivered output belongs to the coil.
+        refund = false;
+        pendingMode = lockedMode;
+        pendingAmount = lockedBatchSize;
+        lockedInput = lockedEnergy = 0;
         lockedMode = null;
         lockedBatchSize = 0L;
         consumedEnergy = 0L;
@@ -345,10 +337,7 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
         saveChanges();
         markForClientUpdate();
         logic.onStateChanged();
-        // Keep the active state across the cycle boundary. The urgent grid tick
-        // decides whether another batch can start and marks us idle only when it
-        // confirms that no follow-up work exists.
-        return true;
+        return flushPending();
     }
 
     @Override
@@ -420,9 +409,9 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
         data.putLong(TAG_CONSUMED_ENERGY, consumedEnergy);
         data.putInt(TAG_PROCESSING_TICKS, processingTicksSpent);
         data.putString(TAG_SELECTED_MODE, selectedMode.getSerializedName());
+        saveSettlement(data);
         if (lockedMode != null) {
             data.putString(TAG_LOCKED_MODE, lockedMode.getSerializedName());
-            data.putLong(TAG_LOCKED_BATCH_SIZE, lockedBatchSize);
         } else {
             data.remove(TAG_LOCKED_MODE);
             data.remove(TAG_LOCKED_BATCH_SIZE);
@@ -437,6 +426,7 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
         inventory.loadFromTag(data, TAG_INVENTORY, registries);
         energyStorage.loadStoredEnergy(data.getLong(TAG_ENERGY));
         selectedMode = TeslaCoilMode.fromName(data.getString(TAG_SELECTED_MODE));
+        loadSettlement(data);
         lockedMode = data.contains(TAG_LOCKED_MODE)
                 ? TeslaCoilMode.fromName(data.getString(TAG_LOCKED_MODE))
                 : null;
@@ -453,7 +443,11 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
             if (lockedBatchSize <= 0L) {
                 lockedBatchSize = 1L;
             }
-            consumedEnergy = Math.min(consumedEnergy, getLockedTotalEnergy());
+            if (!data.contains("LockedEnergy")) {
+                lockedEnergy = lockedMode.totalEnergy() * lockedBatchSize;
+                lockedInput = (lockedMode.requiredHighVoltage() + lockedMode.requiredDust()) * lockedBatchSize;
+            }
+            consumedEnergy = Math.min(consumedEnergy, lockedEnergy);
             processingTicksSpent = Math.min(processingTicksSpent, TeslaCoilMode.PROCESS_TICKS);
         }
         working = lockedMode != null;
@@ -485,6 +479,11 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
                                net.minecraft.core.component.DataComponentMap.Builder builder,
                                @org.jetbrains.annotations.Nullable Player player) {
         super.exportSettings(mode, builder, player);
+        if (mode == SettingsFrom.DISMANTLE_ITEM && pendingAmount > 0) {
+            var data = new CompoundTag();
+            saveSettlement(data);
+            builder.set(ModDataComponents.TESLA_PENDING.get(), CustomData.of(data));
+        }
         MemoryCardConfigSupport.exportMemoryCardSettings(mode, builder, tag -> {
             redstoneControl.writeSettings(tag);
             MemoryCardConfigSupport.writeEnum(tag, TAG_SELECTED_MODE, selectedMode);
@@ -498,6 +497,20 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
                                net.minecraft.core.component.DataComponentMap input,
                                @org.jetbrains.annotations.Nullable Player player) {
         super.importSettings(mode, input, player);
+        if (mode == SettingsFrom.DISMANTLE_ITEM) {
+            var pending = input.get(ModDataComponents.TESLA_PENDING.get());
+            if (pending != null) {
+                var data = pending.copyTag();
+                loadSettlement(data);
+                if (refund && pendingAmount > 0) {
+                    lockedMode = TeslaCoilMode.EXTREME_HIGH_VOLTAGE;
+                    lockedBatchSize = data.getLong(TAG_LOCKED_BATCH_SIZE);
+                    processingTicksSpent = TeslaCoilMode.PROCESS_TICKS;
+                    consumedEnergy = lockedEnergy;
+                }
+                saveChanges();
+            }
+        }
         MemoryCardConfigSupport.importMemoryCardSettings(mode, input, tag -> {
             redstoneControl.readSettings(tag);
             var mode2 = MemoryCardConfigSupport.readEnum(
@@ -531,67 +544,29 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
         return AECableType.SMART;
     }
 
-    private boolean hasLocalPrerequisites(TeslaCoilMode mode, long batchSize) {
-        if (batchSize <= 0L) {
-            return false;
+    private void saveSettlement(CompoundTag tag) {
+        if (lockedMode != null) {
+            tag.putLong("LockedEnergy", lockedEnergy);
+            tag.putLong("LockedInput", lockedInput);
+            tag.putLong(TAG_LOCKED_BATCH_SIZE, lockedBatchSize);
         }
-
-        return switch (mode) {
-            case HIGH_VOLTAGE -> inventory.hasRequiredDust(getRequiredDustForBatch(mode, batchSize));
-            case EXTREME_HIGH_VOLTAGE -> inventory.hasMatrix();
-        };
+        if (pendingAmount > 0) {
+            tag.putLong("PendingAmount", pendingAmount);
+            tag.putString("PendingMode", pendingMode.getSerializedName());
+            tag.putBoolean("Refund", refund);
+        }
     }
 
-    private boolean canCommitAgainstNetwork(TeslaCoilMode mode, long batchSize) {
-        if (batchSize <= 0L || simulateInsert(mode.outputKey(), batchSize) < batchSize) {
-            return false;
-        }
-
-        if (mode == TeslaCoilMode.EXTREME_HIGH_VOLTAGE) {
-            long requiredHighVoltage = getRequiredHighVoltageForBatch(mode, batchSize);
-            return simulateExtract(LightningKey.HIGH_VOLTAGE, requiredHighVoltage) >= requiredHighVoltage;
-        }
-
-        return true;
+    private void loadSettlement(CompoundTag tag) {
+        lockedEnergy = tag.getLong("LockedEnergy");
+        lockedInput = tag.getLong("LockedInput");
+        pendingAmount = Math.max(0, tag.getLong("PendingAmount"));
+        pendingMode = TeslaCoilMode.fromName(tag.getString("PendingMode"));
+        refund = tag.getBoolean("Refund");
     }
 
     private long getAvailableLightning(LightningKey key) {
         return simulateExtract(key, Long.MAX_VALUE);
-    }
-
-    private boolean commitHighVoltage() {
-        int requiredDust = getRequiredDustForBatch(lockedMode, lockedBatchSize);
-        ItemStack extractedDust = inventory.extractItem(TeslaCoilInventory.SLOT_DUST, requiredDust, false);
-        if (extractedDust.getCount() != requiredDust) {
-            return false;
-        }
-
-        long inserted = insert(lockedMode.outputKey(), lockedBatchSize);
-        if (inserted < lockedBatchSize) {
-            inventory.insertItem(TeslaCoilInventory.SLOT_DUST, extractedDust, false);
-            return false;
-        }
-
-        return true;
-    }
-
-    private boolean commitExtremeHighVoltage() {
-        long requiredHighVoltage = getRequiredHighVoltageForBatch(lockedMode, lockedBatchSize);
-        long extracted = extract(LightningKey.HIGH_VOLTAGE, requiredHighVoltage);
-        if (extracted < requiredHighVoltage) {
-            if (extracted > 0L) {
-                insert(LightningKey.HIGH_VOLTAGE, extracted);
-            }
-            return false;
-        }
-
-        long inserted = insert(lockedMode.outputKey(), lockedBatchSize);
-        if (inserted < lockedBatchSize) {
-            insert(LightningKey.HIGH_VOLTAGE, extracted);
-            return false;
-        }
-
-        return true;
     }
 
     private long simulateInsert(LightningKey key, long amount) {
@@ -652,42 +627,5 @@ public class TeslaCoilBlockEntity extends AENetworkedBlockEntity
         saveChanges();
         markForClientUpdate();
         logic.onStateChanged();
-    }
-
-    private long getBatchSizeForMode(TeslaCoilMode mode) {
-        if (mode == TeslaCoilMode.HIGH_VOLTAGE) {
-            int dustPerOperation = mode.requiredDust();
-            if (dustPerOperation <= 0) {
-                return 0L;
-            }
-
-            long craftable = inventory.getStackInSlot(TeslaCoilInventory.SLOT_DUST).getCount() / dustPerOperation;
-            if (craftable <= 0L) {
-                return 0L;
-            }
-
-            return Math.min(craftable, simulateInsert(mode.outputKey(), craftable));
-        }
-
-        return hasLocalPrerequisites(mode, 1L) && canCommitAgainstNetwork(mode, 1L) ? 1L : 0L;
-    }
-
-    private long getTotalEnergyFor(TeslaCoilMode mode, long batchSize) {
-        if (mode == null || batchSize <= 0L) {
-            return 0L;
-        }
-        return Math.multiplyExact(mode.totalEnergy(), batchSize);
-    }
-
-    private long getLockedTotalEnergy() {
-        return getTotalEnergyFor(lockedMode, lockedBatchSize);
-    }
-
-    private int getRequiredDustForBatch(TeslaCoilMode mode, long batchSize) {
-        return Math.toIntExact(Math.multiplyExact(mode.requiredDust(), batchSize));
-    }
-
-    private long getRequiredHighVoltageForBatch(TeslaCoilMode mode, long batchSize) {
-        return Math.multiplyExact(mode.requiredHighVoltage(), batchSize);
     }
 }

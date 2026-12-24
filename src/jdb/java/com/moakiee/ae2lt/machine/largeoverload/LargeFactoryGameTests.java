@@ -38,6 +38,7 @@ public final class LargeFactoryGameTests {
         long calls, enumerations, actualExtractions;
         AEKey shortKey;
         long actualLimit = Long.MAX_VALUE;
+        long insertLimit = Long.MAX_VALUE;
         Runnable callback;
         long get(AEKey key) { return items.getOrDefault(key, 0L); }
         void put(AEKey key, long amount) { items.put(key, amount); }
@@ -45,6 +46,7 @@ public final class LargeFactoryGameTests {
             calls++;
             if (!accept) return 0;
             long accepted = Math.min(amount, Long.MAX_VALUE - get(key));
+            if (mode == Actionable.MODULATE) accepted = Math.min(accepted, insertLimit);
             if (mode == Actionable.MODULATE) items.merge(key, accepted, Math::addExact);
             return accepted;
         }

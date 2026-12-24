@@ -139,6 +139,10 @@ public final class ModDataComponents {
             IO_PORT_PENDING = DATA_COMPONENTS.registerComponentType("io_port_pending", builder -> builder
                     .persistent(CustomData.CODEC).networkSynchronized(CustomData.STREAM_CODEC));
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<CustomData>>
+            TESLA_PENDING = DATA_COMPONENTS.registerComponentType("tesla_pending", builder -> builder
+                    .persistent(CustomData.CODEC).networkSynchronized(CustomData.STREAM_CODEC));
+
     /** Owned resources on a dismantled interface; deliberately excluded from memory cards. */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<CustomData>>
             INTERFACE_INPUT_BUFFER = DATA_COMPONENTS.registerComponentType(
