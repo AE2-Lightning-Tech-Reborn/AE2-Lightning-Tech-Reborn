@@ -1,0 +1,29 @@
+{
+  "type": "ae2lt:lightning_assembly",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": "ae2lt:arc_discharger",
+      "count": 1
+    },
+    {
+      "ingredient": "ae2lt:entangled_topological_lattice",
+      "count": 2
+    },
+    {
+      "ingredient": "ae2lt:ultimate_overload_core",
+      "count": 4
+    },
+    {
+      "ingredient": "ae2:dense_energy_cell",
+      "count": 8
+    }
+  ],
+  "result": {
+    "id": "ae2lt:instant_discharge_matrix",
+    "count": 1
+  },
+  "totalEnergy": 32000000,
+  "lightningCost": 128,
+  "lightningTier": "extreme_high_voltage"
+}

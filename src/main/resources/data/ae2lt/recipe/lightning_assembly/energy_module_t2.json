@@ -11,6 +11,10 @@
       "count": 4
     },
     {
+      "ingredient": "ae2lt:dense_topological_lattice",
+      "count": 4
+    },
+    {
       "ingredient": "ae2lt:overload_processor",
       "count": 256
     }
@@ -19,7 +23,7 @@
     "id": "ae2lt:energy_module_t2",
     "count": 1
   },
-  "totalEnergy": 12000000,
-  "lightningCost": 48,
-  "lightningTier": "high_voltage"
+  "totalEnergy": 24000000,
+  "lightningCost": 128,
+  "lightningTier": "extreme_high_voltage"
 }

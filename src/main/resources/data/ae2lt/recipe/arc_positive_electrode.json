@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " A ",
+    "BAB",
+    "CDC"
+  ],
+  "key": {
+    "A": "minecraft:gold_ingot",
+    "B": "ae2lt:overload_alloy",
+    "C": "ae2lt:arc_conductor",
+    "D": "ae2lt:overload_crystal"
+  },
+  "result": {
+    "id": "ae2lt:arc_positive_electrode",
+    "count": 2
+  }
+}

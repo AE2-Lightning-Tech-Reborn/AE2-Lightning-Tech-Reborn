@@ -1,0 +1,33 @@
+{
+  "type": "ae2lt:lightning_assembly",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": "minecraft:bookshelf",
+      "count": 4
+    },
+    {
+      "ingredient": "minecraft:enchanting_table",
+      "count": 1
+    },
+    {
+      "ingredient": "minecraft:lapis_block",
+      "count": 2
+    },
+    {
+      "ingredient": "ae2lt:overload_module_base",
+      "count": 1
+    },
+    {
+      "ingredient": "ae2lt:firmament_alloy_ingot",
+      "count": 1
+    }
+  ],
+  "result": {
+    "id": "ae2lt:enchantment_module",
+    "count": 1
+  },
+  "totalEnergy": 48000000,
+  "lightningCost": 512,
+  "lightningTier": "extreme_high_voltage"
+}

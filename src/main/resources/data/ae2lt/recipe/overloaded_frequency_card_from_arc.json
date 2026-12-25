@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "key": {
+    "A": "ae2lt:ionized_alloy_block",
+    "B": "ae2:advanced_card",
+    "C": "ae2lt:phase_crystal_block",
+    "D": "ae2:memory_card",
+    "E": "ae2lt:ultimate_overload_core"
+  },
+  "result": {
+    "id": "ae2lt:overloaded_frequency_card",
+    "count": 1
+  }
+}

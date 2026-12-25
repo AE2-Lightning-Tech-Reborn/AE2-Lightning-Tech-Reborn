@@ -11,6 +11,9 @@ import com.moakiee.ae2lt.client.machine.LightningAssemblyChamberScreen;
 import com.moakiee.ae2lt.client.machine.LightningSimulationChamberScreen;
 import com.moakiee.ae2lt.client.machine.OverloadProcessingFactoryScreen;
 import com.moakiee.ae2lt.client.machine.TeslaCoilScreen;
+import com.moakiee.ae2lt.arc.ArcRegistration;
+import com.moakiee.ae2lt.arc.recipe.ArcProcessingRecipe;
+import com.moakiee.ae2lt.integration.jei.category.ArcProcessingCategory;
 import com.moakiee.ae2lt.integration.jei.category.CrystalCatalyzerCategory;
 import com.moakiee.ae2lt.integration.jei.category.FirmamentConversionCategory;
 import com.moakiee.ae2lt.integration.jei.category.LargeOverloadFactoryCategory;
@@ -114,7 +117,8 @@ public class JEIPlugin implements IModPlugin {
                 new TeslaCoilCategory(guiHelper),
                 new CrystalCatalyzerCategory(guiHelper),
                 new FirmamentConversionCategory(guiHelper),
-                new LargeOverloadFactoryCategory(guiHelper, ingredientManager));
+                new LargeOverloadFactoryCategory(guiHelper, ingredientManager),
+                new ArcProcessingCategory(guiHelper));
         // EMI has a native adapter for this highly interactive page. Avoid also feeding
         // the JEI version through EMI's JEI bridge when both viewers are installed.
         if (!isEmiLoaded()) {
@@ -190,7 +194,8 @@ public class JEIPlugin implements IModPlugin {
             List<LightningTransformRecipe> transform,
             List<LightningStrikeRecipe> strike,
             List<OverloadProcessingRecipe> overload,
-            List<FirmamentConversionRecipe> firmament) {
+            List<FirmamentConversionRecipe> firmament,
+            List<ArcProcessingRecipe> arc) {
         static SyncedRecipes from(RecipeMap map) {
             return new SyncedRecipes(
                     byType(map, ModRecipeTypes.CRYSTAL_CATALYZER_TYPE.get()).stream()
@@ -200,7 +205,8 @@ public class JEIPlugin implements IModPlugin {
                     byType(map, ModRecipeTypes.LIGHTNING_TRANSFORM_TYPE.get()),
                     byType(map, ModRecipeTypes.LIGHTNING_STRIKE_TYPE.get()),
                     byType(map, ModRecipeTypes.OVERLOAD_PROCESSING_TYPE.get()),
-                    byType(map, ModRecipeTypes.FIRMAMENT_CONVERSION_TYPE.get()));
+                    byType(map, ModRecipeTypes.FIRMAMENT_CONVERSION_TYPE.get()),
+                    byType(map, ModRecipeTypes.ARC_PROCESSING_TYPE.get()));
         }
 
         void register(IRecipeRegistration registration) {
@@ -211,6 +217,7 @@ public class JEIPlugin implements IModPlugin {
             registration.addRecipes(LightningStrikeCategory.TYPE, strike);
             registration.addRecipes(OverloadProcessingCategory.TYPE, overload);
             registration.addRecipes(FirmamentConversionCategory.TYPE, firmament);
+            registration.addRecipes(ArcProcessingCategory.TYPE, arc);
         }
 
         void replace(IRecipeManager manager, SyncedRecipes old) {
@@ -222,6 +229,7 @@ public class JEIPlugin implements IModPlugin {
                 manager.hideRecipes(LightningStrikeCategory.TYPE, old.strike);
                 manager.hideRecipes(OverloadProcessingCategory.TYPE, old.overload);
                 manager.hideRecipes(FirmamentConversionCategory.TYPE, old.firmament);
+                manager.hideRecipes(ArcProcessingCategory.TYPE, old.arc);
             }
             manager.addRecipes(CrystalCatalyzerCategory.TYPE, crystal);
             manager.addRecipes(LightningAssemblyCategory.TYPE, assembly);
@@ -230,6 +238,7 @@ public class JEIPlugin implements IModPlugin {
             manager.addRecipes(LightningStrikeCategory.TYPE, strike);
             manager.addRecipes(OverloadProcessingCategory.TYPE, overload);
             manager.addRecipes(FirmamentConversionCategory.TYPE, firmament);
+            manager.addRecipes(ArcProcessingCategory.TYPE, arc);
         }
     }
 
@@ -248,6 +257,12 @@ public class JEIPlugin implements IModPlugin {
         registration.addRecipeCatalyst(
                 new net.minecraft.world.item.ItemStack(LargeFactoryRegistration.block(LargeFactoryComponent.CONTROLLER)),
                 LargeOverloadFactoryCategory.TYPE);
+        registration.addRecipeCatalyst(
+                new net.minecraft.world.item.ItemStack(ArcRegistration.ARC_DISCHARGER.get()),
+                ArcProcessingCategory.TYPE);
+        registration.addRecipeCatalyst(
+                new net.minecraft.world.item.ItemStack(ArcRegistration.ARC_ANALYZER.get()),
+                ArcProcessingCategory.TYPE);
         if (!isEmiLoaded()) {
             registration.addRecipeCatalyst(
                     ModBlocks.MATTER_WARPING_MATRIX_CONTROLLER.toStack(),

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "BCB",
+    "ABA"
+  ],
+  "key": {
+    "A": "ae2:smooth_sky_stone_block",
+    "B": "minecraft:deepslate",
+    "C": "minecraft:obsidian"
+  },
+  "result": {
+    "id": "ae2lt:arc_insulator",
+    "count": 8
+  }
+}

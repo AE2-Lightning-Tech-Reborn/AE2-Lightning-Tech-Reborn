@@ -3,7 +3,7 @@
   "priority": 0,
   "inputs": [
     {
-      "ingredient": "#c:ingots/overload_alloy",
+      "ingredient": "ae2lt:overload_alloy",
       "count": 8
     },
     {
@@ -11,8 +11,8 @@
       "count": 8
     },
     {
-      "ingredient": "ae2lt:overload_crystal_block",
-      "count": 8
+      "ingredient": "minecraft:lightning_rod",
+      "count": 4
     }
   ],
   "result": {

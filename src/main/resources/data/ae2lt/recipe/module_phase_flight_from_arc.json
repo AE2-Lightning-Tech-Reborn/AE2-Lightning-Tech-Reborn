@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "EFB"
+  ],
+  "key": {
+    "A": "ae2lt:firmament_arc_core_block",
+    "B": "ae2lt:lightning_collapse_matrix",
+    "C": "ae2lt:phase_core_block",
+    "D": "ae2lt:module_creative_flight",
+    "E": "ae2lt:overload_module_base",
+    "F": "minecraft:chorus_flower"
+  },
+  "result": {
+    "id": "ae2lt:module_phase_flight",
+    "count": 1
+  }
+}

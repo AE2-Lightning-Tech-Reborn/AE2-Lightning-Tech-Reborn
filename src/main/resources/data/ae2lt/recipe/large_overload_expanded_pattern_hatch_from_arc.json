@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "EBE"
+  ],
+  "key": {
+    "A": "ae2lt:phase_core_block",
+    "B": "ae2lt:large_overload_pattern_hatch",
+    "C": "ae2lt:firmament_superconducting_wire",
+    "D": "ae2lt:extended_overloaded_pattern_provider",
+    "E": "ae2lt:phase_crystal_block"
+  },
+  "result": {
+    "id": "ae2lt:large_overload_expanded_pattern_hatch",
+    "count": 1
+  }
+}

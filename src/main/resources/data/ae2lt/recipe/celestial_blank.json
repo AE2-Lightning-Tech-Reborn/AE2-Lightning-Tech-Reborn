@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "EFE"
+  ],
+  "key": {
+    "A": "ae2lt:firmament_arc_core_block",
+    "B": "minecraft:nether_star",
+    "C": "ae2lt:phase_core_block",
+    "D": "ae2lt:ultimate_overload_core",
+    "E": "ae2lt:firmament_essence",
+    "F": "ae2lt:firmament_alloy_block"
+  },
+  "result": {
+    "id": "ae2lt:celestial_blank",
+    "count": 2
+  }
+}

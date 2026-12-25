@@ -1,0 +1,33 @@
+{
+  "type": "ae2lt:lightning_assembly",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": "minecraft:breeze_rod",
+      "count": 4
+    },
+    {
+      "ingredient": "minecraft:mace",
+      "count": 1
+    },
+    {
+      "ingredient": "ae2lt:firmament_alloy_ingot",
+      "count": 2
+    },
+    {
+      "ingredient": "ae2lt:overload_module_base",
+      "count": 1
+    },
+    {
+      "ingredient": "ae2lt:overload_alloy_plate",
+      "count": 1
+    }
+  ],
+  "result": {
+    "id": "ae2lt:mace_form_module",
+    "count": 1
+  },
+  "totalEnergy": 32000000,
+  "lightningCost": 256,
+  "lightningTier": "extreme_high_voltage"
+}

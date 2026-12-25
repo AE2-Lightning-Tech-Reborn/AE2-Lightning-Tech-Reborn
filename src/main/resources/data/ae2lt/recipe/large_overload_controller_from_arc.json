@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDE",
+    "FGF"
+  ],
+  "key": {
+    "A": "ae2lt:large_overload_frame",
+    "B": "ae2lt:firmament_arc_core_block",
+    "C": "ae2lt:tianshu_supercomputer_controller",
+    "D": "ae2lt:overload_processing_factory",
+    "E": "ae2lt:matter_warping_matrix_controller",
+    "F": "ae2lt:large_overload_casing",
+    "G": "ae2lt:lightning_collapse_matrix"
+  },
+  "result": {
+    "id": "ae2lt:large_overload_controller",
+    "count": 1
+  }
+}

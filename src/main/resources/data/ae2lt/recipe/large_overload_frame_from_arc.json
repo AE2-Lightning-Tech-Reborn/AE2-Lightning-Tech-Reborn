@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "key": {
+    "A": "ae2lt:arc_insulator",
+    "B": "ae2lt:matter_warping_matrix_constraint_frame",
+    "C": "ae2lt:overload_machine_frame",
+    "D": "ae2lt:phase_core_block",
+    "E": "ae2lt:firmament_alloy_ingot"
+  },
+  "result": {
+    "id": "ae2lt:large_overload_frame",
+    "count": 2
+  }
+}

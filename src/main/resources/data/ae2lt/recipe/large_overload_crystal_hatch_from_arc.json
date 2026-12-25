@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "EFE"
+  ],
+  "key": {
+    "A": "ae2lt:ionized_alloy_block",
+    "B": "ae2lt:crystal_catalyzer",
+    "C": "ae2lt:phase_crystal_block",
+    "D": "ae2lt:large_overload_casing",
+    "E": "ae2lt:firmament_essence",
+    "F": "ae2lt:perfect_electro_chime_crystal"
+  },
+  "result": {
+    "id": "ae2lt:large_overload_crystal_hatch",
+    "count": 1
+  }
+}

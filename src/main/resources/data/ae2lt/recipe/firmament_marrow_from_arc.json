@@ -1,0 +1,33 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "apotheosis"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "EFE"
+  ],
+  "key": {
+    "A": "ae2lt:firmament_arc_core_block",
+    "B": "apotheosis:godforged_pearl",
+    "C": "apotheosis:sigil_of_enhancement",
+    "D": {
+      "type": "neoforge:components",
+      "items": "apotheosis:gem",
+      "components": {
+        "apotheosis:gem": "apotheosis:core/breach",
+        "apotheosis:purity": "perfect"
+      }
+    },
+    "E": "apotheosis:gem_fused_slate",
+    "F": "ae2lt:lightning_collapse_matrix"
+  },
+  "result": {
+    "id": "ae2lt:firmament_marrow",
+    "count": 4
+  }
+}

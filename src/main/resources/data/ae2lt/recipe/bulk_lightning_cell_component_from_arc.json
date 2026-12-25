@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "ACA"
+  ],
+  "key": {
+    "A": "ae2lt:phase_crystal_block",
+    "B": "ae2lt:phase_core_block",
+    "C": "ae2lt:lightning_cell_component_v",
+    "D": "ae2lt:lightning_collapse_matrix"
+  },
+  "result": {
+    "id": "ae2lt:bulk_lightning_cell_component",
+    "count": 1
+  }
+}

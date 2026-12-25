@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "ABA"
+  ],
+  "key": {
+    "A": "ae2lt:phase_core_block",
+    "B": "ae2lt:phase_crystal_block",
+    "C": "ae2lt:firmament_alloy_ingot",
+    "D": "ae2lt:overload_singularity"
+  },
+  "result": {
+    "id": "ae2lt:firmament_arc_blank",
+    "count": 1
+  }
+}

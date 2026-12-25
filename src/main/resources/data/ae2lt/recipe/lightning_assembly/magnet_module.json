@@ -1,0 +1,37 @@
+{
+  "type": "ae2lt:lightning_assembly",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": "ae2:annihilation_core",
+      "count": 2
+    },
+    {
+      "ingredient": "minecraft:compass",
+      "count": 1
+    },
+    {
+      "ingredient": "minecraft:hopper",
+      "count": 2
+    },
+    {
+      "ingredient": "ae2lt:overload_module_base",
+      "count": 1
+    },
+    {
+      "ingredient": "ae2lt:firmament_alloy_ingot",
+      "count": 2
+    },
+    {
+      "ingredient": "minecraft:lodestone",
+      "count": 1
+    }
+  ],
+  "result": {
+    "id": "ae2lt:magnet_module",
+    "count": 1
+  },
+  "totalEnergy": 8000000,
+  "lightningCost": 24,
+  "lightningTier": "high_voltage"
+}

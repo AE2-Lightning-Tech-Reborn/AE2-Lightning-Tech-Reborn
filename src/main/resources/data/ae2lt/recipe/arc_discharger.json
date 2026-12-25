@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "ABA"
+  ],
+  "key": {
+    "A": "ae2lt:overload_alloy",
+    "B": "ae2lt:overload_crystal_block",
+    "C": "ae2lt:overload_processor",
+    "D": "ae2lt:overload_machine_frame"
+  },
+  "result": {
+    "id": "ae2lt:arc_discharger",
+    "count": 1
+  }
+}

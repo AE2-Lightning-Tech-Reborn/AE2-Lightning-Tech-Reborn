@@ -4,7 +4,7 @@
   "inputs": [
     {
       "ingredient": "ae2:cell_component_256k",
-      "count": 192
+      "count": 64
     },
     {
       "ingredient": "ae2lt:tianshu_blank_unit",

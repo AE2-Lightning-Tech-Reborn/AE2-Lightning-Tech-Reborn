@@ -23,27 +23,27 @@
       "count": 1
     },
     {
+      "ingredient": "ae2lt:celestial_singularity_core_block",
+      "count": 8
+    },
+    {
       "ingredient": "ae2lt:lightning_collapse_matrix",
-      "count": 32
-    },
-    {
-      "ingredient": "ae2lt:firmament_essence",
-      "count": 32
-    },
-    {
-      "ingredient": "ae2lt:firmament_alloy_ingot",
-      "count": 32
+      "count": 24
     },
     {
       "ingredient": "ae2lt:firmament_superconducting_wire",
-      "count": 8
+      "count": 16
+    },
+    {
+      "ingredient": "ae2:spatial_cell_component_128",
+      "count": 2
     }
   ],
   "result": {
     "id": "ae2lt:tianshu_overload_main_core",
     "count": 1
   },
-  "totalEnergy": 120000000,
-  "lightningCost": 16384,
+  "totalEnergy": 160000000,
+  "lightningCost": 4096,
   "lightningTier": "extreme_high_voltage"
 }

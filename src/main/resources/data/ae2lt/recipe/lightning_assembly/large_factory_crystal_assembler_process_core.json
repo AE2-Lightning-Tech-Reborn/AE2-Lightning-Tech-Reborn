@@ -1,9 +1,6 @@
 {
   "neoforge:conditions": [
     {
-      "type": "neoforge:never"
-    },
-    {
       "type": "neoforge:mod_loaded",
       "modid": "extendedae"
     }
@@ -16,24 +13,36 @@
       "count": 16
     },
     {
-      "ingredient": "ae2lt:lightning_collapse_matrix",
+      "ingredient": "extendedae:assembler_matrix_crafter",
       "count": 4
+    },
+    {
+      "ingredient": "extendedae:assembler_matrix_speed",
+      "count": 4
+    },
+    {
+      "ingredient": "extendedae:entro_block",
+      "count": 24
+    },
+    {
+      "ingredient": "ae2lt:firmament_arc_core_block",
+      "count": 6
+    },
+    {
+      "ingredient": "ae2lt:phase_core_block",
+      "count": 12
+    },
+    {
+      "ingredient": "ae2lt:lightning_collapse_matrix",
+      "count": 3
     },
     {
       "ingredient": "ae2lt:entangled_topological_lattice",
       "count": 2
     },
     {
-      "ingredient": "ae2lt:ultimate_overload_core",
-      "count": 8
-    },
-    {
-      "ingredient": "ae2lt:overload_processor",
-      "count": 128
-    },
-    {
-      "ingredient": "ae2lt:firmament_alloy_ingot",
-      "count": 16
+      "ingredient": "ae2lt:firmament_superconducting_wire",
+      "count": 12
     }
   ],
   "result": {

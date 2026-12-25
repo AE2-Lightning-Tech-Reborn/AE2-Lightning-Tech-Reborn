@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "ae2:item_cell_housing",
+    "ae2lt:overload_crystal",
+    "ae2lt:overload_processor"
+  ],
+  "result": {
+    "id": "ae2lt:overloaded_filter_component",
+    "count": 1
+  }
+}
