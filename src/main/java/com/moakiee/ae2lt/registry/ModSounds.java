@@ -50,6 +50,16 @@ public final class ModSounds {
     public static final RegistryObject<SoundEvent> RAILGUN_CHARGE_TIER =
             register("railgun.charge.tier");
 
+    // --- World Arc Processing (v4) ---
+    public static final RegistryObject<SoundEvent> ARC_IGNITE = register("arc.ignite");
+    public static final RegistryObject<SoundEvent> ARC_SURGE = register("arc.surge");
+    public static final RegistryObject<SoundEvent> ARC_STEADY = register("arc.steady");
+    public static final RegistryObject<SoundEvent> ARC_ALLOY_WELD = register("arc.alloy_weld");
+    public static final RegistryObject<SoundEvent> ARC_CRYSTAL_FORM = register("arc.crystal_form");
+    public static final RegistryObject<SoundEvent> ARC_PREHEAT = register("arc.preheat");
+    public static final RegistryObject<SoundEvent> ARC_SCORCH = register("arc.scorch");
+    public static final RegistryObject<SoundEvent> ARC_SHORT_ALARM = register("arc.short_alarm");
+
     private static RegistryObject<SoundEvent> register(String name) {
         var id = new ResourceLocation(AE2LightningTech.MODID, name);
         return SOUND_EVENTS.register(name, () -> SoundEvent.createVariableRangeEvent(id));

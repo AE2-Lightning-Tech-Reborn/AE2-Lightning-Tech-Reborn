@@ -48,7 +48,8 @@ public final class NetworkInit {
     // Version 24 adds Tiangong and Phase Workstation sync packets.
     // Version 25 unifies workstation phase views, missing-parts counts, and module-grouped phase rows.
     // Version 26 adds the group editor panel to PhasePackets.View.
-    private static final String PROTOCOL_VERSION = "26";
+    // Version 27 adds World Arc Processing packets.
+    private static final String PROTOCOL_VERSION = "27";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             id("main"),
             () -> PROTOCOL_VERSION,
@@ -427,6 +428,27 @@ public final class NetworkInit {
                 (packet, buf) -> LargeFactoryStatusPacket.encode(buf, packet), LargeFactoryStatusPacket::decode,
                 LargeFactoryStatusPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         nextPacketId = com.moakiee.ae2lt.tiangong.PhasePackets.register(CHANNEL, nextPacketId);
+        // World Arc Processing (v4)
+        CHANNEL.registerMessage(nextPacketId++, com.moakiee.ae2lt.arc.network.ArcDeviceConfigPacket.class,
+                com.moakiee.ae2lt.arc.network.ArcDeviceConfigPacket::write,
+                com.moakiee.ae2lt.arc.network.ArcDeviceConfigPacket::read,
+                com.moakiee.ae2lt.arc.network.ArcDeviceConfigPacket::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(nextPacketId++, com.moakiee.ae2lt.arc.network.ArcAnalyzerQueryPacket.class,
+                com.moakiee.ae2lt.arc.network.ArcAnalyzerQueryPacket::write,
+                com.moakiee.ae2lt.arc.network.ArcAnalyzerQueryPacket::read,
+                com.moakiee.ae2lt.arc.network.ArcAnalyzerQueryPacket::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(nextPacketId++, com.moakiee.ae2lt.arc.network.ArcVisualSyncPacket.class,
+                com.moakiee.ae2lt.arc.network.ArcVisualSyncPacket::write,
+                com.moakiee.ae2lt.arc.network.ArcVisualSyncPacket::read,
+                com.moakiee.ae2lt.arc.network.ArcVisualSyncPacket::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(nextPacketId++, com.moakiee.ae2lt.arc.network.ArcAnalyzerSnapshotPacket.class,
+                com.moakiee.ae2lt.arc.network.ArcAnalyzerSnapshotPacket::write,
+                com.moakiee.ae2lt.arc.network.ArcAnalyzerSnapshotPacket::read,
+                com.moakiee.ae2lt.arc.network.ArcAnalyzerSnapshotPacket::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 
     public static ResourceLocation id(String path) {

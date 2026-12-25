@@ -2,58 +2,188 @@
   "railgun.fire.charged": {
     "subtitle": "subtitles.ae2lt.railgun.fire.charged",
     "sounds": [
-      { "name": "ae2lt:railgun/fire_charged_1", "stream": false },
-      { "name": "ae2lt:railgun/fire_charged_2", "stream": false }
+      {
+        "name": "ae2lt:railgun/fire_charged_1",
+        "stream": false
+      },
+      {
+        "name": "ae2lt:railgun/fire_charged_2",
+        "stream": false
+      }
     ]
   },
   "railgun.fire.max": {
     "subtitle": "subtitles.ae2lt.railgun.fire.max",
     "sounds": [
-      { "name": "ae2lt:railgun/fire_max_1", "stream": false },
-      { "name": "ae2lt:railgun/fire_max_2", "stream": false }
+      {
+        "name": "ae2lt:railgun/fire_max_1",
+        "stream": false
+      },
+      {
+        "name": "ae2lt:railgun/fire_max_2",
+        "stream": false
+      }
     ]
   },
   "railgun.fire.impact": {
     "subtitle": "subtitles.ae2lt.railgun.fire.impact",
     "sounds": [
-      { "name": "ae2lt:railgun/fire_impact", "stream": false }
+      {
+        "name": "ae2lt:railgun/fire_impact",
+        "stream": false
+      }
     ]
   },
   "railgun.beam.start": {
     "subtitle": "subtitles.ae2lt.railgun.beam.start",
     "sounds": [
-      { "name": "ae2lt:railgun/beam_start", "stream": false }
+      {
+        "name": "ae2lt:railgun/beam_start",
+        "stream": false
+      }
     ]
   },
   "railgun.beam.chain": {
     "subtitle": "subtitles.ae2lt.railgun.beam.chain",
     "sounds": [
-      { "name": "ae2lt:railgun/beam_chain_1", "stream": false },
-      { "name": "ae2lt:railgun/beam_chain_2", "stream": false }
+      {
+        "name": "ae2lt:railgun/beam_chain_1",
+        "stream": false
+      },
+      {
+        "name": "ae2lt:railgun/beam_chain_2",
+        "stream": false
+      }
     ]
   },
   "railgun.beam.loop": {
     "subtitle": "subtitles.ae2lt.railgun.beam.loop",
     "sounds": [
-      { "name": "ae2lt:railgun/beam_loop", "stream": false }
+      {
+        "name": "ae2lt:railgun/beam_loop",
+        "stream": false
+      }
     ]
   },
   "railgun.charge.loop": {
     "subtitle": "subtitles.ae2lt.railgun.charge.loop",
     "sounds": [
-      { "name": "ae2lt:railgun/charge_loop", "stream": false }
+      {
+        "name": "ae2lt:railgun/charge_loop",
+        "stream": false
+      }
     ]
   },
   "railgun.charge.ramp": {
     "subtitle": "subtitles.ae2lt.railgun.charge.ramp",
     "sounds": [
-      { "name": "ae2lt:railgun/charge_ramp", "stream": false }
+      {
+        "name": "ae2lt:railgun/charge_ramp",
+        "stream": false
+      }
     ]
   },
   "railgun.charge.tier": {
     "subtitle": "subtitles.ae2lt.railgun.charge.tier",
     "sounds": [
-      { "name": "ae2lt:railgun/charge_tier", "stream": false }
+      {
+        "name": "ae2lt:railgun/charge_tier",
+        "stream": false
+      }
+    ]
+  },
+  "arc.ignite": {
+    "subtitle": "subtitles.ae2lt.arc.ignite",
+    "sounds": [
+      {
+        "name": "ae2lt:railgun/beam_chain_1",
+        "pitch": 1.35,
+        "volume": 0.65,
+        "stream": false
+      },
+      {
+        "name": "ae2lt:railgun/beam_chain_2",
+        "pitch": 1.4,
+        "volume": 0.65,
+        "stream": false
+      }
+    ]
+  },
+  "arc.surge": {
+    "subtitle": "subtitles.ae2lt.arc.surge",
+    "sounds": [
+      {
+        "name": "ae2lt:railgun/beam_start",
+        "pitch": 0.9,
+        "volume": 0.55,
+        "stream": false
+      }
+    ]
+  },
+  "arc.steady": {
+    "subtitle": "subtitles.ae2lt.arc.steady",
+    "sounds": [
+      {
+        "name": "ae2lt:railgun/beam_loop",
+        "pitch": 1.15,
+        "volume": 0.25,
+        "stream": false
+      }
+    ]
+  },
+  "arc.alloy_weld": {
+    "subtitle": "subtitles.ae2lt.arc.alloy_weld",
+    "sounds": [
+      {
+        "name": "minecraft:block.anvil.land",
+        "type": "event",
+        "pitch": 1.85,
+        "volume": 0.4
+      }
+    ]
+  },
+  "arc.crystal_form": {
+    "subtitle": "subtitles.ae2lt.arc.crystal_form",
+    "sounds": [
+      {
+        "name": "minecraft:block.amethyst_cluster.break",
+        "type": "event",
+        "pitch": 1.35,
+        "volume": 0.7
+      }
+    ]
+  },
+  "arc.preheat": {
+    "subtitle": "subtitles.ae2lt.arc.preheat",
+    "sounds": [
+      {
+        "name": "ae2lt:railgun/charge_tier",
+        "pitch": 1.1,
+        "volume": 0.45,
+        "stream": false
+      }
+    ]
+  },
+  "arc.scorch": {
+    "subtitle": "subtitles.ae2lt.arc.scorch",
+    "sounds": [
+      {
+        "name": "minecraft:block.fire.extinguish",
+        "type": "event",
+        "pitch": 0.75,
+        "volume": 0.85
+      }
+    ]
+  },
+  "arc.short_alarm": {
+    "subtitle": "subtitles.ae2lt.arc.short_alarm",
+    "sounds": [
+      {
+        "name": "ae2lt:railgun/fire_impact",
+        "pitch": 0.65,
+        "volume": 0.8,
+        "stream": false
+      }
     ]
   }
 }

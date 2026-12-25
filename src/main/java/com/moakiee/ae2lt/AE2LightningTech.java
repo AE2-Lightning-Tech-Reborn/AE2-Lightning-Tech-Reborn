@@ -158,6 +158,7 @@ public class AE2LightningTech {
                         acceptCreative(output, ModBlocks.FIRMAMENT_CONVERSION_CORE);
                         acceptCreative(output, ModBlocks.OVERLOAD_TNT);
                         acceptCreative(output, ModBlocks.FLAWLESS_BUDDING_OVERLOAD_CRYSTAL);
+                        com.moakiee.ae2lt.arc.ArcRegistration.populateCreativeTab(output);
                         acceptCreative(output, ModBlocks.FLAWED_BUDDING_OVERLOAD_CRYSTAL);
                         acceptCreative(output, ModBlocks.CRACKED_BUDDING_OVERLOAD_CRYSTAL);
                         acceptCreative(output, ModBlocks.DAMAGED_BUDDING_OVERLOAD_CRYSTAL);
@@ -391,6 +392,7 @@ public class AE2LightningTech {
         LegacyRegistryAliases.register();
         ModBlocks.BLOCKS.register(modEventBus);
         com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRegistration.register(modEventBus);
+        com.moakiee.ae2lt.arc.ArcRegistration.register(modEventBus);
         ModBlockEntities.BLOCK_ENTITY_TYPES.register(modEventBus);
         ModEntities.ENTITY_TYPES.register(modEventBus);
         ModItems.ITEMS.register(modEventBus);

@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.registry;
 
 import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.arc.recipe.ArcProcessingRecipe;
 import com.moakiee.ae2lt.lightning.LightningTransformRecipe;
 import com.moakiee.ae2lt.lightning.strike.LightningStrikeRecipe;
 import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.CrystalCatalyzerRecipe;
@@ -85,6 +86,16 @@ public final class ModRecipeTypes {
                     RECIPE_TYPES.register(
                             "firmament_conversion",
                             () -> RecipeType.simple(new ResourceLocation(AE2LightningTech.MODID, "firmament_conversion")));
+
+    public static final RegistryObject<RecipeSerializer<ArcProcessingRecipe>>
+            ARC_PROCESSING_SERIALIZER =
+                    RECIPE_SERIALIZERS.register("arc_processing", ArcProcessingRecipe.Serializer::new);
+
+    public static final RegistryObject<RecipeType<ArcProcessingRecipe>>
+            ARC_PROCESSING_TYPE =
+                    RECIPE_TYPES.register(
+                            "arc_processing",
+                            () -> RecipeType.simple(new ResourceLocation(AE2LightningTech.MODID, "arc_processing")));
 
     private ModRecipeTypes() {
     }

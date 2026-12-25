@@ -25,6 +25,7 @@ public final class AE2LTCommonConfig {
         com.moakiee.ae2lt.machine.miningfactory.MiningFactoryConfig.define(builder);
         com.moakiee.ae2lt.logic.energy.WirelessEnergySettings.define(builder);
         com.moakiee.ae2lt.machine.largeoverload.LargeFactoryConfig.define(builder);
+        com.moakiee.ae2lt.arc.ArcProcessingConfig.define(builder);
         SPEC = builder.build();
     }
 
