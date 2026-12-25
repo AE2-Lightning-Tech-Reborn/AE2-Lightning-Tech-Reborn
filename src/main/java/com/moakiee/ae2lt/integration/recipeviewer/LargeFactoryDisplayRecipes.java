@@ -83,7 +83,7 @@ public final class LargeFactoryDisplayRecipes {
         // 2. Built-in process-core & firmament recipes + external RecipeType adapters.
         var processByType = new IdentityHashMap<RecipeType<?>, LargeFactoryRecipeAccess.Process>();
         for (var process : LargeFactoryRecipeAccess.Process.values()) {
-            if (process.base()) continue;
+            if (process.base() || !LargeFactoryProcessRegistry.isRegistered(process.type())) continue;
             var type = BuiltInRegistries.RECIPE_TYPE.getValue(process.type());
             if (type != null) processByType.put(type, process);
         }
@@ -183,7 +183,6 @@ public final class LargeFactoryDisplayRecipes {
                 case INTEGRATED_WORKSTATION -> "cn.dancingsnow.neoecoae.recipe.IntegratedWorkingStationRecipe";
                 case CRYSTAL_AGGREGATOR -> "io.github.lounode.ae2cs.common.recipe.crystal_aggregator.CrystalAggregatorRecipe";
                 case CRYSTAL_PULVERIZER -> "io.github.lounode.ae2cs.common.recipe.crystal_pulverizer.CrystalPulverizerRecipe";
-                case CIRCUIT_ETCHER -> "io.github.lounode.ae2cs.common.recipe.circuit_etcher.CircuitEtcherRecipe";
                 case CRYSTAL_ASSEMBLER -> "com.glodblock.github.extendedae.recipe.CrystalAssemblerRecipe";
                 default -> "";
             };
@@ -193,9 +192,9 @@ public final class LargeFactoryDisplayRecipes {
                     var sized = (SizedIngredient) value;
                     addItemInput(inputs, sized.ingredient(), sized.count());
                 }
-                var fluid = (SizedFluidIngredient) call(r, "inputFluid");
+                var fluid = unpackFluidIngredient(call(r, "inputFluid"));
                 if (fluid != null && fluid.amount() > 0) addFluidInput(inputs, fluid);
-                outputs = buildOutputs(List.of((ItemStack) call(r, "itemOutput")), (FluidStack) call(r, "fluidOutput"));
+                outputs = buildOutputs(List.of(unpackItemStack(call(r, "itemOutput"))), (FluidStack) call(r, "fluidOutput"));
                 energy = aeEnergyToFE(((Number) call(r, "energy")).longValue(), true);
             } else if (process == CRYSTAL_ASSEMBLER) {
                 for (Object value : (List<?>) call(r, "getInputs")) {
@@ -207,8 +206,8 @@ public final class LargeFactoryDisplayRecipes {
                             (net.neoforged.neoforge.fluids.crafting.FluidIngredient) call(fluid, "getIngredient"),
                             ((Number) call(fluid, "getAmount")).intValue()));
                 }
-                outputs = buildOutputs(List.of((ItemStack) r.getClass().getField("output").get(r)), FluidStack.EMPTY);
-                energy = aeEnergyToFE(2_000, true);
+                outputs = buildOutputs(List.of(unpackItemStack(r.getClass().getField("output").get(r))), FluidStack.EMPTY);
+                energy = aeEnergyToFE(readLongField(r, "energy", 2_000L), true);
             } else {
                 if (process == CRYSTAL_PULVERIZER) {
                     var sized = (SizedIngredient) call(r, "input");
@@ -219,7 +218,7 @@ public final class LargeFactoryDisplayRecipes {
                         addItemInput(inputs, sized.ingredient(), sized.count());
                     }
                 }
-                outputs = buildOutputs(List.of((ItemStack) call(r, "result")), FluidStack.EMPTY);
+                outputs = buildOutputs(List.of(unpackItemStack(call(r, "result"))), FluidStack.EMPTY);
                 energy = aeEnergyToFE(((Number) call(r, "energyCost")).longValue(), false);
             }
         }
@@ -386,6 +385,28 @@ public final class LargeFactoryDisplayRecipes {
 
     private static Object call(Object receiver, String name) throws ReflectiveOperationException {
         return receiver.getClass().getMethod(name).invoke(receiver);
+    }
+
+    private static ItemStack unpackItemStack(Object value) {
+        if (value instanceof ItemStack stack) return stack;
+        if (value instanceof net.minecraft.world.item.ItemStackTemplate template) return template.create();
+        return ItemStack.EMPTY;
+    }
+
+    private static SizedFluidIngredient unpackFluidIngredient(Object value) {
+        if (value instanceof java.util.Optional<?> optional) {
+            return optional.orElse(null) instanceof SizedFluidIngredient sfi ? sfi : null;
+        }
+        return value instanceof SizedFluidIngredient sfi ? sfi : null;
+    }
+
+    private static long readLongField(Object receiver, String name, long fallback) {
+        try {
+            Object value = receiver.getClass().getField(name).get(receiver);
+            return value instanceof Number n ? n.longValue() : fallback;
+        } catch (ReflectiveOperationException ignored) {
+            return fallback;
+        }
     }
 
     private static long aeEnergyToFE(long amount, boolean nativeConfigMultiplier) {

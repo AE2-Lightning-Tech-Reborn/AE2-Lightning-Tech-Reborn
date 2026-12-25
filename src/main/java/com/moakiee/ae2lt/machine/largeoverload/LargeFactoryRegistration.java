@@ -62,7 +62,8 @@ public final class LargeFactoryRegistration {
                 return new BlockItem(block.get(), itemProps);
             });
         }
-        for (var process : LargeFactoryRecipeAccess.Process.values()) if (!process.base() && process != LargeFactoryRecipeAccess.Process.FIRMAMENT) {
+        for (var process : LargeFactoryRecipeAccess.Process.values()) {
+            if (!process.hasProcessCore() || !process.enabled()) continue;
             PROCESS_CORES.put(process, ITEMS.register("large_factory_" + process.name().toLowerCase(java.util.Locale.ROOT) + "_process_core",
                     id -> new Item(new Item.Properties().setId(net.minecraft.resources.ResourceKey.create(Registries.ITEM, id)).stacksTo(1))));
         }

@@ -4,11 +4,14 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import org.jetbrains.annotations.Nullable;
 
+import com.moakiee.ae2lt.AE2LightningTech;
 import net.minecraft.resources.Identifier;
+import net.neoforged.fml.ModList;
 
 /** Source recipe type controls access; the recipe ID namespace or output item never grants access. */
 public final class LargeFactoryRecipeAccess {
@@ -93,7 +96,6 @@ public final class LargeFactoryRecipeAccess {
         INTEGRATED_WORKSTATION("neoecoae:integrated_working_station", false),
         CRYSTAL_AGGREGATOR("ae2cs:crystal_aggregator_recipe", false),
         CRYSTAL_PULVERIZER("ae2cs:crystal_pulverizer_recipe", false),
-        CIRCUIT_ETCHER("ae2cs:circuit_etcher_recipe", false),
         CRYSTAL_ASSEMBLER("extendedae:crystal_assembler", false),
         FIRMAMENT("ae2lt:firmament_conversion", false);
 
@@ -107,5 +109,19 @@ public final class LargeFactoryRecipeAccess {
 
         public Identifier type() { return type; }
         public boolean base() { return base; }
+
+        boolean hasProcessCore() {
+            return !base && this != FIRMAMENT;
+        }
+
+        boolean enabled(Predicate<String> modLoaded) {
+            return !hasProcessCore() || AE2LightningTech.MODID.equals(type.getNamespace())
+                    || modLoaded.test(type.getNamespace());
+        }
+
+        boolean enabled() {
+            var mods = ModList.get();
+            return mods == null || enabled(mods::isLoaded);
+        }
     }
 }

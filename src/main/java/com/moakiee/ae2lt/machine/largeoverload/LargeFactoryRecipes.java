@@ -129,7 +129,7 @@ public final class LargeFactoryRecipes {
         }
         var processByType = new IdentityHashMap<RecipeType<?>, LargeFactoryRecipeAccess.Process>();
         for (var process : LargeFactoryRecipeAccess.Process.values()) {
-            if (process.base()) continue;
+            if (process.base() || !LargeFactoryProcessRegistry.isRegistered(process.type())) continue;
             var type = BuiltInRegistries.RECIPE_TYPE.getValue(process.type());
             if (type != null) processByType.put(type, process);
         }
@@ -226,16 +226,15 @@ public final class LargeFactoryRecipes {
                 case INTEGRATED_WORKSTATION -> "cn.dancingsnow.neoecoae.recipe.IntegratedWorkingStationRecipe";
                 case CRYSTAL_AGGREGATOR -> "io.github.lounode.ae2cs.common.recipe.crystal_aggregator.CrystalAggregatorRecipe";
                 case CRYSTAL_PULVERIZER -> "io.github.lounode.ae2cs.common.recipe.crystal_pulverizer.CrystalPulverizerRecipe";
-                case CIRCUIT_ETCHER -> "io.github.lounode.ae2cs.common.recipe.circuit_etcher.CircuitEtcherRecipe";
                 case CRYSTAL_ASSEMBLER -> "com.glodblock.github.extendedae.recipe.CrystalAssemblerRecipe";
                 default -> "";
             };
             if (!r.getClass().getName().equals(expected)) throw new IllegalArgumentException("unrecognized recipe implementation");
             if (process == INTEGRATED_WORKSTATION) {
                 for (Object value : (List<?>) call(r, "inputItems")) inputs.add(sized((SizedIngredient) value));
-                var fluid = (SizedFluidIngredient) call(r, "inputFluid");
+                var fluid = unpackFluidIngredient(call(r, "inputFluid"));
                 if (fluid != null && fluid.amount() > 0) inputs.add(fluid(fluid));
-                outputs = outputs(List.of((ItemStack) call(r, "itemOutput")), (FluidStack) call(r, "fluidOutput"));
+                outputs = outputs(List.of(unpackItemStack(call(r, "itemOutput"))), (FluidStack) call(r, "fluidOutput"));
                 energy = aeEnergyToFE(((Number) call(r, "energy")).longValue(), true);
             } else if (process == CRYSTAL_ASSEMBLER) {
                 for (Object value : (List<?>) call(r, "getInputs")) {
@@ -245,13 +244,13 @@ public final class LargeFactoryRecipes {
                 if (fluid != null) inputs.add(fluid(new SizedFluidIngredient(
                         (net.neoforged.neoforge.fluids.crafting.FluidIngredient) call(fluid, "getIngredient"),
                         ((Number) call(fluid, "getAmount")).intValue())));
-                outputs = outputs(List.of((ItemStack) r.getClass().getField("output").get(r)), FluidStack.EMPTY);
-                // ExtendedAE 2.2.x: 200 progress * 10 AE per progress, before factory multiplier.
-                energy = aeEnergyToFE(2_000, true);
+                outputs = outputs(List.of(unpackItemStack(r.getClass().getField("output").get(r))), FluidStack.EMPTY);
+                long recipeEnergy = readLongField(r, "energy", 2_000L);
+                energy = aeEnergyToFE(recipeEnergy, true);
             } else {
                 if (process == CRYSTAL_PULVERIZER) inputs.add(sized((SizedIngredient) call(r, "input")));
                 else for (Object value : (List<?>) call(r, "required")) inputs.add(sized((SizedIngredient) value));
-                outputs = outputs(List.of((ItemStack) call(r, "result")), FluidStack.EMPTY);
+                outputs = outputs(List.of(unpackItemStack(call(r, "result"))), FluidStack.EMPTY);
                 energy = aeEnergyToFE(((Number) call(r, "energyCost")).longValue(), false);
             }
         }
@@ -300,6 +299,25 @@ public final class LargeFactoryRecipes {
 
     private static Object call(Object receiver, String name) throws ReflectiveOperationException {
         return receiver.getClass().getMethod(name).invoke(receiver);
+    }
+    private static ItemStack unpackItemStack(Object value) {
+        if (value instanceof ItemStack stack) return stack;
+        if (value instanceof net.minecraft.world.item.ItemStackTemplate template) return template.create();
+        return ItemStack.EMPTY;
+    }
+    private static SizedFluidIngredient unpackFluidIngredient(Object value) {
+        if (value instanceof java.util.Optional<?> optional) {
+            return optional.orElse(null) instanceof SizedFluidIngredient sfi ? sfi : null;
+        }
+        return value instanceof SizedFluidIngredient sfi ? sfi : null;
+    }
+    private static long readLongField(Object receiver, String name, long fallback) {
+        try {
+            Object value = receiver.getClass().getField(name).get(receiver);
+            return value instanceof Number n ? n.longValue() : fallback;
+        } catch (ReflectiveOperationException ignored) {
+            return fallback;
+        }
     }
     private static long aeEnergyToFE(long amount, boolean nativeConfigMultiplier) {
         // NeoECO/EAE extract with CONFIG; Crystal Science consumes unmultiplied AE from its own buffer.

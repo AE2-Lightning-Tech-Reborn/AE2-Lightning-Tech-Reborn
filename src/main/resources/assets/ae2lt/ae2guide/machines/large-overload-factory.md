@@ -24,7 +24,6 @@ item_ids:
   - ae2lt:large_factory_integrated_workstation_process_core
   - ae2lt:large_factory_crystal_aggregator_process_core
   - ae2lt:large_factory_crystal_pulverizer_process_core
-  - ae2lt:large_factory_circuit_etcher_process_core
   - ae2lt:large_factory_crystal_assembler_process_core
 ---
 
@@ -118,7 +117,7 @@ Ordinary T1–T4 factories run all [Overload Processing Factory](overload-proces
 </OptionalSection>
 
 <OptionalSection modId="ae2cs">
-* **AE2 Crystal Science**: Insert <ItemLink id="ae2lt:large_factory_crystal_aggregator_process_core" />, <ItemLink id="ae2lt:large_factory_crystal_pulverizer_process_core" />, or <ItemLink id="ae2lt:large_factory_circuit_etcher_process_core" /> for Crystal Aggregator, Crystal Pulverizer, and Circuit Etcher recipes.
+* **AE2 Crystal Science**: Insert <ItemLink id="ae2lt:large_factory_crystal_aggregator_process_core" /> or <ItemLink id="ae2lt:large_factory_crystal_pulverizer_process_core" /> for Crystal Aggregator and Crystal Pulverizer recipes.
 </OptionalSection>
 
 <OptionalSection modId="extendedae">

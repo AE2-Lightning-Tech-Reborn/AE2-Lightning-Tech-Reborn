@@ -943,7 +943,6 @@
   "item.ae2lt.large_factory_integrated_workstation_process_core": "ECO統合ワークステーション工程コア",
   "item.ae2lt.large_factory_crystal_aggregator_process_core": "クリスタル凝集工程コア",
   "item.ae2lt.large_factory_crystal_pulverizer_process_core": "クリスタル粉砕工程コア",
-  "item.ae2lt.large_factory_circuit_etcher_process_core": "回路エッチング工程コア",
   "item.ae2lt.large_factory_crystal_assembler_process_core": "クリスタル組立工程コア",
   "item.ae2lt.large_factory_recovery_capsule": "大型工場リソース回収カプセル",
   "ae2lt.large_factory.mode": "ハッチモード",
