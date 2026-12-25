@@ -85,7 +85,7 @@ public final class LargeFactoryDisplayRecipes {
         // 2. Built-in process-core & firmament recipes + external RecipeType adapters.
         var processByType = new IdentityHashMap<RecipeType<?>, LargeFactoryRecipeAccess.Process>();
         for (var process : LargeFactoryRecipeAccess.Process.values()) {
-            if (process.base()) continue;
+            if (process.base() || !LargeFactoryProcessRegistry.isRegistered(process.type())) continue;
             var type = BuiltInRegistries.RECIPE_TYPE.get(process.type());
             if (type != null) processByType.put(type, process);
         }
@@ -208,7 +208,6 @@ public final class LargeFactoryDisplayRecipes {
             String expected = switch (process) {
                 case CRYSTAL_AGGREGATOR -> "io.github.lounode.ae2cs.common.recipe.crystal_aggregator.CrystalAggregatorRecipe";
                 case CRYSTAL_PULVERIZER -> "io.github.lounode.ae2cs.common.recipe.crystal_pulverizer.CrystalPulverizerRecipe";
-                case CIRCUIT_ETCHER -> "io.github.lounode.ae2cs.common.recipe.circuit_etcher.CircuitEtcherRecipe";
                 default -> "";
             };
             if (!r.getClass().getName().equals(expected)) {

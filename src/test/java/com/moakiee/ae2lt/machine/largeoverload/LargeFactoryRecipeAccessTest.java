@@ -23,20 +23,39 @@ class LargeFactoryRecipeAccessTest {
 
     @Test
     void unlockingOneCrystalProcessDoesNotUnlockOtherProcessesFromTheSameMod() {
+        var nativeAccess = new LargeFactoryRecipeAccess(LargeFactoryComponent.CORE_T2, Set.of(SIMULATION));
+        assertTrue(nativeAccess.allows(SIMULATION.type()));
+        assertFalse(nativeAccess.allows(ASSEMBLY.type()));
+        assertFalse(nativeAccess.allows(CATALYZER.type()));
+
         var access = new LargeFactoryRecipeAccess(LargeFactoryComponent.CORE_T2, Set.of(CRYSTAL_AGGREGATOR));
-        assertTrue(access.allows(CRYSTAL_AGGREGATOR.type()));
+        assertEquals(CRYSTAL_AGGREGATOR.enabled(), access.allows(CRYSTAL_AGGREGATOR.type()));
         assertFalse(access.allows(CRYSTAL_PULVERIZER.type()));
-        assertFalse(access.allows(CIRCUIT_ETCHER.type()));
         assertFalse(access.allows(new ResourceLocation("ae2cs:unknown_recipe")));
     }
 
     @Test
     void permissionUsesSourceTypeAndNeverModNamespaceOrOutputOwnership() {
-        var access = new LargeFactoryRecipeAccess(LargeFactoryComponent.CORE_T1, Set.of(CIRCUIT_ETCHER));
-        assertTrue(access.allows(new ResourceLocation("ae2cs:circuit_etcher_recipe")));
+        var access = new LargeFactoryRecipeAccess(LargeFactoryComponent.CORE_T1, Set.of(CRYSTAL_AGGREGATOR));
+        assertEquals(CRYSTAL_AGGREGATOR.enabled(), access.allows(new ResourceLocation("ae2cs:crystal_aggregator_recipe")));
         assertTrue(access.allows(new ResourceLocation("advanced_ae:reaction")));
         assertFalse(access.allows(new ResourceLocation("ae2cs:cutter")));
         assertFalse(access.allows(new ResourceLocation("neoecoae:integrated_working_station")));
+    }
+
+    @Test
+    void addonProcessCoresRequireTheirAddonMod() {
+        assertTrue(SIMULATION.enabled(mod -> false));
+        assertTrue(ASSEMBLY.enabled(mod -> false));
+        assertTrue(CATALYZER.enabled(mod -> false));
+        assertFalse(INTEGRATED_WORKSTATION.enabled(mod -> false));
+        assertTrue(INTEGRATED_WORKSTATION.enabled("neoecoae"::equals));
+        assertFalse(CRYSTAL_AGGREGATOR.enabled(mod -> false));
+        assertTrue(CRYSTAL_AGGREGATOR.enabled("ae2cs"::equals));
+        assertFalse(CRYSTAL_PULVERIZER.enabled(mod -> false));
+        assertTrue(CRYSTAL_PULVERIZER.enabled("ae2cs"::equals));
+        assertTrue(OVERLOAD.enabled(mod -> false));
+        assertTrue(FIRMAMENT.enabled(mod -> false));
     }
 
     @Test

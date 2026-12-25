@@ -31,6 +31,9 @@ public final class LargeFactoryConfig {
     public static int tier(LargeFactoryComponent core) {
         return switch (core) { case CORE_T2 -> 1; case CORE_T3 -> 2; case CORE_T4 -> 3; default -> 0; };
     }
+    public static int crystalBatchSize(LargeFactoryComponent core) {
+        return 32 << tier(core);
+    }
     public static long operations(LargeFactoryComponent core) {
         if (core == LargeFactoryComponent.FIRMAMENT_CORE) return LargeFactoryOperationBudget.FIRMAMENT_OPERATIONS_PER_TICK;
         long configured = OPERATIONS.get(tier(core)).get();

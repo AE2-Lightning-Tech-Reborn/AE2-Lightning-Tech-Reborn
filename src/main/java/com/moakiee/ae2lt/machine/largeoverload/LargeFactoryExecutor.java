@@ -76,7 +76,9 @@ public final class LargeFactoryExecutor {
         // scaling; only larger batches need per-key multiplication limits.
         if (copies > 1) {
             for (long amount : inputs.values()) copies = Math.min(copies, Long.MAX_VALUE / amount);
-            for (long amount : entry.outputs.values()) copies = Math.min(copies, Long.MAX_VALUE / amount);
+            long portions = hatch.passive() && entry.virtualRecipe != null
+                    ? LargeFactoryConfig.crystalBatchSize(controller.core()) : 1;
+            for (long amount : entry.outputs.values()) copies = Math.min(copies, Long.MAX_VALUE / amount / portions);
         }
         long energy;
         try { energy = LargeFactoryConfig.energy(recipe); }
@@ -301,6 +303,9 @@ public final class LargeFactoryExecutor {
             long scaledSingleOut = 0L;
             Map<AEKey, Long> outputs = null;
             Map<AEKey, Long> after = null;
+            long outputCopies = passive && entry.virtualRecipe != null
+                    ? Math.multiplyExact(quote.copies(), LargeFactoryConfig.crystalBatchSize(controller.core()))
+                    : quote.copies();
             // Fast path when passive account holds exactly the single scaled input and produces a single output.
             if (passive && entry.singleOutputKey != null && inputs.size() == 1 && account.resources.size() == 1) {
                 var inEntry = inputs.entrySet().iterator().next();
@@ -308,11 +313,11 @@ public final class LargeFactoryExecutor {
                 long requiredIn = Math.multiplyExact(inEntry.getValue(), quote.copies());
                 if (ownedEntry.getKey().equals(inEntry.getKey()) && ownedEntry.getValue() == requiredIn) {
                     singleOutKey = entry.singleOutputKey;
-                    scaledSingleOut = Math.multiplyExact(entry.singleOutputAmount, quote.copies());
+                    scaledSingleOut = Math.multiplyExact(entry.singleOutputAmount, outputCopies);
                 }
             }
             if (singleOutKey == null) {
-                outputs = LargeFactoryAmounts.scale(entry.outputs, quote.copies());
+                outputs = LargeFactoryAmounts.scale(entry.outputs, outputCopies);
                 var consumedInputs = passive ? LargeFactoryAmounts.scale(inputs, quote.copies()) : Map.<AEKey, Long>of();
                 // Check future resource amounts before making any new withdrawals.
                 // Active dispatch requires an empty account. Its post-commit resources are exactly

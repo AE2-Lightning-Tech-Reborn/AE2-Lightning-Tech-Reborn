@@ -24,7 +24,6 @@ item_ids:
   - ae2lt:large_factory_integrated_workstation_process_core
   - ae2lt:large_factory_crystal_aggregator_process_core
   - ae2lt:large_factory_crystal_pulverizer_process_core
-  - ae2lt:large_factory_circuit_etcher_process_core
 ---
 
 # 大型过载处理工厂
@@ -112,7 +111,6 @@ item_ids:
 
 * **NeoECO AE**：放入 <ItemLink id="ae2lt:large_factory_integrated_workstation_process_core" /> 开放集成工作站配方。
 
-* **AE2 Crystal Science**：分别放入 <ItemLink id="ae2lt:large_factory_crystal_aggregator_process_core" />、<ItemLink id="ae2lt:large_factory_crystal_pulverizer_process_core" />、<ItemLink id="ae2lt:large_factory_circuit_etcher_process_core" /> 开放晶体聚合、晶体粉碎与电路蚀刻配方。
 
 
 

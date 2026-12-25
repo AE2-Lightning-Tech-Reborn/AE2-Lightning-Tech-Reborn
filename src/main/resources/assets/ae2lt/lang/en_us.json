@@ -1741,7 +1741,6 @@
   "item.ae2lt.large_factory_integrated_workstation_process_core": "ECO Integrated Workstation Process Core",
   "item.ae2lt.large_factory_crystal_aggregator_process_core": "Crystal Aggregation Process Core",
   "item.ae2lt.large_factory_crystal_pulverizer_process_core": "Crystal Pulverizing Process Core",
-  "item.ae2lt.large_factory_circuit_etcher_process_core": "Circuit Etching Process Core",
   "item.ae2lt.large_factory_recovery_capsule": "Large Factory Resource Recovery Capsule",
   "ae2lt.large_factory.mode": "Mode",
   "ae2lt.large_factory.active": "On demand",

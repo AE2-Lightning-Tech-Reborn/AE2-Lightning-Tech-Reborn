@@ -41,7 +41,7 @@ public final class LargeFactoryRegistration {
             PARTS.put(component, block);
             ITEMS.register(name, () -> new BlockItem(block.get(), new Item.Properties()));
         }
-        for (var process : LargeFactoryRecipeAccess.Process.values()) if (!process.base() && process != LargeFactoryRecipeAccess.Process.FIRMAMENT) {
+        for (var process : LargeFactoryRecipeAccess.Process.values()) if (process.hasProcessCore() && process.enabled()) {
             PROCESS_CORES.put(process, ITEMS.register("large_factory_" + process.name().toLowerCase(java.util.Locale.ROOT) + "_process_core",
                     () -> new Item(new Item.Properties().stacksTo(1))));
         }
