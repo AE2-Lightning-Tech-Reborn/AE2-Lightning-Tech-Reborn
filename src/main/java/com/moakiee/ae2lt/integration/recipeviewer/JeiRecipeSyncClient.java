@@ -23,6 +23,7 @@ public final class JeiRecipeSyncClient {
     @SubscribeEvent
     public static void received(RecipesReceivedEvent event) {
         recipes = event.getRecipeMap();
+        com.moakiee.ae2lt.arc.recipe.ArcRecipeIndex.setClientRecipes(recipes);
         if (ModList.get().isLoaded("jei")) {
             com.moakiee.ae2lt.integration.jei.JEIPlugin.onRecipesChanged();
         }
@@ -31,6 +32,7 @@ public final class JeiRecipeSyncClient {
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
         recipes = RecipeMap.EMPTY;
+        com.moakiee.ae2lt.arc.recipe.ArcRecipeIndex.setClientRecipes(recipes);
         if (ModList.get().isLoaded("jei")) {
             com.moakiee.ae2lt.integration.jei.JEIPlugin.onRecipesChanged();
         }

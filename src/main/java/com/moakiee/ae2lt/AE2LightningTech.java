@@ -356,6 +356,9 @@ public class AE2LightningTech {
                         output.accept(ModItems.RAILGUN_MODULE_OVERLOAD_EXECUTION);
                         output.accept(ModItems.RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION);
 
+                        // 世界电弧加工（v4）
+                        com.moakiee.ae2lt.arc.ArcRegistration.populateCreativeTab(output);
+
                         // Fumo 收藏品
                         output.accept(ModFumos.MOAKIEE_FUMO_ITEM.get());
                         output.accept(ModFumos.CYSTRYSU_FUMO_ITEM.get());
@@ -377,6 +380,7 @@ public class AE2LightningTech {
         LegacyRegistryAliases.register();
         ModBlocks.BLOCKS.register(modEventBus);
         com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRegistration.register(modEventBus);
+        com.moakiee.ae2lt.arc.ArcRegistration.register(modEventBus);
         ModBlockEntities.BLOCK_ENTITY_TYPES.register(modEventBus);
         ModEntities.ENTITY_TYPES.register(modEventBus);
         ModItems.ITEMS.register(modEventBus);
