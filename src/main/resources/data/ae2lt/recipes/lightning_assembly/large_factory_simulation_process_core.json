@@ -1,9 +1,4 @@
 {
-  "conditions": [
-    {
-      "type": "forge:false"
-    }
-  ],
   "type": "ae2lt:lightning_assembly",
   "priority": 0,
   "inputs": [
@@ -15,13 +10,19 @@
     },
     {
       "ingredient": {
-        "item": "ae2lt:lightning_collapse_matrix"
+        "item": "ae2lt:firmament_arc_core_block"
       },
       "count": 4
     },
     {
       "ingredient": {
-        "item": "ae2lt:entangled_topological_lattice"
+        "item": "ae2lt:phase_core_block"
+      },
+      "count": 8
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:lightning_collapse_matrix"
       },
       "count": 2
     },
@@ -33,9 +34,9 @@
     },
     {
       "ingredient": {
-        "item": "ae2lt:overload_processor"
+        "item": "ae2lt:entangled_topological_lattice"
       },
-      "count": 128
+      "count": 1
     },
     {
       "ingredient": {
@@ -48,7 +49,7 @@
     "id": "ae2lt:large_factory_simulation_process_core",
     "count": 1
   },
-  "totalEnergy": 64000000,
-  "lightningCost": 512,
+  "totalEnergy": 48000000,
+  "lightningCost": 384,
   "lightningTier": "extreme_high_voltage"
 }

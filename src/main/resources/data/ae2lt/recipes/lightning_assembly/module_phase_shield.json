@@ -18,32 +18,32 @@
       "ingredient": {
         "item": "ae2lt:entangled_topological_lattice"
       },
-      "count": 16
+      "count": 12
     },
     {
       "ingredient": {
         "item": "ae2lt:lightning_collapse_matrix"
       },
-      "count": 16
+      "count": 12
     },
     {
       "ingredient": {
         "item": "minecraft:amethyst_shard"
       },
-      "count": 512
+      "count": 256
     },
     {
       "ingredient": {
         "item": "minecraft:shulker_shell"
       },
-      "count": 256
+      "count": 128
     }
   ],
   "result": {
     "id": "ae2lt:module_phase_shield",
     "count": 1
   },
-  "totalEnergy": 64000000,
-  "lightningCost": 256,
+  "totalEnergy": 48000000,
+  "lightningCost": 512,
   "lightningTier": "extreme_high_voltage"
 }

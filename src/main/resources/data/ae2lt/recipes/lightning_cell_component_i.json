@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "BCB",
+    "ABA"
+  ],
+  "key": {
+    "A": {
+      "item": "minecraft:redstone"
+    },
+    "B": {
+      "item": "ae2lt:overload_crystal"
+    },
+    "C": {
+      "item": "ae2lt:overload_processor"
+    }
+  },
+  "result": {
+    "item": "ae2lt:lightning_cell_component_i",
+    "count": 1
+  }
+}

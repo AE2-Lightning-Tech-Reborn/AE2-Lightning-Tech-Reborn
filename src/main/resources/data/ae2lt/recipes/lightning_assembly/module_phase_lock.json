@@ -12,7 +12,7 @@
       "ingredient": {
         "item": "ae2lt:entangled_topological_lattice"
       },
-      "count": 16
+      "count": 8
     },
     {
       "ingredient": {
@@ -24,13 +24,13 @@
       "ingredient": {
         "item": "minecraft:lodestone"
       },
-      "count": 64
+      "count": 32
     },
     {
       "ingredient": {
         "item": "minecraft:respawn_anchor"
       },
-      "count": 64
+      "count": 32
     },
     {
       "ingredient": {
@@ -43,7 +43,7 @@
     "id": "ae2lt:module_phase_lock",
     "count": 1
   },
-  "totalEnergy": 112000000,
-  "lightningCost": 2048,
+  "totalEnergy": 48000000,
+  "lightningCost": 512,
   "lightningTier": "extreme_high_voltage"
 }

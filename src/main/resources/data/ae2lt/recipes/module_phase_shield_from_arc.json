@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "BCB",
+    "DBE"
+  ],
+  "key": {
+    "A": {
+      "item": "ae2lt:firmament_arc_core_block"
+    },
+    "B": {
+      "item": "ae2lt:lightning_collapse_matrix"
+    },
+    "C": {
+      "item": "ae2lt:module_matrix_shield"
+    },
+    "D": {
+      "item": "ae2lt:overload_module_base"
+    },
+    "E": {
+      "item": "minecraft:shield"
+    }
+  },
+  "result": {
+    "item": "ae2lt:module_phase_shield",
+    "count": 1
+  }
+}

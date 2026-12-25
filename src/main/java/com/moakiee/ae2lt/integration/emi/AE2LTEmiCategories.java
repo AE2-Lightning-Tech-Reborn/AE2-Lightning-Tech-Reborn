@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.integration.emi;
 
 import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.arc.ArcRegistration;
 import com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryDisplayRecipes;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryComponent;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRegistration;
@@ -38,6 +39,8 @@ final class AE2LTEmiCategories {
     static final EmiRecipeCategory LARGE_OVERLOAD_FACTORY = category(
             "large_overload_factory",
             EmiStack.of(LargeFactoryRegistration.block(LargeFactoryComponent.CONTROLLER)));
+    static final EmiRecipeCategory ARC_PROCESSING = category(
+            "arc_processing", EmiStack.of(ArcRegistration.ARC_DISCHARGER.get()));
 
     private AE2LTEmiCategories() {
     }
@@ -54,6 +57,9 @@ final class AE2LTEmiCategories {
         addCategory(registry, FIRMAMENT_CONVERSION, new ItemStack(ModBlocks.FIRMAMENT_CONVERSION_CORE.get()));
         addCategory(registry, LARGE_OVERLOAD_FACTORY,
                 new ItemStack(LargeFactoryRegistration.block(LargeFactoryComponent.CONTROLLER)));
+        addCategory(registry, ARC_PROCESSING,
+                new ItemStack(ArcRegistration.ARC_DISCHARGER.get()),
+                new ItemStack(ArcRegistration.ARC_ANALYZER.get()));
 
         EmiOverloadGrowthRecipe.registerAll(registry);
         EmiTeslaCoilRecipe.registerAll(registry);
@@ -79,6 +85,8 @@ final class AE2LTEmiCategories {
                 });
         RecipeManagerByTypeAccess.byType(recipeManager, ModRecipeTypes.FIRMAMENT_CONVERSION_TYPE.get())
                 .forEach((id, recipe) -> registry.addRecipe(new EmiFirmamentConversionRecipe(id, recipe)));
+        RecipeManagerByTypeAccess.byType(recipeManager, ModRecipeTypes.ARC_PROCESSING_TYPE.get())
+                .forEach((id, recipe) -> registry.addRecipe(new EmiArcProcessingRecipe(id, recipe)));
         // Defer large-factory EMI recipe construction until all EmiPlugin#register calls have finished,
         // so AE2 and addon EmiStackConverters (e.g. Applied Mekanistics chemicals) are registered first.
         registry.addDeferredRecipes(consumer ->

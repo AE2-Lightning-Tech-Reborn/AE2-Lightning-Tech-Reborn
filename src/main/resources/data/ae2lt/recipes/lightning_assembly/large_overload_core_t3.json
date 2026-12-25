@@ -1,9 +1,4 @@
 {
-  "conditions": [
-    {
-      "type": "forge:false"
-    }
-  ],
   "type": "ae2lt:lightning_assembly",
   "priority": 0,
   "inputs": [
@@ -33,9 +28,15 @@
     },
     {
       "ingredient": {
+        "item": "ae2lt:celestial_singularity_core_block"
+      },
+      "count": 16
+    },
+    {
+      "ingredient": {
         "item": "ae2lt:lightning_collapse_matrix"
       },
-      "count": 64
+      "count": 96
     },
     {
       "ingredient": {
@@ -47,19 +48,13 @@
       "ingredient": {
         "item": "ae2lt:firmament_superconducting_wire"
       },
-      "count": 128
+      "count": 64
     },
     {
       "ingredient": {
         "item": "ae2lt:floating_matter"
       },
       "count": 32
-    },
-    {
-      "ingredient": {
-        "item": "ae2lt:overload_machine_frame"
-      },
-      "count": 512
     }
   ],
   "result": {

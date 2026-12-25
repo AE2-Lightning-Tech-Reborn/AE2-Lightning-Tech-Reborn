@@ -1,9 +1,4 @@
 {
-  "conditions": [
-    {
-      "type": "forge:false"
-    }
-  ],
   "type": "ae2lt:lightning_assembly",
   "priority": 0,
   "inputs": [
@@ -35,26 +30,20 @@
       "ingredient": {
         "item": "ae2lt:entangled_topological_lattice"
       },
-      "count": 2
+      "count": 1
     },
     {
       "ingredient": {
         "item": "ae2lt:lightning_collapse_matrix"
       },
-      "count": 2
-    },
-    {
-      "ingredient": {
-        "item": "ae2lt:firmament_alloy_ingot"
-      },
-      "count": 16
+      "count": 1
     }
   ],
   "result": {
     "id": "ae2lt:large_overload_process_core_hatch",
     "count": 1
   },
-  "totalEnergy": 48000000,
-  "lightningCost": 384,
+  "totalEnergy": 32000000,
+  "lightningCost": 256,
   "lightningTier": "extreme_high_voltage"
 }

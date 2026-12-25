@@ -36,7 +36,7 @@ Because the cost is already steep, you typically schedule this alongside your Ov
 The Lightning Collapse Matrix is **not consumed** during processing, but it must stay in the matrix slot:
 
 * [Lightning Simulation Room](../machines/lightning-simulation-chamber.md) / [Lightning Assembly Chamber](../machines/lightning-assembly-chamber.md) — with a matrix installed, some recipes that would normally require **Extreme High Voltage Lightning** can be fulfilled by consuming several times the amount of **High Voltage Lightning** instead.
-* [Tesla Coil](../lightning/tesla-coil.md) — Extreme High Voltage mode requires a matrix in the slot; without one, HV cannot be upconverted to EHV.
+* [Tesla Coil](../lightning/tesla-coil.md) — accepts up to 8 matrices; Extreme High Voltage mode steps up at most the square of the matrix count per batch, up to 64 EHV.
 * [Crystal Catalyzer](../machines/crystal-catalyzer.md) — applies in both Crystal Mode and Dust Mode; with a matrix installed, post-parallel per-operation output is increased to **4×**.
 * [Overload Processing Factory](../machines/overload-processing-factory.md) — multi-matrix parallelism: each additional matrix unlocks another tier of parallelism (up to 32 matrices in the slot, 8 parallel operations per matrix by default).
 

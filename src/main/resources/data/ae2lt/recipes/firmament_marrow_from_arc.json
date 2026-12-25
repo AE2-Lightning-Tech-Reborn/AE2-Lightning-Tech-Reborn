@@ -1,0 +1,40 @@
+{
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "apotheosis"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "EFE"
+  ],
+  "key": {
+    "A": {
+      "item": "ae2lt:firmament_arc_core_block"
+    },
+    "B": {
+      "item": "apotheosis:mythic_material"
+    },
+    "C": {
+      "item": "apotheosis:sigil_of_enhancement"
+    },
+    "D": {
+      "type": "forge:partial_nbt",
+      "item": "apotheosis:gem",
+      "nbt": "{gem:\"apotheosis:core/breach\",affix_data:{rarity:\"apotheosis:mythic\"}}"
+    },
+    "E": {
+      "item": "apotheosis:gem_fused_slate"
+    },
+    "F": {
+      "item": "ae2lt:lightning_collapse_matrix"
+    }
+  },
+  "result": {
+    "item": "ae2lt:firmament_marrow",
+    "count": 4
+  }
+}

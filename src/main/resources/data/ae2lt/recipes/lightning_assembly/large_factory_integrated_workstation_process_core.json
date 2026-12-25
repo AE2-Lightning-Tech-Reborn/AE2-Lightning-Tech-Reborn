@@ -1,9 +1,6 @@
 {
   "conditions": [
     {
-      "type": "forge:false"
-    },
-    {
       "type": "forge:mod_loaded",
       "modid": "neoecoae"
     }
@@ -14,6 +11,36 @@
     {
       "ingredient": {
         "item": "neoecoae:integrated_working_station"
+      },
+      "count": 24
+    },
+    {
+      "ingredient": {
+        "item": "neoecoae:crafting_parallel_core_l9"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "neoecoae:black_tungsten_alloy_casing"
+      },
+      "count": 12
+    },
+    {
+      "ingredient": {
+        "item": "neoecoae:energized_superconductive_block"
+      },
+      "count": 12
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:firmament_arc_core_block"
+      },
+      "count": 8
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:phase_core_block"
       },
       "count": 16
     },
@@ -31,19 +58,7 @@
     },
     {
       "ingredient": {
-        "item": "ae2lt:ultimate_overload_core"
-      },
-      "count": 8
-    },
-    {
-      "ingredient": {
-        "item": "ae2lt:overload_processor"
-      },
-      "count": 128
-    },
-    {
-      "ingredient": {
-        "item": "ae2lt:firmament_alloy_ingot"
+        "item": "ae2lt:firmament_superconducting_wire"
       },
       "count": 16
     }
@@ -52,7 +67,7 @@
     "id": "ae2lt:large_factory_integrated_workstation_process_core",
     "count": 1
   },
-  "totalEnergy": 64000000,
-  "lightningCost": 512,
+  "totalEnergy": 96000000,
+  "lightningCost": 1024,
   "lightningTier": "extreme_high_voltage"
 }

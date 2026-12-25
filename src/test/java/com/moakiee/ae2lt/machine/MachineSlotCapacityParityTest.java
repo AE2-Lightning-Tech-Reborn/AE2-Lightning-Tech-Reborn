@@ -22,7 +22,9 @@ class MachineSlotCapacityParityTest {
         assertContains("lightningcollector/LightningCollectorInventory.java", "return 1;");
 
         assertContains("teslacoil/TeslaCoilInventory.java", "DUST_SLOT_LIMIT = 1024");
-        assertContains("teslacoil/TeslaCoilInventory.java", "slot == SLOT_MATRIX ? 1 : DUST_SLOT_LIMIT");
+        assertContains("teslacoil/TeslaCoilBatch.java", "MATRIX_LIMIT = 8");
+        assertContains("teslacoil/TeslaCoilInventory.java",
+                "slot == SLOT_MATRIX ? TeslaCoilBatch.MATRIX_LIMIT : DUST_SLOT_LIMIT");
 
         assertContains("lightningchamber/LightningSimulationChamberInventory.java", "LARGE_SLOT_LIMIT = 8192");
         assertContains("lightningchamber/LightningSimulationChamberInventory.java", "MATRIX_SLOT_LIMIT = 1");

@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "ACA"
+  ],
+  "key": {
+    "A": {
+      "item": "ae2:sky_dust"
+    },
+    "B": {
+      "item": "ae2lt:overload_processor"
+    },
+    "C": {
+      "item": "ae2lt:lightning_cell_component_iv"
+    },
+    "D": {
+      "item": "ae2:quartz_vibrant_glass"
+    }
+  },
+  "result": {
+    "item": "ae2lt:lightning_cell_component_v",
+    "count": 1
+  }
+}

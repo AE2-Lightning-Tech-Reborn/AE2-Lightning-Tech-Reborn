@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "DED",
+    "C C"
+  ],
+  "key": {
+    "A": {
+      "item": "ae2lt:overload_crystal"
+    },
+    "B": {
+      "item": "ae2:quartz_glass"
+    },
+    "C": {
+      "item": "ae2lt:overload_alloy"
+    },
+    "D": {
+      "item": "minecraft:copper_ingot"
+    },
+    "E": {
+      "item": "minecraft:redstone"
+    }
+  },
+  "result": {
+    "item": "ae2lt:arc_analyzer",
+    "count": 1
+  }
+}

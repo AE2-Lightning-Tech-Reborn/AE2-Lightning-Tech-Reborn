@@ -1,9 +1,4 @@
 {
-  "conditions": [
-    {
-      "type": "forge:false"
-    }
-  ],
   "type": "ae2lt:lightning_assembly",
   "priority": 0,
   "inputs": [
@@ -27,37 +22,37 @@
     },
     {
       "ingredient": {
-        "item": "ae2lt:lightning_collapse_matrix"
-      },
-      "count": 24
-    },
-    {
-      "ingredient": {
-        "item": "ae2lt:entangled_topological_lattice"
-      },
-      "count": 16
-    },
-    {
-      "ingredient": {
-        "item": "ae2lt:bulk_lightning_cell_component"
-      },
-      "count": 4
-    },
-    {
-      "ingredient": {
-        "item": "ae2lt:firmament_alloy_ingot"
-      },
-      "count": 128
-    },
-    {
-      "ingredient": {
-        "item": "ae2lt:firmament_superconducting_wire"
+        "item": "ae2lt:firmament_arc_core_block"
       },
       "count": 32
     },
     {
       "ingredient": {
-        "item": "ae2lt:overload_module_base"
+        "item": "ae2lt:phase_core_block"
+      },
+      "count": 32
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:lightning_collapse_matrix"
+      },
+      "count": 64
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:entangled_topological_lattice"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:bulk_lightning_cell_component"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:firmament_superconducting_wire"
       },
       "count": 16
     }
@@ -67,6 +62,6 @@
     "count": 1
   },
   "totalEnergy": 128000000,
-  "lightningCost": 4096,
+  "lightningCost": 2048,
   "lightningTier": "extreme_high_voltage"
 }

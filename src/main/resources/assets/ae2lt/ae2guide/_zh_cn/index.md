@@ -14,10 +14,18 @@ AE2 闪电科技（AE2 Lightning Tech）~~雷霆科技~~是 Applied Energistics 
 * 使用闪电驱动多种高级加工机器，生产过载合金、过载处理器、闪电坍缩矩阵等新材料
 * 通过过载控制器、过载线缆、过载样板供应器与过载 ME 接口，扩展 ME 网络的频道容量与管理范围
 
+## 科技进度
+
+1. **量子前**可先搭建[电弧产线](arc-processing/getting-started.md)，也可先发展[拓扑晶格](machines/overload-processing-factory.md)。
+2. **量子阶段**的大部分设备可任选一条路线，两条路线也能混用。
+3. **过载阶段**需要两条产线协作。主核心和装备可在建成大型工厂 T3 前取得。
+4. **多维阶段**的部件由创造模式或整合包提供。
+
 ## 内容导航
 
 * [入门指南](getting-started.md) — 从第一块过载水晶到第一条闪电产线
 * [闪电系统](lightning/lightning-index.md) — 闪电的产生、存储与消耗
+* [世界电弧加工](arc-processing/arc-index.md) — 开放空间三维高压电弧物理、T1–T5 相变材料、折弧棱镜与电弧分析仪
 * [加工机器](machines/machines-index.md) — 闪电模拟室、闪电装配室、过载处理工厂、大型过载处理工厂等
 * [材料与物品](materials/materials-index.md) — 过载水晶、合金、处理器与其他关键材料
 * [天枢物质扭曲矩阵](matrix/matrix-index.md) — 大规模并行合成、样板仓与可调核心阵列

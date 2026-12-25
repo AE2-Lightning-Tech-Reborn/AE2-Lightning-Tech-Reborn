@@ -3,19 +3,28 @@
   "priority": 0,
   "inputs": [
     {
-      "ingredient": { "item": "ae2lt:overload_processor" },
+      "ingredient": {
+        "item": "ae2lt:overload_processor"
+      },
       "count": 32
     },
     {
-      "ingredient": { "tag": "forge:ingots/overload_alloy" },
+      "ingredient": {
+        "item": "ae2lt:overload_alloy"
+      },
       "count": 32
     },
     {
-      "ingredient": { "item": "ae2lt:overload_crystal_block" },
-      "count": 16
+      "ingredient": {
+        "item": "ae2:charger"
+      },
+      "count": 4
     }
   ],
-  "result": { "id": "ae2lt:lightning_simulation_room", "count": 1 },
+  "result": {
+    "id": "ae2lt:lightning_simulation_room",
+    "count": 1
+  },
   "totalEnergy": 1000000,
   "lightningCost": 4,
   "lightningTier": "high_voltage"

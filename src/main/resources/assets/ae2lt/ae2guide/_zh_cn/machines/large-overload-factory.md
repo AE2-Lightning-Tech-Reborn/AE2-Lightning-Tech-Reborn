@@ -32,6 +32,8 @@ item_ids:
 
 **大型过载处理工厂**是固定 **3×3×3** 的多方块加工设备，能够在原料、能源与闪电满足时瞬时完成整批加工，用于大后期集中承载大规模产线。中央核心决定整机共享的处理上限与运行模式（普通过载加工或苍穹转换专用），背面九格用于自由装配功能仓室。
 
+T1 工厂可以走晶格或电弧路线。升级到 T2 或扩展工艺种类时，两条产线都要用到。
+
 ## 结构与搭建
 
 控制器位于正面正中，中央核心紧贴控制器正后方，整个背面 3×3 均为功能仓位（支持四个水平朝向）。
@@ -110,6 +112,8 @@ item_ids:
 * **AdvancedAE**：兼容的反应仓配方自动归入普通工厂的基础范围，无需工艺核心。
 
 * **NeoECO AE**：放入 <ItemLink id="ae2lt:large_factory_integrated_workstation_process_core" /> 开放集成工作站配方。
+
+* 安装 **AE2 Crystal Science** 后，<ItemLink id="ae2lt:large_factory_crystal_aggregator_process_core" /> 解锁晶体聚合配方，<ItemLink id="ae2lt:large_factory_crystal_pulverizer_process_core" /> 解锁晶体粉碎配方。
 
 
 

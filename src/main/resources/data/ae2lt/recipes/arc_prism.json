@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "  A",
+    " BA",
+    "BCA"
+  ],
+  "key": {
+    "A": {
+      "item": "ae2:quartz_vibrant_glass"
+    },
+    "B": {
+      "item": "ae2lt:ionized_alloy_block"
+    },
+    "C": {
+      "item": "ae2lt:phase_crystal_block"
+    }
+  },
+  "result": {
+    "item": "ae2lt:arc_prism",
+    "count": 4
+  }
+}

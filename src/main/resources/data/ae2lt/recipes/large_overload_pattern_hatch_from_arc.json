@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "key": {
+    "A": {
+      "item": "ae2lt:ionized_alloy_block"
+    },
+    "B": {
+      "item": "ae2lt:overloaded_pattern_provider"
+    },
+    "C": {
+      "item": "ae2lt:phase_crystal_block"
+    },
+    "D": {
+      "item": "ae2lt:large_overload_casing"
+    },
+    "E": {
+      "item": "ae2lt:ultimate_overload_core"
+    }
+  },
+  "result": {
+    "item": "ae2lt:large_overload_pattern_hatch",
+    "count": 1
+  }
+}

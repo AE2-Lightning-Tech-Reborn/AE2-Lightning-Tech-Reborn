@@ -51,7 +51,7 @@ Typical transmutation outputs include:
 
 * **Overload Alloy**, **Overload Circuit Board**, **Overload Inscriber Press** and other basic materials
 * **Lightning Collector**, **Lightning Simulation Room** and the first wave of machines
-* **Electro-Chime Crystal** and **Lightning Storage Cell I**, the starter items for the Lightning system
+* **Electro-Chime Crystal**, a starter material for the Lightning system (assemble **Lightning Storage Cell I** at a crafting table)
 
 There are two ways to trigger lightning transmutation:
 

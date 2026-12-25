@@ -15,6 +15,8 @@ item_ids:
 
 The **Overload Processing Factory** is the primary bulk processing machine in AE2 Lightning Tech, supporting combined item and fluid I/O alongside multi-matrix parallel scaling. For the multiblock version with independent ME processing hatches, see the [Large Overload Processing Factory](large-overload-factory.md).
 
+Topological Lattices progress from Basic to Dense, Entangled and Hyperdimensional. Entangled Lattices unlock [advanced arc devices](../arc-processing/advanced-and-automation.md) before your first discharge.
+
 ## Slots and Capacity
 
 | Slot / Component | Capacity | Notes |

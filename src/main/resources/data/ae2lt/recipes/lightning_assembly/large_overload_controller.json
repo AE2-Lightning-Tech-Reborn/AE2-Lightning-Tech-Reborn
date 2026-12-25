@@ -1,9 +1,4 @@
 {
-  "conditions": [
-    {
-      "type": "forge:false"
-    }
-  ],
   "type": "ae2lt:lightning_assembly",
   "priority": 0,
   "inputs": [
@@ -47,7 +42,7 @@
       "ingredient": {
         "item": "ae2lt:entangled_topological_lattice"
       },
-      "count": 2
+      "count": 4
     },
     {
       "ingredient": {

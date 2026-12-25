@@ -3,47 +3,65 @@
   "priority": 0,
   "inputs": [
     {
-      "ingredient": { "item": "ae2lt:tianshu_quantum_main_core" },
+      "ingredient": {
+        "item": "ae2lt:tianshu_quantum_main_core"
+      },
       "count": 2
     },
     {
-      "ingredient": { "item": "ae2lt:storage_supercomputing_unit" },
+      "ingredient": {
+        "item": "ae2lt:storage_supercomputing_unit"
+      },
       "count": 4
     },
     {
-      "ingredient": { "item": "ae2lt:parallel_supercomputing_unit" },
+      "ingredient": {
+        "item": "ae2lt:parallel_supercomputing_unit"
+      },
       "count": 8
     },
     {
-      "ingredient": { "item": "ae2lt:tianshu_amplifier_unit" },
+      "ingredient": {
+        "item": "ae2lt:tianshu_amplifier_unit"
+      },
       "count": 4
     },
     {
-      "ingredient": { "item": "ae2lt:hyperdimensional_topological_lattice" },
+      "ingredient": {
+        "item": "ae2lt:hyperdimensional_topological_lattice"
+      },
       "count": 1
     },
     {
-      "ingredient": { "item": "ae2lt:lightning_collapse_matrix" },
-      "count": 32
-    },
-    {
-      "ingredient": { "item": "ae2lt:firmament_essence" },
-      "count": 32
-    },
-    {
-      "ingredient": { "item": "ae2lt:firmament_alloy_ingot" },
-      "count": 32
-    },
-    {
-      "ingredient": { "item": "ae2lt:firmament_superconducting_wire" },
+      "ingredient": {
+        "item": "ae2lt:celestial_singularity_core_block"
+      },
       "count": 8
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:lightning_collapse_matrix"
+      },
+      "count": 24
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:firmament_superconducting_wire"
+      },
+      "count": 16
+    },
+    {
+      "ingredient": {
+        "item": "ae2:spatial_cell_component_128"
+      },
+      "count": 2
     }
   ],
   "result": {
     "id": "ae2lt:tianshu_overload_main_core",
     "count": 1
   },
-  "totalEnergy": 120000000,
-  "lightningCost": 16384,
+  "totalEnergy": 160000000,
+  "lightningCost": 4096,
   "lightningTier": "extreme_high_voltage"
 }

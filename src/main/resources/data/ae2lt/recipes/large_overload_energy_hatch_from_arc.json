@@ -1,0 +1,32 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "EFE"
+  ],
+  "key": {
+    "A": {
+      "item": "ae2:dense_energy_cell"
+    },
+    "B": {
+      "item": "ae2lt:tesla_coil"
+    },
+    "C": {
+      "item": "ae2lt:phase_crystal_block"
+    },
+    "D": {
+      "item": "ae2lt:large_overload_casing"
+    },
+    "E": {
+      "item": "ae2lt:overloaded_cable"
+    },
+    "F": {
+      "item": "ae2lt:firmament_superconducting_wire"
+    }
+  },
+  "result": {
+    "item": "ae2lt:large_overload_energy_hatch",
+    "count": 1
+  }
+}

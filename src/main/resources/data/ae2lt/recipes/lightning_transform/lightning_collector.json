@@ -4,7 +4,7 @@
   "inputs": [
     {
       "ingredient": {
-        "tag": "forge:ingots/overload_alloy"
+        "item": "ae2lt:overload_alloy"
       },
       "count": 8
     },
@@ -16,9 +16,9 @@
     },
     {
       "ingredient": {
-        "item": "ae2lt:overload_crystal_block"
+        "item": "minecraft:lightning_rod"
       },
-      "count": 8
+      "count": 4
     }
   ],
   "result": {

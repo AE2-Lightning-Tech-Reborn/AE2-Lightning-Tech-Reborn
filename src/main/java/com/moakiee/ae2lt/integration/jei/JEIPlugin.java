@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.List;
 
 import com.moakiee.ae2lt.AE2LightningTech;
+import com.moakiee.ae2lt.arc.ArcRegistration;
 import com.moakiee.ae2lt.client.gui.RemoteDeviceMenuNavigation;
 import com.moakiee.ae2lt.integration.ae2wtlib.TianshuWirelessTerminalFactory;
 import com.moakiee.ae2lt.client.machine.CrystalCatalyzerScreen;
@@ -11,6 +12,7 @@ import com.moakiee.ae2lt.client.machine.LightningAssemblyChamberScreen;
 import com.moakiee.ae2lt.client.machine.LightningSimulationChamberScreen;
 import com.moakiee.ae2lt.client.machine.OverloadProcessingFactoryScreen;
 import com.moakiee.ae2lt.client.machine.TeslaCoilScreen;
+import com.moakiee.ae2lt.integration.jei.category.ArcProcessingCategory;
 import com.moakiee.ae2lt.integration.jei.category.CrystalCatalyzerCategory;
 import com.moakiee.ae2lt.integration.jei.category.FirmamentConversionCategory;
 import com.moakiee.ae2lt.integration.jei.category.LargeOverloadFactoryCategory;
@@ -94,7 +96,8 @@ public class JEIPlugin implements IModPlugin {
                 new TeslaCoilCategory(guiHelper),
                 new CrystalCatalyzerCategory(guiHelper),
                 new FirmamentConversionCategory(guiHelper),
-                new LargeOverloadFactoryCategory(guiHelper, ingredientManager));
+                new LargeOverloadFactoryCategory(guiHelper, ingredientManager),
+                new ArcProcessingCategory(guiHelper));
         // EMI has a native adapter for this highly interactive page. Avoid also feeding
         // the JEI version through EMI's JEI bridge when both viewers are installed.
         if (!isEmiLoaded()) {
@@ -174,6 +177,14 @@ public class JEIPlugin implements IModPlugin {
         registration.addRecipes(
                 LargeOverloadFactoryCategory.TYPE,
                 LargeFactoryDisplayRecipes.collect(level.getRecipeManager()));
+        registration.addRecipes(
+                ArcProcessingCategory.TYPE,
+                RecipeManagerByTypeAccess.byType(
+                                level.getRecipeManager(),
+                                com.moakiee.ae2lt.registry.ModRecipeTypes.ARC_PROCESSING_TYPE.get())
+                        .values()
+                        .stream()
+                        .toList());
     }
 
     @Override
@@ -190,6 +201,8 @@ public class JEIPlugin implements IModPlugin {
         registration.addRecipeCatalyst(
                 new net.minecraft.world.item.ItemStack(LargeFactoryRegistration.block(LargeFactoryComponent.CONTROLLER)),
                 LargeOverloadFactoryCategory.TYPE);
+        registration.addRecipeCatalyst(new ItemStack(ArcRegistration.ARC_DISCHARGER.get()), ArcProcessingCategory.TYPE);
+        registration.addRecipeCatalyst(new ItemStack(ArcRegistration.ARC_ANALYZER.get()), ArcProcessingCategory.TYPE);
         if (!isEmiLoaded()) {
             registration.addRecipeCatalyst(
                     new ItemStack(ModBlocks.MATTER_WARPING_MATRIX_CONTROLLER.get()),

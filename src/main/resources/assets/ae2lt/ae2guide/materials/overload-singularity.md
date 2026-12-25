@@ -21,7 +21,7 @@ These are the highest-tier crafting materials in AE2 Lightning Tech, needed for 
 
 <ItemImage id="ae2lt:overload_singularity" scale="2" float="left" />
 
-The **Overload Singularity** is a high-tier crafting material produced in the Lightning Simulation Room or the Overload Processing Factory. It is consumed in large quantities by end-tier recipes, including the Perfect Electro-Chime Crystal and the Ultimate Overload Core.
+Overload Singularities are used for Ultimate Overload Cores and Electro-Chime Crystal upgrades. Growing crystals during thunderstorms saves the singularities needed for upgrades.
 
 ## Ultimate Overload Core
 

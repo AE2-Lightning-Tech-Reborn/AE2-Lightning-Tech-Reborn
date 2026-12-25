@@ -1,9 +1,4 @@
 {
-  "conditions": [
-    {
-      "type": "forge:false"
-    }
-  ],
   "type": "ae2lt:lightning_assembly",
   "priority": 0,
   "inputs": [
@@ -11,13 +6,13 @@
       "ingredient": {
         "item": "ae2lt:large_overload_casing"
       },
-      "count": 2
+      "count": 1
     },
     {
       "ingredient": {
         "item": "ae2lt:crystal_catalyzer"
       },
-      "count": 8
+      "count": 4
     },
     {
       "ingredient": {
@@ -35,26 +30,26 @@
       "ingredient": {
         "item": "ae2lt:ultimate_overload_core"
       },
-      "count": 4
+      "count": 2
     },
     {
       "ingredient": {
         "item": "ae2lt:overload_crystal_block"
       },
-      "count": 64
+      "count": 32
     },
     {
       "ingredient": {
-        "item": "ae2lt:firmament_essence"
+        "item": "minecraft:amethyst_block"
       },
-      "count": 8
+      "count": 32
     }
   ],
   "result": {
     "id": "ae2lt:large_overload_crystal_hatch",
     "count": 1
   },
-  "totalEnergy": 40000000,
-  "lightningCost": 256,
+  "totalEnergy": 24000000,
+  "lightningCost": 128,
   "lightningTier": "extreme_high_voltage"
 }
