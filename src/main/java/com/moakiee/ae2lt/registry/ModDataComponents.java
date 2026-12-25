@@ -270,6 +270,10 @@ public final class ModDataComponents {
                     "phase_lock_energy_snapshot",
                     builder -> builder.networkSynchronized(PhaseLockEnergySnapshot.STREAM_CODEC));
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<CustomData>> TESLA_PENDING =
+            DATA_COMPONENTS.registerComponentType("tesla_pending", builder -> builder
+                    .persistent(CustomData.CODEC).networkSynchronized(CustomData.STREAM_CODEC));
+
     /** Monotonic mirror version carried only by authoritative phase-locked armor. */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Long>>
             PHASE_LOCK_ARMOR_UPDATE = DATA_COMPONENTS.registerComponentType(
