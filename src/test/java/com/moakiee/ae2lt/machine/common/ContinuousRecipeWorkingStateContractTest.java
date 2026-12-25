@@ -51,7 +51,7 @@ class ContinuousRecipeWorkingStateContractTest {
         String noResourcesBranch = section(
                 teslaLogic,
                 "if (!host.hasLocalResourcesForMinimumOperation())",
-                "if (host.canStartSelectedMode()");
+                "if (!host.lockSelectedMode(batch))");
         assertTrue(noResourcesBranch.contains("host.setWorking(false);"));
     }
 

@@ -44,13 +44,9 @@ public enum TeslaCoilMode implements StringRepresentable {
             return 0L;
         }
 
-        int remainingTicks = Math.max(1, PROCESS_TICKS - completedTicks);
-        long remainingEnergy = Math.max(0L, totalEnergy - consumedEnergy);
-        if (remainingEnergy <= 0L) {
-            return 0L;
-        }
-
-        return divideCeil(remainingEnergy, remainingTicks);
+        long numerator = totalEnergy * (completedTicks + 1L);
+        long target = numerator <= 0L ? 0L : (numerator + PROCESS_TICKS - 1L) / PROCESS_TICKS;
+        return Math.max(0L, target - consumedEnergy);
     }
 
     public int requiredDust() {
@@ -74,12 +70,5 @@ public enum TeslaCoilMode implements StringRepresentable {
     @Override
     public String getSerializedName() {
         return serializedName;
-    }
-
-    private static long divideCeil(long dividend, long divisor) {
-        if (divisor <= 0L) {
-            throw new IllegalArgumentException("divisor must be positive");
-        }
-        return (dividend + divisor - 1L) / divisor;
     }
 }

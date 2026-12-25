@@ -24,7 +24,7 @@ final class EmiTeslaCoilRecipe extends BasicEmiRecipe {
                 AE2LTEmiCategories.TESLA_COIL,
                 EmiRecipeWidgets.syntheticId("tesla_coil/" + mode.getSerializedName()),
                 WIDTH,
-                90);
+                96);
         this.mode = mode;
         this.lightningIcon = new EmiLightningIcon(mode == TeslaCoilMode.EXTREME_HIGH_VOLTAGE);
         if (mode == TeslaCoilMode.HIGH_VOLTAGE) {
@@ -92,6 +92,13 @@ final class EmiTeslaCoilRecipe extends BasicEmiRecipe {
                         : "jei.ae2lt.tesla_coil.output_hv"),
                 WIDTH / 2,
                 70);
+        if (mode == TeslaCoilMode.EXTREME_HIGH_VOLTAGE) {
+            EmiRecipeWidgets.centeredText(
+                    widgets,
+                    Component.translatable("jei.ae2lt.tesla_coil.parallel"),
+                    WIDTH / 2,
+                    82);
+        }
     }
 
     @Override

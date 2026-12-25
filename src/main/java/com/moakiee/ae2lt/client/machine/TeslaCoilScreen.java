@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.client.machine;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import net.minecraft.client.gui.GuiGraphics;
@@ -35,14 +36,20 @@ public class TeslaCoilScreen extends RedstoneMachineScreen<TeslaCoilMenu> {
                 "ae2lt.gui.tesla_coil.energy.tooltip");
         widgets.add("energyBar", energyBar);
 
-        widgets.add("lightningStatus", new LightningStatusIconWidget(() -> List.of(
-                LightningStatusLines.title(),
-                menu.getStatusMessage(),
-                LightningStatusLines.progress(menu.getProgress()),
-                LightningStatusLines.energy(menu.getStoredEnergy(), menu.getEnergyCapacity()),
-                LightningStatusLines.highVoltage(menu.getHighVoltageAvailable()),
-                LightningStatusLines.extremeHighVoltage(menu.getExtremeHighVoltageAvailable()),
-                menu.getMatrixMessage())));
+        widgets.add("lightningStatus", new LightningStatusIconWidget(() -> {
+            var lines = new ArrayList<Component>();
+            lines.add(LightningStatusLines.title());
+            lines.add(menu.getStatusMessage());
+            lines.add(LightningStatusLines.progress(menu.getProgress()));
+            lines.add(LightningStatusLines.energy(menu.getStoredEnergy(), menu.getEnergyCapacity()));
+            if (menu.getHighVoltageAvailable() >= 0) {
+                lines.add(LightningStatusLines.highVoltage(menu.getHighVoltageAvailable()));
+            }
+            lines.add(LightningStatusLines.extremeHighVoltage(menu.getExtremeHighVoltageAvailable()));
+            lines.add(menu.getBatchMessage());
+            lines.add(menu.getMatrixMessage());
+            return lines;
+        }));
 
         this.modeButton = new TextureToggleButton(
                 TextureToggleButton.ButtonType.TESLA_COIL_MODE, btn -> menu.clientCycleMode());
