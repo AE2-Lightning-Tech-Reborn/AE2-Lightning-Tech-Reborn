@@ -1,9 +1,4 @@
 {
-  "neoforge:conditions": [
-    {
-      "type": "neoforge:false"
-    }
-  ],
   "type": "ae2lt:lightning_assembly",
   "priority": 0,
   "inputs": [
@@ -17,7 +12,7 @@
       "ingredient": {
         "item": "ae2lt:lightning_collapse_matrix"
       },
-      "count": 8
+      "count": 16
     },
     {
       "ingredient": {
@@ -29,7 +24,7 @@
       "ingredient": {
         "item": "ae2lt:entangled_topological_lattice"
       },
-      "count": 4
+      "count": 6
     },
     {
       "ingredient": {
@@ -41,19 +36,19 @@
       "ingredient": {
         "item": "ae2lt:firmament_alloy_ingot"
       },
-      "count": 32
-    },
-    {
-      "ingredient": {
-        "item": "ae2lt:firmament_essence"
-      },
-      "count": 16
+      "count": 48
     },
     {
       "ingredient": {
         "item": "ae2lt:overload_singularity"
       },
-      "count": 64
+      "count": 32
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:iron_block"
+      },
+      "count": 128
     }
   ],
   "result": {

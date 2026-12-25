@@ -96,7 +96,6 @@ public final class LargeFactoryRecipeAccess {
         INTEGRATED_WORKSTATION("neoecoae:integrated_working_station", false),
         CRYSTAL_AGGREGATOR("ae2cs:crystal_aggregator_recipe", false),
         CRYSTAL_PULVERIZER("ae2cs:crystal_pulverizer_recipe", false),
-        CIRCUIT_ETCHER("ae2cs:circuit_etcher_recipe", false),
         CRYSTAL_ASSEMBLER("extendedae:crystal_assembler", false),
         FIRMAMENT("ae2lt:firmament_conversion", false);
 

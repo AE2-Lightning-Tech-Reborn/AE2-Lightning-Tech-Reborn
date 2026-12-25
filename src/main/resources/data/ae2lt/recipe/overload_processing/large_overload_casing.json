@@ -1,9 +1,4 @@
 {
-  "neoforge:conditions": [
-    {
-      "type": "neoforge:false"
-    }
-  ],
   "type": "ae2lt:overload_processing",
   "priority": 0,
   "inputs": [
@@ -35,7 +30,13 @@
       "ingredient": {
         "item": "ae2lt:basic_topological_lattice"
       },
-      "count": 4
+      "count": 8
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:polished_deepslate"
+      },
+      "count": 64
     }
   ],
   "results": [

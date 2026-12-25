@@ -25,6 +25,12 @@
         "item": "minecraft:ender_eye"
       },
       "count": 16
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:spyglass"
+      },
+      "count": 4
     }
   ],
   "result": {

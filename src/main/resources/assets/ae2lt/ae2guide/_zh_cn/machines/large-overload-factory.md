@@ -24,7 +24,6 @@ item_ids:
   - ae2lt:large_factory_integrated_workstation_process_core
   - ae2lt:large_factory_crystal_aggregator_process_core
   - ae2lt:large_factory_crystal_pulverizer_process_core
-  - ae2lt:large_factory_circuit_etcher_process_core
   - ae2lt:large_factory_crystal_assembler_process_core
 ---
 
@@ -33,6 +32,8 @@ item_ids:
 <ItemImage id="ae2lt:large_overload_controller" scale="2" float="left" />
 
 **大型过载处理工厂**是固定 **3×3×3** 的多方块加工设备，能够在原料、能源与闪电满足时瞬时完成整批加工，用于大后期集中承载大规模产线。中央核心决定整机共享的处理上限与运行模式（普通过载加工或苍穹转换专用），背面九格用于自由装配功能仓室。
+
+T1 工厂可以走晶格或电弧路线。升级到 T2 或扩展工艺种类时，两条产线都要用到。
 
 ## 结构与搭建
 
@@ -118,7 +119,7 @@ item_ids:
 </OptionalSection>
 
 <OptionalSection modId="ae2cs">
-* **AE2 Crystal Science**：分别放入 <ItemLink id="ae2lt:large_factory_crystal_aggregator_process_core" />、<ItemLink id="ae2lt:large_factory_crystal_pulverizer_process_core" />、<ItemLink id="ae2lt:large_factory_circuit_etcher_process_core" /> 开放晶体聚合、晶体粉碎与电路蚀刻配方。
+* 安装 **AE2 Crystal Science** 后，<ItemLink id="ae2lt:large_factory_crystal_aggregator_process_core" /> 解锁晶体聚合配方，<ItemLink id="ae2lt:large_factory_crystal_pulverizer_process_core" /> 解锁晶体粉碎配方。
 </OptionalSection>
 
 <OptionalSection modId="extendedae">

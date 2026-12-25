@@ -56,7 +56,7 @@ By default, carrying an <ItemLink id="ae2lt:overload_crystal" /> in **any hotbar
 Typical early progression using lightning conversion and an Inscriber:
 
 1. **Core Intermediates**: Convert your first <ItemLink id="ae2lt:overload_inscriber_press" /> and <ItemLink id="ae2lt:overload_alloy" />, press **Unoverloaded Circuit Boards** in an <ItemLink id="ae2:inscriber" />, convert them into **Overload Circuit Boards** via lightning, and finish <ItemLink id="ae2lt:overload_processor" /> in the Inscriber.
-2. **Starter Machines & Storage**: Convert your first <ItemLink id="ae2lt:lightning_collector" />, <ItemLink id="ae2lt:lightning_cell_component_i" />, and <ItemLink id="ae2lt:lightning_simulation_room" />.
+2. **Starter Machines**: Convert your first <ItemLink id="ae2lt:lightning_collector" /> and <ItemLink id="ae2lt:lightning_simulation_room" />.
 
 <OptionalSection modId="extendedae">
 With ExtendedAE installed, the **Circuit Slicer** and **Crystal Assembler** offer faster shortcuts for Unoverloaded Circuit Boards and Overload Processors (check your recipe viewer for exact recipes).
@@ -64,7 +64,7 @@ With ExtendedAE installed, the **Circuit Slicer** and **Crystal Assembler** offe
 
 ## Step 3: Assemble the Cell and Build Your First Line
 
-Lightning conversion produces the crafting material <ItemLink id="ae2lt:lightning_cell_component_i" />, which cannot be placed in a drive directly. Combine it with a <ItemLink id="ae2lt:lightning_item_cell_housing" /> (or use the shaped recipe) to craft a <ItemLink id="ae2lt:lightning_storage_component_i" />, then insert that cell into an <ItemLink id="ae2:drive" />.
+Assemble a <ItemLink id="ae2lt:lightning_storage_component_i" /> at a crafting table and insert it into an <ItemLink id="ae2:drive" />.
 
 <RecipeFor id="ae2lt:lightning_storage_component_i" />
 

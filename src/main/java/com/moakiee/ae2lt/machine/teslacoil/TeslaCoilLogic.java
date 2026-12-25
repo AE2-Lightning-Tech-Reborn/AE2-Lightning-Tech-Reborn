@@ -38,90 +38,61 @@ public final class TeslaCoilLogic implements IGridTickable {
             return TickRateModulation.SLEEP;
         }
 
-        boolean charging = rechargeFromAppliedFlux();
-        TickRateModulation processing = tickProcessing();
-        return charging ? TickRateModulation.URGENT : processing;
+        if (!node.isActive() || !host.flushPending()) {
+            host.setWorking(false);
+            return TickRateModulation.SLOWER;
+        }
+
+        var batch = host.currentBatch();
+        long demand = host.hasLockedMode() ? host.getRequiredEnergyForNextTick() : batch.firstPayment();
+        boolean charging = rechargeFromAppliedFlux(demand);
+        var result = tickProcessing(batch, demand);
+        return charging ? TickRateModulation.URGENT : result;
     }
 
-    private TickRateModulation tickProcessing() {
+    private TickRateModulation tickProcessing(TeslaCoilBatch batch, long demand) {
         if (!host.hasLockedMode()) {
-            // 没有加工材料仍应预充电。网络 FE 恢复不会唤醒本机，
-            // 缓冲未满时保留慢速检查；充满后才可以等库存/电量回调唤醒。
             if (!host.hasLocalResourcesForMinimumOperation()) {
                 host.setWorking(false);
                 return AppFluxHelper.isAvailable()
                         && host.getEnergyStorage().getStoredEnergyLong() < host.getEnergyStorage().getCapacityLong()
                                 ? TickRateModulation.SLOWER : TickRateModulation.SLEEP;
             }
-
-            // 本地资源足够, 但当前还不能开工 —— 典型情况: ME 网络输出端已满,
-            // 或 EHV 模式所需的 HV 闪电网络存量不足。
-            // 这里**绝不能 SLEEP**: ME 网络的存量变化不会回调到本设备,
-            // 一旦 sleep, 等网络腾出空位 / 补足闪电后无法被唤醒,
-            // 必须由玩家手动碰一下库存才能恢复。改用 SLOWER 持续慢速轮询。
-            if (host.canStartSelectedMode() && host.hasEnoughEnergyForSelectedStart()) {
-                if (!host.lockSelectedMode()) {
-                    host.setWorking(false);
-                    return TickRateModulation.SLOWER;
-                }
-            } else {
+            // ME stock and free space can change without a local inventory callback.
+            if (!host.lockSelectedMode(batch)) {
                 host.setWorking(false);
                 return TickRateModulation.SLOWER;
             }
         }
 
+        if (!host.hasLockedModeLocalPrerequisites() || host.getEnergyStorage().getStoredEnergyLong() < demand) {
+            host.setWorking(false);
+            return TickRateModulation.SLOWER;
+        }
         host.setWorking(true);
-
-        if (host.isReadyToCommit()) {
-            if (host.commitLockedMode()) {
-                return TickRateModulation.URGENT;
-            }
+        if (!host.isReadyToCommit()) {
+            host.advanceProgress(host.getEnergyStorage().extractInternal(demand, false));
+        }
+        if (host.isReadyToCommit() && !host.commitLockedMode()) {
             return TickRateModulation.SLOWER;
         }
-
-        if (!host.hasLockedModeLocalPrerequisites()) {
-            return TickRateModulation.SLOWER;
-        }
-
-        long required = host.getRequiredEnergyForNextTick();
-        if (required <= 0L) {
-            return TickRateModulation.SLOWER;
-        }
-
-        if (host.getEnergyStorage().getStoredEnergyLong() < required) {
-            return TickRateModulation.SLOWER;
-        }
-
-        int extracted = host.getEnergyStorage().extractInternal(required, false);
-        if (extracted < required) {
-            return TickRateModulation.SLOWER;
-        }
-
-        host.advanceProgress(extracted);
-
-        if (host.isReadyToCommit() && host.commitLockedMode()) {
-            return TickRateModulation.URGENT;
-        }
-
         return TickRateModulation.URGENT;
     }
 
     public boolean hasGridTickWork() {
-        return host.hasLockedMode() || host.hasLocalResourcesForMinimumOperation();
+        return host.pendingAmount() > 0 || host.hasLockedMode() || host.hasLocalResourcesForMinimumOperation();
     }
 
     public void onStateChanged() {
         host.getMainNode().ifPresent((grid, node) -> grid.getTickManager().alertDevice(node));
     }
 
-    private boolean rechargeFromAppliedFlux() {
+    private boolean rechargeFromAppliedFlux(long demand) {
         if (!AppFluxHelper.isAvailable()) {
             return false;
         }
 
         var energy = host.getEnergyStorage();
-        long demand = host.hasLockedMode()
-                ? host.getRequiredEnergyForNextTick() : host.getRequiredEnergyForSelectedStart();
         if (!rechargeController.shouldRecharge(energy.getStoredEnergyLong(), energy.getCapacityLong(), demand,
                 Math.min(Integer.MAX_VALUE, AppFluxHelper.TRANSFER_RATE), host.getLevel().getGameTime())) {
             return false;

@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:blasting",
+  "ingredient": {
+    "item": "ae2lt:scorched_firmament_arc_blank"
+  },
+  "result": {
+    "id": "ae2lt:firmament_arc_blank"
+  },
+  "experience": 0.5,
+  "cookingtime": 80
+}

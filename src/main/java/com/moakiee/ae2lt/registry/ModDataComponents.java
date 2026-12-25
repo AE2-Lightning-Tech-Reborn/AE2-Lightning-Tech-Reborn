@@ -139,6 +139,10 @@ public final class ModDataComponents {
             IO_PORT_PENDING = DATA_COMPONENTS.registerComponentType("io_port_pending", builder -> builder
                     .persistent(CustomData.CODEC).networkSynchronized(CustomData.STREAM_CODEC));
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<CustomData>>
+            TESLA_PENDING = DATA_COMPONENTS.registerComponentType("tesla_pending", builder -> builder
+                    .persistent(CustomData.CODEC).networkSynchronized(CustomData.STREAM_CODEC));
+
     /** Owned resources on a dismantled interface; deliberately excluded from memory cards. */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<CustomData>>
             INTERFACE_INPUT_BUFFER = DATA_COMPONENTS.registerComponentType(
@@ -274,4 +278,12 @@ public final class ModDataComponents {
                     builder -> builder
                             .persistent(Codec.LONG)
                             .networkSynchronized(ByteBufCodecs.VAR_LONG));
+
+    /** Bound Arc Discharger coordinates (max 4) carried by the handheld Arc Analyzer. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<com.moakiee.ae2lt.arc.item.ArcAnalyzerBindings>>
+            ARC_ANALYZER_BINDINGS = DATA_COMPONENTS.registerComponentType(
+                    "arc_analyzer_bindings",
+                    builder -> builder
+                            .persistent(com.moakiee.ae2lt.arc.item.ArcAnalyzerBindings.CODEC)
+                            .networkSynchronized(com.moakiee.ae2lt.arc.item.ArcAnalyzerBindings.STREAM_CODEC));
 }

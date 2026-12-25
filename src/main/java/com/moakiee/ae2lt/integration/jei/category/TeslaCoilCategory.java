@@ -31,7 +31,7 @@ public class TeslaCoilCategory implements IRecipeCategory<TeslaCoilCategory.Page
             RecipeType.create(AE2LightningTech.MODID, "tesla_coil", Page.class);
 
     private static final int WIDTH = 150;
-    private static final int HEIGHT = 90;
+    private static final int HEIGHT = 96;
 
     private static final int ROW_Y = 8;
     private static final int INPUT_X = 12;
@@ -151,6 +151,9 @@ public class TeslaCoilCategory implements IRecipeCategory<TeslaCoilCategory.Page
                         ? "jei.ae2lt.tesla_coil.output_ehv"
                         : "jei.ae2lt.tesla_coil.output_hv");
         drawCentered(guiGraphics, font, outputText, TEXT_LINES[3]);
+        if (mode == TeslaCoilMode.EXTREME_HIGH_VOLTAGE) {
+            drawCentered(guiGraphics, font, Component.translatable("jei.ae2lt.tesla_coil.parallel"), 82);
+        }
     }
 
     private static void drawCentered(GuiGraphics guiGraphics, Font font, Component text, int y) {

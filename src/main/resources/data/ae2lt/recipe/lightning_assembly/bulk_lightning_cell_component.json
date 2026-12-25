@@ -13,13 +13,19 @@
         "item": "ae2lt:lightning_collapse_matrix"
       },
       "count": 1
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:dense_topological_lattice"
+      },
+      "count": 4
     }
   ],
   "result": {
     "id": "ae2lt:bulk_lightning_cell_component",
     "count": 1
   },
-  "totalEnergy": 1000000,
-  "lightningCost": 32,
+  "totalEnergy": 16000000,
+  "lightningCost": 64,
   "lightningTier": "extreme_high_voltage"
 }

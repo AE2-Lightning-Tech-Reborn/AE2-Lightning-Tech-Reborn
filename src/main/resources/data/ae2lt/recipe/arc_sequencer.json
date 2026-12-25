@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDE",
+    "DBD"
+  ],
+  "key": {
+    "A": {
+      "item": "ae2lt:overload_alloy"
+    },
+    "B": {
+      "item": "ae2lt:ionized_alloy_block"
+    },
+    "C": {
+      "item": "minecraft:comparator"
+    },
+    "D": {
+      "item": "minecraft:redstone"
+    },
+    "E": {
+      "item": "minecraft:repeater"
+    }
+  },
+  "result": {
+    "id": "ae2lt:arc_sequencer",
+    "count": 2
+  }
+}

@@ -1,9 +1,4 @@
 {
-  "neoforge:conditions": [
-    {
-      "type": "neoforge:false"
-    }
-  ],
   "type": "ae2lt:overload_processing",
   "priority": 0,
   "inputs": [
@@ -39,9 +34,9 @@
     },
     {
       "ingredient": {
-        "item": "ae2lt:overload_crystal_block"
+        "item": "minecraft:polished_blackstone_bricks"
       },
-      "count": 8
+      "count": 64
     }
   ],
   "results": [

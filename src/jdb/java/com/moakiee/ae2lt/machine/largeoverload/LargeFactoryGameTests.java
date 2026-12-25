@@ -38,6 +38,7 @@ public final class LargeFactoryGameTests {
         long calls, enumerations, actualExtractions;
         AEKey shortKey;
         long actualLimit = Long.MAX_VALUE;
+        long insertLimit = Long.MAX_VALUE;
         Runnable callback;
         long get(AEKey key) { return items.getOrDefault(key, 0L); }
         void put(AEKey key, long amount) { items.put(key, amount); }
@@ -45,6 +46,7 @@ public final class LargeFactoryGameTests {
             calls++;
             if (!accept) return 0;
             long accepted = Math.min(amount, Long.MAX_VALUE - get(key));
+            if (mode == Actionable.MODULATE) accepted = Math.min(accepted, insertLimit);
             if (mode == Actionable.MODULATE) items.merge(key, accepted, Math::addExact);
             return accepted;
         }
@@ -438,7 +440,7 @@ public final class LargeFactoryGameTests {
         for (var recipe : catalog) {
             String getter = switch (recipe.process()) {
                 case INTEGRATED_WORKSTATION -> "energy";
-                case CRYSTAL_AGGREGATOR, CRYSTAL_PULVERIZER, CIRCUIT_ETCHER -> "energyCost";
+                case CRYSTAL_AGGREGATOR, CRYSTAL_PULVERIZER -> "energyCost";
                 default -> null;
             };
             if (getter == null && recipe.process() != LargeFactoryRecipeAccess.Process.CRYSTAL_ASSEMBLER) continue;
@@ -767,6 +769,43 @@ public final class LargeFactoryGameTests {
             @Override public Component getDisplayName() { return Component.literal("Large factory CPU"); }
         };
         return new com.moakiee.ae2lt.crafting.timewheel.TimeWheelCraftingCPU(host, Long.MAX_VALUE, 31, Long.MAX_VALUE, false);
+    }
+
+    private static LargeFactoryHatchBlockEntity.Entry installCrystal(Fixture f) {
+        f.process.inventory().setStackInSlot(0, new ItemStack(LargeFactoryRegistration.PROCESS_CORES
+                .get(LargeFactoryRecipeAccess.Process.CATALYZER).get()));
+        f.crystal.inventory().setItemDirect(0, new ItemStack(ModBlocks.FLAWLESS_BUDDING_OVERLOAD_CRYSTAL.get(), 8));
+        return f.crystal.entries().stream().filter(e -> e.virtualRecipe.getPath()
+                .equals("crystal_catalyzer/flawless_budding_overload_crystal")).findFirst().orElseThrow();
+    }
+
+    @GameTest(template = "empty", batch = "crystal_passive", timeoutTicks = 300)
+    public static void passiveCrystalChargesTwoBatchesAndRetainsThePaidOutput(GameTestHelper h) {
+        new Fixture(h, false, false).ready(f -> {
+            var entry = installCrystal(f);
+            var grid = f.crystal.getMainNode().getGrid();
+            grid.getStorageService().addGlobalStorageProvider(m -> m.mount(f.store, 0));
+            var water = AEFluidKey.of(Fluids.WATER);
+            var product = entry.pattern.getPrimaryOutput().what();
+            f.store.put(water, 2000);
+            f.store.put(LightningKey.HIGH_VOLTAGE, 2);
+            f.controller.receiveEnergy(400_000, false);
+            f.controller.toggleNetworkEnergy();
+            f.store.accept = false;
+            f.crystal.togglePassive();
+            h.assertTrue(f.crystal.getAvailablePatterns().isEmpty(), "passive crystals publish no patterns");
+            h.startSequence().thenWaitUntil(() -> {
+                f.crystal.passiveStep();
+                h.assertTrue(f.crystal.account().resources.getOrDefault(product, 0L) == 1024, "two full T1 batches");
+            }).thenExecute(() -> {
+                h.assertTrue(f.store.get(water) == 0 && f.store.get(LightningKey.HIGH_VOLTAGE) == 0
+                        && f.controller.energyStored() == 0 && f.crystal.account().lastOperations == 2,
+                        "pay once per batch");
+                f.crystal.togglePassive();
+                f.store.accept = true;
+            }).thenWaitUntil(() -> h.assertTrue(f.store.get(product) == 1024 && f.crystal.account().empty(),
+                    "paid output survives mode switch")).thenSucceed();
+        });
     }
 
     @GameTest(template = "empty", batch = "large_factory_crystal_reload", timeoutTicks = 300)
