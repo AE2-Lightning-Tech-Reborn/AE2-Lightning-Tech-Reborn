@@ -1,6 +1,6 @@
 # 供应器机器适配模式
 
-> [优化入口](README.md) · [当前测试命令与结果](benchmarks.md)。下文列出适配开发时检查的依赖版本。
+[调度总览](README.md) · [测试命令与结果](benchmarks.md)
 
 高级设置中的机器适配开关默认开启，同时控制 Mekanism 物品槽、流体罐、化学品罐保护和 Industrial Foregoing（工业先锋）的物品/流体回收保护。仅作用于 AUTO 周期回收和投料前回收。关闭后仍执行通用 AUTO 回收。正常投料、EJECT、原生 MEStorage 优先级及第三方 MachineAdapter 原接口保持原行为。
 
@@ -12,9 +12,9 @@
 - 两个供应器访问同一目标且开关不同，包装缓存也按开关状态刷新，不能串用。
 - Titanium 是 compileOnly 可选依赖。运行时只有同时装有 Industrial Foregoing 与 Titanium 才进入其适配类。不把依赖或 GameTest 打进发布 jar。
 
-## 真实依赖调查
+## 如何识别产物罐
 
-适配开发时检查过这些依赖的字节码。Minecraft 1.21.1、NeoForge 21.1.262、Industrial Foregoing `1.21-3.6.39`（Curse 文件 8370717）、Titanium `4.0.50`（8760562），Mekanism `1.21.1-10.7.19.85`，Thunderbolt `2.0.3-beta3`。测试另装 Mekanism Extras 和 More Machine 1.4.0（8659501），实际执行无限加压反应工厂案例。
+以下判断依据 Industrial Foregoing `1.21-3.6.39` 和 Titanium `4.0.50` 的组件行为。
 
 Titanium `FluidTankComponent` 的 `Type` 是 GUI 大小，`Action` 才限制注入/抽取。默认 `BOTH`，并不代表产物。`MultiTankCapabilityHandler.drain` 逐罐寻找第一个可抽取罐。同种流体同时位于输入和产物罐时，可能先抽到输入。
 

@@ -1,5 +1,7 @@
 # 过载工厂复用反应仓配方
 
+[← 文档目录](../../README_zh_CN.md) · [大型过载处理工厂](large-factory.md)
+
 过载工厂保留 LT 本体配方和专门设计的强化配方。已存在于 AdvancedAE 反应仓中的加工配方，改为读取游戏实际加载的 `advanced_ae:reaction` 配方。适配按配方类型工作，也包含其他模组或数据包注册到反应仓的配方。
 
 ## 执行与显示
@@ -11,36 +13,9 @@
 - 配方管理器不同，或配方新增、替换、删除时，执行目录重新构建。被数据包移除的原方没有静态副本兜底；原模组的条件加载结果同样生效。
 - 目前只适配 AdvancedAE 的标准反应仓配方类。超过 9 种物品输入、无有效产物、数量越界或能耗小于工厂最低值 5 FE 等无法表达的配方会跳过并记录原因。
 
-## 静态配方迁移
+## 旧配方兼容
 
-移除以下 22 个 `ae2lt:overload_processing/` 配方；对应的原方存在时才可加工。未安装 AdvancedAE 时，不再保留这些反应仓加工方法。
-
-| 原 LT 路径 | 原配方 ID |
-| --- | --- |
-| `aae_quantum_alloy` | `advanced_ae:quantum_alloy` |
-| `aae_quantum_alloy_plate` | `advanced_ae:quantum_alloy_plate` |
-| `aae_quantum_infusion` | `advanced_ae:quantum_infusion` |
-| `aae_shattered_singularity` | `advanced_ae:shatteredsingularity` |
-| `ae2_certus_quartz_crystal` | `advanced_ae:quartzcrystal` |
-| `ae2_charged_certus_quartz_crystal` | `advanced_ae:certuscharger` |
-| `ae2_fluix_crystal_from_dust` | `advanced_ae:fluixcrystalfromdust` |
-| `ae2_fluix_crystal_from_redstone` | `advanced_ae:fluixcrystals` |
-| `ae2_singularity` | `advanced_ae:singularity` |
-| `appflux_charged_redstone` | `advanced_ae:chargedredstone` |
-| `appflux_redstone_crystal` | `advanced_ae:redstonecrystal` |
-| `eae_entro_crystal` | `advanced_ae:entrocrystal` |
-| `eae_entro_ingot` | `advanced_ae:entroingot` |
-| `mega_sky_bronze_ingot` | `advanced_ae:skybronze` |
-| `mega_sky_steel_ingot` | `advanced_ae:skysteel` |
-| `appgen_ember_crystal` | `appgen:reaction/ember_crystal` |
-| `appgen_ember_crystal_duplicate` | `appgen:reaction/ember_crystal_duplicate` |
-| `appgen_charged_ember_crystal` | `appgen:reaction/charged_ember_crystal` |
-| `omni_charged_ender_ingot` | `ae2omnicells:reaction_chamber/charged_ender_ingot` |
-| `omni_ender_ingot` | `ae2omnicells:reaction_chamber/ender_ingot` |
-| `neoeco_energized_crystal` | `neoecoae:reaction_chamber/energized_crystal` |
-| `neoeco_energized_fluix_crystal` | `neoecoae:reaction_chamber/energized_fluix_crystal` |
-
-原 LT 副本中的少量材料标签与原方不同，迁移后一律以实际加载的原方为准。其余 30 条静态配方包括 12 条 LT 产物配方和 18 条独立加工/强化配方；不能仅凭产物所属模组判断它们是重复配方。
+整合包修改配方时使用实际加载的反应仓配方 ID。例如，原 `ae2lt:overload_processing/aae_quantum_infusion` 对应 `advanced_ae:quantum_infusion`。材料标签以加载后的原配方为准。
 
 旧存档若正在执行已删除的 LT 副本，旧配方锁定将失效，机器重新选择原方。物品、流体和闪电原本在完成时才扣除；已投入的加工 FE 不迁移到新的配方锁定。
 
@@ -68,12 +43,8 @@
 
 `runOverloadFactoryGameTestServer -Pae2ltOverloadFactoryTestsOnly=true` 在独立世界验证实际加载的反应仓配方、流体标签、工厂选方、并行、锁定存档和配方替换/删除。可通过既有 `ae2ltJdbProbeMods` 参数加载 AppGen，验证其原配方与原网络序列化。
 
-Reborn `alpha` 验证通过 1294 项单元测试、包含 AppGen 和 KJS 的 11 项 GameTest，以及构建。GameTest 让真实工厂完成两次量子灌注，验证物品、水、FE 和 2 个高压闪电的扣除，以及 2000 mB 流体产出；还验证处理器批量加工和不含 `processor` 的三合一配方不会被包装。
+GameTest 让真实工厂完成两次量子灌注，验证物品、水、FE 和 2 个高压闪电的扣除，以及 2000 mB 流体产出；还验证处理器批量加工和不含 `processor` 的三合一配方不会被包装。
 
 客户端探针为 `runOverloadFactoryClient -Pae2ltOverloadFactoryTestsOnly=true`，在独立的 `run-overload-factory-client/saves/OverloadFactoryQA` 测试世界执行。附加 `-Pae2ltJeiOnlyForTest=true` 可单独验证 JEI；macOS 图形测试使用 `--no-daemon` 启动。探针核对原分类的机器入口、原配方数量和工厂配方数量，截图后退出。启用处理器测试资源和 KJS 测试脚本时，还检查客户端收到的包装配方为脚本修改后的 123456 FE，并打开该配方核对显示。
 
-JEI 和 EMI 客户端验证均通过：当前隔离测试组合显示 19 条原反应仓配方和 22 条最终工厂配方，包含测试包装配方，没有复制反应仓条目。截图 `factory-inscriber-jei.png` 和 `factory-inscriber-emi.png` 位于 `run-overload-factory-client/`；界面显示脚本修改后的约 123.5k FE、1 个高压闪电，以及三种块材料各 4 个、输出 36 个。
-
-`-Pae2ltNoKjsForTest=true` 可单独验证未安装 KJS 的加载路径。
-
-Reborn 复验使用 Java 21、NeoForge 21.1.220 和 Thunderbolt Core Reborn 2.0.0（Minecraft 1.21.1）。本机 Maven 缓存含不匹配的 Thunderbolt 构建，测试通过临时 Gradle init 文件固定已核对的 1.21.1 JAR；未改变项目依赖声明。
+使用 `-Pae2ltNoKjsForTest=true` 可验证未安装 KubeJS 时的加载路径。

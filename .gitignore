@@ -17,28 +17,25 @@ archive/
 docs/
 !docs/
 docs/*
+!docs/README.md
+!docs/README_zh_CN.md
 !docs/API.md
 !docs/API_zh_CN.md
-!docs/pigmee-tech-extraction.zh-CN.md
 !docs/images/
-!docs/releases/
 !docs/api/
 docs/api/*
 !docs/api/*.md
+!docs/migration/
+docs/migration/*
+!docs/migration/*.md
 !docs/architecture/
-docs/architecture/*
-!docs/architecture/*.md
+docs/architecture/**
+!docs/architecture/*/
+!docs/architecture/*/*.md
 !docs/scheduling/
-docs/scheduling/*
-!docs/scheduling/interface/
-docs/scheduling/interface/*
-!docs/scheduling/interface/*.md
-!docs/scheduling/provider/
-docs/scheduling/provider/*
-!docs/scheduling/provider/*.md
-!docs/scheduling/tianshu/
-docs/scheduling/tianshu/*
-!docs/scheduling/tianshu/*.md
+docs/scheduling/**
+!docs/scheduling/*/
+!docs/scheduling/*/*.md
 
 # Bundled source mirrors / references
 Source Code/

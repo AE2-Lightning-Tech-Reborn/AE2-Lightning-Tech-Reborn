@@ -1,5 +1,7 @@
 # JEI 无线取料
 
+[← 文档目录](../../README_zh_CN.md) · [JEI 版本兼容](jei-compatibility.zh-CN.md) · [工作台与 Ctrl 补料](../tianshu/workstation.md)
+
 ## 范围与设置
 
 天枢合成终端和天枢样板终端的「天枢设置」共用客户端布尔配置 `tianshuTerminal.jeiWirelessSupply`，默认关闭。开启后，只扩展 JEI 已选中的配方填充处理器；没有处理器、处理器拒绝当前配方、玩家背包界面和 ME 存储终端不启用此逻辑。不会注册新的机器处理器。

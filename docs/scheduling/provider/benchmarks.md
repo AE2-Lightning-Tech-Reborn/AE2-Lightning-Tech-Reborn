@@ -1,4 +1,4 @@
-# 供应器基准复现与终审结果
+# 供应器基准复现与实测结果
 
 [返回总览](README.md) · [验收标准](acceptance.md) · [压力模型](stress-model.md) · [调度规则](dispatch.md)
 
@@ -29,7 +29,7 @@
 - 独立回收对照（[ProviderReturnBenchGameTests.java](../../../src/jdb/java/com/moakiee/ae2lt/debug/ProviderReturnBenchGameTests.java)）在独立 JVM 中用同一组 32 个 27 槽木桶依次测 `single_filtered`、`single_unfiltered`（26 空槽）和 `multi_byproduct_filler`（2 产物 + 19 槽未列杂物 + 2 台慢机），输出 `PROVIDER_RETURN_BENCH`。
 - 专用服夹具（[ProviderDedicatedServerBenchmark.java](../../../src/jdb/java/com/moakiee/ae2lt/debug/ProviderDedicatedServerBenchmark.java)）在 20 TPS 限速服务器下以 `providerBgMs` 注入五档背景耗时，测 1,200 tick 滑动墙钟 TPS、净增量与单机公平性。
 
-## 2026-12-13 终审验收结果
+## 2026-12-13 实测结果
 
 以下为基线 `4b515163`（调度代码等同 `3fab19f9`）与最终优化版本（`ff2c72a5` / `91370669`）的同机实测结果。各组交替对照均列**中位数（最小–最大范围）**与**逐轮通过数**。
 
@@ -129,7 +129,3 @@
 | 均分 | 普通、快速 | 批量 | 26 / 仅相位 6 | 30 | 20/20（`missed=[]`） | 771 |
 
 `-PproviderWindowAcceptance=true` 8/8 通过，`-PproviderAcceptance=true` 供应器单测 227/227 与 `adaptiveBatchStress` 12/12 全部通过。
-
-## 已验证未采纳的实验
-
-- **多副产物直接槽位扫描（已回退）**：在 `AllowedOutputFilter` 中预建 `Item` 身份索引并跳过 `KeyCounter` / `SIMULATE` 直接按槽位提取。实测 `multi_byproduct_filler` 分配仅 24,590 → 24,503 B/tick（-0.35%）、耗时反而略升（0.191 → 0.231 ms），`4 × 64` 仅降 3.2%。剩余约 96% 分配来自原版/NeoForge `InvWrapper`（`ItemStack` 拷贝）与 AE2 `ExternalStorageFacade` 物理边界，收益落入边际区间，未保留代码。

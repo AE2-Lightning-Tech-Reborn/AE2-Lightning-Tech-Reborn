@@ -1,5 +1,7 @@
 # LT 时间轮 CPU 的动态输入分配
 
+[← 文档目录](../../README_zh_CN.md) · [天枢 CPU 调度](../../scheduling/tianshu/cpu-scheduling.md)
+
 ## 范围与兼容
 
 分配器位于 LT 的 `crafting.timewheel.allocation` 包，仅由 LT 时间轮 CPU 使用。

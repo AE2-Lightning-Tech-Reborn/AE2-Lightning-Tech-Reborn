@@ -1,6 +1,6 @@
 # 过载样板供应器整服性能验收标准
 
-[优化入口](README.md) · [测试命令与历史对照](benchmarks.md) · [压力模型与基础门槛](stress-model.md) · [调度规则](dispatch.md)
+[调度总览](README.md) · [测试命令与历史对照](benchmarks.md) · [压力模型与基础门槛](stress-model.md) · [调度规则](dispatch.md)
 
 本标准用于 Minecraft 1.21.1、NeoForge 21.1.220、Java 21、目标 20 TPS 的优化验收。适用普通版与扩展版。按正确性、整服稳定性、等待时间、模式吞吐、额外调用与内存开销的顺序排查失败。所有适用的硬指标都通过才能判定合格。缺少实测数据的项目记为待测。
 

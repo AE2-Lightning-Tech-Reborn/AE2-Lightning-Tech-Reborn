@@ -6,9 +6,9 @@
   <span><a href="https://modrinth.com/mod/ae2-lightning-tech"><img src="https://img.shields.io/modrinth/dt/ArHeh5Fz?style=for-the-badge&amp;logo=modrinth&amp;logoColor=white&amp;label=Modrinth&amp;color=166534" height="24" alt="Download on Modrinth"></a>&nbsp;<a href="https://www.curseforge.com/minecraft/mc-mods/ae2-lightning-tech"><img src="https://img.shields.io/curseforge/dt/1527395?style=for-the-badge&amp;logo=curseforge&amp;logoColor=white&amp;label=CurseForge&amp;color=b9471c" height="24" alt="Download on CurseForge"></a></span>
   <span><a href="https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/LICENSE"><img src="https://img.shields.io/badge/Source-LGPL--3.0-007ec6?style=for-the-badge&amp;logo=github&amp;logoColor=white" height="24" alt="Source license: LGPL-3.0"></a>&nbsp;<a href="https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/LICENSE_ASSETS.md"><img src="https://img.shields.io/badge/Assets-CC%20BY--NC--SA%203.0-687079?style=for-the-badge&amp;logo=creativecommons&amp;logoColor=white" height="24" alt="Assets license: CC BY-NC-SA 3.0"></a></span>
 </p>
-<p align="center"><strong>English</strong> · <a href="README_zh_CN.md">简体中文</a></p>
+<p align="center"><strong>English</strong> · <a href="README_zh_CN.md">简体中文</a> · <a href="docs/README.md">Documentation</a> · <a href="docs/API.md">Addon API</a></p>
 
-> Pigmee dolls, machines, building materials, research notes, rituals and the first-join gift now belong to the independent [Pigmee Craft](https://github.com/AE2-Lightning-Tech-Reborn/Pigmee-Craft) mod; see the [extraction notes](docs/pigmee-tech-extraction.zh-CN.md). Thunderstorm Generator, Observable Black Hole, Multidimensional Expansion and the Applied Create doll lightning easter egg remain in Lightning Tech and work without Pigmee Craft.
+> Pigmee dolls, machines, building materials, research notes, rituals and the first-join gift now belong to the independent [Pigmee Craft](https://github.com/AE2-Lightning-Tech-Reborn/Pigmee-Craft) mod. Read the [migration guide](docs/migration/pigmee-craft.md) before loading an old world. Thunderstorm Generator, Observable Black Hole, Multidimensional Expansion and the Applied Create doll lightning easter egg remain in Lightning Tech and work without Pigmee Craft.
 
 <h2 align="center">Downloads</h2>
 

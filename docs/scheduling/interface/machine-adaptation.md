@@ -1,6 +1,6 @@
 # 过载 ME 接口机器适配与资源归属
 
-[优化入口](README.md) · [收发规则](dispatch.md) · [回归标准](acceptance.md)
+[调度总览](README.md) · [收发规则](dispatch.md) · [回归标准](acceptance.md)
 
 ## 相邻扫描和指定面
 
