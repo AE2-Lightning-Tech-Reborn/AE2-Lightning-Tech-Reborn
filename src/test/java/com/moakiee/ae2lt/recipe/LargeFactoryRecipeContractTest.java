@@ -51,14 +51,12 @@ final class LargeFactoryRecipeContractTest {
             "large_factory_integrated_workstation_process_core",
             "large_factory_crystal_aggregator_process_core",
             "large_factory_crystal_pulverizer_process_core",
-            "large_factory_circuit_etcher_process_core",
             "large_factory_crystal_assembler_process_core");
 
     private static final Map<String, String> OPTIONAL_MOD_PROCESS_CORES = Map.of(
             "large_factory_integrated_workstation_process_core", "neoecoae",
             "large_factory_crystal_aggregator_process_core", "ae2cs",
             "large_factory_crystal_pulverizer_process_core", "ae2cs",
-            "large_factory_circuit_etcher_process_core", "ae2cs",
             "large_factory_crystal_assembler_process_core", "extendedae");
 
     private static final Set<String> CONDITIONAL_AE2LT_ITEMS = Set.of(
