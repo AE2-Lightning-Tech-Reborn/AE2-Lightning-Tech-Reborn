@@ -1,0 +1,22 @@
+{
+  "variants": {
+    "prism_kind=slash": {
+      "model": "ae2lt:block/arc_prism_slash"
+    },
+    "prism_kind=backslash": {
+      "model": "ae2lt:block/arc_prism_backslash"
+    },
+    "prism_kind=xu": {
+      "model": "ae2lt:block/arc_prism_xu"
+    },
+    "prism_kind=xd": {
+      "model": "ae2lt:block/arc_prism_xd"
+    },
+    "prism_kind=zu": {
+      "model": "ae2lt:block/arc_prism_zu"
+    },
+    "prism_kind=zd": {
+      "model": "ae2lt:block/arc_prism_zd"
+    }
+  }
+}
