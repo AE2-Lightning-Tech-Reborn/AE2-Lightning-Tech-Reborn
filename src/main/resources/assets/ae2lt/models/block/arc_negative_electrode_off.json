@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "top": "ae2lt:block/arc_electrode_side",
+    "front": "ae2lt:block/arc_negative_front_off",
+    "side": "ae2lt:block/arc_electrode_side"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "parent": "ae2lt:block/arc_blank_core_small",
+  "textures": {
+    "frame": "ae2lt:block/arc_frame_t4",
+    "core": "ae2lt:block/firmament_arc_blank_0"
+  }
+}
