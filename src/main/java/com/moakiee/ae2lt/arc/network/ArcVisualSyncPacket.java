@@ -20,7 +20,8 @@ public record ArcVisualSyncPacket(
         int durationTicks,
         List<ArcBeamData> beams,
         List<BlockPos> ionizedCells,
-        List<BlockPos> catalystCells
+        List<BlockPos> catalystCells,
+        List<BlockPos> formedCells
 ) implements CustomPacketPayload {
 
     public static final Type<ArcVisualSyncPacket> TYPE =
@@ -77,6 +78,10 @@ public record ArcVisualSyncPacket(
                 for (BlockPos p : pkt.catalystCells) {
                     buf.writeBlockPos(p);
                 }
+                buf.writeVarInt(pkt.formedCells.size());
+                for (BlockPos p : pkt.formedCells) {
+                    buf.writeBlockPos(p);
+                }
             },
             buf -> {
                 long arcTick = buf.readVarLong();
@@ -96,7 +101,12 @@ public record ArcVisualSyncPacket(
                 for (int i = 0; i < catCount; i++) {
                     catalysts.add(buf.readBlockPos());
                 }
-                return new ArcVisualSyncPacket(arcTick, duration, beams, ionized, catalysts);
+                int formCount = Math.min(128, Math.max(0, buf.readVarInt()));
+                List<BlockPos> formed = new ArrayList<>(formCount);
+                for (int i = 0; i < formCount; i++) {
+                    formed.add(buf.readBlockPos());
+                }
+                return new ArcVisualSyncPacket(arcTick, duration, beams, ionized, catalysts, formed);
             }
     );
 

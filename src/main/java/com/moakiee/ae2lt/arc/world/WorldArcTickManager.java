@@ -1117,6 +1117,7 @@ public final class WorldArcTickManager {
                 }
             });
 
+            List<BlockPos> formedCells = Collections.emptyList();
             for (PendingTransform pt : pendingTransforms) {
                 BlockPos pos = BlockPos.of(pt.posLong());
                 int updateFlags = (pt.outcome().kind() == ArcTransitionOutcome.Kind.FORMED_PRODUCT
@@ -1135,6 +1136,10 @@ public final class WorldArcTickManager {
                         } else {
                             level.playSound(null, pos, ModSounds.ARC_CRYSTAL_FORM.get(), SoundSource.BLOCKS, 0.7F, 1.0F);
                         }
+                        if (formedCells.isEmpty()) {
+                            formedCells = new ArrayList<>(4);
+                        }
+                        formedCells.add(pos);
                     }
                     case PREHEAT_ADVANCE, EXCITED_READY ->
                             level.playSound(null, pos, ModSounds.ARC_PREHEAT.get(), SoundSource.BLOCKS, 0.5F, 1.0F);
@@ -1166,7 +1171,7 @@ public final class WorldArcTickManager {
             }
 
             // Phase 5: On-demand client visual & analyzer sync
-            broadcastVisualsToNearbyPlayers(level, arcTick, firedBeams, nextArcIonized, saved.catalystPositions());
+            broadcastVisualsToNearbyPlayers(level, arcTick, firedBeams, nextArcIonized, saved.catalystPositions(), formedCells);
             for (ServerPlayer player : level.players()) {
                 if (isHoldingAnalyzer(player)) {
                     sendAnalyzerSnapshotToPlayer(level, player);
@@ -1265,7 +1270,8 @@ public final class WorldArcTickManager {
                 long arcTick,
                 List<ArcVisualSyncPacket.ArcBeamData> firedBeams,
                 LongOpenHashSet ionizedCells,
-                LongOpenHashSet catalystCells
+                LongOpenHashSet catalystCells,
+                List<BlockPos> formedCells
         ) {
             List<ServerPlayer> players = level.players();
             if (players.isEmpty()) {
@@ -1305,9 +1311,23 @@ public final class WorldArcTickManager {
                         localCat.add(BlockPos.of(l));
                     }
                 }
-                if (!localBeams.isEmpty() || !localIon.isEmpty() || !localCat.isEmpty()) {
+                List<BlockPos> localFormed = Collections.emptyList();
+                if (!formedCells.isEmpty()) {
+                    for (BlockPos pos : formedCells) {
+                        if (pos.distToCenterSqr(px, py, pz) <= rangeSq) {
+                            if (localFormed.isEmpty()) {
+                                localFormed = new ArrayList<>(4);
+                            }
+                            localFormed.add(pos);
+                            if (localFormed.size() >= 64) {
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (!localBeams.isEmpty() || !localIon.isEmpty() || !localCat.isEmpty() || !localFormed.isEmpty()) {
                     PacketDistributor.sendToPlayer(player,
-                            new ArcVisualSyncPacket(arcTick, duration, localBeams, localIon, localCat));
+                            new ArcVisualSyncPacket(arcTick, duration, localBeams, localIon, localCat, localFormed));
                 }
             }
         }

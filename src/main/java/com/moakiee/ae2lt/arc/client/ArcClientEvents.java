@@ -7,6 +7,7 @@ import com.moakiee.ae2lt.arc.network.ArcClientPacketBridge;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
@@ -35,6 +36,7 @@ import java.util.Objects;
 public final class ArcClientEvents {
     private static final DustParticleOptions ION_PARTICLE = new DustParticleOptions(new Vector3f(0.22F, 0.74F, 0.97F), 0.55F);
     private static final DustParticleOptions CATALYST_PARTICLE = new DustParticleOptions(new Vector3f(0.96F, 0.62F, 0.04F), 0.75F);
+    private static final DustParticleOptions FORM_SPARK_PARTICLE = new DustParticleOptions(new Vector3f(0.42F, 0.88F, 1.00F), 0.85F);
 
     private static @Nullable BlockPos lastQueriedPos;
     private static @Nullable ResourceKey<Level> lastDimension;
@@ -49,7 +51,11 @@ public final class ArcClientEvents {
                 pkt -> {
                     Minecraft mc = Minecraft.getInstance();
                     long gt = mc.level != null ? mc.level.getGameTime() : 0L;
-                    ArcClientState.updateVisuals(pkt, gt);
+                    double smoothTime = gt + mc.getTimer().getGameTimeDeltaPartialTick(false);
+                    ArcClientState.updateVisuals(pkt, gt, smoothTime);
+                    if (mc.level != null && pkt.formedCells() != null && !pkt.formedCells().isEmpty()) {
+                        spawnFormationSparks(mc.level, pkt.formedCells());
+                    }
                 },
                 pkt -> {
                     Minecraft mc = Minecraft.getInstance();
@@ -57,6 +63,42 @@ public final class ArcClientEvents {
                     ArcClientState.updateAnalyzerSnapshot(pkt, gt);
                 }
         );
+    }
+
+    private static void spawnFormationSparks(Level level, List<BlockPos> positions) {
+        int cap = Math.min(positions.size(), 16);
+        var rng = level.random;
+        for (int i = 0; i < cap; i++) {
+            BlockPos pos = positions.get(i);
+            double cx = pos.getX() + 0.5D;
+            double cy = pos.getY() + 0.5D;
+            double cz = pos.getZ() + 0.5D;
+            // 5 crisp white-hot motes bursting outward from block corners
+            for (int k = 0; k < 5; k++) {
+                double dx = (rng.nextDouble() - 0.5D) * 2.0D;
+                double dy = (rng.nextDouble() - 0.35D) * 1.8D;
+                double dz = (rng.nextDouble() - 0.5D) * 2.0D;
+                double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                if (len < 1.0E-3D) continue;
+                double speed = 0.07D + rng.nextDouble() * 0.08D;
+                level.addParticle(ParticleTypes.END_ROD,
+                        cx + dx / len * 0.48D,
+                        cy + dy / len * 0.48D,
+                        cz + dz / len * 0.48D,
+                        dx / len * speed,
+                        dy / len * speed + 0.02D,
+                        dz / len * speed);
+            }
+            // 7 cyan ionized dust sparks around the block perimeter
+            for (int k = 0; k < 7; k++) {
+                double ox = (rng.nextDouble() - 0.5D) * 1.25D;
+                double oy = (rng.nextDouble() - 0.5D) * 1.25D;
+                double oz = (rng.nextDouble() - 0.5D) * 1.25D;
+                level.addParticle(FORM_SPARK_PARTICLE,
+                        cx + ox, cy + oy, cz + oz,
+                        ox * 0.05D, 0.025D + rng.nextDouble() * 0.03D, oz * 0.05D);
+            }
+        }
     }
 
     @SubscribeEvent
