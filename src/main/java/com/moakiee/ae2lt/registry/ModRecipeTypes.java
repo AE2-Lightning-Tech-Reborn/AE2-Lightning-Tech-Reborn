@@ -106,6 +106,17 @@ public final class ModRecipeTypes {
                             AE2LightningTech.MODID,
                             "crystal_catalyzer")));
 
+    public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<com.moakiee.ae2lt.arc.recipe.ArcProcessingRecipe>>
+            ARC_PROCESSING_SERIALIZER =
+                    RECIPE_SERIALIZERS.register("arc_processing", () -> com.moakiee.ae2lt.arc.recipe.ArcProcessingRecipe.Serializer.INSTANCE);
+
+    public static final DeferredHolder<RecipeType<?>, RecipeType<com.moakiee.ae2lt.arc.recipe.ArcProcessingRecipe>> ARC_PROCESSING_TYPE =
+            RECIPE_TYPES.register(
+                    "arc_processing",
+                    () -> RecipeType.simple(Identifier.fromNamespaceAndPath(
+                            AE2LightningTech.MODID,
+                            "arc_processing")));
+
     private ModRecipeTypes() {
     }
 }

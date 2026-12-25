@@ -1,0 +1,71 @@
+package com.moakiee.ae2lt.arc.block;
+
+import com.moakiee.ae2lt.arc.blockentity.ArcDischargerBlockEntity;
+import com.moakiee.ae2lt.arc.world.ArcTopologyHooks;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.phys.BlockHitResult;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * High-voltage Arc Discharger block.
+ */
+public class ArcDischargerBlock extends ArcTopologyBlock implements EntityBlock {
+    public static final BooleanProperty ACTIVE = BooleanProperty.create("active");
+    public static final BooleanProperty SURGE = BooleanProperty.create("surge");
+    public static final BooleanProperty SHORTED = BooleanProperty.create("shorted");
+
+    public ArcDischargerBlock(Properties properties) {
+        super(properties);
+        registerDefaultState(stateDefinition.any()
+                .setValue(ACTIVE, false)
+                .setValue(SURGE, false)
+                .setValue(SHORTED, false));
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        builder.add(ACTIVE, SURGE, SHORTED);
+    }
+
+    @Override
+    public @Nullable BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return new ArcDischargerBlockEntity(pos, state);
+    }
+
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        super.onPlace(state, level, pos, oldState, movedByPiston);
+        if (!level.isClientSide() && !oldState.is(state.getBlock())) {
+            ArcTopologyHooks.notifyDischargerLoaded(level, pos);
+        }
+    }
+
+    @Override
+    protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighborBlock,
+                                   @Nullable net.minecraft.world.level.redstone.Orientation orientation, boolean movedByPiston) {
+        super.neighborChanged(state, level, pos, neighborBlock, orientation, movedByPiston);
+        if (!level.isClientSide() && level.getBlockEntity(pos) instanceof ArcDischargerBlockEntity be) {
+            be.onNeighborRedstoneChanged(level.hasNeighborSignal(pos));
+        }
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+        if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
+            if (level.getBlockEntity(pos) instanceof ArcDischargerBlockEntity be) {
+                serverPlayer.openMenu(be, buf -> buf.writeBlockPos(pos));
+            }
+        }
+        return InteractionResult.SUCCESS;
+    }
+}

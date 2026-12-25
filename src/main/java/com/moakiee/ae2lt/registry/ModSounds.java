@@ -50,6 +50,31 @@ public final class ModSounds {
     public static final DeferredHolder<SoundEvent, SoundEvent> RAILGUN_CHARGE_TIER =
             register("railgun.charge.tier");
 
+    /** 世界电弧加工：冷起弧点火清脆电火花。 */
+    public static final DeferredHolder<SoundEvent, SoundEvent> ARC_IGNITE =
+            register("arc.ignite");
+    /** 世界电弧加工：过载脉冲（1～4 刻）浑厚高压低鸣。 */
+    public static final DeferredHolder<SoundEvent, SoundEvent> ARC_SURGE =
+            register("arc.surge");
+    /** 世界电弧加工：稳态拉弧电流嘶嘶声。 */
+    public static final DeferredHolder<SoundEvent, SoundEvent> ARC_STEADY =
+            register("arc.steady");
+    /** 世界电弧加工：T1 合金合闸叮声。 */
+    public static final DeferredHolder<SoundEvent, SoundEvent> ARC_ALLOY_WELD =
+            register("arc.alloy_weld");
+    /** 世界电弧加工：T2/T3/T4/T5 成品结晶与锁相响应。 */
+    public static final DeferredHolder<SoundEvent, SoundEvent> ARC_CRYSTAL_FORM =
+            register("arc.crystal_form");
+    /** 世界电弧加工：T4/T5 预热与激发态谐振嗡鸣。 */
+    public static final DeferredHolder<SoundEvent, SoundEvent> ARC_PREHEAT =
+            register("arc.preheat");
+    /** 世界电弧加工：冷淬失谐焦糊爆裂声。 */
+    public static final DeferredHolder<SoundEvent, SoundEvent> ARC_SCORCH =
+            register("arc.scorch");
+    /** 世界电弧加工：断路器跳闸短路警报。 */
+    public static final DeferredHolder<SoundEvent, SoundEvent> ARC_SHORT_ALARM =
+            register("arc.short_alarm");
+
     private static DeferredHolder<SoundEvent, SoundEvent> register(String name) {
         var id = Identifier.fromNamespaceAndPath(AE2LightningTech.MODID, name);
         return SOUND_EVENTS.register(name, () -> SoundEvent.createVariableRangeEvent(id));

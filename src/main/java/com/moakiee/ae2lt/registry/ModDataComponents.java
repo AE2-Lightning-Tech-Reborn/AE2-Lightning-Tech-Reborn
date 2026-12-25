@@ -281,4 +281,12 @@ public final class ModDataComponents {
                     builder -> builder
                             .persistent(Codec.LONG)
                             .networkSynchronized(ByteBufCodecs.VAR_LONG));
+
+    /** Bound Arc Discharger coordinates (max 4) carried by the handheld Arc Analyzer. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<com.moakiee.ae2lt.arc.item.ArcAnalyzerBindings>>
+            ARC_ANALYZER_BINDINGS = DATA_COMPONENTS.registerComponentType(
+                    "arc_analyzer_bindings",
+                    builder -> builder
+                            .persistent(com.moakiee.ae2lt.arc.item.ArcAnalyzerBindings.CODEC)
+                            .networkSynchronized(com.moakiee.ae2lt.arc.item.ArcAnalyzerBindings.STREAM_CODEC));
 }

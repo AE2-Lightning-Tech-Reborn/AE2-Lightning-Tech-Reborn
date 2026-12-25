@@ -251,6 +251,24 @@ public final class NetworkInit {
                 ClosedLoopResultPagePacket.TYPE,
                 ClosedLoopResultPagePacket.STREAM_CODEC,
                 ClosedLoopResultPagePacket::handle);
+
+        // World Arc Processing (v4)
+        registrar.playToClient(
+                com.moakiee.ae2lt.arc.network.ArcVisualSyncPacket.TYPE,
+                com.moakiee.ae2lt.arc.network.ArcVisualSyncPacket.STREAM_CODEC,
+                com.moakiee.ae2lt.arc.network.ArcVisualSyncPacket::handle);
+        registrar.playToServer(
+                com.moakiee.ae2lt.arc.network.ArcDeviceConfigPacket.TYPE,
+                com.moakiee.ae2lt.arc.network.ArcDeviceConfigPacket.STREAM_CODEC,
+                com.moakiee.ae2lt.arc.network.ArcDeviceConfigPacket::handle);
+        registrar.playToServer(
+                com.moakiee.ae2lt.arc.network.ArcAnalyzerQueryPacket.TYPE,
+                com.moakiee.ae2lt.arc.network.ArcAnalyzerQueryPacket.STREAM_CODEC,
+                com.moakiee.ae2lt.arc.network.ArcAnalyzerQueryPacket::handle);
+        registrar.playToClient(
+                com.moakiee.ae2lt.arc.network.ArcAnalyzerSnapshotPacket.TYPE,
+                com.moakiee.ae2lt.arc.network.ArcAnalyzerSnapshotPacket.STREAM_CODEC,
+                com.moakiee.ae2lt.arc.network.ArcAnalyzerSnapshotPacket::handle);
     }
 
     public static Identifier id(String path) {
