@@ -1,0 +1,26 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "appflux"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "EFE"
+  ],
+  "key": {
+    "A": "ae2lt:firmament_arc_core_block",
+    "B": "ae2lt:overloaded_power_supply",
+    "C": "ae2lt:phase_core_block",
+    "D": "ae2lt:wireless_overloaded_controller",
+    "E": "ae2lt:overload_machine_frame",
+    "F": "ae2lt:lightning_collapse_matrix"
+  },
+  "result": {
+    "id": "ae2lt:advanced_wireless_overloaded_controller",
+    "count": 1
+  }
+}

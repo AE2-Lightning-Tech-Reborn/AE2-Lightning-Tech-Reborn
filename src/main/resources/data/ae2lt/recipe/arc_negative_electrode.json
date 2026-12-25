@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " A ",
+    "BAB",
+    "CDC"
+  ],
+  "key": {
+    "A": "ae2:charged_certus_quartz_crystal",
+    "B": "ae2lt:overload_alloy",
+    "C": "ae2lt:arc_conductor",
+    "D": "ae2lt:overload_crystal"
+  },
+  "result": {
+    "id": "ae2lt:arc_negative_electrode",
+    "count": 2
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "apotheosis"
+    }
+  ],
+  "type": "ae2lt:lightning_assembly",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": "ae2lt:overload_module_base",
+      "count": 1
+    },
+    {
+      "ingredient": "apotheosis:reforging_table",
+      "count": 1
+    },
+    {
+      "ingredient": "apotheosis:augmenting_table",
+      "count": 1
+    },
+    {
+      "ingredient": "apotheosis:gem_cutting_table",
+      "count": 1
+    },
+    {
+      "ingredient": "apotheosis:godforged_pearl",
+      "count": 16
+    },
+    {
+      "ingredient": "apotheosis:sigil_of_socketing",
+      "count": 16
+    },
+    {
+      "ingredient": "apotheosis:sigil_of_enhancement",
+      "count": 16
+    },
+    {
+      "ingredient": "ae2lt:firmament_alloy_ingot",
+      "count": 16
+    },
+    {
+      "ingredient": "ae2lt:ultimate_overload_core",
+      "count": 2
+    }
+  ],
+  "result": {
+    "id": "ae2lt:mythic_module",
+    "count": 1
+  },
+  "totalEnergy": 24000000,
+  "lightningCost": 128,
+  "lightningTier": "extreme_high_voltage"
+}

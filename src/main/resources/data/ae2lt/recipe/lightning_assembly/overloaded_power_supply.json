@@ -13,8 +13,16 @@
       "count": 4
     },
     {
-      "ingredient": "ae2:fluix_pearl",
-      "count": 256
+      "ingredient": "appflux:induction_card",
+      "count": 4
+    },
+    {
+      "ingredient": "appflux:energy_processor",
+      "count": 16
+    },
+    {
+      "ingredient": "appflux:charged_redstone_block",
+      "count": 8
     },
     {
       "ingredient": "ae2lt:overload_machine_frame",
@@ -29,7 +37,7 @@
     "id": "ae2lt:overloaded_power_supply",
     "count": 1
   },
-  "totalEnergy": 1000000,
-  "lightningCost": 16,
+  "totalEnergy": 4000000,
+  "lightningCost": 32,
   "lightningTier": "extreme_high_voltage"
 }

@@ -1,9 +1,4 @@
 {
-  "neoforge:conditions": [
-    {
-      "type": "neoforge:never"
-    }
-  ],
   "type": "ae2lt:lightning_assembly",
   "priority": 0,
   "inputs": [
@@ -24,8 +19,12 @@
       "count": 2
     },
     {
+      "ingredient": "ae2lt:celestial_singularity_core_block",
+      "count": 16
+    },
+    {
       "ingredient": "ae2lt:lightning_collapse_matrix",
-      "count": 64
+      "count": 96
     },
     {
       "ingredient": "ae2lt:advanced_wireless_overloaded_controller",
@@ -33,15 +32,11 @@
     },
     {
       "ingredient": "ae2lt:firmament_superconducting_wire",
-      "count": 128
+      "count": 64
     },
     {
       "ingredient": "ae2lt:floating_matter",
       "count": 32
-    },
-    {
-      "ingredient": "ae2lt:overload_machine_frame",
-      "count": 512
     }
   ],
   "result": {

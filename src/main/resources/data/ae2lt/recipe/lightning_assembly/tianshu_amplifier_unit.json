@@ -2,14 +2,39 @@
   "type": "ae2lt:lightning_assembly",
   "priority": 0,
   "inputs": [
-    { "ingredient": "ae2lt:tianshu_blank_unit", "count": 1 },
-    { "ingredient": "ae2lt:ultimate_overload_core", "count": 1 },
-    { "ingredient": "ae2lt:overload_processor", "count": 16 },
-    { "ingredient": "ae2lt:overload_alloy_plate", "count": 16 },
-    { "ingredient": "ae2lt:dense_topological_lattice", "count": 4 },
-    { "ingredient": "ae2:singularity", "count": 192 }
+    {
+      "ingredient": "ae2lt:tianshu_blank_unit",
+      "count": 1
+    },
+    {
+      "ingredient": "ae2lt:ultimate_overload_core",
+      "count": 1
+    },
+    {
+      "ingredient": "ae2lt:overload_processor",
+      "count": 16
+    },
+    {
+      "ingredient": "ae2lt:overload_alloy_plate",
+      "count": 16
+    },
+    {
+      "ingredient": "ae2lt:dense_topological_lattice",
+      "count": 4
+    },
+    {
+      "ingredient": "ae2lt:overload_singularity",
+      "count": 8
+    },
+    {
+      "ingredient": "minecraft:amethyst_cluster",
+      "count": 8
+    }
   ],
-  "result": { "id": "ae2lt:tianshu_amplifier_unit", "count": 1 },
+  "result": {
+    "id": "ae2lt:tianshu_amplifier_unit",
+    "count": 1
+  },
   "totalEnergy": 48000000,
   "lightningCost": 512,
   "lightningTier": "high_voltage"

@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "EFE"
+  ],
+  "key": {
+    "A": "ae2lt:firmament_arc_core_block",
+    "B": "ae2:spatial_io_port",
+    "C": "ae2lt:phase_core_block",
+    "D": "ae2lt:overload_device_workbench",
+    "E": "ae2lt:firmament_alloy_block",
+    "F": "ae2lt:lightning_collapse_matrix"
+  },
+  "result": {
+    "id": "ae2lt:phase_device_workbench",
+    "count": 1
+  }
+}

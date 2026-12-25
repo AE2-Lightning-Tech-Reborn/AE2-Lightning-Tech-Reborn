@@ -4,11 +4,11 @@
   "inputs": [
     {
       "ingredient": "minecraft:glass",
-      "count": 8
+      "count": 6
     },
     {
       "ingredient": "minecraft:quartz",
-      "count": 8
+      "count": 6
     },
     {
       "ingredient": "minecraft:lapis_lazuli",
@@ -16,11 +16,11 @@
     },
     {
       "ingredient": "minecraft:glowstone_dust",
-      "count": 8
+      "count": 6
     },
     {
       "ingredient": "minecraft:redstone",
-      "count": 8
+      "count": 6
     }
   ],
   "inputFluid": {

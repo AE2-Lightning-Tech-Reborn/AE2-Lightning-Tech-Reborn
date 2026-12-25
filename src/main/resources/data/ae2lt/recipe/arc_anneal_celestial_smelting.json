@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:smelting",
+  "ingredient": "ae2lt:scorched_celestial_blank",
+  "result": {
+    "id": "ae2lt:celestial_blank"
+  },
+  "experience": 1.0,
+  "cookingtime": 200
+}

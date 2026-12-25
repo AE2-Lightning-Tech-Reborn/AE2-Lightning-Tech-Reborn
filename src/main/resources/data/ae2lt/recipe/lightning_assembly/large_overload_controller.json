@@ -1,9 +1,4 @@
 {
-  "neoforge:conditions": [
-    {
-      "type": "neoforge:never"
-    }
-  ],
   "type": "ae2lt:lightning_assembly",
   "priority": 0,
   "inputs": [
@@ -33,7 +28,7 @@
     },
     {
       "ingredient": "ae2lt:entangled_topological_lattice",
-      "count": 2
+      "count": 4
     },
     {
       "ingredient": "ae2lt:lightning_collapse_matrix",

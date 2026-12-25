@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "BCB",
+    "ABA"
+  ],
+  "key": {
+    "A": "ae2lt:overload_alloy",
+    "B": "minecraft:copper_ingot",
+    "C": "ae2lt:overload_crystal_dust"
+  },
+  "result": {
+    "id": "ae2lt:ionized_alloy_blank",
+    "count": 4
+  }
+}

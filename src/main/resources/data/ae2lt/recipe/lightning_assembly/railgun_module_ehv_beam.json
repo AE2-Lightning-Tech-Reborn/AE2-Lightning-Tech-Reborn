@@ -8,7 +8,7 @@
     },
     {
       "ingredient": "ae2lt:entangled_topological_lattice",
-      "count": 16
+      "count": 12
     },
     {
       "ingredient": "ae2lt:lightning_collapse_matrix",
@@ -16,18 +16,18 @@
     },
     {
       "ingredient": "ae2lt:firmament_superconducting_wire",
-      "count": 16
+      "count": 24
     },
     {
-      "ingredient": "ae2lt:overload_processor",
-      "count": 16
+      "ingredient": "minecraft:end_rod",
+      "count": 64
     }
   ],
   "result": {
     "id": "ae2lt:railgun_module_ehv_beam",
     "count": 1
   },
-  "totalEnergy": 32000000,
-  "lightningCost": 256,
+  "totalEnergy": 48000000,
+  "lightningCost": 512,
   "lightningTier": "extreme_high_voltage"
 }

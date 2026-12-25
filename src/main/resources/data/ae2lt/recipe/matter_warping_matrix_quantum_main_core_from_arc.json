@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "ABA"
+  ],
+  "key": {
+    "A": "ae2lt:lightning_collapse_matrix",
+    "B": "ae2lt:matter_warping_matrix_stable_main_core",
+    "C": "ae2lt:firmament_arc_core_block",
+    "D": "ae2lt:phase_core_block"
+  },
+  "result": {
+    "id": "ae2lt:matter_warping_matrix_quantum_main_core",
+    "count": 1
+  }
+}

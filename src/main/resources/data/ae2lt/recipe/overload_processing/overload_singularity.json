@@ -4,7 +4,7 @@
   "inputs": [
     {
       "ingredient": "ae2:singularity",
-      "count": 512
+      "count": 256
     },
     {
       "ingredient": "minecraft:nether_star",

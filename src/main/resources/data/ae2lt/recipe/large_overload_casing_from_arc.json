@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "AEA"
+  ],
+  "key": {
+    "A": "ae2lt:ionized_alloy_block",
+    "B": "ae2lt:tianshu_supercomputer_casing",
+    "C": "ae2lt:overload_machine_frame",
+    "D": "ae2lt:phase_crystal_block",
+    "E": "ae2lt:matter_warping_matrix_casing"
+  },
+  "result": {
+    "id": "ae2lt:large_overload_casing",
+    "count": 2
+  }
+}

@@ -11,24 +11,28 @@
       "count": 1
     },
     {
+      "ingredient": "ae2lt:celestial_singularity_core_block",
+      "count": 4
+    },
+    {
       "ingredient": "ae2lt:lightning_collapse_matrix",
       "count": 16
     },
     {
       "ingredient": "ae2lt:firmament_superconducting_wire",
-      "count": 8
+      "count": 16
     },
     {
       "ingredient": "minecraft:nether_star",
-      "count": 64
+      "count": 32
     },
     {
       "ingredient": "minecraft:dragon_egg",
       "count": 1
     },
     {
-      "ingredient": "minecraft:trident",
-      "count": 1
+      "ingredient": "minecraft:wither_rose",
+      "count": 64
     }
   ],
   "result": {

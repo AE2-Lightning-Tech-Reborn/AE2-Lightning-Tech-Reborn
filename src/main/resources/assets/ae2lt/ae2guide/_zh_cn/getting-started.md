@@ -56,7 +56,7 @@ navigation:
 前期通常依次通过地面雷击转化与压印器制作以下起步物品：
 
 1. **基础材料**：先经雷击转化获取 <ItemLink id="ae2lt:overload_inscriber_press" /> 与 <ItemLink id="ae2lt:overload_alloy" />，在 <ItemLink id="ae2:inscriber" /> 中压印出**未过载的电路板**，经雷击转化为**过载电路板**后，再回到压印器合成为 <ItemLink id="ae2lt:overload_processor" />。
-2. **首套闪电设备**：随后经雷击转化获得 <ItemLink id="ae2lt:lightning_collector" />、<ItemLink id="ae2lt:lightning_cell_component_i" /> 与首台 <ItemLink id="ae2lt:lightning_simulation_room" />。
+2. **首套闪电设备**：随后经雷击转化获得 <ItemLink id="ae2lt:lightning_collector" />与首台 <ItemLink id="ae2lt:lightning_simulation_room" />。
 
 <OptionalSection modId="extendedae">
 安装 ExtendedAE 后，也可以通过**电路切片器**与**水晶装配器**简化未过载的电路板和过载处理器的制作流程（具体配方请查阅配方查看器）。
@@ -64,7 +64,7 @@ navigation:
 
 ## 第三步：组装存储元件并启动第一套产线
 
-雷击转化产出的是中间材料 <ItemLink id="ae2lt:lightning_cell_component_i" />，无法直接放入驱动器。需要将其与 <ItemLink id="ae2lt:lightning_item_cell_housing" /> 合成（或使用有序配方），制成 <ItemLink id="ae2lt:lightning_storage_component_i" /> 后再装入 <ItemLink id="ae2:drive" />。
+在工作台组装好 <ItemLink id="ae2lt:lightning_storage_component_i" />，再装入 <ItemLink id="ae2:drive" />。
 
 <RecipeFor id="ae2lt:lightning_storage_component_i" />
 

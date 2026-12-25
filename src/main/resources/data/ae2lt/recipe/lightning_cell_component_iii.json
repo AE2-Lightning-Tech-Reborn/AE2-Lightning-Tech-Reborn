@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "ACA"
+  ],
+  "key": {
+    "A": "minecraft:glowstone_dust",
+    "B": "ae2lt:overload_processor",
+    "C": "ae2lt:lightning_cell_component_ii",
+    "D": "ae2:quartz_glass"
+  },
+  "result": {
+    "id": "ae2lt:lightning_cell_component_iii",
+    "count": 1
+  }
+}

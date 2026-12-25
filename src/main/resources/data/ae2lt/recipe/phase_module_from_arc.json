@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "EBE"
+  ],
+  "key": {
+    "A": "ae2lt:phase_crystal_block",
+    "B": "ae2:spatial_pylon",
+    "C": "ae2lt:phase_core_block",
+    "D": "ae2lt:overload_module_base",
+    "E": "ae2lt:floating_matter"
+  },
+  "result": {
+    "id": "ae2lt:phase_module",
+    "count": 1
+  }
+}

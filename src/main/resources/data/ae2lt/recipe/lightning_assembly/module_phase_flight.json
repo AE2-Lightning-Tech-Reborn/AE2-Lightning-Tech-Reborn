@@ -12,7 +12,7 @@
     },
     {
       "ingredient": "ae2lt:entangled_topological_lattice",
-      "count": 4
+      "count": 6
     },
     {
       "ingredient": "ae2lt:lightning_collapse_matrix",
@@ -31,7 +31,7 @@
     "id": "ae2lt:module_phase_flight",
     "count": 1
   },
-  "totalEnergy": 48000000,
+  "totalEnergy": 32000000,
   "lightningCost": 256,
   "lightningTier": "extreme_high_voltage"
 }

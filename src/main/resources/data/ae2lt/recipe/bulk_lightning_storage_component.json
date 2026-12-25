@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "BCB",
+    "DDD"
+  ],
+  "key": {
+    "A": "ae2:quartz_glass",
+    "B": "minecraft:redstone",
+    "C": "ae2lt:bulk_lightning_cell_component",
+    "D": "ae2lt:overload_alloy"
+  },
+  "result": {
+    "id": "ae2lt:bulk_lightning_storage_component",
+    "count": 1
+  }
+}

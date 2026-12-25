@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "EEE"
+  ],
+  "key": {
+    "A": "ae2lt:arc_prism",
+    "B": "ae2lt:firmament_arc_core_block",
+    "C": "ae2lt:firmament_superconducting_wire",
+    "D": "ae2lt:overload_module_base",
+    "E": "ae2lt:lightning_collapse_matrix"
+  },
+  "result": {
+    "id": "ae2lt:railgun_module_ehv_beam",
+    "count": 1
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "EFE"
+  ],
+  "key": {
+    "A": "ae2lt:arc_positive_electrode",
+    "B": "ae2lt:electromagnetic_railgun",
+    "C": "ae2lt:phase_core_block",
+    "D": "ae2lt:overload_module_base",
+    "E": "ae2lt:phase_crystal_block",
+    "F": "ae2lt:railgun_module_core"
+  },
+  "result": {
+    "id": "ae2lt:railgun_form_module",
+    "count": 1
+  }
+}

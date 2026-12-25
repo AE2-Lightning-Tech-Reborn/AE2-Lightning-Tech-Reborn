@@ -1,9 +1,4 @@
 {
-  "neoforge:conditions": [
-    {
-      "type": "neoforge:never"
-    }
-  ],
   "type": "ae2lt:lightning_assembly",
   "priority": 0,
   "inputs": [
@@ -12,35 +7,35 @@
       "count": 16
     },
     {
-      "ingredient": "ae2lt:lightning_collapse_matrix",
-      "count": 8
+      "ingredient": "ae2lt:firmament_arc_core_block",
+      "count": 6
     },
     {
-      "ingredient": "ae2lt:entangled_topological_lattice",
+      "ingredient": "ae2lt:phase_core_block",
+      "count": 12
+    },
+    {
+      "ingredient": "ae2lt:lightning_collapse_matrix",
       "count": 4
     },
     {
       "ingredient": "ae2lt:ultimate_overload_core",
-      "count": 16
+      "count": 12
     },
     {
-      "ingredient": "ae2lt:overload_machine_frame",
-      "count": 64
-    },
-    {
-      "ingredient": "ae2lt:firmament_alloy_ingot",
-      "count": 32
+      "ingredient": "ae2lt:entangled_topological_lattice",
+      "count": 2
     },
     {
       "ingredient": "ae2lt:firmament_superconducting_wire",
-      "count": 16
+      "count": 8
     }
   ],
   "result": {
     "id": "ae2lt:large_factory_assembly_process_core",
     "count": 1
   },
-  "totalEnergy": 96000000,
-  "lightningCost": 1024,
+  "totalEnergy": 64000000,
+  "lightningCost": 512,
   "lightningTier": "extreme_high_voltage"
 }

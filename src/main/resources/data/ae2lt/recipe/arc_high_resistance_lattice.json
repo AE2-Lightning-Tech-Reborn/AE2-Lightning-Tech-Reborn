@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "ABA"
+  ],
+  "key": {
+    "A": "ae2:quartz_glass",
+    "B": "ae2lt:ionized_alloy_block",
+    "C": "ae2lt:overload_crystal_dust",
+    "D": "minecraft:iron_bars"
+  },
+  "result": {
+    "id": "ae2lt:arc_high_resistance_lattice",
+    "count": 4
+  }
+}

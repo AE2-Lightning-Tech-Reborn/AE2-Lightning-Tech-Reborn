@@ -8,11 +8,15 @@
     },
     {
       "ingredient": "ae2:dense_energy_cell",
-      "count": 64
+      "count": 32
     },
     {
       "ingredient": "ae2lt:overload_processor",
-      "count": 256
+      "count": 128
+    },
+    {
+      "ingredient": "ae2:energy_cell",
+      "count": 32
     }
   ],
   "result": {

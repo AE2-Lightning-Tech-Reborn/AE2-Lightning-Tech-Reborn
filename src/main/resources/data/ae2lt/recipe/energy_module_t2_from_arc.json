@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "BEB"
+  ],
+  "key": {
+    "A": "ae2lt:phase_core_block",
+    "B": "ae2lt:energy_module_t1",
+    "C": "ae2lt:ionized_alloy_block",
+    "D": "ae2lt:overload_module_base",
+    "E": "ae2:dense_energy_cell"
+  },
+  "result": {
+    "id": "ae2lt:energy_module_t2",
+    "count": 1
+  }
+}

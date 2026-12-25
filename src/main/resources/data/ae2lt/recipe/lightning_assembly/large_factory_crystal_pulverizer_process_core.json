@@ -1,9 +1,6 @@
 {
   "neoforge:conditions": [
     {
-      "type": "neoforge:never"
-    },
-    {
       "type": "neoforge:mod_loaded",
       "modid": "ae2cs"
     }
@@ -16,31 +13,43 @@
       "count": 16
     },
     {
-      "ingredient": "ae2lt:lightning_collapse_matrix",
-      "count": 4
-    },
-    {
-      "ingredient": "ae2lt:entangled_topological_lattice",
+      "ingredient": "ae2cs:entropy_variation_reaction_chamber",
       "count": 2
     },
     {
-      "ingredient": "ae2lt:ultimate_overload_core",
+      "ingredient": "ae2cs:meteor_crystal_block",
+      "count": 24
+    },
+    {
+      "ingredient": "ae2cs:simple_processor",
+      "count": 64
+    },
+    {
+      "ingredient": "ae2lt:firmament_arc_core_block",
+      "count": 4
+    },
+    {
+      "ingredient": "ae2lt:phase_core_block",
       "count": 8
     },
     {
-      "ingredient": "ae2lt:overload_crystal_dust",
-      "count": 256
+      "ingredient": "ae2lt:lightning_collapse_matrix",
+      "count": 2
     },
     {
-      "ingredient": "ae2lt:firmament_alloy_ingot",
-      "count": 16
+      "ingredient": "ae2lt:entangled_topological_lattice",
+      "count": 1
+    },
+    {
+      "ingredient": "ae2lt:firmament_superconducting_wire",
+      "count": 8
     }
   ],
   "result": {
     "id": "ae2lt:large_factory_crystal_pulverizer_process_core",
     "count": 1
   },
-  "totalEnergy": 64000000,
+  "totalEnergy": 48000000,
   "lightningCost": 512,
   "lightningTier": "extreme_high_voltage"
 }

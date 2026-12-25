@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "ABA"
+  ],
+  "key": {
+    "A": "ae2lt:ionized_alloy_block",
+    "B": "ae2lt:overload_crystal_block",
+    "C": "ae2:fluix_block",
+    "D": "minecraft:amethyst_block"
+  },
+  "result": {
+    "id": "ae2lt:phase_crystal_blank",
+    "count": 2
+  }
+}

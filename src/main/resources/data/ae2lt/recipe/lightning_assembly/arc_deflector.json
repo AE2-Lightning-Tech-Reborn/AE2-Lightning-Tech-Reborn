@@ -1,0 +1,29 @@
+{
+  "type": "ae2lt:lightning_assembly",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": "ae2:spatial_pylon",
+      "count": 4
+    },
+    {
+      "ingredient": "ae2lt:entangled_topological_lattice",
+      "count": 2
+    },
+    {
+      "ingredient": "ae2:quartz_vibrant_glass",
+      "count": 16
+    },
+    {
+      "ingredient": "ae2lt:firmament_superconducting_wire",
+      "count": 8
+    }
+  ],
+  "result": {
+    "id": "ae2lt:arc_deflector",
+    "count": 2
+  },
+  "totalEnergy": 32000000,
+  "lightningCost": 128,
+  "lightningTier": "extreme_high_voltage"
+}

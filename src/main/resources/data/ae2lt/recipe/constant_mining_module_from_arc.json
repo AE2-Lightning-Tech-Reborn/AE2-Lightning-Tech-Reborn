@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "EFE"
+  ],
+  "key": {
+    "A": "ae2lt:firmament_arc_core_block",
+    "B": "minecraft:conduit",
+    "C": "ae2lt:phase_core_block",
+    "D": "ae2lt:overload_module_base",
+    "E": "minecraft:netherite_block",
+    "F": "ae2lt:lightning_collapse_matrix"
+  },
+  "result": {
+    "id": "ae2lt:constant_mining_module",
+    "count": 1
+  }
+}

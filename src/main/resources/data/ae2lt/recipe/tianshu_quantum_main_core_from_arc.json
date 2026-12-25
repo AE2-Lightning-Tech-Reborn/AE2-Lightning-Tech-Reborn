@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "EFE"
+  ],
+  "key": {
+    "A": "ae2lt:firmament_arc_core_block",
+    "B": "ae2lt:storage_supercomputing_unit",
+    "C": "ae2lt:parallel_supercomputing_unit",
+    "D": "ae2lt:tianshu_baseline_main_core",
+    "E": "ae2lt:lightning_collapse_matrix",
+    "F": "ae2lt:tianshu_amplifier_unit"
+  },
+  "result": {
+    "id": "ae2lt:tianshu_quantum_main_core",
+    "count": 1
+  }
+}

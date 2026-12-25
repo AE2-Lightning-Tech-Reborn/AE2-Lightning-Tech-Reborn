@@ -1,11 +1,37 @@
 {
-  "neoforge:conditions": [{ "type": "neoforge:mod_loaded", "modid": "apotheosis" }],
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "apotheosis"
+    }
+  ],
   "type": "ae2lt:lightning_assembly",
   "priority": 0,
   "inputs": [
-    { "ingredient": "apotheosis:godforged_pearl", "count": 64 },
-    { "ingredient": "ae2lt:firmament_superconducting_wire", "count": 64 },
-    { "ingredient": "ae2lt:lightning_collapse_matrix", "count": 4 },
+    {
+      "ingredient": "apotheosis:godforged_pearl",
+      "count": 32
+    },
+    {
+      "ingredient": "apotheosis:gem_fused_slate",
+      "count": 16
+    },
+    {
+      "ingredient": "apotheosis:sigil_of_enhancement",
+      "count": 16
+    },
+    {
+      "ingredient": "ae2lt:firmament_superconducting_wire",
+      "count": 16
+    },
+    {
+      "ingredient": "ae2lt:lightning_collapse_matrix",
+      "count": 4
+    },
+    {
+      "ingredient": "ae2lt:entangled_topological_lattice",
+      "count": 2
+    },
     {
       "ingredient": {
         "type": "neoforge:components",
@@ -16,11 +42,13 @@
         }
       },
       "count": 1
-    },
-    { "ingredient": "ae2lt:entangled_topological_lattice", "count": 2 }
+    }
   ],
-  "result": { "id": "ae2lt:firmament_marrow", "count": 1 },
-  "totalEnergy": 128000000,
-  "lightningCost": 4096,
+  "result": {
+    "id": "ae2lt:firmament_marrow",
+    "count": 4
+  },
+  "totalEnergy": 64000000,
+  "lightningCost": 512,
   "lightningTier": "extreme_high_voltage"
 }

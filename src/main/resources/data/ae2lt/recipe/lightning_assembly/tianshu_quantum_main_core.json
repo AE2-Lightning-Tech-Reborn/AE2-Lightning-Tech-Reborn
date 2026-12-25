@@ -28,18 +28,18 @@
     },
     {
       "ingredient": "ae2lt:firmament_essence",
-      "count": 16
+      "count": 32
     },
     {
       "ingredient": "ae2lt:firmament_alloy_ingot",
-      "count": 16
+      "count": 64
     }
   ],
   "result": {
     "id": "ae2lt:tianshu_quantum_main_core",
     "count": 1
   },
-  "totalEnergy": 96000000,
-  "lightningCost": 1024,
+  "totalEnergy": 48000000,
+  "lightningCost": 256,
   "lightningTier": "extreme_high_voltage"
 }

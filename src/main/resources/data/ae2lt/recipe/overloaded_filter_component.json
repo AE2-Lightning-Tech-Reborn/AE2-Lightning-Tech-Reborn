@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "BCB",
+    "DED"
+  ],
+  "key": {
+    "A": "ae2:quartz_glass",
+    "B": "minecraft:redstone",
+    "C": "ae2lt:overload_crystal",
+    "D": "minecraft:iron_ingot",
+    "E": "ae2lt:overload_processor"
+  },
+  "result": {
+    "id": "ae2lt:overloaded_filter_component",
+    "count": 1
+  }
+}

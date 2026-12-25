@@ -4,7 +4,7 @@
   "inputs": [
     {
       "ingredient": "ae2lt:overload_crystal_dust",
-      "count": 1024
+      "count": 512
     },
     {
       "ingredient": "minecraft:string",
