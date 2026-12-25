@@ -1,8 +1,6 @@
 # 世界电弧加工 · 放电器供能
 
-[电弧偏转器](arc-processing-deflector.zh-CN.md) · [电弧加工开发日志](../arc-processing-devlog.md)
-
-[实现与回归](#实现与回归) · [验收用例](#验收用例)
+[电弧偏转器](arc-processing-deflector.zh-CN.md) · [验收用例](#验收用例)
 
 ## 设计决定
 
@@ -64,18 +62,6 @@
 4. **保存状态**　拍末新增的电弧能从下一拍起可用。分别持久化电弧能、FE 缓存和闪电余额。闪电余额代表已付费的可回充点数，不能直接放电，也不占用 80 点储能空间。
 
 例如储能从 80 点降至 68 点，闪电余额为 0，本机有 5,000 FE。若网络有足够的 FE 和极高压闪电，本拍从网络补取 7,000 FE 和 1 单位极高压闪电。回充后储能为 80 点，FE 缓存为 0，闪电余额为 0 点。下一次再补 12 点时，仍需支付 12,000 FE 和 1 单位极高压闪电。
-
-## 实现与回归
-
-[放电器方块实体](../../src/main/java/com/moakiee/ae2lt/arc/blockentity/ArcDischargerBlockEntity.java)保存三项余额。[供能 GameTest](../../src/jdb/java/com/moakiee/ae2lt/arc/ArcEnergyGameTests.java)从空电量开始，使用实际 ME 线缆、驱动器、存储元件和外部 FE 能力核对收支。
-
-- [x] 在 `mainNode.create` 前启用 `setInWorldNode(true)`，保留单频道要求。先放机器和先铺线都可接入，断线重接和区块重载后能重新取料。
-- [x] 新设备从 0 点起步。断供耗尽后拆放仍为 0。[普通掉落表](../../src/main/resources/data/ae2lt/loot_table/blocks/arc_discharger.json)不携带储能。
-- [x] 按到账整单位累加闪电额度，未消费的 FE 和额度跨拍保留。两台机器竞争时按实际到账量结算。
-- [x] 移除免费回充和放电器雷击直充。测试覆盖只有 AE 电力、两种资源分别缺货、满速供能、附近人工和自然落雷。
-- [x] [供能配置](../../src/main/java/com/moakiee/ae2lt/arc/ArcProcessingConfig.java)使用 `arcEnergyPerEhvLightning` 和 `fePerArcEnergy` 指定每单位极高压闪电的回充额度和每点 FE 费用。高压闪电留在库存中。
-- [x] 通过 [AppFluxHelper](../../src/main/java/com/moakiee/ae2lt/logic/energy/AppFluxHelper.java) 检查兼容模块和 `FE_KEY`。按本拍可补点数与本机 FE 的差额直接请求 ME 库存。
-- [x] 放电器界面显示电弧能、FE 缓存、闪电余额、上拍实际回充与峰值。供能提示独立于放电状态，便于同时诊断缺料和超峰值。中英文 GuideME 同步说明接线、扣费和排障方法。
 
 ## 验收用例
 
