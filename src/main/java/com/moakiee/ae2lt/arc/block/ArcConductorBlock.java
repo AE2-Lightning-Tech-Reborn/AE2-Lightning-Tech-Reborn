@@ -134,7 +134,7 @@ public class ArcConductorBlock extends ArcTopologyBlock {
                 || block == ArcRegistration.ARC_CONDUCTOR.get()
                 || block == ArcRegistration.ARC_POSITIVE_ELECTRODE.get()
                 || block == ArcRegistration.ARC_NEGATIVE_ELECTRODE.get()
-                || block == ArcRegistration.PROGRAMMABLE_ARC_ELECTRODE.get()
+                || block == ArcRegistration.BREAKDOWN_ARC_ELECTRODE.get()
                 || block == ArcRegistration.INSTANT_DISCHARGE_MATRIX.get()
                 || block == ArcRegistration.IONIZED_ALLOY_BLOCK.get()) {
             return true;

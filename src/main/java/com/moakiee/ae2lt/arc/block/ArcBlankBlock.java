@@ -19,7 +19,7 @@ public class ArcBlankBlock extends ArcTopologyBlock {
     private final boolean supportsPreheatVisual;
 
     public ArcBlankBlock(Properties properties, boolean supportsPreheatVisual) {
-        super(properties.pushReaction(PushReaction.NORMAL).noOcclusion());
+        super(properties.noOcclusion(), PushReaction.NORMAL);
         this.supportsPreheatVisual = supportsPreheatVisual;
         registerDefaultState(stateDefinition.any().setValue(HEAT, 0));
     }
@@ -31,6 +31,14 @@ public class ArcBlankBlock extends ArcTopologyBlock {
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(HEAT);
+    }
+
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        super.onPlace(state, level, pos, oldState, movedByPiston);
+        if (!level.isClientSide() && !oldState.is(this) && state.getValue(HEAT) != 0) {
+            level.setBlock(pos, state.setValue(HEAT, 0), Block.UPDATE_CLIENTS);
+        }
     }
 
     @Override

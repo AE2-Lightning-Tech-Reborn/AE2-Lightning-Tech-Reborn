@@ -32,6 +32,7 @@ public record ArcAnalyzerSnapshotPacket(
 
     public record RaySnapshot(
             boolean valid,
+            boolean breakdown,
             int length,
             int resistance,
             int coldGap,
@@ -44,6 +45,7 @@ public record ArcAnalyzerSnapshotPacket(
     ) {
         static void write(FriendlyByteBuf buf, RaySnapshot r) {
             buf.writeBoolean(r.valid);
+            buf.writeBoolean(r.breakdown);
             buf.writeVarInt(r.length);
             buf.writeVarInt(r.resistance);
             buf.writeVarInt(r.coldGap);
@@ -60,6 +62,7 @@ public record ArcAnalyzerSnapshotPacket(
 
         static RaySnapshot read(FriendlyByteBuf buf) {
             boolean valid = buf.readBoolean();
+            boolean breakdown = buf.readBoolean();
             int len = buf.readVarInt();
             int res = buf.readVarInt();
             int cold = buf.readVarInt();
@@ -73,7 +76,7 @@ public record ArcAnalyzerSnapshotPacket(
             for (int i = 0; i < n; i++) {
                 pts.add(buf.readBlockPos());
             }
-            return new RaySnapshot(valid, len, res, cold, cost, fired, directions, reason, blockedAt, pts);
+            return new RaySnapshot(valid, breakdown, len, res, cold, cost, fired, directions, reason, blockedAt, pts);
         }
     }
 
@@ -149,14 +152,18 @@ public record ArcAnalyzerSnapshotPacket(
             int targetHeat,
             int idleTicks,
             int maxHold,
-            int lockedAxesMask,
+            int axesMask,
+            boolean stepped,
             int requiredAxes,
             int minLength,
             boolean requireSurge,
             boolean coldGapExempt,
             String lastFailureKey,
             int failureParamA,
-            int failureParamB
+            int failureParamB,
+            String challengeStatus,
+            int challengeTick,
+            BlockPos challengePosition
     ) {
         static void write(FriendlyByteBuf buf, TargetBlockHint h) {
             buf.writeBlockPos(h.pos);
@@ -165,7 +172,8 @@ public record ArcAnalyzerSnapshotPacket(
             buf.writeVarInt(h.targetHeat);
             buf.writeVarInt(h.idleTicks);
             buf.writeVarInt(h.maxHold);
-            buf.writeVarInt(h.lockedAxesMask);
+            buf.writeVarInt(h.axesMask);
+            buf.writeBoolean(h.stepped);
             buf.writeVarInt(h.requiredAxes);
             buf.writeVarInt(h.minLength);
             buf.writeBoolean(h.requireSurge);
@@ -173,6 +181,9 @@ public record ArcAnalyzerSnapshotPacket(
             buf.writeUtf(h.lastFailureKey, 128);
             buf.writeVarInt(h.failureParamA);
             buf.writeVarInt(h.failureParamB);
+            buf.writeUtf(h.challengeStatus, 32);
+            buf.writeVarInt(h.challengeTick);
+            buf.writeBlockPos(h.challengePosition);
         }
 
         static TargetBlockHint read(FriendlyByteBuf buf) {
@@ -184,13 +195,17 @@ public record ArcAnalyzerSnapshotPacket(
                     buf.readVarInt(),
                     buf.readVarInt(),
                     buf.readVarInt(),
+                    buf.readBoolean(),
                     buf.readVarInt(),
                     buf.readVarInt(),
                     buf.readBoolean(),
                     buf.readBoolean(),
                     buf.readUtf(128),
                     buf.readVarInt(),
-                    buf.readVarInt()
+                    buf.readVarInt(),
+                    buf.readUtf(32),
+                    buf.readVarInt(),
+                    buf.readBlockPos()
             );
         }
     }

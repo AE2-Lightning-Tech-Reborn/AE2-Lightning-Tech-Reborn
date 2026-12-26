@@ -6,8 +6,7 @@ import java.util.List;
 
 /**
  * Stateless, order-independent Phase 2 route selector and group energy payer.
- * Implements all v4 routing laws:
- * - Cold ignition requires coldGapCount <= 2
+ * - Only a breakdown electrode can bypass cold ignition filtering.
  * - Minimum total resistance among feasible paths
  * - Exact ties fire together and pay together; if total cost exceeds effMaxPower or currentEnergy, the whole group extinguishes
  */
@@ -21,6 +20,7 @@ public final class ArcRouteSelector {
         SHORTED,
         REDSTONE_OFF,
         NO_ELECTRODE,
+        FOREIGN_OBSTRUCTION,
         NO_OPEN_PATH,
         COLD_GAP_TOO_WIDE,
         INSUFFICIENT_POWER,
@@ -46,7 +46,7 @@ public final class ArcRouteSelector {
             boolean shorted,
             boolean redstoneEnabled,
             boolean hasAnyElectrode,
-            List<ArcRayResult> openCandidates,
+            List<ArcRayResult> candidates,
             boolean currentlyActive,
             long currentIgnitionTick,
             long currentArcTick,
@@ -62,45 +62,20 @@ public final class ArcRouteSelector {
         if (!hasAnyElectrode) {
             return inactive(CircuitStatus.NO_ELECTRODE, 0, 0);
         }
-        if (openCandidates.isEmpty()) {
-            return inactive(CircuitStatus.NO_OPEN_PATH, 0, 0);
-        }
-
         boolean wasCold = !currentlyActive;
-        List<ArcRayResult> pool = openCandidates;
-
-        if (wasCold) {
-            int minColdGap = Integer.MAX_VALUE;
-            int ignitableCount = 0;
-            for (int i = 0, n = openCandidates.size(); i < n; i++) {
-                int cg = openCandidates.get(i).coldGapCount();
-                if (cg < minColdGap) {
-                    minColdGap = cg;
-                }
-                if (cg <= ArcConstants.COLD_IGNITION_MAX_GAP) {
-                    ignitableCount++;
-                }
-            }
-            if (ignitableCount == 0) {
-                return inactive(CircuitStatus.COLD_GAP_TOO_WIDE, minColdGap, ArcConstants.COLD_IGNITION_MAX_GAP);
-            }
-            if (ignitableCount < openCandidates.size()) {
-                List<ArcRayResult> filtered = new ArrayList<>(ignitableCount);
-                for (int i = 0, n = openCandidates.size(); i < n; i++) {
-                    ArcRayResult cand = openCandidates.get(i);
-                    if (cand.coldGapCount() <= ArcConstants.COLD_IGNITION_MAX_GAP) {
-                        filtered.add(cand);
-                    }
-                }
-                pool = filtered;
-            }
-        }
-
+        int minColdGap = Integer.MAX_VALUE;
         int minResistance = Integer.MAX_VALUE;
         int totalCost = 0;
-        List<ArcRayResult> selected = new ArrayList<>(Math.min(4, pool.size()));
-        for (int i = 0, n = pool.size(); i < n; i++) {
-            ArcRayResult cand = pool.get(i);
+        List<ArcRayResult> selected = new ArrayList<>(Math.min(4, candidates.size()));
+        for (ArcRayResult cand : candidates) {
+            if (cand.blockReason() == ArcBlockReason.FOREIGN_OBSTRUCTION) {
+                return inactive(CircuitStatus.FOREIGN_OBSTRUCTION, 0, 0);
+            }
+            if (!cand.valid()) continue;
+            if (wasCold && !cand.breakdown() && cand.coldGapCount() > ArcConstants.COLD_IGNITION_MAX_GAP) {
+                minColdGap = Math.min(minColdGap, cand.coldGapCount());
+                continue;
+            }
             int r = cand.resistance();
             if (r < minResistance) {
                 minResistance = r;
@@ -113,7 +88,12 @@ public final class ArcRouteSelector {
             }
         }
 
-        // Step 4: All-or-nothing payment check (power cap first, then energy, matching arc-lab.html lines 1577-1586)
+        if (selected.isEmpty()) {
+            return minColdGap == Integer.MAX_VALUE
+                    ? inactive(CircuitStatus.NO_OPEN_PATH, 0, 0)
+                    : inactive(CircuitStatus.COLD_GAP_TOO_WIDE, minColdGap, ArcConstants.COLD_IGNITION_MAX_GAP);
+        }
+
         if (totalCost > effMaxPower) {
             return inactive(CircuitStatus.INSUFFICIENT_POWER, totalCost, effMaxPower);
         }
@@ -142,8 +122,8 @@ public final class ArcRouteSelector {
             for (ArcRayResult path : selected) {
                 longestSelected = Math.max(longestSelected, path.length());
             }
-            for (int i = 0, n = openCandidates.size(); i < n; i++) {
-                ArcRayResult p = openCandidates.get(i);
+            for (int i = 0, n = candidates.size(); i < n; i++) {
+                ArcRayResult p = candidates.get(i);
                 if (p.length() < longestSelected && p.resistance() > minResistance) {
                     hysteresisLatched = true;
                     break;

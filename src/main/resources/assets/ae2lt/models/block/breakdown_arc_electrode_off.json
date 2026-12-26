@@ -2,7 +2,7 @@
   "parent": "minecraft:block/orientable",
   "textures": {
     "top": "ae2lt:block/arc_electrode_side",
-    "front": "ae2lt:block/programmable_arc_electrode_on",
+    "front": "ae2lt:block/breakdown_arc_electrode_off",
     "side": "ae2lt:block/arc_electrode_side"
   }
 }

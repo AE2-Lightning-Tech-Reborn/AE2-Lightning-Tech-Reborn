@@ -11,7 +11,7 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "ae2lt:programmable_arc_electrode"
+          "name": "ae2lt:arc_sensor"
         }
       ],
       "rolls": 1.0

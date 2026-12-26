@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Deterministic 3D board simulator mirroring arc-lab.html simulate() phase-by-phase:
+ * Deterministic 3D simulation with external redstone inputs.
  * Phase 0a (Pistons) -> 0b (Collectors) -> 0c (Feeders)
  * -> Phase 0.5 (6-neighbor conductivity BFS + SHORT protection + Matrix bonus + T3 Catalyst aura)
  * -> Phase 1 (3D Raycast)
@@ -30,8 +30,9 @@ public final class ArcBoardSimulator {
         GENERATOR,
         WIRE,
         WALL,
+        BREAKER,
         POS,
-        PROG_POS,
+        BREAKDOWN,
         NEG,
         PRISM,
         BALLAST,
@@ -46,60 +47,59 @@ public final class ArcBoardSimulator {
             int circuitId,
             @Nullable ArcDirection dir,
             @Nullable ArcPrismKind prismKind,
-            @Nullable ArcSchedule schedule,
-            @Nullable ArcRecipeRule blankRule,
-            boolean pistonWallHead
+            @Nullable ArcSchedule redstoneInput,
+            @Nullable ArcRecipeRule blankRule
     ) {
         public static StaticBlock generator(int circuitId) {
-            return new StaticBlock(BlockType.GENERATOR, circuitId, null, null, null, null, false);
+            return new StaticBlock(BlockType.GENERATOR, circuitId, null, null, null, null);
         }
 
         public static StaticBlock wire() {
-            return new StaticBlock(BlockType.WIRE, -1, null, null, null, null, false);
+            return new StaticBlock(BlockType.WIRE, -1, null, null, null, null);
         }
 
         public static StaticBlock wall() {
-            return new StaticBlock(BlockType.WALL, -1, null, null, null, null, false);
+            return new StaticBlock(BlockType.WALL, -1, null, null, null, null);
         }
 
         public static StaticBlock pos(ArcDirection dir) {
-            return new StaticBlock(BlockType.POS, -1, dir, null, null, null, false);
+            return new StaticBlock(BlockType.POS, -1, dir, null, null, null);
         }
 
-        public static StaticBlock progPos(ArcDirection dir, ArcSchedule schedule) {
-            return new StaticBlock(BlockType.PROG_POS, -1, dir, null, schedule, null, false);
+        public static StaticBlock breakdown(ArcDirection dir) {
+            return new StaticBlock(BlockType.BREAKDOWN, -1, dir, null, null, null);
+        }
+
+        public static StaticBlock breaker(ArcSchedule input) {
+            return new StaticBlock(BlockType.BREAKER, -1, null, null, input, null);
         }
 
         public static StaticBlock neg(ArcDirection dir) {
-            return new StaticBlock(BlockType.NEG, -1, dir, null, null, null, false);
+            return new StaticBlock(BlockType.NEG, -1, dir, null, null, null);
         }
 
         public static StaticBlock prism(ArcPrismKind kind) {
-            return new StaticBlock(BlockType.PRISM, -1, null, kind, null, null, false);
+            return new StaticBlock(BlockType.PRISM, -1, null, kind, null, null);
         }
 
         public static StaticBlock ballast() {
-            return new StaticBlock(BlockType.BALLAST, -1, null, null, null, null, false);
+            return new StaticBlock(BlockType.BALLAST, -1, null, null, null, null);
         }
 
         public static StaticBlock deflector(ArcPrismKind mirror, ArcSchedule schedule) {
-            return new StaticBlock(BlockType.DEFLECTOR, -1, null, mirror, schedule, null, false);
+            return new StaticBlock(BlockType.DEFLECTOR, -1, null, mirror, schedule, null);
         }
 
         public static StaticBlock matrix() {
-            return new StaticBlock(BlockType.MATRIX, -1, null, null, null, null, false);
+            return new StaticBlock(BlockType.MATRIX, -1, null, null, null, null);
         }
 
         public static StaticBlock pistonWall(ArcDirection dir, ArcSchedule schedule) {
-            return new StaticBlock(BlockType.PISTON, -1, dir, null, schedule, null, true);
-        }
-
-        public static StaticBlock pistonPrism(ArcDirection dir, ArcPrismKind head, ArcSchedule schedule) {
-            return new StaticBlock(BlockType.PISTON, -1, dir, head, schedule, null, false);
+            return new StaticBlock(BlockType.PISTON, -1, dir, null, schedule, null);
         }
 
         public static StaticBlock blank(ArcRecipeRule rule) {
-            return new StaticBlock(BlockType.BLANK, -1, null, null, null, rule, false);
+            return new StaticBlock(BlockType.BLANK, -1, null, null, null, rule);
         }
     }
 
@@ -328,7 +328,7 @@ public final class ArcBoardSimulator {
         if (blk != null) {
             BlockType t = blk.type();
             if (t == BlockType.GENERATOR || t == BlockType.WIRE || t == BlockType.POS
-                    || t == BlockType.PROG_POS || t == BlockType.NEG || t == BlockType.MATRIX) {
+                    || t == BlockType.BREAKDOWN || t == BlockType.NEG || t == BlockType.MATRIX) {
                 return true;
             }
         }
@@ -343,7 +343,7 @@ public final class ArcBoardSimulator {
             int cid,
             DynamicItem[][][] items,
             boolean[][][] ionized,
-            @Nullable Object[][][] pistonHeadGrid, // Boolean.TRUE for wall, ArcPrismKind for prism
+            @Nullable Object[][][] pistonHeadGrid,
             int[][][] ownerGrid,
             long curTick
     ) {
@@ -382,23 +382,8 @@ public final class ArcBoardSimulator {
 
             Object pHead = pistonHeadGrid[cy][cz][cx];
             if (pHead == Boolean.TRUE) {
-                return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.PISTON_WALL_HEAD);
+                return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.FOREIGN_OBSTRUCTION);
             }
-            if (pHead instanceof ArcPrismKind pk) {
-                if (bounces >= ArcConstants.MAX_PRISM_BOUNCES) {
-                    return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.MAX_PRISM_BOUNCES);
-                }
-                ArcDirection outDir = pk.reflect(dir);
-                if (outDir == null) {
-                    return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.PRISM_SIDE_BLOCKED);
-                }
-                steps.add(new ArcRayStep(cx, cy, cz, dir, outDir, dir.axis(), ArcRayStep.StepKind.PRISM, pk, false,
-                        ArcConstants.RESISTANCE_COLD, 1));
-                dir = outDir;
-                bounces++;
-                continue;
-            }
-
             DynamicItem item = items[cy][cz][cx];
             if (item != null && item.kind() == ItemKind.SCORCHED) {
                 return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.SCORCHED_BLOCK);
@@ -453,16 +438,22 @@ public final class ArcBoardSimulator {
             StaticBlock blk = board.blocks[cy][cz][cx];
             if (blk != null) {
                 switch (blk.type()) {
-                    case WALL, PISTON, WIRE, GENERATOR, MATRIX -> {
-                        return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.SOLID_OR_FLUID_BLOCK);
+                    case BREAKER -> {
+                        if (blk.redstoneInput().isActive(curTick)) {
+                            return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.BREAKER_CLOSED);
+                        }
                     }
-                    case POS, PROG_POS -> {
+                    case WALL, PISTON, WIRE, GENERATOR, MATRIX -> {
+                        return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.FOREIGN_OBSTRUCTION);
+                    }
+                    case POS, BREAKDOWN -> {
                         return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.HIT_POSITIVE_ELECTRODE);
                     }
                     case NEG -> {
                         int negOwner = ownerGrid[cy][cz][cx];
                         if (negOwner == cid && blk.dir() == dir.opposite() && !steps.isEmpty()) {
-                            return ArcRayResult.open(cid, sx, sy, sz, startDir, cx, cy, cz, blk.dir(), steps);
+                            return ArcRayResult.open(cid, sx, sy, sz, startDir, cx, cy, cz, blk.dir(), steps,
+                                    board.blocks[sy][sz][sx] != null && board.blocks[sy][sz][sx].type() == BlockType.BREAKDOWN);
                         }
                         ArcBlockReason reason = negOwner == ConnectivityResult.UNOWNED ? ArcBlockReason.NEG_UNPOWERED
                                 : negOwner == ConnectivityResult.SHORT ? ArcBlockReason.NEG_SHORTED
@@ -518,7 +509,7 @@ public final class ArcBoardSimulator {
                             visitedMasks[visitedCount] = axisBit;
                             visitedCount++;
                         }
-                        ArcPrismKind mirror = blk.schedule() == null || blk.schedule().isActive(curTick)
+                        ArcPrismKind mirror = blk.redstoneInput() != null && blk.redstoneInput().isActive(curTick)
                                 ? blk.prismKind() : null;
                         if (mirror != null && ++bounces > ArcConstants.MAX_PRISM_BOUNCES) {
                             return ArcRayResult.blocked(cid, sx, sy, sz, startDir, steps, cx, cy, cz, ArcBlockReason.MAX_PRISM_BOUNCES);
@@ -565,7 +556,6 @@ public final class ArcBoardSimulator {
 
     public static SimulationResult simulate(Board board, int maxTicks) {
         int L = board.layers, H = board.height, W = board.width;
-        int maxAxes = L > 1 ? 3 : 2;
         DynamicItem[][][] items = new DynamicItem[L][H][W];
         for (int y = 0; y < L; y++) {
             for (int z = 0; z < H; z++) {
@@ -602,7 +592,7 @@ public final class ArcBoardSimulator {
                     for (int x = 0; x < W; x++) {
                         StaticBlock blk = board.blocks[y][z][x];
                         if (blk == null || blk.type() != BlockType.PISTON) continue;
-                        if (blk.schedule() != null && !blk.schedule().isActive(t)) continue;
+                        if (blk.redstoneInput() != null && !blk.redstoneInput().isActive(t)) continue;
                         ArcDirection d = blk.dir();
                         if (d == null) continue;
                         int tx = x + d.dx(), ty = y + d.dy(), tz = z + d.dz();
@@ -614,7 +604,7 @@ public final class ArcBoardSimulator {
                         if (occupied) {
                             blockedPistons++;
                         } else {
-                            pistonHeadGrid[ty][tz][tx] = blk.pistonWallHead() ? Boolean.TRUE : blk.prismKind();
+                            pistonHeadGrid[ty][tz][tx] = Boolean.TRUE;
                         }
                     }
                 }
@@ -677,23 +667,20 @@ public final class ArcBoardSimulator {
             }
 
             // Phase 1: Raycast from all powered positive electrodes
-            Map<Integer, List<ArcRayResult>> openByCircuit = new HashMap<>();
+            Map<Integer, List<ArcRayResult>> raysByCircuit = new HashMap<>();
             Map<Integer, Integer> totalElectrodeByCircuit = new HashMap<>();
             for (int y = 0; y < L; y++) {
                 for (int z = 0; z < H; z++) {
                     for (int x = 0; x < W; x++) {
                         StaticBlock blk = board.blocks[y][z][x];
-                        if (blk == null || (blk.type() != BlockType.POS && blk.type() != BlockType.PROG_POS)) continue;
-                        if (blk.type() == BlockType.PROG_POS && blk.schedule() != null && !blk.schedule().isActive(t)) continue;
+                        if (blk == null || (blk.type() != BlockType.POS && blk.type() != BlockType.BREAKDOWN)) continue;
                         int cid = conn.owner()[y][z][x];
                         if (cid < 0) continue;
                         CircuitRuntime rt = runtimes.get(cid);
                         if (rt == null || !rt.config.enabled()) continue;
                         totalElectrodeByCircuit.merge(cid, 1, Integer::sum);
                         ArcRayResult res = traceRay3D(board, x, y, z, blk.dir(), cid, items, effectiveIonized, pistonHeadGrid, conn.owner(), t);
-                        if (res.valid()) {
-                            openByCircuit.computeIfAbsent(cid, k -> new ArrayList<>()).add(res);
-                        }
+                        raysByCircuit.computeIfAbsent(cid, k -> new ArrayList<>()).add(res);
                     }
                 }
             }
@@ -716,7 +703,7 @@ public final class ArcBoardSimulator {
                     rt.energy = effMaxEnergy;
                 }
 
-                List<ArcRayResult> open = openByCircuit.getOrDefault(cid, Collections.emptyList());
+                List<ArcRayResult> open = raysByCircuit.getOrDefault(cid, Collections.emptyList());
                 boolean hasAnyElectrode = totalElectrodeByCircuit.getOrDefault(cid, 0) > 0;
                 ArcRouteSelector.SelectionResult sel = ArcRouteSelector.selectAndPay(
                         conn.shortedCircuits().contains(cid),
@@ -772,7 +759,7 @@ public final class ArcBoardSimulator {
                         }
                         List<ArcHit> hits = cellHits[y][z][x];
                         if (hits == null) hits = Collections.emptyList();
-                        ArcTransitionOutcome out = ArcRecipeEvaluator.evaluate(it.rule(), it.blankState(), hits, maxAxes);
+                        ArcTransitionOutcome out = ArcRecipeEvaluator.evaluate(it.rule(), it.blankState(), hits, 3);
                         switch (out.kind()) {
                             case FORMED_PRODUCT -> nextItems[y][z][x] = DynamicItem.product(it.rule(), out.phasePrismKind());
                             case SCORCHED -> {
@@ -845,7 +832,7 @@ public final class ArcBoardSimulator {
      */
     public static final class SteadyStateStepper {
         private final Board board;
-        private final int L, H, W, maxAxes;
+        private final int L, H, W;
         private final DynamicItem[][][] items;
         private boolean[][][] arcIonized;
         private boolean[][][] nextArcIonized;
@@ -873,7 +860,7 @@ public final class ArcBoardSimulator {
         private int dirtyHitCount;
         private final CircuitRuntime[] circuitRuntimes;
         private final int[] circuitIdToSlot;
-        private final List<ArcRayResult>[] openBySlot;
+        private final List<ArcRayResult>[] raysBySlot;
         private final int[] totalElectrodesBySlot;
         private ConnectivityResult cachedConn;
         private boolean connectivityDirty = false;
@@ -889,7 +876,6 @@ public final class ArcBoardSimulator {
             this.L = board.layers;
             this.H = board.height;
             this.W = board.width;
-            this.maxAxes = L > 1 ? 3 : 2;
             int totalCells = L * H * W;
             this.items = new DynamicItem[L][H][W];
             this.arcIonized = new boolean[L][H][W];
@@ -915,7 +901,7 @@ public final class ArcBoardSimulator {
                                 trackBlank((y * H + z) * W + x);
                             } else if (b.type() == BlockType.PISTON) {
                                 pistonPositions.add(new int[]{x, y, z});
-                            } else if (b.type() == BlockType.POS || b.type() == BlockType.PROG_POS) {
+                            } else if (b.type() == BlockType.POS || b.type() == BlockType.BREAKDOWN) {
                                 posElectrodePositions.add(new int[]{x, y, z});
                             }
                         }
@@ -934,13 +920,13 @@ public final class ArcBoardSimulator {
             this.circuitIdToSlot = new int[maxCid + 1];
             Arrays.fill(this.circuitIdToSlot, -1);
             this.circuitRuntimes = new CircuitRuntime[board.circuits.size()];
-            this.openBySlot = new List[board.circuits.size()];
+            this.raysBySlot = new List[board.circuits.size()];
             this.totalElectrodesBySlot = new int[board.circuits.size()];
             int slot = 0;
             for (CircuitConfig cfg : board.circuits.values()) {
                 int bonusE = cachedConn.matrixCounts().getOrDefault(cfg.id(), 0) * ArcConstants.MATRIX_BONUS_ENERGY;
                 this.circuitRuntimes[slot] = new CircuitRuntime(cfg, cfg.maxEnergy() + bonusE);
-                this.openBySlot[slot] = new ArrayList<>(8);
+                this.raysBySlot[slot] = new ArrayList<>(8);
                 this.circuitIdToSlot[cfg.id()] = slot;
                 slot++;
             }
@@ -982,7 +968,7 @@ public final class ArcBoardSimulator {
             for (int i = 0; i < pistonPositions.size(); i++) {
                 int[] p = pistonPositions.get(i);
                 StaticBlock blk = board.blocks[p[1]][p[2]][p[0]];
-                if (blk.schedule() != null && !blk.schedule().isActive(t)) continue;
+                if (blk.redstoneInput() != null && !blk.redstoneInput().isActive(t)) continue;
                 ArcDirection d = blk.dir();
                 if (d == null) continue;
                 int tx = p[0] + d.dx(), ty = p[1] + d.dy(), tz = p[2] + d.dz();
@@ -992,7 +978,7 @@ public final class ArcBoardSimulator {
                         || items[ty][tz][tx] != null
                         || pistonHeadGrid[ty][tz][tx] != null;
                 if (!occupied) {
-                    pistonHeadGrid[ty][tz][tx] = blk.pistonWallHead() ? Boolean.TRUE : blk.prismKind();
+                    pistonHeadGrid[ty][tz][tx] = Boolean.TRUE;
                 }
             }
 
@@ -1074,7 +1060,7 @@ public final class ArcBoardSimulator {
 
             // Phase 1: Raycast from cached electrode coordinates
             for (int s = 0; s < circuitRuntimes.length; s++) {
-                openBySlot[s].clear();
+                raysBySlot[s].clear();
                 totalElectrodesBySlot[s] = 0;
             }
             int[][][] ownerGrid = cachedConn.owner();
@@ -1082,7 +1068,6 @@ public final class ArcBoardSimulator {
                 int[] p = posElectrodePositions.get(i);
                 int x = p[0], y = p[1], z = p[2];
                 StaticBlock blk = board.blocks[y][z][x];
-                if (blk.type() == BlockType.PROG_POS && blk.schedule() != null && !blk.schedule().isActive(t)) continue;
                 int cid = ownerGrid[y][z][x];
                 if (cid < 0 || cid >= circuitIdToSlot.length) continue;
                 int slot = circuitIdToSlot[cid];
@@ -1092,9 +1077,7 @@ public final class ArcBoardSimulator {
                 totalElectrodesBySlot[slot]++;
                 ArcRayResult res = traceRay3D(board, x, y, z, blk.dir(), cid, items, effectiveIonized,
                         pistonHeadGrid, ownerGrid, t, scratchVisitedCells, scratchVisitedMasks);
-                if (res.valid()) {
-                    openBySlot[slot].add(res);
-                }
+                raysBySlot[slot].add(res);
             }
 
             // Phase 2: Route & Pay
@@ -1114,7 +1097,7 @@ public final class ArcBoardSimulator {
                         cachedConn.shortedCircuits().contains(cid),
                         rt.config.schedule().isActive(t),
                         totalElectrodesBySlot[slot] > 0,
-                        openBySlot[slot],
+                        raysBySlot[slot],
                         rt.active,
                         rt.ignitionTick,
                         t,
@@ -1172,7 +1155,7 @@ public final class ArcBoardSimulator {
                 }
                 List<ArcHit> hits = cellHitsFlat[flatKey];
                 if (hits == null) hits = Collections.emptyList();
-                ArcTransitionOutcome out = ArcRecipeEvaluator.evaluate(it.rule(), it.blankState(), hits, maxAxes);
+                ArcTransitionOutcome out = ArcRecipeEvaluator.evaluate(it.rule(), it.blankState(), hits, 3);
                 switch (out.kind()) {
                     case FORMED_PRODUCT -> {
                         items[y][z][x] = DynamicItem.product(it.rule(), out.phasePrismKind());

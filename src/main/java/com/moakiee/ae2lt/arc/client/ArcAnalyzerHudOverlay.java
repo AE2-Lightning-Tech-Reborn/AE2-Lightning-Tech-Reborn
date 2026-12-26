@@ -3,6 +3,7 @@ package com.moakiee.ae2lt.arc.client;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.arc.engine.ArcAxis;
 import com.moakiee.ae2lt.arc.engine.ArcConstants;
+import com.moakiee.ae2lt.arc.engine.ArcRouteSelector;
 import com.moakiee.ae2lt.arc.network.ArcAnalyzerSnapshotPacket;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -75,6 +76,10 @@ public final class ArcAnalyzerHudOverlay implements GuiLayer {
                 badge = Component.translatable("hud.ae2lt.arc.status.shorted");
                 col = 0xFFFCA5A5;
                 dot = DOT_RED;
+            } else if (c.status() == ArcRouteSelector.CircuitStatus.FOREIGN_OBSTRUCTION) {
+                badge = Component.translatable("hud.ae2lt.arc.status.foreign_obstruction");
+                col = 0xFFFCA5A5;
+                dot = DOT_RED;
             } else if (c.partialUnloaded()) {
                 badge = Component.translatable("hud.ae2lt.arc.status.unloaded");
                 col = 0xFFFDE68A;
@@ -114,14 +119,16 @@ public final class ArcAnalyzerHudOverlay implements GuiLayer {
                     Component deltaHint = formatRayDeltaHint(r, c.active());
                     rows.add(Row.line(
                             Component.translatable("hud.ae2lt.arc.analyzer.ray_open",
-                                    Component.translatable(r.fired() ? "hud.ae2lt.arc.fired" : "hud.ae2lt.arc.unselected"),
+                                    Component.translatable(r.fired() ? "hud.ae2lt.arc.fired"
+                                            : c.active() && r.resistance() > c.rays().getFirst().resistance()
+                                                    ? "hud.ae2lt.arc.higher_resistance" : "hud.ae2lt.arc.unselected"),
                                     r.length(), r.resistance(), r.coldGap(), r.cost(), deltaHint),
                             0xFFE2E8F0, DOT_NONE));
                 } else {
                     Component reason = Component.translatable("hud.ae2lt.arc.block_reason."
                             + r.blockReason().name().toLowerCase(Locale.ROOT));
                     rows.add(Row.line(
-                            Component.translatable("hud.ae2lt.arc.analyzer.ray_blocked", r.length(), reason),
+                            Component.translatable("hud.ae2lt.arc.analyzer.ray_blocked", r.length(), reason, r.blockedAt().toShortString()),
                             0xFFFCA5A5, DOT_NONE));
                 }
             }
@@ -142,18 +149,36 @@ public final class ArcAnalyzerHudOverlay implements GuiLayer {
                 }
             }
             if (hint.requiredAxes() > 1) {
-                String axesStr = hint.lockedAxesMask() == 0 ? "-" : ArcAxis.formatMask(hint.lockedAxesMask());
-                rows.add(Row.line(Component.translatable("hud.ae2lt.arc.analyzer.target_axes",
-                        axesStr, ArcAxis.axisCount(hint.lockedAxesMask()), hint.requiredAxes()), 0xFF6EE7B7, DOT_NONE));
+                String axes = hint.axesMask() == 0 ? "–" : ArcAxis.formatMask(hint.axesMask());
+                Component axisRow;
+                if (hint.stepped()) {
+                    axisRow = Component.translatable("hud.ae2lt.arc.analyzer.target_axes",
+                            axes, ArcAxis.axisCount(hint.axesMask()), hint.requiredAxes());
+                } else if (hint.requiredAxes() == 3) {
+                    int missing = ArcAxis.ALL_3D_MASK & ~hint.axesMask();
+                    axisRow = Component.translatable("hud.ae2lt.arc.analyzer.tick_axes", axes,
+                            missing == 0 ? "–" : ArcAxis.formatMask(missing));
+                } else {
+                    axisRow = Component.translatable("hud.ae2lt.arc.analyzer.tick_count",
+                            axes, ArcAxis.axisCount(hint.axesMask()), hint.requiredAxes());
+                }
+                rows.add(Row.line(axisRow, 0xFF6EE7B7, DOT_NONE));
             }
             rows.add(Row.line(Component.translatable("hud.ae2lt.arc.analyzer.target_req",
                     hint.minLength(),
                     hint.requireSurge() ? Component.translatable("hud.ae2lt.arc.req.surge") : Component.empty()),
                     0xFFCBD5E1, DOT_NONE));
-            if (!hint.lastFailureKey().isEmpty()) {
+            if (!hint.lastFailureKey().isEmpty()
+                    && !(hint.requiredAxes() == 3 && hint.lastFailureKey().endsWith(".missing_orthogonal_axis"))) {
                 rows.add(Row.line(Component.literal("  ").append(
                                 Component.translatable(hint.lastFailureKey(), hint.failureParamA(), hint.failureParamB())),
                         0xFFFCA5A5, DOT_NONE));
+            }
+            if (!hint.challengeStatus().isEmpty()) {
+                boolean eligible = hint.challengeStatus().equals("eligible");
+                rows.add(Row.line(Component.translatable("hud.ae2lt.arc.challenge." + hint.challengeStatus(),
+                                hint.challengeTick(), hint.challengePosition().toShortString()),
+                        eligible ? 0xFF6EE7B7 : 0xFFFDE68A, eligible ? DOT_GREEN : DOT_AMBER));
             }
         }
 
@@ -174,7 +199,10 @@ public final class ArcAnalyzerHudOverlay implements GuiLayer {
 
         int boxW = maxWidth + padX * 2;
         int boxH = contentH + padY * 2 - 2;
-        int x = Math.max(6, mc.getWindow().getGuiScaledWidth() - boxW - 8);
+        float scale = Math.min(1F, Math.min((mc.getWindow().getGuiScaledWidth() - 16F) / boxW, (mc.getWindow().getGuiScaledHeight() - 16F) / boxH));
+        gui.pose().pushMatrix();
+        gui.pose().scale(scale, scale);
+        int x = (int) ((mc.getWindow().getGuiScaledWidth() - 8) / scale) - boxW;
         int y = 8;
 
         drawNineSliceCard(gui, x, y, boxW, boxH);
@@ -202,6 +230,7 @@ public final class ArcAnalyzerHudOverlay implements GuiLayer {
                 ty += 11;
             }
         }
+        gui.pose().popMatrix();
     }
 
     private static void drawNineSliceCard(GuiGraphicsExtractor gui, int x, int y, int w, int h) {
@@ -230,7 +259,7 @@ public final class ArcAnalyzerHudOverlay implements GuiLayer {
     }
 
     private static Component formatRayDeltaHint(ArcAnalyzerSnapshotPacket.RaySnapshot r, boolean circuitActive) {
-        if (!circuitActive && r.coldGap() > ArcConstants.COLD_IGNITION_MAX_GAP) {
+        if (!circuitActive && !r.breakdown() && r.coldGap() > ArcConstants.COLD_IGNITION_MAX_GAP) {
             return Component.translatable("hud.ae2lt.arc.delta.cold_too_wide",
                     r.coldGap() - ArcConstants.COLD_IGNITION_MAX_GAP);
         } else if (r.length() < ArcConstants.LONG_ARC_MIN_LENGTH && r.length() >= ArcConstants.WARM_ARC_MAX_LENGTH + 1) {

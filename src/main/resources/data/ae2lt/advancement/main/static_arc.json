@@ -1,0 +1,15 @@
+{
+  "parent": "ae2lt:main/root",
+  "display": {
+    "icon": { "id": "ae2lt:celestial_singularity_core_block" },
+    "title": { "translate": "advancements.ae2lt.static_arc.title" },
+    "description": { "translate": "advancements.ae2lt.static_arc.description" },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "form_core": { "trigger": "minecraft:impossible" }
+  }
+}

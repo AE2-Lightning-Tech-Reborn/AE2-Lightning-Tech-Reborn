@@ -5,13 +5,18 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.PushReaction;
 
 /**
  * Base block class for World Arc Processing blocks that notify the dimension topology cache on change.
  */
 public class ArcTopologyBlock extends Block {
     public ArcTopologyBlock(Properties properties) {
-        super(properties);
+        this(properties, PushReaction.BLOCK);
+    }
+
+    protected ArcTopologyBlock(Properties properties, PushReaction reaction) {
+        super(properties.pushReaction(reaction));
     }
 
     @Override

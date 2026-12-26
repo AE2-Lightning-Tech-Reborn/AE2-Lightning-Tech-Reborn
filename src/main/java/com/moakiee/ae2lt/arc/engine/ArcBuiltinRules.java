@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Canonical T1-T5 built-in recipe definitions matching the v4 datapack JSON files and arc-lab.html.
+ * Canonical T1-T5 built-in recipe definitions matching the bundled data pack.
  */
 public final class ArcBuiltinRules {
     public static final Identifier ALLOY_BLANK_ID = rl("ionized_alloy_blank");
@@ -92,7 +92,7 @@ public final class ArcBuiltinRules {
             ArcConstants.LONG_ARC_MIN_LENGTH,
             false,
             3,
-            true,
+            false,
             false,
             new ArcPreheatSpec(
                     ArcConstants.WARM_ARC_MIN_LENGTH,
