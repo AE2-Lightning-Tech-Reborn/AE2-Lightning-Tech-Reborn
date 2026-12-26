@@ -268,6 +268,7 @@ public class SmartFilterPanel extends TerminalPanel {
     }
 
     private void drawSamples(GuiGraphicsExtractor g, int mx, int my) {
+        g.nextStratum();
         GuiSprite.COMMON_DIMMER.draw(g, 0, 0, width, height);
         GuiSprite.COMMON_FRAME.draw(g, x + 52, y + 26, 182, 140);
         g.item(new ItemStack(ModItems.SMART_FILTER.get()), x + 60, y + 32);
