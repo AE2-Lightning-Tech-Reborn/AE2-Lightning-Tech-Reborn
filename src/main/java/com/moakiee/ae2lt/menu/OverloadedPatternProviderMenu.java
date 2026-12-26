@@ -5,11 +5,14 @@ import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 
 import appeng.api.config.Settings;
 import appeng.api.config.YesNo;
 import appeng.helpers.patternprovider.PatternProviderLogicHost;
 import appeng.menu.SlotSemantics;
+import appeng.menu.slot.AppEngSlot;
 import appeng.menu.guisync.GuiSync;
 import appeng.menu.implementations.MenuTypeBuilder;
 import appeng.menu.implementations.PatternProviderMenu;
@@ -24,6 +27,8 @@ import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.Return
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.WirelessDispatchMode;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.WirelessSpeedMode;
 import com.moakiee.ae2lt.logic.provider.OverloadedPatternProviderLogic;
+import com.moakiee.ae2lt.registry.ModItems;
+import com.moakiee.ae2lt.registry.LiquidExperience;
 
 public class OverloadedPatternProviderMenu extends PatternProviderMenu implements FrequencyBindingMenu {
 
@@ -89,6 +94,21 @@ public class OverloadedPatternProviderMenu extends PatternProviderMenu implement
     private final PatternProviderLogicHost host;
     private int lastShownPage = -1;
 
+    private final AppEngSlot vacuumSlot;
+
+    public AppEngSlot getVacuumSlot() { return vacuumSlot; }
+
+    @GuiSync(22013) public long vacuumState = -1;
+    public void vacuum(int action) {
+        if (isClientSide()) { sendClientAction("vacuum", action); return; }
+        if (!(host instanceof OverloadedPatternProviderBlockEntity be) || !isValidMenu() || !stillValid(getPlayer())
+                || getPlayer().containerMenu != this || getPlayer().isSpectator()) return;
+        if (be.vacuum.action(action)) {
+            be.saveChanges();
+            be.markForUpdate();
+        }
+    }
+
     public OverloadedPatternProviderMenu(int id, Inventory playerInventory, PatternProviderLogicHost host) {
         this(TYPE, id, playerInventory, host);
     }
@@ -99,6 +119,14 @@ public class OverloadedPatternProviderMenu extends PatternProviderMenu implement
                                             PatternProviderLogicHost host) {
         super(menuType, id, playerInventory, host);
         this.host = host;
+        if (host instanceof OverloadedPatternProviderBlockEntity device) {
+            vacuumSlot = new AppEngSlot(device.getVacuumCardInventory(), 0);
+            vacuumSlot.setNotDraggable();
+            addSlot(vacuumSlot, SlotSemantics.UPGRADE);
+            registerClientAction("vacuum", Integer.class, this::vacuum);
+        } else {
+            vacuumSlot = null;
+        }
 
         registerClientAction("toggleMode", this::toggleMode);
         registerClientAction("toggleAutoReturn", this::toggleAutoReturn);
@@ -114,6 +142,22 @@ public class OverloadedPatternProviderMenu extends PatternProviderMenu implement
 
         showPage(0);
         lastShownPage = -1;
+    }
+
+    @Override
+    public ItemStack quickMoveStack(net.minecraft.world.entity.player.Player player, int index) {
+        var source = getSlot(index);
+        var semantic = getSlotSemantic(source);
+        boolean inventory = source.container == player.getInventory()
+                || semantic == SlotSemantics.PLAYER_INVENTORY || semantic == SlotSemantics.PLAYER_HOTBAR;
+        if (vacuumSlot == null || !inventory || !source.getItem().is(ModItems.VACUUM_CARD.get()))
+            return super.quickMoveStack(player, index);
+        if (isClientSide() || vacuumSlot.hasItem() || !source.mayPickup(player)
+                || !vacuumSlot.mayPlace(source.getItem())) return ItemStack.EMPTY;
+        var card = source.remove(1);
+        vacuumSlot.set(card);
+        source.onTake(player, card);
+        return ItemStack.EMPTY;
     }
 
     public void showPage(int page) {
@@ -138,6 +182,7 @@ public class OverloadedPatternProviderMenu extends PatternProviderMenu implement
     @Override
     public void broadcastChanges() {
         if (isServerSide() && host instanceof OverloadedPatternProviderBlockEntity be) {
+            vacuumState = be.vacuum.status(be.hasVacuum(), be.vacuumAllows(LiquidExperience.key()));
             providerMode = be.getProviderMode().ordinal();
             returnMode = be.getReturnMode().ordinal();
             filteredImport = be.isFilteredImport() ? 1 : 0;

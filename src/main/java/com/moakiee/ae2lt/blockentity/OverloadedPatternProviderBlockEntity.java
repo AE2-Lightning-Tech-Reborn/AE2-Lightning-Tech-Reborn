@@ -32,6 +32,9 @@ import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.menu.ISubMenu;
 import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuLocator;
+import appeng.util.inv.AppEngInternalInventory;
+import com.moakiee.ae2lt.logic.VacuumCollector;
+import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.grid.FrequencyBindingHelper;
 import com.moakiee.ae2lt.grid.FrequencyBindingHost;
 import com.moakiee.ae2lt.logic.provider.OverloadedPatternProviderLogic;
@@ -147,6 +150,41 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
         super(type, pos, blockState);
     }
 
+    public final VacuumCollector vacuum = new VacuumCollector();
+
+    // Applied Flux owns a separate induction slot in PatternProviderLogic.
+    private final AppEngInternalInventory vacuumCard = new AppEngInternalInventory(null, 1, 1) {
+        @Override public boolean isItemValid(int slot, ItemStack stack) {
+            return stack.is(ModItems.VACUUM_CARD.get());
+        }
+
+        @Override protected void onContentsChanged(int slot) {
+            if (level instanceof ServerLevel) {
+                vacuum.wake();
+                saveChanges();
+            }
+        }
+    };
+
+    public InternalInventory getVacuumCardInventory() { return vacuumCard; }
+
+    public boolean hasVacuum() { return vacuumCard.getStackInSlot(0).is(ModItems.VACUUM_CARD.get()); }
+
+    public boolean vacuumAllows(appeng.api.stacks.AEKey key) {
+        var logic = getOverloadedLogic();
+        return logic != null && logic.vacuumAllows(key);
+    }
+
+    @Override public void addAdditionalDrops(Level level, BlockPos pos, List<ItemStack> drops) {
+        super.addAdditionalDrops(level, pos, drops);
+        if (hasVacuum()) drops.add(vacuumCard.getStackInSlot(0).copy());
+    }
+
+    @Override public void clearContent() {
+        super.clearContent();
+        vacuumCard.clear();
+    }
+
     public static void serverTick(Level level, BlockPos pos, BlockState state, OverloadedPatternProviderBlockEntity be) {
         if (!level.isClientSide()) {
             be.frequencyBinding.serverTick();
@@ -159,6 +197,10 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
                 // Check the O(1) due time from the BE ticker so AE2's adaptive
                 // grid-tick SLOWER modulation cannot delay an already-due retry.
                 logic.tickOverflowRetries();
+                if ((be.hasVacuum() || be.vacuum.hasPending()) && be.getMainNode().isActive())
+                    be.vacuum.tick((ServerLevel) level, pos, be.hasVacuum(), be.getMainNode().getGrid(),
+                            appeng.api.networking.security.IActionSource.ofMachine(be),
+                            logic::vacuumAllows, logic::handleOverloadUnlockOnReturnedStack, be::saveChanges);
             }
         }
     }
@@ -187,6 +229,7 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
     public void onMainNodeStateChanged(IGridNodeListener.State reason) {
         super.onMainNodeStateChanged(reason);
         frequencyBinding.onMainNodeStateChanged(reason);
+        if (getMainNode().isActive()) vacuum.wake();
     }
 
     public int getTotalPatternCapacity() {
@@ -367,6 +410,7 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
             return;
         }
         this.filteredImport = filteredImport;
+        vacuum.wake();
         notifyLogicStateChanged();
         saveChanges();
         markForUpdate();
@@ -539,6 +583,7 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
     @Override
     protected void writeToStream(FriendlyByteBuf data) {
         super.writeToStream(data);
+        vacuum.writeOverlay(data);
         data.writeByte(providerMode.ordinal());
         data.writeByte(returnMode.ordinal());
         data.writeByte(wirelessDispatchMode.ordinal());
@@ -559,6 +604,7 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
     @Override
     protected boolean readFromStream(FriendlyByteBuf data) {
         boolean changed = super.readFromStream(data);
+        VacuumCollector.readOverlay(data,this);
         var modeOrd = data.readByte();
         var newMode = modeOrd >= 0 && modeOrd < ProviderMode.values().length
                 ? ProviderMode.values()[modeOrd] : ProviderMode.NORMAL;
@@ -632,6 +678,8 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
     @Override
     public void saveAdditional(CompoundTag data) {
         super.saveAdditional(data);
+        vacuum.save(data);
+        if (hasVacuum()) data.put("vacuumCard", vacuumCard.getStackInSlot(0).save(new CompoundTag()));
         data.putString(TAG_PROVIDER_MODE, providerMode.name());
         data.putString(TAG_RETURN_MODE, returnMode.name());
         data.putString(TAG_WIRELESS_DISPATCH_MODE, wirelessDispatchMode.name());
@@ -649,6 +697,10 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
     @Override
     public void loadTag(CompoundTag data) {
         super.loadTag(data);
+        vacuum.load(data);
+        var card = ItemStack.of(data.getCompound("vacuumCard"));
+        if (!card.isEmpty() || !vacuumCard.isEmpty())
+            vacuumCard.setItemDirect(0, vacuumCard.isItemValid(0, card) ? card.copyWithCount(1) : ItemStack.EMPTY);
         if (data.contains(TAG_PROVIDER_MODE)) {
             try {
                 providerMode = ProviderMode.valueOf(data.getString(TAG_PROVIDER_MODE));
@@ -707,10 +759,12 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
                                @Nullable Player player) {
         super.exportSettings(mode, output, player);
         if (mode == appeng.util.SettingsFrom.DISMANTLE_ITEM) {
+            vacuum.save(output);
             var logic = getOverloadedLogic();
             if (logic != null) logic.writeDismantleEnergyToNBT(output);
         }
         com.moakiee.ae2lt.logic.config.MemoryCardConfigSupport.exportMemoryCardSettings(mode, output, tag -> {
+            vacuum.saveSettings(tag);
             com.moakiee.ae2lt.logic.config.MemoryCardConfigSupport.writeEnum(tag, TAG_PROVIDER_MODE, providerMode);
             com.moakiee.ae2lt.logic.config.MemoryCardConfigSupport.writeEnum(tag, TAG_RETURN_MODE, returnMode);
             com.moakiee.ae2lt.logic.config.MemoryCardConfigSupport.writeEnum(tag, TAG_WIRELESS_DISPATCH_MODE, wirelessDispatchMode);
@@ -730,10 +784,12 @@ public class OverloadedPatternProviderBlockEntity extends PatternProviderBlockEn
                                @Nullable Player player) {
         super.importSettings(mode, input, player);
         if (mode == appeng.util.SettingsFrom.DISMANTLE_ITEM) {
+            vacuum.load(input);
             var logic = getOverloadedLogic();
             if (logic != null) logic.importDismantleEnergyFromNBT(input);
         }
         com.moakiee.ae2lt.logic.config.MemoryCardConfigSupport.importMemoryCardSettings(mode, input, tag -> {
+            vacuum.loadSettings(tag);
             this.providerMode = com.moakiee.ae2lt.logic.config.MemoryCardConfigSupport.readEnum(
                     tag, TAG_PROVIDER_MODE, ProviderMode.class, this.providerMode);
             this.returnMode = com.moakiee.ae2lt.logic.config.MemoryCardConfigSupport.readEnum(

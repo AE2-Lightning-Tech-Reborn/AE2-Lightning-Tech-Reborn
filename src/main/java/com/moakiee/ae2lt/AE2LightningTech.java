@@ -315,6 +315,8 @@ public class AE2LightningTech {
                         acceptCreative(output, ModItems.OVERLOADED_PATTERN_PROVIDER_UPGRADE);
                         acceptCreative(output, ModItems.EXTENDED_OVERLOADED_PATTERN_PROVIDER_UPGRADE);
                         acceptCreative(output, ModItems.OVERLOADED_FILTER_COMPONENT);
+                        acceptCreative(output, ModItems.SMART_FILTER);
+                        acceptCreative(output, ModItems.VACUUM_CARD);
 
                         // 苍穹织雷装备、能量模块
                         acceptCreative(output, ModBlocks.OVERLOAD_DEVICE_WORKBENCH);
@@ -396,6 +398,7 @@ public class AE2LightningTech {
         ModBlockEntities.BLOCK_ENTITY_TYPES.register(modEventBus);
         ModEntities.ENTITY_TYPES.register(modEventBus);
         ModItems.ITEMS.register(modEventBus);
+        com.moakiee.ae2lt.registry.LiquidExperience.register(modEventBus);
         ModMenuTypes.MENU_TYPES.register(modEventBus);
         ModRecipeTypes.RECIPE_SERIALIZERS.register(modEventBus);
         ModRecipeTypes.RECIPE_TYPES.register(modEventBus);
@@ -1141,6 +1144,7 @@ public class AE2LightningTech {
             Upgrades.add(AEItems.INVERTER_CARD, ModItems.OVERLOADED_FILTER_COMPONENT.get(), 1);
             Upgrades.add(AEItems.FUZZY_CARD, ModItems.VOID_CELL.get(), 1);
             Upgrades.add(AEItems.INVERTER_CARD, ModItems.VOID_CELL.get(), 1);
+            Upgrades.add(ModItems.VACUUM_CARD.get(), ModBlocks.OVERLOADED_INTERFACE.get(), 1);
             Upgrades.add(AEItems.CRAFTING_CARD, ModBlocks.OVERLOADED_INTERFACE.get(), 1);
             Upgrades.add(AEItems.FUZZY_CARD, ModBlocks.OVERLOADED_INTERFACE.get(), 1);
 

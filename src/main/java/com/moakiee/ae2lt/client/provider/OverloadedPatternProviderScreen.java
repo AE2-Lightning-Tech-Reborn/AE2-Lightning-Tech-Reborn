@@ -18,6 +18,10 @@ import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.widgets.ActionButton;
 import appeng.menu.SlotSemantics;
+import appeng.client.gui.widgets.UpgradesPanel;
+import com.moakiee.ae2lt.client.tianshu.VacuumPanel;
+import com.moakiee.ae2lt.client.widgets.ItemIconButton;
+import com.moakiee.ae2lt.registry.ModItems;
 
 import com.moakiee.ae2lt.api.client.PatternProviderToolbarButtonHider;
 import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity.ReturnMode;
@@ -53,6 +57,17 @@ public class OverloadedPatternProviderScreen<M extends OverloadedPatternProvider
     public OverloadedPatternProviderScreen(M menu, Inventory playerInventory,
                                            Component title, ScreenStyle style) {
         super(menu, playerInventory, title, style);
+        var vacuumSlot = menu.getVacuumSlot();
+        if (vacuumSlot != null) {
+            var label = Component.translatable("item.ae2lt.vacuum_card");
+            vacuumSlot.setEmptyTooltip(() -> List.of(label));
+            widgets.add("upgrades", new UpgradesPanel(List.of(vacuumSlot),
+                    () -> List.of(appeng.core.localization.GuiText.CompatibleUpgrades.text(), label)));
+            addToLeftToolbar(new ItemIconButton(ModItems.VACUUM_CARD.get(), label, button -> {
+                if (menu.vacuumState >= 0)
+                    getMinecraft().pushGuiLayer(new VacuumPanel(menu, () -> menu.vacuumState, menu::vacuum, true));
+            }));
+        }
 
         // Keep addon-owned controls out of this screen. In particular, Forge 1.20.1
         // ExtendedAE Plus injects its advanced-blocking and smart-doubling controls as

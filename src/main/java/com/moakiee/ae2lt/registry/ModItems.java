@@ -304,6 +304,11 @@ public final class ModItems {
                                     "wireless_tianshu_pattern_encoding_terminal"),
                             ForgeRegistries.ITEMS);
 
+    public static final RegistryObject<com.moakiee.ae2lt.item.SmartFilterItem> SMART_FILTER = registerItem(
+            "smart_overloaded_filter_component", com.moakiee.ae2lt.item.SmartFilterItem::new, new Item.Properties().stacksTo(1));
+    public static final RegistryObject<appeng.items.materials.UpgradeCardItem> VACUUM_CARD = registerItem(
+            "vacuum_card", appeng.items.materials.UpgradeCardItem::new, new Item.Properties());
+
     // ── Celestweave Armor ──────────────────────────────────────────────────────
     public static final RegistryObject<CelestweaveOculusItem> CELESTWEAVE_OCULUS = registerItem(
             "celestweave_oculus",

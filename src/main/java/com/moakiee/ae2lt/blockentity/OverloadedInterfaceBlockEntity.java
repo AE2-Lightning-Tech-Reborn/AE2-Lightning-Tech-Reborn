@@ -17,7 +17,9 @@ import org.jetbrains.annotations.Nullable;
 import com.google.common.util.concurrent.Runnables;
 import com.moakiee.ae2lt.grid.FrequencyBindingHelper;
 import com.moakiee.ae2lt.grid.FrequencyBindingHost;
-import com.moakiee.ae2lt.item.OverloadedFilterComponentItem;
+import com.moakiee.ae2lt.item.ImportFilter;
+import com.moakiee.ae2lt.item.SmartFilterItem;
+import com.moakiee.ae2lt.item.OverloadedFilterComponentItem.Rules;
 import com.moakiee.ae2lt.logic.energy.AppFluxHelper;
 import com.moakiee.ae2lt.logic.wireless.ConnectionEndpoints;
 import com.moakiee.ae2lt.logic.provider.EjectModeRegistry;
@@ -60,7 +62,6 @@ import net.minecraftforge.items.IItemHandler;
 import appeng.api.behaviors.ExternalStorageStrategy;
 import appeng.api.behaviors.GenericInternalInventory;
 import appeng.api.config.Actionable;
-import appeng.api.config.FuzzyMode;
 import appeng.api.networking.IGridNodeListener;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
@@ -70,7 +71,6 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.me.storage.ExternalStorageFacade;
 import appeng.api.storage.MEStorage;
-import appeng.api.storage.cells.ICellWorkbenchItem;
 import appeng.api.util.AECableType;
 import appeng.blockentity.misc.InterfaceBlockEntity;
 import appeng.block.crafting.PatternProviderBlock;
@@ -959,7 +959,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     private final AppEngInternalInventory filterInv = new AppEngInternalInventory(filterInvHost, 1) {
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
-            return !stack.isEmpty() && stack.getItem() instanceof OverloadedFilterComponentItem;
+            return !stack.isEmpty() && stack.getItem() instanceof ImportFilter;
         }
     };
     private @Nullable GenericInternalInventory exposedGenericInv;
@@ -1005,10 +1005,9 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     /** Shared NORMAL-mode distributor (32-slot adaptive wheel + cap listeners). */
     private final WirelessEnergyDistributor wirelessDistributor =
             new WirelessEnergyDistributor(new DistributorHost());
-    private @Nullable Set<AEKey> importFilterKeys;
-    private @Nullable FuzzyMode importFilterFuzzyMode;
-    private boolean importFilterInverted;
-    private java.util.function.Predicate<AEKey> importFilterMatcher = key -> true;
+    private Rules importRules = Rules.ALL;
+    private int filterEpoch;
+
     private @Nullable ExactImportPlan exactImportPlan;
     private boolean inductionCardCacheDirty = true;
     private boolean inductionCardInstalledCache = false;
@@ -1062,6 +1061,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     @Override
     public void onReady() {
         super.onReady();
+        rebuildFilter();
         frequencyBinding.onReady();
     }
 
@@ -1069,6 +1069,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     public void onMainNodeStateChanged(IGridNodeListener.State reason) {
         super.onMainNodeStateChanged(reason);
         frequencyBinding.onMainNodeStateChanged(reason);
+        if (getMainNode().isActive()) vacuum.wake();
     }
 
     @Override
@@ -1150,38 +1151,16 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     }
 
     public void rebuildFilter() {
+        vacuum.wake();
         exactImportPlan = null;
-        importFilterMatcher = key -> true;
-        // 过滤器变动(无论是清空还是重填)都唤醒 IO:避免过滤器刚改完还卡在空转退避
+        filterEpoch = SmartFilterItem.epoch();
+        importRules = ImportFilter.read(filterInv.getStackInSlot(0), level == null ? null : level.registryAccess());
         wakeWirelessIo();
-        ItemStack filterStack = filterInv.getStackInSlot(0);
-        if (filterStack.isEmpty()
-                || !(filterStack.getItem() instanceof ICellWorkbenchItem cwi)) {
-            importFilterKeys = null;
-            importFilterFuzzyMode = null;
-            importFilterInverted = false;
-            return;
-        }
-        var config = cwi.getConfigInventory(filterStack);
-        var keys = new HashSet<AEKey>();
-        for (int i = 0; i < config.size(); i++) {
-            var k = config.getKey(i); if (k != null) keys.add(k);
-        }
-        if (keys.isEmpty()) {
-            importFilterKeys = null;
-            importFilterFuzzyMode = null;
-            importFilterInverted = false;
-            return;
-        }
+    }
 
-        var upgrades = cwi.getUpgrades(filterStack);
-        boolean hasFuzzy = upgrades.getInstalledUpgrades(AEItems.FUZZY_CARD) > 0;
-        boolean hasInverter = upgrades.getInstalledUpgrades(AEItems.INVERTER_CARD) > 0;
-        importFilterKeys = Set.copyOf(keys);
-        importFilterFuzzyMode = hasFuzzy ? cwi.getFuzzyMode(filterStack) : null;
-        importFilterInverted = hasInverter;
-        importFilterMatcher = OverloadedFilterComponentItem.createMatcher(
-                importFilterKeys, importFilterFuzzyMode, importFilterInverted);
+    private Rules currentFilter() {
+        if (SmartFilterItem.stale(importRules) || importRules == Rules.INVALID && filterEpoch != SmartFilterItem.epoch()) rebuildFilter();
+        return importRules;
     }
 
     // ── Mode accessors ───────────────────────────────────────────────────
@@ -1504,12 +1483,21 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     //  Server tick
     // ══════════════════════════════════════════════════════════════════════
 
+    public final com.moakiee.ae2lt.logic.VacuumCollector vacuum = new com.moakiee.ae2lt.logic.VacuumCollector();
+    public boolean hasVacuum() {
+        return getInterfaceLogic().getUpgrades().isInstalled(com.moakiee.ae2lt.registry.ModItems.VACUUM_CARD.get());
+    }
+    public boolean vacuumAllows(AEKey key) { return isInsertAllowedByFilter(key); }
+
     public static void serverTick(Level level, BlockPos pos, BlockState state,
                                    OverloadedInterfaceBlockEntity be) {
         if (level == null || level.isClientSide()) return;
         if (!(level instanceof ServerLevel sl)) return;
         be.frequencyBinding.serverTick();
         be.tickWirelessConnectionCleanup(sl);
+        if ((be.hasVacuum() || be.vacuum.hasPending()) && be.getMainNode().isActive())
+            be.vacuum.tick(sl, pos, be.hasVacuum(), be.getMainNode().getGrid(), be.machineSource,
+                    be::vacuumAllows, ignored -> {}, be::saveChanges);
         if (!be.hasServerEnergyWork()) return;
 
         // Energy stays on the block-entity ticker. Item I/O is driven by the
@@ -1907,9 +1895,10 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
 
     @Nullable
     private ExactImportPlan getExactImportPlan() {
-        if (importFilterKeys == null || importFilterInverted || importFilterFuzzyMode != null) return null;
+        var rules = currentFilter();
+        if (rules.whitelist().isEmpty() || rules.fuzzy()) return null;
         if (exactImportPlan == null) {
-            exactImportPlan = new ExactImportPlan(importFilterKeys, getExportBlacklist());
+            exactImportPlan = new ExactImportPlan(rules.whitelist(), getExportBlacklist());
         }
         return exactImportPlan;
     }
@@ -1944,7 +1933,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
         int nextDrain = NORMAL_CD_MAX;
         var blacklist = getExportBlacklist();
         boolean hasBlacklist = !blacklist.isEmpty();
-        boolean hasFilter = importFilterKeys != null;
+        var filter = currentFilter();
         for (int slot = 0; slot < slots && budget > 0; slot++) {
             var stack = handler.getStackInSlot(slot);
             if (stack.isEmpty()) {
@@ -1953,7 +1942,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
             }
             var key = cache.keyForSlot(slot, stack, plainItemKeyCache);
             if (key == null || (hasBlacklist && blacklist.contains(key))
-                    || (hasFilter && !importFilterMatcher.test(key))) {
+                    || (filter != Rules.ALL && !filter.matcher().test(key))) {
                 if (batching) cache.forgetDrain(slot);
                 continue;
             }
@@ -2036,7 +2025,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
      * return items that are also configured for stocking).
      */
     public boolean isInsertAllowedByFilter(AEKey key) {
-        return importFilterMatcher.test(key);
+        return currentFilter().matcher().test(key);
     }
 
     // ── Export: ME.extract → remote wrapper.insert, overflow → buffer ────
@@ -2823,6 +2812,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     @Override
     protected void writeToStream(FriendlyByteBuf data) {
         super.writeToStream(data);
+        vacuum.writeOverlay(data);
         data.writeByte(interfaceMode.ordinal());
         data.writeByte(ioSpeedMode.ordinal());
         data.writeByte(exportMode.ordinal());
@@ -2847,6 +2837,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     @Override
     protected boolean readFromStream(FriendlyByteBuf data) {
         boolean changed = super.readFromStream(data);
+        com.moakiee.ae2lt.logic.VacuumCollector.readOverlay(data,this);
 
         int interfaceOrd = data.readByte();
         var newInterfaceMode = interfaceOrd >= 0 && interfaceOrd < InterfaceMode.values().length
@@ -2924,6 +2915,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     public void saveAdditional(CompoundTag d) {
         super.saveAdditional(d);
         wirelessDistributor.writeToNBT(d);
+        vacuum.save(d);
         d.putString(TAG_INTERFACE_MODE, interfaceMode.name());
         d.putString(TAG_IO_SPEED_MODE, ioSpeedMode.name());
         d.putString(TAG_EXPORT_MODE, exportMode.name());
@@ -2949,6 +2941,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
     public void loadTag(CompoundTag d) {
         super.loadTag(d);
         wirelessDistributor.readFromNBT(d);
+        vacuum.load(d);
         if (d.contains(TAG_INTERFACE_MODE)) {
             try { interfaceMode = InterfaceMode.valueOf(d.getString(TAG_INTERFACE_MODE)); }
             catch (IllegalArgumentException e) { interfaceMode = InterfaceMode.NORMAL; }
@@ -3010,12 +3003,14 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
                                @Nullable Player player) {
         super.exportSettings(mode, output, player);
         if (mode == appeng.util.SettingsFrom.DISMANTLE_ITEM) {
+            vacuum.save(output);
             wirelessDistributor.writeDismantleEnergyToNBT(output);
         }
         if (mode == appeng.util.SettingsFrom.DISMANTLE_ITEM && !passiveInput.isEmpty()) {
             output.put(TAG_PASSIVE_INPUT, passiveInput.write());
         }
         com.moakiee.ae2lt.logic.config.MemoryCardConfigSupport.exportMemoryCardSettings(mode, output, tag -> {
+            vacuum.saveSettings(tag);
             com.moakiee.ae2lt.logic.config.MemoryCardConfigSupport.writeEnum(tag, TAG_INTERFACE_MODE, interfaceMode);
             com.moakiee.ae2lt.logic.config.MemoryCardConfigSupport.writeEnum(tag, TAG_IO_SPEED_MODE, ioSpeedMode);
             com.moakiee.ae2lt.logic.config.MemoryCardConfigSupport.writeEnum(tag, TAG_EXPORT_MODE, exportMode);
@@ -3035,6 +3030,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
                                @Nullable Player player) {
         super.importSettings(mode, input, player);
         if (mode == appeng.util.SettingsFrom.DISMANTLE_ITEM) {
+            vacuum.load(input);
             wirelessDistributor.importDismantleEnergyFromNBT(input);
         }
         if (mode == appeng.util.SettingsFrom.DISMANTLE_ITEM
@@ -3044,6 +3040,7 @@ public class OverloadedInterfaceBlockEntity extends InterfaceBlockEntity
             alertGridTicker();
         }
         com.moakiee.ae2lt.logic.config.MemoryCardConfigSupport.importMemoryCardSettings(mode, input, tag -> {
+            vacuum.loadSettings(tag);
             this.interfaceMode = com.moakiee.ae2lt.logic.config.MemoryCardConfigSupport.readEnum(
                     tag, TAG_INTERFACE_MODE, InterfaceMode.class, this.interfaceMode);
             this.ioSpeedMode = com.moakiee.ae2lt.logic.config.MemoryCardConfigSupport.readEnum(
