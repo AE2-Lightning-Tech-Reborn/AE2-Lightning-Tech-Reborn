@@ -150,7 +150,7 @@ final class ExperienceWorkPage {
         long last = state.getLong("last");
         if (state.getLong("short") > 0 || state.getLong("mb") > 0)
             return text("shortfall",last,state.getLong("short"),state.getLong("mb"));
-        return text("last",last,last*LiquidExperience.MB);
+        return last == 0 ? null : text("last",last,last*LiquidExperience.MB);
     }
 
     void draw(GuiGraphics g) {
@@ -192,7 +192,8 @@ final class ExperienceWorkPage {
                 lines.add(points());
                 lines.add(text("liquid",state.getLong("network")));
             }
-            lines.add(result());
+            var last = result();
+            if (last != null) lines.add(last);
             if (ExperienceBalance.levelDelta(action, keys) != 0) lines.add(text("levelModifiers"));
             return lines;
         }

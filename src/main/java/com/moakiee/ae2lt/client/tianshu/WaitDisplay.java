@@ -53,7 +53,7 @@ public final class WaitDisplay {
         if(count==0)return;
         event.setCanceled(true);
         if(count==1)menu.ae2lt$locate(serial,0);
-        else Minecraft.getInstance().pushGuiLayer(new TerminalPanel(screen.getMenu(),"locate"){
+        else Minecraft.getInstance().pushGuiLayer(new TerminalPanel(screen.getMenu(),"locateTitle"){
             int page;
             final int revision=menu.ae2lt$revision();
             @Override protected void init(){

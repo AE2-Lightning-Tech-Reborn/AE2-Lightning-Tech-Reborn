@@ -133,7 +133,7 @@ public final class TianshuSupplyClientProbe {
                 case 8 -> {
                     shot(mc,"settings");
                     click(mc,"补入 关");
-                    click(mc,"保存设置");
+                    click(mc,"保存");
                 }
                 case 9 -> {
                     var menu=(TianshuCraftingTermMenu)mc.player.containerMenu;
@@ -147,7 +147,7 @@ public final class TianshuSupplyClientProbe {
                 }
                 case 11 -> {
                     click(mc,"补入 开");
-                    click(mc,"保存设置");
+                    click(mc,"保存");
                 }
                 case 12 -> {
                     var menu=(TianshuCraftingTermMenu)mc.player.containerMenu;
@@ -191,7 +191,7 @@ public final class TianshuSupplyClientProbe {
                     shot(mc,"groups");
                     tree.mouseClicked(tree.x+34,tree.y+73,0);
                     click(mc,"删除");
-                    click(mc,"确认删除");
+                    click(mc,"确认");
                 }
                 case 18 -> {
                     var tree=(SmartFilterPanel.Hand)mc.screen;

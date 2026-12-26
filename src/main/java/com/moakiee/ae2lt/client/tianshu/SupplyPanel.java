@@ -167,7 +167,6 @@ public final class SupplyPanel extends TerminalPanel {
             else if (data.getBoolean("hold")) line(g,10,62,text("held"));
             else if (dirtyXp()) line(g,10,62,text(validXp() ? "unsavedXP" : "thresholds"));
             else line(g,10,62,text("quote",delta,delta*LiquidExperience.MB));
-            line(g,10,81,text("personal"));
             line(g,10,99,text("xpLow"));
             line(g,102,99,text("xpGoal"));
             line(g,194,99,text("xpHigh"));
