@@ -195,6 +195,7 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
         registerClientAction("cellCopyMode", CopyMode.class, this::setCellCopyMode);
         registerClientAction("anvilName", String.class, this::setAnvilName);
         registerClientAction("stoneRecipe", Integer.class, this::selectStoneRecipe);
+        registerClientAction("refreshSmithing", this::refreshSmithingResult);
         registerClientAction("workRecipe", String.class, this::fillWorkRecipe);
         registerClientAction("craftWorkRecipe", String.class, recipe -> fillWorkRecipe(recipe, true));
         registerClientAction("anvilRecipe", AnvilTransferRequest.class, this::fillAnvilRecipeFromRequest);
@@ -263,6 +264,23 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
         if (!isMainWorkPage()) return;
         workPage = page;
         updateSlotAccess();
+        if (page == TianshuWorkPage.SMITHING) smithing.createResult();
+        broadcastChanges();
+    }
+
+    /**
+     * Requests the matching output refresh action for Polymorph's optional client widget.
+     * Crafting uses Polymorphic Energistics' menu mixin; smithing refreshes the embedded engine.
+     */
+    public void refreshPolymorphRecipe(TianshuWorkPage page) {
+        if (!isClientSide()) return;
+        if (page == TianshuWorkPage.CRAFTING) sendClientAction("polyeng$selectRecipe");
+        else if (page == TianshuWorkPage.SMITHING) sendClientAction("refreshSmithing");
+    }
+
+    private void refreshSmithingResult() {
+        if (!isServerSide() || !isMainWorkPage() || workPage != TianshuWorkPage.SMITHING) return;
+        smithing.createResult();
         broadcastChanges();
     }
 

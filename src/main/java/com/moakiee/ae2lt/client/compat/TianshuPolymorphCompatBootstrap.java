@@ -12,7 +12,7 @@ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 public final class TianshuPolymorphCompatBootstrap {
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
-        if (ModList.get().isLoaded("polymorph") && ModList.get().isLoaded("polyeng")) {
+        if (ModList.get().isLoaded("polymorph")) {
             event.enqueueWork(TianshuPolymorphClientCompat::register);
         }
     }
