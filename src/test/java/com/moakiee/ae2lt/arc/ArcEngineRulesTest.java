@@ -16,6 +16,7 @@ import com.moakiee.ae2lt.arc.engine.ArcDirection;
 import com.moakiee.ae2lt.arc.engine.ArcHit;
 import com.moakiee.ae2lt.arc.engine.ArcPrismKind;
 import com.moakiee.ae2lt.arc.engine.ArcRecipeEvaluator;
+import com.moakiee.ae2lt.arc.engine.ArcRecipeRule;
 import com.moakiee.ae2lt.arc.engine.ArcRouteSelector;
 import com.moakiee.ae2lt.arc.engine.ArcSchedule;
 import com.moakiee.ae2lt.arc.engine.ArcTransitionOutcome;
@@ -25,10 +26,22 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Exhaustive rule & level parity tests against arc-lab.html v4 engine.
- */
 class ArcEngineRulesTest {
+    private static final ArcRecipeRule T5 = ArcBuiltinRules.T5_CELESTIAL;
+    static final ArcRecipeRule STEPPED = new ArcRecipeRule(T5.id(), T5.inputBlockId(), T5.outputBlockId(),
+            12, false, 3, true, false, T5.preheat(), T5.productBehavior());
+
+    @Test
+    void partialLongHitsSpendHoldWithoutSavingAxes() {
+        var state = new ArcBlankState(2, 0, 0);
+        for (ArcAxis axis : ArcAxis.values()) {
+            state = ArcRecipeEvaluator.evaluate(T5, state, List.of(new ArcHit(0, axis, 12, 6, false, 1)), 3).nextState();
+            assertEquals(0, state.lockedAxesMask());
+            if (axis != ArcAxis.Z) assertEquals(axis.ordinal() + 1, state.idleTicks());
+        }
+        assertEquals(ArcBlankState.COLD, state);
+    }
+
 
     @Test
     void t1StaticDirectBurn_alloyBlanksAreColdGapExempt_formedAlloyCountsColdGap() {
@@ -107,7 +120,7 @@ class ArcEngineRulesTest {
                 // Short ignition gap at z=1: (1,1)->(4,1), L=2
                 .setBlock(1, 0, 1, StaticBlock.pos(ArcDirection.E))
                 .setBlock(4, 0, 1, StaticBlock.neg(ArcDirection.W))
-                .setBlock(2, 0, 0, StaticBlock.pistonWall(ArcDirection.S, ArcSchedule.onceBits(0, 1, 1, 1, 1, 1)))
+                .setBlock(2, 0, 1, StaticBlock.breaker(ArcSchedule.onceBits(0, 1, 1, 1, 1, 1)))
                 // 3 rows of L=12 at z=3, 5, 7
                 .setBlock(2, 0, 3, StaticBlock.pos(ArcDirection.E)).setBlock(15, 0, 3, StaticBlock.neg(ArcDirection.W))
                 .setBlock(8, 0, 3, StaticBlock.blank(ArcBuiltinRules.T2_CRYSTAL))
@@ -164,7 +177,7 @@ class ArcEngineRulesTest {
                 .setBlock(0, 0, 1, StaticBlock.generator(0))
                 .setBlock(1, 0, 1, StaticBlock.pos(ArcDirection.E))
                 .setBlock(4, 0, 1, StaticBlock.neg(ArcDirection.W))
-                .setBlock(2, 0, 0, StaticBlock.pistonWall(ArcDirection.S, ArcSchedule.onceBits(0, 1, 1)))
+                .setBlock(2, 0, 1, StaticBlock.breaker(ArcSchedule.onceBits(0, 1, 1)))
                 .setBlock(2, 0, 3, StaticBlock.pos(ArcDirection.E)).setBlock(15, 0, 3, StaticBlock.neg(ArcDirection.W))
                 .setBlock(2, 0, 5, StaticBlock.pos(ArcDirection.E)).setBlock(15, 0, 5, StaticBlock.neg(ArcDirection.W))
                 .wirePath(new int[]{0, 0, 1}, new int[]{1, 0, 1})
@@ -191,7 +204,7 @@ class ArcEngineRulesTest {
                 .setBlock(0, 0, 1, StaticBlock.generator(0))
                 .setBlock(1, 0, 1, StaticBlock.pos(ArcDirection.E))
                 .setBlock(4, 0, 1, StaticBlock.neg(ArcDirection.W))
-                .setBlock(2, 0, 0, StaticBlock.pistonWall(ArcDirection.S, ArcSchedule.onceBits(0, 1, 1)))
+                .setBlock(2, 0, 1, StaticBlock.breaker(ArcSchedule.onceBits(0, 1, 1)))
                 .setBlock(3, 0, 4, StaticBlock.pos(ArcDirection.E))
                 .setBlock(7, 0, 4, StaticBlock.blank(ArcBuiltinRules.T3_CORE))
                 .setBlock(9, 0, 4, StaticBlock.prism(ArcPrismKind.BACKSLASH))
@@ -310,8 +323,8 @@ class ArcEngineRulesTest {
                 .setBlock(8, 1, 4, StaticBlock.neg(ArcDirection.W))
                 .wirePath(new int[]{1, 2, 4}, new int[]{5, 2, 4}, new int[]{5, 1, 4})
                 .wirePath(new int[]{5, 2, 4}, new int[]{8, 2, 4}, new int[]{8, 1, 4})
-                // Piston blocks (7,1,3) at t=2
-                .setBlock(6, 1, 3, StaticBlock.pistonWall(ArcDirection.E, ArcSchedule.onceBits(0, 0, 1, 1, 1)));
+                // The breaker closes at t=2
+                .setBlock(7, 1, 3, StaticBlock.breaker(ArcSchedule.onceBits(0, 0, 1, 1, 1)));
 
         for (int z : new int[]{7, 9, 11}) {
             board.setBlock(2, 1, z, StaticBlock.pos(ArcDirection.E))
@@ -341,11 +354,11 @@ class ArcEngineRulesTest {
                 // Short ignition gap L=2 at z=1
                 .setBlock(1, 0, 1, StaticBlock.pos(ArcDirection.E))
                 .setBlock(4, 0, 1, StaticBlock.neg(ArcDirection.W))
-                .setBlock(2, 0, 0, StaticBlock.pistonWall(ArcDirection.S, ArcSchedule.onceBits(0, 1, 1, 1, 1, 1, 1)))
+                .setBlock(2, 0, 1, StaticBlock.breaker(ArcSchedule.onceBits(0, 1, 1, 1, 1, 1, 1)))
                 // 8-cell cold bypass at z=3 (blocked ONLY at t=1, open from t=2 onward!)
                 .setBlock(2, 0, 3, StaticBlock.pos(ArcDirection.E))
                 .setBlock(11, 0, 3, StaticBlock.neg(ArcDirection.W))
-                .setBlock(5, 0, 2, StaticBlock.pistonWall(ArcDirection.S, ArcSchedule.onceBits(0, 1, 0, 0, 0, 0, 0)))
+                .setBlock(5, 0, 3, StaticBlock.breaker(ArcSchedule.onceBits(0, 1, 0, 0, 0, 0, 0)))
                 // 12-cell main channel at z=6 with blank + same-tick collector & feeder at t=2,3,4,5
                 .setBlock(1, 0, 6, StaticBlock.pos(ArcDirection.E))
                 .setBlock(14, 0, 6, StaticBlock.neg(ArcDirection.W))
@@ -372,7 +385,7 @@ class ArcEngineRulesTest {
                 .setBlock(0, 0, 1, StaticBlock.generator(0))
                 .setBlock(1, 0, 1, StaticBlock.pos(ArcDirection.E))
                 .setBlock(4, 0, 1, StaticBlock.neg(ArcDirection.W))
-                .setBlock(2, 0, 0, StaticBlock.pistonWall(ArcDirection.S, ArcSchedule.onceBits(0, 1, 0, 0, 0)))
+                .setBlock(2, 0, 1, StaticBlock.breaker(ArcSchedule.onceBits(0, 1, 0, 0, 0)))
                 // A forms T3 core at (6,0,4) using orthogonal X (L=12) + Z (L=12, via prism) or direct orthogonal pair
                 .setBlock(1, 0, 4, StaticBlock.pos(ArcDirection.E)).setBlock(14, 0, 4, StaticBlock.neg(ArcDirection.W))
                 .setBlock(6, 0, 4, StaticBlock.blank(ArcBuiltinRules.T3_CORE))
@@ -411,10 +424,10 @@ class ArcEngineRulesTest {
                 .setBlock(10, 0, 8, StaticBlock.blank(ArcBuiltinRules.T2_CRYSTAL))
                 .setBlock(1, 0, 1, StaticBlock.pos(ArcDirection.E))
                 .setBlock(4, 0, 1, StaticBlock.neg(ArcDirection.W))
-                .setBlock(2, 0, 2, StaticBlock.pistonWall(ArcDirection.N, ArcSchedule.onceBits(0, 1, 1, 1, 1, 1, 1)))
+                .setBlock(2, 0, 1, StaticBlock.breaker(ArcSchedule.onceBits(0, 1, 1, 1, 1, 1, 1)))
                 .setBlock(5, 0, 8, StaticBlock.pos(ArcDirection.E))
                 .setBlock(12, 0, 8, StaticBlock.neg(ArcDirection.W))
-                .setBlock(6, 0, 7, StaticBlock.pistonWall(ArcDirection.S, ArcSchedule.onceBits(0, 0, 0, 1, 1, 1, 1)))
+                .setBlock(6, 0, 8, StaticBlock.breaker(ArcSchedule.onceBits(0, 0, 0, 1, 1, 1, 1)))
                 .setBlock(7, 0, 0, StaticBlock.pos(ArcDirection.S))
                 .setBlock(7, 0, 13, StaticBlock.neg(ArcDirection.N))
                 .wirePath(new int[]{0, 0, 1}, new int[]{1, 0, 1})
@@ -447,11 +460,11 @@ class ArcEngineRulesTest {
                 // Circuit A
                 .setBlock(1, 1, 1, StaticBlock.pos(ArcDirection.E))
                 .setBlock(4, 1, 1, StaticBlock.neg(ArcDirection.W))
-                .setBlock(2, 1, 0, StaticBlock.pistonWall(ArcDirection.S, ArcSchedule.cycleBits(0, 1, 1, 1, 0, 0)))
+                .setBlock(2, 1, 1, StaticBlock.breaker(ArcSchedule.cycleBits(0, 1, 1, 1, 0, 0)))
                 // Alloy weld at (9,1,2)
                 .setBlock(5, 1, 2, StaticBlock.pos(ArcDirection.E))
                 .setBlock(12, 1, 2, StaticBlock.neg(ArcDirection.W))
-                .setBlock(6, 1, 3, StaticBlock.pistonWall(ArcDirection.N, ArcSchedule.cycleBits(0, 0, 1, 1, 0, 0)))
+                .setBlock(6, 1, 2, StaticBlock.breaker(ArcSchedule.cycleBits(0, 0, 1, 1, 0, 0)))
                 .setBlock(9, 1, 2, StaticBlock.blank(ArcBuiltinRules.T1_ALLOY))
                 .setCollector(9, 1, 2, ArcSchedule.cycleBits(0, 0, 0, 0, 1, 0))
                 .setFeeder(9, 1, 2, ArcBuiltinRules.T1_ALLOY, ArcSchedule.cycleBits(0, 0, 0, 0, 1, 0))
@@ -479,7 +492,7 @@ class ArcEngineRulesTest {
                 .wirePath(new int[]{12, 2, 1}, new int[]{9, 2, 1}, new int[]{9, 2, 2})
                 .setBlock(7, 0, 5, StaticBlock.pos(ArcDirection.E))
                 .setBlock(10, 0, 5, StaticBlock.neg(ArcDirection.W))
-                .setBlock(8, 0, 6, StaticBlock.pistonWall(ArcDirection.N, ArcSchedule.cycleBits(0, 0, 0, 1, 0, 0)))
+                .setBlock(8, 0, 5, StaticBlock.breaker(ArcSchedule.cycleBits(0, 0, 0, 1, 0, 0)))
                 .setBlock(11, 1, 5, StaticBlock.pos(ArcDirection.S))
                 .setBlock(11, 1, 12, StaticBlock.prism(ArcPrismKind.SLASH))
                 .setBlock(5, 1, 12, StaticBlock.neg(ArcDirection.E))
@@ -511,87 +524,90 @@ class ArcEngineRulesTest {
     }
 
     @Test
-    void l16T5Simultaneous3DLockSteadyLine_and_steppedAxisFallbackWithHoldWindow() {
-        // Exact L16 3D X+Y+Z steady line from arc-lab.html (par: T=10 -> 2 celestial, E=112, peak=36, noScorched=true)
-        Board board = new Board(3, 16, 12)
-                .addCircuit(0, 80, 10, 28, ArcSchedule.cycleBits(1, 1, 1, 1, 0, 0))
-                .addCircuit(1, 48, 4, 16, ArcSchedule.cycleBits(0, 0, 1, 1, 0, 0))
-                .setBlock(0, 1, 1, StaticBlock.generator(0))
-                .setBlock(15, 2, 1, StaticBlock.generator(1))
-                .setBlock(8, 1, 5, StaticBlock.blank(ArcBuiltinRules.T5_CELESTIAL))
-                .setCollector(8, 1, 5, ArcSchedule.cycleBits(0, 0, 0, 0, 1, 0))
-                .setFeeder(8, 1, 5, ArcBuiltinRules.T5_CELESTIAL, ArcSchedule.cycleBits(0, 0, 0, 0, 1, 0))
-                .setBlock(1, 1, 1, StaticBlock.pos(ArcDirection.E))
-                .setBlock(4, 1, 1, StaticBlock.neg(ArcDirection.W))
-                .setBlock(2, 1, 2, StaticBlock.pistonWall(ArcDirection.N, ArcSchedule.cycleBits(0, 1, 1, 1, 0, 0)))
-                .setBlock(11, 1, 5, StaticBlock.prism(ArcPrismKind.BACKSLASH))
-                .setBlock(11, 1, 8, StaticBlock.neg(ArcDirection.N))
-                .setBlock(7, 1, 7, StaticBlock.pos(ArcDirection.N))
-                .setBlock(7, 1, 4, StaticBlock.pistonPrism(ArcDirection.S, ArcPrismKind.SLASH, ArcSchedule.cycleBits(0, 1, 1, 0, 0, 0)))
-                .setBlock(1, 1, 5, StaticBlock.pos(ArcDirection.E))
-                .setBlock(3, 1, 5, StaticBlock.ballast())
-                .setBlock(8, 1, 1, StaticBlock.pos(ArcDirection.S))
-                .setBlock(8, 1, 10, StaticBlock.prism(ArcPrismKind.BACKSLASH))
-                .setBlock(12, 1, 10, StaticBlock.neg(ArcDirection.W))
-                .wirePath(new int[]{0, 1, 1}, new int[]{1, 1, 1})
-                .wirePath(new int[]{0, 1, 1}, new int[]{0, 1, 0}, new int[]{8, 1, 0}, new int[]{8, 1, 1})
-                .wirePath(new int[]{4, 1, 0}, new int[]{4, 1, 1})
-                .wirePath(new int[]{0, 1, 1}, new int[]{0, 1, 11}, new int[]{13, 1, 11}, new int[]{13, 1, 10}, new int[]{12, 1, 10})
-                .wirePath(new int[]{0, 1, 5}, new int[]{1, 1, 5})
-                .wirePath(new int[]{7, 1, 11}, new int[]{7, 1, 7})
-                .wirePath(new int[]{13, 1, 10}, new int[]{13, 1, 8}, new int[]{11, 1, 8})
-                // Circuit B (Y-axis through Y=2 -> Y=1 -> Y=0)
-                .setBlock(11, 2, 1, StaticBlock.pos(ArcDirection.E))
-                .setBlock(14, 2, 1, StaticBlock.neg(ArcDirection.W))
-                .setBlock(12, 2, 0, StaticBlock.pistonWall(ArcDirection.S, ArcSchedule.cycleBits(0, 0, 0, 1, 0, 0)))
-                .setBlock(2, 2, 5, StaticBlock.pos(ArcDirection.E))
-                .setBlock(8, 2, 5, StaticBlock.prism(ArcPrismKind.XD))
-                .setBlock(8, 0, 5, StaticBlock.prism(ArcPrismKind.XU))
-                .setBlock(3, 0, 5, StaticBlock.neg(ArcDirection.E))
-                .wirePath(new int[]{15, 2, 1}, new int[]{14, 2, 1})
-                .wirePath(new int[]{15, 2, 1}, new int[]{15, 2, 2}, new int[]{11, 2, 2}, new int[]{11, 2, 1})
-                .wirePath(new int[]{11, 2, 2}, new int[]{2, 2, 2}, new int[]{2, 2, 5})
-                .wirePath(new int[]{3, 2, 2}, new int[]{3, 2, 3}, new int[]{3, 0, 3}, new int[]{3, 0, 5});
+    void onlyBreakdownPathBypassesColdFilter() {
+        Board board = new Board(1, 12, 7)
+                .addCircuit(0, 80, 0, 24, ArcSchedule.always())
+                .setBlock(0, 0, 1, StaticBlock.generator(0))
+                .setBlock(1, 0, 1, StaticBlock.pos(ArcDirection.E))
+                .setBlock(5, 0, 1, StaticBlock.neg(ArcDirection.W))
+                .setBlock(1, 0, 4, StaticBlock.breakdown(ArcDirection.E))
+                .setBlock(8, 0, 4, StaticBlock.neg(ArcDirection.W))
+                .wirePath(new int[]{0,0,1}, new int[]{0,0,4})
+                .wirePath(new int[]{0,0,1}, new int[]{0,0,0}, new int[]{8,0,0}, new int[]{8,0,4});
+        var frames = ArcBoardSimulator.simulate(board, 1).frames();
+        var first = frames.getFirst().circuitResults().get(0);
+        assertEquals(6, first.totalCost());
+        assertEquals(6, first.firedPaths().getFirst().coldGapCount());
+        assertFalse(first.surge());
+        assertEquals(0, first.age());
+        assertEquals(2, frames.getLast().firedPaths().size());
+        assertEquals(9, frames.getLast().tickPower());
+    }
 
-        SimulationResult sim = ArcBoardSimulator.simulate(board, 20);
+    @Test
+    void t5Simultaneous3DLockSteadyLine() {
+        Board board = new Board(15, 16, 16)
+                .addCircuit(0, 80, 12, 24, ArcSchedule.cycleBits(1, 1, 1, 0, 0))
+                .setBlock(0, 0, 0, StaticBlock.generator(0))
+                .setBlock(1, 0, 0, StaticBlock.matrix())
+                .setBlock(5, 6, 6, StaticBlock.breakdown(ArcDirection.E))
+                .setBlock(10, 6, 6, StaticBlock.neg(ArcDirection.W))
+                .setBlock(8, 6, 6, StaticBlock.deflector(ArcPrismKind.BACKSLASH, ArcSchedule.cycleBits(0, 0, 1, 0, 0)))
+                .setBlock(7, 6, 6, StaticBlock.blank(T5))
+                .setCollector(7, 6, 6, ArcSchedule.cycleBits(0, 0, 0, 1, 0))
+                .setFeeder(7, 6, 6, T5, ArcSchedule.cycleBits(0, 0, 0, 0, 1))
+                .setBlock(7, 6, 1, StaticBlock.pos(ArcDirection.S))
+                .setBlock(7, 6, 14, StaticBlock.neg(ArcDirection.N))
+                .setBlock(7, 1, 6, StaticBlock.pos(ArcDirection.U))
+                .setBlock(7, 14, 6, StaticBlock.neg(ArcDirection.D))
+                .setBlock(8, 6, 12, StaticBlock.prism(ArcPrismKind.BACKSLASH))
+                .setBlock(13, 6, 12, StaticBlock.neg(ArcDirection.W))
+                .wirePath(new int[]{0,0,0}, new int[]{0,0,6}, new int[]{0,6,6}, new int[]{5,6,6})
+                .wirePath(new int[]{0,0,0}, new int[]{13,0,0}, new int[]{13,0,12}, new int[]{13,6,12})
+                .wirePath(new int[]{13,0,6}, new int[]{10,0,6}, new int[]{10,6,6})
+                .wirePath(new int[]{7,0,0}, new int[]{7,0,14}, new int[]{7,6,14})
+                .wirePath(new int[]{7,0,1}, new int[]{7,6,1})
+                .wirePath(new int[]{0,6,6}, new int[]{0,14,6}, new int[]{7,14,6});
+        SimulationResult sim = ArcBoardSimulator.simulate(board, 9);
         assertEquals(0, sim.totalScorched());
-        Frame f10 = sim.frames().get(10);
-        assertEquals(2, f10.harvested().getOrDefault(ArcBuiltinRules.T5_CELESTIAL, 0));
-        assertEquals(112, f10.totalEnergySpent());
-        assertEquals(36, f10.peakPower());
+        assertEquals(2, sim.lastFrame().harvested().getOrDefault(T5, 0));
+        assertEquals(90, sim.totalEnergySpent());
+        assertEquals(37, sim.peakPower());
+    }
 
-        // Stepped axis accumulation within hold window (each new axis refreshes idleTicks to 0)
+    @Test
+    void customRecipeCanStillAccumulateAxes() {
         ArcBlankState s = ArcBlankState.COLD;
-        s = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T5_CELESTIAL, s, List.of(new ArcHit(0, ArcAxis.X, 6, 1, true, 1)), 3).nextState();
+        s = ArcRecipeEvaluator.evaluate(STEPPED, s, List.of(new ArcHit(0, ArcAxis.X, 6, 1, true, 1)), 3).nextState();
         assertEquals(1, s.heat());
-        s = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T5_CELESTIAL, s, List.of(new ArcHit(0, ArcAxis.X, 6, 2, true, 2)), 3).nextState();
+        s = ArcRecipeEvaluator.evaluate(STEPPED, s, List.of(new ArcHit(0, ArcAxis.X, 6, 2, true, 2)), 3).nextState();
         assertEquals(2, s.heat());
         // Wait 2 idle ticks (within maxHold=2)
-        s = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T5_CELESTIAL, s, List.of(), 3).nextState();
+        s = ArcRecipeEvaluator.evaluate(STEPPED, s, List.of(), 3).nextState();
         assertEquals(1, s.idleTicks());
-        s = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T5_CELESTIAL, s, List.of(), 3).nextState();
+        s = ArcRecipeEvaluator.evaluate(STEPPED, s, List.of(), 3).nextState();
         assertEquals(2, s.idleTicks());
         // Lock X -> refreshes idleTicks to 0!
-        var accX = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T5_CELESTIAL, s, List.of(new ArcHit(0, ArcAxis.X, 12, 3, true, 5)), 3);
+        var accX = ArcRecipeEvaluator.evaluate(STEPPED, s, List.of(new ArcHit(0, ArcAxis.X, 12, 3, true, 5)), 3);
         assertEquals(ArcTransitionOutcome.Kind.EXCITED_AXIS_ACCUMULATED, accX.kind());
         assertEquals(0, accX.nextState().idleTicks());
         assertEquals(ArcAxis.X.bit(), accX.nextState().lockedAxesMask());
         // Wait 2 idle ticks again, lock Y -> refreshes idleTicks to 0
-        s = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T5_CELESTIAL, accX.nextState(), List.of(), 3).nextState();
-        s = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T5_CELESTIAL, s, List.of(), 3).nextState();
-        var accY = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T5_CELESTIAL, s, List.of(new ArcHit(1, ArcAxis.Y, 12, 1, true, 8)), 3);
+        s = ArcRecipeEvaluator.evaluate(STEPPED, accX.nextState(), List.of(), 3).nextState();
+        s = ArcRecipeEvaluator.evaluate(STEPPED, s, List.of(), 3).nextState();
+        var accY = ArcRecipeEvaluator.evaluate(STEPPED, s, List.of(new ArcHit(1, ArcAxis.Y, 12, 1, true, 8)), 3);
         assertEquals(ArcTransitionOutcome.Kind.EXCITED_AXIS_ACCUMULATED, accY.kind());
         assertEquals(ArcAxis.X.bit() | ArcAxis.Y.bit(), accY.nextState().lockedAxesMask());
         // Lock Z -> formed via stepped axes!
-        var formed = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T5_CELESTIAL, accY.nextState(), List.of(new ArcHit(2, ArcAxis.Z, 12, 1, true, 9)), 3);
+        var formed = ArcRecipeEvaluator.evaluate(STEPPED, accY.nextState(), List.of(new ArcHit(2, ArcAxis.Z, 12, 1, true, 9)), 3);
         assertEquals(ArcTransitionOutcome.Kind.FORMED_PRODUCT, formed.kind());
         assertEquals(ArcTransitionOutcome.DiagnosticCode.FORMED_STEPPED_AXES, formed.diagnostic());
 
         // Exceeding hold window (3rd idle tick) safely resets heat AND lockedAxes without scorching!
         ArcBlankState held = accY.nextState();
-        held = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T5_CELESTIAL, held, List.of(), 3).nextState();
-        held = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T5_CELESTIAL, held, List.of(), 3).nextState();
-        var cooled = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T5_CELESTIAL, held, List.of(), 3);
+        held = ArcRecipeEvaluator.evaluate(STEPPED, held, List.of(), 3).nextState();
+        held = ArcRecipeEvaluator.evaluate(STEPPED, held, List.of(), 3).nextState();
+        var cooled = ArcRecipeEvaluator.evaluate(STEPPED, held, List.of(), 3);
         assertEquals(ArcTransitionOutcome.Kind.COOLED_RESET, cooled.kind());
         assertTrue(cooled.nextState().isCold());
 
@@ -609,7 +625,8 @@ class ArcEngineRulesTest {
         Board board = new Board(1, 9, 14)
                 .addCircuit(0, 22, 0, 12, ArcSchedule.always())
                 .setBlock(0, 0, 1, StaticBlock.generator(0))
-                .setBlock(1, 0, 1, StaticBlock.progPos(ArcDirection.E, ArcSchedule.onceBits(1, 0, 0, 0)))
+                .setBlock(1, 0, 1, StaticBlock.pos(ArcDirection.E))
+                .setBlock(2, 0, 1, StaticBlock.breaker(ArcSchedule.onceBits(0, 1, 1, 1)))
                 .setBlock(4, 0, 1, StaticBlock.neg(ArcDirection.W))
                 .setBlock(1, 0, 12, StaticBlock.pos(ArcDirection.E))
                 .setBlock(3, 0, 12, StaticBlock.blank(ArcBuiltinRules.T4_FIRMAMENT_ARC))
@@ -652,7 +669,7 @@ class ArcEngineRulesTest {
                 .setBlock(0, 0, 1, StaticBlock.generator(0))
                 .setBlock(0, 0, 2, StaticBlock.matrix())
                 .setBlock(1, 0, 1, StaticBlock.pos(ArcDirection.E)).setBlock(4, 0, 1, StaticBlock.neg(ArcDirection.W))
-                .setBlock(2, 0, 0, StaticBlock.pistonWall(ArcDirection.S, ArcSchedule.onceBits(0, 1, 1)))
+                .setBlock(2, 0, 1, StaticBlock.breaker(ArcSchedule.onceBits(0, 1, 1)))
                 .setBlock(2, 0, 3, StaticBlock.pos(ArcDirection.E)).setBlock(15, 0, 3, StaticBlock.neg(ArcDirection.W))
                 .setBlock(2, 0, 5, StaticBlock.pos(ArcDirection.E)).setBlock(15, 0, 5, StaticBlock.neg(ArcDirection.W))
                 .wirePath(new int[]{0, 0, 1}, new int[]{0, 0, 6}, new int[]{16, 0, 6}, new int[]{16, 0, 1}, new int[]{4, 0, 1})

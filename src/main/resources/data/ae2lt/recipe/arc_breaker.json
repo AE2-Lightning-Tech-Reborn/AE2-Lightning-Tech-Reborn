@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "IRI",
+    " M ",
+    "IRI"
+  ],
+  "key": {
+    "I": {
+      "item": "ae2lt:arc_insulator"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    },
+    "M": {
+      "item": "ae2lt:dense_topological_lattice"
+    }
+  },
+  "result": {
+    "id": "ae2lt:arc_breaker",
+    "count": 2
+  }
+}

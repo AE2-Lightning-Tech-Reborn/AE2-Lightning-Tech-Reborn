@@ -20,7 +20,8 @@ public final class ArcProcessingDisplayLines {
                 ? Component.translatable("jei.ae2lt.arc_processing.surge_yes")
                 : Component.empty();
         if (recipe.minAxes() > 1) {
-            lines.add(Component.translatable("jei.ae2lt.arc_processing.length_multi",
+            lines.add(Component.translatable(recipe.allowSteppedAxes()
+                            ? "jei.ae2lt.arc_processing.length_multi" : "jei.ae2lt.arc_processing.simultaneous",
                     recipe.minLength(), recipe.minAxes(), surgePart));
         } else {
             lines.add(Component.translatable("jei.ae2lt.arc_processing.length_single",

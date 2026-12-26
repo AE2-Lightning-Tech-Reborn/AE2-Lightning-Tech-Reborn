@@ -21,7 +21,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Stepped redstone sequencer synced to global Arc Ticks.
  */
-public class ArcSequencerBlock extends Block implements EntityBlock {
+public class ArcSequencerBlock extends ArcTopologyBlock implements EntityBlock {
     public static final BooleanProperty ACTIVE = BooleanProperty.create("active");
 
     public ArcSequencerBlock(Properties properties) {

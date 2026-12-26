@@ -81,11 +81,17 @@ final class ProgressionRecipeContractTest {
             assertTrue(recipes.getOrDefault("ae2lt:" + name, List.of()).isEmpty(), name);
         }
         for (String name : List.of("tiangong", "magnet_module", "trident_form_module", "mace_form_module",
-                "enchantment_module", "programmable_arc_electrode", "instant_discharge_matrix", "arc_deflector",
+                "enchantment_module",
                 "large_overload_core_t2", "energy_module_t3")) {
             var routes = recipes.get("ae2lt:" + name);
             assertEquals(1, routes.size(), name);
             assertEquals("ae2lt:lightning_assembly", routes.getFirst().get("type").getAsString(), name);
+        }
+        for (String name : List.of("arc_breaker", "breakdown_arc_electrode", "instant_discharge_matrix", "arc_deflector")) {
+            var routes = recipes.get("ae2lt:" + name);
+            assertEquals(2, routes.size(), name);
+            String type = name.equals("arc_breaker") ? "minecraft:crafting_shaped" : "ae2lt:lightning_assembly";
+            assertTrue(routes.stream().allMatch(recipe -> recipe.get("type").getAsString().equals(type)), name);
         }
         for (String name : List.of("tianshu_overload_main_core", "matter_warping_matrix_overload_main_core",
                 "large_overload_core_t3", "module_overload_protection", "railgun_module_overload_execution")) {

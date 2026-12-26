@@ -41,4 +41,4 @@ A defining feature of this system is **topological feedback**: once a blank tran
 | **T2** | <ItemLink id="ae2lt:phase_crystal_block" /> | **Surge Pulse (`1–4` ticks)** + High-Energy Long Arc (`L ≥ 12`) | **Absolute Insulator** — blocks arcs passing through its cell |
 | **T3** | <ItemLink id="ae2lt:phase_core_block" /> | **2 orthogonal axes** simultaneous Long Arc (`L ≥ 12`) | **Permanent Ionizing Catalyst** — self and 6 neighbors stay `R = 1`, `0` cold air |
 | **T4** | <ItemLink id="ae2lt:firmament_arc_core_block" /> | Single-axis Warm Arc (`4–8`) preheat `2` ticks → single-axis Long Arc (`L ≥ 12`) lock | **Phase Prism** — polarizes into a 90° prism (`X→/`, `Z→\`, `Y→X↗`) |
-| **T5** | <ItemLink id="ae2lt:celestial_singularity_core_block" /> | Single-axis Warm Arc (`4–8`) preheat `2` ticks → **X / Y / Z 3-axis** Long Arc (`L ≥ 12`) lock | **Singularity Insulator** — apex phase-transformed material |
+| **T5** | <ItemLink id="ae2lt:celestial_singularity_core_block" /> | Single-axis Warm Arc (`4–8`) preheat `2` ticks → **simultaneous X / Y / Z** Long Arc (`L ≥ 12`) lock | **Singularity Insulator** — apex phase-transformed material |

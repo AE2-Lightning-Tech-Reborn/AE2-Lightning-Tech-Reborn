@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.arc.item;
 
 import com.moakiee.ae2lt.arc.ArcRegistration;
+import com.moakiee.ae2lt.arc.block.ArcDeflectorBlock;
 import com.moakiee.ae2lt.arc.block.ArcPrismBlock;
 import com.moakiee.ae2lt.arc.engine.ArcConstants;
 import com.moakiee.ae2lt.arc.world.ArcTopologyHooks;
@@ -66,7 +67,7 @@ public class ArcAnalyzerItem extends Item {
         boolean sneaking = player.isShiftKeyDown();
 
         // 1. Prism rotation on plain right-click (prisms are non-conductive, zero conflict with circuit locking)
-        if (!sneaking && block instanceof ArcPrismBlock) {
+        if (!sneaking && (block instanceof ArcPrismBlock || block instanceof ArcDeflectorBlock)) {
             return ArcPrismBlock.cycleOrientation(level, pos, state, player);
         }
 
@@ -134,7 +135,7 @@ public class ArcAnalyzerItem extends Item {
                 || block == ArcRegistration.ARC_CONDUCTOR.get()
                 || block == ArcRegistration.ARC_POSITIVE_ELECTRODE.get()
                 || block == ArcRegistration.ARC_NEGATIVE_ELECTRODE.get()
-                || block == ArcRegistration.PROGRAMMABLE_ARC_ELECTRODE.get()
+                || block == ArcRegistration.BREAKDOWN_ARC_ELECTRODE.get()
                 || block == ArcRegistration.INSTANT_DISCHARGE_MATRIX.get()
                 || block == ArcRegistration.IONIZED_ALLOY_BLOCK.get();
     }
