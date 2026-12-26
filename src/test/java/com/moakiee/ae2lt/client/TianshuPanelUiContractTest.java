@@ -43,6 +43,7 @@ final class TianshuPanelUiContractTest {
         assertTrue(base.contains("guis/pattern_modes.png"));
         assertTrue(base.contains("guis/crafting.png"));
         assertTrue(base.contains("AETextField"));
+        assertTrue(base.contains("AECheckbox"));
         assertTrue(base.contains("box.move("));
         assertTrue(base.contains("box.resize("));
 

@@ -84,11 +84,11 @@ public final class TianshuSupplyClientProbe {
                         throw new AssertionError("XP availability");
                     checkLevelLabels(mc, false);
                     shot(mc,"experience");
-                    click(mc, "存 1 级");
+                    click(mc, "存1级");
                 }
                 case 4 -> {
                     if (mc.player.experienceLevel!=28) throw new AssertionError("XP deposit");
-                    click(mc, "取 1 级");
+                    click(mc, "取1级");
                 }
                 case 5 -> {
                     if (mc.player.experienceLevel!=29) throw new AssertionError("XP return");
@@ -132,7 +132,7 @@ public final class TianshuSupplyClientProbe {
                 }
                 case 8 -> {
                     shot(mc,"settings");
-                    click(mc,"补入 关");
+                    click(mc,"补入");
                     click(mc,"保存");
                 }
                 case 9 -> {
@@ -146,7 +146,7 @@ public final class TianshuSupplyClientProbe {
                     click(mc,"经验");
                 }
                 case 11 -> {
-                    click(mc,"补入 开");
+                    click(mc,"补入");
                     click(mc,"保存");
                 }
                 case 12 -> {
@@ -178,12 +178,12 @@ public final class TianshuSupplyClientProbe {
                     shot(mc,"smart");
                     var tree=(SmartFilterPanel.Hand)mc.screen;
                     tree.mouseClicked(tree.x+34,tree.y+73,0);
-                    click(mc,"＋ 分组");
+                    click(mc,"+分组");
                 }
                 case 16 -> {
                     var menu=((SmartFilterPanel.Hand)mc.screen).getMenu();
                     if (!menu.page().contains("group:1")) throw new AssertionError("draft "+menu.page());
-                    click(mc,"＋ 条件");
+                    click(mc,"+条件");
                 }
                 case 17 -> {
                     var tree=(SmartFilterPanel.Hand)mc.screen;

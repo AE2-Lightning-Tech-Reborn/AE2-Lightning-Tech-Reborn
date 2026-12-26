@@ -63,8 +63,8 @@ public final class SmartFilterItem extends Item implements ImportFilter, appeng.
             var match = fuzzy.isEmpty() ? net.minecraft.network.chat.Component.translatable("ae2lt.panel.exact")
                     : fuzzy.equals("IGNORE_ALL") ? net.minecraft.network.chat.Component.translatable("ae2lt.panel.allDamage")
                     : net.minecraft.network.chat.Component.literal("≈ " + fuzzy.replace("PERCENT_", "") + "%");
-            tooltip.add(net.minecraft.network.chat.Component.translatable("ae2lt.panel.inverse",
-                            net.minecraft.network.chat.Component.translatable(inverse ? "ae2lt.panel.on" : "ae2lt.panel.off"))
+            tooltip.add(net.minecraft.network.chat.Component.translatable("ae2lt.panel.inverse")
+                    .append(": ").append(net.minecraft.network.chat.Component.translatable(inverse ? "ae2lt.panel.on" : "ae2lt.panel.off"))
                     .append(" · ").append(match)
                     .withStyle(inverse ? net.minecraft.ChatFormatting.GOLD : net.minecraft.ChatFormatting.GRAY));
         }

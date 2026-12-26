@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.client.tianshu;
 
 import appeng.api.stacks.*;
+import appeng.client.gui.widgets.AECheckbox;
 import appeng.client.gui.widgets.AETextField;
 import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.item.*;
@@ -41,6 +42,7 @@ public class SmartFilterPanel extends TerminalPanel {
     private String pendingAction = "";
     private int actionGroup = -1;
     private int first;
+    private AECheckbox inverseBox;
     private PanelButton prev, next, add, replace, remove, compare, newGroup;
 
     public SmartFilterPanel(SmartFilterEditor.View menu, AEKey sample) {
@@ -113,8 +115,7 @@ public class SmartFilterPanel extends TerminalPanel {
         button(232, 7, 25, 16, () -> Component.literal(reverse ? "↓" : "↑"),
                 () -> { reverse = !reverse; offset = first = 0; request(); });
 
-        button(8, 30, 60, 16, () -> text("inverse", text(data.getBoolean("inverse") ? "on" : "off")), () -> edit("inverse"))
-                .accent(() -> data.getBoolean("inverse") ? GuiSprite.COMMON_ACCENT_RED : null);
+        inverseBox = checkbox(10, 32, 58, text("inverse"), data.getBoolean("inverse"), () -> edit("inverse"));
         button(70, 30, 75, 16, this::fuzzyLabel, () -> edit("fuzzy"))
                 .accent(() -> data.getString("fuzzy").isEmpty() ? null : GuiSprite.COMMON_ACCENT_SKY);
         button(151, 30, 61, 16, () -> text("outer", text(data.getBoolean("all") ? "and" : "or")), () -> edit("all"))
@@ -465,6 +466,7 @@ public class SmartFilterPanel extends TerminalPanel {
                 }
             } catch (com.mojang.brigadier.exceptions.CommandSyntaxException ignored) { return; }
         }
+        if (inverseBox != null) inverseBox.setSelected(data.getBoolean("inverse"));
         compare.active = kind >= 3;
         boolean needValue = hasValue();
         value.setEditable(needValue);

@@ -103,10 +103,11 @@ final class ExperienceWorkPage {
     void update(int left, int bottom) {
         boolean open = menu.workPage == TianshuWorkPage.EXPERIENCE;
         x = left + (compact ? 92 : 10);
-        y = bottom - (compact ? 164 : 163);
+        y = bottom - 163;
         if (open) read();
         else { loaded = false; previous = ""; }
-        int fieldWidth = compact ? 36 : 44;
+        int[] colX = compact ? new int[]{0, 30, 64} : new int[]{0, 53, 106};
+        int[] colW = compact ? new int[]{29, 33, 29} : new int[]{50, 50, 50};
         target.visible = open;
         target.active = open && !state.isEmpty();
         if (!target.active && target.isFocused()) target.setFocused(false);
@@ -114,9 +115,9 @@ final class ExperienceWorkPage {
             for (var b : buttons) b.active = b.visible = false;
             return;
         }
-        target.move(new Point(x, y + 49));
-        if (target.getTooltipArea().getWidth() != fieldWidth - 1) {
-            target.resize(fieldWidth - 1, 12);
+        target.move(new Point(x + colX[0], y + 52));
+        if (target.getTooltipArea().getWidth() != colW[0]) {
+            target.resize(colW[0], 12);
         }
         for (int i = 0; i < buttons.length; i++) {
             var b = buttons[i];
@@ -124,13 +125,10 @@ final class ExperienceWorkPage {
             b.active = !state.isEmpty();
             if (i < 6) {
                 int col = i % 3;
-                int from = col * width / 3 + (compact && col == 2 ? 3 : 0);
-                int until = (col + 1) * width / 3 + (compact && col == 1 ? 3 : 0);
-                place(b, from, 20 + i / 3 * 14, until - from - 1);
+                place(b, colX[col], 24 + (i / 3) * 14, colW[col]);
             } else {
-                int start = fieldWidth + 2;
-                int w = (width - start) / 2;
-                place(b, start + (i - 6) * w, 48, w - 1);
+                int col = i - 5;
+                place(b, colX[col], 52, colW[col]);
                 b.active &= level() >= 0 && level() <= ExperienceBalance.MAX_LEVEL;
             }
         }
@@ -162,8 +160,7 @@ final class ExperienceWorkPage {
 
     void draw(GuiGraphics g) {
         var p = menu.getPlayer();
-        TerminalPanel.drawAe2Inset(g, x, y - 1, width, 19);
-        int inner = width - 6;
+        int inner = width - 2;
         var summary = points().getString();
         if (font.width(summary) > inner)
             summary = p.experienceLevel + " Lv · " + ExperienceBalance.points(p.experienceLevel, p.experienceProgress) + " XP";
@@ -177,14 +174,14 @@ final class ExperienceWorkPage {
             liquid = !compact && font.width(full) <= inner ? full : "ME " + state.getLong("network") + " mB";
             liquidColor = INK_ACCENT;
         }
-        g.drawString(font, font.plainSubstrByWidth(summary, inner), x + 3, y + 1, ink, false);
-        g.drawString(font, font.plainSubstrByWidth(liquid, inner), x + 3, y + 10, liquidColor, false);
+        g.drawString(font, font.plainSubstrByWidth(summary, inner), x + 1, y + 2, ink, false);
+        g.drawString(font, font.plainSubstrByWidth(liquid, inner), x + 1, y + 12, liquidColor, false);
     }
 
     private final class Control extends PanelButton implements ITooltip {
         private final int index;
         Control(int index) {
-            super(0, 0, 16, 13, () -> label(TRANSFERS[index], modifiers(TRANSFERS[index]), compact),
+            super(0, 0, 16, 12, () -> label(TRANSFERS[index], modifiers(TRANSFERS[index]), compact),
                     () -> click(index));
             this.index = index;
         }

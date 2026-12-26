@@ -4,6 +4,7 @@ import appeng.client.Point;
 import appeng.client.gui.style.Blitter;
 import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.style.ScreenStyle;
+import appeng.client.gui.widgets.AECheckbox;
 import appeng.client.gui.widgets.AETextField;
 import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 import com.moakiee.ae2lt.client.gui.GuiSprite;
@@ -13,6 +14,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -40,7 +42,10 @@ public abstract class TerminalPanel extends Screen {
     private static final int TINT_AE2_INSET = 0xffb6b9ce;
     private static final int BORDER_INSET = 0xff696d88;
 
+    private record WidgetTip(AbstractWidget widget, Supplier<List<Component>> lines) {}
+
     private final List<PanelButton> panelButtons = new ArrayList<>();
+    private final List<WidgetTip> widgetTips = new ArrayList<>();
     private ItemStack headerIcon = ItemStack.EMPTY;
 
     protected TerminalPanel(AbstractContainerMenu owner, String title) {
@@ -95,9 +100,21 @@ public abstract class TerminalPanel extends Screen {
     @Override
     protected void init() {
         panelButtons.clear();
+        widgetTips.clear();
         x = (width - panelWidth) / 2;
         y = (height - panelHeight) / 2;
         button(panelWidth - 26, 7, 18, 16, () -> Component.literal("×"), this::onClose);
+    }
+
+    protected AECheckbox checkbox(int left, int top, int w, Component label, boolean selected, Runnable onChange) {
+        var box = new AECheckbox(x + left, y + top, w, 14, ae2Style, label);
+        box.setSelected(selected);
+        box.setChangeListener(onChange);
+        return addRenderableWidget(box);
+    }
+
+    protected void widgetTip(AbstractWidget widget, Supplier<List<Component>> tooltip) {
+        widgetTips.add(new WidgetTip(widget, tooltip));
     }
 
     protected PanelButton button(int left, int top, int w, Supplier<Component> label, Runnable action) {
@@ -237,6 +254,14 @@ public abstract class TerminalPanel extends Screen {
         for (var btn : panelButtons) {
             if (!btn.visible || !btn.isMouseOver(mx, my)) continue;
             var tips = btn.tooltipLines();
+            if (!tips.isEmpty()) {
+                g.renderComponentTooltip(font, tips, mx, my);
+                return;
+            }
+        }
+        for (var entry : widgetTips) {
+            if (!entry.widget().visible || !entry.widget().isMouseOver(mx, my)) continue;
+            var tips = entry.lines().get();
             if (!tips.isEmpty()) {
                 g.renderComponentTooltip(font, tips, mx, my);
                 return;

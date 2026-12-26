@@ -1,5 +1,6 @@
 package com.moakiee.ae2lt.client.tianshu;
 
+import appeng.client.gui.widgets.AECheckbox;
 import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.logic.VacuumArea;
 import com.moakiee.ae2lt.logic.VacuumCollector;
@@ -17,6 +18,7 @@ public final class VacuumPanel extends TerminalPanel {
     private final IntConsumer send;
     private final boolean provider;
     private final PanelButton[] minus = new PanelButton[6], plus = new PanelButton[6];
+    private AECheckbox itemsBox, xpBox;
     private long lastState = -1;
     private VacuumArea area = VacuumArea.DEFAULT;
 
@@ -59,25 +61,23 @@ public final class VacuumPanel extends TerminalPanel {
                         tipTitle(text("resetArea")),
                         tipMuted(text("extent", VacuumArea.DEFAULT.sizeX(), VacuumArea.DEFAULT.sizeY(), VacuumArea.DEFAULT.sizeZ()))));
 
-        button(9, 31, 88, 16,
-                () -> text("items", text(flag(VacuumCollector.ITEMS) ? "on" : "off")),
-                () -> send.accept(VacuumCollector.ITEMS))
-                .accent(() -> flag(VacuumCollector.ITEMS) ? GuiSprite.COMMON_ACCENT_EMERALD : null)
-                .tip(() -> List.of(
-                        tipTitle(text("items", text(flag(VacuumCollector.ITEMS) ? "on" : "off"))),
-                        tipInfo(text(provider ? "provider" : "interface"))));
-        button(99, 31, 88, 16,
-                () -> text("xp", text(flag(VacuumCollector.EXPERIENCE) ? "on" : "off")),
-                () -> send.accept(VacuumCollector.EXPERIENCE))
-                .accent(() -> flag(VacuumCollector.EXPERIENCE) ? GuiSprite.COMMON_ACCENT_EMERALD : null)
-                .tip(() -> List.of(
-                        tipTitle(text("xp", text(flag(VacuumCollector.EXPERIENCE) ? "on" : "off"))),
-                        flag(VacuumCollector.ALLOWED) ? tipGood(text("pass")) : tipWarn(text("deny"))));
+        itemsBox = checkbox(12, 33, 80, text("items"), flag(VacuumCollector.ITEMS),
+                () -> send.accept(VacuumCollector.ITEMS));
+        widgetTip(itemsBox, () -> List.of(
+                tipTitle(text("items")),
+                tipInfo(text(provider ? "provider" : "interface"))));
+        xpBox = checkbox(100, 33, 80, text("xp"), flag(VacuumCollector.EXPERIENCE),
+                () -> send.accept(VacuumCollector.EXPERIENCE));
+        widgetTip(xpBox, () -> List.of(
+                tipTitle(text("xp")),
+                flag(VacuumCollector.ALLOWED) ? tipGood(text("pass")) : tipWarn(text("deny"))));
         button(189, 31, 88, 16,
                 () -> text("redstone" + VacuumCollector.redstone(state.getAsLong())),
                 () -> send.accept(VacuumCollector.REDSTONE))
                 .accent(() -> VacuumCollector.redstone(state.getAsLong()) == 0 ? null : GuiSprite.COMMON_ACCENT_AMBER);
 
+        if (itemsBox != null) itemsBox.setSelected(flag(VacuumCollector.ITEMS));
+        if (xpBox != null) xpBox.setSelected(flag(VacuumCollector.EXPERIENCE));
         for (int i = 0; i < 6; i++) {
             int n = i;
             int col = column(i);
@@ -93,7 +93,9 @@ public final class VacuumPanel extends TerminalPanel {
     @Override
     public boolean mouseScrolled(double mx, double my, double dx, double dy) {
         if (dy != 0) {
-            for (int i = 0; i < 6; i++) {
+            if (itemsBox != null) itemsBox.setSelected(flag(VacuumCollector.ITEMS));
+        if (xpBox != null) xpBox.setSelected(flag(VacuumCollector.EXPERIENCE));
+        for (int i = 0; i < 6; i++) {
                 int w = i < 3 ? 110 : 112;
                 if (mx >= x + column(i) && mx < x + column(i) + w && my >= y + row(i) && my < y + row(i) + 16) {
                     adjust(i, dy > 0 ? 1 : -1);
@@ -111,11 +113,15 @@ public final class VacuumPanel extends TerminalPanel {
             area = VacuumCollector.area(current);
             lastState = current;
         }
+        if (itemsBox != null) itemsBox.setSelected(flag(VacuumCollector.ITEMS));
+        if (xpBox != null) xpBox.setSelected(flag(VacuumCollector.EXPERIENCE));
         for (int i = 0; i < 6; i++) {
             minus[i].active = area.value(i) > VacuumArea.min(i);
             plus[i].active = area.value(i) < VacuumArea.max(i);
         }
         super.render(g, mx, my, t);
+        if (itemsBox != null) itemsBox.setSelected(flag(VacuumCollector.ITEMS));
+        if (xpBox != null) xpBox.setSelected(flag(VacuumCollector.EXPERIENCE));
         for (int i = 0; i < 6; i++) {
             int col = column(i) + 24;
             int top = row(i);
@@ -134,6 +140,8 @@ public final class VacuumPanel extends TerminalPanel {
         line(g, 154, 53, 120, text("offsetAxis"), ink, false);
         GuiSprite.COMMON_SEPARATOR_V.draw(g, x + 145, y + 53, 2, 72);
 
+        if (itemsBox != null) itemsBox.setSelected(flag(VacuumCollector.ITEMS));
+        if (xpBox != null) xpBox.setSelected(flag(VacuumCollector.EXPERIENCE));
         for (int i = 0; i < 6; i++) {
             int col = column(i), top = row(i);
             if (i < 3) {

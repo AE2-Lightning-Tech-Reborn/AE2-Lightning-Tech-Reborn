@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.client.tianshu;
 
 import appeng.api.stacks.AEItemKey;
+import appeng.client.gui.widgets.AECheckbox;
 import appeng.client.gui.widgets.AETextField;
 import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.logic.tianshu.terminal.ExperienceBalance;
@@ -28,6 +29,7 @@ public final class SupplyPanel extends TerminalPanel {
     private String previous;
     private boolean xp;
     private PanelButton save, resume, master, prevPage, nextPage;
+    private AECheckbox pullBox, putBox, craftBox, barBox;
     private record Draft(String low, String target, String high, int flags, boolean loaded) {}
     private Draft itemDraft, xpDraft;
     private AEItemKey networkSample;
@@ -87,16 +89,25 @@ public final class SupplyPanel extends TerminalPanel {
         return button(left, top, w, 16, () -> text(op), () -> edit(op));
     }
 
-    private PanelButton toggle(int left, int top, int w, int mask, String label) {
-        return button(left, top, w, 16, () -> text(label, text((flags & mask) == 0 ? "off" : "on")),
-                () -> { flags ^= mask; if (xp) updateXpControls(); })
-                .accent(() -> (flags & mask) != 0 ? GuiSprite.COMMON_ACCENT_EMERALD : null);
+    private AECheckbox toggleBox(int left, int top, int w, int mask, String label) {
+        return checkbox(left, top, w, text(label), (flags & mask) != 0, () -> {
+            flags ^= mask;
+            if (xp) updateXpControls();
+        });
+    }
+
+    private void syncToggleBoxes() {
+        if (pullBox != null) pullBox.setSelected((flags & 1) != 0);
+        if (putBox != null) putBox.setSelected((flags & 2) != 0);
+        if (craftBox != null) craftBox.setSelected((flags & 4) != 0);
+        if (barBox != null) barBox.setSelected((flags & 8) != 0);
     }
 
     @Override
     protected void init() {
         super.init();
         previous = null;
+        pullBox = putBox = craftBox = barBox = null;
         var draft = xp ? xpDraft : itemDraft;
         if (draft == null) draft = xp ? new Draft("25", "30", "35", 0, false) : new Draft("32", "64", "64", 17, false);
         loaded = draft.loaded();
@@ -112,14 +123,14 @@ public final class SupplyPanel extends TerminalPanel {
             for (var box : List.of(low, target, high)) {
                 box.setFilter(value -> value.chars().allMatch(ch -> ch >= '0' && ch <= '9'));
             }
-            toggle(10, 121, 130, 1, "pull")
-                    .tip(() -> List.of(
-                            tipTitle(text("pull", text((flags & 1) == 0 ? "off" : "on"))),
-                            tipInfo(text("xpPull", low.getValue(), target.getValue()))));
-            toggle(146, 121, 130, 2, "put")
-                    .tip(() -> List.of(
-                            tipTitle(text("put", text((flags & 2) == 0 ? "off" : "on"))),
-                            tipInfo(text("xpPut", high.getValue(), target.getValue()))));
+            pullBox = toggleBox(10, 123, 126, 1, "pull");
+            widgetTip(pullBox, () -> List.of(
+                    tipTitle(text("pull")),
+                    tipInfo(text("xpPull", low.getValue(), target.getValue()))));
+            putBox = toggleBox(146, 123, 126, 2, "put");
+            widgetTip(putBox, () -> List.of(
+                    tipTitle(text("put")),
+                    tipInfo(text("xpPut", high.getValue(), target.getValue()))));
             master = button(9, 201, 88, 16, () -> text(data.getBoolean("active") ? "pause" : "enable"),
                     () -> edit(data.getBoolean("active") ? "pause" : "enable"))
                     .accent(() -> data.getBoolean("active") ? GuiSprite.COMMON_ACCENT_EMERALD : null);
@@ -137,10 +148,10 @@ public final class SupplyPanel extends TerminalPanel {
         for (var box : List.of(low, target, high)) {
             box.setFilter(value -> value.chars().allMatch(ch -> ch >= '0' && ch <= '9'));
         }
-        toggle(9, 144, 65, 1, "pull");
-        toggle(77, 144, 65, 2, "put");
-        toggle(145, 144, 65, 4, "craft");
-        toggle(213, 144, 64, 8, "bar");
+        pullBox = toggleBox(10, 145, 64, 1, "pull");
+        putBox = toggleBox(78, 145, 64, 2, "put");
+        craftBox = toggleBox(146, 145, 64, 4, "craft");
+        barBox = toggleBox(214, 145, 64, 8, "bar");
 
         action(9, 164, 65, "item");
         button(77, 164, 65, 16,
@@ -205,6 +216,7 @@ public final class SupplyPanel extends TerminalPanel {
             high.setValue(Integer.toString(settings.getInt("high")));
             loaded = true;
         }
+        syncToggleBoxes();
         if (xp) updateXpControls();
     }
 
