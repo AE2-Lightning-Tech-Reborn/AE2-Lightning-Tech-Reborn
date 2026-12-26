@@ -3,11 +3,11 @@ package com.moakiee.ae2lt.client.tianshu;
 import static com.moakiee.ae2lt.client.tianshu.TerminalPanel.*;
 
 import appeng.client.Point;
+import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.widgets.AETextField;
 import appeng.client.gui.widgets.ITooltip;
 import com.moakiee.ae2lt.client.frequency.FrequencyCardBulkInput;
-import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.logic.tianshu.terminal.ExperienceBalance;
 import com.moakiee.ae2lt.logic.tianshu.terminal.PersonalSupply;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuWorkPage;
@@ -30,6 +30,7 @@ final class ExperienceWorkPage {
     private static final String[] TRANSFERS = {"in1","in10","allIn","out1","out10","allOut","to","top"};
     private final TianshuCraftingTermMenu menu;
     private final Font font;
+    private final int ink;
     private final Control[] buttons = new Control[TRANSFERS.length];
     private final AETextField target;
     private final boolean compact;
@@ -43,6 +44,7 @@ final class ExperienceWorkPage {
                        BiConsumer<String, AbstractWidget> register) {
         this.menu = menu;
         this.font = font;
+        this.ink = style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
         compact = menu.hasCompactWorkArea();
         width = compact ? 93 : 156;
         for (int i = 0; i < buttons.length; i++) {
@@ -160,7 +162,7 @@ final class ExperienceWorkPage {
 
     void draw(GuiGraphics g) {
         var p = menu.getPlayer();
-        GuiSprite.COMMON_WELL.draw(g, x, y - 1, width, 19);
+        TerminalPanel.drawAe2Inset(g, x, y - 1, width, 19);
         int inner = width - 6;
         var summary = points().getString();
         if (font.width(summary) > inner)
@@ -169,14 +171,14 @@ final class ExperienceWorkPage {
         int liquidColor;
         if (state.isEmpty()) {
             liquid = text("offline").getString();
-            liquidColor = BAD_LIGHT;
+            liquidColor = INK_BAD;
         } else {
             var full = text("liquid", state.getLong("network")).getString();
             liquid = !compact && font.width(full) <= inner ? full : "ME " + state.getLong("network") + " mB";
-            liquidColor = AQUA_LIGHT;
+            liquidColor = INK_ACCENT;
         }
-        g.drawString(font, font.plainSubstrByWidth(summary, inner), x + 3, y + 1, LIGHT, true);
-        g.drawString(font, font.plainSubstrByWidth(liquid, inner), x + 3, y + 10, liquidColor, true);
+        g.drawString(font, font.plainSubstrByWidth(summary, inner), x + 3, y + 1, ink, false);
+        g.drawString(font, font.plainSubstrByWidth(liquid, inner), x + 3, y + 10, liquidColor, false);
     }
 
     private final class Control extends PanelButton implements ITooltip {

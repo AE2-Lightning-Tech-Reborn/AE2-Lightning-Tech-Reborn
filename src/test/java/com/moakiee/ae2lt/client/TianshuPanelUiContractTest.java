@@ -30,14 +30,15 @@ final class TianshuPanelUiContractTest {
             assertFalse(src.contains(".fill("), file + " must use GuiSprite textures instead of code-drawn fill()");
             assertFalse(src.contains(".renderOutline("), file + " must use GuiSprite textures instead of renderOutline()");
             assertFalse(src.contains("new EditBox("), file + " must reuse AE2 AETextField instead of vanilla EditBox");
-            assertFalse(src.contains("guis/crafting.png"), file + " must use 9-slice GuiSprite instead of slicing crafting.png");
+            assertFalse(src.contains("src(9, 88, 1, 1)"), file + " must use 9-slice GuiSprite instead of 1px crafting.png stretching");
         }
 
         String base = readPanel("TerminalPanel.java");
         assertTrue(base.contains("GuiSprite.COMMON_FRAME"));
-        assertTrue(base.contains("GuiSprite.COMMON_HEADER"));
+        assertTrue(base.contains("GuiSprite.COMMON_RULE"));
         assertTrue(base.contains("GuiSprite.COMMON_PANEL"));
-        assertTrue(base.contains("GuiSprite.COMMON_WELL"));
+        assertTrue(base.contains("guis/pattern_modes.png"));
+        assertTrue(base.contains("guis/crafting.png"));
         assertTrue(base.contains("AETextField"));
         assertTrue(base.contains("box.move("));
         assertTrue(base.contains("box.resize("));

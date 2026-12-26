@@ -19,8 +19,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 public final class SupplyPanel extends TerminalPanel {
-    private static final int GRID_X = 11;
-    private static final int GRID_Y = 33;
+    private static final int GRID_X = 9;
+    private static final int GRID_Y = 31;
 
     private final TianshuCraftingTermMenu menu;
     private int slot = -1, index, flags;
@@ -90,7 +90,7 @@ public final class SupplyPanel extends TerminalPanel {
     private PanelButton toggle(int left, int top, int w, int mask, String label) {
         return button(left, top, w, 16, () -> text(label, text((flags & mask) == 0 ? "off" : "on")),
                 () -> { flags ^= mask; if (xp) updateXpControls(); })
-                .accent(() -> (flags & mask) != 0 ? GuiSprite.COMMON_ACCENT_GREEN : GuiSprite.COMMON_ACCENT_GRAY);
+                .accent(() -> (flags & mask) != 0 ? GuiSprite.COMMON_ACCENT_EMERALD : null);
     }
 
     @Override
@@ -102,62 +102,62 @@ public final class SupplyPanel extends TerminalPanel {
         loaded = draft.loaded();
         flags = draft.flags();
 
-        tabButton(106, 8, 73, () -> text("itemRules"), () -> !xp, () -> { if (xp) switchRules(); }).active = xp;
-        tabButton(181, 8, 73, () -> text("xpRules"), () -> xp, () -> { if (!xp) switchRules(); }).active = !xp;
+        tabButton(108, 7, 73, () -> text("itemRules"), () -> !xp, () -> { if (xp) switchRules(); }).active = xp;
+        tabButton(183, 7, 73, () -> text("xpRules"), () -> xp, () -> { if (!xp) switchRules(); }).active = !xp;
 
         if (xp) {
-            low = field(14, 104, 82, draft.low(), 5);
-            target = field(102, 104, 82, draft.target(), 5);
-            high = field(190, 104, 82, draft.high(), 5);
+            low = field(10, 102, 84, draft.low(), 5);
+            target = field(101, 102, 84, draft.target(), 5);
+            high = field(192, 102, 84, draft.high(), 5);
             for (var box : List.of(low, target, high)) {
                 box.setFilter(value -> value.chars().allMatch(ch -> ch >= '0' && ch <= '9'));
             }
-            toggle(14, 123, 127, 1, "pull")
+            toggle(10, 121, 130, 1, "pull")
                     .tip(() -> List.of(
                             tipTitle(text("pull", text((flags & 1) == 0 ? "off" : "on"))),
                             tipInfo(text("xpPull", low.getValue(), target.getValue()))));
-            toggle(145, 123, 127, 2, "put")
+            toggle(146, 121, 130, 2, "put")
                     .tip(() -> List.of(
                             tipTitle(text("put", text((flags & 2) == 0 ? "off" : "on"))),
                             tipInfo(text("xpPut", high.getValue(), target.getValue()))));
-            master = button(8, 202, 88, 16, () -> text(data.getBoolean("active") ? "pause" : "enable"),
+            master = button(9, 201, 88, 16, () -> text(data.getBoolean("active") ? "pause" : "enable"),
                     () -> edit(data.getBoolean("active") ? "pause" : "enable"))
-                    .accent(() -> data.getBoolean("active") ? GuiSprite.COMMON_ACCENT_GREEN : GuiSprite.COMMON_ACCENT_GRAY);
-            resume = button(100, 202, 86, 16, () -> text("resume"), () -> edit("resume"))
+                    .accent(() -> data.getBoolean("active") ? GuiSprite.COMMON_ACCENT_EMERALD : null);
+            resume = button(100, 201, 86, 16, () -> text("resume"), () -> edit("resume"))
                     .accent(() -> GuiSprite.COMMON_ACCENT_AMBER);
-            save = button(190, 202, 88, 16, () -> text(dirtyXp() ? "saveXP" : "saved"), () -> edit("xp"))
+            save = button(189, 201, 88, 16, () -> text(dirtyXp() ? "saveXP" : "saved"), () -> edit("xp"))
                     .accent(() -> dirtyXp() && validXp() ? GuiSprite.COMMON_ACCENT_BLUE : null);
             master.active = save.active = resume.active = resume.visible = false;
             return;
         }
 
-        low = field(14, 126, 82, draft.low(), 5);
-        target = field(102, 126, 82, draft.target(), 5);
-        high = field(190, 126, 82, draft.high(), 5);
+        low = field(10, 127, 84, draft.low(), 5);
+        target = field(101, 127, 84, draft.target(), 5);
+        high = field(192, 127, 84, draft.high(), 5);
         for (var box : List.of(low, target, high)) {
             box.setFilter(value -> value.chars().allMatch(ch -> ch >= '0' && ch <= '9'));
         }
-        toggle(14, 143, 62, 1, "pull");
-        toggle(79, 143, 62, 2, "put");
-        toggle(144, 143, 62, 4, "craft");
-        toggle(209, 143, 63, 8, "bar");
+        toggle(9, 144, 65, 1, "pull");
+        toggle(77, 144, 65, 2, "put");
+        toggle(145, 144, 65, 4, "craft");
+        toggle(213, 144, 64, 8, "bar");
 
-        action(8, 168, 65, "item");
-        button(76, 168, 65, 16,
+        action(9, 164, 65, "item");
+        button(77, 164, 65, 16,
                 () -> text(data.getCompound("rule").getBoolean("hold") ? "resume" : "toggle"),
                 () -> edit("toggle"))
                 .accent(() -> data.getCompound("rule").getBoolean("hold") ? GuiSprite.COMMON_ACCENT_AMBER : null);
-        action(144, 168, 65, "drop");
-        action(212, 168, 66, "once");
+        action(145, 164, 65, "drop");
+        action(213, 164, 64, "once");
 
-        prevPage = button(184, 34, 20, 16, () -> Component.literal("<"), () -> page(-1));
-        nextPage = button(254, 34, 20, 16, () -> Component.literal(">"), () -> page(1));
+        prevPage = button(181, 35, 19, 16, () -> Component.literal("<"), () -> page(-1));
+        nextPage = button(254, 35, 19, 16, () -> Component.literal(">"), () -> page(1));
 
-        master = button(8, 202, 88, 16, () -> text(data.getBoolean("active") ? "pause" : "enable"),
+        master = button(9, 201, 88, 16, () -> text(data.getBoolean("active") ? "pause" : "enable"),
                 () -> edit(data.getBoolean("active") ? "pause" : "enable"))
-                .accent(() -> data.getBoolean("active") ? GuiSprite.COMMON_ACCENT_GREEN : GuiSprite.COMMON_ACCENT_GRAY);
-        action(99, 202, 88, "lock");
-        button(190, 202, 88, 16, () -> text(data.getBoolean("bulkHeld") ? "bulkResume" : "clearBulk"),
+                .accent(() -> data.getBoolean("active") ? GuiSprite.COMMON_ACCENT_EMERALD : null);
+        action(100, 201, 86, "lock");
+        button(189, 201, 88, 16, () -> text(data.getBoolean("bulkHeld") ? "bulkResume" : "clearBulk"),
                 () -> edit(data.getBoolean("bulkHeld") ? "bulkResume" : "clearBulk"))
                 .accent(() -> data.getBoolean("bulkHeld") ? GuiSprite.COMMON_ACCENT_AMBER
                         : data.getBoolean("bulk") ? GuiSprite.COMMON_ACCENT_BLUE : null);
@@ -208,9 +208,22 @@ public final class SupplyPanel extends TerminalPanel {
         if (xp) updateXpControls();
     }
 
+    private static int slotX(int i) {
+        return GRID_X + (i % 9) * 18;
+    }
+
+    private static int slotY(int i) {
+        return i < 9 ? GRID_Y + 58 : GRID_Y + (i / 9 - 1) * 18;
+    }
+
     private int hoveredSlot(double mx, double my) {
-        if (!xp && mx >= x + GRID_X && mx < x + GRID_X + 9 * 18 && my >= y + GRID_Y && my < y + GRID_Y + 4 * 18) {
-            return ((int) (mx - x - GRID_X) / 18 + 9 * ((int) (my - y - GRID_Y) / 18 + 1)) % 36;
+        if (xp || mx < x + GRID_X || mx >= x + GRID_X + 162) return -1;
+        int col = (int) (mx - x - GRID_X) / 18;
+        if (my >= y + GRID_Y && my < y + GRID_Y + 54) {
+            return 9 + ((int) (my - y - GRID_Y) / 18) * 9 + col;
+        }
+        if (my >= y + GRID_Y + 58 && my < y + GRID_Y + 76) {
+            return col;
         }
         return -1;
     }
@@ -228,18 +241,18 @@ public final class SupplyPanel extends TerminalPanel {
     }
 
     private static int statusColor(String st, boolean enabled) {
-        if (!enabled) return MUTED_ON_DARK;
+        if (!enabled) return INK_MUTED;
         return switch (st) {
-            case "done", "on", "ordered" -> GOOD_LIGHT;
-            case "waiting", "retry", "heldItem" -> WARN_LIGHT;
-            default -> BAD_LIGHT;
+            case "done", "on", "ordered" -> INK_GOOD;
+            case "waiting", "retry", "heldItem" -> INK_WARN;
+            default -> INK_BAD;
         };
     }
 
     private static GuiSprite statusBar(String st, boolean enabled) {
         if (!enabled) return GuiSprite.COMMON_ACCENT_GRAY;
         return switch (st) {
-            case "done", "on", "ordered" -> GuiSprite.COMMON_ACCENT_GREEN;
+            case "done", "on", "ordered" -> GuiSprite.COMMON_ACCENT_EMERALD;
             case "waiting", "retry", "heldItem" -> GuiSprite.COMMON_ACCENT_AMBER;
             default -> GuiSprite.COMMON_ACCENT_RED;
         };
@@ -250,38 +263,38 @@ public final class SupplyPanel extends TerminalPanel {
         super.renderBackground(g, mx, my, t);
         var player = minecraft.player;
         if (xp) {
-            well(g, 8, 32, 270, 48);
-            GuiSprite.COMMON_SLOT.draw(g, x + 14, y + 47, 18, 18);
-            g.renderItem(new ItemStack(Items.EXPERIENCE_BOTTLE), x + 15, y + 48);
+            inset(g, 9, 32, 268, 48);
+            drawAe2Slot(g, x + 15, y + 47, false, false);
+            g.renderItem(new ItemStack(Items.EXPERIENCE_BOTTLE), x + 16, y + 48);
             int level = player.experienceLevel;
             long points = ExperienceBalance.points(level, player.experienceProgress);
             var summary = level < 0 || level > ExperienceBalance.MAX_LEVEL
                     ? Component.literal(level + " Lv · " + points + " XP")
                     : text("points", level, points - ExperienceBalance.start(level), ExperienceBalance.capacity(level), points);
-            line(g, 38, 37, 234, summary, LIGHT, true);
-            line(g, 38, 51, 234, text("liquid", data.getLong("network")), AQUA_LIGHT, true);
+            line(g, 40, 37, 232, summary, ink, false);
+            line(g, 40, 51, 232, text("liquid", data.getLong("network")), INK_ACCENT, false);
             long min = -Math.max(0, data.getLong("deposit")) / LiquidExperience.MB;
             long max = Math.max(0, data.getLong("network")) / LiquidExperience.MB;
             long delta = Math.clamp(data.getLong("autoXp"), min, max);
-            if (!ready()) line(g, 38, 65, 234, text("offline"), BAD_LIGHT, true);
-            else if (data.getBoolean("hold")) line(g, 38, 65, 234, text("held"), WARN_LIGHT, true);
-            else if (dirtyXp()) line(g, 38, 65, 234, text(validXp() ? "unsavedXP" : "thresholds"),
-                    validXp() ? WARN_LIGHT : BAD_LIGHT, true);
-            else line(g, 38, 65, 234, text("quote", delta, delta * LiquidExperience.MB),
-                    delta == 0 ? MUTED_ON_DARK : GOOD_LIGHT, delta != 0);
+            if (!ready()) line(g, 40, 65, 232, text("offline"), INK_BAD, false);
+            else if (data.getBoolean("hold")) line(g, 40, 65, 232, text("held"), INK_WARN, false);
+            else if (dirtyXp()) line(g, 40, 65, 232, text(validXp() ? "unsavedXP" : "thresholds"),
+                    validXp() ? INK_WARN : INK_BAD, false);
+            else line(g, 40, 65, 232, text("quote", delta, delta * LiquidExperience.MB),
+                    delta == 0 ? INK_MUTED : INK_GOOD, false);
 
-            panel(g, 8, 86, 270, 108);
-            line(g, 14, 92, 82, text("xpLow"), LIGHT, true);
-            line(g, 102, 92, 82, text("xpGoal"), LIGHT, true);
-            line(g, 190, 92, 82, text("xpHigh"), LIGHT, true);
-            divider(g, 14, 145, 258);
-            well(g, 14, 151, 258, 36);
+            line(g, 10, 90, 84, text("xpLow"), ink, false);
+            line(g, 101, 90, 84, text("xpGoal"), ink, false);
+            line(g, 192, 90, 84, text("xpHigh"), ink, false);
+
+            inset(g, 9, 146, 268, 42);
             boolean pullOn = (flags & 1) != 0;
             boolean putOn = (flags & 2) != 0;
-            (pullOn ? GuiSprite.COMMON_ACCENT_GREEN : GuiSprite.COMMON_ACCENT_GRAY).draw(g, x + 20, y + 157, 3, 10);
-            line(g, 27, 158, 238, text("xpPull", low.getValue(), target.getValue()), pullOn ? AQUA_LIGHT : MUTED_ON_DARK, pullOn);
-            (putOn ? GuiSprite.COMMON_ACCENT_GREEN : GuiSprite.COMMON_ACCENT_GRAY).draw(g, x + 20, y + 172, 3, 10);
-            line(g, 27, 173, 238, text("xpPut", high.getValue(), target.getValue()), putOn ? AQUA_LIGHT : MUTED_ON_DARK, putOn);
+            (pullOn ? GuiSprite.COMMON_ACCENT_EMERALD : GuiSprite.COMMON_ACCENT_GRAY).draw(g, x + 16, y + 153, 3, 10);
+            line(g, 23, 154, 246, text("xpPull", low.getValue(), target.getValue()), pullOn ? INK_ACCENT : INK_MUTED, false);
+            (putOn ? GuiSprite.COMMON_ACCENT_EMERALD : GuiSprite.COMMON_ACCENT_GRAY).draw(g, x + 16, y + 170, 3, 10);
+            line(g, 23, 171, 246, text("xpPut", high.getValue(), target.getValue()), putOn ? INK_ACCENT : INK_MUTED, false);
+            rule(g, 8, 195, panelWidth - 16);
             return;
         }
 
@@ -289,18 +302,22 @@ public final class SupplyPanel extends TerminalPanel {
         if (prevPage != null) prevPage.active = size > 1 && index > 0;
         if (nextPage != null) nextPage.active = size > 1 && index + 1 < size;
 
-        panel(g, 8, 30, 168, 78);
+        drawAe2InventoryGrid(g, x + GRID_X, y + GRID_Y);
         int hovered = hoveredSlot(mx, my);
         long locks = data.getLong("locks");
         for (int i = 0; i < 36; i++) {
-            int left = x + GRID_X + (i % 9) * 18;
-            int top = y + GRID_Y + (i / 9 + 3) % 4 * 18;
-            if (i == slot) GuiSprite.COMMON_SLOT_SELECTED.draw(g, left - 1, top - 1, 20, 20);
-            else (i == hovered ? GuiSprite.COMMON_SLOT_HOVER : GuiSprite.COMMON_SLOT).draw(g, left, top, 18, 18);
+            int left = x + slotX(i);
+            int top = y + slotY(i);
             var stack = player.getInventory().getItem(i);
             if (!stack.isEmpty()) {
                 g.renderItem(stack, left + 1, top + 1);
                 g.renderItemDecorations(font, stack, left + 1, top + 1);
+            }
+            if (i == hovered || i == slot) {
+                g.pose().pushPose();
+                g.pose().translate(0, 0, 200);
+                drawSlotOverlay(g, left, top, i == hovered, i == slot);
+                g.pose().popPose();
             }
             if ((locks & 1L << i) != 0) {
                 g.pose().pushPose();
@@ -310,47 +327,47 @@ public final class SupplyPanel extends TerminalPanel {
             }
         }
 
-        panel(g, 180, 30, 98, 78);
-        centered(g, 205, 38, 48, Component.literal((size == 0 ? 0 : index + 1) + "/" + size), LIGHT, true);
-        divider(g, 184, 52, 90);
+        inset(g, 177, 31, 100, 76);
+        centered(g, 202, 39, 50, Component.literal((size == 0 ? 0 : index + 1) + "/" + size), ink, false);
+        divider(g, 181, 54, 92);
         var rule = data.getCompound("rule");
         if (menu.supplyState.isEmpty()) {
-            centered(g, 184, 72, 90, text("offline"), BAD_LIGHT, true);
+            centered(g, 181, 74, 92, text("offline"), INK_BAD, false);
         } else if (size > 0) {
             String rawId = data.getString("name");
             var rl = ResourceLocation.tryParse(rawId);
             var ruleIcon = rl != null ? new ItemStack(BuiltInRegistries.ITEM.get(rl)) : ItemStack.EMPTY;
-            int textX = 185;
+            int textX = 182;
             if (!ruleIcon.isEmpty()) {
-                GuiSprite.COMMON_SLOT.draw(g, x + 184, y + 57, 18, 18);
-                g.renderItem(ruleIcon, x + 185, y + 58);
-                textX = 205;
+                drawAe2Slot(g, x + 181, y + 59, false, false);
+                g.renderItem(ruleIcon, x + 182, y + 60);
+                textX = 202;
             }
-            line(g, textX, 58, 274 - textX, Component.literal(rawId.replace("minecraft:", "")), LIGHT, true);
-            line(g, textX, 68, 274 - textX, text("count", data.getInt("count"), rule.getInt("last")), MUTED_ON_DARK, false);
+            line(g, textX, 60, 273 - textX, Component.literal(rawId.replace("minecraft:", "")), ink, false);
+            line(g, textX, 70, 273 - textX, text("count", data.getInt("count"), rule.getInt("last")), INK_MUTED, false);
             boolean enabled = (rule.getInt("flags") & 16) != 0;
             String st = !enabled ? "off" : rule.contains("status") ? rule.getString("status") : "on";
-            statusBar(st, enabled).draw(g, x + 185, y + 86, 3, 10);
-            line(g, 191, 87, 83, text(st), statusColor(st, enabled), true);
+            statusBar(st, enabled).draw(g, x + 182, y + 88, 3, 10);
+            line(g, 188, 89, 85, text(st), statusColor(st, enabled), false);
         } else {
-            centered(g, 184, 72, 90, text("emptyRules"), MUTED_ON_DARK, false);
+            centered(g, 181, 74, 92, text("emptyRules"), INK_MUTED, false);
         }
 
-        panel(g, 8, 112, 270, 52);
-        line(g, 14, 115, 82, text("low"), LIGHT, true);
-        line(g, 102, 115, 82, text("target"), LIGHT, true);
-        line(g, 190, 115, 82, text("high"), LIGHT, true);
+        rule(g, 8, 111, panelWidth - 16);
+        line(g, 10, 116, 84, text("low"), ink, false);
+        line(g, 101, 116, 84, text("target"), ink, false);
+        line(g, 192, 116, 84, text("high"), ink, false);
 
-        well(g, 8, 186, 270, 13);
+        inset(g, 9, 184, 268, 13);
         if (slot == -2 && networkSample != null) {
-            line(g, 14, 189, 258, Component.literal("ME · " + networkSample.getId()), AQUA_LIGHT, true);
+            line(g, 14, 187, 258, Component.literal("ME · " + networkSample.getId()), INK_ACCENT, false);
         } else if (data.getInt("pendingCount") > 0) {
-            line(g, 14, 189, 258, text("pending", data.getInt("pendingCount")), WARN_LIGHT, true);
+            line(g, 14, 187, 258, text("pending", data.getInt("pendingCount")), INK_WARN, false);
         } else if (size > 0 && slot < 0) {
-            line(g, 14, 189, 258, text("plan", data.getLong("take"), data.getLong("give"), data.getLong("order")), AQUA_LIGHT, true);
+            line(g, 14, 187, 258, text("plan", data.getLong("take"), data.getLong("give"), data.getLong("order")), INK_ACCENT, false);
         } else {
             boolean bulk = data.getBoolean("bulk");
-            line(g, 14, 189, 258, text(bulk ? "bulk" : "sample"), bulk ? GOOD_LIGHT : MUTED_ON_DARK, bulk);
+            line(g, 14, 187, 258, text(bulk ? "bulk" : "sample"), bulk ? INK_GOOD : INK_MUTED, false);
         }
     }
 

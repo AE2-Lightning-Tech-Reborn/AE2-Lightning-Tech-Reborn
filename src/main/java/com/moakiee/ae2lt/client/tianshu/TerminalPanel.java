@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.client.tianshu;
 
 import appeng.client.Point;
+import appeng.client.gui.style.Blitter;
 import appeng.client.gui.style.PaletteColor;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.widgets.AETextField;
@@ -16,20 +17,29 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 
-/** Sprite-backed modal overlay reusing AE2's palette, buttons, and text fields. */
+/** Authentic AE2-styled modal overlay reusing AE2's palette, textures, buttons, and text fields. */
 public abstract class TerminalPanel extends Screen {
+    private static final Blitter AE2_STANDALONE_SLOT = Blitter.texture("guis/pattern_modes.png").src(6, 164, 18, 18);
+    private static final Blitter AE2_BACKPACK_GRID = Blitter.texture("guis/crafting.png").src(7, 166, 162, 54);
+    private static final Blitter AE2_HOTBAR_GRID = Blitter.texture("guis/crafting.png").src(7, 224, 162, 18);
+
     protected final AbstractContainerMenu owner;
     protected int x, y;
     protected final int panelWidth, panelHeight;
     protected final ScreenStyle ae2Style;
     protected final int ink;
-    protected static final int LIGHT = 0xffffffff;
-    protected static final int MUTED_ON_DARK = 0xffcfd5e6;
-    protected static final int GOOD_LIGHT = 0xff5ee8a8;
-    protected static final int WARN_LIGHT = 0xffffd873;
-    protected static final int BAD_LIGHT = 0xffff8f88;
-    protected static final int AQUA_LIGHT = 0xff8ce2ff;
 
+    /** Calm dark-ink colors matching AE2's light #CBCCD4 / #ADB0C4 surfaces (no drop shadow). */
+    protected static final int INK_MUTED = 0xff5a5e78;
+    protected static final int INK_ACCENT = 0xff1e5c8a;
+    protected static final int INK_GOOD = 0xff1c6b34;
+    protected static final int INK_WARN = 0xff945800;
+    protected static final int INK_BAD = 0xff9a2a2a;
+    /** Compensated tint against COMMON_ACCENT_WHITE (#F2F2F2) to yield exact AE2 #ADB0C4. */
+    private static final int TINT_AE2_INSET = 0xffb6b9ce;
+    private static final int BORDER_INSET = 0xff696d88;
+
+    /** Standard Minecraft tooltip colors (readable soft tones on dark tooltip backdrop). */
     public static final int TIP_TITLE = 0xFFFFFF;
     public static final int TIP_INFO = 0x76E6DF;
     public static final int TIP_GOOD = 0x87F4BC;
@@ -95,7 +105,7 @@ public abstract class TerminalPanel extends Screen {
         panelButtons.clear();
         x = (width - panelWidth) / 2;
         y = (height - panelHeight) / 2;
-        button(panelWidth - 27, 8, 19, 16, () -> Component.literal("×"), this::onClose);
+        button(panelWidth - 26, 7, 18, 16, () -> Component.literal("×"), this::onClose);
     }
 
     protected PanelButton button(int left, int top, int w, Supplier<Component> label, Runnable action) {
@@ -125,16 +135,50 @@ public abstract class TerminalPanel extends Screen {
         return addRenderableWidget(box);
     }
 
+    /** Recessed AE2 work-area container (#9A9FB4, matching crafting.png work area). */
     protected void panel(GuiGraphics g, int left, int top, int w, int h) {
         GuiSprite.COMMON_PANEL.draw(g, x + left, y + top, w, h);
     }
 
-    protected void well(GuiGraphics g, int left, int top, int w, int h) {
-        GuiSprite.COMMON_WELL.draw(g, x + left, y + top, w, h);
+    /** Light AE2 inset card (exact #ADB0C4 interior with #696D88 border, matching AE2 slots). */
+    protected static void drawAe2Inset(GuiGraphics g, int absX, int absY, int w, int h) {
+        GuiSprite.COMMON_OUTLINE.overlayTintedArgb(g, absX, absY, w, h, BORDER_INSET);
+        GuiSprite.COMMON_ACCENT_WHITE.overlayTintedArgb(g, absX + 1, absY + 1, Math.max(0, w - 2), Math.max(0, h - 2), TINT_AE2_INSET);
+    }
+
+    protected void inset(GuiGraphics g, int left, int top, int w, int h) {
+        drawAe2Inset(g, x + left, y + top, w, h);
+    }
+
+    /** AE2 embossed horizontal groove (#8E93A6 / #F2F2F2) for light #CBCCD4 surfaces. */
+    protected void rule(GuiGraphics g, int left, int top, int w) {
+        GuiSprite.COMMON_RULE.draw(g, x + left, y + top, w, 2);
     }
 
     protected void divider(GuiGraphics g, int left, int top, int w) {
-        GuiSprite.COMMON_DIVIDER.draw(g, x + left, y + top, w, 1);
+        GuiSprite.COMMON_RULE.draw(g, x + left, y + top, w, 2);
+    }
+
+    /** Draws AE2's authentic 18x18 standalone slot (#ADB0C4) with optional hover/selected highlight. */
+    protected static void drawAe2Slot(GuiGraphics g, int absX, int absY, boolean hovered, boolean selected) {
+        AE2_STANDALONE_SLOT.dest(absX, absY).blit(g);
+        drawSlotOverlay(g, absX, absY, hovered, selected);
+    }
+
+    /** Draws AE2's authentic 9x3 backpack + 4px gap + 9x1 hotbar grid directly from AE2's texture. */
+    protected static void drawAe2InventoryGrid(GuiGraphics g, int absX, int absY) {
+        AE2_BACKPACK_GRID.dest(absX, absY).blit(g);
+        AE2_HOTBAR_GRID.dest(absX, absY + 58).blit(g);
+    }
+
+    /** Subtle translucent vanilla/AE2 slot hover and crisp AE2 blue selection highlight. */
+    protected static void drawSlotOverlay(GuiGraphics g, int absX, int absY, boolean hovered, boolean selected) {
+        if (selected) {
+            GuiSprite.COMMON_ACCENT_WHITE.overlayTintedArgb(g, absX + 1, absY + 1, 16, 16, 0x3A9CD3FF);
+            GuiSprite.COMMON_OUTLINE.overlayTintedArgb(g, absX, absY, 18, 18, 0xFF4F8CC9);
+        } else if (hovered) {
+            GuiSprite.COMMON_ACCENT_WHITE.overlayTintedArgb(g, absX + 1, absY + 1, 16, 16, 0x55FFFFFF);
+        }
     }
 
     protected void line(GuiGraphics graphics, int left, int top, Component label) {
@@ -180,13 +224,13 @@ public abstract class TerminalPanel extends Screen {
     public void renderBackground(GuiGraphics g, int mx, int my, float t) {
         GuiSprite.COMMON_DIMMER.draw(g, 0, 0, width, height);
         GuiSprite.COMMON_FRAME.draw(g, x, y, panelWidth, panelHeight);
-        GuiSprite.COMMON_HEADER.draw(g, x + 6, y + 6, panelWidth - 12, 20);
-        int titleX = 11;
+        int titleX = 9;
         if (!headerIcon.isEmpty()) {
-            g.renderItem(headerIcon, x + 9, y + 8);
-            titleX = 28;
+            g.renderItem(headerIcon, x + 8, y + 7);
+            titleX = 27;
         }
-        line(g, titleX, 12, panelWidth - titleX - 34, title, LIGHT, true);
+        line(g, titleX, 11, panelWidth - titleX - 34, title, ink, false);
+        rule(g, 8, 25, panelWidth - 16);
     }
 
     @Override

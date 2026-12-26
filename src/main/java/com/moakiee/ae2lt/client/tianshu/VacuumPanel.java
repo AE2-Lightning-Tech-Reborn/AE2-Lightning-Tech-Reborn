@@ -47,33 +47,33 @@ public final class VacuumPanel extends TerminalPanel {
     @Override
     protected void init() {
         super.init();
-        button(98, 8, 82, 16,
+        button(99, 7, 82, 16,
                 () -> text(VacuumCollector.showing(state.getAsLong()) ? "hideArea" : "showArea"),
                 () -> send.accept(VacuumCollector.SHOW))
                 .accent(() -> VacuumCollector.showing(state.getAsLong()) ? GuiSprite.COMMON_ACCENT_SKY : null)
                 .tip(() -> List.of(
                         tipTitle(text(VacuumCollector.showing(state.getAsLong()) ? "hideArea" : "showArea")),
                         tipInfo(text("extent", area.sizeX(), area.sizeY(), area.sizeZ()))));
-        button(182, 8, 75, 16, () -> text("resetArea"), () -> send.accept(VacuumCollector.RESET))
+        button(183, 7, 75, 16, () -> text("resetArea"), () -> send.accept(VacuumCollector.RESET))
                 .tip(() -> List.of(
                         tipTitle(text("resetArea")),
                         tipMuted(text("extent", VacuumArea.DEFAULT.sizeX(), VacuumArea.DEFAULT.sizeY(), VacuumArea.DEFAULT.sizeZ()))));
 
-        button(8, 30, 88, 16,
+        button(9, 31, 88, 16,
                 () -> text("items", text(flag(VacuumCollector.ITEMS) ? "on" : "off")),
                 () -> send.accept(VacuumCollector.ITEMS))
-                .accent(() -> flag(VacuumCollector.ITEMS) ? GuiSprite.COMMON_ACCENT_GREEN : GuiSprite.COMMON_ACCENT_GRAY)
+                .accent(() -> flag(VacuumCollector.ITEMS) ? GuiSprite.COMMON_ACCENT_EMERALD : null)
                 .tip(() -> List.of(
                         tipTitle(text("items", text(flag(VacuumCollector.ITEMS) ? "on" : "off"))),
                         tipInfo(text(provider ? "provider" : "interface"))));
-        button(99, 30, 88, 16,
+        button(99, 31, 88, 16,
                 () -> text("xp", text(flag(VacuumCollector.EXPERIENCE) ? "on" : "off")),
                 () -> send.accept(VacuumCollector.EXPERIENCE))
-                .accent(() -> flag(VacuumCollector.EXPERIENCE) ? GuiSprite.COMMON_ACCENT_GREEN : GuiSprite.COMMON_ACCENT_GRAY)
+                .accent(() -> flag(VacuumCollector.EXPERIENCE) ? GuiSprite.COMMON_ACCENT_EMERALD : null)
                 .tip(() -> List.of(
                         tipTitle(text("xp", text(flag(VacuumCollector.EXPERIENCE) ? "on" : "off"))),
                         flag(VacuumCollector.ALLOWED) ? tipGood(text("pass")) : tipWarn(text("deny"))));
-        button(190, 30, 88, 16,
+        button(189, 31, 88, 16,
                 () -> text("redstone" + VacuumCollector.redstone(state.getAsLong())),
                 () -> send.accept(VacuumCollector.REDSTONE))
                 .accent(() -> VacuumCollector.redstone(state.getAsLong()) == 0 ? null : GuiSprite.COMMON_ACCENT_AMBER);
@@ -130,41 +130,40 @@ public final class VacuumPanel extends TerminalPanel {
     @Override
     public void renderBackground(GuiGraphics g, int mx, int my, float t) {
         super.renderBackground(g, mx, my, t);
-        panel(g, 8, 50, 136, 78);
-        panel(g, 148, 50, 130, 78);
-        line(g, 14, 54, 120, text("sizeAxis"), LIGHT, true);
-        line(g, 154, 54, 120, text("offsetAxis"), LIGHT, true);
+        line(g, 14, 53, 120, text("sizeAxis"), ink, false);
+        line(g, 154, 53, 120, text("offsetAxis"), ink, false);
+        GuiSprite.COMMON_SEPARATOR_V.draw(g, x + 145, y + 53, 2, 72);
 
         for (int i = 0; i < 6; i++) {
             int col = column(i), top = row(i);
             if (i < 3) {
-                line(g, 15, top + 4, 12, Component.literal("XYZ".substring(i, i + 1)), AQUA_LIGHT, true);
+                line(g, 15, top + 4, 12, Component.literal("XYZ".substring(i, i + 1)), INK_ACCENT, false);
             }
             int boxW = i < 3 ? 62 : 64;
-            well(g, col + 24, top, boxW, 16);
+            inset(g, col + 24, top, boxW, 16);
             int amount = area.value(i);
             String label = (i >= 3 && amount > 0 ? "+" : "") + amount;
-            int valColor = i >= 3 && amount != 0 ? AQUA_LIGHT : LIGHT;
-            centered(g, col + 24, top + 4, boxW, Component.literal(label), valColor, true);
+            int valColor = i >= 3 && amount != 0 ? INK_ACCENT : ink;
+            centered(g, col + 24, top + 4, boxW, Component.literal(label), valColor, false);
         }
 
-        well(g, 8, 134, 270, 64);
+        inset(g, 9, 134, 268, 63);
         var extent = text("extent", area.sizeX(), area.sizeY(), area.sizeZ());
         var help = text("areaHelp");
-        line(g, 16, 141, 110, extent, LIGHT, true);
+        line(g, 16, 141, 110, extent, ink, false);
         int helpW = font.width(help.getString());
-        line(g, Math.max(128, 272 - helpW), 141, 146, help, MUTED_ON_DARK, false);
-        divider(g, 14, 155, 258);
+        line(g, Math.max(128, 271 - helpW), 141, 146, help, INK_MUTED, false);
+        divider(g, 15, 154, 256);
 
-        line(g, 16, 161, 254, text(provider ? "provider" : "interface"), AQUA_LIGHT, true);
+        line(g, 16, 161, 254, text(provider ? "provider" : "interface"), INK_ACCENT, false);
         boolean installed = flag(VacuumCollector.INSTALLED);
         boolean allowed = flag(VacuumCollector.ALLOWED);
-        (installed ? GuiSprite.COMMON_ACCENT_GREEN : GuiSprite.COMMON_ACCENT_RED).draw(g, x + 16, y + 177, 3, 10);
+        (installed ? GuiSprite.COMMON_ACCENT_EMERALD : GuiSprite.COMMON_ACCENT_RED).draw(g, x + 16, y + 177, 3, 10);
         var status = text(installed ? "installed" : "absent").copy();
-        line(g, 23, 178, 96, status, installed ? GOOD_LIGHT : BAD_LIGHT, true);
+        line(g, 23, 178, 96, status, installed ? INK_GOOD : INK_BAD, false);
         int sepX = 25 + Math.min(96, font.width(status.getString()));
-        line(g, sepX, 178, 10, Component.literal("·"), MUTED_ON_DARK, true);
-        line(g, sepX + 9, 178, 270 - (sepX + 9), text(allowed ? "pass" : "deny"),
-                allowed ? GOOD_LIGHT : WARN_LIGHT, true);
+        line(g, sepX, 178, 10, Component.literal("·"), INK_MUTED, false);
+        line(g, sepX + 9, 178, 268 - (sepX + 9), text(allowed ? "pass" : "deny"),
+                allowed ? INK_GOOD : INK_WARN, false);
     }
 }

@@ -97,11 +97,10 @@ public final class WaitDisplay {
             @Override
             public void renderBackground(GuiGraphics g, int mx, int my, float t) {
                 super.renderBackground(g, mx, my, t);
-                panel(g, 8, 30, panelWidth - 16, 152);
-                well(g, 76, 188, panelWidth - 152, 16);
+                inset(g, 76, 188, panelWidth - 152, 16);
                 int curPage = 1 + page / 8;
                 int maxPage = Math.max(1, (count + 7) / 8);
-                centered(g, 76, 192, panelWidth - 152, Component.literal(curPage + "/" + maxPage), LIGHT, false);
+                centered(g, 76, 192, panelWidth - 152, Component.literal(curPage + "/" + maxPage), ink, false);
             }
         });
     }

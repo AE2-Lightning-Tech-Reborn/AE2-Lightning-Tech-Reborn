@@ -107,19 +107,19 @@ public class SmartFilterPanel extends TerminalPanel {
     @Override
     protected void init() {
         super.init();
-        search = field(116, 10, 76, query, 160);
+        search = field(116, 9, 76, query, 160);
         search.setPlaceholder(text("ruleSearch"));
-        button(194, 8, 36, 16, () -> query.isEmpty() ? text("searchGo") : Component.literal("×"), this::find);
-        button(232, 8, 24, 16, () -> Component.literal(reverse ? "↓" : "↑"),
+        button(194, 7, 36, 16, () -> query.isEmpty() ? text("searchGo") : Component.literal("×"), this::find);
+        button(232, 7, 25, 16, () -> Component.literal(reverse ? "↓" : "↑"),
                 () -> { reverse = !reverse; offset = first = 0; request(); });
 
-        button(8, 29, 60, 16, () -> text("inverse", text(data.getBoolean("inverse") ? "on" : "off")), () -> edit("inverse"))
-                .accent(() -> data.getBoolean("inverse") ? GuiSprite.COMMON_ACCENT_RED : GuiSprite.COMMON_ACCENT_GRAY);
-        button(70, 29, 75, 16, this::fuzzyLabel, () -> edit("fuzzy"))
+        button(8, 30, 60, 16, () -> text("inverse", text(data.getBoolean("inverse") ? "on" : "off")), () -> edit("inverse"))
+                .accent(() -> data.getBoolean("inverse") ? GuiSprite.COMMON_ACCENT_RED : null);
+        button(70, 30, 75, 16, this::fuzzyLabel, () -> edit("fuzzy"))
                 .accent(() -> data.getString("fuzzy").isEmpty() ? null : GuiSprite.COMMON_ACCENT_SKY);
-        button(149, 29, 63, 16, () -> text("outer", text(data.getBoolean("all") ? "and" : "or")), () -> edit("all"))
+        button(151, 30, 61, 16, () -> text("outer", text(data.getBoolean("all") ? "and" : "or")), () -> edit("all"))
                 .accent(() -> data.getBoolean("all") ? GuiSprite.COMMON_ACCENT_BLUE : null);
-        newGroup = button(214, 29, 64, 16, () -> text("newGroup"), () -> {
+        newGroup = button(214, 30, 64, 16, () -> text("newGroup"), () -> {
             group = data.getInt("free");
             query = "";
             search.setValue("");
@@ -130,18 +130,18 @@ public class SmartFilterPanel extends TerminalPanel {
             request();
         });
 
-        button(151, 51, 61, 16, () -> text("group", group + 1), () -> { collapsed = !collapsed; first = offset = 0; request(); });
-        button(214, 51, 61, 16, () -> text("inner", text(data.getBoolean("and") ? "and" : "or")), () -> edit("and"))
+        button(151, 50, 61, 16, () -> text("group", group + 1), () -> { collapsed = !collapsed; first = offset = 0; request(); });
+        button(214, 50, 64, 16, () -> text("inner", text(data.getBoolean("and") ? "and" : "or")), () -> edit("and"))
                 .accent(() -> data.getBoolean("and") ? GuiSprite.COMMON_ACCENT_BLUE : null);
-        button(151, 70, 50, 16, () -> text(fluid ? "fluid" : "itemType"), () -> { fluid = !fluid; choice = 0; })
+        button(151, 69, 51, 16, () -> text(fluid ? "fluid" : "itemType"), () -> { fluid = !fluid; choice = 0; })
                 .accent(() -> fluid ? GuiSprite.COMMON_ACCENT_SKY : null);
-        button(203, 70, 72, 16, () -> text(TYPES[kind]), () -> {
+        button(204, 69, 74, 16, () -> text(TYPES[kind]), () -> {
             kind = Math.floorMod(kind + (hasShiftDown() ? -1 : 1), TYPES.length);
             choice = 0;
         }).tip(() -> List.of(
                 tipTitle(text(TYPES[kind])),
                 tipHint(Component.literal("Shift + ").append(text("clickLeft")).append(" · ").append(text("reverseCycle")))));
-        field = field(151, 90, 124, "", 160);
+        field = field(151, 89, 126, "", 160);
         field.setPlaceholder(text("field"));
         compare = button(151, 106, 58, 16, () -> text(OPS[op]),
                 () -> op = Math.floorMod(op + (hasShiftDown() ? -1 : 1), OPS.length))
@@ -149,25 +149,25 @@ public class SmartFilterPanel extends TerminalPanel {
                         tipTitle(text(OPS[op])),
                         tipHint(Component.literal("Shift + ").append(text("clickLeft")).append(" · ").append(text("reverseCycle"))))
                         : List.of());
-        value = field(211, 108, 64, "", 192);
+        value = field(211, 108, 67, "", 192);
         value.setPlaceholder(Component.literal("—").withColor(0x6D7088));
 
-        button(151, 126, 68, 16,
+        button(151, 126, 70, 16,
                 () -> slot == -2 ? Component.literal("ME") : slot == -1 ? text("pickSample") : text("choose", slot + 1),
                 () -> choosing = true);
-        button(221, 126, 54, 16, () -> text("derive"), this::derive);
+        button(223, 126, 55, 16, () -> text("derive"), this::derive);
 
-        add = button(151, 146, 46, 16, () -> text("addNode"), () -> edit("add"))
-                .accent(() -> GuiSprite.COMMON_ACCENT_GREEN);
-        replace = button(199, 146, 36, 16, () -> text("replace"), () -> edit("replace"));
-        remove = button(237, 146, 38, 16, () -> text(confirm ? "confirm" : "removeRule"),
+        add = button(151, 146, 47, 16, () -> text("addNode"), () -> edit("add"))
+                .accent(() -> GuiSprite.COMMON_ACCENT_EMERALD);
+        replace = button(200, 146, 37, 16, () -> text("replace"), () -> edit("replace"));
+        remove = button(239, 146, 39, 16, () -> text(confirm ? "confirm" : "removeRule"),
                 () -> edit(selected < 0 ? "removeGroup" : "remove"))
                 .accent(() -> confirm ? GuiSprite.COMMON_ACCENT_RED : null)
                 .tip(() -> remove.active ? List.of(tipTitle(text(selected < 0 ? "delGroup" : "removeRule"))) : List.of());
 
-        prev = button(8, 169, 22, 16, () -> Component.literal("<"), () -> move(-1));
-        next = button(123, 169, 22, 16, () -> Component.literal(">"), () -> move(1));
-        button(151, 166, 124, 16, () -> text("newNode"), () -> {
+        prev = button(8, 168, 21, 16, () -> Component.literal("<"), () -> move(-1));
+        next = button(124, 168, 21, 16, () -> Component.literal(">"), () -> move(1));
+        button(151, 166, 127, 16, () -> text("newNode"), () -> {
             selected = -1;
             confirm = false;
             field.setValue("");
@@ -251,9 +251,12 @@ public class SmartFilterPanel extends TerminalPanel {
     }
 
     private int hoveredSample(double mx, double my) {
-        if (mx >= x + 62 && mx < x + 224 && my >= y + 79 && my < y + 151)
-            return ((int) (mx - x - 62) / 18 + 9 * ((int) (my - y - 79) / 18 + 1)) % 36;
-        if (my >= y + 58 && my < y + 76) {
+        if (mx >= x + 62 && mx < x + 224) {
+            int col = (int) (mx - x - 62) / 18;
+            if (my >= y + 79 && my < y + 133) return 9 + ((int) (my - y - 79) / 18) * 9 + col;
+            if (my >= y + 137 && my < y + 155) return col;
+        }
+        if (my >= y + 57 && my < y + 75) {
             if (mx >= x + 62 && mx < x + 140) return -1;
             if (networkSample != null && mx >= x + 145 && mx < x + 224) return -2;
         }
@@ -264,23 +267,29 @@ public class SmartFilterPanel extends TerminalPanel {
         g.pose().pushPose();
         g.pose().translate(0, 0, 250);
         GuiSprite.COMMON_DIMMER.draw(g, 0, 0, width, height);
-        GuiSprite.COMMON_FRAME.draw(g, x + 52, y + 24, 182, 136);
-        GuiSprite.COMMON_HEADER.draw(g, x + 58, y + 30, 170, 20);
-        g.renderItem(new ItemStack(ModItems.SMART_FILTER.get()), x + 61, y + 32);
-        line(g, 80, 36, 128, text("pickSample"), LIGHT, true);
-        centered(g, 210, 36, 14, Component.literal("×"), MUTED_ON_DARK, true);
-        GuiSprite.COMMON_PANEL.draw(g, x + 58, y + 54, 170, 100);
-        line(g, 83, 63, 55, text("cursor"), LIGHT, true);
-        if (networkSample != null) line(g, 166, 63, 55, Component.literal("ME"), AQUA_LIGHT, true);
+        GuiSprite.COMMON_FRAME.draw(g, x + 52, y + 26, 182, 140);
+        g.renderItem(new ItemStack(ModItems.SMART_FILTER.get()), x + 60, y + 32);
+        line(g, 79, 36, 128, text("pickSample"), ink, false);
+        centered(g, 212, 36, 14, Component.literal("×"), INK_MUTED, false);
+        rule(g, 58, 51, 170);
+        line(g, 83, 62, 55, text("cursor"), ink, false);
+        if (networkSample != null) line(g, 166, 62, 55, Component.literal("ME"), INK_ACCENT, false);
+
         int hovered = hoveredSample(mx, my);
+        drawAe2Slot(g, x + 62, y + 57, hovered == -1, false);
+        if (networkSample != null) drawAe2Slot(g, x + 145, y + 57, hovered == -2, false);
+        drawAe2InventoryGrid(g, x + 62, y + 79);
+
         ItemStack hover = ItemStack.EMPTY;
         for (int i = networkSample == null ? -1 : -2; i < 36; i++) {
-            int left = x + (i == -2 ? 145 : 62) + (i < 0 ? 0 : i % 9 * 18);
-            int top = y + (i < 0 ? 58 : 79 + (i / 9 + 3) % 4 * 18);
+            int left = x + (i == -2 ? 145 : 62) + (i < 0 ? 0 : (i % 9) * 18);
+            int top = y + (i < 0 ? 57 : i < 9 ? 137 : 79 + (i / 9 - 1) * 18);
             var item = i == -2 ? GenericStack.wrapInItemStack(networkSample, 1)
                     : i == -1 ? owner.getCarried() : minecraft.player.getInventory().getItem(i);
-            (i == hovered ? GuiSprite.COMMON_SLOT_HOVER : GuiSprite.COMMON_SLOT).draw(g, left, top, 18, 18);
-            if (i == hovered) hover = item;
+            if (i == hovered) {
+                hover = item;
+                if (i >= 0) drawSlotOverlay(g, left, top, true, false);
+            }
             if (!item.isEmpty()) g.renderItem(item, left + 1, top + 1);
         }
         if (!hover.isEmpty()) g.renderTooltip(font, hover, mx, my);
@@ -289,7 +298,7 @@ public class SmartFilterPanel extends TerminalPanel {
 
     private void tree(GuiGraphics g, int mx, int my) {
         panel(g, 8, 48, 137, 116);
-        if (groups.length == 0) centered(g, 12, 98, 129, text("treeEmpty"), MUTED_ON_DARK, false);
+        if (groups.length == 0) centered(g, 12, 98, 129, text("treeEmpty"), ink, false);
         int branch = branch(), count = childrenCount();
         List<Component> hover = null;
         for (int n = 0; n < PAGE && n + first < treeSize(); n++) {
@@ -322,9 +331,13 @@ public class SmartFilterPanel extends TerminalPanel {
                 if (active) title = title.copy().append(" · ").append(text(data.getBoolean("and") ? "and" : "or"));
             }
             boolean over = !choosing && inTree(mx, my) && my >= top && my < top + 16;
-            var rowSprite = over ? GuiSprite.COMMON_ROW_HOVER
-                    : active ? GuiSprite.COMMON_ROW_SELECTED : GuiSprite.COMMON_ROW_NORMAL;
-            rowSprite.draw(g, x + 10, top, 133, 15);
+            if (over) {
+                GuiSprite.COMMON_ROW_HOVER.draw(g, x + 10, top, 133, 15);
+            } else if (active) {
+                GuiSprite.COMMON_ROW_SELECTED.draw(g, x + 10, top, 133, 15);
+            } else {
+                drawAe2Inset(g, x + 10, top, 133, 15);
+            }
             GuiSprite bar = leaf
                     ? (active ? GuiSprite.COMMON_ACCENT_EMERALD : GuiSprite.COMMON_ACCENT_SKY)
                     : (active ? GuiSprite.COMMON_ACCENT_BLUE : GuiSprite.COMMON_ACCENT_GRAY);
@@ -333,8 +346,8 @@ public class SmartFilterPanel extends TerminalPanel {
             String label = title.getString();
             int avail = x + 140 - left;
             if (font.width(label) > avail) label = font.plainSubstrByWidth(label, Math.max(0, avail - font.width("…"))) + "…";
-            int textColor = (over || active) ? 0xff102840 : LIGHT;
-            g.drawString(font, label, left, top + 4, textColor, !(over || active));
+            int textColor = (over || active) ? 0xff102840 : ink;
+            g.drawString(font, label, left, top + 4, textColor, false);
             if (over) {
                 if (leaf) {
                     var row = rows.getCompound(child - offset);
@@ -483,36 +496,37 @@ public class SmartFilterPanel extends TerminalPanel {
     @Override
     public void renderBackground(GuiGraphics g, int mx, int my, float t) {
         super.renderBackground(g, mx, my, t);
-        panel(g, 148, 48, 130, 137);
-        well(g, 32, 169, 89, 16);
-        centered(g, 32, 173, 89,
+        GuiSprite.COMMON_SEPARATOR_V.draw(g, x + 147, y + 48, 2, 135);
+        inset(g, 31, 168, 91, 16);
+        centered(g, 31, 172, 91,
                 Component.literal((1 + first / PAGE) + "/" + Math.max(1, (treeSize() + PAGE - 1) / PAGE) + " · ")
                         .append(text("nodes", data.getInt("total"))),
-                LIGHT, false);
+                ink, false);
 
-        well(g, 8, 189, 270, 20);
+        rule(g, 8, 186, panelWidth - 16);
         boolean slotHover = !choosing && mx >= x + 10 && mx < x + 28 && my >= y + 190 && my < y + 208;
-        (slotHover ? GuiSprite.COMMON_SLOT_HOVER : GuiSprite.COMMON_SLOT).draw(g, x + 10, y + 190, 18, 18);
+        drawAe2Slot(g, x + 10, y + 190, slotHover, false);
         if (!stack().isEmpty()) g.renderItem(stack(), x + 11, y + 191);
 
+        inset(g, 31, 190, 247, 18);
         if (confirm) {
-            line(g, 32, 195, 242, text(data.getInt("matches") == data.getInt("total") || selected >= 0 ? "emptyRule" : "groupWarn"),
-                    WARN_LIGHT, true);
+            line(g, 36, 195, 238, text(data.getInt("matches") == data.getInt("total") || selected >= 0 ? "emptyRule" : "groupWarn"),
+                    INK_WARN, false);
         } else if (!tagHint.isEmpty() && field.isFocused()) {
-            line(g, 32, 195, 242, Component.literal(tagHint), AQUA_LIGHT, true);
+            line(g, 36, 195, 238, Component.literal(tagHint), INK_ACCENT, false);
         } else if (kind == 1 && field.isFocused()) {
-            line(g, 32, 195, 242, text("wild"), MUTED_ON_DARK, true);
+            line(g, 36, 195, 238, text("wild"), INK_MUTED, false);
         } else if (!preview.isEmpty()) {
             var result = text(preview).copy();
             int color = switch (preview) {
-                case "allow" -> GOOD_LIGHT;
-                case "reject", "invalid" -> BAD_LIGHT;
-                default -> MUTED_ON_DARK;
+                case "allow" -> INK_GOOD;
+                case "reject", "invalid" -> INK_BAD;
+                default -> INK_MUTED;
             };
             if (data.contains("hit") && !preview.equals("invalid")) {
                 result.append(" · ").append(text(data.getBoolean("hit") ? "hit" : "miss"));
             }
-            line(g, 32, 195, 242, result, color, true);
+            line(g, 36, 195, 238, result, color, false);
         }
     }
 
