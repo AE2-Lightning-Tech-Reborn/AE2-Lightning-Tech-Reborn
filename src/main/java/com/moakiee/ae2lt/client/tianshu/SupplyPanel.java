@@ -117,41 +117,41 @@ public final class SupplyPanel extends TerminalPanel {
         tabButton(183, 7, 73, () -> text("xpRules"), () -> xp, () -> { if (!xp) switchRules(); }).active = !xp;
 
         if (xp) {
-            low = field(10, 102, 84, draft.low(), 5);
-            target = field(101, 102, 84, draft.target(), 5);
-            high = field(192, 102, 84, draft.high(), 5);
+            low = field(9, 102, 86, draft.low(), 5);
+            target = field(100, 102, 86, draft.target(), 5);
+            high = field(191, 102, 86, draft.high(), 5);
             for (var box : List.of(low, target, high)) {
                 box.setFilter(value -> value.chars().allMatch(ch -> ch >= '0' && ch <= '9'));
             }
-            pullBox = toggleBox(10, 123, 126, 1, "pull");
+            pullBox = toggleBox(9, 123, 86, 1, "pull");
             widgetTip(pullBox, () -> List.of(
                     tipTitle(text("pull")),
                     tipInfo(text("xpPull", low.getValue(), target.getValue()))));
-            putBox = toggleBox(146, 123, 126, 2, "put");
+            putBox = toggleBox(191, 123, 86, 2, "put");
             widgetTip(putBox, () -> List.of(
                     tipTitle(text("put")),
                     tipInfo(text("xpPut", high.getValue(), target.getValue()))));
-            master = button(9, 201, 88, 16, () -> text(data.getBoolean("active") ? "pause" : "enable"),
+            master = button(9, 201, 86, 16, () -> text(data.getBoolean("active") ? "pause" : "enable"),
                     () -> edit(data.getBoolean("active") ? "pause" : "enable"))
                     .accent(() -> data.getBoolean("active") ? GuiSprite.COMMON_ACCENT_EMERALD : null);
             resume = button(100, 201, 86, 16, () -> text("resume"), () -> edit("resume"))
                     .accent(() -> GuiSprite.COMMON_ACCENT_AMBER);
-            save = button(189, 201, 88, 16, () -> text(dirtyXp() ? "saveXP" : "saved"), () -> edit("xp"))
+            save = button(191, 201, 86, 16, () -> text(dirtyXp() ? "saveXP" : "saved"), () -> edit("xp"))
                     .accent(() -> dirtyXp() && validXp() ? GuiSprite.COMMON_ACCENT_BLUE : null);
             master.active = save.active = resume.active = resume.visible = false;
             return;
         }
 
-        low = field(10, 127, 84, draft.low(), 5);
-        target = field(101, 127, 84, draft.target(), 5);
-        high = field(192, 127, 84, draft.high(), 5);
+        low = field(9, 127, 86, draft.low(), 5);
+        target = field(100, 127, 86, draft.target(), 5);
+        high = field(191, 127, 86, draft.high(), 5);
         for (var box : List.of(low, target, high)) {
             box.setFilter(value -> value.chars().allMatch(ch -> ch >= '0' && ch <= '9'));
         }
-        pullBox = toggleBox(10, 145, 64, 1, "pull");
-        putBox = toggleBox(78, 145, 64, 2, "put");
-        craftBox = toggleBox(146, 145, 64, 4, "craft");
-        barBox = toggleBox(214, 145, 64, 8, "bar");
+        pullBox = toggleBox(9, 145, 65, 1, "pull");
+        putBox = toggleBox(77, 145, 65, 2, "put");
+        craftBox = toggleBox(145, 145, 65, 4, "craft");
+        barBox = toggleBox(213, 145, 64, 8, "bar");
 
         action(9, 164, 65, "item");
         button(77, 164, 65, 16,
@@ -164,11 +164,11 @@ public final class SupplyPanel extends TerminalPanel {
         prevPage = button(181, 35, 19, 16, () -> Component.literal("<"), () -> page(-1));
         nextPage = button(254, 35, 19, 16, () -> Component.literal(">"), () -> page(1));
 
-        master = button(9, 201, 88, 16, () -> text(data.getBoolean("active") ? "pause" : "enable"),
+        master = button(9, 201, 86, 16, () -> text(data.getBoolean("active") ? "pause" : "enable"),
                 () -> edit(data.getBoolean("active") ? "pause" : "enable"))
                 .accent(() -> data.getBoolean("active") ? GuiSprite.COMMON_ACCENT_EMERALD : null);
         action(100, 201, 86, "lock");
-        button(189, 201, 88, 16, () -> text(data.getBoolean("bulkHeld") ? "bulkResume" : "clearBulk"),
+        button(191, 201, 86, 16, () -> text(data.getBoolean("bulkHeld") ? "bulkResume" : "clearBulk"),
                 () -> edit(data.getBoolean("bulkHeld") ? "bulkResume" : "clearBulk"))
                 .accent(() -> data.getBoolean("bulkHeld") ? GuiSprite.COMMON_ACCENT_AMBER
                         : data.getBoolean("bulk") ? GuiSprite.COMMON_ACCENT_BLUE : null);
@@ -295,9 +295,9 @@ public final class SupplyPanel extends TerminalPanel {
             else line(g, 42, 65, 230, text("quote", delta, delta * LiquidExperience.MB),
                     delta == 0 ? INK_MUTED : INK_GOOD, false);
 
-            line(g, 10, 90, 84, text("xpLow"), ink, false);
-            line(g, 101, 90, 84, text("xpGoal"), ink, false);
-            line(g, 192, 90, 84, text("xpHigh"), ink, false);
+            line(g, 9, 90, 86, text("xpLow"), ink, false);
+            line(g, 100, 90, 86, text("xpGoal"), ink, false);
+            line(g, 191, 90, 86, text("xpHigh"), ink, false);
 
             inset(g, 9, 146, 268, 42);
             boolean pullOn = (flags & 1) != 0;
@@ -366,9 +366,9 @@ public final class SupplyPanel extends TerminalPanel {
         }
 
         rule(g, 8, 111, panelWidth - 16);
-        line(g, 10, 116, 84, text("low"), ink, false);
-        line(g, 101, 116, 84, text("target"), ink, false);
-        line(g, 192, 116, 84, text("high"), ink, false);
+        line(g, 9, 116, 86, text("low"), ink, false);
+        line(g, 100, 116, 86, text("target"), ink, false);
+        line(g, 191, 116, 86, text("high"), ink, false);
 
         inset(g, 9, 184, 268, 13);
         if (slot == -2 && networkSample != null) {

@@ -115,7 +115,7 @@ public class SmartFilterPanel extends TerminalPanel {
         button(232, 7, 25, 16, () -> Component.literal(reverse ? "↓" : "↑"),
                 () -> { reverse = !reverse; offset = first = 0; request(); });
 
-        inverseBox = checkbox(10, 32, 58, text("inverse"), data.getBoolean("inverse"), () -> edit("inverse"));
+        inverseBox = checkbox(8, 32, 60, text("inverse"), data.getBoolean("inverse"), () -> edit("inverse"));
         button(70, 30, 75, 16, this::fuzzyLabel, () -> edit("fuzzy"))
                 .accent(() -> data.getString("fuzzy").isEmpty() ? null : GuiSprite.COMMON_ACCENT_SKY);
         button(151, 30, 61, 16, () -> text("outer", text(data.getBoolean("all") ? "and" : "or")), () -> edit("all"))
@@ -166,8 +166,8 @@ public class SmartFilterPanel extends TerminalPanel {
                 .accent(() -> confirm ? GuiSprite.COMMON_ACCENT_RED : null)
                 .tip(() -> remove.active ? List.of(tipTitle(text(selected < 0 ? "delGroup" : "removeRule"))) : List.of());
 
-        prev = button(8, 168, 21, 16, () -> Component.literal("<"), () -> move(-1));
-        next = button(124, 168, 21, 16, () -> Component.literal(">"), () -> move(1));
+        prev = button(8, 166, 21, 16, () -> Component.literal("<"), () -> move(-1));
+        next = button(124, 166, 21, 16, () -> Component.literal(">"), () -> move(1));
         button(151, 166, 127, 16, () -> text("newNode"), () -> {
             selected = -1;
             confirm = false;
@@ -232,7 +232,7 @@ public class SmartFilterPanel extends TerminalPanel {
             }
             return true;
         }
-        if (mx >= x + 10 && mx < x + 28 && my >= y + 190 && my < y + 208) { choosing = true; return true; }
+        if (mx >= x + 8 && mx < x + 26 && my >= y + 190 && my < y + 208) { choosing = true; return true; }
         if (!inTree(mx, my)) return super.mouseClicked(mx, my, button);
         if (!ready()) return true;
         int index = first + ((int) my - y - 49) / 16;
@@ -498,26 +498,26 @@ public class SmartFilterPanel extends TerminalPanel {
     @Override
     public void renderBackground(GuiGraphics g, int mx, int my, float t) {
         super.renderBackground(g, mx, my, t);
-        GuiSprite.COMMON_SEPARATOR_V.draw(g, x + 147, y + 48, 2, 135);
-        inset(g, 31, 168, 91, 16);
-        centered(g, 31, 172, 91,
+        GuiSprite.COMMON_SEPARATOR_V.draw(g, x + 147, y + 48, 2, 134);
+        inset(g, 31, 166, 91, 16);
+        centered(g, 31, 170, 91,
                 Component.literal((1 + first / PAGE) + "/" + Math.max(1, (treeSize() + PAGE - 1) / PAGE) + " · ")
                         .append(text("nodes", data.getInt("total"))),
                 ink, false);
 
-        rule(g, 8, 186, panelWidth - 16);
-        boolean slotHover = !choosing && mx >= x + 10 && mx < x + 28 && my >= y + 190 && my < y + 208;
-        drawAe2Slot(g, x + 10, y + 190, slotHover, false);
-        if (!stack().isEmpty()) g.renderItem(stack(), x + 11, y + 191);
+        rule(g, 8, 185, panelWidth - 16);
+        boolean slotHover = !choosing && mx >= x + 8 && mx < x + 26 && my >= y + 190 && my < y + 208;
+        drawAe2Slot(g, x + 8, y + 190, slotHover, false);
+        if (!stack().isEmpty()) g.renderItem(stack(), x + 9, y + 191);
 
-        inset(g, 31, 190, 247, 18);
+        inset(g, 29, 190, 249, 18);
         if (confirm) {
-            line(g, 36, 195, 238, text(data.getInt("matches") == data.getInt("total") || selected >= 0 ? "emptyRule" : "groupWarn"),
+            line(g, 34, 195, 240, text(data.getInt("matches") == data.getInt("total") || selected >= 0 ? "emptyRule" : "groupWarn"),
                     INK_WARN, false);
         } else if (!tagHint.isEmpty() && field.isFocused()) {
-            line(g, 36, 195, 238, Component.literal(tagHint), INK_ACCENT, false);
+            line(g, 34, 195, 240, Component.literal(tagHint), INK_ACCENT, false);
         } else if (kind == 1 && field.isFocused()) {
-            line(g, 36, 195, 238, text("wild"), INK_MUTED, false);
+            line(g, 34, 195, 240, text("wild"), INK_MUTED, false);
         } else if (!preview.isEmpty()) {
             var result = text(preview).copy();
             int color = switch (preview) {
@@ -528,7 +528,7 @@ public class SmartFilterPanel extends TerminalPanel {
             if (data.contains("hit") && !preview.equals("invalid")) {
                 result.append(" · ").append(text(data.getBoolean("hit") ? "hit" : "miss"));
             }
-            line(g, 36, 195, 238, result, color, false);
+            line(g, 34, 195, 240, result, color, false);
         }
     }
 
@@ -537,7 +537,7 @@ public class SmartFilterPanel extends TerminalPanel {
         super.render(g, mx, my, t);
         tree(g, mx, my);
         if (choosing) drawSamples(g, mx, my);
-        else if (mx >= x + 10 && mx < x + 28 && my >= y + 190 && my < y + 208) {
+        else if (mx >= x + 8 && mx < x + 26 && my >= y + 190 && my < y + 208) {
             var item = stack();
             var lines = new ArrayList<Component>(3);
             lines.add(tipTitle(item.isEmpty() ? text("pickSample") : item.getHoverName()));

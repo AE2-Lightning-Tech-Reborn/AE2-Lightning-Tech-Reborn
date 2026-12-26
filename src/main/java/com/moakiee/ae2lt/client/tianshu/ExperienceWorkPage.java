@@ -115,7 +115,7 @@ final class ExperienceWorkPage {
             for (var b : buttons) b.active = b.visible = false;
             return;
         }
-        target.move(new Point(x + colX[0], y + 52));
+        target.move(new Point(x + colX[0], y + 51));
         if (target.getTooltipArea().getWidth() != colW[0]) {
             target.resize(colW[0], 12);
         }
@@ -125,10 +125,10 @@ final class ExperienceWorkPage {
             b.active = !state.isEmpty();
             if (i < 6) {
                 int col = i % 3;
-                place(b, colX[col], 24 + (i / 3) * 14, colW[col]);
+                place(b, colX[col], 23 + (i / 3) * 14, colW[col]);
             } else {
                 int col = i - 5;
-                place(b, colX[col], 52, colW[col]);
+                place(b, colX[col], 51, colW[col]);
                 b.active &= level() >= 0 && level() <= ExperienceBalance.MAX_LEVEL;
             }
         }
@@ -137,6 +137,7 @@ final class ExperienceWorkPage {
     private void place(Control b, int dx, int dy, int w) {
         b.setPosition(x + dx, y + dy);
         b.setWidth(w);
+        b.setHeight(12);
     }
 
     AETextField focused() {

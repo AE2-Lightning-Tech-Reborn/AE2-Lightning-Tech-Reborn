@@ -61,12 +61,12 @@ public final class VacuumPanel extends TerminalPanel {
                         tipTitle(text("resetArea")),
                         tipMuted(text("extent", VacuumArea.DEFAULT.sizeX(), VacuumArea.DEFAULT.sizeY(), VacuumArea.DEFAULT.sizeZ()))));
 
-        itemsBox = checkbox(12, 33, 80, text("items"), flag(VacuumCollector.ITEMS),
+        itemsBox = checkbox(9, 33, 84, text("items"), flag(VacuumCollector.ITEMS),
                 () -> send.accept(VacuumCollector.ITEMS));
         widgetTip(itemsBox, () -> List.of(
                 tipTitle(text("items")),
                 tipInfo(text(provider ? "provider" : "interface"))));
-        xpBox = checkbox(100, 33, 80, text("xp"), flag(VacuumCollector.EXPERIENCE),
+        xpBox = checkbox(99, 33, 84, text("xp"), flag(VacuumCollector.EXPERIENCE),
                 () -> send.accept(VacuumCollector.EXPERIENCE));
         widgetTip(xpBox, () -> List.of(
                 tipTitle(text("xp")),
@@ -136,7 +136,7 @@ public final class VacuumPanel extends TerminalPanel {
     @Override
     public void renderBackground(GuiGraphics g, int mx, int my, float t) {
         super.renderBackground(g, mx, my, t);
-        line(g, 14, 53, 120, text("sizeAxis"), ink, false);
+        line(g, 9, 53, 120, text("sizeAxis"), ink, false);
         line(g, 154, 53, 120, text("offsetAxis"), ink, false);
         GuiSprite.COMMON_SEPARATOR_V.draw(g, x + 145, y + 53, 2, 72);
 
