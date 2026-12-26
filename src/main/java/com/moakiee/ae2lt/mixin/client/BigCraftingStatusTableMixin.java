@@ -26,7 +26,7 @@ public abstract class BigCraftingStatusTableMixin {
     private void ae2lt$description(
             CraftingStatusEntry e, CallbackInfoReturnable<List<Component>> cir) {
         var lines = ae2lt$lines(e, false);
-        if (lines != null) cir.setReturnValue(lines);
+        if (lines != null) cir.setReturnValue(com.moakiee.ae2lt.client.tianshu.WaitDisplay.lines(e,lines,false));
     }
 
     @Inject(
@@ -36,7 +36,21 @@ public abstract class BigCraftingStatusTableMixin {
             cancellable = true)
     private void ae2lt$tooltip(CraftingStatusEntry e, CallbackInfoReturnable<List<Component>> cir) {
         var lines = ae2lt$lines(e, true);
-        if (lines != null) cir.setReturnValue(lines);
+        if (lines != null) cir.setReturnValue(com.moakiee.ae2lt.client.tianshu.WaitDisplay.lines(e,lines,true));
+    }
+
+    @Inject(method = "getEntryDescription(Lappeng/menu/me/crafting/CraftingStatusEntry;)Ljava/util/List;",
+            at = @At("RETURN"), cancellable = true)
+    private void ae2lt$normalWait(CraftingStatusEntry e, CallbackInfoReturnable<List<Component>> cir) {
+        if (((BigStatusEntry)e).ae2lt$amounts() == null)
+            cir.setReturnValue(com.moakiee.ae2lt.client.tianshu.WaitDisplay.lines(e,cir.getReturnValue(),false));
+    }
+
+    @Inject(method = "getEntryTooltip(Lappeng/menu/me/crafting/CraftingStatusEntry;)Ljava/util/List;",
+            at = @At("RETURN"), cancellable = true)
+    private void ae2lt$normalTip(CraftingStatusEntry e, CallbackInfoReturnable<List<Component>> cir) {
+        if (((BigStatusEntry)e).ae2lt$amounts() == null)
+            cir.setReturnValue(com.moakiee.ae2lt.client.tianshu.WaitDisplay.lines(e,cir.getReturnValue(),true));
     }
 
     @Unique
