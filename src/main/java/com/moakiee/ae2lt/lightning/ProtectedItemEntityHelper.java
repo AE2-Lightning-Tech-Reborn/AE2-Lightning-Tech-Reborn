@@ -1,21 +1,34 @@
 package com.moakiee.ae2lt.lightning;
 
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Ingredient;
 
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModItems;
+import com.moakiee.ae2lt.registry.ModRecipeTypes;
 
 public final class ProtectedItemEntityHelper {
     private static final String PROTECT_UNTIL_TAG = "ae2lt.lightning_transform.protect_until";
     private static final String NO_TRANSFORM_UNTIL_TAG = "ae2lt.lightning_transform.no_transform_until";
     private static final String TRANSFORM_LOCK_UNTIL_TAG = "ae2lt.lightning_transform.lock_until";
 
+    private static final TagKey<Item> FIREPROOF_ITEMS = TagKey.create(
+            Registries.ITEM, Identifier.fromNamespaceAndPath("ae2lt", "lightning_fireproof"));
+    private static volatile RecipeProtection recipeProtection;
     private static volatile Set<Item> fireproofItems;
 
     private static Set<Item> getFireproofItems() {
@@ -36,10 +49,49 @@ public final class ProtectedItemEntityHelper {
     }
 
     public static boolean isFireproofItem(ItemEntity itemEntity) {
-        return getFireproofItems().contains(itemEntity.getItem().getItem())
-                || itemEntity.getItem().is(net.minecraft.tags.TagKey.create(
-                        net.minecraft.core.registries.Registries.ITEM,
-                        net.minecraft.resources.Identifier.fromNamespaceAndPath("ae2lt", "lightning_fireproof")));
+        var stack = itemEntity.getItem();
+        return getFireproofItems().contains(stack.getItem())
+                || stack.is(FIREPROOF_ITEMS)
+                || (itemEntity.level() instanceof ServerLevel level && protectionFor(level).matches(stack));
+    }
+
+    // The server replaces this recipe snapshot on reload. Keep counts and transform locks
+    // out of damage protection so partial inputs survive and outputs can transform again.
+    private static RecipeProtection protectionFor(ServerLevel level) {
+        var source = level.recipeAccess().recipeMap();
+        var cached = recipeProtection;
+        if (cached != null && cached.source().refersTo(source)) {
+            return cached;
+        }
+
+        var inputs = new ArrayList<Ingredient>();
+        var outputs = new ArrayList<ItemStack>();
+        for (var holder : source.byType(ModRecipeTypes.LIGHTNING_TRANSFORM_TYPE.get())) {
+            var recipe = holder.value();
+            for (var input : recipe.inputs()) {
+                inputs.add(input.ingredient());
+            }
+            outputs.add(recipe.getResultItem(level.registryAccess()));
+        }
+        var protection = new RecipeProtection(new WeakReference<>(source), List.copyOf(inputs), List.copyOf(outputs));
+        recipeProtection = protection;
+        return protection;
+    }
+
+    private record RecipeProtection(WeakReference<Object> source, List<Ingredient> inputs, List<ItemStack> outputs) {
+        boolean matches(ItemStack stack) {
+            for (var output : outputs) {
+                if (ItemStack.isSameItemSameComponents(stack, output)) {
+                    return true;
+                }
+            }
+            for (var input : inputs) {
+                if (input.test(stack)) {
+                    return true;
+                }
+            }
+            return false;
+        }
     }
 
     private ProtectedItemEntityHelper() {

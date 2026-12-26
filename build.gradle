@@ -145,6 +145,7 @@ sourceSets {
                 'com/moakiee/ae2lt/block/OverloadAlloyAnvilGameTests.java',
                 'com/moakiee/ae2lt/debug/TianshuCraftingGameTests.java',
                 'com/moakiee/ae2lt/debug/OverloadProcessingRecipeSyncGameTests.java',
+                'com/moakiee/ae2lt/lightning/LightningProtectionGameTests.java',
                 'com/moakiee/ae2lt/debug/PhaseLockCreativeRecoveryGameTests.java',
                 'com/moakiee/ae2lt/debug/TianshuWirelessChargingGameTests.java',
                 'com/moakiee/ae2lt/debug/TianshuWorkCraftingGameTests.java',

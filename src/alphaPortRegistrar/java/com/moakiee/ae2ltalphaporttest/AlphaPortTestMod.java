@@ -18,6 +18,10 @@ public final class AlphaPortTestMod {
     private static final DeferredRegister<Consumer<GameTestHelper>> FUNCTIONS = DeferredRegister.create(BuiltInRegistries.TEST_FUNCTION, MODID);
     private static final List<Spec> TESTS = new ArrayList<>();
     static {
+        add("lightning_recipe_protection", "lightning", 100,
+                com.moakiee.ae2lt.lightning.LightningProtectionGameTests::protectsRecipeInputsAndOutputs);
+        add("lightning_protection_cooldown", "lightning", 100,
+                com.moakiee.ae2lt.lightning.LightningProtectionGameTests::protectionOutlastsTransformLock);
         add("adjacent_single", "ordered", 160, ProviderOrderedInputGameTests::adjacentSingle);
         add("adjacent_batch", "ordered", 160, ProviderOrderedInputGameTests::adjacentBatch);
         add("wireless_single", "ordered", 160, ProviderOrderedInputGameTests::wirelessSingle);
