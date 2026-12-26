@@ -48,14 +48,16 @@ public final class SmartFilterItem extends Item implements ImportFilter, appeng.
                                 net.minecraft.world.item.TooltipFlag flag) {
         var doc = document(stack);
         if (doc.getInt("version") != 1 || !(doc.get("rules") instanceof ListTag rules)) {
-            tooltip.add(net.minecraft.network.chat.Component.translatable("ae2lt.panel.invalid").withColor(0xFF9E94));
+            tooltip.add(net.minecraft.network.chat.Component.translatable("ae2lt.panel.invalid")
+                    .withStyle(net.minecraft.ChatFormatting.RED));
         } else if (rules.isEmpty()) {
-            tooltip.add(net.minecraft.network.chat.Component.translatable("ae2lt.panel.allowAll").withColor(0x76E6DF));
+            tooltip.add(net.minecraft.network.chat.Component.translatable("ae2lt.panel.allowAll")
+                    .withStyle(net.minecraft.ChatFormatting.AQUA));
         } else {
             var groups = new HashSet<Integer>();
             for (var entry : rules) if (entry instanceof CompoundTag row) groups.add(row.getInt("group"));
             tooltip.add(net.minecraft.network.chat.Component.translatable("ae2lt.panel.ruleSummary", groups.size(), rules.size())
-                    .withColor(0x87F4BC));
+                    .withStyle(net.minecraft.ChatFormatting.GREEN));
             boolean inverse = doc.getBoolean("inverse");
             String fuzzy = doc.getString("fuzzy");
             var match = fuzzy.isEmpty() ? net.minecraft.network.chat.Component.translatable("ae2lt.panel.exact")
@@ -63,11 +65,12 @@ public final class SmartFilterItem extends Item implements ImportFilter, appeng.
                     : net.minecraft.network.chat.Component.literal("≈ " + fuzzy.replace("PERCENT_", "") + "%");
             tooltip.add(net.minecraft.network.chat.Component.translatable("ae2lt.panel.inverse",
                             net.minecraft.network.chat.Component.translatable(inverse ? "ae2lt.panel.on" : "ae2lt.panel.off"))
-                    .append(" · ").append(match).withColor(inverse ? 0xFFD187 : 0xB8B8C8));
+                    .append(" · ").append(match)
+                    .withStyle(inverse ? net.minecraft.ChatFormatting.GOLD : net.minecraft.ChatFormatting.GRAY));
         }
         tooltip.add(net.minecraft.network.chat.Component.translatable("ae2lt.panel.clickRight")
                 .append(" · ").append(net.minecraft.network.chat.Component.translatable("ae2lt.panel.openFilter"))
-                .withColor(0x9BB5D6));
+                .withStyle(net.minecraft.ChatFormatting.GRAY));
     }
 
     public static CompoundTag document(ItemStack stack) {

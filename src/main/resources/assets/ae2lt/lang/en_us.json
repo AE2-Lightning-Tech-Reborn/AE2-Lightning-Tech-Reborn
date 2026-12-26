@@ -2548,7 +2548,6 @@
   "ae2lt.panel.high": "High",
   "ae2lt.panel.pause": "Pause all",
   "ae2lt.panel.enable": "Enable auto",
-  "ae2lt.panel.levelModifiers": "Shift ×5 · Ctrl ×10\nShift+Ctrl ×50",
   "ae2lt.panel.storeLevels": "Store %s",
   "ae2lt.panel.allIn": "Store all",
   "ae2lt.panel.takeLevels": "Take %s",

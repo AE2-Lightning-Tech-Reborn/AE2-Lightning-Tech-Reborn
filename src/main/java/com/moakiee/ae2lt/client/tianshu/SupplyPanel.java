@@ -264,23 +264,23 @@ public final class SupplyPanel extends TerminalPanel {
         var player = minecraft.player;
         if (xp) {
             inset(g, 9, 32, 268, 48);
-            drawAe2Slot(g, x + 15, y + 47, false, false);
-            g.renderItem(new ItemStack(Items.EXPERIENCE_BOTTLE), x + 16, y + 48);
+            drawAe2Slot(g, x + 17, y + 47, false, false);
+            g.renderItem(new ItemStack(Items.EXPERIENCE_BOTTLE), x + 18, y + 48);
             int level = player.experienceLevel;
             long points = ExperienceBalance.points(level, player.experienceProgress);
             var summary = level < 0 || level > ExperienceBalance.MAX_LEVEL
                     ? Component.literal(level + " Lv · " + points + " XP")
                     : text("points", level, points - ExperienceBalance.start(level), ExperienceBalance.capacity(level), points);
-            line(g, 40, 37, 232, summary, ink, false);
-            line(g, 40, 51, 232, text("liquid", data.getLong("network")), INK_ACCENT, false);
+            line(g, 42, 39, 230, summary, ink, false);
+            line(g, 42, 52, 230, text("liquid", data.getLong("network")), INK_ACCENT, false);
             long min = -Math.max(0, data.getLong("deposit")) / LiquidExperience.MB;
             long max = Math.max(0, data.getLong("network")) / LiquidExperience.MB;
             long delta = Math.clamp(data.getLong("autoXp"), min, max);
-            if (!ready()) line(g, 40, 65, 232, text("offline"), INK_BAD, false);
-            else if (data.getBoolean("hold")) line(g, 40, 65, 232, text("held"), INK_WARN, false);
-            else if (dirtyXp()) line(g, 40, 65, 232, text(validXp() ? "unsavedXP" : "thresholds"),
+            if (!ready()) line(g, 42, 65, 230, text("offline"), INK_BAD, false);
+            else if (data.getBoolean("hold")) line(g, 42, 65, 230, text("held"), INK_WARN, false);
+            else if (dirtyXp()) line(g, 42, 65, 230, text(validXp() ? "unsavedXP" : "thresholds"),
                     validXp() ? INK_WARN : INK_BAD, false);
-            else line(g, 40, 65, 232, text("quote", delta, delta * LiquidExperience.MB),
+            else line(g, 42, 65, 230, text("quote", delta, delta * LiquidExperience.MB),
                     delta == 0 ? INK_MUTED : INK_GOOD, false);
 
             line(g, 10, 90, 84, text("xpLow"), ink, false);

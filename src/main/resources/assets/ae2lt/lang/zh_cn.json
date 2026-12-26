@@ -2548,7 +2548,6 @@
   "ae2lt.panel.high": "上限",
   "ae2lt.panel.pause": "暂停全部",
   "ae2lt.panel.enable": "启用自动",
-  "ae2lt.panel.levelModifiers": "Shift ×5 · Ctrl ×10\nShift+Ctrl ×50",
   "ae2lt.panel.storeLevels": "存 %s 级",
   "ae2lt.panel.allIn": "全部存入",
   "ae2lt.panel.takeLevels": "取 %s 级",

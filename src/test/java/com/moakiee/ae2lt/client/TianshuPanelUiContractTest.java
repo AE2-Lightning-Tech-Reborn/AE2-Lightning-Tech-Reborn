@@ -1,12 +1,15 @@
 package com.moakiee.ae2lt.client;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.image.BufferedImage;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
 final class TianshuPanelUiContractTest {
@@ -48,5 +51,18 @@ final class TianshuPanelUiContractTest {
         assertTrue(button.contains("AppEng.makeId(\"button_highlighted\")"));
         assertTrue(button.contains("AppEng.makeId(\"button_disabled\")"));
         assertTrue(button.contains("AE2Button.renderButtonText("));
+    }
+
+    @Test
+    void commonSlotAndRowSpritesMatchAe2Palette() throws Exception {
+        BufferedImage slot = ImageIO.read(Path.of("src/main/resources/assets/ae2lt/textures/gui/sprites/common/slot.png").toFile());
+        assertEquals(0xFFADB0C4, slot.getRGB(9, 9), "common/slot.png interior must match AE2 #ADB0C4");
+        assertEquals(0xFF696D88, slot.getRGB(0, 0), "common/slot.png top-left border must match AE2 #696D88");
+
+        BufferedImage selected = ImageIO.read(Path.of("src/main/resources/assets/ae2lt/textures/gui/sprites/common/slot_selected.png").toFile());
+        assertEquals(0xFF9CD3FF, selected.getRGB(10, 10), "common/slot_selected.png interior must match AE2 #9CD3FF");
+
+        BufferedImage rowHover = ImageIO.read(Path.of("src/main/resources/assets/ae2lt/textures/gui/sprites/common/row_hover.png").toFile());
+        assertEquals(0xFFA9D6FA, rowHover.getRGB(16, 10), "common/row_hover.png must match AE2 sky highlight");
     }
 }

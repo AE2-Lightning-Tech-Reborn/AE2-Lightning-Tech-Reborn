@@ -206,7 +206,7 @@ final class ExperienceWorkPage {
             var quote = amount > 0 ? tipGood(text("quote", amount, amount * LiquidExperience.MB))
                     : amount < 0 ? tipInfo(text("quote", amount, amount * LiquidExperience.MB))
                     : tipMuted(text("quote", amount, amount * LiquidExperience.MB));
-            var lines = new ArrayList<Component>(6);
+            var lines = new ArrayList<Component>(5);
             lines.add(title);
             lines.add(quote);
             if (compact) {
@@ -215,11 +215,6 @@ final class ExperienceWorkPage {
             }
             var last = result();
             if (last != null) lines.add(last);
-            if (ExperienceBalance.levelDelta(action, keys) != 0) {
-                for (String part : text("levelModifiers").getString().split("\n")) {
-                    lines.add(tipHint(Component.literal(part)));
-                }
-            }
             return lines;
         }
     }

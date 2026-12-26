@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -39,15 +40,6 @@ public abstract class TerminalPanel extends Screen {
     private static final int TINT_AE2_INSET = 0xffb6b9ce;
     private static final int BORDER_INSET = 0xff696d88;
 
-    /** Standard Minecraft tooltip colors (readable soft tones on dark tooltip backdrop). */
-    public static final int TIP_TITLE = 0xFFFFFF;
-    public static final int TIP_INFO = 0x76E6DF;
-    public static final int TIP_GOOD = 0x87F4BC;
-    public static final int TIP_WARN = 0xFFD187;
-    public static final int TIP_ERROR = 0xFF9E94;
-    public static final int TIP_MUTED = 0xB8B8C8;
-    public static final int TIP_HINT = 0x9BB5D6;
-
     private final List<PanelButton> panelButtons = new ArrayList<>();
     private ItemStack headerIcon = ItemStack.EMPTY;
 
@@ -73,31 +65,31 @@ public abstract class TerminalPanel extends Screen {
     }
 
     public static Component tipTitle(Component title) {
-        return title.copy().withColor(TIP_TITLE);
+        return title.copy().withStyle(ChatFormatting.WHITE);
     }
 
     public static Component tipInfo(Component line) {
-        return line.copy().withColor(TIP_INFO);
+        return line.copy().withStyle(ChatFormatting.AQUA);
     }
 
     public static Component tipGood(Component line) {
-        return line.copy().withColor(TIP_GOOD);
+        return line.copy().withStyle(ChatFormatting.GREEN);
     }
 
     public static Component tipWarn(Component line) {
-        return line.copy().withColor(TIP_WARN);
+        return line.copy().withStyle(ChatFormatting.GOLD);
     }
 
     public static Component tipError(Component line) {
-        return line.copy().withColor(TIP_ERROR);
+        return line.copy().withStyle(ChatFormatting.RED);
     }
 
     public static Component tipMuted(Component line) {
-        return line.copy().withColor(TIP_MUTED);
+        return line.copy().withStyle(ChatFormatting.GRAY);
     }
 
     public static Component tipHint(Component line) {
-        return line.copy().withColor(TIP_HINT);
+        return line.copy().withStyle(ChatFormatting.GRAY);
     }
 
     @Override

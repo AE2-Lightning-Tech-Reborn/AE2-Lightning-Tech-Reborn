@@ -392,7 +392,8 @@ public final class TianshuSupplyClientProbe {
                 throw new AssertionError("truncated XP button " + maximum + " width " + mc.font.width(maximum)
                         + " available " + (button.getWidth()-4));
             var tip = ((appeng.client.gui.widgets.ITooltip)button).getTooltipMessage();
-            if (!tip.getLast().getString().contains("Ctrl ×50")) throw new AssertionError("missing modifier legend");
+            if (tip.size() < 2 || !tip.getFirst().getString().equals(ExperienceWorkPage.label(op, 0, false).getString()))
+                throw new AssertionError("unexpected XP tooltip " + tip);
         }
     }
 
