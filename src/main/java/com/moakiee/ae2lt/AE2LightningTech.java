@@ -19,6 +19,7 @@ import com.moakiee.ae2lt.registry.ModStructureTypes;
 import com.moakiee.ae2lt.registry.LegacyRegistryAliases;
 import com.moakiee.ae2lt.integration.ae2wtlib.Ae2wtlibIntegration;
 import com.moakiee.ae2lt.util.LegacyTransferBridge;
+import com.moakiee.ae2lt.logic.provider.OverloadedPatternProviderLogic;
 import com.moakiee.ae2lt.config.AE2LTCommonConfig;
 import com.moakiee.ae2lt.config.AE2LTConfigMigration;
 import com.moakiee.ae2lt.blockentity.AtmosphericIonizerBlockEntity;
@@ -739,19 +740,8 @@ public class AE2LightningTech {
                 },
                 ModBlocks.TESLA_COIL.get());
 
-        event.registerBlock(
-                AECapabilities.GENERIC_INTERNAL_INV,
-                (level, pos, state, blockEntity, context) -> {
-                    if (blockEntity instanceof OverloadedPatternProviderBlockEntity be) {
-                        var logic = (com.moakiee.ae2lt.logic.provider.OverloadedPatternProviderLogic) be.getLogic();
-                        return new com.moakiee.ae2lt.logic.provider.InsertOnlyReturnInvWrapper(
-                                (com.moakiee.ae2lt.logic.provider.UnlimitedReturnInventory) logic.getInternalReturnInv(),
-                                logic);
-                    }
-                    return null;
-                },
-                ModBlocks.OVERLOADED_PATTERN_PROVIDER.get(),
-                ModBlocks.EXTENDED_OVERLOADED_PATTERN_PROVIDER.get());
+        registerProviderReturns(event, ModBlockEntities.OVERLOADED_PATTERN_PROVIDER.get());
+        registerProviderReturns(event, ModBlockEntities.EXTENDED_OVERLOADED_PATTERN_PROVIDER.get());
 
         // Match vanilla interfaces: storage buses use ME_STORAGE to access
         // the grid, or the interface inventory when stocking is configured.
@@ -770,6 +760,16 @@ public class AE2LightningTech {
                     return null;
                 },
                 ModBlocks.OVERLOADED_INTERFACE.get());
+    }
+
+    private static <T extends OverloadedPatternProviderBlockEntity> void registerProviderReturns(
+            RegisterCapabilitiesEvent event, BlockEntityType<T> type) {
+        event.registerBlockEntity(AECapabilities.GENERIC_INTERNAL_INV, type,
+                (be, side) -> ((OverloadedPatternProviderLogic) be.getLogic()).getExternalReturns());
+        event.registerBlockEntity(Capabilities.Item.BLOCK, type,
+                (be, side) -> ((OverloadedPatternProviderLogic) be.getLogic()).getExternalReturns().transfer().items());
+        event.registerBlockEntity(Capabilities.Fluid.BLOCK, type,
+                (be, side) -> ((OverloadedPatternProviderLogic) be.getLogic()).getExternalReturns().transfer().fluids());
     }
 
     /**

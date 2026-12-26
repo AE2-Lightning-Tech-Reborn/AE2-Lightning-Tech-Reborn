@@ -1,5 +1,7 @@
 package com.moakiee.ae2lt.lightning;
 
+import com.moakiee.ae2lt.event.NaturalLightningTransformationHandler;
+import com.moakiee.ae2lt.registry.ModAttachmentTypes;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModRecipeTypes;
 import java.util.List;
@@ -7,9 +9,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -46,6 +50,51 @@ public final class LightningProtectionGameTests {
         helper.assertTrue(!item.isAlive(), "Lightning protection blocked unrelated damage for " + stack);
     }
 
+    public static void weatherLightningTriggersNaturalRecipe(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var recipe = level.recipeAccess().recipeMap().byType(ModRecipeTypes.LIGHTNING_STRIKE_TYPE.get()).stream()
+                .map(holder -> holder.value())
+                .filter(r -> r.requiresNaturalLightning()
+                        && r.centerOutput() == ModBlocks.FLAWLESS_BUDDING_OVERLOAD_CRYSTAL.get())
+                .findFirst().orElseThrow();
+        var center = helper.absolutePos(new BlockPos(2, 2, 2));
+        level.setBlockAndUpdate(center, recipe.centerInput().defaultBlockState());
+        for (var req : recipe.requirements()) {
+            level.setBlockAndUpdate(center.offset(req.offset()), req.block().defaultBlockState());
+        }
+        var rod = center.above();
+        level.setBlockAndUpdate(rod, Blocks.LIGHTNING_ROD.defaultBlockState());
+
+        var area = new AABB(rod).inflate(150);
+        var existing = level.getEntitiesOfClass(LightningBolt.class, area);
+        var chunk = level.getChunkAt(rod);
+        float rain = level.getRainLevel(1);
+        float thunder = level.getThunderLevel(1);
+        try {
+            level.setRainLevel(1);
+            level.setThunderLevel(1);
+            // Force the vanilla 1/100000 weather roll, without setting LT's origin tag.
+            level.getRandom().setSeed(49501L);
+            level.tickThunder(chunk);
+        } finally {
+            level.setRainLevel(rain);
+            level.setThunderLevel(thunder);
+        }
+        var bolts = level.getEntitiesOfClass(LightningBolt.class, area, bolt -> !existing.contains(bolt));
+        helper.assertTrue(bolts.size() == 1, "Expected one vanilla weather strike");
+        var bolt = bolts.getFirst();
+        helper.assertTrue(bolt.getPersistentData().getBooleanOr(
+                NaturalLightningTransformationHandler.NATURAL_WEATHER_LIGHTNING_TAG, false)
+                && bolt.getData(ModAttachmentTypes.NATURAL_LIGHTNING), "Weather origin missing at entity join");
+        // Keep the test independent of other rods in the same GameTest world.
+        bolt.setPos(Vec3.atBottomCenterOf(rod.above()));
+        helper.runAfterDelay(3, () -> {
+            helper.assertTrue(level.getBlockState(center).is(recipe.centerOutput()),
+                    "Natural strike did not convert the flawless crystal");
+            helper.succeed();
+        });
+    }
+
     public static void protectionOutlastsTransformLock(GameTestHelper helper) {
         var level = helper.getLevel();
         var pos = helper.absolutePos(new BlockPos(1, 2, 1));
@@ -77,6 +126,9 @@ public final class LightningProtectionGameTests {
             level.addFreshEntity(droppedResult);
             level.addFreshEntity(control);
             level.addFreshEntity(bolt);
+            helper.assertTrue(!bolt.getPersistentData().getBooleanOr(
+                    NaturalLightningTransformationHandler.NATURAL_WEATHER_LIGHTNING_TAG, false)
+                    && !bolt.getData(ModAttachmentTypes.NATURAL_LIGHTNING), "Artificial bolt marked as weather");
             helper.runAfterDelay(3, () -> {
                 helper.assertTrue(droppedResult.isAlive() && !droppedResult.isOnFire(),
                         "A re-dropped recipe result must survive a bolt without a timed lock");

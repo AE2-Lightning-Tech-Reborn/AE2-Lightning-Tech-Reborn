@@ -78,6 +78,7 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         implements IBatchCraftingProvider, LightningBatchProvider {
 
     private OverloadedReturnInventoryController returnInventory;
+    @Nullable private InsertOnlyReturnInvWrapper externalReturns;
 
     private final OverloadedPatternProviderBlockEntity overloadedHost;
     private final OverloadedEjectController ejectController;
@@ -238,6 +239,14 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         this.returnInventory = new OverloadedReturnInventoryController(
                 capacity, returnListener, returnFilter);
         accessor.setReturnInv(returnInventory.full());
+        externalReturns = null;
+    }
+
+    public InsertOnlyReturnInvWrapper getExternalReturns() {
+        if (externalReturns == null) {
+            externalReturns = new InsertOnlyReturnInvWrapper(returnInventory.full(), this);
+        }
+        return externalReturns;
     }
 
     protected OverloadedPatternProviderBlockEntity getOverloadedHost() {

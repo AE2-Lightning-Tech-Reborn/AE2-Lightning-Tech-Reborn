@@ -22,7 +22,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
-import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import org.slf4j.Logger;
 
 @EventBusSubscriber(modid = AE2LightningTech.MODID)
@@ -38,8 +37,6 @@ public final class NaturalLightningTransformationHandler {
     private static final String MAIN_HANDLED_TAG = "ae2lt.main_lightning_handled";
 
     private static final Logger LOG = LogUtils.getLogger();
-    private static final StackWalker SPAWN_STACK =
-            StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
     /** Throttle the takeover warning so it logs at most once per JVM. */
     private static volatile boolean warnedTakeover;
 
@@ -51,20 +48,6 @@ public final class NaturalLightningTransformationHandler {
             new DustParticleOptions(0xD9EBFF, 1.4F);
 
     private NaturalLightningTransformationHandler() {
-    }
-
-    @SubscribeEvent
-    public static void markNaturalWeatherLightning(EntityJoinLevelEvent event) {
-        if (!(event.getEntity() instanceof LightningBolt lightningBolt)
-                || !(event.getLevel() instanceof ServerLevel)) return;
-        // 26.1 moved the weather spawn path; recognize the call that originates
-        // in ServerLevel.tickChunk before the bolt's first tick.
-        boolean fromWeather = SPAWN_STACK.walk(frames -> frames.anyMatch(frame ->
-                frame.getDeclaringClass() == ServerLevel.class
-                        && frame.getMethodName().equals("tickChunk")));
-        if (fromWeather) {
-            lightningBolt.getPersistentData().putBoolean(NATURAL_WEATHER_LIGHTNING_TAG, true);
-        }
     }
 
     @SubscribeEvent

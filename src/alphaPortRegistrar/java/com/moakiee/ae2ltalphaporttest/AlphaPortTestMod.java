@@ -1,6 +1,8 @@
 package com.moakiee.ae2ltalphaporttest;
 
+import com.moakiee.ae2lt.lightning.LightningProtectionGameTests;
 import com.moakiee.ae2lt.logic.provider.ProviderOrderedInputGameTests;
+import com.moakiee.ae2lt.logic.provider.ProviderReturnGameTests;
 import java.util.*;
 import java.util.function.Consumer;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -18,10 +20,16 @@ public final class AlphaPortTestMod {
     private static final DeferredRegister<Consumer<GameTestHelper>> FUNCTIONS = DeferredRegister.create(BuiltInRegistries.TEST_FUNCTION, MODID);
     private static final List<Spec> TESTS = new ArrayList<>();
     static {
+        add("weather_lightning_ritual", "lightning", 100,
+                LightningProtectionGameTests::weatherLightningTriggersNaturalRecipe);
         add("lightning_recipe_protection", "lightning", 100,
-                com.moakiee.ae2lt.lightning.LightningProtectionGameTests::protectsRecipeInputsAndOutputs);
+                LightningProtectionGameTests::protectsRecipeInputsAndOutputs);
         add("lightning_protection_cooldown", "lightning", 100,
-                com.moakiee.ae2lt.lightning.LightningProtectionGameTests::protectionOutlastsTransformLock);
+                LightningProtectionGameTests::protectionOutlastsTransformLock);
+        add("provider_returns", "returns", 100,
+                h -> ProviderReturnGameTests.checkReturns(h, false));
+        add("extended_provider_returns", "returns", 100,
+                h -> ProviderReturnGameTests.checkReturns(h, true));
         add("adjacent_single", "ordered", 160, ProviderOrderedInputGameTests::adjacentSingle);
         add("adjacent_batch", "ordered", 160, ProviderOrderedInputGameTests::adjacentBatch);
         add("wireless_single", "ordered", 160, ProviderOrderedInputGameTests::wirelessSingle);
