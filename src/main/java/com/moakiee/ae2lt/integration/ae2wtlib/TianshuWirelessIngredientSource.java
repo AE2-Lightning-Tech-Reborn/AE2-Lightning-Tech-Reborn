@@ -4,6 +4,7 @@ import appeng.menu.locator.ItemMenuHostLocator;
 import appeng.menu.locator.MenuLocators;
 import appeng.integration.modules.curios.CuriosIntegration;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuWirelessCraftingTermMenuHost;
+import com.moakiee.ae2lt.registry.ModItems;
 import de.mari_023.ae2wtlib.api.registration.WTDefinition;
 import de.mari_023.ae2wtlib.api.terminal.ItemWT;
 import de.mari_023.ae2wtlib.api.terminal.WUTHandler;
@@ -32,6 +33,8 @@ public final class TianshuWirelessIngredientSource {
     }
 
     static boolean isTianshu(ItemStack stack) {
+        if (stack.is(ModItems.TIANSHU_WIRELESS_CRAFTING_TERMINAL.get())
+                || stack.is(ModItems.TIANSHU_WIRELESS_PATTERN_ENCODING_TERMINAL.get())) return true;
         if (!(stack.getItem() instanceof ItemWT)) return false;
         for (var name : List.of(Ae2wtlibIntegration.TIANSHU_CRAFTING_NAME, Ae2wtlibIntegration.TIANSHU_TERMINAL_NAME)) {
             if (WTDefinition.exists(name) && WUTHandler.hasTerminal(stack, WTDefinition.of(name))) return true;

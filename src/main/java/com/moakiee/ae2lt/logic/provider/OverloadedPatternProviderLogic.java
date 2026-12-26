@@ -321,6 +321,7 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         patternCatalog.rebuild(inventory, level, patterns, patternInputs);
         finishPendingAdaptiveBatchStateLoad();
         returnPolicy.patternsChanged();
+        if (overloadedHost.vacuum != null) overloadedHost.vacuum.wake();
         refreshEjectRegistrations();
 
         ICraftingProvider.requestUpdate(accessor.getMainNode());
@@ -1625,6 +1626,11 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         return false;
     }
 
+    public boolean vacuumAllows(AEKey key) {
+        var filter = getOrBuildOutputFilter();
+        return !filter.isEmpty() && filter.matches(key);
+    }
+
     protected AllowedOutputFilter getOrBuildOutputFilter() {
         if (!overloadedHost.isFilteredImport()) {
             return AllowedOutputFilter.unrestricted();
@@ -2231,6 +2237,7 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
         wirelessDispatch.clear();
         autoReturn.clear();
         returnPolicy.patternsChanged();
+        if (overloadedHost.vacuum != null) overloadedHost.vacuum.wake();
         adaptiveBatchStatePersistence.clear();
         invalidateValidConnectionsCache();
         inductionCardCacheDirty = true;

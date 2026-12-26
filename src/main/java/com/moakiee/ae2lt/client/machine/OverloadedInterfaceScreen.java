@@ -1,6 +1,9 @@
 package com.moakiee.ae2lt.client.machine;
 
 import com.moakiee.ae2lt.client.frequency.FrequencyBindingClient;
+import com.moakiee.ae2lt.client.tianshu.VacuumPanel;
+import com.moakiee.ae2lt.client.widgets.ItemIconButton;
+import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
 import com.moakiee.ae2lt.client.widgets.PageButton;
 import com.moakiee.ae2lt.client.widgets.PageInput;
@@ -58,6 +61,12 @@ public class OverloadedInterfaceScreen extends AEBaseScreen<OverloadedInterfaceM
     public OverloadedInterfaceScreen(OverloadedInterfaceMenu menu, Inventory playerInventory,
                                      Component title, ScreenStyle style) {
         super(menu, playerInventory, title, style);
+        addToLeftToolbar(new ItemIconButton(ModItems.VACUUM_CARD.get(),
+                Component.translatable("item.ae2lt.vacuum_card"), button -> {
+            if (menu.vacuumState < 0) return;
+            getMinecraft().pushGuiLayer(new VacuumPanel(menu, () -> menu.vacuumState,
+                    menu::vacuum, false));
+        }));
 
         var filterSlot = menu.getFilterSlot();
         var upgradeSlots = menu.getSlots(SlotSemantics.UPGRADE).stream()

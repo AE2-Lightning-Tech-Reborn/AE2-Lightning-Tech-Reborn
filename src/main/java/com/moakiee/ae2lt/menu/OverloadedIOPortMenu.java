@@ -12,7 +12,7 @@ import appeng.menu.slot.OutputSlot;
 import appeng.menu.slot.AppEngSlot;
 import appeng.menu.slot.RestrictedInputSlot;
 import com.moakiee.ae2lt.blockentity.OverloadedIOPortBlockEntity;
-import com.moakiee.ae2lt.item.OverloadedFilterComponentItem;
+import com.moakiee.ae2lt.item.ImportFilter;
 import com.moakiee.ae2lt.logic.transfer.OverloadedIOPortThroughput;
 import com.moakiee.ae2lt.registry.ModItems;
 import net.minecraft.network.chat.Component;
@@ -46,7 +46,7 @@ public class OverloadedIOPortMenu extends UpgradeableMenu<OverloadedIOPortBlockE
         for (int i = 0; i < 6; i++) addSlot(new OutputSlot(cells, 6 + i, type.icon), SlotSemantics.MACHINE_OUTPUT);
         var filter = new AppEngSlot(getHost().getFilterInventory(), 0) {
             @Override public boolean mayPlace(ItemStack stack) {
-                return stack.getItem() instanceof OverloadedFilterComponentItem;
+                return stack.getItem() instanceof ImportFilter;
             }
             @Override public int getMaxStackSize() { return 1; }
         };
