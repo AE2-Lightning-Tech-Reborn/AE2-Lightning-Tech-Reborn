@@ -1,0 +1,11 @@
+// ./gradlew -I scripts/lightning-protection-test.init.gradle runGameTestServer
+allprojects {
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes(['**/LightningProtectionGameTests.java'])
+        minecraft.runs.gameTestServer {
+            workingDirectory project.file('build/lightning-protection-gametest')
+            property 'forge.enabledGameTestNamespaces', 'ae2lt_io'
+            mods { ae2lt { source sourceSets.jdb } }
+        }
+    }
+}
