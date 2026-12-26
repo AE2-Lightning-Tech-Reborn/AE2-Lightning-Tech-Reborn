@@ -348,6 +348,8 @@ public final class BigCraftingService {
             return false;
         }
         var step = job.currentStep();
+        job.dispatchWait = null;
+        job.waitKey = step.recipe().output();
         if (step.recipe().source() instanceof BigMatrixRecipe recipe) {
             var required = BigExecutionProgram.repeat(BigExecutionProgram.arcs(step.recipe()), step.copies()).required();
             if (job.waitForMaterials(required)) {
@@ -371,6 +373,7 @@ public final class BigCraftingService {
         var oneCopy = new LinkedHashMap<AEKey, BigInteger>();
         recipe.inputs().forEach((key, count) -> oneCopy.put(key, BigInteger.valueOf(count)));
         if (job.waitForMaterials(oneCopy)) {
+            job.dispatchWait = com.moakiee.ae2lt.crafting.timewheel.DispatchWait.MATERIAL;
             job.status = "waiting";
             return false;
         }
@@ -400,7 +403,11 @@ public final class BigCraftingService {
             long received = providerDispatcher.dispatch(job, recipe, details, provider,
                     host.getLevel(), host.getGrid().getEnergyService(), now, this::changed);
             if (job.returning || job.dispatchFailed) return false;
-            if (received > 0) return true;
+            if (received > 0) {
+                job.dispatchWait = null;
+                job.lastAcceptedTick = now;
+                return true;
+            }
             rejectedProviders.add(provider);
         }
         job.status = job.waiting.isEmpty() ? "dispatch" : "waiting";

@@ -10,7 +10,7 @@ import java.util.Set;
 import com.google.common.collect.ArrayListMultimap;
 import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.blockentity.OverloadedInterfaceBlockEntity;
-import com.moakiee.ae2lt.item.OverloadedFilterComponentItem;
+import com.moakiee.ae2lt.item.ImportFilter;
 import com.moakiee.ae2lt.logic.interfaces.OverloadedInterfaceLogic;
 
 import net.minecraft.resources.ResourceLocation;
@@ -92,9 +92,21 @@ public class OverloadedInterfaceMenu extends InterfaceMenu implements FrequencyB
     private Slot filterSlot;
     private int lastShownPage = -1;
 
+    @GuiSync(22301) public long vacuumState = -1;
+    public void vacuum(int action) {
+        if (isClientSide()) { sendClientAction("vacuum", action); return; }
+        if (!(host instanceof OverloadedInterfaceBlockEntity be) || !isValidMenu() || !stillValid(getPlayer())
+                || getPlayer().containerMenu != this || getPlayer().isSpectator()) return;
+        if (be.vacuum.action(action)) {
+            be.saveChanges();
+            be.markForUpdate();
+        }
+    }
+
     public OverloadedInterfaceMenu(int id, Inventory playerInventory, InterfaceLogicHost host) {
         super(TYPE, id, playerInventory, host);
         this.host = host;
+        registerClientAction("vacuum", Integer.class, this::vacuum);
 
         remapSlotSemantics();
 
@@ -468,13 +480,18 @@ public class OverloadedInterfaceMenu extends InterfaceMenu implements FrequencyB
         if (slot.hasItem()) {
             var stack = slot.getItem();
 
-            if (stack.getItem() instanceof OverloadedFilterComponentItem) {
+            if (stack.getItem() instanceof ImportFilter) {
                 int beforeCount = stack.getCount();
                 var superResult = super.quickMoveStack(player, idx);
                 int afterCount = slot.hasItem() ? slot.getItem().getCount() : 0;
                 if (afterCount < beforeCount) {
                     return superResult;
                 }
+            }
+
+            if (stack.is(com.moakiee.ae2lt.registry.ModItems.VACUUM_CARD.get())) {
+                // Do not send spare vacuum cards into the network when the upgrade is already installed.
+                return super.quickMoveStack(player, idx);
             }
 
             if (Upgrades.isUpgradeCardItem(stack)) {
@@ -535,6 +552,9 @@ public class OverloadedInterfaceMenu extends InterfaceMenu implements FrequencyB
 
     @Override
     public void broadcastChanges() {
+        if (isServerSide() && host instanceof OverloadedInterfaceBlockEntity device)
+            vacuumState = device.vacuum.status(device.hasVacuum(),
+                    device.vacuumAllows(com.moakiee.ae2lt.registry.LiquidExperience.key()));
         if (host instanceof OverloadedInterfaceBlockEntity be) {
             interfaceMode = be.getInterfaceMode().ordinal();
             ioSpeedMode   = be.getIOSpeedMode().ordinal();
@@ -558,7 +578,7 @@ public class OverloadedInterfaceMenu extends InterfaceMenu implements FrequencyB
 
         @Override
         public boolean mayPlace(ItemStack stack) {
-            return !stack.isEmpty() && stack.getItem() instanceof OverloadedFilterComponentItem;
+            return !stack.isEmpty() && stack.getItem() instanceof ImportFilter;
         }
 
         @Override

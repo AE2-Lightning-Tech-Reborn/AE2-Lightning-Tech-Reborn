@@ -73,6 +73,8 @@ public class ModScreens {
                 com.moakiee.ae2lt.client.machine.LargeFactoryScreen::new);
         event.register(OverloadedPatternProviderMenu.TYPE, ModScreens::createOverloadedPatternProviderScreen);
 
+        event.register(com.moakiee.ae2lt.menu.SmartFilterMenu.TYPE,
+                com.moakiee.ae2lt.client.tianshu.SmartFilterPanel.Hand::new);
         event.register(OverloadPatternEncoderMenu.TYPE, OverloadPatternEncoderScreen::new);
         event.register(OverloadDeviceWorkbenchMenu.TYPE, OverloadDeviceWorkbenchScreen::new);
         event.register(OverloadedInterfaceMenu.TYPE, ModScreens::createOverloadedInterfaceScreen);

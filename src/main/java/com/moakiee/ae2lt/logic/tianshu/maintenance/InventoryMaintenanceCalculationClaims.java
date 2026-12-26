@@ -14,10 +14,10 @@ import java.util.WeakHashMap;
  * crafting requester owns its links until their lifecycle ends. A time-based lease is deliberately
  * avoided: large crafting graphs may legitimately take longer than an arbitrary timeout.
  */
-final class InventoryMaintenanceCalculationClaims {
+public final class InventoryMaintenanceCalculationClaims {
     private static final Map<IGrid, Map<AEKey, UUID>> CLAIMS = new WeakHashMap<>();
 
-    static synchronized boolean tryClaim(IGrid grid, AEKey key, UUID owner) {
+    public static synchronized boolean tryClaim(IGrid grid, AEKey key, UUID owner) {
         if (grid == null || key == null || owner == null) return false;
         var byKey = CLAIMS.computeIfAbsent(grid, ignored -> new HashMap<>());
         var existing = byKey.get(key);
@@ -28,7 +28,7 @@ final class InventoryMaintenanceCalculationClaims {
         return true;
     }
 
-    static synchronized boolean claimedByOther(IGrid grid, AEKey key, UUID owner) {
+    public static synchronized boolean claimedByOther(IGrid grid, AEKey key, UUID owner) {
         var byKey = CLAIMS.get(grid);
         if (byKey == null) return false;
         var claim = byKey.get(key);
@@ -36,7 +36,7 @@ final class InventoryMaintenanceCalculationClaims {
         return !claim.equals(owner);
     }
 
-    static synchronized void release(IGrid grid, AEKey key, UUID owner) {
+    public static synchronized void release(IGrid grid, AEKey key, UUID owner) {
         var byKey = CLAIMS.get(grid);
         if (byKey == null) return;
         var claim = byKey.get(key);

@@ -1,0 +1,417 @@
+package com.moakiee.ae2lt.client.tianshu;
+
+import appeng.api.parts.PartHelper;
+import appeng.api.util.AEColor;
+import appeng.core.definitions.AEBlocks;
+import appeng.core.definitions.AEParts;
+import appeng.menu.MenuOpener;
+import appeng.menu.locator.MenuLocators;
+import com.moakiee.ae2lt.menu.*;
+import com.moakiee.ae2lt.logic.VacuumCollector;
+import com.moakiee.ae2lt.logic.VacuumArea;
+import com.moakiee.ae2lt.logic.tianshu.terminal.ExperienceBalance;
+import com.moakiee.ae2lt.logic.tianshu.terminal.PersonalSupply;
+import com.moakiee.ae2lt.registry.ModItems;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.inventory.ClickType;
+import appeng.menu.SlotSemantics;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+
+@EventBusSubscriber(modid="ae2lt",value=Dist.CLIENT)
+public final class TianshuSupplyClientProbe {
+    private static int ticks, phase;
+    private static final BlockPos POS = new BlockPos(0,100,0);
+
+    @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
+        if (!Boolean.getBoolean("ae2lt.supplyProbe") || phase<0) return;
+        var mc=Minecraft.getInstance();
+        if (!mc.gameDirectory.toPath().toAbsolutePath().normalize().endsWith("tianshu-supply-client")) return;
+        if (++ticks>1800) { mc.stop(); return; }
+        if (ticks%25!=0 || mc.player==null || mc.getSingleplayerServer()==null) return;
+        var server=mc.getSingleplayerServer();
+        var id=mc.player.getUUID();
+        try {
+            System.out.println("SUPPLY_QA phase="+phase+" screen="+mc.screen);
+            switch(phase++) {
+                case 0 -> {
+                    mc.getWindow().setWindowed(1100,800);
+                    mc.options.guiScale().set(3);
+                    mc.resizeDisplay();
+                    server.execute(()->{
+                        var player=server.getPlayerList().getPlayer(id);
+                        player.getPersistentData().remove("ae2lt:supply");
+                        player.getInventory().clearContent();
+                        player.getInventory().setItem(9,new ItemStack(net.minecraft.world.item.Items.IRON_INGOT,4));
+                        player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+                        player.getAbilities().flying=true;
+                        player.onUpdateAbilities();
+                        player.setExperienceLevels(29);
+                        player.setExperiencePoints(50);
+                        player.teleportTo(0.5,101,2.5);
+                        var level=player.serverLevel();
+                        level.setBlockAndUpdate(POS.east(),net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+                        level.setBlockAndUpdate(POS.west(),net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+                        level.setBlockAndUpdate(POS.west(),com.moakiee.ae2lt.registry.ModBlocks.OVERLOADED_PATTERN_PROVIDER.get().defaultBlockState());
+                        level.setBlockAndUpdate(POS.north(),AEBlocks.WIRELESS_ACCESS_POINT.block().defaultBlockState());
+                        level.setBlockAndUpdate(POS.east(),AEBlocks.DRIVE.block().defaultBlockState());
+                        var drive=(appeng.blockentity.storage.DriveBlockEntity)level.getBlockEntity(POS.east());
+                        drive.getInternalInventory().setItemDirect(0,appeng.core.definitions.AEItems.FLUID_CELL_1K.stack());
+                        PartHelper.setPart(level,POS,null,player,AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+                        PartHelper.setPart(level,POS,Direction.SOUTH,player,ModItems.TIANSHU_CRAFTING_TERMINAL.get());
+                        level.setBlockAndUpdate(POS.below(),AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState());
+                    });
+                }
+                case 1 -> server.execute(()->{
+                    var player=server.getPlayerList().getPlayer(id);
+                    var part=PartHelper.getPart(player.serverLevel(),POS,Direction.SOUTH);
+                    MenuOpener.open(TianshuCraftingTermMenu.TYPE,player,MenuLocators.forPart((appeng.parts.AEBasePart)part));
+                });
+                case 2 -> {
+                    var screen=(TianshuCraftingTermScreen<?>)mc.screen;
+                    shot(mc,"terminal");
+                    click(mc, "经验管理");
+                }
+                case 3 -> {
+                    if (!(mc.screen instanceof TianshuCraftingTermScreen<?> screen) || screen.getMenu().workPage != com.moakiee.ae2lt.logic.tianshu.terminal.TianshuWorkPage.EXPERIENCE || screen.getMenu().supplyState.isEmpty())
+                        throw new AssertionError("XP availability");
+                    checkLevelLabels(mc, false);
+                    shot(mc,"experience");
+                    click(mc, "存 1 级");
+                }
+                case 4 -> {
+                    if (mc.player.experienceLevel!=28) throw new AssertionError("XP deposit");
+                    click(mc, "取 1 级");
+                }
+                case 5 -> {
+                    if (mc.player.experienceLevel!=29) throw new AssertionError("XP return");
+                    transfer(mc, "in1", true, false);
+                    phase=50;
+                }
+                case 50 -> {
+                    if (mc.player.experienceLevel!=24) throw new AssertionError("shift store");
+                    transfer(mc, "out1", true, false);
+                }
+                case 51 -> {
+                    if (mc.player.experienceLevel!=29) throw new AssertionError("shift take");
+                    transfer(mc, "in1", false, true);
+                }
+                case 52 -> {
+                    if (mc.player.experienceLevel!=19) throw new AssertionError("ctrl store");
+                    transfer(mc, "out1", false, true);
+                }
+                case 53 -> {
+                    if (mc.player.experienceLevel!=29) throw new AssertionError("ctrl take");
+                    transfer(mc, "in10", true, true);
+                }
+                case 54 -> {
+                    if (mc.player.experienceLevel!=0) throw new AssertionError("combined store");
+                    transfer(mc, "out10", true, true);
+                }
+                case 55 -> {
+                    if (ExperienceBalance.points(mc.player.experienceLevel, mc.player.experienceProgress)!=1338)
+                        throw new AssertionError("combined take limited by ME balance");
+                    click(mc,"合成台");
+                    phase=6;
+                }
+                case 6 -> {
+                    var screen=(TianshuCraftingTermScreen<?>)mc.screen;
+                    if (!screen.getMenu().supplyState.isEmpty()) throw new AssertionError("XP still subscribed");
+                    click(mc,"自动补货");
+                }
+                case 7 -> {
+                    shot(mc,"inventory");
+                    click(mc,"经验");
+                }
+                case 8 -> {
+                    shot(mc,"settings");
+                    click(mc,"补入 关");
+                    click(mc,"保存设置");
+                }
+                case 9 -> {
+                    var menu=(TianshuCraftingTermMenu)mc.player.containerMenu;
+                    if (net.minecraft.nbt.TagParser.parseTag(menu.supplyState).getInt("flags")!=1)
+                        throw new AssertionError("XP settings did not save "+menu.supplyState);
+                    mc.screen.onClose();
+                }
+                case 10 -> {
+                    click(mc,"自动补货");
+                    click(mc,"经验");
+                }
+                case 11 -> {
+                    click(mc,"补入 开");
+                    click(mc,"保存设置");
+                }
+                case 12 -> {
+                    var menu=(TianshuCraftingTermMenu)mc.player.containerMenu;
+                    if (net.minecraft.nbt.TagParser.parseTag(menu.supplyState).getInt("flags")!=0)
+                        throw new AssertionError("XP settings round trip");
+                    click(mc,"物品");
+                }
+                case 13 -> {
+                    shot(mc,"inventory");
+                    mc.screen.onClose();
+                    server.execute(()->{
+                        var player=server.getPlayerList().getPlayer(id);
+                        player.closeContainer();
+                        player.getInventory().selected=0;
+                        player.getInventory().setItem(0,new ItemStack(ModItems.SMART_FILTER.get()));
+                        player.inventoryMenu.broadcastChanges();
+                        ModItems.SMART_FILTER.get().use(player.level(),player,net.minecraft.world.InteractionHand.MAIN_HAND);
+                    });
+                }
+                case 14 -> {
+                    var menu=((SmartFilterPanel.Hand)mc.screen).getMenu();
+                    if (menu.page().isEmpty()) throw new AssertionError("filter page");
+                    menu.smart(new SmartFilterEditor.Edit(menu.revision(),"add",-1,0,1,"id",false,"minecraft:iron_*","",""));
+                }
+                case 15 -> {
+                    var menu=((SmartFilterPanel.Hand)mc.screen).getMenu();
+                    if (!menu.page().contains("minecraft:iron_*")) throw new AssertionError("edited page "+menu.page());
+                    shot(mc,"smart");
+                    var tree=(SmartFilterPanel.Hand)mc.screen;
+                    tree.mouseClicked(tree.x+34,tree.y+73,0);
+                    click(mc,"＋ 分组");
+                }
+                case 16 -> {
+                    var menu=((SmartFilterPanel.Hand)mc.screen).getMenu();
+                    if (!menu.page().contains("group:1")) throw new AssertionError("draft "+menu.page());
+                    click(mc,"＋ 条件");
+                }
+                case 17 -> {
+                    var tree=(SmartFilterPanel.Hand)mc.screen;
+                    if (!tree.getMenu().page().contains("total:2")) throw new AssertionError("second group "+tree.getMenu().page());
+                    shot(mc,"groups");
+                    tree.mouseClicked(tree.x+34,tree.y+73,0);
+                    click(mc,"删除");
+                    click(mc,"确认删除");
+                }
+                case 18 -> {
+                    var tree=(SmartFilterPanel.Hand)mc.screen;
+                    if (!tree.getMenu().page().contains("total:1")) throw new AssertionError("remove group "+tree.getMenu().page());
+                    click(mc,"选择样品");
+                }
+                case 19 -> {
+                    var tree=(SmartFilterPanel.Hand)mc.screen;
+                    shot(mc,"samples");
+                    tree.mouseClicked(tree.x+64,tree.y+81,0);
+                }
+                case 20 -> {
+                    var tree=(SmartFilterPanel.Hand)mc.screen;
+                    if (!tree.getMenu().page().contains("allow:1b")) throw new AssertionError("preview "+tree.getMenu().page());
+                    shot(mc,"preview");
+                    mc.screen.onClose();
+                    server.execute(()->{
+                        var player=server.getPlayerList().getPlayer(id);
+                        var wireless=new ItemStack(ModItems.TIANSHU_WIRELESS_CRAFTING_TERMINAL.get());
+                        wireless.set(appeng.api.ids.AEComponents.STORED_ENERGY,1000000.0);
+                        wireless.set(appeng.api.ids.AEComponents.WIRELESS_LINK_TARGET,net.minecraft.core.GlobalPos.of(player.level().dimension(),POS.north()));
+                        player.getInventory().setItem(0,wireless);
+                        player.inventoryMenu.broadcastChanges();
+                    });
+                }
+                case 21 -> server.execute(()->ModItems.TIANSHU_WIRELESS_CRAFTING_TERMINAL.get().open(
+                        server.getPlayerList().getPlayer(id),MenuLocators.forInventorySlot(0),false));
+                case 22 -> click(mc,"经验管理");
+                case 23 -> {
+                    var screen=(TianshuCraftingTermScreen<?>)mc.screen;
+                    if (screen.getMenu().supplyState.isEmpty()) throw new AssertionError("wireless XP");
+                    checkLevelLabels(mc, true);
+                    shot(mc,"wireless");
+                    click(mc,"自动补货");
+                    click(mc,"经验");
+                }
+                case 24 -> {
+                    shot(mc,"wirelessAuto");
+                    mc.screen.onClose();
+                    mc.screen.onClose();
+                }
+                case 25 -> server.execute(()->{
+                    var player=server.getPlayerList().getPlayer(id);
+                    // Replacing last run's block can drop a card into the test world.
+                    player.getInventory().clearContent();
+                    player.getInventory().setItem(10,new ItemStack(ModItems.VACUUM_CARD.get(),2));
+                    var induction=com.moakiee.ae2lt.logic.energy.AppFluxBridge.getInductionCard();
+                    if (induction!=null) player.getInventory().setItem(11,new ItemStack(induction));
+                    player.inventoryMenu.broadcastChanges();
+                    MenuOpener.open(OverloadedPatternProviderMenu.TYPE,player,
+                            MenuLocators.forBlockEntity(player.level().getBlockEntity(POS.west())));
+                });
+                case 26 -> {
+                    var menu=(OverloadedPatternProviderMenu)mc.player.containerMenu;
+                    var slot=menu.getVacuumSlot();
+                    if (mc.player.getInventory().countItem(ModItems.VACUUM_CARD.get())!=2 || slot.hasItem())
+                        throw new AssertionError("unexpected initial card count");
+                    if (slot.x<0 || slot.y<0 || slot.mayPlace(new ItemStack(net.minecraft.world.item.Items.DIRT))
+                            || slot.getMaxStackSize()!=1) throw new AssertionError("vacuum slot "+slot.x+" "+slot.y);
+                    var induction=com.moakiee.ae2lt.logic.energy.AppFluxBridge.getInductionCard();
+                    if (induction!=null) {
+                        var source=menu.slots.stream().filter(s->menu.isPlayerSideSlot(s) && s.getItem().is(induction)).findFirst().orElseThrow();
+                        var target=menu.getSlots(SlotSemantics.UPGRADE).stream().filter(s->s.mayPlace(source.getItem())).findFirst().orElseThrow();
+                        mc.gameMode.handleInventoryMouseClick(menu.containerId,source.index,0,ClickType.PICKUP,mc.player);
+                        mc.gameMode.handleInventoryMouseClick(menu.containerId,target.index,0,ClickType.PICKUP,mc.player);
+                    }
+                    quickMove(mc,menu,ModItems.VACUUM_CARD.get());
+                }
+                case 27 -> {
+                    var menu=(OverloadedPatternProviderMenu)mc.player.containerMenu;
+                    if (!menu.getVacuumSlot().getItem().is(ModItems.VACUUM_CARD.get())
+                            || mc.player.getInventory().countItem(ModItems.VACUUM_CARD.get())!=1)
+                        throw new AssertionError("vacuum shift-click "+menu.getVacuumSlot().getItem()+" "+menu.getItems());
+                    var induction=com.moakiee.ae2lt.logic.energy.AppFluxBridge.getInductionCard();
+                    if (induction!=null && menu.getSlots(SlotSemantics.UPGRADE).stream().noneMatch(
+                            s->s.getItem().is(induction) && s.y!=menu.getVacuumSlot().y))
+                        throw new AssertionError("induction card conflict");
+                    shot(mc,induction!=null?"providerFlux":"provider");
+                    quickMove(mc,menu,ModItems.VACUUM_CARD.get());
+                    click(mc,"真空卡");
+                }
+                case 28 -> {
+                    if ((((OverloadedPatternProviderMenu)mc.player.containerMenu).vacuumState&VacuumCollector.INSTALLED)==0
+                            || mc.player.getInventory().countItem(ModItems.VACUUM_CARD.get())!=1)
+                        throw new AssertionError("vacuum installation or overflow");
+                    var panel=(VacuumPanel)mc.screen;
+                    panel.mouseScrolled(panel.x+50,panel.y+67,0,-1);
+                    panel.mouseScrolled(panel.x+50,panel.y+88,0,-1);
+                    panel.mouseScrolled(panel.x+200,panel.y+109,0,1);
+                    panel.mouseClicked(panel.x+252,panel.y+68,0);
+                    click(mc,"显示范围");
+                }
+                case 29 -> {
+                    long state=((OverloadedPatternProviderMenu)mc.player.containerMenu).vacuumState;
+                    if (!VacuumCollector.showing(state) || !VacuumCollector.area(state).equals(new VacuumArea(8,6,9,1,0,1)))
+                        throw new AssertionError("area synchronization "+VacuumCollector.area(state));
+                    shot(mc,"vacuum");
+                    mc.screen.onClose();
+                    mc.screen.onClose();
+                    server.execute(()->{
+                        var player=server.getPlayerList().getPlayer(id);
+                        player.teleportTo(player.serverLevel(),0.5,104,14.5,180,20);
+                    });
+                }
+                case 30 -> {
+                    shot(mc,"area");
+                    server.execute(()->{
+                        var player=server.getPlayerList().getPlayer(id);
+                        player.teleportTo(0.5,101,2.5);
+                    });
+                }
+                case 31 -> server.execute(()->{
+                    var player=server.getPlayerList().getPlayer(id);
+                    MenuOpener.open(OverloadedPatternProviderMenu.TYPE,player,
+                            MenuLocators.forBlockEntity(player.level().getBlockEntity(POS.west())));
+                });
+                case 32 -> click(mc,"真空卡");
+                case 33 -> {
+                    var menu=(OverloadedPatternProviderMenu)mc.player.containerMenu;
+                    for (int i=0; i<VacuumArea.VALUES; i++) {
+                        for (int n=0; n<(i<3 ? 4 : 10); n++) menu.vacuum(VacuumCollector.step(i,i==4 ? -5 : 5));
+                    }
+                }
+                case 34 -> {
+                    long state=((OverloadedPatternProviderMenu)mc.player.containerMenu).vacuumState;
+                    if (!VacuumCollector.showing(state) || !VacuumCollector.area(state).equals(new VacuumArea(25,25,25,50,-50,50)))
+                        throw new AssertionError("maximum area synchronization "+VacuumCollector.area(state));
+                    shot(mc,"maximum");
+                    click(mc,"隐藏范围");
+                    click(mc,"重置范围");
+                    mc.screen.onClose();
+                    var menu=(OverloadedPatternProviderMenu)mc.player.containerMenu;
+                    mc.gameMode.handleInventoryMouseClick(menu.containerId,menu.getVacuumSlot().index,0,ClickType.QUICK_MOVE,mc.player);
+                }
+                case 35 -> {
+                    long state=((OverloadedPatternProviderMenu)mc.player.containerMenu).vacuumState;
+                    if ((state & VacuumCollector.INSTALLED)!=0 || VacuumCollector.showing(state)
+                            || !VacuumCollector.area(state).equals(VacuumArea.DEFAULT))
+                        throw new AssertionError("vacuum removal and reset");
+                    if (mc.player.getInventory().countItem(ModItems.VACUUM_CARD.get())!=2)
+                        throw new AssertionError("card missing from inventory");
+                    mc.screen.onClose();
+                }
+                case 36 -> server.execute(()->{
+                    var player=server.getPlayerList().getPlayer(id);
+                    player.level().setBlockAndUpdate(POS.above(),com.moakiee.ae2lt.registry.ModBlocks.OVERLOADED_INTERFACE.get().defaultBlockState());
+                });
+                case 37 -> server.execute(()->{
+                    var player=server.getPlayerList().getPlayer(id);
+                    MenuOpener.open(OverloadedInterfaceMenu.TYPE,player,
+                            MenuLocators.forBlockEntity(player.level().getBlockEntity(POS.above())));
+                });
+                case 38 -> quickMove(mc,(OverloadedInterfaceMenu)mc.player.containerMenu,ModItems.VACUUM_CARD.get());
+                case 39 -> {
+                    var menu=(OverloadedInterfaceMenu)mc.player.containerMenu;
+                    if ((menu.vacuumState&VacuumCollector.INSTALLED)==0)
+                        throw new AssertionError("interface installation");
+                    shot(mc,"interface");
+                    quickMove(mc,menu,ModItems.VACUUM_CARD.get());
+                    click(mc,"真空卡");
+                }
+                case 40 -> {
+                    if (!(mc.screen instanceof VacuumPanel) || mc.player.getInventory().countItem(ModItems.VACUUM_CARD.get())!=1)
+                        throw new AssertionError("interface overflow");
+                    mc.screen.onClose();
+                    var menu=(OverloadedInterfaceMenu)mc.player.containerMenu;
+                    var slot=menu.getSlots(SlotSemantics.UPGRADE).stream().filter(s->s.getItem().is(ModItems.VACUUM_CARD.get())).findFirst().orElseThrow();
+                    mc.gameMode.handleInventoryMouseClick(menu.containerId,slot.index,0,ClickType.QUICK_MOVE,mc.player);
+                }
+                case 41 -> {
+                    if (mc.player.getInventory().countItem(ModItems.VACUUM_CARD.get())!=2)
+                        throw new AssertionError("interface card removal");
+                    mc.screen.onClose();
+                }
+                case 42 -> {
+                    Files.writeString(Path.of("supply.txt"),"pass");
+                    phase=-1;
+                    mc.stop();
+                }
+            }
+        } catch(Throwable failure) { failure.printStackTrace(); phase=-1; mc.stop(); }
+    }
+    private static void transfer(Minecraft mc, String action, boolean shift, boolean ctrl) throws Exception {
+        var menu = (TianshuCraftingTermMenu) mc.player.containerMenu;
+        int revision = net.minecraft.nbt.TagParser.parseTag(menu.supplyState).getInt("revision");
+        menu.supply(new PersonalSupply.Edit(action, -1, 0, 30, 0, ExperienceBalance.modifiers(shift, ctrl), -1, revision));
+    }
+
+    private static void checkLevelLabels(Minecraft mc, boolean compact) {
+        int both = ExperienceBalance.modifiers(true, true);
+        for (String op : new String[]{"in1","in10","out1","out10"}) {
+            var normal = ExperienceWorkPage.label(op, 0, compact).getString();
+            var maximum = ExperienceWorkPage.label(op, both, compact).getString();
+            var button = mc.screen.children().stream().filter(PanelButton.class::isInstance)
+                    .map(PanelButton.class::cast).filter(b -> b.visible && b.getMessage().getString().equals(normal))
+                    .findFirst().orElseThrow();
+            if (!maximum.contains(op.endsWith("10") ? "500" : "50") || mc.font.width(maximum) > button.getWidth()-4)
+                throw new AssertionError("truncated XP button " + maximum + " width " + mc.font.width(maximum)
+                        + " available " + (button.getWidth()-4));
+            var tip = ((appeng.client.gui.widgets.ITooltip)button).getTooltipMessage();
+            if (!tip.getLast().getString().contains("Ctrl ×50")) throw new AssertionError("missing modifier legend");
+        }
+    }
+
+    private static void quickMove(Minecraft mc,appeng.menu.AEBaseMenu menu,net.minecraft.world.item.Item item) {
+        var slot=menu.slots.stream().filter(s->menu.isPlayerSideSlot(s) && s.getItem().is(item)).findFirst().orElseThrow();
+        mc.gameMode.handleInventoryMouseClick(menu.containerId,slot.index,0,ClickType.QUICK_MOVE,mc.player);
+    }
+    private static void click(Minecraft mc,String label) {
+        for (var child : mc.screen.children()) {
+            if (child instanceof net.minecraft.client.gui.components.AbstractWidget button
+                    && button.visible && button.getMessage().getString().equals(label)) {
+                mc.screen.mouseClicked(button.getX()+4,button.getY()+4,0);
+                mc.screen.mouseReleased(button.getX()+4,button.getY()+4,0);
+                return;
+            }
+        }
+        throw new AssertionError("missing button "+label);
+    }
+    private static void shot(Minecraft mc,String name) {
+        net.minecraft.client.Screenshot.grab(mc.gameDirectory,name+".png",mc.getMainRenderTarget(),ignored->{});
+    }
+}

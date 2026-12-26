@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "ae2:item_cell_housing"
+    },
+    {
+      "item": "ae2lt:overload_processor"
+    },
+    {
+      "item": "ae2lt:overload_processor"
+    },
+    {
+      "item": "ae2:logic_processor"
+    },
+    {
+      "item": "ae2:calculation_processor"
+    },
+    {
+      "item": "ae2:inverter_card"
+    },
+    {
+      "item": "ae2:fuzzy_card"
+    }
+  ],
+  "result": {
+    "id": "ae2lt:smart_overloaded_filter_component"
+  }
+}

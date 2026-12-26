@@ -1,0 +1,11 @@
+{
+  "type": "ae2lt:tianshu_upgrade",
+  "pattern": true,
+  "universal": true,
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "ae2wtlib"
+    }
+  ]
+}

@@ -202,6 +202,48 @@ public final class TianshuDispatchOptimizationGameTests {
         });
     }
 
+    @GameTest(template = "workstation_test", batch = "waitForProvider", timeoutTicks = 130)
+    public static void providerWaitAndLocation(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var origin = helper.absolutePos(new BlockPos(1,2,1));
+        var cpu = buildTianshu(level,origin,false);
+        var hub = origin.offset(4,0,10);
+        level.setBlockAndUpdate(hub, AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState());
+        level.setBlockAndUpdate(hub.east(), AEBlocks.DRIVE.block().defaultBlockState());
+        var drive=(DriveBlockEntity)level.getBlockEntity(hub.east());
+        drive.getInternalInventory().setItemDirect(0,new ItemStack(ModItems.INFINITE_STORAGE_CELL.get()));
+        var fixture=placeNormalProviderWithBarrel(level, hub.south(2), Items.IRON_INGOT,Items.GOLD_INGOT);
+        for(int i=0;i<fixture.barrel.getContainerSize();i++) fixture.barrel.setItem(i,new ItemStack(Items.DIRT,64));
+        var pool=cpu.controller.getTimeWheelCraftingCpuPool();
+        helper.runAfterDelay(5,()->{
+            cpu.controller.scanNow();
+            var node=drive.getMainNode().getNode();
+            GridHelper.createConnection(node,cpu.port.getMainNode().getNode());
+            GridHelper.createConnection(node,fixture.provider.getMainNode().getNode());
+        });
+        helper.runAfterDelay(40,()->{
+            var grid=drive.getMainNode().getGrid();
+            grid.getStorageService().getInventory().insert(AEItemKey.of(Items.IRON_INGOT),16,Actionable.MODULATE,IActionSource.empty());
+            var pat=fixture.provider.getLogic().getAvailablePatterns().getFirst();
+            helper.assertTrue(pool.submitJob(grid,planOf(pat,Items.IRON_INGOT,1,Items.GOLD_INGOT,1,16),
+                    IActionSource.empty(),null).successful(),"wait order");
+            pool.getActiveCpus().getFirst().getCraftingLogic().dispatchWaits(appeng.hooks.ticking.TickHandler.instance().getCurrentTick());
+        });
+        helper.runAfterDelay(54,()->{
+            var waits=pool.getActiveCpus().getFirst().getCraftingLogic().dispatchWaits(appeng.hooks.ticking.TickHandler.instance().getCurrentTick());
+            var wait=waits.get(AEItemKey.of(Items.GOLD_INGOT));
+            helper.assertTrue(wait!=null && wait.providers().size()==1,"blocked provider not recorded "+waits);
+            var location=wait.location(0,drive.getMainNode().getGrid());
+            helper.assertTrue(location!=null && location.pos().equals(fixture.provider.getBlockPos()),"wrong provider location");
+            fixture.barrel.clearContent();
+        });
+        helper.runAfterDelay(82,()->{
+            var waits=pool.getActiveCpus().getFirst().getCraftingLogic().dispatchWaits(appeng.hooks.ticking.TickHandler.instance().getCurrentTick());
+            helper.assertTrue(waits.isEmpty() && countItem(fixture.barrel,Items.IRON_INGOT)==16,"accepted, waiting only for output");
+            helper.succeed();
+        });
+    }
+
     @GameTest(template = "workstation_test", timeoutTicks = 240)
     public static void overloadedProviderIndependentControl(GameTestHelper helper) {
         var level = helper.getLevel();

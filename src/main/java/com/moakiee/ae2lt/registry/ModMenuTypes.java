@@ -147,6 +147,9 @@ public final class ModMenuTypes {
                     "wireless_tianshu_pattern_encoding_terminal",
                     () -> TianshuWirelessPatternEncodingTermMenu.TYPE);
 
+    public static final DeferredHolder<MenuType<?>, MenuType<com.moakiee.ae2lt.menu.SmartFilterMenu>>
+            SMART_FILTER = MENU_TYPES.register("smart_filter", () -> com.moakiee.ae2lt.menu.SmartFilterMenu.TYPE);
+
     private ModMenuTypes() {
     }
 

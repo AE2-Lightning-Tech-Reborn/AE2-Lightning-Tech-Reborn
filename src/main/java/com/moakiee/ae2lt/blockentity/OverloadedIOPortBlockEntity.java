@@ -31,7 +31,9 @@ import appeng.util.inv.*;
 import appeng.util.inv.filter.AEItemFilters;
 import com.moakiee.ae2lt.logic.transfer.OverloadedIOTransfer;
 import com.moakiee.ae2lt.logic.transfer.OverloadedIOPortThroughput;
-import com.moakiee.ae2lt.item.OverloadedFilterComponentItem;
+import com.moakiee.ae2lt.item.ImportFilter;
+import com.moakiee.ae2lt.item.SmartFilterItem;
+import com.moakiee.ae2lt.item.OverloadedFilterComponentItem.Rules;
 import com.moakiee.ae2lt.registry.ModBlockEntities;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModDataComponents;
@@ -83,7 +85,9 @@ public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
     private boolean clientActive;
     private Status status = Status.IDLE;
     private int lastBatches;
-    private OverloadedFilterComponentItem.Rules rules = OverloadedFilterComponentItem.Rules.ALL;
+    private Rules rules = Rules.ALL;
+    private int filterEpoch;
+    private boolean smart;
     public enum Status { IDLE, ACTIVE, NO_NETWORK, REDSTONE, NO_POWER, BLOCKED, RECOVERING }
 
     public OverloadedIOPortBlockEntity(BlockPos pos, BlockState state) {
@@ -95,7 +99,7 @@ public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
         });
         filter.setFilter(new appeng.util.inv.filter.IAEItemFilter() {
             @Override public boolean allowInsert(InternalInventory inv, int slot, ItemStack stack) {
-                return stack.getItem() instanceof OverloadedFilterComponentItem;
+                return stack.getItem() instanceof ImportFilter;
             }
         });
         matrix.setFilter(new appeng.util.inv.filter.IAEItemFilter() {
@@ -150,10 +154,13 @@ public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
         if (inv == input && scans != null) scans[slot] = null;
         wake();
     }
+    @Override public void onReady() { super.onReady(); rebuildFilter(); }
     private void rebuildFilter() {
         var stack = filter.getStackInSlot(0);
-        rules = stack.getItem() instanceof OverloadedFilterComponentItem item
-                ? item.rules(stack) : OverloadedFilterComponentItem.Rules.ALL;
+        smart = stack.getItem() instanceof SmartFilterItem;
+        filterEpoch = SmartFilterItem.epoch();
+        rules = ImportFilter.read(stack, level == null ? null : level.registryAccess());
+        java.util.Arrays.fill(scans, null);
     }
     private void wake() {
         getMainNode().ifPresent((grid, node) -> grid.getTickManager().alertDevice(node));
@@ -201,6 +208,8 @@ public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
             status = Status.RECOVERING;
             return pending == null ? TickRateModulation.URGENT : TickRateModulation.SLOWER;
         }
+        if (SmartFilterItem.stale(rules) || rules == Rules.INVALID && filterEpoch != SmartFilterItem.epoch()) rebuildFilter();
+        if (rules == Rules.INVALID) { status = Status.BLOCKED; return TickRateModulation.IDLE; }
         var mode = settings.getSetting(Settings.OPERATION_MODE);
         var storage = grid.getStorageService();
         var network = mode == OperationMode.FILL ? new FillCandidates(storage.getCachedInventory()) : null;
@@ -211,7 +220,7 @@ public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
         int doneCount = 0;
         int probes = 0;
         int batchLimit = getBatchLimit();
-        int probeLimit = network == null ? batchLimit : OverloadedIOPortThroughput.scanLimit(getMatrixCount());
+        int probeLimit = network == null && !smart ? batchLimit : OverloadedIOPortThroughput.scanLimit(getMatrixCount());
         long transferCap = getTransferCap();
         var energy = grid.getEnergyService();
         while (probes < probeLimit && lastBatches < batchLimit && doneCount < CELL_SLOTS) {
@@ -240,6 +249,10 @@ public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
                 boolean retry = scan.retry != null && scan.retryAfter < now && scan.cursor > scan.retryCursor;
                 var key = retry ? scan.retry : scan.keys.get(scan.cursor++);
                 probes++;
+                if (smart && rules != Rules.ALL && !rules.matcher().test(key)) {
+                    unfinished = true;
+                    continue;
+                }
                 long nativeCap = OverloadedIOPortThroughput.nativeAmountCap(transferCap, key.getAmountPerOperation());
                 var result = network == null
                         ? OverloadedIOTransfer.move(scan.cell, storage.getInventory(), key, source, energy, nativeCap)
@@ -292,8 +305,20 @@ public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
                     }
                 }
                 scan.cell.persist();
+                if (smart && rules != Rules.ALL && settings.getSetting(Settings.FULLNESS_MODE) == FullnessMode.EMPTY) {
+                    // A completed transfer pass still needs a budgeted check of the remaining contents.
+                    if (scan.remaining == null) scan.remaining = keys(scan.cell.getAvailableStacks());
+                    while (scan.checked < scan.remaining.size() && probes < probeLimit) {
+                        probes++;
+                        if (rules.matcher().test(scan.remaining.get(scan.checked++))) {
+                            scan.matchRemaining = true;
+                            break;
+                        }
+                    }
+                    if (!scan.matchRemaining && scan.checked < scan.remaining.size()) { unfinished = true; continue; }
+                }
                 boolean eject = switch (settings.getSetting(Settings.FULLNESS_MODE)) {
-                    case EMPTY -> isEmptyForFilter(scan.cell);
+                    case EMPTY -> scan.remaining == null ? isEmptyForFilter(scan.cell) : !scan.matchRemaining;
                     case FULL -> scan.cell.getStatus() == CellState.FULL;
                     case HALF -> stalled;
                 };
@@ -337,9 +362,9 @@ public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
                     if (!primaries.add(key.getPrimaryKey())) continue;
                     // Keep every variant of the primary key. The filter and cell enforce their own thresholds.
                     for (var entry : inventory.findFuzzy(key, FuzzyMode.IGNORE_ALL)) {
-                        if (entry.getLongValue() > 0 && rules.matcher().test(entry.getKey())) result.add(entry.getKey());
+                        if (entry.getLongValue() > 0 && (smart || rules.matcher().test(entry.getKey()))) result.add(entry.getKey());
                     }
-                } else if (inventory.get(key) > 0 && rules.matcher().test(key)) {
+                } else if (inventory.get(key) > 0 && (smart || rules.matcher().test(key))) {
                     result.add(key);
                 }
             }
@@ -350,12 +375,12 @@ public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
     private List<AEKey> keys(KeyCounter counter) {
         var result = new ArrayList<AEKey>();
         for (var entry : counter) {
-            if (entry.getLongValue() > 0 && rules.matcher().test(entry.getKey())) result.add(entry.getKey());
+            if (entry.getLongValue() > 0 && (smart || rules.matcher().test(entry.getKey()))) result.add(entry.getKey());
         }
         return result;
     }
     private boolean isEmptyForFilter(StorageCell cell) {
-        if (filter.isEmpty()) return cell.getStatus() == CellState.EMPTY;
+        if (rules == Rules.ALL) return cell.getStatus() == CellState.EMPTY;
         // Check current contents, not the scan snapshot or whether the destination accepts them.
         for (var entry : cell.getAvailableStacks()) {
             if (entry.getLongValue() > 0 && rules.matcher().test(entry.getKey())) return false;
@@ -377,6 +402,9 @@ public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
         final OperationMode mode;
         List<AEKey> keys;
         int cursor;
+        List<AEKey> remaining;
+        int checked;
+        boolean matchRemaining;
         boolean moved;
         long started;
         AEKey retry;

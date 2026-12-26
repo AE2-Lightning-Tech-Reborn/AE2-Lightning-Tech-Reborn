@@ -21,6 +21,9 @@ public final class ModRecipeTypes {
     public static final DeferredRegister<RecipeType<?>> RECIPE_TYPES =
             DeferredRegister.create(Registries.RECIPE_TYPE, AE2LightningTech.MODID);
 
+    public static final DeferredHolder<RecipeSerializer<?>, com.moakiee.ae2lt.recipe.TianshuUpgradeRecipe.Serializer> TIANSHU_UPGRADE =
+            RECIPE_SERIALIZERS.register("tianshu_upgrade", com.moakiee.ae2lt.recipe.TianshuUpgradeRecipe.Serializer::new);
+
     public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<LightningTransformRecipe>>
             LIGHTNING_TRANSFORM_SERIALIZER =
                     RECIPE_SERIALIZERS.register("lightning_transform", LightningTransformRecipe.Serializer::new);

@@ -301,6 +301,11 @@ public final class ModItems {
             OverloadedFilterComponentItem::new,
             new Item.Properties().stacksTo(1));
 
+    public static final DeferredItem<com.moakiee.ae2lt.item.SmartFilterItem> SMART_FILTER = ITEMS.registerItem(
+            "smart_overloaded_filter_component", com.moakiee.ae2lt.item.SmartFilterItem::new, new Item.Properties().stacksTo(1));
+    public static final DeferredItem<appeng.items.materials.UpgradeCardItem> VACUUM_CARD = ITEMS.registerItem(
+            "vacuum_card", appeng.items.materials.UpgradeCardItem::new, new Item.Properties());
+
     // ── Celestweave Armor ──────────────────────────────────────────────────────
     public static final DeferredItem<CelestweaveOculusItem> CELESTWEAVE_OCULUS = ITEMS.registerItem(
             "celestweave_oculus",

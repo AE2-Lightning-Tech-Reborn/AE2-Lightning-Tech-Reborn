@@ -42,6 +42,14 @@ public final class ModDataComponents {
     public static final DeferredRegister.DataComponents DATA_COMPONENTS =
             DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, AE2LightningTech.MODID);
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<CustomData>> VACUUM_BUFFER =
+            DATA_COMPONENTS.registerComponentType("vacuum_buffer", builder -> builder
+                    .persistent(CustomData.CODEC).networkSynchronized(CustomData.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<CustomData>> SMART_FILTER =
+            DATA_COMPONENTS.registerComponentType("smart_filter", builder -> builder
+                    .persistent(CustomData.CODEC).networkSynchronized(CustomData.STREAM_CODEC));
+
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<ToolSettings>> TIANGONG =
             DATA_COMPONENTS.registerComponentType("tiangong", builder -> builder
                     .persistent(ToolSettings.CODEC).networkSynchronized(ByteBufCodecs.fromCodec(ToolSettings.CODEC)));
@@ -50,6 +58,10 @@ public final class ModDataComponents {
             TIANGONG_MODULES = DATA_COMPONENTS.registerComponentType("tiangong_modules", builder -> builder
                     .persistent(TiangongModuleEntries.CODEC)
                     .networkSynchronized(TiangongModuleEntries.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<UUID>> SUPPLY_ID =
+            DATA_COMPONENTS.registerComponentType("supply_id", builder -> builder
+                    .persistent(UUIDUtil.CODEC).networkSynchronized(UUIDUtil.STREAM_CODEC));
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<UUID>> PHASE_OWNER =
             DATA_COMPONENTS.registerComponentType("phase_owner", builder -> builder

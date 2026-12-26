@@ -1,5 +1,7 @@
 package com.moakiee.ae2lt.debug;
 
+import com.moakiee.ae2lt.menu.SmartFilterEditor;
+
 import appeng.api.config.*;
 import appeng.api.ids.AEComponents;
 import appeng.api.inventories.InternalInventory;
@@ -18,6 +20,8 @@ import appeng.menu.locator.MenuLocators;
 import appeng.util.inv.AppEngInternalInventory;
 import com.moakiee.ae2lt.integration.ae2wtlib.*;
 import com.moakiee.ae2lt.logic.tianshu.terminal.*;
+import com.moakiee.ae2lt.logic.VacuumCollector;
+import com.moakiee.ae2lt.logic.VacuumArea;
 import com.moakiee.ae2lt.menu.*;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModItems;
@@ -131,6 +135,21 @@ public final class TianshuCraftingGameTests {
             require(player.experienceLevel == 30 - cost
                     && !anvilInput.hasItem(), "native rename charges levels once");
             passed("anvil preview, insufficient levels, exact XP charge");
+            menu.toggleKeepAnvilName();
+            anvilInput.set(new ItemStack(Items.PAPER));
+            menu.setAnvilName("北区 总线");
+            menu.quickMoveStack(player, anvilResult.index);
+            require(!anvilInput.hasItem(), "first template item consumed");
+            anvilInput.set(new ItemStack(Items.STICK));
+            menu.broadcastChanges();
+            require(anvilResult.hasItem() && anvilResult.getItem().getHoverName().getString().equals("北区 总线"),
+                    "retained name applied to next item");
+            menu.setAnvilName("");
+            anvilInput.set(new ItemStack(Items.IRON_INGOT));
+            require(!anvilResult.hasItem(), "cleared name must not return");
+            anvilInput.set(ItemStack.EMPTY);
+            menu.toggleKeepAnvilName();
+            passed("repeat rename across empty slot and clear");
 
             menu.setWorkPage(TianshuWorkPage.SMITHING);
             var smith = Ae2ltSlotSemantics.TIANSHU_SMITHING;
@@ -405,6 +424,323 @@ public final class TianshuCraftingGameTests {
         }
         passed("cell client synchronization, all 21 rows and repeated first-click removals");
         helper.succeed();
+    }
+
+    @GameTest(template = "workstation_test", timeoutTicks = 100)
+    public static void smartAndExperience(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var reg = level.registryAccess();
+        var player = player(level, "SmartTest");
+        var menu = menu(player, new TestHost(level,helper.absolutePos(BlockPos.ZERO)));
+        menu.setWorkPage(TianshuWorkPage.CELL);
+        var cell = slot(menu, Ae2ltSlotSemantics.TIANSHU_CELL,0);
+        var smart = new ItemStack(ModItems.SMART_FILTER.get());
+        require(cell.mayPlace(smart), "smart cell slot");
+        cell.set(smart);
+        menu.broadcastChanges();
+        var component = ModItems.SMART_FILTER.get();
+        for (int i=0; i<65; i++) {
+            menu.smart(new SmartFilterEditor.Edit(menu.smartRevision,"add",-1,0,0,"id",false,
+                    i==64?"minecraft:iron_?ng*":"minecraft:stone","",""));
+        }
+        var rules = component.compile(menu.getCell(),reg);
+        require(rules.matcher().test(appeng.api.stacks.AEItemKey.of(Items.IRON_INGOT)), "item 65 must be matched");
+        require(!rules.matcher().test(appeng.api.stacks.AEItemKey.of(Items.PAPER)), "negative match");
+        var xp = com.moakiee.ae2lt.registry.LiquidExperience.key();
+        require(xp.getFluid().is(net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.FLUID,
+                net.minecraft.resources.ResourceLocation.parse("c:experience"))), "experience tag");
+        menu.smart(new SmartFilterEditor.Edit(menu.smartRevision,"add",-1,1,0,"tag",true,
+                "#c:experience","",""));
+        require(component.compile(menu.getCell(),reg).matcher().test(xp),"fluid tag");
+        var saved = ItemStack.parseOptional(reg, (net.minecraft.nbt.CompoundTag)menu.getCell().save(reg));
+        require(component.compile(saved,reg).matcher().test(xp), "saved filter");
+        int revision = menu.smartRevision;
+        menu.smart(new SmartFilterEditor.Edit(revision,"page",63,0,0,"",false,"","",""));
+        require(menu.page().contains("index:64") && !menu.page().contains("index:62"), "only requested page");
+        menu.smart(new SmartFilterEditor.Edit(revision,"remove",64,0,0,"",false,"","",""));
+        menu.smart(new SmartFilterEditor.Edit(revision,"remove",64,0,0,"",false,"","",""));
+        require(component.compile(menu.getCell(),reg).matcher().test(xp), "replayed delete ignored");
+        cell.set(new ItemStack(ModItems.SMART_FILTER.get()));
+        menu.broadcastChanges();
+        menu.smart(new SmartFilterEditor.Edit(revision+1,"add",0,0,0,"id",false,"minecraft:stick","",""));
+        require(!menu.getCell().has(com.moakiee.ae2lt.registry.ModDataComponents.SMART_FILTER.get()), "replacement rejects old edit");
+        menu.removed(player);
+        player.containerMenu = player.inventoryMenu;
+        passed("smart filter pages, wildcard, fluid and reload");
+        helper.succeed();
+    }
+
+    @GameTest(template = "workstation_test", timeoutTicks = 100)
+    public static void upgrades(GameTestHelper helper) {
+        var level = helper.getLevel();
+        for (boolean universal : new boolean[]{false,true}) for (boolean pattern : new boolean[]{false,true}) {
+            if ((universal || pattern) && !ModList.get().isLoaded("ae2wtlib")) continue;
+            var recipe = new com.moakiee.ae2lt.recipe.TianshuUpgradeRecipe(pattern,universal);
+            var items = new java.util.ArrayList<ItemStack>();
+            for (var ingredient : recipe.getIngredients()) items.add(ingredient.getItems()[0].copy());
+            var original = items.getFirst();
+            require(!original.isEmpty(),"valid base terminal");
+            if (universal) {
+                var name=pattern?"pattern_encoding":"crafting";
+                original.set(de.mari_023.ae2wtlib.api.registration.WTDefinition.of(name).componentType(), Unit.INSTANCE);
+                original.set(de.mari_023.ae2wtlib.api.AE2wtlibComponents.CURRENT_TERMINAL,
+                        de.mari_023.ae2wtlib.api.registration.WTDefinition.of(name));
+            }
+            original.set(AEComponents.STORED_ENERGY, 150.0);
+            original.set(DataComponents.CUSTOM_NAME,Component.literal("终端甲"));
+            original.set(AEComponents.WIRELESS_LINK_TARGET,net.minecraft.core.GlobalPos.of(level.dimension(),BlockPos.ZERO));
+            original.set(AEComponents.CRAFTING_INV, ItemContainerContents.fromItems(List.of(new ItemStack(Items.DIAMOND,3))));
+            var old = original.copy();
+            var input = net.minecraft.world.item.crafting.CraftingInput.of(pattern?2:3,pattern?1:2,items);
+            require(recipe.matches(input,level),"base match " + original + " " + pattern);
+            var result=recipe.assemble(input, level.registryAccess());
+            require(!result.isEmpty() && ItemStack.matches(old,original) && result.get(AEComponents.STORED_ENERGY)==150.0
+                    && original.get(AEComponents.CRAFTING_INV).equals(result.get(AEComponents.CRAFTING_INV))
+                    && original.get(AEComponents.WIRELESS_LINK_TARGET).equals(result.get(AEComponents.WIRELESS_LINK_TARGET))
+                    && result.getHoverName().getString().equals("终端甲"),"upgrade preserves original components");
+            items.set(0,result);
+            var duplicate=net.minecraft.world.item.crafting.CraftingInput.of(pattern?2:3,pattern?1:2,items);
+            require(!recipe.matches(duplicate,level),"cannot upgrade twice");
+        }
+        passed("lossless wireless and universal terminal recipes");
+        helper.succeed();
+    }
+
+    @GameTest(template = "workstation_test", timeoutTicks = 100)
+    public static void smartGroupsAndVariants(GameTestHelper h) {
+        var level = h.getLevel();
+        var reg = level.registryAccess();
+        var p = player(level, "FilterTree");
+        var menu = menu(p, new TestHost(level,h.absolutePos(BlockPos.ZERO)));
+        menu.setWorkPage(TianshuWorkPage.CELL);
+        slot(menu,Ae2ltSlotSemantics.TIANSHU_CELL,0).set(new ItemStack(ModItems.SMART_FILTER.get()));
+        menu.broadcastChanges();
+        var sample = new ItemStack(Items.IRON_SWORD);
+        var name = net.minecraft.core.component.DataComponents.CUSTOM_NAME;
+        sample.set(name,Component.literal("A").withStyle(net.minecraft.ChatFormatting.BLUE));
+        p.getInventory().setItem(9,sample);
+        var smart = ModItems.SMART_FILTER.get();
+        menu.smart(new SmartFilterEditor.Edit(menu.smartRevision,"add",-1,0,9,"tag",false,"#minecraft:swords","",""));
+        menu.smart(new SmartFilterEditor.Edit(menu.smartRevision,"and",-1,0,9,"",false,"","",""));
+        menu.smart(new SmartFilterEditor.Edit(menu.smartRevision,"add",-1,0,9,"component",false,"minecraft:custom_name","same",""));
+        menu.smart(new SmartFilterEditor.Edit(menu.smartRevision,"add",-1,1,9,"nbt",false,"a\\.b[0].n","range","1..3"));
+        require(!menu.invalid() && menu.smartRevision >= 4,"tree edit accepted");
+        var predicate = smart.compile(menu.getCell(),reg).matcher();
+        var custom = new net.minecraft.nbt.CompoundTag();
+        var list = new net.minecraft.nbt.ListTag();
+        var value = new net.minecraft.nbt.CompoundTag();
+        value.putInt("n",2);
+        list.add(value);
+        custom.put("a.b",list);
+        var stack = sample.copy();
+        var key = appeng.api.stacks.AEItemKey.of(stack);
+        require(predicate.test(key),"named sword");
+        stack.set(name,Component.literal("A").withStyle(net.minecraft.ChatFormatting.RED));
+        require(!predicate.test(appeng.api.stacks.AEItemKey.of(stack)),"same text, different style");
+        stack.remove(name);
+        require(!predicate.test(appeng.api.stacks.AEItemKey.of(stack)),"name removed");
+        stack.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(custom));
+        require(predicate.test(appeng.api.stacks.AEItemKey.of(stack)),"escaped key, list and numeric range");
+        value.putInt("n",4);
+        stack.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(custom));
+        require(!predicate.test(appeng.api.stacks.AEItemKey.of(stack)),"changed NBT must not hit old result");
+
+        var start = System.nanoTime();
+        int accepted = 0;
+        for (int i=0; i<27648; i++) {
+            var candidate = switch (i & 3) {
+                case 0 -> key;
+                case 1 -> appeng.api.stacks.AEItemKey.of(sample.copy());
+                case 2 -> appeng.api.stacks.AEItemKey.of(stack.copy());
+                default -> appeng.api.stacks.AEItemKey.of(Items.IRON_INGOT);
+            };
+            if (predicate.test(candidate)) accepted++;
+        }
+        require(accepted == 13824,"positive and negative caches");
+        System.out.println("FILTER_TREE_27648_NS="+(System.nanoTime()-start));
+        int revision=menu.smartRevision;
+        menu.smart(new SmartFilterEditor.Edit(revision,"page",0,0,9,"",false,"custom_name","",""));
+        require(menu.page().contains("index:1") && !menu.page().contains("index:0")
+                && menu.page().contains("hit:1b") && menu.page().contains("allow:1b"),"search does not narrow preview");
+        menu.smart(new SmartFilterEditor.Edit(revision,"page",0,1,9,"",true,"","",""));
+        require(menu.page().contains("index:2") && menu.page().contains("hit:0b")
+                && menu.page().contains("allow:1b"),"group and whole-tree results");
+        menu.smart(new SmartFilterEditor.Edit(revision,"add",-1,0,9,"nbt",false,"a[-1]","exists",""));
+        require(menu.invalid() && menu.smartRevision==revision,"invalid path preserves snapshot");
+        menu.smart(new SmartFilterEditor.Edit(revision,"remove",2,0,9,"",false,"","",""));
+        require(menu.invalid() && menu.smartRevision==revision,"wrong group cannot delete row");
+        menu.smart(new SmartFilterEditor.Edit(revision,"inverse",-1,0,9,"",false,"","",""));
+        require(!smart.compile(menu.getCell(),reg).matcher().test(key),"inverse only at root");
+        menu.smart(new SmartFilterEditor.Edit(menu.smartRevision,"removeGroup",-1,0,9,"",false,"","",""));
+        menu.smart(new SmartFilterEditor.Edit(menu.smartRevision,"removeGroup",-1,1,9,"",false,"","",""));
+        require(smart.compile(menu.getCell(),reg)==com.moakiee.ae2lt.item.OverloadedFilterComponentItem.Rules.ALL,
+                "empty tree ignores inversion");
+        menu.removed(p);
+        p.containerMenu=p.inventoryMenu;
+        h.succeed();
+    }
+
+    private static final class SupplyStore implements MEStorage {
+        long fluid, items, maximum=Long.MAX_VALUE;
+        @Override public Component getDescription() { return Component.literal("receipt fixture"); }
+        @Override public long insert(appeng.api.stacks.AEKey key,long amount,Actionable mode,
+                                     appeng.api.networking.security.IActionSource src) {
+            if(mode==Actionable.SIMULATE) return amount;
+            long accepted=Math.min(amount,maximum);
+            if(key instanceof AEFluidKey) fluid+=accepted; else items+=accepted;
+            return accepted;
+        }
+        @Override public long extract(appeng.api.stacks.AEKey key,long amount,Actionable mode,
+                                      appeng.api.networking.security.IActionSource src) {
+            long taken=Math.min(key instanceof AEFluidKey?fluid:items,amount);
+            if(mode==Actionable.MODULATE) {
+                if(key instanceof AEFluidKey) fluid-=taken; else items-=taken;
+            }
+            return taken;
+        }
+    }
+
+    @GameTest(template = "lt_empty", timeoutTicks = 140)
+    public static void supplyAndVacuum(GameTestHelper h) {
+        var level = h.getLevel();
+        var relative = new BlockPos(2,2,2);
+        var pos = h.absolutePos(relative);
+        h.setBlock(relative,ModBlocks.OVERLOADED_INTERFACE.get());
+        h.setBlock(relative.below(),appeng.core.definitions.AEBlocks.CREATIVE_ENERGY_CELL.block());
+        com.moakiee.ae2lt.blockentity.OverloadedInterfaceBlockEntity be=h.getBlockEntity(relative);
+        h.startSequence().thenWaitUntil(()->h.assertTrue(be.getMainNode().isActive(),"active node")).thenExecute(()->{
+            var grid=be.getMainNode().getGrid();
+            var store=new SupplyStore();
+            grid.getStorageService().addGlobalStorageProvider(m->m.mount(store,100));
+            var player=player(level,"PersonalXP");
+            var src=appeng.api.networking.security.IActionSource.ofPlayer(player);
+            var a=new PersonalSupply.Access(player,be.getMainNode().getNode(),store,grid.getEnergyService(),src,k->true,"test",false);
+            var profile=new net.minecraft.nbt.CompoundTag();
+            player.setExperienceLevels(29);player.setExperiencePoints(50);
+            store.fluid=1140;
+            require(ExperienceBalance.transfer(a,profile,1395)==57 && player.experienceLevel==30 && store.fluid==0,"exact XP top up");
+            store.maximum=31;
+            require(ExperienceBalance.transfer(a,profile,0)==-2 && profile.getLong("mb")==9 && store.fluid==31,"short XP receipt");
+            store.maximum=Long.MAX_VALUE;
+            ExperienceBalance.transfer(a,profile,1395);
+            require(store.fluid==0 && profile.getLong("mb")==0 && player.experienceLevel==30,"reconcile fraction");
+            for(int amount : new int[]{19,20,21}) {
+                store.fluid=amount;
+                player.setExperienceLevels(0);
+                player.setExperiencePoints(0);
+                require(ExperienceBalance.transfer(a,profile,1)==amount/20 && store.fluid==amount%20,"whole XP only");
+            }
+            java.util.function.Consumer<net.neoforged.neoforge.event.entity.player.PlayerXpEvent.XpChange> veto =
+                    event->{ if(event.getEntity()==player) event.setCanceled(true); };
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(veto);
+            try {
+                require(ExperienceBalance.transfer(a,profile,0)==0 && store.fluid==1,"cancelled XP event");
+            } finally { net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(veto); }
+            store.fluid=0;
+            store.items=20;
+            player.getInventory().setItem(9,new ItemStack(Items.TORCH,28));
+            PersonalSupply.edit(a,new PersonalSupply.Edit("item",9,32,64,80,19,0,0),0);
+            PersonalSupply.edit(a,new PersonalSupply.Edit("once",0,0,0,0,0,0,1),0);
+            require(store.items==0 && count(player,Items.TORCH)==48,"partial stock");
+            store.items=16;
+            PersonalSupply.edit(a,new PersonalSupply.Edit("once",0,0,0,0,0,0,2),0);
+            require(store.items==0 && count(player,Items.TORCH)==64,"keep filling to target");
+            player.getInventory().setItem(10,new ItemStack(Items.TORCH,24));
+            PersonalSupply.edit(a,new PersonalSupply.Edit("once",0,0,0,0,0,0,3),0);
+            require(store.items==24 && count(player,Items.TORCH)==64,"deposit surplus");
+            PersonalSupply.edit(a,new PersonalSupply.Edit("enable",0,0,0,0,0,0,4),0);
+            player.getInventory().setItem(9,ItemStack.EMPTY);
+            player.getInventory().setItem(10,ItemStack.EMPTY);
+            PersonalSupply.manual(a,appeng.api.stacks.AEItemKey.of(Items.TORCH),-64);
+            PersonalSupply.edit(a,new PersonalSupply.Edit("once",0,0,0,0,0,0,5),0);
+            require(store.items==24 && count(player,Items.TORCH)==0,"manual deposit held");
+            PersonalSupply.edit(a,new PersonalSupply.Edit("toggle",0,0,0,0,0,0,6),0);
+            PersonalSupply.edit(a,new PersonalSupply.Edit("once",0,0,0,0,0,0,7),0);
+            require(store.items==0 && count(player,Items.TORCH)==24,"resume rule");
+            PersonalSupply.edit(a,new PersonalSupply.Edit("pause",0,0,0,0,0,0,8),0);
+
+            player.setExperienceLevels(600);
+            player.setExperiencePoints(25);
+            int both = ExperienceBalance.modifiers(true, true);
+            PersonalSupply.edit(a, new PersonalSupply.Edit("in10",-1,0,0,0,4,-1,9),0);
+            require(player.experienceLevel==600 && store.fluid==0,"invalid XP modifier rejected");
+            PersonalSupply.edit(a, new PersonalSupply.Edit("in10",-1,0,0,0,both,-1,9),0);
+            require(player.experienceLevel==100 && store.fluid==(1524720L-30970)*20,"store 500 levels");
+            PersonalSupply.edit(a, new PersonalSupply.Edit("out10",-1,0,0,0,both,-1,10),0);
+            require(player.experienceLevel==600 && store.fluid==0
+                    && ExperienceBalance.points(600,player.experienceProgress)==1524745,"take 500 levels");
+            passed("Shift + Ctrl deposit and withdrawal conserve XP across 500 levels");
+            store.items=0;
+            var orb=new net.minecraft.world.entity.ExperienceOrb(level,pos.getX()+0.5,pos.getY()+0.5,pos.getZ()+0.5,7);
+            var item=new net.minecraft.world.entity.item.ItemEntity(level,pos.getX()+0.5,pos.getY()+0.5,pos.getZ()+0.5,new ItemStack(Items.STICK,4));
+            item.setNoPickUpDelay();
+            level.addFreshEntity(orb);level.addFreshEntity(item);
+            var card=new ItemStack(ModItems.VACUUM_CARD.get());
+            require(be.getInterfaceLogic().getUpgrades().addItems(card).isEmpty() && be.hasVacuum(),"install vacuum");
+            store.maximum=31;
+            be.vacuum.tick(level,pos,true,grid,src,k->true,receipt->{},be::saveChanges);
+            require(item.isRemoved() && orb.isRemoved() && store.items==4 && store.fluid==31 && be.vacuum.hasPending(),"vacuum real receipts");
+            var state=new net.minecraft.nbt.CompoundTag();
+            be.vacuum.save(state);
+            require(state.getLong("vacuumRemainder")==109,"persisted 109 mB remainder");
+            store.maximum=Long.MAX_VALUE;
+            var scanner = new com.moakiee.ae2lt.logic.VacuumCollector();
+            var drops = new java.util.ArrayList<net.minecraft.world.entity.item.ItemEntity>();
+            for (int n=0; n<42; n++) {
+                var drop = new net.minecraft.world.entity.item.ItemEntity(level,pos.getX()+0.5,pos.getY()+0.5,
+                        pos.getZ()+0.5,new ItemStack(n==41 ? Items.DIAMOND : Items.DIRT));
+                drop.setNoPickUpDelay();
+                level.addFreshEntity(drop);
+                drops.add(drop);
+            }
+            for (int i=0; i<8; i++) {
+                scanner.configure(1);
+                scanner.tick(level,pos,true,grid,src,appeng.api.stacks.AEItemKey.of(Items.DIAMOND)::equals,receipt->{},be::saveChanges);
+            }
+            require(drops.getLast().isRemoved() && store.items==5,"rejected drops must not starve later candidates");
+            for (var drop : drops) drop.discard();
+            // Set the maximum Y extent 50 blocks above the device. The device itself is out of range.
+            var moved = new VacuumCollector();
+            var settings = new net.minecraft.nbt.CompoundTag();
+            settings.putInt("vacuum", 3 | 12 << 2 | 8 << 6);
+            moved.loadSettings(settings);
+            require(VacuumCollector.area(moved.status(false,false)).equals(new VacuumArea(25,17,25,0,0,0)),
+                    "legacy radii preserved");
+            for (int i=0; i<10; i++) {
+                moved.action(VacuumCollector.step(1,5));
+                moved.action(VacuumCollector.step(4,5));
+            }
+            moved.action(VacuumCollector.SHOW);
+            moved.saveSettings(settings);
+            var restored = new VacuumCollector();
+            restored.loadSettings(settings);
+            long status=restored.status(false,false);
+            require(VacuumCollector.area(status).equals(new VacuumArea(25,25,25,0,50,0))
+                    && VacuumCollector.showing(status),"vacuum settings round trip");
+            settings.putLong("vacuum",Long.MAX_VALUE);
+            restored.loadSettings(settings);
+            require(restored.status(false,false)==status && !restored.action(9999),"invalid settings ignored");
+            var lower=new net.minecraft.world.entity.item.ItemEntity(level,pos.getX()+.5,pos.getY()+38,
+                    pos.getZ()+.5,new ItemStack(Items.STICK));
+            lower.setNoPickUpDelay();
+            var upper=new net.minecraft.world.entity.ExperienceOrb(level,pos.getX()+.5,pos.getY()+62.99,pos.getZ()+.5,1);
+            var outside=new net.minecraft.world.entity.ExperienceOrb(level,pos.getX()+.5,pos.getY()+63,pos.getZ()+.5,1);
+            var origin=new net.minecraft.world.entity.ExperienceOrb(level,pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5,1);
+            level.addFreshEntity(lower); level.addFreshEntity(upper); level.addFreshEntity(outside); level.addFreshEntity(origin);
+            long oldFluid=store.fluid, oldItems=store.items;
+            restored.tick(level,pos,true,grid,src,k->true,receipt->{},be::saveChanges);
+            require(lower.isRemoved() && upper.isRemoved() && store.fluid==oldFluid+20 && store.items==oldItems+1,
+                    "item and XP collected at displaced edges");
+            require(!outside.isRemoved() && !origin.isRemoved(),"excluded upper plane and device origin");
+            outside.discard(); origin.discard();
+            restored.action(VacuumCollector.REDSTONE);
+            restored.action(VacuumCollector.RESET);
+            status=restored.status(false,false);
+            require(VacuumCollector.area(status).equals(VacuumArea.DEFAULT) && VacuumCollector.showing(status)
+                    && VacuumCollector.redstone(status)==1,"reset only the bounds");
+            passed("XP escrow, backpack supply, vacuum item and partial orb receipts, offset 50 and 25 cubed");
+            h.succeed();
+        });
     }
 
     private static final class TestHost extends BlockEntity implements TianshuCraftingTerminalHost, IEnergySource {
