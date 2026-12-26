@@ -156,7 +156,7 @@ public final class SmartFilterItem extends Item implements ImportFilter, appeng.
 
     private static Predicate<AEKey> fieldPredicate(CompoundTag row, String name) {
         var path = path(name);
-        java.util.function.Function<AEKey, Object> read = key -> {
+        java.util.function.Function<AEKey, Tag> read = key -> {
             Tag cursor = tagOf(key);
             for (var segment : path) {
                 if (segment instanceof Integer i && cursor instanceof CollectionTag<?> list && i < list.size()) cursor = list.get(i);
@@ -178,13 +178,7 @@ public final class SmartFilterItem extends Item implements ImportFilter, appeng.
                 var expected = Objects.requireNonNull(read.apply(sample));
                 yield key -> expected.equals(read.apply(key));
             }
-            case "string" -> key -> {
-                var raw = read.apply(key);
-                if (raw instanceof StringTag t) return t.getAsString().equals(value);
-                if (raw instanceof String s) return s.equals(value);
-                if (raw instanceof net.minecraft.network.chat.Component c) return c.getString().equals(value);
-                return false;
-            };
+            case "string" -> key -> read.apply(key) instanceof StringTag t && t.getAsString().equals(value);
             case "number", "range", "gt", "lt" -> {
                 String[] bounds = value.split("\\.\\.", -1);
                 var low = new java.math.BigDecimal(bounds[0]);
@@ -193,7 +187,7 @@ public final class SmartFilterItem extends Item implements ImportFilter, appeng.
                 String op = row.getString("op");
                 yield key -> {
                     var raw = read.apply(key);
-                    var number = raw instanceof NumericTag t ? t.getAsNumber() : raw instanceof Number n ? n : null;
+                    var number = raw instanceof NumericTag t ? t.getAsNumber() : null;
                     if (number == null || !Double.isFinite(number.doubleValue())) return false;
                     var actual = new java.math.BigDecimal(number.toString());
                     return op.equals("gt") ? actual.compareTo(low) > 0 : op.equals("lt") ? actual.compareTo(low) < 0
