@@ -56,19 +56,33 @@ public final class WaitDisplay {
         else Minecraft.getInstance().pushGuiLayer(new TerminalPanel(screen.getMenu(),"locateTitle"){
             int page;
             final int revision=menu.ae2lt$revision();
+            final net.minecraft.client.gui.components.Button[] entries=new net.minecraft.client.gui.components.Button[8];
+            net.minecraft.client.gui.components.Button prev, next;
+            private void syncButtons() {
+                for(int i=0;i<entries.length;i++) {
+                    boolean show=page+i<count;
+                    entries[i].visible=entries[i].active=show;
+                }
+                prev.active=page>0;
+                next.active=page+8<count;
+            }
             @Override protected void init(){
                 super.init();
                 for(int i=0;i<8;i++) {
                     int n=i;
-                    button(10,28+i*19,266,()->page+n<count?text("providerNo",page+n+1):Component.empty(),()->{
+                    entries[i]=button(10,28+i*19,266,()->page+n<count?text("providerNo",page+n+1):Component.empty(),()->{
                         if(page+n<count && revision==menu.ae2lt$revision())menu.ae2lt$locate(serial,page+n);
                         onClose();
                     });
                 }
-                button(10,186,125,()->Component.literal("<"),()->page=Math.max(0,page-8));
-                button(145,186,130,()->Component.literal(">"),()->{if(page+8<count)page+=8;});
+                prev=button(10,186,125,()->Component.literal("<"),()->{ page=Math.max(0,page-8); syncButtons(); });
+                next=button(145,186,130,()->Component.literal(">"),()->{ if(page+8<count) { page+=8; syncButtons(); } });
+                syncButtons();
             }
         });
+    }
+    @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
+        last=""; location=""; counts.clear(); hover=null;
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
         var mc=Minecraft.getInstance();
@@ -76,7 +90,9 @@ public final class WaitDisplay {
         var received=menu.ae2lt$location();
         if(received.isEmpty() || received.equals(location))return;
         location=received;
-        var parts=received.split("/",3);
-        NetworkDeviceHighlight.locate(new DeviceLocation(parts[2],BlockPos.of(Long.parseLong(parts[1])),-1,"",""));
+        var parts=received.split("/",4);
+        if(parts.length<4) return;
+        NetworkDeviceHighlight.locate(new DeviceLocation(parts[3],BlockPos.of(Long.parseLong(parts[1])),
+                Integer.parseInt(parts[2]),"",""));
     }
 }

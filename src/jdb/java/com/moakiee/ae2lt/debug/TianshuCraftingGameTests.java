@@ -501,6 +501,37 @@ public final class TianshuCraftingGameTests {
             items.set(0,result);
             var duplicate=net.minecraft.world.item.crafting.CraftingInput.of(pattern?2:3,pattern?1:2,items);
             require(!recipe.matches(duplicate,level),"cannot upgrade twice");
+
+            // Full charge with two energy cards must upgrade losslessly and keep energy capacity/charge.
+            var powered = recipe.getIngredients().getFirst().getItems()[0].copy();
+            if (universal) {
+                var name = pattern ? "pattern_encoding" : "crafting";
+                powered.set(de.mari_023.ae2wtlib.api.registration.WTDefinition.of(name).componentType(), Unit.INSTANCE);
+                powered.set(de.mari_023.ae2wtlib.api.AE2wtlibComponents.CURRENT_TERMINAL,
+                        de.mari_023.ae2wtlib.api.registration.WTDefinition.of(name));
+            }
+            var srcItem = (appeng.items.tools.powered.WirelessTerminalItem) powered.getItem();
+            var srcUpgrades = srcItem.getUpgrades(powered);
+            require(srcUpgrades.addItems(AEItems.ENERGY_CARD.stack()).isEmpty(), "add energy card 1");
+            require(srcUpgrades.addItems(AEItems.ENERGY_CARD.stack()).isEmpty(), "add energy card 2");
+            double maxCharge = srcItem.getAEMaxPower(powered);
+            powered.set(AEComponents.STORED_ENERGY, maxCharge);
+            items.set(0, powered);
+            var poweredInput = net.minecraft.world.item.crafting.CraftingInput.of(pattern?2:3,pattern?1:2,items);
+            require(recipe.matches(poweredInput, level), "full-charge + 2 energy cards match " + pattern + "/" + universal);
+            var poweredOut = recipe.assemble(poweredInput, level.registryAccess());
+            var dstItem = (appeng.items.tools.powered.WirelessTerminalItem) poweredOut.getItem();
+            require(!poweredOut.isEmpty() && dstItem.getUpgrades(poweredOut).getInstalledUpgrades(AEItems.ENERGY_CARD) == 2
+                    && dstItem.getAECurrentPower(poweredOut) == maxCharge
+                    && dstItem.getAEMaxPower(poweredOut) >= maxCharge,
+                    "full-charge energy cards preserved: cap=" + dstItem.getAEMaxPower(poweredOut) + " charge=" + dstItem.getAECurrentPower(poweredOut));
+
+            // Non-finite energy is safely rejected.
+            var badEnergy = powered.copy();
+            badEnergy.set(AEComponents.STORED_ENERGY, Double.NaN);
+            items.set(0, badEnergy);
+            require(!recipe.matches(net.minecraft.world.item.crafting.CraftingInput.of(pattern?2:3,pattern?1:2,items), level),
+                    "NaN stored energy must be rejected");
         }
         passed("lossless wireless and universal terminal recipes");
         helper.succeed();
@@ -723,6 +754,23 @@ public final class TianshuCraftingGameTests {
             }
             require(drops.getLast().isRemoved() && store.items==5,"rejected drops must not starve later candidates");
             for (var drop : drops) drop.discard();
+            // Twelve accepted drops in one section must clear in two consecutive scans without skipping entities.
+            var burst = new com.moakiee.ae2lt.logic.VacuumCollector();
+            burst.configure(1);
+            var burstDrops = new java.util.ArrayList<net.minecraft.world.entity.item.ItemEntity>();
+            for (int n = 0; n < 12; n++) {
+                var drop = new net.minecraft.world.entity.item.ItemEntity(level, pos.getX() + 0.5, pos.getY() + 0.5,
+                        pos.getZ() + 0.5, new ItemStack(Items.GOLD_NUGGET, 1));
+                drop.setNoPickUpDelay();
+                level.addFreshEntity(drop);
+                burstDrops.add(drop);
+            }
+            long beforeBurst = store.items;
+            burst.tick(level, pos, true, grid, src, k -> true, receipt -> {}, be::saveChanges);
+            burst.wake();
+            burst.tick(level, pos, true, grid, src, k -> true, receipt -> {}, be::saveChanges);
+            require(store.items == beforeBurst + 12 && burstDrops.stream().allMatch(net.minecraft.world.entity.Entity::isRemoved),
+                    "12 drops in one section must finish in 2 scans without cursor skip, collected=" + (store.items - beforeBurst));
             // Set the maximum Y extent 50 blocks above the device. The device itself is out of range.
             var moved = new VacuumCollector();
             var settings = new net.minecraft.nbt.CompoundTag();

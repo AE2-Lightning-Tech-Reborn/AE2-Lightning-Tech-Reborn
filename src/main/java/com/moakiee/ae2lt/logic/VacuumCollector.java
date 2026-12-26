@@ -31,10 +31,11 @@ public final class VacuumCollector {
     private final Lane items = new Lane(), experience = new Lane();
     private static final class Lane {
         int section, index, idle;
-        long due;
+        long due, cursorSection;
         // One round examines at most 32 entries and snapshots eight candidates before
         // any insertion callback can mutate the live list. Only integer cursors survive.
         final Entity[] candidates = new Entity[8];
+        final long[] sections = new long[8];
 
         int collect(ServerLevel level, AABB bounds, boolean xp) {
             int minX = SectionPos.blockToSectionCoord((int)bounds.minX);
@@ -48,13 +49,17 @@ public final class VacuumCollector {
             for (int visited = 0; visited < total; visited++) {
                 section %= total;
                 long key = SectionPos.asLong(minX+section%sx, minY+section/(sx*sz), minZ+section/sx%sz);
+                cursorSection = key;
                 var current = level.entityManager.sectionStorage.getSection(key);
                 if (current != null && current.getStatus().isAccessible()) {
                     var entities = current.storage.allInstances;
                     while (index < entities.size()) {
                         var entity = entities.get(index++);
                         if ((xp ? entity instanceof ExperienceOrb : entity instanceof ItemEntity)
-                                && entity.isAlive() && bounds.contains(entity.position())) candidates[count++] = entity;
+                                && entity.isAlive() && bounds.contains(entity.position())) {
+                            sections[count] = key;
+                            candidates[count++] = entity;
+                        }
                         if (--budget == 0 || count == candidates.length) return count;
                     }
                 }
@@ -199,10 +204,12 @@ public final class VacuumCollector {
         var bounds = area.bounds(pos);
         int found = lane.collect(level,bounds,xp);
         boolean active = false;
+        int removedInCursor = 0;
         var storage = grid.getStorageService().getInventory();
         var energy = grid.getEnergyService();
         for (int i=0; i<found; i++) {
             var entity = lane.candidates[i];
+            long entitySection = lane.sections[i];
             lane.candidates[i] = null;
             if (xp && pending > 0) continue;
             if (!entity.isAlive() || !bounds.contains(entity.position()) || !level.hasChunkAt(entity.blockPosition())) continue;
@@ -224,21 +231,24 @@ public final class VacuumCollector {
                     || ((VacuumOrbAccess)orb).ae2lt$count()<=0 || (long)orb.getValue()*LiquidExperience.MB!=amount)) continue;
             if (entity instanceof ItemEntity drop && (drop.hasPickUpDelay() || drop.getTarget()!=null
                     || !(key instanceof AEItemKey item) || !item.matches(drop.getItem()) || drop.getItem().getCount()!=amount)) continue;
-            long moved = StorageHelper.poweredInsert(energy, storage, key, amount, source);
+            long moved = Math.min(amount, StorageHelper.poweredInsert(energy, storage, key, amount, source));
             if (moved <= 0) continue;
+            boolean discarded = false;
             if (entity instanceof ItemEntity drop) {
                 var rest = drop.getItem().copyWithCount((int) (amount - moved));
-                if (rest.isEmpty()) drop.discard(); else drop.setItem(rest);
+                if (rest.isEmpty()) { drop.discard(); discarded = true; } else drop.setItem(rest);
             } else {
                 var merged = (VacuumOrbAccess) entity;
                 merged.ae2lt$count(merged.ae2lt$count() - 1);
-                if (merged.ae2lt$count() == 0) entity.discard();
+                if (merged.ae2lt$count() == 0) { entity.discard(); discarded = true; }
                 pending = amount - moved;
                 if (pending > 0) save.run();
             }
+            if (discarded && entitySection == lane.cursorSection) removedInCursor++;
             receipt.accept(new GenericStack(key, moved));
             active = true;
         }
+        if (lane.index > 0 && removedInCursor > 0) lane.index = Math.max(0, lane.index - removedInCursor);
         lane.idle = active || found > 0 ? 0 : Math.min(4, lane.idle + 1);
         lane.due = level.getGameTime() + (2 << lane.idle);
     }

@@ -69,7 +69,7 @@ public abstract class TimeWheelCraftingCPUMenuMixin extends AEBaseMenu implement
         var current = ae2lt$collectWaits().get(request.serial());
         if (!previous.equals(current)) return;
         var location = current.location(request.index(),grid);
-        if (location != null) ae2lt$located = System.nanoTime() + "/" + location.pos().asLong() + "/" + location.dimension();
+        if (location != null) ae2lt$located = System.nanoTime() + "/" + location.pos().asLong() + "/" + location.face() + "/" + location.dimension();
     }
 
     @Unique private java.util.Map<Long, DispatchWait> ae2lt$collectWaits() {
@@ -82,7 +82,7 @@ public abstract class TimeWheelCraftingCPUMenuMixin extends AEBaseMenu implement
             });
         } else if (ae2lt$bigCpu != null && ae2lt$bigCpu.isBusy()) {
             var job = ae2lt$bigCpu.job();
-            if (job.dispatchWait != null && !job.returning && !job.suspended && !job.dispatchFailed) {
+            if (job.dispatchWait != null && job.waitKey != null && !job.returning && !job.suspended && !job.dispatchFailed) {
                 var status = com.moakiee.ae2lt.crafting.big.BigCraftingStatus.create(ae2lt$bigCpu);
                 for (var entry : status.getEntries())
                     if (job.waitKey.equals(entry.getWhat())) rows.put(entry.getSerial(),job.dispatchWait);
