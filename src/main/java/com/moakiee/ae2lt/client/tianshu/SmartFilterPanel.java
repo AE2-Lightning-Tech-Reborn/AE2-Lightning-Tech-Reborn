@@ -254,7 +254,7 @@ public class SmartFilterPanel extends TerminalPanel {
         inset(g,x+8,y+48,137,118);
         if (groups.length==0) line(g,17,58,text("treeEmpty"));
         int branch=branch(), count=childrenCount();
-        Component hover=null;
+        List<Component> hover=null;
         for (int n=0;n<PAGE && n+first<treeSize();n++) {
             int index=first+n,child=index-branch-1,top=y+49+n*16;
             boolean leaf=child>=0 && child<count;
@@ -291,11 +291,14 @@ public class SmartFilterPanel extends TerminalPanel {
             if (over) {
                 if (leaf) {
                     var row=rows.getCompound(child-offset);
-                    hover=title.copy().append("\n").append(row.contains("id") ? row.getString("id") : row.getString("field"));
-                } else hover=text("treeTip");
+                    String detail=row.contains("id") ? row.getString("id") : row.getString("field");
+                    hover=!detail.isEmpty() && !title.getString().contains(detail)
+                            ? List.of(title,Component.literal(detail))
+                            : List.of(title);
+                } else hover=List.of(text("treeTip"));
             }
         }
-        if (!choosing && hover!=null) g.renderTooltip(font,hover,mx,my);
+        if (!choosing && hover!=null) g.renderComponentTooltip(font,hover,mx,my);
     }
 
     private void select(int index) {

@@ -124,7 +124,8 @@ public final class PersonalSupply {
             for (var locator : TianshuWirelessIngredientSource.locate(player)) {
                 if (!grant.id.equals(wirelessId(locator.locateItem(player)))) continue;
                 var host = TianshuWirelessIngredientSource.open(player, locator);
-                if (host == null || !host.getActionableNode().isActive() || host.getActionableNode().getGrid() != grant.grid) break;
+                if (host == null || host.getInventory() == null || !host.getActionableNode().isActive()
+                        || host.getActionableNode().getGrid() != grant.grid) break;
                 var views = new ArrayList<ItemStack>();
                 host.getViewCellStorage().forEach(views::add);
                 var filter = ViewCellItem.createItemFilter(views);

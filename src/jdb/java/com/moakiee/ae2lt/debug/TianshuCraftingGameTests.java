@@ -964,6 +964,67 @@ public final class TianshuCraftingGameTests {
                 });
     }
 
+    @GameTest(template = "lt_empty", timeoutTicks = 120)
+    public static void wirelessBackgroundSupplyWorksWithoutFullWt(GameTestHelper h) {
+        var level = h.getLevel();
+        var base = new BlockPos(2, 2, 2);
+        var cablePos = h.absolutePos(base);
+        var wapPos = h.absolutePos(base.north());
+        h.setBlock(base.below(), appeng.core.definitions.AEBlocks.CREATIVE_ENERGY_CELL.block());
+        h.setBlock(base.north(), appeng.core.definitions.AEBlocks.WIRELESS_ACCESS_POINT.block());
+        h.setBlock(base.east(), appeng.core.definitions.AEBlocks.DRIVE.block());
+        appeng.api.parts.PartHelper.setPart(level, cablePos, null, null,
+                appeng.core.definitions.AEParts.GLASS_CABLE.item(appeng.api.util.AEColor.TRANSPARENT));
+        var drive = (appeng.blockentity.storage.DriveBlockEntity) level.getBlockEntity(h.absolutePos(base.east()));
+        drive.getInternalInventory().setItemDirect(0, AEItems.ITEM_CELL_1K.stack());
+        var wap = (appeng.blockentity.networking.WirelessAccessPointBlockEntity) level.getBlockEntity(wapPos);
+        var player = player(level, "WirelessBgSupply");
+        player.setPos(wapPos.getX() + 0.5, wapPos.getY() + 1, wapPos.getZ() + 0.5);
+        var terminal = new ItemStack(ModItems.TIANSHU_WIRELESS_CRAFTING_TERMINAL.get());
+        terminal.set(AEComponents.STORED_ENERGY, 1_000_000.0);
+        terminal.set(AEComponents.WIRELESS_LINK_TARGET, net.minecraft.core.GlobalPos.of(level.dimension(), wapPos));
+        player.getInventory().setItem(0, terminal);
+        player.getInventory().setItem(9, new ItemStack(Items.ARROW, 8));
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(wap.getMainNode().isActive() && drive.getMainNode().isActive(), "wireless grid active"))
+                .thenExecute(() -> {
+                    var grid = wap.getMainNode().getGrid();
+                    grid.getStorageService().getInventory().insert(AEItemKey.of(Items.ARROW), 64,
+                            Actionable.MODULATE, appeng.api.networking.security.IActionSource.empty());
+                    var host = new TianshuWirelessCraftingTermMenuHost(ModItems.TIANSHU_WIRELESS_CRAFTING_TERMINAL.get(),
+                            player, MenuLocators.forInventorySlot(0), (p, m) -> {});
+                    host.updateConnectedAccessPoint();
+                    host.updateLinkStatus();
+                    var m = new TianshuWirelessCraftingTermMenu(18, player.getInventory(), host);
+                    player.containerMenu = m;
+                    m.broadcastChanges();
+                    var a = m.supplyAccess();
+                    require(a != null && a.wireless(), "wireless supply access");
+                    int rev = parseTag(PersonalSupply.summary(a, 0)).getInt("revision");
+                    PersonalSupply.edit(a, new PersonalSupply.Edit("item", 9, 16, 32, 64, 17, 0, rev++), 0);
+                    PersonalSupply.edit(a, new PersonalSupply.Edit("enable", -1, 0, 0, 0, 0, 0, rev++), 0);
+                    // Close the terminal: background wireless supply must continue from inventoryMenu.
+                    m.removed(player);
+                    player.containerMenu = player.inventoryMenu;
+                    require(!TianshuWirelessIngredientSource.locate(player).isEmpty(),
+                            "standalone wireless terminal must be located even without full ae2wtlib");
+                })
+                .thenIdle(22)
+                .thenExecute(() -> {
+                    player.tickCount = 20;
+                    PersonalSupply.tick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player));
+                    require(count(player, Items.ARROW) == 32,
+                            "background wireless supply must refill arrows to 32, got " + count(player, Items.ARROW));
+                    // Draining terminal power must safely skip without crashing.
+                    terminal.set(AEComponents.STORED_ENERGY, 0.0);
+                    player.getInventory().setItem(9, new ItemStack(Items.ARROW, 4));
+                    player.tickCount = 40;
+                    PersonalSupply.tick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player));
+                    require(count(player, Items.ARROW) == 4, "unpowered wireless terminal must not refill");
+                    passed("background wireless supply works in both API-only and full-WT profiles");
+                    h.succeed();
+                });
+    }
+
     private static final class TestHost extends BlockEntity implements TianshuCraftingTerminalHost, IEnergySource {
         private final com.moakiee.ae2lt.logic.tianshu.terminal.TianshuWorkstationStorage workstations =
                 new com.moakiee.ae2lt.logic.tianshu.terminal.TianshuWorkstationStorage(data -> {});
