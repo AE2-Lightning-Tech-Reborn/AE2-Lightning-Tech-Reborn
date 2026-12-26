@@ -2548,7 +2548,7 @@
   "ae2lt.panel.high": "上限",
   "ae2lt.panel.pause": "暂停全部",
   "ae2lt.panel.enable": "启用自动",
-  "ae2lt.panel.levelModifiers": "Shift ×5 · Ctrl ×10 · Shift+Ctrl ×50",
+  "ae2lt.panel.levelModifiers": "Shift ×5 · Ctrl ×10\nShift+Ctrl ×50",
   "ae2lt.panel.storeLevels": "存 %s 级",
   "ae2lt.panel.allIn": "全部存入",
   "ae2lt.panel.takeLevels": "取 %s 级",
@@ -2649,5 +2649,13 @@
   "ae2lt.panel.shortfall": "Δ %s XP · 差 %s · 暂存 %s mB",
   "ae2lt.panel.pending": "待归还 %s 件，请腾出背包",
   "ae2lt.panel.heldItem": "已暂停",
-  "ae2lt.panel.plan": "取 %s · 存 %s · 申 %s"
+  "ae2lt.panel.plan": "取 %s · 存 %s · 申 %s",
+  "ae2lt.panel.emptyRules": "暂无规则",
+  "ae2lt.panel.clickLeft": "左键",
+  "ae2lt.panel.clickRight": "右键",
+  "ae2lt.panel.selectSlot": "选中槽位",
+  "ae2lt.panel.reverseCycle": "反向切换",
+  "ae2lt.panel.openFilter": "编辑过滤规则",
+  "ae2lt.panel.allowAll": "空规则 · 放行全部",
+  "ae2lt.panel.ruleSummary": "%s 组 · %s 条"
 }

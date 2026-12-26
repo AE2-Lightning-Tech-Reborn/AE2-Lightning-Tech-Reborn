@@ -2548,7 +2548,7 @@
   "ae2lt.panel.high": "High",
   "ae2lt.panel.pause": "Pause all",
   "ae2lt.panel.enable": "Enable auto",
-  "ae2lt.panel.levelModifiers": "Shift ×5 · Ctrl ×10 · Shift+Ctrl ×50",
+  "ae2lt.panel.levelModifiers": "Shift ×5 · Ctrl ×10\nShift+Ctrl ×50",
   "ae2lt.panel.storeLevels": "Store %s",
   "ae2lt.panel.allIn": "Store all",
   "ae2lt.panel.takeLevels": "Take %s",
@@ -2649,5 +2649,13 @@
   "ae2lt.panel.shortfall": "Δ %s XP · Short %s · Held %s mB",
   "ae2lt.panel.pending": "%s pending · Free space",
   "ae2lt.panel.heldItem": "Held",
-  "ae2lt.panel.plan": "Pull %s · Put %s · Req %s"
+  "ae2lt.panel.plan": "Pull %s · Put %s · Req %s",
+  "ae2lt.panel.emptyRules": "No rules yet",
+  "ae2lt.panel.clickLeft": "Left-click",
+  "ae2lt.panel.clickRight": "Right-click",
+  "ae2lt.panel.selectSlot": "Select slot",
+  "ae2lt.panel.reverseCycle": "Reverse cycle",
+  "ae2lt.panel.openFilter": "Edit filter rules",
+  "ae2lt.panel.allowAll": "Empty · Allows all",
+  "ae2lt.panel.ruleSummary": "%s groups · %s rules"
 }

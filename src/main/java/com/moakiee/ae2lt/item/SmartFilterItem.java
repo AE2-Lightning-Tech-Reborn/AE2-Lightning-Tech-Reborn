@@ -42,6 +42,34 @@ public final class SmartFilterItem extends Item implements ImportFilter, appeng.
     public SmartFilterItem(Properties properties) { super(properties); }
     @SubscribeEvent public static void reloaded(TagsUpdatedEvent event) { tagEpoch++; }
 
+    @Override
+    public void appendHoverText(ItemStack stack, TooltipContext context,
+                                List<net.minecraft.network.chat.Component> tooltip,
+                                net.minecraft.world.item.TooltipFlag flag) {
+        var doc = document(stack);
+        if (doc.getInt("version") != 1 || !(doc.get("rules") instanceof ListTag rules)) {
+            tooltip.add(net.minecraft.network.chat.Component.translatable("ae2lt.panel.invalid").withColor(0xFF9E94));
+        } else if (rules.isEmpty()) {
+            tooltip.add(net.minecraft.network.chat.Component.translatable("ae2lt.panel.allowAll").withColor(0x76E6DF));
+        } else {
+            var groups = new HashSet<Integer>();
+            for (var entry : rules) if (entry instanceof CompoundTag row) groups.add(row.getInt("group"));
+            tooltip.add(net.minecraft.network.chat.Component.translatable("ae2lt.panel.ruleSummary", groups.size(), rules.size())
+                    .withColor(0x87F4BC));
+            boolean inverse = doc.getBoolean("inverse");
+            String fuzzy = doc.getString("fuzzy");
+            var match = fuzzy.isEmpty() ? net.minecraft.network.chat.Component.translatable("ae2lt.panel.exact")
+                    : fuzzy.equals("IGNORE_ALL") ? net.minecraft.network.chat.Component.translatable("ae2lt.panel.allDamage")
+                    : net.minecraft.network.chat.Component.literal("≈ " + fuzzy.replace("PERCENT_", "") + "%");
+            tooltip.add(net.minecraft.network.chat.Component.translatable("ae2lt.panel.inverse",
+                            net.minecraft.network.chat.Component.translatable(inverse ? "ae2lt.panel.on" : "ae2lt.panel.off"))
+                    .append(" · ").append(match).withColor(inverse ? 0xFFD187 : 0xB8B8C8));
+        }
+        tooltip.add(net.minecraft.network.chat.Component.translatable("ae2lt.panel.clickRight")
+                .append(" · ").append(net.minecraft.network.chat.Component.translatable("ae2lt.panel.openFilter"))
+                .withColor(0x9BB5D6));
+    }
+
     public static CompoundTag document(ItemStack stack) {
         var data = stack.get(ModDataComponents.SMART_FILTER.get());
         if (data != null) return data.copyTag();
