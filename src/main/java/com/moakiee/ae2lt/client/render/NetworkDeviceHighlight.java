@@ -20,6 +20,15 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 public final class NetworkDeviceHighlight {
     private static DeviceLocation target;
     private static long expires;
+    private static final java.util.Map<net.minecraft.world.level.block.entity.BlockEntity,AABB> VACUUMS =
+            new java.util.WeakHashMap<>();
+
+    public static void vacuum(net.minecraft.world.level.block.entity.BlockEntity owner,
+                              com.moakiee.ae2lt.logic.VacuumArea area) {
+        if (area == null) VACUUMS.remove(owner);
+        else VACUUMS.put(owner,area.bounds(owner.getBlockPos()));
+    }
+
     private static final org.joml.Quaternionf CAMERA_ROTATION = new org.joml.Quaternionf();
     public static boolean locate(DeviceLocation location) {
         var mc = Minecraft.getInstance();
@@ -43,12 +52,25 @@ public final class NetworkDeviceHighlight {
         expires = net.minecraft.Util.getMillis() + 15_000;
         return true;
     }
-    @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event) { target = null; }
+    @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event) { target = null; VACUUMS.clear(); }
     @SubscribeEvent public static void render(RenderLevelStageEvent event) {
-        if (target == null || event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
+        if ((target == null && VACUUMS.isEmpty()) || event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
         var mc = Minecraft.getInstance();
         long now = net.minecraft.Util.getMillis();
-        if (mc.level == null || expires < now || !mc.level.dimension().location().toString().equals(target.dimension())) {
+        if (mc.level == null) return;
+        if (!VACUUMS.isEmpty()) {
+            var it = VACUUMS.entrySet().iterator();
+            while (it.hasNext()) {
+                var entry = it.next();
+                var owner = entry.getKey();
+                if (owner.isRemoved() || owner.getLevel() != mc.level) { it.remove(); continue; }
+                var eye = event.getCamera().getPosition();
+                if (owner.getBlockPos().distToCenterSqr(eye) < 96*96 || entry.getValue().distanceToSqr(eye) < 96*96)
+                    outline(event,entry.getValue(),.15f,.92f,1f,.95f);
+            }
+        }
+        if (target == null) return;
+        if (expires < now || !mc.level.dimension().location().toString().equals(target.dimension())) {
             target = null; return;
         }
         float pulse = (now / 400 & 1) == 0 ? .4f : 1f;
@@ -64,6 +86,11 @@ public final class NetworkDeviceHighlight {
                 case EAST -> new AABB(x + .87, y + .125, z + .125, x + 1.005, y + .875, z + .875);
             };
         }
+        outline(event, box, 1f, .35f, .15f, pulse);
+    }
+
+    private static void outline(RenderLevelStageEvent event, AABB box, float red, float green, float blue, float pulse) {
+        var mc = Minecraft.getInstance();
         var pose = event.getPoseStack(); var camera = event.getCamera().getPosition();
         pose.pushPose();
         // AFTER_LEVEL has a camera-relative origin but no camera rotation in its pose stack.
@@ -71,10 +98,10 @@ public final class NetworkDeviceHighlight {
         pose.translate(-camera.x, -camera.y, -camera.z);
         var buffers = mc.renderBuffers().bufferSource();
         var occluded = buffers.getBuffer(OverlayRenderType.getBlockHilightLineOccluded());
-        net.minecraft.client.renderer.LevelRenderer.renderLineBox(pose, occluded, box, 1f, .35f, .15f, pulse * .8f);
+        net.minecraft.client.renderer.LevelRenderer.renderLineBox(pose, occluded, box, red, green, blue, pulse * .8f);
         buffers.endBatch(OverlayRenderType.getBlockHilightLineOccluded());
         var consumer = buffers.getBuffer(OverlayRenderType.getBlockHilightLine());
-        net.minecraft.client.renderer.LevelRenderer.renderLineBox(pose, consumer, box, 1f, .35f, .15f, pulse);
+        net.minecraft.client.renderer.LevelRenderer.renderLineBox(pose, consumer, box, red, green, blue, pulse);
         buffers.endBatch(OverlayRenderType.getBlockHilightLine());
         pose.popPose();
     }

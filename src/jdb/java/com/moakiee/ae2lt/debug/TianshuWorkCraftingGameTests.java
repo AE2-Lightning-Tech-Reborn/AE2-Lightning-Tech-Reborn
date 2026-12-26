@@ -427,14 +427,14 @@ public final class TianshuWorkCraftingGameTests {
             host.storage.values.clear(); host.storage.put(Items.IRON_INGOT, 10); host.storage.put(Items.GOLD_INGOT, 20);
             anvil.get(0).set(new ItemStack(Items.IRON_INGOT)); anvil.get(1).set(new ItemStack(Items.GOLD_INGOT, 2));
             player.experienceLevel = 21;
-            menu.doAction(player, InventoryAction.CRAFT_ALL, anvil.get(2).index, 0);
+            menu.doAction(player, InventoryAction.CRAFT_ALL, anvil.get(2).index, menu.anvilRevision);
             check(count(player, Items.DIAMOND) == 3 && repairs[0] == 3 && player.experienceLevel == 0,
                     "native anvil callback and XP charged once per craft, stopping when levels run out");
             check(host.storage.amount(Items.IRON_INGOT) == 7 && host.storage.amount(Items.GOLD_INGOT) == 14
                     && anvil.get(0).getItem().getCount() == 1 && anvil.get(1).getItem().getCount() == 2,
                     "variable-count native anvil consumption replenishes two materials without duplication");
             player.getInventory().clearContent(); player.experienceLevel = 70; repairs[0] = 0; changeResult[0] = true;
-            menu.doAction(player, InventoryAction.CRAFT_ALL, anvil.get(2).index, 0);
+            menu.doAction(player, InventoryAction.CRAFT_ALL, anvil.get(2).index, menu.anvilRevision);
             check(count(player, Items.DIAMOND) == 1 && count(player, Items.EMERALD) == 0 && repairs[0] == 1
                     && player.experienceLevel == 63 && anvil.get(2).getItem().is(Items.EMERALD), "batch stops if a mod changes the next output");
             menu.setWorkPage(TianshuWorkPage.STONECUTTING);

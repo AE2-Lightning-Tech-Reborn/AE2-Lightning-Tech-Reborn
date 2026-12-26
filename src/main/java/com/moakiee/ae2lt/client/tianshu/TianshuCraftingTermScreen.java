@@ -65,6 +65,10 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
     private final SettingToggleButton<FuzzyMode> fuzzy;
     private final ToggleButton keepCellConfig;
     private final Scrollbar stoneScrollbar;
+    private final com.moakiee.ae2lt.client.widgets.IconActionButton topUp;
+    private final com.moakiee.ae2lt.client.widgets.IconActionButton smartButton;
+    private final ToggleButton keepName;
+    private final ExperienceWorkPage experience;
     private final AETextField anvilName;
     private final TianshuAnvilCostView anvilCostView;
     private ItemStack observedAnvilInput = ItemStack.EMPTY;
@@ -73,12 +77,22 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
     public TianshuCraftingTermScreen(M menu, Inventory inventory, Component title, ScreenStyle style) {
         super(menu, inventory, title, style);
         anvilCostView = new TianshuAnvilCostView(menu, inventory);
+        experience = new ExperienceWorkPage(menu, font, style, widgets::add);
+        addToLeftToolbar(new com.moakiee.ae2lt.client.widgets.IconActionButton(Icon.AUTO_EXPORT_ON,
+                TerminalPanel.text("supply"), () -> getMinecraft().pushGuiLayer(new SupplyPanel(menu))));
+        topUp = new com.moakiee.ae2lt.client.widgets.IconActionButton(Icon.S_ARROW_UP,TerminalPanel.text("anvil"),
+                () -> menu.supply(new com.moakiee.ae2lt.logic.tianshu.terminal.PersonalSupply.Edit("anvil",0,0,0,0,0,0,0)));
+        widgets.add("topUp", topUp);
+        smartButton = new com.moakiee.ae2lt.client.widgets.IconActionButton(Icon.COG,TerminalPanel.text("smart"),
+                () -> getMinecraft().pushGuiLayer(new SmartFilterPanel(menu)));
+        widgets.add("smartButton",smartButton);
         for (var page : TianshuWorkPage.values()) {
             var icon = switch (page) {
                 case CRAFTING -> new ItemStack(Items.CRAFTING_TABLE);
                 case SMITHING -> new ItemStack(Items.SMITHING_TABLE);
                 case ANVIL -> new ItemStack(ModBlocks.OVERLOAD_ALLOY_ANVIL.get());
                 case STONECUTTING -> new ItemStack(Items.STONECUTTER);
+                case EXPERIENCE -> new ItemStack(Items.EXPERIENCE_BOTTLE);
                 case CELL -> AEBlocks.CELL_WORKBENCH.stack();
             };
             var label = Component.translatable(page.translationKey());
@@ -136,6 +150,10 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
         anvilName.setMaxLength(50);
         anvilName.setResponder(menu::setAnvilName);
         widgets.add("anvilName", anvilName);
+        keepName = new ToggleButton(Icon.COPY_MODE_ON, Icon.COPY_MODE_OFF, ignored -> menu.toggleKeepAnvilName());
+        keepName.setTooltipOn(List.of(Component.translatable("ae2lt.tianshu.keep_on")));
+        keepName.setTooltipOff(List.of(Component.translatable("ae2lt.tianshu.keep_off")));
+        widgets.add("keepName", keepName);
         stoneScrollbar = widgets.addScrollBar("stonecuttingPatternModeScrollbar", Scrollbar.SMALL);
         stoneScrollbar.setCaptureMouseWheel(false);
         for (int i = 0; i < 8; i++) {
@@ -169,7 +187,7 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
             var action = hasShiftDown() ? InventoryAction.CRAFT_SHIFT
                     : InputConstants.isKeyDown(getMinecraft().getWindow().getWindow(), GLFW.GLFW_KEY_SPACE)
                     ? InventoryAction.CRAFT_ALL : mouseButton == 1 ? InventoryAction.CRAFT_STACK : InventoryAction.CRAFT_ITEM;
-            PacketDistributor.sendToServer(new InventoryActionPacket(action, index, 0));
+            PacketDistributor.sendToServer(new InventoryActionPacket(action, index, menu.workPage == TianshuWorkPage.ANVIL ? menu.anvilRevision : 0));
         } else super.slotClicked(slot, index, mouseButton, type);
     }
 
@@ -223,7 +241,8 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
             }
         }
         for (int i = 0; i < tabs.size(); i++) tabs.get(i).setSelected(i == page.ordinal());
-        clearGrid.visible = clearToPlayer.visible = page != TianshuWorkPage.CELL;
+        clearGrid.visible = clearToPlayer.visible = page != TianshuWorkPage.CELL && page != TianshuWorkPage.EXPERIENCE;
+        experience.update(leftPos, topPos + imageHeight);
         if (page == TianshuWorkPage.CRAFTING) {
             var bounds = new Rect2i(leftPos, topPos, imageWidth, imageHeight);
             var clearPosition = getStyle().getWidget("clearCraftingGrid").resolve(bounds);
@@ -252,11 +271,17 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
         previousUpgrade.visible = nextUpgrade.visible = page == TianshuWorkPage.CELL && menu.getMaxCellUpgradeRow() > 0;
         previousUpgrade.active = menu.cellUpgradeRow > 0;
         nextUpgrade.active = menu.cellUpgradeRow < menu.getMaxCellUpgradeRow();
-        fuzzy.setVisibility(page == TianshuWorkPage.CELL);
+        boolean smart = menu.getCell().getItem() instanceof com.moakiee.ae2lt.item.SmartFilterItem;
+        smartButton.setVisibility(page == TianshuWorkPage.CELL && smart);
+        fuzzy.setVisibility(page == TianshuWorkPage.CELL && !smart);
         fuzzy.active = !menu.getCell().isEmpty();
         fuzzy.set(menu.cellFuzzyMode);
-        keepCellConfig.setVisibility(page == TianshuWorkPage.CELL);
+        keepCellConfig.setVisibility(page == TianshuWorkPage.CELL && !smart);
         keepCellConfig.setState(menu.cellCopyMode == CopyMode.CLEAR_ON_REMOVE);
+        topUp.setVisibility(page == TianshuWorkPage.ANVIL && menu.anvilCost > getMinecraft().player.experienceLevel
+                && menu.getAnvil().getSlot(2).hasItem() && !getMinecraft().player.getAbilities().instabuild);
+        keepName.setVisibility(page == TianshuWorkPage.ANVIL);
+        keepName.setState(menu.keepAnvilName);
         updateAnvilEditorAvailability(anvilName, page == TianshuWorkPage.ANVIL,
                 !menu.getAnvilInput().isEmpty());
         boolean inputChanged = !ItemStack.matches(observedAnvilInput, menu.getAnvilInput());
@@ -311,6 +336,18 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
     }
 
     @Override public boolean mouseClicked(double x, double y, int button) {
+        if (button==GLFW.GLFW_MOUSE_BUTTON_MIDDLE && hasAltDown() && menu.canUseWorkstations()
+                && getSlotUnderMouse() instanceof appeng.client.gui.me.common.RepoSlot repo && repo.getEntry()!=null) {
+            var entry=repo.getEntry();
+            var key=entry.getWhat();
+            if (key==null || entry.getSerial()<0) return true;
+            menu.sampleSerial(entry.getSerial());
+            if (menu.workPage==TianshuWorkPage.CELL && menu.getCell().getItem() instanceof com.moakiee.ae2lt.item.SmartFilterItem)
+                getMinecraft().pushGuiLayer(new SmartFilterPanel(menu,key));
+            else if (key instanceof appeng.api.stacks.AEItemKey item)
+                getMinecraft().pushGuiLayer(new SupplyPanel(menu,item));
+            return true;
+        }
         if (handleMaintenanceClick(button)) return true;
         if (menu.workPage == TianshuWorkPage.CELL && hasControlDown()
                 && button == org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_MIDDLE
@@ -336,6 +373,7 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
         // The crafting page uses the inherited AE2/WT texture, arrow, result frame and button positions verbatim.
         if (menu.workPage == TianshuWorkPage.CRAFTING) return;
         drawWorkAreaBackground(graphics, offsetX, offsetY);
+        if (menu.workPage == TianshuWorkPage.EXPERIENCE) { experience.draw(graphics); return; }
         boolean compact = menu.hasCompactWorkArea();
         if (menu.workPage == TianshuWorkPage.SMITHING && !compact) {
             SMITHING_BACKGROUND.dest(offsetX + 8, offsetY + imageHeight - 165).blit(graphics);
@@ -427,6 +465,8 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
     }
 
     @Override public boolean keyPressed(int key, int scanCode, int modifiers) {
+        var field = experience.focused();
+        if (field != null && key != GLFW.GLFW_KEY_ESCAPE) return field.keyPressed(key, scanCode, modifiers) || field.canConsumeInput();
         if (anvilName.visible && anvilName.active && anvilName.isFocused() && key != org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
             return anvilName.keyPressed(key, scanCode, modifiers) || anvilName.canConsumeInput();
         }
@@ -434,6 +474,8 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
     }
 
     @Override public boolean charTyped(char character, int modifiers) {
+        var field = experience.focused();
+        if (field != null) return field.charTyped(character, modifiers);
         // MEStorageScreen consumes spaces while its search is empty; anvil names have their own editor.
         if (anvilName.visible && anvilName.active && anvilName.isFocused()) return anvilName.charTyped(character, modifiers);
         return super.charTyped(character, modifiers);
@@ -470,7 +512,7 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
         }
     }
 
-    /** Compact native tabs beside the tool area, with their bottom aligned above the player inventory. */
+    /** Compact native tabs beside the tool area, in workstation order. */
     private static final class WorkPageTabButton extends TabButton {
         private final ItemStack itemIcon;
         private final Icon nativeIcon;

@@ -1,0 +1,31 @@
+// ./gradlew --offline --no-configuration-cache -I scripts/tianshu-supply-client.init.gradle runClient
+// Seed with scripts/tianshu-workstation-test.init.gradle and -Pae2ltWorkstationFullWt=false.
+allprojects {
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes(['**/TianshuSupplyClientProbe.java'])
+        configurations.runtimeOnly.dependencies.removeIf { dep ->
+            !(dep.group == null || dep.group in ['com.moakiee.thunderbolt', 'org.appliedenergistics',
+                    'top.theillusivec4.curios', 'de.mari_023'])
+        }
+        def dir = project.file('build/tianshu-supply-client')
+        neoForge.runs.client {
+            gameDirectory = dir
+            systemProperty 'ae2lt.supplyProbe', 'true'
+            programArguments.addAll '--username', 'SupplyQA', '--quickPlaySingleplayer', 'SupplyQA'
+        }
+        tasks.matching { it.name == 'runClient' }.configureEach {
+            doFirst {
+                def target = new File(dir,'saves/SupplyQA/level.dat')
+                if (!target.exists()) {
+                    target.parentFile.mkdirs()
+                    java.nio.file.Files.copy(project.file('build/tianshu-workstation-api/world/level.dat').toPath(), target.toPath())
+                }
+                new File(dir,'options.txt').text = 'onboardAccessibility:false\npauseOnLostFocus:false\nrenderDistance:4\nsimulationDistance:2\nmaxFps:60\ntutorialStep:none\nlang:zh_cn\n'
+                new File(dir,'supply.txt').text='running'
+            }
+            doLast {
+                if (new File(dir,'supply.txt').text != 'pass') throw new GradleException('Supply client probe failed')
+            }
+        }
+    }
+}

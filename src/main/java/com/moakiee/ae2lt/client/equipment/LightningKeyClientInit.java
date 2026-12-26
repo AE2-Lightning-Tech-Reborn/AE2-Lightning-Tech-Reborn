@@ -74,6 +74,15 @@ public final class LightningKeyClientInit {
 
     @SubscribeEvent
     public static void registerClientExtensions(RegisterClientExtensionsEvent event) {
+        event.registerFluidType(new net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions() {
+            @Override public net.minecraft.resources.ResourceLocation getStillTexture() {
+                return net.minecraft.resources.ResourceLocation.withDefaultNamespace("block/water_still");
+            }
+            @Override public net.minecraft.resources.ResourceLocation getFlowingTexture() {
+                return net.minecraft.resources.ResourceLocation.withDefaultNamespace("block/water_flow");
+            }
+            @Override public int getTintColor() { return 0xff9bef32; }
+        }, com.moakiee.ae2lt.registry.LiquidExperience.TYPE.get());
         event.registerItem(RailgunClientExtensions.INSTANCE,
                 ModItems.ELECTROMAGNETIC_RAILGUN.get(), ModItems.TIANGONG.get());
     }

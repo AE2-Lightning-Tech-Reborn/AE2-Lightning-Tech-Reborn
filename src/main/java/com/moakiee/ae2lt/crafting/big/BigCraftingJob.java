@@ -34,6 +34,9 @@ public final class BigCraftingJob {
     public boolean suspended;
     public int orderPriority = OrderPriority.MANUAL;
     public long elapsedTicks;
+    public com.moakiee.ae2lt.crafting.timewheel.DispatchWait dispatchWait;
+    public AEKey waitKey;
+    public long lastAcceptedTick = Long.MIN_VALUE;
     public String status = "running";
 
     public BigCraftingJob(AEKey target, BigInteger amount, BigExecutionProgram<AEKey> program) {
