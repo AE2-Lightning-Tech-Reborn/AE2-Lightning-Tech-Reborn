@@ -29,6 +29,9 @@ public final class ModRecipeTypes {
             EXACT_ITEM_TEMPLATE_INGREDIENT = INGREDIENT_TYPES.register("exact_item_template",
                     () -> new IngredientType<>(ExactItemTemplateIngredient.CODEC));
 
+    public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<net.minecraft.world.item.crafting.ShapelessRecipe>> TIANSHU_UPGRADE =
+            RECIPE_SERIALIZERS.register("tianshu_upgrade", () -> com.moakiee.ae2lt.recipe.TianshuUpgradeRecipe.SERIALIZER);
+
     public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<LightningTransformRecipe>>
             LIGHTNING_TRANSFORM_SERIALIZER =
                     RECIPE_SERIALIZERS.register("lightning_transform", () -> LightningTransformRecipe.Serializer.INSTANCE);

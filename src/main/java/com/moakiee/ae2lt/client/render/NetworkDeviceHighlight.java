@@ -20,6 +20,15 @@ import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
 public final class NetworkDeviceHighlight {
     private static DeviceLocation target;
     private static long expires;
+    private static final java.util.Map<net.minecraft.world.level.block.entity.BlockEntity,AABB> VACUUMS =
+            new java.util.WeakHashMap<>();
+
+    public static void vacuum(net.minecraft.world.level.block.entity.BlockEntity owner,
+                              com.moakiee.ae2lt.logic.VacuumArea area) {
+        if (area == null) VACUUMS.remove(owner);
+        else VACUUMS.put(owner,area.bounds(owner.getBlockPos()));
+    }
+
     public static boolean locate(DeviceLocation location) {
         var mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return false;
@@ -42,12 +51,25 @@ public final class NetworkDeviceHighlight {
         expires = net.minecraft.util.Util.getMillis() + 15_000;
         return true;
     }
-    @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event) { target = null; }
+    @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event) { target = null; VACUUMS.clear(); }
     @SubscribeEvent public static void render(SubmitCustomGeometryEvent event) {
-        if (target == null) return;
+        if (target == null && VACUUMS.isEmpty()) return;
         var mc = Minecraft.getInstance();
         long now = net.minecraft.util.Util.getMillis();
-        if (mc.level == null || expires < now || !mc.level.dimension().identifier().toString().equals(target.dimension())) {
+        if (mc.level == null) return;
+        if (!VACUUMS.isEmpty()) {
+            var it = VACUUMS.entrySet().iterator();
+            while (it.hasNext()) {
+                var entry = it.next();
+                var owner = entry.getKey();
+                if (owner.isRemoved() || owner.getLevel() != mc.level) { it.remove(); continue; }
+                var eye = event.getLevelRenderState().cameraRenderState.pos;
+                if (owner.getBlockPos().distToCenterSqr(eye) < 96*96 || entry.getValue().distanceToSqr(eye) < 96*96)
+                    outline(event,entry.getValue(),.15f,.92f,1f,.95f);
+            }
+        }
+        if (target == null) return;
+        if (expires < now || !mc.level.dimension().identifier().toString().equals(target.dimension())) {
             target = null; return;
         }
         float pulse = (now / 400 & 1) == 0 ? .4f : 1f;
@@ -63,6 +85,10 @@ public final class NetworkDeviceHighlight {
                 case EAST -> new AABB(x + .87, y + .125, z + .125, x + 1.005, y + .875, z + .875);
             };
         }
+        outline(event, box, 1f, .35f, .15f, pulse);
+    }
+
+    private static void outline(SubmitCustomGeometryEvent event, AABB box, float red, float green, float blue, float pulse) {
         var pose = event.getPoseStack();
         var camera = event.getLevelRenderState().cameraRenderState.pos;
         var shape = net.minecraft.world.phys.shapes.Shapes.create(box);
@@ -70,7 +96,7 @@ public final class NetworkDeviceHighlight {
         pose.translate(-camera.x, -camera.y, -camera.z);
         var collector = event.getSubmitNodeCollector();
         for (boolean occluded : new boolean[]{true, false}) {
-            int color = net.minecraft.util.ARGB.colorFromFloat(pulse * (occluded ? .8f : 1f), 1f, .35f, .15f);
+            int color = net.minecraft.util.ARGB.colorFromFloat(pulse * (occluded ? .8f : 1f), red, green, blue);
             collector.submitCustomGeometry(pose, occluded ? AERenderTypes.AREA_OVERLAY_LINE_OCCLUDED : AERenderTypes.AREA_OVERLAY_LINE,
                     (transform, out) -> shape.forAllEdges((x0, y0, z0, x1, y1, z1) -> {
                         var normal = new org.joml.Vector3f((float)(x1-x0), (float)(y1-y0), (float)(z1-z0)).normalize();

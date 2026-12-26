@@ -84,6 +84,17 @@ public final class LightningKeyClientInit {
     }
 
     @SubscribeEvent
+    public static void registerExperienceFluid(net.neoforged.neoforge.client.event.RegisterFluidModelsEvent event) {
+        var still = new net.minecraft.client.resources.model.sprite.Material(
+                net.minecraft.resources.Identifier.withDefaultNamespace("block/water_still"), true);
+        var flowing = new net.minecraft.client.resources.model.sprite.Material(
+                net.minecraft.resources.Identifier.withDefaultNamespace("block/water_flow"), true);
+        event.register(new net.minecraft.client.renderer.block.FluidModel.Unbaked(still, flowing, null,
+                        net.neoforged.neoforge.client.fluid.FluidTintSources.constant(0xff9bef32)),
+                com.moakiee.ae2lt.registry.LiquidExperience.SOURCE, com.moakiee.ae2lt.registry.LiquidExperience.FLOWING);
+    }
+
+    @SubscribeEvent
     public static void registerClientExtensions(RegisterClientExtensionsEvent event) {
         event.registerItem(RailgunClientExtensions.INSTANCE,
                 ModItems.ELECTROMAGNETIC_RAILGUN.get(), ModItems.TIANGONG.get());
