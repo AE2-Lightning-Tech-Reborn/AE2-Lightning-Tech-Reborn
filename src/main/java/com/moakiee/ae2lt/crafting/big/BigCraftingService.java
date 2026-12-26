@@ -344,13 +344,17 @@ public final class BigCraftingService {
     private boolean dispatchStreaming(MatrixTargets matrices,
                                       UselessBigIntegerCompat.Discovery exactTargets, long now) {
         if (job.remainingStepCopies().signum() == 0) {
+            job.dispatchWait = null;
             job.status = "waiting";
             return false;
         }
         var step = job.currentStep();
+        job.dispatchWait = null;
+        job.waitKey = step.recipe().output();
         if (step.recipe().source() instanceof BigMatrixRecipe recipe) {
             var required = BigExecutionProgram.repeat(BigExecutionProgram.arcs(step.recipe()), step.copies()).required();
             if (job.waitForMaterials(required)) {
+                job.dispatchWait = com.moakiee.ae2lt.crafting.timewheel.DispatchWait.MATERIAL;
                 job.status = "waiting";
                 return false;
             }
@@ -371,6 +375,7 @@ public final class BigCraftingService {
         var oneCopy = new LinkedHashMap<AEKey, BigInteger>();
         recipe.inputs().forEach((key, count) -> oneCopy.put(key, BigInteger.valueOf(count)));
         if (job.waitForMaterials(oneCopy)) {
+            job.dispatchWait = com.moakiee.ae2lt.crafting.timewheel.DispatchWait.MATERIAL;
             job.status = "waiting";
             return false;
         }
@@ -384,7 +389,11 @@ public final class BigCraftingService {
             for (var target : exactTargets.forPattern(details)) {
                 if (!target.accepts(details)) continue;
                 if (!takeWork()) return false;
-                if (UselessBigIntegerCompat.dispatch(this, job, recipe, details, target, this::changed)) return true;
+                if (UselessBigIntegerCompat.dispatch(this, job, recipe, details, target, this::changed)) {
+                    job.dispatchWait = null;
+                    job.lastAcceptedTick = now;
+                    return true;
+                }
                 if (job.returning || job.dispatchFailed) return false;
             }
         }
@@ -396,12 +405,20 @@ public final class BigCraftingService {
             if (!takeWork()) break;
             if (job.returning || job.dispatchFailed) return false;
             if (NeoEcoBigIntegerCompat.dispatch(job, recipe, details, provider,
-                    host.getCpuLevel(), host.getGrid().getEnergyService(), this::changed)) return true;
+                    host.getCpuLevel(), host.getGrid().getEnergyService(), this::changed)) {
+                job.dispatchWait = null;
+                job.lastAcceptedTick = now;
+                return true;
+            }
             if (job.returning || job.dispatchFailed) return false;
             long received = providerDispatcher.dispatch(job, recipe, details, provider,
                     host.getCpuLevel(), host.getGrid().getEnergyService(), now, this::changed);
             if (job.returning || job.dispatchFailed) return false;
-            if (received > 0) return true;
+            if (received > 0) {
+                job.dispatchWait = null;
+                job.lastAcceptedTick = now;
+                return true;
+            }
             rejectedProviders.add(provider);
         }
         job.status = job.waiting.isEmpty() ? "dispatch" : "waiting";

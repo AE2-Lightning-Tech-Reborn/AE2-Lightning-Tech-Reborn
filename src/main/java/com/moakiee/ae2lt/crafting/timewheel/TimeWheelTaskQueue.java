@@ -23,6 +23,8 @@ final class TimeWheelTaskQueue {
         long value;
         int ordinaryBulkCap = 64;
         byte busyBackoffTicks;
+        DispatchWait wait;
+        long lastAccepted = Long.MIN_VALUE;
         long retryAt = Long.MIN_VALUE;
         int cappedRetries;
 
