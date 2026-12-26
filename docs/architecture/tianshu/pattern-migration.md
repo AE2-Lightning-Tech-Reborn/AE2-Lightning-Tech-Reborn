@@ -1,6 +1,8 @@
 # 天枢样板迁移
 
-Minecraft 1.21.1 / NeoForge。控制器侧栏的“升级样板仓”下面和端口样板管理界面均有“一键迁移样板”。两个入口查看同一控制器的任务与结果。悬停按钮显示扫描计数和未迁移原因，运行时点击“停止迁移”保留已完成的转移。
+[← 文档目录](../../README_zh_CN.md) · [迁移测试](../../../src/test/java/com/moakiee/ae2lt/logic/craft/migration/PatternMigrationTest.java)
+
+Minecraft 26.3 / NeoForge。控制器侧栏的“升级样板仓”下面和端口样板管理界面均有“一键迁移样板”。两个入口查看同一控制器的任务与结果。悬停按钮显示扫描计数和未迁移原因，运行时点击“停止迁移”保留已完成的转移。
 
 ## 行为
 
@@ -32,21 +34,6 @@ Minecraft 1.21.1 / NeoForge。控制器侧栏的“升级样板仓”下面和�
 ## 预算与验证
 
 默认每网每 tick 2 ms 协作式预算，最多检查 256 槽、主动解码 64 张；服务器共享 4 ms，网络轮转授权。节点发现、目标索引、来源活动检查、转移和批次回调耗时都计入实际切片。第三方同步方法及原生供应器的完整目录刷新不能被安全抢占，可能超预算；状态快照记录 `lastSliceNanos` 和 `budgetHits`。
-
-验证入口：
-
-```powershell
-.\gradlew.bat test --tests '*PatternMigrationTest' --console=plain
-.\gradlew.bat -Pae2ltPatternMigrationTestsOnly=true runPatternMigrationGameTestServer --console=plain
-.\gradlew.bat -Pae2ltPatternMigrationTestsOnly=true -Pae2ltPatternMigrationTestNamespaces=ae2lt_migration_disk runPatternMigrationGameTestServer --console=plain
-.\gradlew.bat -Pae2ltPatternMigrationTestsOnly=true runPatternMigrationClient --console=plain
-.\gradlew.bat test jar --console=plain
-```
-
-先运行服务端测试；客户端入口首次运行时仅复制服务端测试世界的 level.dat，创建独立的 `MigrationQA` 测试世界，不覆盖已有世界。测试代码与空结构模板属于 `jdb`，不进入正式 JAR。混网测试可通过 `-Pae2ltJdbProbeMods` 提供 EAEP、ECO、LDLib2 和磁盘模组 JAR；磁盘模组 0.7.1 测试使用临时参数 `'-Pneo_version=21.1.241' '-Pae2wtlib_version=19.5.1'`，不改变默认依赖。
-
-EAE/EAEP/ECO 测试加载真实 JAR、实际库存与变更回调，使用构造的集群验证适配契约；不等同于这三个模组完整多方块实战验收。十万槽压力场景把原生供应器库存扩大到 100000，包含 99998 个处理样板及两张合成样板，覆盖实际迁移、解码及通知。此极端单宿主场景的原生全量刷新出现过约 0.5–1.83 秒切片，已计入超预算；扫描预算不构成硬性 tick 时间保证。
-
 
 ### 回归验证
 

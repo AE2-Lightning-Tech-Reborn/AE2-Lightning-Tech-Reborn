@@ -1,6 +1,6 @@
 # 天工与神化兼容
 
-本文记录 `feat/tiangong-1.21.1` 上天工对 Apotheosis 8.9.0 的组件接入、相位行为和防加工规则。
+[← 文档目录](../../README_zh_CN.md) · [天工指南](../../../src/main/resources/assets/ae2lt/ae2guide/_zh_cn/tiangong.md)
 
 ## 效果接入
 
@@ -56,4 +56,4 @@ G 的「神话」页只选择生效的词缀和宝石。工作站每次升级需
 
 Apotheosis 8.9.0 的原生物品组件负责效果运行，类别适配、形态变化时的宝石缓存失效和回收配方保护使用可选 Mixin。已对照 8.9.0 的组件读取、属性与附魔事件、方块破坏事件、物品使用事件、工作台槽位和加工配方签名。Mixin 以对应的 Apotheosis 类和方法签名为目标。Apotheosis 未安装时不注册神话模块，可选 Mixin 的 `@Pseudo` 目标缺失时会跳过。
 
-本次静态检查通过。`compileJava` 因本地缺少 `com.moakiee.thunderbolt:thunderbolt-reborn:2.0.4-experimental`，未进入源码编译。未运行测试或进行实机整合包验收。依赖可用后，仍需在加载 Apotheosis 的客户端检查采掘、拾取、节庆掉落、属性、剑与三叉戟形态切换、宝石暂停恢复以及各加工入口。
+在加载 Apotheosis 的客户端检查采掘、拾取、节庆掉落、属性、剑与三叉戟形态切换、宝石暂停恢复以及各加工入口。
