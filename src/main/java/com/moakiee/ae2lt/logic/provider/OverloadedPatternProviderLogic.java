@@ -23,6 +23,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraftforge.common.capabilities.Capability;
+import net.minecraftforge.common.util.LazyOptional;
 
 import appeng.api.config.Actionable;
 import appeng.api.config.LockCraftingMode;
@@ -39,6 +41,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.upgrades.IUpgradeableObject;
+import appeng.capabilities.Capabilities;
 import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.helpers.patternprovider.PatternProviderReturnInventory;
 import appeng.helpers.patternprovider.PatternProviderTarget;
@@ -250,6 +253,16 @@ public class OverloadedPatternProviderLogic extends PatternProviderLogic
 
     protected IActionSource getActionSource() {
         return wirelessSource;
+    }
+
+    @Override
+    public <T> LazyOptional<T> getCapability(Capability<T> capability) {
+        // AE2 asks the logic before Forge attachments. Let the attached insert-only
+        // inventory serve both the generic capability and AE2's item/fluid adapters.
+        if (capability == Capabilities.GENERIC_INTERNAL_INV) {
+            return LazyOptional.empty();
+        }
+        return super.getCapability(capability);
     }
 
     @Override

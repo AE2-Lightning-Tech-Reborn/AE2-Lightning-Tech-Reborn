@@ -1,0 +1,11 @@
+// Native Forge regressions; fixtures never enter release jars.
+allprojects {
+    afterEvaluate {
+        sourceSets.jdb.java.setIncludes(['**/MachinePowerGameTests.java'])
+        minecraft.runs.gameTestServer {
+            workingDirectory project.file('build/machine-power-forge')
+            property 'forge.enabledGameTestNamespaces', 'ae2lt_io'
+            mods { ae2lt { source sourceSets.jdb } }
+        }
+    }
+}
