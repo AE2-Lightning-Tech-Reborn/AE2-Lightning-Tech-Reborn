@@ -250,6 +250,7 @@ public class OverloadedIOPortBlockEntity extends AENetworkedInvBlockEntity
                 var key = retry ? scan.retry : scan.keys.get(scan.cursor++);
                 probes++;
                 if (smart && rules != Rules.ALL && !rules.matcher().test(key)) {
+                    if (retry) { scan.retry = null; scan.retryCursor = scan.cursor; }
                     unfinished = true;
                     continue;
                 }

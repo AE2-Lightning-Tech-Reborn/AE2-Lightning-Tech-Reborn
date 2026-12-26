@@ -44,7 +44,7 @@ public class SmartFilterPanel extends TerminalPanel {
     private static final int PAGE = SmartFilterEditor.PAGE_SIZE;
     private int[] groups = {}, counts = {};
     private boolean collapsed, choosing;
-    private boolean followAddition;
+    private String pendingAction = "";
     private int actionGroup = -1;
     private int first;
     private EditBox search;
@@ -62,22 +62,15 @@ public class SmartFilterPanel extends TerminalPanel {
     private void edit(String action) {
         if (!ready()) return;
         actionGroup=-1;
-        followAddition=false;
+        pendingAction="";
         if ((action.equals("removeGroup") || action.equals("remove") && data.getInt("total")==1) && !confirm) {
             confirm=true;
             return;
         }
-        if (action.equals("add")) {
-            collapsed=false;
-            followAddition=true;
+        confirm=false;
+        if (action.equals("add") || action.equals("removeGroup")) {
+            pendingAction=action;
             actionGroup=group;
-            query="";
-            search.setValue("");
-        }
-        if (action.equals("removeGroup")) {
-            collapsed=true;
-            actionGroup=group;
-            offset=first=0;
         }
         menu.smart(new SmartFilterEditor.Edit(version,action,selected,group,slot,kind==0?"sample":TYPES[kind],
                 fluid,kind==0?"":field.getValue(),kind<3?"":OPS[op],hasValue()?value.getValue():""));
@@ -352,15 +345,23 @@ public class SmartFilterPanel extends TerminalPanel {
         if(owner instanceof TianshuCraftingTermMenu work && !(work.getCell().getItem() instanceof SmartFilterItem)){onClose();return;}
         if(version!=menu.revision() || epoch!=SmartFilterItem.epoch() || !ItemStack.isSameItemSameComponents(seen,stack())){
             if (version != menu.revision() && actionGroup==group) {
-                if (followAddition) {
-                    first=reverse ? 0 : (Math.max(0,branch())+1+data.getInt("matches"))/PAGE*PAGE;
-                    offset=Math.max(0,first-branch()-1);
-                } else {
+                if ("add".equals(pendingAction)) {
+                    collapsed=false;
+                    if (!query.isEmpty()) {
+                        query="";
+                        search.setValue("");
+                        first=offset=0;
+                    } else {
+                        first=reverse ? 0 : (Math.max(0,branch())+1+data.getInt("matches"))/PAGE*PAGE;
+                        offset=Math.max(0,first-branch()-1);
+                    }
+                } else if ("removeGroup".equals(pendingAction)) {
+                    offset=first=0;
                     for (int id : groups) if (id!=group) { group=id; break; }
                     collapsed=false;
                 }
                 actionGroup=-1;
-                followAddition=false;
+                pendingAction="";
             }
             seen=stack().copy();
             request();

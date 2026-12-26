@@ -134,7 +134,7 @@ public final class SmartFilterItem extends Item implements ImportFilter, appeng.
             if (!nbt || !(value instanceof CustomData custom)) return value;
             Tag cursor = custom.getUnsafe();
             for (var segment : path) {
-                if (segment instanceof Integer i && cursor instanceof ListTag list && i < list.size()) cursor = list.get(i);
+                if (segment instanceof Integer i && cursor instanceof CollectionTag<?> list && i < list.size()) cursor = list.get(i);
                 else if (segment instanceof String s && cursor instanceof CompoundTag tag) cursor = tag.get(s);
                 else return null;
             }
@@ -153,7 +153,13 @@ public final class SmartFilterItem extends Item implements ImportFilter, appeng.
                 var expected = Objects.requireNonNull(read.apply(sample));
                 yield key -> expected.equals(read.apply(key));
             }
-            case "string" -> key -> read.apply(key) instanceof StringTag t && t.getAsString().equals(value);
+            case "string" -> key -> {
+                var raw = read.apply(key);
+                if (raw instanceof StringTag t) return t.getAsString().equals(value);
+                if (raw instanceof String s) return s.equals(value);
+                if (raw instanceof net.minecraft.network.chat.Component c) return c.getString().equals(value);
+                return false;
+            };
             case "number", "range", "gt", "lt" -> {
                 String[] bounds = value.split("\\.\\.", -1);
                 var low = new java.math.BigDecimal(bounds[0]);
@@ -179,13 +185,16 @@ public final class SmartFilterItem extends Item implements ImportFilter, appeng.
         for (int i = 0; i < s.length();) {
             var key = new StringBuilder();
             while (i < s.length() && s.charAt(i) != '.' && s.charAt(i) != '[') {
-                if (s.charAt(i) == '\\') i++;
+                if (s.charAt(i) == '\\') {
+                    if (++i >= s.length()) throw new IllegalArgumentException();
+                }
                 key.append(s.charAt(i++));
             }
             if (key.isEmpty()) throw new IllegalArgumentException();
             parts.add(key.toString());
             while (i < s.length() && s.charAt(i) == '[') {
                 int end = s.indexOf(']', ++i);
+                if (end < 0) throw new IllegalArgumentException();
                 int index = Integer.parseInt(s.substring(i, end));
                 if (index < 0) throw new IllegalArgumentException();
                 parts.add(index);
@@ -259,8 +268,8 @@ public final class SmartFilterItem extends Item implements ImportFilter, appeng.
             var cached = identity.getIfPresent(key);
             if (cached != null) return cached;
             var primary = key.getPrimaryKey();
-            var plan = types.getIfPresent(primary);
-            if (plan == null) { plan = plan(key); types.put(primary, plan); }
+            var plan = primary != null ? types.getIfPresent(primary) : null;
+            if (plan == null) { plan = plan(key); if (primary != null) types.put(primary, plan); }
             boolean result = plan.result();
             if (!plan.remaining().isEmpty()) {
                 boolean cache = (key instanceof AEItemKey || key instanceof AEFluidKey)

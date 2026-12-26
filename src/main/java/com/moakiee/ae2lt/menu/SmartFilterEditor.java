@@ -58,6 +58,14 @@ public final class SmartFilterEditor {
         return result;
     }
 
+    private boolean matchesQuery(int index, String query, HolderLookup.Provider access) {
+        var row = label(index, access);
+        for (var key : List.of("kind", "field", "op", "value", "id")) {
+            if (row.contains(key) && row.getString(key).toLowerCase(Locale.ROOT).contains(query)) return true;
+        }
+        return false;
+    }
+
     private void index(String query, HolderLookup.Provider access) {
         if (query.equals(search)) return;
         search = query;
@@ -67,7 +75,7 @@ public final class SmartFilterEditor {
             int group = rules.getCompound(i).getInt("group");
             if (group < 0 || group > 4095) continue;
             occupied.set(group);
-            if (!query.isEmpty() && !label(i,access).toString().toLowerCase(Locale.ROOT).contains(query)) continue;
+            if (!query.isEmpty() && !matchesQuery(i, query, access)) continue;
             groups.computeIfAbsent(group, k -> new ArrayList<>()).add(i);
         }
     }

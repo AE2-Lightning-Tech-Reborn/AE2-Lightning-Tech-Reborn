@@ -562,6 +562,30 @@ public final class TianshuCraftingGameTests {
         menu.smart(new SmartFilterEditor.Edit(revision,"page",0,0,9,"",false,"custom_name","",""));
         require(menu.page().contains("index:1") && !menu.page().contains("index:0")
                 && menu.page().contains("hit:1b") && menu.page().contains("allow:1b"),"search does not narrow preview");
+        menu.smart(new SmartFilterEditor.Edit(revision,"page",0,0,9,"",false,"fluid","",""));
+        require(menu.page().contains("matches:0") && !menu.page().contains("index:0"),
+                "search must not match SNBT structural field names: " + menu.page());
+        // Component string operator matches Component values (such as custom_name) regardless of style,
+        // and NBT array indexing works on IntArrayTag as well as ListTag.
+        menu.smart(new SmartFilterEditor.Edit(menu.smartRevision,"add",-1,2,9,"component",false,"minecraft:custom_name","string","A"));
+        menu.smart(new SmartFilterEditor.Edit(menu.smartRevision,"add",-1,2,9,"nbt",false,"nums[1]","gt","40"));
+        require(!menu.invalid(), "component string and int-array nbt rules accepted");
+        var extendedPred = smart.compile(menu.getCell(), reg).matcher();
+        var redNamed = sample.copy();
+        redNamed.set(name, Component.literal("A").withStyle(net.minecraft.ChatFormatting.RED));
+        require(extendedPred.test(appeng.api.stacks.AEItemKey.of(redNamed)),
+                "component string op matches custom_name plain text across styles");
+        var otherNamed = sample.copy();
+        otherNamed.set(name, Component.literal("B"));
+        require(!extendedPred.test(appeng.api.stacks.AEItemKey.of(otherNamed)),
+                "component string op rejects non-matching custom_name");
+        var arrTag = new net.minecraft.nbt.CompoundTag();
+        arrTag.putIntArray("nums", new int[]{10, 42});
+        otherNamed.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.of(arrTag));
+        require(extendedPred.test(appeng.api.stacks.AEItemKey.of(otherNamed)),
+                "int-array index path matches numeric comparison");
+        menu.smart(new SmartFilterEditor.Edit(menu.smartRevision,"removeGroup",-1,2,9,"",false,"","",""));
+        revision=menu.smartRevision;
         menu.smart(new SmartFilterEditor.Edit(revision,"page",0,1,9,"",true,"","",""));
         require(menu.page().contains("index:2") && menu.page().contains("hit:0b")
                 && menu.page().contains("allow:1b"),"group and whole-tree results");
