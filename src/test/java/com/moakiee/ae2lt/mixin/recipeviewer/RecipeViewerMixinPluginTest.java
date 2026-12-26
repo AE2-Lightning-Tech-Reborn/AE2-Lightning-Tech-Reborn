@@ -19,7 +19,7 @@ class RecipeViewerMixinPluginTest {
     private static final String ITEM_COUNT_MIXIN = "com.moakiee.ae2lt.mixin.recipeviewer.jei.JeiItemCountDecorationMixin";
 
     @ParameterizedTest
-    @CsvSource({"29.6.0.30, false", "29.53.0.120, false", "29.54.0.121, true", "29.60.0.130, true"})
+    @CsvSource({"29.6.0.30, false", "29.53.0.120, false", "29.54.0.121, true", "29.60.0.130, true", "31.3.0.1, false"})
     void handlesItemCountsOnlyWhenJeiDecoratesCustomRenderers(String version, boolean enabled) {
         var plugin = new RecipeViewerMixinPlugin();
         plugin.configureJeiTransfer(modFile(version));

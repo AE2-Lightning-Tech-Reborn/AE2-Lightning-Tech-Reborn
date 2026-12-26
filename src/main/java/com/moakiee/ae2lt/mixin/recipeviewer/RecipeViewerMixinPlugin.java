@@ -37,8 +37,10 @@ public final class RecipeViewerMixinPlugin implements IMixinConfigPlugin {
 
     private static boolean jeiAtLeast(net.neoforged.neoforgespi.language.IModFileInfo jei, int major, int minor) {
         if (jei == null || jei.getMods().isEmpty()) return false;
-        return jei.getMods().getFirst().getVersion()
-                .compareTo(new DefaultArtifactVersion(major + "." + minor + ".0")) >= 0;
+        var version = jei.getMods().getFirst().getVersion();
+        // JEI uses four-part versions, which Maven can expose as a single qualifier.
+        return version.compareTo(new DefaultArtifactVersion(major + "." + minor + ".0")) >= 0
+                && version.compareTo(new DefaultArtifactVersion((major + 1) + ".0.0")) < 0;
     }
 
     void configureOptionalViewers(boolean emi, boolean uselessJei) {

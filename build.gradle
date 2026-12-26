@@ -684,7 +684,8 @@ tasks.register('pureMixinTests', Test) {
     description = 'Runs Mixin harness tests against untransformed classes.'
     group = 'verification'
     testClassesDirs = sourceSets.test.output.classesDirs
-    classpath = sourceSets.test.runtimeClasspath
+    // The FML JUnit listener would transform classes before the isolated Mixin loaders run.
+    classpath = sourceSets.test.runtimeClasspath.filter { !it.name.startsWith('junit-fml-') }
     workingDir = projectDir
     include '**/TimeWheelSubmissionMembershipTest*.class'
     include '**/TimeWheelManualCpuSelectionTest*.class'
