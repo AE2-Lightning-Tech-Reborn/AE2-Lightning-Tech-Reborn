@@ -1,6 +1,6 @@
 # AE2 Lightning Tech — Forge 1.20.1 Port
 
-[中文文档](README_zh_CN.md)
+[中文文档](README_zh_CN.md) · [Documentation](docs/README.md)
 
 An [Applied Energistics 2](https://github.com/AppliedEnergistics/Applied-Energistics-2) addon that introduces a lightning energy system, advanced machines, and overloaded network components.
 

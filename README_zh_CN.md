@@ -1,6 +1,6 @@
 # AE2 闪电科技 — Forge 1.20.1 移植版
 
-[English](README.md)
+[English](README.md) · [文档](docs/README_zh_CN.md)
 
 这是 [Applied Energistics 2](https://github.com/AppliedEnergistics/Applied-Energistics-2) 的附属模组，添加闪电能源、进阶机器和过载 ME 网络组件。
 

@@ -39,7 +39,16 @@ docs/*
 !docs/forge-1.20.1-alpha-20261009.md
 !docs/api/
 docs/api/*
-!docs/api/large-factory.zh-CN.md
+!docs/api/*.md
+!docs/README.md
+!docs/README_zh_CN.md
+!docs/migration/
+docs/migration/*
+!docs/migration/*.md
+!docs/architecture/
+docs/architecture/**
+!docs/architecture/*/
+!docs/architecture/*/*.md
 !docs/provider-scheduling/
 docs/provider-scheduling/*
 !docs/provider-scheduling/*.md

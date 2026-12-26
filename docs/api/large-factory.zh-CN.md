@@ -1,6 +1,6 @@
 # 大型过载处理工厂扩展 API 指南
 
-[← 返回总 API 文档](../API_zh_CN.md)
+[← 文档目录](../README_zh_CN.md) · [English](large-factory.md) · [工厂搭建与操作](../../src/main/resources/assets/ae2lt/ae2guide/_zh_cn/machines/large-overload-factory.md)
 
 本文说明如何通过 `com.moakiee.ae2lt.api.largefactory` 为**大型过载处理工厂**接入自定义工艺核心、整类外部 `RecipeType` 以及工艺独有配方。接口同时支持 **Java 附属模组** 与 **KubeJS 脚本**。
 
