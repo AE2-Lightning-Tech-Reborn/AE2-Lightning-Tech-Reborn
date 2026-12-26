@@ -743,6 +743,155 @@ public final class TianshuCraftingGameTests {
         });
     }
 
+    private static net.minecraft.nbt.CompoundTag parseTag(String s) {
+        try { return net.minecraft.nbt.TagParser.parseTag(s); }
+        catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) { throw new AssertionError(s, e); }
+    }
+
+    @GameTest(template = "lt_empty", timeoutTicks = 200)
+    public static void supplyEdgeCasesAndMultiOutputRefill(GameTestHelper h) {
+        var level = h.getLevel();
+        var base = new BlockPos(2, 2, 2);
+        var cablePos = h.absolutePos(base);
+        h.setBlock(base.below(), appeng.core.definitions.AEBlocks.CREATIVE_ENERGY_CELL.block());
+        h.setBlock(base.east(), appeng.core.definitions.AEBlocks.DRIVE.block());
+        h.setBlock(base.west(), appeng.core.definitions.AEBlocks.CRAFTING_STORAGE_1K.block());
+        h.setBlock(base.north(), appeng.core.definitions.AEBlocks.PATTERN_PROVIDER.block());
+        h.setBlock(base.north().above(), Blocks.BARREL);
+        var drive = (appeng.blockentity.storage.DriveBlockEntity) level.getBlockEntity(h.absolutePos(base.east()));
+        drive.getInternalInventory().setItemDirect(0, AEItems.ITEM_CELL_1K.stack());
+        drive.getInternalInventory().setItemDirect(1, AEItems.FLUID_CELL_1K.stack());
+        var provider = (appeng.blockentity.crafting.PatternProviderBlockEntity) level.getBlockEntity(h.absolutePos(base.north()));
+        var pattern = appeng.api.crafting.PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(AEItemKey.of(Items.COAL), 1)),
+                List.of(new GenericStack(AEItemKey.of(Items.TORCH), 4)));
+        provider.getLogic().getPatternInv().setItemDirect(0, pattern);
+        provider.getLogic().updatePatterns();
+        var player = player(level, "SupplyEdges");
+        player.setPos(cablePos.getX() + 0.5, cablePos.getY() + 1, cablePos.getZ() + 1.5);
+        appeng.api.parts.PartHelper.setPart(level, cablePos, null, player, appeng.core.definitions.AEParts.GLASS_CABLE.item(appeng.api.util.AEColor.TRANSPARENT));
+        appeng.api.parts.PartHelper.setPart(level, cablePos, net.minecraft.core.Direction.SOUTH, player, ModItems.TIANSHU_CRAFTING_TERMINAL.get());
+        var part = (com.moakiee.ae2lt.part.TianshuCraftingTerminalPart) appeng.api.parts.PartHelper.getPart(level, cablePos, net.minecraft.core.Direction.SOUTH);
+        var holder = new TianshuCraftingTermMenu[1];
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(part.getMainNode().isActive() && provider.getMainNode().isActive(), "network ready"))
+                .thenExecute(() -> {
+                    var grid = part.getMainNode().getGrid();
+                    var storage = grid.getStorageService().getInventory();
+                    storage.insert(AEItemKey.of(Items.COAL), 16, Actionable.MODULATE, appeng.api.networking.security.IActionSource.empty());
+                    storage.insert(com.moakiee.ae2lt.registry.LiquidExperience.key(), 4000, Actionable.MODULATE, appeng.api.networking.security.IActionSource.empty());
+                    var m = new TianshuCraftingTermMenu(17, player.getInventory(), part);
+                    player.containerMenu = m;
+                    holder[0] = m;
+                    m.broadcastChanges();
+                    var a = m.supplyAccess();
+                    require(a != null, "live supply access");
+
+                    // 1. Max-level high-progress player can still deposit XP without lockup or int overflow.
+                    player.setExperienceLevels(ExperienceBalance.MAX_LEVEL);
+                    player.setExperiencePoints(ExperienceBalance.capacity(ExperienceBalance.MAX_LEVEL) * 3 / 5);
+                    require(ExperienceBalance.points(player.experienceLevel, player.experienceProgress) > Integer.MAX_VALUE,
+                            "high-progress max level exceeds int max");
+                    var maxProfile = new net.minecraft.nbt.CompoundTag();
+                    var maxStore = new SupplyStore();
+                    var maxAccess = new PersonalSupply.Access(player, a.node(), maxStore, a.energy(), a.source(), k -> true, "max", false);
+                    long deposited = ExperienceBalance.transfer(maxAccess, maxProfile, ExperienceBalance.start(ExperienceBalance.MAX_LEVEL - 10));
+                    require(deposited < 0 && player.experienceLevel == ExperienceBalance.MAX_LEVEL - 10 && player.totalExperience >= 0,
+                            "max-level deposit succeeds without overflow: moved=" + deposited + " level=" + player.experienceLevel);
+
+                    // 2. allOut reports zero shortfall after taking all available ME liquid XP.
+                    player.setExperienceLevels(0);
+                    player.setExperiencePoints(0);
+                    m.setWorkPage(TianshuWorkPage.EXPERIENCE);
+                    var s0 = parseTag(PersonalSupply.summary(a, -1));
+                    PersonalSupply.edit(a, new PersonalSupply.Edit("allOut", -1, 0, 0, 0, 0, -1, s0.getInt("revision")), 0);
+                    var s1 = parseTag(PersonalSupply.summary(a, -1));
+                    require(s1.getLong("last") == 200 && s1.getLong("short") == 0,
+                            "allOut must not report 2B shortfall: " + s1);
+
+                    // 3. Disabled item rule must not become held on manual transfers.
+                    player.getInventory().clearContent();
+                    player.getInventory().setItem(9, new ItemStack(Items.TORCH, 10));
+                    m.supplyPage(0);
+                    int rev = parseTag(PersonalSupply.summary(a, 0)).getInt("revision");
+                    // flags = IN(1) | CRAFT(4) | ENABLED(16) = 21
+                    PersonalSupply.edit(a, new PersonalSupply.Edit("item", 9, 32, 37, 64, 21, 0, rev++), 0);
+                    PersonalSupply.edit(a, new PersonalSupply.Edit("toggle", -1, 0, 0, 0, 0, 0, rev++), 0); // disable
+                    PersonalSupply.edit(a, new PersonalSupply.Edit("enable", -1, 0, 0, 0, 0, 0, rev++), 0);
+                    PersonalSupply.manual(a, AEItemKey.of(Items.TORCH), -5);
+                    var ruleAfterManual = parseTag(PersonalSupply.summary(a, 0)).getCompound("rule");
+                    require(!ruleAfterManual.getBoolean("hold") && (ruleAfterManual.getInt("flags") & 16) == 0,
+                            "disabled rule must ignore manual hold: " + ruleAfterManual);
+                    PersonalSupply.edit(a, new PersonalSupply.Edit("toggle", -1, 0, 0, 0, 0, 0, rev++), 0); // re-enable on first click
+                    var ruleReenabled = parseTag(PersonalSupply.summary(a, 0)).getCompound("rule");
+                    require((ruleReenabled.getInt("flags") & 16) != 0, "single toggle must re-enable rule");
+
+                    // 4. Auto XP hysteresis clears stale direction when crossing target manually,
+                    //    and held state still reconciles pending fractional mB.
+                    m.supplyPage(PersonalSupply.XP_PAGE);
+                    PersonalSupply.edit(a, new PersonalSupply.Edit("xp", -1, 25, 30, 35, 3, PersonalSupply.XP_PAGE, rev++), 0);
+                    player.setExperienceLevels(24);
+                    player.setExperiencePoints(0);
+                    // Clear pause cooldown for deterministic ticking.
+                    player.tickCount = 20;
+                    PersonalSupply.tick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player));
+                    // Drain pause window: run again after advancing time via sequence.
+                })
+                .thenIdle(22)
+                .thenExecute(() -> {
+                    var m = holder[0];
+                    var a = m.supplyAccess();
+                    var grid = part.getMainNode().getGrid();
+                    // Tick 1: 24 < 25 with empty ME XP -> sets direction=+1, also starts multi-output torch calculation (need 27, batch of 4 -> 28).
+                    player.tickCount = 20;
+                    PersonalSupply.tick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player));
+                    // Player manually levels to 31 (within [25, 35), above target 30) -> tick must clear stale +1 direction.
+                    player.setExperienceLevels(31);
+                    player.setExperiencePoints(0);
+                    player.tickCount = 40;
+                    PersonalSupply.tick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player));
+                    // Now refill ME with plenty of XP and drop player to level 28 (above low=25). Must NOT auto-refill.
+                    grid.getStorageService().getInventory().insert(com.moakiee.ae2lt.registry.LiquidExperience.key(),
+                            20000, Actionable.MODULATE, appeng.api.networking.security.IActionSource.empty());
+                    player.setExperienceLevels(28);
+                    player.setExperiencePoints(0);
+                    player.tickCount = 60;
+                    PersonalSupply.tick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player));
+                    require(player.experienceLevel == 28,
+                            "stale XP direction must not trigger refill at level 28 (low=25): got " + player.experienceLevel);
+
+                    // Put player XP profile into hold with 9 mB escrow; tick must return escrow without moving player XP.
+                    var profileTag = player.getPersistentData().getCompound("ae2lt:supply").getCompound(a.id());
+                    profileTag.putBoolean("hold", true);
+                    profileTag.putLong("mb", 9);
+                    player.setExperienceLevels(20);
+                    player.setExperiencePoints(0);
+                    player.tickCount = 80;
+                    PersonalSupply.tick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player));
+                    require(profileTag.getLong("mb") == 0 && player.experienceLevel == 20,
+                            "held XP profile must still return fractional mB escrow without refilling player");
+                })
+                .thenWaitUntil(() -> {
+                    var m = holder[0];
+                    var a = m.supplyAccess();
+                    var grid = part.getMainNode().getGrid();
+                    player.tickCount = 100;
+                    PersonalSupply.tick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player));
+                    var rule = parseTag(PersonalSupply.summary(a, 0)).getCompound("rule");
+                    String st = rule.getString("status");
+                    if ("ingredients".equals(st) || "pattern".equals(st) || "cpu".equals(st))
+                        h.fail("multi-output (1->4) refill order rejected with status=" + st);
+                    h.assertTrue("ordered".equals(st) || grid.getCraftingService().isRequesting(AEItemKey.of(Items.TORCH)),
+                            "waiting for multi-output (1->4) refill plan, status=" + st);
+                })
+                .thenExecute(() -> {
+                    var m = holder[0];
+                    m.removed(player);
+                    player.containerMenu = player.inventoryMenu;
+                    passed("max-level XP deposit, allOut shortfall=0, XP hysteresis reset, held escrow return, disabled rule manual guard, multi-output refill order");
+                    h.succeed();
+                });
+    }
+
     private static final class TestHost extends BlockEntity implements TianshuCraftingTerminalHost, IEnergySource {
         private final com.moakiee.ae2lt.logic.tianshu.terminal.TianshuWorkstationStorage workstations =
                 new com.moakiee.ae2lt.logic.tianshu.terminal.TianshuWorkstationStorage(data -> {});

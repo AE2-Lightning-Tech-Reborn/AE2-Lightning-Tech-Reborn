@@ -143,6 +143,7 @@ final class ExperienceWorkPage {
         var p = menu.getPlayer();
         int level = p.experienceLevel;
         long total = ExperienceBalance.points(level,p.experienceProgress);
+        if (level < 0 || level > ExperienceBalance.MAX_LEVEL) return Component.literal(level + " Lv · " + total + " XP");
         return text("points",level,total-ExperienceBalance.start(level),ExperienceBalance.capacity(level),total);
     }
 
@@ -180,10 +181,14 @@ final class ExperienceWorkPage {
             int keys = modifiers(action);
             var title = label(action, keys, false);
             if (state.isEmpty()) return List.of(title,text("offline"));
+            if (("to".equals(action) || "top".equals(action)) && (level() < 0 || level() > ExperienceBalance.MAX_LEVEL))
+                return List.of(title,text("thresholds"));
             var p = menu.getPlayer();
             long delta = ExperienceBalance.target(p.experienceLevel, p.experienceProgress, action, level(), keys)
                     - ExperienceBalance.points(p.experienceLevel,p.experienceProgress);
-            long amount = Math.clamp(delta,-state.getLong("deposit")/LiquidExperience.MB,state.getLong("network")/LiquidExperience.MB);
+            long min = -Math.max(0, state.getLong("deposit")) / LiquidExperience.MB;
+            long max = Math.max(0, state.getLong("network")) / LiquidExperience.MB;
+            long amount = Math.clamp(delta, min, max);
             var quote = text("quote",amount,amount*LiquidExperience.MB);
             var lines = new java.util.ArrayList<Component>(6);
             lines.add(title);

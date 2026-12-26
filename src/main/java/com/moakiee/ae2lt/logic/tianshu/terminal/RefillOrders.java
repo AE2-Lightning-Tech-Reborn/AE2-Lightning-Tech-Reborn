@@ -64,7 +64,7 @@ final class RefillOrders {
         try {
             var plan = pending.future.get();
             if (plan == null || plan.simulation() || !plan.missingItems().isEmpty()
-                    || !plan.finalOutput().what().equals(key) || plan.finalOutput().amount() != amount) return "ingredients";
+                    || !plan.finalOutput().what().equals(key) || plan.finalOutput().amount() < amount) return "ingredients";
             return service.submitJob(plan, null, null, true, access.source()).successful() ? "ordered" : "cpu";
         } catch (Exception failed) {
             return "ingredients";

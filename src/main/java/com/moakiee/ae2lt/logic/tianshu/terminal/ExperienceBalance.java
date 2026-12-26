@@ -60,7 +60,7 @@ public final class ExperienceBalance {
         int delta = levelDelta(action, modifiers);
         if (delta != 0) {
             int dest = Math.clamp((long) current + delta, 0, MAX_LEVEL);
-            long remainder = Math.min(balance - start(current), capacity(dest) - 1);
+            long remainder = Math.clamp(balance - start(current), 0, Math.max(0, capacity(dest) - 1));
             return Math.min(Integer.MAX_VALUE, start(dest) + remainder);
         }
         int next = Math.clamp(requested, 0, MAX_LEVEL);
@@ -74,10 +74,11 @@ public final class ExperienceBalance {
     }
     private static long read(ServerPlayer player) { return points(player.experienceLevel, player.experienceProgress); }
     private static void set(ServerPlayer player, long total) {
-        int l = level(total);
+        long clamped = Math.clamp(total, 0, start(MAX_LEVEL + 1) - 1);
+        int l = level(clamped);
         player.setExperienceLevels(l);
-        player.setExperiencePoints((int) (total - start(l)));
-        player.totalExperience = (int) total;
+        player.setExperiencePoints((int) (clamped - start(l)));
+        player.totalExperience = (int) Math.min(clamped, Integer.MAX_VALUE);
     }
 
     public static long transfer(PersonalSupply.Access access, CompoundTag profile, long desired) {
@@ -85,8 +86,8 @@ public final class ExperienceBalance {
         var key = LiquidExperience.key();
         if (!access.visible().test(key) || p.experienceLevel < 0 || p.experienceLevel > MAX_LEVEL) return 0;
         long before = read(p);
-        if (before > Integer.MAX_VALUE) return 0;
-        long change = Math.clamp(desired, 0, Integer.MAX_VALUE) - before;
+        long goal = desired >= before ? Math.min(desired, Integer.MAX_VALUE) : Math.max(0, desired);
+        long change = desired >= before ? Math.max(0, goal - before) : goal - before;
         long buffer = profile.getLong("mb");
         if (buffer > 0) {
             long returned = StorageHelper.poweredInsert(access.energy(), access.storage(), key, buffer, access.source());
@@ -94,9 +95,10 @@ public final class ExperienceBalance {
             if (returned < buffer) return 0;
         }
         if (change == 0) return 0;
-        long amount = Math.abs(change) * LiquidExperience.MB;
-        long possible = change > 0 ? StorageHelper.poweredExtraction(access.energy(), access.storage(), key, amount, access.source(), Actionable.SIMULATE)
-                : StorageHelper.poweredInsert(access.energy(), access.storage(), key, amount, access.source(), Actionable.SIMULATE);
+        long amount = Math.min(Math.abs(change), Integer.MAX_VALUE) * LiquidExperience.MB;
+        long possible = Math.min(amount, change > 0
+                ? StorageHelper.poweredExtraction(access.energy(), access.storage(), key, amount, access.source(), Actionable.SIMULATE)
+                : StorageHelper.poweredInsert(access.energy(), access.storage(), key, amount, access.source(), Actionable.SIMULATE));
         int delta = (int) (Long.signum(change) * (possible / LiquidExperience.MB));
         if (delta == 0) return 0;
         var xp = NeoForge.EVENT_BUS.post(new PlayerXpEvent.XpChange(p, delta));
@@ -111,11 +113,13 @@ public final class ExperienceBalance {
         // Debit first. A short deposit refunds whole points immediately. Only the fraction stays in escrow.
         long request = Math.abs((long) delta) * LiquidExperience.MB;
         if (delta < 0) set(p, before + delta);
-        long moved = delta > 0 ? StorageHelper.poweredExtraction(access.energy(), access.storage(), key, request, access.source())
-                : StorageHelper.poweredInsert(access.energy(), access.storage(), key, request, access.source());
+        long moved = Math.min(request, delta > 0
+                ? StorageHelper.poweredExtraction(access.energy(), access.storage(), key, request, access.source())
+                : StorageHelper.poweredInsert(access.energy(), access.storage(), key, request, access.source()));
         long credit = delta > 0 ? moved : request - moved;
         long now = read(p);
-        long granted = Math.min(Integer.MAX_VALUE - now, credit / LiquidExperience.MB);
+        long cap = Math.max(Integer.MAX_VALUE, before);
+        long granted = Math.max(0, Math.min(cap - now, credit / LiquidExperience.MB));
         if (granted > 0) set(p, now + granted);
         profile.putLong("mb", credit - (read(p) - now) * LiquidExperience.MB);
         return read(p) - before;

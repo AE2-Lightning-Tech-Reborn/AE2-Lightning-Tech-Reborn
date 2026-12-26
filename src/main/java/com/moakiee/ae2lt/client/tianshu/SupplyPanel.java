@@ -133,7 +133,7 @@ public final class SupplyPanel extends TerminalPanel {
         }
         previous=menu.supplyState;
         try { data=TagParser.parseTag(previous); }
-        catch (Exception ignored) { data=new CompoundTag(); return; }
+        catch (Exception ignored) { data=new CompoundTag(); if (xp) updateXpControls(); return; }
         if (!ready()) return;
         if(!xp && index>0 && index>=data.getInt("size")) {page(-1);return;}
         var settings=xp ? data : data.getCompound("rule");
@@ -159,10 +159,14 @@ public final class SupplyPanel extends TerminalPanel {
         if (xp) {
             int level=player.experienceLevel;
             long points=ExperienceBalance.points(level,player.experienceProgress);
-            line(g,10,34,text("points",level,points-ExperienceBalance.start(level),ExperienceBalance.capacity(level),points));
+            var summary = level < 0 || level > ExperienceBalance.MAX_LEVEL
+                    ? Component.literal(level + " Lv · " + points + " XP")
+                    : text("points",level,points-ExperienceBalance.start(level),ExperienceBalance.capacity(level),points);
+            line(g,10,34,summary);
             line(g,10,48,text("liquid",data.getLong("network")));
-            long delta=Math.clamp(data.getLong("autoXp"),-data.getLong("deposit")/LiquidExperience.MB,
-                    data.getLong("network")/LiquidExperience.MB);
+            long min=-Math.max(0,data.getLong("deposit"))/LiquidExperience.MB;
+            long max=Math.max(0,data.getLong("network"))/LiquidExperience.MB;
+            long delta=Math.clamp(data.getLong("autoXp"),min,max);
             if (!ready()) line(g,10,62,text("offline"));
             else if (data.getBoolean("hold")) line(g,10,62,text("held"));
             else if (dirtyXp()) line(g,10,62,text(validXp() ? "unsavedXP" : "thresholds"));
@@ -186,7 +190,7 @@ public final class SupplyPanel extends TerminalPanel {
         }
         line(g,210,33,Component.literal((data.getInt("size")==0?0:index+1)+"/"+data.getInt("size")));
         var rule=data.getCompound("rule");
-        line(g,180,52,Component.literal(data.getString("name").replace("minecraft:","")));
+        line(g,180,52,menu.supplyState.isEmpty() ? text("offline") : Component.literal(data.getString("name").replace("minecraft:","")));
         line(g,180,65,text("count",data.getInt("count"),rule.getInt("last")));
         line(g,180,78,text((rule.getInt("flags")&16)==0?"off":rule.contains("status")?rule.getString("status"):"on"));
         if (slot==-2) line(g,10,172,Component.literal("ME · "+networkSample.getId()));
@@ -194,6 +198,5 @@ public final class SupplyPanel extends TerminalPanel {
         else if (data.getInt("size")>0 && slot<0)
             line(g,10,172,text("plan",data.getLong("take"),data.getLong("give"),data.getLong("order")));
         else line(g,10,172,text(data.getBoolean("bulk")?"bulk":"sample"));
-        if (menu.supplyState.isEmpty()) line(g,180,52,text("offline"));
     }
 }

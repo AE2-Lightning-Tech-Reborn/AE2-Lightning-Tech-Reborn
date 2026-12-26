@@ -56,4 +56,26 @@ class ExperienceBalanceTest {
             assertEquals(ExperienceBalance.target(29, 0, op, 30), ExperienceBalance.target(29, 0, op, 30, both));
         }
     }
+
+    @Test void outOfRangeLevelsNeverProduceNegativeRemaindersOrTargets() {
+        int above = ExperienceBalance.MAX_LEVEL + 500;
+        long down = ExperienceBalance.target(above, 0.5f, "in10", 0);
+        assertEquals(ExperienceBalance.start(ExperienceBalance.MAX_LEVEL), down);
+        long downFar = ExperienceBalance.target(above, 0.5f, "in10", 0, ExperienceBalance.modifiers(true, true));
+        assertTrue(downFar >= 0 && downFar <= Integer.MAX_VALUE);
+        assertEquals(ExperienceBalance.start(ExperienceBalance.MAX_LEVEL), downFar);
+        assertEquals(0, ExperienceBalance.target(-5, 0.5f, "in1", 0));
+        assertEquals(ExperienceBalance.start(1), ExperienceBalance.target(0, 0f, "out1", 0));
+    }
+
+    @Test void floatProgressRoundTripsExactlyAtHighAndMaxLevels() {
+        for (int level : new int[]{0, 15, 16, 30, 31, 600, 10000, ExperienceBalance.MAX_LEVEL}) {
+            int cap = ExperienceBalance.capacity(level);
+            for (int pt : new int[]{0, 1, cap / 3, cap / 2, cap - 1}) {
+                float progress = (float) pt / (float) cap;
+                assertEquals(ExperienceBalance.start(level) + pt, ExperienceBalance.points(level, progress),
+                        "level=" + level + " pt=" + pt);
+            }
+        }
+    }
 }

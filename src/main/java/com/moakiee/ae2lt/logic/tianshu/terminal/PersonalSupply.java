@@ -136,7 +136,13 @@ public final class PersonalSupply {
         if (access == null || !active(access)) { cancel(id); return; }
         var data = profile(access);
         long goal = xpGoal(player,data);
-        if (!data.getBoolean("hold") && (goal != 0 || data.getLong("mb") > 0)) {
+        if (goal == 0) data.remove("direction");
+        if (data.getBoolean("hold")) {
+            if (data.getLong("mb") > 0) {
+                long balance = ExperienceBalance.points(player.experienceLevel,player.experienceProgress);
+                ExperienceBalance.transfer(access,data,balance);
+            }
+        } else if (goal != 0 || data.getLong("mb") > 0) {
             long balance = ExperienceBalance.points(player.experienceLevel,player.experienceProgress);
             long moved = ExperienceBalance.transfer(access,data,balance+goal);
             data.putLong("last",moved);
@@ -170,6 +176,7 @@ public final class PersonalSupply {
         for (var entry : data.getList("items",Tag.TAG_COMPOUND)) {
             var row=(CompoundTag)entry;
             if (!key.equals(key(a.player,row))) continue;
+            if ((row.getInt("flags") & ENABLED) == 0) return;
             int count=a.player.getInventory().items.stream().filter(key::matches).mapToInt(ItemStack::getCount).sum();
             if (key.matches(a.player.containerMenu.getCarried())) count+=a.player.containerMenu.getCarried().getCount();
             if (direction(row,count)*Integer.signum(delta)<0) {
@@ -276,7 +283,7 @@ public final class PersonalSupply {
                         e.op.equals("anvil") ? "top" : e.op, e.op.equals("anvil") ? anvilCost : e.target, e.flags);
                 long moved = ExperienceBalance.transfer(a,data,goal);
                 data.putLong("last",moved);
-                data.putLong("short",Math.abs(goal-before-moved));
+                data.putLong("short",e.op.equals("allOut") ? 0 : Math.abs(goal-before-moved));
                 data.remove("direction");
                 if (Long.signum(moved)*Long.signum(xpGoal(p,data)) < 0) data.putBoolean("hold",true);
                 pause(p);
@@ -307,21 +314,26 @@ public final class PersonalSupply {
         long locks = data.getLong("locks");
         var list = data.getList("items", Tag.TAG_COMPOUND);
         if (data.contains("pending")) {
-            if (!(AEKey.fromTagGeneric(p.registryAccess(),data.getCompound("pending")) instanceof AEItemKey item)) return;
-            var remainder=item.toStack(data.getInt("pendingCount"));
-            for(int i=0;i<36 && !remainder.isEmpty();i++) {
-                if (protectedSlot(p,i,locks)) continue;
-                var current=inv.getItem(i);
-                if (!current.isEmpty() && !item.matches(current)) continue;
-                int restore=Math.clamp(remainder.getMaxStackSize()-current.getCount(),0,remainder.getCount());
-                if (restore>0) {
-                    inv.setItem(i,item.toStack(current.getCount()+restore));
-                    remainder.shrink(restore);
+            int count = data.getInt("pendingCount");
+            if (count <= 0 || !(AEKey.fromTagGeneric(p.registryAccess(),data.getCompound("pending")) instanceof AEItemKey item)) {
+                data.remove("pending");
+                data.remove("pendingCount");
+            } else {
+                var remainder=item.toStack(count);
+                for(int i=0;i<36 && !remainder.isEmpty();i++) {
+                    if (protectedSlot(p,i,locks)) continue;
+                    var current=inv.getItem(i);
+                    if (!current.isEmpty() && !item.matches(current)) continue;
+                    int restore=Math.clamp(remainder.getMaxStackSize()-current.getCount(),0,remainder.getCount());
+                    if (restore>0) {
+                        inv.setItem(i,item.toStack(current.getCount()+restore));
+                        remainder.shrink(restore);
+                    }
                 }
+                if (!remainder.isEmpty()) { data.putInt("pendingCount",remainder.getCount()); cancel(p.getUUID()); return; }
+                data.remove("pending");
+                data.remove("pendingCount");
             }
-            if (!remainder.isEmpty()) { data.putInt("pendingCount",remainder.getCount()); cancel(p.getUUID()); return; }
-            data.remove("pending");
-            data.remove("pendingCount");
         }
         var counts = new HashMap<AEItemKey,Integer>();
         for (var stack : inv.items) if (!stack.isEmpty()) counts.merge(AEItemKey.of(stack),stack.getCount(),Integer::sum);
@@ -406,6 +418,7 @@ public final class PersonalSupply {
             if (key.matches(current)) {
                 int restore=Math.clamp(current.getMaxStackSize()-current.getCount(),0,removed.getCount());
                 current.grow(restore);
+                if (restore>0) inv.setChanged();
                 removed.shrink(restore);
             }
             if (!removed.isEmpty()) retain(a,key,removed.getCount());
