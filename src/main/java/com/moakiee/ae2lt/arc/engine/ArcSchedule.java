@@ -8,7 +8,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.util.StringRepresentable;
 
 /**
- * Deterministic arc-tick schedule shared by Sequencer, Programmable Electrode, Deflector, and offline simulator.
+ * Arc sequencer program or external redstone input in the offline simulator.
  * Period is clamped to [2, 16] for CYCLE mode in MC devices (and >= 1 in offline simulation).
  * Bit i (LSB = step 0) indicates active when 1.
  */

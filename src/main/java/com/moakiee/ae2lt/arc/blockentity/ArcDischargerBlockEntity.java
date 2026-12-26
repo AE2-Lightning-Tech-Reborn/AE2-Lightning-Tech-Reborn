@@ -38,6 +38,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import com.moakiee.ae2lt.util.LegacyTransferBridge;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.UUID;
+
 /**
  * High-voltage Arc Discharger block entity.
  * Acts as a unique circuit identity (keyed by BlockPos) for World Arc Processing.
@@ -116,6 +118,7 @@ public class ArcDischargerBlockEntity extends BlockEntity
     private int maxEnergy;
     private int chargeRate;
     private int maxPower;
+    private @Nullable UUID placedBy;
     private RedstoneMode redstoneMode = RedstoneMode.HIGH;
 
     // Runtime discharge & pulse state (persisted across save/reload)
@@ -210,7 +213,20 @@ public class ArcDischargerBlockEntity extends BlockEntity
         return feStorage;
     }
 
+    public void setPlacedBy(UUID player) {
+        placedBy = player;
+        setChanged();
+    }
+
+    public @Nullable UUID getPlacedBy() {
+        return placedBy;
+    }
+
     public void onNeighborRedstoneChanged(boolean nowPowered) {
+        if (nowPowered != lastRedstoneHigh && redstoneMode != RedstoneMode.ALWAYS
+                && (redstoneMode != RedstoneMode.SINGLE_PULSE || nowPowered)) {
+            ArcTopologyHooks.notifyDischargerControlChanged(level, worldPosition);
+        }
         if (redstoneMode == RedstoneMode.SINGLE_PULSE && nowPowered && !lastRedstoneHigh) {
             // Rising edge latches a complete 5-arc-tick cycle: 1 ignition tick + 4 surge ticks
             pulseRemainingTicks = ArcConstants.PULSE_TOTAL_TICKS;
@@ -396,6 +412,7 @@ public class ArcDischargerBlockEntity extends BlockEntity
 
     public void setRedstoneMode(RedstoneMode mode) {
         if (mode != null && this.redstoneMode != mode) {
+            ArcTopologyHooks.notifyDischargerControlChanged(level, worldPosition);
             this.redstoneMode = mode;
             if (mode != RedstoneMode.SINGLE_PULSE) {
                 this.pulseRemainingTicks = 0;
@@ -477,6 +494,7 @@ public class ArcDischargerBlockEntity extends BlockEntity
         super.saveAdditional(output);
         CompoundTag tag = com.moakiee.ae2lt.recipe.compat.LegacyValueIo.writableTag(output);
         mainNode.serialize(output);
+        output.storeNullable("PlacedBy", net.minecraft.core.UUIDUtil.CODEC, placedBy);
         tag.putInt("Energy", energy);
         tag.putInt("MaxEnergy", maxEnergy);
         tag.putInt("ChargeRate", chargeRate);
@@ -514,6 +532,7 @@ public class ArcDischargerBlockEntity extends BlockEntity
         lastMatrixCount = Math.max(0, tag.getIntOr("LastMatrixCount", 0));
         energy = Math.clamp(tag.getIntOr("Energy", 0), 0, getEffectiveMaxEnergy());
         String modeStr = tag.getStringOr("RedstoneMode", "");
+        placedBy = input.read("PlacedBy", net.minecraft.core.UUIDUtil.CODEC).orElse(null);
         redstoneMode = RedstoneMode.HIGH;
         for (RedstoneMode m : RedstoneMode.VALUES) {
             if (m.getSerializedName().equals(modeStr)) {

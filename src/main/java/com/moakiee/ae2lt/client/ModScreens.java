@@ -102,15 +102,11 @@ public class ModScreens {
         event.register(TianshuSeedStorageMenu.TYPE, ModScreens::createTianshuSeedStorageScreen);
         event.register(TianshuPatternStorageMenu.TYPE, TianshuPatternStorageScreen::new);
 
-        // World Arc Processing (v4)
+        // World Arc Processing
         event.register(com.moakiee.ae2lt.arc.ArcRegistration.ARC_DISCHARGER_MENU.get(),
                 com.moakiee.ae2lt.arc.client.ArcDischargerScreen::new);
         event.register(com.moakiee.ae2lt.arc.ArcRegistration.ARC_SEQUENCER_MENU.get(),
                 com.moakiee.ae2lt.arc.client.ArcSequencerScreen::new);
-        event.register(com.moakiee.ae2lt.arc.ArcRegistration.PROGRAMMABLE_ELECTRODE_MENU.get(),
-                com.moakiee.ae2lt.arc.client.ProgrammableElectrodeScreen::new);
-        event.register(com.moakiee.ae2lt.arc.ArcRegistration.ARC_DEFLECTOR_MENU.get(),
-                com.moakiee.ae2lt.arc.client.ArcDeflectorScreen::new);
     }
 
     private static com.moakiee.ae2lt.client.gui.NetworkManagementScreen createNetworkManagementScreen(

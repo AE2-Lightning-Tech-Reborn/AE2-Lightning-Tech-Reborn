@@ -17,7 +17,7 @@ item_ids:
 
 This section covers the minimal components required for a valid arc circuit, mandatory wiring rules, and Discharger power and redstone modes.
 
-Ordinary electrodes, redstone, pistons and AE2 planes can handle all five tiers.
+Ordinary electrodes, fixed prisms and material changes can handle all five tiers.
 
 ## Minimal Closed-Loop Wiring
 

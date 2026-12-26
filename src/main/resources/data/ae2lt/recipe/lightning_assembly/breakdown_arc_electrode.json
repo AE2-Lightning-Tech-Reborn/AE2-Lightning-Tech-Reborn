@@ -4,7 +4,7 @@
   "inputs": [
     {
       "ingredient": "ae2lt:arc_positive_electrode",
-      "count": 1
+      "count": 2
     },
     {
       "ingredient": "ae2lt:entangled_topological_lattice",
@@ -15,16 +15,12 @@
       "count": 4
     },
     {
-      "ingredient": "minecraft:sticky_piston",
-      "count": 8
-    },
-    {
       "ingredient": "ae2lt:overload_processor",
       "count": 16
     }
   ],
   "result": {
-    "id": "ae2lt:programmable_arc_electrode",
+    "id": "ae2lt:breakdown_arc_electrode",
     "count": 2
   },
   "totalEnergy": 16000000,

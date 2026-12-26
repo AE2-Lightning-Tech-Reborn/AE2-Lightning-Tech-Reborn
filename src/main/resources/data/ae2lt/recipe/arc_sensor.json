@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " G ",
+    "ACA",
+    " R "
+  ],
+  "key": {
+    "G": "ae2:quartz_glass",
+    "A": "ae2lt:ionized_alloy_block",
+    "C": "minecraft:comparator",
+    "R": "minecraft:redstone"
+  },
+  "result": {
+    "id": "ae2lt:arc_sensor",
+    "count": 2
+  }
+}

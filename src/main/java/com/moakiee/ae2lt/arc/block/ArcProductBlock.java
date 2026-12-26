@@ -5,7 +5,6 @@ import com.moakiee.ae2lt.arc.world.ArcTopologyHooks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.material.PushReaction;
 
 /**
  * Formed world-arc product block for T1 Ionized Alloy, T2 Phase Crystal, T3 Phase Core, and T5 Celestial Singularity Core.
@@ -15,8 +14,8 @@ public class ArcProductBlock extends ArcTopologyBlock {
 
     public ArcProductBlock(Properties properties, ArcProductBehavior behavior) {
         super(behavior == ArcProductBehavior.IONIZING_CATALYST || behavior == ArcProductBehavior.CONDUCTOR_BRIDGE
-                ? properties.pushReaction(PushReaction.PUSH_PULL).noOcclusion()
-                : properties.pushReaction(PushReaction.PUSH_PULL));
+                ? properties.noOcclusion()
+                : properties);
         this.behavior = behavior;
     }
 

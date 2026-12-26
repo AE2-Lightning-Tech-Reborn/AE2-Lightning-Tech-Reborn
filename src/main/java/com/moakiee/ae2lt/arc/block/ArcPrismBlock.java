@@ -13,18 +13,16 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
-import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.BlockHitResult;
 
 /**
  * 45-degree bidirectional 3D arc prism block (6 states: /, \, XU, XD, ZU, ZD).
- * Zero BE, PushReaction.PUSH_PULL so sticky pistons can dynamically swap optical paths.
  */
 public class ArcPrismBlock extends ArcTopologyBlock {
     public static final EnumProperty<ArcPrismKind> PRISM_KIND = EnumProperty.create("prism_kind", ArcPrismKind.class);
 
     public ArcPrismBlock(Properties properties) {
-        super(properties.pushReaction(PushReaction.PUSH_PULL).noOcclusion());
+        super(properties.noOcclusion());
         registerDefaultState(stateDefinition.any().setValue(PRISM_KIND, ArcPrismKind.SLASH));
     }
 
@@ -62,7 +60,9 @@ public class ArcPrismBlock extends ArcTopologyBlock {
             level.setBlock(pos, state.setValue(PRISM_KIND, next), Block.UPDATE_ALL);
             level.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 0.5F, 1.3F);
             player.sendOverlayMessage(
-                    Component.translatable("message.ae2lt.arc.prism_rotated", next.symbol(), next.plane()));
+                    Component.translatable(state.getBlock() instanceof ArcDeflectorBlock
+                            ? "message.ae2lt.arc.deflector_rotated" : "message.ae2lt.arc.prism_rotated",
+                            next.symbol(), next.plane()));
         }
         return InteractionResult.SUCCESS;
     }

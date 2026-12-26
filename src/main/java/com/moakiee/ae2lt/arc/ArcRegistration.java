@@ -5,6 +5,8 @@ import com.moakiee.ae2lt.AE2LightningTech;
 import com.moakiee.ae2lt.api.AE2LTCapabilities;
 import com.moakiee.ae2lt.arc.block.ArcBallastBlock;
 import com.moakiee.ae2lt.arc.block.ArcBlankBlock;
+import com.moakiee.ae2lt.arc.block.ArcRedstoneBlock;
+import com.moakiee.ae2lt.arc.block.ArcSensorBlock;
 import com.moakiee.ae2lt.arc.block.ArcConductorBlock;
 import com.moakiee.ae2lt.arc.block.ArcDeflectorBlock;
 import com.moakiee.ae2lt.arc.block.ArcDischargerBlock;
@@ -16,17 +18,13 @@ import com.moakiee.ae2lt.arc.block.ArcFirmamentCoreBlock;
 import com.moakiee.ae2lt.arc.block.ArcScorchedBlock;
 import com.moakiee.ae2lt.arc.block.ArcSequencerBlock;
 import com.moakiee.ae2lt.arc.block.InstantDischargeMatrixBlock;
-import com.moakiee.ae2lt.arc.block.ProgrammableElectrodeBlock;
-import com.moakiee.ae2lt.arc.blockentity.ArcDeflectorBlockEntity;
 import com.moakiee.ae2lt.arc.blockentity.ArcDischargerBlockEntity;
+import com.moakiee.ae2lt.arc.blockentity.ArcSensorBlockEntity;
 import com.moakiee.ae2lt.arc.blockentity.ArcSequencerBlockEntity;
-import com.moakiee.ae2lt.arc.blockentity.ProgrammableElectrodeBlockEntity;
 import com.moakiee.ae2lt.arc.engine.ArcProductBehavior;
 import com.moakiee.ae2lt.arc.item.ArcAnalyzerItem;
-import com.moakiee.ae2lt.arc.menu.ArcDeflectorMenu;
 import com.moakiee.ae2lt.arc.menu.ArcDischargerMenu;
 import com.moakiee.ae2lt.arc.menu.ArcSequencerMenu;
-import com.moakiee.ae2lt.arc.menu.ProgrammableElectrodeMenu;
 import com.moakiee.ae2lt.me.GridLightningEnergyHandler;
 import com.moakiee.ae2lt.recipe.compat.LegacyBlockEntityTypes;
 import com.moakiee.ae2lt.util.LegacyTransferBridge;
@@ -56,7 +54,7 @@ import java.util.List;
 import java.util.function.Function;
 
 /**
- * Self-contained registration hub for all World Arc Processing (v4) blocks, items,
+ * Self-contained registration hub for all World Arc Processing blocks, items,
  * block entities, menu types, and capabilities.
  */
 public final class ArcRegistration {
@@ -99,10 +97,16 @@ public final class ArcRegistration {
             id -> new ArcSequencerBlock(metalProps(id, 3.0F, 8.0F)
                     .lightLevel(s -> s.getValue(ArcSequencerBlock.ACTIVE) ? 7 : 0)));
 
-    // --- Official high-tier devices ---
-    public static final DeferredBlock<ProgrammableElectrodeBlock> PROGRAMMABLE_ARC_ELECTRODE = registerBlock("programmable_arc_electrode",
-            id -> new ProgrammableElectrodeBlock(metalProps(id, 4.5F, 15.0F)
-                    .lightLevel(s -> s.getValue(ProgrammableElectrodeBlock.ACTIVE) ? 8 : 0)));
+    public static final DeferredBlock<ArcSensorBlock> ARC_SENSOR = registerBlock("arc_sensor",
+            id -> new ArcSensorBlock(metalProps(id, 2.5F, 6.0F).noOcclusion().isRedstoneConductor((s, l, p) -> false)));
+
+    public static final DeferredBlock<ArcRedstoneBlock> ARC_BREAKER = registerBlock("arc_breaker",
+            id -> new ArcRedstoneBlock(metalProps(id, 3.0F, 8.0F)
+                    .lightLevel(s -> s.getValue(ArcRedstoneBlock.ACTIVE) ? 7 : 0)));
+
+    public static final DeferredBlock<ArcElectrodeBlock> BREAKDOWN_ARC_ELECTRODE = registerBlock("breakdown_arc_electrode",
+            id -> new ArcElectrodeBlock(metalProps(id, 4.5F, 15.0F)
+                    .lightLevel(s -> s.getValue(ArcElectrodeBlock.POWERED) ? 8 : 0), true));
 
     public static final DeferredBlock<ArcDeflectorBlock> ARC_DEFLECTOR = registerBlock("arc_deflector",
             id -> new ArcDeflectorBlock(metalProps(id, 4.5F, 15.0F)
@@ -167,13 +171,9 @@ public final class ArcRegistration {
             BLOCK_ENTITIES.register("arc_sequencer",
                     () -> LegacyBlockEntityTypes.of(ArcSequencerBlockEntity::new, ARC_SEQUENCER.get()));
 
-    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ProgrammableElectrodeBlockEntity>> PROGRAMMABLE_ELECTRODE_BE =
-            BLOCK_ENTITIES.register("programmable_arc_electrode",
-                    () -> LegacyBlockEntityTypes.of(ProgrammableElectrodeBlockEntity::new, PROGRAMMABLE_ARC_ELECTRODE.get()));
-
-    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ArcDeflectorBlockEntity>> ARC_DEFLECTOR_BE =
-            BLOCK_ENTITIES.register("arc_deflector",
-                    () -> LegacyBlockEntityTypes.of(ArcDeflectorBlockEntity::new, ARC_DEFLECTOR.get()));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ArcSensorBlockEntity>> ARC_SENSOR_BE =
+            BLOCK_ENTITIES.register("arc_sensor",
+                    () -> LegacyBlockEntityTypes.of(ArcSensorBlockEntity::new, ARC_SENSOR.get()));
 
     // --- Menus ---
     public static final DeferredHolder<MenuType<?>, MenuType<ArcDischargerMenu>> ARC_DISCHARGER_MENU =
@@ -181,12 +181,6 @@ public final class ArcRegistration {
 
     public static final DeferredHolder<MenuType<?>, MenuType<ArcSequencerMenu>> ARC_SEQUENCER_MENU =
             MENUS.register("arc_sequencer", () -> IMenuTypeExtension.create(ArcSequencerMenu::new));
-
-    public static final DeferredHolder<MenuType<?>, MenuType<ProgrammableElectrodeMenu>> PROGRAMMABLE_ELECTRODE_MENU =
-            MENUS.register("programmable_arc_electrode", () -> IMenuTypeExtension.create(ProgrammableElectrodeMenu::new));
-
-    public static final DeferredHolder<MenuType<?>, MenuType<ArcDeflectorMenu>> ARC_DEFLECTOR_MENU =
-            MENUS.register("arc_deflector", () -> IMenuTypeExtension.create(ArcDeflectorMenu::new));
 
     private ArcRegistration() {
     }
@@ -209,7 +203,9 @@ public final class ArcRegistration {
         output.accept(ARC_PRISM);
         output.accept(ARC_HIGH_RESISTANCE_LATTICE);
         output.accept(ARC_SEQUENCER);
-        output.accept(PROGRAMMABLE_ARC_ELECTRODE);
+        output.accept(ARC_SENSOR);
+        output.accept(ARC_BREAKER);
+        output.accept(BREAKDOWN_ARC_ELECTRODE);
         output.accept(ARC_DEFLECTOR);
         output.accept(INSTANT_DISCHARGE_MATRIX);
         output.accept(IONIZED_ALLOY_BLANK);
@@ -230,7 +226,7 @@ public final class ArcRegistration {
         return List.of(
                 ARC_DISCHARGER, ARC_CONDUCTOR, ARC_POSITIVE_ELECTRODE, ARC_NEGATIVE_ELECTRODE,
                 ARC_INSULATOR, ARC_PRISM, ARC_HIGH_RESISTANCE_LATTICE, ARC_SEQUENCER,
-                PROGRAMMABLE_ARC_ELECTRODE, ARC_DEFLECTOR, INSTANT_DISCHARGE_MATRIX,
+                ARC_SENSOR, ARC_BREAKER, BREAKDOWN_ARC_ELECTRODE, ARC_DEFLECTOR, INSTANT_DISCHARGE_MATRIX,
                 IONIZED_ALLOY_BLANK, PHASE_CRYSTAL_BLANK, PHASE_CORE_BLANK, FIRMAMENT_ARC_BLANK, CELESTIAL_BLANK,
                 IONIZED_ALLOY_BLOCK, PHASE_CRYSTAL_BLOCK, PHASE_CORE_BLOCK, FIRMAMENT_ARC_CORE_BLOCK, CELESTIAL_SINGULARITY_CORE_BLOCK,
                 SCORCHED_FIRMAMENT_ARC_BLANK, SCORCHED_CELESTIAL_BLANK
@@ -243,14 +239,6 @@ public final class ArcRegistration {
 
     public static AbstractContainerMenu createSequencerMenu(int containerId, Inventory inv, ArcSequencerBlockEntity be) {
         return new ArcSequencerMenu(containerId, inv, be.getBlockPos());
-    }
-
-    public static AbstractContainerMenu createProgrammableElectrodeMenu(int containerId, Inventory inv, ProgrammableElectrodeBlockEntity be) {
-        return new ProgrammableElectrodeMenu(containerId, inv, be.getBlockPos());
-    }
-
-    public static AbstractContainerMenu createDeflectorMenu(int containerId, Inventory inv, ArcDeflectorBlockEntity be) {
-        return new ArcDeflectorMenu(containerId, inv, be.getBlockPos());
     }
 
     private static void registerCapabilities(RegisterCapabilitiesEvent event) {

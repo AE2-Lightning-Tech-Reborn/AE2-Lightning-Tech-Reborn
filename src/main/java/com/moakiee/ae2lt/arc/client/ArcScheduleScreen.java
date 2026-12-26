@@ -27,10 +27,6 @@ import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Shared AE2-styled base screen for schedule-based arc devices
- * (Arc Sequencer, Programmable Arc Electrode, Arc Deflector).
- */
 public abstract class ArcScheduleScreen<M extends AbstractContainerMenu> extends AbstractContainerScreen<M> {
     protected static final int TILE_W = 20;
     protected static final int TILE_H = 20;
