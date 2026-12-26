@@ -5,15 +5,13 @@ import com.moakiee.ae2lt.arc.ArcProcessingConfig;
 import com.moakiee.ae2lt.arc.ArcRegistration;
 import com.moakiee.ae2lt.arc.block.ArcBlankBlock;
 import com.moakiee.ae2lt.arc.block.ArcConductorBlock;
-import com.moakiee.ae2lt.arc.block.ArcDeflectorBlock;
 import com.moakiee.ae2lt.arc.block.ArcDischargerBlock;
 import com.moakiee.ae2lt.arc.block.ArcElectrodeBlock;
 import com.moakiee.ae2lt.arc.block.ArcPrismBlock;
-import com.moakiee.ae2lt.arc.block.ProgrammableElectrodeBlock;
-import com.moakiee.ae2lt.arc.blockentity.ArcDeflectorBlockEntity;
 import com.moakiee.ae2lt.arc.blockentity.ArcDischargerBlockEntity;
 import com.moakiee.ae2lt.arc.blockentity.ArcSequencerBlockEntity;
-import com.moakiee.ae2lt.arc.blockentity.ProgrammableElectrodeBlockEntity;
+import com.moakiee.ae2lt.arc.blockentity.ArcSensorBlockEntity;
+import com.moakiee.ae2lt.arc.engine.ArcAxis;
 import com.moakiee.ae2lt.arc.engine.ArcBlankState;
 import com.moakiee.ae2lt.arc.engine.ArcBlockReason;
 import com.moakiee.ae2lt.arc.engine.ArcConstants;
@@ -102,8 +100,16 @@ public final class WorldArcTickManager {
             public void onBlockTopologyChanged(ServerLevel level, BlockPos pos) {
                 DimensionState dim = DIMENSIONS.get(level.dimension());
                 if (dim != null) {
-                    dim.markDirtyIfConductiveRelevant(level, pos, level.getBlockState(pos), true);
+                    BlockState state = level.getBlockState(pos);
+                    dim.challenge.topologyChanged(pos, state);
+                    dim.markDirtyIfConductiveRelevant(level, pos, state, true);
                 }
+            }
+
+            @Override
+            public void onDischargerControlChanged(ServerLevel level, BlockPos pos) {
+                DimensionState dim = DIMENSIONS.get(level.dimension());
+                if (dim != null) dim.challenge.controlChanged(pos.asLong());
             }
 
             @Override
@@ -117,6 +123,7 @@ public final class WorldArcTickManager {
             public void onDischargerUnloaded(ServerLevel level, BlockPos pos) {
                 DimensionState dim = DIMENSIONS.get(level.dimension());
                 if (dim != null) {
+                    dim.challenge.unloaded(pos.asLong());
                     dim.loadedDischargers.remove(pos.asLong());
                     dim.lastTraces.remove(pos.asLong());
                     dim.topologyDirtyAll = true;
@@ -137,23 +144,17 @@ public final class WorldArcTickManager {
             }
 
             @Override
-            public void onDeflectorPresenceChanged(ServerLevel level, BlockPos pos, boolean loaded) {
-                if (loaded) {
-                    getOrCreate(level).loadedDeflectors.add(pos.asLong());
-                } else {
-                    DimensionState dim = DIMENSIONS.get(level.dimension());
-                    if (dim != null) dim.loadedDeflectors.remove(pos.asLong());
-                }
-            }
-
-            @Override
             public void onCatalystAdded(ServerLevel level, BlockPos pos) {
                 WorldArcSavedData.get(level).addCatalyst(pos.asLong());
+                DimensionState dim = DIMENSIONS.get(level.dimension());
+                if (dim != null) dim.challenge.catalystChanged(pos);
             }
 
             @Override
             public void onCatalystRemoved(ServerLevel level, BlockPos pos) {
                 WorldArcSavedData.get(level).removeCatalyst(pos.asLong());
+                DimensionState dim = DIMENSIONS.get(level.dimension());
+                if (dim != null) dim.challenge.catalystChanged(pos);
             }
 
             @Override
@@ -187,6 +188,11 @@ public final class WorldArcTickManager {
 
     private static DimensionState getOrCreate(ServerLevel level) {
         return DIMENSIONS.computeIfAbsent(level.dimension(), k -> new DimensionState());
+    }
+
+    public static void forgetSensor(ServerLevel level, BlockPos pos) {
+        DimensionState dim = DIMENSIONS.get(level.dimension());
+        if (dim != null) dim.litSensors.remove(pos.asLong());
     }
 
     public static void handleAnalyzerQuery(ServerPlayer player, @Nullable BlockPos lookedPos) {
@@ -240,6 +246,7 @@ public final class WorldArcTickManager {
         if (event.getLevel() instanceof ServerLevel serverLevel) {
             DimensionState dim = DIMENSIONS.get(serverLevel.dimension());
             if (dim != null) {
+                dim.challenge.neighborUpdate(event.getPos().asLong(), event.getState());
                 dim.markDirtyIfConductiveRelevant(serverLevel, event.getPos(), event.getState(), false);
             }
         }
@@ -372,6 +379,9 @@ public final class WorldArcTickManager {
         String failKey = diag != null ? diag.diagnosticKey : "";
         int pA = diag != null ? diag.paramA : 0;
         int pB = diag != null ? diag.paramB : 0;
+        var history = dim != null && state.is(ArcRegistration.CELESTIAL_BLANK.get())
+                ? dim.challenge.preview(looked.asLong()) : null;
+        var failure = history != null ? history.firstFailure() : null;
         return new ArcAnalyzerSnapshotPacket.TargetBlockHint(
                 looked,
                 block.getDescriptionId(),
@@ -379,21 +389,26 @@ public final class WorldArcTickManager {
                 targetHeat,
                 st.idleTicks(),
                 maxHold,
-                st.lockedAxesMask(),
+                recipe.allowSteppedAxes() ? st.lockedAxesMask() : diag != null ? diag.axes() : 0,
+                recipe.allowSteppedAxes(),
                 recipe.minAxes(),
                 recipe.minLength(),
                 recipe.requireSurge(),
                 recipe.coldGapExempt(),
                 failKey,
                 pA,
-                pB
+                pB,
+                history == null ? "" : failure == null ? "eligible" : failure.reason(),
+                failure == null ? 0 : history.elapsed(failure.tick()),
+                failure == null ? BlockPos.ZERO : BlockPos.of(failure.position())
         );
     }
 
     private static ArcAnalyzerSnapshotPacket.RaySnapshot toRaySnapshot(ArcRayResult r, boolean fired) {
         StringBuilder directions = new StringBuilder();
         for (ArcRayStep step : r.steps()) {
-            if (step.kind() == ArcRayStep.StepKind.DEFLECTOR_ON || step.kind() == ArcRayStep.StepKind.DEFLECTOR_OFF) {
+            if (step.kind() == ArcRayStep.StepKind.DEFLECTOR_ON || step.kind() == ArcRayStep.StepKind.DEFLECTOR_OFF
+                    || step.kind() == ArcRayStep.StepKind.PHASE_PRISM) {
                 if (!directions.isEmpty()) directions.append(" ");
                 directions.append(step.dirIn().name()).append("→").append(step.dirOut().name());
             }
@@ -401,6 +416,7 @@ public final class WorldArcTickManager {
         List<BlockPos> pts = extractPolylinePoints(r);
         return new ArcAnalyzerSnapshotPacket.RaySnapshot(
                 r.valid(),
+                r.breakdown(),
                 r.length(),
                 r.resistance(),
                 r.coldGapCount(),
@@ -434,7 +450,7 @@ public final class WorldArcTickManager {
         return pts;
     }
 
-    private record BlankDiag(String diagnosticKey, int paramA, int paramB) {
+    private record BlankDiag(String diagnosticKey, int paramA, int paramB, int axes) {
     }
 
     private record PendingTransform(long posLong, BlockState newState, ArcTransitionOutcome outcome, ArcProcessingRecipe recipe) {
@@ -445,6 +461,14 @@ public final class WorldArcTickManager {
         List<ArcAnalyzerSnapshotPacket.RaySnapshot> snapshots() {
             int limit = Math.min(rays.size(), ArcAnalyzerSnapshotPacket.MAX_RAYS);
             var result = new ArrayList<ArcAnalyzerSnapshotPacket.RaySnapshot>(limit);
+            if (selection.status() == ArcRouteSelector.CircuitStatus.FOREIGN_OBSTRUCTION) {
+                for (ArcRayResult ray : rays) {
+                    if (ray.blockReason() == ArcBlockReason.FOREIGN_OBSTRUCTION) {
+                        result.add(toRaySnapshot(ray, false));
+                        if (result.size() == limit) return result;
+                    }
+                }
+            }
             // The HUD shows only the first two paths. Preserve paid branches before trimming.
             for (ArcRayResult ray : selection.firedPaths()) {
                 if (result.size() == limit) return result;
@@ -452,6 +476,8 @@ public final class WorldArcTickManager {
             }
             for (ArcRayResult ray : rays) {
                 if (result.size() == limit) break;
+                if (selection.status() == ArcRouteSelector.CircuitStatus.FOREIGN_OBSTRUCTION
+                        && ray.blockReason() == ArcBlockReason.FOREIGN_OBSTRUCTION) continue;
                 if (!selection.firedPaths().contains(ray)) result.add(toRaySnapshot(ray, false));
             }
             return result;
@@ -462,10 +488,9 @@ public final class WorldArcTickManager {
         final long dischargerPosLong;
         final LongOpenHashSet nodes = new LongOpenHashSet();
         final List<BlockPos> posElectrodes = new ArrayList<>();
-        final List<BlockPos> progElectrodes = new ArrayList<>();
-        final List<BlockPos> negElectrodes = new ArrayList<>();
         List<ArcRayResult> rays = List.of();
         int matrixCount;
+        @Nullable BlockPos enhancement;
         boolean shorted;
         boolean partialUnloaded;
         boolean dirty = true;
@@ -494,9 +519,11 @@ public final class WorldArcTickManager {
     }
 
     private static final class DimensionState {
+        final StaticArcChallenge challenge = new StaticArcChallenge();
         final LongOpenHashSet loadedDischargers = new LongOpenHashSet();
         final LongOpenHashSet loadedSequencers = new LongOpenHashSet();
-        final LongOpenHashSet loadedDeflectors = new LongOpenHashSet();
+        final LongOpenHashSet litSensors = new LongOpenHashSet();
+        final Long2ByteOpenHashMap sensorReadings = new Long2ByteOpenHashMap();
         final Long2ObjectOpenHashMap<CircuitNetwork> networks = new Long2ObjectOpenHashMap<>();
         final Long2LongOpenHashMap nodeOwner = new Long2LongOpenHashMap();
         final LongOpenHashSet arcIonized = new LongOpenHashSet();
@@ -531,7 +558,7 @@ public final class WorldArcTickManager {
                     : newState;
             boolean isNowConductive = WorldArcMediumClassifier.isConductiveState(effective, recipes);
             if (!wasNode && !isNowConductive) {
-                // Non-conductive update (redstone, sequencer, piston prism, blank/T2-T5) cannot alter conductive topology
+                // Non-conductive update (redstone, sequencer, prism, blank/T2-T5) cannot alter conductive topology
                 return;
             }
             if (!allowConductiveSwap && wasNode && isNowConductive) {
@@ -593,9 +620,8 @@ public final class WorldArcTickManager {
                 LongOpenHashSet compNodes = new LongOpenHashSet();
                 LongOpenHashSet foundDischargers = new LongOpenHashSet();
                 List<BlockPos> posElectrodes = new ArrayList<>();
-                List<BlockPos> progElectrodes = new ArrayList<>();
-                List<BlockPos> negElectrodes = new ArrayList<>();
                 int matrixCount = 0;
+                BlockPos enhancement = null;
                 boolean partialUnloaded = false;
                 int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
                 int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
@@ -618,14 +644,14 @@ public final class WorldArcTickManager {
                     Block blk = st.getBlock();
                     if (blk == ArcRegistration.ARC_DISCHARGER.get()) {
                         foundDischargers.add(cur);
-                    } else if (blk == ArcRegistration.ARC_POSITIVE_ELECTRODE.get()) {
+                    } else if (blk instanceof ArcElectrodeBlock electrode && electrode.isPositive()) {
                         posElectrodes.add(new BlockPos(cx, cy, cz));
-                    } else if (blk == ArcRegistration.PROGRAMMABLE_ARC_ELECTRODE.get()) {
-                        progElectrodes.add(new BlockPos(cx, cy, cz));
-                    } else if (blk == ArcRegistration.ARC_NEGATIVE_ELECTRODE.get()) {
-                        negElectrodes.add(new BlockPos(cx, cy, cz));
+                        if (enhancement == null && blk == ArcRegistration.BREAKDOWN_ARC_ELECTRODE.get()) {
+                            enhancement = scratchPos.immutable();
+                        }
                     } else if (blk == ArcRegistration.INSTANT_DISCHARGE_MATRIX.get()) {
                         matrixCount++;
+                        if (enhancement == null) enhancement = scratchPos.immutable();
                     }
 
                     for (ArcDirection d : ArcDirection.VALUES) {
@@ -660,9 +686,8 @@ public final class WorldArcTickManager {
                     net.nodes.addAll(compNodes);
                     if (!shorted) {
                         net.posElectrodes.addAll(posElectrodes);
-                        net.progElectrodes.addAll(progElectrodes);
-                        net.negElectrodes.addAll(negElectrodes);
                         net.matrixCount = matrixCount;
+                        net.enhancement = enhancement;
                     }
                     net.shorted = shorted;
                     net.partialUnloaded = partialUnloaded;
@@ -717,28 +742,16 @@ public final class WorldArcTickManager {
                 ServerLevel level,
                 CircuitNetwork net,
                 ArcRecipeIndex.Snapshot recipes,
-                LongOpenHashSet effectiveIonized,
-                long arcTick
+                LongOpenHashSet effectiveIonized
         ) {
-            List<ArcRayResult> results = new ArrayList<>(net.posElectrodes.size() + net.progElectrodes.size());
+            List<ArcRayResult> results = new ArrayList<>(net.posElectrodes.size());
             for (BlockPos pos : net.posElectrodes) {
                 if (!level.isLoaded(pos)) continue;
                 BlockState st = level.getBlockState(pos);
-                if (st.getBlock() != ArcRegistration.ARC_POSITIVE_ELECTRODE.get()) continue;
+                if (!(st.getBlock() instanceof ArcElectrodeBlock electrode) || !electrode.isPositive()) continue;
                 ArcDirection dir = ArcDirection.fromMcDirection(st.getValue(ArcElectrodeBlock.FACING));
-                ArcRayResult r = traceSingleRay(level, pos, dir, net.dischargerPosLong, recipes, effectiveIonized, arcTick);
-                results.add(r);
-            }
-            for (BlockPos pos : net.progElectrodes) {
-                if (!level.isLoaded(pos)) continue;
-                BlockState st = level.getBlockState(pos);
-                if (st.getBlock() != ArcRegistration.PROGRAMMABLE_ARC_ELECTRODE.get()) continue;
-                boolean active = !(level.getBlockEntity(pos) instanceof ProgrammableElectrodeBlockEntity be)
-                        || be.isEmissionActive(arcTick);
-                if (!active) continue;
-                ArcDirection dir = ArcDirection.fromMcDirection(st.getValue(ProgrammableElectrodeBlock.FACING));
-                ArcRayResult r = traceSingleRay(level, pos, dir, net.dischargerPosLong, recipes, effectiveIonized, arcTick);
-                results.add(r);
+                results.add(traceSingleRay(level, pos, dir, net.dischargerPosLong, recipes, effectiveIonized,
+                        st.is(ArcRegistration.BREAKDOWN_ARC_ELECTRODE.get())));
             }
             return results;
         }
@@ -750,7 +763,7 @@ public final class WorldArcTickManager {
                 long circuitKey,
                 ArcRecipeIndex.Snapshot recipes,
                 LongOpenHashSet effectiveIonized,
-                long arcTick
+                boolean breakdown
         ) {
             int sx = startPos.getX(), sy = startPos.getY(), sz = startPos.getZ();
             int cx = sx, cy = sy, cz = sz;
@@ -777,7 +790,7 @@ public final class WorldArcTickManager {
                 long cellLong = BlockPos.asLong(cx, cy, cz);
                 boolean isIon = effectiveIonized.contains(cellLong);
                 BlockState rawState = level.getBlockState(scratchPos);
-                WorldArcMediumClassifier.classify(level, scratchPos, rawState, recipes, isIon, arcTick, scratchProbe);
+                WorldArcMediumClassifier.classify(level, scratchPos, rawState, recipes, isIon, scratchProbe);
 
                 switch (scratchProbe.type) {
                     case BLOCKED -> {
@@ -788,7 +801,7 @@ public final class WorldArcTickManager {
                         long negOwner = nodeOwner.getOrDefault(cellLong, OWNER_NONE);
                         if (negOwner == circuitKey && scratchProbe.negFacing == dir.opposite() && !steps.isEmpty()) {
                             return ArcRayResult.open(circuitKey, sx, sy, sz, startDir,
-                                    cx, cy, cz, scratchProbe.negFacing, steps);
+                                    cx, cy, cz, scratchProbe.negFacing, steps, breakdown);
                         }
                         ArcBlockReason reason = negOwner == OWNER_NONE ? ArcBlockReason.NEG_UNPOWERED
                                 : negOwner == OWNER_SHORT ? ArcBlockReason.NEG_SHORTED
@@ -854,6 +867,7 @@ public final class WorldArcTickManager {
             }
             lastSettledArcTick = arcTick;
             lastTraces.clear();
+            lastBlankDiagnostics.clear();
 
             // Phase 0: Advance loaded Arc Sequencers (vanilla redstone emitters)
             if (!loadedSequencers.isEmpty()) {
@@ -866,20 +880,11 @@ public final class WorldArcTickManager {
                 }
             }
 
-            // A mirror follows its schedule even when an upstream turn diverts the beam.
-            for (long key : loadedDeflectors.toLongArray()) {
-                scratchPos.set(key);
-                if (!level.isLoaded(scratchPos)
-                        || !(level.getBlockEntity(scratchPos) instanceof ArcDeflectorBlockEntity deflector)) continue;
-                BlockState state = deflector.getBlockState();
-                boolean active = deflector.activeMirror(arcTick) != null;
-                if (state.getValue(ArcDeflectorBlock.ACTIVE) != active) {
-                    level.setBlock(deflector.getBlockPos(), state.setValue(ArcDeflectorBlock.ACTIVE, active), Block.UPDATE_CLIENTS);
-                }
-            }
-
-            if (loadedDischargers.isEmpty()) {
+            sensorReadings.clear();
+            if (loadedDischargers.isEmpty() && WorldArcSavedData.get(level).activeBlanks().isEmpty()) {
                 arcIonized.clear();
+                challenge.clear();
+                publishSensorSignals(level);
                 return;
             }
 
@@ -897,9 +902,6 @@ public final class WorldArcTickManager {
             int nDischargers = dischargerKeys.length;
             ArcDischargerBlockEntity[] dischargerBes = new ArcDischargerBlockEntity[nDischargers];
             CircuitNetwork[] dischargerNets = new CircuitNetwork[nDischargers];
-            boolean[] dischargerHasAnyElectrode = new boolean[nDischargers];
-            @SuppressWarnings("unchecked")
-            List<ArcRayResult>[] dischargerOpenPaths = new List[nDischargers];
             Long2ObjectOpenHashMap<BlockState> pendingVisualUpdates = new Long2ObjectOpenHashMap<>();
 
             for (int idx = 0; idx < nDischargers; idx++) {
@@ -914,33 +916,7 @@ public final class WorldArcTickManager {
                 boolean shorted = net != null && net.shorted;
 
                 if (net != null && !shorted) {
-                    for (BlockPos pPos : net.progElectrodes) {
-                        if (level.isLoaded(pPos) && level.getBlockEntity(pPos) instanceof ProgrammableElectrodeBlockEntity pbe) {
-                            boolean pActive = pbe.isEmissionActive(arcTick);
-                            BlockState pSt = level.getBlockState(pPos);
-                            if (pSt.hasProperty(ProgrammableElectrodeBlock.ACTIVE)
-                                    && pSt.getValue(ProgrammableElectrodeBlock.ACTIVE) != pActive) {
-                                pendingVisualUpdates.put(pPos.asLong(), pSt.setValue(ProgrammableElectrodeBlock.ACTIVE, pActive));
-                            }
-                        }
-                    }
-
-                    List<ArcRayResult> allRays = traceAllElectrodes(level, net, recipes, effectiveIonized, arcTick);
-                    net.rays = allRays;
-                    dischargerHasAnyElectrode[idx] = !allRays.isEmpty();
-                    if (!allRays.isEmpty()) {
-                        List<ArcRayResult> open = new ArrayList<>(allRays.size());
-                        for (ArcRayResult r : allRays) {
-                            if (r.valid()) {
-                                open.add(r);
-                            }
-                        }
-                        dischargerOpenPaths[idx] = open;
-                    } else {
-                        dischargerOpenPaths[idx] = Collections.emptyList();
-                    }
-                } else {
-                    dischargerOpenPaths[idx] = Collections.emptyList();
+                    net.rays = traceAllElectrodes(level, net, recipes, effectiveIonized);
                 }
             }
 
@@ -976,8 +952,8 @@ public final class WorldArcTickManager {
                 ArcRouteSelector.SelectionResult sel = ArcRouteSelector.selectAndPay(
                         shorted,
                         redstoneOn,
-                        dischargerHasAnyElectrode[idx],
-                        dischargerOpenPaths[idx],
+                        net != null && !net.rays.isEmpty(),
+                        net == null ? List.of() : net.rays,
                         wasActive,
                         prevIgnition,
                         arcTick,
@@ -985,6 +961,9 @@ public final class WorldArcTickManager {
                         be.getEffectiveMaxPower(matCount)
                 );
 
+                if (net != null) {
+                    challenge.circuit(level, arcTick, be, redstoneOn, net.nodes, net.enhancement, net.rays, sel);
+                }
                 be.applyTickSettlement(sel, matCount, shorted, partialUnloaded);
                 queueDischargerVisualState(level, dPos, sel.nextActive(), sel.surge(), shorted, pendingVisualUpdates);
                 if (net != null) {
@@ -1040,6 +1019,8 @@ public final class WorldArcTickManager {
                 }
             }
 
+            challenge.trackHits(cellHits);
+
             // Phase 3: Evaluate all hit cells + all currently active (preheating/excited) blanks
             LongOpenHashSet cellsToEvaluate = new LongOpenHashSet(cellHits.keySet());
             cellsToEvaluate.addAll(saved.activeBlanks().keySet());
@@ -1055,6 +1036,13 @@ public final class WorldArcTickManager {
                     continue;
                 }
                 BlockState state = level.getBlockState(scratchPos);
+                if (state.is(ArcRegistration.ARC_SENSOR.get())) {
+                    int longest = 0;
+                    for (ArcHit hit : cellHits.getOrDefault(posLong, Collections.emptyList())) {
+                        longest = Math.max(longest, hit.length());
+                    }
+                    sensorReadings.put(posLong, (byte) Math.min(15, longest));
+                }
                 ArcProcessingRecipe recipe = recipes.byInputBlock().get(state.getBlock());
                 if (recipe == null) {
                     // Blank was replaced/mined
@@ -1066,15 +1054,19 @@ public final class WorldArcTickManager {
                 List<ArcHit> hits = cellHits.getOrDefault(posLong, Collections.emptyList());
                 ArcTransitionOutcome out = ArcRecipeEvaluator.evaluate(recipe.toRule(), curState, hits, 3);
 
-                if (out.diagnostic() != ArcTransitionOutcome.DiagnosticCode.NONE) {
-                    lastBlankDiagnostics.put(posLong, new BlankDiag(
-                            "hud.ae2lt.arc.diag." + out.diagnostic().name().toLowerCase(java.util.Locale.ROOT),
-                            out.detailA(),
-                            out.detailB()
-                    ));
-                } else if (!hits.isEmpty()) {
-                    lastBlankDiagnostics.remove(posLong);
+                challenge.evaluate(posLong, curState.isCold(), hits, out);
+                int axes = 0;
+                for (ArcHit hit : hits) {
+                    if (hit.length() >= recipe.minLength() && (!recipe.requireSurge() || hit.surge())) {
+                        axes |= hit.axis().bit();
+                    }
                 }
+                String failure = switch (out.diagnostic()) {
+                    case NONE, EXCITED_HOLDING, EXCITED_REHEATED, EXCITED_AXIS_LOCKED,
+                            FORMED_SIMULTANEOUS, FORMED_STEPPED_AXES -> "";
+                    default -> "hud.ae2lt.arc.diag." + out.diagnostic().name().toLowerCase(java.util.Locale.ROOT);
+                };
+                lastBlankDiagnostics.put(posLong, new BlankDiag(failure, out.detailA(), out.detailB(), axes));
 
                 switch (out.kind()) {
                     case FORMED_PRODUCT -> {
@@ -1123,11 +1115,21 @@ public final class WorldArcTickManager {
             List<BlockPos> formedCells = Collections.emptyList();
             for (PendingTransform pt : pendingTransforms) {
                 BlockPos pos = BlockPos.of(pt.posLong());
-                int updateFlags = (pt.outcome().kind() == ArcTransitionOutcome.Kind.FORMED_PRODUCT
-                        || pt.outcome().kind() == ArcTransitionOutcome.Kind.SCORCHED)
-                        ? Block.UPDATE_ALL
-                        : Block.UPDATE_CLIENTS;
-                level.setBlock(pos, pt.newState(), updateFlags);
+                if (pt.outcome().kind() == ArcTransitionOutcome.Kind.FORMED_PRODUCT
+                        || pt.outcome().kind() == ArcTransitionOutcome.Kind.SCORCHED) {
+                    var history = challenge.target(pt.posLong());
+                    var diag = lastBlankDiagnostics.get(pt.posLong());
+                    boolean candidate = history != null && diag != null && diag.axes() == ArcAxis.ALL_3D_MASK
+                            && pt.outcome().kind() == ArcTransitionOutcome.Kind.FORMED_PRODUCT
+                            && level.getBlockState(pos).is(ArcRegistration.CELESTIAL_BLANK.get())
+                            && pt.newState().is(ArcRegistration.CELESTIAL_SINGULARITY_CORE_BLOCK.get())
+                            && pt.recipe().minLength() >= ArcConstants.LONG_ARC_MIN_LENGTH;
+                    boolean catalyst = pt.recipe().productBehavior() == ArcProductBehavior.IONIZING_CATALYST;
+                    if (!challenge.transform(level, pos, pt.newState(), catalyst)) continue;
+                    if (candidate) history.award(level);
+                } else {
+                    level.setBlock(pos, pt.newState(), Block.UPDATE_CLIENTS);
+                }
                 switch (pt.outcome().kind()) {
                     case FORMED_PRODUCT -> {
                         if (pt.recipe().productBehavior() == ArcProductBehavior.IONIZING_CATALYST) {
@@ -1155,6 +1157,7 @@ public final class WorldArcTickManager {
 
             arcIonized.clear();
             arcIonized.addAll(nextArcIonized);
+            challenge.finish();
 
             // Living entity shock along active beams (ItemEntity is explicitly NEVER harmed)
             if (ArcProcessingConfig.enableArcEntityDamage() && !firingCircuitBoxes.isEmpty()) {
@@ -1173,6 +1176,8 @@ public final class WorldArcTickManager {
                 be.syncToClient();
             }
 
+            publishSensorSignals(level);
+
             // Phase 5: On-demand client visual & analyzer sync
             broadcastVisualsToNearbyPlayers(level, arcTick, firedBeams, nextArcIonized, saved.catalystPositions(), formedCells);
             for (ServerPlayer player : level.players()) {
@@ -1180,6 +1185,26 @@ public final class WorldArcTickManager {
                     sendAnalyzerSnapshotToPlayer(level, player);
                 }
             }
+        }
+
+        private void publishSensorSignals(ServerLevel level) {
+            if (litSensors.isEmpty() && sensorReadings.isEmpty()) return;
+            LongOpenHashSet changed = new LongOpenHashSet();
+            litSensors.addAll(sensorReadings.keySet());
+            LongIterator it = litSensors.iterator();
+            while (it.hasNext()) {
+                long key = it.nextLong();
+                scratchPos.set(key);
+                if (!level.isLoaded(scratchPos) || !(level.getBlockEntity(scratchPos) instanceof ArcSensorBlockEntity sensor)) {
+                    it.remove();
+                    continue;
+                }
+                int signal = sensorReadings.get(key);
+                if (sensor.setSignal(signal)) changed.add(key);
+                if (signal == 0) it.remove();
+            }
+            // Every neighbor sees the complete set of new readings.
+            for (long key : changed) level.updateNeighborsAt(BlockPos.of(key), ArcRegistration.ARC_SENSOR.get());
         }
 
         private void queueDischargerVisualState(

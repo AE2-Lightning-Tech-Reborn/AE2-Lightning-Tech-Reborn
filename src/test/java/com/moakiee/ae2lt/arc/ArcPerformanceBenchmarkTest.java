@@ -31,7 +31,7 @@ class ArcPerformanceBenchmarkTest {
      * - Y=1: Reaction layer with 4x4 = 16 T3 Phase Core blanks at (ox+4,6,8,10) x (z=4,6,8,10)
      * - Y=2: Vertical circuit wiring (4 parallel S-bound L=12 arcs per array, cols x=ox+4,6,8,10)
      * Each circuit has 4 equal-resistance L=12 paths (total 4*12=48 energy/tick, maxPower=64, chargeRate=48),
-     * plus a 2-cell ignition gap closed by a piston after tick 0 so all 80 L=12 arcs fire every steady tick!
+     * with breakdown electrodes for cold ignition.
      */
     private static Board build10x4x4StressBoard() {
         int totalW = ARRAY_COUNT * STRIDE_X;
@@ -41,11 +41,6 @@ class ArcPerformanceBenchmarkTest {
         // Collector & feeder alternate every tick in steady state (collect even, feed even -> every tick 160 blanks ready!)
         // Specifically: Phase 0b harvests formed T3, Phase 0c immediately feeds fresh T3 blank in the same tick!
         ArcSchedule always = ArcSchedule.always();
-        // Place a Programmable Electrode on the 2-cell ignition gap scheduled ONLY on tick 0 (ArcSchedule.onceBits(1)).
-        // On tick 0 it ignites the circuit (cost=2, coldGap=2); on tick >= 1 it disables itself,
-        // so the circuit stays hot and fires all 4 L=12 arcs EVERY tick forever!
-        ArcSchedule ignitionOnlyT0 = ArcSchedule.onceBits(1);
-
         for (int m = 0; m < ARRAY_COUNT; m++) {
             int ox = m * STRIDE_X;
             int cidH = m * 2;
@@ -56,9 +51,6 @@ class ArcPerformanceBenchmarkTest {
 
             // --- Horizontal circuit (cidH, Y=0 bus, Y=1 electrodes) ---
             b.setBlock(ox + 0, 0, 1, StaticBlock.generator(cidH));
-            // 2-cell ignition gap on tick 0 only at z=2, x=ox+0..ox+3 (completely clear of cols x=ox+4,6,8,10!)
-            b.setBlock(ox + 0, 1, 2, StaticBlock.progPos(ArcDirection.E, ignitionOnlyT0));
-            b.setBlock(ox + 3, 1, 2, StaticBlock.neg(ArcDirection.W));
             b.wirePath(new int[]{ox + 0, 0, 1}, new int[]{ox + 0, 0, 10});
             b.wirePath(new int[]{ox + 0, 0, 2}, new int[]{ox + 0, 1, 2});
             b.wirePath(new int[]{ox + 0, 0, 1}, new int[]{ox + 0, 0, 0}, new int[]{ox + 15, 0, 0}, new int[]{ox + 15, 0, 10});
@@ -67,7 +59,7 @@ class ArcPerformanceBenchmarkTest {
             // 4 parallel L=12 East arcs at z = 4, 6, 8, 10: pos(ox+1,1,z E) -> neg(ox+14,1,z W) (12 air/blank cells: ox+2..ox+13)
             int[] rows = {4, 6, 8, 10};
             for (int z : rows) {
-                b.setBlock(ox + 1, 1, z, StaticBlock.pos(ArcDirection.E));
+                b.setBlock(ox + 1, 1, z, StaticBlock.breakdown(ArcDirection.E));
                 b.setBlock(ox + 14, 1, z, StaticBlock.neg(ArcDirection.W));
                 b.wirePath(new int[]{ox + 0, 0, z}, new int[]{ox + 1, 0, z}, new int[]{ox + 1, 1, z});
                 b.wirePath(new int[]{ox + 15, 0, z}, new int[]{ox + 14, 0, z}, new int[]{ox + 14, 1, z});
@@ -75,19 +67,13 @@ class ArcPerformanceBenchmarkTest {
 
             // --- Vertical circuit (cidV, Y=2 bus, Y=1 electrodes) ---
             b.setBlock(ox + 15, 2, 16, StaticBlock.generator(cidV));
-            // 2-cell ignition gap on tick 0 only: progPos(ox+11,1,16 E) -> neg(ox+14,1,16 W)
-            b.setBlock(ox + 11, 1, 16, StaticBlock.progPos(ArcDirection.E, ignitionOnlyT0));
-            b.setBlock(ox + 14, 1, 16, StaticBlock.neg(ArcDirection.W));
-            b.wirePath(new int[]{ox + 15, 2, 16}, new int[]{ox + 11, 2, 16}, new int[]{ox + 11, 1, 16});
-            b.wirePath(new int[]{ox + 14, 2, 16}, new int[]{ox + 14, 1, 16});
-
             // 4 parallel L=12 South arcs at x = ox+4, ox+6, ox+8, ox+10: pos(x,1,1 S) -> neg(x,1,14 N) (12 cells: z=2..13)
             b.wirePath(new int[]{ox + 15, 2, 16}, new int[]{ox + 15, 2, 1}, new int[]{ox + 4, 2, 1});
             b.wirePath(new int[]{ox + 15, 2, 16}, new int[]{ox + 4, 2, 16});
             int[] cols = {4, 6, 8, 10};
             for (int c : cols) {
                 int x = ox + c;
-                b.setBlock(x, 1, 1, StaticBlock.pos(ArcDirection.S));
+                b.setBlock(x, 1, 1, StaticBlock.breakdown(ArcDirection.S));
                 b.setBlock(x, 1, 14, StaticBlock.neg(ArcDirection.N));
                 b.wirePath(new int[]{x, 2, 1}, new int[]{x, 1, 1});
                 b.wirePath(new int[]{x, 2, 16}, new int[]{x, 2, 14}, new int[]{x, 1, 14});
@@ -110,9 +96,9 @@ class ArcPerformanceBenchmarkTest {
         Board board = build10x4x4StressBoard();
         SteadyStateStepper stepper = new SteadyStateStepper(board);
 
-        // Tick 0: cold ignition (20 circuits x 1 ignition arc = 20 arcs)
+        // Tick 0: cold ignition (20 circuits x 4 breakdown electrodes)
         var t0 = stepper.step();
-        assertEquals(20, t0.firedArcs(), "All 20 circuits should ignite on tick 0");
+        assertEquals(80, t0.firedArcs(), "All 20 circuits should ignite on tick 0");
 
         // Warmup 500 steady ticks so HotSpot C2 reliably compiles step() and all inner loops before sampling
         for (int i = 0; i < 500; i++) {

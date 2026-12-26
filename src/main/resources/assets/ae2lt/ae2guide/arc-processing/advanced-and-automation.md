@@ -3,46 +3,50 @@ navigation:
   parent: arc-processing/arc-index.md
   title: High-Tier Devices & AE2 Compatibility
   position: 40
-  icon: ae2lt:programmable_arc_electrode
+  icon: ae2lt:breakdown_arc_electrode
 item_ids:
-  - ae2lt:programmable_arc_electrode
+  - ae2lt:arc_sensor
+  - ae2lt:arc_breaker
+  - ae2lt:breakdown_arc_electrode
   - ae2lt:instant_discharge_matrix
   - ae2lt:arc_deflector
 ---
 
-# High-Tier Devices & AE2 Compatibility
+# Redstone Control and Arc Length
 
-The [lattice route](../machines/overload-processing-factory.md) unlocks all three devices before your first discharge.
+## Measuring an arc
 
-> All three devices obey the **exact same physical laws** (`coldGap ≤ 2`, `1 block = 1 energy`, `SHORT` protection).
+<RecipeFor id="ae2lt:arc_sensor" />
 
-## 1. Programmable Arc Electrode
+Replace an air cell on the path with an <ItemLink id="ae2lt:arc_sensor" />. It emits the full length of the longest arc that fired through it this beat, capped at 15, on all six faces. Without a discharge it emits 0. It has the same cold gap, resistance, afterglow and cost as air.
 
-<ItemLink id="ae2lt:programmable_arc_electrode" /> integrates a cycle schedule directly into a Positive Electrode:
+Readings update after settlement. An adjacent breaker or deflector responds on the next beat. Leave a gap of at least one block if you only want to monitor the line.
 
-* Right-click to toggle **Always On / Cycle**, configure a `2–16` step period, and select active emission beats synchronized to the global Arc Tick.
-* Inactive beats suppress emission without requiring pistons or mechanical shutters.
-* Must still be wired to a Discharger, obeys `SHORT` protection and `coldGap ≤ 2`, and rotates via Shift + Right-click with an empty hand.
+## Two ways to build each device
 
-## 2. Instant Discharge Matrix
+Choose one material per row. [Topological lattices](../machines/overload-processing-factory.md) let you build these devices before ignition. The arc route uses finished products.
 
-<ItemLink id="ae2lt:instant_discharge_matrix" /> expands a Discharger's electrical budget when wired into the same conductive network (multiple matrices stack):
+| Device | Lattice | Arc material | Effect |
+| --- | --- | --- | --- |
+| <ItemLink id="ae2lt:arc_breaker" /> | Dense | Phase Crystal Block | Power to close one branch. Otherwise it behaves like air. |
+| <ItemLink id="ae2lt:instant_discharge_matrix" /> | Entangled | Phase Core Block | Adds 48 peak power and 80 capacity to its circuit. Recharge stays the same. |
+| <ItemLink id="ae2lt:breakdown_arc_electrode" /> | Entangled | Firmament Arc Core | Only its own path bypasses the cold gap limit. Ignition is still beat 0. |
+| <ItemLink id="ae2lt:arc_deflector" /> | Hyperdimensional | Celestial Singularity Core | Passes straight through when off. Turns 90° when powered. |
 
-* **Per Matrix**: **`+48/t`** peak power and **`+80`** energy capacity (recharge rate is unchanged).
-* Three simultaneous 12-block arcs draw 36 energy. One matrix raises the peak to 72.
+<RecipeFor id="ae2lt:arc_breaker" />
 
-## 3. Arc Deflector
+Build the last three devices in the Lightning Assembly Chamber. Right-click a deflector with the analyzer to select one of six mirrors. Turns share the six-reflection limit with prisms. Off-plane entry blocks the branch. Use a sequencer or AE2 redstone P2P for external control.
 
-Right-click with the analyzer to cycle through six mirrors. Use an empty hand to select always on or a 2–16 beat cycle. Selected beats turn the arc 90° in either direction along the mirror. Other beats pass straight through. A `/` mirror turns an eastbound arc north. Off-plane entry or a missing receiver blocks that path. Deflectors and prisms share a limit of six turns per arc.
+## One-lever production
 
-Place the deflector downstream of a T4 blank. After ignition, send two straight 4-block arcs, then turn toward a distant receiver for a 12-block arc. These three beats cost 20 energy and lock the blank on its incoming axis. Disable lower-resistance bypasses with programmable electrodes to keep the path firing.
+Attach a matrix to a discharger. Along X, place a breakdown electrode, sensor, celestial blank, deflector, air and a nearby receiver in order. Add two ordinary 12-cell paths along Y and Z that intersect only at the blank.
 
-## AE2 Cable & Plane Permeability
+Let the X path run straight until the sensor reads 4 twice in a row. Power the deflector to take a 13-cell path. Three cells on X and one each on Y and Z still glow. All three paths have resistance 23 and fire together for 37 energy. Leave the product in place and the sensor returns to zero next beat.
 
-To support multi-axis world processing without obstructing beam paths, the following AE2 components are **permeable to arcs**:
+## Stillness Before the Storm
 
-* **AE2 thin cables**
-* <ItemLink id="ae2:formation_plane" />
-* <ItemLink id="ae2:annihilation_plane" />
+Start ordinary dischargers together from cold and keep them enabled. Rely on material transitions, fixed prisms and afterglow to form T5. A sensor may drive an indicator lamp. Changing the layout, swapping workpieces or using enhanced devices ends the challenge attempt without interrupting production. Online players who placed the dischargers directly processing the blank earn the advancement when the core forms.
 
-Arcs pass cleanly through these cells at standard resistance (`R = 2`), enabling direct face-mounted block placement and product collection even along active beam axes.
+## AE2 automation
+
+Thin cables, <ItemLink id="ae2:formation_plane" /> and <ItemLink id="ae2:annihilation_plane" /> pass arcs like air. Keep T2 in place to block its branch and leave T4 until the last reflection. Detect the finished product before collecting the batch.

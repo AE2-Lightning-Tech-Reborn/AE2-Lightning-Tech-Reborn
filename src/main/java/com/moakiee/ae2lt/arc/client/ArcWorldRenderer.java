@@ -84,6 +84,11 @@ public final class ArcWorldRenderer {
             }
 
             if (snapshot != null) {
+                var target = snapshot.targetHint();
+                if (target != null && !target.challengeStatus().isEmpty() && !target.challengeStatus().equals("eligible")) {
+                    LevelRenderer.renderLineBox(pose, lineConsumer, new AABB(target.challengePosition()).inflate(0.025),
+                            1.0F, 0.2F, 0.2F, 0.9F);
+                }
                 for (ArcAnalyzerSnapshotPacket.CircuitSnapshot circuit : snapshot.circuits()) {
                     int argb = ArcClientState.circuitColor(circuit.colorIndex());
                     float r = ((argb >> 16) & 0xFF) / 255.0F;

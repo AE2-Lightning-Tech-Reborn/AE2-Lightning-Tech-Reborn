@@ -7,6 +7,7 @@ import java.util.List;
  */
 public record ArcRayResult(
         boolean valid,
+        boolean breakdown,
         long circuitKey,
         int fromX,
         int fromY,
@@ -33,6 +34,15 @@ public record ArcRayResult(
             int toX, int toY, int toZ, ArcDirection toDir,
             List<ArcRayStep> steps
     ) {
+        return open(circuitKey, fromX, fromY, fromZ, fromDir, toX, toY, toZ, toDir, steps, false);
+    }
+
+    public static ArcRayResult open(
+            long circuitKey,
+            int fromX, int fromY, int fromZ, ArcDirection fromDir,
+            int toX, int toY, int toZ, ArcDirection toDir,
+            List<ArcRayStep> steps, boolean breakdown
+    ) {
         int resistance = 0;
         int coldGap = 0;
         int ballasts = 0;
@@ -46,7 +56,7 @@ public record ArcRayResult(
         }
         int len = steps.size();
         return new ArcRayResult(
-                true, circuitKey,
+                true, breakdown, circuitKey,
                 fromX, fromY, fromZ, fromDir,
                 toX, toY, toZ, toDir,
                 steps,
@@ -63,7 +73,7 @@ public record ArcRayResult(
             ArcBlockReason reason
     ) {
         return new ArcRayResult(
-                false, circuitKey,
+                false, false, circuitKey,
                 fromX, fromY, fromZ, fromDir,
                 blockedX, blockedY, blockedZ, fromDir,
                 steps,

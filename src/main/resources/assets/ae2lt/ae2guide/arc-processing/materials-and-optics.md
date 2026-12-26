@@ -85,10 +85,9 @@ This section documents Arc Prism optical rules alongside the exact transformatio
 
 <RecipeFor id="ae2lt:celestial_blank" />
 
-* **Lock-In**: Requires **`L ≥ 12`** hits along all **3 orthogonal axes (X, Y, and Z)** while Excited.
-* **Two Lock-In Modes**:
-  * **Simultaneous**: Hit X, Y, and Z on the same Arc Tick for immediate formation.
-  * **Stepped Axes**: Lock unrecorded orthogonal axes across consecutive ticks within the hold window — **each newly locked axis refreshes the hold timer** until all 3 axes are complete.
+While excited, the blank must receive hits of length 12 or more on X, Y and Z **in the same beat**. Several paths can cross, or one path can cross itself on different axes. Each axis counts once.
+
+One or two long axes spend a beat of hold time unless a warm arc refreshes the blank. The next beat must supply all three axes again to form a <ItemLink id="ae2lt:celestial_singularity_core_block" />.
 
 ---
 

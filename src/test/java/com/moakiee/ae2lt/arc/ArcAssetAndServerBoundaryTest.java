@@ -33,7 +33,7 @@ class ArcAssetAndServerBoundaryTest {
     private static final List<String> ALL_BLOCKS = List.of(
             "arc_discharger", "arc_conductor", "arc_positive_electrode", "arc_negative_electrode",
             "arc_insulator", "arc_prism", "arc_high_resistance_lattice", "arc_sequencer",
-            "programmable_arc_electrode", "arc_deflector", "instant_discharge_matrix",
+            "breakdown_arc_electrode", "arc_sensor", "arc_breaker", "arc_deflector", "instant_discharge_matrix",
             "ionized_alloy_blank", "phase_crystal_blank", "phase_core_blank", "firmament_arc_blank", "celestial_blank",
             "ionized_alloy_block", "phase_crystal_block", "phase_core_block", "firmament_arc_core_block", "celestial_singularity_core_block",
             "scorched_firmament_arc_blank", "scorched_celestial_blank"
@@ -138,6 +138,9 @@ class ArcAssetAndServerBoundaryTest {
                 required.add("hud.ae2lt.arc.diag." + d.name().toLowerCase(Locale.ROOT));
             }
         }
+        for (String reason : List.of("eligible", "timing", "matrix", "breakdown", "control", "edited", "interrupted")) {
+            required.add("hud.ae2lt.arc.challenge." + reason);
+        }
         required.add("hud.ae2lt.arc.delta.deflected");
         for (ArcProductBehavior b : ArcProductBehavior.values()) {
             required.add("jei.ae2lt.arc_processing.behavior." + b.getSerializedName());
@@ -146,6 +149,9 @@ class ArcAssetAndServerBoundaryTest {
                 "jei.ae2lt.arc_processing.title",
                 "jei.ae2lt.arc_processing.length_single",
                 "jei.ae2lt.arc_processing.length_multi",
+                "jei.ae2lt.arc_processing.simultaneous",
+                "advancements.ae2lt.static_arc.title",
+                "advancements.ae2lt.static_arc.description",
                 "jei.ae2lt.arc_processing.scorched_tip",
                 "gui.ae2lt.arc.discharger.energy",
                 "gui.ae2lt.arc.discharger.energy_matrix",
@@ -158,7 +164,9 @@ class ArcAssetAndServerBoundaryTest {
                 "gui.ae2lt.arc.discharger.missing_lightning",
                 "gui.ae2lt.arc.discharger.missing_both",
                 "gui.ae2lt.arc.discharger.fe_buffer",
-                "gui.ae2lt.arc.deflector.turn",
+                "hud.ae2lt.arc.analyzer.tick_axes",
+                "hud.ae2lt.arc.analyzer.tick_count",
+                "hud.ae2lt.arc.higher_resistance",
                 "message.ae2lt.arc.deflector_rotated",
                 "hud.ae2lt.arc.fired",
                 "hud.ae2lt.arc.unselected",
@@ -178,7 +186,7 @@ class ArcAssetAndServerBoundaryTest {
                 "subtitles.ae2lt.arc.short_alarm"
         ));
 
-        for (String guiPng : List.of("arc_discharger.png", "arc_schedule.png", "arc_sequencer.png", "arc_hud_panel.png")) {
+        for (String guiPng : List.of("arc_discharger.png", "arc_sequencer.png", "arc_hud_panel.png")) {
             Path png = ASSETS.resolve("textures/guis/" + guiPng);
             assertTrue(Files.isRegularFile(png), "Missing GUI texture atlas: " + png);
             byte[] bytes = Files.readAllBytes(png);
@@ -190,7 +198,7 @@ class ArcAssetAndServerBoundaryTest {
             assertTrue(zh.has(key) && !zh.get(key).getAsString().isBlank(), "Missing zh_cn key: " + key);
         }
 
-        // Multi-page GuideME chapter exists in both EN and ZH and binds all 24 arc items across sub-pages
+        // Multi-page GuideME chapter exists in both EN and ZH and binds all arc items across sub-pages
         List<String> guidePages = List.of(
                 "arc-processing/arc-index.md",
                 "arc-processing/getting-started.md",
@@ -242,7 +250,13 @@ class ArcAssetAndServerBoundaryTest {
                 "phase_core_blank.json",
                 "firmament_arc_blank.json",
                 "celestial_blank.json",
-                "lightning_assembly/programmable_arc_electrode.json",
+                "arc_sensor.json",
+                "arc_breaker.json",
+                "arc_breaker_from_arc.json",
+                "lightning_assembly/breakdown_arc_electrode.json",
+                "lightning_assembly/breakdown_arc_electrode_from_arc.json",
+                "lightning_assembly/instant_discharge_matrix_from_arc.json",
+                "lightning_assembly/arc_deflector_from_arc.json",
                 "lightning_assembly/instant_discharge_matrix.json",
                 "lightning_assembly/arc_deflector.json"
         );

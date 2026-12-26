@@ -1,0 +1,7 @@
+{
+  "parent": "ae2lt:block/arc_deflector_template",
+  "textures": {
+    "frame": "ae2lt:block/arc_insulator",
+    "coil": "ae2lt:block/arc_sequencer_off"
+  }
+}

@@ -1,9 +1,7 @@
 package com.moakiee.ae2lt.arc.network;
 
-import com.moakiee.ae2lt.arc.blockentity.ArcDeflectorBlockEntity;
 import com.moakiee.ae2lt.arc.blockentity.ArcDischargerBlockEntity;
 import com.moakiee.ae2lt.arc.blockentity.ArcSequencerBlockEntity;
-import com.moakiee.ae2lt.arc.blockentity.ProgrammableElectrodeBlockEntity;
 import com.moakiee.ae2lt.arc.engine.ArcSchedule;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -15,9 +13,6 @@ import net.minecraftforge.network.NetworkEvent;
 
 import java.util.function.Supplier;
 
-/**
- * C->S configuration update packet shared by all 4 arc device GUIs.
- */
 public record ArcDeviceConfigPacket(
         BlockPos pos,
         Action action,
@@ -77,32 +72,6 @@ public record ArcDeviceConfigPacket(
                             seq.toggleFace(dirs[packet.intArg()]);
                         }
                     }
-                    default -> {
-                    }
-                }
-            } else if (be instanceof ProgrammableElectrodeBlockEntity prog) {
-                switch (packet.action()) {
-                    case TOGGLE_SCHEDULE_MODE -> {
-                        ArcSchedule cur = prog.getSchedule();
-                        ArcSchedule.Mode next = cur.mode() == ArcSchedule.Mode.ALWAYS
-                                ? ArcSchedule.Mode.CYCLE : ArcSchedule.Mode.ALWAYS;
-                        prog.setSchedule(cur.withMode(next));
-                    }
-                    case SET_PERIOD -> prog.setSchedule(prog.getSchedule().withDevicePeriod(packet.intArg()));
-                    case TOGGLE_STEP_BIT -> prog.setSchedule(prog.getSchedule().withToggledStep(packet.intArg()));
-                    default -> {
-                    }
-                }
-            } else if (be instanceof ArcDeflectorBlockEntity defl) {
-                switch (packet.action()) {
-                    case TOGGLE_SCHEDULE_MODE -> {
-                        ArcSchedule cur = defl.getSchedule();
-                        ArcSchedule.Mode next = cur.mode() == ArcSchedule.Mode.ALWAYS
-                                ? ArcSchedule.Mode.CYCLE : ArcSchedule.Mode.ALWAYS;
-                        defl.setSchedule(cur.withMode(next));
-                    }
-                    case SET_PERIOD -> defl.setSchedule(defl.getSchedule().withDevicePeriod(packet.intArg()));
-                    case TOGGLE_STEP_BIT -> defl.setSchedule(defl.getSchedule().withToggledStep(packet.intArg()));
                     default -> {
                     }
                 }

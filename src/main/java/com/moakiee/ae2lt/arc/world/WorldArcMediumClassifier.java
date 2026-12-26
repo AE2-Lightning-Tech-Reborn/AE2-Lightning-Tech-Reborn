@@ -8,8 +8,6 @@ import com.moakiee.ae2lt.arc.block.ArcElectrodeBlock;
 import com.moakiee.ae2lt.arc.block.ArcPrismBlock;
 import com.moakiee.ae2lt.arc.block.ArcFirmamentCoreBlock;
 import com.moakiee.ae2lt.arc.block.ArcScorchedBlock;
-import com.moakiee.ae2lt.arc.block.ProgrammableElectrodeBlock;
-import com.moakiee.ae2lt.arc.blockentity.ArcDeflectorBlockEntity;
 import com.moakiee.ae2lt.arc.engine.ArcBlockReason;
 import com.moakiee.ae2lt.arc.engine.ArcConstants;
 import com.moakiee.ae2lt.arc.engine.ArcDirection;
@@ -76,7 +74,7 @@ public final class WorldArcMediumClassifier {
                 || block == ArcRegistration.ARC_CONDUCTOR.get()
                 || block == ArcRegistration.ARC_POSITIVE_ELECTRODE.get()
                 || block == ArcRegistration.ARC_NEGATIVE_ELECTRODE.get()
-                || block == ArcRegistration.PROGRAMMABLE_ARC_ELECTRODE.get()
+                || block == ArcRegistration.BREAKDOWN_ARC_ELECTRODE.get()
                 || block == ArcRegistration.INSTANT_DISCHARGE_MATRIX.get()
                 || block == ArcRegistration.IONIZED_ALLOY_BLOCK.get()) {
             return true;
@@ -105,7 +103,6 @@ public final class WorldArcMediumClassifier {
             BlockState rawState,
             ArcRecipeIndex.Snapshot recipes,
             boolean ionized,
-            long arcTick,
             ProbeResult out
     ) {
         BlockState state = rawState;
@@ -121,8 +118,25 @@ public final class WorldArcMediumClassifier {
         out.negFacing = null;
         out.blockReason = ArcBlockReason.NONE;
 
-        // 1. Air
-        if (state.isAir()) {
+        if (!state.getFluidState().isEmpty()) {
+            out.type = MediumType.BLOCKED;
+            out.blockReason = ArcBlockReason.FOREIGN_OBSTRUCTION;
+            return;
+        }
+
+        // 1. Branch closures and air-equivalent devices
+        if (state.is(ArcRegistration.ARC_INSULATOR.get())) {
+            out.type = MediumType.BLOCKED;
+            out.blockReason = ArcBlockReason.INSULATOR;
+            return;
+        }
+        boolean breaker = state.is(ArcRegistration.ARC_BREAKER.get());
+        if (breaker && level.hasNeighborSignal(pos)) {
+            out.type = MediumType.BLOCKED;
+            out.blockReason = ArcBlockReason.BREAKER_CLOSED;
+            return;
+        }
+        if (state.isAir() || state.is(ArcRegistration.ARC_SENSOR.get()) || breaker) {
             out.type = MediumType.PASS_THROUGH;
             out.stepKind = ArcRayStep.StepKind.AIR;
             out.resistance = ionized ? ArcConstants.RESISTANCE_IONIZED : ArcConstants.RESISTANCE_COLD;
@@ -140,9 +154,9 @@ public final class WorldArcMediumClassifier {
             return;
         }
 
-        // 3. Positive / Programmable electrode (blocks incoming ray)
+        // 3. Positive / breakdown electrode (blocks incoming ray)
         if (block == ArcRegistration.ARC_POSITIVE_ELECTRODE.get()
-                || block == ArcRegistration.PROGRAMMABLE_ARC_ELECTRODE.get()) {
+                || block == ArcRegistration.BREAKDOWN_ARC_ELECTRODE.get()) {
             out.type = MediumType.BLOCKED;
             out.blockReason = ArcBlockReason.HIT_POSITIVE_ELECTRODE;
             return;
@@ -180,8 +194,7 @@ public final class WorldArcMediumClassifier {
         // Keep the incident-axis guard for both modes. ACTIVE is visual state only.
         if (block instanceof ArcDeflectorBlock) {
             out.type = MediumType.PASS_THROUGH;
-            out.prismKind = level.getBlockEntity(pos) instanceof ArcDeflectorBlockEntity be
-                    ? be.activeMirror(arcTick) : null;
+            out.prismKind = level.hasNeighborSignal(pos) ? state.getValue(ArcPrismBlock.PRISM_KIND) : null;
             out.stepKind = out.prismKind == null ? ArcRayStep.StepKind.DEFLECTOR_OFF : ArcRayStep.StepKind.DEFLECTOR_ON;
             return;
         }
@@ -259,9 +272,7 @@ public final class WorldArcMediumClassifier {
         }
 
         // 11. Replaceable collision-less dry blocks (tall grass, snow layer, etc.) pass arcs; fluids NEVER pass arcs
-        if (state.getFluidState().isEmpty()
-                && state.canBeReplaced()
-                && state.getCollisionShape(level, pos).isEmpty()) {
+        if (state.canBeReplaced() && state.getCollisionShape(level, pos).isEmpty()) {
             out.type = MediumType.PASS_THROUGH;
             out.stepKind = ArcRayStep.StepKind.AIR;
             out.resistance = ionized ? ArcConstants.RESISTANCE_IONIZED : ArcConstants.RESISTANCE_COLD;
@@ -271,6 +282,6 @@ public final class WorldArcMediumClassifier {
 
         // 12. All other solids, glass, fences, slabs, redstone wire, and fluids strictly block arcs
         out.type = MediumType.BLOCKED;
-        out.blockReason = ArcBlockReason.SOLID_OR_FLUID_BLOCK;
+        out.blockReason = ArcBlockReason.FOREIGN_OBSTRUCTION;
     }
 }

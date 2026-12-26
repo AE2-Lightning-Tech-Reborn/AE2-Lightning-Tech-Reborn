@@ -20,26 +20,28 @@ All arc circuits evaluate synchronously on a single global clock advancing once 
 
 <ItemLink id="ae2lt:arc_sequencer" /> provides a compact redstone clock locked to this global Arc Tick:
 * Configure a `2–16` step cycle, toggle active beats, and enable per-face redstone outputs.
-* The **amber frame** marks the live global Arc Tick cursor so multiple sequencers and programmable devices remain synchronized without drift.
+* The **amber frame** marks the live global Arc Tick cursor so multiple sequencers remain synchronized without drift.
 
 <RecipeFor id="ae2lt:arc_sequencer" />
 
 ## 2. Cold Ignition vs. Sustained Arcing
 
-* **Cold ignition** applies if the circuit did not fire on the previous beat. A path can contain up to two cold cells. Air and deflectors each count as one cold cell unless ionized.
+* **Cold ignition** applies if the circuit did not fire on the previous beat. An ordinary electrode allows up to two cold cells. Air and deflectors each count as one cold cell unless ionized.
 * **Sustained arcing** lets a circuit that fired on the previous beat switch to an open branch with more than two cold cells.
 * **Cells exempt from the cold count**
   1. Cells ionized by an arc on the immediately preceding Arc Tick (1-tick afterglow).
   2. <ItemLink id="ae2lt:ionized_alloy_blank" /> (T1 blank).
   3. <ItemLink id="ae2lt:phase_core_block" /> (T3 product) and its **6 direct neighbors** (permanent ionization).
 
-> **Design Principle**: <ItemLink id="ae2lt:arc_insulator" /> is a movable absolute insulator compatible with sticky pistons. Igniting a circuit on a short path and dynamically altering branch connectivity enables sustained arcs to transition onto longer paths.
+Pistons cannot move devices, insulators, lattices, products or scorched blocks. Moving a blank clears its progress. A formed Phase Crystal closes its branch. A new Firmament Arc Core starts reflecting on the next beat.
+
+**Foreign obstructions** such as stone, fluids and piston heads on any candidate path stop the entire discharger. Clear the obstruction to restart cold. Insulators, insulating products, scorched blocks and powered breakers close only their own branches.
 
 <RecipeFor id="ae2lt:arc_insulator" />
 
 ## 3. Resistance Routing & Energy Budget
 
-Each beat, the discharger traces the available paths and picks the lowest total resistance. Cold starts admit only paths with at most two cold cells. A deflector has resistance 2 when cold and 1 when ionized, whether it turns the beam or passes it straight through.
+Each beat, the discharger traces the available paths and picks the lowest total resistance. Only the path from a breakdown electrode bypasses the cold gap limit. A deflector has resistance 2 when cold and 1 when ionized, whether it turns the beam or passes it straight through.
 
 | Cell Type | Resistance `R` | Base Energy Cost |
 | --- | :---: | :---: |

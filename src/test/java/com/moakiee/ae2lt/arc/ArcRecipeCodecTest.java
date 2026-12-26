@@ -78,7 +78,7 @@ class ArcRecipeCodecTest {
                 case "celestial_singularity_core.json" -> {
                     assertEquals(12, r.minLength());
                     assertEquals(3, r.minAxes());
-                    assertTrue(r.allowSteppedAxes());
+                    assertFalse(r.allowSteppedAxes());
                     assertNotNull(r.preheat());
                     assertEquals(2, r.preheat().ticks());
                     assertEquals(2, r.preheat().maxHold());

@@ -43,6 +43,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.energy.IEnergyStorage;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.UUID;
+
 /**
  * High-voltage Arc Discharger block entity.
  * Acts as a unique circuit identity (keyed by BlockPos) for World Arc Processing.
@@ -121,6 +123,7 @@ public class ArcDischargerBlockEntity extends BlockEntity
     private int maxEnergy;
     private int chargeRate;
     private int maxPower;
+    private @Nullable UUID placedBy;
     private RedstoneMode redstoneMode = RedstoneMode.HIGH;
 
     // Runtime discharge & pulse state (persisted across save/reload)
@@ -215,7 +218,20 @@ public class ArcDischargerBlockEntity extends BlockEntity
         return feStorage;
     }
 
+    public void setPlacedBy(UUID player) {
+        placedBy = player;
+        setChanged();
+    }
+
+    public @Nullable UUID getPlacedBy() {
+        return placedBy;
+    }
+
     public void onNeighborRedstoneChanged(boolean nowPowered) {
+        if (nowPowered != lastRedstoneHigh && redstoneMode != RedstoneMode.ALWAYS
+                && (redstoneMode != RedstoneMode.SINGLE_PULSE || nowPowered)) {
+            ArcTopologyHooks.notifyDischargerControlChanged(level, worldPosition);
+        }
         if (redstoneMode == RedstoneMode.SINGLE_PULSE && nowPowered && !lastRedstoneHigh) {
             // Rising edge latches a complete 5-arc-tick cycle: 1 ignition tick + 4 surge ticks
             pulseRemainingTicks = ArcConstants.PULSE_TOTAL_TICKS;
@@ -401,6 +417,7 @@ public class ArcDischargerBlockEntity extends BlockEntity
 
     public void setRedstoneMode(RedstoneMode mode) {
         if (mode != null && this.redstoneMode != mode) {
+            ArcTopologyHooks.notifyDischargerControlChanged(level, worldPosition);
             this.redstoneMode = mode;
             if (mode != RedstoneMode.SINGLE_PULSE) {
                 this.pulseRemainingTicks = 0;
@@ -481,6 +498,7 @@ public class ArcDischargerBlockEntity extends BlockEntity
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
         mainNode.saveToNBT(tag);
+        if (placedBy != null) tag.putUUID("PlacedBy", placedBy);
         tag.putInt("Energy", energy);
         tag.putInt("MaxEnergy", maxEnergy);
         tag.putInt("ChargeRate", chargeRate);
@@ -511,6 +529,7 @@ public class ArcDischargerBlockEntity extends BlockEntity
     public void load(CompoundTag tag) {
         super.load(tag);
         mainNode.loadFromNBT(tag);
+        placedBy = tag.hasUUID("PlacedBy") ? tag.getUUID("PlacedBy") : null;
         maxEnergy = tag.contains("MaxEnergy") ? Math.max(8, tag.getInt("MaxEnergy")) : ArcProcessingConfig.dischargerDefaultMaxEnergy();
         chargeRate = tag.contains("ChargeRate") ? Math.max(0, tag.getInt("ChargeRate")) : ArcProcessingConfig.dischargerDefaultChargeRate();
         maxPower = tag.contains("MaxPower") ? Math.max(4, tag.getInt("MaxPower")) : ArcProcessingConfig.dischargerDefaultMaxPower();

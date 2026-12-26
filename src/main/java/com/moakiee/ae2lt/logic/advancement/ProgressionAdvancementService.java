@@ -28,6 +28,10 @@ public final class ProgressionAdvancementService {
     private ProgressionAdvancementService() {
     }
 
+    public static void awardStaticArc(ServerPlayer player) {
+        award(player, advancement("static_arc"), "form_core");
+    }
+
     public static void awardOverloadTntIgnited(ServerPlayer player) {
         award(player, ANNIHILATION, "ignite_overload_tnt");
     }

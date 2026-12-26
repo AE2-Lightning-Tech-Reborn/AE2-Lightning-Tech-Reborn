@@ -6,25 +6,19 @@
       "ingredient": {
         "item": "ae2lt:arc_positive_electrode"
       },
-      "count": 1
+      "count": 2
     },
     {
       "ingredient": {
-        "item": "ae2lt:entangled_topological_lattice"
+        "item": "ae2lt:firmament_arc_core_block"
       },
       "count": 1
     },
     {
       "ingredient": {
-        "item": "minecraft:repeater"
+        "item": "minecraft:copper_bulb"
       },
       "count": 4
-    },
-    {
-      "ingredient": {
-        "item": "minecraft:sticky_piston"
-      },
-      "count": 8
     },
     {
       "ingredient": {
@@ -34,7 +28,7 @@
     }
   ],
   "result": {
-    "id": "ae2lt:programmable_arc_electrode",
+    "id": "ae2lt:breakdown_arc_electrode",
     "count": 2
   },
   "totalEnergy": 16000000,

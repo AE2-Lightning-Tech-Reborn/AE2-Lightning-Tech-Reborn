@@ -4,7 +4,6 @@ import java.util.List;
 
 /**
  * Stateless, deterministic Phase 3 recipe state machine shared by the offline simulator and live MC server.
- * Faithfully implements v4 T1-T5 semantics as well as arbitrary datapack ArcRecipeRules.
  */
 public final class ArcRecipeEvaluator {
 
@@ -250,7 +249,7 @@ public final class ArcRecipeEvaluator {
             if (anyWarm) {
                 return new ArcTransitionOutcome(
                         ArcTransitionOutcome.Kind.EXCITED_HOLD,
-                        new ArcBlankState(heat, 0, currentState.lockedAxesMask()),
+                        new ArcBlankState(heat, 0, 0),
                         null,
                         ArcTransitionOutcome.DiagnosticCode.EXCITED_REHEATED,
                         0,
@@ -258,26 +257,18 @@ public final class ArcRecipeEvaluator {
                 );
             }
             int newIdle = currentState.idleTicks() + 1;
-            if (newIdle > preheat.maxHold()) {
-                return new ArcTransitionOutcome(
-                        ArcTransitionOutcome.Kind.COOLED_RESET,
-                        ArcBlankState.COLD,
-                        null,
-                        ArcTransitionOutcome.DiagnosticCode.EXCITED_INVALID_LENGTH,
-                        maxHitLen,
-                        rule.minLength()
-                );
-            }
+            boolean cooled = newIdle > preheat.maxHold();
             return new ArcTransitionOutcome(
-                    ArcTransitionOutcome.Kind.EXCITED_HOLD,
-                    new ArcBlankState(heat, newIdle, currentState.lockedAxesMask()),
+                    cooled ? ArcTransitionOutcome.Kind.COOLED_RESET : ArcTransitionOutcome.Kind.EXCITED_HOLD,
+                    cooled ? ArcBlankState.COLD : new ArcBlankState(heat, newIdle, 0),
                     null,
-                    ArcTransitionOutcome.DiagnosticCode.EXCITED_INVALID_LENGTH,
-                    maxHitLen,
-                    rule.minLength()
+                    longAxesCount > 0 ? ArcTransitionOutcome.DiagnosticCode.MISSING_ORTHOGONAL_AXIS
+                            : ArcTransitionOutcome.DiagnosticCode.EXCITED_INVALID_LENGTH,
+                    longAxesCount > 0 ? longAxesCount : maxHitLen,
+                    longAxesCount > 0 ? requiredAxes : rule.minLength()
             );
         } else {
-            // Stepped axis accumulation allowed (T5 Celestial Singularity Core):
+            // Data packs can opt into stepped axis accumulation.
             // Simultaneous all-axes lock forms immediately; partial new axes refresh idleTicks = 0.
             int prevMask = currentState.lockedAxesMask();
             int combinedMask = prevMask | qualifyingLongAxisMask;

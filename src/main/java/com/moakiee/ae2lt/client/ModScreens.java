@@ -109,10 +109,6 @@ public class ModScreens {
                     com.moakiee.ae2lt.arc.client.ArcDischargerScreen::new);
             MenuScreens.register(com.moakiee.ae2lt.arc.ArcRegistration.ARC_SEQUENCER_MENU.get(),
                     com.moakiee.ae2lt.arc.client.ArcSequencerScreen::new);
-            MenuScreens.register(com.moakiee.ae2lt.arc.ArcRegistration.PROGRAMMABLE_ELECTRODE_MENU.get(),
-                    com.moakiee.ae2lt.arc.client.ProgrammableElectrodeScreen::new);
-            MenuScreens.register(com.moakiee.ae2lt.arc.ArcRegistration.ARC_DEFLECTOR_MENU.get(),
-                    com.moakiee.ae2lt.arc.client.ArcDeflectorScreen::new);
         });
     }
 

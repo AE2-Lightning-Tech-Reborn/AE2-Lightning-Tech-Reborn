@@ -99,7 +99,7 @@ class ArcAdversarialAndEdgeCaseTest {
         // Circuit 0: Y=0 wiring -> Y=1 X-axis L=12 across (8,1,8)
         b.setBlock(0, 0, 1, StaticBlock.generator(0))
                 .setBlock(1, 1, 1, StaticBlock.pos(ArcDirection.E)).setBlock(4, 1, 1, StaticBlock.neg(ArcDirection.W))
-                .setBlock(2, 1, 0, StaticBlock.pistonWall(ArcDirection.S, ArcSchedule.onceBits(0, 1, 1, 1)))
+                .setBlock(2, 1, 1, StaticBlock.breaker(ArcSchedule.onceBits(0, 1, 1, 1)))
                 .setBlock(2, 1, 8, StaticBlock.pos(ArcDirection.E)).setBlock(15, 1, 8, StaticBlock.neg(ArcDirection.W))
                 .setBlock(8, 1, 8, StaticBlock.blank(ArcBuiltinRules.T3_CORE))
                 .wirePath(new int[]{0, 0, 1}, new int[]{1, 0, 1}, new int[]{1, 1, 1})
@@ -110,7 +110,7 @@ class ArcAdversarialAndEdgeCaseTest {
         // Circuit 1: Y=2 wiring -> Y=1 Z-axis L=12 across (8,1,8)
         b.setBlock(17, 2, 17, StaticBlock.generator(1))
                 .setBlock(13, 1, 16, StaticBlock.pos(ArcDirection.E)).setBlock(16, 1, 16, StaticBlock.neg(ArcDirection.W))
-                .setBlock(14, 1, 15, StaticBlock.pistonWall(ArcDirection.S, ArcSchedule.onceBits(0, 1, 1, 1)))
+                .setBlock(14, 1, 16, StaticBlock.breaker(ArcSchedule.onceBits(0, 1, 1, 1)))
                 .setBlock(8, 1, 2, StaticBlock.pos(ArcDirection.S)).setBlock(8, 1, 15, StaticBlock.neg(ArcDirection.N))
                 .wirePath(new int[]{17, 2, 17}, new int[]{17, 2, 2}, new int[]{8, 2, 2}, new int[]{8, 1, 2})
                 .wirePath(new int[]{17, 2, 17}, new int[]{16, 2, 17}, new int[]{16, 2, 16}, new int[]{16, 1, 16})
@@ -243,26 +243,26 @@ class ArcAdversarialAndEdgeCaseTest {
     }
 
     @Test
-    void t5RepeatedSameAxisDoesNotRefreshHold_andWarmReheatPreservesLockedAxes() {
-        // Excited T5 locks X
+    void customSteppedRecipeRepeatedAxisDoesNotRefreshHold() {
+        // Excited custom blank locks X
         ArcBlankState s = new ArcBlankState(2, 0, 0);
-        var lockX = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T5_CELESTIAL, s,
+        var lockX = ArcRecipeEvaluator.evaluate(ArcEngineRulesTest.STEPPED, s,
                 List.of(new ArcHit(0, ArcAxis.X, 12, 1, true, 3)), 3);
         assertEquals(ArcTransitionOutcome.Kind.EXCITED_AXIS_ACCUMULATED, lockX.kind());
         s = lockX.nextState();
 
         // Hit X again twice -> idleTicks climbs 1 -> 2 (does NOT refresh)
-        s = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T5_CELESTIAL, s,
+        s = ArcRecipeEvaluator.evaluate(ArcEngineRulesTest.STEPPED, s,
                 List.of(new ArcHit(0, ArcAxis.X, 12, 2, true, 4)), 3).nextState();
         assertEquals(1, s.idleTicks());
         assertEquals(ArcAxis.X.bit(), s.lockedAxesMask());
 
-        s = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T5_CELESTIAL, s,
+        s = ArcRecipeEvaluator.evaluate(ArcEngineRulesTest.STEPPED, s,
                 List.of(new ArcHit(0, ArcAxis.X, 12, 3, true, 5)), 3).nextState();
         assertEquals(2, s.idleTicks());
 
         // Warm reheat refreshes idleTicks to 0 AND preserves locked X axis!
-        var reheat = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T5_CELESTIAL, s,
+        var reheat = ArcRecipeEvaluator.evaluate(ArcEngineRulesTest.STEPPED, s,
                 List.of(new ArcHit(0, ArcAxis.X, 6, 4, true, 6)), 3);
         assertEquals(ArcTransitionOutcome.Kind.EXCITED_HOLD, reheat.kind());
         assertEquals(0, reheat.nextState().idleTicks());
@@ -270,9 +270,9 @@ class ArcAdversarialAndEdgeCaseTest {
 
         // Now hit X 3 times in a row without new axis -> exceeds maxHold=2 -> safe cool reset (NOT scorched!)
         s = reheat.nextState();
-        s = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T5_CELESTIAL, s, List.of(new ArcHit(0, ArcAxis.X, 12, 5, false, 7)), 3).nextState();
-        s = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T5_CELESTIAL, s, List.of(new ArcHit(0, ArcAxis.X, 12, 6, false, 8)), 3).nextState();
-        var cooled = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T5_CELESTIAL, s, List.of(new ArcHit(0, ArcAxis.X, 12, 7, false, 9)), 3);
+        s = ArcRecipeEvaluator.evaluate(ArcEngineRulesTest.STEPPED, s, List.of(new ArcHit(0, ArcAxis.X, 12, 5, false, 7)), 3).nextState();
+        s = ArcRecipeEvaluator.evaluate(ArcEngineRulesTest.STEPPED, s, List.of(new ArcHit(0, ArcAxis.X, 12, 6, false, 8)), 3).nextState();
+        var cooled = ArcRecipeEvaluator.evaluate(ArcEngineRulesTest.STEPPED, s, List.of(new ArcHit(0, ArcAxis.X, 12, 7, false, 9)), 3);
         assertEquals(ArcTransitionOutcome.Kind.COOLED_RESET, cooled.kind());
         assertTrue(cooled.nextState().isCold());
     }
@@ -377,13 +377,15 @@ class ArcAdversarialAndEdgeCaseTest {
 
     @Test
     void analyzerCodecPreservesTurnOrderAndActualPayment() {
-        var ray = new ArcAnalyzerSnapshotPacket.RaySnapshot(true, 12, 14, 2, 12, true, "E→N N→U",
+        var ray = new ArcAnalyzerSnapshotPacket.RaySnapshot(true, false, 12, 14, 2, 12, true, "E→N N→U",
                 ArcBlockReason.NONE, BlockPos.ZERO, List.of(BlockPos.ZERO, BlockPos.ZERO.east()));
-        var idle = new ArcAnalyzerSnapshotPacket.RaySnapshot(true, 8, 16, 8, 0, false, "E→E",
+        var idle = new ArcAnalyzerSnapshotPacket.RaySnapshot(true, false, 8, 16, 8, 0, false, "E→E",
                 ArcBlockReason.NONE, BlockPos.ZERO, List.of());
         var circuit = new ArcAnalyzerSnapshotPacket.CircuitSnapshot(0, BlockPos.ZERO, 68, 80, true, 24,
                 0, true, 1, true, false, false, ArcRouteSelector.CircuitStatus.FIRING, 12, 24, List.of(ray, idle));
-        var packet = new ArcAnalyzerSnapshotPacket(12, true, List.of(circuit), null);
+        var hint = new ArcAnalyzerSnapshotPacket.TargetBlockHint(BlockPos.ZERO, "blank", 2, 2, 1, 2,
+                6, false, 3, 12, false, false, "", 0, 0, "matrix", 0, BlockPos.ZERO.east());
+        var packet = new ArcAnalyzerSnapshotPacket(12, true, List.of(circuit), hint);
         var buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {
             packet.write(buffer);
