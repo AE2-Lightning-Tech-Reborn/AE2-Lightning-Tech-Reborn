@@ -1,6 +1,6 @@
 # Addon API
 
-[← Project home](../README.md) · [简体中文](API_zh_CN.md)
+[← Documentation](README.md) · [简体中文](API_zh_CN.md)
 
 This guide targets **Minecraft 26.1.2 / NeoForge**. Compile against the full AE2LT and AE2 artifacts with `compileOnly`, and install the matching mods in your development runtime. The API is included in the main mod JAR.
 
@@ -20,7 +20,7 @@ if (storage != null) {
 
 - Pass `simulate = false` to move lightning. Account for the **amount returned** by `insert` or `extract`. `getStored` is a cached snapshot; `getCapacity` may return `Long.MAX_VALUE`.
 - [`LightningTier`][tier] exposes `HIGH_VOLTAGE` and `EXTREME_HIGH_VOLTAGE`, serialized as `high_voltage` and `extreme_high_voltage` respectively.
-- The [registrations][registration] cover the Lightning Collector, Lightning Simulation Room, Lightning Assembly Chamber, Overload Processing Factory, Mining Factory, and Tesla Coil. `LIGHTNING_ENERGY_ITEM` is a separate capability; do not assume AE2LT items provide it.
+- [Block registrations][registration] cover the Lightning Collector, Lightning Simulation Room, Lightning Assembly Chamber, Overload Processing Factory, Mining Factory, and Tesla Coil. The [Arc Discharger][arc] registers the same capability. `LIGHTNING_ENERGY_ITEM` is a separate capability; do not assume AE2LT items provide it.
 - If your own machine is an AE2 grid host, [`LightningApi.forHost`][lightning] supplies a handler. Use `LightningApi.keyOf` when you need the AE2 resource key instead.
 
 ## Observe collection or look up an ID
@@ -40,7 +40,7 @@ if (storage != null) {
 ## Other integration points
 
 - Register [collector crystal behavior][collector] or a [workbench device][workbench] by item ID during common setup, before registries freeze.
-- The [Large Overload Processing Factory Extension API][largefactory] (Chinese doc) lets addons and KubeJS register custom process cores, adapt external `RecipeType`s, and add process-bound recipes with FE and HV/EHV lightning costs.
+- The [Large Overload Processing Factory Extension API][largefactory] lets addons and KubeJS register custom process cores, adapt external `RecipeType`s, and add process-bound recipes with FE and HV/EHV lightning costs.
 - The [wireless pattern provider contracts][providers] support addon-owned providers. A [Tianshu synthesizer][synth] or [lightning batch provider][batch] accepts individual execution steps; the caller still owns the plan, UI, and task lifecycle.
 - Submit batches on the server thread. Follow the receipt's retry rules for explicit zero acceptance. If the outcome is indeterminate, do not automatically resubmit or refund. See the respective interface for receipt and nonce semantics.
 
@@ -48,6 +48,7 @@ if (storage != null) {
 [capabilities]: ../src/main/java/com/moakiee/ae2lt/api/AE2LTCapabilities.java
 [handler]: ../src/main/java/com/moakiee/ae2lt/api/lightning/ILightningEnergyHandler.java
 [tier]: ../src/main/java/com/moakiee/ae2lt/api/lightning/LightningTier.java
+[arc]: ../src/main/java/com/moakiee/ae2lt/arc/ArcRegistration.java
 [registration]: ../src/main/java/com/moakiee/ae2lt/AE2LightningTech.java
 [lightning]: ../src/main/java/com/moakiee/ae2lt/api/lightning/LightningApi.java
 [before]: ../src/main/java/com/moakiee/ae2lt/api/event/LightningCollectedEvent.java
@@ -61,7 +62,7 @@ if (storage != null) {
 [menu]: ../src/main/java/com/moakiee/ae2lt/api/frequency/FrequencyBindingMenuHost.java
 [collector]: ../src/main/java/com/moakiee/ae2lt/api/lightning/collector/CollectorCrystalApi.java
 [workbench]: ../src/main/java/com/moakiee/ae2lt/api/device/DeviceWorkbenchApi.java
-[largefactory]: api/large-factory.zh-CN.md
+[largefactory]: api/large-factory.md
 [providers]: ../src/main/java/com/moakiee/ae2lt/api/patternprovider/package-info.java
 [synth]: ../src/main/java/com/moakiee/ae2lt/api/tianshu/synthesis/TianshuSynthesizer.java
 [batch]: ../src/main/java/com/moakiee/ae2lt/api/lightning/batch/LightningBatchProvider.java

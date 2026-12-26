@@ -1,6 +1,6 @@
 # 收发与补货的调度规则
 
-[优化入口](README.md) · [机器适配](machine-adaptation.md) · [压力模型](stress-model.md) · [验收标准](acceptance.md)
+[调度总览](README.md) · [机器适配](machine-adaptation.md) · [压力模型](stress-model.md) · [验收标准](acceptance.md)
 
 ## 两条执行路径
 

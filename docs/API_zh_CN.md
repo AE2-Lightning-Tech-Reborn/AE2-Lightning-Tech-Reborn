@@ -1,6 +1,6 @@
 # 附属模组开发 API
 
-[← 返回项目首页](../README_zh_CN.md) · [English](API.md)
+[← 文档目录](README_zh_CN.md) · [English](API.md)
 
 本文针对 **Minecraft 26.1.2 / NeoForge**。编译时以 `compileOnly` 依赖完整的 AE2LT 和 AE2 构件，开发运行时安装对应版本的模组及其前置。API 包含在主模组 JAR 中。
 
@@ -20,7 +20,7 @@ if (storage != null) {
 
 - 真实读写使用 `simulate = false`，按 `insert` / `extract` **实际返回的数量**记账。`getStored` 是缓存快照，`getCapacity` 可能返回 `Long.MAX_VALUE`。
 - [`LightningTier`][tier] 的两档是 `HIGH_VOLTAGE` 和 `EXTREME_HIGH_VOLTAGE`；持久化名称分别为 `high_voltage` 和 `extreme_high_voltage`。
-- [注册位置][registration]涵盖闪电收集器、闪电模拟室、闪电装配室、过载处理工厂、挖掘工厂和特斯拉线圈。物品侧的 `LIGHTNING_ENERGY_ITEM` 是独立能力；不要假定本模组物品都提供它。
+- [方块能力注册][registration]涵盖闪电收集器、闪电模拟室、闪电装配室、过载处理工厂、挖掘工厂和特斯拉线圈。[电弧放电器][arc]也提供这项能力。物品侧的 `LIGHTNING_ENERGY_ITEM` 是独立能力；不要假定本模组物品都提供它。
 - 如果附属设备本身有 AE2 网络节点，可用 [`LightningApi.forHost`][lightning] 获取处理器，或用 `LightningApi.keyOf` 取得对应的 AE2 资源键。
 
 ## 监听收集与引用固定 ID
@@ -48,6 +48,7 @@ if (storage != null) {
 [capabilities]: ../src/main/java/com/moakiee/ae2lt/api/AE2LTCapabilities.java
 [handler]: ../src/main/java/com/moakiee/ae2lt/api/lightning/ILightningEnergyHandler.java
 [tier]: ../src/main/java/com/moakiee/ae2lt/api/lightning/LightningTier.java
+[arc]: ../src/main/java/com/moakiee/ae2lt/arc/ArcRegistration.java
 [registration]: ../src/main/java/com/moakiee/ae2lt/AE2LightningTech.java
 [lightning]: ../src/main/java/com/moakiee/ae2lt/api/lightning/LightningApi.java
 [before]: ../src/main/java/com/moakiee/ae2lt/api/event/LightningCollectedEvent.java

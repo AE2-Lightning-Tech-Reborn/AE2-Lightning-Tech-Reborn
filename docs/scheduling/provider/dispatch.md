@@ -1,6 +1,6 @@
 # 发配与回收的调度规则
 
-[优化入口](README.md) · [基准复现与结果](benchmarks.md) · [机器适配](machine-adaptation.md)
+[调度总览](README.md) · [基准复现与结果](benchmarks.md) · [机器适配](machine-adaptation.md)
 
 ## 模式和玩家体验
 
