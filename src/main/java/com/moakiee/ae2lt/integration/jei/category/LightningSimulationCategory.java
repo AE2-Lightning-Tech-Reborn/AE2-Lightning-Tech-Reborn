@@ -140,7 +140,7 @@ public class LightningSimulationCategory implements IRecipeCategory<LightningSim
         }
     }
 
-    private static List<ItemStack> expandIngredient(Ingredient ingredient, int count) {
+    static List<ItemStack> expandIngredient(Ingredient ingredient, int count) {
         return ingredient.items().map(holder -> new ItemStack(holder.value()))
                 .map(stack -> stack.copyWithCount(count))
                 .toList();
