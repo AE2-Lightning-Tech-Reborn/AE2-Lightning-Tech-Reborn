@@ -12,6 +12,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -25,6 +26,21 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class ProgressionRecipeGameTests {
     private static int loaded(String mod, int count) {
         return ModList.get().isLoaded(mod) ? count : 0;
+    }
+
+    @GameTest(template = "empty")
+    public static void overloadProcessorFollowsExtendedAeConfig(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var resources = level.getServer().getResourceManager();
+        var file = ResourceLocation.parse("ae2lt:recipe/assembler/overload_processor.json");
+        helper.assertTrue(resources.getResource(file).isPresent() == ModList.get().isLoaded("extendedae"),
+                "The assembler recipe file must only load with ExtendedAE");
+        var recipes = level.getRecipeManager();
+        var processor = recipes.byKey(ResourceLocation.parse("ae2lt:assembler/overload_processor"));
+        var reference = recipes.byKey(ResourceLocation.parse("extendedae:assembler/logic_processor"));
+        helper.assertTrue(processor.isPresent() == reference.isPresent(),
+                "Overload and logic processors must follow the same assembler setting");
+        helper.succeed();
     }
 
     @GameTest(template = "empty")

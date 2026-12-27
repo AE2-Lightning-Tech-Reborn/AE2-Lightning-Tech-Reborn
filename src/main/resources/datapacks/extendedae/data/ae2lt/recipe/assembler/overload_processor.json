@@ -3,10 +3,6 @@
     {
       "type": "extendedae:config",
       "config_id": "assembler_circuit"
-    },
-    {
-      "type": "neoforge:mod_loaded",
-      "modid": "extendedae"
     }
   ],
   "type": "extendedae:crystal_assembler",

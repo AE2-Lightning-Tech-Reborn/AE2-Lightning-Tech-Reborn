@@ -45,6 +45,9 @@ import com.moakiee.ae2lt.item.FixedInfiniteCellItem.CellOutcome;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.repository.Pack;
+import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
@@ -105,6 +108,7 @@ import com.moakiee.ae2lt.recipe.RecipeConflictScanner;
 import com.moakiee.ae2lt.logic.tianshu.loop.ClosedLoopPatternDecoder;
 
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.AddPackFindersEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -378,6 +382,13 @@ public class AE2LightningTech {
         // its built-in terminals by then, so this terminal is appended after them in the
         // universal-terminal selector instead of always occupying the first position.
         modEventBus.addListener(Ae2wtlibIntegration::onRegister);
+        // NeoForge decodes every condition before testing mod_loaded, including ExtendedAE's config codec.
+        if (net.neoforged.fml.ModList.get().isLoaded("extendedae")) {
+            modEventBus.addListener((AddPackFindersEvent event) -> event.addPackFinders(
+                    ResourceLocation.fromNamespaceAndPath(MODID, "datapacks/extendedae"),
+                    PackType.SERVER_DATA, Component.literal("AE2 Lightning Tech: ExtendedAE"),
+                    PackSource.BUILT_IN, true, Pack.Position.BOTTOM));
+        }
         if (net.neoforged.fml.ModList.get().isLoaded("mesplicedterminal")) {
             com.moakiee.ae2lt.integration.mest.MestCompat.register(modEventBus);
         }
