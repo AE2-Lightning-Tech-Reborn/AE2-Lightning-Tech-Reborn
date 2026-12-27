@@ -42,7 +42,7 @@ Use the <ItemLink id="ae2lt:arc_analyzer" /> whenever a circuit fails to fire, r
 | --- | --- | --- |
 | **Discharger shows `SHORTED`** | Two or more Dischargers share the same conductive network (including via T1 alloy blocks or Discharge Matrices) | Separate the conductive networks or isolate them with insulators |
 | **`Cold Gap` exceeded** | Every open path has more than two cold cells at ignition | Reduce the cold cell count or ignite via a short path before switching branches |
-| **Obstruction** | A candidate path meets a solid block or fluid | Clear the indicated cell or place an insulator before it |
+| **Obstruction** | An opaque block, fluid or piston part on any candidate path stops the entire discharger | Clear the indicated cell or place an insulator before it |
 | **Hot path** | A longer branch has lower resistance than a shorter alternative | Pause the longer branch with a redstone arc breaker or add a high-resistance lattice |
 | **`Negative unpowered` / `Other circuit negative`** | Negative Electrode is not wired to the same Discharger as the Positive Electrode | Connect both electrodes back to the **same** Discharger with <ItemLink id="ae2lt:arc_conductor" /> |
 | **`Negative wrong facing`** | Negative Electrode front face is not opposite the incoming ray | **Shift + Right-click** the electrode with an empty hand to rotate |

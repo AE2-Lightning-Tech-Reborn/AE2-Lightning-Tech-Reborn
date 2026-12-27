@@ -37,7 +37,9 @@ All arc circuits evaluate synchronously on a single global clock advancing once 
 
 Pistons cannot move devices, insulators, lattices, products or scorched blocks. Moving a blank clears its progress. A formed Phase Crystal closes its branch. A new Firmament Arc Core starts reflecting on the next beat.
 
-**Foreign obstructions** such as stone, fluids and piston heads on any candidate path stop the entire discharger. Clear the obstruction to restart cold. Insulators, insulating products, scorched blocks and powered breakers close only their own branches.
+**Transparent blocks count as air.** Ordinary blocks that do not fully occlude the view, such as glass and panes, count toward length, cold gap, resistance and energy cost just like air. The same applies to cells containing AE2 cables, Formation Planes or Annihilation Planes. The block in front of a plane is evaluated separately, so blanks and products retain their own behavior.
+
+**Foreign obstructions** stop the entire discharger. Opaque blocks such as stone, fluids (including waterlogged blocks), pistons and piston heads on any candidate path prevent firing even if another path is open. Unlike AE2 cables, high-voltage arc conductors also obstruct the arc. Clear the obstruction to restart cold. Insulators, insulating products, scorched blocks and powered breakers close only their own branches.
 
 <RecipeFor id="ae2lt:arc_insulator" />
 
@@ -47,7 +49,7 @@ Each beat, the discharger traces the available paths and picks the lowest total 
 
 | Cell Type | Resistance `R` | Base Energy Cost |
 | --- | :---: | :---: |
-| Air, blanks, prisms, AE2 cables & planes | **2** | 1 |
+| Air, transparent blocks, blanks, prisms, AE2 cables & planes | **2** | 1 |
 | Ionized air, T1 Ionized Alloy, T3 Catalyst & 6 neighbors | **1** | 1 |
 | <ItemLink id="ae2lt:arc_high_resistance_lattice" /> | **6** | **Still 1** |
 

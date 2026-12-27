@@ -2,7 +2,6 @@ package com.moakiee.ae2lt.arc;
 
 import appeng.api.parts.PartHelper;
 import appeng.api.util.AEColor;
-import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEParts;
 import com.moakiee.ae2lt.arc.block.ArcBlankBlock;
 import com.moakiee.ae2lt.arc.block.ArcDeflectorBlock;
@@ -38,6 +37,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RepeaterBlock;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.material.PushReaction;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -260,39 +260,41 @@ public final class ArcProcessingGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void permeabilityAirAndAe2CablePass_glassAndWaterBlock(GameTestHelper helper) {
+    public static void ae2PlanesAndTransparentBlocksCountAsAir(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         ArcDischargerBlockEntity gen = placeDischarger(helper, new BlockPos(2, 2, 2), 60, 0, 20);
         placePos(helper, new BlockPos(2, 2, 4), Direction.EAST);
-        placeNeg(helper, new BlockPos(5, 2, 4), Direction.WEST); // 2-cell gap: (3,2,4) & (4,2,4)
-        wire(helper, new BlockPos(2, 2, 2), new BlockPos(2, 2, 4));
-        wire(helper, new BlockPos(2, 2, 2), new BlockPos(5, 2, 2));
-        wire(helper, new BlockPos(5, 2, 2), new BlockPos(5, 2, 4));
+        placeNeg(helper, new BlockPos(6, 2, 4), Direction.WEST);
+        wirePath(helper, 2, 2, 4, 2, 2, 2, 6, 2, 2, 6, 2, 4);
+        BlockPos target = helper.absolutePos(new BlockPos(4, 2, 4));
+        placeAe2Planes(level, target);
 
-        // 1. Air passes -> fires
+        for (var block : new Block[]{Blocks.AIR, Blocks.GLASS, Blocks.BLUE_STAINED_GLASS, Blocks.GLASS_PANE}) {
+            level.setBlockAndUpdate(target, block.defaultBlockState());
+            stepArc(level);
+            check(gen.getLastStatus() == ArcRouteSelector.CircuitStatus.COLD_GAP_TOO_WIDE
+                    && gen.getLastDetailRequired() == 3, "Expected three cold cells with " + block);
+        }
+
+        level.setBlockAndUpdate(target, ArcRegistration.IONIZED_ALLOY_BLANK.get().defaultBlockState());
         stepArc(level);
-        check(gen.getLastStatus() == ArcRouteSelector.CircuitStatus.FIRING,
-                "Air gap should fire, got " + gen.getLastStatus());
-
-        // 2. AE2 CableBus passes like ordinary air -> still fires!
-        BlockPos mid = helper.absolutePos(new BlockPos(3, 2, 4));
-        level.setBlockAndUpdate(mid, AEBlocks.CABLE_BUS.block().defaultBlockState());
+        check(gen.getLastTickCost() == 3 && gen.getLastAge() == 0, "T1 blank must allow ignition between AE2 planes");
+        level.setBlockAndUpdate(target, Blocks.GLASS.defaultBlockState());
         stepArc(level);
-        check(gen.getLastStatus() == ArcRouteSelector.CircuitStatus.FIRING,
-                "AE2 CableBus should allow arc pass-through, got " + gen.getLastStatus());
+        check(gen.getLastTickCost() == 3 && gen.isInSurge(), "Glass must preserve arc length and hot state");
 
-        // 3. Glass strictly blocks arc
-        level.setBlockAndUpdate(mid, Blocks.GLASS.defaultBlockState());
+        level.setBlockAndUpdate(target, Blocks.STONE.defaultBlockState());
+        stepArc(level);
+        check(gen.getLastStatus() == ArcRouteSelector.CircuitStatus.FOREIGN_OBSTRUCTION && gen.getEnergy() == 54,
+                "AE2 planes must not hide stone at their target");
+        level.setBlockAndUpdate(target, Blocks.GLASS_PANE.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, true));
         stepArc(level);
         check(gen.getLastStatus() == ArcRouteSelector.CircuitStatus.FOREIGN_OBSTRUCTION,
-                "Glass must block arc, got " + gen.getLastStatus());
-
-        // 4. Water strictly blocks arc
-        level.setBlockAndUpdate(mid, Blocks.WATER.defaultBlockState());
+                "A waterlogged pane must not pass arcs");
+        level.setBlockAndUpdate(target, Blocks.GLASS.defaultBlockState());
         stepArc(level);
-        check(gen.getLastStatus() == ArcRouteSelector.CircuitStatus.FOREIGN_OBSTRUCTION,
-                "Water must block arc, got " + gen.getLastStatus());
-
+        check(gen.getLastStatus() == ArcRouteSelector.CircuitStatus.COLD_GAP_TOO_WIDE,
+                "Clearing the obstruction must require cold ignition");
         helper.succeed();
     }
 
@@ -340,20 +342,10 @@ public final class ArcProcessingGameTests {
         t2(helper, false);
     }
 
-    private static void t2(GameTestHelper helper, boolean redstone) {
-        ServerLevel level = helper.getLevel();
-        ArcDischargerBlockEntity gen = placeDischarger(helper, new BlockPos(2, 1, 2), 100, 0, 20);
-        var ignition = gate(helper, new BlockPos(2, 2, 3), Direction.EAST, redstone, true);
-        placeNeg(helper, new BlockPos(5, 2, 3), Direction.WEST);
-
-        // Main L=12 line at z=6: pos(2,2,6 E) -> neg(15,2,6 W), blank at (8,2,6)
-        placePos(helper, new BlockPos(2, 2, 6), Direction.EAST);
-        placeNeg(helper, new BlockPos(15, 2, 6), Direction.WEST);
-        BlockPos blankPos = helper.absolutePos(new BlockPos(8, 2, 6));
-        level.setBlockAndUpdate(blankPos, ArcRegistration.PHASE_CRYSTAL_BLANK.get().defaultBlockState());
+    private static void placeAe2Planes(ServerLevel level, BlockPos target) {
         var player = FakePlayerFactory.getMinecraft(level);
         for (var side : new Direction[]{Direction.WEST, Direction.EAST}) {
-            var pos = blankPos.relative(side);
+            var pos = target.relative(side);
             PartHelper.setPart(level, pos, null, player, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
             var face = side.getOpposite();
             if (side == Direction.WEST) {
@@ -363,6 +355,19 @@ public final class ArcProcessingGameTests {
             }
             check(PartHelper.getPart(level, pos, face) != null, "Missing AE2 plane at " + pos);
         }
+    }
+
+    private static void t2(GameTestHelper helper, boolean redstone) {
+        ServerLevel level = helper.getLevel();
+        ArcDischargerBlockEntity gen = placeDischarger(helper, new BlockPos(2, 1, 2), 100, 0, 20);
+        var ignition = gate(helper, new BlockPos(2, 2, 3), Direction.EAST, redstone, true);
+        placeNeg(helper, new BlockPos(5, 2, 3), Direction.WEST);
+
+        placePos(helper, new BlockPos(2, 2, 6), Direction.EAST);
+        placeNeg(helper, new BlockPos(15, 2, 6), Direction.WEST);
+        BlockPos blankPos = helper.absolutePos(new BlockPos(8, 2, 6));
+        level.setBlockAndUpdate(blankPos, ArcRegistration.PHASE_CRYSTAL_BLANK.get().defaultBlockState());
+        placeAe2Planes(level, blankPos);
 
         // Wire on y=1
         wire(helper, new BlockPos(2, 1, 2), new BlockPos(2, 1, 6));
@@ -617,7 +622,8 @@ public final class ArcProcessingGameTests {
         var sensor = h.absolutePos(new BlockPos(4, 2, 5));
         stepArc(level);
         check(gen.getLastTickCost() == 2 && level.getSignal(sensor, Direction.UP) == 0, "Unselected sensor fired");
-        for (var block : new Block[]{Blocks.WATER, Blocks.LAVA, Blocks.PISTON_HEAD, Blocks.STONE}) {
+        for (var block : new Block[]{Blocks.WATER, Blocks.LAVA, Blocks.PISTON_HEAD, Blocks.MOVING_PISTON,
+                Blocks.PISTON, Blocks.STICKY_PISTON, ArcRegistration.ARC_CONDUCTOR.get(), Blocks.STONE}) {
             h.setBlock(4, 2, 2, block);
             stepArc(level);
             check(gen.getLastStatus() == ArcRouteSelector.CircuitStatus.FOREIGN_OBSTRUCTION && gen.getEnergy() == 78,
@@ -636,6 +642,10 @@ public final class ArcProcessingGameTests {
         }
         h.setBlock(3, 2, 2, Blocks.AIR);
         h.setBlock(4, 2, 2, Blocks.AIR);
+        h.setBlock(6, 2, 5, Blocks.GLASS);
+        stepArc(level);
+        check(gen.getLastTickCost() == 2 && level.getSignal(sensor, Direction.UP) == 0,
+                "Glass on an unselected path must not stop the shorter path");
         h.setBlock(6, 2, 5, Blocks.STONE);
         stepArc(level);
         check(gen.getLastStatus() == ArcRouteSelector.CircuitStatus.FOREIGN_OBSTRUCTION
