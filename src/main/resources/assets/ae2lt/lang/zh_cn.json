@@ -797,7 +797,7 @@
   "jei.ae2lt.tesla_coil.parallel": "每批上限为矩阵数²（最多 64）",
   "jei.ae2lt.crystal_catalyzer.title": "水晶催化器",
   "jei.ae2lt.crystal_catalyzer.energy": "能耗：%s FE",
-  "jei.ae2lt.crystal_catalyzer.matrix_required": "必需矩阵，产量 ×1",
+  "jei.ae2lt.crystal_catalyzer.matrix_required": "需要矩阵",
   "jei.ae2lt.crystal_catalyzer.time": "%s · ≥%s",
   "jei.ae2lt.crystal_catalyzer.lightning": "闪电消耗：%s %s",
   "jei.ae2lt.crystal_catalyzer.matrix_note": "矩阵：产量 ×%s",

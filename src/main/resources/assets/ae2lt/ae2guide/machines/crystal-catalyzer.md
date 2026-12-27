@@ -21,12 +21,9 @@ Insert a catalyst, select **Crystal** or **Dust** mode, and supply the fluid, FE
 |---------------|-------------|------------|---------------|
 | 256 | 16,384 | 16,000 mB | 1,000,000 FE |
 
-Each complete set of catalysts runs one batch in parallel. Output slot capacity limits the number of batches. Processing pauses if the remaining space is too small. A <ItemLink id="ae2lt:lightning_collapse_matrix" /> gives **8×** output on recipes where it is optional.
+Each set of catalysts runs one batch in parallel without increasing fluid or Lightning costs. Output capacity limits the batch count. Processing pauses if the output won’t fit.
 
-* **Permanent budding blocks** normally take at least 2 seconds per cycle. Each yields four times the drops from mining its mature cluster with an unenchanted diamond pickaxe.
-* **GeOre budding blocks** require a matrix and take at least 8 seconds per cycle. Each produces 4 shards. The matrix grants no extra output. Removing it pauses processing.
-
-Each cycle uses one recipe’s worth of fluid and Lightning, regardless of batch count. The recipe sets the FE cost and cycle time.
+Install a <ItemLink id="ae2lt:lightning_collapse_matrix" /> for **8×** output. Recipes that require the matrix get no bonus and pause if you remove it.
 
 ## Automation
 
