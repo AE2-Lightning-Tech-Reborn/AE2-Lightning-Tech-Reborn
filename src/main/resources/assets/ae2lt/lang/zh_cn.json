@@ -2613,7 +2613,7 @@
   "hud.ae2lt.arc.status.unloaded": "部分区块未加载",
   "hud.ae2lt.arc.status.redstone_off": "红石关闭",
   "hud.ae2lt.arc.status.no_electrode": "无连通电极",
-  "hud.ae2lt.arc.status.no_open_path": "无畅通光路",
+  "hud.ae2lt.arc.status.no_open_path": "无畅通弧路",
   "hud.ae2lt.arc.status.cold_gap_too_wide": "冷隙过宽 %s (>%s)",
   "hud.ae2lt.arc.status.insufficient_power": "超峰限 %s>%s/t",
   "hud.ae2lt.arc.status.insufficient_energy": "储能不足 %s>%s",
