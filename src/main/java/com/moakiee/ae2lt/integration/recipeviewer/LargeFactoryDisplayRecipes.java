@@ -13,6 +13,7 @@ import appeng.api.stacks.AEKey;
 import com.moakiee.ae2lt.api.largefactory.LargeFactoryRecipeDefinition;
 import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.CrystalCatalyzerRecipe;
 import com.moakiee.ae2lt.machine.firmament.recipe.FirmamentConversionRecipe;
+import com.moakiee.ae2lt.machine.largeoverload.CrystalScienceRecipe;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryConfig;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryLightningCost;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryProcessRegistry;
@@ -178,11 +179,16 @@ public final class LargeFactoryDisplayRecipes {
             catalysts = recipe.catalyst()
                     .map(ing -> expandItems(ing, Math.max(1, recipe.catalystCount())))
                     .orElse(List.of());
+        } else if (process.type().getNamespace().equals("ae2cs")) {
+            var recipe = CrystalScienceRecipe.read(process, r);
+            for (var input : recipe.inputs()) addItemInput(inputs, input.ingredient(), input.count());
+            if (recipe.fluidInput() != null) addFluidInput(inputs, recipe.fluidInput());
+            if (inputs.size() != recipe.inputs().size() + (recipe.fluidInput() == null ? 0 : 1)) return null;
+            outputs = buildOutputs(recipe.outputs(), recipe.fluidOutput());
+            energy = aeEnergyToFE(recipe.energyAE(), false);
         } else {
             String expected = switch (process) {
                 case INTEGRATED_WORKSTATION -> "cn.dancingsnow.neoecoae.recipe.IntegratedWorkingStationRecipe";
-                case CRYSTAL_AGGREGATOR -> "io.github.lounode.ae2cs.common.recipe.crystal_aggregator.CrystalAggregatorRecipe";
-                case CRYSTAL_PULVERIZER -> "io.github.lounode.ae2cs.common.recipe.crystal_pulverizer.CrystalPulverizerRecipe";
                 case CRYSTAL_ASSEMBLER -> "com.glodblock.github.extendedae.recipe.CrystalAssemblerRecipe";
                 default -> "";
             };
@@ -209,17 +215,7 @@ public final class LargeFactoryDisplayRecipes {
                 outputs = buildOutputs(List.of(unpackItemStack(r.getClass().getField("output").get(r))), FluidStack.EMPTY);
                 energy = aeEnergyToFE(readLongField(r, "energy", 2_000L), true);
             } else {
-                if (process == CRYSTAL_PULVERIZER) {
-                    var sized = (SizedIngredient) call(r, "input");
-                    addItemInput(inputs, sized.ingredient(), sized.count());
-                } else {
-                    for (Object value : (List<?>) call(r, "required")) {
-                        var sized = (SizedIngredient) value;
-                        addItemInput(inputs, sized.ingredient(), sized.count());
-                    }
-                }
-                outputs = buildOutputs(List.of(unpackItemStack(call(r, "result"))), FluidStack.EMPTY);
-                energy = aeEnergyToFE(((Number) call(r, "energyCost")).longValue(), false);
+                return null;
             }
         }
         if (inputs.isEmpty() || outputs.isEmpty()) return null;

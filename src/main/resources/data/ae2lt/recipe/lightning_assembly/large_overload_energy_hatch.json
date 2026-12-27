@@ -3,28 +3,28 @@
   "priority": 0,
   "inputs": [
     {
+      "ingredient": "ae2lt:ordered_matter",
+      "count": 32
+    },
+    {
       "ingredient": "ae2lt:large_overload_casing",
       "count": 1
     },
     {
       "ingredient": "ae2lt:tesla_coil",
-      "count": 4
+      "count": 2
     },
     {
       "ingredient": "ae2lt:overloaded_cable",
-      "count": 64
+      "count": 16
     },
     {
       "ingredient": "ae2:dense_energy_cell",
-      "count": 64
+      "count": 16
     },
     {
-      "ingredient": "ae2lt:dense_topological_lattice",
-      "count": 4
-    },
-    {
-      "ingredient": "ae2lt:ultimate_overload_core",
-      "count": 2
+      "ingredient": "ae2lt:firmament_superconducting_wire",
+      "count": 1
     }
   ],
   "result": {

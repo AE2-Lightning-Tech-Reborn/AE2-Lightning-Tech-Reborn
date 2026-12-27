@@ -201,11 +201,9 @@ public class CrystalCatalyzerMenu extends RedstoneMachineMenu<CrystalCatalyzerBl
     }
 
     public double getProgress() {
-        if (energyFree) {
-            return Math.min(1.0D, (double) processingTicksSpent
-                    / (double) Math.max(1, minimumProcessTicks));
-        }
-        return totalEnergy <= 0L ? 0.0D : Math.min(1.0D, (double) consumedEnergy / (double) totalEnergy);
+        double timeProgress = Math.min(1.0D, (double) processingTicksSpent / Math.max(1, minimumProcessTicks));
+        if (energyFree) return timeProgress;
+        return totalEnergy <= 0L ? 0.0D : Math.min(timeProgress, (double) consumedEnergy / totalEnergy);
     }
 
     public FluidStack getFluid() {

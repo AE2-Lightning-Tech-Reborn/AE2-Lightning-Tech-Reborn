@@ -3,6 +3,10 @@
   "priority": 0,
   "inputs": [
     {
+      "ingredient": "ae2lt:ordered_matter",
+      "count": 32
+    },
+    {
       "ingredient": "ae2lt:large_overload_pattern_hatch",
       "count": 4
     },
@@ -11,16 +15,8 @@
       "count": 1
     },
     {
-      "ingredient": "ae2lt:dense_topological_lattice",
-      "count": 4
-    },
-    {
-      "ingredient": "ae2lt:ultimate_overload_core",
+      "ingredient": "ae2lt:firmament_superconducting_wire",
       "count": 2
-    },
-    {
-      "ingredient": "ae2lt:firmament_alloy_ingot",
-      "count": 16
     }
   ],
   "result": {

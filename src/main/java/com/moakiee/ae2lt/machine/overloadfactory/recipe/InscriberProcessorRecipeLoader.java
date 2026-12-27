@@ -31,7 +31,7 @@ public final class InscriberProcessorRecipeLoader {
             try (var reader = entry.getValue().openAsReader()) {
                 var value = net.minecraft.util.StrictJsonParser.parse(reader);
                 if (value.isJsonObject() && value.getAsJsonObject().get("type") instanceof com.google.gson.JsonPrimitive type
-                        && type.isString() && SOURCE_TYPES.contains(type.getAsString())) {
+                        && type.isString() && (SOURCE_TYPES.contains(type.getAsString()) || "ae2lt:crystal_catalyzer".equals(type.getAsString()))) {
                     json.put(lister.fileToId(entry.getKey()), value);
                 }
             } catch (java.io.IOException | com.google.gson.JsonParseException malformed) {
@@ -39,6 +39,7 @@ public final class InscriberProcessorRecipeLoader {
             }
         }
         addRecipes(json, ops, context);
+        com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.BuddingCrystalRecipeLoader.addRecipes(json, ops, context);
         var result = new java.util.HashMap<>(files);
         json.forEach((id, value) -> result.computeIfAbsent(lister.idToFile(id), ignored -> {
             var bytes = value.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);

@@ -288,6 +288,9 @@ public class AE2LightningTech {
                         output.accept(ModItems.DENSE_TOPOLOGICAL_LATTICE);
                         output.accept(ModItems.ENTANGLED_TOPOLOGICAL_LATTICE);
                         output.accept(ModItems.HYPERDIMENSIONAL_TOPOLOGICAL_LATTICE);
+                        output.accept(ModItems.ORDERED_MATTER);
+                        output.accept(ModItems.PROGRAMMABLE_MATTER);
+                        output.accept(ModItems.HYPERDIMENSIONAL_MATTER);
                         output.accept(ModItems.LIGHTNING_COLLAPSE_MATRIX);
                         output.accept(ModItems.FLOATING_MATTER);
 
@@ -379,6 +382,12 @@ public class AE2LightningTech {
         // its built-in terminals by then, so this terminal is appended after them in the
         // universal-terminal selector instead of always occupying the first position.
         modEventBus.addListener(Ae2wtlibIntegration::onRegister);
+        // ExtendedAE registers the condition codec used by its assembler recipes.
+        if (net.neoforged.fml.ModList.get().isLoaded("extendedae")) {
+            modEventBus.addListener((AddPackFindersEvent event) -> event.addPackFinders(
+                    Identifier.fromNamespaceAndPath(MODID, "datapacks/extendedae"), PackType.SERVER_DATA,
+                    Component.literal("AE2 Lightning Tech: ExtendedAE"), PackSource.BUILT_IN, true, Pack.Position.BOTTOM));
+        }
         if (net.neoforged.fml.ModList.get().isLoaded("mesplicedterminal")) {
             com.moakiee.ae2lt.compat.MestIntegration.register(modEventBus);
         }

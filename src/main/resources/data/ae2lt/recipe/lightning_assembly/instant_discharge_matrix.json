@@ -4,19 +4,19 @@
   "inputs": [
     {
       "ingredient": "ae2lt:arc_discharger",
-      "count": 1
-    },
-    {
-      "ingredient": "ae2lt:entangled_topological_lattice",
       "count": 2
     },
     {
+      "ingredient": "ae2lt:programmable_matter",
+      "count": 1
+    },
+    {
       "ingredient": "ae2lt:ultimate_overload_core",
-      "count": 4
+      "count": 8
     },
     {
       "ingredient": "ae2:dense_energy_cell",
-      "count": 8
+      "count": 16
     }
   ],
   "result": {

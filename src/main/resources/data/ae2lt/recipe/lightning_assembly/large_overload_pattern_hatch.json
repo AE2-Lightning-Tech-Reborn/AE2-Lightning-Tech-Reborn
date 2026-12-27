@@ -3,6 +3,10 @@
   "priority": 0,
   "inputs": [
     {
+      "ingredient": "ae2lt:ordered_matter",
+      "count": 16
+    },
+    {
       "ingredient": "ae2lt:large_overload_casing",
       "count": 1
     },
@@ -12,11 +16,7 @@
     },
     {
       "ingredient": "ae2lt:overload_processor",
-      "count": 32
-    },
-    {
-      "ingredient": "ae2lt:dense_topological_lattice",
-      "count": 2
+      "count": 16
     },
     {
       "ingredient": "ae2lt:ultimate_overload_core",

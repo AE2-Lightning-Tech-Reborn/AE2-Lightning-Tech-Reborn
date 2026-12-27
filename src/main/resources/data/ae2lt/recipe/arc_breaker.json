@@ -8,7 +8,7 @@
   "key": {
     "I": "ae2lt:arc_insulator",
     "R": "minecraft:redstone",
-    "M": "ae2lt:dense_topological_lattice"
+    "M": "ae2lt:ordered_matter"
   },
   "result": {
     "id": "ae2lt:arc_breaker",

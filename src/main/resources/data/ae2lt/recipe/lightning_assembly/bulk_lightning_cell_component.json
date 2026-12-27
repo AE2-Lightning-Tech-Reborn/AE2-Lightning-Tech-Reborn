@@ -3,16 +3,16 @@
   "priority": 0,
   "inputs": [
     {
+      "ingredient": "ae2lt:programmable_matter",
+      "count": 1
+    },
+    {
       "ingredient": "ae2lt:lightning_cell_component_v",
-      "count": 16
+      "count": 3
     },
     {
       "ingredient": "ae2lt:lightning_collapse_matrix",
       "count": 1
-    },
-    {
-      "ingredient": "ae2lt:dense_topological_lattice",
-      "count": 4
     }
   ],
   "result": {

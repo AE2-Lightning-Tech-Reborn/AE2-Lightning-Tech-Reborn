@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA"
+  ],
+  "key": {
+    "A": "ae2lt:ionized_alloy_block",
+    "B": "ae2lt:phase_crystal_block"
+  },
+  "result": {
+    "id": "ae2lt:ordered_matter",
+    "count": 8
+  }
+}

@@ -18,6 +18,14 @@ AE2 闪电科技引入了多条相互衔接的材料线，涵盖起步过载材�
 
 从 [过载水晶](overload-crystal.md) 起步，依次经 [过载合金](overload-alloy.md)、[过载处理器](overload-processor.md) 与 [过载机器框架](overload-machine-frame.md) 搭建机器，后期进一步合成 [过载奇点与极限过载核心](overload-singularity.md) 及 [闪电坍缩矩阵](lightning-collapse-matrix.md)。
 
+* **[有序、可编程与超维物质](matter.md)**：可由拓扑晶格或电弧成品制得，分别供给量子前、量子与过载阶段。
+
+<ItemGrid>
+  <ItemIcon id="ae2lt:ordered_matter" />
+  <ItemIcon id="ae2lt:programmable_matter" />
+  <ItemIcon id="ae2lt:hyperdimensional_matter" />
+</ItemGrid>
+
 ### 末地与世界交互材料
 
 * **[苍穹材料](firmament-materials.md)**：在末地最高可建造层通过 ME 破坏面板获取苍穹粉，经末地苍穹星舰中的苍穹转换核心与过载处理工厂精炼为苍穹合金锭、苍穹超导丝与四件苍穹灵核。

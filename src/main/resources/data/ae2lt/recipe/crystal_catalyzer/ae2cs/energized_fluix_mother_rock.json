@@ -15,8 +15,9 @@
   "catalystCount": 1,
   "output": {
     "harvestBlock": "ae2cs:energized_fluix_crystal_cluster",
-    "count": 16
+    "harvestMultiplier": 4
   },
+  "minProcessTicks": 40,
   "energyPerCycle": 100000,
   "lightningCost": 1,
   "lightningTier": "high_voltage"
