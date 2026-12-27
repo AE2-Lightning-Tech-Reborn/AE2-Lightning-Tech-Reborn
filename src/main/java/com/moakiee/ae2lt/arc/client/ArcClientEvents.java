@@ -111,6 +111,11 @@ public final class ArcClientEvents {
     }
 
     @SubscribeEvent
+    public static void onRecipesUpdated(net.neoforged.neoforge.client.event.RecipesUpdatedEvent event) {
+        ArcClientState.clear();
+    }
+
+    @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         com.moakiee.ae2lt.arc.recipe.ArcRecipeIndex.disconnect();
         ArcClientState.clear();

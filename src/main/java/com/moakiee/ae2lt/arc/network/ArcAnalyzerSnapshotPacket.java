@@ -163,7 +163,12 @@ public record ArcAnalyzerSnapshotPacket(
             int failureParamB,
             String challengeStatus,
             int challengeTick,
-            BlockPos challengePosition
+            BlockPos challengePosition,
+            String state,
+            String ranges,
+            String selection,
+            String missingItem,
+            @Nullable BlockPos stand
     ) {
         static void write(FriendlyByteBuf buf, TargetBlockHint h) {
             buf.writeBlockPos(h.pos);
@@ -184,6 +189,11 @@ public record ArcAnalyzerSnapshotPacket(
             buf.writeUtf(h.challengeStatus, 32);
             buf.writeVarInt(h.challengeTick);
             buf.writeBlockPos(h.challengePosition);
+            buf.writeUtf(h.state, 64);
+            buf.writeUtf(h.ranges, 64);
+            buf.writeUtf(h.selection, 96);
+            buf.writeUtf(h.missingItem, 256);
+            buf.writeNullable(h.stand, (b, pos) -> b.writeBlockPos(pos));
         }
 
         static TargetBlockHint read(FriendlyByteBuf buf) {
@@ -205,7 +215,12 @@ public record ArcAnalyzerSnapshotPacket(
                     buf.readVarInt(),
                     buf.readUtf(32),
                     buf.readVarInt(),
-                    buf.readBlockPos()
+                    buf.readBlockPos(),
+                    buf.readUtf(64),
+                    buf.readUtf(64),
+                    buf.readUtf(96),
+                    buf.readUtf(256),
+                    buf.readNullable(b -> b.readBlockPos())
             );
         }
     }

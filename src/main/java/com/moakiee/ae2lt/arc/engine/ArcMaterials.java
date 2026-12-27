@@ -8,7 +8,11 @@ import static com.moakiee.ae2lt.arc.engine.ArcProgram.*;
 
 /** Exact matching between ingredient columns and distinct stand positions on selected paths. */
 public final class ArcMaterials implements ArcMatchPlan.Materials {
+    public record Shortage(Column column, Long position) {}
     private final Map<Long, List<Long>> paths;
+    private Shortage shortage;
+
+    public Shortage shortage() { return shortage; }
     private final BiPredicate<Long, Column> available;
 
     public ArcMaterials(Map<Long, List<Long>> paths, BiPredicate<Long, Column> available) {
@@ -32,11 +36,16 @@ public final class ArcMaterials implements ArcMatchPlan.Materials {
             if (!groups.isEmpty()) for (var column : groups.get(i).columns()) needs.add(new Need(column, allowed));
         }
         for (var column : outer) needs.add(new Need(column, union));
-        if (needs.size() > union.size()) return null;
+        shortage = null;
         var used = new HashMap<Long, Integer>();
         var result = new Assignment[needs.size()];
         for (int i = needs.size() - 1; i >= 0; i--) {
-            if (!augment(i, needs, used, result, new HashSet<>())) return null;
+            if (!augment(i, needs, used, result, new HashSet<>())) {
+                var missing = needs.get(i);
+                shortage = new Shortage(missing.column, missing.positions.stream().filter(k -> !used.containsKey(k))
+                        .findFirst().orElse(null));
+                return null;
+            }
         }
         return List.of(result);
     }

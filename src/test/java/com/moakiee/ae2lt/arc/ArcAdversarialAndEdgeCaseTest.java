@@ -385,7 +385,7 @@ class ArcAdversarialAndEdgeCaseTest {
         var circuit = new ArcAnalyzerSnapshotPacket.CircuitSnapshot(0, BlockPos.ZERO, 68, 80, true, 24,
                 0, true, 1, true, false, false, ArcRouteSelector.CircuitStatus.FIRING, 12, 24, List.of(ray, idle));
         var hint = new ArcAnalyzerSnapshotPacket.TargetBlockHint(BlockPos.ZERO, "blank", 2, 2, 1, 2,
-                6, false, 3, 12, false, false, "", 0, 0, "matrix", 0, BlockPos.ZERO.east());
+                6, false, 3, 12, false, false, "", 0, 0, "matrix", 0, BlockPos.ZERO.east(), "cold", "", "", "", null);
         var packet = new ArcAnalyzerSnapshotPacket(12, true, List.of(circuit), hint);
         var buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {

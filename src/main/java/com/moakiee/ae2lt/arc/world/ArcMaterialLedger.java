@@ -19,7 +19,15 @@ final class ArcMaterialLedger {
     private final Map<Long, Stock> stock = new HashMap<>();
     private final Map<Long, List<Long>> paths = new HashMap<>();
     private final Set<Long> used = new HashSet<>(), kept = new HashSet<>(), reserved = new HashSet<>();
-    final ArcMaterials initial = new ArcMaterials(paths, this::matches);
+    private final ArcMaterials snapshot = new ArcMaterials(paths, this::matches);
+    private final Map<ArcProgram.Transition, ArcMaterials.Shortage> shortages = new IdentityHashMap<>();
+    final ArcMatchPlan.Materials initial = (t, selected) -> {
+        var allocation = snapshot.assign(t, selected);
+        if (allocation == null) shortages.put(t, snapshot.shortage());
+        return allocation;
+    };
+
+    ArcMaterials.Shortage shortage(ArcProgram.Transition t) { return shortages.get(t); }
     final ArcMaterials live = new ArcMaterials(paths, this::available);
 
     ArcMaterialLedger(ServerLevel level) { this.level = level; }

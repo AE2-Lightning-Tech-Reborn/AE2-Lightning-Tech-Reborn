@@ -47,11 +47,6 @@ public final class ArcProcessingRecipe implements Recipe<RecipeInput> {
         return BuiltInRegistries.BLOCK.get(program.results().values().iterator().next());
     }
 
-    public @Nullable Block resolveScorchedBlock() {
-        var result = program.results().get("scorched");
-        return result == null ? null : BuiltInRegistries.BLOCK.get(result);
-    }
-
     @Override
     public boolean matches(RecipeInput input, Level level) {
         return false; // World-space block transformation, not crafting table input

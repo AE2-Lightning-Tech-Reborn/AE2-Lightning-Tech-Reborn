@@ -392,42 +392,53 @@ public final class WorldArcTickManager {
             return null;
         }
         WorldArcSavedData saved = WorldArcSavedData.get(level);
-        ArcBlankState st = saved.getBlankState(looked.asLong());
+        var raw = saved.getBlankState(looked.asLong());
+        var st = recipe.version().equals(raw.version()) ? raw : ArcBlankState.COLD;
         BlankDiag diag = dim != null ? dim.lastBlankDiagnostics.get(looked.asLong()) : null;
+        if (diag != null && !diag.version.equals(recipe.version())) diag = null;
         var program = recipe.program();
-        var stage = program.states().get(st.progress().current(program));
+        var current = st.progress().current(program);
+        var stage = program.states().get(current);
         if (stage == null) return null;
-        var transition = stage.transitions().stream()
-                .filter(t -> t.index() == st.progress().winner()).findFirst()
+        int index = diag != null && current.equals(diag.stage) ? diag.index : st.progress().winner();
+        var transition = stage.transitions().stream().filter(t -> t.index() == index).findFirst()
                 .orElseGet(() -> stage.transitions().stream().filter(t -> !"scorched".equals(t.next()))
                         .findFirst().orElse(stage.transitions().getFirst()));
-        int targetHeat = transition.ticks();
-        int maxHold = stage.maxHold();
-        String failKey = diag != null ? diag.diagnosticKey : "";
-        int pA = diag != null ? diag.paramA : 0;
-        int pB = diag != null ? diag.paramB : 0;
+        var hold = st.progress().holds().get(transition.index());
+        int mask = diag == null ? 0 : diag.axes;
+        if (transition.axisHold() > 0) {
+            mask = 0;
+            if (hold != null) for (var axis : hold.axes()) mask |= axis.axis().bit();
+        }
+        String ranges = transition.groups().stream().map(g -> g.min() + "–" + g.max())
+                .collect(java.util.stream.Collectors.joining(" / "));
         var history = dim != null && state.is(ArcRegistration.CELESTIAL_BLANK.get())
                 ? dim.challenge.preview(looked.asLong()) : null;
         var failure = history != null ? history.firstFailure() : null;
         return new ArcAnalyzerSnapshotPacket.TargetBlockHint(
                 looked,
                 block.getDescriptionId(),
-                st.heat(),
-                targetHeat,
+                st.progress().count(),
+                transition.ticks(),
                 st.idleTicks(),
-                maxHold,
-                transition.axisHold() > 0 ? st.lockedAxesMask() : diag != null ? diag.axes() : 0,
+                stage.maxHold(),
+                mask,
                 transition.axisHold() > 0,
                 transition.groups().size(),
                 transition.groups().stream().mapToInt(ArcProgram.Group::min).min().orElse(0),
                 transition.surge(),
                 block instanceof ArcBlankBlock blank && blank.coldGapExempt(),
-                failKey,
-                pA,
-                pB,
+                diag == null ? "" : diag.diagnosticKey,
+                hold == null ? 0 : hold.age(),
+                transition.axisHold(),
                 history == null ? "" : failure == null ? "eligible" : failure.reason(),
                 failure == null ? 0 : history.elapsed(failure.tick()),
-                failure == null ? BlockPos.ZERO : BlockPos.of(failure.position())
+                failure == null ? BlockPos.ZERO : BlockPos.of(failure.position()),
+                current.substring(0, Math.min(64, current.length())),
+                ranges,
+                diag == null ? "" : diag.selection,
+                diag == null ? "" : diag.missingItem,
+                diag == null ? null : diag.stand
         );
     }
 
@@ -477,7 +488,40 @@ public final class WorldArcTickManager {
         return pts;
     }
 
-    private record BlankDiag(String diagnosticKey, int paramA, int paramB, int axes) {
+    private record BlankDiag(String version, String stage, int index, String diagnosticKey, int axes,
+                             String selection, String missingItem, BlockPos stand) {
+        static BlankDiag describe(ArcProcessingRecipe recipe, ArcProgress before, ArcMatchPlan plan,
+                                  ArcMaterialLedger ledger, List<ArcHit> hits, boolean rejected) {
+            var stage = before.current(recipe.program());
+            var reason = plan.reason();
+            var t = plan.winner();
+            if (t == null && stage != null) {
+                for (var candidate : recipe.program().states().get(stage).transitions()) {
+                    if (plan.rejected().get(candidate.index()) == reason
+                            || reason == ArcMatchPlan.Reason.HOLDING && plan.progress().holds().containsKey(candidate.index())) {
+                        t = candidate;
+                        break;
+                    }
+                }
+            }
+            var selection = plan.winner() == null ? "" : "#" + (t.index() + 1) + "  P" + t.priority()
+                    + (plan.scored() > 0 ? "  MSE " + plan.squares() + "/" + plan.scored() : "");
+            String key = rejected ? "rejected" : switch (reason) {
+                case MATCH, COUNTING, IDLE -> "";
+                default -> reason.name().toLowerCase(java.util.Locale.ROOT);
+            };
+            var shortage = reason == ArcMatchPlan.Reason.MATERIAL ? ledger.shortage(t) : null;
+            String item = shortage == null ? "" : BuiltInRegistries.ITEM.get(shortage.column().input()).getDescriptionId();
+            int axes = 0;
+            if (t != null) for (var hit : hits) {
+                if ((!t.surge() || hit.surge()) && t.groups().stream().anyMatch(g -> g.accepts(hit.length())))
+                    axes |= hit.axis().bit();
+            }
+            return new BlankDiag(recipe.version(), stage, t == null ? -1 : t.index(),
+                    key.isEmpty() ? "" : "hud.ae2lt.arc.match." + key, axes, selection,
+                    item.substring(0, Math.min(256, item.length())),
+                    shortage == null || shortage.position() == null ? null : BlockPos.of(shortage.position()));
+        }
     }
 
     private record Work(BlockPos pos, BlockState state, ArcProcessingRecipe recipe, List<ArcHit> hits) {}
@@ -574,6 +618,17 @@ public final class WorldArcTickManager {
         final Long2LongOpenHashMap nodeOwner = new Long2LongOpenHashMap();
         final LongOpenHashSet arcIonized = new LongOpenHashSet();
         final Long2ObjectOpenHashMap<CircuitTrace> lastTraces = new Long2ObjectOpenHashMap<>();
+        private void conflict(WorldArcSavedData saved, long key, ArcProcessingRecipe recipe, ArcBlankState before,
+                              ArcMatchPlan plan, ArcMaterialLedger ledger, List<ArcHit> hits) {
+            if (recipe.program().pureScript()) return;
+            var failed = ArcMatcher.conflict(recipe.program(), before.progress(), plan);
+            var state = ArcBlankState.of(recipe.program(), failed.progress(), recipe.version());
+            if (recipe.program().scripted()) state = state.withScript(recipe.version(), before.scriptState(),
+                    before.lastBeat(), before.last(), false);
+            saved.setBlankState(key, state);
+            lastBlankDiagnostics.put(key, BlankDiag.describe(recipe, before.progress(), failed, ledger, hits, false));
+        }
+
         final Long2ObjectOpenHashMap<BlankDiag> lastBlankDiagnostics = new Long2ObjectOpenHashMap<>();
 
         // Reusable zero-GC scratch structures for raycasting and BFS
@@ -1051,12 +1106,7 @@ public final class WorldArcTickManager {
                     product instanceof com.moakiee.ae2lt.arc.block.ArcFirmamentCoreBlock);
             challenge.evaluate(key, before.isCold(), hits, out);
             int axes = ArcRecipeEvaluator.axes(hits, ArcConstants.LONG_ARC_MIN_LENGTH);
-            String failure = switch (out.diagnostic()) {
-                case NONE, EXCITED_HOLDING, EXCITED_REHEATED, EXCITED_AXIS_LOCKED,
-                        FORMED_SIMULTANEOUS, FORMED_STEPPED_AXES -> "";
-                default -> "hud.ae2lt.arc.diag." + out.diagnostic().name().toLowerCase(java.util.Locale.ROOT);
-            };
-            lastBlankDiagnostics.put(key, new BlankDiag(failure, out.detailA(), out.detailB(), axes));
+            if (!p.pureScript()) lastBlankDiagnostics.put(key, BlankDiag.describe(recipe, before.progress(), plan, ledger, hits, reject));
             if (product != null) {
                 var result = product.defaultBlockState();
                 if (out.phasePrismKind() != null && result.hasProperty(ArcPrismBlock.PRISM_KIND)) {
@@ -1068,7 +1118,10 @@ public final class WorldArcTickManager {
                         && result.is(ArcRegistration.CELESTIAL_SINGULARITY_CORE_BLOCK.get());
                 boolean catalyst = result.is(ArcRegistration.PHASE_CORE_BLOCK.get());
                 var output = result;
-                if (!ledger.commit(allocation, consume, () -> challenge.transform(level, pos, output, catalyst))) return;
+                if (!ledger.commit(allocation, consume, () -> challenge.transform(level, pos, output, catalyst))) {
+                    if (valid(level, work)) conflict(saved, key, recipe, before, plan, ledger, hits);
+                    return;
+                }
                 saved.removeBlankState(key);
                 if (candidate && level.getBlockState(pos).is(product)) history.award(level);
                 if (catalyst) saved.addCatalyst(key);
@@ -1078,7 +1131,7 @@ public final class WorldArcTickManager {
                 level.playSound(null, pos, sound.get(), SoundSource.BLOCKS, scorched ? 0.85F : 0.7F, 1.0F);
             } else {
                 if (!ledger.commit(allocation, consume, () -> true)) {
-                    saved.setBlankState(key, ArcBlankState.of(p, ArcMatcher.reject(plan), recipe.version()));
+                    conflict(saved, key, recipe, before, plan, ledger, hits);
                     return;
                 }
                 saved.setBlankState(key, next);
