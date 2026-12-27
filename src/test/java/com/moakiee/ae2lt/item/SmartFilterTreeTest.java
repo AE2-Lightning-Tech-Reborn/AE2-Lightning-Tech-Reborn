@@ -36,14 +36,28 @@ class SmartFilterTreeTest {
     }
 
     @Test
+    void emptyBranchesRoundTripWithoutCountingAsConditions() {
+        var doc = document("1or", "2id", "2and", "3not", "4or", "2not");
+        var tree = SmartFilterTree.read(doc);
+        assertEquals(List.of(1, 1, 1, 0, 0, 0, 0), tree.nodes.stream().map(node -> node.leafCount).toList());
+        assertTrue(tree.nodes.getLast().acceptsChild());
+        assertFalse(tree.nodes.get(4).acceptsChild());
+        assertEquals(doc, tree.write());
+        tree.nodes.get(1).children.removeFirst();
+        assertEquals(document("1or", "2and", "3not", "4or", "2not"), tree.write());
+        assertEquals(0, tree.leaves);
+        assertEquals(0, tree.root.leafCount);
+    }
+
+    @Test
     void invalidEdgesCannotBeLoadedOrSaved() {
         for (var invalid : List.of(document("1root"), document("1id", "1tag"), document("1id", "2tag"),
-                document("1and"), document("1or"), document("1not"), document("1not", "2id", "2tag"),
+                document("1not", "2and", "2or"), document("1not", "2id", "2tag"),
                 document("1and", "3id"), document("0id"), document("1unknown"))) {
             assertThrows(IllegalArgumentException.class, () -> SmartFilterTree.read(invalid));
         }
         var tree = SmartFilterTree.read(document("1not", "2id"));
-        tree.nodes.get(1).children.clear();
+        tree.nodes.get(1).children.add(new SmartFilterTree.Node("and"));
         assertThrows(IllegalArgumentException.class, tree::write);
     }
 

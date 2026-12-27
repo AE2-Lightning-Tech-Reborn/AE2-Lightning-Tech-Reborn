@@ -279,13 +279,12 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
         if (!SmartFilterEditor.valid(edit,smartRevision) || getPlayer().containerMenu != this
                 || !isValidMenu() || !stillValid(getPlayer()) || !isMainWorkPage() || workPage != TianshuWorkPage.CELL
                 || !(getCell().getItem() instanceof com.moakiee.ae2lt.item.SmartFilterItem)) return;
-        var sample = SmartFilterEditor.sample(this,edit);
         if ("page".equals(edit.action())) {
-            smartPage = smartEditor.page(edit,getCell(),sample,registryAccess());
+            smartPage = smartEditor.page(edit,getCell(),registryAccess());
             broadcastChanges();
             return;
         }
-        smartError = !smartEditor.change(edit,getCell(),sample,registryAccess());
+        smartError = !smartEditor.change(edit, getCell(), registryAccess());
         if (!smartError) { smartRevision++; persistWorkstations(); }
         broadcastChanges();
     }

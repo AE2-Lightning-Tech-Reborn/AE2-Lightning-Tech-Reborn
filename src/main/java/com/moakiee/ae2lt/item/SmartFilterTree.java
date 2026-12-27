@@ -18,7 +18,7 @@ public final class SmartFilterTree {
         public final String kind;
         public final List<Node> children = new ArrayList<>();
         public Node parent;
-        public int index, depth;
+        public int index, end, depth, leafCount;
 
         public Node(CompoundTag row) {
             this.row = row;
@@ -112,10 +112,11 @@ public final class SmartFilterTree {
     private void visit(Node node, Node parent, int depth) {
         if (depth > MAX_DEPTH || nodes.size() > MAX_NODES) throw new IllegalArgumentException();
         int count = node.children.size();
+        int before = leaves;
         boolean valid = switch (node.kind) {
             case "root" -> node == root && count <= 1;
-            case "not" -> count == 1;
-            case "and", "or" -> count >= 1;
+            case "not" -> count <= 1;
+            case "and", "or" -> true;
             case "sample", "id", "tag", "component", "nbt" -> {
                 leaves++;
                 yield count == 0;
@@ -128,6 +129,8 @@ public final class SmartFilterTree {
         node.depth = depth;
         nodes.add(node);
         for (var child : node.children) visit(child, node, depth + 1);
+        node.end = nodes.size();
+        node.leafCount = leaves - before;
     }
 
     /** Revalidate every edge before an edited tree can be compiled or persisted. */

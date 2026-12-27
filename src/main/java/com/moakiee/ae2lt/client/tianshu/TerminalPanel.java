@@ -97,11 +97,13 @@ public abstract class TerminalPanel extends Screen {
         return line.copy().withStyle(ChatFormatting.GRAY);
     }
 
+    protected int panelLeft() { return (width - panelWidth) / 2; }
+
     @Override
     protected void init() {
         panelButtons.clear();
         widgetTips.clear();
-        x = (width - panelWidth) / 2;
+        x = panelLeft();
         y = (height - panelHeight) / 2;
         button(panelWidth - 26, 7, 18, 16, () -> Component.literal("×"), this::onClose);
     }

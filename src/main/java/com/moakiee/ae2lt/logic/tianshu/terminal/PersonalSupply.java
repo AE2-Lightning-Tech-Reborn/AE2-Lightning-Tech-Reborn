@@ -12,6 +12,7 @@ import appeng.items.storage.ViewCellItem;
 import appeng.items.tools.powered.WirelessTerminalItem;
 import appeng.me.helpers.PlayerSource;
 import com.moakiee.ae2lt.integration.ae2wtlib.TianshuWirelessIngredientSource;
+import com.moakiee.ae2lt.item.OverloadedFilterComponentItem.Rules;
 import com.moakiee.ae2lt.item.SmartFilterItem;
 import com.moakiee.ae2lt.menu.TianshuCraftingTermMenu;
 import com.moakiee.ae2lt.part.TianshuCraftingTerminalPart;
@@ -40,7 +41,7 @@ public final class PersonalSupply {
                          IActionSource source, Predicate<AEKey> visible, String id, boolean wireless) {}
     public record Edit(String op, int slot, int low, int target, int high, int flags, int index, int version) {}
     private record Grant(String id, IGrid grid, boolean wireless) {}
-    private record Bulk(String id, int epoch, com.moakiee.ae2lt.item.OverloadedFilterComponentItem.Rules rules) {}
+    private record Bulk(String id, int epoch, Rules rules) {}
     private static final Map<UUID,Grant> grants = new HashMap<>();
     private static final Map<UUID,Set<UUID>> orders = new HashMap<>();
     private static final Map<UUID,Long> cooldown = new HashMap<>();
@@ -190,7 +191,7 @@ public final class PersonalSupply {
         if (delta>0 && data.contains("bulk") && bulk(a,data).matcher().test(key)) data.putBoolean("bulkHeld",true);
     }
 
-    private static com.moakiee.ae2lt.item.OverloadedFilterComponentItem.Rules bulk(Access a, CompoundTag data) {
+    private static Rules bulk(Access a, CompoundTag data) {
         var id=a.player.getUUID();
         var cached=bulk.get(id);
         if(cached==null || !cached.id.equals(a.id) || cached.epoch!=SmartFilterItem.epoch()) {
@@ -248,8 +249,8 @@ public final class PersonalSupply {
                 if (sample.isEmpty() || sample.getItem() instanceof WirelessTerminalItem) return;
                 if (sample.getItem() instanceof SmartFilterItem) {
                     var doc = SmartFilterItem.document(sample);
-                    if (doc.getList("rules", Tag.TAG_COMPOUND).isEmpty()
-                            || SmartFilterItem.compile(doc, p.registryAccess()) == com.moakiee.ae2lt.item.OverloadedFilterComponentItem.Rules.INVALID) return;
+                    var rules = SmartFilterItem.compile(doc, p.registryAccess());
+                    if (rules == Rules.ALL || rules == Rules.INVALID) return;
                     data.put("bulk",doc); data.remove("bulkHeld"); bulk.remove(id);
                 } else {
                     var key = AEItemKey.of(sample);

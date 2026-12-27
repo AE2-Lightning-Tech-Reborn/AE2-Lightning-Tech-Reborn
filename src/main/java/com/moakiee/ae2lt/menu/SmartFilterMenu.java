@@ -12,7 +12,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 
-/** The hand editor has no transferable slots. Samples are resolved against the live inventory. */
+/** The hand editor has no transferable slots. */
 public final class SmartFilterMenu extends AEBaseMenu implements SmartFilterEditor.View {
     public static final MenuType<SmartFilterMenu> TYPE = MenuTypeBuilder.create(SmartFilterMenu::new, Host.class)
             .buildUnregistered(ResourceLocation.fromNamespaceAndPath("ae2lt", "smart_filter"));
@@ -49,11 +49,10 @@ public final class SmartFilterMenu extends AEBaseMenu implements SmartFilterEdit
         if (!SmartFilterEditor.valid(edit, revision) || !isValidMenu() || !host.isValid()
                 || getPlayer().containerMenu != this || !stillValid(getPlayer())) return;
         var stack = host.getItemStack();
-        var sample = SmartFilterEditor.sample(this,edit);
         if ("page".equals(edit.action())) {
-            page = smartEditor.page(edit, stack, sample, registryAccess());
+            page = smartEditor.page(edit, stack, registryAccess());
         } else {
-            error = !smartEditor.change(edit,stack,sample,registryAccess());
+            error = !smartEditor.change(edit, stack, registryAccess());
             if (!error) {
                 revision++;
                 getPlayerInventory().setChanged();
