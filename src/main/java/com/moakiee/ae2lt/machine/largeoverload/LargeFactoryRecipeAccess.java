@@ -96,6 +96,9 @@ public final class LargeFactoryRecipeAccess {
         INTEGRATED_WORKSTATION("neoecoae:integrated_working_station", false),
         CRYSTAL_AGGREGATOR("ae2cs:crystal_aggregator_recipe", false),
         CRYSTAL_PULVERIZER("ae2cs:crystal_pulverizer_recipe", false),
+        CRYSTAL_INFUSER("ae2cs:crystal_infuser_recipe", false),
+        PULSE_CENTRIFUGE("ae2cs:pulse_centrifuge_recipe", false),
+        RESONATING_AGGREGATOR_FACTORY("ae2cs:resonating_aggregator_factory_recipe", false),
         FIRMAMENT("ae2lt:firmament_conversion", false);
 
         private final ResourceLocation type;
@@ -120,7 +123,13 @@ public final class LargeFactoryRecipeAccess {
 
         boolean enabled() {
             var mods = ModList.get();
-            return mods == null || enabled(mods::isLoaded);
+            if (mods == null) return true;
+            if (!enabled(mods::isLoaded)) return false;
+            return switch (this) {
+                case CRYSTAL_INFUSER, PULSE_CENTRIFUGE, RESONATING_AGGREGATOR_FACTORY ->
+                        CrystalScienceRecipe.hasImplementation(this);
+                default -> true;
+            };
         }
     }
 }

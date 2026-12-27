@@ -29,7 +29,9 @@ import com.moakiee.ae2lt.util.RecipeSerializationHelper;
  *     <li>{@code catalyst}: optional. When absent, the catalyst slot must be empty;
  *         when present, the slot content must match the ingredient and have at least
  *         {@code catalystCount} items (the stack is <em>not</em> consumed).</li>
- *     <li>{@code output}: base per-cycle item output (final count = {@code output.count} × matrix multiplier).</li>
+ *     <li>{@code output}: base yield per parallel operation.</li>
+ *     <li>{@code requiresMatrix}: require a retained matrix instead of granting its output bonus.</li>
+ *     <li>{@code minProcessTicks}: optional minimum cycle length for the catalyzer.</li>
  *     <li>{@code energyPerCycle}: total energy (AE) consumed per cycle.</li>
  * </ul>
  *
@@ -51,6 +53,8 @@ public final class CrystalCatalyzerRecipe implements Recipe<CrystalCatalyzerReci
     private final LightningKey.Tier lightningTier;
     private final Mode mode;
     private final FluidStack fluidInput;
+    private final boolean requiresMatrix;
+    private final int minProcessTicks;
 
     public static FluidStack defaultFluidInput() {
         return new FluidStack(Fluids.WATER, DEFAULT_FLUID_PER_CYCLE_MB);
@@ -89,7 +93,17 @@ public final class CrystalCatalyzerRecipe implements Recipe<CrystalCatalyzerReci
             LightningKey.Tier lightningTier,
             Mode mode,
             FluidStack fluidInput) {
+        this(id, catalyst, catalystCount, output, energyPerCycle, lightningCost, lightningTier, mode, fluidInput, false, 0);
+    }
+
+    public CrystalCatalyzerRecipe(
+            ResourceLocation id, Optional<Ingredient> catalyst, int catalystCount, CrystalCatalyzerOutput output,
+            int energyPerCycle, int lightningCost, LightningKey.Tier lightningTier, Mode mode,
+            FluidStack fluidInput, boolean requiresMatrix, int minProcessTicks) {
         this.id = Objects.requireNonNull(id, "id");
+        this.requiresMatrix = requiresMatrix;
+        if (minProcessTicks < 0) throw new IllegalArgumentException("minProcessTicks must be non-negative");
+        this.minProcessTicks = minProcessTicks;
         this.catalyst = Objects.requireNonNull(catalyst, "catalyst");
         this.catalystCount = catalystCount;
         this.output = Objects.requireNonNull(output, "output");
@@ -149,6 +163,18 @@ public final class CrystalCatalyzerRecipe implements Recipe<CrystalCatalyzerReci
         return id;
     }
 
+    public boolean requiresMatrix() {
+        return requiresMatrix;
+    }
+
+    public int minProcessTicks() {
+        return minProcessTicks;
+    }
+
+    public int durationTicks() {
+        return Math.max(minProcessTicks, mode.getMinProcessTicks());
+    }
+
     public FluidStack fluidInput() {
         return fluidInput.copy();
     }
@@ -174,7 +200,7 @@ public final class CrystalCatalyzerRecipe implements Recipe<CrystalCatalyzerReci
 
     @Override
     public boolean matches(CrystalCatalyzerRecipeInput input, Level level) {
-        return catalystMatches(input.catalyst()) && fluidMatches(input.fluid());
+        return (!requiresMatrix || input.hasMatrix()) && catalystMatches(input.catalyst()) && fluidMatches(input.fluid());
     }
 
     @Override
@@ -269,7 +295,8 @@ public final class CrystalCatalyzerRecipe implements Recipe<CrystalCatalyzerReci
                     lightningCost,
                     lightningTier,
                     mode, json.has("inputFluid")
-                            ? parseFluid(GsonHelper.getAsJsonObject(json, "inputFluid")) : defaultFluidInput());
+                            ? parseFluid(GsonHelper.getAsJsonObject(json, "inputFluid")) : defaultFluidInput(),
+                    GsonHelper.getAsBoolean(json, "requiresMatrix", false), GsonHelper.getAsInt(json, "minProcessTicks", 0));
         }
 
         @Override
@@ -285,7 +312,7 @@ public final class CrystalCatalyzerRecipe implements Recipe<CrystalCatalyzerReci
                     buffer.readInt(),
                     buffer.readInt(),
                     buffer.readEnum(LightningKey.Tier.class),
-                    buffer.readEnum(Mode.class), buffer.readFluidStack());
+                    buffer.readEnum(Mode.class), buffer.readFluidStack(), buffer.readBoolean(), buffer.readVarInt());
         }
 
         @Override
@@ -299,6 +326,8 @@ public final class CrystalCatalyzerRecipe implements Recipe<CrystalCatalyzerReci
             buffer.writeEnum(recipe.lightningTier());
             buffer.writeEnum(recipe.mode());
             buffer.writeFluidStack(recipe.fluidInput());
+            buffer.writeBoolean(recipe.requiresMatrix());
+            buffer.writeVarInt(recipe.minProcessTicks());
         }
     }
 }

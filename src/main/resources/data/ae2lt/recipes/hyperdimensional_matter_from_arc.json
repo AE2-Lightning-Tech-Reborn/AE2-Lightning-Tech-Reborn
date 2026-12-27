@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "A"
+  ],
+  "key": {
+    "A": {
+      "item": "ae2lt:celestial_singularity_core_block"
+    }
+  },
+  "result": {
+    "count": 4,
+    "item": "ae2lt:hyperdimensional_matter"
+  }
+}

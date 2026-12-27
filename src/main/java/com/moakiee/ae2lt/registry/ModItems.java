@@ -245,6 +245,12 @@ public final class ModItems {
 
     public static final RegistryObject<Item> HYPERDIMENSIONAL_TOPOLOGICAL_LATTICE =
             registerSimpleItem("hyperdimensional_topological_lattice", new Item.Properties());
+    public static final RegistryObject<Item> ORDERED_MATTER =
+            registerSimpleItem("ordered_matter", new Item.Properties());
+    public static final RegistryObject<Item> PROGRAMMABLE_MATTER =
+            registerSimpleItem("programmable_matter", new Item.Properties());
+    public static final RegistryObject<Item> HYPERDIMENSIONAL_MATTER =
+            registerSimpleItem("hyperdimensional_matter", new Item.Properties());
 
     public static final RegistryObject<FloatingMatterItem> FLOATING_MATTER = ITEMS.register(
             "floating_matter",

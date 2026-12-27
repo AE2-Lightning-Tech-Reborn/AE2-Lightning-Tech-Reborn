@@ -4,6 +4,12 @@
   "inputs": [
     {
       "ingredient": {
+        "item": "ae2lt:ordered_matter"
+      },
+      "count": 16
+    },
+    {
+      "ingredient": {
         "item": "ae2lt:large_overload_casing"
       },
       "count": 1
@@ -18,13 +24,7 @@
       "ingredient": {
         "item": "ae2lt:overload_processor"
       },
-      "count": 32
-    },
-    {
-      "ingredient": {
-        "item": "ae2lt:dense_topological_lattice"
-      },
-      "count": 2
+      "count": 16
     },
     {
       "ingredient": {

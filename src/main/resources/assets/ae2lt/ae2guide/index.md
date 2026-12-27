@@ -16,9 +16,9 @@ Main features:
 
 ## Progression
 
-1. **Before Quantum**, start with [arc processing](arc-processing/getting-started.md) or [topological lattices](machines/overload-processing-factory.md).
-2. **Quantum** equipment generally supports either route. Switch between them as needed.
-3. **Overload** requires both routes. You can obtain main cores and equipment before building a T3 factory.
+1. **Before Quantum**, start with [arc processing](arc-processing/getting-started.md) or [topological lattices](machines/overload-processing-factory.md); both routes produce [Ordered, Programmable, and Hyperdimensional Matter](materials/matter.md).
+2. **Quantum** assemblies share unified patterns consuming Ordered or Programmable Matter, so you can mix or switch supply lines without re-encoding patterns.
+3. **Overload** endgame assemblies still require both Hyperdimensional Topological Lattices and Celestial Singularity Core Blocks; you can obtain main cores and equipment before building a T3 factory.
 4. **Multidimensional** parts are available through Creative mode or custom modpacks.
 
 ## Table of Contents

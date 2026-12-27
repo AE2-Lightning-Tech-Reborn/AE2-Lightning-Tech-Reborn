@@ -15,7 +15,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 
 import com.moakiee.ae2lt.AE2LightningTech;
-import com.moakiee.ae2lt.blockentity.CrystalCatalyzerBlockEntity;
+import com.moakiee.ae2lt.integration.recipeviewer.CrystalCatalyzerDisplay;
+import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.client.gui.LargeStackCountRenderer;
 import com.moakiee.ae2lt.integration.jei.LargeStackJeiItemRenderer;
 import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.CrystalCatalyzerRecipe;
@@ -70,8 +71,6 @@ public class CrystalCatalyzerCategory implements IRecipeCategory<CrystalCatalyze
     private static final int PROCESS_OVERLAY_V = 18;
     private static final int PROCESS_OVERLAY_WIDTH = 35;
     private static final int PROCESS_OVERLAY_HEIGHT = 10;
-    private static final long PROCESS_CYCLE_MS_CRYSTAL = 1_000L;
-    private static final long PROCESS_CYCLE_MS_DUST = 2_000L;
 
     private static final int ENERGY_TEXT_Y = BACKGROUND_HEIGHT + 2;       // 64
     private static final int TIME_TEXT_Y = BACKGROUND_HEIGHT + 12;       // 74
@@ -122,7 +121,7 @@ public class CrystalCatalyzerCategory implements IRecipeCategory<CrystalCatalyze
                 .addIngredient(ForgeTypes.FLUID_STACK, fluid)
                 .addRichTooltipCallback((slotView, tooltip) -> {
                     tooltip.add(Component.translatable("jei.ae2lt.crystal_catalyzer.fluid_fixed", fluid.getAmount()));
-                    if (!recipe.isWaterRecipe() || recipe.mode() != Mode.CRYSTAL) {
+                    if (recipe.requiresMatrix() || !recipe.isWaterRecipe() || recipe.mode() != Mode.CRYSTAL) {
                         tooltip.add(Component.translatable("jei.ae2lt.crystal_catalyzer.normal_only"));
                     }
                 });
@@ -141,6 +140,11 @@ public class CrystalCatalyzerCategory implements IRecipeCategory<CrystalCatalyze
                     });
         });
 
+        if (recipe.requiresMatrix()) {
+            builder.addSlot(RecipeIngredientRole.CATALYST, 62, 40)
+                    .addItemStack(new ItemStack(ModItems.LIGHTNING_COLLAPSE_MATRIX.get()))
+                    .addRichTooltipCallback((slot, tooltip) -> tooltip.add(CrystalCatalyzerDisplay.matrix(recipe)));
+        }
         var baseOutput = recipe.getOutputTemplate();
         int baseCount = baseOutput.getCount();
         builder.addSlot(RecipeIngredientRole.OUTPUT, OUTPUT_X, OUTPUT_Y)
@@ -161,7 +165,7 @@ public class CrystalCatalyzerCategory implements IRecipeCategory<CrystalCatalyze
             double mouseX,
             double mouseY) {
         background.draw(guiGraphics);
-        drawProcessOverlay(guiGraphics, recipe.mode());
+        drawProcessOverlay(guiGraphics, recipe.durationTicks() * 50L);
 
         var font = Minecraft.getInstance().font;
 
@@ -171,10 +175,7 @@ public class CrystalCatalyzerCategory implements IRecipeCategory<CrystalCatalyze
         int energyX = (WIDTH - font.width(energyText)) / 2;
         guiGraphics.drawString(font, energyText, energyX, ENERGY_TEXT_Y, 0x404040, false);
 
-        String timeStr = recipe.mode() == Mode.CRYSTAL ? "1s" : "2s";
-        var timeText = Component.translatable(
-                "jei.ae2lt.crystal_catalyzer.time",
-                Component.translatable(recipe.mode().translationKey()), timeStr);
+        var timeText = CrystalCatalyzerDisplay.time(recipe);
         int timeX = (WIDTH - font.width(timeText)) / 2;
         guiGraphics.drawString(font, timeText, timeX, TIME_TEXT_Y, 0x404040, false);
 
@@ -187,15 +188,12 @@ public class CrystalCatalyzerCategory implements IRecipeCategory<CrystalCatalyze
         int lightningX = (WIDTH - font.width(lightningText)) / 2;
         guiGraphics.drawString(font, lightningText, lightningX, LIGHTNING_TEXT_Y, 0x404040, false);
 
-        var matrixText = Component.translatable(
-                "jei.ae2lt.crystal_catalyzer.matrix_note",
-                CrystalCatalyzerBlockEntity.MATRIX_OUTPUT_MULTIPLIER);
+        var matrixText = CrystalCatalyzerDisplay.matrix(recipe);
         int matrixX = (WIDTH - font.width(matrixText)) / 2;
         guiGraphics.drawString(font, matrixText, matrixX, MATRIX_TEXT_Y, 0x404040, false);
     }
 
-    private void drawProcessOverlay(GuiGraphics guiGraphics, Mode mode) {
-        long cycleMs = mode == Mode.CRYSTAL ? PROCESS_CYCLE_MS_CRYSTAL : PROCESS_CYCLE_MS_DUST;
+    private void drawProcessOverlay(GuiGraphics guiGraphics, long cycleMs) {
         long elapsed = Util.getMillis() % cycleMs;
         double progress = elapsed / (double) cycleMs;
         int width = Mth.clamp((int) Math.ceil(progress * PROCESS_OVERLAY_WIDTH), 0, PROCESS_OVERLAY_WIDTH);

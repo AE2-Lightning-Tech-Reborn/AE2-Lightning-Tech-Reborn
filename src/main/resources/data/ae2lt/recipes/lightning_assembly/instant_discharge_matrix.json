@@ -6,25 +6,25 @@
       "ingredient": {
         "item": "ae2lt:arc_discharger"
       },
-      "count": 1
+      "count": 2
     },
     {
       "ingredient": {
-        "item": "ae2lt:entangled_topological_lattice"
+        "item": "ae2lt:programmable_matter"
       },
-      "count": 2
+      "count": 1
     },
     {
       "ingredient": {
         "item": "ae2lt:ultimate_overload_core"
       },
-      "count": 4
+      "count": 8
     },
     {
       "ingredient": {
         "item": "ae2:dense_energy_cell"
       },
-      "count": 8
+      "count": 16
     }
   ],
   "result": {

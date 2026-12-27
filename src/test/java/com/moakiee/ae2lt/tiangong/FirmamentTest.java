@@ -100,9 +100,10 @@ final class FirmamentTest {
             }
             totals.merge(item, input.get("count").getAsInt() * 16, Integer::sum);
         }
-        assertEquals(Map.of("apotheosis:mythic_material", 512, "apotheosis:gem_fused_slate", 256,
-                "apotheosis:sigil_of_enhancement", 256, "ae2lt:firmament_superconducting_wire", 256,
-                "ae2lt:lightning_collapse_matrix", 64, "apotheosis:gem", 16, "ae2lt:entangled_topological_lattice", 32), totals);
+        assertEquals(Map.of("ae2lt:programmable_matter", 64, "apotheosis:mythic_material", 64,
+                "apotheosis:gem_fused_slate", 64, "apotheosis:sigil_of_enhancement", 64,
+                "ae2lt:firmament_superconducting_wire", 64, "ae2lt:lightning_collapse_matrix", 32,
+                "apotheosis:gem", 16), totals);
         assertEquals("ae2lt:firmament_marrow", data.getAsJsonObject("result").get("id").getAsString());
         assertEquals(4, data.getAsJsonObject("result").get("count").getAsInt());
     }

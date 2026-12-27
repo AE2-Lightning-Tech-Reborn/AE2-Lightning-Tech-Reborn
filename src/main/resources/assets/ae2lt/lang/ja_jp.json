@@ -1665,5 +1665,13 @@
   "ae2lt.phase.magnet.copy_up": "回収にコピー ↑",
   "ae2lt.phase.magnet.swap": "リストを交換",
   "ae2lt.phase.magnet.copy_hint": "コピーは宛先を上書きします。コピーと交換はスロットのみで、許可・拒否設定は変更しません。",
-  "ae2lt.phase.magnet.instructions": "持ち物の見本を選び、枠をクリック。右クリックで消去。アイテムは消費しません。"
+  "ae2lt.phase.magnet.instructions": "持ち物の見本を選び、枠をクリック。右クリックで消去。アイテムは消費しません。",
+  "item.ae2lt.ordered_matter": "秩序物質",
+  "item.ae2lt.programmable_matter": "プログラマブル物質",
+  "item.ae2lt.hyperdimensional_matter": "超次元物質",
+  "jei.ae2lt.crystal_catalyzer.matrix_required": "マトリクス必須",
+  "jei.ae2lt.crystal_catalyzer.matrix_note": "マトリクス装着時 ×%s",
+  "item.ae2lt.large_factory_crystal_infuser_process_core": "結晶注入工程コア",
+  "item.ae2lt.large_factory_pulse_centrifuge_process_core": "パルス遠心分離工程コア",
+  "item.ae2lt.large_factory_resonating_aggregator_factory_process_core": "共振クリスタル凝集工程コア"
 }

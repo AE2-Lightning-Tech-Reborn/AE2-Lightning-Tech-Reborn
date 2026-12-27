@@ -1,8 +1,7 @@
 package com.moakiee.ae2lt.integration.emi;
 
-import static com.moakiee.ae2lt.integration.RecipeEnergyFormat.compactEnergy;
-
-import com.moakiee.ae2lt.blockentity.CrystalCatalyzerBlockEntity;
+import com.moakiee.ae2lt.integration.recipeviewer.CrystalCatalyzerDisplay;
+import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.CrystalCatalyzerRecipe;
 import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.Mode;
 import dev.emi.emi.api.stack.EmiStack;
@@ -25,6 +24,7 @@ final class EmiCrystalCatalyzerRecipe extends EmiBackedRecipe<CrystalCatalyzerRe
         inputs.add(fluid);
         recipe.catalyst().ifPresent(catalyst ->
                 inputs.add(EmiRecipeWidgets.ingredient(catalyst, recipe.catalystCount())));
+        if (recipe.requiresMatrix()) catalysts.add(EmiStack.of(ModItems.LIGHTNING_COLLAPSE_MATRIX.get()));
         outputs.add(EmiStack.of(recipe.getOutputTemplate()));
     }
 
@@ -37,7 +37,7 @@ final class EmiCrystalCatalyzerRecipe extends EmiBackedRecipe<CrystalCatalyzerRe
                 .appendTooltip(Component.translatable(
                         "jei.ae2lt.crystal_catalyzer.fluid_fixed",
                         fluidInput.getAmount()));
-        if (!recipe.isWaterRecipe() || recipe.mode() != Mode.CRYSTAL) {
+        if (recipe.requiresMatrix() || !recipe.isWaterRecipe() || recipe.mode() != Mode.CRYSTAL) {
             fluidSlot.appendTooltip(Component.translatable("jei.ae2lt.crystal_catalyzer.normal_only"));
         }
 
@@ -51,7 +51,10 @@ final class EmiCrystalCatalyzerRecipe extends EmiBackedRecipe<CrystalCatalyzerRe
                             perInstance));
         }
 
-        int matrixMultiplier = CrystalCatalyzerBlockEntity.MATRIX_OUTPUT_MULTIPLIER;
+        if (recipe.requiresMatrix()) {
+            EmiRecipeWidgets.addSlot(widgets, catalysts.get(0), 62, 40).drawBack(false).catalyst(true)
+                    .appendTooltip(CrystalCatalyzerDisplay.matrix(recipe));
+        }
         EmiRecipeWidgets.addLargeStackSlot(widgets, outputs.get(0), 95, 16)
                 .drawBack(false)
                 .recipeContext(this)
@@ -66,7 +69,7 @@ final class EmiCrystalCatalyzerRecipe extends EmiBackedRecipe<CrystalCatalyzerRe
                 10,
                 176,
                 18,
-                recipe.mode() == Mode.CRYSTAL ? 1_000 : 2_000,
+                (int) Math.min(Integer.MAX_VALUE, recipe.durationTicks() * 50L),
                 true,
                 false,
                 false);
@@ -80,15 +83,12 @@ final class EmiCrystalCatalyzerRecipe extends EmiBackedRecipe<CrystalCatalyzerRe
                 widgets,
                 Component.translatable(
                         "jei.ae2lt.crystal_catalyzer.energy",
-                        compactEnergy(recipe.energyPerCycle())),
+                        com.moakiee.ae2lt.integration.RecipeEnergyFormat.compactEnergy(recipe.energyPerCycle())),
                 firstLineY,
                 compactText);
         statusText(
                 widgets,
-                Component.translatable(
-                        "jei.ae2lt.crystal_catalyzer.time",
-                        Component.translatable(recipe.mode().translationKey()),
-                        recipe.mode() == Mode.CRYSTAL ? "1s" : "2s"),
+                CrystalCatalyzerDisplay.time(recipe),
                 firstLineY + lineSpacing,
                 compactText);
         statusText(
@@ -101,9 +101,7 @@ final class EmiCrystalCatalyzerRecipe extends EmiBackedRecipe<CrystalCatalyzerRe
                 compactText);
         statusText(
                 widgets,
-                Component.translatable(
-                        "jei.ae2lt.crystal_catalyzer.matrix_note",
-                        matrixMultiplier),
+                CrystalCatalyzerDisplay.matrix(recipe),
                 firstLineY + lineSpacing * 3,
                 compactText);
     }

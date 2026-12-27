@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA"
+  ],
+  "key": {
+    "A": {
+      "item": "ae2lt:phase_core_block"
+    },
+    "B": {
+      "item": "ae2lt:firmament_arc_core_block"
+    }
+  },
+  "result": {
+    "count": 4,
+    "item": "ae2lt:programmable_matter"
+  }
+}

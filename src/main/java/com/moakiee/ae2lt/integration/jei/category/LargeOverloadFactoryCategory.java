@@ -131,6 +131,13 @@ public final class LargeOverloadFactoryCategory implements IRecipeCategory<Large
         return icon;
     }
 
+    // A full resonating aggregator grid can still require a fluid. Keep it visible and
+    // transferable as an input in the unused upper slot, separate from the process core.
+    private static boolean hasOverflowFluid(LargeFactoryDisplayRecipe recipe) {
+        return recipe.catalysts().isEmpty() && recipe.inputs().size() == MAX_VISIBLE_INPUTS + 1
+                && recipe.inputs().get(recipe.inputs().size() - 1).keys().get(0) instanceof AEFluidKey;
+    }
+
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, LargeFactoryDisplayRecipe recipe, IFocusGroup focuses) {
         var inputs = recipe.inputs();
@@ -140,6 +147,9 @@ public final class LargeOverloadFactoryCategory implements IRecipeCategory<Large
                 int x = INPUT_START_X + (i % 3) * SLOT_SPACING;
                 int y = INPUT_START_Y + (i / 3) * SLOT_SPACING;
                 var slot = builder.addSlot(RecipeIngredientRole.INPUT, x, y);
+                populateVisibleSlot(slot, input.keys(), input.amount());
+            } else if (hasOverflowFluid(recipe)) {
+                var slot = builder.addSlot(RecipeIngredientRole.INPUT, CATALYST_SLOT_X, CATALYST_SLOT_Y);
                 populateVisibleSlot(slot, input.keys(), input.amount());
             } else {
                 var hidden = builder.addInvisibleIngredients(RecipeIngredientRole.INPUT);
@@ -408,7 +418,7 @@ public final class LargeOverloadFactoryCategory implements IRecipeCategory<Large
         guiGraphics.blit(TEXTURE, 0, 0, 0, 0, WIDTH, HEIGHT, TEXTURE_SIZE, TEXTURE_SIZE);
 
         // Optional hanging slots & single/multi output frames.
-        if (!recipe.catalysts().isEmpty()) {
+        if (!recipe.catalysts().isEmpty() || hasOverflowFluid(recipe)) {
             guiGraphics.blit(TEXTURE, CATALYST_FRAME_X, CATALYST_FRAME_Y, 176, 43, 22, 27, TEXTURE_SIZE, TEXTURE_SIZE);
         }
         if (!recipe.requiredCore().isEmpty()) {
@@ -434,7 +444,7 @@ public final class LargeOverloadFactoryCategory implements IRecipeCategory<Large
         var style = AE2GuiPalette.common();
         int textColor = style.getColor(PaletteColor.DEFAULT_TEXT_COLOR).toARGB();
         int badgeColor = AE2GuiPalette.accent(style, 0xFF2A5B84);
-        if (recipe.inputs().size() > MAX_VISIBLE_INPUTS) {
+        if (recipe.inputs().size() > MAX_VISIBLE_INPUTS && !hasOverflowFluid(recipe)) {
             String badge = "+" + (recipe.inputs().size() - MAX_VISIBLE_INPUTS);
             guiGraphics.drawString(font, badge, 66, 52, badgeColor, false);
         }
@@ -458,7 +468,7 @@ public final class LargeOverloadFactoryCategory implements IRecipeCategory<Large
             IRecipeSlotsView recipeSlotsView,
             double mouseX,
             double mouseY) {
-        if (recipe.inputs().size() > MAX_VISIBLE_INPUTS && mouseX >= 64 && mouseX <= 81 && mouseY >= 49 && mouseY <= 62) {
+        if (recipe.inputs().size() > MAX_VISIBLE_INPUTS && !hasOverflowFluid(recipe) && mouseX >= 64 && mouseX <= 81 && mouseY >= 49 && mouseY <= 62) {
             tooltip.add(Component.translatable("jei.ae2lt.large_overload_factory.extra_inputs",
                     recipe.inputs().size() - MAX_VISIBLE_INPUTS).withStyle(ChatFormatting.AQUA));
             for (int i = MAX_VISIBLE_INPUTS; i < recipe.inputs().size(); i++) {

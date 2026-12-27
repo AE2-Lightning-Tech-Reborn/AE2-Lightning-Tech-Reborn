@@ -52,6 +52,11 @@ public sealed interface CrystalCatalyzerOutput
 
     static CrystalCatalyzerOutput fromJson(JsonObject json) {
         if (json.has("harvestBlock")) {
+            if (json.has("harvestMultiplier")) {
+                if (json.has("count")) throw new com.google.gson.JsonSyntaxException("Conflicting harvest counts");
+                return CrystalHarvestOutput.scaled(new ResourceLocation(GsonHelper.getAsString(json, "harvestBlock")),
+                        GsonHelper.getAsInt(json, "harvestMultiplier"));
+            }
             return new CrystalHarvestOutput(new ResourceLocation(GsonHelper.getAsString(json, "harvestBlock")),
                     GsonHelper.getAsInt(json, "count", 1));
         }

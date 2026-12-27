@@ -303,6 +303,9 @@ public class AE2LightningTech {
                         acceptCreative(output, ModItems.DENSE_TOPOLOGICAL_LATTICE);
                         acceptCreative(output, ModItems.ENTANGLED_TOPOLOGICAL_LATTICE);
                         acceptCreative(output, ModItems.HYPERDIMENSIONAL_TOPOLOGICAL_LATTICE);
+                        acceptCreative(output, ModItems.ORDERED_MATTER);
+                        acceptCreative(output, ModItems.PROGRAMMABLE_MATTER);
+                        acceptCreative(output, ModItems.HYPERDIMENSIONAL_MATTER);
                         acceptCreative(output, ModItems.LIGHTNING_COLLAPSE_MATRIX);
                         acceptCreative(output, ModItems.FLOATING_MATTER);
 

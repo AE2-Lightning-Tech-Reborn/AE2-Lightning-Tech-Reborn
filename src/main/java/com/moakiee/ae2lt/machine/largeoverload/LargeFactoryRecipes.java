@@ -241,24 +241,13 @@ public final class LargeFactoryRecipes {
             }
             outputs = outputs(List.of(recipe.itemOutput()), recipe.fluidOutput());
             energy = aeEnergyToFE(recipe.energy(), true);
+        } else if (process.type().getNamespace().equals("ae2cs")) {
+            var recipe = CrystalScienceRecipe.read(process, r);
+            for (var input : recipe.inputs()) inputs.add(sized(input));
+            outputs = outputs(recipe.outputs(), recipe.fluidOutput());
+            energy = aeEnergyToFE(recipe.energyAE(), false);
         } else {
-            String expected = switch (process) {
-                case CRYSTAL_AGGREGATOR -> "io.github.lounode.ae2cs.common.recipe.crystal_aggregator.CrystalAggregatorRecipe";
-                case CRYSTAL_PULVERIZER -> "io.github.lounode.ae2cs.common.recipe.crystal_pulverizer.CrystalPulverizerRecipe";
-                default -> "";
-            };
-            if (!r.getClass().getName().equals(expected)) {
-                throw new IllegalArgumentException("unrecognized recipe implementation");
-            }
-            if (process == CRYSTAL_PULVERIZER) {
-                inputs.add(sized(call(r, "input")));
-            } else {
-                for (Object value : (List<?>) call(r, "required")) {
-                    inputs.add(sized(value));
-                }
-            }
-            outputs = outputs(List.of((ItemStack) call(r, "result")), FluidStack.EMPTY);
-            energy = aeEnergyToFE(((Number) call(r, "energyCost")).longValue(), false);
+            return null;
         }
         if (inputs.isEmpty() || outputs.isEmpty()) {
             return null;

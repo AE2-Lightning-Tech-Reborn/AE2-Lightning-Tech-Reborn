@@ -5,7 +5,6 @@ import java.util.EnumSet;
 import java.util.List;
 
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -58,6 +57,8 @@ public class CrystalCatalyzerMenu extends RedstoneMachineMenu<CrystalCatalyzerBl
     public long extremeHighVoltageAvailable;
     @GuiSync(32)
     public int processingTicksSpent;
+    @GuiSync(33)
+    public int minimumProcessTicks;
 
     private static final RelativeSide[] OUTPUT_SIDES = RelativeSide.values();
 
@@ -111,6 +112,7 @@ public class CrystalCatalyzerMenu extends RedstoneMachineMenu<CrystalCatalyzerBl
             highVoltageAvailable = host.getAvailableHighVoltage();
             extremeHighVoltageAvailable = host.getAvailableExtremeHighVoltage();
             processingTicksSpent = host.getProcessingTicksSpent();
+            minimumProcessTicks = host.getMinimumProcessTicks();
         }
         super.broadcastChanges();
     }
@@ -195,12 +197,9 @@ public class CrystalCatalyzerMenu extends RedstoneMachineMenu<CrystalCatalyzerBl
     }
 
     public double getProgress() {
-        int fixedTicks = getSettings().fixedProcessTicks();
-        if (getSettings().energyFree() && fixedTicks > 0) {
-            return Math.min(1.0D, (double) processingTicksSpent
-                    / (double) fixedTicks);
-        }
-        return totalEnergy <= 0L ? 0.0D : Math.min(1.0D, (double) consumedEnergy / (double) totalEnergy);
+        double timeProgress = Math.min(1.0D, (double) processingTicksSpent / Math.max(1, minimumProcessTicks));
+        if (getSettings().energyFree()) return timeProgress;
+        return totalEnergy <= 0L ? 0.0D : Math.min(timeProgress, (double) consumedEnergy / totalEnergy);
     }
 
     public FluidStack getFluid() {

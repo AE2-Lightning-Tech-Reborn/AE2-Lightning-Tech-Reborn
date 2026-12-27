@@ -13,97 +13,22 @@ item_ids:
   <BlockImage id="ae2lt:crystal_catalyzer" scale="4" />
 </Row>
 
-The **Crystal Catalyzer** continuously duplicates crystals or crystal dust using fluid and power without consuming the catalyst; late-game setups can also run catalysis via a [Large Overload Processing Factory](large-overload-factory.md)'s Crystal Hatch.
+Insert a catalyst, select **Crystal** or **Dust** mode, and supply the fluid, FE and Lightning the recipe requires. Catalysts are reusable and also work in the Crystal Hatch of a [Large Overload Processing Factory](large-overload-factory.md).
 
-## Slots and Capacity
+## Capacity and Output
 
-| Slot | Capacity | Notes |
-|------|----------|-------|
-| Catalyst slot | 256 (normal) | Holds the item required by the current mode; the item is **not consumed** during processing |
-| Matrix slot | 1 | Optional Lightning Collapse Matrix for a yield bonus |
-| Output slot | 16,384 | Processed output; written by the machine only, no external input accepted |
-| Fluid slot | 16,000 mB | Accepts the recipe fluid through pipes or containers; built-in recipes consume 1,000 mB per cycle |
-| FE Buffer | 1,000,000 FE | Built-in energy buffer |
+| Catalyst Slot | Output Slot | Fluid Tank | Energy Buffer |
+|---------------|-------------|------------|---------------|
+| 256 | 16,384 | 16,000 mB | 1,000,000 FE |
 
-## Operating Modes
+Each set of catalysts runs one batch in parallel without increasing fluid or Lightning costs. Output capacity limits the batch count. Processing pauses if the output won’t fit.
 
-| Mode | Purpose | Processing Time | Example inputs | Example outputs |
-|------|---------|-----------------|----------------|-----------------|
-| Crystal Mode | Extract crystals from matching crystal blocks | 1 second | Certus Quartz Block, Fluix Block, Overload Crystal Block | Certus Quartz Crystal, Fluix Crystal, Overload Crystal |
-| Dust Mode | Extract crystal dust from matching crystal blocks | 2 seconds | Certus Quartz Block, Fluix Block, Overload Crystal Block | Certus Quartz Dust, Fluix Dust, Overload Crystal Dust |
+Install a <ItemLink id="ae2lt:lightning_collapse_matrix" /> for **8×** output. Recipes that require the matrix get no bonus and pause if you remove it.
 
-Both modes share the same catalyst slot, fluid slot, and output slot. The item in the catalyst slot is used for recipe matching and parallel count calculation, but it is not consumed.
+## Automation
 
-## Operating Flow
+Choose an output side and enable auto-eject. Install a <ItemLink id="ae2:redstone_card" /> to ignore redstone or run with or without a signal. A redstone pause preserves progress and keeps auto-eject active.
 
-1. Select Crystal Mode or Dust Mode with the left-side mode button
-2. Feed the fluid shown in JEI/EMI into the fluid slot through pipes or containers
-3. Put an item matching the selected mode into the catalyst slot
-4. Supply FE to the normal machine
-5. Connect the normal machine to an ME network with lightning storage
-6. Once a recipe matches, the machine processes automatically
-7. Finished output goes into the output slot
-
-## Special Crystal Fluids
-
-These optional integrations run in Crystal Mode, with 100,000 FE and 1 High Voltage Lightning per cycle. The catalyst is retained; each recipe has a base output of one item.
-
-| Crystal | Retained catalyst | Fluid per cycle |
-|---------|-------------------|-----------------|
-| Oritech Fluxite | Block of Fluxite | 1 B Strange Matter |
-| Oritech Uranite Crystal | Uranite Crystal | 1 B Mineral Slurry |
-| Just Dire Things Time Crystal | Time Crystal Block | 1 B Time Fluid |
-
-These recipes load only with their corresponding mod. Existing water recipes retain their costs.
-
-The amethyst, flawless Certus Quartz, flawless Overload Crystal and compatible Neo ECO budding recipes follow the mature cluster's actual harvest product, including datapack loot changes and Forge global loot modifiers. Their base quantities and costs stay the same. Empty or ambiguous harvests disable the recipe until a valid single product is available.
-
-## AE2 Crystal Science Mother Rocks
-
-With an AE2CS version that includes mother rocks, Crystal Mode also supports all 11 families: Nether Quartz, Energized Certus Quartz, Ender Quartz, Energized Fluix, Fluix, Redstone, Resonating, Quantum, Link, Meteor, and Entro.
-
-The mother rock is retained as the catalyst. Products match the corresponding mature clusters: the first ten yield AE2CS purified crystals, while Entro yields the ExtendedAE Entro Crystal and requires ExtendedAE. Each normal cycle uses 1 B water, 100,000 FE and 1 High Voltage Lightning, with a base output of eight items and the usual parallel and matrix bonuses. With a matrix, 256 mother rocks produce 16,384 crystals per second. The normal variant's output slot holds 16,384 items.
-
-## Lightning Consumption
-
-The normal Crystal Catalyzer consumes lightning from the ME network each time it completes an operation. The type (High Voltage or Extreme High Voltage) and amount of lightning required are defined per recipe.
-
-If the network does not have enough lightning when the operation is ready to complete, the machine will pause and wait until lightning becomes available. No fluid or FE is wasted during this wait.
-
-## Parallel Output and Fluid
-
-Each built-in recipe consumes **1,000 mB of its specified fluid per cycle**. Parallel output and the matrix bonus do not increase this cost. With 256 catalysts and a matrix, a base-output-one recipe produces 2,048 items for the same bucket of fluid.
-
-For the normal machine, parallel count is slot amount / recipe required amount. Recipes with a base output of one item require 1 matching block each, so inserting 64 valid blocks makes the machine calculate 64 parallel outputs per operation.
-
-The parallel count is locked when processing starts. Adding or removing items from the catalyst slot during processing will not change the already locked output for that operation.
-
-## Lightning Collapse Matrix Bonus
-
-<ItemImage id="ae2lt:lightning_collapse_matrix" scale="2" float="left" />
-
-With a **Lightning Collapse Matrix** installed in the matrix slot, the normal Crystal Catalyzer's per-operation output is increased to **8×**. The matrix is not consumed during processing.
-
-Final output = base output × parallel count × matrix multiplier.
-
-## Notes
-
-* The Crystal Catalyzer is powered by **external FE** on its sides, not by AE from the ME network
-* Lightning is consumed from the **ME network storage**, so the machine must be connected to a network with lightning available
-* The machine itself is also an ME network device — connecting it to the network lets you feed it through AE2 Interfaces or Pattern Providers
-* Supports Auto Export; output sides can be configured in the GUI
-* The Crystal Catalyzer **does not** support Speed Cards
-* Crystal Mode completes in **1 second** minimum; Dust Mode completes in **2 seconds** minimum
-
-## Redstone Control
-
-The upgrade panel accepts one AE2 Redstone Card. With the card installed, the toolbar button cycles through **Ignore Redstone**, **Active with Signal**, and **Active without Signal**. Without a card, automatic operation is unchanged. Pulse mode is not supported.
-
-- To limit output stock, configure an ME Level Emitter to signal when the output reaches its stop condition, and select Active without Signal on the machine.
-- To preserve input stock, monitor the consumed resource, signal while enough remains, and select Active with Signal.
-
-A redstone stop preserves the current recipe and paid progress, pausing processing energy, material consumption and new output. Processing resumes when allowed. Automation can still remove existing items. The emitter measures only its own ME network inventory; export catalyzer products into that network for output-stock control.
-
-This is a signal gate: one output batch, one input debit or concurrent machines can cross a threshold. Leave room for a full operation when protecting an input reserve, and reduce batch size when a tighter output limit is needed.
-
-The catalyzer continues auto-exporting completed products while paused. This upgrade slot applies to the normal Crystal Catalyzer.
+<OptionalSection modId="appflux">
+The Catalyzer can draw FE automatically from a connected ME network.
+</OptionalSection>

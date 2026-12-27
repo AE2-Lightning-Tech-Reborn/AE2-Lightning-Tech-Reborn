@@ -16,21 +16,19 @@ final class CelestweaveAdvancedModuleRecipeContractTest {
             Path.of("src/main/resources/data/ae2lt/recipes/lightning_assembly");
 
     @Test
-    void phaseShieldRequiresTwelveEntangledTopologicalLattices() throws Exception {
+    void phaseShieldRequiresTwelveProgrammableMatterAndSixMatrices() throws Exception {
         JsonObject recipe = JsonParser.parseString(Files.readString(
                 LIGHTNING_ASSEMBLY_RECIPES.resolve("module_phase_shield.json")))
                 .getAsJsonObject();
 
-        int latticeCount = 0;
-        for (var element : recipe.getAsJsonArray("inputs")) {
-            JsonObject input = element.getAsJsonObject();
-            if ("ae2lt:entangled_topological_lattice".equals(
-                    input.getAsJsonObject("ingredient").get("item").getAsString())) {
-                latticeCount += input.get("count").getAsInt();
-            }
+        var inputs = new HashMap<String, Integer>();
+        for (var entry : recipe.getAsJsonArray("inputs")) {
+            var input = entry.getAsJsonObject();
+            inputs.put(input.getAsJsonObject("ingredient").get("item").getAsString(), input.get("count").getAsInt());
         }
 
-        assertEquals(12, latticeCount);
+        assertEquals(12, inputs.get("ae2lt:programmable_matter"));
+        assertEquals(6, inputs.get("ae2lt:lightning_collapse_matrix"));
     }
 
     @Test

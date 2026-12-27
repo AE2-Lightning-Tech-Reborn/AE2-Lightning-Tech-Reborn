@@ -432,18 +432,14 @@ public class CrystalCatalyzerBlockEntity extends AENetworkBlockEntity
      * the whole processing cycle.
      */
     private int getCurrentOutputMultiplier(CrystalCatalyzerRecipeCandidate candidate) {
-        int matrix = getCatalyzerSettings().scaleOutput() && inventory.hasLightningCollapseMatrix()
-                ? MATRIX_OUTPUT_MULTIPLIER : 1;
-        int parallel = computeParallel(candidate);
+        int matrix = candidate.recipe().requiresMatrix() ? 1 : getCurrentOutputMultiplier();
+        int parallel = computeParallel(candidate, matrix);
         long multiplier = (long) Math.max(1, parallel) * matrix;
         return (int) Math.min(multiplier, Integer.MAX_VALUE);
     }
 
-    private int computeParallel(CrystalCatalyzerRecipeCandidate candidate) {
+    private int computeParallel(CrystalCatalyzerRecipeCandidate candidate, int matrix) {
         if (!getCatalyzerSettings().scaleOutput()) {
-            return 1;
-        }
-        if (candidate == null) {
             return 1;
         }
         var recipe = candidate.recipe();
@@ -452,7 +448,6 @@ public class CrystalCatalyzerBlockEntity extends AENetworkBlockEntity
             return 1;
         }
         int amount = inventory.getStackInSlot(CrystalCatalyzerInventory.SLOT_CATALYST).getCount();
-        int matrix = inventory.hasLightningCollapseMatrix() ? MATRIX_OUTPUT_MULTIPLIER : 1;
         long outputPerParallel = (long) recipe.getOutputTemplate().getCount() * matrix;
         int capacityParallel = outputPerParallel > 0
                 ? (int) (inventory.getSlotLimit(CrystalCatalyzerInventory.SLOT_OUTPUT) / outputPerParallel)
@@ -518,6 +513,12 @@ public class CrystalCatalyzerBlockEntity extends AENetworkBlockEntity
         return processingTicksSpent;
     }
 
+    public int getMinimumProcessTicks() {
+        int fixed = getCatalyzerSettings().fixedProcessTicks();
+        if (fixed > 0) return fixed;
+        return Math.max(getMode().getMinProcessTicks(), lockedRecipe == null ? 0 : lockedRecipe.minProcessTicks());
+    }
+
     public double getProgress() {
         if (lockedRecipe == null) {
             return 0.0D;
@@ -526,7 +527,8 @@ public class CrystalCatalyzerBlockEntity extends AENetworkBlockEntity
             return Math.min(1.0D,
                     (double) processingTicksSpent / getMinimumProcessTicks());
         }
-        return Math.min(1.0D, (double) consumedEnergy / (double) lockedRecipe.totalEnergy());
+        return Math.min((double) consumedEnergy / lockedRecipe.totalEnergy(),
+                Math.min(1.0D, (double) processingTicksSpent / getMinimumProcessTicks()));
     }
 
     private void addConsumedEnergy(long amount) {
@@ -552,10 +554,6 @@ public class CrystalCatalyzerBlockEntity extends AENetworkBlockEntity
         markForUpdate();
     }
 
-    public int getMinimumProcessTicks() {
-        int fixedTicks = getCatalyzerSettings().fixedProcessTicks();
-        return fixedTicks > 0 ? fixedTicks : getMode().getMinProcessTicks();
-    }
 
     @Override
     public void resetProgressState() {
@@ -667,8 +665,8 @@ public class CrystalCatalyzerBlockEntity extends AENetworkBlockEntity
             return false;
         }
 
-        if (!lockedRecipe.matchesFluidInput(candidate.recipe())
-                || !lockedRecipe.matchesHarvestOutput(candidate.recipe())
+        if (!lockedRecipe.matchesRequirements(candidate.recipe())
+                || (lockedRecipe.requiresMatrix() && !inventory.hasLightningCollapseMatrix())
                 || (getCatalyzerSettings().waterOnly() && !candidate.recipe().isWaterRecipe())) {
             return false;
         }

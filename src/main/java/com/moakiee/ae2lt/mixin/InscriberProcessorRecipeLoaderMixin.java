@@ -27,5 +27,6 @@ public abstract class InscriberProcessorRecipeLoaderMixin {
     private void ae2lt$deriveBeforeRecipeScripts(Map<ResourceLocation, JsonElement> recipes,
             ResourceManager resources, ProfilerFiller profiler, CallbackInfo ci) {
         InscriberProcessorRecipeLoader.addRecipes(recipes, context);
+        com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.BuddingCrystalRecipeLoader.addRecipes(recipes, context);
     }
 }

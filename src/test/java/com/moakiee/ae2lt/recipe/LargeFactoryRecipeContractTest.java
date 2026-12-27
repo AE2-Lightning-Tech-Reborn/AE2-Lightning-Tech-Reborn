@@ -38,7 +38,7 @@ final class LargeFactoryRecipeContractTest {
     void processingCoreCostsAndDependencies() throws IOException {
         int[] energy = {96, 128, 256};
         int[] bolts = {1024, 2048, 16384};
-        int[] matrices = {16, 64, 96};
+        int[] matrices = {10, 64, 96};
         for (int i = 0; i < 3; i++) {
             String name = "large_overload_core_t" + (i + 1);
             var recipe = read("lightning_assembly/" + name);
@@ -49,8 +49,8 @@ final class LargeFactoryRecipeContractTest {
             var items = inputs(recipe);
             assertEquals(matrices[i], items.get("ae2lt:lightning_collapse_matrix"));
             if (i == 0) {
-                assertEquals(16, items.get("ae2lt:overload_processing_factory"));
-                assertEquals(6, items.get("ae2lt:entangled_topological_lattice"));
+                assertEquals(8, items.get("ae2lt:overload_processing_factory"));
+                assertEquals(8, items.get("ae2lt:programmable_matter"));
                 continue;
             }
             assertEquals(2, items.get("ae2lt:large_overload_core_t" + i));
@@ -64,19 +64,20 @@ final class LargeFactoryRecipeContractTest {
             } else {
                 assertEquals(16, items.get("ae2lt:celestial_singularity_core_block"));
                 assertEquals(2, items.get("ae2lt:hyperdimensional_topological_lattice"));
+                assertEquals(16, items.get("ae2lt:programmable_matter"));
             }
         }
     }
 
     @Test
     void processCoresRequireBothRoutesAndOnlyTheirOwnAddon() throws IOException {
-        // 1.20.1 omits crystal_assembler (ExtendedAE Crystal Assembler does not exist on 1.20.1).
-        var mods = Map.of(
-                "integrated_workstation", "neoecoae",
-                "crystal_aggregator", "ae2cs",
-                "crystal_pulverizer", "ae2cs");
+        var mods = Map.of("integrated_workstation", "neoecoae",
+                "crystal_aggregator", "ae2cs", "crystal_pulverizer", "ae2cs",
+                "crystal_infuser", "ae2cs", "pulse_centrifuge", "ae2cs", "resonating_aggregator_factory", "ae2cs");
+        var versioned = Set.of("crystal_infuser", "pulse_centrifuge", "resonating_aggregator_factory");
         for (String kind : List.of("simulation", "assembly", "catalyzer", "integrated_workstation",
-                "crystal_aggregator", "crystal_pulverizer")) {
+                "crystal_aggregator", "crystal_pulverizer",
+                "crystal_infuser", "pulse_centrifuge", "resonating_aggregator_factory")) {
             String name = "large_factory_" + kind + "_process_core";
             var recipe = read("lightning_assembly/" + name);
             var items = inputs(recipe);
@@ -85,7 +86,14 @@ final class LargeFactoryRecipeContractTest {
             assertEquals(mods.containsKey(kind), recipe.has("conditions"));
             if (mods.containsKey(kind)) {
                 var conditions = recipe.getAsJsonArray("conditions");
-                assertEquals(1, conditions.size());
+                assertEquals(versioned.contains(kind) ? 2 : 1, conditions.size());
+                if (versioned.contains(kind)) {
+                    var exists = conditions.get(1).getAsJsonObject();
+                    assertEquals("forge:item_exists", exists.get("type").getAsString());
+                    assertEquals("ae2lt:" + name, exists.get("item").getAsString());
+                    assertEquals("ae2lt:" + name, recipe.getAsJsonObject("result").get("id").getAsString());
+                    assertTrue(items.containsKey("ae2cs:" + kind));
+                }
                 var condition = conditions.get(0).getAsJsonObject();
                 assertEquals("forge:mod_loaded", condition.get("type").getAsString());
                 assertEquals(mods.get(kind), condition.get("modid").getAsString());

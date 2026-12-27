@@ -65,6 +65,11 @@ public final class CrystalCatalyzerLogic extends AbstractGridRecipeMachineLogic<
     }
 
     @Override
+    protected int minimumPoweredCycleTicks(CrystalCatalyzerLockedRecipe lockedRecipe) {
+        return lockedRecipe.minProcessTicks() > 0 ? host.getMinimumProcessTicks() : 0;
+    }
+
+    @Override
     protected long getMaxEnergyPerTickForSpeedCards(int speedCards) {
         return MAX_ENERGY_PER_TICK;
     }
@@ -88,11 +93,11 @@ public final class CrystalCatalyzerLogic extends AbstractGridRecipeMachineLogic<
     protected Optional<CrystalCatalyzerRecipeCandidate> validateLockedRecipe(
             CrystalCatalyzerLockedRecipe lockedRecipe) {
         return CrystalCatalyzerRecipeService.findRecipeById(host.getLevel(), lockedRecipe.recipeId())
-                .filter(candidate -> lockedRecipe.matchesFluidInput(candidate.recipe()))
-                .filter(candidate -> lockedRecipe.matchesHarvestOutput(candidate.recipe()))
-                .filter(candidate -> !host.getCatalyzerSettings().waterOnly() || candidate.recipe().isWaterRecipe())
-                .filter(candidate -> host.getInventory().getStackInSlot(CrystalCatalyzerInventory.SLOT_CATALYST).getCount()
-                        >= host.getCatalyzerSettings().minimumCatalysts())
+                .filter(candidate -> lockedRecipe.matchesRequirements(candidate.recipe()))
+                .filter(candidate -> !host.getCatalyzerSettings().waterOnly()
+                        || (candidate.recipe().isWaterRecipe()
+                                && host.getInventory().getStackInSlot(CrystalCatalyzerInventory.SLOT_CATALYST).getCount()
+                                        >= host.getCatalyzerSettings().minimumCatalysts()))
                 .filter(candidate -> candidate.recipe().mode() == host.getMode())
                 // Missing fluid pauses the locked cycle in canAcceptOutputThisTick;
                 // it must not discard already paid energy or select a different fluid recipe.
@@ -106,12 +111,13 @@ public final class CrystalCatalyzerLogic extends AbstractGridRecipeMachineLogic<
         // a legacy water-based Fluxite snapshot must not wait forever after its recipe
         // changes to Strange Matter and the player supplies the new fluid.
         var candidate = CrystalCatalyzerRecipeService.findRecipeById(host.getLevel(), lockedRecipe.recipeId());
-        if (candidate.isEmpty() || !lockedRecipe.matchesFluidInput(candidate.get().recipe())
-                || !lockedRecipe.matchesHarvestOutput(candidate.get().recipe())
+        if (candidate.isEmpty() || !lockedRecipe.matchesRequirements(candidate.get().recipe())
                 || (host.getCatalyzerSettings().waterOnly() && !candidate.get().recipe().isWaterRecipe())) {
             host.abortProcessing();
             return false;
         }
+        // Removing a required matrix pauses the original cycle without spending more resources.
+        if (lockedRecipe.requiresMatrix() && !host.getInventory().hasLightningCollapseMatrix()) return false;
         return host.canAcceptLockedRecipeOutput(lockedRecipe)
                 && host.canAdvanceLockedRecipe(lockedRecipe);
     }

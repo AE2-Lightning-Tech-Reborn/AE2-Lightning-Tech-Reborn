@@ -15,9 +15,10 @@
   },
   "catalystCount": 1,
   "output": {
-    "id": "ae2cs:purified_nether_quartz_crystal",
-    "count": 8
+    "harvestBlock": "ae2cs:nether_quartz_crystal_cluster",
+    "harvestMultiplier": 4
   },
+  "minProcessTicks": 40,
   "energyPerCycle": 100000,
   "lightningCost": 1,
   "lightningTier": "high_voltage"

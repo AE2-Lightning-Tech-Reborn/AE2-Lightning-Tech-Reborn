@@ -145,6 +145,11 @@ public abstract class AbstractGridRecipeMachineLogic<
     protected void onEnergyFreeProcessingTick() {
     }
 
+    /** Optional hard minimum for recipes whose FE can be paid early due to integer rounding. */
+    protected int minimumPoweredCycleTicks(L lockedRecipe) {
+        return 0;
+    }
+
     /**
      * Returns whether the machine can currently accept the locked recipe's
      * output. When this returns false, both recipe validation and energy
@@ -157,9 +162,10 @@ public abstract class AbstractGridRecipeMachineLogic<
 
     private TickRateModulation tickActiveRecipe(L lockedRecipe, C lockedCandidate) {
         long totalEnergy = getTotalEnergy(lockedRecipe);
-        if (totalEnergy <= 0L) {
-            int requiredTicks = Math.max(1, getMinProcessTicks());
-            onEnergyFreeProcessingTick();
+        if (totalEnergy <= 0L || host.getConsumedEnergy() >= totalEnergy) {
+            int requiredTicks = totalEnergy <= 0L ? Math.max(1, getMinProcessTicks())
+                    : minimumPoweredCycleTicks(lockedRecipe);
+            if (host.getProcessingTicksSpent() < requiredTicks) onEnergyFreeProcessingTick();
             if (host.getProcessingTicksSpent() >= requiredTicks) {
                 completeRecipe(lockedRecipe, lockedCandidate);
                 return host.hasLockedRecipe() ? TickRateModulation.SLOWER : TickRateModulation.URGENT;
@@ -167,11 +173,6 @@ public abstract class AbstractGridRecipeMachineLogic<
 
             host.pushOutResult();
             return TickRateModulation.URGENT;
-        }
-
-        if (host.getConsumedEnergy() >= totalEnergy) {
-            completeRecipe(lockedRecipe, lockedCandidate);
-            return host.hasLockedRecipe() ? TickRateModulation.SLOWER : TickRateModulation.URGENT;
         }
 
         if (!canAcceptOutputThisTick(lockedRecipe)) {
@@ -199,7 +200,8 @@ public abstract class AbstractGridRecipeMachineLogic<
 
         host.onEnergyConsumed(consumed);
 
-        if (host.getConsumedEnergy() >= getTotalEnergy(lockedRecipe)) {
+        if (host.getConsumedEnergy() >= getTotalEnergy(lockedRecipe)
+                && host.getProcessingTicksSpent() >= minimumPoweredCycleTicks(lockedRecipe)) {
             completeRecipe(lockedRecipe, lockedCandidate);
             return host.hasLockedRecipe() ? TickRateModulation.SLOWER : TickRateModulation.URGENT;
         }

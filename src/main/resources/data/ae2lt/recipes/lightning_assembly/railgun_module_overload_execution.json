@@ -30,7 +30,13 @@
       "ingredient": {
         "item": "ae2lt:firmament_superconducting_wire"
       },
-      "count": 16
+      "count": 12
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:programmable_matter"
+      },
+      "count": 4
     },
     {
       "ingredient": {

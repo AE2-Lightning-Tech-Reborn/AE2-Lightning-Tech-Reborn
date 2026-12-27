@@ -15,6 +15,7 @@ import appeng.api.stacks.AEKey;
 import com.moakiee.ae2lt.api.largefactory.LargeFactoryRecipeDefinition;
 import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.CrystalCatalyzerRecipe;
 import com.moakiee.ae2lt.machine.firmament.recipe.FirmamentConversionRecipe;
+import com.moakiee.ae2lt.machine.largeoverload.CrystalScienceRecipe;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryConfig;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryLightningCost;
 import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryProcessRegistry;
@@ -187,7 +188,7 @@ public final class LargeFactoryDisplayRecipes {
                 return null;
             }
             for (var input : recipe.inputItems()) {
-                addItemInput(inputs, input.ingredient(), input.count());
+                addItemInput(inputs, (Ingredient) call(input, "ingredient"), ((Number) call(input, "count")).intValue());
             }
             var fluid = recipe.inputFluid();
             if (fluid != null && fluid.amount() > 0) {
@@ -204,27 +205,14 @@ public final class LargeFactoryDisplayRecipes {
             }
             outputs = buildOutputs(List.of(recipe.itemOutput()), recipe.fluidOutput());
             energy = aeEnergyToFE(recipe.energy(), true);
+        } else if (process.type().getNamespace().equals("ae2cs")) {
+            var recipe = CrystalScienceRecipe.read(process, r);
+            for (var input : recipe.inputs()) addItemInput(inputs, (Ingredient) call(input, "ingredient"), ((Number) call(input, "count")).intValue());
+            if (inputs.size() != recipe.inputs().size()) return null;
+            outputs = buildOutputs(recipe.outputs(), recipe.fluidOutput());
+            energy = aeEnergyToFE(recipe.energyAE(), false);
         } else {
-            String expected = switch (process) {
-                case CRYSTAL_AGGREGATOR -> "io.github.lounode.ae2cs.common.recipe.crystal_aggregator.CrystalAggregatorRecipe";
-                case CRYSTAL_PULVERIZER -> "io.github.lounode.ae2cs.common.recipe.crystal_pulverizer.CrystalPulverizerRecipe";
-                default -> "";
-            };
-            if (!r.getClass().getName().equals(expected)) {
-                return null;
-            }
-            if (process == CRYSTAL_PULVERIZER) {
-                var sized = call(r, "input");
-                var ingredient = (Ingredient) call(sized, "ingredient");
-                addItemInput(inputs, ingredient, ((Number) call(sized, "count")).intValue());
-            } else {
-                for (var sized : (List<?>) call(r, "required")) {
-                    var ingredient = (Ingredient) call(sized, "ingredient");
-                    addItemInput(inputs, ingredient, ((Number) call(sized, "count")).intValue());
-                }
-            }
-            outputs = buildOutputs(List.of((ItemStack) call(r, "result")), FluidStack.EMPTY);
-            energy = aeEnergyToFE(((Number) call(r, "energyCost")).longValue(), false);
+            return null;
         }
         if (inputs.isEmpty() || outputs.isEmpty()) return null;
         return makeDisplay(holder.id(), process.type(), inputs, outputs,
