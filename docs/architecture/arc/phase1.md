@@ -35,3 +35,11 @@
 进度存档增加格式版本、定义版本和逐转移蓄轴。旧热量记录单独丢弃，触媒索引原样保留。数据包可引用普通方块，静默替换无法由邻居通知完整覆盖，因此在区块成功换块后清除对应进度与待处理项。
 
 电弧单测 55 项通过。服务端首次运行发现 `sensorFeedbackTurnsOnlyNextBeat` 和 `ae2PlanesAndTransparentBlocksCountAsAir` 仍要求石头触发整组异物阻断。更新为无可用支路并核对零费用后，36 项 GameTest 全部通过。新增 `silentReplacementInvalidatesWork`，更新支路、活塞、液体与导体对照测试。
+
+## P4　支架与材料分配
+
+`ae2lt:arc_stand` 的库存随方块实体保存，渲染只读同步的物品。当前按一期验收使用单件库存，自动化只取成品。支架配方、最终槽数和堆叠量待定。支架本身作为工件时，其原料从辅料快照中排除。
+
+`ArcMaterials` 按命中路径、列和坐标做二分匹配。`ArcMaterialLedger` 拍初收集整条已付费路径，提交时核对方块实体、库存修订号、数量和占用。原物保留可共享，替换或消耗的位置下一拍才重新开放。
+
+电弧单测 57 项通过。`ArcMaterialsTest` 检查限制列、跨路径同长命中与自交去重。服务端 37 项 GameTest 通过。`paidPathSharesOneStandAndOnlyOneWorkpieceWins` 通过真实电极、两个工件和下游支架验证单次扣费、争料、自动取料和补料。

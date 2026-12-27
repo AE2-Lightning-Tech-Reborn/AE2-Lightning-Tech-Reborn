@@ -610,6 +610,35 @@ public final class ArcProcessingGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void paidPathSharesOneStandAndOnlyOneWorkpieceWins(GameTestHelper h) {
+        var level = h.getLevel();
+        var gen = placeDischarger(h, new BlockPos(1, 2, 2), 80, 0, 24);
+        breakdown(h, 2, 2, 2, Direction.EAST);
+        placeNeg(h, new BlockPos(7, 2, 2), Direction.WEST);
+        wirePath(h, 1, 2, 2, 1, 1, 2, 7, 1, 2, 7, 2, 2);
+        h.setBlock(3, 2, 2, Blocks.CUT_COPPER);
+        h.setBlock(4, 2, 2, Blocks.CUT_COPPER);
+        h.setBlock(6, 2, 2, ArcRegistration.ARC_STAND.get());
+        var stand = h.absolutePos(new BlockPos(6, 2, 2));
+        var handler = level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK, stand, Direction.DOWN);
+        check(handler != null, "Missing stand automation capability");
+        var iron = new ItemStack(net.minecraft.world.item.Items.IRON_INGOT, 2);
+        check(handler.insertItem(0, iron, true).getCount() == 1 && handler.getStackInSlot(0).isEmpty(), "Simulation changed stand");
+        check(handler.insertItem(0, iron, false).getCount() == 1 && handler.extractItem(0, 1, false).isEmpty(), "Raw stock leaked");
+        stepArc(level);
+        check(gen.getLastTickCost() == 4, "A paid path must be charged once");
+        check(level.getBlockState(stand.west(3)).is(Blocks.GOLD_BLOCK)
+                && level.getBlockState(stand.west(2)).is(Blocks.CUT_COPPER), "Workpiece order or allocation failed");
+        check(handler.extractItem(0, 1, false).is(net.minecraft.world.item.Items.GOLD_INGOT)
+                && handler.extractItem(0, 1, false).isEmpty(), "Product missing or duplicated");
+        handler.insertItem(0, iron, false);
+        level.setBlockAndUpdate(stand.west(3), Blocks.AIR.defaultBlockState());
+        stepArc(level);
+        check(level.getBlockState(stand.west(2)).is(Blocks.GOLD_BLOCK), "Refill failed");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void silentReplacementInvalidatesWork(GameTestHelper h) {
         var level = h.getLevel();
         var pos = h.absolutePos(new BlockPos(2, 2, 2));

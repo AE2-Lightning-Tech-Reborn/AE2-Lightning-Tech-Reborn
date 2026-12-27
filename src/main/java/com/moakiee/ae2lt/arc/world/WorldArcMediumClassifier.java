@@ -143,7 +143,7 @@ public final class WorldArcMediumClassifier {
             out.blockReason = ArcBlockReason.BREAKER_CLOSED;
             return;
         }
-        if (state.isAir() || state.is(ArcRegistration.ARC_SENSOR.get()) || breaker) {
+        if (state.isAir() || state.is(ArcRegistration.ARC_SENSOR.get()) || state.is(ArcRegistration.ARC_STAND.get()) || breaker) {
             out.setAir(ionized);
             return;
         }

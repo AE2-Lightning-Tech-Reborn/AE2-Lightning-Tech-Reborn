@@ -909,7 +909,7 @@ public final class WorldArcTickManager {
             return true;
         }
 
-        private void settle(ServerLevel level, WorldArcSavedData saved, Work work, List<BlockPos> formed) {
+        private void settle(ServerLevel level, WorldArcSavedData saved, Work work, List<BlockPos> formed, ArcMaterialLedger ledger) {
             var pos = work.pos();
             long key = pos.asLong();
             var recipe = work.recipe();
@@ -922,7 +922,10 @@ public final class WorldArcTickManager {
                 before = ArcBlankState.COLD;
                 if (hits.isEmpty()) return;
             }
-            var plan = ArcMatcher.select(p, before.progress(), hits, ArcMatchPlan.Materials.EMPTY);
+            var initial = ArcMatcher.select(p, before.progress(), hits, ledger.initial);
+            var checked = ArcMatcher.recheck(before.progress(), hits, initial, ledger.live);
+            var plan = checked != null ? checked : ArcMatcher.conflict(p, before.progress(), initial);
+            var allocation = plan.ready() ? plan.materials() : List.<ArcMatchPlan.Assignment>of();
             var target = plan.target();
             var progress = ArcMatcher.advance(p, before.progress(), plan, target);
             var next = ArcBlankState.of(p, progress, recipe.version());
@@ -949,7 +952,8 @@ public final class WorldArcTickManager {
                         && before.heat() == 2 && work.state().is(ArcRegistration.CELESTIAL_BLANK.get())
                         && result.is(ArcRegistration.CELESTIAL_SINGULARITY_CORE_BLOCK.get());
                 boolean catalyst = result.is(ArcRegistration.PHASE_CORE_BLOCK.get());
-                if (!challenge.transform(level, pos, result, catalyst)) return;
+                var output = result;
+                if (!ledger.commit(allocation, true, () -> challenge.transform(level, pos, output, catalyst))) return;
                 saved.removeBlankState(key);
                 if (candidate && level.getBlockState(pos).is(product)) history.award(level);
                 if (catalyst) saved.addCatalyst(key);
@@ -958,6 +962,7 @@ public final class WorldArcTickManager {
                         ? ModSounds.ARC_ALLOY_WELD : ModSounds.ARC_CRYSTAL_FORM;
                 level.playSound(null, pos, sound.get(), SoundSource.BLOCKS, scorched ? 0.85F : 0.7F, 1.0F);
             } else {
+                if (!ledger.commit(allocation, true, () -> true)) return;
                 saved.setBlankState(key, next);
                 if (work.state().hasProperty(ArcBlankBlock.HEAT) && work.state().getValue(ArcBlankBlock.HEAT) != next.heat()) {
                     level.setBlock(pos, work.state().setValue(ArcBlankBlock.HEAT, next.heat()), Block.UPDATE_CLIENTS);
@@ -1030,6 +1035,7 @@ public final class WorldArcTickManager {
 
             // Phase 2: Route & Pay for every circuit (no world block writes yet)
             Long2ObjectOpenHashMap<List<ArcHit>> cellHits = new Long2ObjectOpenHashMap<>();
+            var ledger = new ArcMaterialLedger(level);
             long pathKey = 0;
             LongOpenHashSet nextArcIonized = new LongOpenHashSet();
             List<ArcVisualSyncPacket.ArcBeamData> firedBeams = new ArrayList<>();
@@ -1099,7 +1105,7 @@ public final class WorldArcTickManager {
                     int bMinX = Integer.MAX_VALUE, bMinY = Integer.MAX_VALUE, bMinZ = Integer.MAX_VALUE;
                     int bMaxX = Integer.MIN_VALUE, bMaxY = Integer.MIN_VALUE, bMaxZ = Integer.MIN_VALUE;
                     for (ArcRayResult p : sel.firedPaths()) {
-                        pathKey++;
+                        ledger.capture(++pathKey, p);
                         firedBeams.add(new ArcVisualSyncPacket.ArcBeamData(
                                 dLong, colorIdx, sel.surge(), sel.age(), p.length(), extractPolylinePoints(p)));
                         for (ArcRayStep s : p.steps()) {
@@ -1160,12 +1166,20 @@ public final class WorldArcTickManager {
                     continue;
                 }
                 List<ArcHit> hits = cellHits.getOrDefault(posLong, List.of());
+                if (state.is(ArcRegistration.ARC_STAND.get())) {
+                    ledger.lockWorkpiece(posLong);
+                    if (!(level.getBlockEntity(scratchPos) instanceof com.moakiee.ae2lt.arc.blockentity.ArcStandBlockEntity stand)
+                            || stand.getStackInSlot(0).isEmpty() || stand.finished()) {
+                        saved.removeBlankState(posLong);
+                        continue;
+                    }
+                }
                 pending.put(posLong, new Work(scratchPos.immutable(), state, recipe, hits));
             }
 
             List<BlockPos> formedCells = new ArrayList<>();
             for (var work : List.copyOf(pending.values())) {
-                if (valid(level, work)) settle(level, saved, work, formedCells);
+                if (valid(level, work)) settle(level, saved, work, formedCells, ledger);
             }
             pending.clear();
 

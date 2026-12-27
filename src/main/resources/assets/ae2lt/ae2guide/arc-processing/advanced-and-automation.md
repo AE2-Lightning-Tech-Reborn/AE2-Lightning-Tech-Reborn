@@ -6,6 +6,7 @@ navigation:
   icon: ae2lt:breakdown_arc_electrode
 item_ids:
   - ae2lt:arc_sensor
+  - ae2lt:arc_stand
   - ae2lt:arc_breaker
   - ae2lt:breakdown_arc_electrode
   - ae2lt:instant_discharge_matrix
@@ -50,3 +51,7 @@ Start ordinary dischargers together from cold and keep them enabled. Rely on mat
 ## AE2 automation
 
 Thin cables, <ItemLink id="ae2:formation_plane" /> and <ItemLink id="ae2:annihilation_plane" /> pass arcs like air. Keep T2 in place to block its branch and leave T4 until the last reflection. Detect the finished product before collecting the batch.
+
+## Arc Aggregation Stand
+
+<ItemLink id="ae2lt:arc_stand" /> Right-click to place one item, or use an empty hand to retrieve it. Automation inserts ingredients and extracts finished items. Only stands on the selected paid paths can supply a recipe. The item on display does not change arc routing.

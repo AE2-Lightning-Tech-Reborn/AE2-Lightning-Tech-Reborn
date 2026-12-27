@@ -25,6 +25,8 @@ public final class ModEntityRenderers {
 
     @SubscribeEvent
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerBlockEntityRenderer(com.moakiee.ae2lt.arc.ArcRegistration.ARC_STAND_BE.get(),
+                com.moakiee.ae2lt.arc.client.ArcStandRenderer::new);
         event.registerEntityRenderer(ModEntities.OVERLOAD_TNT.get(), TntRenderer::new);
         event.registerEntityRenderer(ModEntities.FLOATING_MATTER.get(), ItemEntityRenderer::new);
 
