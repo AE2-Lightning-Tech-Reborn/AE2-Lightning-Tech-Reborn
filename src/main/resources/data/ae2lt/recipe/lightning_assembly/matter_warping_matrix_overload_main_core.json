@@ -20,7 +20,11 @@
     },
     {
       "ingredient": "ae2lt:overload_machine_frame",
-      "count": 256
+      "count": 240
+    },
+    {
+      "ingredient": "ae2lt:programmable_matter",
+      "count": 12
     },
     {
       "ingredient": "ae2lt:floating_matter",

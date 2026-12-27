@@ -18,6 +18,14 @@ AE2 Lightning Tech introduces interconnected material lines spanning starter Ove
 
 Start with [Overload Crystal](overload-crystal.md) to progress through [Overload Alloy](overload-alloy.md), [Overload Processor](overload-processor.md), and [Overload Machine Frame](overload-machine-frame.md), then advance to [Overload Singularity & Ultimate Overload Core](overload-singularity.md) and the [Lightning Collapse Matrix](lightning-collapse-matrix.md).
 
+* **[Ordered, Programmable & Hyperdimensional Matter](matter.md)**: Produced from either topological lattices or formed World Arc blocks.
+
+<ItemGrid>
+  <ItemIcon id="ae2lt:ordered_matter" />
+  <ItemIcon id="ae2lt:programmable_matter" />
+  <ItemIcon id="ae2lt:hyperdimensional_matter" />
+</ItemGrid>
+
 ### End & World-Interaction Materials
 
 * **[Firmament Materials](firmament-materials.md)**: Gather Firmament Dust at the End build height using upward-facing ME Annihilation Planes, then refine it through the Firmament Conversion Core in End Firmament Starships and the Overload Processing Factory into Firmament Alloy Ingots, Firmament Superconducting Wire, and the four Firmament Spirit Cores.

@@ -34,7 +34,9 @@ import com.moakiee.ae2lt.registry.ModRecipeTypes;
  *     <li>{@code catalyst}: optional. When absent, the catalyst slot must be empty;
  *         when present, the slot content must match the ingredient and have at least
  *         {@code catalystCount} items (the stack is <em>not</em> consumed).</li>
- *     <li>{@code output}: base per-cycle item output (final count = {@code output.count} × matrix multiplier).</li>
+ *     <li>{@code output}: base yield per parallel operation.</li>
+ *     <li>{@code requiresMatrix}: require a retained matrix instead of granting its output bonus.</li>
+ *     <li>{@code minProcessTicks}: optional minimum cycle length for the catalyzer.</li>
  *     <li>{@code energyPerCycle}: total energy (AE) consumed per cycle.</li>
  * </ul>
  *
@@ -79,6 +81,8 @@ public final class CrystalCatalyzerRecipe implements LegacyMachineRecipe<Crystal
     private final LightningKey.Tier lightningTier;
     private final Mode mode;
     private final FluidStackTemplate fluidInput;
+    private final boolean requiresMatrix;
+    private final int minProcessTicks;
 
     public static FluidStack defaultFluidInput() {
         return new FluidStack(Fluids.WATER, DEFAULT_FLUID_PER_CYCLE_MB);
@@ -122,6 +126,16 @@ public final class CrystalCatalyzerRecipe implements LegacyMachineRecipe<Crystal
             Optional<Ingredient> catalyst, int catalystCount, CrystalCatalyzerOutput output,
             int energyPerCycle, int lightningCost, LightningKey.Tier lightningTier, Mode mode,
             FluidStackTemplate fluidInput) {
+        this(catalyst, catalystCount, output, energyPerCycle, lightningCost, lightningTier, mode, fluidInput, false, 0);
+    }
+
+    public CrystalCatalyzerRecipe(
+            Optional<Ingredient> catalyst, int catalystCount, CrystalCatalyzerOutput output,
+            int energyPerCycle, int lightningCost, LightningKey.Tier lightningTier, Mode mode,
+            FluidStackTemplate fluidInput, boolean requiresMatrix, int minProcessTicks) {
+        this.requiresMatrix = requiresMatrix;
+        if (minProcessTicks < 0) throw new IllegalArgumentException("minProcessTicks must be non-negative");
+        this.minProcessTicks = minProcessTicks;
         this.catalyst = Objects.requireNonNull(catalyst, "catalyst");
         this.catalystCount = catalystCount;
         this.output = Objects.requireNonNull(output, "output");
@@ -173,6 +187,18 @@ public final class CrystalCatalyzerRecipe implements LegacyMachineRecipe<Crystal
         return mode;
     }
 
+    public boolean requiresMatrix() {
+        return requiresMatrix;
+    }
+
+    public int minProcessTicks() {
+        return minProcessTicks;
+    }
+
+    public int durationTicks() {
+        return Math.max(minProcessTicks, mode.getMinProcessTicks());
+    }
+
     public FluidStack fluidInput() {
         return fluidInput.create();
     }
@@ -198,7 +224,7 @@ public final class CrystalCatalyzerRecipe implements LegacyMachineRecipe<Crystal
 
     @Override
     public boolean matches(CrystalCatalyzerRecipeInput input, Level level) {
-        return catalystMatches(input.catalyst()) && fluidMatches(input.fluid());
+        return (!requiresMatrix || input.hasMatrix()) && catalystMatches(input.catalyst()) && fluidMatches(input.fluid());
     }
 
     @Override
@@ -249,10 +275,12 @@ public final class CrystalCatalyzerRecipe implements LegacyMachineRecipe<Crystal
                         POSITIVE_LIGHTNING_COST_CODEC.fieldOf("lightningCost").forGetter(CrystalCatalyzerRecipe::lightningCost),
                         LightningKey.Tier.CODEC.optionalFieldOf("lightningTier", LightningKey.Tier.HIGH_VOLTAGE).forGetter(CrystalCatalyzerRecipe::lightningTier),
                         Mode.CODEC.optionalFieldOf("mode", Mode.CRYSTAL).forGetter(CrystalCatalyzerRecipe::mode),
-                        // Recipe decoding precedes component binding in 26.1; keep a template until runtime.
                         FluidStackTemplate.CODEC.optionalFieldOf("inputFluid",
                                         new FluidStackTemplate(Fluids.WATER, DEFAULT_FLUID_PER_CYCLE_MB))
-                                .forGetter(recipe -> recipe.fluidInput))
+                                .forGetter(recipe -> recipe.fluidInput),
+                        Codec.BOOL.optionalFieldOf("requiresMatrix", false).forGetter(CrystalCatalyzerRecipe::requiresMatrix),
+                        Codec.intRange(0, Integer.MAX_VALUE).optionalFieldOf("minProcessTicks", 0)
+                                .forGetter(CrystalCatalyzerRecipe::minProcessTicks))
                 .apply(instance, CrystalCatalyzerRecipe::new));
 
         private static final StreamCodec<RegistryFriendlyByteBuf, Optional<Ingredient>> OPTIONAL_INGREDIENT_STREAM_CODEC =
@@ -270,6 +298,8 @@ public final class CrystalCatalyzerRecipe implements LegacyMachineRecipe<Crystal
             TIER_STREAM_CODEC.encode(buf, recipe.lightningTier);
             ByteBufCodecs.VAR_INT.encode(buf, recipe.mode.ordinal());
             FluidStackTemplate.STREAM_CODEC.encode(buf, recipe.fluidInput);
+            buf.writeBoolean(recipe.requiresMatrix);
+            buf.writeVarInt(recipe.minProcessTicks);
         }
 
         private static CrystalCatalyzerRecipe decode(RegistryFriendlyByteBuf buf) {
@@ -285,7 +315,7 @@ public final class CrystalCatalyzerRecipe implements LegacyMachineRecipe<Crystal
                     : Mode.CRYSTAL;
             FluidStackTemplate fluidInput = FluidStackTemplate.STREAM_CODEC.decode(buf);
             return new CrystalCatalyzerRecipe(catalyst, catalystCount, output, energyPerCycle,
-                    lightningCost, lightningTier, mode, fluidInput);
+                    lightningCost, lightningTier, mode, fluidInput, buf.readBoolean(), buf.readVarInt());
         }
 
         public static final RecipeSerializer<CrystalCatalyzerRecipe> INSTANCE = new RecipeSerializer<>(CODEC, STREAM_CODEC);

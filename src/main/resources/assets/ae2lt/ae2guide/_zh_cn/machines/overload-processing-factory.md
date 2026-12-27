@@ -13,7 +13,7 @@ item_ids:
 
 **过载处理工厂**是本模组的主力批量加工设备，支持物品与流体同时输入/输出，并通过多枚闪电坍缩矩阵提供高并行吞吐。带有独立 ME 加工仓室的多方块版本见[大型过载处理工厂](large-overload-factory.md)。
 
-拓扑晶格分为基础、致密、纠缠和超维四级。取得纠缠晶格后，即可在首次放电前备齐[高阶电弧设备](../arc-processing/advanced-and-automation.md)。
+拓扑晶格分为基础、致密、纠缠和超维四级，可在此加工为[有序、可编程与超维物质](../materials/matter.md)，在首次放电前即可备齐[高阶电弧设备](../arc-processing/advanced-and-automation.md)与量子总装原料。
 
 ## 槽位与缓存
 

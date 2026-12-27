@@ -1,0 +1,23 @@
+{
+  "type": "ae2lt:overload_processing",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": "ae2lt:dense_topological_lattice",
+      "count": 1
+    },
+    {
+      "ingredient": "ae2:quartz_glass",
+      "count": 4
+    }
+  ],
+  "results": [
+    {
+      "id": "ae2lt:ordered_matter",
+      "count": 8
+    }
+  ],
+  "totalEnergy": 2000000,
+  "lightningCost": 8,
+  "lightningTier": "high_voltage"
+}

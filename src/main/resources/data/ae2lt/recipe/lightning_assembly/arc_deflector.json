@@ -7,7 +7,7 @@
       "count": 4
     },
     {
-      "ingredient": "ae2lt:hyperdimensional_topological_lattice",
+      "ingredient": "ae2lt:hyperdimensional_matter",
       "count": 1
     },
     {
@@ -21,7 +21,7 @@
   ],
   "result": {
     "id": "ae2lt:arc_deflector",
-    "count": 2
+    "count": 4
   },
   "totalEnergy": 32000000,
   "lightningCost": 128,

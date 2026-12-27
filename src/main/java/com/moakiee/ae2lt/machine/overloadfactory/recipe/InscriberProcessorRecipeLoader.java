@@ -25,6 +25,7 @@ public final class InscriberProcessorRecipeLoader {
         var context = net.neoforged.neoforge.common.conditions.ConditionalOps.retrieveContext().codec()
                 .parse(event.getOps(), event.getOps().emptyMap()).getOrThrow();
         addRecipes(event.getRecipeJsons(), event.getOps(), context);
+        com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.BuddingCrystalRecipeLoader.addRecipes(event.getRecipeJsons(), event.getOps(), context);
     }
 
     public static void addRecipes(Map<Identifier, JsonElement> json, DynamicOps<JsonElement> ops,

@@ -1,0 +1,28 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "extendedae:config",
+      "config_id": "assembler_circuit"
+    }
+  ],
+  "type": "extendedae:crystal_assembler",
+  "input_items": [
+    {
+      "amount": 4,
+      "ingredient": "ae2lt:overload_circuit_board"
+    },
+    {
+      "amount": 4,
+      "ingredient": "ae2:printed_silicon"
+    },
+    {
+      "amount": 4,
+      "ingredient": "#c:dusts/redstone"
+    }
+  ],
+  "output": {
+    "count": 4,
+    "id": "ae2lt:overload_processor"
+  },
+  "energy": 2000
+}

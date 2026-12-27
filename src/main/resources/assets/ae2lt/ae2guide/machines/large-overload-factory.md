@@ -24,6 +24,9 @@ item_ids:
   - ae2lt:large_factory_integrated_workstation_process_core
   - ae2lt:large_factory_crystal_aggregator_process_core
   - ae2lt:large_factory_crystal_pulverizer_process_core
+  - ae2lt:large_factory_crystal_infuser_process_core
+  - ae2lt:large_factory_pulse_centrifuge_process_core
+  - ae2lt:large_factory_resonating_aggregator_factory_process_core
   - ae2lt:large_factory_crystal_assembler_process_core
 ---
 
@@ -31,9 +34,7 @@ item_ids:
 
 <ItemImage id="ae2lt:large_overload_controller" scale="2" float="left" />
 
-The **Large Overload Processing Factory** is a fixed **3×3×3** multiblock processor that completes batches instantaneously whenever ingredients, power, and Lightning are available, consolidating late-game production lines into a single structure. Its central core sets both the shared throughput limit and operating mode (ordinary processing or dedicated Firmament conversion), while the nine rear slots accept functional hatches.
-
-Either lattices or arc processing can get a T1 factory running. You’ll need both to reach T2 or add process cores.
+The **Large Overload Processing Factory** is a **3×3×3** multiblock that completes a batch instantly when it has enough ingredients, power and Lightning. The central core sets the operating mode and shared throughput limit.
 
 ## Structure & Construction
 
@@ -100,31 +101,11 @@ Place the Controller in the center of the front face with the central core direc
 * **Power Supply**: Ordinary mode defaults to **2× base recipe FE** (no rate cap, must be paid in full), using external FE first and topping up from the hatch's ME network; switch to **External FE only** from the Controller or any formed hatch.
 * **Lightning & Substitution**: Costs at least **1 HV Lightning** per operation (higher base costs apply). Built-in **4 HV → 1 EHV** one-way substitution and mixed payment require no collapse matrix.
 
-## Supported Recipes & Process Cores
+## Process Cores and Patterns
 
-Ordinary T1–T4 factories run all [Overload Processing Factory](overload-processing-factory.md) recipes by default. Patterns are verified on first use against actual inputs and complete outputs (including byproducts and fluids at the same whole multiple); removing a Process Core disables its category.
+T1–T4 factories support all [Overload Processing Factory](overload-processing-factory.md) recipes by default. Check JEI to see whether a recipe requires a Process Core. Removing the core disables its recipes.
 
-| Process Core | Unlocked Recipe Category |
-|--------------|--------------------------|
-| <ItemLink id="ae2lt:large_factory_simulation_process_core" /> | [Lightning Simulation Room](lightning-simulation-chamber.md) |
-| <ItemLink id="ae2lt:large_factory_assembly_process_core" /> | [Lightning Assembly Chamber](lightning-assembly-chamber.md) |
-| <ItemLink id="ae2lt:large_factory_catalyzer_process_core" /> | [Crystal Catalyzer](crystal-catalyzer.md) (with Crystal Hatch) |
-
-<OptionalSection modId="advanced_ae">
-* **AdvancedAE**: Compatible Reaction Chamber recipes are automatically included in the base ordinary catalog with no Process Core required.
-</OptionalSection>
-
-<OptionalSection modId="neoecoae">
-* **NeoECO AE**: Insert <ItemLink id="ae2lt:large_factory_integrated_workstation_process_core" /> to unlock Integrated Working Station recipes.
-</OptionalSection>
-
-<OptionalSection modId="ae2cs">
-* With **AE2 Crystal Science** installed, insert <ItemLink id="ae2lt:large_factory_crystal_aggregator_process_core" /> for Crystal Aggregator recipes or <ItemLink id="ae2lt:large_factory_crystal_pulverizer_process_core" /> for Crystal Pulverizer recipes.
-</OptionalSection>
-
-<OptionalSection modId="extendedae">
-* **ExtendedAE**: Insert <ItemLink id="ae2lt:large_factory_crystal_assembler_process_core" /> to unlock Crystal Assembler recipes.
-</OptionalSection>
+Encode **all inputs and outputs**, including fluids and byproducts. To scale a pattern, multiply every quantity by the same whole number.
 
 ## Firmament Formation
 

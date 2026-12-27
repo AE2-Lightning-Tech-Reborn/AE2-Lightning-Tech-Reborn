@@ -1,0 +1,28 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "ae2cs"
+    },
+    {
+      "type": "neoforge:registered",
+      "registry": "minecraft:item",
+      "value": "ae2cs:entro_budding_rock"
+    },
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "extendedae"
+    }
+  ],
+  "type": "ae2lt:crystal_catalyzer",
+  "catalyst": "ae2cs:entro_budding_rock",
+  "catalystCount": 1,
+  "output": {
+    "harvestBlock": "extendedae:entro_cluster",
+    "harvestMultiplier": 4
+  },
+  "minProcessTicks": 40,
+  "energyPerCycle": 100000,
+  "lightningCost": 1,
+  "lightningTier": "high_voltage"
+}

@@ -3,32 +3,28 @@
   "priority": 0,
   "inputs": [
     {
+      "ingredient": "ae2lt:ordered_matter",
+      "count": 32
+    },
+    {
       "ingredient": "ae2lt:large_overload_casing",
       "count": 1
     },
     {
       "ingredient": "ae2lt:crystal_catalyzer",
-      "count": 4
+      "count": 2
     },
     {
       "ingredient": "ae2lt:perfect_electro_chime_crystal",
       "count": 1
     },
     {
-      "ingredient": "ae2lt:dense_topological_lattice",
-      "count": 4
-    },
-    {
-      "ingredient": "ae2lt:ultimate_overload_core",
+      "ingredient": "ae2lt:firmament_essence",
       "count": 2
     },
     {
-      "ingredient": "ae2lt:overload_crystal_block",
-      "count": 32
-    },
-    {
       "ingredient": "minecraft:amethyst_block",
-      "count": 32
+      "count": 16
     }
   ],
   "result": {

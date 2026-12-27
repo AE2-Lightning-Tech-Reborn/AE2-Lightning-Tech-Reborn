@@ -19,9 +19,9 @@ AE2 闪电科技（AE2 Lightning Tech）是 Applied Energistics 2 的中后期�
 
 ## 科技进度
 
-1. **量子前**可先搭建[电弧产线](arc-processing/getting-started.md)，也可先发展[拓扑晶格](machines/overload-processing-factory.md)。
-2. **量子阶段**的大部分设备可任选一条路线，两条路线也能混用。
-3. **过载阶段**需要两条产线协作。主核心和装备可在建成大型工厂 T3 前取得。
+1. **量子前**可先搭建[电弧产线](arc-processing/getting-started.md)，也可先发展[拓扑晶格](machines/overload-processing-factory.md)，两条路线均可制备[有序、可编程与超维物质](materials/matter.md)。
+2. **量子阶段**的成品统一消耗有序物质或可编程物质，切换制料路线时无需更换总装样板。
+3. **过载阶段**的五项终局配方仍须同时投入超维拓扑晶格与苍穹奇点核；主核心和装备可在建成大型工厂 T3 前取得。
 4. **多维阶段**的部件由创造模式或整合包提供。
 
 ## 内容导航

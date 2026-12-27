@@ -1,7 +1,7 @@
 package com.moakiee.ae2lt.integration.emi;
 
-import com.moakiee.ae2lt.blockentity.CrystalCatalyzerBlockEntity;
-import com.moakiee.ae2lt.machine.crystalcatalyzer.CrystalCatalyzerInventory;
+import com.moakiee.ae2lt.integration.recipeviewer.CrystalCatalyzerDisplay;
+import com.moakiee.ae2lt.registry.ModItems;
 import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.CrystalCatalyzerRecipe;
 import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.Mode;
 import dev.emi.emi.api.stack.EmiStack;
@@ -19,47 +19,47 @@ final class EmiCrystalCatalyzerRecipe extends EmiBackedRecipe<CrystalCatalyzerRe
     private final EmiStack fluid;
 
     EmiCrystalCatalyzerRecipe(RecipeHolder<CrystalCatalyzerRecipe> holder) {
-        super(AE2LTEmiCategories.CRYSTAL_CATALYZER, holder, WIDTH, 114);
-        fluid = EmiRecipeWidgets.fluid(CrystalCatalyzerBlockEntity.getFixedFluidPerCycle());
+        super(AE2LTEmiCategories.CRYSTAL_CATALYZER, holder, WIDTH, 104);
+        fluid = EmiRecipeWidgets.fluid(recipe.fluidInput());
         inputs.add(fluid);
         recipe.catalyst().ifPresent(catalyst ->
                 inputs.add(EmiRecipeWidgets.ingredient(catalyst, recipe.catalystCount())));
+        if (recipe.requiresMatrix()) catalysts.add(EmiStack.of(ModItems.LIGHTNING_COLLAPSE_MATRIX.get()));
         outputs.add(EmiStack.of(recipe.getOutputTemplate()));
     }
 
     @Override
     public void addWidgets(WidgetHolder widgets) {
         widgets.addTexture(TEXTURE, 0, 0, WIDTH, 62, 22, 14);
-        var fixedFluid = CrystalCatalyzerBlockEntity.getFixedFluidPerCycle();
-        widgets.addTank(fluid, 4, 4, 16, 53, Math.max(1, fixedFluid.getAmount()))
+        var fluidInput = recipe.fluidInput();
+        var fluidSlot = widgets.addTank(fluid, 4, 4, 16, 53, Math.max(1, fluidInput.getAmount()))
                 .drawBack(false)
                 .appendTooltip(Component.translatable(
                         "jei.ae2lt.crystal_catalyzer.fluid_fixed",
-                        fixedFluid.getAmount()));
+                        fluidInput.getAmount()));
+        if (recipe.requiresMatrix() || !recipe.isWaterRecipe() || recipe.mode() != Mode.CRYSTAL) {
+            fluidSlot.appendTooltip(Component.translatable("jei.ae2lt.crystal_catalyzer.normal_only"));
+        }
 
         if (inputs.size() > 1) {
             int perInstance = Math.max(1, recipe.catalystCount());
             EmiRecipeWidgets.addLargeStackSlot(widgets, inputs.get(1), 34, 16)
                     .drawBack(false)
+                    .appendTooltip(Component.translatable("jei.ae2lt.crystal_catalyzer.catalyst_kept"))
                     .appendTooltip(Component.translatable(
                             "jei.ae2lt.crystal_catalyzer.catalyst_parallel",
-                            perInstance,
-                            CrystalCatalyzerInventory.CATALYST_SLOT_LIMIT));
+                            perInstance));
         }
 
-        int baseCount = recipe.getOutputTemplate().getCount();
-        int matrixMultiplier = CrystalCatalyzerBlockEntity.MATRIX_OUTPUT_MULTIPLIER;
-        int catalystPerInstance = Math.max(1, recipe.catalystCount());
+        if (recipe.requiresMatrix()) {
+            EmiRecipeWidgets.addSlot(widgets, catalysts.getFirst(), 62, 40).drawBack(false).catalyst(true)
+                    .appendTooltip(CrystalCatalyzerDisplay.matrix(recipe));
+        }
         EmiRecipeWidgets.addLargeStackSlot(widgets, outputs.getFirst(), 95, 16)
                 .drawBack(false)
                 .recipeContext(this)
                 .appendTooltip(Component.translatable(
-                        "jei.ae2lt.crystal_catalyzer.output_base",
-                        baseCount,
-                        matrixMultiplier))
-                .appendTooltip(Component.translatable(
-                        "jei.ae2lt.crystal_catalyzer.output_parallel",
-                        catalystPerInstance));
+                        "jei.ae2lt.crystal_catalyzer.output_parallel"));
 
         widgets.addAnimatedTexture(
                 TEXTURE,
@@ -69,15 +69,15 @@ final class EmiCrystalCatalyzerRecipe extends EmiBackedRecipe<CrystalCatalyzerRe
                 10,
                 176,
                 18,
-                recipe.mode() == Mode.CRYSTAL ? 1_000 : 2_000,
+                (int) Math.min(Integer.MAX_VALUE, recipe.durationTicks() * 50L),
                 true,
                 false,
                 false);
 
-        // EMI may clamp a recipe to the available screen height. Keep the five JEI
+        // EMI may clamp a recipe to the available screen height. Keep the four JEI
         // status lines together when that happens instead of letting the last lines
         // spill below the recipe panel.
-        boolean compactText = widgets.getHeight() < 114;
+        boolean compactText = widgets.getHeight() < 104;
         int firstLineY = compactText ? 60 : 64;
         int lineSpacing = compactText ? 8 : 10;
 
@@ -90,9 +90,7 @@ final class EmiCrystalCatalyzerRecipe extends EmiBackedRecipe<CrystalCatalyzerRe
                 compactText);
         statusText(
                 widgets,
-                Component.translatable(
-                        "jei.ae2lt.crystal_catalyzer.time",
-                        recipe.mode() == Mode.CRYSTAL ? "1s" : "2s"),
+                CrystalCatalyzerDisplay.time(recipe),
                 firstLineY + lineSpacing,
                 compactText);
         statusText(
@@ -105,15 +103,8 @@ final class EmiCrystalCatalyzerRecipe extends EmiBackedRecipe<CrystalCatalyzerRe
                 compactText);
         statusText(
                 widgets,
-                Component.translatable("jei.ae2lt.crystal_catalyzer.matrix_note_line1"),
+                CrystalCatalyzerDisplay.matrix(recipe),
                 firstLineY + lineSpacing * 3,
-                compactText);
-        statusText(
-                widgets,
-                Component.translatable(
-                        "jei.ae2lt.crystal_catalyzer.matrix_note_line2",
-                        matrixMultiplier),
-                firstLineY + lineSpacing * 4,
                 compactText);
     }
 

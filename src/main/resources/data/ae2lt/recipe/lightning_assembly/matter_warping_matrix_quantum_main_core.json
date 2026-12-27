@@ -3,32 +3,24 @@
   "priority": 0,
   "inputs": [
     {
+      "ingredient": "ae2lt:programmable_matter",
+      "count": 10
+    },
+    {
       "ingredient": "ae2lt:matter_warping_matrix_stable_main_core",
-      "count": 8
-    },
-    {
-      "ingredient": "ae2lt:lightning_collapse_matrix",
-      "count": 8
-    },
-    {
-      "ingredient": "ae2lt:firmament_essence",
-      "count": 128
-    },
-    {
-      "ingredient": "ae2lt:firmament_alloy_ingot",
-      "count": 128
-    },
-    {
-      "ingredient": "ae2lt:overload_machine_frame",
-      "count": 128
+      "count": 4
     },
     {
       "ingredient": "ae2:molecular_assembler",
-      "count": 2048
+      "count": 256
     },
     {
-      "ingredient": "ae2lt:entangled_topological_lattice",
-      "count": 12
+      "ingredient": "ae2lt:overload_machine_frame",
+      "count": 16
+    },
+    {
+      "ingredient": "ae2lt:lightning_collapse_matrix",
+      "count": 4
     }
   ],
   "result": {

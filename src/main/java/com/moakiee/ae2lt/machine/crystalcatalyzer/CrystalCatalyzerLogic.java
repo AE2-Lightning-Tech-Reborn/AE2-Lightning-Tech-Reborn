@@ -62,8 +62,12 @@ public final class CrystalCatalyzerLogic extends AbstractGridRecipeMachineLogic<
 
     @Override
     protected int getMinProcessTicks() {
-        return host.getCatalyzerSettings().fixedProcessTicks() > 0
-                ? host.getCatalyzerSettings().fixedProcessTicks() : host.getMode().getMinProcessTicks();
+        return host.getMinimumProcessTicks();
+    }
+
+    @Override
+    protected int minimumPoweredCycleTicks(CrystalCatalyzerLockedRecipe lockedRecipe) {
+        return lockedRecipe.minProcessTicks() > 0 ? host.getMinimumProcessTicks() : 0;
     }
 
     @Override
@@ -90,8 +94,7 @@ public final class CrystalCatalyzerLogic extends AbstractGridRecipeMachineLogic<
     protected Optional<CrystalCatalyzerRecipeCandidate> validateLockedRecipe(
             CrystalCatalyzerLockedRecipe lockedRecipe) {
         return CrystalCatalyzerRecipeService.findRecipeById(host.getLevel(), lockedRecipe.recipeId())
-                .filter(candidate -> lockedRecipe.matchesFluidInput(candidate.recipe().value()))
-                .filter(candidate -> lockedRecipe.matchesHarvestOutput(candidate.recipe().value()))
+                .filter(candidate -> lockedRecipe.matchesRequirements(candidate.recipe().value()))
                 .filter(candidate -> !host.getCatalyzerSettings().waterOnly()
                         || (candidate.recipe().value().isWaterRecipe()
                                 && host.getInventory().getStackInSlot(CrystalCatalyzerInventory.SLOT_CATALYST).getCount()
@@ -109,12 +112,13 @@ public final class CrystalCatalyzerLogic extends AbstractGridRecipeMachineLogic<
         // a legacy water-based Fluxite snapshot must not wait forever after its recipe
         // changes to Strange Matter and the player supplies the new fluid.
         var candidate = CrystalCatalyzerRecipeService.findRecipeById(host.getLevel(), lockedRecipe.recipeId());
-        if (candidate.isEmpty() || !lockedRecipe.matchesFluidInput(candidate.get().recipe().value())
-                || !lockedRecipe.matchesHarvestOutput(candidate.get().recipe().value())
+        if (candidate.isEmpty() || !lockedRecipe.matchesRequirements(candidate.get().recipe().value())
                 || (host.getCatalyzerSettings().waterOnly() && !candidate.get().recipe().value().isWaterRecipe())) {
             host.abortProcessing();
             return false;
         }
+        // Removing a required matrix pauses the original cycle without spending more resources.
+        if (lockedRecipe.requiresMatrix() && !host.getInventory().hasLightningCollapseMatrix()) return false;
         return host.canAcceptLockedRecipeOutput(lockedRecipe)
                 && host.canAdvanceLockedRecipe(lockedRecipe);
     }
