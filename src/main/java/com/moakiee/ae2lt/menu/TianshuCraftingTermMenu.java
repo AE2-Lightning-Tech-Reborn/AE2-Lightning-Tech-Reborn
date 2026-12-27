@@ -31,6 +31,7 @@ import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalTarget;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuTerminalViewMode;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuWorkPage;
 import com.moakiee.ae2lt.logic.tianshu.terminal.PersonalSupply;
+import com.moakiee.ae2lt.logic.tianshu.terminal.SupplyProfile;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuWorkstationStorage;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -410,17 +411,26 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
         return count;
     }
 
+    @Nullable
+    private SupplyProfile supplyProfile() {
+        if (!(getPlayer() instanceof ServerPlayer p) || closed || p.containerMenu != this || !p.isAlive()
+                || p.isSpectator() || !isValidMenu() || !stillValid(p) || !isMainWorkPage()) return null;
+        return PersonalSupply.profile(tianshuHost, p);
+    }
+
+    @Nullable
     public PersonalSupply.Access supplyAccess() {
-        if (!(getPlayer() instanceof ServerPlayer p) || p.containerMenu != this || !p.isAlive() || p.isSpectator()
-                || !isValidMenu() || !stillValid(p) || !canInteractWithGrid() || !isMainWorkPage()) return null;
+        return supplyAccess(supplyProfile());
+    }
+
+    @Nullable
+    private PersonalSupply.Access supplyAccess(@Nullable SupplyProfile profile) {
+        if (profile == null || !profile.hasBinding() || !canInteractWithGrid()) return null;
         var node = getGridNode();
         if (node == null || !node.isActive()) return null;
         var filter = ViewCellItem.createItemFilter(getViewCells());
-        String id = PersonalSupply.source(tianshuHost, p);
-        if (id.isEmpty()) return null;
-        return new PersonalSupply.Access(p, node, storage, getEnergySource(), getActionSource(),
-                key -> isKeyVisible(key) && (filter == null || filter.isListed(key)), id,
-                this instanceof TianshuWirelessCraftingTermMenu);
+        return new PersonalSupply.Access(profile, node, storage, getEnergySource(), getActionSource(),
+                key -> isKeyVisible(key) && (filter == null || filter.isListed(key)));
     }
 
     public void supplyPage(int page) {
@@ -431,14 +441,19 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
     }
 
     private void refreshSupply() {
-        var access = supplyPage < 0 && workPage != TianshuWorkPage.EXPERIENCE ? null : supplyAccess();
-        supplyState = access == null ? "" : PersonalSupply.summary(access,supplyPage);
+        var profile = supplyPage < 0 && workPage != TianshuWorkPage.EXPERIENCE ? null : supplyProfile();
+        var access = supplyAccess(profile);
+        // The standalone XP page only offers live transfers. The editor also works offline.
+        supplyState = profile == null || access == null && (supplyPage < 0 || !profile.wireless())
+                ? "" : PersonalSupply.summary(profile, access, supplyPage);
     }
 
     public void supply(PersonalSupply.Edit edit) {
         if (isClientSide()) { sendClientAction("supply",edit); return; }
-        var access = supplyAccess();
-        if (access == null || edit == null || edit.op() == null) return;
+        if (edit == null || edit.op() == null) return;
+        var profile = supplyProfile();
+        if (profile == null) return;
+        var access = supplyAccess(profile);
         switch (edit.op()) {
             case "in1", "in10", "out1", "out10", "allIn", "allOut", "to", "top" -> {
                 if (workPage != TianshuWorkPage.EXPERIENCE || supplyPage != -1) return;
@@ -454,7 +469,7 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
         }
         int cost = workPage == TianshuWorkPage.ANVIL && anvil.getSlot(2).hasItem()
                 && anvil.getCost() > getPlayer().experienceLevel ? anvil.getCost() : 0;
-        PersonalSupply.edit(access,edit,cost);
+        PersonalSupply.edit(profile, access, edit, cost);
         refreshSupply();
     }
 

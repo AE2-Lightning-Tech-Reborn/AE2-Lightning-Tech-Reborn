@@ -68,6 +68,10 @@ public final class ModDataComponents {
             DATA_COMPONENTS.registerComponentType("supply_id", builder -> builder
                     .persistent(UUIDUtil.CODEC).networkSynchronized(UUIDUtil.STREAM_CODEC));
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<CustomData>> SUPPLY_RULES =
+            DATA_COMPONENTS.registerComponentType("supply_rules", builder -> builder
+                    .persistent(CustomData.CODEC).networkSynchronized(CustomData.STREAM_CODEC));
+
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<UUID>> PHASE_OWNER =
             DATA_COMPONENTS.registerComponentType("phase_owner", builder -> builder
                     .persistent(UUIDUtil.CODEC).networkSynchronized(UUIDUtil.STREAM_CODEC));

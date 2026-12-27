@@ -35,7 +35,7 @@ public final class TianshuSupplyClientProbe {
         if ((!filterOnly && !Boolean.getBoolean("ae2lt.supplyProbe")) || phase<0) return;
         var mc=Minecraft.getInstance();
         if (!mc.gameDirectory.toPath().toAbsolutePath().normalize().endsWith("tianshu-supply-client")) return;
-        if (++ticks>1800) { mc.stop(); return; }
+        if (++ticks>2400) { mc.stop(); return; }
         mc.getToasts().clear();
         if (ticks%25!=0 || mc.player==null || mc.getSingleplayerServer()==null) return;
         var server=mc.getSingleplayerServer();
@@ -338,17 +338,7 @@ public final class TianshuSupplyClientProbe {
                     if (!page.contains("selected:2") || page.indexOf("minecraft:iron_ingot") > page.indexOf("minecraft:iron_*"))
                         throw new AssertionError("reorder " + page);
                     shot(mc, "smart-moved");
-                    var runtime = mezz.jei.common.Internal.getJeiRuntime();
-                    if (!runtime.getIngredientListOverlay().isListDisplayed()) throw new AssertionError("no JEI overlay on filter tree");
-                    var sword = new ItemStack(net.minecraft.world.item.Items.IRON_SWORD);
-                    sword.setDamageValue(12);
-                    var ingredient = runtime.getIngredientManager().createTypedIngredient(sword, false).orElseThrow();
-                    var handler = runtime.getScreenHelper().getGhostIngredientHandlers(tree).stream()
-                            .filter(entry -> !entry.getTargetsTyped(tree, ingredient, false).isEmpty()).findFirst().orElseThrow();
-                    var target = handler.getTargetsTyped(tree, ingredient, true).getFirst();
-                    if (!target.getArea().contains(tree.x + 12, tree.y + 215)) throw new AssertionError("wrong drop area");
-                    target.accept(sword);
-                    handler.onComplete();
+                    JeiSample.dropSword(tree);
                     if (!page.equals(tree.getMenu().page())) throw new AssertionError("JEI sample saved as rule");
                     click(mc, "选标签");
                 }
@@ -448,6 +438,75 @@ public final class TianshuSupplyClientProbe {
                     shot(mc,"wirelessAuto");
                     mc.screen.onClose();
                     mc.screen.onClose();
+                    phase = 90;
+                }
+                case 90 -> server.execute(() -> {
+                    var p = server.getPlayerList().getPlayer(id);
+                    p.getInventory().getItem(0).remove(appeng.api.ids.AEComponents.WIRELESS_LINK_TARGET);
+                    p.getInventory().setItem(9, new ItemStack(net.minecraft.world.item.Items.ARROW, 6));
+                    p.inventoryMenu.broadcastChanges();
+                    ModItems.TIANSHU_WIRELESS_CRAFTING_TERMINAL.get().open(p, MenuLocators.forInventorySlot(0), false);
+                });
+                case 91 -> click(mc, "自动补货");
+                case 92 -> {
+                    var panel = (SupplyPanel) mc.screen;
+                    var menu = (TianshuCraftingTermMenu) mc.player.containerMenu;
+                    if (net.minecraft.nbt.TagParser.parseTag(menu.supplyState).getBoolean("online"))
+                        throw new AssertionError("offline terminal reported online");
+                    for (var text : new String[]{"执行一次", "启用自动"}) {
+                        var button = panel.children().stream().filter(PanelButton.class::isInstance)
+                                .map(PanelButton.class::cast).filter(b -> b.getMessage().getString().equals(text)).findFirst().orElseThrow();
+                        if (button.active) throw new AssertionError("offline button " + text);
+                    }
+                    panel.mouseClicked(panel.x + 16, panel.y + 39, 0);
+                    click(mc, "保存样品");
+                }
+                case 93 -> {
+                    var menu = (TianshuCraftingTermMenu) mc.player.containerMenu;
+                    var state = net.minecraft.nbt.TagParser.parseTag(menu.supplyState);
+                    if (!state.getString("name").equals("minecraft:arrow") || state.getInt("count") != 6)
+                        throw new AssertionError("offline sample " + state);
+                    shot(mc, "offlineItems");
+                    click(mc, "经验");
+                }
+                case 94 -> {
+                    click(mc, "补入");
+                    click(mc, "保存");
+                }
+                case 95 -> {
+                    var menu = (TianshuCraftingTermMenu) mc.player.containerMenu;
+                    if (net.minecraft.nbt.TagParser.parseTag(menu.supplyState).getInt("flags") != 1)
+                        throw new AssertionError("offline XP save " + menu.supplyState);
+                    shot(mc, "offlineXp");
+                    mc.screen.onClose();
+                    mc.screen.onClose();
+                }
+                case 96 -> server.execute(() -> {
+                    var p = server.getPlayerList().getPlayer(id);
+                    var stack = p.getInventory().getItem(0);
+                    stack.set(appeng.api.ids.AEComponents.WIRELESS_LINK_TARGET, net.minecraft.core.GlobalPos.of(p.level().dimension(), POS.north()));
+                    p.getInventory().setItem(9, ItemStack.EMPTY);
+                    p.inventoryMenu.broadcastChanges();
+                    ModItems.TIANSHU_WIRELESS_CRAFTING_TERMINAL.get().open(p, MenuLocators.forInventorySlot(0), false);
+                });
+                case 97 -> click(mc, "自动补货");
+                case 98 -> {
+                    var menu = (TianshuCraftingTermMenu) mc.player.containerMenu;
+                    var state = net.minecraft.nbt.TagParser.parseTag(menu.supplyState);
+                    if (!state.getBoolean("online") || state.getBoolean("active") || state.getInt("flags") != 1
+                            || !state.getString("name").equals("minecraft:arrow") || state.getInt("count") != 0)
+                        throw new AssertionError("reconnected profile " + state);
+                    click(mc, "合成");
+                    click(mc, "保存规则");
+                }
+                case 99 -> {
+                    var menu = (TianshuCraftingTermMenu) mc.player.containerMenu;
+                    if (net.minecraft.nbt.TagParser.parseTag(menu.supplyState).getCompound("rule").getInt("flags") != 21)
+                        throw new AssertionError("existing rule update without sample " + menu.supplyState);
+                    shot(mc, "reconnected");
+                    mc.screen.onClose();
+                    mc.screen.onClose();
+                    phase = 25;
                 }
                 case 25 -> server.execute(()->{
                     var player=server.getPlayerList().getPlayer(id);
@@ -621,6 +680,24 @@ public final class TianshuSupplyClientProbe {
         var slot=menu.slots.stream().filter(s->menu.isPlayerSideSlot(s) && s.getItem().is(item)).findFirst().orElseThrow();
         mc.gameMode.handleInventoryMouseClick(menu.containerId,slot.index,0,ClickType.QUICK_MOVE,mc.player);
     }
+
+    // The supply probe runs without JEI. Keep JEI types out of the event subscriber's synthetic methods.
+    private static final class JeiSample {
+        static void dropSword(SmartFilterPanel.Hand tree) {
+            var runtime = mezz.jei.common.Internal.getJeiRuntime();
+            if (!runtime.getIngredientListOverlay().isListDisplayed()) throw new AssertionError("no JEI overlay on filter tree");
+            var sword = new ItemStack(net.minecraft.world.item.Items.IRON_SWORD);
+            sword.setDamageValue(12);
+            var ingredient = runtime.getIngredientManager().createTypedIngredient(sword, false).orElseThrow();
+            var handler = runtime.getScreenHelper().getGhostIngredientHandlers(tree).stream()
+                    .filter(entry -> !entry.getTargetsTyped(tree, ingredient, false).isEmpty()).findFirst().orElseThrow();
+            var target = handler.getTargetsTyped(tree, ingredient, true).getFirst();
+            if (!target.getArea().contains(tree.x + 12, tree.y + 215)) throw new AssertionError("wrong drop area");
+            target.accept(sword);
+            handler.onComplete();
+        }
+    }
+
     private static void pickField(Minecraft mc, String query) {
         var picker = (SmartFilterValueScreen) mc.screen;
         var search = picker.children().stream().filter(appeng.client.gui.widgets.AETextField.class::isInstance)

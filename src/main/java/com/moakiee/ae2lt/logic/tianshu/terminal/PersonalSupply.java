@@ -30,62 +30,65 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import org.jetbrains.annotations.Nullable;
 
-/** Profiles live with the player, never on a loaned terminal. A live grant binds one physical source to one grid. */
+/** A live grant binds one player and one physical source to one grid. Editing rules needs no grant. */
 @EventBusSubscriber(modid = "ae2lt")
 public final class PersonalSupply {
     // 0..127 select item rules. The XP editor shares the personal supply menu subscription.
     public static final int XP_PAGE = 128;
 
-    public record Access(ServerPlayer player, IGridNode node, MEStorage storage, IEnergySource energy,
-                         IActionSource source, Predicate<AEKey> visible, String id, boolean wireless) {}
+    public record Access(SupplyProfile profile, IGridNode node, MEStorage storage, IEnergySource energy,
+                         IActionSource source, Predicate<AEKey> visible) {
+        public ServerPlayer player() { return profile.player; }
+        public String id() { return profile.id; }
+        public boolean wireless() { return profile.wireless(); }
+    }
     public record Edit(String op, int slot, int low, int target, int high, int flags, int index, int version) {}
-    private record Grant(String id, IGrid grid, boolean wireless) {}
+    private record Grant(String id, IGrid grid, boolean wireless, @Nullable UUID version) {
+        boolean matches(SupplyProfile profile) {
+            return id.equals(profile.id) && Objects.equals(version, profile.version());
+        }
+    }
     private record Bulk(String id, int epoch, Rules rules) {}
     private static final Map<UUID,Grant> grants = new HashMap<>();
     private static final Map<UUID,Set<UUID>> orders = new HashMap<>();
     private static final Map<UUID,Long> cooldown = new HashMap<>();
     private static final Map<UUID,Bulk> bulk = new HashMap<>();
-    private static final String ROOT = "ae2lt:supply";
     private static final int IN = 1, OUT = 2, CRAFT = 4, HOTBAR = 8, ENABLED = 16;
 
-    public static String source(TianshuCraftingTerminalHost host, ServerPlayer player) {
+    @Nullable
+    public static SupplyProfile profile(TianshuCraftingTerminalHost host, ServerPlayer player) {
         if (host instanceof TianshuWirelessCraftingTermMenuHost wireless) {
+            if (!wireless.isValid()) return null;
             var stack = wireless.getItemStack();
+            if (!isCraftingTerminal(stack)) return null;
             if (!stack.has(ModDataComponents.SUPPLY_ID.get())) {
                 stack.set(ModDataComponents.SUPPLY_ID.get(), UUID.randomUUID());
                 player.getInventory().setChanged();
             }
-            return wirelessId(stack);
+            return new SupplyProfile(player, wirelessId(stack), stack);
         }
-        if (host instanceof TianshuCraftingTerminalPart part)
-            return player.level().dimension().location() + "/" + part.getBlockEntity().getBlockPos().asLong() + "/" + part.getSide();
-        return "";
+        if (host instanceof TianshuCraftingTerminalPart part) {
+            var id = player.level().dimension().location() + "/" + part.getBlockEntity().getBlockPos().asLong() + "/" + part.getSide();
+            return new SupplyProfile(player, id, ItemStack.EMPTY);
+        }
+        return null;
+    }
+
+    private static boolean isCraftingTerminal(ItemStack stack) {
+        return stack.is(ModItems.TIANSHU_WIRELESS_CRAFTING_TERMINAL.get()) || stack.getItem() instanceof ItemWUT
+                && WTDefinition.exists("tianshu_crafting") && stack.has(WTDefinition.of("tianshu_crafting").componentType());
     }
 
     private static String wirelessId(ItemStack stack) {
-        if (!stack.has(ModDataComponents.SUPPLY_ID.get()) || !stack.has(AEComponents.WIRELESS_LINK_TARGET)) return "";
-        if (!stack.is(ModItems.TIANSHU_WIRELESS_CRAFTING_TERMINAL.get()) && (!(stack.getItem() instanceof ItemWUT)
-                || !WTDefinition.exists("tianshu_crafting") || !stack.has(WTDefinition.of("tianshu_crafting").componentType()))) return "";
-        return stack.get(ModDataComponents.SUPPLY_ID.get()) + "/" + stack.get(AEComponents.WIRELESS_LINK_TARGET);
-    }
-
-    private static CompoundTag profile(Access a) {
-        var data = a.player.getPersistentData();
-        if (!data.contains(ROOT)) data.put(ROOT, new CompoundTag());
-        var root = data.getCompound(ROOT);
-        if (!root.contains(a.id)) {
-            var profile = new CompoundTag();
-            profile.put("items", new ListTag());
-            profile.putInt("low", 25); profile.putInt("target", 30); profile.putInt("high", 35);
-            root.put(a.id, profile);
-        }
-        return root.getCompound(a.id);
+        // Preserve the old bound key for migration and player-owned transfers.
+        return stack.get(ModDataComponents.SUPPLY_ID) + "/" + Objects.toString(stack.get(AEComponents.WIRELESS_LINK_TARGET), "unbound");
     }
 
     private static boolean active(Access a) {
-        var grant = grants.get(a.player.getUUID());
-        return grant != null && grant.grid == a.node.getGrid() && grant.id.equals(a.id);
+        var grant = grants.get(a.player().getUUID());
+        return grant != null && grant.grid == a.node.getGrid() && grant.matches(a.profile);
     }
 
     public static void pause(Player player) {
@@ -102,7 +105,9 @@ public final class PersonalSupply {
     }
     @SubscribeEvent public static void clone(PlayerEvent.Clone event) {
         var data = event.getOriginal().getPersistentData();
-        if (data.contains(ROOT)) event.getEntity().getPersistentData().put(ROOT, data.getCompound(ROOT).copy());
+        if (data.contains(SupplyProfile.ROOT)) {
+            event.getEntity().getPersistentData().put(SupplyProfile.ROOT, data.getCompound(SupplyProfile.ROOT).copy());
+        }
         cancel(event.getEntity().getUUID());
         grants.remove(event.getEntity().getUUID());
     }
@@ -115,29 +120,31 @@ public final class PersonalSupply {
         var id = player.getUUID();
         var grant = grants.get(id);
         if (grant == null) return;
-        var saved = player.getPersistentData().getCompound(ROOT).getCompound(grant.id);
-        if (!configured(saved)) { cancel(id); return; }
         if (!player.isAlive() || player.isSpectator() || !player.containerMenu.getCarried().isEmpty()
                 || cooldown.getOrDefault(id,0L) > player.level().getGameTime()) { cancel(id); return; }
         Access access = null;
         if (player.containerMenu instanceof TianshuCraftingTermMenu menu) access = menu.supplyAccess();
         else if (grant.wireless && player.containerMenu == player.inventoryMenu) {
             for (var locator : TianshuWirelessIngredientSource.locate(player)) {
-                if (!grant.id.equals(wirelessId(locator.locateItem(player)))) continue;
+                var stack = locator.locateItem(player);
+                if (!isCraftingTerminal(stack) || !stack.has(ModDataComponents.SUPPLY_ID)
+                        || !grant.id.equals(wirelessId(stack))) continue;
                 var host = TianshuWirelessIngredientSource.open(player, locator);
                 if (host == null || host.getInventory() == null || !host.getActionableNode().isActive()
                         || host.getActionableNode().getGrid() != grant.grid) break;
                 var views = new ArrayList<ItemStack>();
                 host.getViewCellStorage().forEach(views::add);
                 var filter = ViewCellItem.createItemFilter(views);
-                access = new Access(player, host.getActionableNode(), host.getInventory(), host, new PlayerSource(player, host),
-                        key -> filter == null || filter.isListed(key), grant.id, true);
+                access = new Access(new SupplyProfile(player, grant.id, stack), host.getActionableNode(),
+                        host.getInventory(), host, new PlayerSource(player, host), key -> filter == null || filter.isListed(key));
                 break;
             }
         }
         if (access == null || !active(access)) { cancel(id); return; }
-        var data = profile(access);
-        long goal = xpGoal(player,data);
+        var profile = access.profile;
+        if (!configured(profile)) { cancel(id); return; }
+        var data = profile.state;
+        long goal = xpGoal(profile);
         if (goal == 0) data.remove("direction");
         if (data.getBoolean("hold")) {
             if (data.getLong("mb") > 0) {
@@ -151,11 +158,13 @@ public final class PersonalSupply {
             data.putInt("direction",Long.signum(goal-moved));
             data.putLong("short",Math.abs(goal-moved));
         }
-        if (saved.contains("pending") || !saved.getList("items",Tag.TAG_COMPOUND).isEmpty() || saved.contains("bulk")) run(access, data, false);
+        if (data.contains("pending") || !profile.items().isEmpty() || profile.rules.contains("bulk")) run(access, false);
     }
 
-    private static boolean configured(CompoundTag data) {
-        if (data.contains("pending") || (data.getInt("flags") & (IN | OUT)) != 0 || data.getLong("mb") > 0 || data.contains("bulk")) return true;
+    private static boolean configured(SupplyProfile profile) {
+        var data = profile.rules;
+        if (profile.state.contains("pending") || profile.state.getLong("mb") > 0
+                || (data.getInt("flags") & (IN | OUT)) != 0 || data.contains("bulk")) return true;
         for (var entry : data.getList("items",Tag.TAG_COMPOUND)) {
             int flags=((CompoundTag)entry).getInt("flags");
             if ((flags & ENABLED) != 0 && (flags & (IN | OUT)) != 0) return true;
@@ -163,8 +172,10 @@ public final class PersonalSupply {
         return false;
     }
 
-    private static long xpGoal(ServerPlayer player, CompoundTag data) {
-        int flags=data.getInt("flags"), prior=data.getInt("direction");
+    private static long xpGoal(SupplyProfile profile) {
+        var data = profile.rules;
+        var player = profile.player;
+        int flags=data.getInt("flags"), prior=profile.state.getInt("direction");
         long change=ExperienceBalance.start(data.getInt("target"))
                 - ExperienceBalance.points(player.experienceLevel,player.experienceProgress);
         if (change > 0 && (flags & IN) != 0 && (prior > 0 || player.experienceLevel < data.getInt("low"))) return change;
@@ -174,28 +185,29 @@ public final class PersonalSupply {
 
     public static void manual(Access a, AEItemKey key, int delta) {
         if (a == null || delta == 0 || key == null || !active(a)) return;
-        var data=profile(a);
-        for (var entry : data.getList("items",Tag.TAG_COMPOUND)) {
-            var row=(CompoundTag)entry;
-            if (!key.equals(key(a.player,row))) continue;
+        var list = a.profile.items();
+        for (int i = 0; i < list.size(); i++) {
+            var row = list.getCompound(i);
+            var state = a.profile.rowState(i);
+            if (!key.equals(key(a.player(),row))) continue;
             if ((row.getInt("flags") & ENABLED) == 0) return;
-            int count=a.player.getInventory().items.stream().filter(key::matches).mapToInt(ItemStack::getCount).sum();
-            if (key.matches(a.player.containerMenu.getCarried())) count+=a.player.containerMenu.getCarried().getCount();
-            if (direction(row,count)*Integer.signum(delta)<0) {
-                row.putBoolean("hold",true);
-                row.putString("status","heldItem");
-                cancel(a.player.getUUID());
+            int count=a.player().getInventory().items.stream().filter(key::matches).mapToInt(ItemStack::getCount).sum();
+            if (key.matches(a.player().containerMenu.getCarried())) count+=a.player().containerMenu.getCarried().getCount();
+            if (direction(row,state,count)*Integer.signum(delta)<0) {
+                state.putBoolean("hold",true);
+                state.putString("status","heldItem");
+                cancel(a.player().getUUID());
             }
             return;
         }
-        if (delta>0 && data.contains("bulk") && bulk(a,data).matcher().test(key)) data.putBoolean("bulkHeld",true);
+        if (delta>0 && a.profile.rules.contains("bulk") && bulk(a).matcher().test(key)) a.profile.state.putBoolean("bulkHeld",true);
     }
 
-    private static Rules bulk(Access a, CompoundTag data) {
-        var id=a.player.getUUID();
+    private static Rules bulk(Access a) {
+        var id=a.player().getUUID();
         var cached=bulk.get(id);
-        if(cached==null || !cached.id.equals(a.id) || cached.epoch!=SmartFilterItem.epoch()) {
-            cached=new Bulk(a.id,SmartFilterItem.epoch(),SmartFilterItem.compile(data.getCompound("bulk"),a.player.registryAccess()));
+        if(cached==null || !cached.id.equals(a.id()) || cached.epoch!=SmartFilterItem.epoch()) {
+            cached=new Bulk(a.id(),SmartFilterItem.epoch(),SmartFilterItem.compile(a.profile.rules.getCompound("bulk"),a.player().registryAccess()));
             bulk.put(id,cached);
         }
         return cached.rules;
@@ -208,76 +220,116 @@ public final class PersonalSupply {
     }
 
     public static void edit(Access a, Edit e, int anvilCost) {
+        edit(a.profile, a, e, anvilCost);
+    }
+
+    public static void edit(SupplyProfile profile, @Nullable Access a, Edit e, int anvilCost) {
         if (e == null || e.op == null || e.op.length() > 24 || e.flags < 0 || e.flags > 31) return;
-        var p = a.player;
+        var p = profile.player;
         var id = p.getUUID();
-        var data = profile(a);
-        var list = data.getList("items", Tag.TAG_COMPOUND);
+        var data = profile.state;
         if (e.version != data.getInt("revision") && !e.op.equals("anvil")) return;
+        if (a == null && !profile.wireless()) return;
+        profile.beginEdit();
+        var rules = profile.rules;
+        var list = profile.items();
+        boolean changed = false;
         switch (e.op) {
             case "enable" -> {
+                if (a == null) return;
                 cancel(id);
-                grants.put(id, new Grant(a.id, a.node.getGrid(),a.wireless));
+                grants.put(id, new Grant(a.id(), a.node.getGrid(), a.wireless(), profile.version()));
                 pause(p);
             }
-            case "pause" -> { grants.remove(id); cancel(id); }
+            case "pause" -> {
+                var grant = grants.get(id);
+                if (grant == null || !grant.matches(profile)) return;
+                grants.remove(id);
+                cancel(id);
+            }
             case "resume" -> data.remove("hold");
             case "xp" -> {
                 if ((e.flags & ~(IN | OUT)) != 0 || !valid(e, ExperienceBalance.MAX_LEVEL, true)) return;
-                settings(data,e); data.remove("hold"); data.remove("direction");
+                settings(rules, e);
+                data.remove("hold");
+                data.remove("direction");
+                changed = true;
             }
             case "lock" -> {
                 if (e.slot < 0 || e.slot >= 36) return;
-                data.putLong("locks", data.getLong("locks") ^ 1L << e.slot);
-                cancel(id);
+                rules.putLong("locks", rules.getLong("locks") ^ 1L << e.slot);
+                changed = true;
             }
             case "drop" -> {
                 if (e.index < 0 || e.index >= list.size()) return;
-                list.remove(e.index);
-                cancel(id);
+                profile.remove(e.index);
+                changed = true;
             }
             case "bulkResume" -> data.remove("bulkHeld");
-            case "clearBulk" -> { data.remove("bulk"); bulk.remove(id); }
-            case "item" -> {
-                if (!valid(e, 65536, false) || e.slot < -2 || e.slot >= 36 || (e.flags & CRAFT) != 0 && (e.flags & IN) == 0) return;
-                ItemStack sample;
-                if (e.slot == -2) {
-                    if (!(p.containerMenu instanceof TianshuCraftingTermMenu menu)
-                            || !(menu.sampleKey() instanceof AEItemKey selected)) return;
-                    sample=selected.toStack();
-                } else sample = e.slot == -1 ? p.containerMenu.getCarried() : p.getInventory().getItem(e.slot);
-                if (sample.isEmpty() || sample.getItem() instanceof WirelessTerminalItem) return;
-                if (sample.getItem() instanceof SmartFilterItem) {
-                    var doc = SmartFilterItem.document(sample);
-                    var rules = SmartFilterItem.compile(doc, p.registryAccess());
-                    if (rules == Rules.ALL || rules == Rules.INVALID) return;
-                    data.put("bulk",doc); data.remove("bulkHeld"); bulk.remove(id);
-                } else {
-                    var key = AEItemKey.of(sample);
-                    CompoundTag row = null;
-                    for (var t : list) if (key.equals(key(p, (CompoundTag)t))) row = (CompoundTag)t;
-                    if (row == null) {
-                        if (list.size() >= XP_PAGE) return;
-                        row = new CompoundTag();
-                        row.put("key", key.toTagGeneric(p.registryAccess()));
-                        row.putUUID("uuid",UUID.randomUUID());
-                        list.add(row);
+            case "clearBulk" -> {
+                rules.remove("bulk");
+                bulk.remove(id);
+                data.remove("bulkHeld");
+                changed = true;
+            }
+            case "item", "update" -> {
+                if (!valid(e, 65536, false) || (e.flags & CRAFT) != 0 && (e.flags & IN) == 0) return;
+                int index = e.index;
+                if (e.op.equals("item")) {
+                    if (e.slot < -2 || e.slot >= 36) return;
+                    ItemStack sample;
+                    if (e.slot == -2) {
+                        if (a == null || !(p.containerMenu instanceof TianshuCraftingTermMenu menu)
+                                || !(menu.sampleKey() instanceof AEItemKey selected)) return;
+                        sample = selected.toStack();
+                    } else sample = e.slot == -1 ? p.containerMenu.getCarried() : p.getInventory().getItem(e.slot);
+                    if (sample.isEmpty() || sample.getItem() instanceof WirelessTerminalItem) return;
+                    if (sample.getItem() instanceof SmartFilterItem) {
+                        var doc = SmartFilterItem.document(sample);
+                        var compiled = SmartFilterItem.compile(doc, p.registryAccess());
+                        if (compiled == Rules.ALL || compiled == Rules.INVALID) return;
+                        rules.put("bulk", doc);
+                        bulk.remove(id);
+                        data.remove("bulkHeld");
+                        changed = true;
+                        break;
                     }
-                    settings(row, e);
-                    row.remove("direction"); row.remove("hold"); row.remove("status");
+                    var key = AEItemKey.of(sample);
+                    index = 0;
+                    while (index < list.size() && !key.equals(key(p, list.getCompound(index)))) index++;
+                    if (index == list.size()) {
+                        if (list.size() >= XP_PAGE) return;
+                        var row = new CompoundTag();
+                        row.put("key", key.toTagGeneric(p.registryAccess()));
+                        profile.add(row);
+                    }
                 }
-                cancel(id);
+                if (index < 0 || index >= list.size()) return;
+                settings(list.getCompound(index), e);
+                var state = profile.rowState(index);
+                state.remove("direction");
+                state.remove("hold");
+                state.remove("status");
+                changed = true;
             }
             case "toggle" -> {
                 if (e.index < 0 || e.index >= list.size()) return;
-                var row = list.getCompound(e.index);
-                if (row.getBoolean("hold")) { row.remove("hold"); row.remove("status"); }
-                else row.putInt("flags", row.getInt("flags") ^ ENABLED);
-                cancel(id);
+                var state = profile.rowState(e.index);
+                if (state.getBoolean("hold")) {
+                    state.remove("hold");
+                    state.remove("status");
+                } else {
+                    var row = list.getCompound(e.index);
+                    row.putInt("flags", row.getInt("flags") ^ ENABLED);
+                    changed = true;
+                }
             }
-            case "once" -> run(a,data,true);
+            case "once" -> {
+                if (a == null) return;
+                run(a, true);
+            }
             case "in1","in10","out1","out10","allIn","allOut","to","top","anvil" -> {
-                if (e.flags != 0 && ExperienceBalance.levelDelta(e.op, e.flags) == 0) return;
+                if (a == null || e.flags != 0 && ExperienceBalance.levelDelta(e.op, e.flags) == 0) return;
                 if (e.op.equals("anvil") && anvilCost <= 0) return;
                 if ((e.op.equals("top") || e.op.equals("to")) && (e.target<0 || e.target>ExperienceBalance.MAX_LEVEL)) return;
                 long before = ExperienceBalance.points(p.experienceLevel,p.experienceProgress);
@@ -287,10 +339,20 @@ public final class PersonalSupply {
                 data.putLong("last",moved);
                 data.putLong("short",e.op.equals("allOut") ? 0 : Math.abs(goal-before-moved));
                 data.remove("direction");
-                if (Long.signum(moved)*Long.signum(xpGoal(p,data)) < 0) data.putBoolean("hold",true);
+                if (Long.signum(moved)*Long.signum(xpGoal(profile)) < 0) data.putBoolean("hold",true);
                 pause(p);
             }
             default -> { return; }
+        }
+        if (changed) {
+            var grant = grants.get(id);
+            boolean authorized = grant != null && grant.matches(profile);
+            profile.saveRules();
+            // Only this holder's own edits can carry an existing grant forward.
+            if (authorized) {
+                grants.put(id, new Grant(grant.id, grant.grid, grant.wireless, profile.version()));
+                cancel(id);
+            }
         }
         data.putInt("revision", data.getInt("revision")+1);
     }
@@ -301,8 +363,8 @@ public final class PersonalSupply {
     private static AEItemKey key(ServerPlayer p, CompoundTag row) {
         return AEKey.fromTagGeneric(p.registryAccess(), row.getCompound("key")) instanceof AEItemKey item ? item : null;
     }
-    private static int direction(CompoundTag row, int count) {
-        int flags = row.getInt("flags"), target = row.getInt("target"), prior = row.getInt("direction");
+    private static int direction(CompoundTag row, CompoundTag state, int count) {
+        int flags = row.getInt("flags"), target = row.getInt("target"), prior = state.getInt("direction");
         if ((flags & IN) != 0 && (count < row.getInt("low") || prior > 0 && count < target)) return 1;
         if ((flags & OUT) != 0 && (count > row.getInt("high") || prior < 0 && count > target)) return -1;
         return 0;
@@ -310,11 +372,12 @@ public final class PersonalSupply {
     private static boolean protectedSlot(ServerPlayer p, int i, long locks) {
         return p.getInventory().selected == i || (locks & 1L << i) != 0;
     }
-    private static void run(Access a, CompoundTag data, boolean once) {
-        var p = a.player;
+    private static void run(Access a, boolean once) {
+        var p = a.player();
         var inv = p.getInventory();
-        long locks = data.getLong("locks");
-        var list = data.getList("items", Tag.TAG_COMPOUND);
+        var data = a.profile.state;
+        long locks = a.profile.rules.getLong("locks");
+        var list = a.profile.items();
         if (data.contains("pending")) {
             int count = data.getInt("pendingCount");
             if (count <= 0 || !(AEKey.fromTagGeneric(p.registryAccess(),data.getCompound("pending")) instanceof AEItemKey item)) {
@@ -341,26 +404,27 @@ public final class PersonalSupply {
         for (var stack : inv.items) if (!stack.isEmpty()) counts.merge(AEItemKey.of(stack),stack.getCount(),Integer::sum);
         var exact = new HashSet<AEItemKey>();
         var requested = new HashSet<UUID>();
-        for (var t : list) {
-            var row = (CompoundTag)t;
+        for (int i = 0; i < list.size(); i++) {
+            var row = list.getCompound(i);
+            var state = a.profile.rowState(i);
             var key = key(p,row);
             if (key == null || !exact.add(key)) continue;
             int flags = row.getInt("flags");
-            if ((flags & ENABLED) == 0 || row.getBoolean("hold") || !a.visible.test(key)) continue;
+            if ((flags & ENABLED) == 0 || state.getBoolean("hold") || !a.visible.test(key)) continue;
             int count = counts.getOrDefault(key,0);
-            int dir = direction(row,count);
-            row.putInt("direction",dir);
+            int dir = direction(row,state,count);
+            state.putInt("direction",dir);
             if (dir == 0) continue;
             int need = row.getInt("target") - count;
             int moved = move(a,key,need,locks,(flags & HOTBAR) != 0);
-            row.putInt("last", moved);
+            state.putInt("last", moved);
             if (data.contains("pending")) { cancel(p.getUUID()); return; }
             String status = moved == need ? "done" : dir < 0 ? "full" : "stock";
             if (dir > 0 && moved < need) {
                 int space = space(p,key,locks);
                 if (space == 0) status = "space";
                 else if ((flags & CRAFT) != 0 && !once) {
-                    var owner = row.getUUID("uuid");
+                    var owner = state.getUUID("uuid");
                     int amount = Math.min(space,need-moved);
                     if (StorageHelper.poweredExtraction(a.energy,a.storage,key,1,a.source,Actionable.SIMULATE) == 0
                             && a.node.getGrid().getStorageService().getCachedInventory().get(key) == 0) {
@@ -369,14 +433,14 @@ public final class PersonalSupply {
                     }
                 }
             }
-            row.putString("status",status);
+            state.putString("status",status);
         }
         if (!once) {
             var previous = orders.put(p.getUUID(), requested);
             if (previous != null) for (var id : previous) if (!requested.contains(id)) RefillOrders.cancel(id);
         }
-        if (data.contains("bulk") && !data.getBoolean("bulkHeld")) {
-            var filter = bulk(a,data);
+        if (a.profile.rules.contains("bulk") && !data.getBoolean("bulkHeld")) {
+            var filter = bulk(a);
             for (int i = 9; i < 36; i++) {
                 var stack = inv.getItem(i);
                 if (stack.isEmpty() || protectedSlot(p,i,locks) || stack.getItem() instanceof WirelessTerminalItem
@@ -400,13 +464,13 @@ public final class PersonalSupply {
     }
 
     private static void retain(Access access, AEItemKey key, int amount) {
-        var data=profile(access);
-        data.put("pending",key.toTagGeneric(access.player.registryAccess()));
+        var data=access.profile.state;
+        data.put("pending",key.toTagGeneric(access.player().registryAccess()));
         data.putInt("pendingCount",amount);
     }
 
     private static int put(Access a, int slot, AEItemKey key, int amount) {
-        var inv = a.player.getInventory();
+        var inv = a.player().getInventory();
         var stack = inv.getItem(slot);
         if (!key.matches(stack)) return 0;
         int accepted = (int) StorageHelper.poweredInsert(a.energy,a.storage,key,Math.min(stack.getCount(),amount),a.source,Actionable.SIMULATE);
@@ -429,7 +493,7 @@ public final class PersonalSupply {
     }
 
     private static int move(Access a, AEItemKey key, int need, long locks, boolean hotbar) {
-        var p = a.player;
+        var p = a.player();
         int moved = 0;
         for (int pass=0;pass<(need>0?2:1);pass++) {
             for (int i=0; i<36 && moved != need; i++) {
@@ -438,7 +502,7 @@ public final class PersonalSupply {
                 if (need < 0) {
                     if ((i>=9 || hotbar) && key.matches(stack)) {
                         moved -= put(a,i,key,moved-need);
-                        if (profile(a).contains("pending")) return moved;
+                        if (a.profile.state.contains("pending")) return moved;
                     }
                 } else {
                     if (pass == 0 ? !key.matches(stack) : !stack.isEmpty()) continue;
@@ -464,34 +528,46 @@ public final class PersonalSupply {
 
     /** One selected rule per response. Never sync a player's entire sample inventory. */
     public static String summary(Access a, int index) {
-        var data = profile(a);
-        var list = data.getList("items",Tag.TAG_COMPOUND);
+        return summary(a.profile, a, index);
+    }
+
+    public static String summary(SupplyProfile profile, @Nullable Access a, int index) {
+        var data = profile.state;
+        var rules = profile.rules;
+        var list = profile.items();
         var out = new CompoundTag();
-        for (var k : List.of("flags","target","low","high","revision","locks","hold","last","mb","bulkHeld","pendingCount","short"))
-            if (data.contains(k)) out.put(k,data.get(k).copy());
-        out.putInt("index",index);
-        out.putLong("autoXp",data.getBoolean("hold") ? 0 : xpGoal(a.player,data));
-        out.putBoolean("active",active(a));
-        out.putBoolean("bulk",data.contains("bulk"));
-        out.putInt("size",list.size());
-        var xp = LiquidExperience.key();
-        out.putLong("network",a.visible.test(xp) ? StorageHelper.poweredExtraction(a.energy,a.storage,xp,
-                Integer.MAX_VALUE * 20L,a.source,Actionable.SIMULATE) : 0);
-        out.putLong("deposit",a.visible.test(xp) && (a.player.experienceLevel>0 || a.player.experienceProgress>0) ? StorageHelper.poweredInsert(a.energy,a.storage,xp,
-                ExperienceBalance.points(a.player.experienceLevel,a.player.experienceProgress)*20,a.source,Actionable.SIMULATE) : 0);
+        for (var k : List.of("flags", "target", "low", "high", "locks"))
+            if (rules.contains(k)) out.put(k, rules.get(k).copy());
+        for (var k : List.of("revision", "hold", "last", "mb", "bulkHeld", "pendingCount", "short"))
+            if (data.contains(k)) out.put(k, data.get(k).copy());
+        out.putInt("index", index);
+        out.putBoolean("online", a != null);
+        var grant = grants.get(profile.player.getUUID());
+        out.putBoolean("active", a != null ? active(a) : grant != null && grant.matches(profile));
+        out.putBoolean("bulk", rules.contains("bulk"));
+        out.putInt("size", list.size());
+        if (a != null && (index < 0 || index == XP_PAGE)) {
+            out.putLong("autoXp", data.getBoolean("hold") ? 0 : xpGoal(profile));
+            var xp = LiquidExperience.key();
+            out.putLong("network", a.visible.test(xp) ? StorageHelper.poweredExtraction(a.energy,a.storage,xp,
+                    Integer.MAX_VALUE * 20L,a.source,Actionable.SIMULATE) : 0);
+            out.putLong("deposit", a.visible.test(xp) && (a.player().experienceLevel>0 || a.player().experienceProgress>0) ? StorageHelper.poweredInsert(a.energy,a.storage,xp,
+                    ExperienceBalance.points(a.player().experienceLevel,a.player().experienceProgress)*20,a.source,Actionable.SIMULATE) : 0);
+        }
         if (index >= 0 && index < list.size()) {
             var row = list.getCompound(index);
-            var key = key(a.player,row);
+            var state = profile.rowState(index);
+            var key = key(profile.player, row);
             if (key != null) {
                 out.putString("name",key.getId().toString());
-                int count=a.player.getInventory().items.stream().filter(key::matches).mapToInt(ItemStack::getCount).sum();
+                int count=profile.player.getInventory().items.stream().filter(key::matches).mapToInt(ItemStack::getCount).sum();
                 out.putInt("count",count);
                 int flags=row.getInt("flags");
-                if ((flags & ENABLED)!=0 && !row.getBoolean("hold") && a.visible.test(key)) {
-                    long locks=data.getLong("locks");
-                    int dir=direction(row,count);
+                if (a != null && (flags & ENABLED)!=0 && !state.getBoolean("hold") && a.visible.test(key)) {
+                    long locks=rules.getLong("locks");
+                    int dir=direction(row,state,count);
                     if (dir>0) {
-                        int need=Math.min(space(a.player,key,locks),row.getInt("target")-count);
+                        int need=Math.min(space(a.player(),key,locks),row.getInt("target")-count);
                         long take=need==0?0:StorageHelper.poweredExtraction(a.energy,a.storage,key,need,a.source,Actionable.SIMULATE);
                         out.putLong("take",take);
                         if ((flags & CRAFT)!=0 && !a.node.getGrid().getCraftingService().isRequesting(key))
@@ -499,15 +575,18 @@ public final class PersonalSupply {
                     } else if (dir<0) {
                         int movable=0;
                         for (int i=(flags & HOTBAR)==0?9:0;i<36;i++) {
-                            var stack=a.player.getInventory().getItem(i);
-                            if (!protectedSlot(a.player,i,locks) && key.matches(stack)) movable+=stack.getCount();
+                            var stack=a.player().getInventory().getItem(i);
+                            if (!protectedSlot(a.player(),i,locks) && key.matches(stack)) movable+=stack.getCount();
                         }
                         if (movable>0) out.putLong("give",StorageHelper.poweredInsert(a.energy,a.storage,key,
                                 Math.min(movable,count-row.getInt("target")),a.source,Actionable.SIMULATE));
                     }
                 }
             }
-            var visible = row.copy(); visible.remove("key"); visible.remove("uuid");
+            var visible = new CompoundTag();
+            for (var k : List.of("flags", "target", "low", "high")) visible.putInt(k, row.getInt(k));
+            for (var k : List.of("status", "last", "hold"))
+                if (state.contains(k)) visible.put(k, state.get(k).copy());
             out.put("rule",visible);
         }
         return out.toString();

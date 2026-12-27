@@ -32,6 +32,7 @@ import com.moakiee.ae2lt.menu.*;
 import com.moakiee.ae2lt.menu.SmartFilterEditor.Edit;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModItems;
+import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.mojang.authlib.GameProfile;
 import com.mojang.datafixers.util.Unit;
 import java.util.List;
@@ -932,7 +933,7 @@ public final class TianshuCraftingGameTests {
             grid.getStorageService().addGlobalStorageProvider(m->m.mount(store,100));
             var player=player(level,"PersonalXP");
             var src=appeng.api.networking.security.IActionSource.ofPlayer(player);
-            var a=new PersonalSupply.Access(player,be.getMainNode().getNode(),store,grid.getEnergyService(),src,k->true,"test",false);
+            var a=new PersonalSupply.Access(new SupplyProfile(player, "test", ItemStack.EMPTY), be.getMainNode().getNode(),store,grid.getEnergyService(),src,k->true);
             var profile=new net.minecraft.nbt.CompoundTag();
             player.setExperienceLevels(29);player.setExperiencePoints(50);
             store.fluid=1140;
@@ -1136,7 +1137,7 @@ public final class TianshuCraftingGameTests {
                             "high-progress max level exceeds int max");
                     var maxProfile = new net.minecraft.nbt.CompoundTag();
                     var maxStore = new SupplyStore();
-                    var maxAccess = new PersonalSupply.Access(player, a.node(), maxStore, a.energy(), a.source(), k -> true, "max", false);
+                    var maxAccess = new PersonalSupply.Access(new SupplyProfile(player, "max", ItemStack.EMPTY), a.node(), maxStore, a.energy(), a.source(), k -> true);
                     long deposited = ExperienceBalance.transfer(maxAccess, maxProfile, ExperienceBalance.start(ExperienceBalance.MAX_LEVEL - 10));
                     require(deposited < 0 && player.experienceLevel == ExperienceBalance.MAX_LEVEL - 10 && player.totalExperience >= 0,
                             "max-level deposit succeeds without overflow: moved=" + deposited + " level=" + player.experienceLevel);
@@ -1235,6 +1236,114 @@ public final class TianshuCraftingGameTests {
                 });
     }
 
+    private static TianshuWirelessCraftingTermMenu wirelessSupply(ServerPlayer player, ItemStack stack) {
+        player.getInventory().setItem(0, stack);
+        var host = new TianshuWirelessCraftingTermMenuHost(ModItems.TIANSHU_WIRELESS_CRAFTING_TERMINAL.get(),
+                player, MenuLocators.forInventorySlot(0), (p, m) -> {});
+        var menu = new TianshuWirelessCraftingTermMenu(18, player.getInventory(), host);
+        player.containerMenu = menu;
+        menu.broadcastChanges();
+        menu.supplyPage(0);
+        return menu;
+    }
+
+    @GameTest(template = "lt_empty", timeoutTicks = 80)
+    public static void wirelessOfflineSupply(GameTestHelper h) {
+        var player = player(h.getLevel(), "SupplyOffline");
+        var terminal = new ItemStack(ModItems.TIANSHU_WIRELESS_CRAFTING_TERMINAL.get());
+        var menu = wirelessSupply(player, terminal);
+        require(menu.supplyAccess() == null && !parseTag(menu.supplyState).getBoolean("online"), "unbound editor");
+        player.getInventory().setItem(9, new ItemStack(Items.ARROW, 8));
+        menu.supply(new PersonalSupply.Edit("item", 9, 16, 32, 64, 21, 0, 0));
+        menu.supply(new PersonalSupply.Edit("lock", 12, 0, 0, 0, 0, 0, 1));
+        var state = parseTag(menu.supplyState);
+        require(state.getInt("size") == 1 && state.getLong("locks") == 4096 && state.getInt("count") == 8
+                        && !state.contains("take") && !state.contains("order"), "offline sample and lock " + state);
+        for (var op : List.of("once", "enable", "item"))
+            menu.supply(new PersonalSupply.Edit(op, -2, 16, 32, 64, 21, 0, 2));
+        menu.supply(new PersonalSupply.Edit("drop", -1, 0, 0, 0, 0, 0, 1));
+        require(parseTag(menu.supplyState).equals(state) && count(player, Items.ARROW) == 8,
+                "no offline transfer, grant, network sample or stale edit");
+        player.getInventory().setItem(9, ItemStack.EMPTY);
+        menu.supply(new PersonalSupply.Edit("update", -1, 12, 24, 48, 17, 0, 2));
+        menu.supply(new PersonalSupply.Edit("toggle", -1, 0, 0, 0, 0, 0, 3));
+        menu.supplyPage(PersonalSupply.XP_PAGE);
+        menu.supply(new PersonalSupply.Edit("xp", -1, 15, 21, 28, 3, PersonalSupply.XP_PAGE, 4));
+        require(parseTag(menu.supplyState).getInt("target") == 21, "offline XP thresholds");
+        var filter = new ItemStack(ModItems.SMART_FILTER.get());
+        filter.set(ModDataComponents.SMART_FILTER, net.minecraft.world.item.component.CustomData.of(
+                parseTag("{version:2,rules:[{kind:or,depth:1b},{kind:id,depth:2b,field:'minecraft:stone'},{kind:id,depth:2b,field:'minecraft:dirt'}]}")));
+        menu.supplyPage(0);
+        menu.setCarried(filter);
+        menu.supply(new PersonalSupply.Edit("item", -1, 0, 0, 0, 0, 0, 5));
+        require(parseTag(menu.supplyState).getBoolean("bulk") && menu.getCarried() == filter, "offline cursor filter");
+        menu.setCarried(ItemStack.EMPTY);
+        menu.supplyPage(-1);
+        menu.setWorkPage(TianshuWorkPage.EXPERIENCE);
+        menu.supply(new PersonalSupply.Edit("allIn", -1, 0, 0, 0, 0, -1, 6));
+        require(menu.supplyState.isEmpty() && player.experienceLevel == 100, "offline XP transfer blocked");
+        menu.removed(player);
+        player.containerMenu = player.inventoryMenu;
+        player.getInventory().clearContent();
+        var saved = ItemStack.parseOptional(player.registryAccess(), (CompoundTag) terminal.save(player.registryAccess()));
+        require(saved.has(ModDataComponents.SUPPLY_RULES), "wireless rule component persisted");
+        var savedFilter = saved.get(ModDataComponents.SUPPLY_RULES).copyTag().getCompound("bulk");
+        require(savedFilter.equals(SmartFilterItem.document(filter)), "offline filter tree persisted intact");
+        var other = player(h.getLevel(), "SupplyOther");
+        saved.set(AEComponents.WIRELESS_LINK_TARGET, net.minecraft.core.GlobalPos.of(other.level().dimension(), h.absolutePos(BlockPos.ZERO)));
+        var reopened = wirelessSupply(other, saved);
+        state = parseTag(reopened.supplyState);
+        require(!state.getBoolean("active") && !state.getBoolean("online") && state.getInt("target") == 21
+                        && state.getInt("revision") == 0 && state.getLong("locks") == 4096 && state.getBoolean("bulk")
+                        && state.getCompound("rule").getInt("target") == 24 && state.getCompound("rule").getInt("flags") == 1,
+                "settings survive reload, binding and handoff, grant stays personal " + state);
+        reopened.supply(new PersonalSupply.Edit("drop", -1, 0, 0, 0, 0, 0, 0));
+        require(parseTag(reopened.supplyState).getInt("size") == 0, "delete offline");
+        var replacement = saved.copy();
+        other.getInventory().setItem(0, replacement);
+        reopened.supply(new PersonalSupply.Edit("lock", 12, 0, 0, 0, 0, 0, 1));
+        require(ItemStack.matches(saved, replacement), "replaced stack rejects stale menu");
+        reopened.removed(other);
+        other.containerMenu = other.inventoryMenu;
+        passed("unbound and offline wireless supply, stale edits, disabled transfers, persisted rules, handoff");
+        h.succeed();
+    }
+
+    @GameTest(template = "lt_empty", timeoutTicks = 80)
+    public static void wirelessSupplyMigratesSettingsOnly(GameTestHelper h) {
+        var player = player(h.getLevel(), "SupplyLegacy");
+        var terminal = new ItemStack(ModItems.TIANSHU_WIRELESS_CRAFTING_TERMINAL.get());
+        var id = UUID.randomUUID();
+        var target = net.minecraft.core.GlobalPos.of(player.level().dimension(), h.absolutePos(BlockPos.ZERO));
+        terminal.set(ModDataComponents.SUPPLY_ID, id);
+        terminal.set(AEComponents.WIRELESS_LINK_TARGET, target);
+        var root = new CompoundTag();
+        var legacy = parseTag("{flags:1,low:10,target:15,high:20,revision:7,locks:4L,mb:9L,pendingCount:3,items:[{low:4,target:8,high:12,flags:17,status:done,last:3}]}");
+        var item = legacy.getList("items", 10).getCompound(0);
+        item.put("key", AEItemKey.of(Items.TORCH).toTagGeneric(player.registryAccess()));
+        item.putUUID("uuid", UUID.randomUUID());
+        legacy.put("pending", AEItemKey.of(Items.ARROW).toTagGeneric(player.registryAccess()));
+        root.put(id + "/" + target, legacy);
+        player.getPersistentData().put("ae2lt:supply", root);
+        var menu = wirelessSupply(player, terminal);
+        var migrated = terminal.get(ModDataComponents.SUPPLY_RULES).copyTag();
+        var state = parseTag(menu.supplyState);
+        require(state.getString("name").equals("minecraft:torch") && state.getCompound("rule").getInt("last") == 3
+                        && state.getInt("target") == 15 && state.getLong("locks") == 4, "existing settings migrated " + state);
+        require(!migrated.contains("mb") && !migrated.contains("pending") && !migrated.contains("pendingCount")
+                        && !migrated.getList("items", 10).getCompound(0).contains("uuid")
+                        && !migrated.getList("items", 10).getCompound(0).contains("status")
+                        && legacy.getLong("mb") == 9 && legacy.getInt("pendingCount") == 3 && legacy.contains("pending"),
+                "only configuration travels with the terminal");
+        menu.supply(new PersonalSupply.Edit("drop", -1, 0, 0, 0, 0, 0, 7));
+        menu.supplyPage(0);
+        require(parseTag(menu.supplyState).getInt("size") == 0, "no re-import after deletion");
+        menu.removed(player);
+        player.containerMenu = player.inventoryMenu;
+        passed("offline migration preserves personal pending items and XP");
+        h.succeed();
+    }
+
     @GameTest(template = "lt_empty", timeoutTicks = 120)
     public static void wirelessBackgroundSupplyWorksWithoutFullWt(GameTestHelper h) {
         var level = h.getLevel();
@@ -1291,7 +1400,37 @@ public final class TianshuCraftingGameTests {
                     player.tickCount = 40;
                     PersonalSupply.tick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player));
                     require(count(player, Items.ARROW) == 4, "unpowered wireless terminal must not refill");
-                    passed("background wireless supply works in both API-only and full-WT profiles");
+                    var offline = wirelessSupply(player, terminal);
+                    var state = parseTag(offline.supplyState);
+                    require(!state.getBoolean("online") && state.getBoolean("active") && state.getInt("size") == 1,
+                            "disconnected editor retains the existing grant and rule " + state);
+                    offline.supply(new PersonalSupply.Edit("update", -1, 16, 18, 64, 17, 0, state.getInt("revision")));
+                    offline.supply(new PersonalSupply.Edit("once", -1, 0, 0, 0, 0, 0, state.getInt("revision") + 1));
+                    require(count(player, Items.ARROW) == 4 && parseTag(offline.supplyState).getInt("revision") == state.getInt("revision") + 1,
+                            "only the offline edit was accepted");
+                    var stored = terminal.get(ModDataComponents.SUPPLY_RULES);
+                    offline.removed(player);
+                    player.containerMenu = player.inventoryMenu;
+                    terminal.set(AEComponents.STORED_ENERGY, 1_000_000.0);
+                    player.tickCount = 60;
+                    PersonalSupply.tick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player));
+                    require(count(player, Items.ARROW) == 18 && stored == terminal.get(ModDataComponents.SUPPLY_RULES),
+                            "reconnected background tick reads the new target without rewriting settings");
+                    player.getInventory().setItem(0, ItemStack.EMPTY);
+                    var borrower = player(level, "SupplyLoan");
+                    borrower.setPos(player.position());
+                    var loan = wirelessSupply(borrower, terminal);
+                    require(!parseTag(loan.supplyState).getBoolean("active"), "borrower has no automatic grant");
+                    loan.supply(new PersonalSupply.Edit("update", -1, 32, 40, 64, 17, 0, 0));
+                    require(parseTag(loan.supplyState).getCompound("rule").getInt("target") == 40, "borrower edited rule");
+                    loan.removed(borrower);
+                    borrower.containerMenu = borrower.inventoryMenu;
+                    borrower.getInventory().setItem(0, ItemStack.EMPTY);
+                    player.getInventory().setItem(0, terminal);
+                    player.tickCount = 80;
+                    PersonalSupply.tick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player));
+                    require(count(player, Items.ARROW) == 18, "another holder's edits require fresh authorization");
+                    passed("background wireless supply resumes with own offline edits and rejects borrowed edits");
                     h.succeed();
                 });
     }

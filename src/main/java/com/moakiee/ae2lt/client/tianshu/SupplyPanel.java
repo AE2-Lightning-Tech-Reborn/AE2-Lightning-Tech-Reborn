@@ -7,6 +7,7 @@ import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.logic.tianshu.terminal.ExperienceBalance;
 import com.moakiee.ae2lt.logic.tianshu.terminal.PersonalSupply;
 import com.moakiee.ae2lt.menu.TianshuCraftingTermMenu;
+import com.moakiee.ae2lt.menu.TianshuWirelessCraftingTermMenu;
 import com.moakiee.ae2lt.registry.LiquidExperience;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,7 +29,7 @@ public final class SupplyPanel extends TerminalPanel {
     private AETextField low, target, high;
     private String previous;
     private boolean xp;
-    private PanelButton save, resume, master, prevPage, nextPage;
+    private PanelButton save, resume, master, prevPage, nextPage, once, toggle, drop;
     private AECheckbox pullBox, putBox, craftBox, barBox;
     private record Draft(String low, String target, String high, int flags, boolean loaded) {}
     private Draft itemDraft, xpDraft;
@@ -64,6 +65,27 @@ public final class SupplyPanel extends TerminalPanel {
         return data.contains("index") && data.getInt("index") == pageIndex() && !menu.supplyState.isEmpty();
     }
 
+    private boolean online() {
+        return ready() && data.getBoolean("online");
+    }
+
+    private Component waitingMessage() {
+        return text(menu instanceof TianshuWirelessCraftingTermMenu || menu.getLinkStatus().connected()
+                ? "syncRules" : "offline");
+    }
+
+    private boolean editingRule() {
+        return slot == -1 && menu.getCarried().isEmpty() && data.contains("rule");
+    }
+
+    private void updateItemControls() {
+        boolean selected = ready() && data.contains("rule");
+        toggle.active = drop.active = selected;
+        once.active = online();
+        master.active = online() || ready() && data.getBoolean("active");
+        save.active = ready() && (slot != -2 || online());
+    }
+
     private boolean validXp() {
         int min = number(low), goal = number(target), max = number(high);
         return min >= 0 && goal >= 0 && max >= 0 && Math.max(goal, Math.max(min, max)) <= ExperienceBalance.MAX_LEVEL
@@ -81,7 +103,10 @@ public final class SupplyPanel extends TerminalPanel {
 
     private void edit(String op) {
         if (!ready() || op.equals("xp") && (!loaded || !validXp())) return;
-        if (op.equals("drop")) loaded = false;
+        if (op.equals("drop")) {
+            loaded = false;
+            slot = -1;
+        }
         menu.supply(new PersonalSupply.Edit(op, slot, number(low), number(target), number(high), flags, pageIndex(), data.getInt("revision")));
     }
 
@@ -153,13 +178,14 @@ public final class SupplyPanel extends TerminalPanel {
         craftBox = toggleBox(145, 145, 65, 4, "craft");
         barBox = toggleBox(213, 145, 64, 8, "bar");
 
-        action(9, 164, 65, "item");
-        button(77, 164, 65, 16,
+        save = button(9, 164, 65, 16, () -> text(editingRule() ? "updateRule" : "item"),
+                () -> edit(editingRule() ? "update" : "item"));
+        toggle = button(77, 164, 65, 16,
                 () -> text(data.getCompound("rule").getBoolean("hold") ? "resume" : "toggle"),
                 () -> edit("toggle"))
                 .accent(() -> data.getCompound("rule").getBoolean("hold") ? GuiSprite.COMMON_ACCENT_AMBER : null);
-        action(145, 164, 65, "drop");
-        action(213, 164, 64, "once");
+        drop = action(145, 164, 65, "drop");
+        once = action(213, 164, 64, "once");
 
         prevPage = button(181, 35, 19, 16, () -> Component.literal("<"), () -> page(-1));
         nextPage = button(254, 35, 19, 16, () -> Component.literal(">"), () -> page(1));
@@ -172,6 +198,7 @@ public final class SupplyPanel extends TerminalPanel {
                 () -> edit(data.getBoolean("bulkHeld") ? "bulkResume" : "clearBulk"))
                 .accent(() -> data.getBoolean("bulkHeld") ? GuiSprite.COMMON_ACCENT_AMBER
                         : data.getBoolean("bulk") ? GuiSprite.COMMON_ACCENT_BLUE : null);
+        updateItemControls();
     }
 
     private void page(int by) {
@@ -191,7 +218,7 @@ public final class SupplyPanel extends TerminalPanel {
     private void updateXpControls() {
         boolean current = ready() && loaded;
         save.active = current && dirtyXp() && validXp();
-        master.active = current && (!dirtyXp() || data.getBoolean("active"));
+        master.active = current && (data.getBoolean("active") || online() && !dirtyXp());
         resume.visible = current && data.getBoolean("hold");
         resume.active = resume.visible && !dirtyXp();
     }
@@ -199,13 +226,16 @@ public final class SupplyPanel extends TerminalPanel {
     @Override
     public void tick() {
         super.tick();
-        if (menu.supplyState.equals(previous)) {
-            if (xp) updateXpControls();
-            return;
-        }
+        readState();
+        if (xp) updateXpControls();
+        else updateItemControls();
+    }
+
+    private void readState() {
+        if (menu.supplyState.equals(previous)) return;
         previous = menu.supplyState;
         try { data = TagParser.parseTag(previous); }
-        catch (Exception ignored) { data = new CompoundTag(); if (xp) updateXpControls(); return; }
+        catch (com.mojang.brigadier.exceptions.CommandSyntaxException ignored) { data = new CompoundTag(); return; }
         if (!ready()) return;
         if (!xp && index > 0 && index >= data.getInt("size")) { page(-1); return; }
         var settings = xp ? data : data.getCompound("rule");
@@ -216,8 +246,8 @@ public final class SupplyPanel extends TerminalPanel {
             high.setValue(Integer.toString(settings.getInt("high")));
             loaded = true;
         }
+        if (!xp && editingRule()) flags = (flags & ~16) | (settings.getInt("flags") & 16);
         syncToggleBoxes();
-        if (xp) updateXpControls();
     }
 
     private static int slotX(int i) {
@@ -244,9 +274,17 @@ public final class SupplyPanel extends TerminalPanel {
     public boolean mouseClicked(double mx, double my, int button) {
         int picked = hoveredSlot(mx, my);
         if (picked >= 0) {
-            slot = picked;
-            if (button == 1) edit("lock");
-            else flags |= 16;
+            if (button == 1) {
+                int previousSlot = slot;
+                slot = picked;
+                edit("lock");
+                slot = previousSlot;
+            } else {
+                slot = slot == picked ? -1 : picked;
+                flags = slot >= 0 || !data.contains("rule") ? flags | 16
+                        : (flags & ~16) | (data.getCompound("rule").getInt("flags") & 16);
+            }
+            updateItemControls();
             return true;
         }
         return super.mouseClicked(mx, my, button);
@@ -284,15 +322,15 @@ public final class SupplyPanel extends TerminalPanel {
                     ? Component.literal(level + " Lv · " + points + " XP")
                     : text("points", level, points - ExperienceBalance.start(level), ExperienceBalance.capacity(level), points);
             line(g, 42, 39, 230, summary, ink, false);
-            line(g, 42, 52, 230, text("liquid", data.getLong("network")), INK_ACCENT, false);
+            if (online()) line(g, 42, 52, 230, text("liquid", data.getLong("network")), INK_ACCENT, false);
+            else line(g, 42, 52, 230, ready() ? text("editOffline") : waitingMessage(), INK_WARN, false);
             long min = -Math.max(0, data.getLong("deposit")) / LiquidExperience.MB;
             long max = Math.max(0, data.getLong("network")) / LiquidExperience.MB;
             long delta = Math.clamp(data.getLong("autoXp"), min, max);
-            if (!ready()) line(g, 42, 65, 230, text("offline"), INK_BAD, false);
-            else if (data.getBoolean("hold")) line(g, 42, 65, 230, text("held"), INK_WARN, false);
-            else if (dirtyXp()) line(g, 42, 65, 230, text(validXp() ? "unsavedXP" : "thresholds"),
+            if (data.getBoolean("hold")) line(g, 42, 65, 230, text("held"), INK_WARN, false);
+            else if (ready() && dirtyXp()) line(g, 42, 65, 230, text(validXp() ? "unsavedXP" : "thresholds"),
                     validXp() ? INK_WARN : INK_BAD, false);
-            else line(g, 42, 65, 230, text("quote", delta, delta * LiquidExperience.MB),
+            else if (online()) line(g, 42, 65, 230, text("quote", delta, delta * LiquidExperience.MB),
                     delta == 0 ? INK_MUTED : INK_GOOD, false);
 
             line(g, 9, 90, 86, text("xpLow"), ink, false);
@@ -343,8 +381,8 @@ public final class SupplyPanel extends TerminalPanel {
         centered(g, 202, 39, 50, Component.literal((size == 0 ? 0 : index + 1) + "/" + size), ink, false);
         divider(g, 181, 54, 92);
         var rule = data.getCompound("rule");
-        if (menu.supplyState.isEmpty()) {
-            centered(g, 181, 74, 92, text("offline"), INK_BAD, false);
+        if (!ready()) {
+            centered(g, 181, 74, 92, waitingMessage(), INK_MUTED, false);
         } else if (size > 0) {
             String rawId = data.getString("name");
             var rl = ResourceLocation.tryParse(rawId);
@@ -371,7 +409,9 @@ public final class SupplyPanel extends TerminalPanel {
         line(g, 191, 116, 86, text("high"), ink, false);
 
         inset(g, 9, 184, 268, 13);
-        if (slot == -2 && networkSample != null) {
+        if (ready() && !online()) {
+            line(g, 14, 187, 258, text(slot == -2 ? "sampleOffline" : "editOffline"), INK_WARN, false);
+        } else if (slot == -2 && networkSample != null) {
             line(g, 14, 187, 258, Component.literal("ME · " + networkSample.getId()), INK_ACCENT, false);
         } else if (data.getInt("pendingCount") > 0) {
             line(g, 14, 187, 258, text("pending", data.getInt("pendingCount")), INK_WARN, false);
