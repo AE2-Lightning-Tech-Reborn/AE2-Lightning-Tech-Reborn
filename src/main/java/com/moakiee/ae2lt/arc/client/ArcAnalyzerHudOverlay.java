@@ -266,6 +266,14 @@ public final class ArcAnalyzerHudOverlay implements LayeredDraw.Layer {
                         Component.translatable(hint.lastFailureKey(), hint.failureParamA(), hint.failureParamB()),
                         COL_RED, 0));
             }
+
+            if (details && !hint.challengeStatus().isEmpty()) {
+                boolean eligible = hint.challengeStatus().equals("eligible");
+                items.add(new WrappedTextRow(
+                        Component.translatable("hud.ae2lt.arc.challenge." + hint.challengeStatus(),
+                                hint.challengeTick(), compactPos(hint.challengePosition())),
+                        eligible ? COL_GREEN : COL_AMBER, 0));
+            }
         }
 
         if (!details) {

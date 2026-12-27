@@ -69,6 +69,6 @@ The arc must reach the negative electrode within 32 steps from the positive elec
 | `≥ 12` blocks | **High-Energy Long Arc** | Required for T2, T3, and final lock-in of T4 and T5 |
 
 **Surge Pulse**:
-* The tick a circuit ignites from cold is tick `0`; the following **ticks `1–4`** form the Surge Pulse window (rendered thicker with a bright white core, HUD `⚡Surge X/4`).
+* The tick a circuit ignites from cold is tick `0`; the following **ticks `1–4`** form the Surge Pulse window (rendered thicker with a bright white core, HUD `Surge X/4`).
 * From tick `5` onward, the arc settles into a slim **steady** beam without surge properties.
 * To trigger a new Surge Pulse, extinguish the circuit for at least `1` Arc Tick before re-igniting.
