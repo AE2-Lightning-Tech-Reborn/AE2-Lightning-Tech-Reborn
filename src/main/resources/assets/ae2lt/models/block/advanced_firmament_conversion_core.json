@@ -1,6 +1,10 @@
 {
   "parent": "ae2lt:block/firmament_conversion_core",
   "textures": {
-    "top": "ae2lt:block/lightning_collapse_matrix"
+    "core": "ae2lt:block/advanced_firmament_conversion_core",
+    "particle": "#core",
+    "side": "ae2lt:block/advanced_firmament_conversion_core_flash",
+    "top": "#side",
+    "bottom": "#side"
   }
 }

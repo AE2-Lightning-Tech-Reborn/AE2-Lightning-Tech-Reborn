@@ -40,7 +40,8 @@ public record ArcSchedule(Mode mode, int period, int bitMask, long pulseStartTic
         ALWAYS("always"),
         CYCLE("cycle"),
         ONCE("once"),
-        PULSE("pulse");
+        PULSE("pulse"),
+        CYCLE_PULSE("cycle_pulse");
 
         private final String serializedName;
 
@@ -51,6 +52,20 @@ public record ArcSchedule(Mode mode, int period, int bitMask, long pulseStartTic
         @Override
         public String getSerializedName() {
             return serializedName;
+        }
+
+        public Mode nextSequencerMode() {
+            return switch (this) {
+                case ALWAYS -> CYCLE;
+                case CYCLE -> CYCLE_PULSE;
+                default -> ALWAYS;
+            };
+        }
+
+        public static Mode sequencerMode(String name) {
+            if (ALWAYS.serializedName.equals(name)) return ALWAYS;
+            if (CYCLE_PULSE.serializedName.equals(name)) return CYCLE_PULSE;
+            return CYCLE;
         }
     }
 
@@ -99,10 +114,7 @@ public record ArcSchedule(Mode mode, int period, int bitMask, long pulseStartTic
             case ALWAYS -> true;
             case PULSE -> arcTick >= pulseStartTick && arcTick < pulseStartTick + ArcConstants.PULSE_TOTAL_TICKS;
             case ONCE -> arcTick >= 0 && arcTick < period && ((bitMask >>> (int) arcTick) & 1) != 0;
-            case CYCLE -> {
-                int step = (int) Math.floorMod(arcTick, period);
-                yield ((bitMask >>> step) & 1) != 0;
-            }
+            case CYCLE, CYCLE_PULSE -> isStepEnabled(currentStep(arcTick));
         };
     }
 

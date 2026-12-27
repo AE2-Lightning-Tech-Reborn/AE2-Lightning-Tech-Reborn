@@ -22,16 +22,16 @@ item_ids:
 
 读数在本拍结算后更新。紧贴传感器的断弧器或偏转器会在下一拍响应。只想观察时，和控制块之间至少留一格。
 
-## 两条设备路线
+## 辅助设备
 
-每行任选一种材料。[拓扑晶格](../machines/overload-processing-factory.md)路线可以在首次放电前完成。电弧路线使用已成型的方块。
+四种设备分别消耗[有序、可编程或超维物质](../materials/matter.md)，可在首次放电前走晶格制料，也可由电弧成品制料。
 
-| 设备 | 晶格材料 | 电弧材料 | 用途 |
-| --- | --- | --- | --- |
-| <ItemLink id="ae2lt:arc_breaker" /> | 致密 | 相位晶体块 | 通电截止本支路，断电等同空气 |
-| <ItemLink id="ae2lt:instant_discharge_matrix" /> | 纠缠 | 相位核心块 | 接入导电网后每块增加 48 峰值和 80 容量，回充不变 |
-| <ItemLink id="ae2lt:breakdown_arc_electrode" /> | 纠缠 | 穹弧核心 | 仅自身发出的路径免冷格限制，点火仍为第 0 拍 |
-| <ItemLink id="ae2lt:arc_deflector" /> | 超维 | 苍穹奇点核 | 无信号直行，有信号按镜面折转 90° |
+| 设备 | 用途 |
+| --- | --- |
+| <ItemLink id="ae2lt:arc_breaker" /> | 通电截止本支路，断电等同空气 |
+| <ItemLink id="ae2lt:instant_discharge_matrix" /> | 接入导电网后每块增加 48 峰值和 80 容量，回充不变 |
+| <ItemLink id="ae2lt:breakdown_arc_electrode" /> | 仅自身发出的路径免冷格限制，点火仍为第 0 拍 |
+| <ItemLink id="ae2lt:arc_deflector" /> | 无信号直行，有信号按镜面折转 90° |
 
 <RecipeFor id="ae2lt:arc_breaker" />
 
