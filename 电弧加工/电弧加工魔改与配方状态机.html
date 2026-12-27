@@ -1,0 +1,2124 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>电弧加工魔改与配方状态机 · AE2LT</title>
+<style>
+:root{--ink:#132f3a;--muted:#46616b;--teal:#086759;--paper:#fcfdfb;--rule:#d6e3df;--pale:#e6f4ec;--code:#102d37;--mono:Consolas,'Microsoft YaHei',monospace}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:26px}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.85 'Microsoft YaHei UI','PingFang SC',sans-serif;overflow-wrap:anywhere}header{background:#132f3a;color:white;border-bottom:4px solid #56d6ad}header>div,main{max-width:1240px;margin:auto;padding:0 34px}header>div{min-height:67px;display:flex;align-items:center;gap:22px}header strong{font:700 21px/1 var(--mono);letter-spacing:2px;color:#8bf0c4}header span{font-size:14px;color:#d3e8e5}button{font:500 13px/1.6 'Microsoft YaHei',sans-serif;cursor:pointer;display:inline-block;border:1px solid #b4cdc6;background:none;color:var(--teal);border-radius:7px;padding:5px 11px}button:hover{background:#dff7ec}header button,.copy{color:#e0fbf1;border-color:#618087}header button{margin-left:auto}header button:hover,.copy:hover{background:#27505a}main{display:grid;grid-template-columns:210px minmax(0,1fr);gap:44px;align-items:start}nav{position:sticky;top:42px;margin-top:56px;font-size:14px}nav a,nav small{display:block;text-decoration:none;line-height:1.6}nav small{color:var(--teal);letter-spacing:2px;margin:0 0 16px 8px}nav a{color:var(--muted);padding:12px 7px;border-top:1px solid var(--rule)}nav a b{display:inline-block;color:var(--teal);margin-right:10px;font:600 13px var(--mono)}nav a:hover,nav a.on{background:#e8f5ee;color:var(--teal)}nav a:last-child{border-bottom:1px solid var(--rule)}article{min-width:0;padding:47px 0 110px}h1,h2,h3{line-height:1.42;letter-spacing:-.02em}h1{font-size:clamp(28px,3.5vw,42px);margin:0 0 20px}h1+p{border-left:4px solid #b46b0f;color:#755124;background:#fff5e2;padding:13px 20px;font-size:14px;border-radius:0 9px 9px 0}h2{font-size:26px;display:flex;align-items:baseline;gap:14px;margin:53px 0 17px;border-top:1px solid var(--rule);padding-top:23px}h2 span{color:var(--teal);font:700 19px var(--mono)}h3{font-size:19px;margin:34px 0 11px}p{margin:13px 0}ul,ol{padding-left:1.5em}li{margin:.65em 0}li::marker{color:var(--teal);font-weight:700}code{font: .9em/1.65 var(--mono);background:#e6efee;color:#105851;padding:.13em .34em;border-radius:4px}.tablebox{overflow-x:auto;border:1px solid var(--rule);border-radius:10px;margin:20px 0 24px}table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{padding:11px 15px;text-align:left;vertical-align:top}th{background:#e5f1ee;color:#144e4a;white-space:nowrap}td{border-top:1px solid var(--rule)}td:first-child{font-weight:600;min-width:6em}tr:nth-child(even){background:#f3f8f6}.sample,pre{background:var(--code);color:#f3e5c0;border-radius:11px;margin:22px 0;overflow:hidden}pre{overflow-x:auto;padding:16px 19px;font-size:15px;line-height:1.55}pre code{background:transparent;color:inherit;font-size:14px;padding:0}pre em{color:#7be2cd;font-style:normal}.sample pre{margin:0;border-radius:0}.caption,.lab-title{display:flex;align-items:center;justify-content:space-between;gap:8px}.caption{padding:9px 17px;border-bottom:1px solid #30515b;color:#bcdad9;font-size:13px}.copy{white-space:nowrap;padding:3px 8px}#lab{border-radius:14px;padding:23px;background:linear-gradient(118deg,#eaf6ed,#e2f1f0);border:1px solid #b6dacf}.lab-title{color:#144e4a;font-size:18px}.lab-title button{white-space:nowrap}.controls,.scores{display:grid;gap:20px;margin-top:17px}.controls{grid-template-columns:1fr 1fr}label span{display:flex;justify-content:space-between;align-items:center}output{font-weight:700;color:var(--teal)}input{width:100%;accent-color:var(--teal);cursor:pointer}#gold{accent-color:#a56d11}#copper{accent-color:#b75833}.scores{grid-template-columns:repeat(3,1fr);gap:10px}.scores div{padding:9px 16px;border-radius:8px;background:#ffffffcf;font-size:13px;color:var(--muted)}.scores strong{display:block;font-size:21px;color:var(--ink)}.scores div:last-child{background:var(--teal);color:#d2f4e9}.scores div:last-child strong{color:white}#note{font-size:14px;color:var(--muted);margin-top:12px}footer{margin-top:44px;font:13px/2 var(--mono);color:var(--muted);border-top:1px solid var(--rule);padding:15px 0}footer a{color:var(--teal);float:right}
+@media(max-width:920px){main{display:block}nav{position:static;margin-top:20px;display:flex;gap:6px;overflow-x:auto}nav small{display:none}nav a{border:1px solid var(--rule);border-radius:6px;padding:5px 9px;white-space:nowrap}article{padding:24px 0 65px}header>div,main{padding-left:18px;padding-right:18px}header>div{gap:11px}h2{font-size:22px;margin-top:38px}header strong{font-size:17px}header span{font-size:13px}#lab{padding:14px}td,th{padding:9px 12px}table{min-width:490px}.scores div{padding:7px 8px}.scores strong{font-size:18px}.lab-title{font-size:16px}.scores{gap:5px}pre code{font-size:13px}.caption{font-size:12px;padding:8px 12px}}
+h2 span{white-space:nowrap;flex:none}
+@media(max-width:540px){h2{gap:10px}h2 span{font-size:17px}.tablebox{scrollbar-width:thin}table{min-width:0;font-size:13px}td,th{padding:8px;min-width:5em}td:last-child{min-width:8em}td code{overflow-wrap:anywhere}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{@page{size:A4;margin:15mm}main{display:block;max-width:none;padding:0}header,footer,button,nav,#lab{display:none!important}body{background:#fff;font-size:10pt;line-height:1.5}article{padding:0}h1{font-size:22pt}h2{font-size:16pt;margin:1.5em 0 .5em;padding-top:.5em}h3{font-size:12pt;margin:1.2em 0 .5em}h1,h2,h3,.caption{break-after:avoid}tr,li{break-inside:avoid}.sample,pre,.caption,.tablebox{overflow:visible;color:#132f3a;background:#f4f7f6}.sample{border:1px solid var(--rule);border-radius:4px}.caption{border-color:var(--rule);padding:5px 10px}pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:9px;line-height:1.25}pre,pre code{font-size:8.5pt}pre em{color:var(--teal)}td,th{font-size:9pt;padding:6px 9px}table{min-width:0}.sample,.tablebox{margin:11px 0}}
+article a,.jump{color:var(--teal);text-underline-offset:4px}
+.jump{margin-left:auto;color:#b7f7de;font-size:14px;white-space:nowrap}header button{margin-left:0}
+nav a:last-child{font-weight:700;color:var(--teal)}
+.caption{flex-wrap:wrap;gap:7px 10px}.caption>span{flex:1 0 180px;min-width:0}.caption button{display:inline-block;white-space:nowrap;color:#d6f6ed;border-color:#618087;background:none;padding:4px 10px}.caption button:hover{background:#27505a}
+.caption small{display:block;font:12px/1.5 var(--mono);color:#94d2bc;margin-top:3px}
+.sample:target{outline:3px solid #38b48d;outline-offset:3px}
+.example-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:18px 0 28px}
+.example-list a{display:flex;align-items:center;gap:12px;text-decoration:none;border:1px solid var(--rule);padding:12px 15px;border-radius:9px;color:var(--ink);font-size:15px;font-weight:600}
+.example-list a:hover,.example-list a:focus-visible{background:#e7f5ee;border-color:#519b8d}
+.example-list small{display:block;font:13px/1.6 'Microsoft YaHei',sans-serif;color:var(--muted);font-weight:400}
+.example-list b{font:600 12px/1 var(--mono);min-width:44px;color:var(--teal);text-align:center;padding:8px 6px;border-radius:5px;background:#e7f5ee}
+.example-list b.js{background:#fff0da;color:#885315}
+.example-list a:after{content:'↗';color:#428174;margin-left:auto}
+.example-badge{display:inline-block;font-size:13px;letter-spacing:0;vertical-align:middle;margin-right:10px;padding:4px 8px;border-radius:5px;background:var(--pale);color:var(--teal)}
+.example-badge.proposal{background:#fff0da;color:#885315}
+.demo{background:#ecf6f2;border:1px solid #b6dacf;border-radius:12px;padding:18px 22px;margin:18px 0 30px}
+.demo-controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.demo-controls button{background:#fff;font-weight:600;padding:6px 13px}.demo-controls button:hover{background:#dff7ec}
+.demo-controls .primary{background:var(--teal);color:white;border-color:var(--teal)}.demo-controls .primary:hover{background:#084e45}
+.demo output{display:block;margin-top:14px;font-size:14px}.demo output code{background:#fff}.demo .track{display:flex;gap:8px;margin:14px 0 0;padding:0;list-style:none}
+.track li{flex:1;text-align:center;border:1px solid #b6d6cf;font:600 16px/2.1 var(--mono);background:white;color:var(--teal);border-radius:6px;margin:0}
+.track li.done{color:white;background:var(--teal);border-color:var(--teal)}.track li.next{border:2px solid #ba791c;background:#fff6e2}
+@media(max-width:650px){.example-list{grid-template-columns:1fr}header span{display:none}.jump{font-size:13px}header button{font-size:12px;padding:5px 7px}.caption>span{flex-basis:100%}.demo{padding:14px}.demo-controls button{padding:5px 10px}}
+@media print{.caption button,.demo,.example-list{display:none}.caption small{color:#284a40}h3{break-after:avoid}}
+.generator .lab-title{flex-wrap:wrap}.generator .lab-title>span{font:14px var(--mono);color:var(--muted)}
+.generator .track li::after{content:' 格';font-size:13px}.generator #pulse-status{margin:12px 0;color:#195e51;min-height:1.8em}
+.battery{border-radius:10px;padding:16px 18px;background:#153842;color:#cbe5df;line-height:1.5;font-size:14px}
+.battery-title,.load-title{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.battery-title strong{color:#a1f9d2;font:600 17px var(--mono)}
+.battery progress{display:block;width:100%;height:10px;border:0;overflow:hidden;border-radius:8px;margin:10px 0 14px;accent-color:#7de8bd;background:#3f6068}
+.battery progress::-webkit-progress-bar{background:#3f6068}.battery progress::-webkit-progress-value{background:#7de8bd}.numbers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.numbers strong{display:block;font:600 17px/1.6 var(--mono);color:#fff}
+.load-title{margin:16px 0 10px}.load-title button{font-size:12px;padding:4px 10px}
+#loads{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}#loads label{background:white;border:1px solid var(--rule);padding:9px;border-radius:8px;min-width:0}
+#loads label.unplugged{background:#e2ecea}#loads strong{font:600 14px var(--mono);color:var(--teal)}#loads input{display:block;min-width:0;margin:8px 0}#loads small{display:block;font-size:12px;color:var(--muted)}
+.demo-hint{font-size:13px;color:var(--muted);margin:12px 0 0}
+@media(max-width:1150px){#loads{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:550px){#loads{grid-template-columns:repeat(2,minmax(0,1fr))}.battery{padding:12px}.battery-title strong{font-size:15px}.numbers{font-size:12px;gap:4px}.numbers strong{font-size:13px}.generator .lab-title{font-size:15px}.generator .lab-title>span{font-size:12px}}
+#mse-lab{padding:18px;background:#eaf6f2;border:1px solid #b6dacf;border-radius:14px}
+#mse-lab .controls,#mse-lab .scores{grid-template-columns:repeat(2,minmax(0,1fr))}
+#mse-lab input{min-width:0;margin:4px 0 0}
+#mse-lab input[type=number]{display:block;box-sizing:border-box;border:1px solid #a7cbc1;border-radius:6px;padding:6px 9px;color:var(--ink);font:inherit;cursor:text}
+#mse-lab small,#mse-note{color:var(--muted)}
+#mse-note{margin-top:10px;font-size:14px}
+#mse-lab .scores[data-valid=false] div:last-child{background:#83522b;color:#fff2e2}
+@media print{#mse-lab{display:none}}
+#jei-preview .demo-controls{margin:8px 0 15px}
+#tnt-demo .lab-title{flex-wrap:wrap}
+#tnt-demo .retry-option{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:14px;cursor:pointer}
+#tnt-demo .retry-option input{width:auto;margin:0}
+#tnt-demo .demo-controls button:disabled{opacity:.5;cursor:not-allowed}
+#tnt-demo .numbers{margin:14px 0 0}
+#tnt-demo[data-result=detonate] .battery{background:#732f21}
+#tnt-demo[data-result=charged] .battery{background:#085e52}
+#tnt-demo .battery-title strong{color:white;font-family:inherit;font-size:16px}
+#tnt-trace{overflow-wrap:anywhere}
+#jei-preview .demo-controls [aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:white}
+.jei-views{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.jei-views section{padding:15px 16px;border:1px solid var(--rule);background:var(--paper);border-radius:10px}
+.jei-views b,.jei-views small{display:block;color:var(--teal)}
+.jei-views p{margin:8px 0 0;line-height:1.75}
+.jei-views small{margin:4px 0 0;font-size:13px}
+#jei-preview[hidden]{display:none}
+@media(max-width:650px){.jei-views{grid-template-columns:1fr}#jei-preview{padding:13px}#jei-preview .lab-title{flex-wrap:wrap}}
+@media screen{#jei-cases.enhanced{display:none}}
+</style></head><body id="top"><header><div><strong>AE2LT</strong><span>世界电弧加工</span><a class="jump" href="#sec7">示例配方与脚本 ↓</a><button onclick="window.print()">打印 / 保存 PDF</button></div></header>
+<main><nav aria-label="章节"><small>配方设计　/　目录</small><a href="#sec1"><b>01</b>材料只写两行</a><a href="#sec2"><b>02</b>材料放在哪条弧上</a><a href="#sec3"><b>03</b>弧长区间和最佳值</a><a href="#sec4"><b>04</b>状态机</a><a href="#sec5"><b>05</b>统一配方与同拍结算</a><a href="#arc-factory"><b>06</b>电弧工艺核心与 JEI</a><a href="#sec6"><b>07</b>实现验收</a><a href="#sec7"><b>08</b>示例配方与脚本</a></nav><article><h1>电弧加工魔改与配方状态机</h1>
+<p><strong>统一配方格式 · 设计稿，待实现。</strong> <code>ae2lt:arc_processing</code> 只使用一套语法，不保留双格式解析或自动回退。内置配方和整合包配方遵循相同规则，T1～T5 的加工条件不变。本文示例面向新接口，不能直接在当前 alpha 加载。<code>example:</code> 下的方块由整合包自行注册。 <a href="#tnt">高能 TNT 示例</a> · <a href="#arc-factory">电弧工艺核心与 JEI</a> · <a href="#sec7">查看全部示例</a></p>
+<p><strong>主工件是世界方块，辅料是支架上的物品。</strong> 玩家决定电路怎么搭。普通配方不指定坐标、方向、间距或摆放顺序；脚本可以在命中后按轴选料。只做一次加工，不必写状态机。</p>
+<div class="tablebox"><table>
+<thead>
+<tr>
+<th>维度</th>
+<th>接口</th>
+<th>作者决定什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>材料</td>
+<td><code>ingredients</code></td>
+<td>需要哪些支架物品，哪些消耗、转化或保留</td>
+</tr>
+<tr>
+<td>空间</td>
+<td><code>length_groups</code></td>
+<td>同一拍需要几轴命中，各自允许多长的弧</td>
+</tr>
+<tr>
+<td>精度</td>
+<td><code>[min, perfect, max]</code>、<code>min_mse</code>、<code>max_mse</code></td>
+<td>哪些误差能加工，多个分支都匹配时优先产出什么</td>
+</tr>
+<tr>
+<td>时间</td>
+<td><code>state_machine</code></td>
+<td>先后顺序、持续拍数、蓄轴保温、超时、回退和不同终点</td>
+</tr>
+<tr>
+<td>脚本与世界交互</td>
+<td><code>onTick</code>、<code>onCommit</code></td>
+<td>电弧穿过期间每游戏刻更新状态、按需查料；提交时按轴转化物品、操作设备</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="sec1"><span>01</span>材料只写两行</h2>
+<p>第一行写<strong>支架上需要的物品</strong>，第二行写<strong>加工后留在各支架上的物品</strong>。例如，用一条 10～14 格的电弧加工粗坯，同时消耗铁块、把金块变成合金块、保留钻石块。这里的三个方块物品都放在支架上，不是把它们直接放进世界。</p>
+<div class="sample" id="alloy" data-file="alloy_core.json"><div class="caption"><span>JSON　/　支架转化 · 设计示例</span><button class="copy">复制 JSON</button></div><pre><code>{
+  <em>&quot;type&quot;</em>: &quot;ae2lt:arc_processing&quot;,
+  <em>&quot;input_block&quot;</em>: &quot;example:raw_core&quot;,
+  <em>&quot;output_block&quot;</em>: &quot;example:finished_core&quot;,
+  <em>&quot;length_groups&quot;</em>: [[10, 14]],
+  <em>&quot;ingredients&quot;</em>: [
+    [&quot;minecraft:iron_block&quot;, &quot;minecraft:gold_block&quot;, &quot;minecraft:diamond_block&quot;],
+    [&quot;example:alloy_block&quot;, &quot;minecraft:diamond_block&quot;]
+  ]
+}
+</code></pre></div>
+<p><strong>两行从末尾对齐。</strong> 三项输入、两项输出，等价于在第二行左侧补一个 <code>minecraft:air</code>，表示清空对应支架。补齐后，同一列对应同一个支架，与电弧经过它们的顺序无关。</p>
+<div class="tablebox"><table>
+<thead>
+<tr>
+<th>对应位置</th>
+<th>加工前</th>
+<th>加工后</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>主工件</td>
+<td>粗坯</td>
+<td>成品核心</td>
+<td>决定在哪一格判定配方、记录进度、生成主产物</td>
+</tr>
+<tr>
+<td>支架 1</td>
+<td>铁块</td>
+<td>空</td>
+<td>只消耗铁块，支架留在原地</td>
+</tr>
+<tr>
+<td>支架 2</td>
+<td>金块</td>
+<td>合金块</td>
+<td>合金块作为物品留在原支架上</td>
+</tr>
+<tr>
+<td>支架 3</td>
+<td>钻石块</td>
+<td>钻石块</td>
+<td>保留原物品，不取出重放</td>
+</tr>
+</tbody>
+</table></div>
+<p>下面两种摆法等效。方括号表示装有物品的支架，合金总是留在原来放金块的支架上。</p>
+<pre><code class="language-text">正极 ─ [铁块] ─ [金块] ─ 粗坯 ─ [钻石块] ─ 负极
+正极 ─ [钻石块] ─ 粗坯 ─ [铁块] ─ [金块] ─ 负极
+</code></pre>
+<p>示意图省略间隔格。实际总弧长必须落在配方范围内。</p>
+<ul>
+<li><strong>第二行可以更短，也可以是 <code>[]</code>。</strong> 空数组表示全部消耗。两行等长时逐项对应；如果只消耗中间一项，可把它移到第一行开头，或在第二行对应位置显式写 <code>minecraft:air</code>。</li>
+<li><strong>第一行不能为空，第二行不能比第一行长。</strong> 每列对应一件物品、一个独立支架。要两块铁就写两次铁块，必须匹配两个不同支架。没有辅料就省略整个 <code>ingredients</code>。外层、弧长组内和状态转移都用同一规则。</li>
+<li><strong>支架能否堆叠：未定。</strong> 以上是单次匹配规则，不是支架容量限制。余量怎么处理、转化成不同物品时怎么存放也暂不规定。示例均按每架放一件演示。</li>
+<li><strong>主工件单独写。</strong> <code>input_block</code> 是被加工的那一格，不能再充当任意一列辅料。一次加工用 <code>output_block</code>，多阶段加工由终点给出主产物。</li>
+<li><strong>两行写物品 ID。</strong> 铁锭、煤炭、钻石和方块物品都可以。第一行不能写空气。不同 ID 在原支架上换成目标物品，不放置世界方块，不生成掉落物。不会从地面、箱子或玩家背包取料。</li>
+</ul>
+<h2 id="sec2"><span>02</span>材料放在哪条弧上</h2>
+<p><strong>外层看本次选中的所有路径，组内只看这一条。</strong> 不指定距正极几格，不区分在工件前后、折射前后，也不要求玩家按数组顺序铺材料。</p>
+<div class="tablebox"><table>
+<thead>
+<tr>
+<th><code>ingredients</code> 写在哪里</th>
+<th>从哪里找材料</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>一次加工配方或状态转移的外层</td>
+<td>本次实际匹配的所有电弧路径的并集</td>
+</tr>
+<tr>
+<td>某个弧长组内</td>
+<td>匹配该组的那条完整路径，不能向另一条弧借材料</td>
+</tr>
+<tr>
+<td>两处都写</td>
+<td>同时满足。外层与组内各自占用不同支架，不可重复计数</td>
+</tr>
+</tbody>
+</table></div>
+<p>例如，铜块可以放在任一入选路径的支架上，紫水晶块必须在短弧的支架上，钻石块必须在长弧的支架上，中弧只需要命中主工件：</p>
+<div class="sample" id="polarize" data-file="polarized_crystal.json"><div class="caption"><span>JSON　/　指定弧长 · 设计示例</span><button class="copy">复制 JSON</button></div><pre><code>{
+  <em>&quot;type&quot;</em>: &quot;ae2lt:arc_processing&quot;,
+  <em>&quot;input_block&quot;</em>: &quot;example:crystal_blank&quot;,
+  <em>&quot;output_block&quot;</em>: &quot;example:polarized_crystal&quot;,
+  <em>&quot;ingredients&quot;</em>: [
+    [&quot;minecraft:copper_block&quot;],
+    [&quot;example:spent_copper&quot;]
+  ],
+  <em>&quot;length_groups&quot;</em>: [
+    {
+      <em>&quot;length&quot;</em>: [6, 8],
+      <em>&quot;ingredients&quot;</em>: [
+        [&quot;minecraft:amethyst_block&quot;],
+        []
+      ]
+    },
+    [10, 12],
+    {
+      <em>&quot;length&quot;</em>: [18, 20],
+      <em>&quot;ingredients&quot;</em>: [
+        [&quot;minecraft:diamond_block&quot;],
+        [&quot;minecraft:diamond_block&quot;]
+      ]
+    }
+  ]
+}
+</code></pre></div>
+<p>把铜块从短弧挪到长弧，仍然成功。只把紫水晶挪到中弧，失败。把短弧和长弧整套对调方向，只要材料仍跟着各自的弧长走，就能成功。</p>
+<h3>哪些路径算数</h3>
+<ul>
+<li>弧长 <code>L</code> 是从正极到负极的<strong>整条路径长度</strong>，不含两极，包含折射和回程。不是材料到正极的距离，也不是传感器封顶后的红石强度。按当前 32 步追踪上限，最后一步要进入负极，可用 <code>L</code> 为 1～31。</li>
+<li>只有本拍选路、付费成功且穿过主工件的弧能供料。待选支路、被拒付的弧、仅路过附近的弧和跨拍记住的轴都不能供料。命中记录必须能追溯到实际路径；同一放电器、同样弧长不代表同一条弧。</li>
+<li>每组占用主工件上的一个不同轴，不绑定 X、Y、Z。同一条弧正交自交可以匹配多个组，每次命中的总弧长相同，路径上的材料按位置去重。三个互不相交的弧长区间自然需要三条不同长度的弧。</li>
+<li><code>match</code> 默认 <code>exact</code>，本拍所有命中都必须参与匹配；<code>contains</code> 允许多余命中，但没被选中的弧不提供材料。<code>require_surge: true</code> 要求所有入选命中各自在过载窗内。例如 <code>[[12], [12]]</code> 配合 <code>contains</code> 表示至少两轴各有一条不短于 12 格的弧，第三轴有命中也可以。</li>
+</ul>
+<h3 id="product-properties">方块注册与成品属性</h3>
+<p><strong>只看世界里的方块决定弧路，不看支架上摆了什么。</strong> 支架的透弧属性随方块注册。把煤炭换成钻石、放上绝缘块物品或清空支架，都不改变弧路。配方和脚本不需要材料白名单。</p>
+<p><strong>下一道工序的输入声明优先于上一道的默认绝缘。</strong> <code>input_block</code> 或脚本 <code>arc(coreId)</code> 就是主工件声明。若两份配方分别为「铁块 → 精炼铁块」和「精炼铁块 → 超导铁块」，精炼铁块从下一拍起按第二道的工件参与判定，不继承第一道的历史，也不需要额外声明透弧。震荡核心只充能、重置进度，始终按工件处理。</p>
+<p><strong>免冷格属于加工方块的介质属性。</strong> T1 电离合金粗坯在方块注册时声明 <code>cold_gap_exempt: true</code>，未声明的工件默认不豁免。它只影响该格的冷格计数，不免除弧长、命中和材料要求。新配方 JSON 不再接受这个字段。</p>
+<p><strong>介质只看当前方块及生效声明，不查方块来历。</strong> 既无工件声明、也无特殊电弧属性的普通实心方块默认绝缘，只截止所在支路。<code>output_block</code>、状态机 <code>results</code>、脚本 <code>output</code> 和玩家放置遵循同一规则。脚本可以动态决定产物，不需要预报产物清单，也不需要为每个坐标保存加工来源。空气、允许透弧的部件和液体仍按各自规则处理。方块变化从下一拍影响弧路，不改变本拍已付费的路径。</p>
+<div class="tablebox"><table>
+<thead>
+<tr>
+<th>成品方块属性</th>
+<th>下一拍的效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>普通实心挡块或 <code>insulator</code></td>
+<td>只截止该支路，其他合法支路仍可选路。全部截止才因无路可走而熄弧</td>
+</tr>
+<tr>
+<td><code>conductor_bridge</code></td>
+<td>按导电桥处理，如 T1 电离合金</td>
+</tr>
+<tr>
+<td><code>ionizing_catalyst</code></td>
+<td>按电离触媒处理，如 T3 相位核心</td>
+</tr>
+<tr>
+<td><code>phase_prism</code></td>
+<td>按相变棱镜折射，如 T4 穹弧核心</td>
+</tr>
+</tbody>
+</table></div>
+<p>例如，未另作声明的石头，无论是 <code>return { output: 'minecraft:stone' }</code> 生成、玩家放下还是活塞推入，都只封这一条支路。支架上的石头物品不封路。运行中用活塞切换相关支路仍可制作 T5，但本轮不能获得「静极生雷」。开机前已经摆好、全程不动的挡块不算干预。如果全部支路都截止，放电器才因无路可走而熄弧。</p>
+<p><strong>能否推动由方块自身决定。</strong> 内置固定设备和成品仍不可推拉。作者新增或引用的方块沿用自身活塞规则，配方不会强制固定它们。允许用可移动的导体、绝缘成品等切换弧路。移动中的加工进度按粗坯处理：原位置清除预热、保温、转移计数和脚本历史，落地后从初态开始，已经消耗的材料不返还。移动成品不会把它还原成粗坯。</p>
+<h2 id="sec3"><span>03</span>弧长区间和最佳值</h2>
+<p><code>length_groups</code> 包含 1～3 组，默认同一拍无序匹配。只有第 4 节明确设置 <a href="#axis-hold"><code>axis_hold_ticks</code></a> 的 JSON 转移可以跨拍蓄轴。没有专属材料时写数组；需要专属材料时才写带 <code>length</code> 和 <code>ingredients</code> 的对象。</p>
+<div class="tablebox"><table>
+<thead>
+<tr>
+<th>写法</th>
+<th>合法条件</th>
+<th>精度评分</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>[8]</code></td>
+<td>至少 8 格，不另设上限</td>
+<td>只作硬条件</td>
+</tr>
+<tr>
+<td><code>[8, 8]</code></td>
+<td>恰好 8 格</td>
+<td>只作硬条件</td>
+</tr>
+<tr>
+<td><code>[6, 10]</code></td>
+<td>6～10 格，含两端</td>
+<td>只作硬条件</td>
+</tr>
+<tr>
+<td><code>[6, 8, 10]</code></td>
+<td>6～10 格，最佳 8 格</td>
+<td>计入与 8 的平方偏差</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>一个数写下限，两个数写闭区间，三个数在上下限之间插入最佳值。</strong> <code>[8]</code> 接受从 8 格到物理上限的所有弧长。要精确长度就把上下限写成同一个数。</p>
+<p>三元组要求 <code>min ≤ perfect ≤ max</code>，最佳值不必居中。弧长范围是硬条件，越界不评分。只想比较合法分支的精度，不必设置误差门槛。</p>
+<h3>用误差范围决定能否加工</h3>
+<p><code>min_mse</code> 和 <code>max_mse</code> 都是可选条件，与 <code>length_groups</code> 同级，写在一步配方或状态机的具体转移上。它们限制这条分支的<strong>整体均方误差</strong>，不是每条弧各自的偏差。</p>
+<div class="tablebox"><table>
+<thead>
+<tr>
+<th>写法</th>
+<th>这条分支接受的 MSE</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>两者都不写</td>
+<td>不限制误差，仍参与择优</td>
+</tr>
+<tr>
+<td><code><em>&quot;min_mse&quot;</em>: 1</code></td>
+<td>MSE ≥ 1，故意偏离最佳值才能加工</td>
+</tr>
+<tr>
+<td><code><em>&quot;max_mse&quot;</em>: 0</code></td>
+<td>MSE = 0，只接受完美匹配</td>
+</tr>
+<tr>
+<td><code><em>&quot;min_mse&quot;</em>: 1, <em>&quot;max_mse&quot;</em>: 4</code></td>
+<td>1 ≤ MSE ≤ 4，包含两端</td>
+</tr>
+<tr>
+<td><code><em>&quot;min_mse&quot;</em>: 0.5, <em>&quot;max_mse&quot;</em>: 0.5</code></td>
+<td>只接受 MSE = 0.5</td>
+</tr>
+</tbody>
+</table></div>
+<p>两端均为非负有限数，可写小数。省略下限等于 0，省略上限表示不限。设置任一门槛时，至少一组必须含 <code>perfect</code>；没有三元组、数值非法或 <code>min_mse &gt; max_mse</code> 时，加载报错。比较使用未四舍五入的分数。</p>
+<p><strong>例：只有适度失谐才生成偏相晶体。</strong> 两轴都要在各自弧长范围内，误差太小或太大都不加工。</p>
+<div class="sample" id="detuned" data-file="detuned_crystal.json"><div class="caption"><span>JSON　/　偏相晶体 · 误差上下限</span><button class="copy">复制 JSON</button></div><pre><code>{
+  <em>&quot;type&quot;</em>: &quot;ae2lt:arc_processing&quot;,
+  <em>&quot;input_block&quot;</em>: &quot;example:detuned_blank&quot;,
+  <em>&quot;output_block&quot;</em>: &quot;example:detuned_crystal&quot;,
+  <em>&quot;length_groups&quot;</em>: [[6, 8, 12], [8, 12, 14]],
+  <em>&quot;min_mse&quot;</em>: 1,
+  <em>&quot;max_mse&quot;</em>: 4
+}
+</code></pre></div>
+<p><code>9、11</code> 格的 MSE 为 1，<code>10、10</code> 格为 4，都能成型。<code>8、12</code> 格过于精确（0），<code>6、8</code> 格偏差太大（10），都不能成型。这里没有材料绑定，交换两轴不改变结果。</p>
+<section id="mse-lab" aria-label="偏相晶体误差范围演示">
+<div class="lab-title"><b>试一试：偏相晶体的误差门槛</b><button type="button" id="mse-reset">重置</button></div>
+<div class="controls">
+<label for="arc-first"><span>弧长 A <output id="arc-first-value">9 格</output></span><input id="arc-first" type="range" min="6" max="14" value="9" step="1"></label>
+<label for="arc-second"><span>弧长 B <output id="arc-second-value">11 格</output></span><input id="arc-second" type="range" min="6" max="14" value="11" step="1"></label>
+<label for="mse-min">min_mse<input id="mse-min" type="number" min="0" step="any" value="1" placeholder="默认 0"></label>
+<label for="mse-max">max_mse<input id="mse-max" type="number" min="0" step="any" value="4" placeholder="不限"></label>
+</div>
+<div class="scores" aria-live="polite"><div>最佳 MSE<strong id="mse-score">1</strong></div><div>加工结果<strong id="mse-result">偏相晶体</strong></div></div>
+<div id="mse-note" aria-live="polite"></div>
+<small>留空表示省略该条件。试算不改动上方示例配方。</small>
+</section>
+<h3>多个分支都能加工时选谁</h3>
+<ol>
+<li>先检查实际命中、不同轴、区间、过载和材料能否同时满足。区间重叠时尝试所有合法分配，不按 JSON 顺序贪心抢材料或抢轴。</li>
+<li>对每种合法分配计算均方误差：<code>MSE = Σ(实际弧长 − perfect)² ÷ 含 perfect 的组数</code>。只统计三元组；每条转移保留误差最小的合法分配。</li>
+<li><strong>先取本分支的最小 MSE，再检查上下限。</strong> 低于 <code>min_mse</code> 或高于 <code>max_mse</code> 就淘汰该分支，不能改选更差的分配来凑下限。其他分支独立判断。</li>
+<li>剩余带最佳值的转移中，选 MSE 最小者。没有时，才考虑只写下限或区间的普通转移。<code>[8, 8]</code> 和 <code>[8, 8, 8]</code> 都只接受 8 格，只有后者参与评分。有命中但没有完整匹配、也未新增蓄轴时才看 <code>fallback</code>；没有命中时只看 <code>idle</code>。没有对应转移也没有蓄轴进展则不加工、不扣料，照常处理等待和超时。</li>
+<li>同分时 <code>priority</code> 大者优先，默认 0；仍相同按 <code>transitions</code> 声明顺序。普通转移之间也按优先级、声明顺序选择。比较分数时用平方和与组数交叉相乘，不靠显示时的四舍五入判平局。</li>
+</ol>
+<p>这里不用偏差的普通方差。假如每条弧都比目标长 2 格，偏差彼此相同，方差为 0，但均方误差为 4，仍然区别于完美匹配。</p>
+<h3>例：只换金、铜所在的弧长，切换产物</h3>
+<p>下面是同一状态的两个竞争分支。金块和铜块均保留，主工件在 <code>positive</code>、<code>negative</code> 两个终点分别变成正相和逆相晶体。</p>
+<div class="sample" id="precision" data-file="precision_crystal.json"><div class="caption"><span>JSON　/　正相与逆相 · 设计示例</span><button class="copy">复制 JSON</button></div><pre><code>{
+  <em>"type"</em>: "ae2lt:arc_processing",
+  <em>"input_block"</em>: "example:precision_blank",
+  <em>"state_machine"</em>: {
+    <em>"initial"</em>: "ready",
+    <em>"states"</em>: {
+      <em>"ready"</em>: {
+        <em>"transitions"</em>: [
+          {
+            <em>"length_groups"</em>: [
+              {
+                <em>"length"</em>: [6, 8, 12],
+                <em>"ingredients"</em>: [["minecraft:gold_block"], ["minecraft:gold_block"]]
+              },
+              {
+                <em>"length"</em>: [8, 12, 14],
+                <em>"ingredients"</em>: [["minecraft:copper_block"], ["minecraft:copper_block"]]
+              }
+            ],
+            <em>"priority"</em>: 1,
+            <em>"next"</em>: "positive"
+          },
+          {
+            <em>"length_groups"</em>: [
+              {
+                <em>"length"</em>: [8, 12, 14],
+                <em>"ingredients"</em>: [["minecraft:gold_block"], ["minecraft:gold_block"]]
+              },
+              {
+                <em>"length"</em>: [6, 8, 12],
+                <em>"ingredients"</em>: [["minecraft:copper_block"], ["minecraft:copper_block"]]
+              }
+            ],
+            <em>"next"</em>: "negative"
+          }
+        ]
+      }
+    },
+    <em>"results"</em>: {
+      <em>"positive"</em>: "example:positive_crystal",
+      <em>"negative"</em>: "example:negative_crystal"
+    }
+  }
+}
+</code></pre></div>
+<div class="tablebox"><table>
+<thead>
+<tr>
+<th style="text-align:right">金块所在弧长</th>
+<th style="text-align:right">铜块所在弧长</th>
+<th style="text-align:right">正相 MSE</th>
+<th style="text-align:right">逆相 MSE</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">8</td>
+<td style="text-align:right">12</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">16</td>
+<td>正相</td>
+</tr>
+<tr>
+<td style="text-align:right">9</td>
+<td style="text-align:right">11</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">9</td>
+<td>正相</td>
+</tr>
+<tr>
+<td style="text-align:right">10</td>
+<td style="text-align:right">10</td>
+<td style="text-align:right">4</td>
+<td style="text-align:right">4</td>
+<td>正相，优先级更高</td>
+</tr>
+<tr>
+<td style="text-align:right">11</td>
+<td style="text-align:right">9</td>
+<td style="text-align:right">9</td>
+<td style="text-align:right">1</td>
+<td>逆相</td>
+</tr>
+<tr>
+<td style="text-align:right">12</td>
+<td style="text-align:right">8</td>
+<td style="text-align:right">16</td>
+<td style="text-align:right">0</td>
+<td>逆相</td>
+</tr>
+<tr>
+<td style="text-align:right">7</td>
+<td style="text-align:right">13</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">弧长越界</td>
+<td>只有正相匹配</td>
+</tr>
+<tr>
+<td style="text-align:right">7</td>
+<td style="text-align:right">7</td>
+<td style="text-align:right">弧长越界</td>
+<td style="text-align:right">弧长越界</td>
+<td>无法加工</td>
+</tr>
+</tbody>
+</table></div>
+<section id="lab" aria-label="弧长择优演示">
+<div class="lab-title"><b>试一试：哪种晶体会成型？</b><button id="swap">互换弧长 ⇄</button></div>
+<div class="controls">
+<label for="gold"><span>金块 <output id="goldvalue">9 格</output></span><input id="gold" type="range" min="6" max="14" value="9" step="1"></label>
+<label for="copper"><span>铜块 <output id="coppervalue">11 格</output></span><input id="copper" type="range" min="6" max="14" value="11" step="1"></label>
+</div>
+<div class="scores" aria-live="polite"><div>正相 MSE <strong id="positive">1</strong></div><div>逆相 MSE <strong id="negative">9</strong></div><div>选中分支 <strong id="result">正相</strong></div></div>
+<div id="note">正相误差较小。</div></section>
+<h2 id="sec4"><span>04</span>状态机：同一粗坯，不同顺序，不同产物</h2>
+<p>主工件负责记住之前发生了什么。中间状态只是一个名字，不必为每一步注册新方块。下面是另一份完整配方：两条路线使用同样的金块和铜块，区别只有先短后长还是先长后短。</p>
+<div class="tablebox"><table>
+<thead>
+<tr>
+<th>工艺</th>
+<th>放电次序</th>
+<th>主工件结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>正相</td>
+<td>短弧连续 2 拍 → 长弧 1 拍</td>
+<td>正相晶体</td>
+</tr>
+<tr>
+<td>逆相</td>
+<td>长弧 1 拍 → 短弧连续 2 拍</td>
+<td>逆相晶体</td>
+</tr>
+<tr>
+<td>退火</td>
+<td>长弧 1 拍 → 无命中连续 2 拍</td>
+<td>回到初始状态，不耗材料</td>
+</tr>
+</tbody>
+</table></div>
+<div class="sample" id="sequence-recipe" data-file="crystal_sequence.json"><div class="caption"><span>JSON　/　先后顺序 · 设计示例</span><button class="copy">复制 JSON</button></div><pre><code>{
+  <em>&quot;type&quot;</em>: &quot;ae2lt:arc_processing&quot;,
+  <em>&quot;input_block&quot;</em>: &quot;example:unphased_crystal&quot;,
+  <em>&quot;state_machine&quot;</em>: {
+    <em>&quot;initial&quot;</em>: &quot;cold&quot;,
+    <em>&quot;states&quot;</em>: {
+      <em>&quot;cold&quot;</em>: {
+        <em>&quot;transitions&quot;</em>: [
+          { <em>&quot;length_groups&quot;</em>: [[6, 8]], <em>&quot;ticks&quot;</em>: 2, <em>&quot;next&quot;</em>: &quot;warm&quot; },
+          { <em>&quot;length_groups&quot;</em>: [[18, 20]], <em>&quot;next&quot;</em>: &quot;charged&quot; }
+        ]
+      },
+      <em>&quot;warm&quot;</em>: {
+        <em>&quot;max_hold&quot;</em>: 1,
+        <em>&quot;timeout&quot;</em>: &quot;cold&quot;,
+        <em>&quot;transitions&quot;</em>: [
+          {
+            <em>&quot;length_groups&quot;</em>: [[18, 20]],
+            <em>&quot;ingredients&quot;</em>: [
+              [&quot;minecraft:gold_block&quot;, &quot;minecraft:copper_block&quot;],
+              [&quot;example:spent_copper&quot;]
+            ],
+            <em>&quot;next&quot;</em>: &quot;positive&quot;
+          }
+        ]
+      },
+      <em>&quot;charged&quot;</em>: {
+        <em>&quot;max_hold&quot;</em>: 1,
+        <em>&quot;timeout&quot;</em>: &quot;cold&quot;,
+        <em>&quot;transitions&quot;</em>: [
+          {
+            <em>&quot;length_groups&quot;</em>: [[6, 8]],
+            <em>&quot;ticks&quot;</em>: 2,
+            <em>&quot;ingredients&quot;</em>: [
+              [&quot;minecraft:gold_block&quot;, &quot;minecraft:copper_block&quot;],
+              [&quot;example:spent_copper&quot;]
+            ],
+            <em>&quot;next&quot;</em>: &quot;negative&quot;
+          },
+          { <em>&quot;idle&quot;</em>: true, <em>&quot;ticks&quot;</em>: 2, <em>&quot;next&quot;</em>: &quot;cold&quot; }
+        ]
+      }
+    },
+    <em>&quot;results&quot;</em>: {
+      <em>&quot;positive&quot;</em>: &quot;example:positive_crystal&quot;,
+      <em>&quot;negative&quot;</em>: &quot;example:negative_crystal&quot;
+    }
+  }
+}
+</code></pre></div>
+<p>在这份配方里，<strong>材料只在最后一道工序需要</strong>。正相路线需要长弧带料；逆相路线需要短弧连续两拍带料，只在第二拍消耗一次。想改变路线而不搬动材料，可以让长短弧共用装料段。也可以把上节的精度分支放进 <code>warm</code>，让预热后的结果取决于金、铜各自所在的弧长。</p>
+<h3>时间与转移</h3>
+<div class="tablebox"><table>
+<thead>
+<tr>
+<th>字段</th>
+<th>规则</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>initial</code>、<code>states</code>、<code>results</code></td>
+<td>指定初态、可停留的中间状态、主工件终点。状态名与终点名不得重复</td>
+</tr>
+<tr>
+<td><code>transitions</code>、<code>next</code></td>
+<td>当前状态只从自己的列表选一条。<code>next</code> 可指定状态或成品终点；写 <code>null</code> 或省略则在提交后结束本轮，不生成主产物</td>
+</tr>
+<tr>
+<td><code>ticks</code></td>
+<td>连续赢得同一转移的电弧拍数，默认 1。该转移未入选就清零。空拍打断普通分支和兜底，但可连续累计 <code>idle</code></td>
+</tr>
+<tr>
+<td><code>axis_hold_ticks</code></td>
+<td>单条普通 JSON 转移的蓄轴保温拍数。默认 0，必须同拍齐轴；正整数允许跨拍记住不同轴</td>
+</tr>
+<tr>
+<td><code>fallback: true</code></td>
+<td>有有效命中，但没有普通分支完整匹配，也没有新增蓄轴。每个状态最多一条，不参与评分或优先级竞争</td>
+</tr>
+<tr>
+<td><code>idle: true</code></td>
+<td>本拍主工件完全没有命中。弧长不合格也算有命中。静置不能同时写弧长组、过载或路径材料</td>
+</tr>
+<tr>
+<td><code>max_hold</code>、<code>timeout</code></td>
+<td>既无合法转移、也无新增轴时允许连续等待的拍数，超过才跳转。省略 <code>max_hold</code> 时取本状态各转移的 <code>axis_hold_ticks</code> 最大值，没有则为 0。超时默认回初态，也可指向失谐终点</td>
+</tr>
+</tbody>
+</table></div>
+<p>一拍指一次电弧结算，不是一个游戏刻。每拍先选本拍赢家，再累计它的 <code>ticks</code>；有合法赢家时清空宽限计数，尚未达到持续拍数也不算超时。JSON 的 <code>ingredients</code> 要每拍满足，默认只在成功提交时结算一次。脚本可以明确跳过本次材料变化，不能借此跳过材料检查。已完成阶段的消耗不会因后续回退而返还。</p>
+<p><strong>兜底只处理匹配失败，不处理提交失败。</strong> <code>fallback</code> 可写 <code>ticks</code>、<code>next</code>、<code>on_commit</code>，不能同时声明 <code>idle</code>、普通匹配条件、优先级或自动扣料。普通分支还在攒拍、本拍成功新增蓄轴、选中后抢料失败、脚本返回 <code>false</code> 或 <code>null</code> 都不会再触发兜底。兜底自循环是一次合法转移，持续错拍时不会同时累计超时。</p>
+<p>每个工件每拍最多转移一次。进入新状态后，从下一拍开始判定；自循环也要重新计数。JSON 状态机的初始冷坯未受弧时不累计静置或超时。进入加工后，即使没有电弧也要继续结算静置和超时，但没有电弧穿过的游戏刻不调用 <code>onTick</code>。拆除、移动或替换主工件即丢失进度，卸载暂停，不补算离线拍数。</p>
+<h3 id="axis-hold">JSON 转移：跨拍蓄轴</h3>
+<p><strong><code>ticks</code> 数连续命中，<code>axis_hold_ticks</code> 数两次新增轴之间允许间隔的电弧拍，<code>max_hold</code> 管整个状态何时超时。</strong> 三者都不是游戏刻。内置 T5 不开蓄轴；下面这份配方只写 <code>axis_hold_ticks: 2</code>，<code>excited</code> 自动获得两拍宽限，<code>cold</code> 仍为 0。</p>
+<div class="sample" id="axis-hold-file" data-file="axis_core.json"><div class="caption"><span>JSON　/　蓄轴核心 · 自动推导状态宽限</span><button class="copy" data-label="复制 JSON">复制 JSON</button></div><pre><code>{
+  &quot;type&quot;: &quot;ae2lt:arc_processing&quot;,
+  &quot;input_block&quot;: &quot;example:axis_blank&quot;,
+  &quot;state_machine&quot;: {
+    &quot;initial&quot;: &quot;cold&quot;,
+    &quot;states&quot;: {
+      &quot;cold&quot;: {
+        &quot;transitions&quot;: [
+          { &quot;length_groups&quot;: [[4, 8]], &quot;ticks&quot;: 2, &quot;next&quot;: &quot;excited&quot; }
+        ]
+      },
+      &quot;excited&quot;: {
+        &quot;timeout&quot;: &quot;cold&quot;,
+        &quot;transitions&quot;: [
+          {
+            &quot;length_groups&quot;: [[12], [12], [12]],
+            &quot;match&quot;: &quot;contains&quot;,
+            &quot;axis_hold_ticks&quot;: 2,
+            &quot;next&quot;: &quot;formed&quot;
+          },
+          { &quot;length_groups&quot;: [[4, 8]], &quot;next&quot;: &quot;excited&quot; }
+        ]
+      }
+    },
+    &quot;results&quot;: { &quot;formed&quot;: &quot;example:axis_core&quot; }
+  }
+}
+</code></pre></div>
+<div class="tablebox"><table>
+<thead>
+<tr>
+<th>激发后的输入（X、Y、Z 各代表该轴至少 12 格）</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>X → Y → Z</code> 或 <code>X+Y → Z</code></td>
+<td>集齐三个不同轴就成型，次序不限</td>
+</tr>
+<tr>
+<td><code>X → 空 → 空 → Y → 空 → 空 → Z</code></td>
+<td>成型。两次新增轴之间可以空两拍，新增 Y 后重新计时</td>
+</tr>
+<tr>
+<td><code>X → X → X → X</code></td>
+<td>重复 X 不刷新保温，第三次重复时丢失蓄轴；本例也同时超时回冷态</td>
+</tr>
+<tr>
+<td><code>X → 空 → 空 → 温弧 → Y → Z</code></td>
+<td>温弧走普通自循环，保留 X 并续温，最后成型</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>作用范围。</strong> 只给纯数据状态机中含 2～3 个弧长组的普通转移开启。正值不能与 <code>ticks &gt; 1</code>、<code>idle</code>、<code>fallback</code> 或脚本回调混用，非法组合加载时报错。不新增脚本接口，不用 <code>arc.last</code> 存轴。</li>
+<li><strong>先完整匹配，再蓄轴。</strong> 每条转移独立记录命中，不在分支间借轴。完整候选必须包含本拍真实命中，按原来的区间、过载、材料、MSE 和优先级选赢家。没有完整赢家时，各转移才可记下能让更多不同组得到满足的新轴。只记录未齐轴的组合，不把齐轴但缺料或精度不合格算成进展。新增轴不转移、不扣料、不中途触发兜底，且清零该转移的保温计数和状态的超时计数。</li>
+<li><strong>每轴最多记一次。</strong> 只记轴、弧长、过载，不提前绑定组号。重复轴不覆盖旧记录、不刷新计时，但本拍实际命中仍可参与完整匹配，同一轴不能同时用新旧两次。若有多种部分分配，优先能满足更多组者，再按组序、轴序和稳定路径顺序选取。未齐轴不按 MSE 选分支。</li>
+<li><strong>只记命中，不存路径或物品。</strong> 历史轴按命中当拍的弧长和过载状态判定，齐轴时统一配组、算 MSE。带组内 <code>ingredients</code> 的组必须由提交当拍的真实路径满足，外层材料也只从当拍入选路径取。不能在早先的拍上远程扣料。<code>exact</code> 仍要求当拍全部命中参与，<code>contains</code> 可忽略多余命中。</li>
+<li><strong>只在省略时取最大值。</strong> 加载时按状态分别计算一次，不随本拍命中或选中分支改变。例如同一状态有两条转移分别保温 2、5 拍，省略 <code>max_hold</code> 就取 5，不相加、不把短分支也延长到 5。显式写 <code>max_hold: 0</code> 则首个没有合法转移也没有新增轴的空拍就超时。显式值必须为非负整数，<code>null</code> 不等于省略。</li>
+<li><strong>两种保温分别计时。</strong> 没新增轴且未续温时，每拍消耗一次该转移的蓄轴宽限；超过上限只清该转移记住的轴。状态若先超时，则立即按 <code>timeout</code> 跳转并清空原状态的轴。两段宽限不相加。世界加工、JEI 和分析仪使用同一份生效值。后续工厂自动推导也应复用它。</li>
+<li><strong>续温与清除。</strong> 同状态中未开启蓄轴的普通自循环成功时视为续温，保留已记的轴并重置保温计数，不增加轴。<code>idle</code>、<code>fallback</code> 自循环不续温。蓄轴转移提交后即使跳回自身也要重新集轴；发生超时跳转、离开状态、结束本轮、移走或替换工件时清空蓄轴记录。</li>
+</ul>
+<h3 id="arc-end">空目标：结束本轮</h3>
+<p>JSON 转移写 <code>&quot;next&quot;: null</code> 或省略 <code>next</code>，表示<strong>这一步照常结算，随后引擎停止接管本轮加工</strong>。本步的 <code>ticks</code>、回调、费用和材料规则不变。没有脚本指定 <code>output</code> 时保留主工件，不进入其他状态，也不再为这一轮计算静置或超时。空字符串和未声明的目标名仍是配置错误。</p>
+<p>结束时清除当前阶段、连续拍数、超时计数、脚本历史和 <code>arc.last</code>，不清方块实体的库存或储能。<strong>同拍不重入，也不用先断弧。</strong> 原方块仍符合输入条件时，最早下一次有效命中从 <code>initial</code> 重新匹配，第一拍从 1 开始计数。</p>
+<p>例如三拍一次的转移不写 <code>next</code>，工件留在原地、条件连续满足六拍，则只在第 3、6 拍提交。写 <code>&quot;next&quot;: &quot;charging&quot;</code> 则是进入指定状态，仍属同一轮，保留脚本历史和上一拍快照。</p>
+<h3>函数配方：有弧时逐刻更新，按拍提交</h3>
+<p><strong>只要有效电弧穿过工件，<code>onTick(state, arc)</code> 就在服务端每个游戏刻（1 gt）执行一次。</strong> 同一工件同时被多条弧穿过也只调一次，断弧立即停。<code>onCommit(state, arc, block)</code> 仍只在电弧结算拍满足提交条件时执行，每个工件每拍最多一次。</p>
+<p>以默认 10 gt 一拍、两个回调都已绑定为例：</p>
+<div class="tablebox"><table>
+<thead>
+<tr>
+<th>游戏刻</th>
+<th>电弧情况</th>
+<th><code>onTick</code></th>
+<th><code>onCommit</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>结算，首次穿过</td>
+<td>先调 1 次</td>
+<td>随后按条件提交，读取刚更新的 <code>state</code></td>
+</tr>
+<tr>
+<td>1～9</td>
+<td>持续穿过同一工件</td>
+<td>每刻 1 次，共 9 次</td>
+<td>不调用</td>
+</tr>
+<tr>
+<td>10</td>
+<td>新一拍仍穿过</td>
+<td>按新命中调 1 次，不重复调旧弧</td>
+<td>再按条件提交</td>
+</tr>
+<tr>
+<td>10（另一种情况）</td>
+<td>新一拍没有弧</td>
+<td>从这刻起不调用</td>
+<td>纯脚本不调用；JSON 仍可按 <code>idle</code> 提交</td>
+</tr>
+</tbody>
+</table></div>
+<p>两者共享同一个工件的脚本状态，初始值为 <code>null</code>。只保存可序列化数据：<code>null</code>、布尔值、有限数字、字符串、数组和普通数据对象；不保存循环引用、函数、Java 对象或世界引用。回调读到状态副本，只有返回值能更新历史。JSON 的 <code>initial</code> 只指定状态机入口。纯脚本无需另写 JSON；不操作世界时省略第三个形参即可。</p>
+<h3 id="arc-block">脚本接管主工件</h3>
+<p><code>block</code> 就是 KubeJS 的 <code>level.getBlock(pos)</code> 返回的 <code>LevelBlock</code>，指向正在加工的那一格，不是原版 <code>BlockState</code>。用 <code>block.level</code>、<code>block.pos</code> 取得世界和坐标，<code>block.blockState</code> 读方块状态，<code>block.entity</code> 取方块实体（可能为空）。不再另传世界包装器。<code>onTick</code> 仍只读电弧快照，不传 <code>block</code>。</p>
+<ul>
+<li><strong>脚本自己改了当前格的方块或方块状态，就返回 <code>null</code>。</strong> 例如 <code>block.set('minecraft:gold_block')</code> 后立即 <code>return null</code>。引擎放弃这个工件的本轮加工，不写主产物、不自动扣 JSON 材料、不重试其他分支。已经发生的世界操作和显式支架转化不会撤销。</li>
+<li><strong>只读方块、操作相邻设备或改变自身储能，不算接管。</strong> 没有替换工件或改写其方块状态时，仍可正常提交。希望引擎换成品时按下文选择 <code>next</code> 或 <code>output</code>，不要再手动放一次。</li>
+<li><strong>写回前以真实世界为准。</strong> 引擎在回调前后及最终写回前复核原工件和预留支架，不能只看可能缓存的 <code>block</code>。若原工件已移除或被替换，即使脚本返回 <code>false</code> 或 <code>{}</code> 也丢弃旧提交，清除旧进度与历史，不覆盖新方块。只改了同一工件的方块属性也不覆盖它。爆炸等操作波及的其他待写位置同样复核，不复原已毁工件或支架。</li>
+</ul>
+<h3 id="arc-matched">上一拍快照：<code>arc.last</code></h3>
+<p><strong><code>arc.last</code> 是同一工件、同一轮加工的上一电弧结算拍的只读快照。</strong> 首拍或上拍没有有效命中时为 <code>null</code>。不是上一次调用脚本，也不往前跳过空拍。同一拍内所有 <code>onTick</code> 和 <code>onCommit</code> 看到同一份 <code>arc.last</code>，只在下一拍切换。例如第 0 刻首次命中，第 0～9 刻的 <code>arc.last</code> 都是 <code>null</code>，第 10～19 刻才指向第 0 刻的结算快照（假设持续加工、每 10 gt 一拍）。</p>
+<p>快照保留上拍 <code>arc</code> 的全部数据属性，包括 <code>hits</code> 中每次命中的轴、弧长、过载等信息和 <code>matched</code>。只保存一拍，不含 <code>last</code>、世界引用或 <code>testIngredients</code>、<code>convertIngredients</code> 等方法。只能用当前的 <code>arc</code> 查料和转化，不能沿着历史路径取料。</p>
+<div class="tablebox"><table>
+<thead>
+<tr>
+<th>想知道什么</th>
+<th>读哪个字段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>上一拍有没有弧</td>
+<td><code>arc.last !== null</code>，不依赖 JSON</td>
+</tr>
+<tr>
+<td>上一拍第一条弧的长度、轴和过载状态</td>
+<td><code>arc.last?.hits[0]?.length</code>、<code>arc.last?.hits[0]?.axis</code>、<code>arc.last?.hits[0]?.surge</code></td>
+</tr>
+<tr>
+<td>本拍、上拍是否匹配普通 JSON 分支</td>
+<td><code>arc.matched</code>、<code>arc.last?.matched</code>。匹配为 <code>true</code>，有弧但不匹配为 <code>false</code>，纯脚本没有 JSON 判定，快照内的 <code>matched</code> 为 <code>null</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>纯脚本只在命中时调用回调。</strong> 例如输入 <code>6 → 12 → 空拍 → 6</code>，第二拍能读到 <code>arc.last.hits[0].length === 6</code>，即使两拍的 <code>matched</code> 都是 <code>null</code>。第三拍两个回调都不调用，也不自动清空 <code>state</code>；第四拍看到 <code>arc.last === null</code>。在 <code>onCommit</code> 中可以据此重启连续序列；不要在 <code>onTick</code> 中用 <code>arc.last === null</code> 判断是否为刚通弧的那一刻，否则整拍都会重置。</p>
+<p><code>onTick</code> 的 <code>arc.matched</code> 始终为 <code>null</code>，在结算刻它先于匹配执行，其他游戏刻不做匹配。<code>onCommit</code> 可以读本拍匹配结果。普通 JSON 分支只记录入选命中；有弧却没有普通分支匹配时（包括 <code>fallback</code>）和纯脚本记录全部有效命中。空拍即使执行 <code>idle</code>，本拍 <code>matched</code> 也为 <code>null</code>，下一拍的 <code>arc.last</code> 为 <code>null</code>。</p>
+<p><strong>记录命中和匹配，不记录提交是否成功。</strong> 即使未攒满 <code>ticks</code>、没有回调、抢料失败或 <code>return false</code>，只要本轮仍在继续，就保留本拍快照。自循环、跨阶段和 <code>{ state: null }</code> 本身不清快照。<code>onCommit</code> 返回 <code>null</code>、本轮正常结束、工件失效或异常放弃时，清除旧快照，也不把本拍写入下一轮。实现时可用命中拍号判断是否相邻，不必每拍遍历已断弧的纯脚本工件。</p>
+<h3 id="arc-next">强制指定转移目标</h3>
+<p>状态机的 <code>onCommit</code> 可返回 <code>{ next: '目标名' }</code>，也可同时返回 <code>state</code>。<strong>只替换落点，不重选分支。</strong> 目标可以是本配方 <code>states</code> 中的任意状态（包括自身），也可以是 <code>results</code> 中的终点。到达终点时由引擎写入对应方块。</p>
+<p><strong><code>onCommit</code> 返回 <code>false</code> 不转移，返回 <code>null</code> 重置当前工件的加工进度，返回对象才正常结算。</strong> 前两者都不执行默认转移，也不自动扣 JSON 材料。</p>
+<p>返回对象时，不写 <code>next</code> 沿用 JSON；显式返回 <code>{ next: null }</code> 则照常结算后结束本轮。例如 <code>{}</code> 表示接受 JSON 的默认安排。纯脚本没有默认转移，返回 <code>{}</code> 或 <code>{ state: ... }</code> 继续本轮。继续加工时，省略 <code>state</code> 保留本刻已有的脚本状态；结束本轮时不把 <code>state</code> 带到下一轮。</p>
+<p><strong>只有最终目标为空才允许 <code>output</code>。</strong> 先看回调是否显式给出 <code>next</code>，再决定是否沿用 JSON。必须区分“字段缺失”和“字段存在且为 <code>null</code>”，不能用 <code>返回值.next ?? 默认目标</code> 解析。</p>
+<div class="tablebox"><table>
+<thead>
+<tr>
+<th>原配方</th>
+<th><code>onCommit</code> 返回</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>纯脚本，或 JSON 转移未指定目标</td>
+<td><code>{ output: 'example:core' }</code></td>
+<td>直接成型，不需要多写 <code>next</code></td>
+</tr>
+<tr>
+<td>JSON 默认 <code>next: 'warm'</code></td>
+<td><code>{ output: 'example:core' }</code></td>
+<td>目标冲突，报错并放弃本轮，不隐式覆盖</td>
+</tr>
+<tr>
+<td>JSON 默认 <code>next: 'warm'</code></td>
+<td><code>{ next: null, output: 'example:core' }</code></td>
+<td>显式取消默认目标，成型并结束本轮</td>
+</tr>
+<tr>
+<td>一步 JSON 声明 <code>output_block</code></td>
+<td><code>{}</code> 或 <code>{ next: null, output: 'example:other' }</code></td>
+<td>前者用默认成品；后者显式改产物。一步配方视为有默认终点</td>
+</tr>
+<tr>
+<td>任意配方</td>
+<td><code>{ next: 'warm', output: 'example:core' }</code></td>
+<td>同时指定两个去向，报错并放弃本轮</td>
+</tr>
+</tbody>
+</table></div>
+<p>只有状态机允许命名目标，目标状态从下一拍开始判定。<code>onTick</code> 的返回值只作为脚本数据，不触发跳转。</p>
+<h3 id="arc-consume">跳转时扣哪一步的料</h3>
+<p><strong>材料属于本拍选中的转移，不属于目标状态。</strong> 即使显式返回 <code>next</code>，也默认 <code>consume: true</code>，仍按原转移结算一次。跳回自身、退回初态、改去其他状态或直接成型都不自动免料。只有显式返回 <code>consume: false</code> 才在接受提交的同时跳过这次自动材料变化。</p>
+<p>例如已匹配 <code>A → B</code>（消耗铁锭），回调改为 <code>{ next: 'C' }</code>。只要 <code>C</code> 已声明，就消耗铁锭进入 <code>C</code>。没有 <code>A → C</code> 这条转移也合法；即使另有一条 <code>A → C</code> 需要钻石，也不查、不扣钻石。若原本缺铁，这条 <code>A → B</code> 的回调根本不执行。若 <code>C</code> 未声明，则报错并放弃本轮，不自动扣铁；<code>consume: false</code> 也不能让非法目标生效。</p>
+<p>例如，本步默认消耗一个铁锭、把一个金锭转为合金锭，再进入 <code>formed</code>。若脚本改判为返工，是否已经加工过这批材料由脚本明确指定：</p>
+<div class="tablebox"><table>
+<thead>
+<tr>
+<th><code>onCommit</code> 返回值</th>
+<th>本拍支架变化</th>
+<th>去向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>{ next: 'repair' }</code></td>
+<td>消耗铁锭，金锭变为合金锭</td>
+<td>带着本次加工结果进入返工阶段</td>
+</tr>
+<tr>
+<td><code>{ next: 'repair', consume: false }</code></td>
+<td>铁锭、金锭原样保留，不生成合金锭</td>
+<td>仅进入返工阶段，连续拍数重计</td>
+</tr>
+<tr>
+<td><code>{ consume: false }</code></td>
+<td>铁锭、金锭原样保留，不生成合金锭</td>
+<td>沿用默认目标 <code>formed</code></td>
+</tr>
+<tr>
+<td><code>false</code></td>
+<td>不变</td>
+<td>不转移，仍在原阶段</td>
+</tr>
+<tr>
+<td><code>null</code></td>
+<td>不变</td>
+<td>放弃本轮，清空进度和历史</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>仍要有料。</strong> <code>consume</code> 是 <code>onCommit</code> 返回对象中的可选布尔值，默认 <code>true</code>。<code>false</code> 跳过本次 JSON 外层和组内 <code>ingredients</code> 的全部自动写回，包括消耗、转化和副产物；按只保留处理占用。原有匹配、计拍、预留和冲突检查不变，缺料时不能靠这个返回值进入回调。需要处理缺料时使用 <code>fallback</code> 或脚本查料。</li>
+<li><strong>只控制自动材料变化。</strong> 不改变 <code>next</code>、<code>output</code>、<code>state</code> 的规则。成功的 <code>arc.convertIngredients</code>、已经执行的世界操作和已支付的放电费用不撤销。<code>consume: false</code> 不能代替 <code>return false</code> 或 <code>return null</code>。</li>
+<li><strong>没有材料就没有额外消耗。</strong> 无 <code>ingredients</code> 的转移、<code>idle</code>、<code>fallback</code> 和超时跳转都不自动改变支架。尚未攒满 <code>ticks</code>、抢料失败、工件失效或回调异常也不自动结算本步材料。</li>
+</ul>
+<h3 id="tnt"><span class="example-badge proposal">配方 + 脚本</span>TNT 连续错三拍就爆炸</h3>
+<p>把 <code>minecraft:tnt</code> 放在弧路上。<strong>恰好一轴、弧长 10～12 格，连续三拍制成高能 TNT；连续三拍有命中却不合格，原地爆炸。</strong> 弧长越界和多轴命中都算错拍，可以混着累计。一次合格命中就打断连续错拍，断弧则打断两种连续计数。这里的三拍不是三个游戏刻。</p>
+<p><a href="#tnt-demo">逐拍试一试 ↓</a>　<a href="#tnt-recipe">查看 JSON</a>　<a href="#tnt-script">查看脚本</a>　<a href="#commit-returns">对照回调返回值</a></p>
+<section class="demo" id="tnt-demo" aria-label="高能 TNT 逐拍模拟器">
+  <div class="lab-title"><b>高能 TNT · 逐拍试验</b><button type="button" id="tnt-reset">换一块 TNT</button></div>
+  <div class="demo-controls" role="group" aria-label="每次输入一拍">
+    <button type="button" data-tnt="10" class="primary">10 格</button>
+    <button type="button" data-tnt="11" class="primary">11 格</button>
+    <button type="button" data-tnt="12" class="primary">12 格</button>
+    <button type="button" data-tnt="7">7 格</button>
+    <button type="button" data-tnt="13">13 格</button>
+    <button type="button" data-tnt="10,12">双轴 10 + 12</button>
+    <button type="button" data-tnt="">空拍</button>
+  </div>
+  <label class="retry-option"><input type="checkbox" id="tnt-keep-once">模拟下次移除失败，保留原 TNT 一次</label>
+  <output id="tnt-status" class="battery" aria-live="polite" aria-atomic="true">
+    <span class="battery-title"><span id="tnt-beat"></span><strong id="tnt-result"></strong></span>
+    <span class="numbers"><span>连续合格<strong id="tnt-good"></strong></span><span>连续错拍<strong id="tnt-bad"></strong></span><span>上拍弧长<strong id="tnt-last"></strong></span></span>
+  </output>
+  <p class="demo-hint" id="tnt-trace"></p>
+  <p class="demo-hint">勾选后连续点六次「7 格」：第 3 拍以 <a href="#arc-end"><code>next: null</code></a> 结束本轮，第 4 拍从 1 重计，第 6 拍才引爆。这里只模拟配方判定，不修改游戏世界。</p>
+</section>
+<p><strong>① 配方 <code>high_energy_tnt.json</code>。</strong> 正常分支和兜底分支分别用 <code>ticks: 3</code> 计数。切换分支或断弧就中断连续计数，不需要 <code>idle</code> 回调或脚本计数器。只有连续错三拍才调用脚本。本例只在世界加工，不接入工厂。</p>
+<div class="sample" id="tnt-recipe" data-file="high_energy_tnt.json"><div class="caption"><span>JSON　/　高能 TNT · 两种连续计数</span><button class="copy" data-label="复制 JSON">复制 JSON</button></div><pre><code>{
+  "type": "ae2lt:arc_processing",
+  "input_block": "minecraft:tnt",
+  "no_factory": true,
+  "state_machine": {
+    "initial": "charging",
+    "states": {
+      "charging": {
+        "transitions": [
+          { "length_groups": [[10, 12]], "ticks": 3, "next": "charged" },
+          { "fallback": true, "ticks": 3, "next": null, "on_commit": "example:tnt_guard" }
+        ]
+      }
+    },
+    "results": {
+      "charged": "example:high_energy_tnt"
+    }
+  }
+}
+</code></pre></div>
+<p><strong>② 脚本 <code>kubejs/server_scripts/tnt_guard.js</code>。</strong> <code>example:high_energy_tnt</code> 由整合包注册。脚本只绑定回调名，不重复注册 TNT 配方。</p>
+<div class="sample" id="tnt-script" data-file="tnt_guard.js"><div class="caption"><span>JS　/　引爆 · 脚本接管主工件</span><button class="copy" data-label="复制脚本">复制脚本</button></div><pre><code>ArcEvents.onCommit('example:tnt_guard', (state, arc, block) =&gt; {
+    if (!block.level.removeBlock(block.pos, false)) return {}
+    block.explode({ strength: 4, mode: 'tnt' })
+    return null
+})
+</code></pre></div>
+<p><code>removeBlock</code> 的第二个参数 <code>false</code> 表示不是搬移，与回调返回值无关。移除成功才引爆，随后 <a href="#commit-returns"><code>return null</code></a> 重置该工件的加工记录，不再由引擎写回。若移除失败且原 TNT 仍在，<code>return {}</code> 接受兜底的 <a href="#arc-end"><code>next: null</code></a>，不引爆，正常结束本轮。两条路径都不会把错拍数带到下一轮。</p>
+<div class="tablebox"><table>
+<thead>
+<tr>
+<th>逐拍输入（格）</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>10 → 11 → 12</code></td>
+<td>第三拍生成高能 TNT，不爆炸</td>
+</tr>
+<tr>
+<td><code>7 → 13 → 双轴 10+12</code></td>
+<td>三次错误命中，第三拍移除 TNT 并爆炸一次</td>
+</tr>
+<tr>
+<td><code>7 → 7 → 11 → 7</code></td>
+<td>最后一拍只算第一次错误</td>
+</tr>
+<tr>
+<td><code>7 → 7 → 空拍 → 7</code></td>
+<td>断弧不算错误，最后一拍重新计数</td>
+</tr>
+<tr>
+<td>连续六拍 7 格，第三拍移除失败，原 TNT 仍在</td>
+<td>第四拍从 1 重计，第六拍才再次尝试移除</td>
+</tr>
+</tbody>
+</table></div>
+<p>输入 <code>7 → 7 → 11 → 7</code> 时，11 格这一拍虽然还不能成型，但已选中正常分支，打断了兜底的连续计数。本例不需要读 <code>arc.last</code>，也不需要手动改写 <code>next</code>。</p>
+<h3 id="axis-materials">按轴查询与转化支架物品</h3>
+<p><strong><code>arc.testIngredients(inputs)</code> 只查料，不锁定、不消耗。</strong> 传入第一行物品 ID，返回能凑齐整套输入的轴列表。轴指电弧命中主工件时的 <code>hit.axis</code>，取料范围是该命中对应的完整路径，包括转弯前后的支架。<code>onTick</code> 每刻可查询当前仍有效的全部命中路径，只计本拍原有且查询时仍可用的物品，查询结果不保证提交时仍有料。纯脚本和 <code>fallback</code> 提交时看本拍全部有效命中；普通 JSON 提交回调只看入选路径，<code>idle</code> 没有命中路径。</p>
+<div class="tablebox"><table>
+<thead>
+<tr>
+<th>铁锭和金锭的摆法</th>
+<th><code>arc.testIngredients(['minecraft:iron_ingot', 'minecraft:gold_ingot'])</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>只有 X 轴能独立凑齐</td>
+<td><code>['x']</code></td>
+</tr>
+<tr>
+<td>X、Z 两轴各自能凑齐</td>
+<td><code>['x', 'z']</code>，按 x、y、z 排序，不追加 <code>all</code></td>
+</tr>
+<tr>
+<td>X 有铁，Z 有金，没有一轴能单独凑齐</td>
+<td><code>['all']</code>，合并路径后才够，不要求三轴齐射</td>
+</tr>
+<tr>
+<td>缺料，或在 <code>idle</code> 的提交回调中查料</td>
+<td><code>[]</code>，用 <code>.length</code> 判断，不把数组当布尔值</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong><code>arc.convertIngredients([inputs, outputs], axis)</code> 只在 <code>onCommit</code> 中可用。</strong> 第二个参数是一个字符串：<code>'x'</code>、<code>'y'</code>、<code>'z'</code> 仅从指定轴取料，<code>'all'</code> 从入选路径的并集取一套，不是每轴各扣一套。沿用两行末尾对齐规则。查料是可选的，转化时引擎仍须重新检查物品和占用情况。</p>
+<ul>
+<li>返回 <code>false</code>：本次调用未凑齐或发生冲突，整组不动。不会自动向其他轴借料。</li>
+<li>返回 <code>true</code>：引擎已整组完成转化并标记占用，不等其他工件或拍末再写回。<strong>后续调用失败、回调报错或最终返回 <code>false</code>、<code>null</code> 都不会撤销它。</strong> 需要一起成功的材料写在同一次调用中。新产物下一拍才可参与电弧配料。</li>
+</ul>
+<p>下面的例子把铁锭和金锭合成一枚合金锭。同轴供料时，粗坯也成型；跨轴拼料时，<strong>只加工支架上的物品</strong>，粗坯和进度不变。若跨轴时连辅料也不应扣，把判断移到转化调用之前即可。</p>
+<div class="sample" id="axis-script" data-file="arc_axis_materials.js"><div class="caption"><span>JS　/　按轴查料与转化 · 支架物品</span><button class="copy" data-label="复制脚本">复制脚本</button></div><pre><code>ServerEvents.recipes(event =&gt; {
+    const inputs = ['minecraft:iron_ingot', 'minecraft:gold_ingot']
+    const outputs = ['example:alloy_ingot']
+    event.recipes.ae2lt.arc('example:alloy_blank')
+        .factory({
+            inputs: ['example:alloy_blank', ...inputs],
+            outputs: ['example:alloy_core', ...outputs],
+            energy: 240000,
+            highVoltage: 1
+        })
+        .onCommit((state, arc) =&gt; {
+            const axis = arc.testIngredients(inputs)[0]
+            if (!axis || !arc.convertIngredients([inputs, outputs], axis)) return false
+            return axis === 'all' ? false : { output: 'example:alloy_core' }
+        })
+})
+</code></pre></div>
+<p>两种情况下，铁锭支架都会清空，金锭支架都会留下合金锭。只有同轴时才生成合金核心；核心未声明特殊属性，下一拍按绝缘成品处理。</p>
+<p>这里的 <a href="#factory-mode"><code>.factory(...)</code></a> 只给工厂登记同轴成型的结果：<strong>合金粗坯 + 铁锭 + 金锭 → 合金核心 + 合金锭</strong>。工厂不会调用 <code>onCommit</code>，也不提供跨轴时只处理辅料的版本。世界加工仍执行上面的两种分支。</p>
+<h3 id="oscillation-core">震荡发电机：四拍充能，每刻六面输出</h3>
+<p><a href="#reactor-demo">逐拍、逐刻试跑震荡核心 ↓</a></p>
+<p><strong>震荡核心不是一次性材料。</strong> 让同一核心连续四个电弧拍分别受到一次 <code>6 → 12 → 6 → 12</code> 格命中。前三拍只记进度，第四拍给核心自己的储能 Cap 充电。下一游戏刻起，核心向上、下、东、西、南、北各自尝试输出 <strong>1,000 RF/t</strong>，六面满载合计 <strong>6,000 RF/t</strong>。核心不变成其他方块，可以反复运行。</p>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>本例约定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>核心</td>
+<td><code>kubejs:oscillation_core</code>，注册一次，每个放置位置各有独立的储能和进度</td>
+</tr>
+<tr>
+<td>每轮入库</td>
+<td>240,000 RF，按默认 10 gt/拍 × 4 拍 × 6 面 × 1,000 RF/t 计算，够六面满载 40 gt</td>
+</tr>
+<tr>
+<td>核心容量</td>
+<td>480,000 RF，可缓存两轮。只存得下的部分入库，多余能量舍弃，不重复结算</td>
+</tr>
+<tr>
+<td>输出方式</td>
+<td>核心主动推送，按邻机实际接收量扣电。单面上限独立，不把未用额度转给其他面</td>
+</tr>
+<tr>
+<td>断弧或错拍</td>
+<td>空拍打断连续性，下一次命中重新从第一步判断；弧长不符或同拍多次命中则重置进度。不清库存电量，停弧后可继续供电至耗尽</td>
+</tr>
+</tbody>
+</table>
+<p>这里按 1 RF = 1 FE 记账。每轮能量固定，改变电弧拍间隔不改变每面的游戏刻限流。下列两份脚本配套使用，不需要额外的 JSON 配方。<strong>这是设计示例，当前 alpha 不能直接运行整套脚本。</strong> 方块注册和 Cap 写法参照本地 KubeJS NeoForge 2101.7.2-build.348；电弧配方的 <code>arc(...).onCommit(...)</code> 是拟议对接接口。</p>
+<p><strong>① 注册方块和储能 Cap。</strong> 文件：<code>kubejs/startup_scripts/oscillation_core.js</code>。启动时注册，修改后需重启。借用原版红石块贴图，不需要额外资源包。</p>
+<div class="sample" id="reactor-block" data-file="oscillation_core.js"><div class="caption"><span>JS　/　1/2 · 启动脚本 · 注册核心与储能 Cap</span><button class="copy" data-label="复制脚本">复制脚本</button></div><pre><code>StartupEvents.registry('block', event =&gt; {
+    event.create('kubejs:oscillation_core')
+        .displayName('震荡核心')
+        .texture('minecraft:block/redstone_block')
+        .hardness(4)
+        .blockEntity(entity =&gt; {
+            entity.energyStorage('rf', null, 480000, 0, 0, 0)
+            entity.serverTicking()
+        })
+})
+</code></pre></div>
+<p><code>energyStorage</code> 的参数依次是附件名、方向、容量、外部输入上限、外部抽取上限、自动输出总量。这里 <code>null</code> 表示不限面，三个 0 关闭外部充电、外部抽取和自动均分。六面都能查询同一个 NeoForge 能量 Cap，但实际出力由下面的服务端方块实体逐面控制。不要同时启用自动输出，以免绕过每面限流。</p>
+<p><strong>② 识别四拍并逐刻供电。</strong> 文件：<code>kubejs/server_scripts/arc_reactor.js</code>。<code>block.entity</code> 就是当前核心的方块实体。充电只改变储能，不替换方块，所以正常提交。逐面推送是为了在只接一面时也不超过 1,000 RF/t。</p>
+<div class="sample" id="reactor" data-file="arc_reactor.js"><div class="caption"><span>JS　/　2/2 · 服务端脚本 · 四拍充能与六面输出</span><button class="copy" data-label="复制脚本">复制脚本</button></div><pre><code>const oscillationEnergy = Java.loadClass(
+    'net.neoforged.neoforge.capabilities.Capabilities$EnergyStorage'
+).BLOCK
+const coreId = 'kubejs:oscillation_core'
+const pattern = [6, 12, 6, 12]
+const outputPerFace = 1000
+
+ServerEvents.recipes(event =&gt; {
+    event.recipes.ae2lt.arc(coreId)
+        .no_factory()
+        .onCommit((state, arc, block) =&gt; {
+            const step = arc.last === null ? 0 : (state ?? 0)
+            if (arc.hits.length !== 1 || arc.hits[0].length !== pattern[step]) {
+                return { state: null }
+            }
+            if (step + 1 &lt; pattern.length) return { state: step + 1 }
+
+            const storage = block.entity?.attachments.get('rf')
+            if (!storage) return false
+            storage.addEnergy(240000, false)
+            return { state: null }
+        })
+})
+
+BlockEvents.blockEntityTick(coreId, event =&gt; {
+    const block = event.block
+    const core = block.entity
+    const storage = core?.attachments.get('rf')
+    if (!storage) return
+
+    for (const face of Direction.VALUES) {
+        const offer = Math.min(outputPerFace, storage.getEnergyStored())
+        if (offer &lt;= 0) break
+        const pos = block.pos.relative(face)
+        if (!block.level.isLoaded(pos)) continue
+        const target = block.level.getCapability(oscillationEnergy, pos, face.getOpposite())
+        if (!target?.canReceive() || target === storage) continue
+        const accepted = Math.max(0, Math.min(offer, target.receiveEnergy(offer, false)))
+        if (accepted &gt; 0) {
+            storage.setEnergyStored(storage.getEnergyStored() - accepted)
+            core.setChanged()
+        }
+    }
+})
+</code></pre></div>
+<p><strong>进度和电量分开存。</strong> <code>state</code> 只记下一拍的序号，第四拍提交后回到 <code>null</code>。储能属于核心方块实体，随区块保存，不随配方状态清空。<code>BlockEvents.blockEntityTick</code> 是方块自身的服务端输出逻辑，不是配方的 <code>onTick(state, arc)</code>。本例不消耗支架物品，也无需持续命中才能供电。</p>
+<p><strong>布线注意。</strong> 六个面都能输出，不等于电弧能穿过普通受电机器。直线穿芯时要给入弧、出弧留通道，先在其余四面接收电；六面同时接满时，弧路上的接收端也必须能透弧。也可以先充满核心，再停弧接六面负载。以上数值是输出端毛发电量，未扣放电器用电和闪电成本。</p>
+<h3 id="commit-returns">提交回调的返回值</h3>
+<p><strong><code>onCommit</code>：<code>false</code> 留在当前阶段，<code>null</code> 放弃本轮，对象表示接受提交。</strong> 重置只针对当前工件，不熄弧、不影响其他工件，也不清除方块实体的库存和储能。</p>
+<div class="tablebox"><table>
+<thead>
+<tr>
+<th><code>onCommit</code> 返回值</th>
+<th>默认结算本步 JSON 材料</th>
+<th>阶段与历史</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>false</code></td>
+<td>否</td>
+<td>不转移、不出主产物。保留当前阶段、本刻 <code>onTick</code> 后的 <code>state</code> 和本拍快照。连续拍数清零，本拍不计超时</td>
+</tr>
+<tr>
+<td><code>null</code></td>
+<td>否</td>
+<td>不出主产物。清除阶段、连续拍数、超时计数、<code>state</code> 和 <code>arc.last</code>。原工件若仍有效，最早下一拍从初态重来</td>
+</tr>
+<tr>
+<td><code>{}</code></td>
+<td>是</td>
+<td>接受默认安排；若继续本轮，保留 <code>state</code></td>
+</tr>
+<tr>
+<td><code>{ state: null }</code></td>
+<td>是</td>
+<td>只要求清空脚本数据，仍执行默认转移，不主动重置引擎</td>
+</tr>
+<tr>
+<td><code>{ next: 'xxx' }</code></td>
+<td><a href="#arc-consume">按原转移一次</a></td>
+<td>进入指定状态或终点；跳回自身也重计连续拍数</td>
+</tr>
+<tr>
+<td><code>{ next: 'xxx', consume: false }</code></td>
+<td>否</td>
+<td>正常跳转，仍须通过本步的材料检查，不消耗也不生成支架物品</td>
+</tr>
+<tr>
+<td><code>{ next: null }</code></td>
+<td>是</td>
+<td>正常结算后结束本轮，清除进度与历史；可同时指定 <code>output</code> 成型</td>
+</tr>
+</tbody>
+</table></div>
+<p>例如处于预热后的 <code>warm</code> 阶段，第三拍提交时还缺电：<code>return false</code> 留在 <code>warm</code>，最早第六拍再提交；<code>return null</code> 则连预热也要重做。两者都释放 JSON 预留，不重试其他分支。原工件已失效时，无论返回什么都丢弃旧进度。已完成的 <code>convertIngredients</code>、已改动的世界和已送出的能量不回滚。</p>
+<p><strong>只有 <code>onCommit</code> 的裸 <code>null</code> 表示主动重置，不报错。</strong> <code>onTick</code> 返回 <code>null</code> 只是清空脚本数据，仍可在同刻提交。漏写返回值或只写 <code>return</code> 得到的是 <code>undefined</code>，按运行时错误处理。脚本转化辅料只用 <code>arc.convertIngredients</code>，不在返回值中写 <code>ingredients</code>。</p>
+<h3>回调异常与重载</h3>
+<ul>
+<li><strong>加载时</strong>：命名回调缺失、重复注册或同一主工件有多份冲突配方，禁用受影响的配方并记录错误，不能跳过脚本当普通配方执行。<code>.no_factory()</code> 不屏蔽这些错误。</li>
+<li><strong>运行时</strong>：回调抛异常、漏写返回值（<code>undefined</code>）、非法状态数据、非布尔的 <code>consume</code>、未知目标或产物、<code>next</code> 与 <code>output</code> 冲突，均放弃该工件本轮加工。释放 JSON 预留，不写主产物，清除阶段、计数及历史，当拍不重试；<code>onTick</code> 出错也不再进入本刻的提交。原工件仍有效时，后续从初态重新开始，不影响其他工件。已经完成的世界操作和显式转化不撤销。</li>
+<li><strong>日志与重载</strong>：记录配方 ID、回调、维度、坐标及原因，重复错误限频。重载时失效、变更或更换回调的配方丢弃旧进度；无法确认脚本是否变化的按变化处理。区块重新加载时也须核对配方版本，不给新配方套旧历史。</li>
+</ul>
+<h3 id="tick-example">热处理：有弧时逐刻更新热量</h3>
+<p><code>onTick(state, arc)</code> 可选，直接返回更新后的状态或 <code>null</code>，不套 <code>{ state: ... }</code>。这里的 <code>arc</code> 只读：可以读 <code>arc.hits</code>、调用 <code>arc.testIngredients</code>，不能调用 <code>convertIngredients</code>、操作世界或触发提交。</p>
+<ul>
+<li><strong>有弧就更新。</strong> <code>arc.hits</code> 包含本刻穿过原工件的全部有效命中。即使弧长不合、缺料或还在攒 <code>ticks</code>，也每刻调用一次。多轴齐射、多条弧或正交自交不会提高调用频率。候选路径、拒付、从旁经过或客户端余辉都不算穿过。</li>
+<li><strong>结算刻先更新，再匹配。</strong> 不提交或 <code>onCommit</code> 返回 <code>false</code> 时，本轮保留更新，弧仍在就继续逐刻执行。<code>onCommit</code> 返回 <code>null</code> 则重置本轮。只需要按拍处理的纯脚本可以只写 <code>onCommit</code>。</li>
+<li><strong>断弧暂停，不补调。</strong> 纯脚本保留上次的 <code>state</code>，恢复通弧后继续。JSON 仍按拍处理 <code>idle</code> 和超时，<code>idle</code> 提交不补调 <code>onTick</code>。需要停弧后仍逐游戏刻工作的设备，使用方块实体自身的更新逻辑，例如震荡核心供电。</li>
+</ul>
+<div class="sample" id="thermal-script" data-file="arc_thermal.js"><div class="caption"><span>JS　/　有弧逐刻加热 · 按拍提交</span><button class="copy" data-label="复制脚本">复制脚本</button></div><pre><code>ServerEvents.recipes(event =&gt; {
+    event.recipes.ae2lt.arc('example:thermal_blank')
+        .onTick((state, arc) =&gt; {
+            const heat = state ?? 0
+            if (arc.hits.length === 1 &amp;&amp; arc.hits[0].length === 8) return Math.min(60, heat + 2)
+            return heat &gt; 1 ? heat - 1 : null
+        })
+        .onCommit(state =&gt; {
+            if ((state ?? 0) &lt; 60) return false
+            return { output: 'example:annealed_core' }
+        })
+})
+</code></pre></div>
+<p>仅一条 8 格弧时每刻加 2，其他有弧情况每刻减 1，无弧暂停。默认每 10 gt 一拍，从第 0 刻连续通入 8 格弧，第 9、19、29 刻结束时热量依次为 20、40、60。第 29 刻虽已达标，但不是结算刻；第 30 刻仍通入 8 格弧时才提交成型。若第 10～19 刻断弧，热量停在 20，第 20 刻恢复后升至 22。</p>
+<h2 id="sec5"><span>05</span>统一配方与同拍结算</h2>
+<h3>最小配方：单步转化</h3>
+<p>一条至少 12 格的电弧命中世界中的铁块，原位转化为金块。这里加工的是主工件，不需要物品支架。金块未声明特殊成品属性，下一拍按绝缘材料处理。若金块只是支架上的物品，则不会堵路。</p>
+<div class="sample" id="basic" data-file="iron_to_gold.json"><div class="caption"><span>JSON　/　单方块加工 · 最小配方</span><button class="copy">复制 JSON</button></div><pre><code>{
+  <em>&quot;type&quot;</em>: &quot;ae2lt:arc_processing&quot;,
+  <em>&quot;input_block&quot;</em>: &quot;minecraft:iron_block&quot;,
+  <em>&quot;output_block&quot;</em>: &quot;minecraft:gold_block&quot;,
+  <em>&quot;length_groups&quot;</em>: [[12]]
+}
+</code></pre></div>
+<ul>
+<li><strong>一步加工</strong>等价于一条直接到达终点的转移。<code>length_groups</code> 同时表达轴数和弧长；恰好 12 格写 <code>[[12, 12]]</code>，同拍三轴各至少 12 格写 <code>[[12], [12], [12]]</code>。</li>
+<li><strong>多阶段加工</strong>使用 <code>input_block</code> 和 <code>state_machine</code>。弧长、过载、精度、材料和持续时间写在实际转移里，不在顶层隐式重复消耗。JSON 声明的成品终点由 <code>results</code> 给出；脚本另行指定 <code>output</code> 时遵守空目标规则。</li>
+<li><strong>脚本联动</strong>：一步配方或具体转移的 <code>on_commit</code> 对应 <code>ArcEvents.onCommit(id, callback)</code>；JSON 配方顶层的 <code>on_tick</code> 对应 <code>ArcEvents.onTick(id, callback)</code>，不绑在单条转移上。只注册命名回调，不重复注册同一工件的配方。纯脚本直接在 <code>arc(...)</code> 上绑定 <code>onTick</code> 和 <code>onCommit</code>，无需 JSON。</li>
+</ul>
+<h3>同拍查询、占用与写回</h3>
+<p><strong>全拍只统一选路和付费，工件逐个完成全流程。</strong> 拍初记录实际命中、原工件和沿途支架快照，按主工件坐标固定排序。快照用于确定本拍路径与原有材料，不是可反复提取的库存。先把 A 从查料到写回全部做完，才开始 B；不能先跑完所有回调再统一扣料。已发出的电弧不退款。</p>
+<p><strong>两次结算之间只更新有弧的工件。</strong> 服务端按工件位置暂存已选路、付费成功且绑定了 <code>onTick</code> 的有效命中。非结算刻只遍历这份列表，复核工件和弧路是否仍有效，合并命中后各调用一次 <code>onTick</code>，保存返回的 <code>state</code>。不扫描全世界，不重新选路或付费，不推进 <code>ticks</code>、<code>axis_hold_ticks</code>、<code>max_hold</code>，不做分支匹配、自动扣料或提交。</p>
+<p>断弧、弧源失效或相关区块卸载时移除受影响的路径；最后一条弧消失就停止调用，恢复后不补算。工件被移动、替换、本轮结束、重置或回调异常时移除旧任务，不把旧命中传给新工件。非空 <code>state</code> 本身不会维持调度。</p>
+<p><strong>结算刻先用本拍命中替换旧列表，不再执行一次非结算刻更新。</strong> 每个工件按以下顺序处理：</p>
+<ol>
+<li><strong>复核与逐刻更新。</strong> 检查区块、权限和原工件身份。前一工件已摧毁、移动或替换它，就跳过旧任务，不复原。有有效命中且声明了 <code>onTick</code> 时，执行本刻唯一一次 <code>onTick</code>。正在等待静置或超时的 JSON 工件即使无弧也进入后续按拍判定。处理期间的邻居更新不得重入本拍加工。</li>
+<li><strong>匹配与计拍。</strong> JSON 依据本拍原始命中、材料和本转移允许保留的轴选出普通分支；没有完整匹配时先检查是否新增蓄轴，再考虑兜底或静置。按入选转移累计连续拍数。外层与组内必须分配不同支架：若两处都要铁，先为只允许短弧的组留出短弧上的铁。等价分配按组序、列序及稳定的支架坐标顺序打破平局。纯脚本只在有命中时进入提交，不要求预先列出输入。</li>
+<li><strong>检查实际可用性。</strong> 每拍复核支架身份、物品和已占用情况，达到 <code>ticks</code> 才预留 JSON 材料。跨工件只有保留与保留能共享。原料本来齐全但被前一工件用掉，不算错误命中；只尝试同一转移中仍满足原精度条件的其他分配。仍有冲突则连续拍数清零，按等待和超时处理，不换产物、不触发兜底、不调用提交回调。查料和转化不得重复使用已预留或已转化的物品。</li>
+<li><strong>执行回调。</strong> 每个工件每拍最多调用一次 <code>onCommit</code>，候选试算不执行脚本。<code>testIngredients</code> 只查询本拍仍可用的材料；<code>convertIngredients</code> 在调用时整组核验并立即写回。脚本操作世界即时生效。先核验所有条件，再做不可逆操作；不要在发电后自行拆掉本单预留的支架。逐个结算防止其他工件插队，不能回滚本回调已经执行的世界操作。</li>
+<li><strong>立即完成本工件。</strong> 回调返回后复核工件、支架和返回值。接受提交时完成主工件写回和状态更新，并按原转移结算 JSON 材料；<code>consume: false</code> 时仅保留原料，不写支架产物。不转移、重置、失效或异常则释放未使用的预留，按各自规则处理历史。保留本拍已使用位置的记录，不允许后续工件重复取料。新材料、新工件和成品的弧路效果从下一拍起生效。</li>
+</ol>
+<p>例如充能板 A 排在 TNT B 前面，A 供能后当场结算本单材料，B 再爆炸也不退回 A 的原料。顺序反过来，若 B 炸毁了 A，A 根本不执行回调；只炸掉它需要的支架且没有其他合法分配时，A 也不能供能。</p>
+<h2 id="arc-factory"><span>06</span>电弧工艺核心与 JEI</h2>
+<p><strong>第一阶段不实现大型过载处理工厂的自动配方。</strong> 工厂只接入显式登记的固定整单：本体 T1～T5 随数据逐条登记，整合包用 <code>.factory(spec)</code> 或 JSON 的 <code>factory</code>。未登记的配方只在世界加工，即使是一步配方也不自动生成工厂条目，不报转换警告。普通配方照常在 JEI 世界页展示。</p>
+<p><strong>后续设计，非一期任务：</strong> 从普通配方搜索可达路线、去环、核算材料和费用，默认每份源配方最多生成 <strong>32 条</strong>不同的工厂配方。下文保留算法和验收用例，第一阶段不运行搜索、不做<a href="#factory-budget">预算试算</a>，也不在样板匹配时补推。此处的阶段指开发顺序，不是玩家科技阶段。</p>
+<h3>哪些是普通配方</h3>
+<p>按最终生效的 <code>ae2lt:arc_processing</code> 配方判断，不按来源模组、文件格式或注册工具判断。<strong>只要加工过程由数据完整描述，不依赖运行时脚本，就属于普通配方。</strong></p>
+<div class="tablebox"><table>
+<thead>
+<tr>
+<th>配方</th>
+<th>后续自动转换（一期不实现）</th>
+<th>JEI 普通配方页</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>本体 T1～T5、整合包一步配方</td>
+<td>默认自动生成</td>
+<td>展示</td>
+</tr>
+<tr>
+<td>支架消耗、转化、保留，弧长组、过载、精度上下限</td>
+<td>按合法路线自动生成</td>
+<td>展示材料归属与条件</td>
+</tr>
+<tr>
+<td>纯数据状态机，包括多拍、断弧、分支、回退、多个终点</td>
+<td>去掉循环，保留非循环路线</td>
+<td>按产物查看完整世界路线，含循环</td>
+</tr>
+<tr>
+<td>KubeJS 仅在加载时生成上述配方</td>
+<td>与手写配方相同</td>
+<td>展示</td>
+</tr>
+<tr>
+<td>纯函数配方，或绑定 <code>onTick</code>、<code>onCommit</code>、<code>on_tick</code>、<code>on_commit</code> 的混合配方</td>
+<td>不自动推导，可手动注册固定配方</td>
+<td>不自动生成普通条目</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="factory-mode">注册时选择工厂接入方式</h3>
+<div class="tablebox"><table>
+<thead>
+<tr>
+<th>注册方式</th>
+<th>第一阶段</th>
+<th>后续启用自动转换时</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>不写</td>
+<td>只在世界加工，无转换警告</td>
+<td>尝试转换普通配方，失败时每份源配方每次加载只报告一次原因</td>
+</tr>
+<tr>
+<td><code>.no_factory()</code></td>
+<td>明确只在世界加工</td>
+<td>始终跳过搜索和转换，静默关闭，不显示不支持提示</td>
+</tr>
+<tr>
+<td><code>.factory(spec)</code></td>
+<td>仅使用显式登记的固定配方；可链式调用多次</td>
+<td>仍只使用手动条目，不追加自动条目；配置错误照常报告</td>
+</tr>
+</tbody>
+</table></div>
+<p>两个方法都挂在 <code>event.recipes.ae2lt.arc(...)</code> 返回的配方上，返回同一个构建器，可继续接 <code>onTick</code> 或 <code>onCommit</code>。纯 JSON 对应配方顶层的 <code>&quot;no_factory&quot;: true</code> 或 <code>&quot;factory&quot;: [spec, ...]</code>。两种模式互斥，混用或手动列表为空时报配置错误，不按调用顺序覆盖。静默关闭只针对工厂转换，不掩盖世界配方错误。</p>
+<p><strong>手动注册的是工厂整单，不是支架转化。</strong> <code>spec.inputs</code>、<code>spec.outputs</code> 是两份独立的物品清单，包含主工件、主产物、所有消耗、返还物和副产物。物品 ID 默认一件，数量可写成 <code>100x example:coke</code>。不从末尾对齐，不自动补料。<code>energy</code> 是单份基础 FE，<code>highVoltage</code> 和 <code>extremeHighVoltage</code> 分别为高压和极高压闪电数量；省略时沿用该工艺的默认费用，仍应用普通工厂的费用规则。</p>
+<p>手动条目不受后续自动生成的 32 条上限约束，但仍须通过工厂单方容量、数量、费用和权限检查。作者负责设定投入和产出，引擎不反推其世界路线。工厂和 JEI 不执行世界回调，不能把发电、写入相邻设备等操作当作物品产出。第 4 节中，<a href="#reactor">震荡核心</a>用 <code>.no_factory()</code> 只在世界工作，<a href="#axis-script">合金粗坯</a>用 <code>.factory(...)</code> 单独提供一条工厂配方。</p>
+<h3>大型过载处理工厂</h3>
+<p><strong>每制造 1 枚电弧工艺核心，至少消耗 256 个 T5 苍穹奇点核</strong>（<code>ae2lt:celestial_singularity_core_block</code>）。必须消耗成品，不能用粗坯替代。首枚核心不依赖自身授权，玩家可先用世界电弧产线备齐材料，再转入工厂量产。</p>
+<p>把一枚<strong>电弧工艺核心</strong>装入 T1～T4 普通大型过载处理工厂的工艺核心仓，按目标产物编码加工样板。它是全厂的工艺授权，不是中央处理核心，也不是每次加工的耗材。取出后停用相应样板；苍穹转换专用模式不接入。</p>
+<ul>
+<li><strong>不必复刻电路。</strong> 工厂代替放电器、电极、支架和时序控制，不在世界里放块、放电或等待各拍。工厂等级影响吞吐，不按电弧成品等级额外筛选。生产 T5 不授予世界挑战「静极生雷」。</li>
+<li><strong>只执行固定样板。</strong> 世界加工才运行状态机。工厂只校验一次加工的完整输入、输出和费用，不保存工件状态、推进拍数或执行循环。目标产物由样板指定，不能合并互斥输出。</li>
+<li><strong>沿用工厂结算。</strong> 一次完整制成计一次源操作，倍增样板同步放大投入、返还、产物和费用。沿用普通工厂的并行上限、FE 与闪电结算，不因省去实物电路而免单。核心的其他用料和电弧单次基础费用另行平衡。</li>
+</ul>
+<p>电弧加工走普通处理样板。被动模式也是按样板从网络取料，不是直接塞入散料猜配方。<code>2A → 2B</code> 可能同时匹配两次 <code>1A → 1B</code> 和一次 <code>2A → 2B</code>。沿用现有工厂的候选顺序和绑定规则，不为倍数重合增加拦截、告警或额外选项。样板不保证指定其中一条路线或费用。</p>
+<h3>自动转换与去环</h3>
+<blockquote>
+<p><strong>后续阶段：工厂配方路线搜索。</strong> 本节及计算上限只描述将来的自动转换，第一阶段不实现。不要因此禁用世界加工按当前命中选择转移，也不要改动工厂已有的固定样板匹配。</p>
+</blockquote>
+<p>在生成或重载配方目录时计算，<strong>不在插入样板或下单时寻路</strong>。一步配方确认可匹配后生成一份输入输出。纯数据状态机从 <code>initial</code> 出发，保留通往各 <code>results</code> 终点的合法非循环路线，不只取最短路线。空 <code>next</code> 只结束本轮，不是成品终点，不自动生成工厂配方，也不接回 <code>initial</code> 拼接下一轮；其他成品路线不受影响。</p>
+<ol>
+<li><strong>先判断能否走通。</strong> 只使用按世界配方规则存在合法命中或等待条件的转移。弧长、过载、材料、MSE 和分支优先级仍有效。永远无法胜出的分支不能单凭声明了产物就生成样板。</li>
+<li><strong>只跳过回到当前路径已有状态的转移。</strong> 自循环和多状态回路同样处理。不要删除环内的状态、其他出口或别条路径可用的边。被跳过的循环既不扣料也不产出，不能把循环的副产物当作免费中间件。<code>ticks: 2</code> 和跨拍蓄轴都只是一次转移，不按等待拍数或集轴顺序拆分样板。</li>
+<li><strong>逐步核算物料。</strong> 主工件投入一次，终点成品交付一次。每一步先凑齐全部输入，再结算转化。优先复用前面留下的物品，缺额才列入样板输入。保留物必须实际提供，最后剩余的保留物与副产物一并交付。不能用本步或后续产物倒抵输入。</li>
+<li><strong>去重后计数。</strong> 同一源配方的所有终点合计，完整输入、输出（含返还和数量）与费用相同的路线只算一条。哪怕到达同一终点，材料不同也分别生成。默认上限 32，可由服务器配置；不是 32 个状态、32 个分支点或每张样板 32 种材料。</li>
+<li><strong>只合并等价记录。</strong> 物料、费用和后续可走的路线都等价才能合并，不能只按状态名合并。相同条件的判定可以复用；不同的历史轴、剩余宽限或已访问状态若影响后续结果，不能共用结论。</li>
+</ol>
+<h3 id="factory-budget">自动转换的计算上限</h3>
+<p><strong>限制路线数，也限制判断一条路线能否成立所花的计算量。</strong> 以下是每份源配方每次加载的默认上限，不是每个分支各领一份。一步配方也受内部试算上限约束。</p>
+<div class="tablebox"><table>
+<thead>
+<tr>
+<th>计数</th>
+<th style="text-align:right">默认上限</th>
+<th>怎样计数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>最终工厂配方</td>
+<td style="text-align:right">32 条</td>
+<td>所有终点合计，按完整账单去重后计数</td>
+</tr>
+<tr>
+<td>中间记录</td>
+<td style="text-align:right">每状态 32 条</td>
+<td>保留不同的物料、费用和后续路线记录</td>
+</tr>
+<tr>
+<td>转移尝试</td>
+<td style="text-align:right">16,384 次</td>
+<td>从一条路线记录尝试一条边计一次，回边、淘汰和合并也计入</td>
+</tr>
+<tr>
+<td>内部试算</td>
+<td style="text-align:right">65,536 步</td>
+<td>全部路线共用。每扩展一个候选、试配一对组与命中、试配一对材料与支架、比较一个竞争分支或推进一次蓄轴判定，各计一步。失败、回溯和被剪掉的尝试也计入</td>
+</tr>
+</tbody>
+</table></div>
+<p>例如，只有一条出口，但三组弧长重叠、沿途材料又有多种分配。不能把所有分配藏在「一次转移」里。<strong>先检查剩余预算再做下一步</strong>，逐项生成候选，不能先构造全部组合再计数。优先按区间、不同轴和材料数量排除不可能的组合；等价支架按数量处理，无需枚举同种物品的全排列。连续等待按计数边界推进，不按作者填写的拍数逐拍展开。按固定顺序试算，不用机器耗时决定结果。</p>
+<p><strong>只有证明不可能才跳过分支。</strong> 找到满足全部条件且实际能胜出的输入即可确认该分支可达；预算用尽仍未判定，不等于不可达。恰好用完预算且已完成可以接入。若还需下一步、记录或条目超限、没有合法成品出口，或有条目无法表示，整份源配方不自动接入，不发布部分结果，不沿用上次的旧绑定。日志每份每次加载只报一次，注明配方 ID、卡在哪个状态或条件、计数与上限，JEI 世界页显示原因。作者可用 <code>.factory(...)</code> 手动登记，或 <code>.no_factory()</code> 静默关闭。其他配方、世界加工和手动注册不受自动转换预算限制。</p>
+<p>例如，<code>冷坯 → 预热 → 成品</code> 先把铁锭变成中间件，再消耗中间件、产出废渣。预热态另有「煤炭变焦炭，仍停在预热态」的自循环。自动生成 <strong>冷坯 + 铁锭 → 成品 + 废渣</strong>，不要求中间件，也不附送焦炭。世界里循环照常结算。若希望工厂固定加工 100 份焦炭，作者可用 <code>.factory(...)</code> 明写含煤炭、焦炭的完整样板；若还要基础版本，需再写一次 <code>.factory(...)</code>。</p>
+<h3>JEI 怎么看</h3>
+<p><strong>世界电弧加工页</strong>不要求玩家已持有核心。按主工件或支架物品查用途，按主产物或副产物反查配方。主工件与支架分开显示，支架两行从末尾对齐，标明消耗、转化、保留以及所属弧长组。每步列出轴数、弧长、最佳值、MSE 上下限、过载、持续拍数、断弧和超时分支。区分「同拍齐轴」与「跨拍蓄轴」，分别显示蓄轴保温和实际生效的状态宽限。互斥终点分开看，失谐和退火标为条件结果，不是成功时额外赠送的产物。</p>
+<p><strong>大型过载处理工厂页</strong>第一阶段只列显式登记且生效的条目，展示完整样板、返还物、费用和「需装入电弧工艺核心」。查核心制造配方时显示苍穹奇点核消耗量，不把核心造价计入加工样板。未装核心也能查，只有执行需要授权。后续开放自动转换后才列出自动条目、在对应世界页提示转换失败原因；显式关闭时不提示。重载后清除失效条目和旧样板绑定。</p>
+<section class="demo" id="jei-preview" aria-label="普通电弧配方 JEI 离线示意" hidden>
+<div class="lab-title"><b>JEI 示意 · 查询目标产物</b><a id="jei-source" href="#alloy">查看源配方 ↗</a></div>
+<div class="demo-controls" id="jei-choices" role="group" aria-label="目标产物"></div>
+<div class="jei-views" aria-live="polite">
+<section><b>世界电弧加工</b><small>沿途支架与放电条件</small><p id="jei-world"></p></section>
+<section><b>大型过载处理工厂</b><small>需装入电弧工艺核心 · 假设已显式登记</small><p id="jei-pattern"></p></section>
+</div>
+<p class="demo-hint">每枚工艺核心的制造成本至少为 256 个 T5 苍穹奇点核，不计入单份样板。切换正相和逆相，查看相同投入如何按样板交付不同晶体。</p>
+</section>
+<div class="tablebox" id="jei-cases"><table>
+<thead>
+<tr>
+<th>查询示例</th>
+<th>世界电弧加工页</th>
+<th>工厂页：假设已显式登记下列整单</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>成品核心</td>
+<td>10～14 格，铁块消耗、金块转合金块、钻石块保留</td>
+<td>粗坯 + 铁块 + 金块 + 钻石块 → 成品核心 + 合金块 + 原钻石块</td>
+</tr>
+<tr>
+<td>正相晶体</td>
+<td>6～8 格连续两拍，再以 18～20 格带料一拍</td>
+<td>未定相晶体 + 金块 + 铜块 → 正相晶体 + 废铜</td>
+</tr>
+<tr>
+<td>逆相晶体</td>
+<td>18～20 格一拍，再以 6～8 格连续带料两拍</td>
+<td>未定相晶体 + 金块 + 铜块 → 逆相晶体 + 废铜</td>
+</tr>
+<tr>
+<td>苍穹奇点核</td>
+<td>4～8 格预热两拍，激发后同拍三轴各至少 12 格；冷坯提前遭长弧或多轴命中会失谐</td>
+<td>苍穹奇点核粗坯 → 苍穹奇点核，不附送失谐苍穹废块</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="sec6"><span>07</span>实现验收</h2>
+<div class="tablebox"><table>
+<thead>
+<tr>
+<th>用例</th>
+<th>应看到的结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>10 gt 一拍，纯脚本第 0～19 刻连续通弧，其中一拍三轴齐射，提交均返回 <code>false</code></td>
+<td><code>onTick</code> 共 20 次，<code>onCommit</code> 只在第 0、10 刻各一次；同刻先更新再提交，<code>arc.last</code> 在第 10 刻切换</td>
+</tr>
+<tr>
+<td>第 0 刻通弧，第 4 刻更新前最后一条弧失效</td>
+<td>只有第 0～3 刻调用 <code>onTick</code>，共 4 次；不等第 10 刻才停</td>
+</tr>
+<tr>
+<td>第 0 刻提交时成型或返回 <code>null</code>，原位置仍有弧</td>
+<td>第 1～9 刻不沿用旧任务，新一轮最早在第 10 刻有效命中时开始</td>
+</tr>
+<tr>
+<td>未被穿过、从旁经过、只有余辉、候选未获选或拒付</td>
+<td><code>onTick</code> 零次，即使之前命中过且 <code>state</code> 非空也不调用</td>
+</tr>
+<tr>
+<td>有弧但弧长不合、缺料或 <code>ticks</code> 未满，未绑定兜底</td>
+<td><code>onTick</code> 有弧期间每刻一次，普通分支的 <code>onCommit</code> 不执行；本轮继续时保留更新</td>
+</tr>
+<tr>
+<td>已进入加工的 JSON 工件连续空两拍，绑定 <code>idle</code> 且 <code>ticks: 2</code></td>
+<td>两拍均不调用 <code>onTick</code>，第二拍只执行一次 <code>idle</code> 的 <code>onCommit</code>，<code>arc.hits</code> 为空</td>
+</tr>
+<tr>
+<td>10 gt 一拍，热处理输入 <code>8 → 8 → 空拍 → 8</code>，观察第 0～39 刻</td>
+<td><code>onTick</code> 共 30 次，<code>onCommit</code> 共 3 次；每拍末热量为 20、40、40、60，第 39 刻不提前出产物</td>
+</tr>
+<tr>
+<td>热处理连续通入单条 8 格弧，第 0～30 刻</td>
+<td>第 29 刻热量达到 60，第 30 刻先更新再成型，共 31 次 <code>onTick</code>、4 次 <code>onCommit</code></td>
+</tr>
+<tr>
+<td>结算刻热量由 20 升为 22，<code>onCommit</code> 返回 <code>false</code></td>
+<td>热量仍为 22，不写主产物，JSON 预留释放</td>
+</tr>
+<tr>
+<td>三拍转移的第三拍返回 <code>false</code>，同一工件继续命中</td>
+<td>不退回初态，不执行自动扣料；第四拍从 1 计数，最早第六拍再提交</td>
+</tr>
+<tr>
+<td>已预热的工件在有料转移中返回 <code>null</code>，方块仍在</td>
+<td>释放预留，不扣 JSON 材料、不出主产物、不报错。阶段、计数、<code>state</code> 和快照全部重置；同拍不重试，下一拍须重新预热</td>
+</tr>
+<tr>
+<td><code>onTick</code> 返回 <code>null</code>，同刻 <code>onCommit</code> 返回 <code>{ state: null }</code></td>
+<td>提交回调收到 <code>state === null</code>，照常执行默认转移和自动扣料；若本轮继续，下一拍仍可读本拍快照</td>
+</tr>
+<tr>
+<td>脚本已转化支架物品，再返回 <code>null</code></td>
+<td>显式转化保留，不执行 JSON 自动扣料；清除本轮历史，其他工件不能同拍再取该份料</td>
+</tr>
+<tr>
+<td>纯脚本震荡核心收到 <code>6 → 12 → 空拍 → 6 → 12</code></td>
+<td>只有四次 <code>onCommit</code>，断弧后首拍的 <code>arc.last</code> 为 <code>null</code>；最后只完成新一轮前两拍，不发电</td>
+</tr>
+<tr>
+<td>纯脚本连续三拍命中，第二拍返回 <code>{ state: null }</code></td>
+<td>第三拍可读第二拍的完整 <code>arc.last.hits</code>，<code>arc.last.matched</code> 为 <code>null</code>；快照不含更早的 <code>last</code> 或查料、转化方法</td>
+</tr>
+<tr>
+<td>同一轮 JSON 兜底、空拍、重新匹配依次出现</td>
+<td>三拍的 <code>arc.matched</code> 分别为 <code>false</code>、<code>null</code>、<code>true</code>；空拍时能读 <code>arc.last.matched === false</code>，第三拍 <code>arc.last</code> 为 <code>null</code></td>
+</tr>
+<tr>
+<td>A 供能扣料，B 同拍引爆；交换处理次序再试</td>
+<td>A 先完成则已经扣料，B 先炸毁 A 则不供能；都不复原被毁的工件和支架</td>
+</tr>
+<tr>
+<td>A 把铁转化为合金，B 需要合金</td>
+<td>同拍 B 不能使用这份新合金，下一拍才能使用</td>
+</tr>
+<tr>
+<td>T1 粗坯及连续两道配方的中间成品</td>
+<td>T1 按方块属性免冷格；中间成品下一拍按下一道的输入工件处理，历史不继承</td>
+</tr>
+<tr>
+<td>X、Z 分别有铁锭和金锭</td>
+<td>查两件返回 <code>['all']</code>；指定 <code>'x'</code> 转化失败且不扣铁，指定 <code>'all'</code> 只转化一套</td>
+</tr>
+<tr>
+<td>X、Z 各有完整一套，选 <code>'z'</code> 转化成功后返回 <code>false</code></td>
+<td>查料返回 <code>['x', 'z']</code>。仅 Z 的支架变化，X 和主工件不变，不推进状态</td>
+</tr>
+<tr>
+<td>两个工件的初始路径上有同一份料，先转化者随后返回 <code>false</code></td>
+<td>先成功的转化有效，后者不能重复使用该份料</td>
+</tr>
+<tr>
+<td>支架空置、放入绝缘块物品、换成钻石</td>
+<td>三种情况弧路一致，只有材料匹配结果不同</td>
+</tr>
+<tr>
+<td>玩家放石头、活塞推石头、JSON 或脚本生成同一种普通石头；另有畅通支路</td>
+<td>同样只封石头所在支路，不按来源打标。启动后用活塞切路仍可成型，但本轮不授予「静极生雷」</td>
+</tr>
+<tr>
+<td>同一方块后来声明为下一工序的主工件，或石头仅作为支架物品</td>
+<td>前者按主工件处理，后者不改变支架的透弧属性</td>
+</tr>
+<tr>
+<td>推走允许移动的自定义工件，再把它推回原位</td>
+<td>两处均不继承加工进度，已消耗的材料不返还；自定义成品可按自身活塞规则移动</td>
+</tr>
+<tr>
+<td>震荡核心按 6、12、6、12 命中，初始空仓</td>
+<td>前三拍不充电，第四拍入库 240,000 RF，进度重置。六面满载从下一游戏刻起各收 1,000 RF/t，40 gt 后耗尽</td>
+</tr>
+<tr>
+<td>只接两面，分别能收 1,000 和 250 RF/t</td>
+<td>每刻只扣 1,250 RF，其他面的额度不叠加。错拍后库存继续输出</td>
+</tr>
+<tr>
+<td>核心已有 400,000 RF 且无负载，再完成一轮</td>
+<td>仅入库 80,000 RF，封顶 480,000 RF，无负载时不扣电；其他核心不受影响</td>
+</tr>
+<tr>
+<td>分别用 7、8、9 格电弧测试 <code>[8]</code> 和 <code>[8, 8]</code></td>
+<td><code>[8]</code> 接受 8、9 格；<code>[8, 8]</code> 只接受 8 格；两者都拒绝 7 格</td>
+</tr>
+<tr>
+<td>三项输入、两项输出；或第二行写 <code>[]</code></td>
+<td>前者消耗第一项，后两项原位对应；后者消耗全部辅料。两者与显式补空气的结果一致</td>
+</tr>
+<tr>
+<td>缺少第二行、第一行为空或含空气、输出多于输入、弧长越界、最佳值不在区间、<code>next</code> 为空字符串或指向未声明的名字</td>
+<td>加载时报出配方 ID 和具体字段，不截短数组、不静默改值</td>
+</tr>
+<tr>
+<td>普通 JSON 配方旋转、镜像、交换材料的前后顺序</td>
+<td>只要仍在合法路径，结果不变；每列都写回原支架</td>
+</tr>
+<tr>
+<td>两条弧等长，仅其中一条经过指定材料</td>
+<td>必须选有材料的真实路径，不能仅靠弧长或放电器 ID 借料</td>
+</tr>
+<tr>
+<td>自交三次经过同一铁块支架，配方需要两块</td>
+<td>缺一块；不消耗任何材料</td>
+</tr>
+<tr>
+<td>同一拍多条转移合法</td>
+<td>先满足全部硬条件，再取最小 MSE；同分结果稳定</td>
+</tr>
+<tr>
+<td><code>min_mse: 1</code>、<code>max_mse: 4</code>，分支得分依次为 0.5、1、4、4.5</td>
+<td>仅 1 和 4 通过；两端相等时必须精确命中该值</td>
+</tr>
+<tr>
+<td>同一分支有 0 和 16 两种合法配轴，只设 <code>min_mse: 1</code></td>
+<td>按最小值 0 淘汰，不用 16 补位；若无其他分支且未写兜底则不扣料、不调用 <code>onCommit</code></td>
+</tr>
+<tr>
+<td>TNT 连错两拍后合格一拍，再错一拍</td>
+<td>两种分支都未连续三拍，不调用脚本；最后一拍错拍数为 1</td>
+</tr>
+<tr>
+<td>TNT 连错两拍后断弧，再连续错三拍</td>
+<td>空拍清零；最后一拍只调用一次脚本，移除原 TNT 后引爆，返回 <code>null</code>，清除旧记录，无成品也不复原 TNT</td>
+</tr>
+<tr>
+<td><code>ticks: 3</code>，分别省略 <code>next</code>、写 <code>next: null</code>，原工件不变且连续六拍满足条件</td>
+<td>仅第 3、6 拍提交并各结算一次；第 4 拍从初态重新计数，脚本历史和 <code>arc.last</code> 均为 <code>null</code>，同拍不重入</td>
+</tr>
+<tr>
+<td>JSON 默认跳到 <code>repair</code>，脚本分别返回 <code>{}</code>、<code>{ next: null }</code>、<code>false</code>、<code>null</code></td>
+<td>依次为照常进入修复、照常扣料但结束本轮、不扣料留在当前阶段、不扣料重置本轮</td>
+</tr>
+<tr>
+<td>脚本替换当前方块后忘记返回 <code>null</code>，或另一工件被同拍爆炸摧毁</td>
+<td>写回前发现原工件已失效，释放 JSON 预留并清除旧历史，不复原原工件或被毁支架</td>
+</tr>
+<tr>
+<td>只给 <code>block.entity</code> 的储能充电并返回 <code>{ state: null }</code></td>
+<td>不视为替换方块；正常提交并清空脚本进度，保留库存电量</td>
+</tr>
+<tr>
+<td>普通分支匹配但抢料失败或回调拒绝，且有兜底</td>
+<td>不执行兜底，不多调一次脚本；若仍在同一轮，下一拍 <code>arc.last.matched</code> 仍为 <code>true</code></td>
+</tr>
+<tr>
+<td>带料转移返回 <code>{ next: 'repair' }</code>，目标是已声明的中间状态</td>
+<td>本次只按原转移扣料一次；下一拍才检查 <code>repair</code> 的转移，脚本状态保留</td>
+</tr>
+<tr>
+<td><code>A → B</code> 需铁，返回 <code>{ next: 'C' }</code>；分别没有 <code>A → C</code>、有但缺钻石、<code>C</code> 未声明</td>
+<td>前两种均只扣铁一次并进入 C；第三种不扣铁，放弃本轮并报错</td>
+</tr>
+<tr>
+<td>同一转移外层消耗铁、组内金转合金，返回 <code>{ next: 'repair', consume: false }</code></td>
+<td>铁、金都在原支架，不产合金，正常进入 <code>repair</code>。若原本缺铁或缺金，这条转移的回调不执行</td>
+</tr>
+<tr>
+<td>已用 <code>arc.convertIngredients</code> 转化另一份辅料，再返回 <code>{ next: 'repair', consume: false }</code></td>
+<td>显式转化仍生效，原转移的 JSON 材料不变，已支付的放电费用不退</td>
+</tr>
+<tr>
+<td>默认目标为 <code>warm</code>，分别只返回 <code>output</code>、返回 <code>{ next: null, output: 'example:core' }</code></td>
+<td>前者报错并放弃本轮；后者覆盖默认目标，只扣料一次并生成指定成品</td>
+</tr>
+<tr>
+<td>缺失命名回调，或运行时抛错、漏写返回值、给出未知目标</td>
+<td>缺失回调时禁用相关配方；运行时异常清除本轮进度并限频报错，不自动扣料、不撤销已执行的世界操作</td>
+</tr>
+<tr>
+<td>门槛为负数、下限高于上限，或没有三元组却设置门槛</td>
+<td>加载时报出配方 ID 和错误字段，不忽略条件</td>
+</tr>
+<tr>
+<td>持续两拍，第一拍后取走材料</td>
+<td>第一拍不扣料，第二拍不能完成，连续进度清零</td>
+</tr>
+<tr>
+<td>两个主工件争用一块要消耗的金块</td>
+<td>最多一个完成，另一个不扣其他材料；下次补料后可继续</td>
+</tr>
+<tr>
+<td>相变生成绝缘体或棱镜</td>
+<td>本拍所有判定仍读旧路径，下一拍才封路或折射</td>
+</tr>
+<tr>
+<td>未声明弧长组或状态机的一步 JSON 配方，或混入已移除的字段</td>
+<td>加载时指出配方 ID 和问题字段，不猜测格式、不静默回退</td>
+</tr>
+<tr>
+<td>T5 连续两拍温弧，随后两拍分别命中两轴和一轴长弧</td>
+<td>尚未成型；下一拍三轴齐射则成功，继续空拍则冷却</td>
+</tr>
+<tr>
+<td>激发后 <code>X → Y → Z</code>，分别省略 <code>axis_hold_ticks</code>、写 0、写 2，状态宽限 2</td>
+<td>前两种不记轴，第三拍回冷态；最后一种第三拍成型。后续自动转换时，分三拍和同拍集齐只生成同一份工厂样板</td>
+</tr>
+<tr>
+<td>同一状态两条转移分别保温 2、5 拍，省略 <code>max_hold</code></td>
+<td>状态宽限为 5；连续空三拍时只清前者的轴，第六拍才触发状态超时。其他未蓄轴状态默认仍为 0</td>
+</tr>
+<tr>
+<td>单条转移 <code>axis_hold_ticks: 2</code>，仅改变状态的 <code>max_hold</code></td>
+<td>省略时允许空两拍；显式写 0 时首个空拍就超时；写 1 时第二个空拍超时；写 <code>null</code> 加载报错。以上均假定无 <code>idle</code> 分支</td>
+</tr>
+<tr>
+<td><code>axis_hold_ticks: 2</code>、<code>max_hold: 4</code>，命中 X 后连续三拍只重复 X</td>
+<td>第三次重复时只清蓄轴，仍在激发态；之后只打 Y、Z 不足以成型</td>
+</tr>
+<tr>
+<td>早先经过带铁的 X 轴，凑齐时只有 Y、Z 命中，外层需铁</td>
+<td>不从旧路径借铁，缺料不成型；当拍入选路径有铁才可结算一次</td>
+</tr>
+<tr>
+<td>蓄轴字段为负数、小数，或正值配单轴、<code>ticks: 2</code>、兜底、静置或脚本回调</td>
+<td>加载时报错，指出配方与转移位置，不隐式改为同拍齐轴</td>
+</tr>
+<tr>
+<td>用 255 个 T5 成品尝试制造电弧工艺核心，或批量制造 2 枚</td>
+<td>255 个不足以制造 1 枚；2 枚至少消耗 512 个。装入后加工已登记的固定配方不重复扣除核心造价</td>
+</tr>
+<tr>
+<td>无核心、装入电弧工艺核心、再取出</td>
+<td>普通配方始终可查；普通大型工厂仅在装有核心时可执行已登记的固定配方</td>
+</tr>
+<tr>
+<td>第一阶段：整合包一步配方和带循环状态机都不写 <code>factory</code></td>
+<td>世界加工和 JEI 世界页正常；加载、重载、插样板和下单都不搜索路线，无工厂条目、无自动转换警告</td>
+</tr>
+<tr>
+<td>第一阶段：显式登记两条整单，重载时移除登记或改为 <code>.no_factory()</code></td>
+<td>原先两条可用；重载后工厂目录、JEI 工厂页和样板绑定一并失效，世界配方不变</td>
+</tr>
+<tr>
+<td>相同用料分别显式登记正相和逆相晶体</td>
+<td>两条样板各交付目标晶体和一份废铜，不产出另一晶体，不按预热拍数重复扣料</td>
+</tr>
+<tr>
+<td><code>.no_factory()</code> 与 <code>.factory(...)</code> 混用</td>
+<td>报配置错误，不以最后一次调用为准</td>
+</tr>
+<tr>
+<td>合金示例缺钻石块，或输出漏写合金块</td>
+<td>工厂拒绝；完整样板仅返还实际投入的钻石块，不增殖催化物</td>
+</tr>
+</tbody>
+</table></div>
+<p>配方查看器应能从声明的主产物或支架副产物反查加工路线。两行从末尾对齐显示，省略的位置标为「消耗」，并标明哪些材料不限弧长、哪些只属于某一组。分析仪至少能回答：当前状态、还差几拍、缺哪条弧、哪个支架放错了料、为何选中了另一个分支、哪条支路被什么方块截止。玩家不应靠阅读 JSON 才能排查产线。</p>
+<h3>后续验收：工厂自动配方（不阻塞一期）</h3>
+<div class="tablebox"><table>
+<thead>
+<tr>
+<th>用例</th>
+<th>应看到的结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>同一终点有两步和三步路线，两步路线另含可选产物循环</td>
+<td>不同用料生成两条，相同账单合并。循环投入和产物不计入，世界页仍能查到循环</td>
+</tr>
+<tr>
+<td><code>A → B → C → B</code>，B、C 都可直接到达成品</td>
+<td>保留 <code>A → B → 成品</code> 和 <code>A → B → C → 成品</code>，不绕回 B，不删 C 的出口</td>
+</tr>
+<tr>
+<td>默认上限，分别生成 32 和 33 条不同账单</td>
+<td>32 条全部生效；33 条时该源配方自动条目为零，报告一次。中间记录超限也提前停止</td>
+</tr>
+<tr>
+<td>内部试算未超限，只有一条不同账单，但需要检查 16,384 或 16,385 次转移</td>
+<td>前者可完成，后者整份停止自动转换；手动注册与世界加工不受影响</td>
+</tr>
+<tr>
+<td>只有一次转移，内部试算恰好 65,536 步完成，或还需一步</td>
+<td>前者可接入，后者在第 65,537 步之前停止；不得把未判定的分支当作不可达</td>
+</tr>
+<tr>
+<td>同一源配方两条路线分别需要 40,000 和 30,000 步，第一条已得出样板</td>
+<td>合计超限，整份没有自动条目；撤销旧绑定，只报告一次。下一份源配方独立计数</td>
+</tr>
+<tr>
+<td>对同一配方依次重载为自动、<code>.no_factory()</code>、两次 <code>.factory(...)</code></td>
+<td>关闭时移除旧绑定且无警告；手动时仅两条指定配方生效，JEI 工厂页同步，世界加工不变</td>
+</tr>
+<tr>
+<td>第一步把铁锭转为中间件，第二步消耗中间件；两步都保留同一颗钻石</td>
+<td>样板只需一颗钻石并返还一颗，不重复要求中间件；缺少初始铁锭或钻石时不能开工</td>
+</tr>
+<tr>
+<td>重载时移除普通配方，或给它绑定运行时回调但不手动注册工厂配方</td>
+<td>撤销 JEI 世界页的普通条目、自动生成的工厂条目及对应样板绑定；不为推算产物执行回调</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="sec7"><span>08</span>示例配方与脚本</h2>
+<p>从<a href="#basic">最小配方</a>开始，再看 <a href="#t5-recipe">T5 如何处理预热、失谐和三轴成型</a>。想了解函数配方，先看<a href="#axis-materials">按轴查料与转化</a>，再<a href="#reactor-demo">逐拍试跑震荡发电机</a>，再看<a href="#hybrid">一份 JSON 怎么调用一份脚本</a>，或<a href="#tnt">试试高能 TNT 连错三拍会发生什么</a>。所有示例都在本页，断网也能查看、复制和下载。</p>
+<div class="example-list" aria-label="示例文件索引">
+  <a href="#basic"><b>JSON</b><span>铁块变金块<small>单步转化 · 最低弧长</small></span></a>
+  <a href="#t5-recipe"><b>JSON</b><span>苍穹奇点核<small>状态机 · 预热与同拍三轴</small></span></a>
+  <a href="#axis-hold"><b>JSON</b><span>蓄轴核心<small>可选规则 · 跨拍记轴与续温</small></span></a>
+  <a href="#alloy"><b>JSON</b><span>支架物品转化<small>设计示例 · 消耗、转化与保留</small></span></a>
+  <a href="#polarize"><b>JSON</b><span>分路供料<small>设计示例 · 材料绑定弧长组</small></span></a>
+  <a href="#detuned"><b>JSON</b><span>偏相晶体<small>min_mse 与 max_mse · 误差范围试算</small></span></a>
+  <a href="#precision"><b>JSON</b><span>金铜分路选晶体<small>设计示例 · 最小均方误差</small></span></a>
+  <a href="#sequence-recipe"><b>JSON</b><span>先短后长与先长后短<small>设计示例 · 状态分支与退火</small></span></a>
+  <a href="#axis-materials"><b class="js">JS</b><span>支架按轴供料<small>按轴转化 · .factory 手动注册工厂配方</small></span></a>
+  <a href="#tick-example"><b class="js">JS</b><span>有弧时逐刻更新热量<small>每 1 gt 更新 · 按电弧拍提交</small></span></a>
+  <a href="#oscillation-core"><b class="js">JS</b><span>震荡核心 · 注册方块<small>发电机 1/2 · 自带 480,000 RF 储能 Cap</small></span></a>
+  <a href="#reactor"><b class="js">JS</b><span>震荡核心 · 充能与供电<small>发电机 2/2 · .no_factory() 静默关闭工厂</small></span></a>
+  <a href="#progression"><b class="js">JS</b><span>等差序列选晶体<small>设计示例 · 历史状态与多产物</small></span></a>
+  <a href="#tnt-recipe"><b>JSON</b><span>高能 TNT · 配方<small>合格三拍成型 · 错误三拍引爆</small></span></a>
+  <a href="#tnt-script"><b class="js">JS</b><span>高能 TNT · 错拍引爆<small>移除原方块 · 返回 null</small></span></a>
+  <a href="#hybrid-recipe"><b>JSON</b><span>双轴充能板 · 配方<small>联动示例 1/2 · 校验弧长与材料</small></span></a>
+  <a href="#hybrid-script"><b class="js">JS</b><span>双轴充能板 · 脚本<small>联动示例 2/2 · 核验过载与供能</small></span></a>
+</div>
+<h3 id="t5-recipe"><span class="example-badge">状态机</span>T5 如何用通用状态机表达</h3>
+<p>冷坯连续两拍单轴 4～8 格进入激发态。预热未完成时，任意一条至少 12 格的弧，或同拍两个不同轴命中，都会使工件失谐。两条失谐转移优先于预热，避免多轴中恰好有一条温弧就被当成正常预热。</p>
+<div class="sample" id="t5-file" data-file="celestial_singularity_core.json"><div class="caption"><span>JSON　/　苍穹奇点核 · 状态机</span><button class="copy">复制 JSON</button></div><pre><code>{
+  <em>"type"</em>: "ae2lt:arc_processing",
+  <em>"input_block"</em>: "ae2lt:celestial_blank",
+  <em>"state_machine"</em>: {
+    <em>"initial"</em>: "cold",
+    <em>"states"</em>: {
+      <em>"cold"</em>: {
+        <em>"transitions"</em>: [
+          { <em>"length_groups"</em>: [[12]], <em>"match"</em>: "contains", <em>"priority"</em>: 1, <em>"next"</em>: "scorched" },
+          { <em>"length_groups"</em>: [[1], [1]], <em>"match"</em>: "contains", <em>"priority"</em>: 1, <em>"next"</em>: "scorched" },
+          { <em>"length_groups"</em>: [[4, 8]], <em>"match"</em>: "contains", <em>"ticks"</em>: 2, <em>"next"</em>: "excited" }
+        ]
+      },
+      <em>"excited"</em>: {
+        <em>"max_hold"</em>: 2,
+        <em>"timeout"</em>: "cold",
+        <em>"transitions"</em>: [
+          {
+            <em>"length_groups"</em>: [[12], [12], [12]],
+            <em>"match"</em>: "contains",
+            <em>"priority"</em>: 1,
+            <em>"next"</em>: "formed"
+          },
+          { <em>"length_groups"</em>: [[4, 8]], <em>"match"</em>: "contains", <em>"next"</em>: "excited" }
+        ]
+      }
+    },
+    <em>"results"</em>: {
+      <em>"formed"</em>: "ae2lt:celestial_singularity_core_block",
+      <em>"scorched"</em>: "ae2lt:scorched_celestial_blank"
+    }
+  }
+}
+</code></pre></div>
+<p>激发后，同拍三轴各至少 12 格才成型。<strong>本体 T5 只设状态的 <code>max_hold: 2</code>，不设转移的 <a href="#axis-hold"><code>axis_hold_ticks</code></a>，因此只保温、不蓄轴。</strong> 温弧可续温；若三轴长弧和温弧同时出现，优先成型。没有合法命中时允许两拍宽限，第三拍回到冷态。这里的 <code>[[1], [1]]</code> 配合 <code>contains</code> 表示任意弧长的两轴命中。</p>
+<h3 id="reactor-demo"><span class="example-badge proposal">离线模拟</span>震荡发电机</h3>
+<p><a href="#reactor-block">① 注册震荡核心与储能 Cap</a>　<a href="#reactor">② 四拍识别与六面供电</a>。先点「输入一轮」，再点「走 1 gt」看六面的实际输出。改变单面的接收能力，未送出的电量会留在核心里。</p>
+<section class="demo generator" aria-label="震荡发电机模拟器">
+  <div class="lab-title"><b>震荡核心</b><span id="clock">0 gt · 第 0 拍</span><button id="clear-pulse" type="button">重置</button></div>
+  <ol class="track" aria-label="四拍目标弧长"><li>6</li><li>12</li><li>6</li><li>12</li></ol>
+  <div class="demo-controls">
+    <button type="button" data-pulse="6">6 格</button>
+    <button type="button" data-pulse="12">12 格</button>
+    <button type="button" data-pulse="0">空拍</button>
+    <button type="button" data-pulse="8">8 格错拍</button>
+    <button type="button" id="play-pulse" class="primary">输入一轮 6 → 12 → 6 → 12</button>
+  </div>
+  <output id="pulse-status" aria-live="polite"></output>
+  <div class="battery">
+    <div class="battery-title"><span>核心储能</span><strong id="stored-rf">0 / 480,000 RF</strong></div>
+    <progress id="rf-meter" max="480000" value="0" aria-label="核心能量库存"></progress>
+    <div class="numbers">
+      <div>本刻实送<strong id="last-rf">0 RF/t</strong></div>
+      <div>累计送出<strong id="sent-rf">0 RF</strong></div>
+      <div>满仓溢出<strong id="lost-rf">0 RF</strong></div>
+    </div>
+  </div>
+  <div class="load-title"><b>每面接收上限 · RF/t</b><div><button type="button" id="all-loads">六面满载</button> <button type="button" id="no-loads">全部断开</button></div></div>
+  <div id="loads" aria-label="六面负载调节"></div>
+  <div class="demo-controls">
+    <button type="button" data-ticks="1" class="primary">走 1 gt</button>
+    <button type="button" data-ticks="10">走 10 gt</button>
+    <button type="button" data-ticks="40">走 40 gt</button>
+  </div>
+  <p class="demo-hint">每拍间隔 10 gt。弧长按钮推进至下一拍，先输出库存再判定命中。走时按钮跨过的电弧拍按空拍处理。空拍不调用脚本，<code>state</code> 仍在，但下一拍的 <a href="#arc-matched"><code>arc.last</code></a> 为 <code>null</code>，序列从头判断。滑块只改变接收上限；各面实送值显示上一游戏刻的结果。</p>
+</section>
+<p>满载一轮：第四拍结束时储能 240,000 RF。第 1 个输出刻后剩 234,000 RF，40 个输出刻后归零。若只有一面接满，40 个输出刻后还剩 200,000 RF。此处只模拟充放电，不模拟布线、冷启动与放电器输入成本。</p>
+<h3><span class="example-badge proposal">脚本设计</span>等差序列：让历史决定产物</h3>
+<p>纯脚本，不需要 JSON。连续三拍都必须是单次命中。第一拍只记下 <code>'first'</code>，第二拍用 <a href="#arc-matched"><code>arc.last.hits</code></a> 算出弧长差并保存，第三拍再算一次。两次差值相同且非零才成型。多次命中或第三拍不合格就重置，断弧后下一次单次命中算新的第一拍。</p>
+<div class="sample" id="progression" data-file="arc_progression.js"><div class="caption"><span>JS　/　等差序列 · 拟议 KubeJS 接口</span><button class="copy" data-label="复制脚本">复制脚本</button></div><pre><code>ServerEvents.recipes(event =&gt; {
+    event.recipes.ae2lt.arc('example:gradient_blank')
+        .onCommit((state, arc) =&gt; {
+            if (arc.hits.length !== 1) return { state: null }
+            if (arc.last === null || state === null) return { state: 'first' }
+
+            const delta = arc.hits[0].length - arc.last.hits[0].length
+            if (state === 'first') return { state: delta }
+            if (delta === 0 || delta !== state) return { state: null }
+            return { output: delta &gt; 0 ? 'example:positive_crystal' : 'example:negative_crystal' }
+        })
+})
+</code></pre></div>
+<div class="tablebox"><table><thead><tr><th>三拍输入</th><th>第三拍判定</th><th>主工件</th></tr></thead><tbody>
+<tr><td>6 → 9 → 12</td><td>两次都是 +3</td><td>正相晶体</td></tr>
+<tr><td>16 → 12 → 8</td><td>两次都是 −4</td><td>逆相晶体</td></tr>
+<tr><td>6 → 8 → 12</td><td>+2 与 +4 不同</td><td>保留粗坯，清空历史</td></tr>
+<tr><td>8 → 8 → 8</td><td>公差为 0</td><td>保留粗坯，清空历史</td></tr>
+<tr><td>6 → 9 → 空拍 → 12</td><td>12 是新序列的第一拍</td><td>保留粗坯，等待第二拍</td></tr>
+</tbody></table></div>
+<h3 id="hybrid"><span class="example-badge proposal">配方 + 脚本</span>双轴充能板</h3>
+<p>这两份文件配套使用。JSON 通过 <code>on_commit</code> 指向回调名 <code>example:charge_plate</code>。脚本只绑定这个名字，不再为主工件注册第二份配方。下方文件路径和回调注册方式是设计约定，当前 alpha 尚未提供该接口。</p>
+<p><strong>① 引擎选路和锁料。</strong> 需要一条恰好 8 格的弧穿过装着红石块的支架，另一轴至少 12 格。铜块可以放在任一入选路径的支架上。两条都命中主工件、材料齐全且未被占用，才调用脚本。</p>
+<div class="sample" id="hybrid-recipe" data-file="charge_plate.json"><div class="caption"><span>JSON　/　1 · 数据包配方</span><button class="copy">复制 JSON</button></div><pre><code>{
+  <em>"type"</em>: "ae2lt:arc_processing",
+  <em>"input_block"</em>: "example:plate_blank",
+  <em>"output_block"</em>: "example:charged_plate",
+  <em>"match"</em>: "exact",
+  <em>"length_groups"</em>: [
+    {
+      <em>"length"</em>: [8, 8],
+      <em>"ingredients"</em>: [
+        ["minecraft:redstone_block"],
+        []
+      ]
+    },
+    [12]
+  ],
+  <em>"ingredients"</em>: [
+    ["minecraft:copper_block"],
+    ["example:spent_copper"]
+  ],
+  <em>"on_commit"</em>: "example:charge_plate"
+}
+</code></pre></div>
+<p><strong>② 脚本核验并供能。</strong> 只有短弧过载、长弧不过载，才依次向相邻设备发送合计最多 12,000 FE。脚本按长度找弧，不依赖数组顺序；用 <code>block.level</code> 和 <code>block.pos</code> 查询相邻储能，不改主工件。拒绝必须在供能前发生；接受提交时沿用 JSON 的主产物和材料变化。</p>
+<div class="sample" id="hybrid-script" data-file="charge_plate.js"><div class="caption"><span>JS　/　2 · 拟议命名回调</span><button class="copy" data-label="复制脚本">复制脚本</button></div><pre><code>const plateEnergy = Java.loadClass('net.neoforged.neoforge.capabilities.Capabilities$EnergyStorage').BLOCK
+
+ArcEvents.onCommit('example:charge_plate', (state, arc, block) =&gt; {
+    const shortArc = arc.hits.find(hit =&gt; hit.length === 8)
+    const longArc = arc.hits.find(hit =&gt; hit.length &gt;= 12)
+    if (!shortArc?.surge || !longArc || longArc.surge) return false
+
+    let remaining = 12000
+    for (const face of Direction.VALUES) {
+        const pos = block.pos.relative(face)
+        if (!block.level.isLoaded(pos)) continue
+        const target = block.level.getCapability(plateEnergy, pos, face.getOpposite())
+        if (!target?.canReceive()) continue
+        remaining -= Math.max(0, target.receiveEnergy(remaining, false))
+        if (remaining &lt;= 0) break
+    }
+    return { state: null }
+})
+</code></pre></div>
+<p><strong>③ 引擎写回。</strong> 成功时红石块支架清空，铜块支架留下废铜，粗坯变成充能板，随后才处理下一个工件。即使邻接储能只接收部分 FE，也不重试、不重复发电。本例只用 JSON 自动扣料，未调用 <code>convertIngredients</code>，因此在供能前返回 <code>false</code> 不扣料，保留进入回调时的状态。已放出的电弧照常计费。</p>
+<p><strong>调试建议：</strong>试用两台独立放电器，让长弧先稳定运行，再让短弧进入过载窗。如果两条弧来自同一台放电器，它们共享过载年龄，无法同时满足这组条件。</p>
+<footer>AE2LT　/　整合包作者设计稿 · 待实现<a href="#top">回到顶部 ↑</a></footer></article></main>
+<script>
+const byId = name => document.getElementById(name);
+function setupTntDemo() {
+    const demo = byId('tnt-demo');
+    const buttons = demo.querySelectorAll('[data-tnt]');
+    const keepOnce = byId('tnt-keep-once');
+    const machine = JSON.parse(byId('tnt-recipe').querySelector('code').textContent).state_machine;
+    const rules = machine.states[machine.initial].transitions;
+    const normal = rules.find(step => step.length_groups);
+    const fallback = rules.find(step => step.fallback);
+    const [minimum, maximum] = normal.length_groups[0];
+    let beat, good, misses, lastArc, trace;
+    function display(result, message) {
+        demo.dataset.result = result;
+        byId('tnt-beat').textContent = `第 ${beat} 拍`;
+        byId('tnt-result').textContent = message;
+        byId('tnt-good').textContent = `${good} / ${normal.ticks}`;
+        byId('tnt-bad').textContent = `${misses} / ${fallback.ticks}`;
+        byId('tnt-last').textContent = lastArc ? lastArc.hits.map(hit => hit.length).join(' + ') : 'null';
+        byId('tnt-trace').textContent = trace.length ? `最近输入：${trace.join(' → ')}` : '按上方按钮输入第一拍。';
+        for (const button of buttons) button.disabled = result !== machine.initial;
+        keepOnce.disabled = result !== machine.initial;
+    }
+    function inputBeat(button) {
+        const hits = button.dataset.tnt ? button.dataset.tnt.split(',').map(Number) : [];
+        const matched = hits.length === 1 && hits[0] >= minimum && hits[0] <= maximum;
+        beat++;
+        trace = [...trace, button.textContent].slice(-6);
+        good = matched ? good + 1 : 0;
+        misses = hits.length && !matched ? misses + 1 : 0;
+        if (misses === fallback.ticks && keepOnce.checked) {
+            keepOnce.checked = false;
+            misses = 0;
+            display(machine.initial, '移除失败 · 返回 {}，正常结束');
+            lastArc = null;
+            return;
+        }
+        if (good === normal.ticks) display(normal.next, '成型 · 高能 TNT');
+        else if (misses === fallback.ticks) display('detonate', '引爆 · 返回 null，重置本轮');
+        else if (matched) display(machine.initial, '合格 · 等待下一拍');
+        else if (hits.length) display(machine.initial, '错拍 · 兜底计数中');
+        else display(machine.initial, lastArc === null ? '未起弧 · 等待命中' : '断弧 · 连续计数清零');
+        lastArc = hits.length && demo.dataset.result === machine.initial
+            ? { hits: hits.map(length => ({ length })), matched } : null;
+    }
+    for (const button of buttons) button.onclick = () => inputBeat(button);
+    byId('tnt-reset').onclick = () => {
+        beat = good = misses = 0;
+        lastArc = null;
+        keepOnce.checked = false;
+        trace = [];
+        display(machine.initial, '待加工 · 普通 TNT');
+    };
+    byId('tnt-reset').click();
+}
+setupTntDemo();
+const gold = byId('gold');
+const copper = byId('copper');
+function errorFor(shortArc, longArc) {
+    if (shortArc < 6 || shortArc > 12 || longArc < 8 || longArc > 14) return Infinity;
+    return ((shortArc-8)**2 + (longArc-12)**2)/2;
+}
+const firstArc = byId('arc-first');
+const secondArc = byId('arc-second');
+const minMse = byId('mse-min');
+const maxMse = byId('mse-max');
+function refreshMse() {
+    const first = firstArc.valueAsNumber;
+    const second = secondArc.valueAsNumber;
+    byId('arc-first-value').textContent = first + ' 格';
+    byId('arc-second-value').textContent = second + ' 格';
+    const score = Math.min(errorFor(first, second), errorFor(second, first));
+    const lower = minMse.value === '' ? 0 : minMse.valueAsNumber;
+    const upper = maxMse.value === '' ? Infinity : maxMse.valueAsNumber;
+    const badRange = !minMse.validity.valid || !maxMse.validity.valid || lower > upper;
+    const matched = !badRange && Number.isFinite(score) && lower <= score && score <= upper;
+    byId('mse-score').textContent = Number.isFinite(score) ? score : '弧长越界';
+    byId('mse-result').textContent = badRange ? '配置错误' : matched ? '偏相晶体' : '无法加工';
+    byId('mse-result').closest('.scores').dataset.valid = String(matched);
+    let reason = '最佳配轴的误差在允许范围内，等于边界也能加工。';
+    if (badRange) reason = '门槛必须是非负数，下限不能高于上限。';
+    else if (!Number.isFinite(score)) reason = '两种配轴都不符合弧长范围，不计算误差。';
+    else if (score < lower) reason = `最佳 MSE 为 ${score}，低于下限 ${lower}。不会改用误差更大的配轴。`;
+    else if (score > upper) reason = `最佳 MSE 为 ${score}，高于上限 ${upper}。`;
+    byId('mse-note').textContent = reason;
+}
+byId('mse-lab').addEventListener('input', refreshMse);
+byId('mse-reset').onclick = () => {
+    for (const input of byId('mse-lab').querySelectorAll('input')) input.value = input.defaultValue;
+    refreshMse();
+};
+refreshMse();
+function refresh() {
+    const positive = errorFor(+gold.value, +copper.value);
+    const negative = errorFor(+copper.value, +gold.value);
+    byId('goldvalue').textContent = gold.value + ' 格';
+    byId('coppervalue').textContent = copper.value + ' 格';
+    byId('positive').textContent = isFinite(positive) ? positive : '越界';
+    byId('negative').textContent = isFinite(negative) ? negative : '越界';
+    const invalid = !isFinite(Math.min(positive,negative));
+    const winner = positive <= negative ? '正相' : '逆相';
+    byId('result').textContent = invalid ? '不匹配' : winner;
+    byId('note').textContent = invalid ? '两个分支都超出允许区间，不转化材料。' : positive === negative ? '误差相同，正相分支的 priority 更高。' : !isFinite(Math.max(positive,negative)) ? '只有'+winner+'分支满足两个区间。' : winner+'误差较小。';
+}
+gold.oninput = copper.oninput = refresh;
+byId('swap').onclick = () => { [gold.value, copper.value] = [copper.value, gold.value]; refresh(); };
+refresh();
+const pulseTrack = Array.from(document.querySelectorAll('.track li'));
+const pulsePattern = pulseTrack.map(cell => Number(cell.textContent));
+const tickInterval = 10;
+const faceLimit = 1000;
+const maxEnergy = Number(byId('rf-meter').max);
+const cycleEnergy = faceLimit * 6 * tickInterval * pulsePattern.length;
+const formatRF = amount => amount.toLocaleString('en-US');
+const loadCards = ['下','上','北','南','西','东'].map((side,index) => {
+    const card = document.createElement('label');
+    card.innerHTML = `<span><b>${side}</b><strong>1,000</strong></span><input type="range" min="0" max="1000" step="50" value="1000" aria-label="${side}面接收上限"><small>实送 0 RF/t</small>`;
+    byId('loads').append(card);
+    const slider = card.querySelector('input');
+    slider.id = 'load-' + index;
+    slider.oninput = () => {
+        card.querySelector('strong').textContent = formatRF(Number(slider.value));
+        card.classList.toggle('unplugged', slider.value === '0');
+    };
+    return { slider, sent: 0, detail: card.querySelector('small') };
+});
+let elapsedTicks = 0;
+let pulseStep = 0;
+let lastPulse = null;
+let energyStored = 0;
+let delivered = 0;
+let spilled = 0;
+let notePulse = '';
+function setLoads(amount) {
+    for (const card of loadCards) {
+        card.slider.value = amount;
+        card.slider.oninput();
+    }
+}
+function showPulse() {
+    const progress = lastPulse === null ? 0 : pulseStep;
+    pulseTrack.forEach((cell, index) => {
+        cell.classList.toggle('done', index < progress);
+        cell.classList.toggle('next', index === progress);
+    });
+    byId('clock').textContent = `${elapsedTicks} gt · 第 ${Math.floor(elapsedTicks / tickInterval)} 拍`;
+    byId('pulse-status').textContent = `${notePulse}　state = ${pulseStep || 'null'}　下一拍可读弧长：${lastPulse ?? 'null'}`;
+    byId('stored-rf').textContent = `${formatRF(energyStored)} / ${formatRF(maxEnergy)} RF`;
+    byId('rf-meter').value = energyStored;
+    byId('sent-rf').textContent = formatRF(delivered) + ' RF';
+    byId('lost-rf').textContent = formatRF(spilled) + ' RF';
+    let output = 0;
+    for (const card of loadCards) {
+        card.detail.textContent = `实送 ${formatRF(card.sent)} RF/t`;
+        output += card.sent;
+    }
+    byId('last-rf').textContent = formatRF(output) + ' RF/t';
+}
+function commitPulse(length) {
+    if (lastPulse === null) pulseStep = 0;
+    if (length !== pulsePattern[pulseStep]) {
+        pulseStep = 0;
+        notePulse = '错拍，序列重置。';
+        return;
+    }
+    pulseStep++;
+    if (pulseStep === pulsePattern.length) {
+        const accepted = Math.min(cycleEnergy, maxEnergy - energyStored);
+        energyStored += accepted;
+        spilled += cycleEnergy - accepted;
+        pulseStep = 0;
+        notePulse = `完成一轮，入库 ${formatRF(accepted)} RF。`;
+    } else {
+        notePulse = `命中 ${length} 格，下一拍需要 ${pulsePattern[pulseStep]} 格。`;
+    }
+}
+function advanceTime(ticks, length = 0) {
+    notePulse = `推进 ${ticks} gt，未到下一拍。`;
+    for (let tick = 1; tick <= ticks; tick++) {
+        elapsedTicks++;
+        for (const card of loadCards) {
+            card.sent = Math.min(energyStored, faceLimit, Number(card.slider.value));
+            energyStored -= card.sent;
+            delivered += card.sent;
+        }
+        if (elapsedTicks % tickInterval === 0) {
+            const hit = tick === ticks && length ? length : null;
+            if (hit !== null) commitPulse(hit);
+            else notePulse = '空拍，等待 6 格。';
+            lastPulse = hit;
+        }
+    }
+    showPulse();
+}
+function advancePulse(length) {
+    advanceTime(tickInterval - elapsedTicks % tickInterval, length);
+}
+function resetPulses() {
+    elapsedTicks = 0;
+    pulseStep = 0;
+    lastPulse = null;
+    energyStored = 0;
+    delivered = 0;
+    spilled = 0;
+    setLoads(faceLimit);
+    for (const card of loadCards) card.sent = 0;
+    notePulse = '等待 6 格单次命中。';
+    showPulse();
+}
+for (const button of document.querySelectorAll('[data-pulse]')) {
+    button.onclick = () => advancePulse(Number(button.dataset.pulse));
+}
+for (const button of document.querySelectorAll('[data-ticks]')) {
+    button.onclick = () => advanceTime(Number(button.dataset.ticks));
+}
+byId('all-loads').onclick = () => setLoads(faceLimit);
+byId('no-loads').onclick = () => setLoads(0);
+byId('clear-pulse').onclick = resetPulses;
+byId('play-pulse').onclick = () => pulsePattern.forEach(advancePulse);
+resetPulses();
+for (const sample of document.querySelectorAll('.sample[data-file]')) {
+    const filename = sample.dataset.file;
+    const caption = sample.querySelector('.caption');
+    const label = document.createElement('small');
+    label.textContent = filename;
+    caption.querySelector('span').append(label);
+    const download = document.createElement('button');
+    download.type = 'button';
+    download.textContent = '下载 ' + (filename.endsWith('.js') ? 'JS' : 'JSON');
+    download.setAttribute('aria-label','下载 ' + filename);
+    download.onclick = () => {
+        const type = filename.endsWith('.js') ? 'text/javascript' : 'application/json';
+        const file = new Blob([sample.querySelector('pre code').textContent], {type: type + ';charset=utf-8'});
+        const anchor = document.createElement('a');
+        anchor.href = URL.createObjectURL(file);
+        anchor.download = filename;
+        document.body.append(anchor);
+        anchor.click();
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(anchor.href),3000);
+    };
+    caption.append(download);
+}
+for(const button of document.querySelectorAll('.copy')) {
+    button.onclick=async () => {
+        const block = button.closest('.sample').querySelector('code');
+        try { await navigator.clipboard.writeText(block.textContent); button.textContent='已复制'; }
+        catch { const selection=window.getSelection(); selection.selectAllChildren(block); button.textContent='已选中，请复制'; }
+        setTimeout(()=>button.textContent=button.dataset.label || '复制 JSON',1800);
+    };
+}
+function setupJeiPreview() {
+    const choices = byId('jei-choices');
+    const cases = byId('jei-cases');
+    const sources = ['alloy', 'sequence-recipe', 'sequence-recipe', 't5-recipe'];
+    const routes = Array.from(cases.querySelectorAll('tbody tr'));
+    if (routes.length !== sources.length) return;
+    routes.forEach((row, index) => {
+        const [item, world, pattern] = row.cells;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = item.textContent;
+        button.onclick = () => {
+            for (const option of choices.children) option.setAttribute('aria-pressed', String(option === button));
+            byId('jei-world').textContent = world.textContent;
+            byId('jei-pattern').textContent = pattern.textContent;
+            byId('jei-source').href = '#' + sources[index];
+        };
+        choices.append(button);
+    });
+    choices.firstElementChild.click();
+    byId('jei-preview').hidden = false;
+    cases.classList.add('enhanced');
+}
+setupJeiPreview();
+const links = Array.from(document.querySelectorAll('nav a'));
+function markSection() {
+    const chosen = links.filter(link => document.querySelector(link.hash).getBoundingClientRect().top <= 80).pop();
+    for (const link of links) link.classList.toggle('on',link === chosen);
+}
+window.addEventListener('scroll',markSection,{passive:true});
+markSection();
+</script></body></html>
