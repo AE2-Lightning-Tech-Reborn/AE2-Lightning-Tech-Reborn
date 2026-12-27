@@ -454,7 +454,6 @@ public final class LargeFactoryGameTests {
                 case "appgen" -> allowed = path.equals("budding_ember_flawless");
                 case "neoecoae" -> allowed = path.equals("flawless_budding_energized_crystal");
                 case "extendedae_plus" -> allowed = path.equals("lattra_budding_fully");
-                case "data_energistics" -> allowed = path.equals("budding_data_crystal_4");
                 case "extendedae" -> allowed = false; // Even fully entroized budding decays.
                 case "justdirethings" -> allowed = false;
                 default -> { continue; }

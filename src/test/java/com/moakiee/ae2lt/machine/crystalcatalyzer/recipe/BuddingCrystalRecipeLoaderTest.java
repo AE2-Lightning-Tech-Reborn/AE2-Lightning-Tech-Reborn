@@ -54,7 +54,6 @@ class BuddingCrystalRecipeLoaderTest {
         assertHarvest(recipes, "ae2cs:redstone_budding_rock", "ae2cs:redstone_crystal_cluster");
         assertHarvest(recipes, "ae2cs:energized_fluix_budding_rock", "ae2cs:energized_fluix_crystal_cluster");
         assertHarvest(recipes, "extendedae_plus:lattra_budding_fully", "extendedae_plus:lattra_crystal_cluster");
-        assertHarvest(recipes, "data_energistics:budding_data_crystal_4", "data_energistics:data_crystal_cluster");
     }
 
     private static void assertHarvest(Path root, String mother, String cluster) throws IOException {
