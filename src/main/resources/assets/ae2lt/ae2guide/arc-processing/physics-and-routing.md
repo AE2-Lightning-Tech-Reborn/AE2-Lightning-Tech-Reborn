@@ -19,7 +19,9 @@ World Arc Processing is fully deterministic and governed by **4 physical rules**
 All arc circuits evaluate synchronously on a single global clock advancing once every **`10 gt` (`0.5s` = `5` redstone ticks)** by default.
 
 <ItemLink id="ae2lt:arc_sequencer" /> provides a compact redstone clock locked to this global Arc Tick:
-* Configure a `2–16` step cycle, toggle active beats, and enable per-face redstone outputs.
+* Click the mode button to switch between **Always On**, **Cycle** and **Pulse Cycle**. Both cycle modes share the same `2–16` step pattern. Enable output faces independently.
+* **Cycle** holds the signal for each selected step. **Pulse Cycle** emits strength 15 for `1 gt` (one game tick) at the start of each selected step. Adjacent selected steps give separate pulses without cutting the previous step short.
+* A directly connected breaker or deflector sees the pulse on that Arc Tick. A repeater at minimum delay stretches the pulse to `2 gt` but also delays it by `2 gt`, too late for that Arc Tick.
 * The **amber frame** marks the live global Arc Tick cursor so multiple sequencers remain synchronized without drift.
 
 <RecipeFor id="ae2lt:arc_sequencer" />
@@ -35,7 +37,9 @@ All arc circuits evaluate synchronously on a single global clock advancing once 
 
 Pistons cannot move devices, insulators, lattices, products or scorched blocks. Moving a blank clears its progress. A formed Phase Crystal closes its branch. A new Firmament Arc Core starts reflecting on the next beat.
 
-**Foreign obstructions** such as stone, fluids and piston heads on any candidate path stop the entire discharger. Clear the obstruction to restart cold. Insulators, insulating products, scorched blocks and powered breakers close only their own branches.
+**Transparent blocks count as air.** Ordinary blocks that do not fully occlude the view, such as glass and panes, count toward length, cold gap, resistance and energy cost just like air. The same applies to cells containing AE2 cables, Formation Planes or Annihilation Planes. The block in front of a plane is evaluated separately, so blanks and products retain their own behavior.
+
+**Foreign obstructions** stop the entire discharger. Opaque blocks such as stone, fluids (including waterlogged blocks), pistons and piston heads on any candidate path prevent firing even if another path is open. Unlike AE2 cables, high-voltage arc conductors also obstruct the arc. Clear the obstruction to restart cold. Insulators, insulating products, scorched blocks and powered breakers close only their own branches.
 
 <RecipeFor id="ae2lt:arc_insulator" />
 
@@ -45,7 +49,7 @@ Each beat, the discharger traces the available paths and picks the lowest total 
 
 | Cell Type | Resistance `R` | Base Energy Cost |
 | --- | :---: | :---: |
-| Air, blanks, prisms, AE2 cables & planes | **2** | 1 |
+| Air, transparent blocks, blanks, prisms, AE2 cables & planes | **2** | 1 |
 | Ionized air, T1 Ionized Alloy, T3 Catalyst & 6 neighbors | **1** | 1 |
 | <ItemLink id="ae2lt:arc_high_resistance_lattice" /> | **6** | **Still 1** |
 
@@ -65,6 +69,6 @@ The arc must reach the negative electrode within 32 steps from the positive elec
 | `≥ 12` blocks | **High-Energy Long Arc** | Required for T2, T3, and final lock-in of T4 and T5 |
 
 **Surge Pulse**:
-* The tick a circuit ignites from cold is tick `0`; the following **ticks `1–4`** form the Surge Pulse window (rendered thicker with a bright white core, HUD `⚡Surge X/4`).
+* The tick a circuit ignites from cold is tick `0`; the following **ticks `1–4`** form the Surge Pulse window (rendered thicker with a bright white core, HUD `Surge X/4`).
 * From tick `5` onward, the arc settles into a slim **steady** beam without surge properties.
 * To trigger a new Surge Pulse, extinguish the circuit for at least `1` Arc Tick before re-igniting.

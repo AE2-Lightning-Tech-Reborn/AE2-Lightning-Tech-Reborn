@@ -8,6 +8,7 @@ import com.moakiee.ae2lt.arc.block.ArcElectrodeBlock;
 import com.moakiee.ae2lt.arc.block.ArcPrismBlock;
 import com.moakiee.ae2lt.arc.block.ArcFirmamentCoreBlock;
 import com.moakiee.ae2lt.arc.block.ArcScorchedBlock;
+import com.moakiee.ae2lt.arc.block.ArcTopologyBlock;
 import com.moakiee.ae2lt.arc.engine.ArcBlockReason;
 import com.moakiee.ae2lt.arc.engine.ArcConstants;
 import com.moakiee.ae2lt.arc.engine.ArcDirection;
@@ -21,6 +22,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
@@ -29,7 +31,6 @@ import org.jetbrains.annotations.Nullable;
  * Unified Minecraft 1.21.1 block permeability & conductivity classifier for World Arc Processing.
  * - Resolves MovingPistonBlockEntity to its moved BlockState proactively to prevent piston-transition arc leaks.
  * - Allows AE2 CableBus / Formation & Annihilation Planes to pass arcs as normal cold air (R=2, cold=1, cost=1).
- * - Blocks all other solids, glass, fences, slabs, redstone wire, and fluids (water/lava).
  */
 public final class WorldArcMediumClassifier {
 
@@ -49,6 +50,13 @@ public final class WorldArcMediumClassifier {
         public int coldGap;
         public @Nullable ArcDirection negFacing;
         public ArcBlockReason blockReason;
+
+        private void setAir(boolean ionized) {
+            type = MediumType.PASS_THROUGH;
+            stepKind = ArcRayStep.StepKind.AIR;
+            resistance = ionized ? ArcConstants.RESISTANCE_IONIZED : ArcConstants.RESISTANCE_COLD;
+            coldGap = ionized ? 0 : 1;
+        }
     }
 
     private WorldArcMediumClassifier() {
@@ -118,7 +126,8 @@ public final class WorldArcMediumClassifier {
         out.negFacing = null;
         out.blockReason = ArcBlockReason.NONE;
 
-        if (!state.getFluidState().isEmpty()) {
+        if (!state.getFluidState().isEmpty() || state.is(Blocks.PISTON_HEAD)
+                || state.is(Blocks.MOVING_PISTON) || state.getBlock() instanceof PistonBaseBlock) {
             out.type = MediumType.BLOCKED;
             out.blockReason = ArcBlockReason.FOREIGN_OBSTRUCTION;
             return;
@@ -137,10 +146,7 @@ public final class WorldArcMediumClassifier {
             return;
         }
         if (state.isAir() || state.is(ArcRegistration.ARC_SENSOR.get()) || breaker) {
-            out.type = MediumType.PASS_THROUGH;
-            out.stepKind = ArcRayStep.StepKind.AIR;
-            out.resistance = ionized ? ArcConstants.RESISTANCE_IONIZED : ArcConstants.RESISTANCE_COLD;
-            out.coldGap = ionized ? 0 : 1;
+            out.setAir(ionized);
             return;
         }
 
@@ -262,25 +268,13 @@ public final class WorldArcMediumClassifier {
             }
         }
 
-        // 10. AE2 CableBus / Formation & Annihilation Planes pass arcs like ordinary air (unlocks T5 6-face geometry)
-        if (state.is(AEBlocks.CABLE_BUS.block()) || level.getBlockEntity(pos) instanceof IPartHost) {
-            out.type = MediumType.PASS_THROUGH;
-            out.stepKind = ArcRayStep.StepKind.AIR;
-            out.resistance = ionized ? ArcConstants.RESISTANCE_IONIZED : ArcConstants.RESISTANCE_COLD;
-            out.coldGap = ionized ? 0 : 1;
+        if (state.is(AEBlocks.CABLE_BUS.block())
+                || (state.hasBlockEntity() && level.getBlockEntity(pos) instanceof IPartHost)
+                || (!(block instanceof ArcTopologyBlock) && !state.isSolidRender(level, pos))) {
+            out.setAir(ionized);
             return;
         }
 
-        // 11. Replaceable collision-less dry blocks (tall grass, snow layer, etc.) pass arcs; fluids NEVER pass arcs
-        if (state.canBeReplaced() && state.getCollisionShape(level, pos).isEmpty()) {
-            out.type = MediumType.PASS_THROUGH;
-            out.stepKind = ArcRayStep.StepKind.AIR;
-            out.resistance = ionized ? ArcConstants.RESISTANCE_IONIZED : ArcConstants.RESISTANCE_COLD;
-            out.coldGap = ionized ? 0 : 1;
-            return;
-        }
-
-        // 12. All other solids, glass, fences, slabs, redstone wire, and fluids strictly block arcs
         out.type = MediumType.BLOCKED;
         out.blockReason = ArcBlockReason.FOREIGN_OBSTRUCTION;
     }

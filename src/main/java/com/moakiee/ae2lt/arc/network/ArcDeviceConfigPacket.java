@@ -60,9 +60,7 @@ public record ArcDeviceConfigPacket(
                 switch (packet.action()) {
                     case TOGGLE_SCHEDULE_MODE -> {
                         ArcSchedule cur = seq.getSchedule();
-                        ArcSchedule.Mode next = cur.mode() == ArcSchedule.Mode.ALWAYS
-                                ? ArcSchedule.Mode.CYCLE : ArcSchedule.Mode.ALWAYS;
-                        seq.setSchedule(cur.withMode(next));
+                        seq.setSchedule(cur.withMode(cur.mode().nextSequencerMode()));
                     }
                     case SET_PERIOD -> seq.setSchedule(seq.getSchedule().withDevicePeriod(packet.intArg()));
                     case TOGGLE_STEP_BIT -> seq.setSchedule(seq.getSchedule().withToggledStep(packet.intArg()));
