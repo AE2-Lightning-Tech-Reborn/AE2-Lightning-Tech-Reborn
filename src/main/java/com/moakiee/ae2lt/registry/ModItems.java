@@ -153,6 +153,15 @@ public final class ModItems {
     public static final DeferredItem<Item> HYPERDIMENSIONAL_TOPOLOGICAL_LATTICE =
             ITEMS.registerSimpleItem("hyperdimensional_topological_lattice", new Item.Properties());
 
+    public static final DeferredItem<Item> ORDERED_MATTER =
+            ITEMS.registerSimpleItem("ordered_matter", new Item.Properties());
+
+    public static final DeferredItem<Item> PROGRAMMABLE_MATTER =
+            ITEMS.registerSimpleItem("programmable_matter", new Item.Properties());
+
+    public static final DeferredItem<Item> HYPERDIMENSIONAL_MATTER =
+            ITEMS.registerSimpleItem("hyperdimensional_matter", new Item.Properties());
+
     public static final DeferredItem<LightningCollapseMatrixItem> LIGHTNING_COLLAPSE_MATRIX = ITEMS.registerItem(
             "lightning_collapse_matrix",
             LightningCollapseMatrixItem::new,

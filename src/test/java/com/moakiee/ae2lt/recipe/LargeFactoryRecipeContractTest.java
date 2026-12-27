@@ -38,7 +38,7 @@ final class LargeFactoryRecipeContractTest {
     void processingCoreCostsAndDependencies() throws IOException {
         int[] energy = {96, 128, 256};
         int[] bolts = {1024, 2048, 16384};
-        int[] matrices = {16, 64, 96};
+        int[] matrices = {10, 64, 96};
         for (int i = 0; i < 3; i++) {
             String name = "large_overload_core_t" + (i + 1);
             var recipe = read("lightning_assembly/" + name);
@@ -49,8 +49,8 @@ final class LargeFactoryRecipeContractTest {
             var items = inputs(recipe);
             assertEquals(matrices[i], items.get("ae2lt:lightning_collapse_matrix"));
             if (i == 0) {
-                assertEquals(16, items.get("ae2lt:overload_processing_factory"));
-                assertEquals(6, items.get("ae2lt:entangled_topological_lattice"));
+                assertEquals(8, items.get("ae2lt:overload_processing_factory"));
+                assertEquals(8, items.get("ae2lt:programmable_matter"));
                 continue;
             }
             assertEquals(2, items.get("ae2lt:large_overload_core_t" + i));
@@ -64,6 +64,7 @@ final class LargeFactoryRecipeContractTest {
             } else {
                 assertEquals(16, items.get("ae2lt:celestial_singularity_core_block"));
                 assertEquals(2, items.get("ae2lt:hyperdimensional_topological_lattice"));
+                assertEquals(16, items.get("ae2lt:programmable_matter"));
             }
         }
     }

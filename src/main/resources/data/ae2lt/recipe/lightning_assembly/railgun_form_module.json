@@ -4,6 +4,12 @@
   "inputs": [
     {
       "ingredient": {
+        "item": "ae2lt:ordered_matter"
+      },
+      "count": 32
+    },
+    {
+      "ingredient": {
         "item": "ae2lt:overload_module_base"
       },
       "count": 1
@@ -19,18 +25,6 @@
         "item": "ae2lt:railgun_module_core"
       },
       "count": 1
-    },
-    {
-      "ingredient": {
-        "item": "ae2lt:dense_topological_lattice"
-      },
-      "count": 4
-    },
-    {
-      "ingredient": {
-        "item": "ae2lt:firmament_alloy_ingot"
-      },
-      "count": 16
     }
   ],
   "result": {

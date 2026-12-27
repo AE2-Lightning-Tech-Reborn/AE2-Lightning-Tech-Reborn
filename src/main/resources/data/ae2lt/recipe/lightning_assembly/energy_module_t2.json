@@ -4,6 +4,12 @@
   "inputs": [
     {
       "ingredient": {
+        "item": "ae2lt:ordered_matter"
+      },
+      "count": 32
+    },
+    {
+      "ingredient": {
         "item": "ae2lt:overload_module_base"
       },
       "count": 1
@@ -12,19 +18,19 @@
       "ingredient": {
         "item": "ae2lt:energy_module_t1"
       },
-      "count": 4
+      "count": 3
     },
     {
       "ingredient": {
-        "item": "ae2lt:dense_topological_lattice"
+        "item": "ae2:dense_energy_cell"
       },
-      "count": 4
+      "count": 1
     },
     {
       "ingredient": {
         "item": "ae2lt:overload_processor"
       },
-      "count": 256
+      "count": 64
     }
   ],
   "result": {

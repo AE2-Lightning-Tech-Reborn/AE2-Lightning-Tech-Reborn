@@ -10,6 +10,12 @@
   "inputs": [
     {
       "ingredient": {
+        "item": "ae2lt:programmable_matter"
+      },
+      "count": 6
+    },
+    {
+      "ingredient": {
         "item": "ae2lt:wireless_overloaded_controller"
       },
       "count": 1
@@ -18,29 +24,23 @@
       "ingredient": {
         "item": "ae2:fluix_pearl"
       },
-      "count": 256
+      "count": 64
     },
     {
       "ingredient": {
         "item": "ae2lt:overload_machine_frame"
-      },
-      "count": 8
-    },
-    {
-      "ingredient": {
-        "item": "ae2lt:lightning_collapse_matrix"
-      },
-      "count": 4
-    },
-    {
-      "ingredient": {
-        "item": "ae2lt:entangled_topological_lattice"
       },
       "count": 4
     },
     {
       "ingredient": {
         "item": "ae2lt:overloaded_power_supply"
+      },
+      "count": 1
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:lightning_collapse_matrix"
       },
       "count": 1
     }

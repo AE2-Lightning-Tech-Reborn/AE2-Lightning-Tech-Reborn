@@ -1,0 +1,21 @@
+{
+  "type": "ae2lt:overload_processing",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": {
+        "item": "ae2lt:hyperdimensional_topological_lattice"
+      },
+      "count": 1
+    }
+  ],
+  "results": [
+    {
+      "id": "ae2lt:hyperdimensional_matter",
+      "count": 64
+    }
+  ],
+  "totalEnergy": 32000000,
+  "lightningCost": 128,
+  "lightningTier": "extreme_high_voltage"
+}

@@ -37,7 +37,7 @@ public final class ProgressionRecipeGameTests {
                 .filter(r -> ProgressionRecipeGameTests.class.getResource(
                         "/data/ae2lt/recipe/" + r.id().getPath() + ".json") != null)
                 .toList());
-        int expected = 78 + loaded("appflux", 1) + loaded("apotheosis", 2) + loaded("mekanism", 2)
+        int expected = 75 + loaded("appflux", 1) + loaded("apotheosis", 2) + loaded("mekanism", 2)
                 + loaded("ae2cs", 2) + loaded("extendedae", 1) + loaded("neoecoae", 1);
         var assembly = bundled.getAllRecipesFor(ModRecipeTypes.LIGHTNING_ASSEMBLY_TYPE.get());
         helper.assertTrue(assembly.size() == expected, "Expected " + expected + " assembly recipes, got " + assembly.size());
@@ -101,7 +101,8 @@ public final class ProgressionRecipeGameTests {
                     "arc_positive_electrode", "arc_negative_electrode")) {
                 helper.assertTrue(stock.contains("ae2lt:" + basic), "Unavailable before ignition " + basic);
             }
-            for (String advanced : Set.of("breakdown_arc_electrode", "arc_breaker", "instant_discharge_matrix", "arc_deflector")) {
+            for (String advanced : Set.of("ordered_matter", "programmable_matter", "hyperdimensional_matter",
+                    "breakdown_arc_electrode", "arc_breaker", "instant_discharge_matrix", "arc_deflector")) {
                 helper.assertTrue(stock.contains("ae2lt:" + advanced) == lattice, "Unexpected unlock " + advanced);
             }
             for (String tool : Set.of("tiangong", "magnet_module", "trident_form_module", "mace_form_module",
@@ -114,16 +115,29 @@ public final class ProgressionRecipeGameTests {
                 var arc = recipes.stream().filter(r -> r.inputBlockId().toString().equals(input)).findFirst().orElseThrow();
                 helper.assertTrue(stock.add(arc.outputBlockId().toString()), "Bypassed " + input);
                 expand(helper, stock, lattice);
-                String device = switch (blank) {
-                    case "ionized_alloy" -> "arc_sensor";
-                    case "phase_crystal" -> "arc_breaker";
-                    case "phase_core" -> "instant_discharge_matrix";
-                    case "firmament_arc" -> "breakdown_arc_electrode";
-                    default -> "arc_deflector";
-                };
-                helper.assertTrue(stock.contains("ae2lt:" + device), "Missing arc unlock " + device);
-                if (blank.equals("phase_crystal")) {
-                    helper.assertTrue(stock.contains("ae2lt:arc_prism"), "Missing basic prism");
+                switch (blank) {
+                    case "ionized_alloy" -> helper.assertTrue(stock.contains("ae2lt:arc_sensor"), "Missing arc unlock arc_sensor");
+                    case "phase_crystal" -> {
+                        helper.assertTrue(stock.contains("ae2lt:arc_prism"), "Missing basic prism");
+                        helper.assertTrue(stock.contains("ae2lt:ordered_matter"), "Missing ordered_matter");
+                        helper.assertTrue(stock.contains("ae2lt:arc_breaker"), "Missing arc unlock arc_breaker");
+                    }
+                    case "phase_core" -> {
+                        if (!lattice) {
+                            helper.assertTrue(!stock.contains("ae2lt:programmable_matter")
+                                    && !stock.contains("ae2lt:instant_discharge_matrix"),
+                                    "T3 alone must not unlock programmable_matter or instant_discharge_matrix");
+                        }
+                    }
+                    case "firmament_arc" -> {
+                        helper.assertTrue(stock.contains("ae2lt:programmable_matter"), "Missing programmable_matter");
+                        helper.assertTrue(stock.contains("ae2lt:instant_discharge_matrix"), "Missing instant_discharge_matrix");
+                        helper.assertTrue(stock.contains("ae2lt:breakdown_arc_electrode"), "Missing breakdown_arc_electrode");
+                    }
+                    default -> {
+                        helper.assertTrue(stock.contains("ae2lt:hyperdimensional_matter"), "Missing hyperdimensional_matter");
+                        helper.assertTrue(stock.contains("ae2lt:arc_deflector"), "Missing arc_deflector");
+                    }
                 }
             }
             for (String target : Set.of("large_overload_core_t3", "tianshu_overload_main_core",
@@ -140,7 +154,7 @@ public final class ProgressionRecipeGameTests {
         var recipes = helper.getLevel().getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING).stream()
                 .filter(r -> r.id().getNamespace().equals("ae2lt") && r.value() instanceof ShapedRecipe)
                 .toList();
-        int expected = 108 + loaded("apotheosis", 1) - loaded("extendedae", 1);
+        int expected = 87 - loaded("extendedae", 1);
         helper.assertTrue(recipes.size() == expected, "Expected " + expected + " patterns, got " + recipes.size());
         for (int i = 0; i < recipes.size(); i++) {
             var a = (ShapedRecipe) recipes.get(i).value();

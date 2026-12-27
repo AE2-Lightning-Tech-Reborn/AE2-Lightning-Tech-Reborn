@@ -284,6 +284,9 @@ public class AE2LightningTech {
                         output.accept(ModItems.DENSE_TOPOLOGICAL_LATTICE);
                         output.accept(ModItems.ENTANGLED_TOPOLOGICAL_LATTICE);
                         output.accept(ModItems.HYPERDIMENSIONAL_TOPOLOGICAL_LATTICE);
+                        output.accept(ModItems.ORDERED_MATTER);
+                        output.accept(ModItems.PROGRAMMABLE_MATTER);
+                        output.accept(ModItems.HYPERDIMENSIONAL_MATTER);
                         output.accept(ModItems.LIGHTNING_COLLAPSE_MATRIX);
                         output.accept(ModItems.FLOATING_MATTER);
 

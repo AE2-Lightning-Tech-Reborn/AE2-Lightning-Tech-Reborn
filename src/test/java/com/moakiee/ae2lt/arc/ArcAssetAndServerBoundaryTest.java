@@ -68,8 +68,21 @@ class ArcAssetAndServerBoundaryTest {
             assertEquals("minecraft:block", loot.get("type").getAsString(), "Invalid loot table type for " + id);
         }
 
-        // Arc Analyzer item model & texture
+        // Arc Analyzer and tiered intermediate material item models & animated textures
         verifyModelAndTextures("item/arc_analyzer");
+        for (String matter : List.of("ordered_matter", "programmable_matter", "hyperdimensional_matter")) {
+            verifyModelAndTextures("item/" + matter);
+            Path png = ASSETS.resolve("textures/item/" + matter + ".png");
+            Path mcmeta = ASSETS.resolve("textures/item/" + matter + ".png.mcmeta");
+            assertTrue(Files.isRegularFile(mcmeta), "Missing animation metadata: " + mcmeta);
+            JsonObject meta = JsonParser.parseString(Files.readString(mcmeta)).getAsJsonObject();
+            assertTrue(meta.has("animation"), "Missing animation object in " + mcmeta);
+            byte[] bytes = Files.readAllBytes(png);
+            int width = ((bytes[16] & 0xFF) << 24) | ((bytes[17] & 0xFF) << 16) | ((bytes[18] & 0xFF) << 8) | (bytes[19] & 0xFF);
+            int height = ((bytes[20] & 0xFF) << 24) | ((bytes[21] & 0xFF) << 16) | ((bytes[22] & 0xFF) << 8) | (bytes[23] & 0xFF);
+            assertEquals(16, width, "Expected 16px width for " + matter);
+            assertTrue(height > 16 && height % 16 == 0, "Expected multi-frame 16px strip height for " + matter);
+        }
     }
 
     private static void collectModelRefs(JsonElement el, List<String> out) {
@@ -127,6 +140,7 @@ class ArcAssetAndServerBoundaryTest {
             required.add("block.ae2lt." + id);
         }
         required.add("item.ae2lt.arc_analyzer");
+        required.addAll(List.of("item.ae2lt.ordered_matter", "item.ae2lt.programmable_matter", "item.ae2lt.hyperdimensional_matter"));
         for (ArcBlockReason r : ArcBlockReason.values()) {
             required.add("hud.ae2lt.arc.block_reason." + r.name().toLowerCase(Locale.ROOT));
         }
@@ -227,6 +241,13 @@ class ArcAssetAndServerBoundaryTest {
         }
         assertTrue(enGuideText.contains("  - ae2lt:arc_analyzer"), "EN GuideME missing item_ids binding: arc_analyzer");
         assertTrue(zhGuideText.contains("  - ae2lt:arc_analyzer"), "ZH GuideME missing item_ids binding: arc_analyzer");
+
+        String enMaterialsGuide = Files.readString(ASSETS.resolve("ae2guide/materials/matter.md"));
+        String zhMaterialsGuide = Files.readString(ASSETS.resolve("ae2guide/_zh_cn/materials/matter.md"));
+        for (String matter : List.of("ordered_matter", "programmable_matter", "hyperdimensional_matter")) {
+            assertTrue(enMaterialsGuide.contains("  - ae2lt:" + matter), "EN GuideME missing item_ids binding: " + matter);
+            assertTrue(zhMaterialsGuide.contains("  - ae2lt:" + matter), "ZH GuideME missing item_ids binding: " + matter);
+        }
     }
 
     @Test
@@ -252,11 +273,10 @@ class ArcAssetAndServerBoundaryTest {
                 "celestial_blank.json",
                 "arc_sensor.json",
                 "arc_breaker.json",
-                "arc_breaker_from_arc.json",
+                "ordered_matter_from_arc.json",
+                "programmable_matter_from_arc.json",
+                "hyperdimensional_matter_from_arc.json",
                 "lightning_assembly/breakdown_arc_electrode.json",
-                "lightning_assembly/breakdown_arc_electrode_from_arc.json",
-                "lightning_assembly/instant_discharge_matrix_from_arc.json",
-                "lightning_assembly/arc_deflector_from_arc.json",
                 "lightning_assembly/instant_discharge_matrix.json",
                 "lightning_assembly/arc_deflector.json"
         );
