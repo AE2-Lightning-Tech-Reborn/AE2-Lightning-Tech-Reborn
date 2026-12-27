@@ -45,14 +45,14 @@ public final class SmartFilterMenu extends AEBaseMenu implements SmartFilterEdit
 
     @Override public void smart(SmartFilterEditor.Edit edit) {
         if (isClientSide()) { sendClientAction("smart",edit); return; }
-        if (!SmartFilterEditor.valid(edit, revision) || !isValidMenu() || !host.isValid()
+        if (!isValidMenu() || host.getPlayer() != getPlayer() || !host.isValid()
                 || getPlayer().containerMenu != this || !stillValid(getPlayer())) return;
         var stack = host.getItemStack();
-        var sample = SmartFilterEditor.sample(this,edit);
+        if (!SmartFilterEditor.valid(edit, revision, stack)) return;
         if ("page".equals(edit.action())) {
-            page = smartEditor.page(edit, stack, sample, getPlayer().level().registryAccess());
+            page = smartEditor.page(edit, stack, getPlayer().level().registryAccess());
         } else {
-            error = !smartEditor.change(edit,stack,sample,getPlayer().level().registryAccess());
+            error = !smartEditor.change(edit, stack, getPlayer().level().registryAccess());
             if (!error) {
                 revision++;
                 getPlayerInventory().setChanged();

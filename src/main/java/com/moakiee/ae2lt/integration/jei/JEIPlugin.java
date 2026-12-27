@@ -231,6 +231,10 @@ public class JEIPlugin implements IModPlugin {
 
     @Override
     public void registerGuiHandlers(IGuiHandlerRegistration registration) {
+        registration.addGuiScreenHandler(com.moakiee.ae2lt.client.tianshu.SmartFilterSamplePanel.class,
+                SmartFilterGhostHandler::layout);
+        registration.addGhostIngredientHandler(com.moakiee.ae2lt.client.tianshu.SmartFilterSamplePanel.class,
+                new SmartFilterGhostHandler());
         registration.addGlobalGuiHandler(new IGlobalGuiHandler() {
             @Override
             public List<Rect2i> getGuiExtraAreas() {

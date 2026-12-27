@@ -28,11 +28,11 @@ public abstract class TerminalPanel extends Screen {
     protected final ScreenStyle ae2Style;
     protected final int ink;
 
-    protected static final int INK_MUTED = 0xff5a5e78;
-    protected static final int INK_ACCENT = 0xff1e5c8a;
-    protected static final int INK_GOOD = 0xff1c6b34;
-    protected static final int INK_WARN = 0xff945800;
-    protected static final int INK_BAD = 0xff9a2a2a;
+    protected static final int INK_MUTED = 0xff303030;
+    protected static final int INK_ACCENT = 0xff123c68;
+    protected static final int INK_GOOD = 0xff103e1c;
+    protected static final int INK_WARN = 0xff573000;
+    protected static final int INK_BAD = 0xff640d0d;
 
     private record WidgetTip(AbstractWidget widget, Supplier<List<Component>> lines) {}
 
@@ -89,11 +89,15 @@ public abstract class TerminalPanel extends Screen {
         return line.copy().withStyle(ChatFormatting.GRAY);
     }
 
+    protected int panelLeft() { return (width - panelWidth) / 2; }
+
+    protected int titleMaxWidth(int titleX) { return panelWidth - titleX - 34; }
+
     @Override
     protected void init() {
         panelButtons.clear();
         widgetTips.clear();
-        x = (width - panelWidth) / 2;
+        x = panelLeft();
         y = (height - panelHeight) / 2;
         button(panelWidth - 26, 7, 18, 16, () -> Component.literal("×"), this::onClose);
     }
@@ -125,7 +129,7 @@ public abstract class TerminalPanel extends Screen {
     }
 
     protected AETextField field(int left, int top, int w, String value, int max) {
-        int clamped = Math.min(126, w);
+        int clamped = Math.min(126, Math.max(16, w));
         var box = new AETextField(ae2Style, font, 0, 0, clamped, 12);
         box.setBordered(false);
         box.setMaxLength(max);
@@ -158,6 +162,14 @@ public abstract class TerminalPanel extends Screen {
         GuiSprite.COMMON_RULE.draw(g, x + left, y + top, w, 2);
     }
 
+    protected static void drawFilterRow(GuiGraphics g, int left, int top, int width, int height,
+                                        boolean hovered, boolean selected) {
+        drawAe2Inset(g, left, top, width, height);
+        if (selected || hovered) {
+            g.fill(left + 1, top + 1, left + width - 1, top + height - 1, hovered ? 0x80ffffff : 0xffa2b8cd);
+        }
+    }
+
     protected static void drawAe2Slot(GuiGraphics g, int absX, int absY, boolean hovered, boolean selected) {
         drawAe2Inset(g, absX, absY, 18, 18);
         drawSlotOverlay(g, absX, absY, hovered, selected);
@@ -168,11 +180,13 @@ public abstract class TerminalPanel extends Screen {
             drawAe2Inset(g, absX + i % 9 * 18, absY + i / 9 * 18 + (i >= 27 ? 4 : 0), 18, 18);
     }
 
+    /** Subtle translucent vanilla/AE2 slot hover and crisp interior AE2 blue selection tint. */
     protected static void drawSlotOverlay(GuiGraphics g, int absX, int absY, boolean hovered, boolean selected) {
         if (selected) {
-            GuiSprite.COMMON_ACCENT_WHITE.overlayTintedArgb(g, absX + 1, absY + 1, 16, 16, 0x3A9CD3FF);
-            GuiSprite.COMMON_OUTLINE.overlayTintedArgb(g, absX, absY, 18, 18, 0xFF4F8CC9);
-        } else if (hovered) {
+            GuiSprite.COMMON_ACCENT_WHITE.overlayTintedArgb(g, absX + 1, absY + 1, 16, 16, 0x5278C4FF);
+            GuiSprite.COMMON_ACCENT_WHITE.overlayTintedArgb(g, absX + 1, absY + 1, 16, 1, 0x802E6EB0);
+        }
+        if (hovered) {
             GuiSprite.COMMON_ACCENT_WHITE.overlayTintedArgb(g, absX + 1, absY + 1, 16, 16, 0x55FFFFFF);
         }
     }
@@ -231,7 +245,7 @@ public abstract class TerminalPanel extends Screen {
             g.renderItem(headerIcon, x + 8, y + 7);
             titleX = 27;
         }
-        line(g, titleX, 11, panelWidth - titleX - 34, title, ink, false);
+        line(g, titleX, 11, titleMaxWidth(titleX), getTitle(), ink, false);
         rule(g, 8, 25, panelWidth - 16);
     }
 
