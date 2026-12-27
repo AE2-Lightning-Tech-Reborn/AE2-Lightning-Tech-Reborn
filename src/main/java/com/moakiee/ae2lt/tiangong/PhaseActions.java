@@ -85,13 +85,51 @@ public final class PhaseActions {
         return true;
     }
 
+    private HandheldSetup handheld(Gear gear) {
+        return HandheldSetup.getOrCreate(equipment.get(gear), gear, sources.get(gear).bank().profile(player), PhaseStorage.get(player));
+    }
+
     Setup current(Gear gear) {
         var source = sources.get(gear);
         if (source == null || source.bank() == null) return profile.get(gear);
+        if (!gear.armor()) return handheld(gear).current();
         var local = source.bank().profile(player);
         if (source.link() == null && !local.current.containsKey(gear))
             return PhaseResolver.capture(player.registryAccess(), gear, equipment.get(gear), Setup.DEFAULT);
         return local.get(gear);
+    }
+
+    Setup custom(Gear gear) {
+        if (!gear.armor() && usable(gear)) return handheld(gear).custom();
+        return profile.custom.getOrDefault(gear, current(gear));
+    }
+
+    String selected(Gear gear) {
+        if (gear.armor() || !usable(gear)) return profile.selected;
+        return handheld(gear).selected();
+    }
+
+    Map<Gear, Setup> equippedTargets(boolean custom) {
+        var targets = new EnumMap<Gear, Setup>(Gear.class);
+        for (var gear : equipment.keySet()) {
+            if (usable(gear)) targets.put(gear, custom ? custom(gear) : current(gear));
+        }
+        return targets;
+    }
+
+    void selectHandhelds(Map<Gear, Setup> changes, String name) {
+        changes.forEach((gear, target) -> {
+            if (gear.armor() || !usable(gear)) return;
+            equipment.get(gear).set(ModDataComponents.HANDHELD_SETUP, handheld(gear).apply(name, target));
+        });
+    }
+
+    void renameSelection(String oldName, String newName) {
+        for (var gear : equipment.keySet()) {
+            if (gear.armor() || !usable(gear) || !selected(gear).equals(oldName)) continue;
+            var setup = handheld(gear);
+            equipment.get(gear).set(ModDataComponents.HANDHELD_SETUP, setup.apply(newName, setup.current()));
+        }
     }
 
     private void updateSources(Map<Gear, Setup> changes, boolean editing) {
@@ -101,7 +139,8 @@ public final class PhaseActions {
             var local = source.profile(player);
             if (editing) local.edit(Map.of(gear, setup));
             else {
-                local.custom.putIfAbsent(gear, current(gear));
+                if (gear.armor()) local.custom.putIfAbsent(gear, current(gear));
+                else local.custom.put(gear, custom(gear));
                 local.current.put(gear, setup);
                 local.selected = "";
             }
@@ -181,12 +220,14 @@ public final class PhaseActions {
         if (check.allowed().isEmpty() || !force && !check.valid()) return false;
         if (!name.isEmpty()) {
             for (var gear : check.allowed().keySet()) {
-                if (profile.selected.isEmpty()) profile.custom.put(gear, current(gear));
+                if (!gear.armor()) profile.custom.put(gear, custom(gear));
+                else if (profile.selected.isEmpty()) profile.custom.put(gear, current(gear));
                 else profile.custom.putIfAbsent(gear, current(gear));
             }
         }
         var applied = new EnumMap<Gear, Setup>(Gear.class);
         for (var gear : check.allowed().keySet()) applied.put(gear, targets.get(gear));
+        selectHandhelds(applied, name);
         updateSources(applied, false);
         profile.current.putAll(applied);
         profile.selected = name;
@@ -203,6 +244,7 @@ public final class PhaseActions {
         var check = preview(changes);
         if (!canEdit(changes, check)) return false;
         var updates = check.valid() ? check.allowed() : changes;
+        selectHandhelds(updates, "");
         updateSources(updates, true);
         profile.edit(updates);
         return true;
