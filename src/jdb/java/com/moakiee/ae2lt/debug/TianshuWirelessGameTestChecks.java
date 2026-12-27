@@ -7,6 +7,7 @@ import com.moakiee.ae2lt.integration.ae2wtlib.*;
 import com.moakiee.ae2lt.logic.tianshu.terminal.*;
 import com.moakiee.ae2lt.menu.Ae2ltSlotSemantics;
 import com.moakiee.ae2lt.mixin.ae2wtlib.CraftingTerminalHandlerAccessor;
+import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.mojang.authlib.GameProfile;
 import com.mojang.datafixers.util.Unit;
@@ -96,6 +97,21 @@ final class TianshuWirelessGameTestChecks {
         require(handler.getCraftingTerminal() == tiWut && !WUTHandler.hasTerminal(tiWut, WTDefinitions.CRAFTING), "Ti-only WUT locator");
         tiWut.set(WTDefinitions.CRAFTING.componentType(), Unit.INSTANCE);
         require(handler.getCraftingTerminal() == tiWut, "dual-definition WUT remains one selected terminal");
+
+        var wutHost = new TianshuWirelessCraftingTermMenuHost(AE2wtlibItems.UNIVERSAL_TERMINAL.asItem(), player,
+                MenuLocators.forInventorySlot(0), (p, m) -> {});
+        var wutMenu = new TianshuEnhancedWirelessCraftingMenu(8, player.getInventory(), wutHost);
+        player.containerMenu = wutMenu;
+        try {
+            wutMenu.supplyPage(0);
+            wutMenu.supply(new PersonalSupply.Edit("regular", -1, 0, 0, 0, 0, 0, 0));
+            require(tiWut.get(ModDataComponents.SUPPLY_RULES).copyTag().getBooleanOr("regular", false),
+                    "unbound universal terminal stores its own supply settings");
+            wutMenu.setWirelessPage(TianshuEnhancedWirelessCraftingMenu.WirelessPage.SETTINGS);
+            wutMenu.supply(new PersonalSupply.Edit("regular", -1, 0, 0, 0, 0, 0, 1));
+            require(tiWut.get(ModDataComponents.SUPPLY_RULES).copyTag().getBooleanOr("regular", false),
+                    "stale supply action cannot edit an unrelated WT subpage");
+        } finally { wutMenu.removed(player); player.containerMenu = player.inventoryMenu; }
 
         // The global locator points at slot 0, while the user explicitly edits the Ti item in slot 1.
         player.getInventory().setItem(1, ti);

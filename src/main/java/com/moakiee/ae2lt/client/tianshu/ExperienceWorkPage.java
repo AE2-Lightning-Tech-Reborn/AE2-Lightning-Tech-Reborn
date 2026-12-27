@@ -91,8 +91,11 @@ final class ExperienceWorkPage {
         previous = menu.supplyState;
         state = new CompoundTag();
         if (previous.isEmpty()) return;
-        try { state = TagParser.parseCompoundFully(previous); }
-        catch (com.mojang.brigadier.exceptions.CommandSyntaxException ignored) { return; }
+        try {
+            var response = TagParser.parseCompoundFully(previous);
+            if (response.getIntOr("index", 0) != -1 || !response.getBooleanOr("online", false)) return;
+            state = response;
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException ignored) { return; }
         if (!loaded) {
             target.setValue(Integer.toString(state.contains("target") ? state.getIntOr("target", 0) : 30));
             loaded = true;
@@ -104,7 +107,7 @@ final class ExperienceWorkPage {
         x = left + (compact ? 92 : 10);
         y = bottom - 163;
         if (open) read();
-        else { loaded = false; previous = ""; }
+        else if (loaded || !previous.isEmpty()) { loaded = false; previous = ""; state = new CompoundTag(); }
         int[] colX = compact ? new int[]{0, 30, 64} : new int[]{0, 53, 106};
         int[] colW = compact ? new int[]{29, 33, 29} : new int[]{50, 50, 50};
         target.visible = open;
