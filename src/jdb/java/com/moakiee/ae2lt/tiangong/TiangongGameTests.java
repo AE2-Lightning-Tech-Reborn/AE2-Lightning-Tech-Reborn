@@ -923,7 +923,8 @@ public final class TiangongGameTests {
                 Map.of("night_vision", "true"),
                 PhaseProfile.Setup.DEFAULT.gun());
         helper.assertTrue(ctx.edit(Map.of(Gear.TOOL, toolDesired, Gear.HEAD, headDesired)), "edit both");
-        ctx.profile.save(new PhaseProfile.Preset("Raid", Gear.TOOL, Map.of(Gear.TOOL, toolDesired, Gear.HEAD, headDesired)), -1, true);
+        var raid = new PhaseProfile.Preset("Raid", Gear.TOOL, Map.of(Gear.TOOL, toolDesired, Gear.HEAD, headDesired));
+        helper.assertTrue(ctx.profile.save(raid, -1, false) && ctx.apply(raid, false), "apply tooltip preset to the equipment");
         PhaseRuntime.refresh(player);
 
         // Verify Tooltip distinguishes owned vs shared and displays binding/phase & station-only hint.

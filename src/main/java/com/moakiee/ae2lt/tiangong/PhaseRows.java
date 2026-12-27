@@ -432,9 +432,9 @@ final class PhaseRows {
         line(Page.SHARE, "share", Items.BOOK, tr("all_export"))
                 .click(r -> PhaseExchange.export(s, profile.presets, true)).add();
         line(Page.SHARE, "share", Items.WRITABLE_BOOK, tr("custom_export"))
-                .click(Input.NAME, r -> !profile.custom.isEmpty() && PhaseExchange.export(s, List.of(new Preset(
+                .click(Input.NAME, r -> !customTargets().isEmpty() && PhaseExchange.export(s, List.of(new Preset(
                         r.input().isBlank() || r.input().length() > 32 ? "Custom" : r.input().strip(), s.gear,
-                        profile.custom)), false)).add();
+                        customTargets())), false)).add();
         line(Page.SHARE, "share", Items.PAPER, tr("import")).hint(tr("paste_hint"))
                 .click(Input.PASTE, r -> PhaseExchange.preview(s, r.input())).add();
         if (s.preview != null) {
@@ -1029,7 +1029,7 @@ final class PhaseRows {
         for (Gear gear : scope) {
             if (!ctx.usable(gear)) return Map.of();
             var current = ctx.current(gear);
-            var setup = custom && !profile.selected.isEmpty() ? profile.custom.getOrDefault(gear, current)
+            var setup = custom && !ctx.selected(gear).isEmpty() ? ctx.custom(gear)
                     : PhaseResolver.capture(s.player.registryAccess(), gear, ctx.equipment.get(gear), current);
             targets.put(gear, new Setup(setup.tool(), Map.of(), setup.options(), setup.gun()));
         }
@@ -1218,8 +1218,7 @@ final class PhaseRows {
     }
 
     Map<Gear, Setup> customTargets() {
-        if (!profile.custom.isEmpty()) return Map.copyOf(profile.custom);
-        return capture(s.selected, true);
+        return ctx.equippedTargets(true);
     }
 
     private void presets() {
@@ -1230,14 +1229,14 @@ final class PhaseRows {
             var custom = customTargets();
             line(Page.PRESETS, "custom", Items.BOOK, tr("custom"))
                     .hint(custom.isEmpty() ? tr("custom_hint") : summary(custom, true, ctx.preview(custom)))
-                    .state(profile.selected.isEmpty() ? 1 : 0).click(request -> ctx.apply("", custom, request.shift())).add();
+                    .state(ctx.selected(s.gear).isEmpty() ? 1 : 0).click(request -> ctx.apply("", custom, request.shift())).add();
         }
         for (var preset : profile.presets) {
             String key = "p:" + preset.name();
             var check = ctx.preview(preset);
             var hint = s.wheel ? check.detail() : summary(ctx.targets(preset), preset.includeForm(), check);
             var line = line(Page.PRESETS, "saved", preset.icon().item(), Component.literal(preset.name())).hint(hint)
-                    .state(!check.valid() ? -1 : profile.selected.equals(preset.name()) ? 1 : 0)
+                    .state(!check.valid() ? -1 : ctx.selected(s.gear).equals(preset.name()) ? 1 : 0)
                     .click(request -> {
                         boolean ok = ctx.apply(preset, request.shift());
                         if (!ok && !request.shift()) {
@@ -1273,7 +1272,8 @@ final class PhaseRows {
         return switch (request.position()) {
             case 1 -> {
                 boolean ok = profile.save(new Preset(name, preset.icon(), preset.targets(), preset.includeForm()), index, false);
-                if (!ok) s.status = tr("conflict");
+                if (ok) ctx.renameSelection(preset.name(), name);
+                else s.status = tr("conflict");
                 yield ok;
             }
             case 2 -> {
@@ -1306,12 +1306,14 @@ final class PhaseRows {
                 PhaseExchange.appendTargetDiff(diffPreview, preset.targets(), targets, true);
                 if (!s.confirm("overwrite" + index, diffPreview)) yield false;
                 if (!profile.save(new Preset(preset.name(), preset.icon(), targets, preset.includeForm()), index, true)) yield false;
+                ctx.selectHandhelds(targets, preset.name());
                 profile.current.putAll(targets);
                 yield true;
             }
             case 7 -> {
                 if (!s.confirm("delete" + index, tr("confirm_delete", preset.name()))) yield false;
                 profile.delete(index);
+                ctx.renameSelection(preset.name(), "");
                 yield true;
             }
             case 8 -> PhaseExchange.export(s, List.of(preset), false);

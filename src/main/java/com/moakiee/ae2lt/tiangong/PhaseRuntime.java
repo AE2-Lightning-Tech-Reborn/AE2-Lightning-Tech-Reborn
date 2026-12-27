@@ -98,7 +98,7 @@ public final class PhaseRuntime {
                 }
                 readyNames.forEach(degraded::remove);
             }
-            if (readyNames.contains(profile.selected)) {
+            if (ctx.equipment.keySet().stream().anyMatch(gear -> readyNames.contains(ctx.selected(gear)))) {
                 member.displayClientMessage(Component.translatable("ae2lt.phase.station.restored"), true);
             }
         }
@@ -155,7 +155,8 @@ public final class PhaseRuntime {
             var settings = personal == null ? null : personal.profiles.get(player.getUUID());
             if (owner == null && gear != Gear.TOOL && !stack.has(ModDataComponents.EQUIPPED_ENCHANTMENT_MODULE)
                     && !stack.has(ModDataComponents.EQUIPPED_MYTHIC_MODULE)
-                    && (settings == null || !settings.current.containsKey(gear))) {
+                    && !stack.has(ModDataComponents.HANDHELD_SETUP)
+                    && (settings == null || !(gear.armor() ? settings.current.containsKey(gear) : settings.pendingHandhelds.containsKey(gear)))) {
                 if (last != null || stack.has(ModDataComponents.PHASE_ENCHANTMENTS) || stack.has(ModDataComponents.PHASE_SUMMARY)) {
                     clear(stack);
                 }
@@ -171,16 +172,17 @@ public final class PhaseRuntime {
             }
             var profile = bank.profile(player);
             Setup desired = profile.get(gear);
-            if (owner == null && !profile.current.containsKey(gear) && stack.has(ModDataComponents.RAILGUN_SETTINGS)) {
-                desired = PhaseResolver.capture(player.registryAccess(), gear, stack, desired);
-                profile.current.put(gear, desired);
-                store.setDirty();
+            String selected = profile.selected;
+            if (!gear.armor()) {
+                var saved = HandheldSetup.getOrCreate(stack, gear, profile, store);
+                desired = saved.current();
+                selected = saved.selected();
             }
             Object physical = physical(gear, stack);
             Object core = gear.armor() ? stack.get(ModDataComponents.CELESTWEAVE_STRUCTURAL_CORE)
                     : stack.get(ModDataComponents.RAILGUN_STRUCTURAL_CORE);
             if (last != null && Objects.equals(owner, last.owner()) && last.revision() == bank.revision
-                    && last.setup() == desired && Objects.equals(last.selected(), profile.selected)
+                    && last.setup() == desired && Objects.equals(last.selected(), selected)
                     && Objects.equals(last.physical(), physical) && Objects.equals(last.core(), core)
                     && stack.has(ModDataComponents.PHASE_ENCHANTMENTS)) continue;
             List<ItemStack> stock = owner == null ? ModuleInventory.installed(stack) : bank.originals;
@@ -198,12 +200,12 @@ public final class PhaseRuntime {
             // Never overwrite profile.current or profile.custom with degraded result.actual():
             // keep the player's declared requirements intact while publishing only the effective runtime components.
             boolean degraded = !result.missing().isEmpty();
-            if (degraded && !profile.selected.isEmpty() && owner != null) {
-                markDegraded(player, owner, profile.selected);
+            if (degraded && !selected.isEmpty() && owner != null) {
+                markDegraded(player, owner, selected);
             }
-            PhaseTooltip.publishSummary(stack, owner == null ? "" : bank.ownerName, profile.selected, degraded);
+            PhaseTooltip.publishSummary(stack, owner == null ? "" : bank.ownerName, selected, degraded);
             if (cache == null) cache = CACHE.computeIfAbsent(player, key -> new EnumMap<>(Gear.class));
-            cache.put(gear, new Applied(stack, owner, bank.revision, desired, profile.selected,
+            cache.put(gear, new Applied(stack, owner, bank.revision, desired, selected,
                     physical(gear, stack), core));
         }
     }
@@ -216,7 +218,10 @@ public final class PhaseRuntime {
         for (var gear : Gear.values()) {
             if (gear.find(player) != stack) continue;
             var profile = bank.profile(player);
-            profile.edit(Map.of(gear, PhaseResolver.capture(player.registryAccess(), gear, stack, profile.get(gear))));
+            var base = gear.armor() ? profile.get(gear) : HandheldSetup.getOrCreate(stack, gear, profile, store).current();
+            var changed = PhaseResolver.capture(player.registryAccess(), gear, stack, base);
+            if (!gear.armor()) stack.set(ModDataComponents.HANDHELD_SETUP, HandheldSetup.custom(changed));
+            profile.edit(Map.of(gear, changed));
             store.setDirty();
             break;
         }

@@ -202,7 +202,7 @@ record PhaseExchange(List<Preset> phases, Map<String, List<String>> groups, List
         var line = (conflict
                 ? PhaseSession.tr(overwrite ? "revise_overwrite_on" : "revise_conflict")
                 : PhaseSession.tr("revise")).copy();
-        appendTargetDiff(line, ctx.profile.current, preset.targets(), false);
+        appendTargetDiff(line, ctx.equippedTargets(false), preset.targets(), false);
         var missing = ctx.preview(preset).detail();
         if (!missing.getString().isBlank()) line.append("\n").append(missing);
         return line;

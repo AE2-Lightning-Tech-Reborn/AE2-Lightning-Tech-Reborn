@@ -316,9 +316,10 @@ final class MythicChecks {
                 ResourceLocation.parse("ae2lt:lightning_assembly/firmament_marrow")).orElseThrow().value();
         var breach = GemRegistry.INSTANCE.holder(ResourceLocation.parse("apotheosis:core/breach")).get();
         var surge = GemRegistry.INSTANCE.holder(ResourceLocation.parse("apotheosis:the_end/endersurge")).get();
-        var requiredGem = recipe.inputs().get(3).ingredient();
-        helper.assertTrue(requiredGem.test(breach.toStack(Purity.PERFECT)) && !requiredGem.test(breach.toStack(Purity.NORMAL))
-                && !requiredGem.test(surge.toStack(Purity.PERFECT)), "marrow requires a perfect Breach gem");
+        var perfectBreach = breach.toStack(Purity.PERFECT);
+        helper.assertTrue(recipe.inputs().stream().map(input -> input.ingredient()).anyMatch(ingredient ->
+                ingredient.test(perfectBreach) && !ingredient.test(breach.toStack(Purity.NORMAL))
+                        && !ingredient.test(surge.toStack(Purity.PERFECT))), "marrow requires a perfect Breach gem");
         helper.assertTrue(quality.isBound() && MythicIntegration.moduleInfo(module).strengthPercent() == 100
                 && MythicIntegration.socketCount(module) == 8, "ascend directly to full strength and eight sockets");
         var paired = surge.toStack(Purity.PERFECT).copyWithCount(3);
@@ -437,6 +438,10 @@ final class MythicChecks {
                 .findFirst().orElseThrow();
     }
 
+    private static void configureTool(PhaseSession session, PhaseProfile.Setup setup) {
+        if (!session.context.apply("", Map.of(Gear.TOOL, setup), true)) throw new AssertionError("Unable to configure test tool");
+    }
+
     private static void checkSockets(GameTestHelper helper, PhaseSession session, ItemStack module, ItemStack earth, ItemStack higher) {
         var ballast = GemRegistry.INSTANCE.holder(ResourceLocation.parse("apotheosis:core/ballast")).get();
         var ordinary = ballast.toStack(Purity.NORMAL);
@@ -446,7 +451,7 @@ final class MythicChecks {
         var original = module.copy();
         var profile = session.context.profile;
         var empty = PhaseProfile.Setup.DEFAULT.tool(ToolSettings.DEFAULT.withForm(Form.SWORD));
-        profile.edit(Map.of(Gear.TOOL, empty));
+        configureTool(session, empty);
         var press = new PhasePackets.Request(PhasePackets.START, 0, false, "", 0);
         var rows = mythicRows(session);
         var cards = sockets(rows);
@@ -514,7 +519,7 @@ final class MythicChecks {
                 && profile.get(Gear.TOOL).options().containsKey("gem/1") && sockets(mythicRows(session)).get(2).buttons().isEmpty()
                 && ItemStack.matches(original, module), "remove only the chosen projection and leave the originals untouched");
         String lower = MythicIntegration.gemId(ballast.toStack(Purity.FLAWED));
-        profile.edit(Map.of(Gear.TOOL, new PhaseProfile.Setup(empty.tool(), Map.of(), Map.of("gem/3", lower), empty.gun())));
+        configureTool(session, new PhaseProfile.Setup(empty.tool(), Map.of(), Map.of("gem/3", lower), empty.gun()));
         rows = mythicRows(session);
         helper.assertTrue(sockets(rows).get(3).title().equals(ordinary.getHoverName())
                 && gemRow(rows, ordinary).title().getSiblings().contains(PhaseSession.tr("gem_usage", 1, 2)),
@@ -534,7 +539,7 @@ final class MythicChecks {
         var previous = profile.get(Gear.TOOL);
         var filled = new java.util.LinkedHashMap<String, String>();
         for (int slot = 0; slot < 6; slot++) filled.put("gem/" + slot, MythicIntegration.gemId(ordinary));
-        profile.edit(Map.of(Gear.TOOL, new PhaseProfile.Setup(empty.tool(), Map.of(), filled, empty.gun())));
+        configureTool(session, new PhaseProfile.Setup(empty.tool(), Map.of(), filled, empty.gun()));
         for (int slot = 6; slot < 8; slot++) {
             cards = sockets(mythicRows(session));
             helper.assertTrue(cards.size() == 8 && session.actions.get(cards.get(slot).action()).test(press)
@@ -556,7 +561,7 @@ final class MythicChecks {
         var perfect = verdant.toStack(Purity.PERFECT);
         ModuleInventory.setContents(ascended, List.of(lesser, perfect));
         var pair = Map.of("gem/6", MythicIntegration.gemId(lesser), "gem/7", MythicIntegration.gemId(perfect));
-        profile.edit(Map.of(Gear.TOOL, new PhaseProfile.Setup(empty.tool(), Map.of(), pair, empty.gun())));
+        configureTool(session, new PhaseProfile.Setup(empty.tool(), Map.of(), pair, empty.gun()));
         helper.assertTrue(session.context.form(Form.PICK), "switch to a single-effect form with a pair installed");
         rows = sockets(mythicRows(session));
         helper.assertTrue(rows.get(6).hint().getString().contains(PhaseSession.tr("gem_single_effect", 8).getString())
@@ -566,7 +571,7 @@ final class MythicChecks {
                 .allMatch(card -> card.hint().getSiblings().contains(PhaseSession.tr("gem_usage", 1, 1))),
                 "restore both gems on returning to a compatible form");
         session.context.bank.originals.set(0, module);
-        profile.edit(Map.of(Gear.TOOL, previous));
+        configureTool(session, previous);
     }
 
     static void test(GameTestHelper helper) {
@@ -659,7 +664,7 @@ final class MythicChecks {
         helper.assertTrue(ModuleInventory.insert(savedModule, gem.copy()) && !ModuleInventory.insert(savedModule, gem.copy())
                 && ModuleInventory.insert(savedModule, higherEarth.copy()) && !ModuleInventory.insert(savedModule, higherEarth)
                 && higherEarth.getCount() == 1, "each purity accepts exactly one unique gem");
-        session.context.profile.edit(Map.of(Gear.TOOL, setup));
+        configureTool(session, setup);
 
         // Verify Tooltip includes mythic gem & affix summary when mythic plan is published.
         var pub = PhaseResolver.resolve(registry, Gear.TOOL, tool, setup.tool(base.withForm(Form.PICK)), bank.originals, levels.toImmutable());
@@ -673,7 +678,7 @@ final class MythicChecks {
         var config = new PhaseSession(player, null, false);
         config.context = session.context;
         for (var form : List.of(Form.PICK, Form.SWORD, Form.WRENCH)) {
-            config.context.profile.edit(Map.of(Gear.TOOL, setup.tool(base.withForm(form))));
+            configureTool(config, setup.tool(base.withForm(form)));
             var sockets = sockets(mythicRows(config));
             var view = new PhasePackets.View(UUID.randomUUID(), false, false, Component.empty(), Component.empty(),
                     Component.empty(), false, Component.empty(), List.of(), sockets, List.of(), -1, 0, 0, "");
@@ -695,7 +700,7 @@ final class MythicChecks {
                 buf.release();
             }
         }
-        config.context.profile.edit(Map.of(Gear.TOOL, setup));
+        configureTool(config, setup);
         var press = new PhasePackets.Request(PhasePackets.START, 0, false, "", 0);
         var rows = mythicRows(session);
         helper.assertTrue(rows.size() == 4 && !rows.getFirst().buttons().isEmpty()
@@ -799,8 +804,8 @@ final class MythicChecks {
         String oId = MythicIntegration.gemId(compatibleGems.get(5));
         var fullSlots = new java.util.LinkedHashMap<String, String>();
         for (int i = 0; i < 5; i++) fullSlots.put("gem/" + i, MythicIntegration.gemId(compatibleGems.get(i)));
-        session.context.profile.edit(Map.of(Gear.TOOL, new PhaseProfile.Setup(
-                ToolSettings.DEFAULT.withForm(Form.SWORD), Map.of(), fullSlots, setup.gun())));
+        configureTool(session, new PhaseProfile.Setup(
+                ToolSettings.DEFAULT.withForm(Form.SWORD), Map.of(), fullSlots, setup.gun()));
         var groupedRows = mythicRows(config);
         savedModule.set(ModDataComponents.MYTHIC_SOCKET_MODIFIER, 1);
         helper.assertTrue(MythicIntegration.socketCount(savedModule) == 4
