@@ -71,6 +71,8 @@ class TianshuPanelLangContractTest {
             String id = key.substring("ae2lt.panel.".length());
             boolean referenced = joined.contains("\"" + key + "\"")
                     || joined.contains("\"" + id + "\"")
+                    || (id.startsWith("drop_") && joined.contains("\"drop_\"")
+                            && joined.contains("\"" + id.substring(5) + "\""))
                     || (id.startsWith("redstone") && joined.contains("\"redstone\""))
                     || (id.endsWith("Short") && joined.contains("\"" + id.substring(0, id.length() - 5) + "\""));
             if (!referenced) unused.add(key);
