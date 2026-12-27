@@ -1,20 +1,21 @@
 package com.moakiee.ae2lt.client.tianshu;
 
 import appeng.api.stacks.*;
-import appeng.client.gui.widgets.AECheckbox;
 import appeng.client.gui.widgets.AETextField;
 import com.moakiee.ae2lt.client.gui.GuiSprite;
+import com.moakiee.ae2lt.client.widgets.Ae2ScrollbarWidget;
 import com.moakiee.ae2lt.item.*;
 import com.moakiee.ae2lt.menu.*;
+import com.moakiee.ae2lt.menu.SmartFilterEditor.Edit;
 import com.moakiee.ae2lt.registry.ModItems;
 import java.util.*;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
-public class SmartFilterPanel extends TerminalPanel {
+public class SmartFilterPanel extends SmartFilterSamplePanel {
     public static final class Hand extends SmartFilterPanel
             implements net.minecraft.client.gui.screens.inventory.MenuAccess<SmartFilterMenu> {
         public Hand(SmartFilterMenu menu, net.minecraft.world.entity.player.Inventory inventory, Component title) { super(menu); }
@@ -22,400 +23,495 @@ public class SmartFilterPanel extends TerminalPanel {
         @Override public void onClose() { if (minecraft.player != null && minecraft.player.containerMenu == owner) minecraft.player.closeContainer(); }
     }
 
-    private static final String[] TYPES = {"sampleKey", "id", "tag", "component", "nbt"};
-    private static final String[] OPS = {"exists", "missing", "same", "number", "gt", "lt", "range", "string", "enchanted"};
+    private static final List<String> TABS = List.of("logic", "id", "nbt");
+    private static final List<String> OPS = SmartFilterItem.NBT_OPERATORS;
+    private static final String[] LOGIC = {"and", "or", "not"};
     private static final int PAGE = SmartFilterEditor.PAGE_SIZE;
+    private static final int TREE_TOP = 50;
+    private static final int ROW_HEIGHT = 16;
 
+    private enum Mode { NODE, ADD }
     private final SmartFilterEditor.View menu;
-    private int offset, selected = -1, group, kind, op, slot = -1, choice, version = -1;
-    private boolean fluid, reverse, confirm;
-    private String lastTag = "", query = "", previous = "", tagHint = "";
-    private int epoch = -1;
-    private ItemStack seen = ItemStack.EMPTY;
-    private AETextField search, field, value;
+    private final List<AEKeyType> keyTypes = AEKeyTypes.getAll().stream()
+            .sorted(Comparator.comparing((AEKeyType type) -> type != AEKeyType.items()).thenComparing(AEKeyType::getId))
+            .toList();
+    private AEKeyType keyType = AEKeyType.items();
+    private int offset, selected, op, version = -1, requestId, epoch = -1;
+    private boolean reverse, confirm, follow, newRule;
+    private String lastTag = "", query = "", previous = "", tagHint = "", tab = "id";
+    private AETextField search, idField, path, value;
     private CompoundTag data = new CompoundTag();
     private ListTag rows = new ListTag();
-    private String preview = "";
-    private AEKey networkSample;
-    private int[] groups = {}, counts = {};
-    private boolean collapsed, choosing;
-    private String pendingAction = "";
-    private int actionGroup = -1;
-    private int first;
-    private AECheckbox inverseBox;
-    private PanelButton prev, next, add, replace, remove, compare, newGroup;
-
-    public SmartFilterPanel(SmartFilterEditor.View menu, AEKey sample) {
-        this(menu);
-        networkSample = sample;
-        slot = -2;
-    }
+    private Mode mode = Mode.NODE;
+    private final PanelButton[] logicButtons = new PanelButton[LOGIC.length];
+    private final PanelButton[] tabs = new PanelButton[TABS.size()];
+    private PanelButton add, apply, remove, compare, unwrap, parent, cancel, child, scope;
+    private PanelButton takeId, pickTag, pickPath;
+    private Ae2ScrollbarWidget scrollbar;
+    private int scrollTarget = -1;
+    private CompoundTag selectedRow = new CompoundTag();
+    private CompoundTag pressed;
+    private double pressX, pressY;
+    private boolean dragging;
 
     public SmartFilterPanel(SmartFilterEditor.View menu) {
-        super((net.minecraft.world.inventory.AbstractContainerMenu) menu, "smart", 286, 214);
+        super((net.minecraft.world.inventory.AbstractContainerMenu) menu, "smart", 286, 234);
         this.menu = menu;
         headerIcon(new ItemStack(ModItems.SMART_FILTER.get()));
     }
 
-    private void request() {
-        confirm = false;
-        selected = -1;
-        version = menu.revision();
-        epoch = SmartFilterItem.epoch();
-        previous = "";
-        menu.smart(new SmartFilterEditor.Edit(version, "page", offset, group, slot, "", reverse, query, "", ""));
+    @Override
+    protected int titleMaxWidth(int titleX) {
+        return 112 - titleX;
     }
 
-    private void edit(String action) {
+    private void request() { request(""); }
+
+    private void request(String mode) {
+        confirm = false;
+        scrollTarget = -1;
+        if (mode.equals("focus") || mode.equals("follow")) this.mode = Mode.NODE;
+        follow = mode.equals("follow") || mode.equals("focus");
+        version = menu.revision();
+        epoch = SmartFilterItem.epoch();
+        menu.smart(Edit.page(version, selected, offset, mode, reverse, query, ++requestId));
+    }
+
+    private CompoundTag selection() {
+        return selectedRow;
+    }
+
+    private void edit(String action, String type) {
         if (!ready()) return;
-        actionGroup = -1;
-        pendingAction = "";
-        if ((action.equals("removeGroup") || action.equals("remove") && data.getInt("total") == 1) && !confirm) {
+        if (action.equals("remove") && !confirm) {
             confirm = true;
             return;
         }
         confirm = false;
-        if (action.equals("add") || action.equals("removeGroup")) {
-            pendingAction = action;
-            actionGroup = group;
-        }
-        menu.smart(new SmartFilterEditor.Edit(version, action, selected, group, slot, kind == 0 ? "sample" : TYPES[kind],
-                fluid, kind == 0 ? "" : field.getValue(), kind < 3 ? "" : OPS[op], hasValue() ? value.getValue() : ""));
+        menu.smart(Edit.node(version, action, selected, type));
+    }
+
+    @Override public Rect2i target() { return new Rect2i(x + 8, y + 208, 18, 18); }
+
+    private void openInventory() {
+        confirm = false;
+        setFocused(null);
+        minecraft.pushGuiLayer(new SmartFilterMarkScreen(this));
+    }
+
+    @Override protected void setSample(AEKey key) {
+        boolean autoFill = idField.visible && (idField.getValue().isBlank() || newRule && sample != null
+                && keyType == sample.getType() && idField.getValue().equals(sample.getId().toString()));
+        super.setSample(key);
+        confirm = false;
+        if (autoFill && sample != null) useId(sample.getId().toString());
+        updateControls();
+    }
+
+    private void useId(String id) {
+        keyType = sample.getType();
+        idField.setValue(id);
+        updateControls();
+    }
+
+    private void chooseValue(boolean tags) {
+        if (sample == null || !ready()) return;
+        confirm = false;
+        setFocused(null);
+        var choices = tags ? SmartFilterValueScreen.tags(sample) : SmartFilterValueScreen.paths(sample, minecraft.player.registryAccess());
+        minecraft.pushGuiLayer(new SmartFilterValueScreen(owner, tags ? "pickTag" : "pickPath", choices, choice -> {
+            if (tags) useId(choice.field());
+            else {
+                path.setValue(choice.field());
+                op = OPS.indexOf(choice.op());
+                value.setValue(choice.value());
+                updateControls();
+            }
+        }));
+    }
+
+    private void save() {
+        if (!ready()) return;
+        confirm = false;
+        boolean id = tab.equals("id");
+        menu.smart(Edit.condition(version, newRule ? "add" : "replace", selected, tab,
+                id ? keyType.getId().toString() : "", id ? idField.getValue() : path.getValue(),
+                id ? "" : OPS.get(op), !id && hasValue() ? value.getValue() : ""));
     }
 
     private boolean ready() {
-        return version == menu.revision() && data.contains("version") && version == data.getInt("version")
-                && data.getInt("group") == group && data.getInt("offset") == offset && data.getInt("slot") == slot
-                && data.getBoolean("reverse") == reverse && query.equals(data.getString("query"));
+        return version == menu.revision() && version == data.getInt("version")
+                && Integer.toString(requestId).equals(data.getString("request"));
     }
 
-    private boolean hasValue() { return kind >= 3 && op >= 3 && op <= 7; }
+    private boolean hasValue() { return !OPS.get(op).equals("exists") && !OPS.get(op).equals("missing"); }
 
     private void find() {
         query = query.isEmpty() ? search.getValue().strip() : "";
         if (query.isEmpty()) search.setValue("");
-        first = offset = 0;
-        collapsed = false;
+        offset = selected = 0;
+        mode = Mode.NODE;
         request();
     }
 
-    private Component fuzzyLabel() {
-        var mode = data.getString("fuzzy");
-        if (mode.isEmpty()) return text("exact");
-        if (mode.equals("IGNORE_ALL")) return text("allDamage");
-        return Component.literal("≈ " + mode.replace("PERCENT_", "") + "%");
+    private static Component logicTip(String type) {
+        return text(switch (type) {
+            case "and" -> "andTip";
+            case "or" -> "orTip";
+            case "not" -> "notTip";
+            default -> "rootTip";
+        });
+    }
+
+    private Component cycleTip() {
+        return tipHint(Component.literal("Shift + ").append(text("clickLeft")).append(" · ").append(text("reverseCycle")));
     }
 
     @Override
     protected void init() {
         super.init();
-        search = field(116, 9, 76, query, 160);
+        search = field(116, 9, 77, search == null ? query : search.getValue(), 160);
         search.setPlaceholder(text("ruleSearch"));
-        button(194, 7, 36, 16, () -> query.isEmpty() ? text("searchGo") : Component.literal("×"), this::find);
-        button(232, 7, 25, 16, () -> Component.literal(reverse ? "↓" : "↑"),
-                () -> { reverse = !reverse; offset = first = 0; request(); });
+        button(195, 7, 36, 16, () -> query.isEmpty() ? text("searchGo") : Component.literal("×"), this::find);
+        button(233, 7, 25, 16, () -> Component.literal(reverse ? "↓" : "↑"),
+                () -> { reverse = !reverse; request("focus"); });
 
-        inverseBox = checkbox(8, 32, 60, text("inverse"), data.getBoolean("inverse"), () -> edit("inverse"));
-        button(70, 30, 75, 16, this::fuzzyLabel, () -> edit("fuzzy"))
-                .accent(() -> data.getString("fuzzy").isEmpty() ? null : GuiSprite.COMMON_ACCENT_SKY);
-        button(151, 30, 61, 16, () -> text("outer", text(data.getBoolean("all") ? "and" : "or")), () -> edit("all"))
-                .accent(() -> data.getBoolean("all") ? GuiSprite.COMMON_ACCENT_BLUE : null);
-        newGroup = button(214, 30, 64, 16, () -> text("newGroup"), () -> {
-            group = data.getInt("free");
+        parent = button(8, 30, 60, () -> text("parent"), () -> {
+            selected = selection().getInt("parent");
+            request("focus");
+        }).tip(() -> List.of(tipHint(text("parentTip"))));
+        for (int index = 0; index < tabs.length; index++) {
+            String name = TABS.get(index);
+            tabs[index] = tabButton(151 + index * 43, 50, 41, () -> text(name), () -> tab.equals(name), () -> {
+                tab = name;
+                confirm = false;
+                updateControls();
+            });
+        }
+        scope = button(184, 74, 94, () -> keyType.getDescription(), () -> {
+            int nextType = keyTypes.indexOf(keyType) + (hasShiftDown() ? -1 : 1);
+            keyType = keyTypes.get(Math.floorMod(nextType, keyTypes.size()));
+        }).tip(() -> List.of(tipTitle(keyType.getDescription()), tipInfo(Component.literal(keyType.getId().toString())), cycleTip()));
+        idField = field(151, 98, 126, idField == null ? "" : idField.getValue(), 160);
+        idField.setPlaceholder(text("idExample"));
+        path = field(151, 76, 126, path == null ? "" : path.getValue(), 160);
+        path.setPlaceholder(text("field"));
+        compare = button(151, 96, 58, () -> text(OPS.get(op)), () -> {
+            op = Math.floorMod(op + (hasShiftDown() ? -1 : 1), OPS.size());
+            updateControls();
+        }).tip(() -> List.of(tipTitle(text(OPS.get(op))), cycleTip()));
+        value = field(211, 98, 67, value == null ? "" : value.getValue(), 192);
+        value.setPlaceholder(text("value"));
+        apply = button(151, 137, 127, () -> text(newRule ? "addNode" : "replace"), this::save)
+                .accent(() -> apply.active ? GuiSprite.COMMON_ACCENT_EMERALD : null)
+                .tip(() -> List.of(tipHint(text(newRule ? "addTip" : "replaceTip"))));
+        for (int index = 0; index < LOGIC.length; index++) {
+            String type = LOGIC[index];
+            logicButtons[index] = tabButton(151 + 43 * index, 76, 41, () -> text(type),
+                    () -> editingLogic() && selection().getString("kind").equals(type),
+                    () -> edit(newRule ? "add" : editingLogic() ? "replace" : "wrap", type))
+                    .tip(() -> List.of(tipTitle(newRule ? text("addTip") : text(editingLogic() ? "changeTip" : "wrapTip", text(type))),
+                            tipHint(logicTip(type))));
+        }
+        add = button(151, 104, 127, () -> text("addNode"), () -> {
+            clearFields();
+            switchMode(Mode.ADD);
+        }).accent(() -> GuiSprite.COMMON_ACCENT_EMERALD);
+        child = button(151, 104, 127, () -> text("selectChild"), () -> {
+            // The only child of ROOT or NOT immediately follows it in preorder.
             query = "";
             search.setValue("");
-            offset = 0;
-            int insertion = Math.max(0, -Arrays.binarySearch(groups, group) - 1);
-            first = insertion / PAGE * PAGE;
-            collapsed = false;
-            request();
+            selected++;
+            request("focus");
         });
-
-        button(151, 50, 61, 16, () -> text("group", group + 1), () -> { collapsed = !collapsed; first = offset = 0; request(); });
-        button(214, 50, 64, 16, () -> text("inner", text(data.getBoolean("and") ? "and" : "or")), () -> edit("and"))
-                .accent(() -> data.getBoolean("and") ? GuiSprite.COMMON_ACCENT_BLUE : null);
-        button(151, 69, 51, 16, () -> text(fluid ? "fluid" : "itemType"), () -> { fluid = !fluid; choice = 0; })
-                .accent(() -> fluid ? GuiSprite.COMMON_ACCENT_SKY : null);
-        button(204, 69, 74, 16, () -> text(TYPES[kind]), () -> {
-            kind = Math.floorMod(kind + (hasShiftDown() ? -1 : 1), TYPES.length);
-            choice = 0;
-        }).tip(() -> List.of(
-                tipTitle(text(TYPES[kind])),
-                tipHint(Component.literal("Shift + ").append(text("clickLeft")).append(" · ").append(text("reverseCycle")))));
-        field = field(151, 89, 126, "", 160);
-        field.setPlaceholder(text("field"));
-        compare = button(151, 106, 58, 16, () -> text(OPS[op]),
-                () -> op = Math.floorMod(op + (hasShiftDown() ? -1 : 1), OPS.length))
-                .tip(() -> compare.active ? List.of(
-                        tipTitle(text(OPS[op])),
-                        tipHint(Component.literal("Shift + ").append(text("clickLeft")).append(" · ").append(text("reverseCycle"))))
-                        : List.of());
-        value = field(211, 108, 67, "", 192);
-        value.setPlaceholder(Component.literal("—").withColor(0x6D7088));
-
-        button(151, 126, 70, 16,
-                () -> slot == -2 ? Component.literal("ME") : slot == -1 ? text("pickSample") : text("choose", slot + 1),
-                () -> choosing = true);
-        button(223, 126, 55, 16, () -> text("derive"), this::derive);
-
-        add = button(151, 146, 47, 16, () -> text("addNode"), () -> edit("add"))
-                .accent(() -> GuiSprite.COMMON_ACCENT_EMERALD);
-        replace = button(200, 146, 37, 16, () -> text("replace"), () -> edit("replace"));
-        remove = button(239, 146, 39, 16, () -> text(confirm ? "confirm" : "removeRule"),
-                () -> edit(selected < 0 ? "removeGroup" : "remove"))
+        unwrap = button(151, 126, 127, () -> text("unwrap"), () -> edit("unwrap", ""))
+                .tip(() -> List.of(tipHint(text("unwrapTip"))));
+        remove = button(233, 166, 45, () -> text(confirm ? "confirm" : "removeRule"), () -> edit("remove", ""))
                 .accent(() -> confirm ? GuiSprite.COMMON_ACCENT_RED : null)
-                .tip(() -> remove.active ? List.of(tipTitle(text(selected < 0 ? "delGroup" : "removeRule"))) : List.of());
+                .tip(() -> List.of(tipHint(text("removeTip"))));
+        cancel = button(151, 166, 127, () -> Component.translatable("gui.cancel"), () -> switchMode(Mode.NODE));
 
-        prev = button(8, 166, 21, 16, () -> Component.literal("<"), () -> move(-1));
-        next = button(124, 166, 21, 16, () -> Component.literal(">"), () -> move(1));
-        button(151, 166, 127, 16, () -> text("newNode"), () -> {
-            selected = -1;
-            confirm = false;
-            field.setValue("");
-            value.setValue("");
-            collapsed = false;
-        });
+        button(29, 209, 52, () -> text("markTitle"), this::openInventory).tip(() -> List.of(tipHint(text("markHelp"))));
+        takeId = button(174, 209, 48, () -> text("takeId"), () -> useId(sample.getId().toString()));
+        pickTag = button(224, 209, 54, () -> text("pickTag"), () -> chooseValue(true));
+        pickPath = button(174, 209, 104, () -> text("pickPath"), () -> chooseValue(false));
+        scrollbar = addRenderableWidget(Ae2ScrollbarWidget.small(x + 138, y + 49, 113, treeSize(), PAGE,
+                offset, true, position -> scrollTarget = position));
+        scrollbar.visible = treeSize() > PAGE;
+        updateControls();
     }
 
-    @Override protected boolean suppressButtonTooltips() { return choosing; }
+    private void switchMode(Mode nextMode) {
+        confirm = false;
+        mode = nextMode;
+        setFocused(null);
+        updateControls();
+    }
 
-    @Override
-    public boolean charTyped(char ch, int mods) {
-        return choosing || super.charTyped(ch, mods);
+    private void clearFields() {
+        op = 0;
+        tab = "id";
+        keyType = AEKeyType.items();
+        idField.setValue("");
+        path.setValue("");
+        value.setValue("");
+    }
+
+    private static void show(net.minecraft.client.gui.components.AbstractWidget widget, boolean visible, boolean enabled) {
+        widget.visible = visible;
+        widget.active = visible && enabled;
+        if (!visible && widget.isFocused()) widget.setFocused(false);
+    }
+
+    private boolean editingLogic() {
+        return mode == Mode.NODE && SmartFilterTree.isLogic(selection().getString("kind"));
+    }
+
+    private void updateControls() {
+        var row = selection();
+        boolean active = ready() && !row.isEmpty();
+        String type = row.getString("kind");
+        int count = row.getInt("children");
+        boolean normal = mode == Mode.NODE;
+        boolean logic = editingLogic();
+        boolean leaf = normal && selected != 0 && !logic && !row.isEmpty();
+        boolean accepts = logic && (!type.equals("not") || count == 0);
+        newRule = mode == Mode.ADD || type.equals("root") && count == 0;
+        boolean form = !row.isEmpty() && (newRule || leaf);
+        boolean id = form && tab.equals("id");
+        boolean nbt = form && tab.equals("nbt");
+
+        parent.active = active && selected != 0;
+        for (var button : tabs) show(button, form, active);
+        for (int index = 0; index < LOGIC.length; index++) {
+            String operator = LOGIC[index];
+            boolean allowed = !logic || !type.equals(operator) && (count <= 1 || !operator.equals("not"));
+            show(logicButtons[index], logic || form && tab.equals("logic"), active && allowed);
+        }
+        show(add, accepts, active);
+        show(child, normal && count == 1 && !accepts, active);
+        show(unwrap, logic && count == 1, active);
+        show(takeId, id, active && sample != null);
+        show(pickTag, id, active && sample != null);
+        show(pickPath, nbt, active && sample != null);
+        show(remove, logic || leaf, active);
+        show(cancel, !normal, true);
+        show(scope, id, active && keyTypes.size() > 1);
+        show(idField, id, active);
+        show(path, nbt, active);
+        show(compare, nbt, active);
+        show(value, nbt && hasValue(), active);
+        boolean complete = id ? !idField.getValue().isBlank() && !idField.getValue().equals("#")
+                : !path.getValue().isBlank() && (!hasValue() || OPS.get(op).equals("string") || !value.getValue().isBlank());
+        show(apply, id || nbt, active && complete);
     }
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
-        if (choosing) {
-            if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) choosing = false;
+        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE && (mode != Mode.NODE || confirm)) {
+            switchMode(Mode.NODE);
             return true;
         }
         if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER && search.isFocused()) { find(); return true; }
         return super.keyPressed(key, scan, mods);
     }
 
-    private int branch() { return Arrays.binarySearch(groups, group); }
-    private int childrenCount() { return collapsed || branch() < 0 ? 0 : data.getInt("matches"); }
-    private int treeSize() { return groups.length + childrenCount(); }
+    private int treeSize() { return data.getInt("matches"); }
 
-    private void move(int direction) {
-        int start = Math.clamp(first + direction * PAGE, 0, Math.max(0, (treeSize() - 1) / PAGE * PAGE));
-        int child = Math.max(0, start - branch() - 1);
-        first = start;
-        if (child != offset && childrenCount() > 0 && child < childrenCount()) {
-            offset = child;
-            request();
+    private int rowWidth() { return scrollbar.visible ? 124 : 133; }
+
+    private static int indent(CompoundTag row) { return 14 + Math.min(8, row.getInt("depth")) * 7; }
+
+    private void drawGuides(GuiGraphics graphics, CompoundTag row, int top) {
+        int depth = row.getInt("depth");
+        int mask = row.getInt("guides");
+        String number = Integer.toString(depth);
+        graphics.drawString(font, number, x + 25 - font.width(number), top + 4, INK_MUTED, false);
+        int first = Math.max(0, depth - 8);
+        for (int level = first; level < depth; level++) {
+            boolean branch = level == depth - 1;
+            boolean more = (mask & (1 << level)) != 0;
+            if (!branch && !more) continue;
+            int left = x + 30 + (level - first) * 7;
+            GuiSprite.COMMON_ACCENT_WHITE.overlayTintedArgb(graphics, left, top, 1, more ? 16 : 8, INK_MUTED);
+            if (branch) GuiSprite.COMMON_ACCENT_WHITE.overlayTintedArgb(graphics, left, top + 7, 4, 1, INK_MUTED);
         }
     }
 
+    private String placement(CompoundTag target, int within) {
+        int index = target.getInt("index");
+        if (!ready() || pressed == null || index >= pressed.getInt("index") && index < pressed.getInt("end")) return "";
+        String kind = target.getString("kind");
+        boolean group = SmartFilterTree.isLogic(kind);
+        if (group && (within >= 4 && within < 12 || !target.getBoolean("siblings"))) {
+            if (kind.equals("not") && target.getInt("children") != 0) return "";
+            return "inside";
+        }
+        if (!target.getBoolean("siblings")) return "";
+        return within < 8 ? "before" : "after";
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+        if (pressed == null || button != 0) return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+        if (Math.abs(mouseX - pressX) + Math.abs(mouseY - pressY) >= 3) dragging = true;
+        return true;
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (getFocused() == scrollbar && button == 0) {
+            setDragging(false);
+            setFocused(null);
+            return scrollbar.mouseReleased(mouseX, mouseY, button);
+        }
+        if (pressed == null || button != 0) return super.mouseReleased(mouseX, mouseY, button);
+        if (dragging && inTree(mouseX, mouseY)) {
+            int position = (int) mouseY - y - TREE_TOP;
+            if (position / ROW_HEIGHT < rows.size()) {
+                var target = rows.getCompound(position / ROW_HEIGHT);
+                String placement = placement(target, position % ROW_HEIGHT);
+                if (!placement.isEmpty()) {
+                    if (reverse && !placement.equals("inside")) placement = placement.equals("before") ? "after" : "before";
+                    menu.smart(Edit.move(version, pressed.getInt("index"), target.getInt("index"), placement));
+                }
+            }
+        }
+        pressed = null;
+        dragging = false;
+        return true;
+    }
+
     private boolean inTree(double mx, double my) {
-        return mx >= x + 8 && mx < x + 145 && my >= y + 49 && my < y + 49 + 16 * PAGE;
+        return mx >= x + 8 && mx < x + 12 + rowWidth() && my >= y + TREE_TOP && my < y + TREE_TOP + ROW_HEIGHT * PAGE;
     }
 
     @Override
     public boolean mouseScrolled(double mx, double my, double dx, double dy) {
-        if (choosing) return true;
-        if (!inTree(mx, my) || dy == 0) return super.mouseScrolled(mx, my, dx, dy);
-        move(dy > 0 ? -1 : 1);
+        if (!scrollbar.visible || dy == 0 || !inTree(mx, my) && !scrollbar.isMouseOver(mx, my))
+            return super.mouseScrolled(mx, my, dx, dy);
+        scrollbar.handleScroll(dy);
         return true;
     }
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
-        if (choosing) {
-            choosing = false;
-            int pick = hoveredSample(mx, my);
-            if (pick != -3) {
-                slot = pick;
-                choice = 0;
-                request();
-            }
+        pressed = null;
+        dragging = false;
+        if (target().contains((int) mx, (int) my)) {
+            if (button == 1) setSample(null);
+            else if (button == 0 && !owner.getCarried().isEmpty()) mark(owner.getCarried());
+            else if (button == 0) openInventory();
             return true;
         }
-        if (mx >= x + 8 && mx < x + 26 && my >= y + 190 && my < y + 208) { choosing = true; return true; }
-        if (!inTree(mx, my)) return super.mouseClicked(mx, my, button);
+        if (!inTree(mx, my)) {
+            updateControls();
+            return super.mouseClicked(mx, my, button);
+        }
         if (!ready()) return true;
-        int index = first + ((int) my - y - 49) / 16;
-        int child = index - branch() - 1;
-        if (child >= 0 && child < childrenCount()) {
-            if (child >= offset && child < offset + rows.size()) select(child - offset);
-        } else {
-            int header = index <= branch() ? index : index - childrenCount();
-            if (header < 0 || header >= groups.length) return true;
-            collapsed = group == groups[header] && !collapsed;
-            group = groups[header];
-            first = header / PAGE * PAGE;
-            offset = 0;
-            request();
+        int index = ((int) my - y - TREE_TOP) / ROW_HEIGHT;
+        if (index >= rows.size()) return true;
+        var row = rows.getCompound(index);
+        setFocused(null);
+        select(row);
+        updateControls();
+        int arrow = x + 14 + indent(row);
+        if (row.getInt("children") > 0 && query.isEmpty() && (button == 1 || mx >= arrow && mx < arrow + 11)) {
+            request("fold");
+        } else if (button == 0 && selected != 0) {
+            pressed = row;
+            pressX = mx;
+            pressY = my;
         }
         return true;
     }
 
-    private int hoveredSample(double mx, double my) {
-        if (mx >= x + 62 && mx < x + 224) {
-            int col = (int) (mx - x - 62) / 18;
-            if (my >= y + 79 && my < y + 133) return 9 + ((int) (my - y - 79) / 18) * 9 + col;
-            if (my >= y + 137 && my < y + 155) return col;
-        }
-        if (my >= y + 57 && my < y + 75) {
-            if (mx >= x + 62 && mx < x + 140) return -1;
-            if (networkSample != null && mx >= x + 145 && mx < x + 224) return -2;
-        }
-        return -3;
-    }
-
-    private void drawSamples(GuiGraphics g, int mx, int my) {
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 250);
-        GuiSprite.COMMON_DIMMER.draw(g, 0, 0, width, height);
-        GuiSprite.COMMON_FRAME.draw(g, x + 52, y + 26, 182, 140);
-        g.renderItem(new ItemStack(ModItems.SMART_FILTER.get()), x + 60, y + 32);
-        line(g, 79, 36, 128, text("pickSample"), ink, false);
-        centered(g, 212, 36, 14, Component.literal("×"), INK_MUTED, false);
-        rule(g, 58, 51, 170);
-        line(g, 83, 62, 55, text("cursor"), ink, false);
-        if (networkSample != null) line(g, 166, 62, 55, Component.literal("ME"), INK_ACCENT, false);
-
-        int hovered = hoveredSample(mx, my);
-        drawAe2Slot(g, x + 62, y + 57, hovered == -1, false);
-        if (networkSample != null) drawAe2Slot(g, x + 145, y + 57, hovered == -2, false);
-        drawAe2InventoryGrid(g, x + 62, y + 79);
-
-        ItemStack hover = ItemStack.EMPTY;
-        for (int i = networkSample == null ? -1 : -2; i < 36; i++) {
-            int left = x + (i == -2 ? 145 : 62) + (i < 0 ? 0 : (i % 9) * 18);
-            int top = y + (i < 0 ? 57 : i < 9 ? 137 : 79 + (i / 9 - 1) * 18);
-            var item = i == -2 ? GenericStack.wrapInItemStack(networkSample, 1)
-                    : i == -1 ? owner.getCarried() : minecraft.player.getInventory().getItem(i);
-            if (i == hovered) {
-                hover = item;
-                if (i >= 0) drawSlotOverlay(g, left, top, true, false);
-            }
-            if (!item.isEmpty()) g.renderItem(item, left + 1, top + 1);
-        }
-        if (!hover.isEmpty()) g.renderTooltip(font, hover, mx, my);
-        g.pose().popPose();
-    }
-
     private void tree(GuiGraphics g, int mx, int my) {
-        panel(g, 8, 48, 137, 116);
-        if (groups.length == 0) centered(g, 12, 98, 129, text("treeEmpty"), ink, false);
-        int branch = branch(), count = childrenCount();
+        int width = rowWidth();
+        panel(g, 8, 48, width + 4, 115);
+        if (rows.isEmpty()) centered(g, 10, 99, width, text("treeEmpty"), ink, false);
+        else if (data.getInt("total") == 0) {
+            centered(g, 10, 82, width, text("allowAll"), INK_ACCENT, false);
+            centered(g, 10, 97, width, text("startTree"), ink, false);
+            centered(g, 10, 111, width, text("startChild"), ink, false);
+        }
         List<Component> hover = null;
-        for (int n = 0; n < PAGE && n + first < treeSize(); n++) {
-            int index = first + n, child = index - branch - 1, top = y + 49 + n * 16;
-            boolean leaf = child >= 0 && child < count;
+        for (int n = 0; n < rows.size(); n++) {
+            var row = rows.getCompound(n);
+            int top = y + TREE_TOP + n * ROW_HEIGHT;
+            boolean active = selected == row.getInt("index");
+            String type = row.getString("kind");
+            boolean leaf = !type.equals("root") && !SmartFilterTree.isLogic(type);
+            int left = x + 14 + indent(row);
             Component title;
-            boolean active;
-            int left = x + 14;
             if (leaf) {
-                if (child < offset || child >= offset + rows.size()) continue;
-                var row = rows.getCompound(child - offset);
-                active = selected == row.getInt("index");
-                var type = row.getString("kind");
-                String raw = type.equals("sample") ? row.getString("id") : row.getString("field");
+                String raw = row.getString("field");
                 String path = raw.startsWith("minecraft:") ? raw.substring(10) : raw;
-                title = text(type.equals("sample") ? "sampleKey" : type).copy().append(" ").append(path);
+                title = text(type).copy().append(" ").append(path);
                 if (!row.getString("op").isEmpty()) {
-                    var opPart = text(row.getString("op"));
-                    var valPart = row.getString("value");
-                    title = title.copy().append(" ").append(opPart);
-                    if (!valPart.isEmpty()) title = title.copy().append(" " + valPart);
+                    title = title.copy().append(" ").append(text(row.getString("op")));
+                    if (!row.getString("value").isEmpty()) title = title.copy().append(" " + row.getString("value"));
                 }
-                left += 8;
             } else {
-                int header = index <= branch ? index : index - count;
-                active = header == branch;
-                title = Component.literal(active && !collapsed ? "▼ " : "▶ ")
-                        .append(text("group", groups[header] + 1))
-                        .append(" (" + counts[header] + ")");
-                if (active) title = title.copy().append(" · ").append(text(data.getBoolean("and") ? "and" : "or"));
+                title = text(type);
+                if (row.getInt("children") > 0) {
+                    title = Component.literal(row.getBoolean("folded") ? "▶ " : "▼ ").append(title)
+                            .append(" (" + row.getInt("children") + ")");
+                }
+                if (row.getBoolean("empty")) title = title.copy().append(" · ").append(text("ignored"));
             }
-            boolean over = !choosing && inTree(mx, my) && my >= top && my < top + 16;
-            if (over) {
-                GuiSprite.COMMON_ROW_HOVER.draw(g, x + 10, top, 133, 15);
-            } else if (active) {
-                GuiSprite.COMMON_ROW_SELECTED.draw(g, x + 10, top, 133, 15);
-            } else {
-                drawAe2Inset(g, x + 10, top, 133, 15);
-            }
-            GuiSprite bar = leaf
-                    ? (active ? GuiSprite.COMMON_ACCENT_EMERALD : GuiSprite.COMMON_ACCENT_SKY)
+            boolean over = inTree(mx, my) && my >= top && my < top + 16;
+            if (over) GuiSprite.COMMON_ROW_HOVER.draw(g, x + 10, top, width, 15);
+            else if (active) GuiSprite.COMMON_ROW_SELECTED.draw(g, x + 10, top, width, 15);
+            else drawAe2Inset(g, x + 10, top, width, 15);
+            GuiSprite bar = leaf ? (active ? GuiSprite.COMMON_ACCENT_EMERALD : GuiSprite.COMMON_ACCENT_SKY)
                     : (active ? GuiSprite.COMMON_ACCENT_BLUE : GuiSprite.COMMON_ACCENT_GRAY);
             bar.draw(g, x + 10, top, 2, 15);
-
+            drawGuides(g, row, top);
+            if (dragging && over) {
+                String drop = placement(row, (int) my - top);
+                if (drop.equals("inside")) GuiSprite.COMMON_OUTLINE.overlayTintedArgb(g, x + 10, top, width, 15, INK_GOOD);
+                else if (!drop.isEmpty()) GuiSprite.COMMON_ACCENT_BLUE.draw(g, left, top + (drop.equals("before") ? 0 : 13), x + 9 + width - left, 2);
+                else GuiSprite.COMMON_OUTLINE.overlayTintedArgb(g, x + 10, top, width, 15, INK_BAD);
+            }
             String label = title.getString();
-            int avail = x + 140 - left;
+            int avail = x + 7 + width - left;
             if (font.width(label) > avail) label = font.plainSubstrByWidth(label, Math.max(0, avail - font.width("…"))) + "…";
-            int textColor = (over || active) ? 0xff102840 : ink;
-            g.drawString(font, label, left, top + 4, textColor, false);
-            if (over) {
+            g.drawString(font, label, left, top + 4, (over || active) ? 0xff102840 : ink, false);
+            if (over && !dragging && (!active || font.width(title.getString()) > avail || hasShiftDown())) {
+                hover = new ArrayList<>();
+                hover.add(tipTitle(title));
+                hover.add(tipMuted(text("treeLevel", row.getInt("depth"))));
                 if (leaf) {
-                    var row = rows.getCompound(child - offset);
-                    String detail = row.contains("id") ? row.getString("id") : row.getString("field");
-                    var lines = new ArrayList<Component>(3);
-                    lines.add(tipTitle(title));
-                    if (!detail.isEmpty() && !title.getString().contains(detail)) {
-                        lines.add(tipInfo(Component.literal(detail)));
-                    }
-                    lines.add(tipMuted(text(row.getBoolean("fluid") ? "fluid" : "itemType")));
-                    hover = lines;
+                    String detail = row.getString("field");
+                    if (!detail.isEmpty() && !title.getString().contains(detail)) hover.add(tipInfo(Component.literal(detail)));
+                    if (row.contains("keyType")) hover.add(tipMuted(Component.literal(row.getString("keyType"))));
                 } else {
-                    hover = List.of(tipTitle(title), tipHint(text("treeTip")));
+                    hover.add(tipInfo(row.getBoolean("empty") ? text("ignoreEmpty") : logicTip(type)));
+                    if (row.getInt("children") > 0 && query.isEmpty()) hover.add(tipHint(text("treeTip")));
                 }
+                if (row.getInt("index") != 0) hover.add(tipHint(text("dragTip")));
             }
         }
-        if (!choosing && hover != null) g.renderComponentTooltip(font, hover, mx, my);
+        if (hover != null) g.renderComponentTooltip(font, hover, mx, my);
     }
 
-    private void select(int index) {
-        var row = rows.getCompound(index);
+    private void select(CompoundTag row) {
+        selectedRow = row;
         selected = row.getInt("index");
+        mode = Mode.NODE;
         confirm = false;
-        fluid = row.getBoolean("fluid");
-        kind = Math.max(0, Arrays.asList(TYPES).indexOf(row.getString("kind")));
-        op = Math.max(0, Arrays.asList(OPS).indexOf(row.getString("op")));
-        field.setValue(row.getString("field"));
-        value.setValue(row.getString("value"));
-    }
-
-    private ItemStack stack() {
-        return slot == -2 ? GenericStack.wrapInItemStack(networkSample, 1)
-                : slot < 0 ? owner.getCarried() : minecraft.player.getInventory().getItem(slot);
-    }
-
-    private AEKey sample() {
-        var wrapped = GenericStack.unwrapItemStack(stack());
-        return wrapped == null ? AEItemKey.of(stack()) : wrapped.what();
-    }
-
-    private void derive() {
-        var key = sample();
-        if (key == null) return;
-        fluid = key instanceof AEFluidKey;
-        List<String> choices = new ArrayList<>();
-        if (kind == 2) {
-            var registry = fluid ? BuiltInRegistries.FLUID : BuiltInRegistries.ITEM;
-            registry.getTagNames().filter(key::isTagged).forEach(t -> choices.add(t.location().toString()));
-        } else if (kind == 3) {
-            for (var type : BuiltInRegistries.DATA_COMPONENT_TYPE)
-                if (key.get(type) != null) choices.add(BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(type).toString());
-        } else if (kind == 4) {
-            var custom = key.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA);
-            if (custom != null) collect(custom.getUnsafe(), "", choices, 0);
-        } else choices.add(key.getId().toString());
-        if (!choices.isEmpty()) field.setValue(choices.get(Math.floorMod(choice++, choices.size())));
-    }
-
-    private static void collect(Tag t, String path, List<String> out, int depth) {
-        if (depth > 12 || out.size() >= 512) return;
-        if (!path.isEmpty()) out.add(path);
-        if (t instanceof CompoundTag tag) for (String k : tag.getAllKeys()) {
-            if (out.size() >= 512) break;
-            var segment = k.replace("\\", "\\\\").replace(".", "\\.").replace("[", "\\[");
-            collect(tag.get(k), path.isEmpty() ? segment : path + "." + segment, out, depth + 1);
-        } else if (t instanceof ListTag list) for (int i = 0; i < list.size() && out.size() < 512; i++)
-            collect(list.get(i), path + "[" + i + "]", out, depth + 1);
+        clearFields();
+        if (row.getString("kind").equals("id")) {
+            keyType = keyTypes.stream().filter(type -> type.getId().toString().equals(row.getString("keyType")))
+                    .findFirst().orElse(AEKeyType.items());
+            idField.setValue(row.getString("field"));
+        } else if (row.getString("kind").equals("nbt")) {
+            tab = "nbt";
+            op = Math.max(0, OPS.indexOf(row.getString("op")));
+            path.setValue(row.getString("field"));
+            value.setValue(row.getString("value"));
+        }
     }
 
     @Override
@@ -423,128 +519,149 @@ public class SmartFilterPanel extends TerminalPanel {
         super.tick();
         if (minecraft.player == null || minecraft.player.containerMenu != owner) return;
         if (owner instanceof TianshuCraftingTermMenu work && !(work.getCell().getItem() instanceof SmartFilterItem)) { onClose(); return; }
-        if (version != menu.revision() || epoch != SmartFilterItem.epoch() || !ItemStack.isSameItemSameComponents(seen, stack())) {
-            if (version != menu.revision() && actionGroup == group) {
-                if ("add".equals(pendingAction)) {
-                    collapsed = false;
-                    if (!query.isEmpty()) {
-                        query = "";
-                        search.setValue("");
-                        first = offset = 0;
-                    } else {
-                        first = reverse ? 0 : (Math.max(0, branch()) + 1 + data.getInt("matches")) / PAGE * PAGE;
-                        offset = Math.max(0, first - branch() - 1);
-                    }
-                } else if ("removeGroup".equals(pendingAction)) {
-                    offset = first = 0;
-                    for (int id : groups) if (id != group) { group = id; break; }
-                    collapsed = false;
-                }
-                actionGroup = -1;
-                pendingAction = "";
+        if (version != menu.revision() || epoch != SmartFilterItem.epoch()) {
+            boolean changed = version != menu.revision();
+            if (changed) {
+                pressed = null;
+                dragging = false;
+                query = "";
+                search.setValue("");
             }
-            seen = stack().copy();
-            request();
+            request(changed ? "follow" : "");
         }
         if (!previous.equals(menu.page())) {
             previous = menu.page();
             try {
                 var nextTag = TagParser.parseTag(previous);
-                if (nextTag.getInt("version") == version && nextTag.getInt("offset") == offset && nextTag.getInt("group") == group
-                        && nextTag.getString("query").equals(query) && nextTag.getBoolean("reverse") == reverse && nextTag.getInt("slot") == slot) {
+                if (nextTag.getInt("version") == version && Integer.toString(requestId).equals(nextTag.getString("request"))
+                        && nextTag.getString("query").equals(query) && nextTag.getBoolean("reverse") == reverse) {
                     data = nextTag;
+                    offset = data.getInt("offset");
+                    selected = data.getInt("selected");
                     rows = data.getList("rows", Tag.TAG_COMPOUND);
-                    groups = data.getIntArray("groups");
-                    counts = data.getIntArray("counts");
-                    if (groups.length > 0 && branch() < 0) {
-                        group = groups[0]; offset = first = 0; request();
-                    } else {
-                        first = Math.min(first, Math.max(0, (treeSize() - 1) / PAGE * PAGE));
-                        int start = Math.max(0, first - branch() - 1);
-                        if (childrenCount() > 0 && start < childrenCount() && offset != start) { offset = start; request(); }
+                    scrollbar.visible = treeSize() > PAGE;
+                    scrollbar.setRange(0, Math.max(0, treeSize() - PAGE), 1);
+                    if (scrollTarget < 0) scrollbar.setCurrentScroll(offset);
+                    if (rows.isEmpty()) selectedRow = new CompoundTag();
+                    else {
+                        for (int index = 0; index < rows.size(); index++) {
+                            var row = rows.getCompound(index);
+                            if (row.getInt("index") != selected) continue;
+                            if (follow || selectedRow.isEmpty() || selectedRow.getInt("index") != selected) select(row);
+                            else selectedRow = row;
+                            break;
+                        }
                     }
                 }
             } catch (com.mojang.brigadier.exceptions.CommandSyntaxException ignored) { return; }
         }
-        if (inverseBox != null) inverseBox.setSelected(data.getBoolean("inverse"));
-        compare.active = kind >= 3;
-        boolean needValue = hasValue();
-        value.setEditable(needValue);
-        value.setPlaceholder(needValue ? text("value") : Component.literal("—").withColor(0x6D7088));
-        prev.active = first > 0;
-        next.active = first + PAGE < treeSize();
-        newGroup.active = ready() && data.getInt("free") < 4096 && (data.getInt("matches") > 0 || !query.isEmpty());
-        replace.active = ready() && selected >= 0;
-        add.active = ready();
-        remove.active = ready() && (selected >= 0 || query.isEmpty() && data.getInt("matches") > 0);
-        preview = menu.invalid() || data.getBoolean("invalid") ? "invalid"
-                : !data.contains("allow") ? "hint" : data.getBoolean("allow") ? "allow" : "reject";
-        String pattern = field.getValue();
-        String tagKey = kind + "/" + fluid + "/" + pattern + "/" + epoch;
-        if (!tagKey.equals(lastTag) && kind == 2 && !pattern.isBlank()) {
+        scrollbar.tick();
+        if (ready() && scrollTarget >= 0) {
+            int position = scrollTarget;
+            scrollTarget = -1;
+            if (position != offset) {
+                follow = false;
+                menu.smart(Edit.page(version, selected, position, "", reverse, query, ++requestId));
+            }
+        }
+        updateControls();
+        String pattern = idField.getValue();
+        String tagKey = keyType.getId() + "/" + pattern + "/" + epoch;
+        if (idField.visible && !lastTag.equals(tagKey)) {
             lastTag = tagKey;
-            if (pattern.startsWith("#")) pattern = pattern.substring(1);
+            tagHint = "";
+            if (!pattern.startsWith("#")) return;
+            pattern = pattern.substring(1);
             if (!com.moakiee.thunderbolt.core.util.FastWildcardMatcher.isValidPattern(pattern)) {
                 tagHint = text("invalid").getString();
                 return;
             }
             var matcher = com.moakiee.thunderbolt.core.util.FastWildcardMatcher.compile(List.of(pattern));
-            var registry = fluid ? BuiltInRegistries.FLUID : BuiltInRegistries.ITEM;
-            var tags = registry.getTagNames().map(t -> t.location().toString()).filter(matcher::matches).toList();
+            var tags = keyType.getTagNames().map(name -> name.location().toString()).filter(matcher::matches).toList();
             tagHint = text("tags", tags.size(), tags.isEmpty() ? "" : tags.getFirst()).getString();
-        } else if (!lastTag.equals(tagKey)) { lastTag = tagKey; tagHint = ""; }
+        }
+    }
+
+    private void drawEditor(GuiGraphics graphics) {
+        var row = selection();
+        if (row.isEmpty()) return;
+        String title = newRule ? "newCondition" : selected == 0 ? "root"
+                : editingLogic() ? "change" : tab.equals("logic") ? "combine" : "editCondition";
+        line(graphics, 153, 34, 124, text(title), INK_ACCENT, false);
+        if (scope.visible) {
+            line(graphics, 153, 78, 30, text("keyType"), ink, false);
+            line(graphics, 153, 118, 123, text("tagExample"), INK_MUTED, false);
+        } else if (path.visible) {
+            if (!value.visible) centered(graphics, 211, 100, 67, text("noValue"), INK_MUTED, false);
+            line(graphics, 153, 118, 123, text("keyPath"), INK_MUTED, false);
+        } else if (editingLogic()) {
+            centered(graphics, 152, 55, 125, logicTip(row.getString("kind")), ink, false);
+        } else if (logicButtons[0].visible) {
+            for (int index = 0; index < LOGIC.length; index++) {
+                int top = 103 + index * 18;
+                line(graphics, 154, top, 23, text(LOGIC[index]), INK_ACCENT, false);
+                line(graphics, 181, top, 97, logicTip(LOGIC[index]), ink, false);
+            }
+        } else if (selected == 0) {
+            centered(graphics, 152, 65, 125, text("rootFull"), ink, false);
+            centered(graphics, 152, 79, 125, text("rootGuide"), INK_MUTED, false);
+        }
+        if (remove.visible || cancel.visible) rule(graphics, 151, 159, 127);
+        if (remove.visible) line(graphics, 153, 170, 77, text("dragNode"), INK_MUTED, false);
     }
 
     @Override
     public void renderBackground(GuiGraphics g, int mx, int my, float t) {
         super.renderBackground(g, mx, my, t);
-        GuiSprite.COMMON_SEPARATOR_V.draw(g, x + 147, y + 48, 2, 134);
-        inset(g, 31, 166, 91, 16);
-        centered(g, 31, 170, 91,
-                Component.literal((1 + first / PAGE) + "/" + Math.max(1, (treeSize() + PAGE - 1) / PAGE) + " · ")
-                        .append(text("nodes", data.getInt("total"))),
-                ink, false);
+        GuiSprite.COMMON_SEPARATOR_V.draw(g, x + 147, y + 30, 2, 152);
+        drawEditor(g);
+        centered(g, 70, 34, 75, text("conditions", data.getInt("leaves")), INK_MUTED, false);
+        inset(g, 8, 166, 137, 16);
+        var summary = text("nodes", data.getInt("total")).copy();
+        if (scrollbar.visible) summary.append(" · ").append(text("treeRows", offset + 1, offset + rows.size()));
+        centered(g, 8, 170, 137, summary, ink, false);
 
         rule(g, 8, 185, panelWidth - 16);
-        boolean slotHover = !choosing && mx >= x + 8 && mx < x + 26 && my >= y + 190 && my < y + 208;
-        drawAe2Slot(g, x + 8, y + 190, slotHover, false);
-        if (!stack().isEmpty()) g.renderItem(stack(), x + 9, y + 191);
-
-        inset(g, 29, 190, 249, 18);
-        if (confirm) {
-            line(g, 34, 195, 240, text(data.getInt("matches") == data.getInt("total") || selected >= 0 ? "emptyRule" : "groupWarn"),
-                    INK_WARN, false);
-        } else if (!tagHint.isEmpty() && field.isFocused()) {
-            line(g, 34, 195, 240, Component.literal(tagHint), INK_ACCENT, false);
-        } else if (kind == 1 && field.isFocused()) {
-            line(g, 34, 195, 240, text("wild"), INK_MUTED, false);
-        } else if (!preview.isEmpty()) {
-            var result = text(preview).copy();
-            int color = switch (preview) {
-                case "allow" -> INK_GOOD;
-                case "reject", "invalid" -> INK_BAD;
-                default -> INK_MUTED;
-            };
-            if (data.contains("hit") && !preview.equals("invalid")) {
-                result.append(" · ").append(text(data.getBoolean("hit") ? "hit" : "miss"));
-            }
-            line(g, 34, 195, 240, result, color, false);
+        inset(g, 8, 189, 270, 16);
+        var slot = target();
+        drawAe2Slot(g, slot.getX(), slot.getY(), slot.contains(mx, my), sample != null);
+        if (sample != null) g.renderItem(sample.wrapForDisplayOrFilter(), slot.getX() + 1, slot.getY() + 1);
+        inset(g, 83, 209, 88, 16);
+        line(g, 87, 213, 80, sample == null ? text("emptySample") : sample.getDisplayName(), sample == null ? INK_MUTED : ink, false);
+        if (!takeId.visible && !pickPath.visible) centered(g, 174, 213, 104, text("sampleUse"), INK_MUTED, false);
+        var row = selection();
+        if (dragging) {
+            int position = my - y - TREE_TOP;
+            String drop = inTree(mx, my) && position / ROW_HEIGHT < rows.size() ? placement(rows.getCompound(position / ROW_HEIGHT), position % ROW_HEIGHT) : "";
+            line(g, 13, 193, 260, text(drop.isEmpty() ? "dragCancel" : "drop_" + drop), drop.isEmpty() ? INK_WARN : INK_GOOD, false);
+        } else if (confirm) {
+            line(g, 13, 193, 260, text(row.getBoolean("clears") ? "emptyRule" : "deleteBranch"), INK_WARN, false);
+        } else if (menu.invalid() || data.getBoolean("invalid")) {
+            line(g, 13, 193, 260, text("invalid"), INK_BAD, false);
+        } else if (row.getString("kind").equals("legacy") && mode == Mode.NODE) {
+            line(g, 13, 193, 260, text("legacyTip"), INK_WARN, false);
+        } else if (idField.visible) {
+            line(g, 13, 193, 260, tagHint.isEmpty() ? text("idHint") : Component.literal(tagHint), INK_ACCENT, false);
+        } else if (path.visible) {
+            line(g, 13, 193, 260, text("pathExample"), INK_ACCENT, false);
+        } else {
+            line(g, 13, 193, 260, text("ignoreEmpty"), INK_MUTED, false);
         }
     }
 
     @Override
-    public void render(GuiGraphics g, int mx, int my, float t) {
-        super.render(g, mx, my, t);
-        tree(g, mx, my);
-        if (choosing) drawSamples(g, mx, my);
-        else if (mx >= x + 8 && mx < x + 26 && my >= y + 190 && my < y + 208) {
-            var item = stack();
-            var lines = new ArrayList<Component>(3);
-            lines.add(tipTitle(item.isEmpty() ? text("pickSample") : item.getHoverName()));
-            if (preview.equals("allow")) lines.add(tipGood(text("allow")));
-            else if (preview.equals("reject")) lines.add(tipError(text("reject")));
-            lines.add(tipHint(text("pickSample")));
-            g.renderComponentTooltip(font, lines, mx, my);
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.render(graphics, mouseX, mouseY, partialTick);
+        tree(graphics, mouseX, mouseY);
+        if (target().contains(mouseX, mouseY)) {
+            var lines = new ArrayList<Component>();
+            if (sample != null) {
+                lines.add(tipTitle(sample.getDisplayName()));
+                lines.add(tipInfo(Component.literal(sample.getId().toString())));
+            }
+            lines.add(tipHint(text("markHelp")));
+            lines.add(tipHint(text("markHint")));
+            graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
         }
     }
 }

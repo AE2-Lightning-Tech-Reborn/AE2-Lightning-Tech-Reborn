@@ -1,6 +1,10 @@
 package com.moakiee.ae2lt.debug;
 
-import com.moakiee.ae2lt.menu.SmartFilterEditor;
+import com.moakiee.ae2lt.item.SmartFilterItem;
+import com.moakiee.ae2lt.item.SmartFilterTree;
+import com.moakiee.ae2lt.item.OverloadedFilterComponentItem.Rules;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 
 import appeng.api.config.*;
 import appeng.api.ids.AEComponents;
@@ -9,6 +13,7 @@ import appeng.api.networking.IGridNode;
 import appeng.api.networking.energy.IEnergySource;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.GenericStack;
 import appeng.api.storage.*;
 import appeng.api.storage.cells.ICellWorkbenchItem;
@@ -22,7 +27,9 @@ import com.moakiee.ae2lt.integration.ae2wtlib.*;
 import com.moakiee.ae2lt.logic.tianshu.terminal.*;
 import com.moakiee.ae2lt.logic.VacuumCollector;
 import com.moakiee.ae2lt.logic.VacuumArea;
+import com.moakiee.ae2lt.me.key.LightningKey;
 import com.moakiee.ae2lt.menu.*;
+import com.moakiee.ae2lt.menu.SmartFilterEditor.Edit;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModItems;
 import com.mojang.authlib.GameProfile;
@@ -216,6 +223,18 @@ public final class TianshuCraftingGameTests {
             menu.setCellConfigRow(18);
             menu.setFilter(marks.get(54).index, new ItemStack(Items.GOLD_INGOT));
             menu.setFilter(marks.get(0).index, new ItemStack(Items.DIRT));
+            var proxy = ((appeng.menu.slot.FakeSlot) marks.getFirst()).getInventory();
+            var before = cellStack.copy();
+            for (int index : new int[] { -1, proxy.size(), Integer.MAX_VALUE }) {
+                require(proxy.getStackInSlot(index).isEmpty() && proxy.getSlotLimit(index) == 0
+                        && !proxy.isItemValid(index, new ItemStack(Items.PAPER)), "out-of-range mark must be unavailable");
+                proxy.setItemDirect(index, new ItemStack(Items.PAPER));
+            }
+            proxy.setItemDirect(0, new ItemStack(Items.PAPER));
+            menu.setFilter(-1, new ItemStack(Items.PAPER));
+            menu.setFilter(menu.slots.size(), new ItemStack(Items.PAPER));
+            menu.setFilter(slot(menu, Ae2ltSlotSemantics.TIANSHU_CELL, 0).index, new ItemStack(Items.PAPER));
+            require(ItemStack.matches(before, menu.getCell()), "hidden, out-of-range and non-ghost writes are ignored");
             require(AEItemKey.of(Items.DIAMOND).equals(cell.getConfigInventory(cellStack).getKey(0))
                     && AEItemKey.of(Items.GOLD_INGOT).equals(cell.getConfigInventory(cellStack).getKey(54)),
                     "last page must preserve other marks and reject stale-page writes");
@@ -427,6 +446,61 @@ public final class TianshuCraftingGameTests {
     }
 
     @GameTest(template = "workstation_test", timeoutTicks = 100)
+    public static void smartComponentScope(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var player = player(level, "FilterScope");
+        var filter = new ItemStack(ModItems.SMART_FILTER.get());
+        filter.set(DataComponents.CUSTOM_NAME, Component.literal("Filter A"));
+        var component = com.moakiee.ae2lt.registry.ModDataComponents.SMART_FILTER.get();
+        var original = filter.copy();
+        player.getInventory().setItem(0, filter);
+        var hand = new SmartFilterMenu(8, player.getInventory(), new SmartFilterMenu.Host(
+                ModItems.SMART_FILTER.get(), player, MenuLocators.forInventorySlot(0)));
+        player.containerMenu = hand;
+        hand.smart(Edit.page(hand.revision(), 0, 0, "", false, "", 1));
+        require(ItemStack.matches(filter, original), "requesting rows is read only");
+        hand.smart(Edit.condition(hand.revision(), "add", 0, "nbt", "", "components.minecraft:damage", "number", "12"));
+        var withoutRules = filter.copy();
+        withoutRules.remove(component);
+        require(filter.has(component) && ItemStack.matches(withoutRules, original) && player.getInventory().getItem(0) == filter,
+                "hand edits only update smart_filter in place");
+        var replacement = original.copy();
+        player.getInventory().setItem(0, replacement);
+        hand.smart(Edit.node(hand.revision(), "add", 0, "and"));
+        require(ItemStack.matches(replacement, original), "hand edit stays bound to the original filter");
+        hand.removed(player);
+        player.containerMenu = player.inventoryMenu;
+        var host = new TestHost(level, helper.absolutePos(BlockPos.ZERO));
+        var terminal = menu(player, host);
+        terminal.setWorkPage(TianshuWorkPage.STONECUTTING);
+        slot(terminal, Ae2ltSlotSemantics.TIANSHU_STONECUTTING, 0).set(new ItemStack(Items.STONE, 3));
+        terminal.setWorkPage(TianshuWorkPage.CELL);
+        slot(terminal, Ae2ltSlotSemantics.TIANSHU_CELL, 0).set(original.copy());
+        terminal.broadcastChanges();
+        var previous = host.workstations.read();
+        int revision = terminal.smartRevision;
+        terminal.smart(Edit.condition(revision, "add", 0, "id", AEKeyType.items().getId().toString(), "minecraft:paper", "", "extra"));
+        require(terminal.smartRevision == revision && previous.equals(host.workstations.read()), "noncanonical edit is rejected");
+        terminal.smart(Edit.node(revision, "add", 0, "or"));
+        var after = host.workstations.read();
+        previous.getCompound("cellWorkbench").remove("cell");
+        after.getCompound("cellWorkbench").remove("cell");
+        withoutRules = terminal.getCell().copy();
+        withoutRules.remove(component);
+        require(terminal.getCell().has(component) && ItemStack.matches(original, withoutRules) && previous.equals(after),
+                "terminal edit preserves other components, workstations and quantities");
+        var observer = player(level, "FilterView");
+        var other = menu(observer, host);
+        require(ItemStack.matches(terminal.getCell(), other.getCell()), "shared host retains the edited filter");
+        other.removed(observer);
+        observer.containerMenu = observer.inventoryMenu;
+        terminal.removed(player);
+        player.containerMenu = player.inventoryMenu;
+        passed("smart edits only affect the active smart_filter component");
+        helper.succeed();
+    }
+
+    @GameTest(template = "workstation_test", timeoutTicks = 100)
     public static void smartAndExperience(GameTestHelper helper) {
         var level = helper.getLevel();
         var reg = level.registryAccess();
@@ -440,8 +514,8 @@ public final class TianshuCraftingGameTests {
         menu.broadcastChanges();
         var component = ModItems.SMART_FILTER.get();
         for (int i=0; i<65; i++) {
-            menu.smart(new SmartFilterEditor.Edit(menu.smartRevision,"add",-1,0,0,"id",false,
-                    i==64?"minecraft:iron_?ng*":"minecraft:stone","",""));
+            if (i == 1) menu.smart(Edit.node(menu.smartRevision,"wrap",1,"or"));
+            menu.smart(Edit.condition(menu.smartRevision,"add",i == 0 ? 0 : 1,"id",AEKeyType.items().getId().toString(),i==64?"minecraft:iron_?ng*":"minecraft:stone","",""));
         }
         var rules = component.compile(menu.getCell(),reg);
         require(rules.matcher().test(appeng.api.stacks.AEItemKey.of(Items.IRON_INGOT)), "item 65 must be matched");
@@ -449,20 +523,29 @@ public final class TianshuCraftingGameTests {
         var xp = com.moakiee.ae2lt.registry.LiquidExperience.key();
         require(xp.getFluid().is(net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.FLUID,
                 net.minecraft.resources.ResourceLocation.parse("c:experience"))), "experience tag");
-        menu.smart(new SmartFilterEditor.Edit(menu.smartRevision,"add",-1,1,0,"tag",true,
-                "#c:experience","",""));
+        menu.smart(Edit.condition(menu.smartRevision,"add",1,"id",AEKeyType.fluids().getId().toString(),"#c:experience","",""));
         require(component.compile(menu.getCell(),reg).matcher().test(xp),"fluid tag");
         var saved = ItemStack.parseOptional(reg, (net.minecraft.nbt.CompoundTag)menu.getCell().save(reg));
         require(component.compile(saved,reg).matcher().test(xp), "saved filter");
         int revision = menu.smartRevision;
-        menu.smart(new SmartFilterEditor.Edit(revision,"page",63,0,0,"",false,"","",""));
-        require(menu.page().contains("index:64") && !menu.page().contains("index:62"), "only requested page");
-        menu.smart(new SmartFilterEditor.Edit(revision,"remove",64,0,0,"",false,"","",""));
-        menu.smart(new SmartFilterEditor.Edit(revision,"remove",64,0,0,"",false,"","",""));
+        for (int start : new int[]{0, 1, 2, 59, 60, 61, 63}) {
+            menu.smart(Edit.page(revision, 0, start, "", false, "", start + 1));
+            var window = parseTag(menu.page());
+            int first = Math.min(start, 61);
+            var rows = window.getList("rows", 10);
+            require(window.getInt("offset") == first && rows.size() == 7 && rows.getCompound(0).getInt("index") == first
+                    && rows.getCompound(6).getInt("index") == first + 6, "tree scrolls by rows and clamps to the last full window");
+        }
+        menu.smart(Edit.page(revision, 62, 60, "focus", false, "", 80));
+        require(parseTag(menu.page()).getInt("offset") == 60, "visible selection keeps scroll position");
+        menu.smart(Edit.page(revision, 45, 1, "focus", false, "", 81));
+        require(parseTag(menu.page()).getInt("offset") == 39, "off-screen selection scrolls only enough to reveal it");
+        menu.smart(Edit.node(revision,"remove",66,""));
+        menu.smart(Edit.node(revision,"remove",66,""));
         require(component.compile(menu.getCell(),reg).matcher().test(xp), "replayed delete ignored");
         cell.set(new ItemStack(ModItems.SMART_FILTER.get()));
         menu.broadcastChanges();
-        menu.smart(new SmartFilterEditor.Edit(revision+1,"add",0,0,0,"id",false,"minecraft:stick","",""));
+        menu.smart(Edit.condition(revision+1,"add",0,"id",AEKeyType.items().getId().toString(),"minecraft:stick","",""));
         require(!menu.getCell().has(com.moakiee.ae2lt.registry.ModDataComponents.SMART_FILTER.get()), "replacement rejects old edit");
         menu.removed(player);
         player.containerMenu = player.inventoryMenu;
@@ -538,7 +621,7 @@ public final class TianshuCraftingGameTests {
     }
 
     @GameTest(template = "workstation_test", timeoutTicks = 100)
-    public static void smartGroupsAndVariants(GameTestHelper h) {
+    public static void smartTreeAndVariants(GameTestHelper h) {
         var level = h.getLevel();
         var reg = level.registryAccess();
         var p = player(level, "FilterTree");
@@ -547,15 +630,14 @@ public final class TianshuCraftingGameTests {
         slot(menu,Ae2ltSlotSemantics.TIANSHU_CELL,0).set(new ItemStack(ModItems.SMART_FILTER.get()));
         menu.broadcastChanges();
         var sample = new ItemStack(Items.IRON_SWORD);
-        var name = net.minecraft.core.component.DataComponents.CUSTOM_NAME;
-        sample.set(name,Component.literal("A").withStyle(net.minecraft.ChatFormatting.BLUE));
-        p.getInventory().setItem(9,sample);
+        sample.setDamageValue(5);
         var smart = ModItems.SMART_FILTER.get();
-        menu.smart(new SmartFilterEditor.Edit(menu.smartRevision,"add",-1,0,9,"tag",false,"#minecraft:swords","",""));
-        menu.smart(new SmartFilterEditor.Edit(menu.smartRevision,"and",-1,0,9,"",false,"","",""));
-        menu.smart(new SmartFilterEditor.Edit(menu.smartRevision,"add",-1,0,9,"component",false,"minecraft:custom_name","same",""));
-        menu.smart(new SmartFilterEditor.Edit(menu.smartRevision,"add",-1,1,9,"nbt",false,"a\\.b[0].n","range","1..3"));
-        require(!menu.invalid() && menu.smartRevision >= 4,"tree edit accepted");
+        menu.smart(Edit.condition(menu.smartRevision,"add",0,"id",AEKeyType.items().getId().toString(),"#minecraft:swords","",""));
+        menu.smart(Edit.node(menu.smartRevision,"wrap",1,"and"));
+        menu.smart(Edit.condition(menu.smartRevision,"add",1,"nbt","","components.minecraft:damage","number","5"));
+        menu.smart(Edit.node(menu.smartRevision,"wrap",1,"or"));
+        menu.smart(Edit.condition(menu.smartRevision,"add",1,"nbt","","components.minecraft:custom_data.a\\.b[0].n","range","1..3"));
+        require(!menu.invalid() && menu.smartRevision >= 5,"tree edit accepted");
         var predicate = smart.compile(menu.getCell(),reg).matcher();
         var custom = new net.minecraft.nbt.CompoundTag();
         var list = new net.minecraft.nbt.ListTag();
@@ -565,11 +647,11 @@ public final class TianshuCraftingGameTests {
         custom.put("a.b",list);
         var stack = sample.copy();
         var key = appeng.api.stacks.AEItemKey.of(stack);
-        require(predicate.test(key),"named sword");
-        stack.set(name,Component.literal("A").withStyle(net.minecraft.ChatFormatting.RED));
-        require(!predicate.test(appeng.api.stacks.AEItemKey.of(stack)),"same text, different style");
-        stack.remove(name);
-        require(!predicate.test(appeng.api.stacks.AEItemKey.of(stack)),"name removed");
+        require(predicate.test(key),"sword with matching damage");
+        stack.setDamageValue(6);
+        require(!predicate.test(AEItemKey.of(stack)),"same sword, different damage");
+        stack.setDamageValue(0);
+        require(!predicate.test(AEItemKey.of(stack)),"undamaged sword");
         stack.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(custom));
         require(predicate.test(appeng.api.stacks.AEItemKey.of(stack)),"escaped key, list and numeric range");
         value.putInt("n",4);
@@ -590,48 +672,229 @@ public final class TianshuCraftingGameTests {
         require(accepted == 13824,"positive and negative caches");
         System.out.println("FILTER_TREE_27648_NS="+(System.nanoTime()-start));
         int revision=menu.smartRevision;
-        menu.smart(new SmartFilterEditor.Edit(revision,"page",0,0,9,"",false,"custom_name","",""));
-        require(menu.page().contains("index:1") && !menu.page().contains("index:0")
-                && menu.page().contains("hit:1b") && menu.page().contains("allow:1b"),"search does not narrow preview");
-        menu.smart(new SmartFilterEditor.Edit(revision,"page",0,0,9,"",false,"fluid","",""));
+        menu.smart(Edit.page(revision,0,0,"",false,"damage",1));
+        require(menu.page().contains("index:4") && menu.page().contains("index:2") && !menu.page().contains("index:3")
+                && !menu.page().contains("hit:") && !menu.page().contains("allow:"),"search returns just the path");
+        menu.smart(Edit.page(revision,0,0,"",false,"keyType",2));
         require(menu.page().contains("matches:0") && !menu.page().contains("index:0"),
                 "search must not match SNBT structural field names: " + menu.page());
-        // Component string operator matches Component values (such as custom_name) regardless of style,
-        // and NBT array indexing works on IntArrayTag as well as ListTag.
-        menu.smart(new SmartFilterEditor.Edit(menu.smartRevision,"add",-1,2,9,"component",false,"minecraft:custom_name","string","A"));
-        menu.smart(new SmartFilterEditor.Edit(menu.smartRevision,"add",-1,2,9,"nbt",false,"nums[1]","gt","40"));
-        require(!menu.invalid(), "component string and int-array nbt rules accepted");
+        menu.smart(Edit.condition(menu.smartRevision,"add",1,"nbt","","id","string","minecraft:paper"));
+        menu.smart(Edit.condition(menu.smartRevision,"add",1,"nbt","","components.minecraft:custom_data.nums[1]","gt","40"));
+        require(!menu.invalid(), "string and int-array nbt rules accepted");
         var extendedPred = smart.compile(menu.getCell(), reg).matcher();
-        var redNamed = sample.copy();
-        redNamed.set(name, Component.literal("A").withStyle(net.minecraft.ChatFormatting.RED));
-        require(extendedPred.test(appeng.api.stacks.AEItemKey.of(redNamed)),
-                "component string op matches custom_name plain text across styles");
-        var otherNamed = sample.copy();
-        otherNamed.set(name, Component.literal("B"));
-        require(!extendedPred.test(appeng.api.stacks.AEItemKey.of(otherNamed)),
-                "component string op rejects non-matching custom_name");
-        var arrTag = new net.minecraft.nbt.CompoundTag();
+        require(extendedPred.test(AEItemKey.of(Items.PAPER)) && !extendedPred.test(AEItemKey.of(Items.STICK)),
+                "root string comparison");
+        var arrTag = new CompoundTag();
         arrTag.putIntArray("nums", new int[]{10, 42});
-        otherNamed.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.of(arrTag));
-        require(extendedPred.test(appeng.api.stacks.AEItemKey.of(otherNamed)),
-                "int-array index path matches numeric comparison");
-        menu.smart(new SmartFilterEditor.Edit(menu.smartRevision,"removeGroup",-1,2,9,"",false,"","",""));
+        stack.set(DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.of(arrTag));
+        require(extendedPred.test(AEItemKey.of(stack)), "int-array index path matches numeric comparison");
+        menu.smart(Edit.node(menu.smartRevision,"remove",7,""));
+        menu.smart(Edit.node(menu.smartRevision,"remove",6,""));
         revision=menu.smartRevision;
-        menu.smart(new SmartFilterEditor.Edit(revision,"page",0,1,9,"",true,"","",""));
-        require(menu.page().contains("index:2") && menu.page().contains("hit:0b")
-                && menu.page().contains("allow:1b"),"group and whole-tree results");
-        menu.smart(new SmartFilterEditor.Edit(revision,"add",-1,0,9,"nbt",false,"a[-1]","exists",""));
+        menu.smart(Edit.page(revision,5,0,"",true,"",3));
+        require(menu.page().contains("index:5") && menu.page().indexOf("index:5") < menu.page().indexOf("index:2"),
+                "reverse order preserves indices");
+        menu.smart(Edit.page(revision,2,0,"fold",false,"",4));
+        require(menu.page().contains("matches:4") && !menu.page().contains("index:3")
+                && smart.compile(menu.getCell(),reg).matcher().test(key),"fold keeps evaluation intact");
+        menu.smart(Edit.page(revision,2,0,"",false,"damage",5));
+        require(menu.page().contains("index:4"),"search reveals collapsed ancestor path");
+        menu.smart(Edit.condition(revision,"add",1,"nbt","","a[-1]","exists",""));
         require(menu.invalid() && menu.smartRevision==revision,"invalid path preserves snapshot");
-        menu.smart(new SmartFilterEditor.Edit(revision,"remove",2,0,9,"",false,"","",""));
-        require(menu.invalid() && menu.smartRevision==revision,"wrong group cannot delete row");
-        menu.smart(new SmartFilterEditor.Edit(revision,"inverse",-1,0,9,"",false,"","",""));
-        require(!smart.compile(menu.getCell(),reg).matcher().test(key),"inverse only at root");
-        menu.smart(new SmartFilterEditor.Edit(menu.smartRevision,"removeGroup",-1,0,9,"",false,"","",""));
-        menu.smart(new SmartFilterEditor.Edit(menu.smartRevision,"removeGroup",-1,1,9,"",false,"","",""));
-        require(smart.compile(menu.getCell(),reg)==com.moakiee.ae2lt.item.OverloadedFilterComponentItem.Rules.ALL,
-                "empty tree ignores inversion");
+        menu.smart(Edit.condition(revision,"add",0,"id",AEKeyType.items().getId().toString(),"minecraft:*","",""));
+        require(menu.invalid() && menu.smartRevision==revision,"root has at most one child");
+        menu.smart(Edit.condition(revision,"add",3,"id",AEKeyType.items().getId().toString(),"minecraft:*","",""));
+        require(menu.invalid() && menu.smartRevision==revision,"leaf cannot have children");
+        menu.smart(Edit.node(revision,"replace",2,"not"));
+        require(menu.invalid() && menu.smartRevision==revision,"cannot negate two children");
+        menu.smart(Edit.node(revision,"wrap",4,"not"));
+        var nested = smart.compile(menu.getCell(),reg).matcher();
+        require(!nested.test(key) && nested.test(AEItemKey.of(Items.IRON_SWORD))
+                && !nested.test(AEItemKey.of(Items.PAPER)), "OR(AND(sword, NOT(damage = 5)), nbt)");
+        revision=menu.smartRevision;
+        menu.smart(Edit.condition(revision,"add",4,"id",AEKeyType.items().getId().toString(),"minecraft:*","",""));
+        require(menu.invalid() && menu.smartRevision==revision,"NOT only has one child");
+        menu.smart(Edit.node(revision,"wrap",5,"or"));
+        menu.smart(Edit.condition(menu.smartRevision,"add",5,"id",AEKeyType.items().getId().toString(),"minecraft:iron_sword","",""));
+        require(!smart.compile(menu.getCell(),reg).matcher().test(AEItemKey.of(Items.IRON_SWORD)),
+                "nested OR under a local NOT");
+        menu.smart(Edit.node(menu.smartRevision,"replace",5,"and"));
+        require(smart.compile(menu.getCell(),reg).matcher().test(AEItemKey.of(Items.IRON_SWORD)),
+                "changing operator keeps both children");
+        menu.smart(Edit.node(menu.smartRevision,"unwrap",4,""));
+        require(smart.compile(menu.getCell(),reg).matcher().test(key),"unwrap retains subtree");
+        menu.smart(Edit.node(menu.smartRevision,"remove",1,""));
+        require(smart.compile(menu.getCell(),reg)==Rules.ALL, "empty root allows all");
+        revision = menu.smartRevision;
+        menu.smart(Edit.condition(revision,"add",0,"sample","","minecraft:stone","",""));
+        require(menu.invalid() && menu.smartRevision == revision,"samples are input helpers, not standalone conditions");
+        menu.smart(Edit.condition(revision,"add",0,"id","unknown:missing","minecraft:*","",""));
+        require(menu.invalid() && menu.smartRevision == revision,"unregistered key type rejected");
+        menu.smart(Edit.condition(revision,"add",0,"id",AEKeyType.items().getId().toString(),"#","",""));
+        require(menu.invalid() && menu.smartRevision == revision,"empty tag rejected");
+        menu.smart(Edit.condition(revision,"add",0,"id",LightningKey.TYPE_ID.toString(),LightningKey.HIGH_VOLTAGE.getId().toString(),"",""));
+        var lightning = smart.compile(menu.getCell(),reg).matcher();
+        require(!menu.invalid() && lightning.test(LightningKey.HIGH_VOLTAGE) && !lightning.test(LightningKey.EXTREME_HIGH_VOLTAGE),
+                "custom key type and id");
+        menu.smart(Edit.condition(menu.smartRevision,"replace",1,"nbt","","tier","string","extreme_high_voltage"));
+        var tier = smart.compile(menu.getCell(),reg).matcher();
+        require(!tier.test(LightningKey.HIGH_VOLTAGE) && tier.test(LightningKey.EXTREME_HIGH_VOLTAGE)
+                && !tier.test(key), "custom key NBT");
+        passed("smart filter recursive operators, key types, NBT, search and edit validation");
         menu.removed(p);
         p.containerMenu=p.inventoryMenu;
+        h.succeed();
+    }
+
+    @GameTest(template = "workstation_test", timeoutTicks = 100)
+    public static void smartEmptyBranches(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var registries = level.registryAccess();
+        var player = player(level, "EmptyBranches");
+        var menu = menu(player, new TestHost(level, helper.absolutePos(BlockPos.ZERO)));
+        menu.setWorkPage(TianshuWorkPage.CELL);
+        var smart = ModItems.SMART_FILTER.get();
+        slot(menu, Ae2ltSlotSemantics.TIANSHU_CELL, 0).set(new ItemStack(smart));
+        menu.broadcastChanges();
+        var paper = AEItemKey.of(Items.PAPER);
+        var stick = AEItemKey.of(Items.STICK);
+        String items = AEKeyType.items().getId().toString();
+        menu.smart(Edit.node(menu.smartRevision, "add", 0, "or"));
+        menu.smart(Edit.condition(menu.smartRevision, "add", 1, "id", items, "minecraft:paper", "", ""));
+        menu.smart(Edit.node(menu.smartRevision, "add", 1, "and"));
+        var disjunction = smart.compile(menu.getCell(), registries).matcher();
+        require(!menu.invalid() && disjunction.test(paper) && !disjunction.test(stick), "OR ignores empty AND");
+        menu.smart(Edit.node(menu.smartRevision, "replace", 1, "and"));
+        menu.smart(Edit.node(menu.smartRevision, "replace", 3, "or"));
+        var conjunction = smart.compile(menu.getCell(), registries).matcher();
+        require(!menu.invalid() && conjunction.test(paper) && !conjunction.test(stick), "AND ignores empty OR");
+        menu.smart(Edit.node(menu.smartRevision, "wrap", 3, "not"));
+        menu.smart(Edit.node(menu.smartRevision, "add", 4, "not"));
+        var nested = smart.compile(menu.getCell(), registries).matcher();
+        require(!menu.invalid() && nested.test(paper) && !nested.test(stick), "nested empty NOT is not inverted");
+        menu.smart(Edit.condition(menu.smartRevision, "add", 5, "id", items, "minecraft:stick", "", ""));
+        var active = smart.compile(menu.getCell(), registries).matcher();
+        require(!menu.invalid() && !active.test(paper) && !active.test(stick), "first leaf activates all its ancestors");
+        menu.smart(Edit.node(menu.smartRevision, "remove", 6, ""));
+        menu.smart(Edit.page(menu.smartRevision, 0, 0, "follow", false, "", 1));
+        require(menu.page().contains("selected:5") && menu.page().contains("total:5") && menu.page().contains("empty:1b")
+                && smart.compile(menu.getCell(), registries).matcher().test(paper), "removing last leaf keeps empty NOT selected");
+        menu.smart(Edit.node(menu.smartRevision, "remove", 2, ""));
+        var saved = ItemStack.parseOptional(registries, (CompoundTag) menu.getCell().save(registries));
+        require(SmartFilterTree.read(SmartFilterItem.document(saved)).nodes.size() == 5
+                && smart.compile(saved, registries) == Rules.ALL, "entire empty subtree persists and allows all");
+        menu.removed(player);
+        player.containerMenu = player.inventoryMenu;
+        passed("empty and nested logic branches do not participate in filtering");
+        helper.succeed();
+    }
+
+    @GameTest(template = "workstation_test", timeoutTicks = 100)
+    public static void smartTreeMoves(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var access = level.registryAccess();
+        var player = player(level, "SmartMoves");
+        var menu = menu(player, new TestHost(level, helper.absolutePos(BlockPos.ZERO)));
+        menu.setWorkPage(TianshuWorkPage.CELL);
+        var smart = ModItems.SMART_FILTER.get();
+        slot(menu, Ae2ltSlotSemantics.TIANSHU_CELL, 0).set(new ItemStack(smart));
+        menu.broadcastChanges();
+        var paper = AEItemKey.of(Items.PAPER);
+        var stick = AEItemKey.of(Items.STICK);
+        menu.smart(Edit.node(menu.smartRevision, "add", 0, "or"));
+        menu.smart(Edit.node(menu.smartRevision, "add", 1, "and"));
+        menu.smart(Edit.condition(menu.smartRevision, "add", 2, "id", AEKeyType.items().getId().toString(), "minecraft:paper", "", ""));
+        menu.smart(Edit.node(menu.smartRevision, "add", 1, "not"));
+        menu.smart(Edit.page(menu.smartRevision, 0, 0, "", false, "", 1));
+        var rows = parseTag(menu.page()).getList("rows", 10);
+        require(rows.size() == 5 && rows.getCompound(3).getInt("guides") == 2 && rows.getCompound(4).getInt("guides") == 0,
+                "continued line for sibling of parent, elbow for final sibling");
+        menu.smart(Edit.page(menu.smartRevision, 0, 0, "", false, "paper", 2));
+        require(parseTag(menu.page()).getList("rows", 10).getCompound(3).getInt("guides") == 0, "search hides unmatched guides");
+        menu.smart(Edit.page(menu.smartRevision, 0, 0, "", true, "", 3));
+        rows = parseTag(menu.page()).getList("rows", 10);
+        require(rows.getCompound(2).getInt("index") == 4 && rows.getCompound(2).getInt("guides") == 2,
+                "reversing order updates guides");
+        menu.smart(Edit.move(menu.smartRevision, 3, 4, "inside"));
+        var negated = smart.compile(menu.getCell(), access).matcher();
+        require(!menu.invalid() && !negated.test(paper) && negated.test(stick), "move condition into empty NOT");
+        int revision = menu.smartRevision;
+        var snapshot = SmartFilterItem.document(menu.getCell());
+        for (var invalid : List.of(Edit.move(revision, 3, 4, "after"), Edit.move(revision, 2, 3, "inside"),
+                Edit.move(revision, 0, 2, "inside"), Edit.move(revision, 2, 1, "before"),
+                Edit.move(revision, 1, 2, "inside"), Edit.move(revision, 2, 400, "after"))) {
+            menu.smart(invalid);
+            require(menu.invalid() && revision == menu.smartRevision && snapshot.equals(SmartFilterItem.document(menu.getCell())),
+                    "invalid drag must not mutate tree " + invalid);
+        }
+        menu.smart(Edit.move(revision, 3, 2, "before"));
+        var moved = SmartFilterTree.read(SmartFilterItem.document(menu.getCell()));
+        require(moved.nodes.get(2).kind.equals("not") && moved.nodes.get(3).parent == moved.nodes.get(2), "move whole subtree");
+        menu.smart(Edit.move(menu.smartRevision, 3, 4, "after"));
+        var restored = smart.compile(menu.getCell(), access).matcher();
+        require(restored.test(paper) && !restored.test(stick), "drag out of NOT keeps ignored empty ancestor");
+        menu.removed(player);
+        player.containerMenu = player.inventoryMenu;
+        passed("smart filter guide lines and tree moves");
+        helper.succeed();
+    }
+
+    @GameTest(template = "workstation_test", timeoutTicks = 100)
+    public static void smartLegacyAndCorruption(GameTestHelper h) {
+        var level = h.getLevel();
+        var reg = level.registryAccess();
+        var old = new CompoundTag();
+        var rows = new ListTag();
+        old.putInt("version", 1);
+        old.putBoolean("inverse", true);
+        old.putBoolean("and7", true);
+        old.putString("fuzzy", "IGNORE_ALL");
+        old.put("rules", rows);
+        for (var field : List.of("minecraft:iron_*", "minecraft:bone", "minecraft:*_sword")) {
+            var row = new CompoundTag();
+            row.putInt("group", field.endsWith("bone") ? 2 : 7);
+            row.putString("kind", "id");
+            row.putString("field", field);
+            rows.add(row);
+        }
+        var p = player(level, "LegacyTree");
+        var menu = menu(p, new TestHost(level,h.absolutePos(BlockPos.ZERO)));
+        menu.setWorkPage(TianshuWorkPage.CELL);
+        var stack = new ItemStack(ModItems.SMART_FILTER.get());
+        stack.set(com.moakiee.ae2lt.registry.ModDataComponents.SMART_FILTER.get(),
+                net.minecraft.world.item.component.CustomData.of(old));
+        slot(menu,Ae2ltSlotSemantics.TIANSHU_CELL,0).set(stack);
+        menu.broadcastChanges();
+        menu.smart(Edit.page(menu.smartRevision,0,0,"",false,"",1));
+        require(SmartFilterItem.document(menu.getCell()).equals(old),"opening legacy filter never rewrites it");
+        menu.smart(Edit.condition(menu.smartRevision,"replace",6,"id",AEKeyType.items().getId().toString(),"minecraft:bone","",""));
+        var doc = SmartFilterItem.document(menu.getCell());
+        require(!menu.invalid() && doc.getInt("version")==2 && doc.getString("fuzzy").equals("IGNORE_ALL"),
+                "first successful edit upgrades legacy filter");
+        for (var data : List.of(old,doc)) {
+            var test = SmartFilterItem.compile(data,reg).matcher();
+            require(!test.test(AEItemKey.of(Items.IRON_SWORD)) && !test.test(AEItemKey.of(Items.BONE))
+                    && test.test(AEItemKey.of(Items.IRON_INGOT)) && test.test(AEItemKey.of(Items.STONE_SWORD)),
+                    "legacy NOT((iron AND sword) OR bone)");
+        }
+        var bad = doc.copy();
+        bad.getList("rules",10).getCompound(3).putString("field","INVALID");
+        require(SmartFilterItem.compile(bad,reg)==Rules.INVALID,"invalid child cannot be inverted");
+        bad = doc.copy();
+        bad.getList("rules",10).getCompound(5).putByte("depth",(byte)1);
+        require(SmartFilterItem.compile(bad,reg)==Rules.INVALID,"multiple roots rejected");
+        bad = doc.copy();
+        bad.getList("rules",10).getCompound(1).putByte("depth",(byte)4);
+        require(SmartFilterItem.compile(bad,reg)==Rules.INVALID,"orphan rejected");
+        for (int i = 4; i < SmartFilterTree.MAX_DEPTH; i++)
+            menu.smart(Edit.node(menu.smartRevision,"wrap",1,"not"));
+        require(!menu.invalid(),"depth limit inclusive");
+        int revision = menu.smartRevision;
+        menu.smart(Edit.node(revision,"wrap",1,"not"));
+        require(menu.invalid() && menu.smartRevision==revision,"depth overflow rejected before save");
+        menu.removed(p);
+        p.containerMenu=p.inventoryMenu;
+        passed("smart filter legacy conversion, corruption and depth limits");
         h.succeed();
     }
 
@@ -693,6 +956,14 @@ public final class TianshuCraftingGameTests {
             } finally { net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(veto); }
             store.fluid=0;
             store.items=20;
+            var emptyFilter = new ItemStack(ModItems.SMART_FILTER.get());
+            var emptyTree = SmartFilterTree.read(SmartFilterItem.document(emptyFilter));
+            emptyTree.root.children.add(new SmartFilterTree.Node("not"));
+            emptyFilter.set(com.moakiee.ae2lt.registry.ModDataComponents.SMART_FILTER.get(),
+                    net.minecraft.world.item.component.CustomData.of(emptyTree.write()));
+            player.getInventory().setItem(9, emptyFilter);
+            PersonalSupply.edit(a, new PersonalSupply.Edit("item", 9, 0, 0, 0, 0, 0, 0), 0);
+            require(!parseTag(PersonalSupply.summary(a, -1)).getBoolean("bulk"), "empty branches cannot enable bulk import");
             player.getInventory().setItem(9,new ItemStack(Items.TORCH,28));
             PersonalSupply.edit(a,new PersonalSupply.Edit("item",9,32,64,80,19,0,0),0);
             PersonalSupply.edit(a,new PersonalSupply.Edit("once",0,0,0,0,0,0,1),0);

@@ -341,11 +341,12 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
             var entry=repo.getEntry();
             var key=entry.getWhat();
             if (key==null || entry.getSerial()<0) return true;
-            menu.sampleSerial(entry.getSerial());
-            if (menu.workPage==TianshuWorkPage.CELL && menu.getCell().getItem() instanceof com.moakiee.ae2lt.item.SmartFilterItem)
-                getMinecraft().pushGuiLayer(new SmartFilterPanel(menu,key));
-            else if (key instanceof appeng.api.stacks.AEItemKey item)
+            if (menu.workPage == TianshuWorkPage.CELL && menu.getCell().getItem() instanceof com.moakiee.ae2lt.item.SmartFilterItem) {
+                getMinecraft().pushGuiLayer(new SmartFilterPanel(menu));
+            } else if (key instanceof appeng.api.stacks.AEItemKey item) {
+                menu.sampleSerial(entry.getSerial());
                 getMinecraft().pushGuiLayer(new SupplyPanel(menu,item));
+            }
             return true;
         }
         if (handleMaintenanceClick(button)) return true;

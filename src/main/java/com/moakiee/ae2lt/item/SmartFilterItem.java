@@ -5,6 +5,7 @@ import appeng.api.stacks.*;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.moakiee.ae2lt.item.OverloadedFilterComponentItem.Rules;
+import com.moakiee.ae2lt.item.SmartFilterTree.Node;
 import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.thunderbolt.core.util.FastWildcardMatcher;
 import java.util.*;
@@ -46,27 +47,18 @@ public final class SmartFilterItem extends Item implements ImportFilter, appeng.
     public void appendHoverText(ItemStack stack, TooltipContext context,
                                 List<net.minecraft.network.chat.Component> tooltip,
                                 net.minecraft.world.item.TooltipFlag flag) {
-        var doc = document(stack);
-        if (doc.getInt("version") != 1 || !(doc.get("rules") instanceof ListTag rules)) {
+        try {
+            var tree = SmartFilterTree.read(document(stack));
+            if (tree.leaves == 0) {
+                tooltip.add(net.minecraft.network.chat.Component.translatable("ae2lt.panel.allowAll")
+                        .withStyle(net.minecraft.ChatFormatting.AQUA));
+            } else {
+                tooltip.add(net.minecraft.network.chat.Component.translatable("ae2lt.panel.ruleSummary",
+                        tree.nodes.size() - 1, tree.leaves).withStyle(net.minecraft.ChatFormatting.GREEN));
+            }
+        } catch (IllegalArgumentException invalid) {
             tooltip.add(net.minecraft.network.chat.Component.translatable("ae2lt.panel.invalid")
                     .withStyle(net.minecraft.ChatFormatting.RED));
-        } else if (rules.isEmpty()) {
-            tooltip.add(net.minecraft.network.chat.Component.translatable("ae2lt.panel.allowAll")
-                    .withStyle(net.minecraft.ChatFormatting.AQUA));
-        } else {
-            var groups = new HashSet<Integer>();
-            for (var entry : rules) if (entry instanceof CompoundTag row) groups.add(row.getInt("group"));
-            tooltip.add(net.minecraft.network.chat.Component.translatable("ae2lt.panel.ruleSummary", groups.size(), rules.size())
-                    .withStyle(net.minecraft.ChatFormatting.GREEN));
-            boolean inverse = doc.getBoolean("inverse");
-            String fuzzy = doc.getString("fuzzy");
-            var match = fuzzy.isEmpty() ? net.minecraft.network.chat.Component.translatable("ae2lt.panel.exact")
-                    : fuzzy.equals("IGNORE_ALL") ? net.minecraft.network.chat.Component.translatable("ae2lt.panel.allDamage")
-                    : net.minecraft.network.chat.Component.literal("≈ " + fuzzy.replace("PERCENT_", "") + "%");
-            tooltip.add(net.minecraft.network.chat.Component.translatable("ae2lt.panel.inverse")
-                    .append(": ").append(net.minecraft.network.chat.Component.translatable(inverse ? "ae2lt.panel.on" : "ae2lt.panel.off"))
-                    .append(" · ").append(match)
-                    .withStyle(inverse ? net.minecraft.ChatFormatting.GOLD : net.minecraft.ChatFormatting.GRAY));
         }
         tooltip.add(net.minecraft.network.chat.Component.translatable("ae2lt.panel.clickRight")
                 .append(" · ").append(net.minecraft.network.chat.Component.translatable("ae2lt.panel.openFilter"))
@@ -77,7 +69,7 @@ public final class SmartFilterItem extends Item implements ImportFilter, appeng.
         var data = stack.get(ModDataComponents.SMART_FILTER.get());
         if (data != null) return data.copyTag();
         var empty = new CompoundTag();
-        empty.putInt("version", 1);
+        empty.putInt("version", 2);
         empty.put("rules", new ListTag());
         return empty;
     }
@@ -88,89 +80,223 @@ public final class SmartFilterItem extends Item implements ImportFilter, appeng.
 
     public static Rules compile(CompoundTag data, HolderLookup.Provider registries) {
         try {
-            if (data.getInt("version") != 1 || !(data.get("rules") instanceof ListTag rows)
-                    || rows.size() > 4096 || data.sizeInBytes() > 524288) return Rules.INVALID;
-            var fuzzy = data.contains("fuzzy") ? FuzzyMode.valueOf(data.getString("fuzzy")) : null;
-            if (rows.isEmpty()) return Rules.ALL;
-            boolean inverse = data.getBoolean("inverse"), all = data.getBoolean("all");
-            var groups = new LinkedHashMap<Integer, Group>();
-            int cost = 0;
-            boolean tagged = false;
-            for (var entry : rows) {
-                var row = (CompoundTag) entry;
-                int group = row.getInt("group");
-                if (group < 0 || group > 4095) return Rules.INVALID;
-                var g = groups.computeIfAbsent(group, id -> new Group(data.getBoolean("and" + id)));
-                String kind = row.getString("kind");
-                boolean fluid = row.getBoolean("fluid");
-                String field = row.getString("field");
-                if (field.length() > 160 || row.getString("value").length() > 192) return Rules.INVALID;
-                switch (kind) {
-                    case "sample" -> {
-                        var sample = Objects.requireNonNull(AEKey.fromTagGeneric(registries, row.getCompound("sample")));
-                        if (sample instanceof AEItemKey item && item.getItem() instanceof ImportFilter) return Rules.INVALID;
-                        g.samples.add(sample);
-                        if (fuzzy != null || g.and) cost++;
-                    }
-                    case "id", "tag" -> {
-                        if (kind.equals("tag") && field.startsWith("#")) field = field.substring(1);
-                        if (!FastWildcardMatcher.isValidPattern(field) || !field.equals(field.strip())) return Rules.INVALID;
-                        var matcher = FastWildcardMatcher.compile(List.of(field));
-                        Predicate<AEKey> match;
-                        if (kind.equals("id")) match = key -> matcher.matches(key.getId().toString());
-                        else {
-                            tagged = true;
-                            var members = new HashSet<Object>();
-                            var registry = fluid ? BuiltInRegistries.FLUID : BuiltInRegistries.ITEM;
-                            long matches = registry.getTags().filter(pair -> matcher.matches(pair.getFirst().location().toString()))
-                                    .peek(pair -> pair.getSecond().forEach(holder -> members.add(holder.value()))).count();
-                            if (matches == 0 && !field.contains("*") && !field.contains("?")) return Rules.INVALID;
-                            match = key -> members.contains(key.getPrimaryKey());
-                            cost += 16;
-                        }
-                        g.types.add(key -> applies(key, fluid) && match.test(key));
-                        cost += 1 + field.length() / 16;
-                    }
-                    case "component", "nbt" -> {
-                        var predicate = fieldPredicate(row, field, kind.equals("nbt"), registries);
-                        g.fields.add(key -> applies(key, fluid) && predicate.test(key));
-                        cost += 4 + field.length() / 8;
-                    }
-                    default -> { return Rules.INVALID; }
-                }
-                if (cost > 4096 || groups.size() > 512) return Rules.INVALID;
-            }
-            if (groups.size() == 1) {
-                var g = groups.values().iterator().next();
-                if (!g.and && g.types.isEmpty() && g.fields.isEmpty() && !inverse && fuzzy == null) {
-                    var keys = Set.copyOf(g.samples);
-                    return new Rules(keys, false, keys::contains);
-                }
-            }
-            for (var g : groups.values()) g.finish(fuzzy);
-            return new Rules(Set.of(), false, new Compiled(List.copyOf(groups.values()), all, inverse, tagged));
+            return compile(SmartFilterTree.read(data), registries);
         } catch (RuntimeException invalid) { return Rules.INVALID; }
+    }
+
+    public static Rules compile(SmartFilterTree tree, HolderLookup.Provider registries) {
+        if (tree.leaves == 0) return Rules.ALL;
+        var compiler = new Compiler(tree, registries);
+        try {
+            var plan = compiler.compile(tree.root.children.getFirst());
+            var keys = compiler.whitelist;
+            return keys != null ? new Rules(keys, false, keys::contains)
+                    : new Rules(Set.of(), false, new Compiled(plan, compiler.tagged));
+        } catch (RuntimeException invalid) {
+            return Rules.INVALID;
+        }
+    }
+
+    public static AEKeyType keyType(CompoundTag row) {
+        if (row.contains("keyType")) return AEKeyTypes.get(ResourceLocation.parse(row.getString("keyType")));
+        return row.getBoolean("fluid") ? AEKeyType.fluids() : AEKeyType.items();
+    }
+
+    private static final Predicate<AEKey> YES = key -> true, NO = key -> false;
+
+    /** Bind ID and tag checks once per primary key. The remaining expression only reads
+     * variant data, and never expands AND/OR combinations into a cross product. */
+    @FunctionalInterface
+    private interface Plan {
+        Predicate<AEKey> bind(AEKey key);
+    }
+
+    private static Plan combine(List<Plan> children, boolean and) {
+        if (children.size() == 1) return children.getFirst();
+        var stop = and ? NO : YES;
+        var skip = and ? YES : NO;
+        return key -> {
+            List<Predicate<AEKey>> remaining = null;
+            for (var child : children) {
+                var check = child.bind(key);
+                if (check == stop) return stop;
+                if (check == skip) continue;
+                if (remaining == null) remaining = new ArrayList<>();
+                remaining.add(check);
+            }
+            if (remaining == null) return skip;
+            if (remaining.size() == 1) return remaining.getFirst();
+            var tests = remaining;
+            return candidate -> {
+                for (int i = 0; i < tests.size(); i++) if (tests.get(i).test(candidate) != and) return !and;
+                return and;
+            };
+        };
+    }
+
+    private static final class Compiler {
+        final HolderLookup.Provider registries;
+        final FuzzyMode fuzzy;
+        final KeyData keyData;
+        Set<AEKey> whitelist;
+        int cost;
+        boolean tagged;
+
+        Compiler(SmartFilterTree tree, HolderLookup.Provider registries) {
+            this.registries = registries;
+            fuzzy = tree.fuzzy;
+            keyData = new KeyData(registries);
+        }
+
+        Plan compile(Node node) {
+            var row = node.row;
+            String field = row.getString("field");
+            boolean fluid = row.getBoolean("fluid");
+            if (field.length() > 160 || row.getString("value").length() > 192) throw new IllegalArgumentException();
+            Plan plan = switch (node.kind) {
+                case "and", "or" -> branch(node);
+                case "not" -> {
+                    var child = compile(node.children.getFirst());
+                    yield key -> {
+                        var test = child.bind(key);
+                        return test == YES ? NO : test == NO ? YES : test.negate();
+                    };
+                }
+                case "sample" -> {
+                    var sample = sample(node);
+                    if (node.depth == 1 && fuzzy == null) whitelist = Set.of(sample);
+                    cost++;
+                    yield samplePlan(sample, fuzzy);
+                }
+                case "id", "tag" -> {
+                    var type = keyType(row);
+                    boolean tag = node.kind.equals("tag") || field.startsWith("#");
+                    if (field.startsWith("#")) field = field.substring(1);
+                    if (!FastWildcardMatcher.isValidPattern(field) || !field.equals(field.strip()))
+                        throw new IllegalArgumentException();
+                    var matcher = FastWildcardMatcher.compile(List.of(field));
+                    cost += 1 + field.length() / 16;
+                    if (!tag) yield key -> key.getType() == type && matcher.matches(key.getId().toString()) ? YES : NO;
+                    tagged = true;
+                    var tags = type.getTagNames().filter(name -> matcher.matches(name.location().toString())).toList();
+                    if (tags.isEmpty() && !field.contains("*") && !field.contains("?")) throw new IllegalArgumentException();
+                    cost += 16;
+                    yield key -> {
+                        if (key.getType() != type) return NO;
+                        for (var name : tags) if (key.isTagged(name)) return YES;
+                        return NO;
+                    };
+                }
+                case "component", "nbt" -> {
+                    cost += 4 + field.length() / 8;
+                    if (node.kind.equals("nbt") && row.getBoolean("keyNbt")) {
+                        var path = path(field);
+                        if (!NBT_OPERATORS.contains(row.getString("op"))) throw new IllegalArgumentException();
+                        var predicate = comparison(row, key -> lookup(keyData.read(key), path), registries);
+                        yield key -> predicate;
+                    }
+                    var predicate = legacyField(row, field, node.kind.equals("nbt"), registries);
+                    yield key -> applies(key, fluid) ? predicate : NO;
+                }
+                default -> throw new IllegalArgumentException();
+            };
+            if (cost > 4096) throw new IllegalArgumentException();
+            return plan;
+        }
+
+        private static Plan samplePlan(AEKey sample, FuzzyMode fuzzy) {
+            Predicate<AEKey> test = key -> key.equals(sample) || fuzzy != null && key.fuzzyEquals(sample, fuzzy);
+            return key -> test;
+        }
+
+        private AEKey sample(Node node) {
+            var key = Objects.requireNonNull(AEKey.fromTagGeneric(registries, node.row.getCompound("sample")));
+            if (key instanceof AEItemKey item && item.getItem() instanceof ImportFilter) throw new IllegalArgumentException();
+            return key;
+        }
+
+        private Plan branch(Node node) {
+            boolean and = node.kind.equals("and");
+            var children = new ArrayList<Plan>();
+            var samples = new HashSet<AEKey>();
+            for (var child : node.children) {
+                if (child.leafCount == 0) continue;
+                if (and || !child.kind.equals("sample")) children.add(compile(child));
+                else {
+                    var sample = sample(child);
+                    samples.add(sample);
+                    if (fuzzy != null) cost++;
+                }
+            }
+            if (!samples.isEmpty()) {
+                if (fuzzy == null) {
+                    var keys = Set.copyOf(samples);
+                    if (node.depth == 1 && children.isEmpty()) whitelist = keys;
+                    Predicate<AEKey> test = keys::contains;
+                    children.add(key -> test);
+                } else {
+                    var mode = fuzzy;
+                    Map<Object, List<AEKey>> index = new IdentityHashMap<>();
+                    for (var sample : samples) index.computeIfAbsent(sample.getPrimaryKey(), k -> new ArrayList<>()).add(sample);
+                    children.add(key -> {
+                        var candidates = index.get(key.getPrimaryKey());
+                        if (candidates == null) return NO;
+                        return candidate -> {
+                            for (var sample : candidates) if (candidate.fuzzyEquals(sample, mode)) return true;
+                            return false;
+                        };
+                    });
+                }
+            }
+            return combine(children, and);
+        }
     }
 
     private static boolean applies(AEKey key, boolean fluid) {
         return fluid ? key instanceof AEFluidKey : key instanceof AEItemKey;
     }
 
-    private static Predicate<AEKey> fieldPredicate(CompoundTag row, String name, boolean nbt, HolderLookup.Provider access) {
+    public static final List<String> NBT_OPERATORS = List.of("exists", "missing", "number", "gt", "lt", "range", "string");
+
+    private static final class KeyData {
+        private final HolderLookup.Provider registries;
+        private final Cache<AEKey, CompoundTag> tags = CacheBuilder.newBuilder().weakKeys().maximumWeight(131072)
+                .weigher((AEKey key, CompoundTag data) -> 1024 + data.sizeInBytes()).concurrencyLevel(1).build();
+
+        KeyData(HolderLookup.Provider registries) { this.registries = registries; }
+
+        CompoundTag read(AEKey key) {
+            var data = tags.getIfPresent(key);
+            if (data == null) {
+                data = key.toTag(registries);
+                tags.put(key, data);
+            }
+            return data;
+        }
+    }
+
+    private static Object lookup(Tag cursor, List<Object> path) {
+        for (var segment : path) {
+            if (segment instanceof Integer index && cursor instanceof CollectionTag<?> list && index < list.size())
+                cursor = list.get(index);
+            else if (segment instanceof String name && cursor instanceof CompoundTag tag) cursor = tag.get(name);
+            else return null;
+        }
+        return cursor;
+    }
+
+    private static Predicate<AEKey> legacyField(CompoundTag row, String name, boolean nbt, HolderLookup.Provider access) {
         var type = nbt ? DataComponents.CUSTOM_DATA : Objects.requireNonNull(
                 BuiltInRegistries.DATA_COMPONENT_TYPE.get(ResourceLocation.parse(name)));
         var path = nbt ? path(name) : List.of();
-        java.util.function.Function<AEKey, Object> read = key -> {
+        return comparison(row, key -> {
             Object value = key.get(type);
-            if (!nbt || !(value instanceof CustomData custom)) return value;
-            Tag cursor = custom.getUnsafe();
-            for (var segment : path) {
-                if (segment instanceof Integer i && cursor instanceof CollectionTag<?> list && i < list.size()) cursor = list.get(i);
-                else if (segment instanceof String s && cursor instanceof CompoundTag tag) cursor = tag.get(s);
-                else return null;
-            }
-            return cursor;
-        };
+            return nbt && value instanceof CustomData custom ? lookup(custom.getUnsafe(), path) : value;
+        }, access);
+    }
+
+    private static Predicate<AEKey> comparison(CompoundTag row, java.util.function.Function<AEKey, Object> read,
+                                               HolderLookup.Provider access) {
         String value = row.getString("value");
         return switch (row.getString("op")) {
             case "exists" -> key -> read.apply(key) != null;
@@ -237,43 +363,16 @@ public final class SmartFilterItem extends Item implements ImportFilter, appeng.
         return List.copyOf(parts);
     }
 
-    private static final class Group {
-        final boolean and;
-        final Set<AEKey> samples = new HashSet<>();
-        final List<Predicate<AEKey>> types = new ArrayList<>(), fields = new ArrayList<>();
-        Group(boolean and) { this.and = and; }
-        void finish(FuzzyMode fuzzy) {
-            if (samples.isEmpty()) return;
-            if (and) {
-                for (var sample : samples) fields.add(key -> key.equals(sample) || fuzzy != null && key.fuzzyEquals(sample, fuzzy));
-            } else if (fuzzy == null) fields.add(samples::contains);
-            else {
-                Map<Object, List<AEKey>> index = new IdentityHashMap<>();
-                for (var sample : samples) index.computeIfAbsent(sample.getPrimaryKey(), k -> new ArrayList<>()).add(sample);
-                fields.add(key -> {
-                    var candidates = index.get(key.getPrimaryKey());
-                    if (candidates != null) for (var sample : candidates) if (key.fuzzyEquals(sample, fuzzy)) return true;
-                    return false;
-                });
-            }
-        }
-        boolean test(List<Predicate<AEKey>> predicates, AEKey key) {
-            for (var predicate : predicates) if (predicate.test(key) != and) return !and;
-            return and;
-        }
-    }
-
     public static boolean stale(Rules rules) {
         return rules.matcher() instanceof Compiled c && c.tagged && c.epoch != tagEpoch;
     }
 
-    private record Plan(List<Group> remaining, boolean result) {}
     private static final class Compiled implements Predicate<AEKey> {
         final int epoch = tagEpoch;
-        final boolean all, inverse, tagged;
-        final List<Group> groups;
+        final boolean tagged;
+        final Plan root;
         final Cache<AEKey, Boolean> identity = CacheBuilder.newBuilder().weakKeys().maximumSize(256).concurrencyLevel(1).build();
-        final Cache<Object, Plan> types = CacheBuilder.newBuilder().maximumSize(128).concurrencyLevel(1).build();
+        final Cache<Object, Predicate<AEKey>> types = CacheBuilder.newBuilder().maximumSize(128).concurrencyLevel(1).build();
         // Small custom_data is common on mob drops. Retain both negative and positive results,
         // limiting the bytes charged to each snapshot without serializing candidate stacks.
         final Cache<AEKey, Boolean> values = CacheBuilder.newBuilder().maximumWeight(131072)
@@ -283,40 +382,34 @@ public final class SmartFilterItem extends Item implements ImportFilter, appeng.
             var data=key.get(DataComponents.CUSTOM_DATA);
             return 1024+(data==null?0:data.getUnsafe().sizeInBytes());
         }
-        Compiled(List<Group> groups, boolean all, boolean inverse, boolean tagged) {
-            this.groups = groups; this.all = all; this.inverse = inverse; this.tagged = tagged;
-        }
-        private Plan plan(AEKey key) {
-            List<Group> remaining = new ArrayList<>();
-            for (var group : groups) {
-                boolean result = group.test(group.types, key);
-                if (result == group.and && !group.fields.isEmpty()) remaining.add(group);
-                else if (result != all) return new Plan(List.of(), !all);
-            }
-            return new Plan(List.copyOf(remaining), all);
+        Compiled(Plan root, boolean tagged) {
+            this.root = root;
+            this.tagged = tagged;
         }
         @Override public boolean test(AEKey key) {
             var cached = identity.getIfPresent(key);
             if (cached != null) return cached;
-            var primary = key.getPrimaryKey();
+            var primary = key instanceof AEItemKey || key instanceof AEFluidKey ? key.getPrimaryKey() : null;
             var plan = primary != null ? types.getIfPresent(primary) : null;
-            if (plan == null) { plan = plan(key); if (primary != null) types.put(primary, plan); }
-            boolean result = plan.result();
-            if (!plan.remaining().isEmpty()) {
+            if (plan == null) { plan = root.bind(key); if (primary != null) types.put(primary, plan); }
+            boolean result = plan == YES;
+            if (plan != YES && plan != NO) {
                 boolean cache = (key instanceof AEItemKey || key instanceof AEFluidKey)
                         && key.get(DataComponents.CONTAINER) == null && key.get(DataComponents.BLOCK_ENTITY_DATA) == null
                         && key.get(DataComponents.ENTITY_DATA) == null && key.get(DataComponents.WRITTEN_BOOK_CONTENT) == null
                         && key.get(DataComponents.LORE) == null;
                 cached = cache ? values.getIfPresent(key) : null;
                 if (cached != null) { misses=0; identity.put(key, cached); return cached; }
-                for (var group : plan.remaining()) {
-                    if (group.test(group.fields, key) != all) { result = !all; break; }
+                try {
+                    result = plan.test(key);
+                } catch (RuntimeException unreadableKey) {
+                    return false;
                 }
                 if (cache && (++misses<=128 || (misses&15)==0) && weight(key)<=16384)
-                    values.put(key, result != inverse);
+                    values.put(key, result);
             }
-            identity.put(key, result != inverse);
-            return result != inverse;
+            identity.put(key, result);
+            return result;
         }
     }
 }
