@@ -71,9 +71,12 @@ final class LargeFactoryRecipeContractTest {
     @Test
     void processCoresRequireBothRoutesAndOnlyTheirOwnAddon() throws IOException {
         var mods = Map.of("integrated_workstation", "neoecoae", "crystal_assembler", "extendedae",
-                "crystal_aggregator", "ae2cs", "crystal_pulverizer", "ae2cs");
+                "crystal_aggregator", "ae2cs", "crystal_pulverizer", "ae2cs",
+                "crystal_infuser", "ae2cs", "pulse_centrifuge", "ae2cs", "resonating_aggregator_factory", "ae2cs");
+        var versioned = Set.of("crystal_infuser", "pulse_centrifuge", "resonating_aggregator_factory");
         for (String kind : List.of("simulation", "assembly", "catalyzer", "integrated_workstation",
-                "crystal_assembler", "crystal_aggregator", "crystal_pulverizer")) {
+                "crystal_assembler", "crystal_aggregator", "crystal_pulverizer",
+                "crystal_infuser", "pulse_centrifuge", "resonating_aggregator_factory")) {
             String name = "large_factory_" + kind + "_process_core";
             var recipe = read("lightning_assembly/" + name);
             var items = inputs(recipe);
@@ -82,7 +85,14 @@ final class LargeFactoryRecipeContractTest {
             assertEquals(mods.containsKey(kind), recipe.has("neoforge:conditions"));
             if (mods.containsKey(kind)) {
                 var conditions = recipe.getAsJsonArray("neoforge:conditions");
-                assertEquals(1, conditions.size());
+                assertEquals(versioned.contains(kind) ? 2 : 1, conditions.size());
+                if (versioned.contains(kind)) {
+                    var exists = conditions.get(1).getAsJsonObject();
+                    assertEquals("neoforge:item_exists", exists.get("type").getAsString());
+                    assertEquals("ae2lt:" + name, exists.get("item").getAsString());
+                    assertEquals("ae2lt:" + name, recipe.getAsJsonObject("result").get("id").getAsString());
+                    assertTrue(items.containsKey("ae2cs:" + kind));
+                }
                 var condition = conditions.get(0).getAsJsonObject();
                 assertEquals("neoforge:mod_loaded", condition.get("type").getAsString());
                 assertEquals(mods.get(kind), condition.get("modid").getAsString());

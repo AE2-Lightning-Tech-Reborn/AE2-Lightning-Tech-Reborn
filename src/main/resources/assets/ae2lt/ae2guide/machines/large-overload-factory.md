@@ -24,6 +24,9 @@ item_ids:
   - ae2lt:large_factory_integrated_workstation_process_core
   - ae2lt:large_factory_crystal_aggregator_process_core
   - ae2lt:large_factory_crystal_pulverizer_process_core
+  - ae2lt:large_factory_crystal_infuser_process_core
+  - ae2lt:large_factory_pulse_centrifuge_process_core
+  - ae2lt:large_factory_resonating_aggregator_factory_process_core
   - ae2lt:large_factory_crystal_assembler_process_core
 ---
 
@@ -120,6 +123,7 @@ Ordinary T1–T4 factories run all [Overload Processing Factory](overload-proces
 
 <OptionalSection modId="ae2cs">
 * With **AE2 Crystal Science** installed, insert <ItemLink id="ae2lt:large_factory_crystal_aggregator_process_core" /> for Crystal Aggregator recipes or <ItemLink id="ae2lt:large_factory_crystal_pulverizer_process_core" /> for Crystal Pulverizer recipes.
+* The **Crystal Infusion Process Core** and **Pulse Centrifugation Process Core** unlock their respective recipes when available. The **Resonating Crystal Aggregation Process Core** appears only in versions with a dedicated Resonating Aggregator Factory recipe type. Include any required fluids in the processing pattern.
 </OptionalSection>
 
 <OptionalSection modId="extendedae">

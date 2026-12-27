@@ -10,10 +10,14 @@ import appeng.api.stacks.*;
 import appeng.api.storage.MEStorage;
 import appeng.core.definitions.AEBlocks;
 import com.moakiee.ae2lt.blockentity.FirmamentConversionCoreBlockEntity;
+import com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryDisplayRecipes;
+import com.moakiee.ae2lt.machine.crystalcatalyzer.CrystalCatalyzerInventory;
+import com.moakiee.ae2lt.machine.crystalcatalyzer.recipe.CrystalCatalyzerRecipeService;
 import com.moakiee.ae2lt.me.key.LightningKey;
 import com.moakiee.ae2lt.registry.ModBlocks;
 import com.moakiee.ae2lt.registry.ModItems;
 import net.minecraft.core.*;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -426,6 +430,163 @@ public final class LargeFactoryGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void catalyzerAcceptsOnlyPermanentActiveBuddingBlocks(GameTestHelper h) {
+        var inventory = new CrystalCatalyzerInventory(null);
+        inventory.setLevel(h.getLevel());
+        var items = BuiltInRegistries.ITEM;
+        var factory = LargeFactoryRecipes.get(h.getLevel().getRecipeManager()).catalysts();
+        int checked = 0;
+        for (var id : items.keySet()) {
+            String path = id.getPath();
+            if (!path.contains("budding") && !path.endsWith("_mother_rock")) continue;
+            boolean allowed;
+            switch (id.getNamespace()) {
+                case "ae2cs" -> allowed = (path.endsWith("_budding_rock") || path.endsWith("_mother_rock"))
+                        && (!path.startsWith("energized_fluix_") || items.containsKey(ResourceLocation.parse("neoecoae:energized_fluix_crystal")))
+                        && (!path.startsWith("entro_") || items.containsKey(ResourceLocation.parse("extendedae:entro_cluster")))
+                        && (!path.startsWith("redstone_") || items.containsKey(ResourceLocation.parse("appflux:redstone_crystal")));
+                case "geore" -> allowed = path.startsWith("budding_");
+                case "create_crystal_industry" -> allowed = path.endsWith("_budding")
+                        && !path.startsWith("inactive_") && !path.equals("fluix_budding");
+                case "minecraft" -> allowed = path.equals("budding_amethyst");
+                case "ae2" -> allowed = path.equals("flawless_budding_quartz");
+                case "ae2lt" -> allowed = path.equals("flawless_budding_overload_crystal");
+                case "appgen" -> allowed = path.equals("budding_ember_flawless");
+                case "neoecoae" -> allowed = path.equals("flawless_budding_energized_crystal");
+                case "extendedae_plus" -> allowed = path.equals("lattra_budding_fully");
+                case "data_energistics" -> allowed = path.equals("budding_data_crystal_4");
+                case "extendedae" -> allowed = false; // Even fully entroized budding decays.
+                case "justdirethings" -> allowed = false;
+                default -> { continue; }
+            }
+            var stack = new ItemStack(items.get(id));
+            h.assertTrue(inventory.isItemValid(CrystalCatalyzerInventory.SLOT_CATALYST, stack) == allowed,
+                    "catalyst eligibility " + id + " expected " + allowed);
+            if (!allowed) continue;
+            inventory.setStackInSlot(CrystalCatalyzerInventory.SLOT_CATALYST, stack);
+            var candidate = CrystalCatalyzerRecipeService.findRecipe(h.getLevel(), inventory).orElseThrow();
+            var recipe = candidate.recipe().value();
+            h.assertTrue(recipe.getOutputTemplate().getCount() == 16 && recipe.catalystCount() == 1,
+                    "mother rock must produce 16 items per catalyst " + id);
+            h.assertTrue(factory.stream().filter(entry -> entry.id().equals(candidate.recipe().id())).count() == 1,
+                    "expected one crystal hatch recipe for " + id);
+            com.mojang.logging.LogUtils.getLogger().debug("Verified mother rock {} -> {}", id, recipe.getOutputTemplate());
+            if (id.getNamespace().equals("geore")) {
+                var expected = id.withPath(path.substring("budding_".length()) + "_shard");
+                h.assertTrue(items.getKey(recipe.getOutputTemplate().getItem()).equals(expected),
+                        "GeOre must follow the mature cluster drop for " + id);
+                h.assertTrue(candidate.recipe().id().equals(ResourceLocation.parse("ae2lt:crystal_catalyzer/geore/" + path)),
+                        "stable generated ID for " + id);
+            }
+            checked++;
+        }
+        if (items.containsKey(ResourceLocation.parse("justdirethings:time_crystal_budding_block"))) {
+            var time = CrystalCatalyzerRecipeService.findRecipeById(h.getLevel(),
+                    ResourceLocation.parse("ae2lt:crystal_catalyzer/time_crystal_block")).orElseThrow().recipe().value();
+            h.assertTrue(BuiltInRegistries.FLUID.getKey(time.fluidInput().getFluid()).toString()
+                    .equals("justdirethings:time_fluid_source") && time.fluidInput().getAmount() == 1000,
+                    "time crystal still needs its dedicated fluid");
+        }
+        com.mojang.logging.LogUtils.getLogger().info("Verified {} active permanent catalyst items", checked);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void crystalSciencePatternsKeepFluidsProductsAndCore(GameTestHelper h) {
+        var manager = h.getLevel().getRecipeManager();
+        for (var process : List.of(LargeFactoryRecipeAccess.Process.CRYSTAL_INFUSER,
+                LargeFactoryRecipeAccess.Process.PULSE_CENTRIFUGE,
+                LargeFactoryRecipeAccess.Process.RESONATING_AGGREGATOR_FACTORY)) {
+            boolean available = BuiltInRegistries.RECIPE_TYPE.containsKey(process.type());
+            String core = "large_factory_" + process.name().toLowerCase(java.util.Locale.ROOT) + "_process_core";
+            h.assertTrue(available == LargeFactoryRegistration.PROCESS_CORES.containsKey(process)
+                    && available == LargeFactoryProcessRegistry.isRegistered(process.type())
+                    && available == manager.byKey(ResourceLocation.parse("ae2lt:lightning_assembly/" + core)).isPresent(),
+                    "process, core and assembly must follow the AE2CS recipe type for " + core);
+        }
+        var catalog = LargeFactoryRecipes.get(manager).recipes();
+        var displays = LargeFactoryDisplayRecipes.collect(manager);
+        for (var recipe : catalog) {
+            if (!recipe.processId().getNamespace().equals("ae2cs")) continue;
+            var view = displays.stream().filter(d -> d.sourceId().equals(recipe.id())
+                    && d.processId().equals(recipe.processId())).findFirst().orElseThrow();
+            h.assertTrue(recipe.processId().equals(LargeFactoryProcessRegistry.matchProcess(view.requiredCore())),
+                    "wrong core for " + recipe.id());
+            var inputs = new LinkedHashMap<AEKey, Long>();
+            var outputs = new LinkedHashMap<AEKey, Long>();
+            for (var in : view.inputs()) inputs.merge(in.keys().getFirst(), in.amount(), Math::addExact);
+            for (var out : view.outputs()) outputs.merge(out.key(), out.amount(), Math::addExact);
+            h.assertTrue(recipe.match(inputs, outputs) == 1, "displayed pattern must run " + recipe.id());
+            for (var key : List.copyOf(inputs.keySet())) {
+                if (key instanceof AEFluidKey) {
+                    inputs.remove(key);
+                    h.assertTrue(recipe.match(inputs, outputs) == 0, "missing fluid must reject " + recipe.id());
+                }
+            }
+        }
+        if (BuiltInRegistries.RECIPE_TYPE.containsKey(LargeFactoryRecipeAccess.Process.PULSE_CENTRIFUGE.type())) {
+            var pulse = catalog.stream().filter(r -> r.id().toString().equals("a_large_factory:cs_pulse_products"))
+                    .findFirst().orElseThrow();
+            h.assertTrue(pulse.outputs().equals(Map.of(AEItemKey.of(Items.DIORITE), 2L, AEItemKey.of(Items.CALCITE), 3L,
+                            AEFluidKey.of(Fluids.WATER), 250L)), "all pulse products including fluid");
+        }
+        if (BuiltInRegistries.RECIPE_TYPE.containsKey(LargeFactoryRecipeAccess.Process.RESONATING_AGGREGATOR_FACTORY.type())) {
+            var heart = catalog.stream().filter(r -> r.id().toString().equals("ae2cs:resonating_aggregator_factory/heart_of_the_sea"))
+                    .findFirst().orElseThrow();
+            h.assertTrue(heart.inputs().size() == 10 && heart.inputs().stream()
+                    .anyMatch(i -> i.amount() == 1000 && i.accepts().test(AEFluidKey.of(Fluids.WATER))),
+                    "heart of the sea requires nine items and a bucket of water");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void newCrystalScienceCoresRunEncodedPatternsInFormedFactory(GameTestHelper h) {
+        var ids = Set.of("ae2cs:infuser/deepslate_charged_certus_quartz_ore",
+                "a_large_factory:cs_pulse_products", "ae2cs:resonating_aggregator_factory/heart_of_the_sea");
+        var examples = LargeFactoryDisplayRecipes.collect(h.getLevel().getRecipeManager()).stream()
+                .filter(r -> ids.contains(r.sourceId().toString())).toList();
+        if (BuiltInRegistries.RECIPE_TYPE.containsKey(LargeFactoryRecipeAccess.Process.RESONATING_AGGREGATOR_FACTORY.type())) {
+            h.assertTrue(examples.size() == 3, "expected examples for all three new process cores");
+        }
+        if (examples.isEmpty()) {
+            h.succeed();
+            return;
+        }
+        new Fixture(h, false, false).ready(f -> {
+            f.controller.toggleNetworkEnergy();
+            f.controller.receiveEnergy(10_000_000, false);
+            f.store.put(LightningKey.HIGH_VOLTAGE, examples.size());
+            for (int i = 0; i < examples.size(); i++) {
+                var view = examples.get(i);
+                var inputs = view.inputs().stream().map(in -> new GenericStack(in.keys().getFirst(), in.amount())).toList();
+                var outputs = view.outputs().stream().map(out -> new GenericStack(out.key(), out.amount())).toList();
+                f.process.inventory().setStackInSlot(i, view.requiredCore().copy());
+                f.hatch.inventory().setItemDirect(i, PatternDetailsHelper.encodeProcessingPattern(inputs, outputs));
+            }
+            h.startSequence().thenWaitUntil(() -> h.assertTrue(f.hatch.entries().size() == examples.size(),
+                    "waiting for all encoded patterns to be indexed")).thenExecute(() -> {
+                for (var entry : f.hatch.entries()) {
+                    var view = examples.get(entry.slot);
+                    var template = view.inputs().stream()
+                            .map(in -> LargeFactoryAmounts.counter(Map.of(in.keys().getFirst(), in.amount())))
+                            .toArray(KeyCounter[]::new);
+                    var returned = new KeyCounter();
+                    long before = f.controller.energyStored();
+                    h.assertTrue(f.hatch.pushPattern(entry.pattern, template, produced -> {
+                        produced.forEach(stack -> returned.add(stack.getKey(), stack.getLongValue()));
+                        return true;
+                    }), "failed to execute " + view.sourceId() + " / " + entry.status);
+                    h.assertTrue(view.processId().equals(entry.bound().processId())
+                            && LargeFactoryAmounts.flatten(new KeyCounter[]{returned}).equals(entry.outputs)
+                            && before - f.controller.energyStored() == view.energy(), "products and cost for " + view.sourceId());
+                }
+                h.assertTrue(f.store.get(LightningKey.HIGH_VOLTAGE) == 0, "one high-voltage lightning per operation");
+            }).thenSucceed();
+        });
+    }
+
+    @GameTest(template = "empty")
     public static void registeredOptionalRecipeAdaptersUseRealFinalManagerRecipes(GameTestHelper h) {
         var catalog = LargeFactoryRecipes.get(h.getLevel().getRecipeManager()).recipes();
         for (var process : LargeFactoryRecipeAccess.Process.values()) {
@@ -440,7 +601,8 @@ public final class LargeFactoryGameTests {
         for (var recipe : catalog) {
             String getter = switch (recipe.process()) {
                 case INTEGRATED_WORKSTATION -> "energy";
-                case CRYSTAL_AGGREGATOR, CRYSTAL_PULVERIZER -> "energyCost";
+                case CRYSTAL_AGGREGATOR, CRYSTAL_PULVERIZER,
+                        CRYSTAL_INFUSER, PULSE_CENTRIFUGE, RESONATING_AGGREGATOR_FACTORY -> "energyCost";
                 default -> null;
             };
             if (getter == null && recipe.process() != LargeFactoryRecipeAccess.Process.CRYSTAL_ASSEMBLER) continue;

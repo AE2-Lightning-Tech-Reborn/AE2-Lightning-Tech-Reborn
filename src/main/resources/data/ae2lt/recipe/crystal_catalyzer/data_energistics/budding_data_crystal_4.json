@@ -1,0 +1,24 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "data_energistics"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "data_energistics:budding_data_crystal_4"
+    }
+  ],
+  "type": "ae2lt:crystal_catalyzer",
+  "catalyst": {
+    "item": "data_energistics:budding_data_crystal_4"
+  },
+  "catalystCount": 1,
+  "output": {
+    "harvestBlock": "data_energistics:data_crystal_cluster",
+    "count": 16
+  },
+  "energyPerCycle": 100000,
+  "lightningCost": 1,
+  "lightningTier": "high_voltage"
+}

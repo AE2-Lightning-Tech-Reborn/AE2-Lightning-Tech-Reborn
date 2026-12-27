@@ -20,7 +20,8 @@ class LargeFactoryRecipeAccessTest {
             }
             if ((mask & 2) != 0) {
                 mods.add("ae2cs");
-                expected.addAll(EnumSet.of(CRYSTAL_AGGREGATOR, CRYSTAL_PULVERIZER));
+                expected.addAll(EnumSet.of(CRYSTAL_AGGREGATOR, CRYSTAL_PULVERIZER,
+                        CRYSTAL_INFUSER, PULSE_CENTRIFUGE, RESONATING_AGGREGATOR_FACTORY));
             }
             if ((mask & 4) != 0) {
                 mods.add("extendedae");
@@ -48,18 +49,22 @@ class LargeFactoryRecipeAccessTest {
 
     @Test
     void unlockingOneCrystalProcessDoesNotUnlockOtherProcessesFromTheSameMod() {
-        var access = new LargeFactoryRecipeAccess(LargeFactoryComponent.CORE_T2, Set.of(CRYSTAL_AGGREGATOR));
-        assertTrue(access.allows(CRYSTAL_AGGREGATOR.type()));
-        assertFalse(access.allows(CRYSTAL_PULVERIZER.type()));
-        assertFalse(access.allows(CRYSTAL_ASSEMBLER.type()));
-        assertFalse(access.allows(ResourceLocation.parse("ae2cs:unknown_recipe")));
+        var processes = EnumSet.of(CRYSTAL_AGGREGATOR, CRYSTAL_PULVERIZER,
+                CRYSTAL_INFUSER, PULSE_CENTRIFUGE, RESONATING_AGGREGATOR_FACTORY);
+        for (var unlocked : processes) {
+            var access = new LargeFactoryRecipeAccess(LargeFactoryComponent.CORE_T2, Set.of(unlocked));
+            for (var candidate : processes) assertEquals(unlocked == candidate, access.allows(candidate.type()));
+            assertFalse(access.allows(CRYSTAL_ASSEMBLER.type()));
+            assertFalse(access.allows(ResourceLocation.parse("ae2cs:unknown_recipe")));
+        }
     }
 
     @Test
-    void crystalScienceProvidesOnlyAggregationAndPulverization() {
+    void crystalScienceProvidesFiveIndependentProcesses() {
         var processes = EnumSet.allOf(LargeFactoryRecipeAccess.Process.class);
         processes.removeIf(process -> !process.type().getNamespace().equals("ae2cs"));
-        assertEquals(EnumSet.of(CRYSTAL_AGGREGATOR, CRYSTAL_PULVERIZER), processes);
+        assertEquals(EnumSet.of(CRYSTAL_AGGREGATOR, CRYSTAL_PULVERIZER,
+                CRYSTAL_INFUSER, PULSE_CENTRIFUGE, RESONATING_AGGREGATOR_FACTORY), processes);
     }
 
     @Test

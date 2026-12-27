@@ -1,0 +1,29 @@
+{
+  "replace": false,
+  "values": [
+    { "id": "#geore:budding_geore", "required": false },
+    { "id": "ae2cs:charged_certus_quartz_budding_rock", "required": false },
+    { "id": "ae2cs:ender_quartz_budding_rock", "required": false },
+    { "id": "ae2cs:fluix_budding_rock", "required": false },
+    { "id": "ae2cs:link_budding_rock", "required": false },
+    { "id": "ae2cs:meteor_budding_rock", "required": false },
+    { "id": "ae2cs:nether_quartz_budding_rock", "required": false },
+    { "id": "ae2cs:quantum_budding_rock", "required": false },
+    { "id": "ae2cs:resonating_budding_rock", "required": false },
+    { "id": "create_crystal_industry:ancient_debris_budding", "required": false },
+    { "id": "create_crystal_industry:arclight_budding", "required": false },
+    { "id": "create_crystal_industry:diamond_budding", "required": false },
+    { "id": "create_crystal_industry:echo_budding", "required": false },
+    { "id": "create_crystal_industry:emerald_budding", "required": false },
+    { "id": "create_crystal_industry:flammable_ice_budding", "required": false },
+    { "id": "create_crystal_industry:glowstone_budding", "required": false },
+    { "id": "create_crystal_industry:lapis_budding", "required": false },
+    { "id": "create_crystal_industry:quartz_budding", "required": false },
+    { "id": "create_crystal_industry:raw_copper_budding", "required": false },
+    { "id": "create_crystal_industry:raw_gold_budding", "required": false },
+    { "id": "create_crystal_industry:raw_iron_budding", "required": false },
+    { "id": "create_crystal_industry:raw_zinc_budding", "required": false },
+    { "id": "create_crystal_industry:redstone_budding", "required": false },
+    { "id": "create_crystal_industry:rose_quartz_budding", "required": false }
+  ]
+}

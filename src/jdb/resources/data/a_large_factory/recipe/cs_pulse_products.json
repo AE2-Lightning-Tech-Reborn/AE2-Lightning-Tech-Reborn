@@ -1,0 +1,13 @@
+{
+  "neoforge:conditions": [
+    { "type": "neoforge:item_exists", "item": "ae2cs:pulse_centrifuge" }
+  ],
+  "type": "ae2cs:pulse_centrifuge_recipe_serializer",
+  "input": { "item": "minecraft:polished_diorite", "count": 7 },
+  "results": [
+    { "id": "minecraft:diorite", "count": 2 },
+    { "id": "minecraft:calcite", "count": 3 }
+  ],
+  "fluid_output": { "id": "minecraft:water", "amount": 250 },
+  "energy_cost": 1234
+}

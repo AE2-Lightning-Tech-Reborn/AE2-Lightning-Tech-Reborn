@@ -36,6 +36,7 @@ The **Crystal Catalyzer** continuously duplicates crystals or crystal dust using
   * 1 block without Matrix: **16** per cycle.
   * 1 block with Matrix: **128** per cycle.
   * 128 blocks with Matrix: **16,384** per cycle (requires continuous output extraction to sustain throughput at 20 TPS).
+* Eligible variants include GeOre budding blocks, AE2 Crystal Science budding rocks, active Create Crystal Industry budding blocks, tier 4 Data Crystal and fully budding Lattra. Budding Diamond GeOre yields 16 Diamond GeOre Shards per base cycle. ExtendedAE’s fully entroized budding block still decays. Use the AE2 Crystal Science Entro budding rock instead.
 * **Redstone & Automation**: Supports side export configuration and auto-eject. With a Redstone Card installed, pausing preserves progress while finished outputs can still auto-export.
 
 <OptionalSection modId="appflux">

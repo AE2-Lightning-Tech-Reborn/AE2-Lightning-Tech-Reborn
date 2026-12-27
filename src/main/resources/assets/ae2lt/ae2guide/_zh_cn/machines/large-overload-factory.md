@@ -24,6 +24,9 @@ item_ids:
   - ae2lt:large_factory_integrated_workstation_process_core
   - ae2lt:large_factory_crystal_aggregator_process_core
   - ae2lt:large_factory_crystal_pulverizer_process_core
+  - ae2lt:large_factory_crystal_infuser_process_core
+  - ae2lt:large_factory_pulse_centrifuge_process_core
+  - ae2lt:large_factory_resonating_aggregator_factory_process_core
   - ae2lt:large_factory_crystal_assembler_process_core
 ---
 
@@ -120,6 +123,7 @@ T1 工厂可以走晶格或电弧路线。升级到 T2 或扩展工艺种类时�
 
 <OptionalSection modId="ae2cs">
 * 安装 **AE2 Crystal Science** 后，<ItemLink id="ae2lt:large_factory_crystal_aggregator_process_core" /> 解锁晶体聚合配方，<ItemLink id="ae2lt:large_factory_crystal_pulverizer_process_core" /> 解锁晶体粉碎配方。
+* 水晶科技提供对应配方时，**晶体注能工艺核心**和**脉冲离心工艺核心**分别解锁晶体注能和脉冲离心。谐振晶能聚合工厂有独立配方时，才会出现**谐振晶能聚合工艺核心**。配方所需的流体也要写入样板。
 </OptionalSection>
 
 <OptionalSection modId="extendedae">
