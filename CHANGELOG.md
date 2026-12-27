@@ -1,5 +1,61 @@
 # AE2 Lightning Tech 变更日志
 
+## 3.0.0-pre-alpha.1 — Forge 1.20.1
+
+### 中文
+
+相较于 `2.2.0-alpha.4`，本次新增世界电弧加工，重做科技树与多项合成配方，并加入真空卡、智能过载过滤元件与合成状态定位功能。
+
+**升级提示**　请同时更新 Thunderbolt Core 至 `2.1.0`（Forge 1.20.1）。建议先备份存档，升级后检查闪电存储、量子和过载设备的合成样板。部分新增方块和物品仍使用占位材质。
+
+#### 世界电弧加工与科技树
+
+- 在世界中搭建电路，用棱镜和偏转器控制弧路，让粗坯在不同弧长、脉冲和交汇条件下成型。最高阶的苍穹奇点核需要三轴长弧在同一拍交汇。
+- 手持电弧分析仪可查看实际弧路和缺失的成型条件。步进红石器支持 1 游戏刻脉冲。新增「静极生雷」挑战及 GuideME 分章指南，JEI 和 EMI 可查电弧配方。
+- 新增有序物质、可编程物质和超维物质。可用拓扑晶格批量生产，也可用电弧成品在工作台合成，两条路线的产物可以混用。
+- I–V 级闪电存储组件改为在工作台合成，移除原有的雷击转化和闪电模拟室配方。
+
+#### 自动化与终端
+
+- 过载 ME 接口和过载样板供应器可安装真空卡，在指定范围内收集掉落物，并将经验球转为液态经验存入 ME 网络。
+- 智能过载过滤元件支持组合多层条件，可从背包选取样品或直接从 JEI 拖放，按 ID、标签和 NBT 筛选。
+- 合成状态界面会区分「等待材料」和「等待发料」，点击等待发料的条目可定位供应器。优化了终端查询超大库存时的性能。
+
+#### 设备与修复
+
+- 特斯拉线圈最多可装 8 枚闪电坍缩矩阵，满配时每批最多产出 64 单位极高压闪电。ME 网络暂时放不下的产物会保留在线圈中，待有空间后继续交付。
+- 水晶催化器和大型过载处理工厂支持更多永久母岩及 GeOre 配方。安装 AE2 Crystal Science 后，大型工厂新增晶体注能、脉冲离心和谐振晶能聚合三种工艺核心。移除电路蚀刻工艺核心。
+- 天工和电磁炮按每件装备独立保存配置。
+- 修复过载样板供应器回收扣费、大气电离仪待机电量预留，以及闪电转化材料和产物可能被雷击或火焰烧毁的问题。
+
+### English
+
+Since `2.2.0-alpha.4`, we've added World Arc Processing, reworked progression and crafting recipes, and introduced the Vacuum Card, Smart Overloaded Filter Component, and provider locator in the crafting status screen.
+
+**Upgrade notes**
+
+Back up your world before updating. Install Thunderbolt Core `2.1.0` (Forge 1.20.1) alongside this release, then review your crafting patterns for lightning storage, quantum equipment, and overload machines. **Some new blocks and items still use placeholder textures.**
+
+#### World Arc Processing and progression
+
+- Build circuits in the world and use prisms and deflectors to steer arcs through blanks. Arc length, pulse timing, and where the arcs intersect determine what forms. The top-tier Celestial Singularity Core requires long arcs along all three axes to meet on the same beat.
+- Hold the Arc Analyzer to see the actual arc path and any unmet processing requirements. The Arc Sequencer supports one-tick pulses. Try the new “Stillness Before the Storm” challenge, read the new GuideME chapters, or browse arc recipes in JEI and EMI.
+- Produce Ordered Matter, Programmable Matter, and Hyperdimensional Matter in bulk with Topological Lattices or craft them at a crafting table using finished arc products. Both routes yield interchangeable materials.
+- Lightning Storage Components I–V now use crafting table recipes. The old lightning strike and Lightning Simulation Room recipes have been removed.
+
+#### Automation and terminals
+
+- Install a Vacuum Card in an Overloaded ME Interface or Overloaded Pattern Provider to collect drops and convert XP orbs into Liquid Experience in the ME network within a configurable area.
+- The Smart Overloaded Filter Component supports nested conditions. Pick samples from your inventory or drag from JEI to filter by ID, tags, or NBT.
+- The crafting status screen now distinguishes “Waiting for inputs” from “Waiting for dispatch”. Click an entry waiting for dispatch to locate its provider. Terminals also look up very large item counts faster.
+
+#### Machines and fixes
+
+- The Tesla Coil now accepts up to eight Lightning Collapse Matrices. With all eight installed, it can produce up to 64 units of Extreme High Voltage Lightning per batch. If ME storage fills up, the coil holds the remaining output until space becomes available.
+- The Crystal Catalyzer and Large Overload Processing Factory support more permanent budding blocks and GeOre recipes. With AE2 Crystal Science installed, the factory gains three new Process Cores for Crystal Infusion, Pulse Centrifugation, and Resonating Crystal Aggregation. The Circuit Etching Process Core has been removed.
+- Each Tiangong and Electromagnetic Railgun now saves its own settings.
+- Fixed Overloaded Pattern Provider return energy deductions, Atmospheric Ionizer standby power reservation, and a bug that could destroy lightning transformation ingredients and products when struck by lightning or exposed to fire.
+
 ## 2.2.0-alpha.4 — Forge 1.20.1
 
 对比版本：`1.20.1-2.2.0-alpha.3`
