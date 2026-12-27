@@ -19,6 +19,7 @@ import com.moakiee.ae2lt.celestweave.state.CelestweaveModuleContainer;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleEntries;
 import com.moakiee.ae2lt.item.railgun.RailgunSettings;
 import com.moakiee.ae2lt.tiangong.MagnetFilters;
+import com.moakiee.ae2lt.tiangong.HandheldSetup;
 import com.moakiee.ae2lt.tiangong.MythicSigils;
 import com.moakiee.ae2lt.tiangong.TiangongModuleEntries;
 import com.moakiee.ae2lt.tiangong.ToolSettings;
@@ -56,6 +57,10 @@ public final class ModDataComponents {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<ToolSettings>> TIANGONG =
             DATA_COMPONENTS.registerComponentType("tiangong", builder -> builder
                     .persistent(ToolSettings.CODEC).networkSynchronized(ByteBufCodecs.fromCodec(ToolSettings.CODEC)));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<HandheldSetup>> HANDHELD_SETUP =
+            DATA_COMPONENTS.registerComponentType("handheld_setup", builder -> builder
+                    .persistent(HandheldSetup.CODEC).networkSynchronized(ByteBufCodecs.fromCodec(HandheldSetup.CODEC)));
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<TiangongModuleEntries>>
             TIANGONG_MODULES = DATA_COMPONENTS.registerComponentType("tiangong_modules", builder -> builder
