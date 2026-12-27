@@ -22,16 +22,16 @@ Replace an air cell on the path with an <ItemLink id="ae2lt:arc_sensor" />. It e
 
 Readings update after settlement. An adjacent breaker or deflector responds on the next beat. Leave a gap of at least one block if you only want to monitor the line.
 
-## Two ways to build each device
+## Auxiliary Devices
 
-Choose one material per row. [Topological lattices](../machines/overload-processing-factory.md) let you build these devices before ignition. The arc route uses finished products.
+Each device consumes [Ordered, Programmable, or Hyperdimensional Matter](../materials/matter.md), supplied via topological lattices before ignition or via formed arc blocks.
 
-| Device | Lattice | Arc material | Effect |
-| --- | --- | --- | --- |
-| <ItemLink id="ae2lt:arc_breaker" /> | Dense | Phase Crystal Block | Power to close one branch. Otherwise it behaves like air. |
-| <ItemLink id="ae2lt:instant_discharge_matrix" /> | Entangled | Phase Core Block | Adds 48 peak power and 80 capacity to its circuit. Recharge stays the same. |
-| <ItemLink id="ae2lt:breakdown_arc_electrode" /> | Entangled | Firmament Arc Core | Only its own path bypasses the cold gap limit. Ignition is still beat 0. |
-| <ItemLink id="ae2lt:arc_deflector" /> | Hyperdimensional | Celestial Singularity Core | Passes straight through when off. Turns 90° when powered. |
+| Device | Effect |
+| --- | --- |
+| <ItemLink id="ae2lt:arc_breaker" /> | Power to close one branch. Otherwise it behaves like air. |
+| <ItemLink id="ae2lt:instant_discharge_matrix" /> | Adds 48 peak power and 80 capacity to its circuit. Recharge stays the same. |
+| <ItemLink id="ae2lt:breakdown_arc_electrode" /> | Only its own path bypasses the cold gap limit. Ignition is still beat 0. |
+| <ItemLink id="ae2lt:arc_deflector" /> | Passes straight through when off. Turns 90° when powered. |
 
 <RecipeFor id="ae2lt:arc_breaker" />
 

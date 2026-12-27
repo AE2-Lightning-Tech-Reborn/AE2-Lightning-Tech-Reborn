@@ -397,6 +397,23 @@ class ArcAdversarialAndEdgeCaseTest {
     }
 
     @Test
+    void sequencerModesShareStepsWithoutChangingDischargerPulses() {
+        ArcSchedule cycle = ArcSchedule.cycleBits(1, 1, 0, 1);
+        ArcSchedule pulsed = cycle.withMode(cycle.mode().nextSequencerMode());
+        assertEquals(ArcSchedule.Mode.CYCLE_PULSE, pulsed.mode());
+        assertEquals(ArcSchedule.Mode.ALWAYS, pulsed.mode().nextSequencerMode());
+        assertEquals(ArcSchedule.Mode.CYCLE, ArcSchedule.Mode.ALWAYS.nextSequencerMode());
+        assertEquals(cycle, pulsed.withMode(ArcSchedule.Mode.ALWAYS).withMode(ArcSchedule.Mode.CYCLE));
+        for (long beat = 0; beat < 12; beat++) {
+            assertEquals(cycle.isActive(beat), pulsed.isActive(beat));
+        }
+        assertEquals(ArcSchedule.Mode.CYCLE_PULSE, ArcSchedule.Mode.sequencerMode("cycle_pulse"));
+        assertEquals(ArcSchedule.Mode.CYCLE, ArcSchedule.Mode.sequencerMode("pulse"));
+        assertEquals(ArcSchedule.Mode.CYCLE, ArcSchedule.Mode.sequencerMode("cycle"));
+        assertEquals(ArcSchedule.Mode.ALWAYS, ArcSchedule.Mode.sequencerMode("always"));
+    }
+
+    @Test
     void scheduleAndAnalyzerBindingBoundaries() {
         // Pulse fires for exactly 5 ticks: [10, 14]
         ArcSchedule pulse = ArcSchedule.pulse(10L);

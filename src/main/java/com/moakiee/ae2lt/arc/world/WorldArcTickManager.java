@@ -43,7 +43,6 @@ import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -230,6 +229,7 @@ public final class WorldArcTickManager {
                 continue;
             }
             long gameTime = level.getGameTime();
+            dim.endSequencerPulses(gameTime);
             if (gameTime % interval != 0L) {
                 continue;
             }
@@ -519,6 +519,8 @@ public final class WorldArcTickManager {
         final StaticArcChallenge challenge = new StaticArcChallenge();
         final LongOpenHashSet loadedDischargers = new LongOpenHashSet();
         final LongOpenHashSet loadedSequencers = new LongOpenHashSet();
+        final List<ArcSequencerBlockEntity> pulsingSequencers = new ArrayList<>();
+        long pulseStartGameTime;
         final LongOpenHashSet litSensors = new LongOpenHashSet();
         final Long2ByteOpenHashMap sensorReadings = new Long2ByteOpenHashMap();
         final Long2ObjectOpenHashMap<CircuitNetwork> networks = new Long2ObjectOpenHashMap<>();
@@ -858,6 +860,14 @@ public final class WorldArcTickManager {
                     cx, cy, cz, ArcBlockReason.MAX_RAY_STEPS);
         }
 
+        void endSequencerPulses(long gameTime) {
+            if (pulsingSequencers.isEmpty() || pulseStartGameTime == gameTime) return;
+            for (ArcSequencerBlockEntity sequencer : pulsingSequencers) {
+                if (!sequencer.isRemoved()) sequencer.endPulse();
+            }
+            pulsingSequencers.clear();
+        }
+
         void stepArcTick(ServerLevel level, long arcTick) {
             if (arcTick == lastSettledArcTick) {
                 return;
@@ -872,7 +882,10 @@ public final class WorldArcTickManager {
                 for (long sLong : seqCopy) {
                     scratchPos.set(sLong);
                     if (level.isLoaded(scratchPos) && level.getBlockEntity(scratchPos) instanceof ArcSequencerBlockEntity seq) {
-                        seq.advanceArcTick(arcTick);
+                        if (seq.advanceArcTick(arcTick)) {
+                            pulseStartGameTime = level.getGameTime();
+                            pulsingSequencers.add(seq);
+                        }
                     }
                 }
             }

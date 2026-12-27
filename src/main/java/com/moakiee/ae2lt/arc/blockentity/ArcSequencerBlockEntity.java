@@ -1,6 +1,7 @@
 package com.moakiee.ae2lt.arc.blockentity;
 
 import com.moakiee.ae2lt.arc.ArcRegistration;
+import com.moakiee.ae2lt.arc.block.ArcSequencerBlock;
 import com.moakiee.ae2lt.arc.engine.ArcSchedule;
 import com.moakiee.ae2lt.arc.world.ArcTopologyHooks;
 import net.minecraft.core.BlockPos;
@@ -23,7 +24,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Arc Sequencer (stepped redstone emitter): follows the global Arc Tick clock,
  * outputs standard vanilla redstone on selected faces (6-bit mask) according to
- * an ALWAYS or CYCLE (2..16 steps) schedule.
+ * an ALWAYS, CYCLE or CYCLE_PULSE (2..16 steps) schedule.
  */
 public class ArcSequencerBlockEntity extends BlockEntity implements MenuProvider {
     public static final int ALL_FACES_MASK = 0b111111;
@@ -41,6 +42,9 @@ public class ArcSequencerBlockEntity extends BlockEntity implements MenuProvider
         super.onLoad();
         if (level != null && !level.isClientSide()) {
             ArcTopologyHooks.notifySequencerLoaded(level, worldPosition);
+            if (schedule.mode() == ArcSchedule.Mode.CYCLE_PULSE) {
+                endPulse();
+            }
         }
     }
 
@@ -66,10 +70,14 @@ public class ArcSequencerBlockEntity extends BlockEntity implements MenuProvider
 
     public void setSchedule(ArcSchedule schedule) {
         if (schedule == null) return;
-        ArcSchedule.Mode safeMode = schedule.mode() == ArcSchedule.Mode.ALWAYS ? ArcSchedule.Mode.ALWAYS : ArcSchedule.Mode.CYCLE;
+        ArcSchedule.Mode safeMode = ArcSchedule.Mode.sequencerMode(schedule.mode().getSerializedName());
         int safePeriod = Math.max(ArcSchedule.MIN_DEVICE_PERIOD, Math.min(ArcSchedule.MAX_DEVICE_PERIOD, schedule.period()));
         int safeMask = schedule.bitMask() & ((1 << safePeriod) - 1);
+        boolean enteringPulse = safeMode == ArcSchedule.Mode.CYCLE_PULSE && this.schedule.mode() != safeMode;
         this.schedule = new ArcSchedule(safeMode, safePeriod, safeMask, 0L);
+        if (enteringPulse) {
+            setOutput(false);
+        }
         setChanged();
         syncToClient();
     }
@@ -104,16 +112,24 @@ public class ArcSequencerBlockEntity extends BlockEntity implements MenuProvider
      * Called by WorldArcTickManager at each global Arc Tick boundary.
      * Updates BlockState ACTIVE and notifies redstone neighbors only when state changes.
      */
-    public void advanceArcTick(long arcTick) {
+    public boolean advanceArcTick(long arcTick) {
         boolean next = schedule.isActive(arcTick);
+        setOutput(next);
+        return next && schedule.mode() == ArcSchedule.Mode.CYCLE_PULSE;
+    }
+
+    public void endPulse() {
+        setOutput(false);
+    }
+
+    private void setOutput(boolean next) {
         if (next != currentOutputActive) {
             currentOutputActive = next;
             setChanged();
             if (level != null && !level.isClientSide()) {
                 BlockState state = getBlockState();
-                if (state.hasProperty(com.moakiee.ae2lt.arc.block.ArcSequencerBlock.ACTIVE)
-                        && state.getValue(com.moakiee.ae2lt.arc.block.ArcSequencerBlock.ACTIVE) != next) {
-                    level.setBlock(worldPosition, state.setValue(com.moakiee.ae2lt.arc.block.ArcSequencerBlock.ACTIVE, next), Block.UPDATE_ALL);
+                if (state.getValue(ArcSequencerBlock.ACTIVE) != next) {
+                    level.setBlock(worldPosition, state.setValue(ArcSequencerBlock.ACTIVE, next), Block.UPDATE_ALL);
                 }
                 notifyNeighbors();
                 syncToClient();
@@ -153,9 +169,9 @@ public class ArcSequencerBlockEntity extends BlockEntity implements MenuProvider
     protected void loadAdditional(net.minecraft.world.level.storage.ValueInput input) {
         super.loadAdditional(input);
         CompoundTag tag = com.moakiee.ae2lt.recipe.compat.LegacyValueIo.readableTag(input);
-        ArcSchedule.Mode mode = "always".equals(tag.getStringOr("ScheduleMode", "")) ? ArcSchedule.Mode.ALWAYS : ArcSchedule.Mode.CYCLE;
-        int period = tag.contains("Period") ? Math.max(ArcSchedule.MIN_DEVICE_PERIOD, Math.min(ArcSchedule.MAX_DEVICE_PERIOD, tag.getIntOr("Period", 6))) : 6;
-        int mask = tag.contains("BitMask") ? tag.getIntOr("BitMask", 0b001111) : 0b001111;
+        ArcSchedule.Mode mode = ArcSchedule.Mode.sequencerMode(tag.getStringOr("ScheduleMode", ""));
+        int period = tag.contains("Period") ? Math.max(ArcSchedule.MIN_DEVICE_PERIOD, Math.min(ArcSchedule.MAX_DEVICE_PERIOD, tag.getIntOr("Period", 0))) : 6;
+        int mask = tag.contains("BitMask") ? tag.getIntOr("BitMask", 0) : 0b001111;
         schedule = new ArcSchedule(mode, period, mask & ((1 << period) - 1), 0L);
         outputFaceMask = tag.contains("OutputFaceMask") ? (tag.getIntOr("OutputFaceMask", ALL_FACES_MASK) & ALL_FACES_MASK) : ALL_FACES_MASK;
         currentOutputActive = tag.getBooleanOr("CurrentOutputActive", false);
