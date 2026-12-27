@@ -373,7 +373,19 @@ public final class WorldArcTickManager {
         }
 
         ArcAnalyzerSnapshotPacket.TargetBlockHint targetHint = buildTargetHint(level, dim, recipes, looked);
-        PacketDistributor.sendToPlayer(player, new ArcAnalyzerSnapshotPacket(arcTick, boundMode, circuitSnaps, targetHint));
+        ArcAnalyzerSnapshotPacket.StandHint standHint = null;
+        if (looked != null && level.isLoaded(looked)
+                && level.getBlockEntity(looked) instanceof com.moakiee.ae2lt.arc.blockentity.ArcStandBlockEntity stand) {
+            var stack = stand.getStackInSlot(0);
+            var item = stack.isEmpty() ? "" : stack.getDescriptionId();
+            var hits = dim == null ? null : dim.lastStandHits.get(looked.asLong());
+            var summary = hits == null ? "" : hits.stream().limit(8)
+                    .map(hit -> hit.axis().name() + hit.length() + (hit.surge() ? "⚡" : ""))
+                    .collect(java.util.stream.Collectors.joining(" / "));
+            standHint = new ArcAnalyzerSnapshotPacket.StandHint(item.substring(0, Math.min(256, item.length())),
+                    stand.finished(), summary);
+        }
+        PacketDistributor.sendToPlayer(player, new ArcAnalyzerSnapshotPacket(arcTick, boundMode, circuitSnaps, targetHint, standHint));
     }
 
     private static @Nullable ArcAnalyzerSnapshotPacket.TargetBlockHint buildTargetHint(
@@ -538,9 +550,18 @@ public final class WorldArcTickManager {
         DimensionState dim = DIMENSIONS.get(level.dimension());
         if (dim == null) return;
         long key = pos.asLong();
+        dim.invalidatePaths(key);
+        cancelWork(level, pos);
+    }
+
+    public static void cancelWork(ServerLevel level, BlockPos pos) {
+        var dim = DIMENSIONS.get(level.dimension());
+        if (dim == null || !level.getServer().isSameThread()) return;
+        long key = pos.asLong();
+        dim.lastStandHits.remove(key);
+        dim.lastBlankDiagnostics.remove(key);
         dim.pending.remove(key);
         dim.active.remove(key);
-        dim.invalidatePaths(key);
         if (dim.savedWork != null) dim.savedWork.removeBlankState(key);
     }
 
@@ -629,6 +650,7 @@ public final class WorldArcTickManager {
             lastBlankDiagnostics.put(key, BlankDiag.describe(recipe, before.progress(), failed, ledger, hits, false));
         }
 
+        final Long2ObjectOpenHashMap<List<ArcHit>> lastStandHits = new Long2ObjectOpenHashMap<>();
         final Long2ObjectOpenHashMap<BlankDiag> lastBlankDiagnostics = new Long2ObjectOpenHashMap<>();
 
         // Reusable zero-GC scratch structures for raycasting and BFS
@@ -979,8 +1001,14 @@ public final class WorldArcTickManager {
         }
 
         private void invalidatePaths(long key) {
+            if (pathWatches.isEmpty()) return;
             var paths = pathWatches.get(key);
             if (paths != null) broken.addAll(paths);
+            long owner = nodeOwner.get(key);
+            if (owner != OWNER_NONE && owner != OWNER_SHORT && owner != key) {
+                var circuit = pathWatches.get(owner);
+                if (circuit != null) broken.addAll(circuit);
+            }
         }
 
         private void scriptError(ServerLevel level, Work work, RuntimeException error) {
@@ -1157,6 +1185,7 @@ public final class WorldArcTickManager {
             broken.clear();
             lastTraces.clear();
             lastBlankDiagnostics.clear();
+            lastStandHits.clear();
 
             // Phase 0: Advance loaded Arc Sequencers (vanilla redstone emitters)
             if (!loadedSequencers.isEmpty()) {
@@ -1336,6 +1365,9 @@ public final class WorldArcTickManager {
                         longest = Math.max(longest, hit.length());
                     }
                     sensorReadings.put(posLong, (byte) Math.min(15, longest));
+                }
+                if (state.is(ArcRegistration.ARC_STAND.get()) && cellHits.containsKey(posLong)) {
+                    lastStandHits.put(posLong, cellHits.get(posLong));
                 }
                 ArcProcessingRecipe recipe = recipes.byInputBlock().get(state.getBlock());
                 if (recipe == null) {

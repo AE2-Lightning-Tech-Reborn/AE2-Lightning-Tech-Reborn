@@ -1,0 +1,31 @@
+{
+  "type": "ae2lt:arc_processing",
+  "input_block": "minecraft:polished_blackstone",
+  "on_tick": "ae2lt:arc_heat",
+  "state_machine": {
+    "initial": "cold",
+    "states": {
+      "cold": {"transitions": [{"length_groups": [[4]], "next": "warm"}]},
+      "warm": {
+        "max_hold": 3,
+        "transitions": [
+          {
+            "length_groups": [{"length": [8,8], "ingredients": [["gold_ingot"], ["copper_ingot"]]}],
+            "ingredients": [["iron_ingot"], []],
+            "next": "repair",
+            "on_commit": "ae2lt:arc_decision"
+          },
+          {
+            "length_groups": [[6,6]], "ticks": 3,
+            "ingredients": [["iron_ingot"], []],
+            "next": "repair", "on_commit": "ae2lt:arc_decision"
+          },
+          {"idle": true, "ticks": 2, "next": "repair", "on_commit": "ae2lt:arc_idle"}
+        ]
+      },
+      "repair": {"transitions": [{"length_groups": [[8]], "next": "done"}]},
+      "quench": {"transitions": [{"length_groups": [[8]], "next": "done"}]}
+    },
+    "results": {"done": "minecraft:glass"}
+  }
+}

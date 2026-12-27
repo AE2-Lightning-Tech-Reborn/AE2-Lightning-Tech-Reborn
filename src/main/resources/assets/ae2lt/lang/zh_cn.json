@@ -3006,5 +3006,10 @@
   "hud.ae2lt.arc.match.holding": "已蓄轴，等待新轴",
   "hud.ae2lt.arc.match.conflict": "材料已被抢占或更换",
   "hud.ae2lt.arc.match.extra": "命中弧数超过要求",
-  "hud.ae2lt.arc.match.rejected": "脚本拒绝提交"
+  "hud.ae2lt.arc.match.rejected": "脚本拒绝提交",
+  "hud.ae2lt.arc.stand.name": "聚合支架",
+  "hud.ae2lt.arc.stand.empty": "等待放料",
+  "hud.ae2lt.arc.stand.finished": "等待取料",
+  "hud.ae2lt.arc.stand.waiting": "等待电弧",
+  "hud.ae2lt.arc.stand.active": "电弧命中"
 }

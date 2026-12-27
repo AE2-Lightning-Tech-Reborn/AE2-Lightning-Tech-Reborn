@@ -69,3 +69,23 @@
 JEI、EMI 读取生效目录，按终点分组、按步骤分页。展示每组范围与最佳值、MSE、优先级、过载、拍数、状态宽限、蓄轴宽限及两行支架材料。带回调的配方只展示显式工厂整单。工厂页沿用原有核心槽。分析仪显示当前状态、分支编号和分数、连续拍、轴、支架缺料位置与冲突，详情在截止坐标旁显示阻挡方块。
 
 124 项单测和 42 项 GameTest 通过。包括 `ArcAnalyzerTraceTest` 的状态、分支、支架位置与挑战记录封包往返。客户端实际查询和重载记录见 P8。
+
+## P8　游戏入口与回归
+
+- `ArcAcceptanceTest` 补齐连续计数、列对齐、历史路径、分支评分、状态与蓄轴宽限。电弧与工厂定向单测合计 130 项通过。
+- `ArcProcessingGameTests` 与 `ArcFactoryGameTests` 在 NeoForge 服务端跑通 54 项。包括单拍三轴、断弧、回调返回、交叉路径查料、同拍爆炸、活塞推拉、区块自然卸载、工厂工艺仓装卸及实际 AE2 样板执行。测试替身采用原版方块及物品，震荡核心和限流接收器由 KubeJS 启动脚本注册。
+- `ArcViewerClientProbe` 通过真实客户端进入独立平坦世界，手持分析仪查看 T5 及待取金锭的支架。分别通过 EMI、JEI 的产物索引查到成品、失谐废块、支架金锭和循环配方铁块，打开金锭对应的世界加工页。两次均在脚本副本将两条整单改为 `.no_factory()` 后执行游戏内 `/reload`，工厂条目从 7 变为 5，世界页维持 15 页。探针退出时恢复副本。
+- 实测发现支架取料不应打断邻近工件的逐刻回调，已将取料取消进度和方块替换失效分开。导体断开时按所属电路撤销受影响的路径。分析仪新增支架物品、待取状态和上一拍有效弧信息。
+- 测试脚本与额外数据放在 `src/jdb`，只在电弧验收运行中启用。客户端运行目录为 `build/arc-client-emi` 和 `build/arc-client-jei`。
+
+### 复现命令
+
+```powershell
+.\gradlew.bat test --tests 'com.moakiee.ae2lt.arc.*' --tests 'com.moakiee.ae2lt.machine.largeoverload.*' --tests 'com.moakiee.ae2lt.recipe.LargeFactoryRecipeContractTest'
+.\gradlew.bat runArcGameTestServer -Pae2ltArcTestsOnly=true
+.\gradlew.bat runArcGameTestServer -Pae2ltArcTestsOnly=true -Pae2ltNoKjsForTest=true
+.\gradlew.bat runClient -Pae2ltArcTestsOnly=true -Pae2ltArcClientProbe=true
+.\gradlew.bat runClient -Pae2ltArcTestsOnly=true -Pae2ltArcClientProbe=true -Pae2ltJeiOnlyForTest=true
+```
+
+客户端以 `Arc QA PASS` 判定成功。服务端 `arc_test/settlement` 会故意返回未声明的目标，预期出现一次限频错误。去掉 KubeJS 和 Rhino 时，缺少回调的配方按 ID 停用，脚本专用测试跳过其脚本断言。

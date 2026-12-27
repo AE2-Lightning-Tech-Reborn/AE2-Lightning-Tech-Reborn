@@ -22,8 +22,21 @@ public record ArcAnalyzerSnapshotPacket(
         long arcTick,
         boolean boundMode,
         List<CircuitSnapshot> circuits,
-        @Nullable TargetBlockHint targetHint
+        @Nullable TargetBlockHint targetHint,
+        @Nullable StandHint standHint
 ) implements CustomPacketPayload {
+
+    public record StandHint(String itemKey, boolean finished, String hits) {
+        private static void write(FriendlyByteBuf buf, StandHint hint) {
+            buf.writeUtf(hint.itemKey, 256);
+            buf.writeBoolean(hint.finished);
+            buf.writeUtf(hint.hits, 128);
+        }
+
+        private static StandHint read(FriendlyByteBuf buf) {
+            return new StandHint(buf.readUtf(256), buf.readBoolean(), buf.readUtf(128));
+        }
+    }
 
     public static final int MAX_RAYS = 64;
 
@@ -237,6 +250,7 @@ public record ArcAnalyzerSnapshotPacket(
                 if (pkt.targetHint != null) {
                     TargetBlockHint.write(buf, pkt.targetHint);
                 }
+                buf.writeNullable(pkt.standHint, StandHint::write);
             },
             buf -> {
                 long arcTick = buf.readVarLong();
@@ -247,7 +261,7 @@ public record ArcAnalyzerSnapshotPacket(
                     circuits.add(CircuitSnapshot.read(buf));
                 }
                 TargetBlockHint hint = buf.readBoolean() ? TargetBlockHint.read(buf) : null;
-                return new ArcAnalyzerSnapshotPacket(arcTick, boundMode, circuits, hint);
+                return new ArcAnalyzerSnapshotPacket(arcTick, boundMode, circuits, hint, buf.readNullable(StandHint::read));
             }
     );
 

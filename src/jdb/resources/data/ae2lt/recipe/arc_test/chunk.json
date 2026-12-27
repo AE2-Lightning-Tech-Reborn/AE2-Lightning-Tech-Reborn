@@ -1,0 +1,15 @@
+{
+  "type": "ae2lt:arc_processing",
+  "input_block": "minecraft:waxed_exposed_cut_copper",
+  "state_machine": {
+    "initial": "cold",
+    "states": {
+      "cold": {"transitions": [{"length_groups": [[8]], "next": "warm"}]},
+      "warm": {"max_hold": 100, "transitions": [
+        {"length_groups": [[8]], "next": "warm"},
+        {"length_groups": [[6,6]], "next": "done"}
+      ]}
+    },
+    "results": {"done": "minecraft:iron_block"}
+  }
+}

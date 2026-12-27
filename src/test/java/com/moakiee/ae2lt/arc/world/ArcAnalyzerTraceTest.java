@@ -24,7 +24,8 @@ class ArcAnalyzerTraceTest {
                 "block.ae2lt.celestial_blank", 2, 2, 1, 2, 6, false, 3, 12, false, false,
                 "hud.ae2lt.arc.diag.missing_orthogonal_axis", 2, 3, "matrix", 0, new BlockPos(6, 1, 4),
                 "excited", "12–31", "#1 P1", "item.minecraft.diamond", new BlockPos(7, 1, 4));
-        var snapshot = new ArcAnalyzerSnapshotPacket(3, false, List.of(), hint);
+        var snapshot = new ArcAnalyzerSnapshotPacket(3, false, List.of(), hint,
+                new ArcAnalyzerSnapshotPacket.StandHint("item.minecraft.diamond", true, "X8 / Z12"));
         var buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {
             ArcAnalyzerSnapshotPacket.STREAM_CODEC.encode(buffer, snapshot);

@@ -47,7 +47,7 @@ public final class ArcStandBlockEntity extends BlockEntity implements IItemHandl
     public ItemStack take() {
         var old = stack;
         if (level instanceof net.minecraft.server.level.ServerLevel server) {
-            com.moakiee.ae2lt.arc.world.WorldArcTickManager.replaced(server, worldPosition);
+            com.moakiee.ae2lt.arc.world.WorldArcTickManager.cancelWork(server, worldPosition);
         }
         replace(ItemStack.EMPTY, false);
         sync();

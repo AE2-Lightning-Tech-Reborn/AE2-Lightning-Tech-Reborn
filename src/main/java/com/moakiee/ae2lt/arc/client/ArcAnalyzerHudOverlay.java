@@ -74,7 +74,7 @@ public final class ArcAnalyzerHudOverlay implements LayeredDraw.Layer {
             return;
         }
         ArcAnalyzerSnapshotPacket snap = ArcClientState.getAnalyzerSnapshot(mc.level.getGameTime());
-        if (snap == null || (snap.circuits().isEmpty() && snap.targetHint() == null)) {
+        if (snap == null || (snap.circuits().isEmpty() && snap.targetHint() == null && snap.standHint() == null)) {
             return;
         }
 
@@ -204,6 +204,18 @@ public final class ArcAnalyzerHudOverlay implements LayeredDraw.Layer {
             }
         }
 
+        var stand = snap.standHint();
+        if (stand != null) {
+            items.add(new DividerRow(true));
+            String status = stand.itemKey().isEmpty() ? "empty" : stand.finished() ? "finished"
+                    : stand.hits().isEmpty() ? "waiting" : "active";
+            items.add(new SplitRow(Component.translatable("hud.ae2lt.arc.stand.name").withColor(COL_CYAN),
+                    Component.translatable("hud.ae2lt.arc.stand." + status).withColor(COL_LABEL)));
+            if (!stand.itemKey().isEmpty()) items.add(new WrappedTextRow(
+                    Component.translatable(stand.itemKey()), COL_VALUE, colIndent));
+            if (!stand.hits().isEmpty()) items.add(new WrappedTextRow(
+                    Component.literal(stand.hits()), COL_AMBER, colIndent));
+        }
         ArcAnalyzerSnapshotPacket.TargetBlockHint hint = snap.targetHint();
         if (hint != null) {
             items.add(new DividerRow(true));

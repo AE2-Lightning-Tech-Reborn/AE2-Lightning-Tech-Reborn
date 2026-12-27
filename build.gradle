@@ -128,6 +128,8 @@ configurations {
 def interfaceSchedulingOnly = providers.gradleProperty('ae2ltInterfaceSchedulingGameTestsOnly').getOrElse('false').toBoolean()
 def interfaceAcceptance = providers.gradleProperty('interfaceAcceptance').getOrElse('false')
 def arcTestsOnly = providers.gradleProperty('ae2ltArcTestsOnly').getOrElse('false').toBoolean()
+def arcClientProbe = arcTestsOnly && providers.gradleProperty('ae2ltArcClientProbe').getOrElse('false').toBoolean()
+def arcClientDir = providers.gradleProperty('ae2ltJeiOnlyForTest').getOrElse('false').toBoolean() ? 'build/arc-client-jei' : 'build/arc-client-emi'
 def arcWithoutAppFlux = arcTestsOnly && providers.gradleProperty('ae2ltArcWithoutAppFlux').getOrElse('false').toBoolean()
 
 neoForge {
@@ -147,6 +149,11 @@ neoForge {
     runs {
         client {
             client()
+            if (arcClientProbe) {
+                gameDirectory = project.file(arcClientDir)
+                systemProperty 'ae2lt.arcClientProbe', 'true'
+                programArguments.addAll '--username', 'ArcQA'
+            }
             // Do not add -agentlib:jdwp here. The IDE launch already injects it, and a
             // second copy makes the JVM abort with "Cannot load this JVM TI agent twice".
             if (System.getProperty('os.name').toLowerCase().contains('mac')) {
@@ -595,7 +602,18 @@ if (providers.gradleProperty('ae2ltAlloyAnvilTestsOnly').getOrElse('false').toBo
                                    'com/moakiee/ae2lt/client/OverloadAlloyAnvilClientProbe.java'])
 }
 if (arcTestsOnly) {
-    sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/arc/*GameTests.java'])
+    sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/arc/*GameTests.java',
+                                    'com/moakiee/ae2lt/machine/largeoverload/LargeFactoryGameTests.java',
+                                    'com/moakiee/ae2lt/machine/largeoverload/ArcFactoryGameTests.java'])
+    if (arcClientProbe) {
+        sourceSets.jdb.java.include('com/moakiee/ae2lt/arc/ArcViewerClientProbe.java')
+        def prepareClient = tasks.register('prepareArcClient', Copy) {
+            from('src/jdb/fixtures/arc-processing.js') { into 'server_scripts' }
+            from('src/jdb/fixtures/arc-oscillation.js') { into 'startup_scripts' }
+            into arcClientDir + '/kubejs'
+        }
+        tasks.named('runClient').configure { dependsOn prepareClient }
+    }
     def prepareArcScripts = tasks.register('prepareArcScripts', Copy) {
         from('src/jdb/fixtures/arc-processing.js') { into 'server_scripts' }
         from('src/jdb/fixtures/arc-oscillation.js') { into 'startup_scripts' }
@@ -626,6 +644,7 @@ if (providers.gradleProperty('ae2ltJeiOnlyForTest').getOrElse('false').toBoolean
 if (providers.gradleProperty('ae2ltNoKjsForTest').getOrElse('false').toBoolean()) {
     configurations.matching { it.name in ['runtimeClasspath', 'jdbRuntimeClasspath'] }.configureEach {
         exclude group: 'curse.maven', module: 'kubejs-238086'
+        exclude group: 'curse.maven', module: 'rhino-416294'
     }
 }
 

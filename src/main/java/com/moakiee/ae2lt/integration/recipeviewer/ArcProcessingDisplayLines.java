@@ -26,7 +26,7 @@ public final class ArcProcessingDisplayLines {
 
         public void draw(GuiGraphics graphics) {
             for (int i = 0; i < lines.size(); i++) {
-                center(graphics, lines.get(i), WIDTH / 2, 24 + i * 11, WIDTH - 4, i % 5 == 0 ? 0x215377 : 0x404040);
+                center(graphics, lines.get(i), WIDTH / 2, 23 + i * 11 - (i == 5 && !columns.isEmpty() ? 2 : 0), WIDTH - 4, i % 5 == 0 ? 0x215377 : 0x404040);
             }
             for (int i = 0; i < columns.size(); i++) {
                 var col = columns.get(i);
@@ -125,7 +125,8 @@ public final class ArcProcessingDisplayLines {
         } else lines.add(label(t.kind() == ArcProgram.Kind.IDLE ? "idle" : "fallback"));
         lines.add(label(t.surge() ? "surge" : "ticks", t.ticks(), t.priority())
                 .append(t.groups().stream().anyMatch(g -> g.perfect() > 0) ? "   MSE " + t.minMse() + "–" + (Double.isFinite(t.maxMse()) ? t.maxMse() : "∞") : ""));
-        lines.add(t.axisHold() > 0 ? label("hold", t.axisHold()) : label("same"));
+        lines.add(t.groups().size() < 2 ? Component.empty()
+                : t.axisHold() > 0 ? label("hold", t.axisHold()) : label("same"));
         lines.add(label("timeout", stage.maxHold(), stage.timeout()));
         return lines;
     }
