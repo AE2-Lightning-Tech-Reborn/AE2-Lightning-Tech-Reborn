@@ -1,0 +1,14 @@
+{
+  "type": "ae2lt:arc_processing",
+  "input_block": "minecraft:tnt",
+  "state_machine": {
+    "initial": "charge",
+    "states": {
+      "charge": {"transitions": [
+        {"length_groups": [[10, 12]], "ticks": 3, "next": "done"},
+        {"fallback": true, "ticks": 3, "next": null, "on_commit": "ae2lt:arc_tnt"}
+      ]}
+    },
+    "results": {"done": "minecraft:gold_block"}
+  }
+}

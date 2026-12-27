@@ -6,7 +6,6 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -17,7 +16,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * O(1) IdentityHashMap index of all loaded ae2lt:arc_processing recipes.
+ * Immutable index of effective arc recipes for one recipe-manager generation.
  * Automatically refreshes when a RecipeManager's recipe collection changes (e.g. /reload),
  * and isolates ServerLevel vs ClientLevel RecipeManagers cleanly via WeakHashMap so
  * singleplayer integrated servers never thrash the cache.
@@ -25,7 +24,7 @@ import java.util.WeakHashMap;
 public final class ArcRecipeIndex {
     private static final Logger LOG = LoggerFactory.getLogger(ArcRecipeIndex.class);
 
-    private record CacheEntry(List<RecipeHolder<ArcProcessingRecipe>> signature, Snapshot snapshot) {
+    private record CacheEntry(Object source, Snapshot snapshot) {
     }
 
     private static final Object LOCK = new Object();
@@ -46,15 +45,14 @@ public final class ArcRecipeIndex {
     }
 
     public static Snapshot get(RecipeManager manager) {
-        List<RecipeHolder<ArcProcessingRecipe>> holders =
-                manager.getAllRecipesFor(ModRecipeTypes.ARC_PROCESSING_TYPE.get());
+        var source = manager.getRecipes();
         synchronized (LOCK) {
             CacheEntry entry = CACHE.get(manager);
-            if (entry != null && entry.signature().equals(holders)) {
+            if (entry != null && entry.source() == source) {
                 return entry.snapshot();
             }
-            Snapshot rebuilt = buildSnapshot(holders);
-            CACHE.put(manager, new CacheEntry(List.copyOf(holders), rebuilt));
+            Snapshot rebuilt = buildSnapshot(manager.getAllRecipesFor(ModRecipeTypes.ARC_PROCESSING_TYPE.get()));
+            CACHE.put(manager, new CacheEntry(source, rebuilt));
             return rebuilt;
         }
     }
@@ -66,9 +64,10 @@ public final class ArcRecipeIndex {
     }
 
     private static Snapshot buildSnapshot(List<RecipeHolder<ArcProcessingRecipe>> holders) {
-        var entries = holders.stream().map(h -> new ArcCatalog.Entry(h.id(), h.value().program())).toList();
+        var entries = new ArrayList<>(holders.stream().map(h -> new ArcCatalog.Entry(h.id(), h.value().program())).toList());
+        entries.addAll(ArcScripts.definitions());
         var valid = ArcCatalog.resolve(entries, BuiltInRegistries.BLOCK::containsKey, BuiltInRegistries.ITEM::containsKey,
-                id -> false, id -> false, LOG::error);
+                ArcScripts::hasTick, ArcScripts::hasCommit, LOG::error);
         Map<Block, ArcProcessingRecipe> inputs = new IdentityHashMap<>();
         List<ArcProcessingRecipe> all = new ArrayList<>();
         for (var entry : valid) {

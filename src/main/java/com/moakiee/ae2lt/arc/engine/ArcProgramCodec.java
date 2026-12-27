@@ -187,7 +187,7 @@ public final class ArcProgramCodec extends MapCodec<ArcProgram> {
                 low, high, integer(o, "priority", 0, Integer.MIN_VALUE), ticks, hold, next, callback(o, "on_commit"));
     }
 
-    private static List<Column> columns(JsonObject o) {
+    public static List<Column> columns(JsonObject o) {
         if (!o.has("ingredients")) return List.of();
         var rows = array(o.get("ingredients"), "ingredients", 2, 2);
         var first = array(rows.get(0), "ingredients[0]", 1, MAX_ENTRIES);

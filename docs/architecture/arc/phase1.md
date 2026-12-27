@@ -43,3 +43,17 @@
 `ArcMaterials` 按命中路径、列和坐标做二分匹配。`ArcMaterialLedger` 拍初收集整条已付费路径，提交时核对方块实体、库存修订号、数量和占用。原物保留可共享，替换或消耗的位置下一拍才重新开放。
 
 电弧单测 57 项通过。`ArcMaterialsTest` 检查限制列、跨路径同长命中与自交去重。服务端 37 项 GameTest 通过。`paidPathSharesOneStandAndOnlyOneWorkpieceWins` 通过真实电极、两个工件和下游支架验证单次扣费、争料、自动取料和补料。
+
+## P5　KubeJS 桥接与双时钟
+
+编译与运行使用同版 KubeJS 2101.7.2-build.348、Rhino 2101.2.7-build.81。可选插件注册 `ArcEvents.onTick`、`ArcEvents.onCommit` 和 `event.recipes.ae2lt.arc(input)`。定义、函数和工件进度分开保存，重载替换回调。脚本轮次使用独立版本，回调过期后禁止转化。
+
+结算刻根据本拍付费路径逐件更新、匹配和提交。间隔刻仅更新受弧且绑定逐刻回调的工件，复用固定的上一拍摘要。提交前预留自动材料，显式按轴转化即时生效，返回 `false` 保留逐刻更新并断计，返回 `null` 重置本轮。
+
+测试脚本在 `src/jdb/fixtures/arc-processing.js` 和 `arc-oscillation.js`。原示例的 `energyStorage` 方向参数传 `null` 会触发 Rhino 的集合转换异常，测试替身显式传入六个方向。
+
+电弧单测 57 项通过。带 KubeJS 和 `-Pae2ltNoKjsForTest=true` 各通过 40 项 GameTest。无脚本环境明确禁用了 TNT 和强制跳转两份命名回调配方。带脚本环境的实测包括以下项目。
+
+- `scriptedHeatFollowsGameTimeAndPaidBeats` 检查 20 刻两次提交、上拍长度、31 刻成型、移除弧源后停在 4 次更新、显式转化后拒绝提交。
+- `namedHooksForceRepairAndTntFallback` 检查强制跳转、空拍断计和连续错三拍移除 TNT。
+- `oscillatingCoreChargesAfterFourHits` 检查 6、12、6、12 的充电序列、容量上限和停弧后的六面输出。Rhino 下使用显式判空和逐方向函数调用，避免可选链丢失 Java 方法接收者以及循环中重复写入同一面。六台接收设备连续 5 刻各收到 5,000 RF。

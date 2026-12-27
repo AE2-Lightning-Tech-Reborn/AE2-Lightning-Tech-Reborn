@@ -19,6 +19,8 @@ import com.moakiee.ae2lt.arc.engine.ArcDirection;
 import com.moakiee.ae2lt.arc.engine.ArcHit;
 import com.moakiee.ae2lt.arc.engine.ArcPrismKind;
 import com.moakiee.ae2lt.arc.engine.ArcMatcher;
+import com.moakiee.ae2lt.arc.engine.ArcProgress;
+import com.moakiee.ae2lt.arc.recipe.ArcScripts;
 import com.moakiee.ae2lt.arc.engine.ArcMatchPlan;
 import com.moakiee.ae2lt.arc.engine.ArcProgram;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -105,6 +107,7 @@ public final class WorldArcTickManager {
                 if (dim != null) {
                     BlockState state = level.getBlockState(pos);
                     dim.challenge.topologyChanged(pos, state);
+                    dim.invalidatePaths(pos.asLong());
                     dim.markDirtyIfConductiveRelevant(level, pos, state, true);
                 }
             }
@@ -112,7 +115,10 @@ public final class WorldArcTickManager {
             @Override
             public void onDischargerControlChanged(ServerLevel level, BlockPos pos) {
                 DimensionState dim = DIMENSIONS.get(level.dimension());
-                if (dim != null) dim.challenge.controlChanged(pos.asLong());
+                if (dim != null) {
+                    dim.challenge.controlChanged(pos.asLong());
+                    dim.invalidatePaths(pos.asLong());
+                }
             }
 
             @Override
@@ -126,6 +132,7 @@ public final class WorldArcTickManager {
             public void onDischargerUnloaded(ServerLevel level, BlockPos pos) {
                 DimensionState dim = DIMENSIONS.get(level.dimension());
                 if (dim != null) {
+                    dim.invalidatePaths(pos.asLong());
                     dim.challenge.unloaded(pos.asLong());
                     dim.loadedDischargers.remove(pos.asLong());
                     dim.lastTraces.remove(pos.asLong());
@@ -235,6 +242,7 @@ public final class WorldArcTickManager {
             long gameTime = level.getGameTime();
             dim.endSequencerPulses(gameTime);
             if (gameTime % interval != 0L) {
+                dim.tickActive(level, gameTime);
                 continue;
             }
             long arcTick = gameTime / interval;
@@ -254,6 +262,17 @@ public final class WorldArcTickManager {
     }
 
     @SubscribeEvent
+    public static void onChunkUnload(net.neoforged.neoforge.event.level.ChunkEvent.Unload event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        DimensionState dim = DIMENSIONS.get(level.dimension());
+        if (dim == null || dim.active.isEmpty()) return;
+        var chunk = event.getChunk().getPos();
+        for (long key : dim.pathWatches.keySet()) {
+            if (chunk.equals(new net.minecraft.world.level.ChunkPos(BlockPos.of(key)))) dim.invalidatePaths(key);
+        }
+    }
+
+    @SubscribeEvent
     public static void onLevelUnload(LevelEvent.Unload event) {
         if (event.getLevel() instanceof ServerLevel serverLevel) {
             DIMENSIONS.remove(serverLevel.dimension());
@@ -269,7 +288,7 @@ public final class WorldArcTickManager {
     public static void onServerStopped(ServerStoppedEvent event) {
         DIMENSIONS.clear();
         PLAYER_LOOKED_POS.clear();
-        ArcRecipeIndex.invalidate();
+        ArcScripts.reset();
     }
 
     private static boolean isHoldingAnalyzer(Player player) {
@@ -476,6 +495,8 @@ public final class WorldArcTickManager {
         if (dim == null) return;
         long key = pos.asLong();
         dim.pending.remove(key);
+        dim.active.remove(key);
+        dim.invalidatePaths(key);
         if (dim.savedWork != null) dim.savedWork.removeBlankState(key);
     }
 
@@ -562,6 +583,12 @@ public final class WorldArcTickManager {
         final LongArrayFIFOQueue scratchBfsQueue = new LongArrayFIFOQueue();
 
         boolean topologyDirtyAll = true;
+        private record Active(Work work, String last, ArcMaterialLedger ledger, UUID generation) {}
+        final Map<Long, Active> active = new java.util.TreeMap<>();
+        final Map<Long, Set<Long>> pathWatches = new HashMap<>();
+        final Set<Long> broken = new HashSet<>();
+        final Map<String, Long> lastError = new HashMap<>();
+        long lastUpdate = Long.MIN_VALUE;
         WorldArcSavedData savedWork;
         final Map<Long, Work> pending = new java.util.TreeMap<>();
         long lastSettledArcTick = Long.MIN_VALUE;
@@ -896,6 +923,52 @@ public final class WorldArcTickManager {
             pulsingSequencers.clear();
         }
 
+        private void invalidatePaths(long key) {
+            var paths = pathWatches.get(key);
+            if (paths != null) broken.addAll(paths);
+        }
+
+        private void scriptError(ServerLevel level, Work work, RuntimeException error) {
+            var id = work.recipe().id().toString();
+            var pos = work.pos();
+            if (level.getGameTime() - lastError.getOrDefault(id, -200L) >= 200) {
+                com.mojang.logging.LogUtils.getLogger().error("Arc recipe {} in {} at {} failed", id, level.dimension().location(), pos, error);
+                lastError.put(id, level.getGameTime());
+            }
+            savedWork.removeBlankState(pos.asLong());
+            active.remove(pos.asLong());
+        }
+
+        private void tickActive(ServerLevel level, long time) {
+            if (active.isEmpty() || lastUpdate == time) return;
+            lastUpdate = time;
+            for (var task : List.copyOf(active.values())) {
+                var work = task.work();
+                var pos = work.pos();
+                long key = pos.asLong();
+                if (active.get(key) != task) continue;
+                if (task.generation() != ArcScripts.generation() || !level.isLoaded(pos)
+                        || !level.getBlockState(pos).is(work.state().getBlock())) {
+                    active.remove(key);
+                    continue;
+                }
+                var live = work.hits().stream().filter(h -> !broken.contains(h.path()) && task.ledger().active(h)).toList();
+                if (live.isEmpty()) {
+                    active.remove(key);
+                    continue;
+                }
+                var before = savedWork.getBlankState(key);
+                try {
+                    var data = new ArcCallbackScope(task.ledger(), live).call(work.recipe().program().onTick(),
+                            before.scriptState(), null, task.last(), null, null);
+                    if (active.get(key) == task) savedWork.setBlankState(key, before.withScript(before.version(),
+                            data.toString(), before.lastBeat(), before.last(), before.pureScript()));
+                } catch (RuntimeException ex) {
+                    scriptError(level, work, ex);
+                }
+            }
+        }
+
         private boolean valid(ServerLevel level, Work work) {
             BlockPos pos = work.pos();
             if (pending.get(pos.asLong()) != work || !level.isLoaded(pos) || level.getBlockState(pos) != work.state()
@@ -922,14 +995,56 @@ public final class WorldArcTickManager {
                 before = ArcBlankState.COLD;
                 if (hits.isEmpty()) return;
             }
-            var initial = ArcMatcher.select(p, before.progress(), hits, ledger.initial);
+            if (p.pureScript() && hits.isEmpty()) return;
+            long beat = lastSettledArcTick;
+            String last = before.lastBeat() == beat - 1 ? before.last() : null;
+            String state = before.scriptState();
+            boolean ticking = p.onTick() != null && !hits.isEmpty();
+            if (ticking) {
+                state = new ArcCallbackScope(ledger, hits).call(p.onTick(), state, null, last, null, null).toString();
+                if (!valid(level, work)) return;
+            }
+            var initial = p.pureScript()
+                    ? new ArcMatchPlan(null, hits, List.of(), 0, 0, ArcProgress.START, null, ArcMatchPlan.Reason.MATCH, Map.of())
+                    : ArcMatcher.select(p, before.progress(), hits, ledger.initial);
             var checked = ArcMatcher.recheck(before.progress(), hits, initial, ledger.live);
             var plan = checked != null ? checked : ArcMatcher.conflict(p, before.progress(), initial);
             var allocation = plan.ready() ? plan.materials() : List.<ArcMatchPlan.Assignment>of();
             var target = plan.target();
-            var progress = ArcMatcher.advance(p, before.progress(), plan, target);
+            var hook = p.pureScript() ? p.scriptCommit() : plan.ready() ? plan.winner().onCommit() : null;
+            Boolean matched = p.pureScript() || hits.isEmpty() ? null : Boolean.valueOf(initial.matched());
+            var selected = checked == null ? initial.hits() : checked.hits();
+            boolean consume = true, reject = false, reset = false, explicit = false;
+            net.minecraft.resources.ResourceLocation outputId = null;
+            if (hook != null) {
+                ledger.reserve(allocation);
+                try {
+                    var response = new ArcCallbackScope(ledger, selected).call(hook, state, matched, last, level, pos);
+                    if (!valid(level, work)) {
+                        saved.removeBlankState(key);
+                        return;
+                    }
+                    var d = ArcCallbackScope.Decision.parse(p, state, target, response);
+                    reject = d.reject();
+                    reset = d.reset();
+                    consume = d.consume();
+                    state = d.state();
+                    target = d.target();
+                    explicit = d.explicitTarget();
+                    outputId = d.output();
+                } finally {
+                    ledger.release();
+                }
+                if (reject || reset) allocation = List.of();
+            }
+            var progress = reset ? ArcProgress.START : reject ? ArcMatcher.reject(plan)
+                    : ArcMatcher.advance(p, before.progress(), plan, target);
             var next = ArcBlankState.of(p, progress, recipe.version());
-            var resultId = target == null ? null : p.results().get(target);
+            var resultId = target == null ? outputId : p.results().get(target);
+            boolean ended = reset || resultId != null || !reject && target == null && (p.pureScript() ? explicit : plan.ready());
+            if (p.scripted() && !ended) {
+                next = next.withScript(recipe.version(), state, beat, ArcCallbackScope.summary(selected, matched), p.pureScript());
+            }
             var product = resultId == null ? null : BuiltInRegistries.BLOCK.get(resultId);
             boolean scorched = product instanceof com.moakiee.ae2lt.arc.block.ArcScorchedBlock;
             var out = ArcRecipeEvaluator.describe(before, next, hits, plan, product != null, scorched,
@@ -953,7 +1068,7 @@ public final class WorldArcTickManager {
                         && result.is(ArcRegistration.CELESTIAL_SINGULARITY_CORE_BLOCK.get());
                 boolean catalyst = result.is(ArcRegistration.PHASE_CORE_BLOCK.get());
                 var output = result;
-                if (!ledger.commit(allocation, true, () -> challenge.transform(level, pos, output, catalyst))) return;
+                if (!ledger.commit(allocation, consume, () -> challenge.transform(level, pos, output, catalyst))) return;
                 saved.removeBlankState(key);
                 if (candidate && level.getBlockState(pos).is(product)) history.award(level);
                 if (catalyst) saved.addCatalyst(key);
@@ -962,8 +1077,15 @@ public final class WorldArcTickManager {
                         ? ModSounds.ARC_ALLOY_WELD : ModSounds.ARC_CRYSTAL_FORM;
                 level.playSound(null, pos, sound.get(), SoundSource.BLOCKS, scorched ? 0.85F : 0.7F, 1.0F);
             } else {
-                if (!ledger.commit(allocation, true, () -> true)) return;
+                if (!ledger.commit(allocation, consume, () -> true)) {
+                    saved.setBlankState(key, ArcBlankState.of(p, ArcMatcher.reject(plan), recipe.version()));
+                    return;
+                }
                 saved.setBlankState(key, next);
+                if (ticking && !ended) {
+                    active.put(key, new Active(work, last, ledger, ArcScripts.generation()));
+                    for (var h : hits) ledger.watch(h, pathWatches);
+                }
                 if (work.state().hasProperty(ArcBlankBlock.HEAT) && work.state().getValue(ArcBlankBlock.HEAT) != next.heat()) {
                     level.setBlock(pos, work.state().setValue(ArcBlankBlock.HEAT, next.heat()), Block.UPDATE_CLIENTS);
                     if (next.heat() > 0) level.playSound(null, pos, ModSounds.ARC_PREHEAT.get(), SoundSource.BLOCKS, 0.5F, 1.0F);
@@ -976,6 +1098,10 @@ public final class WorldArcTickManager {
                 return;
             }
             lastSettledArcTick = arcTick;
+            lastUpdate = level.getGameTime();
+            active.clear();
+            pathWatches.clear();
+            broken.clear();
             lastTraces.clear();
             lastBlankDiagnostics.clear();
 
@@ -994,7 +1120,7 @@ public final class WorldArcTickManager {
             }
 
             sensorReadings.clear();
-            if (loadedDischargers.isEmpty() && WorldArcSavedData.get(level).activeBlanks().isEmpty()) {
+            if (loadedDischargers.isEmpty() && WorldArcSavedData.get(level).waiting().isEmpty()) {
                 arcIonized.clear();
                 challenge.clear();
                 publishSensorSignals(level);
@@ -1139,7 +1265,7 @@ public final class WorldArcTickManager {
 
             // Phase 3: Evaluate all hit cells + all currently active (preheating/excited) blanks
             LongOpenHashSet cellsToEvaluate = new LongOpenHashSet(cellHits.keySet());
-            cellsToEvaluate.addAll(saved.activeBlanks().keySet());
+            cellsToEvaluate.addAll(saved.waiting());
 
             pending.clear();
             savedWork = saved;
@@ -1179,7 +1305,12 @@ public final class WorldArcTickManager {
 
             List<BlockPos> formedCells = new ArrayList<>();
             for (var work : List.copyOf(pending.values())) {
-                if (valid(level, work)) settle(level, saved, work, formedCells, ledger);
+                if (!valid(level, work)) continue;
+                try {
+                    settle(level, saved, work, formedCells, ledger);
+                } catch (RuntimeException ex) {
+                    scriptError(level, work, ex);
+                }
             }
             pending.clear();
 

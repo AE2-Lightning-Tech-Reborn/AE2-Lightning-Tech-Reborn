@@ -24,6 +24,7 @@ public final class WorldArcSavedData extends SavedData {
     private static final String DATA_NAME = "ae2lt_world_arc_state";
 
     private final Long2ObjectOpenHashMap<ArcBlankState> activeBlanks = new Long2ObjectOpenHashMap<>();
+    private final LongOpenHashSet waiting = new LongOpenHashSet();
     private final LongOpenHashSet catalystPositions = new LongOpenHashSet();
 
     public static WorldArcSavedData get(ServerLevel level) {
@@ -37,6 +38,8 @@ public final class WorldArcSavedData extends SavedData {
         return activeBlanks;
     }
 
+    public LongOpenHashSet waiting() { return waiting; }
+
     public LongOpenHashSet catalystPositions() {
         return catalystPositions;
     }
@@ -48,10 +51,10 @@ public final class WorldArcSavedData extends SavedData {
 
     public void setBlankState(long posLong, ArcBlankState state) {
         if (state == null || state.isCold()) {
-            if (activeBlanks.remove(posLong) != null) {
-                setDirty();
-            }
+            removeBlankState(posLong);
         } else {
+            if (state.pureScript()) waiting.remove(posLong);
+            else waiting.add(posLong);
             ArcBlankState prev = activeBlanks.put(posLong, state);
             if (!state.equals(prev)) {
                 setDirty();
@@ -61,6 +64,7 @@ public final class WorldArcSavedData extends SavedData {
 
     public void removeBlankState(long posLong) {
         if (activeBlanks.remove(posLong) != null) {
+            waiting.remove(posLong);
             setDirty();
         }
     }
@@ -104,7 +108,10 @@ public final class WorldArcSavedData extends SavedData {
             try {
                 if (tag.getInt("WorkVersion") != 1) throw new IllegalArgumentException("old thermal format");
                 var st = JSON.fromJson(item.getString("Work"), ArcBlankState.class);
-                if (!st.isCold()) data.activeBlanks.put(pos, st);
+                if (!st.isCold()) {
+                    data.activeBlanks.put(pos, st);
+                    if (!st.pureScript()) data.waiting.add(pos);
+                }
             } catch (RuntimeException ex) {
                 com.mojang.logging.LogUtils.getLogger().warn("Discarding incompatible arc work at {} ({})", pos, ex.getMessage());
             }

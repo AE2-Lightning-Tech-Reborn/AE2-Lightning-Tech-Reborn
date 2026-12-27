@@ -29,7 +29,8 @@ public final class ArcProcessingRecipe implements Recipe<RecipeInput> {
     public ArcProcessingRecipe(ResourceLocation id, ArcProgram program) {
         this.id = id;
         this.program = program;
-        this.version = java.util.UUID.nameUUIDFromBytes((id + "/" + program.source())
+        this.version = java.util.UUID.nameUUIDFromBytes((id + "/" + program.source()
+                + (program.scripted() ? ArcScripts.generation() : ""))
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
     }
 

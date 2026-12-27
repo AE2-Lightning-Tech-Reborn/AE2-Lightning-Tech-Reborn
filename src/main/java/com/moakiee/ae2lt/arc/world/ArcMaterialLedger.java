@@ -15,6 +15,7 @@ import java.util.function.BooleanSupplier;
 final class ArcMaterialLedger {
     private record Stock(ArcStandBlockEntity stand, long revision, ItemStack stack, boolean finished) {}
     private final ServerLevel level;
+    private final Map<Long, ArcRayResult> rays = new HashMap<>();
     private final Map<Long, Stock> stock = new HashMap<>();
     private final Map<Long, List<Long>> paths = new HashMap<>();
     private final Set<Long> used = new HashSet<>(), kept = new HashSet<>(), reserved = new HashSet<>();
@@ -24,6 +25,7 @@ final class ArcMaterialLedger {
     ArcMaterialLedger(ServerLevel level) { this.level = level; }
 
     void capture(long path, ArcRayResult ray) {
+        rays.put(path, ray);
         var positions = new TreeSet<Long>();
         for (var step : ray.steps()) {
             var pos = new BlockPos(step.x(), step.y(), step.z());
@@ -32,6 +34,30 @@ final class ArcMaterialLedger {
             stock.computeIfAbsent(pos.asLong(), k -> new Stock(stand, stand.revision(), stand.getStackInSlot(0), stand.finished()));
         }
         if (!positions.isEmpty()) paths.put(path, List.copyOf(positions));
+    }
+
+    void watch(ArcHit hit, Map<Long, Set<Long>> watches) {
+        var ray = rays.get(hit.path());
+        java.util.function.LongConsumer watch = key -> watches.computeIfAbsent(key, k -> new HashSet<>()).add(hit.path());
+        watch.accept(hit.circuitKey());
+        watch.accept(BlockPos.asLong(ray.fromX(), ray.fromY(), ray.fromZ()));
+        watch.accept(BlockPos.asLong(ray.toX(), ray.toY(), ray.toZ()));
+        for (var s : ray.steps()) watch.accept(BlockPos.asLong(s.x(), s.y(), s.z()));
+    }
+
+    boolean active(ArcHit hit) {
+        var pos = BlockPos.of(hit.circuitKey());
+        var ray = rays.get(hit.path());
+        if (!level.isLoaded(pos) || !(level.getBlockEntity(pos) instanceof
+                com.moakiee.ae2lt.arc.blockentity.ArcDischargerBlockEntity be)
+                || be.getLastStatus() != ArcRouteSelector.CircuitStatus.FIRING) return false;
+        if (!level.isLoaded(new BlockPos(ray.fromX(), ray.fromY(), ray.fromZ()))
+                || !level.isLoaded(new BlockPos(ray.toX(), ray.toY(), ray.toZ()))) return false;
+        return switch (be.getRedstoneMode()) {
+            case HIGH -> level.hasNeighborSignal(pos);
+            case LOW -> !level.hasNeighborSignal(pos);
+            default -> true;
+        };
     }
 
     void lockWorkpiece(long key) {

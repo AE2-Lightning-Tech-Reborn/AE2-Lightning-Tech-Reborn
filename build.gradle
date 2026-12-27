@@ -105,6 +105,9 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 sourceSets {
     jdb {
         java.srcDir 'src/jdb/java'
+        if (!providers.gradleProperty('ae2ltArcTestsOnly').getOrElse('false').toBoolean()) {
+            resources.exclude 'data/ae2lt/recipe/arc_test/**'
+        }
         // Enabled by its dedicated init script, which supplies Extended Crafting and Cucumber.
         java.exclude '**/JeiWirelessSupplyExtendedCraftingProbe.java'
         if (!providers.gradleProperty('ae2ltEnableMestDevRuntime').getOrElse('false').toBoolean()) {
@@ -593,6 +596,12 @@ if (providers.gradleProperty('ae2ltAlloyAnvilTestsOnly').getOrElse('false').toBo
 }
 if (arcTestsOnly) {
     sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/arc/*GameTests.java'])
+    def prepareArcScripts = tasks.register('prepareArcScripts', Copy) {
+        from('src/jdb/fixtures/arc-processing.js') { into 'server_scripts' }
+        from('src/jdb/fixtures/arc-oscillation.js') { into 'startup_scripts' }
+        into arcWithoutAppFlux ? 'build/arc-gametest-no-appflux/kubejs' : 'build/arc-gametest/kubejs'
+    }
+    tasks.named('runArcGameTestServer').configure { dependsOn prepareArcScripts }
     if (arcWithoutAppFlux) {
         configurations.matching { it.name in ['runtimeClasspath', 'jdbRuntimeClasspath'] }.configureEach {
             exclude group: 'curse.maven', module: 'applied-flux-965012'
@@ -753,6 +762,8 @@ dependencies {
     runtimeOnly "curse.maven:spark-361579:6225208"
     runtimeOnly "curse.maven:construction-sticks-1156098:7687867"
     runtimeOnly "curse.maven:toms-storage-378609:7659872"
+    compileOnly "curse.maven:kubejs-238086:7278501"
+    compileOnly "curse.maven:rhino-416294:7104526"
     runtimeOnly "curse.maven:kubejs-238086:7278501"
     runtimeOnly "curse.maven:rhino-416294:7104526"
 
