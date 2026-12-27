@@ -3,6 +3,7 @@ package com.moakiee.ae2lt.client.tianshu;
 import appeng.api.stacks.AEKey;
 import appeng.client.gui.widgets.AETextField;
 import com.moakiee.ae2lt.client.gui.GuiSprite;
+import com.moakiee.ae2lt.client.widgets.Ae2ScrollbarWidget;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -20,18 +21,25 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 final class SmartFilterValueScreen extends TerminalPanel {
     record Choice(String field, String op, String value) {}
     private static final int PAGE = 7;
+    private static final int LIST_TOP = 32;
+    private static final int ROW_HEIGHT = 20;
     private final List<Choice> choices;
     private final Consumer<Choice> select;
     private List<Choice> results;
     private AETextField search;
-    private PanelButton previous, next;
+    private Ae2ScrollbarWidget scrollbar;
     private int offset;
 
     SmartFilterValueScreen(AbstractContainerMenu owner, String title, List<Choice> choices, Consumer<Choice> select) {
-        super(owner, title, 278, 200);
+        super(owner, title, 278, 201);
         this.choices = choices;
         this.results = choices;
         this.select = select;
+    }
+
+    @Override
+    protected int titleMaxWidth(int titleX) {
+        return 120 - titleX;
     }
 
     static List<Choice> tags(AEKey key) {
@@ -70,36 +78,60 @@ final class SmartFilterValueScreen extends TerminalPanel {
 
     @Override protected void init() {
         super.init();
-        search = field(118, 9, 126, search == null ? "" : search.getValue(), 160);
+        search = field(124, 9, 126, search == null ? "" : search.getValue(), 160);
         search.setPlaceholder(text("ruleSearch"));
-        previous = button(9, 176, 30, () -> Component.literal("<"), () -> move(-1));
-        next = button(239, 176, 30, () -> Component.literal(">"), () -> move(1));
+        scrollbar = addRenderableWidget(Ae2ScrollbarWidget.small(x + 263, y + 31, 141, results.size(), PAGE,
+                offset, true, position -> offset = position));
         search.setResponder(raw -> {
             String query = raw.strip().toLowerCase(Locale.ROOT);
             results = query.isEmpty() ? choices : choices.stream().filter(choice ->
                     choice.field.toLowerCase(Locale.ROOT).contains(query) || choice.value.toLowerCase(Locale.ROOT).contains(query)).toList();
             offset = 0;
-            move(0);
+            syncScroll();
         });
-        move(0);
+        syncScroll();
         setFocused(search);
     }
 
-    private void move(int pages) {
-        offset = Math.clamp(offset + pages * PAGE, 0, (results.size() - 1) / PAGE * PAGE);
-        previous.active = offset > 0;
-        next.active = offset + PAGE < results.size();
+    private void syncScroll() {
+        int max = Math.max(0, results.size() - PAGE);
+        offset = Math.clamp(offset, 0, max);
+        scrollbar.visible = max > 0;
+        scrollbar.setRange(0, max, 1);
+        scrollbar.setCurrentScroll(offset);
+    }
+
+    private int rowWidth() {
+        return scrollbar != null && scrollbar.visible ? 249 : 258;
     }
 
     private int hovered(double mouseX, double mouseY) {
-        if (mouseX < x + 9 || mouseX >= x + 269 || mouseY < y + 31 || mouseY >= y + 31 + PAGE * 20) return -1;
-        int index = offset + ((int) mouseY - y - 31) / 20;
+        if (mouseX < x + 10 || mouseX >= x + 10 + rowWidth()
+                || mouseY < y + LIST_TOP || mouseY >= y + LIST_TOP + PAGE * ROW_HEIGHT) return -1;
+        int index = offset + ((int) mouseY - y - LIST_TOP) / ROW_HEIGHT;
         return index < results.size() ? index : -1;
     }
 
+    @Override public void tick() {
+        super.tick();
+        if (scrollbar != null) scrollbar.tick();
+    }
+
     @Override public boolean mouseScrolled(double mouseX, double mouseY, double deltaX, double deltaY) {
-        if (deltaY != 0) move(deltaY > 0 ? -1 : 1);
-        return true;
+        if (scrollbar != null && scrollbar.visible && deltaY != 0) {
+            scrollbar.handleScroll(deltaY);
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, deltaX, deltaY);
+    }
+
+    @Override public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (getFocused() == scrollbar && button == 0) {
+            setDragging(false);
+            setFocused(null);
+            return scrollbar.mouseReleased(mouseX, mouseY, button);
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override public boolean mouseClicked(double mouseX, double mouseY, int button) {
@@ -113,25 +145,31 @@ final class SmartFilterValueScreen extends TerminalPanel {
 
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
+        int width = rowWidth();
         int hover = hovered(mouseX, mouseY);
-        panel(graphics, 8, 30, 262, 142);
-        if (results.isEmpty()) centered(graphics, 10, 96, 258, text("noSampleValues"), ink, false);
+        panel(graphics, 8, 30, width + 4, 143);
+        if (results.isEmpty()) centered(graphics, 10, 97, width, text("noSampleValues"), ink, false);
         for (int index = offset; index < Math.min(offset + PAGE, results.size()); index++) {
-            int top = 31 + (index - offset) * 20;
+            int top = LIST_TOP + (index - offset) * ROW_HEIGHT;
             var choice = results.get(index);
-            if (hover == index) GuiSprite.COMMON_ROW_HOVER.draw(graphics, x + 9, y + top, 260, 19);
-            else inset(graphics, 9, top, 260, 19);
+            if (hover == index) GuiSprite.COMMON_ROW_HOVER.draw(graphics, x + 10, y + top, width, 19);
+            else inset(graphics, 10, top, width, 19);
             boolean tag = choice.op.isEmpty();
-            line(graphics, 13, top + 5, tag ? 252 : 179, Component.literal(choice.field), ink, false);
-            if (!tag) line(graphics, 196, top + 5, 69, choice.op.equals("exists") ? text("exists")
+            int fieldWidth = tag ? width - 8 : width - 81;
+            line(graphics, 14, top + 5, fieldWidth, Component.literal(choice.field), ink, false);
+            if (!tag) line(graphics, 14 + fieldWidth + 4, top + 5, 69, choice.op.equals("exists") ? text("exists")
                     : Component.literal("= " + choice.value), INK_ACCENT, false);
         }
-        centered(graphics, 43, 180, 192, Component.literal((offset / PAGE + 1) + " / " + Math.max(1, (results.size() + PAGE - 1) / PAGE)), ink, false);
+        inset(graphics, 8, 177, 262, 16);
+        int visibleEnd = Math.min(results.size(), offset + PAGE);
+        Component summary = results.isEmpty() ? text("noSampleValues")
+                : text("treeRows", offset + 1, visibleEnd).copy().append(" / " + results.size());
+        centered(graphics, 8, 181, 262, summary, ink, false);
         if (hover >= 0) {
             var choice = results.get(hover);
             var tip = Component.literal(choice.field);
             if (!choice.op.isEmpty()) tip.append("\n").append(text(choice.op)).append(" " + choice.value);
-            graphics.renderTooltip(font, font.split(tip, Math.min(width - 32, 260)), mouseX, mouseY);
+            graphics.renderTooltip(font, font.split(tip, Math.min(this.width - 32, 260)), mouseX, mouseY);
         }
     }
 }

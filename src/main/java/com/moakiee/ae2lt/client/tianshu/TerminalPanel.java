@@ -99,6 +99,8 @@ public abstract class TerminalPanel extends Screen {
 
     protected int panelLeft() { return (width - panelWidth) / 2; }
 
+    protected int titleMaxWidth(int titleX) { return panelWidth - titleX - 34; }
+
     @Override
     protected void init() {
         panelButtons.clear();
@@ -135,7 +137,7 @@ public abstract class TerminalPanel extends Screen {
     }
 
     protected AETextField field(int left, int top, int w, String value, int max) {
-        int clamped = Math.min(126, w);
+        int clamped = Math.min(126, Math.max(16, w));
         var box = new AETextField(ae2Style, font, 0, 0, clamped, 12);
         box.setBordered(false);
         box.setMaxLength(max);
@@ -240,7 +242,7 @@ public abstract class TerminalPanel extends Screen {
             g.renderItem(headerIcon, x + 8, y + 7);
             titleX = 27;
         }
-        line(g, titleX, 11, panelWidth - titleX - 34, title, ink, false);
+        line(g, titleX, 11, titleMaxWidth(titleX), title, ink, false);
         rule(g, 8, 25, panelWidth - 16);
     }
 

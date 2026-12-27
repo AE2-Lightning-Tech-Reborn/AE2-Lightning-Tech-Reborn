@@ -27,6 +27,8 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
     private static final List<String> OPS = SmartFilterItem.NBT_OPERATORS;
     private static final String[] LOGIC = {"and", "or", "not"};
     private static final int PAGE = SmartFilterEditor.PAGE_SIZE;
+    private static final int TREE_TOP = 50;
+    private static final int ROW_HEIGHT = 16;
 
     private enum Mode { NODE, ADD }
     private final SmartFilterEditor.View menu;
@@ -53,9 +55,14 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
     private boolean dragging;
 
     public SmartFilterPanel(SmartFilterEditor.View menu) {
-        super((net.minecraft.world.inventory.AbstractContainerMenu) menu, "smart", 286, 232);
+        super((net.minecraft.world.inventory.AbstractContainerMenu) menu, "smart", 286, 234);
         this.menu = menu;
         headerIcon(new ItemStack(ModItems.SMART_FILTER.get()));
+    }
+
+    @Override
+    protected int titleMaxWidth(int titleX) {
+        return 112 - titleX;
     }
 
     private void request() { request(""); }
@@ -163,10 +170,10 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
     @Override
     protected void init() {
         super.init();
-        search = field(116, 9, 76, search == null ? query : search.getValue(), 160);
+        search = field(116, 9, 77, search == null ? query : search.getValue(), 160);
         search.setPlaceholder(text("ruleSearch"));
-        button(194, 7, 36, 16, () -> query.isEmpty() ? text("searchGo") : Component.literal("×"), this::find);
-        button(232, 7, 25, 16, () -> Component.literal(reverse ? "↓" : "↑"),
+        button(195, 7, 36, 16, () -> query.isEmpty() ? text("searchGo") : Component.literal("×"), this::find);
+        button(233, 7, 25, 16, () -> Component.literal(reverse ? "↓" : "↑"),
                 () -> { reverse = !reverse; request("focus"); });
 
         parent = button(8, 30, 60, () -> text("parent"), () -> {
@@ -187,13 +194,13 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
         }).tip(() -> List.of(tipTitle(keyType.getDescription()), tipInfo(Component.literal(keyType.getId().toString())), cycleTip()));
         idField = field(151, 98, 126, idField == null ? "" : idField.getValue(), 160);
         idField.setPlaceholder(text("idExample"));
-        path = field(151, 78, 126, path == null ? "" : path.getValue(), 160);
+        path = field(151, 76, 126, path == null ? "" : path.getValue(), 160);
         path.setPlaceholder(text("field"));
-        compare = button(151, 98, 58, () -> text(OPS.get(op)), () -> {
+        compare = button(151, 96, 58, () -> text(OPS.get(op)), () -> {
             op = Math.floorMod(op + (hasShiftDown() ? -1 : 1), OPS.size());
             updateControls();
         }).tip(() -> List.of(tipTitle(text(OPS.get(op))), cycleTip()));
-        value = field(211, 100, 67, value == null ? "" : value.getValue(), 192);
+        value = field(211, 98, 67, value == null ? "" : value.getValue(), 192);
         value.setPlaceholder(text("value"));
         apply = button(151, 137, 127, () -> text(newRule ? "addNode" : "replace"), this::save)
                 .accent(() -> apply.active ? GuiSprite.COMMON_ACCENT_EMERALD : null)
@@ -224,11 +231,11 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
                 .tip(() -> List.of(tipHint(text("removeTip"))));
         cancel = button(151, 166, 127, () -> Component.translatable("gui.cancel"), () -> switchMode(Mode.NODE));
 
-        button(29, 209, 61, () -> text("markTitle"), this::openInventory).tip(() -> List.of(tipHint(text("markHelp"))));
-        takeId = button(151, 209, 60, () -> text("takeId"), () -> useId(sample.getId().toString()));
-        pickTag = button(213, 209, 65, () -> text("pickTag"), () -> chooseValue(true));
-        pickPath = button(151, 209, 127, () -> text("pickPath"), () -> chooseValue(false));
-        scrollbar = addRenderableWidget(Ae2ScrollbarWidget.small(x + 137, y + 50, 110, treeSize(), PAGE,
+        button(29, 209, 52, () -> text("markTitle"), this::openInventory).tip(() -> List.of(tipHint(text("markHelp"))));
+        takeId = button(174, 209, 48, () -> text("takeId"), () -> useId(sample.getId().toString()));
+        pickTag = button(224, 209, 54, () -> text("pickTag"), () -> chooseValue(true));
+        pickPath = button(174, 209, 104, () -> text("pickPath"), () -> chooseValue(false));
+        scrollbar = addRenderableWidget(Ae2ScrollbarWidget.small(x + 138, y + 49, 113, treeSize(), PAGE,
                 offset, true, position -> scrollTarget = position));
         scrollbar.visible = treeSize() > PAGE;
         updateControls();
@@ -311,7 +318,7 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
 
     private int treeSize() { return data.getInt("matches"); }
 
-    private int rowWidth() { return scrollbar.visible ? 123 : 133; }
+    private int rowWidth() { return scrollbar.visible ? 124 : 133; }
 
     private static int indent(CompoundTag row) { return 14 + Math.min(8, row.getInt("depth")) * 7; }
 
@@ -360,10 +367,10 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
         }
         if (pressed == null || button != 0) return super.mouseReleased(mouseX, mouseY, button);
         if (dragging && inTree(mouseX, mouseY)) {
-            int position = (int) mouseY - y - 49;
-            if (position / 16 < rows.size()) {
-                var target = rows.getCompound(position / 16);
-                String placement = placement(target, position % 16);
+            int position = (int) mouseY - y - TREE_TOP;
+            if (position / ROW_HEIGHT < rows.size()) {
+                var target = rows.getCompound(position / ROW_HEIGHT);
+                String placement = placement(target, position % ROW_HEIGHT);
                 if (!placement.isEmpty()) {
                     if (reverse && !placement.equals("inside")) placement = placement.equals("before") ? "after" : "before";
                     menu.smart(Edit.move(version, pressed.getInt("index"), target.getInt("index"), placement));
@@ -376,7 +383,7 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
     }
 
     private boolean inTree(double mx, double my) {
-        return mx >= x + 8 && mx < x + 12 + rowWidth() && my >= y + 49 && my < y + 49 + 16 * PAGE;
+        return mx >= x + 8 && mx < x + 12 + rowWidth() && my >= y + TREE_TOP && my < y + TREE_TOP + ROW_HEIGHT * PAGE;
     }
 
     @Override
@@ -402,7 +409,7 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
             return super.mouseClicked(mx, my, button);
         }
         if (!ready()) return true;
-        int index = ((int) my - y - 49) / 16;
+        int index = ((int) my - y - TREE_TOP) / ROW_HEIGHT;
         if (index >= rows.size()) return true;
         var row = rows.getCompound(index);
         setFocused(null);
@@ -421,17 +428,17 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
 
     private void tree(GuiGraphics g, int mx, int my) {
         int width = rowWidth();
-        panel(g, 8, 48, width + 4, 116);
-        if (rows.isEmpty()) centered(g, 12, 98, 129, text("treeEmpty"), ink, false);
+        panel(g, 8, 48, width + 4, 115);
+        if (rows.isEmpty()) centered(g, 10, 99, width, text("treeEmpty"), ink, false);
         else if (data.getInt("total") == 0) {
-            centered(g, 12, 81, 129, text("allowAll"), INK_ACCENT, false);
-            centered(g, 12, 96, 129, text("startTree"), ink, false);
-            centered(g, 12, 110, 129, text("startChild"), ink, false);
+            centered(g, 10, 82, width, text("allowAll"), INK_ACCENT, false);
+            centered(g, 10, 97, width, text("startTree"), ink, false);
+            centered(g, 10, 111, width, text("startChild"), ink, false);
         }
         List<Component> hover = null;
         for (int n = 0; n < rows.size(); n++) {
             var row = rows.getCompound(n);
-            int top = y + 49 + n * 16;
+            int top = y + TREE_TOP + n * ROW_HEIGHT;
             boolean active = selected == row.getInt("index");
             String type = row.getString("kind");
             boolean leaf = !type.equals("root") && !SmartFilterTree.isLogic(type);
@@ -585,8 +592,8 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
             line(graphics, 153, 78, 30, text("keyType"), ink, false);
             line(graphics, 153, 118, 123, text("tagExample"), INK_MUTED, false);
         } else if (path.visible) {
-            if (!value.visible) centered(graphics, 211, 102, 67, text("noValue"), INK_MUTED, false);
-            line(graphics, 153, 120, 123, text("keyPath"), INK_MUTED, false);
+            if (!value.visible) centered(graphics, 211, 100, 67, text("noValue"), INK_MUTED, false);
+            line(graphics, 153, 118, 123, text("keyPath"), INK_MUTED, false);
         } else if (editingLogic()) {
             centered(graphics, 152, 55, 125, logicTip(row.getString("kind")), ink, false);
         } else if (logicButtons[0].visible) {
@@ -619,12 +626,13 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
         var slot = target();
         drawAe2Slot(g, slot.getX(), slot.getY(), slot.contains(mx, my), sample != null);
         if (sample != null) g.renderItem(sample.wrapForDisplayOrFilter(), slot.getX() + 1, slot.getY() + 1);
-        line(g, 94, 213, 53, sample == null ? text("emptySample") : sample.getDisplayName(), sample == null ? INK_MUTED : ink, false);
-        if (!takeId.visible && !pickPath.visible) line(g, 153, 213, 124, text("sampleUse"), INK_MUTED, false);
+        inset(g, 83, 209, 88, 16);
+        line(g, 87, 213, 80, sample == null ? text("emptySample") : sample.getDisplayName(), sample == null ? INK_MUTED : ink, false);
+        if (!takeId.visible && !pickPath.visible) centered(g, 174, 213, 104, text("sampleUse"), INK_MUTED, false);
         var row = selection();
         if (dragging) {
-            int position = my - y - 49;
-            String drop = inTree(mx, my) && position / 16 < rows.size() ? placement(rows.getCompound(position / 16), position % 16) : "";
+            int position = my - y - TREE_TOP;
+            String drop = inTree(mx, my) && position / ROW_HEIGHT < rows.size() ? placement(rows.getCompound(position / ROW_HEIGHT), position % ROW_HEIGHT) : "";
             line(g, 13, 193, 260, text(drop.isEmpty() ? "dragCancel" : "drop_" + drop), drop.isEmpty() ? INK_WARN : INK_GOOD, false);
         } else if (confirm) {
             line(g, 13, 193, 260, text(row.getBoolean("clears") ? "emptyRule" : "deleteBranch"), INK_WARN, false);

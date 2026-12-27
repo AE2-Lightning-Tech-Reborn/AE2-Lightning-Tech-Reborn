@@ -36,6 +36,7 @@ public final class TianshuSupplyClientProbe {
         var mc=Minecraft.getInstance();
         if (!mc.gameDirectory.toPath().toAbsolutePath().normalize().endsWith("tianshu-supply-client")) return;
         if (++ticks>1800) { mc.stop(); return; }
+        mc.getToasts().clear();
         if (ticks%25!=0 || mc.player==null || mc.getSingleplayerServer()==null) return;
         var server=mc.getSingleplayerServer();
         var id=mc.player.getUUID();
@@ -304,6 +305,7 @@ public final class TianshuSupplyClientProbe {
                 }
                 case 70 -> {
                     var marker = (SmartFilterMarkScreen) mc.screen;
+                    checkPanelLayout(marker);
                     shot(mc, "smart-marker");
                     marker.mouseClicked(marker.x + 18, marker.y + 89, 0);
                     marker.mouseReleased(marker.x + 18, marker.y + 89, 0);
@@ -351,9 +353,22 @@ public final class TianshuSupplyClientProbe {
                     click(mc, "选标签");
                 }
                 case 74 -> {
+                    var picker = (SmartFilterValueScreen) mc.screen;
+                    checkPanelLayout(picker);
+                    var scroll = picker.children().stream().filter(com.moakiee.ae2lt.client.widgets.Ae2ScrollbarWidget.class::isInstance)
+                            .map(com.moakiee.ae2lt.client.widgets.Ae2ScrollbarWidget.class::cast).findFirst().orElseThrow();
                     shot(mc, "smart-tags");
+                    if (!scroll.visible) throw new AssertionError("expected scrollbar for sword tags");
+                    picker.mouseScrolled(picker.x + 80, picker.y + 80, 0, -1);
+                    if (scroll.getCurrentScroll() != 1)
+                        throw new AssertionError("tag picker wheel scroll " + scroll.getCurrentScroll());
+                    phase = 81;
+                }
+                case 81 -> {
+                    shot(mc, "smart-tags-scroll");
                     pickField(mc, "minecraft:swords");
                     click(mc, "保存修改");
+                    phase = 75;
                 }
                 case 75 -> {
                     var tree = (SmartFilterPanel.Hand) mc.screen;
@@ -363,6 +378,7 @@ public final class TianshuSupplyClientProbe {
                     click(mc, "从样品选择 NBT");
                 }
                 case 76 -> {
+                    checkPanelLayout((TerminalPanel) mc.screen);
                     shot(mc, "smart-paths");
                     pickField(mc, "minecraft:damage");
                     click(mc, "保存修改");
@@ -394,6 +410,7 @@ public final class TianshuSupplyClientProbe {
                 }
                 case 79 -> {
                     var tree = (SmartFilterPanel.Hand) mc.screen;
+                    checkPanelLayout(tree);
                     if (net.minecraft.nbt.TagParser.parseTag(tree.getMenu().page()).getInt("offset") != 5)
                         throw new AssertionError("wheel must scroll exactly one row " + tree.getMenu().page());
                     shot(mc, "smart-scroll");
@@ -612,7 +629,34 @@ public final class TianshuSupplyClientProbe {
         picker.mouseClicked(picker.x + 64, picker.y + 40, 0);
     }
 
+    private static void checkPanelLayout(TerminalPanel panel) {
+        var widgets = panel.children().stream()
+                .filter(net.minecraft.client.gui.components.AbstractWidget.class::isInstance)
+                .map(net.minecraft.client.gui.components.AbstractWidget.class::cast)
+                .filter(w -> w.visible)
+                .toList();
+        for (int i = 0; i < widgets.size(); i++) {
+            var a = widgets.get(i);
+            if (a.getX() < panel.x || a.getY() < panel.y
+                    || a.getX() + a.getWidth() > panel.x + panel.panelWidth
+                    || a.getY() + a.getHeight() > panel.y + panel.panelHeight) {
+                throw new AssertionError("widget outside panel bounds: " + a.getClass().getSimpleName()
+                        + " (" + (a.getX() - panel.x) + "," + (a.getY() - panel.y) + " " + a.getWidth() + "x" + a.getHeight() + ")");
+            }
+            for (int j = i + 1; j < widgets.size(); j++) {
+                var b = widgets.get(j);
+                boolean overlap = a.getX() < b.getX() + b.getWidth() && a.getX() + a.getWidth() > b.getX()
+                        && a.getY() < b.getY() + b.getHeight() && a.getY() + a.getHeight() > b.getY();
+                if (overlap) {
+                    throw new AssertionError("overlapping widgets: " + a.getMessage().getString()
+                            + " and " + b.getMessage().getString());
+                }
+            }
+        }
+    }
+
     private static void checkFilterControls(Minecraft mc, String... expected) {
+        if (mc.screen instanceof TerminalPanel panel) checkPanelLayout(panel);
         var visible = mc.screen.children().stream().filter(PanelButton.class::isInstance)
                 .map(PanelButton.class::cast).filter(b -> b.visible).toList();
         var names = visible.stream().map(b -> b.getMessage().getString()).toList();
