@@ -10,9 +10,11 @@ import com.moakiee.ae2lt.arc.block.ArcElectrodeBlock;
 import com.moakiee.ae2lt.arc.block.ArcPrismBlock;
 import com.moakiee.ae2lt.arc.block.ArcFirmamentCoreBlock;
 import com.moakiee.ae2lt.arc.blockentity.ArcDischargerBlockEntity;
+import com.moakiee.ae2lt.arc.blockentity.ArcSequencerBlockEntity;
 import com.moakiee.ae2lt.arc.engine.ArcBlankState;
 import com.moakiee.ae2lt.arc.engine.ArcPrismKind;
 import com.moakiee.ae2lt.arc.engine.ArcRouteSelector;
+import com.moakiee.ae2lt.arc.engine.ArcSchedule;
 import com.moakiee.ae2lt.arc.recipe.ArcRecipeIndex;
 import com.moakiee.ae2lt.arc.world.WorldArcSavedData;
 import com.moakiee.ae2lt.arc.world.WorldArcTickManager;
@@ -33,6 +35,7 @@ import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RepeaterBlock;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.PushReaction;
@@ -122,6 +125,53 @@ public final class ArcProcessingGameTests {
     private static void placeNeg(GameTestHelper helper, BlockPos rel, Direction facing) {
         helper.getLevel().setBlockAndUpdate(helper.absolutePos(rel),
                 ArcRegistration.ARC_NEGATIVE_ELECTRODE.get().defaultBlockState().setValue(ArcElectrodeBlock.FACING, facing));
+    }
+
+    @GameTest(template = "empty", batch = "arc_sequencer_clock", timeoutTicks = 640)
+    public static void sequencerPulseDrivesRepeaterAndSameBeatDischarge(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos source = new BlockPos(3, 2, 4);
+        var discharger = placeDischarger(helper, source, 80, 0, 24);
+        discharger.setRedstoneMode(ArcDischargerBlockEntity.RedstoneMode.HIGH);
+        placePos(helper, source.east(), Direction.EAST);
+        placeNeg(helper, source.east(4), Direction.WEST);
+        wire(helper, source.below(), source.east(4).below());
+
+        BlockPos emitter = discharger.getBlockPos().north();
+        BlockPos repeater = emitter.east();
+        level.setBlockAndUpdate(repeater.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(repeater, Blocks.REPEATER.defaultBlockState().setValue(RepeaterBlock.FACING, Direction.WEST));
+        level.setBlockAndUpdate(emitter, ArcRegistration.ARC_SEQUENCER.get().defaultBlockState());
+        var sequencer = (ArcSequencerBlockEntity) level.getBlockEntity(emitter);
+        int interval = ArcProcessingConfig.arcTickInterval();
+        long firstBeat = level.getGameTime() / interval + 1;
+        long startDelay = firstBeat * interval - level.getGameTime();
+        int skipped = Math.floorMod(firstBeat + 2, 3);
+        ArcSchedule cycle = ArcSchedule.cycle(3, 0b111 ^ (1 << skipped));
+        sequencer.setOutputFaceMask((1 << Direction.EAST.get3DDataValue()) | (1 << Direction.SOUTH.get3DDataValue()));
+        sequencer.setSchedule(cycle.withMode(ArcSchedule.Mode.CYCLE_PULSE));
+        var restored = new ArcSequencerBlockEntity(emitter, sequencer.getBlockState());
+        restored.loadWithComponents(sequencer.saveWithoutMetadata(level.registryAccess()), level.registryAccess());
+        check(restored.getSchedule().equals(sequencer.getSchedule()), "Pulse schedule lost on save");
+        check(restored.getOutputFaceMask() == sequencer.getOutputFaceMask(), "Output faces lost on save");
+
+        BlockPos steady = emitter.north(2);
+        level.setBlockAndUpdate(steady, ArcRegistration.ARC_SEQUENCER.get().defaultBlockState());
+        ((ArcSequencerBlockEntity) level.getBlockEntity(steady)).setSchedule(cycle);
+        int lastSample = 2 * interval + 4;
+        for (int offset = 1; offset <= lastSample; offset++) {
+            int elapsed = offset;
+            helper.runAfterDelay(startDelay + elapsed, () -> {
+                boolean high = elapsed == 1 || elapsed == interval + 1;
+                boolean delayed = elapsed == 2 || elapsed == 3 || elapsed == interval + 2 || elapsed == interval + 3;
+                check(level.getSignal(emitter, Direction.WEST) == (high ? 15 : 0), "Pulse width at +" + elapsed);
+                check(level.getSignal(emitter, Direction.EAST) == 0, "Disabled output face powered");
+                check(level.getBlockState(repeater).getValue(RepeaterBlock.POWERED) == delayed, "Repeater at +" + elapsed);
+                check(level.getSignal(steady, Direction.WEST) == (elapsed <= 2 * interval ? 15 : 0), "Cycle at +" + elapsed);
+                check(discharger.getEnergy() == (elapsed <= interval ? 78 : 76), "Discharge at +" + elapsed);
+                if (elapsed == lastSample) helper.succeed();
+            });
+        }
     }
 
     @GameTest(template = "empty")

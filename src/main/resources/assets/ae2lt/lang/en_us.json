@@ -2581,6 +2581,8 @@
   "gui.ae2lt.arc.redstone.single_pulse": "Single Pulse",
   "gui.ae2lt.arc.schedule.mode_always": "Always On",
   "gui.ae2lt.arc.schedule.mode_cycle": "Cycle",
+  "gui.ae2lt.arc.schedule.mode_cycle_pulse": "Pulse Cycle",
+  "gui.ae2lt.arc.schedule.cycle_pulse_hint": "Emit a 1-game-tick pulse at the start of each selected step.",
   "gui.ae2lt.arc.schedule.period": "%st",
   "gui.ae2lt.arc.schedule.period_dec": "Decrease period",
   "gui.ae2lt.arc.schedule.period_inc": "Increase period",

@@ -2581,6 +2581,8 @@
   "gui.ae2lt.arc.redstone.single_pulse": "单次脉冲",
   "gui.ae2lt.arc.schedule.mode_always": "常开",
   "gui.ae2lt.arc.schedule.mode_cycle": "周期循环",
+  "gui.ae2lt.arc.schedule.mode_cycle_pulse": "周期脉冲",
+  "gui.ae2lt.arc.schedule.cycle_pulse_hint": "每个选中拍开始时输出 1 游戏刻的红石信号。",
   "gui.ae2lt.arc.schedule.period": "%s 拍",
   "gui.ae2lt.arc.schedule.period_dec": "减少周期",
   "gui.ae2lt.arc.schedule.period_inc": "增加周期",

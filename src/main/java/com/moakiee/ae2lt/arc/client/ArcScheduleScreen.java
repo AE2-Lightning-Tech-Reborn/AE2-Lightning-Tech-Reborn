@@ -159,10 +159,7 @@ public abstract class ArcScheduleScreen<M extends AbstractContainerMenu> extends
         gui.drawString(font, FittingText.fit(scheduleTitle().getString(), imageWidth - 16, font::width), 8, 6, textColor, false);
 
         ArcSchedule sched = getSchedule();
-        boolean isCycle = sched.mode() != ArcSchedule.Mode.ALWAYS;
-        Component modeLabel = Component.translatable(isCycle
-                ? "gui.ae2lt.arc.schedule.mode_cycle"
-                : "gui.ae2lt.arc.schedule.mode_always");
+        Component modeLabel = modeLabel(sched.mode());
         gui.drawString(font, FittingText.fit(modeLabel.getString(), 78, font::width), 12, 26, textColor, false);
 
         Component periodLabel = Component.translatable("gui.ae2lt.arc.schedule.period", sched.period());
@@ -188,6 +185,10 @@ public abstract class ArcScheduleScreen<M extends AbstractContainerMenu> extends
     protected void renderExtraTooltips(GuiGraphics gui, int mouseX, int mouseY) {
     }
 
+    private static Component modeLabel(ArcSchedule.Mode mode) {
+        return Component.translatable("gui.ae2lt.arc.schedule.mode_" + mode.getSerializedName());
+    }
+
     private final class ScheduleModeSideButton extends IconButton {
         ScheduleModeSideButton() {
             super(btn -> sendConfig(ArcDeviceConfigPacket.Action.TOGGLE_SCHEDULE_MODE, 0));
@@ -195,19 +196,19 @@ public abstract class ArcScheduleScreen<M extends AbstractContainerMenu> extends
 
         @Override
         protected Icon getIcon() {
-            return getSchedule().mode() == ArcSchedule.Mode.ALWAYS
-                    ? Icon.REDSTONE_IGNORE
-                    : Icon.REDSTONE_PULSE;
+            return switch (getSchedule().mode()) {
+                case ALWAYS -> Icon.REDSTONE_IGNORE;
+                case CYCLE_PULSE -> Icon.REDSTONE_PULSE;
+                default -> Icon.REDSTONE_HIGH;
+            };
         }
 
         @Override
         public List<Component> getTooltipMessage() {
-            boolean isCycle = getSchedule().mode() != ArcSchedule.Mode.ALWAYS;
-            return List.of(
-                    Component.translatable(isCycle
-                            ? "gui.ae2lt.arc.schedule.mode_cycle"
-                            : "gui.ae2lt.arc.schedule.mode_always")
-            );
+            ArcSchedule.Mode mode = getSchedule().mode();
+            return mode == ArcSchedule.Mode.CYCLE_PULSE
+                    ? List.of(modeLabel(mode), Component.translatable("gui.ae2lt.arc.schedule.cycle_pulse_hint"))
+                    : List.of(modeLabel(mode));
         }
     }
 

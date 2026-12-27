@@ -19,7 +19,9 @@ World Arc Processing is fully deterministic and governed by **4 physical rules**
 All arc circuits evaluate synchronously on a single global clock advancing once every **`10 gt` (`0.5s` = `5` redstone ticks)** by default.
 
 <ItemLink id="ae2lt:arc_sequencer" /> provides a compact redstone clock locked to this global Arc Tick:
-* Configure a `2–16` step cycle, toggle active beats, and enable per-face redstone outputs.
+* Click the mode button to switch between **Always On**, **Cycle** and **Pulse Cycle**. Both cycle modes share the same `2–16` step pattern. Enable output faces independently.
+* **Cycle** holds the signal for each selected step. **Pulse Cycle** emits strength 15 for `1 gt` (one game tick) at the start of each selected step. Adjacent selected steps give separate pulses without cutting the previous step short.
+* A directly connected breaker or deflector sees the pulse on that Arc Tick. A repeater at minimum delay stretches the pulse to `2 gt` but also delays it by `2 gt`, too late for that Arc Tick.
 * The **amber frame** marks the live global Arc Tick cursor so multiple sequencers remain synchronized without drift.
 
 <RecipeFor id="ae2lt:arc_sequencer" />
