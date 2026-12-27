@@ -4,6 +4,8 @@ import com.google.gson.JsonParser;
 import com.moakiee.ae2lt.arc.engine.*;
 import com.mojang.serialization.JsonOps;
 import io.netty.buffer.Unpooled;
+import com.moakiee.ae2lt.arc.recipe.ArcCatalog;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.network.FriendlyByteBuf;
 import org.junit.jupiter.api.Test;
 
@@ -43,6 +45,22 @@ class ArcProgramCodecTest {
                 buf.release();
             }
         }
+    }
+
+    @Test
+    void conflictingInputsAndMissingHooksDisableOnlyTheirOwners() {
+        var good = parse("'output_block':'test:b','length_groups':[[1]]");
+        var duplicate = ArcProgramCodec.parse(JsonParser.parseString(good.source().replace("test:a", "test:x")).getAsJsonObject(), false);
+        var missing = ArcProgramCodec.parse(JsonParser.parseString("{'input_block':'test:y','on_tick':'test:tick'}").getAsJsonObject(), true);
+        var errors = new java.util.ArrayList<String>();
+        var entries = List.of(new ArcCatalog.Entry(ResourceLocation.parse("test:first"), duplicate),
+                new ArcCatalog.Entry(ResourceLocation.parse("test:second"), duplicate),
+                new ArcCatalog.Entry(ResourceLocation.parse("test:script"), missing),
+                new ArcCatalog.Entry(ResourceLocation.parse("test:valid"), good));
+        assertEquals(List.of(entries.getLast()), ArcCatalog.resolve(entries, id -> true, id -> true, id -> false,
+                id -> false, errors::add));
+        assertTrue(errors.getFirst().contains("test:first") && errors.getFirst().contains("test:second"));
+        assertTrue(errors.getLast().contains("test:tick"));
     }
 
     @Test

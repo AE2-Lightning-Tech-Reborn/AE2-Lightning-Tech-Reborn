@@ -13,7 +13,6 @@ import com.moakiee.ae2lt.arc.engine.ArcBlockReason;
 import com.moakiee.ae2lt.arc.engine.ArcConstants;
 import com.moakiee.ae2lt.arc.engine.ArcDirection;
 import com.moakiee.ae2lt.arc.engine.ArcPrismKind;
-import com.moakiee.ae2lt.arc.engine.ArcProductBehavior;
 import com.moakiee.ae2lt.arc.engine.ArcRayStep;
 import com.moakiee.ae2lt.arc.recipe.ArcProcessingRecipe;
 import com.moakiee.ae2lt.arc.recipe.ArcRecipeIndex;
@@ -22,7 +21,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.piston.PistonBaseBlock;
+import com.moakiee.ae2lt.arc.block.ArcBlankBlock;
 import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
@@ -87,7 +86,7 @@ public final class WorldArcMediumClassifier {
                 || block == ArcRegistration.IONIZED_ALLOY_BLOCK.get()) {
             return true;
         }
-        return recipes.productBehaviors().get(block) == ArcProductBehavior.CONDUCTOR_BRIDGE;
+        return false;
     }
 
     public static boolean isConductive(ServerLevel level, BlockPos pos, ArcRecipeIndex.Snapshot recipes) {
@@ -99,7 +98,7 @@ public final class WorldArcMediumClassifier {
         if (block == ArcRegistration.PHASE_CORE_BLOCK.get()) {
             return true;
         }
-        return recipes.productBehaviors().get(block) == ArcProductBehavior.IONIZING_CATALYST;
+        return false;
     }
 
     /**
@@ -126,8 +125,7 @@ public final class WorldArcMediumClassifier {
         out.negFacing = null;
         out.blockReason = ArcBlockReason.NONE;
 
-        if (!state.getFluidState().isEmpty() || state.is(Blocks.PISTON_HEAD)
-                || state.is(Blocks.MOVING_PISTON) || state.getBlock() instanceof PistonBaseBlock) {
+        if (!state.getFluidState().isEmpty()) {
             out.type = MediumType.BLOCKED;
             out.blockReason = ArcBlockReason.FOREIGN_OBSTRUCTION;
             return;
@@ -218,56 +216,27 @@ public final class WorldArcMediumClassifier {
             out.type = MediumType.PASS_THROUGH;
             out.stepKind = ArcRayStep.StepKind.BLANK;
             out.resistance = ionized ? ArcConstants.RESISTANCE_IONIZED : ArcConstants.RESISTANCE_COLD;
-            out.coldGap = (ionized || blankRecipe.coldGapExempt()) ? 0 : 1;
+            out.coldGap = (ionized || block instanceof ArcBlankBlock blank && blank.coldGapExempt()) ? 0 : 1;
             return;
         }
 
         // 9. Formed products (by product behavior, supporting both built-in and custom datapack outputs)
-        ArcProductBehavior productBehavior = recipes.productBehaviors().get(block);
-        if (productBehavior == null) {
-            if (block == ArcRegistration.IONIZED_ALLOY_BLOCK.get()) {
-                productBehavior = ArcProductBehavior.CONDUCTOR_BRIDGE;
-            } else if (block == ArcRegistration.PHASE_CORE_BLOCK.get()) {
-                productBehavior = ArcProductBehavior.IONIZING_CATALYST;
-            } else if (block == ArcRegistration.PHASE_CRYSTAL_BLOCK.get()
-                    || block == ArcRegistration.CELESTIAL_SINGULARITY_CORE_BLOCK.get()) {
-                productBehavior = ArcProductBehavior.INSULATOR;
-            }
+        if (block == ArcRegistration.IONIZED_ALLOY_BLOCK.get() || block == ArcRegistration.PHASE_CORE_BLOCK.get()) {
+            boolean bridge = block == ArcRegistration.IONIZED_ALLOY_BLOCK.get();
+            out.type = MediumType.PASS_THROUGH;
+            out.stepKind = bridge ? ArcRayStep.StepKind.ALLOY_BRIDGE : ArcRayStep.StepKind.CORE_CATALYST;
+            out.resistance = ArcConstants.RESISTANCE_IONIZED;
+            out.coldGap = bridge && !ionized ? 1 : 0;
+            return;
         }
-        if (productBehavior != null) {
-            switch (productBehavior) {
-                case CONDUCTOR_BRIDGE -> {
-                    out.type = MediumType.PASS_THROUGH;
-                    out.stepKind = ArcRayStep.StepKind.ALLOY_BRIDGE;
-                    out.resistance = ArcConstants.RESISTANCE_IONIZED;
-                    out.coldGap = ionized ? 0 : 1;
-                    return;
-                }
-                case IONIZING_CATALYST -> {
-                    out.type = MediumType.PASS_THROUGH;
-                    out.stepKind = ArcRayStep.StepKind.CORE_CATALYST;
-                    out.resistance = ArcConstants.RESISTANCE_IONIZED;
-                    out.coldGap = 0;
-                    return;
-                }
-                case PHASE_PRISM -> {
-                    out.type = MediumType.PRISM;
-                    out.stepKind = ArcRayStep.StepKind.PHASE_PRISM;
-                    out.prismKind = state.hasProperty(ArcPrismBlock.PRISM_KIND)
-                            ? state.getValue(ArcPrismBlock.PRISM_KIND) : ArcPrismKind.SLASH;
-                    out.phasePrism = true;
-                    out.resistance = ArcConstants.RESISTANCE_COLD;
-                    out.coldGap = 1;
-                    return;
-                }
-                case INSULATOR -> {
-                    out.type = MediumType.BLOCKED;
-                    out.blockReason = ArcBlockReason.PRODUCT_INSULATOR;
-                    return;
-                }
-            }
+        if (state.is(Blocks.PISTON_HEAD) || state.is(Blocks.MOVING_PISTON)
+                || block instanceof net.minecraft.world.level.block.piston.PistonBaseBlock
+                || block == ArcRegistration.PHASE_CRYSTAL_BLOCK.get()
+                || block == ArcRegistration.CELESTIAL_SINGULARITY_CORE_BLOCK.get()) {
+            out.type = MediumType.BLOCKED;
+            out.blockReason = ArcBlockReason.PRODUCT_INSULATOR;
+            return;
         }
-
         if (state.is(AEBlocks.CABLE_BUS.block())
                 || (state.hasBlockEntity() && level.getBlockEntity(pos) instanceof IPartHost)
                 || (!(block instanceof ArcTopologyBlock) && !state.isSolidRender(level, pos))) {
@@ -276,6 +245,6 @@ public final class WorldArcMediumClassifier {
         }
 
         out.type = MediumType.BLOCKED;
-        out.blockReason = ArcBlockReason.FOREIGN_OBSTRUCTION;
+        out.blockReason = block instanceof ArcTopologyBlock ? ArcBlockReason.FOREIGN_OBSTRUCTION : ArcBlockReason.INSULATOR;
     }
 }

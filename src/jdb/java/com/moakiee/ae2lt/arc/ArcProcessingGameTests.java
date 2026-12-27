@@ -11,6 +11,7 @@ import com.moakiee.ae2lt.arc.block.ArcFirmamentCoreBlock;
 import com.moakiee.ae2lt.arc.blockentity.ArcDischargerBlockEntity;
 import com.moakiee.ae2lt.arc.blockentity.ArcSequencerBlockEntity;
 import com.moakiee.ae2lt.arc.engine.ArcBlankState;
+import com.moakiee.ae2lt.arc.engine.ArcProgress;
 import com.moakiee.ae2lt.arc.engine.ArcPrismKind;
 import com.moakiee.ae2lt.arc.engine.ArcRouteSelector;
 import com.moakiee.ae2lt.arc.engine.ArcSchedule;
@@ -202,7 +203,7 @@ public final class ArcProcessingGameTests {
         check(gen.getLastTickCost() == 5, "Constant signal must keep turning");
         level.setBlockAndUpdate(pos.north(), Blocks.STONE.defaultBlockState());
         stepArc(level);
-        check(gen.getLastStatus() == ArcRouteSelector.CircuitStatus.FOREIGN_OBSTRUCTION, "Blocked turn fell back east");
+        check(gen.getLastStatus() == ArcRouteSelector.CircuitStatus.NO_OPEN_PATH && gen.getLastTickCost() == 0, "Blocked turn fell back east");
         check(level.getSignal(sensor, Direction.UP) == 0, "Afterglow must not power the sensor");
         stepArc(level);
         check(gen.getLastTickCost() == 2 && gen.getLastAge() == 0, "Clearing input did not restart cold");
@@ -285,7 +286,7 @@ public final class ArcProcessingGameTests {
 
         level.setBlockAndUpdate(target, Blocks.STONE.defaultBlockState());
         stepArc(level);
-        check(gen.getLastStatus() == ArcRouteSelector.CircuitStatus.FOREIGN_OBSTRUCTION && gen.getEnergy() == 54,
+        check(gen.getLastStatus() == ArcRouteSelector.CircuitStatus.NO_OPEN_PATH && gen.getEnergy() == 54,
                 "AE2 planes must not hide stone at their target");
         level.setBlockAndUpdate(target, Blocks.GLASS_PANE.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, true));
         stepArc(level);
@@ -609,6 +610,20 @@ public final class ArcProcessingGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void silentReplacementInvalidatesWork(GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = h.absolutePos(new BlockPos(2, 2, 2));
+        var saved = WorldArcSavedData.get(level);
+        level.setBlock(pos, Blocks.IRON_BLOCK.defaultBlockState(), Block.UPDATE_CLIENTS);
+        saved.setBlankState(pos.asLong(), new ArcBlankState(new ArcProgress("charged", -1, 0, 0,
+                java.util.Map.of()), 2, 0, "one"));
+        level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+        level.setBlock(pos, Blocks.IRON_BLOCK.defaultBlockState(), Block.UPDATE_CLIENTS);
+        check(saved.getBlankState(pos.asLong()).isCold(), "A replacement of the same type inherited work");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void onlyForeignBlocksStopTheEntireCircuit(GameTestHelper h) {
         var level = h.getLevel();
         var gen = placeDischarger(h, new BlockPos(1, 2, 2), 80, 0, 24);
@@ -622,13 +637,13 @@ public final class ArcProcessingGameTests {
         var sensor = h.absolutePos(new BlockPos(4, 2, 5));
         stepArc(level);
         check(gen.getLastTickCost() == 2 && level.getSignal(sensor, Direction.UP) == 0, "Unselected sensor fired");
-        for (var block : new Block[]{Blocks.WATER, Blocks.LAVA, Blocks.PISTON_HEAD, Blocks.MOVING_PISTON,
-                Blocks.PISTON, Blocks.STICKY_PISTON, ArcRegistration.ARC_CONDUCTOR.get(), Blocks.STONE}) {
+        for (var block : new Block[]{Blocks.WATER, Blocks.LAVA, ArcRegistration.ARC_CONDUCTOR.get()}) {
             h.setBlock(4, 2, 2, block);
             stepArc(level);
             check(gen.getLastStatus() == ArcRouteSelector.CircuitStatus.FOREIGN_OBSTRUCTION && gen.getEnergy() == 78,
                     "Unexpected bypass around " + block);
         }
+        h.setBlock(4, 2, 2, Blocks.STONE);
         h.setBlock(3, 2, 2, ArcRegistration.ARC_BREAKER.get());
         h.setBlock(3, 3, 2, Blocks.REDSTONE_BLOCK);
         stepArc(level);
@@ -641,6 +656,12 @@ public final class ArcProcessingGameTests {
             check(gen.getLastTickCost() == 6 && gen.isInSurge(), "Lost hot state behind " + block);
         }
         h.setBlock(3, 2, 2, Blocks.AIR);
+        for (var block : new Block[]{Blocks.PISTON_HEAD, Blocks.MOVING_PISTON, Blocks.PISTON,
+                Blocks.STICKY_PISTON, Blocks.STONE}) {
+            h.setBlock(4, 2, 2, block);
+            stepArc(level);
+            check(gen.getLastTickCost() == 6 && level.getSignal(sensor, Direction.UP) == 6, "Blocked other branch " + block);
+        }
         h.setBlock(4, 2, 2, Blocks.AIR);
         h.setBlock(6, 2, 5, Blocks.GLASS);
         stepArc(level);
@@ -648,8 +669,8 @@ public final class ArcProcessingGameTests {
                 "Glass on an unselected path must not stop the shorter path");
         h.setBlock(6, 2, 5, Blocks.STONE);
         stepArc(level);
-        check(gen.getLastStatus() == ArcRouteSelector.CircuitStatus.FOREIGN_OBSTRUCTION
-                && level.getSignal(sensor, Direction.UP) == 0, "Unselected obstruction was filtered out");
+        check(gen.getLastTickCost() == 2
+                && level.getSignal(sensor, Direction.UP) == 0, "Stone must only insulate its branch");
         h.succeed();
     }
 
@@ -868,7 +889,7 @@ public final class ArcProcessingGameTests {
         level.setBlockAndUpdate(blank, cold);
         level.setBlockAndUpdate(blank, cold.setValue(ArcBlankBlock.HEAT, 2));
         var saved = WorldArcSavedData.get(level);
-        saved.setBlankState(blank.asLong(), new ArcBlankState(2, 1, 0));
+        saved.setBlankState(blank.asLong(), new ArcBlankState(new ArcProgress("excited", -1, 0, 1, java.util.Map.of()), 2, 0, ""));
         level.setBlockAndUpdate(blank.west().above(), Blocks.REDSTONE_BLOCK.defaultBlockState());
 
         // Also verify ArcDischargerBlockEntity NBT persistence round-trip

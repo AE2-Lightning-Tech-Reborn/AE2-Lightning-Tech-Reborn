@@ -1,6 +1,6 @@
 package com.moakiee.ae2lt.arc.recipe;
 
-import com.moakiee.ae2lt.arc.engine.ArcProductBehavior;
+import net.minecraft.core.registries.BuiltInRegistries;
 import com.moakiee.ae2lt.registry.ModRecipeTypes;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
@@ -11,7 +11,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,7 +25,7 @@ import java.util.WeakHashMap;
 public final class ArcRecipeIndex {
     private static final Logger LOG = LoggerFactory.getLogger(ArcRecipeIndex.class);
 
-    private record CacheEntry(int signature, Snapshot snapshot) {
+    private record CacheEntry(List<RecipeHolder<ArcProcessingRecipe>> signature, Snapshot snapshot) {
     }
 
     private static final Object LOCK = new Object();
@@ -34,10 +33,9 @@ public final class ArcRecipeIndex {
 
     public record Snapshot(
             Map<Block, ArcProcessingRecipe> byInputBlock,
-            Map<Block, ArcProductBehavior> productBehaviors,
             List<ArcProcessingRecipe> all
     ) {
-        static final Snapshot EMPTY = new Snapshot(Map.of(), Map.of(), List.of());
+        static final Snapshot EMPTY = new Snapshot(Map.of(), List.of());
     }
 
     private ArcRecipeIndex() {
@@ -50,14 +48,13 @@ public final class ArcRecipeIndex {
     public static Snapshot get(RecipeManager manager) {
         List<RecipeHolder<ArcProcessingRecipe>> holders =
                 manager.getAllRecipesFor(ModRecipeTypes.ARC_PROCESSING_TYPE.get());
-        int hash = computeQuickSignature(holders);
         synchronized (LOCK) {
             CacheEntry entry = CACHE.get(manager);
-            if (entry != null && entry.signature() == hash) {
+            if (entry != null && entry.signature().equals(holders)) {
                 return entry.snapshot();
             }
             Snapshot rebuilt = buildSnapshot(holders);
-            CACHE.put(manager, new CacheEntry(hash, rebuilt));
+            CACHE.put(manager, new CacheEntry(List.copyOf(holders), rebuilt));
             return rebuilt;
         }
     }
@@ -68,49 +65,17 @@ public final class ArcRecipeIndex {
         }
     }
 
-    private static int computeQuickSignature(List<RecipeHolder<ArcProcessingRecipe>> holders) {
-        int h = holders.size();
-        for (int i = 0, n = holders.size(); i < n; i++) {
-            RecipeHolder<ArcProcessingRecipe> holder = holders.get(i);
-            h = 31 * h + holder.id().hashCode();
-            h = 31 * h + System.identityHashCode(holder.value());
-        }
-        return h;
-    }
-
     private static Snapshot buildSnapshot(List<RecipeHolder<ArcProcessingRecipe>> holders) {
-        // Deterministic sort by recipe ResourceLocation so duplicate input blocks resolve deterministically
-        List<RecipeHolder<ArcProcessingRecipe>> sorted = new ArrayList<>(holders);
-        sorted.sort(Comparator.comparing(RecipeHolder::id));
-
-        Map<Block, ArcProcessingRecipe> byInput = new IdentityHashMap<>();
-        Map<Block, ArcProductBehavior> byOutput = new IdentityHashMap<>();
-        List<ArcProcessingRecipe> validAll = new ArrayList<>(sorted.size());
-
-        for (RecipeHolder<ArcProcessingRecipe> holder : sorted) {
-            ArcProcessingRecipe recipe = holder.value();
-            Block input = recipe.resolveInputBlock();
-            Block output = recipe.resolveOutputBlock();
-            if (input == null || output == null) {
-                LOG.warn("Skipping arc_processing recipe {} because input ({}) or output ({}) block is missing.",
-                        holder.id(), recipe.inputBlockId(), recipe.outputBlockId());
-                continue;
-            }
-            if (recipe.preheat() != null && recipe.resolveScorchedBlock() == null) {
-                LOG.warn("Skipping arc_processing recipe {} because scorched_block ({}) is missing.",
-                        holder.id(), recipe.preheat().scorchedBlockId());
-                continue;
-            }
-            if (byInput.containsKey(input)) {
-                LOG.warn("Duplicate arc_processing recipe for input block {} (keeping earlier recipe, skipping {}).",
-                        recipe.inputBlockId(), holder.id());
-                continue;
-            }
-            byInput.put(input, recipe);
-            byOutput.putIfAbsent(output, recipe.productBehavior());
-            validAll.add(recipe);
+        var entries = holders.stream().map(h -> new ArcCatalog.Entry(h.id(), h.value().program())).toList();
+        var valid = ArcCatalog.resolve(entries, BuiltInRegistries.BLOCK::containsKey, BuiltInRegistries.ITEM::containsKey,
+                id -> false, id -> false, LOG::error);
+        Map<Block, ArcProcessingRecipe> inputs = new IdentityHashMap<>();
+        List<ArcProcessingRecipe> all = new ArrayList<>();
+        for (var entry : valid) {
+            var recipe = new ArcProcessingRecipe(entry.id(), entry.program());
+            inputs.put(recipe.resolveInputBlock(), recipe);
+            all.add(recipe);
         }
-
-        return new Snapshot(byInput, byOutput, List.copyOf(validAll));
+        return new Snapshot(Map.copyOf(inputs), List.copyOf(all));
     }
 }

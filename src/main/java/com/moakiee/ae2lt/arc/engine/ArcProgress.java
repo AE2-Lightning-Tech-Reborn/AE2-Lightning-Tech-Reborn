@@ -8,6 +8,7 @@ public record ArcProgress(String stage, int winner, int count, int waiting, Map<
     public static final ArcProgress START = new ArcProgress(null, -1, 0, 0, Map.of());
 
     public ArcProgress {
+        waiting = Math.max(0, waiting);
         holds = Map.copyOf(holds);
     }
 

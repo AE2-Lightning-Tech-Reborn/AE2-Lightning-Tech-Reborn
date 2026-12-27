@@ -113,7 +113,7 @@ public final class ArcRegistration {
 
     // --- T1-T5 Blanks (arc-permeable raw materials) ---
     public static final DeferredBlock<ArcBlankBlock> IONIZED_ALLOY_BLANK = registerBlock("ionized_alloy_blank",
-            () -> new ArcBlankBlock(metalProps(2.0F, 6.0F), false));
+            () -> new ArcBlankBlock(metalProps(2.0F, 6.0F), false, true));
 
     public static final DeferredBlock<ArcBlankBlock> PHASE_CRYSTAL_BLANK = registerBlock("phase_crystal_blank",
             () -> new ArcBlankBlock(crystalProps(2.5F, 6.0F), false));

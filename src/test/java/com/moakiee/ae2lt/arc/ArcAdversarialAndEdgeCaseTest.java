@@ -2,6 +2,7 @@ package com.moakiee.ae2lt.arc;
 
 import com.moakiee.ae2lt.arc.engine.ArcAxis;
 import com.moakiee.ae2lt.arc.engine.ArcBlankState;
+import com.moakiee.ae2lt.arc.engine.ArcProgress;
 import com.moakiee.ae2lt.arc.engine.ArcBlockReason;
 import com.moakiee.ae2lt.arc.engine.ArcBoardSimulator;
 import com.moakiee.ae2lt.arc.engine.ArcBoardSimulator.Board;
@@ -181,12 +182,12 @@ class ArcAdversarialAndEdgeCaseTest {
 
     @Test
     void blankStateClampsNegativeAndMasksExtraAxisBits() {
-        ArcBlankState clamped = new ArcBlankState(-5, -2, 0xFF);
+        ArcBlankState clamped = new ArcBlankState(new ArcProgress(null, -1, 0, -2, java.util.Map.of()), -5, 0xFF, "");
         assertEquals(0, clamped.heat());
         assertEquals(0, clamped.idleTicks());
         assertEquals(ArcAxis.ALL_3D_MASK, clamped.lockedAxesMask());
         assertFalse(clamped.isCold());
-        assertTrue(new ArcBlankState(-1, -1, 0).isCold());
+        assertTrue(new ArcBlankState(new ArcProgress(null, -1, 0, -1, java.util.Map.of()), -1, 0, "").isCold());
     }
 
     @Test
@@ -216,7 +217,7 @@ class ArcAdversarialAndEdgeCaseTest {
 
     @Test
     void t4LockAxisPolarization_isOrderIndependentAndDeterministic() {
-        ArcBlankState excited = new ArcBlankState(2, 0, 0);
+        ArcBlankState excited = new ArcBlankState(new ArcProgress("excited", -1, 0, 0, java.util.Map.of()), 2, 0, "");
         // X + Z simultaneous -> always SLASH regardless of hit ordering
         var xz = ArcRecipeEvaluator.evaluate(ArcBuiltinRules.T4_FIRMAMENT_ARC, excited, List.of(
                 new ArcHit(0, ArcAxis.X, 12, 2, true, 3),
@@ -245,7 +246,7 @@ class ArcAdversarialAndEdgeCaseTest {
     @Test
     void customSteppedRecipeRepeatedAxisDoesNotRefreshHold() {
         // Excited custom blank locks X
-        ArcBlankState s = new ArcBlankState(2, 0, 0);
+        ArcBlankState s = new ArcBlankState(new ArcProgress("excited", -1, 0, 0, java.util.Map.of()), 2, 0, "");
         var lockX = ArcRecipeEvaluator.evaluate(ArcEngineRulesTest.STEPPED, s,
                 List.of(new ArcHit(0, ArcAxis.X, 12, 1, true, 3)), 3);
         assertEquals(ArcTransitionOutcome.Kind.EXCITED_AXIS_ACCUMULATED, lockX.kind());

@@ -1,8 +1,6 @@
 package com.moakiee.ae2lt.arc.block;
 
 import com.moakiee.ae2lt.arc.ArcRegistration;
-import com.moakiee.ae2lt.arc.engine.ArcProductBehavior;
-import com.moakiee.ae2lt.arc.recipe.ArcRecipeIndex;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -129,9 +127,7 @@ public class ArcConductorBlock extends ArcTopologyBlock {
                 || block == ArcRegistration.IONIZED_ALLOY_BLOCK.get()) {
             return true;
         }
-        if (level instanceof Level lvl) {
-            return ArcRecipeIndex.get(lvl).productBehaviors().get(block) == ArcProductBehavior.CONDUCTOR_BRIDGE;
-        }
+
         return false;
     }
 }
