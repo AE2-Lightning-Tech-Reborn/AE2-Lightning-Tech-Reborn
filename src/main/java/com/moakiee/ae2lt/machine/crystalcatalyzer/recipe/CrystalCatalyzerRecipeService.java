@@ -42,19 +42,21 @@ public final class CrystalCatalyzerRecipeService {
         }
 
         CrystalCatalyzerRecipeInput input = CrystalCatalyzerRecipeInput.fromMachine(inventory, fluid);
+        RecipeHolder<CrystalCatalyzerRecipe> fallback = null;
         for (RecipeHolder<CrystalCatalyzerRecipe> holder : getRecipes(level)) {
             CrystalCatalyzerRecipe recipe = holder.value();
             if (recipe.mode() != mode || (waterOnly && !recipe.isWaterRecipe())) {
                 continue;
             }
-            if (recipe.getOutputTemplate().isEmpty()) {
-                continue;
-            }
-            if (recipe.matches(input, level)) {
+            if (fallback != null && !recipe.requiresMatrix()) continue;
+            if (!recipe.matches(input, level) || recipe.getOutputTemplate().isEmpty()) continue;
+            if (!input.hasMatrix() || recipe.requiresMatrix()) {
                 return Optional.of(new CrystalCatalyzerRecipeCandidate(holder));
             }
+            // Preserve recipe order within each group, independent of datapack file names.
+            fallback = holder;
         }
-        return Optional.empty();
+        return Optional.ofNullable(fallback).map(CrystalCatalyzerRecipeCandidate::new);
     }
 
     public static Optional<CrystalCatalyzerRecipeCandidate> findRecipeById(
@@ -77,6 +79,11 @@ public final class CrystalCatalyzerRecipeService {
     }
 
     public static boolean isKnownCatalyst(@Nullable Level level, ItemStack stack, Mode mode, boolean waterOnly) {
+        return isKnownCatalyst(level, stack, mode, waterOnly, true);
+    }
+
+    public static boolean isKnownCatalyst(@Nullable Level level, ItemStack stack, Mode mode,
+            boolean waterOnly, boolean supportsMatrix) {
         if (level == null || stack.isEmpty()) {
             return false;
         }
@@ -85,6 +92,7 @@ public final class CrystalCatalyzerRecipeService {
             if (recipe.mode() != mode || (waterOnly && !recipe.isWaterRecipe())) {
                 continue;
             }
+            if (recipe.requiresMatrix() && !supportsMatrix) continue;
             if (recipe.getOutputTemplate().isEmpty()) {
                 continue;
             }

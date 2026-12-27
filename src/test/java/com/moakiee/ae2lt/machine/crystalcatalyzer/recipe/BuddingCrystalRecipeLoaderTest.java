@@ -61,7 +61,9 @@ class BuddingCrystalRecipeLoaderTest {
                 .getAsJsonObject();
         assertEquals(mother, recipe.getAsJsonObject("catalyst").get("item").getAsString());
         assertEquals(cluster, recipe.getAsJsonObject("output").get("harvestBlock").getAsString());
-        assertEquals(16, recipe.getAsJsonObject("output").get("count").getAsInt());
+        assertEquals(40, recipe.get("minProcessTicks").getAsInt());
+        assertEquals(4, recipe.getAsJsonObject("output").get("harvestMultiplier").getAsInt());
+        assertFalse(recipe.getAsJsonObject("output").has("count"));
     }
 
     private static void assertCluster(String mother, String cluster) {

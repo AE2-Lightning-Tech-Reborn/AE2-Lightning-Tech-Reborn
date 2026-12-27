@@ -48,8 +48,11 @@ public final class BuddingCrystalRecipeLoader {
             if (!(block.asItem() instanceof BlockItem item) || item.getBlock() != block || covered.contains(item)) continue;
             var cluster = clusterId(id);
             if (cluster == null || !BuiltInRegistries.BLOCK.containsKey(cluster)) continue;
-            var recipe = new CrystalCatalyzerRecipe(Optional.of(Ingredient.of(item)), 1,
-                    new CrystalHarvestOutput(cluster, 16), 100_000, 1, LightningKey.Tier.HIGH_VOLTAGE, Mode.CRYSTAL);
+            boolean geore = id.getNamespace().equals("geore");
+            var output = geore ? new CrystalHarvestOutput(cluster, 4) : CrystalHarvestOutput.scaled(cluster, 4);
+            var recipe = new CrystalCatalyzerRecipe(Optional.of(Ingredient.of(item)), 1, output,
+                    100_000, 1, LightningKey.Tier.HIGH_VOLTAGE, Mode.CRYSTAL,
+                    CrystalCatalyzerRecipe.defaultFluidInput(), geore, geore ? 160 : 40);
             var encoded = Recipe.CODEC.encodeStart(ops, recipe);
             if (encoded.result().isPresent()) {
                 json.put(recipeId, encoded.result().get());

@@ -79,7 +79,7 @@ public class CrystalCatalyzerInventory extends LargeStackItemHandler {
         return switch (slot) {
             case SLOT_MATRIX -> settingsSupplier.get().scaleOutput() && isLightningCollapseMatrix(stack);
             case SLOT_CATALYST -> CrystalCatalyzerRecipeService.isKnownCatalyst(
-                    level, stack, modeSupplier.get(), settingsSupplier.get().waterOnly());
+                    level, stack, modeSupplier.get(), settingsSupplier.get().waterOnly(), settingsSupplier.get().scaleOutput());
             case SLOT_OUTPUT -> false;
             default -> false;
         };
@@ -90,7 +90,7 @@ public class CrystalCatalyzerInventory extends LargeStackItemHandler {
     }
 
     public boolean hasLightningCollapseMatrix() {
-        return isLightningCollapseMatrix(getStackInSlot(SLOT_MATRIX));
+        return settingsSupplier.get().scaleOutput() && isLightningCollapseMatrix(getStackInSlot(SLOT_MATRIX));
     }
 
     public ItemStack insertRecipeOutput(ItemStack stack, boolean simulate) {

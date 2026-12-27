@@ -190,6 +190,8 @@
   "jei.ae2lt.tesla_coil.output_ehv": "超高電圧ライトニングを +1 生成（MEネットワークへ）",
   "jei.ae2lt.crystal_catalyzer.title": "クリスタル触媒装置",
   "jei.ae2lt.crystal_catalyzer.energy": "エネルギー：%s FE",
+  "jei.ae2lt.crystal_catalyzer.matrix_required": "マトリクス必須 (×1)",
+  "jei.ae2lt.crystal_catalyzer.matrix_note": "マトリクス装着時 ×%s",
   "jei.ae2lt.crystal_catalyzer.time": "%s · ≥%s",
   "jei.ae2lt.crystal_catalyzer.lightning": "ライトニング：%s %s",
   "jei.ae2lt.crystal_catalyzer.matrix_note_line1": "崩壊マトリクス装着時：",

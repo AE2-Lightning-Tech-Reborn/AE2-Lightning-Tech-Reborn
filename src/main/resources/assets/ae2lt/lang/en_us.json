@@ -799,6 +799,7 @@
   "jei.ae2lt.tesla_coil.parallel": "Batch cap = matrices² (64)",
   "jei.ae2lt.crystal_catalyzer.title": "Crystal Catalyzer",
   "jei.ae2lt.crystal_catalyzer.energy": "Energy: %s FE",
+  "jei.ae2lt.crystal_catalyzer.matrix_required": "Matrix required (×1)",
   "jei.ae2lt.crystal_catalyzer.time": "%s · ≥%s",
   "jei.ae2lt.crystal_catalyzer.lightning": "Lightning: %s %s",
   "jei.ae2lt.crystal_catalyzer.matrix_note": "Matrix: output ×%s",
