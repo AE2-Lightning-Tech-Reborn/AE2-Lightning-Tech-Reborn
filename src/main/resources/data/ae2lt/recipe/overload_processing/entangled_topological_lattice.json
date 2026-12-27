@@ -12,7 +12,7 @@
       "ingredient": {
         "item": "minecraft:prismarine_shard"
       },
-      "count": 1024
+      "count": 640
     },
     {
       "ingredient": {
@@ -24,13 +24,13 @@
       "ingredient": {
         "item": "minecraft:blaze_rod"
       },
-      "count": 1024
+      "count": 640
     },
     {
       "ingredient": {
         "item": "minecraft:end_stone"
       },
-      "count": 1024
+      "count": 640
     }
   ],
   "inputFluid": {

@@ -21,7 +21,7 @@ item_ids:
 
 <ItemImage id="ae2lt:overload_singularity" scale="2" float="left" />
 
-**过载奇点**用于合成极限过载核心、高阶闪电存储组件及多种终局设备，可在 [闪电模拟室](../machines/lightning-simulation-chamber.md) 或 [过载处理工厂](../machines/overload-processing-factory.md) 中消耗高压闪电与 FE 制造（具体投入材料与数量请查阅配方查看器）。
+过载奇点用于制造极限过载核心和升级电鸣水晶。选择雷暴培养可省去升级时的奇点消耗。
 
 ## 极限过载核心
 

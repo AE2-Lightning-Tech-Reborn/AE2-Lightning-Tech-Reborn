@@ -53,7 +53,17 @@ public class TeslaCoilMenu extends RedstoneMachineMenu<TeslaCoilBlockEntity> imp
     public long extremeHighVoltageAvailable;
 
     @GuiSync(48)
-    public boolean matrixInstalled;
+    public int matrices;
+    @GuiSync(49)
+    public long batchSize;
+    @GuiSync(50)
+    public long nextEnergy;
+    @GuiSync(51)
+    public int progressTicks;
+    @GuiSync(52)
+    public long pending;
+    @GuiSync(53)
+    public int batchMode;
 
     private final TeslaCoilBlockEntity host;
     private final Slot dustSlot;
@@ -82,13 +92,20 @@ public class TeslaCoilMenu extends RedstoneMachineMenu<TeslaCoilBlockEntity> imp
         if (isServerSide()) {
             storedEnergy = host.getEnergyStorage().getStoredEnergyLong();
             consumedEnergy = host.getConsumedEnergy();
-            totalEnergy = host.hasLockedMode() ? host.getCurrentTotalEnergy() : 0L;
+            var batch = host.currentBatch();
+            batchSize = batch.size();
+            batchMode = batch.mode().ordinal();
+            totalEnergy = batch.energy();
+            pending = host.pendingAmount();
+            progressTicks = host.getProcessingTicksSpent();
+            nextEnergy = host.hasLockedMode() ? host.getRequiredEnergyForNextTick() : batch.firstPayment();
             working = host.isWorking();
             modeOrdinal = host.getSelectedMode().ordinal();
-            statusOrdinal = host.getStatus().ordinal();
-            highVoltageAvailable = host.getAvailableHighVoltage();
+            statusOrdinal = host.getStatus(batch).ordinal();
+            highVoltageAvailable = batch.mode() == TeslaCoilMode.EXTREME_HIGH_VOLTAGE
+                    && batch.input() == 0 && batch.mode().requiredHighVoltage() == 0 ? -1 : host.getAvailableHighVoltage();
             extremeHighVoltageAvailable = host.getAvailableExtremeHighVoltage();
-            matrixInstalled = host.isMatrixInstalled();
+            matrices = host.getInstalledMatrixCount();
         }
 
         super.broadcastChanges();
@@ -157,11 +174,7 @@ public class TeslaCoilMenu extends RedstoneMachineMenu<TeslaCoilBlockEntity> imp
     }
 
     public double getProgress() {
-        if (totalEnergy <= 0L) {
-            return 0.0D;
-        }
-
-        return Math.min(1.0D, (double) consumedEnergy / (double) totalEnergy);
+        return (double) progressTicks / TeslaCoilMode.PROCESS_TICKS;
     }
 
     public TeslaCoilMode getMode() {
@@ -172,26 +185,25 @@ public class TeslaCoilMenu extends RedstoneMachineMenu<TeslaCoilBlockEntity> imp
         return TeslaCoilStatus.fromOrdinal(statusOrdinal);
     }
 
-    public boolean isMatrixInstalled() {
-        return matrixInstalled;
-    }
-
     public Component getModeButtonMessage() {
         return Component.translatable("ae2lt.gui.tesla_coil.mode.button",
                 Component.translatable(getMode().translationKey()));
     }
 
     public Component getStatusMessage() {
+        long amount = getStatus() == TeslaCoilStatus.MATRIX
+                ? Math.max(1, (long) Math.ceil(Math.sqrt(batchSize))) : pending;
         return Component.translatable("ae2lt.gui.tesla_coil.status.label",
-                Component.translatable(getStatus().translationKey()));
+                Component.translatable(getStatus().translationKey(), amount));
     }
 
     public Component getMatrixMessage() {
-        return Component.translatable(
-                "ae2lt.gui.tesla_coil.matrix.label",
-                Component.translatable(isMatrixInstalled()
-                        ? "ae2lt.gui.tesla_coil.matrix.installed"
-                        : "ae2lt.gui.tesla_coil.matrix.missing"));
+        return Component.translatable("ae2lt.gui.tesla_coil.matrix.label", matrices, matrices * matrices);
+    }
+
+    public Component getBatchMessage() {
+        return Component.translatable("ae2lt.gui.tesla_coil.batch",
+                Component.translatable(TeslaCoilMode.fromOrdinal(batchMode).translationKey()), batchSize, nextEnergy);
     }
 
     public long getHighVoltageAvailable() {

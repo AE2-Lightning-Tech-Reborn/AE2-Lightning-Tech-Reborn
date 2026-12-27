@@ -19,6 +19,12 @@
         "item": "ae2lt:firmament_alloy_ingot"
       },
       "count": 32
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:lightning_rod"
+      },
+      "count": 16
     }
   ],
   "result": {

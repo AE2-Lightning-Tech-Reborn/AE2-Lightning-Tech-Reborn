@@ -1,6 +1,6 @@
 # 过载 ME 接口调度与性能验收标准
 
-[优化入口](README.md) · [压力模型](stress-model.md) · [实测与性能对照](benchmarks.md) · [机器适配](machine-adaptation.md)
+[调度总览](README.md) · [压力模型](stress-model.md) · [实测与性能对照](benchmarks.md) · [机器适配](machine-adaptation.md)
 
 ## 1. 资源与权限
 

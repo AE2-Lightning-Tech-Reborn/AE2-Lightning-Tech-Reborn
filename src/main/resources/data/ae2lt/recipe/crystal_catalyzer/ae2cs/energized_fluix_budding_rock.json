@@ -1,0 +1,29 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "ae2cs"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "ae2cs:energized_fluix_budding_rock"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "neoecoae:energized_fluix_crystal"
+    }
+  ],
+  "type": "ae2lt:crystal_catalyzer",
+  "catalyst": {
+    "item": "ae2cs:energized_fluix_budding_rock"
+  },
+  "catalystCount": 1,
+  "output": {
+    "harvestBlock": "ae2cs:energized_fluix_crystal_cluster",
+    "harvestMultiplier": 4
+  },
+  "minProcessTicks": 40,
+  "energyPerCycle": 100000,
+  "lightningCost": 1,
+  "lightningTier": "high_voltage"
+}

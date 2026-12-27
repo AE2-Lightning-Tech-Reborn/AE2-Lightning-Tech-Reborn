@@ -1,12 +1,13 @@
 {
-  "neoforge:conditions": [
-    {
-      "type": "neoforge:false"
-    }
-  ],
   "type": "ae2lt:lightning_assembly",
   "priority": 0,
   "inputs": [
+    {
+      "ingredient": {
+        "item": "ae2lt:programmable_matter"
+      },
+      "count": 6
+    },
     {
       "ingredient": {
         "item": "ae2lt:large_overload_frame"
@@ -23,13 +24,13 @@
       "ingredient": {
         "item": "ae2lt:overload_processing_factory"
       },
-      "count": 8
+      "count": 4
     },
     {
       "ingredient": {
         "item": "ae2lt:overloaded_controller"
       },
-      "count": 2
+      "count": 1
     },
     {
       "ingredient": {
@@ -45,15 +46,9 @@
     },
     {
       "ingredient": {
-        "item": "ae2lt:entangled_topological_lattice"
-      },
-      "count": 2
-    },
-    {
-      "ingredient": {
         "item": "ae2lt:lightning_collapse_matrix"
       },
-      "count": 4
+      "count": 1
     }
   ],
   "result": {

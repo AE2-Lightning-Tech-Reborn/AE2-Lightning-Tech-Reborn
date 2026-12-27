@@ -21,7 +21,7 @@ item_ids:
 
 <ItemImage id="ae2lt:overload_singularity" scale="2" float="left" />
 
-The **Overload Singularity** is required for Ultimate Overload Cores, high-tier Lightning Storage Components, and late-game recipes. It is produced in the [Lightning Simulation Room](../machines/lightning-simulation-chamber.md) or [Overload Processing Factory](../machines/overload-processing-factory.md) using High Voltage Lightning and FE (check your recipe viewer for exact ingredients and costs).
+Overload Singularities are used for Ultimate Overload Cores and Electro-Chime Crystal upgrades. Growing crystals during thunderstorms saves the singularities needed for upgrades.
 
 ## Ultimate Overload Core
 

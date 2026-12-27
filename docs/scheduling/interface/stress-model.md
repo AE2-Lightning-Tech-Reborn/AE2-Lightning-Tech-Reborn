@@ -1,6 +1,6 @@
 # 过载 ME 接口压力模型
 
-[优化入口](README.md) · [验收标准](acceptance.md) · [基准命令与结果](benchmarks.md)
+[调度总览](README.md) · [验收标准](acceptance.md) · [基准命令与结果](benchmarks.md)
 
 ## 工作负载
 

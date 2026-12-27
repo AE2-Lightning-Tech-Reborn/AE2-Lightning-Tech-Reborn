@@ -30,6 +30,8 @@ public final class CrystalCatalyzerLockedRecipe {
     private final int lightningCost;
     private final LightningKey.Tier lightningTier;
     private final FluidStack fluidInput;
+    private final boolean requiresMatrix;
+    private final int minProcessTicks;
 
     public CrystalCatalyzerLockedRecipe(
             ResourceLocation recipeId,
@@ -50,6 +52,15 @@ public final class CrystalCatalyzerLockedRecipe {
             int lightningCost,
             LightningKey.Tier lightningTier,
             FluidStack fluidInput) {
+        this(recipeId, output, energyPerCycle, outputMultiplier, lightningCost, lightningTier, fluidInput, false, 0);
+    }
+
+    private CrystalCatalyzerLockedRecipe(
+            ResourceLocation recipeId, ItemStack output, int energyPerCycle, int outputMultiplier,
+            int lightningCost, LightningKey.Tier lightningTier, FluidStack fluidInput,
+            boolean requiresMatrix, int minProcessTicks) {
+        this.requiresMatrix = requiresMatrix;
+        this.minProcessTicks = minProcessTicks;
         this.recipeId = Objects.requireNonNull(recipeId, "recipeId");
         this.output = Objects.requireNonNull(output, "output").copy();
         this.energyPerCycle = energyPerCycle;
@@ -86,7 +97,9 @@ public final class CrystalCatalyzerLockedRecipe {
                 outputMultiplier,
                 recipe.lightningCost(),
                 recipe.lightningTier(),
-                recipe.fluidInput());
+                recipe.fluidInput(),
+                recipe.requiresMatrix(),
+                recipe.minProcessTicks());
     }
 
     public ResourceLocation recipeId() {
@@ -121,6 +134,19 @@ public final class CrystalCatalyzerLockedRecipe {
         return fluidInput.copy();
     }
 
+    public boolean requiresMatrix() {
+        return requiresMatrix;
+    }
+
+    public int minProcessTicks() {
+        return minProcessTicks;
+    }
+
+    public boolean matchesRequirements(CrystalCatalyzerRecipe recipe) {
+        return requiresMatrix == recipe.requiresMatrix() && minProcessTicks == recipe.minProcessTicks()
+                && matchesFluidInput(recipe) && matchesHarvestOutput(recipe);
+    }
+
     public boolean matchesFluidInput(CrystalCatalyzerRecipe recipe) {
         var required = recipe.fluidInput();
         return FluidStack.isSameFluidSameComponents(fluidInput, required)
@@ -138,6 +164,8 @@ public final class CrystalCatalyzerLockedRecipe {
         tag.put(TAG_OUTPUT, output.save(registries, new CompoundTag()));
         tag.putInt(TAG_ENERGY, energyPerCycle);
         tag.putInt(TAG_OUTPUT_MULTIPLIER, outputMultiplier);
+        tag.putBoolean("RequiresMatrix", requiresMatrix);
+        tag.putInt("MinProcessTicks", minProcessTicks);
         tag.putInt(TAG_LIGHTNING_COST, lightningCost);
         tag.putString(TAG_LIGHTNING_TIER, lightningTier.getSerializedName());
         tag.put(TAG_FLUID_INPUT, fluidInput.save(registries));
@@ -206,6 +234,8 @@ public final class CrystalCatalyzerLockedRecipe {
                 outputMultiplier,
                 lightningCost,
                 lightningTier,
-                fluidInput);
+                fluidInput,
+                tag.getBoolean("RequiresMatrix"),
+                tag.getInt("MinProcessTicks"));
     }
 }

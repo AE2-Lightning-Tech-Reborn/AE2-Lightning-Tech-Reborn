@@ -14,6 +14,7 @@ import com.moakiee.ae2lt.celestweave.state.CelestweaveModuleContainer;
 import com.moakiee.ae2lt.item.railgun.RailgunModuleEntries;
 import com.moakiee.ae2lt.item.railgun.RailgunSettings;
 import com.moakiee.ae2lt.tiangong.MagnetFilters;
+import com.moakiee.ae2lt.tiangong.HandheldSetup;
 import com.moakiee.ae2lt.tiangong.MythicSigils;
 import com.moakiee.ae2lt.tiangong.TiangongModuleEntries;
 import com.moakiee.thunderbolt.core.storage.cell.IndexedCellSummary;
@@ -42,14 +43,34 @@ public final class ModDataComponents {
     public static final DeferredRegister.DataComponents DATA_COMPONENTS =
             DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, AE2LightningTech.MODID);
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<CustomData>> VACUUM_BUFFER =
+            DATA_COMPONENTS.registerComponentType("vacuum_buffer", builder -> builder
+                    .persistent(CustomData.CODEC).networkSynchronized(CustomData.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<CustomData>> SMART_FILTER =
+            DATA_COMPONENTS.registerComponentType("smart_filter", builder -> builder
+                    .persistent(CustomData.CODEC).networkSynchronized(CustomData.STREAM_CODEC));
+
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<ToolSettings>> TIANGONG =
             DATA_COMPONENTS.registerComponentType("tiangong", builder -> builder
                     .persistent(ToolSettings.CODEC).networkSynchronized(ByteBufCodecs.fromCodec(ToolSettings.CODEC)));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<HandheldSetup>> HANDHELD_SETUP =
+            DATA_COMPONENTS.registerComponentType("handheld_setup", builder -> builder
+                    .persistent(HandheldSetup.CODEC).networkSynchronized(ByteBufCodecs.fromCodec(HandheldSetup.CODEC)));
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<TiangongModuleEntries>>
             TIANGONG_MODULES = DATA_COMPONENTS.registerComponentType("tiangong_modules", builder -> builder
                     .persistent(TiangongModuleEntries.CODEC)
                     .networkSynchronized(TiangongModuleEntries.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<UUID>> SUPPLY_ID =
+            DATA_COMPONENTS.registerComponentType("supply_id", builder -> builder
+                    .persistent(UUIDUtil.CODEC).networkSynchronized(UUIDUtil.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<CustomData>> SUPPLY_RULES =
+            DATA_COMPONENTS.registerComponentType("supply_rules", builder -> builder
+                    .persistent(CustomData.CODEC).networkSynchronized(CustomData.STREAM_CODEC));
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<UUID>> PHASE_OWNER =
             DATA_COMPONENTS.registerComponentType("phase_owner", builder -> builder
@@ -137,6 +158,10 @@ public final class ModDataComponents {
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<CustomData>>
             IO_PORT_PENDING = DATA_COMPONENTS.registerComponentType("io_port_pending", builder -> builder
+                    .persistent(CustomData.CODEC).networkSynchronized(CustomData.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<CustomData>>
+            TESLA_PENDING = DATA_COMPONENTS.registerComponentType("tesla_pending", builder -> builder
                     .persistent(CustomData.CODEC).networkSynchronized(CustomData.STREAM_CODEC));
 
     /** Owned resources on a dismantled interface; deliberately excluded from memory cards. */
@@ -274,4 +299,12 @@ public final class ModDataComponents {
                     builder -> builder
                             .persistent(Codec.LONG)
                             .networkSynchronized(ByteBufCodecs.VAR_LONG));
+
+    /** Bound Arc Discharger coordinates (max 4) carried by the handheld Arc Analyzer. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<com.moakiee.ae2lt.arc.item.ArcAnalyzerBindings>>
+            ARC_ANALYZER_BINDINGS = DATA_COMPONENTS.registerComponentType(
+                    "arc_analyzer_bindings",
+                    builder -> builder
+                            .persistent(com.moakiee.ae2lt.arc.item.ArcAnalyzerBindings.CODEC)
+                            .networkSynchronized(com.moakiee.ae2lt.arc.item.ArcAnalyzerBindings.STREAM_CODEC));
 }

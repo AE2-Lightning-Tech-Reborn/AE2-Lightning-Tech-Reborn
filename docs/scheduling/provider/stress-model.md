@@ -1,6 +1,6 @@
 # 无线均分与自适应批量的验收模型
 
-[优化入口](README.md) · [复现命令与实测结果](benchmarks.md) · [可执行断言](../../../src/test/java/com/moakiee/ae2lt/logic/provider/AdaptiveBatchDispatchStressTest.java)
+[调度总览](README.md) · [复现命令与实测结果](benchmarks.md) · [可执行断言](../../../src/test/java/com/moakiee/ae2lt/logic/provider/AdaptiveBatchDispatchStressTest.java)
 
 ## 基础回归与整服验收
 

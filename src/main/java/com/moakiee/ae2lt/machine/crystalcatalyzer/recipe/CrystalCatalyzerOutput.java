@@ -26,6 +26,7 @@ import net.minecraft.world.item.ItemStack;
  *     <li>{@code {"tag": "modid:path", "count": N}} —— 引用一个物品 tag，运行时解析为该 tag 内的第一个物品。
  *         若 tag 为空（即装包内没有任何物品被 tag 命中），配方等同于"输出为空"，会被机器和 JEI 跳过。</li>
  *     <li>{@code {"harvestBlock": "modid:crystal_cluster", "count": N}} —— 使用成熟晶簇的实际采集产物。
+ *         可用 {@code harvestMultiplier} 代替固定的 {@code count}，按采集数量计算。
  *         服务器在启动和数据包重载后解析，并将具体物品同步给客户端。</li>
  * </ul>
  *

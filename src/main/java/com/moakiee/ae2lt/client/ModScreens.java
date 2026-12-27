@@ -73,6 +73,8 @@ public class ModScreens {
                 com.moakiee.ae2lt.client.machine.LargeFactoryScreen::new);
         event.register(OverloadedPatternProviderMenu.TYPE, ModScreens::createOverloadedPatternProviderScreen);
 
+        event.register(com.moakiee.ae2lt.menu.SmartFilterMenu.TYPE,
+                com.moakiee.ae2lt.client.tianshu.SmartFilterPanel.Hand::new);
         event.register(OverloadPatternEncoderMenu.TYPE, OverloadPatternEncoderScreen::new);
         event.register(OverloadDeviceWorkbenchMenu.TYPE, OverloadDeviceWorkbenchScreen::new);
         event.register(OverloadedInterfaceMenu.TYPE, ModScreens::createOverloadedInterfaceScreen);
@@ -101,6 +103,12 @@ public class ModScreens {
                 ModScreens::createTianshuWirelessPatternEncodingTermScreen);
         event.register(TianshuSeedStorageMenu.TYPE, ModScreens::createTianshuSeedStorageScreen);
         event.register(TianshuPatternStorageMenu.TYPE, TianshuPatternStorageScreen::new);
+
+        // World Arc Processing
+        event.register(com.moakiee.ae2lt.arc.ArcRegistration.ARC_DISCHARGER_MENU.get(),
+                com.moakiee.ae2lt.arc.client.ArcDischargerScreen::new);
+        event.register(com.moakiee.ae2lt.arc.ArcRegistration.ARC_SEQUENCER_MENU.get(),
+                com.moakiee.ae2lt.arc.client.ArcSequencerScreen::new);
     }
 
     private static com.moakiee.ae2lt.client.gui.NetworkManagementScreen createNetworkManagementScreen(

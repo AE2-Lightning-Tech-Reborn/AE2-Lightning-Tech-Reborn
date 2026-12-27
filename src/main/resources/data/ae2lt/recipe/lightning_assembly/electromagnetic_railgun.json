@@ -12,13 +12,19 @@
       "ingredient": {
         "item": "ae2lt:firmament_alloy_ingot"
       },
-      "count": 96
+      "count": 64
     },
     {
       "ingredient": {
         "item": "ae2lt:overload_alloy_plate"
       },
-      "count": 48
+      "count": 32
+    },
+    {
+      "ingredient": {
+        "item": "ae2:matter_cannon"
+      },
+      "count": 1
     }
   ],
   "result": {

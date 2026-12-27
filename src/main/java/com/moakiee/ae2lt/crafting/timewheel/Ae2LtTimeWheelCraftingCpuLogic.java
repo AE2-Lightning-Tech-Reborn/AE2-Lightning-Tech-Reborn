@@ -176,6 +176,39 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
 
     @Nullable
     private TimeWheelJob job;
+    private TaskProgress observedTask;
+    private long observeUntil = Long.MIN_VALUE;
+
+    public Map<AEKey, DispatchWait> dispatchWaits(long now) {
+        observeUntil = now + 20;
+        var active = job;
+        if (active == null || active.suspended || active.softCancelling || cpu.getGrid() == null) return Map.of();
+        var result = new java.util.LinkedHashMap<AEKey,DispatchWait>();
+        int probes = 0;
+        for (var task : active.tasks.values()) {
+            if (task.value <= 0 || task.lastAccepted == now) continue;
+            var details = task.details;
+            var reason = task.wait;
+            if (tasksParkedByMissingKey.isParked(details)) reason = DispatchWait.MATERIAL;
+            else if (reason != null) {
+                if (++probes > 64) continue;
+                if (!materialReadiness.missing(details).isEmpty()) reason = DispatchWait.MATERIAL;
+                else {
+                    double power = requiredPowerForCopy(active,details);
+                    if (power < 0 || reason == DispatchWait.MATERIAL
+                            || affordableCopies(active,details,cpu.getGrid().getEnergyService(),power,1)==0) continue;
+                }
+            }
+            if (reason == null) continue;
+            for (var output : details.getOutputs()) result.putIfAbsent(output.what(),reason);
+            if (result.size() >= 256) break;
+        }
+        return result;
+    }
+
+    private void observeRefusal(ICraftingProvider provider) {
+        if (observedTask != null) observedTask.wait = DispatchWait.rejected(observedTask.wait,provider);
+    }
     @Nullable
     private CompoundTag pendingJobTag;
     @Nullable
@@ -894,6 +927,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 }
 
                 probes++;
+                task.wait = null;
                 boolean recheckMaterials = tasksParkedByMissingKey.isParked(details);
                 unparkTask(details);
                 if (recheckMaterials && parkTaskForMissingInputs(activeJob, details)) {
@@ -902,6 +936,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                     scheduleParkedTask(activeJob, details);
                     continue;
                 }
+                observedTask = now <= observeUntil && task.lastAccepted != now ? task : null;
                 activeDispatchJob = activeJob;
                 dispatchTransaction = null;
                 try {
@@ -1000,6 +1035,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                     }
                     markDispatchAccounted();
                 } finally {
+                    observedTask = null;
                     if (!priorityExclusions.isEmpty()) clearPriorityExclusions(details);
                     var tx = dispatchTransaction;
                     dispatchTransaction = null;
@@ -1298,6 +1334,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                     craftingService, details, dispatchSchedule)) {
                 var provider = resolvedProvider.provider();
                 if (provider.isBusy()) {
+                    observeRefusal(provider);
                     continue;
                 }
 
@@ -1306,7 +1343,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                 }
 
                 var receipt = push(provider, resolvedProvider.pattern(), craftingContainer, dispatchSchedule);
-                if (!receipt.accepted() && receipt.failure() == null) continue;
+                if (!receipt.accepted() && receipt.failure() == null) { observeRefusal(provider); continue; }
                 craftingContainer = null;
                 if (receipt.failure() != null) {
                     failDispatch(activeJob, details, "AMBIGUOUS_SINGLE_OWNERSHIP", provider, receipt.failure());
@@ -1430,6 +1467,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
                         break providers;
                     }
                     if (!receipt.accepted()) {
+                        observeRefusal(provider);
                         // A rejecting provider must not consume the container, so the clone stays
                         // valid and is reused for the next provider instead of re-cloning.
                         break;
@@ -1640,9 +1678,11 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
             @Nullable IdentityHashMap<ICraftingProvider, Boolean> skipped) {
         while (raw.hasNext()) {
             var candidate = raw.next();
-            if (candidate.isBusy() || !integrations.isAvailable(candidate)) {
+            if (candidate.isBusy()) {
+                if (skipped == null || !skipped.containsKey(candidate)) observeRefusal(candidate);
                 continue;
             }
+            if (!integrations.isAvailable(candidate)) continue;
             if (skipped == null || !skipped.containsKey(candidate)) {
                 return candidate;
             }
@@ -3538,6 +3578,8 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
 
     private void rescheduleAfterSuccess(TimeWheelJob activeJob, TaskProgress task, int delayTicks) {
         // A synchronous output callback can have completed or cancelled the job.
+        task.wait = null;
+        task.lastAccepted = taskQueue.currentTick();
         if (job != activeJob || task.value <= 0 || activeJob.tasks.get(task.details) != task) return;
         taskQueue.prefer(task);
         taskQueue.schedule(task, delayTicks);
@@ -3549,6 +3591,7 @@ public final class Ae2LtTimeWheelCraftingCpuLogic {
 
     private void rescheduleFailedTask(
             TimeWheelJob activeJob, IPatternDetails details, TaskProgress task, DispatchOutcome outcome) {
+        if (outcome == DispatchOutcome.RETRY_NO_POWER || outcome == DispatchOutcome.RETRY_LATER) task.wait = null;
         if (outcome == DispatchOutcome.RETRY_MISSING_INPUT && parkTaskForMissingInputs(activeJob, details)) {
             scheduleParkedTask(activeJob, details);
             return;

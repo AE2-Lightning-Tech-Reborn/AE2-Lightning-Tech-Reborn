@@ -153,6 +153,15 @@ public final class ModItems {
     public static final DeferredItem<Item> HYPERDIMENSIONAL_TOPOLOGICAL_LATTICE =
             ITEMS.registerSimpleItem("hyperdimensional_topological_lattice", new Item.Properties());
 
+    public static final DeferredItem<Item> ORDERED_MATTER =
+            ITEMS.registerSimpleItem("ordered_matter", new Item.Properties());
+
+    public static final DeferredItem<Item> PROGRAMMABLE_MATTER =
+            ITEMS.registerSimpleItem("programmable_matter", new Item.Properties());
+
+    public static final DeferredItem<Item> HYPERDIMENSIONAL_MATTER =
+            ITEMS.registerSimpleItem("hyperdimensional_matter", new Item.Properties());
+
     public static final DeferredItem<LightningCollapseMatrixItem> LIGHTNING_COLLAPSE_MATRIX = ITEMS.registerItem(
             "lightning_collapse_matrix",
             LightningCollapseMatrixItem::new,
@@ -300,6 +309,11 @@ public final class ModItems {
             "overloaded_filter_component",
             OverloadedFilterComponentItem::new,
             new Item.Properties().stacksTo(1));
+
+    public static final DeferredItem<com.moakiee.ae2lt.item.SmartFilterItem> SMART_FILTER = ITEMS.registerItem(
+            "smart_overloaded_filter_component", com.moakiee.ae2lt.item.SmartFilterItem::new, new Item.Properties().stacksTo(1));
+    public static final DeferredItem<appeng.items.materials.UpgradeCardItem> VACUUM_CARD = ITEMS.registerItem(
+            "vacuum_card", appeng.items.materials.UpgradeCardItem::new, new Item.Properties());
 
     // ── Celestweave Armor ──────────────────────────────────────────────────────
     public static final DeferredItem<CelestweaveOculusItem> CELESTWEAVE_OCULUS = ITEMS.registerItem(

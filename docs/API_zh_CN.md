@@ -1,8 +1,8 @@
 # 附属模组开发 API
 
-[← 返回项目首页](../README_zh_CN.md) · [English](API.md)
+[← 文档目录](README_zh_CN.md) · [English](API.md)
 
-本文针对 **Minecraft 1.21.1 / NeoForge** 的 `main` 分支。编译时依赖完整的 AE2LT 和 AE2 构件（例如将 AE2LT 声明为 `compileOnly`），开发运行环境则需安装模组及其前置。没有可独立使用的 API-only JAR；面向旧发布版或其他移植版时，请先检查目标 JAR 是否包含你要调用的接口。
+本文针对 **Minecraft 1.21.1 / NeoForge**。编译时依赖完整的 AE2LT 和 AE2 构件（例如将 AE2LT 声明为 `compileOnly`），开发运行环境则需安装模组及其前置。没有可独立使用的 API-only JAR；面向旧发布版或其他移植版时，请先检查目标 JAR 是否包含你要调用的接口。
 
 对接入口在 `com.moakiee.ae2lt.api.*`。不要依赖实现包或标为 `@Internal` 的方法。[根包契约][contract]列出了发布时冻结的签名、资源 ID 和序列化名称。
 
@@ -20,7 +20,7 @@ if (storage != null) {
 
 - 真实读写使用 `simulate = false`，按 `insert` / `extract` **实际返回的数量**记账。`getStored` 是缓存快照，`getCapacity` 可能返回 `Long.MAX_VALUE`。
 - [`LightningTier`][tier] 的两档是 `HIGH_VOLTAGE` 和 `EXTREME_HIGH_VOLTAGE`；持久化名称分别为 `high_voltage` 和 `extreme_high_voltage`。
-- `main` 的[注册位置][registration]涵盖闪电收集器、闪电模拟室、闪电装配室、过载处理工厂、挖掘工厂和特斯拉线圈。物品侧的 `LIGHTNING_ENERGY_ITEM` 是独立能力；不要假定本模组物品都提供它。
+- [方块能力注册][registration]涵盖闪电收集器、闪电模拟室、闪电装配室、过载处理工厂、挖掘工厂和特斯拉线圈。[电弧放电器][arc]也提供这项能力。物品侧的 `LIGHTNING_ENERGY_ITEM` 是独立能力；不要假定本模组物品都提供它。
 - 如果附属设备本身有 AE2 网络节点，可用 [`LightningApi.forHost`][lightning] 获取处理器，或用 `LightningApi.keyOf` 取得对应的 AE2 资源键。
 
 ## 监听收集与引用固定 ID
@@ -44,24 +44,25 @@ if (storage != null) {
 - [无线样板供应器接口][providers]用于附属自己的供应器；[天枢合成器][synth]与[闪电批处理供应器][batch]用于提交独立的执行步骤，不接管调用方的计划、界面或任务生命周期。
 - 批量提交应在服务端线程运行。明确拒绝且未接收时，按返回的重试条件处理；调用结果不确定时，不要自动重投或退款。具体的回执与 nonce 约束见上述接口。
 
-[contract]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/package-info.java
-[capabilities]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/AE2LTCapabilities.java
-[handler]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/lightning/ILightningEnergyHandler.java
-[tier]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/lightning/LightningTier.java
-[registration]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/AE2LightningTech.java
-[lightning]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/lightning/LightningApi.java
-[before]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/event/LightningCollectedEvent.java
-[after]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/event/LightningCaptureCompletedEvent.java
-[beids]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/ids/AE2LTBlockEntityIds.java
-[recipeids]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/ids/AE2LTRecipeIds.java
-[freq]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/frequency/FrequencyApi.java
-[host]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/frequency/FrequencyBindingHost.java
-[access]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/frequency/FrequencyBindingAccess.java
-[freqpkg]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/frequency/package-info.java
-[menu]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/frequency/FrequencyBindingMenuHost.java
-[collector]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/lightning/collector/CollectorCrystalApi.java
-[workbench]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/device/DeviceWorkbenchApi.java
+[contract]: ../src/main/java/com/moakiee/ae2lt/api/package-info.java
+[capabilities]: ../src/main/java/com/moakiee/ae2lt/api/AE2LTCapabilities.java
+[handler]: ../src/main/java/com/moakiee/ae2lt/api/lightning/ILightningEnergyHandler.java
+[tier]: ../src/main/java/com/moakiee/ae2lt/api/lightning/LightningTier.java
+[registration]: ../src/main/java/com/moakiee/ae2lt/AE2LightningTech.java
+[arc]: ../src/main/java/com/moakiee/ae2lt/arc/ArcRegistration.java
+[lightning]: ../src/main/java/com/moakiee/ae2lt/api/lightning/LightningApi.java
+[before]: ../src/main/java/com/moakiee/ae2lt/api/event/LightningCollectedEvent.java
+[after]: ../src/main/java/com/moakiee/ae2lt/api/event/LightningCaptureCompletedEvent.java
+[beids]: ../src/main/java/com/moakiee/ae2lt/api/ids/AE2LTBlockEntityIds.java
+[recipeids]: ../src/main/java/com/moakiee/ae2lt/api/ids/AE2LTRecipeIds.java
+[freq]: ../src/main/java/com/moakiee/ae2lt/api/frequency/FrequencyApi.java
+[host]: ../src/main/java/com/moakiee/ae2lt/api/frequency/FrequencyBindingHost.java
+[access]: ../src/main/java/com/moakiee/ae2lt/api/frequency/FrequencyBindingAccess.java
+[freqpkg]: ../src/main/java/com/moakiee/ae2lt/api/frequency/package-info.java
+[menu]: ../src/main/java/com/moakiee/ae2lt/api/frequency/FrequencyBindingMenuHost.java
+[collector]: ../src/main/java/com/moakiee/ae2lt/api/lightning/collector/CollectorCrystalApi.java
+[workbench]: ../src/main/java/com/moakiee/ae2lt/api/device/DeviceWorkbenchApi.java
 [largefactory]: api/large-factory.zh-CN.md
-[providers]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/patternprovider/package-info.java
-[synth]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/tianshu/synthesis/TianshuSynthesizer.java
-[batch]: https://github.com/AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn/blob/main/src/main/java/com/moakiee/ae2lt/api/lightning/batch/LightningBatchProvider.java
+[providers]: ../src/main/java/com/moakiee/ae2lt/api/patternprovider/package-info.java
+[synth]: ../src/main/java/com/moakiee/ae2lt/api/tianshu/synthesis/TianshuSynthesizer.java
+[batch]: ../src/main/java/com/moakiee/ae2lt/api/lightning/batch/LightningBatchProvider.java

@@ -10,6 +10,12 @@
   "inputs": [
     {
       "ingredient": {
+        "item": "ae2lt:programmable_matter"
+      },
+      "count": 6
+    },
+    {
+      "ingredient": {
         "item": "ae2lt:wireless_overloaded_controller"
       },
       "count": 1
@@ -18,7 +24,7 @@
       "ingredient": {
         "item": "ae2:fluix_pearl"
       },
-      "count": 256
+      "count": 64
     },
     {
       "ingredient": {
@@ -28,19 +34,13 @@
     },
     {
       "ingredient": {
-        "item": "ae2lt:lightning_collapse_matrix"
-      },
-      "count": 2
-    },
-    {
-      "ingredient": {
-        "item": "ae2lt:entangled_topological_lattice"
+        "item": "ae2lt:overloaded_power_supply"
       },
       "count": 1
     },
     {
       "ingredient": {
-        "item": "ae2lt:overloaded_power_supply"
+        "item": "ae2lt:lightning_collapse_matrix"
       },
       "count": 1
     }
@@ -49,7 +49,7 @@
     "id": "ae2lt:advanced_wireless_overloaded_controller",
     "count": 1
   },
-  "totalEnergy": 1000000,
+  "totalEnergy": 40000000,
   "lightningCost": 256,
   "lightningTier": "extreme_high_voltage"
 }

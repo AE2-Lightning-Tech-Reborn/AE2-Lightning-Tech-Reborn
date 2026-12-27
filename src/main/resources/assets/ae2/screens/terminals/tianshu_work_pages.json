@@ -73,6 +73,9 @@
       "width": 8,
       "height": 8
     },
+    "smartButton": {"left": 12, "bottom": 126, "width": 16, "height": 16},
+    "topUp": {"left": 155, "bottom": 108, "width": 16, "height": 16},
+    "keepName": {"left": 155, "bottom": 155, "width": 16, "height": 16},
     "anvilName": {
       "left": 24,
       "bottom": 157,
@@ -132,6 +135,16 @@
       "bottom": 154,
       "height": 44
     },
+    "workTab5": {"left": 173, "bottom": 89, "width": 18, "height": 16},
+    "xpAction0": {"left": 10, "bottom": 160, "width": 34, "height": 12},
+    "xpAction1": {"left": 10, "bottom": 160, "width": 34, "height": 12},
+    "xpAction2": {"left": 10, "bottom": 160, "width": 34, "height": 12},
+    "xpAction3": {"left": 10, "bottom": 160, "width": 34, "height": 12},
+    "xpAction4": {"left": 10, "bottom": 160, "width": 34, "height": 12},
+    "xpAction5": {"left": 10, "bottom": 160, "width": 34, "height": 12},
+    "xpAction6": {"left": 10, "bottom": 160, "width": 34, "height": 12},
+    "xpAction7": {"left": 10, "bottom": 160, "width": 34, "height": 12},
+    "xpTarget": {"left": 10, "bottom": 160, "width": 34, "height": 12},
     "previousUpgrade": {
       "left": 118,
       "bottom": 108,

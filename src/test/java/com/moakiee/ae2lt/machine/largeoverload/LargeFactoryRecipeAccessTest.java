@@ -10,6 +10,32 @@ import org.junit.jupiter.api.Test;
 
 class LargeFactoryRecipeAccessTest {
     @Test
+    void processCoresFollowLoadedMods() {
+        for (int mask = 0; mask < 8; mask++) {
+            var mods = new java.util.HashSet<String>();
+            var expected = EnumSet.of(SIMULATION, ASSEMBLY, CATALYZER);
+            if ((mask & 1) != 0) {
+                mods.add("neoecoae");
+                expected.add(INTEGRATED_WORKSTATION);
+            }
+            if ((mask & 2) != 0) {
+                mods.add("ae2cs");
+                expected.addAll(EnumSet.of(CRYSTAL_AGGREGATOR, CRYSTAL_PULVERIZER,
+                        CRYSTAL_INFUSER, PULSE_CENTRIFUGE, RESONATING_AGGREGATOR_FACTORY));
+            }
+            if ((mask & 4) != 0) {
+                mods.add("extendedae");
+                expected.add(CRYSTAL_ASSEMBLER);
+            }
+            var actual = EnumSet.noneOf(LargeFactoryRecipeAccess.Process.class);
+            for (var process : LargeFactoryRecipeAccess.Process.values()) {
+                if (process.hasProcessCore() && process.enabled(mods::contains)) actual.add(process);
+            }
+            assertEquals(expected, actual, mods.toString());
+        }
+    }
+
+    @Test
     void ordinaryBaseTypesNeedNoProcessCore() {
         for (var core : new LargeFactoryComponent[]{LargeFactoryComponent.CORE_T1, LargeFactoryComponent.CORE_T2,
                 LargeFactoryComponent.CORE_T3, LargeFactoryComponent.CORE_T4}) {
@@ -23,12 +49,22 @@ class LargeFactoryRecipeAccessTest {
 
     @Test
     void unlockingOneCrystalProcessDoesNotUnlockOtherProcessesFromTheSameMod() {
-        var access = new LargeFactoryRecipeAccess(LargeFactoryComponent.CORE_T2, Set.of(CRYSTAL_AGGREGATOR));
-        assertTrue(access.allows(CRYSTAL_AGGREGATOR.type()));
-        assertFalse(access.allows(CRYSTAL_PULVERIZER.type()));
-        assertFalse(access.allows(CIRCUIT_ETCHER.type()));
-        assertFalse(access.allows(CRYSTAL_ASSEMBLER.type()));
-        assertFalse(access.allows(ResourceLocation.parse("ae2cs:unknown_recipe")));
+        var processes = EnumSet.of(CRYSTAL_AGGREGATOR, CRYSTAL_PULVERIZER,
+                CRYSTAL_INFUSER, PULSE_CENTRIFUGE, RESONATING_AGGREGATOR_FACTORY);
+        for (var unlocked : processes) {
+            var access = new LargeFactoryRecipeAccess(LargeFactoryComponent.CORE_T2, Set.of(unlocked));
+            for (var candidate : processes) assertEquals(unlocked == candidate, access.allows(candidate.type()));
+            assertFalse(access.allows(CRYSTAL_ASSEMBLER.type()));
+            assertFalse(access.allows(ResourceLocation.parse("ae2cs:unknown_recipe")));
+        }
+    }
+
+    @Test
+    void crystalScienceProvidesFiveIndependentProcesses() {
+        var processes = EnumSet.allOf(LargeFactoryRecipeAccess.Process.class);
+        processes.removeIf(process -> !process.type().getNamespace().equals("ae2cs"));
+        assertEquals(EnumSet.of(CRYSTAL_AGGREGATOR, CRYSTAL_PULVERIZER,
+                CRYSTAL_INFUSER, PULSE_CENTRIFUGE, RESONATING_AGGREGATOR_FACTORY), processes);
     }
 
     @Test

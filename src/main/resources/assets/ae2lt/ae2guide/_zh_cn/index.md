@@ -17,10 +17,18 @@ AE2 闪电科技（AE2 Lightning Tech）是 Applied Energistics 2 的中后期�
 
 > 在本指南中，**AE** 指 ME 网络供电，**FE** 指机器与装备的外部或网络电能，**高压闪电 / 极高压闪电** 指存储在 ME 网络中的闪电资源。
 
+## 科技进度
+
+1. **量子前**可先搭建[电弧产线](arc-processing/getting-started.md)，也可先发展[拓扑晶格](machines/overload-processing-factory.md)，两条路线均可制备[有序、可编程与超维物质](materials/matter.md)。
+2. **量子阶段**的成品统一消耗有序物质或可编程物质，切换制料路线时无需更换总装样板。
+3. **过载阶段**的五项终局配方仍须同时投入超维拓扑晶格与苍穹奇点核；主核心和装备可在建成大型工厂 T3 前取得。
+4. **多维阶段**的部件由创造模式或整合包提供。
+
 ## 内容导航
 
 * [入门指南](getting-started.md) — 从获取第一块过载水晶母岩到搭建首套闪电产线
 * [闪电系统](lightning/lightning-index.md) — 雷击机制、闪电收集器、特斯拉线圈、闪电存储元件与过载TNT
+* [世界电弧加工](arc-processing/arc-index.md) — 开放空间三维高压电弧物理、T1–T5 相变材料、折弧棱镜与电弧分析仪
 * [加工机器](machines/machines-index.md) — 闪电模拟室、闪电装配室、过载处理工厂、大型过载处理工厂、水晶催化器、挖掘工厂与大气电离仪
 * [材料与物品](materials/materials-index.md) — 过载系列材料、闪电坍缩矩阵、苍穹材料与漂浮物质
 * [天枢物质扭曲矩阵](matrix/matrix-index.md) — 分子装配室兼容样板的大规模并行合成多方块

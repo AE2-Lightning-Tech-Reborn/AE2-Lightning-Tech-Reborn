@@ -52,12 +52,13 @@ public final class LargeFactoryProcessRegistry {
         for (var process : LargeFactoryRecipeAccess.Process.values()) {
             ResourceLocation id = process.type();
             BUILT_IN_IDS.add(id);
+            if (!process.enabled()) continue;
             boolean firmament = process == LargeFactoryRecipeAccess.Process.FIRMAMENT;
             Predicate<ItemStack> matcher = null;
             Supplier<ItemStack> displayCore = null;
             if (firmament) {
                 displayCore = () -> ModBlocks.FIRMAMENT_CONVERSION_CORE.toStack();
-            } else if (!process.base()) {
+            } else if (process.hasProcessCore()) {
                 matcher = stack -> {
                     var coreItem = LargeFactoryRegistration.PROCESS_CORES.get(process);
                     return coreItem != null && !stack.isEmpty() && stack.is(coreItem.get());

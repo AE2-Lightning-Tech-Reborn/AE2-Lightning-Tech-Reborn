@@ -31,7 +31,7 @@ When placed in a machine's matrix slot, the matrix is **not consumed** and remai
 | [Lightning Simulation Room](../machines/lightning-simulation-chamber.md) / [Lightning Assembly Chamber](../machines/lightning-assembly-chamber.md) | 1 | Substitutes High Voltage Lightning for Extreme High Voltage recipes at a **4:1** ratio when EHV is insufficient |
 | [Overload Processing Factory](../machines/overload-processing-factory.md) | 32 | Covers remaining EHV deficits at a 4:1 HV ratio and grants 8 parallel operations per matrix by default (up to 256 at 32 matrices); sneak-right-click to quick-insert |
 | [Crystal Catalyzer](../machines/crystal-catalyzer.md) | 1 | Multiplies output by **8×** in both Crystal and Dust modes |
-| [Tesla Coil](../lightning/tesla-coil.md) | 1 | Unlocks Extreme High Voltage mode to step up HV into EHV |
+| [Tesla Coil](../lightning/tesla-coil.md) | 8 | Steps up at most the square of the matrix count per batch, up to 64 EHV |
 | [Mining Factory](../machines/mining-factory.md) | 8 | Increases batch capacity by 256 blocks per matrix (base 8 blocks/batch without a matrix) |
 | [Overloaded IO Port](../overloaded-network/overloaded-io-port.md) | 8 | Scales attempts per cycle and per-operation transfer cap (reaching the signed 64-bit limit at 8 matrices) |
 | [Firmament Conversion Core](firmament-materials.md) | Consumes 1 | Sneak-right-click to upgrade in place: input capacity rises from 64 to 256 and batch size increases from 1 to 16 |

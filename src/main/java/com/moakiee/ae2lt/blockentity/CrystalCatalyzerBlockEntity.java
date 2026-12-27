@@ -411,18 +411,14 @@ public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
      * the whole processing cycle.
      */
     private int getCurrentOutputMultiplier(CrystalCatalyzerRecipeCandidate candidate) {
-        int matrix = getCatalyzerSettings().scaleOutput() && inventory.hasLightningCollapseMatrix()
-                ? MATRIX_OUTPUT_MULTIPLIER : 1;
-        int parallel = computeParallel(candidate);
+        int matrix = candidate.recipe().value().requiresMatrix() ? 1 : getCurrentOutputMultiplier();
+        int parallel = computeParallel(candidate, matrix);
         long multiplier = (long) Math.max(1, parallel) * matrix;
         return (int) Math.min(multiplier, Integer.MAX_VALUE);
     }
 
-    private int computeParallel(CrystalCatalyzerRecipeCandidate candidate) {
+    private int computeParallel(CrystalCatalyzerRecipeCandidate candidate, int matrix) {
         if (!getCatalyzerSettings().scaleOutput()) {
-            return 1;
-        }
-        if (candidate == null) {
             return 1;
         }
         var recipe = candidate.recipe().value();
@@ -431,7 +427,6 @@ public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
             return 1;
         }
         int amount = inventory.getStackInSlot(CrystalCatalyzerInventory.SLOT_CATALYST).getCount();
-        int matrix = inventory.hasLightningCollapseMatrix() ? MATRIX_OUTPUT_MULTIPLIER : 1;
         long outputPerParallel = (long) recipe.getOutputTemplate().getCount() * matrix;
         int capacityParallel = outputPerParallel > 0
                 ? (int) (inventory.getSlotLimit(CrystalCatalyzerInventory.SLOT_OUTPUT) / outputPerParallel)
@@ -462,16 +457,8 @@ public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
             return Optional.empty();
         }
 
-        if (!getCatalyzerSettings().scaleOutput()) {
-            var holder = candidate.get().recipe();
-            var recipe = holder.value();
-            // Keep the shared recipe's cost metadata. This machine bypasses energy in its tick driver.
-            lockedRecipe = new CrystalCatalyzerLockedRecipe(holder.id(), getMachineOutput(candidate.get()),
-                    recipe.energyPerCycle(), 1, recipe.lightningCost(), recipe.lightningTier(), recipe.fluidInput());
-        } else {
-            lockedRecipe = CrystalCatalyzerLockedRecipe.fromCandidate(
-                    candidate.get(), getCurrentOutputMultiplier(candidate.get()));
-        }
+        lockedRecipe = CrystalCatalyzerLockedRecipe.fromCandidate(
+                candidate.get(), getCurrentOutputMultiplier(candidate.get()));
         saveChanges();
         return Optional.of(lockedRecipe);
     }
@@ -507,7 +494,8 @@ public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
 
     public int getMinimumProcessTicks() {
         int fixed = getCatalyzerSettings().fixedProcessTicks();
-        return fixed > 0 ? fixed : getMode().getMinProcessTicks();
+        if (fixed > 0) return fixed;
+        return Math.max(getMode().getMinProcessTicks(), lockedRecipe == null ? 0 : lockedRecipe.minProcessTicks());
     }
 
     public double getProgress() {
@@ -518,7 +506,8 @@ public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
             return Math.min(1.0D,
                     (double) processingTicksSpent / (double) Math.max(1, getMinimumProcessTicks()));
         }
-        return Math.min(1.0D, (double) consumedEnergy / (double) lockedRecipe.totalEnergy());
+        return Math.min((double) consumedEnergy / lockedRecipe.totalEnergy(),
+                Math.min(1.0D, (double) processingTicksSpent / getMinimumProcessTicks()));
     }
 
     private void addConsumedEnergy(long amount) {
@@ -666,8 +655,8 @@ public class CrystalCatalyzerBlockEntity extends AENetworkedBlockEntity
             return false;
         }
 
-        if (!lockedRecipe.matchesFluidInput(candidate.recipe().value())
-                || !lockedRecipe.matchesHarvestOutput(candidate.recipe().value())
+        if (!lockedRecipe.matchesRequirements(candidate.recipe().value())
+                || (lockedRecipe.requiresMatrix() && !inventory.hasLightningCollapseMatrix())
                 || (getCatalyzerSettings().waterOnly() && !candidate.recipe().value().isWaterRecipe())) {
             return false;
         }

@@ -1,0 +1,28 @@
+{
+  "variants": {
+    "active=false,shorted=false,surge=false": {
+      "model": "ae2lt:block/arc_discharger_off"
+    },
+    "active=false,shorted=true,surge=false": {
+      "model": "ae2lt:block/arc_discharger_shorted"
+    },
+    "active=false,shorted=false,surge=true": {
+      "model": "ae2lt:block/arc_discharger_surge"
+    },
+    "active=false,shorted=true,surge=true": {
+      "model": "ae2lt:block/arc_discharger_shorted"
+    },
+    "active=true,shorted=false,surge=false": {
+      "model": "ae2lt:block/arc_discharger_on"
+    },
+    "active=true,shorted=true,surge=false": {
+      "model": "ae2lt:block/arc_discharger_shorted"
+    },
+    "active=true,shorted=false,surge=true": {
+      "model": "ae2lt:block/arc_discharger_surge"
+    },
+    "active=true,shorted=true,surge=true": {
+      "model": "ae2lt:block/arc_discharger_shorted"
+    }
+  }
+}

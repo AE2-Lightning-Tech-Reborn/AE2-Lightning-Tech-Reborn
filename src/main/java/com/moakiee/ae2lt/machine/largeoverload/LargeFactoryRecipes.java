@@ -129,7 +129,7 @@ public final class LargeFactoryRecipes {
         }
         var processByType = new IdentityHashMap<RecipeType<?>, LargeFactoryRecipeAccess.Process>();
         for (var process : LargeFactoryRecipeAccess.Process.values()) {
-            if (process.base()) continue;
+            if (process.base() || !LargeFactoryProcessRegistry.isRegistered(process.type())) continue;
             var type = BuiltInRegistries.RECIPE_TYPE.get(process.type());
             if (type != null) processByType.put(type, process);
         }
@@ -221,12 +221,15 @@ public final class LargeFactoryRecipes {
             energy = recipe.energyPerCycle();
             lightning = LargeFactoryLightningCost.ordinary(recipe.lightningTier(), recipe.lightningCost());
             catalyst = recipe::catalystMatches;
+        } else if (process.type().getNamespace().equals("ae2cs")) {
+            var recipe = CrystalScienceRecipe.read(process, r);
+            for (var input : recipe.inputs()) inputs.add(sized(input));
+            if (recipe.fluidInput() != null) inputs.add(fluid(recipe.fluidInput()));
+            outputs = outputs(recipe.outputs(), recipe.fluidOutput());
+            energy = aeEnergyToFE(recipe.energyAE(), false);
         } else {
             String expected = switch (process) {
                 case INTEGRATED_WORKSTATION -> "cn.dancingsnow.neoecoae.recipe.IntegratedWorkingStationRecipe";
-                case CRYSTAL_AGGREGATOR -> "io.github.lounode.ae2cs.common.recipe.crystal_aggregator.CrystalAggregatorRecipe";
-                case CRYSTAL_PULVERIZER -> "io.github.lounode.ae2cs.common.recipe.crystal_pulverizer.CrystalPulverizerRecipe";
-                case CIRCUIT_ETCHER -> "io.github.lounode.ae2cs.common.recipe.circuit_etcher.CircuitEtcherRecipe";
                 case CRYSTAL_ASSEMBLER -> "com.glodblock.github.extendedae.recipe.CrystalAssemblerRecipe";
                 default -> "";
             };
@@ -249,10 +252,7 @@ public final class LargeFactoryRecipes {
                 // ExtendedAE 2.2.x: 200 progress * 10 AE per progress, before factory multiplier.
                 energy = aeEnergyToFE(2_000, true);
             } else {
-                if (process == CRYSTAL_PULVERIZER) inputs.add(sized((SizedIngredient) call(r, "input")));
-                else for (Object value : (List<?>) call(r, "required")) inputs.add(sized((SizedIngredient) value));
-                outputs = outputs(List.of((ItemStack) call(r, "result")), FluidStack.EMPTY);
-                energy = aeEnergyToFE(((Number) call(r, "energyCost")).longValue(), false);
+                return null;
             }
         }
         if (inputs.isEmpty() || outputs.isEmpty()) {

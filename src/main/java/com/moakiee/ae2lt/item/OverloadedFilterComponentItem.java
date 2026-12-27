@@ -33,7 +33,7 @@ import appeng.util.ConfigInventory;
  * </ul>
  * The interface filters incoming resources; the IO Port filters both transfer directions.
  */
-public class OverloadedFilterComponentItem extends Item implements ICellWorkbenchItem {
+public class OverloadedFilterComponentItem extends Item implements ICellWorkbenchItem, ImportFilter {
 
     private static final int CONFIG_SLOTS = 63;
     private static final int UPGRADE_SLOTS = 2;
@@ -75,7 +75,12 @@ public class OverloadedFilterComponentItem extends Item implements ICellWorkbenc
     }
 
     public record Rules(Set<AEKey> whitelist, boolean fuzzy, Predicate<AEKey> matcher) {
+        public static final Rules INVALID = new Rules(Set.of(), false, key -> false);
         public static final Rules ALL = new Rules(Set.of(), false, key -> true);
+    }
+
+    @Override public Rules compile(ItemStack stack, net.minecraft.core.HolderLookup.Provider registries) {
+        return rules(stack);
     }
 
     public Rules rules(ItemStack stack) {

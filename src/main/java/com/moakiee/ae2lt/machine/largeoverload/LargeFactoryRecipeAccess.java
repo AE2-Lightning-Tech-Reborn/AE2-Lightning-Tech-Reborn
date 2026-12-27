@@ -4,11 +4,14 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import org.jetbrains.annotations.Nullable;
 
+import com.moakiee.ae2lt.AE2LightningTech;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.fml.ModList;
 
 /** Source recipe type controls access; the recipe ID namespace or output item never grants access. */
 public final class LargeFactoryRecipeAccess {
@@ -93,7 +96,9 @@ public final class LargeFactoryRecipeAccess {
         INTEGRATED_WORKSTATION("neoecoae:integrated_working_station", false),
         CRYSTAL_AGGREGATOR("ae2cs:crystal_aggregator_recipe", false),
         CRYSTAL_PULVERIZER("ae2cs:crystal_pulverizer_recipe", false),
-        CIRCUIT_ETCHER("ae2cs:circuit_etcher_recipe", false),
+        CRYSTAL_INFUSER("ae2cs:crystal_infuser_recipe", false),
+        PULSE_CENTRIFUGE("ae2cs:pulse_centrifuge_recipe", false),
+        RESONATING_AGGREGATOR_FACTORY("ae2cs:resonating_aggregator_factory_recipe", false),
         CRYSTAL_ASSEMBLER("extendedae:crystal_assembler", false),
         FIRMAMENT("ae2lt:firmament_conversion", false);
 
@@ -107,5 +112,25 @@ public final class LargeFactoryRecipeAccess {
 
         public ResourceLocation type() { return type; }
         public boolean base() { return base; }
+
+        boolean hasProcessCore() {
+            return !base && this != FIRMAMENT;
+        }
+
+        boolean enabled(Predicate<String> modLoaded) {
+            return !hasProcessCore() || AE2LightningTech.MODID.equals(type.getNamespace())
+                    || modLoaded.test(type.getNamespace());
+        }
+
+        boolean enabled() {
+            var mods = ModList.get();
+            if (mods == null) return true;
+            if (!enabled(mods::isLoaded)) return false;
+            return switch (this) {
+                case CRYSTAL_INFUSER, PULSE_CENTRIFUGE, RESONATING_AGGREGATOR_FACTORY ->
+                        CrystalScienceRecipe.hasImplementation(this);
+                default -> true;
+            };
+        }
     }
 }

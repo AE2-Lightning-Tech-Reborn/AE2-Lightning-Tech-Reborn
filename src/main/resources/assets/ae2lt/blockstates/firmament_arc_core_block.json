@@ -1,0 +1,22 @@
+{
+  "variants": {
+    "prism_kind=slash": {
+      "model": "ae2lt:block/firmament_arc_core_block_slash"
+    },
+    "prism_kind=backslash": {
+      "model": "ae2lt:block/firmament_arc_core_block_backslash"
+    },
+    "prism_kind=xu": {
+      "model": "ae2lt:block/firmament_arc_core_block_xu"
+    },
+    "prism_kind=xd": {
+      "model": "ae2lt:block/firmament_arc_core_block_xd"
+    },
+    "prism_kind=zu": {
+      "model": "ae2lt:block/firmament_arc_core_block_zu"
+    },
+    "prism_kind=zd": {
+      "model": "ae2lt:block/firmament_arc_core_block_zd"
+    }
+  }
+}

@@ -284,6 +284,9 @@ public class AE2LightningTech {
                         output.accept(ModItems.DENSE_TOPOLOGICAL_LATTICE);
                         output.accept(ModItems.ENTANGLED_TOPOLOGICAL_LATTICE);
                         output.accept(ModItems.HYPERDIMENSIONAL_TOPOLOGICAL_LATTICE);
+                        output.accept(ModItems.ORDERED_MATTER);
+                        output.accept(ModItems.PROGRAMMABLE_MATTER);
+                        output.accept(ModItems.HYPERDIMENSIONAL_MATTER);
                         output.accept(ModItems.LIGHTNING_COLLAPSE_MATRIX);
                         output.accept(ModItems.FLOATING_MATTER);
 
@@ -296,6 +299,8 @@ public class AE2LightningTech {
                         output.accept(ModItems.OVERLOADED_PATTERN_PROVIDER_UPGRADE);
                         output.accept(ModItems.EXTENDED_OVERLOADED_PATTERN_PROVIDER_UPGRADE);
                         output.accept(ModItems.OVERLOADED_FILTER_COMPONENT);
+                        output.accept(ModItems.SMART_FILTER);
+                        output.accept(ModItems.VACUUM_CARD);
 
                         // 苍穹织雷装备、能量模块
                         output.accept(ModBlocks.OVERLOAD_DEVICE_WORKBENCH);
@@ -356,6 +361,9 @@ public class AE2LightningTech {
                         output.accept(ModItems.RAILGUN_MODULE_OVERLOAD_EXECUTION);
                         output.accept(ModItems.RAILGUN_MODULE_MULTIDIMENSIONAL_EXECUTION);
 
+                        // 世界电弧加工（v4）
+                        com.moakiee.ae2lt.arc.ArcRegistration.populateCreativeTab(output);
+
                         // Fumo 收藏品
                         output.accept(ModFumos.MOAKIEE_FUMO_ITEM.get());
                         output.accept(ModFumos.CYSTRYSU_FUMO_ITEM.get());
@@ -377,10 +385,12 @@ public class AE2LightningTech {
         LegacyRegistryAliases.register();
         ModBlocks.BLOCKS.register(modEventBus);
         com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRegistration.register(modEventBus);
+        com.moakiee.ae2lt.arc.ArcRegistration.register(modEventBus);
         ModBlockEntities.BLOCK_ENTITY_TYPES.register(modEventBus);
         ModEntities.ENTITY_TYPES.register(modEventBus);
         CelestweaveArmorMaterials.ARMOR_MATERIALS.register(modEventBus);
         ModItems.ITEMS.register(modEventBus);
+        com.moakiee.ae2lt.registry.LiquidExperience.register(modEventBus);
         ModMenuTypes.MENU_TYPES.register(modEventBus);
         ModRecipeTypes.RECIPE_SERIALIZERS.register(modEventBus);
         ModRecipeTypes.RECIPE_TYPES.register(modEventBus);
@@ -1040,6 +1050,7 @@ public class AE2LightningTech {
 
             Upgrades.add(AEItems.FUZZY_CARD, ModItems.OVERLOADED_FILTER_COMPONENT.get(), 1);
             Upgrades.add(AEItems.INVERTER_CARD, ModItems.OVERLOADED_FILTER_COMPONENT.get(), 1);
+            Upgrades.add(ModItems.VACUUM_CARD.get(), ModBlocks.OVERLOADED_INTERFACE.get(), 1);
             Upgrades.add(AEItems.CRAFTING_CARD, ModBlocks.OVERLOADED_INTERFACE.get(), 1);
             Upgrades.add(AEItems.FUZZY_CARD, ModBlocks.OVERLOADED_INTERFACE.get(), 1);
 

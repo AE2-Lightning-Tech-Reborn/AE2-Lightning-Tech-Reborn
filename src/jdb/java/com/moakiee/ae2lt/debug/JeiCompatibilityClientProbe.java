@@ -96,6 +96,11 @@ public final class JeiCompatibilityClientProbe {
         var recipe = manager.createRecipeLookup(type).get()
                 .filter(r -> r.getResultStack().is(ModItems.PERFECT_ELECTRO_CHIME_CRYSTAL.get()))
                 .findFirst().orElseThrow();
+        var singularity = ModItems.OVERLOAD_SINGULARITY.get().getDefaultInstance();
+        int expectedCount = recipe.inputs().stream()
+                .filter(input -> input.ingredient().test(singularity))
+                .findFirst().orElseThrow(() -> new AssertionError("Missing overload singularity input")).count();
+        require(expectedCount > singularity.getMaxStackSize(), "recipe requires an oversized stack: " + expectedCount);
         var layout = manager.createRecipeLayoutDrawable(manager.getRecipeCategory(type), recipe,
                 runtime.getJeiHelpers().getFocusFactory().getEmptyFocusGroup()).orElseThrow();
         var slot = (IRecipeSlotDrawable) layout.getRecipeSlotsView().getSlotViews().stream()
@@ -119,9 +124,12 @@ public final class JeiCompatibilityClientProbe {
         };
         slot.draw(graphics);
         graphics.flush();
-        require(graphics.iconCount == 1024 && !graphics.nativeCount, "only LT draws the singularity count");
-        require(slot.getDisplayedItemStack().orElseThrow().getCount() == 1024
-                && slot.getItemStacks().findFirst().orElseThrow().getCount() == 1024, "slot retains 1024 for transfer");
+        require(graphics.iconCount == expectedCount, "rendered singularity count matches recipe: " + expectedCount);
+        require(!graphics.nativeCount, "vanilla does not draw a second count");
+        require(slot.getDisplayedItemStack().orElseThrow().getCount() == expectedCount,
+                "displayed stack retains " + expectedCount + " singularities");
+        require(slot.getItemStacks().findFirst().orElseThrow().getCount() == expectedCount,
+                "transfer stack retains " + expectedCount + " singularities");
     }
 
     private static void exerciseTransfer() throws Exception {

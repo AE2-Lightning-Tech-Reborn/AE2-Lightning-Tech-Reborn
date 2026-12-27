@@ -956,4 +956,79 @@ public final class OverloadedIOPortGameTests {
         h.assertTrue(ModMenuTypes.OVERLOADED_IO_PORT.get()==com.moakiee.ae2lt.menu.OverloadedIOPortMenu.TYPE,"menu registered");
         fixture(h,be->{h.assertTrue(h.getLevel().getCapability(Capabilities.ItemHandler.BLOCK,be.getBlockPos(),Direction.UP)!=null,"item capability registered");h.succeed();});
     }
+
+    private static ItemStack smartIdFilter(String pattern) {
+        var stack = new ItemStack(ModItems.SMART_FILTER.get());
+        var doc = new CompoundTag();
+        doc.putInt("version", 1);
+        var rules = new net.minecraft.nbt.ListTag();
+        var row = new CompoundTag();
+        row.putInt("group", 0);
+        row.putString("kind", "id");
+        row.putBoolean("fluid", false);
+        row.putString("field", pattern);
+        row.putString("op", "");
+        row.putString("value", "");
+        rules.add(row);
+        doc.put("rules", rules);
+        stack.set(ModDataComponents.SMART_FILTER.get(), CustomData.of(doc));
+        return stack;
+    }
+
+    @GameTest(template="lt_empty",timeoutTicks=160)
+    public static void smartFilterDrainsAndFillsByWildcardAndEjectsOnEmpty(GameTestHelper h) {
+        fixture(h, be -> {
+            var iron = AEItemKey.of(Items.IRON_INGOT);
+            var dirt = AEItemKey.of(Items.DIRT);
+            var target = new Store();
+            mount(be, target);
+            var from = new Store();
+            from.amounts.put(dirt, 32L);
+            from.amounts.put(iron, 64L);
+            from.amounts.put(STONE, 16L);
+            be.getFilterInventory().setItemDirect(0, smartIdFilter("minecraft:iron_*"));
+            be.getInternalInventory().setItemDirect(0, cell(from));
+            tick(be);
+            h.runAfterDelay(6, () -> {
+                tick(be);
+                h.assertTrue(target.amounts.getOrDefault(iron, 0L) == 64L
+                        && target.amounts.getOrDefault(dirt, 0L) == 0L
+                        && target.amounts.getOrDefault(STONE, 0L) == 0L,
+                        "smart filter must drain only matching wildcard keys: " + target.amounts);
+                h.assertTrue(be.getInternalInventory().getStackInSlot(0).isEmpty()
+                        && !be.getInternalInventory().getStackInSlot(6).isEmpty(),
+                        "EMPTY mode must eject cell once all matching keys are drained");
+                // Switch to FILL mode and pull only iron back into a fresh cell.
+                target.amounts.put(dirt, 50L);
+                be.getInternalInventory().setItemDirect(6, ItemStack.EMPTY);
+                be.getConfigManager().putSetting(Settings.OPERATION_MODE, OperationMode.FILL);
+                var dest = new Store();
+                be.getInternalInventory().setItemDirect(0, cell(dest));
+                tick(be);
+                h.runAfterDelay(6, () -> {
+                    tick(be);
+                    h.assertTrue(dest.amounts.getOrDefault(iron, 0L) == 64L
+                            && dest.amounts.getOrDefault(dirt, 0L) == 0L,
+                            "FILL mode with smart filter must only pull matching keys: " + dest.amounts);
+                    // Invalid smart filter blocks IO Port safely.
+                    var broken = new ItemStack(ModItems.SMART_FILTER.get());
+                    var bad = new CompoundTag();
+                    bad.putInt("version", 99);
+                    broken.set(ModDataComponents.SMART_FILTER.get(), CustomData.of(bad));
+                    be.getFilterInventory().setItemDirect(0, broken);
+                    be.getConfigManager().putSetting(Settings.OPERATION_MODE, OperationMode.EMPTY);
+                    var untouched = new Store();
+                    untouched.amounts.put(iron, 10L);
+                    be.getInternalInventory().setItemDirect(0, cell(untouched));
+                    h.runAfterDelay(6, () -> {
+                        tick(be);
+                        h.assertTrue(be.getStatus() == OverloadedIOPortBlockEntity.Status.BLOCKED
+                                && untouched.amounts.getOrDefault(iron, 0L) == 10L,
+                                "invalid smart filter must block IO Port without moving items");
+                        h.succeed();
+                    });
+                });
+            });
+        });
+    }
 }

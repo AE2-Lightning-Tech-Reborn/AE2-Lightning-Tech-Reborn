@@ -1,9 +1,6 @@
 {
   "neoforge:conditions": [
     {
-      "type": "neoforge:false"
-    },
-    {
       "type": "neoforge:mod_loaded",
       "modid": "ae2cs"
     }
@@ -14,6 +11,36 @@
     {
       "ingredient": {
         "item": "ae2cs:crystal_aggregator"
+      },
+      "count": 24
+    },
+    {
+      "ingredient": {
+        "item": "ae2cs:extended_resonating_pattern_provider"
+      },
+      "count": 6
+    },
+    {
+      "ingredient": {
+        "item": "ae2cs:resonating_crystal_block"
+      },
+      "count": 24
+    },
+    {
+      "ingredient": {
+        "item": "ae2cs:resonating_processor"
+      },
+      "count": 96
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:firmament_arc_core_block"
+      },
+      "count": 8
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:phase_core_block"
       },
       "count": 16
     },
@@ -31,19 +58,7 @@
     },
     {
       "ingredient": {
-        "item": "ae2lt:ultimate_overload_core"
-      },
-      "count": 8
-    },
-    {
-      "ingredient": {
-        "item": "ae2lt:overload_crystal_block"
-      },
-      "count": 64
-    },
-    {
-      "ingredient": {
-        "item": "ae2lt:firmament_alloy_ingot"
+        "item": "ae2lt:firmament_superconducting_wire"
       },
       "count": 16
     }
@@ -52,7 +67,7 @@
     "id": "ae2lt:large_factory_crystal_aggregator_process_core",
     "count": 1
   },
-  "totalEnergy": 64000000,
-  "lightningCost": 512,
+  "totalEnergy": 96000000,
+  "lightningCost": 1024,
   "lightningTier": "extreme_high_voltage"
 }

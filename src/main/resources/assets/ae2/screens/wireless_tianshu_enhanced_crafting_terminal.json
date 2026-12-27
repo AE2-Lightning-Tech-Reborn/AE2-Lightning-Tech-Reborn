@@ -12,10 +12,13 @@
       "width": 59,
       "height": 66
     },
+    "smartButton": {"left": 92, "bottom": 126, "width": 16, "height": 16},
+    "topUp": {"left": 166, "bottom": 108, "width": 16, "height": 16},
+    "keepName": {"left": 166, "bottom": 161, "width": 16, "height": 16},
     "anvilName": {
       "left": 96,
       "bottom": 163,
-      "width": 86,
+      "width": 68,
       "height": 12
     },
     "previousCell": {
@@ -89,6 +92,7 @@
       "width": 18,
       "height": 18
     },
+    "workTab5": {"left": 193, "bottom": 99, "width": 18, "height": 18},
     "previousUpgrade": {
       "left": 167,
       "bottom": 108,

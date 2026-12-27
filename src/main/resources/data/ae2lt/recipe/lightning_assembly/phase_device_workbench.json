@@ -1,0 +1,43 @@
+{
+  "type": "ae2lt:lightning_assembly",
+  "priority": 0,
+  "inputs": [
+    {
+      "ingredient": {
+        "item": "ae2lt:programmable_matter"
+      },
+      "count": 6
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:overload_device_workbench"
+      },
+      "count": 1
+    },
+    {
+      "ingredient": {
+        "item": "ae2:spatial_io_port"
+      },
+      "count": 1
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:firmament_alloy_block"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "ae2lt:lightning_collapse_matrix"
+      },
+      "count": 1
+    }
+  ],
+  "result": {
+    "id": "ae2lt:phase_device_workbench",
+    "count": 1
+  },
+  "totalEnergy": 32000000,
+  "lightningCost": 256,
+  "lightningTier": "extreme_high_voltage"
+}

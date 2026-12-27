@@ -21,6 +21,9 @@ public final class ModRecipeTypes {
     public static final DeferredRegister<RecipeType<?>> RECIPE_TYPES =
             DeferredRegister.create(Registries.RECIPE_TYPE, AE2LightningTech.MODID);
 
+    public static final DeferredHolder<RecipeSerializer<?>, com.moakiee.ae2lt.recipe.TianshuUpgradeRecipe.Serializer> TIANSHU_UPGRADE =
+            RECIPE_SERIALIZERS.register("tianshu_upgrade", com.moakiee.ae2lt.recipe.TianshuUpgradeRecipe.Serializer::new);
+
     public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<LightningTransformRecipe>>
             LIGHTNING_TRANSFORM_SERIALIZER =
                     RECIPE_SERIALIZERS.register("lightning_transform", LightningTransformRecipe.Serializer::new);
@@ -97,6 +100,17 @@ public final class ModRecipeTypes {
                     () -> RecipeType.simple(ResourceLocation.fromNamespaceAndPath(
                             AE2LightningTech.MODID,
                             "crystal_catalyzer")));
+
+    public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<com.moakiee.ae2lt.arc.recipe.ArcProcessingRecipe>>
+            ARC_PROCESSING_SERIALIZER =
+                    RECIPE_SERIALIZERS.register("arc_processing", com.moakiee.ae2lt.arc.recipe.ArcProcessingRecipe.Serializer::new);
+
+    public static final DeferredHolder<RecipeType<?>, RecipeType<com.moakiee.ae2lt.arc.recipe.ArcProcessingRecipe>> ARC_PROCESSING_TYPE =
+            RECIPE_TYPES.register(
+                    "arc_processing",
+                    () -> RecipeType.simple(ResourceLocation.fromNamespaceAndPath(
+                            AE2LightningTech.MODID,
+                            "arc_processing")));
 
     private ModRecipeTypes() {
     }

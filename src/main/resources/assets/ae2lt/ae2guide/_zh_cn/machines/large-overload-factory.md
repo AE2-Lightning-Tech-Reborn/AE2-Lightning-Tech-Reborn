@@ -24,7 +24,9 @@ item_ids:
   - ae2lt:large_factory_integrated_workstation_process_core
   - ae2lt:large_factory_crystal_aggregator_process_core
   - ae2lt:large_factory_crystal_pulverizer_process_core
-  - ae2lt:large_factory_circuit_etcher_process_core
+  - ae2lt:large_factory_crystal_infuser_process_core
+  - ae2lt:large_factory_pulse_centrifuge_process_core
+  - ae2lt:large_factory_resonating_aggregator_factory_process_core
   - ae2lt:large_factory_crystal_assembler_process_core
 ---
 
@@ -32,7 +34,7 @@ item_ids:
 
 <ItemImage id="ae2lt:large_overload_controller" scale="2" float="left" />
 
-**大型过载处理工厂**是固定 **3×3×3** 的多方块加工设备，能够在原料、能源与闪电满足时瞬时完成整批加工，用于大后期集中承载大规模产线。中央核心决定整机共享的处理上限与运行模式（普通过载加工或苍穹转换专用），背面九格用于自由装配功能仓室。
+**大型过载处理工厂**是 **3×3×3** 的多方块设备，原料、能量和闪电充足时可瞬间完成整批加工。中央核心决定运行模式和全厂共享的处理上限。
 
 ## 结构与搭建
 
@@ -99,31 +101,11 @@ item_ids:
 * **供能方式**：普通模式默认消耗**原配方总 FE 的 2 倍**（无功率上限，须足额支付），优先消耗外部 FE 缓冲，不足由所属 ME 网络补足；可在控制器或已成型仓室切换为**仅外部 FE**。
 * **闪电成本与替代**：每次原配方至少消耗 **1 高压闪电**（原值更高按原值计）。需极高压闪电时内置 **4 高压 → 1 极高压** 单向代偿与混合支付，无需坍缩矩阵。
 
-## 配方支持与工艺核心
+## 工艺核心与样板
 
-普通 T1–T4 工厂默认支持[过载处理工厂](overload-processing-factory.md)的全部配方。样板首次执行时核对实际输入与全部产物（含副产物与流体，须按同一整数倍匹配），移出对应工艺核心后相关配方停止生效。
+T1–T4 工厂默认支持[过载处理工厂](overload-processing-factory.md)的全部配方。可在 JEI 查看配方是否需要工艺核心。取出核心后，对应配方停用。
 
-| 工艺核心 | 额外开放的配方类别 |
-|----------|--------------------|
-| <ItemLink id="ae2lt:large_factory_simulation_process_core" /> | [闪电模拟室](lightning-simulation-chamber.md) |
-| <ItemLink id="ae2lt:large_factory_assembly_process_core" /> | [闪电装配室](lightning-assembly-chamber.md) |
-| <ItemLink id="ae2lt:large_factory_catalyzer_process_core" /> | [水晶催化器](crystal-catalyzer.md)（配合水晶仓） |
-
-<OptionalSection modId="advanced_ae">
-* **AdvancedAE**：兼容的反应仓配方自动归入普通工厂的基础范围，无需工艺核心。
-</OptionalSection>
-
-<OptionalSection modId="neoecoae">
-* **NeoECO AE**：放入 <ItemLink id="ae2lt:large_factory_integrated_workstation_process_core" /> 开放集成工作站配方。
-</OptionalSection>
-
-<OptionalSection modId="ae2cs">
-* **AE2 Crystal Science**：分别放入 <ItemLink id="ae2lt:large_factory_crystal_aggregator_process_core" />、<ItemLink id="ae2lt:large_factory_crystal_pulverizer_process_core" />、<ItemLink id="ae2lt:large_factory_circuit_etcher_process_core" /> 开放晶体聚合、晶体粉碎与电路蚀刻配方。
-</OptionalSection>
-
-<OptionalSection modId="extendedae">
-* **ExtendedAE**：放入 <ItemLink id="ae2lt:large_factory_crystal_assembler_process_core" /> 开放水晶装配器配方。
-</OptionalSection>
+加工样板须写入**全部输入和产物**，包括流体和副产物。放大样板时，所有数量须乘以同一个正整数。
 
 ## 苍穹转换专用成型
 

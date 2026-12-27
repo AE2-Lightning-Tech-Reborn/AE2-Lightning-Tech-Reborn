@@ -1,41 +1,42 @@
 {
-  "neoforge:conditions": [
-    {
-      "type": "neoforge:false"
-    }
-  ],
   "type": "ae2lt:overload_processing",
   "priority": 0,
   "inputs": [
     {
       "ingredient": {
+        "item": "ae2lt:ordered_matter"
+      },
+      "count": 1
+    },
+    {
+      "ingredient": {
         "item": "ae2lt:overload_machine_frame"
       },
-      "count": 4
+      "count": 2
     },
     {
       "ingredient": {
         "item": "ae2lt:tianshu_supercomputer_casing"
       },
-      "count": 2
+      "count": 1
     },
     {
       "ingredient": {
         "item": "ae2lt:matter_warping_matrix_casing"
       },
-      "count": 2
+      "count": 1
     },
     {
       "ingredient": {
         "item": "ae2lt:overload_alloy_plate"
       },
-      "count": 8
+      "count": 4
     },
     {
       "ingredient": {
-        "item": "ae2lt:basic_topological_lattice"
+        "item": "minecraft:polished_deepslate"
       },
-      "count": 4
+      "count": 64
     }
   ],
   "results": [

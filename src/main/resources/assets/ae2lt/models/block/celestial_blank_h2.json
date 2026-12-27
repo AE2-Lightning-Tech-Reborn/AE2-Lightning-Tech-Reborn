@@ -1,0 +1,7 @@
+{
+  "parent": "ae2lt:block/arc_blank_core_large",
+  "textures": {
+    "frame": "ae2lt:block/arc_frame_t5_hot",
+    "core": "ae2lt:block/celestial_blank_2"
+  }
+}

@@ -32,11 +32,14 @@ final class TianshuPatternTerminalWidget extends PlayerRecipesWidget {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         if (isCraftingMode()) super.render(graphics, mouseX, mouseY, partialTick);
+        else if (selectionWidget != null) selectionWidget.setActive(false);
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        return isCraftingMode() && super.mouseClicked(mouseX, mouseY, button);
+        if (isCraftingMode()) return super.mouseClicked(mouseX, mouseY, button);
+        if (selectionWidget != null) selectionWidget.setActive(false);
+        return false;
     }
 
     @Override

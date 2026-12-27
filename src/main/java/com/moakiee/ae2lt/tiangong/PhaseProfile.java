@@ -2,9 +2,11 @@ package com.moakiee.ae2lt.tiangong;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -71,7 +73,9 @@ public final class PhaseProfile {
             PRESET.listOf(0, LIMIT).fieldOf("presets").forGetter(p -> p.presets),
             Codec.unboundedMap(NAME, Codec.string(1, 220).listOf(1, 64)).fieldOf("groups").forGetter(p -> p.groups),
             Codec.string(1, 230).listOf(0, 128).fieldOf("wheel").forGetter(p -> p.wheel),
-            Codec.BOOL.optionalFieldOf("save_form", true).forGetter(p -> p.saveForm)
+            Codec.BOOL.optionalFieldOf("save_form", true).forGetter(p -> p.saveForm),
+            Codec.unboundedMap(GEAR, HandheldSetup.CODEC).optionalFieldOf("pending_handhelds")
+                    .forGetter(profile -> Optional.of(profile.pendingHandhelds))
     ).apply(i, PhaseProfile::new));
 
     public final Map<Gear, Setup> custom;
@@ -81,14 +85,16 @@ public final class PhaseProfile {
     public final Map<String, List<String>> groups;
     public final List<String> wheel;
     public boolean saveForm;
+    final Map<Gear, HandheldSetup> pendingHandhelds = new EnumMap<>(Gear.class);
 
     public PhaseProfile() {
         this(Map.of(), Map.of(), "", List.of(), Map.of(),
-                Arrays.stream(Form.values()).map(form -> "f:" + form.getSerializedName()).toList(), true);
+                Arrays.stream(Form.values()).map(form -> "f:" + form.getSerializedName()).toList(), true, Optional.of(Map.of()));
     }
 
     private PhaseProfile(Map<Gear, Setup> custom, Map<Gear, Setup> current, String selected,
-                         List<Preset> presets, Map<String, List<String>> groups, List<String> wheel, boolean saveForm) {
+                         List<Preset> presets, Map<String, List<String>> groups, List<String> wheel, boolean saveForm,
+                         Optional<Map<Gear, HandheldSetup>> pending) {
         this.custom = new LinkedHashMap<>(custom);
         this.current = new LinkedHashMap<>(current);
         this.selected = selected;
@@ -96,6 +102,12 @@ public final class PhaseProfile {
         this.groups = new LinkedHashMap<>(groups);
         this.wheel = new ArrayList<>(wheel);
         this.saveForm = saveForm;
+        if (pending.isPresent()) pendingHandhelds.putAll(pending.get());
+        else current.forEach((gear, setup) -> {
+            if (gear.armor()) return;
+            var initial = HandheldSetup.custom(custom.getOrDefault(gear, setup));
+            pendingHandhelds.put(gear, initial.apply(selected, setup));
+        });
     }
 
     boolean assignShortcut(String key, int index) {

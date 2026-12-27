@@ -100,12 +100,14 @@ final class FirmamentTest {
                 assertEquals("apotheosis:core/breach", components.get("apotheosis:gem").getAsString());
                 assertEquals("perfect", components.get("apotheosis:purity").getAsString());
             }
-            totals.merge(item, input.get("count").getAsInt() * 64, Integer::sum);
+            totals.merge(item, input.get("count").getAsInt() * 16, Integer::sum);
         }
-        assertEquals(Map.of("apotheosis:godforged_pearl", 4096, "ae2lt:firmament_superconducting_wire", 4096,
-                "ae2lt:lightning_collapse_matrix", 256, "apotheosis:gem", 64, "ae2lt:entangled_topological_lattice", 128), totals);
+        assertEquals(Map.of("ae2lt:programmable_matter", 64, "apotheosis:godforged_pearl", 64,
+                "apotheosis:gem_fused_slate", 64, "apotheosis:sigil_of_enhancement", 64,
+                "ae2lt:firmament_superconducting_wire", 64, "ae2lt:lightning_collapse_matrix", 32,
+                "apotheosis:gem", 16), totals);
         assertEquals("ae2lt:firmament_marrow", data.getAsJsonObject("result").get("id").getAsString());
-        assertEquals(1, data.getAsJsonObject("result").get("count").getAsInt());
+        assertEquals(4, data.getAsJsonObject("result").get("count").getAsInt());
     }
 
     private static JsonObject resource(String name) throws IOException {

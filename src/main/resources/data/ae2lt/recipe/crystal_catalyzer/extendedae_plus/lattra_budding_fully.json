@@ -1,0 +1,25 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "extendedae_plus"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "extendedae_plus:lattra_budding_fully"
+    }
+  ],
+  "type": "ae2lt:crystal_catalyzer",
+  "catalyst": {
+    "item": "extendedae_plus:lattra_budding_fully"
+  },
+  "catalystCount": 1,
+  "output": {
+    "harvestBlock": "extendedae_plus:lattra_crystal_cluster",
+    "harvestMultiplier": 4
+  },
+  "minProcessTicks": 40,
+  "energyPerCycle": 100000,
+  "lightningCost": 1,
+  "lightningTier": "high_voltage"
+}

@@ -40,7 +40,7 @@ Lightning resources are stored inside an <ItemLink id="ae2:drive" /> or <ItemLin
 Keep the distinction between **Components** and **Cells** in mind when crafting:
 
 * **Lightning Storage Components (I–V) / Bulk Lightning Storage Component**: Crafting cores that cannot be inserted directly into a drive.
-* **Lightning Item Cell Housing**: Combine with a component to assemble the usable storage cell (shaped recipes are also available for standard tiers).
+* **Lightning Item Cell Housing** works with both standard and bulk components.
 * **Lightning Storage Cells (I–V) / Bulk Lightning Storage Cell**: Finished cells ready to place in an ME Drive to store High Voltage and Extreme High Voltage Lightning.
 
 <RecipeFor id="ae2lt:lightning_item_cell_housing" />
