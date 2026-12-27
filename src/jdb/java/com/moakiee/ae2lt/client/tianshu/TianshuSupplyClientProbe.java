@@ -168,45 +168,113 @@ public final class TianshuSupplyClientProbe {
                     });
                 }
                 case 14 -> {
-                    var menu=((SmartFilterPanel.Hand)mc.screen).getMenu();
-                    if (menu.page().isEmpty()) throw new AssertionError("filter page");
-                    menu.smart(new SmartFilterEditor.Edit(menu.revision(),"add",-1,0,1,"id",false,"minecraft:iron_*","",""));
+                    var tree=(SmartFilterPanel.Hand)mc.screen;
+                    if (!tree.getMenu().page().contains("root")) throw new AssertionError("missing root");
+                    shot(mc,"smart-empty");
+                    checkFilterControls(mc, "样品", "ID", "标签", "组件", "NBT", "添加子条件");
+                    click(mc,"ID");
+                    tree.mouseClicked(tree.x+158,tree.y+78,0);
+                    for (char ch : "minecraft:iron_*".toCharArray()) tree.charTyped(ch,0);
+                    click(mc,"添加子条件");
                 }
                 case 15 -> {
-                    var menu=((SmartFilterPanel.Hand)mc.screen).getMenu();
-                    if (!menu.page().contains("minecraft:iron_*")) throw new AssertionError("edited page "+menu.page());
-                    shot(mc,"smart");
                     var tree=(SmartFilterPanel.Hand)mc.screen;
-                    tree.mouseClicked(tree.x+34,tree.y+73,0);
-                    click(mc,"+分组");
+                    if (!tree.getMenu().page().contains("minecraft:iron_*")) throw new AssertionError("edited page "+tree.getMenu().page());
+                    shot(mc,"smart");
+                    checkFilterControls(mc, "ID", "保存修改", "插入父节点", "删除");
+                    click(mc,"插入父节点");
+                    phase=64;
+                }
+                case 64 -> {
+                    shot(mc,"smart-wrap");
+                    checkFilterControls(mc, "与", "或", "非", "取消");
+                    click(mc,"取消");
+                    checkFilterControls(mc, "ID", "保存修改");
+                    click(mc,"插入父节点");
+                    click(mc,"或");
+                    phase=16;
                 }
                 case 16 -> {
-                    var menu=((SmartFilterPanel.Hand)mc.screen).getMenu();
-                    if (!menu.page().contains("group:1")) throw new AssertionError("draft "+menu.page());
-                    click(mc,"+条件");
-                }
-                case 17 -> {
                     var tree=(SmartFilterPanel.Hand)mc.screen;
-                    if (!tree.getMenu().page().contains("total:2")) throw new AssertionError("second group "+tree.getMenu().page());
-                    shot(mc,"groups");
-                    tree.mouseClicked(tree.x+34,tree.y+73,0);
-                    click(mc,"删除");
-                    click(mc,"确认");
-                }
-                case 18 -> {
-                    var tree=(SmartFilterPanel.Hand)mc.screen;
-                    if (!tree.getMenu().page().contains("total:1")) throw new AssertionError("remove group "+tree.getMenu().page());
+                    if (!tree.getMenu().page().contains("total:2")) throw new AssertionError("wrap "+tree.getMenu().page());
+                    checkFilterControls(mc, "与", "或", "非", "添加子条件", "移除外层");
+                    shot(mc,"smart-or");
                     click(mc,"选择样品");
                 }
-                case 19 -> {
+                case 17 -> {
                     var tree=(SmartFilterPanel.Hand)mc.screen;
                     shot(mc,"samples");
                     tree.mouseClicked(tree.x+64,tree.y+81,0);
                 }
-                case 20 -> {
+                case 18 -> {
                     var tree=(SmartFilterPanel.Hand)mc.screen;
                     if (!tree.getMenu().page().contains("allow:1b")) throw new AssertionError("preview "+tree.getMenu().page());
+                    click(mc,"添加子条件");
+                    checkFilterControls(mc, "ID", "添加子条件", "取消");
+                    click(mc,"ID");
+                    click(mc,"从样品读取ID");
+                    click(mc,"添加子条件");
+                }
+                case 19 -> {
+                    var tree=(SmartFilterPanel.Hand)mc.screen;
+                    if (!tree.getMenu().page().contains("minecraft:iron_ingot")) throw new AssertionError("child "+tree.getMenu().page());
+                    click(mc,"组件");
+                    checkFilterControls(mc, "存在", "从样品读取组件");
+                    click(mc,"存在");
+                    click(mc,"缺失");
+                    click(mc,"同样品");
+                    phase=65;
+                }
+                case 65 -> {
+                    shot(mc,"smart-component");
+                    checkFilterControls(mc, "数值 =", "保存修改");
+                    click(mc,"插入父节点");
+                    click(mc,"非");
+                    phase=60;
+                }
+                case 60 -> {
+                    var tree=(SmartFilterPanel.Hand)mc.screen;
+                    String page=tree.getMenu().page();
+                    if (!page.contains("total:4") || !page.contains("hit:0b") || !page.contains("allow:1b"))
+                        throw new AssertionError("local NOT preview "+page);
+                    checkFilterControls(mc, "选中子节点", "移除外层", "插入父节点");
                     shot(mc,"preview");
+                    tree.mouseClicked(tree.x+30,tree.y+104,0);
+                }
+                case 61 -> {
+                    var tree=(SmartFilterPanel.Hand)mc.screen;
+                    if (!tree.getMenu().page().contains("matches:4")) throw new AssertionError("fold "+tree.getMenu().page());
+                    shot(mc,"fold");
+                    tree.mouseClicked(tree.x+30,tree.y+104,0);
+                }
+                case 62 -> {
+                    var tree=(SmartFilterPanel.Hand)mc.screen;
+                    if (!tree.getMenu().page().contains("matches:5")) throw new AssertionError("expand "+tree.getMenu().page());
+                    click(mc,"选中子节点");
+                    phase=66;
+                }
+                case 66 -> {
+                    var tree=(SmartFilterPanel.Hand)mc.screen;
+                    if (!tree.getMenu().page().contains("selected:4")) throw new AssertionError("child navigation "+tree.getMenu().page());
+                    checkFilterControls(mc, "保存修改", "插入父节点");
+                    click(mc,"选父节点");
+                }
+                case 67 -> {
+                    checkFilterControls(mc, "选中子节点", "移除外层");
+                    click(mc,"移除外层");
+                    phase=63;
+                }
+                case 63 -> {
+                    var tree=(SmartFilterPanel.Hand)mc.screen;
+                    if (!tree.getMenu().page().contains("total:3")) throw new AssertionError("unwrap "+tree.getMenu().page());
+                    click(mc,"删除");
+                    click(mc,"确认");
+                    phase=20;
+                }
+                case 20 -> {
+                    var tree=(SmartFilterPanel.Hand)mc.screen;
+                    if (!tree.getMenu().page().contains("total:2") || !tree.getMenu().page().contains("allow:1b"))
+                        throw new AssertionError("delete "+tree.getMenu().page());
                     mc.screen.onClose();
                     server.execute(()->{
                         var player=server.getPlayerList().getPlayer(id);
@@ -401,6 +469,18 @@ public final class TianshuSupplyClientProbe {
         var slot=menu.slots.stream().filter(s->menu.isPlayerSideSlot(s) && s.getItem().is(item)).findFirst().orElseThrow();
         mc.gameMode.handleInventoryMouseClick(menu.containerId,slot.index,0,ClickType.QUICK_MOVE,mc.player);
     }
+    private static void checkFilterControls(Minecraft mc, String... expected) {
+        var visible = mc.screen.children().stream().filter(PanelButton.class::isInstance)
+                .map(PanelButton.class::cast).filter(b -> b.visible).toList();
+        var names = visible.stream().map(b -> b.getMessage().getString()).toList();
+        if (!names.containsAll(java.util.List.of(expected)) || names.contains("与") && names.contains("ID")
+                || names.stream().filter("与"::equals).count() > 1)
+            throw new AssertionError("wrong filter controls " + names);
+        for (var b : visible)
+            if (mc.font.width(b.getMessage()) > b.getWidth() - 4)
+                throw new AssertionError("truncated filter control " + b.getMessage().getString());
+    }
+
     private static void click(Minecraft mc,String label) {
         for (var child : mc.screen.children()) {
             if (child instanceof net.minecraft.client.gui.components.AbstractWidget button
