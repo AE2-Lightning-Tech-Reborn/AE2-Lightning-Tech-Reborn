@@ -115,7 +115,10 @@ public enum GuiSprite {
     TIANSHU_MAINTENANCE_FOOTER("tianshu/maintenance_footer"),
     TIANSHU_ROW_EVEN("tianshu/row_even"),
     TIANSHU_ROW_HOVER("tianshu/row_hover"),
-    TIANSHU_ROW_ODD("tianshu/row_odd");
+    TIANSHU_ROW_ODD("tianshu/row_odd"),
+    TIANSHU_TAB_ANVIL("tianshu/tab_anvil"),
+    TIANSHU_TAB_CELL("tianshu/tab_cell_workbench"),
+    TIANSHU_TAB_EXPERIENCE("tianshu/tab_experience");
 
     private final Identifier id;
 

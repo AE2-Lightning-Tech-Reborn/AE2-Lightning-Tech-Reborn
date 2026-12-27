@@ -316,6 +316,10 @@ public class JEIPlugin implements IModPlugin {
         });
         registration.addGhostIngredientHandler(com.moakiee.ae2lt.client.tianshu.TianshuCraftingTermScreen.class,
                 new TianshuCraftingGhostHandler());
+        registration.addGuiScreenHandler(com.moakiee.ae2lt.client.tianshu.SmartFilterSamplePanel.class,
+                SmartFilterGhostHandler::layout);
+        registration.addGhostIngredientHandler(com.moakiee.ae2lt.client.tianshu.SmartFilterSamplePanel.class,
+                new SmartFilterGhostHandler());
         registration.addGuiContainerHandler(LightningAssemblyChamberScreen.class,
                 clickableAreaHandler(83, 22, 42, 46, LightningAssemblyCategory.TYPE));
         registration.addGuiContainerHandler(LightningSimulationChamberScreen.class,

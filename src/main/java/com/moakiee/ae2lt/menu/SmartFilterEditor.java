@@ -1,112 +1,77 @@
 package com.moakiee.ae2lt.menu;
 
-import appeng.api.config.FuzzyMode;
-import appeng.api.stacks.*;
+import appeng.api.stacks.AEKeyTypes;
 import com.moakiee.ae2lt.item.*;
+import com.moakiee.ae2lt.item.OverloadedFilterComponentItem.Rules;
+import com.moakiee.ae2lt.item.SmartFilterTree.Node;
 import com.moakiee.ae2lt.registry.ModDataComponents;
-import java.util.ArrayList;
-import java.util.BitSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.TreeMap;
+import com.moakiee.ae2lt.registry.ModItems;
+import java.util.*;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.*;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 
-/** Only server-resolved samples enter the filter. The client cannot submit an inventory stack. */
 public final class SmartFilterEditor {
-    public record Edit(int revision, String action, int index, int group, int slot, String kind,
-                       boolean fluid, String field, String op, String value) {
+    public record Edit(int revision, String action, int index, int offset, String kind, String keyType,
+                       String field, String op, String value, boolean reverse) {
         public static final net.minecraft.network.codec.StreamCodec<net.minecraft.network.RegistryFriendlyByteBuf, Edit> STREAM_CODEC =
-                net.minecraft.network.codec.StreamCodec.of(
-                (buf, value) -> {
-                    buf.writeVarInt(value.revision());
-                    buf.writeUtf(value.action());
-                    buf.writeVarInt(value.index());
-                    buf.writeVarInt(value.group());
-                    buf.writeVarInt(value.slot());
-                    buf.writeUtf(value.kind());
-                    buf.writeBoolean(value.fluid());
-                    buf.writeUtf(value.field());
-                    buf.writeUtf(value.op());
-                    buf.writeUtf(value.value());
-                }, buf -> new Edit(buf.readVarInt(), buf.readUtf(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readUtf(), buf.readBoolean(), buf.readUtf(), buf.readUtf(), buf.readUtf()));
-    }
-    // Menu-local only. CustomData is immutable. A component change or a reload invalidates
-    // every cached decision including the negative preview for the selected group.
-    private CustomData source;
-    private int epoch = -1;
-    private CompoundTag document;
-    private OverloadedFilterComponentItem.Rules compiled, groupPreview;
-    private int previewId;
-    private final Map<Integer,List<Integer>> groups = new TreeMap<>();
-    private final BitSet occupied = new BitSet();
-    private String search;
-    private ListTag rules;
-
-    SmartFilterEditor() {}
-
-    private void load(ItemStack cell, HolderLookup.Provider access) {
-        var current = cell.get(ModDataComponents.SMART_FILTER.get());
-        if (document != null && current == source && epoch == SmartFilterItem.epoch()) return;
-        source = current;
-        epoch = SmartFilterItem.epoch();
-        document = SmartFilterItem.document(cell);
-        rules = document.getListOrEmpty("rules");
-        compiled = SmartFilterItem.compile(document, access);
-        groupPreview = null;
-        search = null;
-    }
-
-    private CompoundTag label(int index, HolderLookup.Provider access) {
-        var row = rules.getCompoundOrEmpty(index);
-        var result = new CompoundTag();
-        for (var key : List.of("kind","field","fluid","op","value"))
-            if (row.contains(key)) result.put(key,row.get(key));
-        if (row.contains("sample")) {
-            var sample = com.moakiee.ae2lt.recipe.compat.LegacyAeStackTags.readKey(access,row.getCompoundOrEmpty("sample"));
-            if (sample != null) result.putString("id",sample.getId().toString());
+                net.minecraft.network.codec.StreamCodec.of((buf, edit) -> {
+                    buf.writeVarInt(edit.revision);
+                    buf.writeUtf(edit.action);
+                    buf.writeVarInt(edit.index);
+                    buf.writeVarInt(edit.offset);
+                    buf.writeUtf(edit.kind);
+                    buf.writeUtf(edit.keyType);
+                    buf.writeUtf(edit.field);
+                    buf.writeUtf(edit.op);
+                    buf.writeUtf(edit.value);
+                    buf.writeBoolean(edit.reverse);
+                }, buf -> new Edit(buf.readVarInt(),
+                        buf.readUtf(),
+                        buf.readVarInt(),
+                        buf.readVarInt(),
+                        buf.readUtf(),
+                        buf.readUtf(),
+                        buf.readUtf(),
+                        buf.readUtf(),
+                        buf.readUtf(),
+                        buf.readBoolean()));
+        public static Edit page(int revision, int index, int offset, String mode,
+                                boolean reverse, String query, int requestId) {
+            return new Edit(revision, "page", index, offset, mode, "", query, Integer.toString(requestId), "", reverse);
         }
-        result.putInt("index",index);
-        return result;
-    }
 
-    private boolean matchesQuery(int index, String query, HolderLookup.Provider access) {
-        var row = label(index, access);
-        for (var key : List.of("kind", "field", "op", "value", "id")) {
-            if (row.contains(key) && row.getStringOr(key, "").toLowerCase(Locale.ROOT).contains(query)) return true;
+        public static Edit node(int revision, String action, int index, String kind) {
+            return new Edit(revision, action, index, 0, kind, "", "", "", "", false);
         }
-        return false;
-    }
 
-    private void index(String query, HolderLookup.Provider access) {
-        if (query.equals(search)) return;
-        search = query;
-        groups.clear();
-        occupied.clear();
-        for (int i = 0; i < rules.size(); i++) {
-            int group = rules.getCompoundOrEmpty(i).getIntOr("group", 0);
-            if (group < 0 || group > 4095) continue;
-            occupied.set(group);
-            if (!query.isEmpty() && !matchesQuery(i, query, access)) continue;
-            groups.computeIfAbsent(group, k -> new ArrayList<>()).add(i);
+        public static Edit move(int revision, int index, int target, String placement) {
+            return new Edit(revision, "move", index, target, placement, "", "", "", "", false);
         }
-    }
 
-    private boolean matchesGroup(int id, AEKey sample, HolderLookup.Provider access) {
-        if (groupPreview == null || id != previewId) {
-            var subset = new ListTag();
-            for (var row : rules) if (((CompoundTag)row).getIntOr("group", 0) == id) subset.add(row);
-            var one = new CompoundTag();
-            for (var key : List.of("version","fuzzy","and"+id))
-                if (document.contains(key)) one.put(key,document.get(key));
-            one.put("rules",subset);
-            groupPreview = SmartFilterItem.compile(one,access);
-            previewId = id;
+        public static Edit condition(int revision, String action, int index, String kind, String keyType,
+                                     String field, String op, String value) {
+            return new Edit(revision, action, index, 0, kind, keyType, field, op, value, false);
         }
-        return groupPreview.matcher().test(sample);
+
+        private boolean validChange() {
+            if (reverse || offset != 0 && !action.equals("move")) return false;
+            boolean nodeOnly = keyType.isEmpty() && field.isEmpty() && op.isEmpty() && value.isEmpty();
+            return switch (action) {
+                case "add", "replace" -> switch (kind) {
+                    case "id" -> !keyType.isBlank() && !field.isBlank() && op.isEmpty() && value.isEmpty();
+                    case "nbt" -> keyType.isEmpty() && !field.isBlank() && SmartFilterItem.NBT_OPERATORS.contains(op)
+                            && (value.isEmpty() || !op.equals("exists") && !op.equals("missing"));
+                    default -> nodeOnly && SmartFilterTree.isLogic(kind);
+                };
+                case "wrap" -> nodeOnly && SmartFilterTree.isLogic(kind);
+                case "unwrap", "remove" -> nodeOnly && kind.isEmpty();
+                case "move" -> nodeOnly && (kind.equals("inside") || kind.equals("before") || kind.equals("after"));
+                default -> false;
+            };
+        }
     }
 
     public interface View {
@@ -116,118 +81,260 @@ public final class SmartFilterEditor {
         void smart(Edit edit);
     }
 
-    static boolean valid(Edit e, int revision) {
-        return e != null && e.revision == revision && e.slot >= -2 && e.slot < 36
-                && e.group >= 0 && e.group <= 4095 && e.action != null && e.field != null && e.field.length() <= 160;
-    }
-
-    static AEKey sample(appeng.menu.AEBaseMenu menu, Edit e) {
-        if (e.slot==-2) return menu instanceof TianshuCraftingTermMenu term ? term.sampleKey() : null;
-        var stack = e.slot < 0 ? menu.getCarried() : menu.getPlayer().getInventory().getItem(e.slot);
-        var generic = GenericStack.unwrapItemStack(stack);
-        return generic == null ? AEItemKey.of(stack) : generic.what();
-    }
-
     public static final int PAGE_SIZE = 7;
+    private CustomData source;
+    private int epoch = -1;
+    private SmartFilterTree tree;
+    private boolean invalid;
+    private final BitSet folded = new BitSet();
+    private final List<Node> visible = new ArrayList<>();
+    private int[] guides;
+    private final BitSet matches = new BitSet();
+    private String search;
+    private boolean reverse;
+    private int focus;
 
-    /** Group IDs and counts form the tree. Send labels only for the visible children, never raw samples. */
-    String page(Edit e, ItemStack cell, AEKey sample, HolderLookup.Provider access) {
-        load(cell,access);
-        index(e.field.toLowerCase(Locale.ROOT),access);
-        var out = new CompoundTag();
-        out.putInt("version",e.revision);
-        out.putInt("total",rules.size());
-        out.putInt("group",e.group);
-        out.putBoolean("and",document.getBooleanOr("and"+e.group, false));
-        out.putBoolean("all",document.getBooleanOr("all", false));
-        out.putBoolean("inverse",document.getBooleanOr("inverse", false));
-        if (document.contains("fuzzy")) out.putString("fuzzy",document.getStringOr("fuzzy", ""));
+    SmartFilterEditor() {}
 
-        var ids = new ArrayList<>(groups.keySet());
-        if (search.isEmpty() && !occupied.get(e.group)) ids.add(e.group);
-        ids.sort(Integer::compare);
-        out.putIntArray("groups",ids.stream().mapToInt(Integer::intValue).toArray());
-        out.putIntArray("counts",ids.stream().mapToInt(id -> groups.getOrDefault(id,List.of()).size()).toArray());
-        out.putInt("free",occupied.nextClearBit(0));
-        out.putString("query",e.field);
-        out.putBoolean("reverse",e.fluid);
-        out.putInt("slot",e.slot);
+    static boolean valid(Edit e, int revision, ItemStack target) {
+        return target.is(ModItems.SMART_FILTER.get()) && target.getCount() == 1
+                && e != null && e.action != null && e.action.length() <= 7 && e.revision == revision
+                && e.index >= 0 && e.index <= SmartFilterTree.MAX_NODES
+                && e.offset >= 0 && e.offset <= SmartFilterTree.MAX_NODES
+                && e.keyType != null && e.keyType.length() <= 160
+                && e.kind != null && e.kind.length() <= 16
+                && e.field != null && e.field.length() <= 160 && e.op != null && e.op.length() <= 16
+                && e.value != null && e.value.length() <= 192
+                && (!e.action.equals("page") || e.keyType.isEmpty() && e.value.isEmpty()
+                && (e.kind.isEmpty() || e.kind.equals("focus") || e.kind.equals("follow") || e.kind.equals("fold"))
+                && !e.op.isEmpty() && e.op.length() <= 10 && e.op.chars().allMatch(Character::isDigit));
+    }
 
-        var page = new ListTag();
-        var matches = groups.getOrDefault(e.group,List.of());
-        int offset = Math.clamp(e.index,0,4095);
-        for (int j = offset; j < matches.size() && page.size() < PAGE_SIZE; j++)
-            page.add(label(matches.get(e.fluid ? matches.size()-1-j : j),access));
-        out.putInt("offset",offset);
-        out.putInt("matches",matches.size());
-        out.put("rows",page);
-        out.putBoolean("invalid",compiled == OverloadedFilterComponentItem.Rules.INVALID);
-        if (sample != null) {
-            out.putBoolean("allow",compiled.matcher().test(sample));
-            if (occupied.get(e.group)) out.putBoolean("hit",matchesGroup(e.group,sample,access));
+    private void load(ItemStack cell, HolderLookup.Provider access) {
+        var current = cell.get(ModDataComponents.SMART_FILTER.get());
+        if (epoch == SmartFilterItem.epoch() && current == source) return;
+        if (current != source) {
+            folded.clear();
+            focus = 0;
         }
+        source = current;
+        epoch = SmartFilterItem.epoch();
+        search = null;
+        try {
+            tree = SmartFilterTree.read(SmartFilterItem.document(cell));
+            invalid = SmartFilterItem.compile(tree, access) == Rules.INVALID;
+        } catch (IllegalArgumentException malformed) {
+            tree = null;
+            invalid = true;
+        }
+    }
+
+    private CompoundTag label(Node node) {
+        var row = node.row;
+        var result = new CompoundTag();
+        for (var key : List.of("kind", "field", "op", "value"))
+            if (row.get(key) instanceof StringTag) result.putString(key, row.getStringOr(key, ""));
+        if (node.kind.equals("tag") || node.kind.equals("id")) {
+            result.putString("kind", "id");
+            String field = row.getStringOr("field", "");
+            if (node.kind.equals("tag") && !field.startsWith("#")) result.putString("field", "#" + field);
+            if (row.contains("keyType")) result.putString("keyType", row.getStringOr("keyType", ""));
+            else result.putString("keyType", SmartFilterItem.keyType(row).getId().toString());
+        } else if (node.kind.equals("sample") || node.kind.equals("component")
+                || node.kind.equals("nbt") && !row.getBooleanOr("keyNbt", false)) {
+            result.putString("kind", "legacy");
+            result.remove("op");
+            result.remove("value");
+        }
+        return result;
+    }
+
+    private boolean matchesQuery(Node node, String query) {
+        var row = label(node);
+        for (var key : List.of("kind", "field", "op", "value", "keyType"))
+            if (row.contains(key) && row.getStringOr(key, "").toLowerCase(Locale.ROOT).contains(query)) return true;
+        return false;
+    }
+
+    private void index(String query, boolean descending) {
+        if (query.equals(search) && reverse == descending) return;
+        search = query;
+        reverse = descending;
+        visible.clear();
+        matches.clear();
+        if (!query.isEmpty()) {
+            for (var node : tree.nodes) {
+                if (!matchesQuery(node, query)) continue;
+                for (var p = node; p != null && !matches.get(p.index); p = p.parent) matches.set(p.index);
+            }
+        }
+        guides = new int[tree.nodes.size()];
+        if (query.isEmpty() || matches.get(0)) collect(tree.root, 0);
+    }
+
+    private void collect(Node node, int mask) {
+        visible.add(node);
+        guides[node.index] = mask;
+        if (search.isEmpty() && folded.get(node.index)) return;
+        var children = reverse ? node.children.reversed() : node.children;
+        int last = children.size() - 1;
+        while (last >= 0 && !search.isEmpty() && !matches.get(children.get(last).index)) last--;
+        for (int index = 0; index <= last; index++) {
+            var child = children.get(index);
+            if (search.isEmpty() || matches.get(child.index))
+                collect(child, index == last ? mask : mask | (1 << node.depth));
+        }
+    }
+
+    String page(Edit e, ItemStack cell, HolderLookup.Provider access) {
+        load(cell, access);
+        var out = new CompoundTag();
+        out.putInt("version", e.revision);
+        out.putString("request", e.op);
+        out.putString("query", e.field);
+        out.putBoolean("reverse", e.reverse);
+        out.putBoolean("invalid", invalid);
+        if (tree == null) return out.toString();
+        out.putInt("total", tree.nodes.size() - 1);
+        out.putInt("leaves", tree.leaves);
+        int target = e.kind.equals("follow") ? focus : e.index;
+        if (target >= tree.nodes.size()) target = 0;
+        var selected = tree.nodes.get(target);
+        if (e.kind.equals("fold") && e.field.isEmpty() && !selected.children.isEmpty()) {
+            folded.flip(target);
+            search = null;
+        } else if (e.kind.equals("focus") || e.kind.equals("follow")) {
+            for (var p = selected.parent; p != null; p = p.parent) folded.clear(p.index);
+            search = null;
+        }
+        index(e.field.toLowerCase(Locale.ROOT), e.reverse);
+        int offset = Math.min(e.offset, Math.max(0, visible.size() - PAGE_SIZE));
+        if (!e.kind.isEmpty()) {
+            int position = visible.indexOf(selected);
+            if (position >= 0) offset = Math.clamp(offset, position - PAGE_SIZE + 1, position);
+        }
+        out.putInt("offset", offset);
+        out.putInt("selected", target);
+        out.putInt("matches", visible.size());
+        var page = new ListTag();
+        for (int i = offset; i < visible.size() && page.size() < PAGE_SIZE; i++) {
+            var node = visible.get(i);
+            var row = label(node);
+            row.putInt("index", node.index);
+            row.putInt("end", node.end);
+            row.putInt("guides", guides[node.index]);
+            row.putInt("depth", node.depth);
+            row.putInt("children", node.children.size());
+            row.putBoolean("empty", node.logic() && node.leafCount == 0);
+            row.putBoolean("folded", search.isEmpty() && folded.get(node.index));
+            if (node.parent != null) {
+                row.putInt("parent", node.parent.index);
+                row.putBoolean("siblings", node.parent.kind.equals("and") || node.parent.kind.equals("or"));
+                row.putBoolean("clears", node.leafCount > 0 && node.leafCount == tree.leaves);
+            }
+            page.add(row);
+        }
+        out.put("rows", page);
         return out.toString();
     }
 
-    boolean change(Edit e, ItemStack cell, AEKey sample, HolderLookup.Provider access) {
-        if (e.group < 0 || e.group > 4095 || e.kind == null || e.action == null || e.field == null
-                || e.op == null || e.value == null || e.field.length() > 160 || e.value.length() > 192
-                || e.kind.length() > 16 || e.op.length() > 16) return false;
-        var data = SmartFilterItem.document(cell);
-        if (data.getIntOr("version", 0) != 1 || !(data.get("rules") instanceof ListTag rows)) return false;
+    private static Node leaf(Edit edit) {
+        var node = new Node(edit.kind);
+        node.row.putString("field", edit.field);
+        switch (edit.kind) {
+            case "id" -> {
+                var id = Identifier.tryParse(edit.keyType);
+                if (id == null) throw new IllegalArgumentException();
+                var type = AEKeyTypes.get(id);
+                node.row.putString("keyType", type.getId().toString());
+            }
+            case "nbt" -> {
+                node.row.putBoolean("keyNbt", true);
+                node.row.putString("op", edit.op);
+                node.row.putString("value", edit.value);
+            }
+            default -> throw new IllegalArgumentException();
+        }
+        return node;
+    }
+
+    private static Node move(SmartFilterTree draft, Node node, Edit edit) {
+        if (node.parent == null || edit.offset >= draft.nodes.size()) return null;
+        var target = draft.nodes.get(edit.offset);
+        if (target.index >= node.index && target.index < node.end) return null;
+        boolean inside = edit.kind.equals("inside");
+        var destination = inside ? target : target.parent;
+        if (destination == null || !destination.acceptsChild()) return null;
+        node.parent.children.remove(node);
+        int position = inside ? destination.children.size() : destination.children.indexOf(target);
+        if (edit.kind.equals("after")) position++;
+        destination.children.add(position, node);
+        return node;
+    }
+
+    private static Node apply(SmartFilterTree draft, Edit e) {
+        var node = draft.nodes.get(e.index);
+        var parent = node.parent;
         switch (e.action) {
-            case "inverse","all","and" -> {
-                var flag = e.action.equals("and") ? "and" + e.group : e.action;
-                if (data.getBooleanOr(flag, false)) data.remove(flag); else data.putBoolean(flag,true);
+            case "move" -> { return move(draft, node, e); }
+            case "add" -> {
+                if (!node.acceptsChild()) return null;
+                var child = SmartFilterTree.isLogic(e.kind) ? new Node(e.kind) : leaf(e);
+                node.children.add(child);
+                return child;
             }
-            case "fuzzy" -> {
-                int next = 0;
-                if (data.contains("fuzzy")) {
-                    try { next = FuzzyMode.valueOf(data.getStringOr("fuzzy", "")).ordinal()+1; }
-                    catch (IllegalArgumentException ignored) { next = FuzzyMode.values().length; }
-                }
-                if (next == FuzzyMode.values().length) data.remove("fuzzy");
-                else data.putString("fuzzy",FuzzyMode.values()[next].name());
+            case "wrap" -> {
+                if (parent == null || !SmartFilterTree.isLogic(e.kind)) return null;
+                var wrapper = new Node(e.kind);
+                wrapper.children.add(node);
+                parent.children.set(parent.children.indexOf(node), wrapper);
+                return wrapper;
             }
-            case "removeGroup" -> {
-                if (!rows.removeIf(row -> ((CompoundTag)row).getIntOr("group", 0) == e.group)) return false;
-                data.remove("and"+e.group);
+            case "unwrap" -> {
+                if (!node.logic() || node.children.size() != 1) return null;
+                var child = node.children.getFirst();
+                parent.children.set(parent.children.indexOf(node), child);
+                return child;
+            }
+            case "replace" -> {
+                if (parent == null || node.logic() != SmartFilterTree.isLogic(e.kind)) return null;
+                var replacement = node.logic() ? new Node(e.kind) : leaf(e);
+                replacement.children.addAll(node.children);
+                parent.children.set(parent.children.indexOf(node), replacement);
+                return replacement;
             }
             case "remove" -> {
-                if (e.index < 0 || e.index >= rows.size() || rows.getCompoundOrEmpty(e.index).getIntOr("group", 0) != e.group) return false;
-                rows.remove(e.index);
-                if (rows.stream().noneMatch(row -> ((CompoundTag)row).getIntOr("group", 0) == e.group))
-                    data.remove("and"+e.group);
+                if (parent == null) return null;
+                parent.children.remove(node);
+                return parent;
             }
-            case "add","replace" -> {
-                var row = new CompoundTag();
-                row.putInt("group",e.group);
-                row.putString("kind",e.kind);
-                row.putBoolean("fluid",e.fluid);
-                row.putString("op",e.op);
-                row.putString("field",e.field);
-                row.putString("value",e.value);
-                if (e.kind.equals("sample") || e.op.equals("same")) {
-                    if (sample == null || sample instanceof AEItemKey item && item.getItem() instanceof ImportFilter) return false;
-                    row.put("sample",com.moakiee.ae2lt.recipe.compat.LegacyAeStackTags.writeKey(access, sample));
-                }
-                if (e.action.equals("replace")) {
-                    if (e.index < 0 || e.index >= rows.size() || rows.getCompoundOrEmpty(e.index).getIntOr("group", 0) != e.group) return false;
-                    rows.set(e.index,row);
-                } else rows.add(row);
-            }
-            default -> { return false; }
+            default -> { return null; }
         }
-        var validated = SmartFilterItem.compile(data,access);
-        if (validated == OverloadedFilterComponentItem.Rules.INVALID) return false;
-        source = CustomData.of(data);
-        cell.set(ModDataComponents.SMART_FILTER.get(),source);
-        epoch = SmartFilterItem.epoch();
-        document = data;
-        rules = rows;
-        compiled = validated;
-        groupPreview = null;
-        search = null;
-        return true;
+    }
+
+    boolean change(Edit e, ItemStack cell, HolderLookup.Provider access) {
+        if (!e.validChange()) return false;
+        try {
+            var draft = SmartFilterTree.read(SmartFilterItem.document(cell));
+            if (e.index >= draft.nodes.size()) return false;
+            var target = apply(draft, e);
+            if (target == null) return false;
+            var stillFolded = draft.nodes.stream().filter(n -> folded.get(n.index)).toList();
+            var data = draft.write();
+            if (SmartFilterItem.compile(draft, access) == Rules.INVALID) return false;
+            source = CustomData.of(data);
+            cell.set(ModDataComponents.SMART_FILTER.get(), source);
+            epoch = SmartFilterItem.epoch();
+            tree = draft;
+            invalid = false;
+            search = null;
+            folded.clear();
+            for (var n : stillFolded)
+                if (n.index < tree.nodes.size() && tree.nodes.get(n.index) == n) folded.set(n.index);
+            focus = target.index;
+            return true;
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
     }
 }

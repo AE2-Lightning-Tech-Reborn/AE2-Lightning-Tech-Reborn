@@ -143,6 +143,8 @@ sourceSets {
         java.includes = [
                 'com/moakiee/ae2lt/blockentity/OverloadedInterfacePassiveInputGameTests.java',
                 'com/moakiee/ae2lt/block/OverloadAlloyAnvilGameTests.java',
+                'com/moakiee/ae2lt/debug/SupplyActionGameTests.java',
+                'com/moakiee/ae2lt/debug/SupplyFluidGameTests.java',
                 'com/moakiee/ae2lt/debug/TianshuCraftingGameTests.java',
                 'com/moakiee/ae2lt/debug/OverloadProcessingRecipeSyncGameTests.java',
                 'com/moakiee/ae2lt/lightning/LightningProtectionGameTests.java',

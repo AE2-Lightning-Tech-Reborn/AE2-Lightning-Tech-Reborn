@@ -30,7 +30,7 @@ public final class TianshuCraftingGhostHandler implements IGhostIngredientHandle
         }
         return targets;
     }
-    private static ItemStack mark(Object value) {
+    static ItemStack mark(Object value) {
         if (value instanceof ItemStack stack) return stack.copy();
         if (value instanceof FluidStack fluid && !fluid.isEmpty()) return GenericStack.wrapInItemStack(AEFluidKey.of(fluid), 1);
         if (value instanceof GenericStack generic) return GenericStack.wrapInItemStack(generic);

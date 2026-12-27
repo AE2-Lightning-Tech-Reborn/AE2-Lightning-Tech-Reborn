@@ -24,6 +24,7 @@ import appeng.core.network.serverbound.InventoryActionPacket;
 import appeng.helpers.InventoryAction;
 import appeng.menu.SlotSemantic;
 import appeng.menu.SlotSemantics;
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuWorkPage;
 import com.moakiee.ae2lt.menu.Ae2ltSlotSemantics;
 import com.moakiee.ae2lt.menu.TianshuCraftingTermMenu;
@@ -96,13 +97,7 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
             };
             var label = Component.translatable(page.translationKey());
             if (page == TianshuWorkPage.CELL) label.append("\n").append(Component.translatable("ae2lt.tianshu.work.cell_mark_hint"));
-            var tabIcon = switch (page) {
-                case CRAFTING -> Icon.TAB_CRAFTING;
-                case SMITHING -> Icon.TAB_SMITHING;
-                case STONECUTTING -> Icon.TAB_STONECUTTING;
-                default -> null;
-            };
-            var button = new WorkPageTabButton(icon, tabIcon, label, b -> menu.setWorkPage(page));
+            var button = new WorkPageTabButton(icon, page, label, b -> menu.setWorkPage(page));
             button.setStyle(TabButton.Style.HORIZONTAL);
             tabs.add(button);
             widgets.add("workTab" + page.ordinal(), button);
@@ -341,11 +336,12 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
             var entry=repo.getEntry();
             var key=entry.getWhat();
             if (key==null || entry.getSerial()<0) return true;
-            menu.sampleSerial(entry.getSerial());
-            if (menu.workPage==TianshuWorkPage.CELL && menu.getCell().getItem() instanceof com.moakiee.ae2lt.item.SmartFilterItem)
-                getMinecraft().pushGuiLayer(new SmartFilterPanel(menu,key));
-            else if (key instanceof appeng.api.stacks.AEItemKey item)
-                getMinecraft().pushGuiLayer(new SupplyPanel(menu,item));
+            if (menu.workPage == TianshuWorkPage.CELL && menu.getCell().getItem() instanceof com.moakiee.ae2lt.item.SmartFilterItem) {
+                getMinecraft().pushGuiLayer(new SmartFilterPanel(menu));
+            } else if (key instanceof appeng.api.stacks.AEItemKey || key instanceof appeng.api.stacks.AEFluidKey) {
+                menu.sampleSerial(entry.getSerial());
+                getMinecraft().pushGuiLayer(new SupplyPanel(menu,key));
+            }
             return true;
         }
         if (handleMaintenanceClick(button)) return true;
@@ -467,7 +463,7 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
     @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
         int key = event.key();
         var field = experience.focused();
-        if (field != null && key != org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) return field.keyPressed(event) || field.canConsumeInput();
+        if (field != null && key != 256) return field.keyPressed(event) || field.canConsumeInput();
         if (anvilName.visible && anvilName.active && anvilName.isFocused() && key != com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
             return anvilName.keyPressed(event) || anvilName.canConsumeInput();
         }
@@ -516,27 +512,26 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
 
     /** Compact native tabs beside the tool area, in workstation order. */
     private static final class WorkPageTabButton extends TabButton {
-        private final ItemStack itemIcon;
-        private final Icon nativeIcon;
+        private final TianshuWorkPage page;
 
-        WorkPageTabButton(ItemStack itemIcon, Icon nativeIcon, Component label, OnPress onPress) {
+        WorkPageTabButton(ItemStack itemIcon, TianshuWorkPage page, Component label, OnPress onPress) {
             super(itemIcon, label, onPress);
-            this.itemIcon = itemIcon;
-            this.nativeIcon = nativeIcon;
+            this.page = page;
         }
 
         @Override public void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
             var background = isFocused() ? Icon.HORIZONTAL_TAB_FOCUS
                     : isSelected() ? Icon.HORIZONTAL_TAB_SELECTED : Icon.HORIZONTAL_TAB;
             LegacyAe2IconBlitter.of(background).dest(getX(), getY(), getWidth(), getHeight()).blit(graphics);
+            int iconX = getX() + 1;
             int iconY = getY() + (getHeight() - 16) / 2;
-            if (nativeIcon != null) {
-                LegacyAe2IconBlitter.of(nativeIcon).dest(getX() + 1, iconY).blit(graphics);
-            } else {
-                graphics.pose().pushMatrix();
-                graphics.nextStratum();
-                graphics.item(itemIcon, getX() + 1, iconY);
-                graphics.pose().popMatrix();
+            switch (page) {
+                case CRAFTING -> LegacyAe2IconBlitter.of(Icon.TAB_CRAFTING).dest(iconX, iconY).blit(graphics);
+                case SMITHING -> LegacyAe2IconBlitter.of(Icon.TAB_SMITHING).dest(iconX, iconY).blit(graphics);
+                case STONECUTTING -> LegacyAe2IconBlitter.of(Icon.TAB_STONECUTTING).dest(iconX, iconY).blit(graphics);
+                case ANVIL -> GuiSprite.TIANSHU_TAB_ANVIL.overlay(graphics, iconX, iconY, 16, 16);
+                case CELL -> GuiSprite.TIANSHU_TAB_CELL.overlay(graphics, iconX, iconY, 16, 16);
+                case EXPERIENCE -> GuiSprite.TIANSHU_TAB_EXPERIENCE.overlay(graphics, iconX, iconY, 16, 16);
             }
         }
     }
