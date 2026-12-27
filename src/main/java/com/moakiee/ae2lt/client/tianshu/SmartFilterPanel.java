@@ -3,6 +3,7 @@ package com.moakiee.ae2lt.client.tianshu;
 import appeng.api.stacks.*;
 import appeng.client.gui.widgets.AETextField;
 import com.moakiee.ae2lt.client.gui.GuiSprite;
+import com.moakiee.ae2lt.client.widgets.Ae2ScrollbarWidget;
 import com.moakiee.ae2lt.item.*;
 import com.moakiee.ae2lt.menu.*;
 import com.moakiee.ae2lt.menu.SmartFilterEditor.Edit;
@@ -42,8 +43,11 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
     private Mode mode = Mode.NODE;
     private final PanelButton[] logicButtons = new PanelButton[LOGIC.length];
     private final PanelButton[] tabs = new PanelButton[TABS.size()];
-    private PanelButton prev, next, add, apply, remove, compare, unwrap, parent, cancel, child, scope;
+    private PanelButton add, apply, remove, compare, unwrap, parent, cancel, child, scope;
     private PanelButton takeId, pickTag, pickPath;
+    private Ae2ScrollbarWidget scrollbar;
+    private int scrollTarget = -1;
+    private CompoundTag selectedRow = new CompoundTag();
     private CompoundTag pressed;
     private double pressX, pressY;
     private boolean dragging;
@@ -58,6 +62,7 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
 
     private void request(String mode) {
         confirm = false;
+        scrollTarget = -1;
         if (mode.equals("focus") || mode.equals("follow")) this.mode = Mode.NODE;
         follow = mode.equals("follow") || mode.equals("focus");
         version = menu.revision();
@@ -66,11 +71,7 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
     }
 
     private CompoundTag selection() {
-        for (int i = 0; i < rows.size(); i++) {
-            var row = rows.getCompound(i);
-            if (row.getInt("index") == selected) return row;
-        }
-        return new CompoundTag();
+        return selectedRow;
     }
 
     private void edit(String action, String type) {
@@ -227,8 +228,9 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
         takeId = button(151, 209, 60, () -> text("takeId"), () -> useId(sample.getId().toString()));
         pickTag = button(213, 209, 65, () -> text("pickTag"), () -> chooseValue(true));
         pickPath = button(151, 209, 127, () -> text("pickPath"), () -> chooseValue(false));
-        prev = button(8, 166, 21, () -> Component.literal("<"), () -> move(-1));
-        next = button(124, 166, 21, () -> Component.literal(">"), () -> move(1));
+        scrollbar = addRenderableWidget(Ae2ScrollbarWidget.small(x + 137, y + 50, 110, treeSize(), PAGE,
+                offset, true, position -> scrollTarget = position));
+        scrollbar.visible = treeSize() > PAGE;
         updateControls();
     }
 
@@ -272,8 +274,6 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
         boolean id = form && tab.equals("id");
         boolean nbt = form && tab.equals("nbt");
 
-        prev.active = ready() && offset > 0;
-        next.active = ready() && offset + PAGE < treeSize();
         parent.active = active && selected != 0;
         for (var button : tabs) show(button, form, active);
         for (int index = 0; index < LOGIC.length; index++) {
@@ -311,15 +311,7 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
 
     private int treeSize() { return data.getInt("matches"); }
 
-    private void move(int direction) {
-        if (!ready()) return;
-        int start = Math.clamp(offset + direction * PAGE, 0, Math.max(0, (treeSize() - 1) / PAGE * PAGE));
-        if (start != offset) {
-            offset = start;
-            mode = Mode.NODE;
-            request();
-        }
-    }
+    private int rowWidth() { return scrollbar.visible ? 123 : 133; }
 
     private static int indent(CompoundTag row) { return 14 + Math.min(8, row.getInt("depth")) * 7; }
 
@@ -361,6 +353,11 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (getFocused() == scrollbar && button == 0) {
+            setDragging(false);
+            setFocused(null);
+            return scrollbar.mouseReleased(mouseX, mouseY, button);
+        }
         if (pressed == null || button != 0) return super.mouseReleased(mouseX, mouseY, button);
         if (dragging && inTree(mouseX, mouseY)) {
             int position = (int) mouseY - y - 49;
@@ -379,13 +376,14 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
     }
 
     private boolean inTree(double mx, double my) {
-        return mx >= x + 8 && mx < x + 145 && my >= y + 49 && my < y + 49 + 16 * PAGE;
+        return mx >= x + 8 && mx < x + 12 + rowWidth() && my >= y + 49 && my < y + 49 + 16 * PAGE;
     }
 
     @Override
     public boolean mouseScrolled(double mx, double my, double dx, double dy) {
-        if (!inTree(mx, my) || dy == 0) return super.mouseScrolled(mx, my, dx, dy);
-        move(dy > 0 ? -1 : 1);
+        if (!scrollbar.visible || dy == 0 || !inTree(mx, my) && !scrollbar.isMouseOver(mx, my))
+            return super.mouseScrolled(mx, my, dx, dy);
+        scrollbar.handleScroll(dy);
         return true;
     }
 
@@ -422,7 +420,8 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
     }
 
     private void tree(GuiGraphics g, int mx, int my) {
-        panel(g, 8, 48, 137, 116);
+        int width = rowWidth();
+        panel(g, 8, 48, width + 4, 116);
         if (rows.isEmpty()) centered(g, 12, 98, 129, text("treeEmpty"), ink, false);
         else if (data.getInt("total") == 0) {
             centered(g, 12, 81, 129, text("allowAll"), INK_ACCENT, false);
@@ -455,21 +454,21 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
                 if (row.getBoolean("empty")) title = title.copy().append(" · ").append(text("ignored"));
             }
             boolean over = inTree(mx, my) && my >= top && my < top + 16;
-            if (over) GuiSprite.COMMON_ROW_HOVER.draw(g, x + 10, top, 133, 15);
-            else if (active) GuiSprite.COMMON_ROW_SELECTED.draw(g, x + 10, top, 133, 15);
-            else drawAe2Inset(g, x + 10, top, 133, 15);
+            if (over) GuiSprite.COMMON_ROW_HOVER.draw(g, x + 10, top, width, 15);
+            else if (active) GuiSprite.COMMON_ROW_SELECTED.draw(g, x + 10, top, width, 15);
+            else drawAe2Inset(g, x + 10, top, width, 15);
             GuiSprite bar = leaf ? (active ? GuiSprite.COMMON_ACCENT_EMERALD : GuiSprite.COMMON_ACCENT_SKY)
                     : (active ? GuiSprite.COMMON_ACCENT_BLUE : GuiSprite.COMMON_ACCENT_GRAY);
             bar.draw(g, x + 10, top, 2, 15);
             drawGuides(g, row, top);
             if (dragging && over) {
                 String drop = placement(row, (int) my - top);
-                if (drop.equals("inside")) GuiSprite.COMMON_OUTLINE.overlayTintedArgb(g, x + 10, top, 133, 15, INK_GOOD);
-                else if (!drop.isEmpty()) GuiSprite.COMMON_ACCENT_BLUE.draw(g, left, top + (drop.equals("before") ? 0 : 13), x + 142 - left, 2);
-                else GuiSprite.COMMON_OUTLINE.overlayTintedArgb(g, x + 10, top, 133, 15, INK_BAD);
+                if (drop.equals("inside")) GuiSprite.COMMON_OUTLINE.overlayTintedArgb(g, x + 10, top, width, 15, INK_GOOD);
+                else if (!drop.isEmpty()) GuiSprite.COMMON_ACCENT_BLUE.draw(g, left, top + (drop.equals("before") ? 0 : 13), x + 9 + width - left, 2);
+                else GuiSprite.COMMON_OUTLINE.overlayTintedArgb(g, x + 10, top, width, 15, INK_BAD);
             }
             String label = title.getString();
-            int avail = x + 140 - left;
+            int avail = x + 7 + width - left;
             if (font.width(label) > avail) label = font.plainSubstrByWidth(label, Math.max(0, avail - font.width("…"))) + "…";
             g.drawString(font, label, left, top + 4, (over || active) ? 0xff102840 : ink, false);
             if (over && !dragging && (!active || font.width(title.getString()) > avail || hasShiftDown())) {
@@ -491,6 +490,7 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
     }
 
     private void select(CompoundTag row) {
+        selectedRow = row;
         selected = row.getInt("index");
         mode = Mode.NODE;
         confirm = false;
@@ -532,13 +532,30 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
                     offset = data.getInt("offset");
                     selected = data.getInt("selected");
                     rows = data.getList("rows", Tag.TAG_COMPOUND);
-                    if (!rows.isEmpty()) {
-                        var current = selection();
-                        var target = current.isEmpty() ? rows.getCompound(0) : current;
-                        if (follow || target.getInt("index") != selected) select(target);
+                    scrollbar.visible = treeSize() > PAGE;
+                    scrollbar.setRange(0, Math.max(0, treeSize() - PAGE), 1);
+                    if (scrollTarget < 0) scrollbar.setCurrentScroll(offset);
+                    if (rows.isEmpty()) selectedRow = new CompoundTag();
+                    else {
+                        for (int index = 0; index < rows.size(); index++) {
+                            var row = rows.getCompound(index);
+                            if (row.getInt("index") != selected) continue;
+                            if (follow || selectedRow.isEmpty() || selectedRow.getInt("index") != selected) select(row);
+                            else selectedRow = row;
+                            break;
+                        }
                     }
                 }
             } catch (com.mojang.brigadier.exceptions.CommandSyntaxException ignored) { return; }
+        }
+        scrollbar.tick();
+        if (ready() && scrollTarget >= 0) {
+            int position = scrollTarget;
+            scrollTarget = -1;
+            if (position != offset) {
+                follow = false;
+                menu.smart(Edit.page(version, selected, position, "", reverse, query, ++requestId));
+            }
         }
         updateControls();
         String pattern = idField.getValue();
@@ -592,11 +609,10 @@ public class SmartFilterPanel extends SmartFilterSamplePanel {
         GuiSprite.COMMON_SEPARATOR_V.draw(g, x + 147, y + 30, 2, 152);
         drawEditor(g);
         centered(g, 70, 34, 75, text("conditions", data.getInt("leaves")), INK_MUTED, false);
-        inset(g, 31, 166, 91, 16);
-        centered(g, 31, 170, 91,
-                Component.literal((1 + offset / PAGE) + "/" + Math.max(1, (treeSize() + PAGE - 1) / PAGE) + " · ")
-                        .append(text("nodes", data.getInt("total"))),
-                ink, false);
+        inset(g, 8, 166, 137, 16);
+        var summary = text("nodes", data.getInt("total")).copy();
+        if (scrollbar.visible) summary.append(" · ").append(text("treeRows", offset + 1, offset + rows.size()));
+        centered(g, 8, 170, 137, summary, ink, false);
 
         rule(g, 8, 185, panelWidth - 16);
         inset(g, 8, 189, 270, 16);

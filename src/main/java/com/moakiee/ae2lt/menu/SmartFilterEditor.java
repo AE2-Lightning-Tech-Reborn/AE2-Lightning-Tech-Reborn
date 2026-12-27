@@ -5,6 +5,7 @@ import com.moakiee.ae2lt.item.*;
 import com.moakiee.ae2lt.item.OverloadedFilterComponentItem.Rules;
 import com.moakiee.ae2lt.item.SmartFilterTree.Node;
 import com.moakiee.ae2lt.registry.ModDataComponents;
+import com.moakiee.ae2lt.registry.ModItems;
 import java.util.*;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.*;
@@ -32,6 +33,23 @@ public final class SmartFilterEditor {
                                      String field, String op, String value) {
             return new Edit(revision, action, index, 0, kind, keyType, field, op, value, false);
         }
+
+        private boolean validChange() {
+            if (reverse || offset != 0 && !action.equals("move")) return false;
+            boolean nodeOnly = keyType.isEmpty() && field.isEmpty() && op.isEmpty() && value.isEmpty();
+            return switch (action) {
+                case "add", "replace" -> switch (kind) {
+                    case "id" -> !keyType.isBlank() && !field.isBlank() && op.isEmpty() && value.isEmpty();
+                    case "nbt" -> keyType.isEmpty() && !field.isBlank() && SmartFilterItem.NBT_OPERATORS.contains(op)
+                            && (value.isEmpty() || !op.equals("exists") && !op.equals("missing"));
+                    default -> nodeOnly && SmartFilterTree.isLogic(kind);
+                };
+                case "wrap" -> nodeOnly && SmartFilterTree.isLogic(kind);
+                case "unwrap", "remove" -> nodeOnly && kind.isEmpty();
+                case "move" -> nodeOnly && (kind.equals("inside") || kind.equals("before") || kind.equals("after"));
+                default -> false;
+            };
+        }
     }
 
     public interface View {
@@ -56,14 +74,18 @@ public final class SmartFilterEditor {
 
     SmartFilterEditor() {}
 
-    static boolean valid(Edit e, int revision) {
-        return e != null && e.action != null && e.revision == revision
+    static boolean valid(Edit e, int revision, ItemStack target) {
+        return target.is(ModItems.SMART_FILTER.get()) && target.getCount() == 1
+                && e != null && e.action != null && e.action.length() <= 7 && e.revision == revision
                 && e.index >= 0 && e.index <= SmartFilterTree.MAX_NODES
                 && e.offset >= 0 && e.offset <= SmartFilterTree.MAX_NODES
                 && e.keyType != null && e.keyType.length() <= 160
                 && e.kind != null && e.kind.length() <= 16
                 && e.field != null && e.field.length() <= 160 && e.op != null && e.op.length() <= 16
-                && e.value != null && e.value.length() <= 192;
+                && e.value != null && e.value.length() <= 192
+                && (!e.action.equals("page") || e.keyType.isEmpty() && e.value.isEmpty()
+                && (e.kind.isEmpty() || e.kind.equals("focus") || e.kind.equals("follow") || e.kind.equals("fold"))
+                && !e.op.isEmpty() && e.op.length() <= 10 && e.op.chars().allMatch(Character::isDigit));
     }
 
     private void load(ItemStack cell, HolderLookup.Provider access) {
@@ -164,8 +186,11 @@ public final class SmartFilterEditor {
             search = null;
         }
         index(e.field.toLowerCase(Locale.ROOT), e.reverse);
-        int offset = e.kind.isEmpty() ? e.offset : Math.max(0, visible.indexOf(selected));
-        offset = Math.min(offset, Math.max(0, visible.size() - 1)) / PAGE_SIZE * PAGE_SIZE;
+        int offset = Math.min(e.offset, Math.max(0, visible.size() - PAGE_SIZE));
+        if (!e.kind.isEmpty()) {
+            int position = visible.indexOf(selected);
+            if (position >= 0) offset = Math.clamp(offset, position - PAGE_SIZE + 1, position);
+        }
         out.putInt("offset", offset);
         out.putInt("selected", target);
         out.putInt("matches", visible.size());
@@ -193,7 +218,6 @@ public final class SmartFilterEditor {
 
     private static Node leaf(Edit edit) {
         var node = new Node(edit.kind);
-        if (edit.field.isBlank()) throw new IllegalArgumentException();
         node.row.putString("field", edit.field);
         switch (edit.kind) {
             case "id" -> {
@@ -203,7 +227,6 @@ public final class SmartFilterEditor {
                 node.row.putString("keyType", type.getId().toString());
             }
             case "nbt" -> {
-                if (!SmartFilterItem.NBT_OPERATORS.contains(edit.op)) throw new IllegalArgumentException();
                 node.row.putBoolean("keyNbt", true);
                 node.row.putString("op", edit.op);
                 node.row.putString("value", edit.value);
@@ -218,7 +241,6 @@ public final class SmartFilterEditor {
         var target = draft.nodes.get(edit.offset);
         if (target.index >= node.index && target.index < node.end) return null;
         boolean inside = edit.kind.equals("inside");
-        if (!inside && !edit.kind.equals("before") && !edit.kind.equals("after")) return null;
         var destination = inside ? target : target.parent;
         if (destination == null || !destination.acceptsChild()) return null;
         node.parent.children.remove(node);
@@ -269,6 +291,7 @@ public final class SmartFilterEditor {
     }
 
     boolean change(Edit e, ItemStack cell, HolderLookup.Provider access) {
+        if (!e.validChange()) return false;
         try {
             var draft = SmartFilterTree.read(SmartFilterItem.document(cell));
             if (e.index >= draft.nodes.size()) return false;

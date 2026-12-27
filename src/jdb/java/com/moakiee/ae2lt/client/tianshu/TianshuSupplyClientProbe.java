@@ -340,7 +340,7 @@ public final class TianshuSupplyClientProbe {
                     if (!runtime.getIngredientListOverlay().isListDisplayed()) throw new AssertionError("no JEI overlay on filter tree");
                     var sword = new ItemStack(net.minecraft.world.item.Items.IRON_SWORD);
                     sword.setDamageValue(12);
-                    var ingredient = runtime.getIngredientManager().createTypedIngredient(sword).orElseThrow();
+                    var ingredient = runtime.getIngredientManager().createTypedIngredient(sword, false).orElseThrow();
                     var handler = runtime.getScreenHelper().getGhostIngredientHandlers(tree).stream()
                             .filter(entry -> !entry.getTargetsTyped(tree, ingredient, false).isEmpty()).findFirst().orElseThrow();
                     var target = handler.getTargetsTyped(tree, ingredient, true).getFirst();
@@ -374,6 +374,41 @@ public final class TianshuSupplyClientProbe {
                     if (!row.getString("field").equals("components.minecraft:damage") || !row.getString("op").equals("number")
                             || !row.getString("value").equals("12")) throw new AssertionError("NBT lookup " + row);
                     shot(mc, "smart-path");
+                    server.execute(() -> {
+                        var menu = (SmartFilterMenu) server.getPlayerList().getPlayer(id).containerMenu;
+                        for (String item : java.util.List.of("paper", "stick", "clay", "quartz", "gold_ingot", "coal", "emerald", "diamond", "iron_sword")) {
+                            menu.smart(SmartFilterEditor.Edit.condition(menu.revision(), "add", 1, "id",
+                                    appeng.api.stacks.AEKeyType.items().getId().toString(), "minecraft:" + item, "", ""));
+                        }
+                    });
+                }
+                case 78 -> {
+                    var tree = (SmartFilterPanel.Hand) mc.screen;
+                    if (net.minecraft.nbt.TagParser.parseTag(tree.getMenu().page()).getInt("offset") != 6)
+                        throw new AssertionError("scroll to inserted row " + tree.getMenu().page());
+                    var draft = tree.children().stream().filter(appeng.client.gui.widgets.AETextField.class::isInstance)
+                            .map(appeng.client.gui.widgets.AETextField.class::cast).filter(box -> box.visible && box.getY() > tree.y + 40)
+                            .findFirst().orElseThrow();
+                    draft.setValue("minecraft:*_sword");
+                    tree.mouseScrolled(tree.x + 60, tree.y + 95, 0, 1);
+                }
+                case 79 -> {
+                    var tree = (SmartFilterPanel.Hand) mc.screen;
+                    if (net.minecraft.nbt.TagParser.parseTag(tree.getMenu().page()).getInt("offset") != 5)
+                        throw new AssertionError("wheel must scroll exactly one row " + tree.getMenu().page());
+                    shot(mc, "smart-scroll");
+                    tree.mouseClicked(tree.x + 140, tree.y + 137, 0);
+                    tree.mouseDragged(tree.x + 140, tree.y + 50, 0, 0, -87);
+                    tree.mouseReleased(tree.x + 140, tree.y + 50, 0);
+                }
+                case 80 -> {
+                    var tree = (SmartFilterPanel.Hand) mc.screen;
+                    var window = net.minecraft.nbt.TagParser.parseTag(tree.getMenu().page());
+                    if (window.getInt("offset") != 0 || window.getInt("selected") != 12
+                            || tree.children().stream().filter(appeng.client.gui.widgets.AETextField.class::isInstance)
+                            .map(appeng.client.gui.widgets.AETextField.class::cast).noneMatch(box -> box.visible && box.getValue().equals("minecraft:*_sword")))
+                        throw new AssertionError("scroll thumb and draft retention " + window);
+                    shot(mc, "smart-scroll-top");
                     System.out.println("SMART_FILTER_CLIENT_PASS");
                     phase = -1;
                     if (!Boolean.getBoolean("ae2lt.keepFilterOpen")) {

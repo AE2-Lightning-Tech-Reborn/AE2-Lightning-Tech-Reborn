@@ -223,6 +223,18 @@ public final class TianshuCraftingGameTests {
             menu.setCellConfigRow(18);
             menu.setFilter(marks.get(54).index, new ItemStack(Items.GOLD_INGOT));
             menu.setFilter(marks.get(0).index, new ItemStack(Items.DIRT));
+            var proxy = ((appeng.menu.slot.FakeSlot) marks.getFirst()).getInventory();
+            var before = cellStack.copy();
+            for (int index : new int[] { -1, proxy.size(), Integer.MAX_VALUE }) {
+                require(proxy.getStackInSlot(index).isEmpty() && proxy.getSlotLimit(index) == 0
+                        && !proxy.isItemValid(index, new ItemStack(Items.PAPER)), "out-of-range mark must be unavailable");
+                proxy.setItemDirect(index, new ItemStack(Items.PAPER));
+            }
+            proxy.setItemDirect(0, new ItemStack(Items.PAPER));
+            menu.setFilter(-1, new ItemStack(Items.PAPER));
+            menu.setFilter(menu.slots.size(), new ItemStack(Items.PAPER));
+            menu.setFilter(slot(menu, Ae2ltSlotSemantics.TIANSHU_CELL, 0).index, new ItemStack(Items.PAPER));
+            require(ItemStack.matches(before, menu.getCell()), "hidden, out-of-range and non-ghost writes are ignored");
             require(AEItemKey.of(Items.DIAMOND).equals(cell.getConfigInventory(cellStack).getKey(0))
                     && AEItemKey.of(Items.GOLD_INGOT).equals(cell.getConfigInventory(cellStack).getKey(54)),
                     "last page must preserve other marks and reject stale-page writes");
@@ -434,6 +446,61 @@ public final class TianshuCraftingGameTests {
     }
 
     @GameTest(template = "workstation_test", timeoutTicks = 100)
+    public static void smartComponentScope(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var player = player(level, "FilterScope");
+        var filter = new ItemStack(ModItems.SMART_FILTER.get());
+        filter.set(DataComponents.CUSTOM_NAME, Component.literal("Filter A"));
+        var component = com.moakiee.ae2lt.registry.ModDataComponents.SMART_FILTER.get();
+        var original = filter.copy();
+        player.getInventory().setItem(0, filter);
+        var hand = new SmartFilterMenu(8, player.getInventory(), new SmartFilterMenu.Host(
+                ModItems.SMART_FILTER.get(), player, MenuLocators.forInventorySlot(0)));
+        player.containerMenu = hand;
+        hand.smart(Edit.page(hand.revision(), 0, 0, "", false, "", 1));
+        require(ItemStack.matches(filter, original), "requesting rows is read only");
+        hand.smart(Edit.condition(hand.revision(), "add", 0, "nbt", "", "components.minecraft:damage", "number", "12"));
+        var withoutRules = filter.copy();
+        withoutRules.remove(component);
+        require(filter.has(component) && ItemStack.matches(withoutRules, original) && player.getInventory().getItem(0) == filter,
+                "hand edits only update smart_filter in place");
+        var replacement = original.copy();
+        player.getInventory().setItem(0, replacement);
+        hand.smart(Edit.node(hand.revision(), "add", 0, "and"));
+        require(ItemStack.matches(replacement, original), "hand edit stays bound to the original filter");
+        hand.removed(player);
+        player.containerMenu = player.inventoryMenu;
+        var host = new TestHost(level, helper.absolutePos(BlockPos.ZERO));
+        var terminal = menu(player, host);
+        terminal.setWorkPage(TianshuWorkPage.STONECUTTING);
+        slot(terminal, Ae2ltSlotSemantics.TIANSHU_STONECUTTING, 0).set(new ItemStack(Items.STONE, 3));
+        terminal.setWorkPage(TianshuWorkPage.CELL);
+        slot(terminal, Ae2ltSlotSemantics.TIANSHU_CELL, 0).set(original.copy());
+        terminal.broadcastChanges();
+        var previous = host.workstations.read();
+        int revision = terminal.smartRevision;
+        terminal.smart(Edit.condition(revision, "add", 0, "id", AEKeyType.items().getId().toString(), "minecraft:paper", "", "extra"));
+        require(terminal.smartRevision == revision && previous.equals(host.workstations.read()), "noncanonical edit is rejected");
+        terminal.smart(Edit.node(revision, "add", 0, "or"));
+        var after = host.workstations.read();
+        previous.getCompound("cellWorkbench").remove("cell");
+        after.getCompound("cellWorkbench").remove("cell");
+        withoutRules = terminal.getCell().copy();
+        withoutRules.remove(component);
+        require(terminal.getCell().has(component) && ItemStack.matches(original, withoutRules) && previous.equals(after),
+                "terminal edit preserves other components, workstations and quantities");
+        var observer = player(level, "FilterView");
+        var other = menu(observer, host);
+        require(ItemStack.matches(terminal.getCell(), other.getCell()), "shared host retains the edited filter");
+        other.removed(observer);
+        observer.containerMenu = observer.inventoryMenu;
+        terminal.removed(player);
+        player.containerMenu = player.inventoryMenu;
+        passed("smart edits only affect the active smart_filter component");
+        helper.succeed();
+    }
+
+    @GameTest(template = "workstation_test", timeoutTicks = 100)
     public static void smartAndExperience(GameTestHelper helper) {
         var level = helper.getLevel();
         var reg = level.registryAccess();
@@ -461,8 +528,18 @@ public final class TianshuCraftingGameTests {
         var saved = ItemStack.parseOptional(reg, (net.minecraft.nbt.CompoundTag)menu.getCell().save(reg));
         require(component.compile(saved,reg).matcher().test(xp), "saved filter");
         int revision = menu.smartRevision;
-        menu.smart(Edit.page(revision,0,63,"",false,"",1));
-        require(menu.page().contains("index:64") && !menu.page().contains("index:62"), "only requested page");
+        for (int start : new int[]{0, 1, 2, 59, 60, 61, 63}) {
+            menu.smart(Edit.page(revision, 0, start, "", false, "", start + 1));
+            var window = parseTag(menu.page());
+            int first = Math.min(start, 61);
+            var rows = window.getList("rows", 10);
+            require(window.getInt("offset") == first && rows.size() == 7 && rows.getCompound(0).getInt("index") == first
+                    && rows.getCompound(6).getInt("index") == first + 6, "tree scrolls by rows and clamps to the last full window");
+        }
+        menu.smart(Edit.page(revision, 62, 60, "focus", false, "", 80));
+        require(parseTag(menu.page()).getInt("offset") == 60, "visible selection keeps scroll position");
+        menu.smart(Edit.page(revision, 45, 1, "focus", false, "", 81));
+        require(parseTag(menu.page()).getInt("offset") == 39, "off-screen selection scrolls only enough to reveal it");
         menu.smart(Edit.node(revision,"remove",66,""));
         menu.smart(Edit.node(revision,"remove",66,""));
         require(component.compile(menu.getCell(),reg).matcher().test(xp), "replayed delete ignored");

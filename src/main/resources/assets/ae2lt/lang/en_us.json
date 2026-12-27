@@ -2773,6 +2773,7 @@
   "ae2lt.panel.smart": "Smart filter",
   "ae2lt.panel.combine": "Combine conditions",
   "ae2lt.panel.treeLevel": "Depth %s",
+  "ae2lt.panel.treeRows": "Rows %s–%s",
   "ae2lt.panel.dragNode": "Drag to move",
   "ae2lt.panel.dragTip": "Drop in a group or on a row edge to reorder.",
   "ae2lt.panel.dragCancel": "Cannot drop here. Release to cancel.",

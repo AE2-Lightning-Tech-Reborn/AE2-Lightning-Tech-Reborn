@@ -2773,6 +2773,7 @@
   "ae2lt.panel.smart": "智能过载过滤元件",
   "ae2lt.panel.combine": "组合条件",
   "ae2lt.panel.treeLevel": "第 %s 层",
+  "ae2lt.panel.treeRows": "第 %s–%s 行",
   "ae2lt.panel.dragNode": "拖动可调整",
   "ae2lt.panel.dragTip": "拖到分组内，或拖到行边缘排序",
   "ae2lt.panel.dragCancel": "此处不能放置，松开取消",
