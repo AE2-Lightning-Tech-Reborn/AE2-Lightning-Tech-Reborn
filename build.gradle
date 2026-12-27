@@ -559,6 +559,8 @@ if (providers.gradleProperty('ae2ltWirelessGameTestsOnly').getOrElse('false').to
 }
 if (providers.gradleProperty('ae2ltCellWorkbenchGameTestsOnly').getOrElse('false').toBoolean()) {
     sourceSets.jdb.java.setIncludes(['com/moakiee/ae2lt/debug/TianshuCraftingGameTests.java',
+                                   'com/moakiee/ae2lt/debug/SupplyActionGameTests.java',
+                                   'com/moakiee/ae2lt/debug/SupplyFluidGameTests.java',
                                    'com/moakiee/ae2lt/debug/TianshuWorkCraftingGameTests.java',
                                    'com/moakiee/ae2lt/debug/TianshuCellScrollFixture.java',
                                    'com/moakiee/ae2lt/debug/TianshuWirelessGameTestChecks.java'])

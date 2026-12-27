@@ -1,6 +1,9 @@
 package com.moakiee.ae2lt.client.tianshu;
 
 import appeng.api.parts.PartHelper;
+import appeng.api.stacks.AEFluidKey;
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.GenericStack;
 import appeng.api.util.AEColor;
 import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEParts;
@@ -11,14 +14,23 @@ import com.moakiee.ae2lt.logic.VacuumCollector;
 import com.moakiee.ae2lt.logic.VacuumArea;
 import com.moakiee.ae2lt.logic.tianshu.terminal.ExperienceBalance;
 import com.moakiee.ae2lt.logic.tianshu.terminal.PersonalSupply;
+import com.moakiee.ae2lt.item.OverloadedFilterComponentItem;
+import com.moakiee.ae2lt.registry.ModDataComponents;
 import com.moakiee.ae2lt.registry.ModItems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.nbt.TagParser;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.level.material.Fluids;
 import appeng.menu.SlotSemantics;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -35,7 +47,7 @@ public final class TianshuSupplyClientProbe {
         if ((!filterOnly && !Boolean.getBoolean("ae2lt.supplyProbe")) || phase<0) return;
         var mc=Minecraft.getInstance();
         if (!mc.gameDirectory.toPath().toAbsolutePath().normalize().endsWith("tianshu-supply-client")) return;
-        if (++ticks>2400) { mc.stop(); return; }
+        if (++ticks>3000) { mc.stop(); return; }
         mc.getToasts().clear();
         if (ticks%25!=0 || mc.player==null || mc.getSingleplayerServer()==null) return;
         var server=mc.getSingleplayerServer();
@@ -130,13 +142,29 @@ public final class TianshuSupplyClientProbe {
                 case 6 -> {
                     var screen=(TianshuCraftingTermScreen<?>)mc.screen;
                     if (!screen.getMenu().supplyState.isEmpty()) throw new AssertionError("XP still subscribed");
-                    click(mc,"自动补货");
+                    mc.pushGuiLayer(new SupplyPanel(screen.getMenu(), AEFluidKey.of(Fluids.WATER)));
+                    phase = 122;
+                }
+                case 122 -> {
+                    var panel = (SupplyPanel) mc.screen;
+                    var state = TagParser.parseTag(((TianshuCraftingTermMenu) mc.player.containerMenu).supplyState);
+                    if (state.getInt("index") != PersonalSupply.NEW_RULE_PAGE || !AEFluidKey.of(Fluids.WATER).equals(panel.sample))
+                        throw new AssertionError("explicit ME sample did not open a new rule " + state);
+                    requireActive(mc, "确认创建", true);
+                    panel.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE, 0, 0);
+                    phase = 7;
                 }
                 case 7 -> {
+                    checkSupplyLayout(mc);
+                    requireActive(mc, "新增规则", true);
+                    if (((SupplyPanel) mc.screen).sample != null) throw new AssertionError("Esc kept the ME sample");
                     shot(mc,"inventory");
                     click(mc,"经验");
                 }
                 case 8 -> {
+                    checkSupplyLayout(mc);
+                    if (((SupplyPanel) mc.screen).acceptsMark(new ItemStack(Items.STONE)))
+                        throw new AssertionError("ghost target on XP page");
                     shot(mc,"settings");
                     click(mc,"补入");
                     click(mc,"保存");
@@ -159,7 +187,7 @@ public final class TianshuSupplyClientProbe {
                     var menu=(TianshuCraftingTermMenu)mc.player.containerMenu;
                     if (net.minecraft.nbt.TagParser.parseTag(menu.supplyState).getInt("flags")!=0)
                         throw new AssertionError("XP settings round trip");
-                    click(mc,"物品");
+                    click(mc,"物资");
                 }
                 case 13 -> {
                     if (!filterOnly) {
@@ -444,10 +472,29 @@ public final class TianshuSupplyClientProbe {
                     var p = server.getPlayerList().getPlayer(id);
                     p.getInventory().getItem(0).remove(appeng.api.ids.AEComponents.WIRELESS_LINK_TARGET);
                     p.getInventory().setItem(9, new ItemStack(net.minecraft.world.item.Items.ARROW, 6));
+                    p.getInventory().setItem(10, new ItemStack(Items.WATER_BUCKET));
+                    var filter = new ItemStack(ModItems.OVERLOADED_FILTER_COMPONENT.get());
+                    ((OverloadedFilterComponentItem) filter.getItem()).getConfigInventory(filter)
+                            .setStack(0, new GenericStack(AEItemKey.of(Items.ARROW), 1));
+                    p.getInventory().setItem(11, filter);
+                    var smart = new ItemStack(ModItems.SMART_FILTER.get());
+                    smart.set(ModDataComponents.SMART_FILTER, CustomData.of(smartArrowFilter()));
+                    p.getInventory().setItem(12, smart);
+                    p.getInventory().setItem(13, new ItemStack(ModItems.OVERLOADED_FILTER_COMPONENT.get()));
                     p.inventoryMenu.broadcastChanges();
                     ModItems.TIANSHU_WIRELESS_CRAFTING_TERMINAL.get().open(p, MenuLocators.forInventorySlot(0), false);
                 });
-                case 91 -> click(mc, "自动补货");
+                case 91 -> {
+                    var menu = (TianshuCraftingTermMenu) mc.player.containerMenu;
+                    var original = menu.getCarried();
+                    try {
+                        menu.setCarried(new ItemStack(Items.STONE));
+                        click(mc, "自动补货");
+                        if (((SupplyPanel) mc.screen).sample != null) throw new AssertionError("automatic cursor sample");
+                    } finally {
+                        menu.setCarried(original);
+                    }
+                }
                 case 92 -> {
                     var panel = (SupplyPanel) mc.screen;
                     var menu = (TianshuCraftingTermMenu) mc.player.containerMenu;
@@ -458,16 +505,243 @@ public final class TianshuSupplyClientProbe {
                                 .map(PanelButton.class::cast).filter(b -> b.getMessage().getString().equals(text)).findFirst().orElseThrow();
                         if (button.active) throw new AssertionError("offline button " + text);
                     }
-                    panel.mouseClicked(panel.x + 16, panel.y + 39, 0);
-                    click(mc, "保存样品");
+                    checkSupplyLayout(mc);
+                    if (panel.acceptsMark(new ItemStack(Items.STONE))) throw new AssertionError("ghost on empty list");
+                    var original = menu.getCarried();
+                    try {
+                        menu.setCarried(new ItemStack(Items.STONE));
+                        openNewRule(mc);
+                    } finally {
+                        menu.setCarried(original);
+                    }
+                    phase = 114;
+                }
+                case 114 -> {
+                    var panel = checkNewRule(mc, 0);
+                    shot(mc, "supplyNew");
+                    var menu = (TianshuCraftingTermMenu) mc.player.containerMenu;
+                    var original = menu.getCarried();
+                    try {
+                        menu.setCarried(new ItemStack(Items.STONE));
+                        clickMarker(panel, 0);
+                        if (!AEItemKey.of(Items.STONE).equals(panel.sample)) throw new AssertionError("manual cursor sample");
+                        clickMarker(panel, 1);
+                        requireActive(mc, "确认创建", false);
+                    } finally {
+                        menu.setCarried(original);
+                    }
+                    dragMask(panel, 9, 9, 0);
+                    if (panel.sample != null) throw new AssertionError("slot paint marked a sample");
+                    clickMarker(panel, 0);
+                    dragMask(panel, 9, 9, 0);
+                    if (!AEItemKey.of(Items.ARROW).equals(panel.sample)) throw new AssertionError("sample picker");
+                    click(mc, "清空");
+                    requireActive(mc, "确认创建", false);
+                    dragMask(panel, 9, 12, 0);
+                    dragMask(panel, 12, 10, 1);
+                    confirmNewRule(mc);
+                    phase = 93;
                 }
                 case 93 -> {
-                    var menu = (TianshuCraftingTermMenu) mc.player.containerMenu;
-                    var state = net.minecraft.nbt.TagParser.parseTag(menu.supplyState);
-                    if (!state.getString("name").equals("minecraft:arrow") || state.getInt("count") != 6)
+                    var state = supplyRow(mc, 0, "minecraft:arrow");
+                    if (state.getInt("count") != 6
+                            || state.getCompound("rule").getLong("mask") != 1L << 9
+                            || state.getList("rows", Tag.TAG_COMPOUND).size() != 1
+                            || mc.player.getInventory().getItem(9).getCount() != 6)
                         throw new AssertionError("offline sample " + state);
                     shot(mc, "offlineItems");
+                    var panel = (SupplyPanel) mc.screen;
+                    markSlot(panel, 10);
+                    click(mc, "清空");
+                    thresholds(panel, "99", "1", "2");
+                    requireActive(mc, "替换标记", false);
+                    openNewRule(mc);
+                    phase = 115;
+                }
+                case 115 -> {
+                    var panel = checkNewRule(mc, 1);
+                    markSlot(panel, 10);
+                    click(mc, "流体");
+                    click(mc, "副手");
+                    click(mc, "合计");
+                    thresholds(panel, "1", "2", "3");
+                    requireActive(mc, "确认创建", true);
+                    click(mc, "取消");
+                }
+                case 116 -> {
+                    var state = supplyRow(mc, 0, "minecraft:arrow");
+                    var rule = state.getCompound("rule");
+                    if (state.getInt("size") != 1 || rule.getInt("low") != 32 || rule.getInt("target") != 64
+                            || rule.getInt("high") != 64 || rule.getLong("mask") != 1L << 9 || rule.getInt("flags") != 17)
+                        throw new AssertionError("cancel mutated the original rule " + state);
+                    requireActive(mc, "保存规则", true);
+                    openNewRule(mc);
+                }
+                case 117 -> {
+                    var panel = checkNewRule(mc, 1);
+                    markSlot(panel, 10);
+                    click(mc, "流体");
+                    click(mc, "副手");
+                    dragMask(panel, 10, 10, 0);
+                    click(mc, "合计");
+                    requireActive(mc, "下单", false);
+                    thresholds(panel, "1000", "1000", "1000000001");
+                    requireActive(mc, "确认创建", false);
+                    thresholds(panel, "1000", "1000", "1000000000");
+                    int width = panel.width, height = panel.height;
+                    panel.resize(mc, 320, 240);
+                    checkSupplyLayout(mc);
+                    panel.resize(mc, width, height);
+                    checkSupplyLayout(mc);
+                    confirmNewRule(mc);
+                    phase = 100;
+                }
+                case 100 -> {
+                    var state = supplyRow(mc, 1, "minecraft:water");
+                    var rule = state.getCompound("rule");
+                    if (!state.getBoolean("fluid") || state.getLong("count") != 1000 || rule.getInt("flags") != 81
+                            || rule.getLong("mask") != ((1L << 40) | (1L << 10)) || rule.getInt("high") != 1_000_000_000
+                            || !mc.player.getInventory().getItem(10).is(Items.WATER_BUCKET))
+                        throw new AssertionError("container sample or per-slot mask " + state);
+                    shot(mc, "supplyFluid");
+                    openNewRule(mc);
+                    phase = 118;
+                }
+                case 118 -> {
+                    var panel = checkNewRule(mc, 2);
+                    markSlot(panel, 13);
+                    requireActive(mc, "确认创建", false);
+                    markSlot(panel, 11);
+                    requireActive(mc, "模糊", false);
+                    requireActive(mc, "下单", false);
+                    click(mc, "存回");
+                    click(mc, "补入");
+                    thresholds(panel, "0", "0", "0");
+                    confirmNewRule(mc);
+                    phase = 101;
+                }
+                case 101 -> {
+                    var state = supplyRow(mc, 2, ModItems.OVERLOADED_FILTER_COMPONENT.getId().toString());
+                    var stack = mc.player.getInventory().getItem(11);
+                    if (!state.getBoolean("filter") || state.getCompound("rule").getInt("flags") != 18
+                            || !stack.is(ModItems.OVERLOADED_FILTER_COMPONENT.get())
+                            || !AEItemKey.of(Items.ARROW).equals(((OverloadedFilterComponentItem) stack.getItem()).getConfigInventory(stack).getKey(0)))
+                        throw new AssertionError("ordinary filter snapshot " + state);
+                    openNewRule(mc);
+                    phase = 119;
+                }
+                case 119 -> {
+                    var panel = checkNewRule(mc, 3);
+                    clickMarker(panel, 0);
+                    dragMask(panel, 12, 12, 0);
+                    requireActive(mc, "模糊", false);
+                    confirmNewRule(mc);
+                    phase = 102;
+                }
+                case 102 -> {
+                    var state = supplyRow(mc, 3, ModItems.SMART_FILTER.getId().toString());
+                    var stack = mc.player.getInventory().getItem(12);
+                    if (!state.getBoolean("filter") || state.getCompound("rule").getInt("flags") != 17
+                            || state.getCompound("rule").getLong("mask") != SupplySlots.BAG || !stack.is(ModItems.SMART_FILTER.get())
+                            || !com.moakiee.ae2lt.item.SmartFilterItem.document(stack).equals(smartArrowFilter()))
+                        throw new AssertionError("smart filter snapshot " + state);
+                    shot(mc, "supplyFilters");
+                    openNewRule(mc);
+                    phase = 120;
+                }
+                case 120 -> {
+                    var panel = checkNewRule(mc, 4);
+                    if (panel.acceptsMark(mc.player.getInventory().getItem(12))) throw new AssertionError("JEI cannot snapshot components");
+                    var sword = new ItemStack(Items.IRON_SWORD);
+                    sword.setDamageValue(12);
+                    if (net.neoforged.fml.ModList.get().isLoaded("jei")) JeiSample.dropSupply(panel, sword);
+                    else panel.mark(sword);
+                    if (!AEItemKey.of(Items.IRON_SWORD).equals(panel.sample)) throw new AssertionError("JEI base ID");
+                    click(mc, "全选");
+                    click(mc, "模糊");
+                    click(mc, "存回");
+                    click(mc, "补入");
+                    thresholds(panel, "0", "0", "65537");
+                    requireActive(mc, "确认创建", false);
+                    thresholds(panel, "0", "0", "65536");
+                    confirmNewRule(mc);
+                    phase = 103;
+                }
+                case 103 -> {
+                    var rule = supplyRow(mc, 4, "minecraft:iron_sword").getCompound("rule");
+                    if (rule.getInt("flags") != 50 || rule.getLong("mask") != (1L << 41) - 1 || rule.getInt("high") != 65536)
+                        throw new AssertionError("JEI item, fuzzy or full mask " + rule);
+                    openNewRule(mc);
+                    phase = 121;
+                }
+                case 121 -> {
+                    var panel = checkNewRule(mc, 5);
+                    panel.mark(GenericStack.wrapInItemStack(AEFluidKey.of(Fluids.LAVA), 1));
+                    click(mc, "快捷栏");
+                    confirmNewRule(mc);
+                    phase = 104;
+                }
+                case 104 -> {
+                    var state = supplyRow(mc, 5, "minecraft:lava");
+                    if (!state.getBoolean("fluid") || state.getCompound("rule").getLong("mask") != 511L
+                            || state.getCompound("rule").getInt("flags") != 17 || state.getCompound("rule").getInt("target") != 1000)
+                        throw new AssertionError("JEI fluid or hotbar " + state);
+                    checkSupplyLayout(mc);
+                    shot(mc, "supplyList");
+                    click(mc, "↑");
+                }
+                case 105 -> {
+                    supplyRow(mc, 4, "minecraft:lava");
+                    click(mc, "↓");
+                }
+                case 106 -> {
+                    supplyRow(mc, 5, "minecraft:lava");
+                    var panel = (SupplyPanel) mc.screen;
+                    markSlot(panel, 9);
+                    click(mc, "副手");
+                    requireActive(mc, "新增规则", true);
+                    requireActive(mc, "替换标记", true);
+                    click(mc, "替换标记");
+                }
+                case 107 -> {
+                    var state = supplyRow(mc, 5, "minecraft:arrow");
+                    if (state.getInt("size") != 6 || state.getBoolean("fluid") || state.getCompound("rule").getLong("mask") != 1L << 40)
+                        throw new AssertionError("replace with duplicate " + state);
+                    click(mc, "停用");
+                }
+                case 108 -> {
+                    var state = supplyRow(mc, 5, "minecraft:arrow");
+                    if ((state.getCompound("rule").getInt("flags") & 16) != 0) throw new AssertionError("rule toggle");
+                    var panel = (SupplyPanel) mc.screen;
+                    markSlot(panel, 10);
+                    requireActive(mc, "替换标记", true);
+                    if (!panel.mouseScrolled(panel.x + 36, panel.y + 58, 0, 1)) throw new AssertionError("list scroll");
+                    panel.mouseClicked(panel.x + 36, panel.y + 58, 0);
+                    panel.mouseReleased(panel.x + 36, panel.y + 58, 0);
+                }
+                case 109 -> {
+                    var state = supplyRow(mc, 0, "minecraft:arrow");
+                    if (state.getCompound("rule").getLong("mask") != 1L << 9 || state.getLong("count") != 6)
+                        throw new AssertionError("independent rule masks " + state);
+                    requireActive(mc, "保存规则", true);
+                    click(mc, "常规补货 · 关");
+                }
+                case 110 -> {
+                    var state = supplyRow(mc, 0, "minecraft:arrow");
+                    if (!state.getBoolean("regular") || !state.getBoolean("configured")) throw new AssertionError("regular switch");
+                    click(mc, "配置补货 · 开");
+                }
+                case 111 -> {
+                    if (supplyRow(mc, 0, "minecraft:arrow").getBoolean("configured")) throw new AssertionError("rules switch");
                     click(mc, "经验");
+                }
+                case 112 -> click(mc, "经验管理 · 开");
+                case 113 -> {
+                    var state = TagParser.parseTag(((TianshuCraftingTermMenu) mc.player.containerMenu).supplyState);
+                    if (state.getBoolean("experience") || !state.getBoolean("regular") || state.getBoolean("configured"))
+                        throw new AssertionError("independent mode switches " + state);
+                    click(mc, "经验管理 · 关");
+                    phase = 94;
                 }
                 case 94 -> {
                     click(mc, "补入");
@@ -496,12 +770,18 @@ public final class TianshuSupplyClientProbe {
                     if (!state.getBoolean("online") || state.getBoolean("active") || state.getInt("flags") != 1
                             || !state.getString("name").equals("minecraft:arrow") || state.getInt("count") != 0)
                         throw new AssertionError("reconnected profile " + state);
-                    click(mc, "合成");
+                    if (!state.getBoolean("regular") || state.getBoolean("configured") || !state.getBoolean("experience")
+                            || state.getCompound("rule").getLong("mask") != 1L << 9)
+                        throw new AssertionError("offline switches and mask did not persist " + state);
+                    dragMask((SupplyPanel) mc.screen, 39, 36, 0);
+                    click(mc, "下单");
                     click(mc, "保存规则");
                 }
                 case 99 -> {
                     var menu = (TianshuCraftingTermMenu) mc.player.containerMenu;
-                    if (net.minecraft.nbt.TagParser.parseTag(menu.supplyState).getCompound("rule").getInt("flags") != 21)
+                    var state = supplyRow(mc, 0, "minecraft:arrow");
+                    var rule = state.getCompound("rule");
+                    if (state.getInt("size") != 6 || rule.getInt("flags") != 21 || rule.getLong("mask") != ((1L << 9) | (15L << 36)))
                         throw new AssertionError("existing rule update without sample " + menu.supplyState);
                     shot(mc, "reconnected");
                     mc.screen.onClose();
@@ -681,8 +961,132 @@ public final class TianshuSupplyClientProbe {
         mc.gameMode.handleInventoryMouseClick(menu.containerId,slot.index,0,ClickType.QUICK_MOVE,mc.player);
     }
 
+    private static CompoundTag smartArrowFilter() {
+        try {
+            return TagParser.parseTag("{version:2,rules:[{kind:or,depth:1b},{kind:id,depth:2b,field:'minecraft:arrow'}]}");
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException invalid) {
+            throw new AssertionError(invalid);
+        }
+    }
+
+    private static CompoundTag supplyRow(Minecraft mc, int index, String name) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        var state = TagParser.parseTag(((TianshuCraftingTermMenu) mc.player.containerMenu).supplyState);
+        var rows = state.getList("rows", Tag.TAG_COMPOUND);
+        var row = rows.getCompound(index);
+        if (((SupplyPanel) mc.screen).sample != null || state.getInt("index") != index
+                || rows.size() != state.getInt("size") || !name.equals(state.getString("name"))
+                || !name.equals(row.getString("name")) || row.getBoolean("fluid") != state.getBoolean("fluid")
+                || row.getBoolean("filter") != state.getBoolean("filter")
+                || row.getInt("flags") != state.getCompound("rule").getInt("flags"))
+            throw new AssertionError("supply list selection " + index + " " + state);
+        return state;
+    }
+
+    private static void openNewRule(Minecraft mc) {
+        requireActive(mc, "新增规则", true);
+        click(mc, "新增规则");
+        var panel = (SupplyPanel) mc.screen;
+        if (panel.sample != null || !panel.getTitle().getString().equals("新建补货规则"))
+            throw new AssertionError("not a blank rule page");
+        requireActive(mc, "确认创建", false);
+        requireActive(mc, "取消", true);
+    }
+
+    private static SupplyPanel checkNewRule(Minecraft mc, int size) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        var panel = (SupplyPanel) mc.screen;
+        var state = TagParser.parseTag(((TianshuCraftingTermMenu) mc.player.containerMenu).supplyState);
+        if (state.getInt("index") != PersonalSupply.NEW_RULE_PAGE || state.contains("rule") || state.getInt("size") != size
+                || state.getList("rows", Tag.TAG_COMPOUND).size() != size || panel.sample != null)
+            throw new AssertionError("wrong new rule page " + state);
+        var values = thresholdFields(panel).stream().map(box -> box.getValue()).toList();
+        if (!values.equals(java.util.List.of("32", "64", "64"))) throw new AssertionError("inherited thresholds " + values);
+        for (var child : panel.children()) {
+            if (child instanceof PanelButton button && button.visible && java.util.List.of("保存规则", "新增规则", "替换标记",
+                    "停用", "启用", "删除", "↑", "↓", "经验", "执行一次", "流体").contains(button.getMessage().getString()))
+                throw new AssertionError("existing rule control on creation page " + button.getMessage().getString());
+        }
+        checkSupplyLayout(mc);
+        requireActive(mc, "合计", true);
+        requireActive(mc, "确认创建", false);
+        return panel;
+    }
+
+    private static void confirmNewRule(Minecraft mc) {
+        requireActive(mc, "确认创建", true);
+        click(mc, "确认创建");
+        requireActive(mc, "确认创建", false);
+    }
+
+    private static void clickMarker(SupplyPanel panel, int button) {
+        var target = panel.target();
+        panel.mouseClicked(target.getX() + 9, target.getY() + 9, button);
+        panel.mouseReleased(target.getX() + 9, target.getY() + 9, button);
+    }
+
+    private static void checkSupplyLayout(Minecraft mc) {
+        var panel = (SupplyPanel) mc.screen;
+        if (panel.x < 0 || panel.y < 0 || panel.x + panel.panelWidth > panel.width || panel.y + panel.panelHeight > panel.height
+                || panel.panelWidth > 320 || panel.panelHeight > 240) throw new AssertionError("oversized supply panel");
+        for (var child : panel.children()) {
+            if (!(child instanceof AbstractWidget widget) || !widget.visible) continue;
+            if (widget instanceof appeng.client.gui.widgets.AETextField box && mc.font.width(box.getValue()) > box.getInnerWidth())
+                throw new AssertionError("truncated supply threshold: " + box.getValue() + " width=" + box.getInnerWidth());
+            String name = widget.getMessage().getString();
+            if (widget.getX() < panel.x || widget.getY() < panel.y || widget.getX() + widget.getWidth() > panel.x + panel.panelWidth
+                    || widget.getY() + widget.getHeight() > panel.y + panel.panelHeight
+                    || widget instanceof PanelButton && mc.font.width(name) > widget.getWidth() - 4
+                    || name.contains("锁定") || name.contains("批量") || name.contains("恢复"))
+                throw new AssertionError("supply control: " + name);
+        }
+    }
+
+    private static void requireActive(Minecraft mc, String name, boolean active) {
+        var widget = mc.screen.children().stream().filter(AbstractWidget.class::isInstance).map(AbstractWidget.class::cast)
+                .filter(control -> control.visible && name.equals(control.getMessage().getString())).findFirst().orElseThrow();
+        if (widget.active != active) throw new AssertionError("supply control " + name + " active=" + widget.active);
+    }
+
+    private static java.util.List<appeng.client.gui.widgets.AETextField> thresholdFields(SupplyPanel panel) {
+        var boxes = panel.children().stream().filter(appeng.client.gui.widgets.AETextField.class::isInstance)
+                .map(appeng.client.gui.widgets.AETextField.class::cast).toList();
+        if (boxes.size() != 3) throw new AssertionError("supply thresholds");
+        return boxes;
+    }
+
+    private static void thresholds(SupplyPanel panel, String low, String target, String high) {
+        var boxes = thresholdFields(panel);
+        boxes.get(0).setValue(low);
+        boxes.get(1).setValue(target);
+        boxes.get(2).setValue(high);
+    }
+
+    private static void markSlot(SupplyPanel panel, int slot) {
+        int left = panel.x + SupplySlots.left(slot) + 9, top = panel.y + SupplySlots.top(slot) + 9;
+        panel.mouseClicked(left, top, 2);
+        panel.mouseReleased(left, top, 2);
+    }
+
+    private static void dragMask(SupplyPanel panel, int from, int to, int button) {
+        int left = panel.x + SupplySlots.left(from) + 9, top = panel.y + SupplySlots.top(from) + 9;
+        int endX = panel.x + SupplySlots.left(to) + 9, endY = panel.y + SupplySlots.top(to) + 9;
+        panel.mouseClicked(left, top, button);
+        if (from != to) panel.mouseDragged(endX, endY, button, endX - left, endY - top);
+        panel.mouseReleased(endX, endY, button);
+    }
+
     // The supply probe runs without JEI. Keep JEI types out of the event subscriber's synthetic methods.
     private static final class JeiSample {
+        static void dropSupply(SupplyPanel panel, ItemStack stack) {
+            var runtime = mezz.jei.common.Internal.getJeiRuntime();
+            var ingredient = runtime.getIngredientManager().createTypedIngredient(stack, false).orElseThrow();
+            var handler = runtime.getScreenHelper().getGhostIngredientHandlers(panel).stream()
+                    .filter(entry -> !entry.getTargetsTyped(panel, ingredient, false).isEmpty()).findFirst().orElseThrow();
+            var target = handler.getTargetsTyped(panel, ingredient, true).getFirst();
+            if (!target.getArea().contains(panel.x + 17, panel.y + 40)) throw new AssertionError("supply ghost target");
+            target.accept(stack);
+            handler.onComplete();
+        }
+
         static void dropSword(SmartFilterPanel.Hand tree) {
             var runtime = mezz.jei.common.Internal.getJeiRuntime();
             if (!runtime.getIngredientListOverlay().isListDisplayed()) throw new AssertionError("no JEI overlay on filter tree");

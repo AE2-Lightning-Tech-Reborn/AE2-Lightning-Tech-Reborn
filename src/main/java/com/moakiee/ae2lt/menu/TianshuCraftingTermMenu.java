@@ -103,6 +103,7 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
     @GuiSync(167) public boolean smartError;
     @GuiSync(165) public String supplyState = "";
     private int supplyPage = -1;
+    private boolean supplyDirty;
     private long sampleSerial = -1;
     public void sampleSerial(long serial) {
         if(isClientSide()) sendClientAction("sampleSerial",serial);
@@ -395,22 +396,6 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
         }
     }
 
-    @Override protected void handleNetworkInteraction(ServerPlayer player, appeng.api.stacks.AEKey key, InventoryAction action) {
-        PersonalSupply.pause(player);
-        var affected = getCarried().isEmpty() ? key : AEItemKey.of(getCarried());
-        if (!(affected instanceof AEItemKey item)) { super.handleNetworkInteraction(player,key,action); return; }
-        int before = carriedAndInventory(player,item);
-        super.handleNetworkInteraction(player,key,action);
-        int delta = carriedAndInventory(player,item)-before;
-        if (delta != 0) PersonalSupply.manual(supplyAccess(),item,delta);
-    }
-
-    private int carriedAndInventory(ServerPlayer player, AEItemKey key) {
-        int count = key.matches(getCarried()) ? getCarried().getCount() : 0;
-        for (var stack : player.getInventory().items) if (key.matches(stack)) count+=stack.getCount();
-        return count;
-    }
-
     @Nullable
     private SupplyProfile supplyProfile() {
         if (!(getPlayer() instanceof ServerPlayer p) || closed || p.containerMenu != this || !p.isAlive()
@@ -435,12 +420,17 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
 
     public void supplyPage(int page) {
         if (isClientSide()) { sendClientAction("supplyPage",page); return; }
-        if (page < -1 || page > PersonalSupply.XP_PAGE) return;
+        if (page < -1 || page > PersonalSupply.NEW_RULE_PAGE) return;
         supplyPage = page;
         refreshSupply();
     }
 
+    public void invalidateSupply() { supplyDirty = true; }
+
+    public int supplyEquipmentIndex(Slot slot) { return -1; }
+
     private void refreshSupply() {
+        supplyDirty = false;
         var profile = supplyPage < 0 && workPage != TianshuWorkPage.EXPERIENCE ? null : supplyProfile();
         var access = supplyAccess(profile);
         // The standalone XP page only offers live transfers. The editor also works offline.
@@ -458,11 +448,16 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
             case "in1", "in10", "out1", "out10", "allIn", "allOut", "to", "top" -> {
                 if (workPage != TianshuWorkPage.EXPERIENCE || supplyPage != -1) return;
             }
-            case "xp", "resume" -> {
+            case "xp" -> {
                 if (supplyPage != PersonalSupply.XP_PAGE || edit.index() != supplyPage) return;
             }
+            case "item" -> {
+                if (supplyPage != PersonalSupply.NEW_RULE_PAGE || edit.index() != supplyPage) return;
+            }
             case "anvil" -> { if (supplyPage != -1) return; }
-            case "pause", "enable" -> { if (supplyPage < 0 || edit.index() != supplyPage) return; }
+            case "pause", "enable", "regular", "configured", "experience" -> {
+                if (supplyPage < 0 || edit.index() != supplyPage) return;
+            }
             default -> {
                 if (supplyPage < 0 || supplyPage >= PersonalSupply.XP_PAGE || edit.index() != supplyPage) return;
             }
@@ -932,7 +927,6 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
 
     @Override public void clicked(int slot, int button, ClickType type, Player player) {
         if (slot != SLOT_CLICKED_OUTSIDE && !allowsSlot(slot)) return;
-        if (isServerSide()) PersonalSupply.pause(player);
         if (slot >= 0 && slot < slots.size() && isWorkResult(slots.get(slot))) {
             if (type == ClickType.PICKUP && (button == 0 || button == 1))
                 craftWorkResult((TianshuWorkSlot) slots.get(slot), button == 1 ? InventoryAction.CRAFT_STACK : InventoryAction.CRAFT_ITEM);
@@ -943,7 +937,6 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
     }
     @Override public void doAction(ServerPlayer player, InventoryAction action, int slot, long id) {
         if (!allowsSlot(slot)) return;
-        PersonalSupply.pause(player);
         if (slots.get(slot) instanceof TianshuWorkSlot work) {
             if (work.result) {
                 if (workPage != TianshuWorkPage.ANVIL || id == anvilRevision) craftWorkResult(work, action);
@@ -973,11 +966,7 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
     private ItemStack quickMovePlayerStack(Player player, Slot source) {
         if (isClientSide() || !source.mayPickup(player) || !source.hasItem()) return ItemStack.EMPTY;
         int transferred = transferStackToMenu(source.getItem().copy());
-        if (transferred > 0) {
-            var key=AEItemKey.of(source.getItem());
-            source.remove(transferred);
-            PersonalSupply.manual(supplyAccess(),key,-transferred);
-        }
+        if (transferred > 0) source.remove(transferred);
         var remaining = source.getItem().copy();
         if (remaining.isEmpty()) return ItemStack.EMPTY;
         var destinations = getQuickMoveDestinationSlots(remaining, true);
@@ -1013,7 +1002,8 @@ public class TianshuCraftingTermMenu extends CraftingTermMenu implements Tianshu
 
     @Override public void broadcastChanges() {
         if (isServerSide() && maintenanceSession != null) {
-            if ((supplyPage >= 0 || workPage == TianshuWorkPage.EXPERIENCE) && getPlayer().tickCount % 10 == 0) refreshSupply();
+            if ((supplyPage >= 0 || workPage == TianshuWorkPage.EXPERIENCE)
+                    && (supplyDirty || getPlayer().tickCount % 10 == 0)) refreshSupply();
             updateAnvilInputName();
             refreshCell();
             if (boundTianshuTarget == null) {

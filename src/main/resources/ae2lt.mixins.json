@@ -5,6 +5,9 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "VacuumOrbAccess",
+    "SupplyHandUseMixin",
+    "SupplyConsumptionMixin",
+    "SupplyContainerClickMixin",
     "TiangongShearsMixin",
     "TiangongMeleeMixin",
     "TiangongWrenchMixin",

@@ -105,12 +105,12 @@ final class TianshuWirelessGameTestChecks {
         player.containerMenu = wutMenu;
         try {
             wutMenu.supplyPage(0);
-            wutMenu.supply(new PersonalSupply.Edit("lock", 10, 0, 0, 0, 0, 0, 0));
-            require(tiWut.get(ModDataComponents.SUPPLY_RULES).copyTag().getLong("locks") == 1024,
+            wutMenu.supply(new PersonalSupply.Edit("regular", -1, 0, 0, 0, 0, 0, 0));
+            require(tiWut.get(ModDataComponents.SUPPLY_RULES).copyTag().getBoolean("regular"),
                     "unbound universal terminal stores its own supply settings");
             wutMenu.setWirelessPage(TianshuEnhancedWirelessCraftingMenu.WirelessPage.SETTINGS);
-            wutMenu.supply(new PersonalSupply.Edit("lock", 10, 0, 0, 0, 0, 0, 1));
-            require(tiWut.get(ModDataComponents.SUPPLY_RULES).copyTag().getLong("locks") == 1024,
+            wutMenu.supply(new PersonalSupply.Edit("regular", -1, 0, 0, 0, 0, 0, 1));
+            require(tiWut.get(ModDataComponents.SUPPLY_RULES).copyTag().getBoolean("regular"),
                     "stale supply action cannot edit an unrelated WT subpage");
         } finally { wutMenu.removed(player); player.containerMenu = player.inventoryMenu; }
 

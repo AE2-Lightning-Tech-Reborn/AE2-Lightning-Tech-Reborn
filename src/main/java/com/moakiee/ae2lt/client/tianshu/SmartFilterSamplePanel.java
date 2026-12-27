@@ -23,9 +23,15 @@ public abstract class SmartFilterSamplePanel extends TerminalPanel {
     public Rect2i bounds() { return new Rect2i(x, y, panelWidth, panelHeight); }
     public abstract Rect2i target();
 
-    public final void mark(ItemStack stack) {
+    protected static AEKey sampleKey(ItemStack stack) {
         var generic = GenericStack.unwrapItemStack(stack);
-        setSample(stack.isEmpty() ? null : generic == null ? AEItemKey.of(stack) : generic.what());
+        return stack.isEmpty() ? null : generic == null ? AEItemKey.of(stack) : generic.what();
+    }
+
+    public boolean acceptsMark(ItemStack stack) { return !stack.isEmpty(); }
+
+    public final void mark(ItemStack stack) {
+        if (stack.isEmpty() || acceptsMark(stack)) setSample(sampleKey(stack));
     }
 
     protected void setSample(AEKey key) { sample = key; }

@@ -124,6 +124,12 @@ public final class TianshuEnhancedWirelessCraftingMenu extends TianshuWirelessCr
     @Override protected boolean isMainWorkPage() { return wirelessPage == WirelessPage.MAIN; }
     @Override public boolean hasCompactWorkArea() { return true; }
 
+    @Override public int supplyEquipmentIndex(Slot slot) {
+        if (!(slot instanceof ArmorSlot) || slot instanceof ArmorSlot.DisabledOffhandSlot
+                || !ARMOR_SLOTS.contains(getSlotSemantic(slot))) return -1;
+        return slot.getContainerSlot();
+    }
+
     @Override protected boolean isValidQuickMoveDestination(Slot slot, ItemStack stack, boolean fromPlayer) {
         return allowsSlot(slot.index) && super.isValidQuickMoveDestination(slot, stack, fromPlayer);
     }

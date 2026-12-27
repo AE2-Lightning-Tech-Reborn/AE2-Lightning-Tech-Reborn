@@ -1,7 +1,9 @@
 package com.moakiee.ae2lt.logic.tianshu.terminal;
 
 import appeng.api.ids.AEComponents;
+import appeng.api.stacks.AEItemKey;
 import com.moakiee.ae2lt.registry.ModDataComponents;
+import com.moakiee.ae2lt.registry.ModItems;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -34,9 +36,11 @@ public final class SupplyProfile {
         var root = persistent.getCompound(ROOT);
         if (!root.contains(id)) root.put(id, wireless() ? emptyState() : defaults());
         state = root.getCompound(id);
+        state.remove("hold");
         if (!wireless()) {
             // Keep the original per-player, per-part format for wired terminals.
             rules = state;
+            if (!rules.contains("schema")) upgrade();
             return;
         }
 
@@ -45,6 +49,12 @@ public final class SupplyProfile {
         rules = stored == null ? defaults() : stored.getUnsafe();
         if (stored == null && !state.contains(VERSION) && hasLegacySettings()) {
             migrate();
+            upgrade();
+            saveRules();
+        } else if (stored != null && !rules.contains("schema")) {
+            beginEdit();
+            if (!Objects.equals(state.get(VERSION), rules.get(VERSION))) state.put("items", new ListTag());
+            upgrade();
             saveRules();
         }
         if (!Objects.equals(state.get(VERSION), rules.get(VERSION))
@@ -54,7 +64,7 @@ public final class SupplyProfile {
             var rows = new ListTag();
             for (var ignored : items()) rows.add(newState());
             state.put("items", rows);
-            for (var k : List.of("hold", "direction", "bulkHeld")) state.remove(k);
+            state.remove("direction");
             if (rules.hasUUID(VERSION)) state.putUUID(VERSION, rules.getUUID(VERSION));
             else state.remove(VERSION);
         }
@@ -68,6 +78,9 @@ public final class SupplyProfile {
 
     private static CompoundTag defaults() {
         var data = emptyState();
+        data.putInt("schema", 2);
+        data.putBoolean("configured", true);
+        data.putBoolean("experience", true);
         data.putInt("low", 25);
         data.putInt("target", 30);
         data.putInt("high", 35);
@@ -92,6 +105,36 @@ public final class SupplyProfile {
         }
     }
 
+    private void upgrade() {
+        long excluded = rules.getLong("locks");
+        for (var entry : items()) {
+            var row = (CompoundTag) entry;
+            int flags = row.getInt("flags");
+            long mask = (flags & 8) != 0 ? SupplyRule.INVENTORY : SupplyRule.MAIN;
+            row.putLong("mask", mask & ~excluded);
+            row.putInt("flags", flags & ~8);
+        }
+        for (var entry : state.getList("items", Tag.TAG_COMPOUND)) {
+            var progress = (CompoundTag) entry;
+            if (!progress.hasUUID("uuid")) progress.putUUID("uuid", UUID.randomUUID());
+        }
+        if (rules.contains("bulk")) {
+            var marker = new ItemStack(ModItems.SMART_FILTER.get());
+            marker.set(ModDataComponents.SMART_FILTER.get(), CustomData.of(rules.getCompound("bulk")));
+            var row = new CompoundTag();
+            row.put("key", AEItemKey.of(marker).toTagGeneric(player.registryAccess()));
+            row.putLong("mask", SupplyRule.MAIN & ~excluded);
+            row.putInt("flags", SupplyRule.ENABLED | SupplyRule.OUT);
+            add(row);
+        }
+        rules.remove("bulk");
+        rules.remove("locks");
+        state.remove("bulkHeld");
+        rules.putInt("schema", 2);
+        rules.putBoolean("configured", true);
+        rules.putBoolean("experience", true);
+    }
+
     private static void move(CompoundTag from, CompoundTag to, String field) {
         if (from.contains(field)) {
             to.put(field, from.get(field));
@@ -109,7 +152,12 @@ public final class SupplyProfile {
     }
 
     ListTag items() { return rules.getList("items", Tag.TAG_COMPOUND); }
-    CompoundTag rowState(int index) { return state.getList("items", Tag.TAG_COMPOUND).getCompound(index); }
+    CompoundTag rowState(int index) {
+        var row = state.getList("items", Tag.TAG_COMPOUND).getCompound(index);
+        row.remove("hold");
+        if ("heldItem".equals(row.getString("status"))) row.remove("status");
+        return row;
+    }
 
     private static CompoundTag newState() {
         var row = new CompoundTag();
@@ -126,6 +174,15 @@ public final class SupplyProfile {
     void remove(int index) {
         items().remove(index);
         if (wireless()) state.getList("items", Tag.TAG_COMPOUND).remove(index);
+    }
+
+    void moveRow(int from, int to) {
+        var rows = items();
+        rows.add(to, rows.remove(from));
+        if (wireless()) {
+            var states = state.getList("items", Tag.TAG_COMPOUND);
+            states.add(to, states.remove(from));
+        }
     }
 
     void saveRules() {

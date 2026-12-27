@@ -24,6 +24,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.math.Axis;
 import appeng.menu.SlotSemantic;
 import appeng.menu.SlotSemantics;
+import com.moakiee.ae2lt.client.gui.GuiSprite;
 import com.moakiee.ae2lt.logic.tianshu.terminal.TianshuWorkPage;
 import com.moakiee.ae2lt.menu.Ae2ltSlotSemantics;
 import com.moakiee.ae2lt.menu.TianshuCraftingTermMenu;
@@ -97,13 +98,7 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
             };
             var label = Component.translatable(page.translationKey());
             if (page == TianshuWorkPage.CELL) label.append("\n").append(Component.translatable("ae2lt.tianshu.work.cell_mark_hint"));
-            var tabIcon = switch (page) {
-                case CRAFTING -> Icon.TAB_CRAFTING;
-                case SMITHING -> Icon.TAB_SMITHING;
-                case STONECUTTING -> Icon.TAB_STONECUTTING;
-                default -> null;
-            };
-            var button = new WorkPageTabButton(icon, tabIcon, label, b -> menu.setWorkPage(page));
+            var button = new WorkPageTabButton(icon, page, label, b -> menu.setWorkPage(page));
             button.setStyle(TabButton.Style.HORIZONTAL);
             tabs.add(button);
             widgets.add("workTab" + page.ordinal(), button);
@@ -343,9 +338,9 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
             if (key==null || entry.getSerial()<0) return true;
             if (menu.workPage == TianshuWorkPage.CELL && menu.getCell().getItem() instanceof com.moakiee.ae2lt.item.SmartFilterItem) {
                 getMinecraft().pushGuiLayer(new SmartFilterPanel(menu));
-            } else if (key instanceof appeng.api.stacks.AEItemKey item) {
+            } else if (key instanceof appeng.api.stacks.AEItemKey || key instanceof appeng.api.stacks.AEFluidKey) {
                 menu.sampleSerial(entry.getSerial());
-                getMinecraft().pushGuiLayer(new SupplyPanel(menu,item));
+                getMinecraft().pushGuiLayer(new SupplyPanel(menu,key));
             }
             return true;
         }
@@ -515,27 +510,26 @@ public class TianshuCraftingTermScreen<M extends TianshuCraftingTermMenu> extend
 
     /** Compact native tabs beside the tool area, in workstation order. */
     private static final class WorkPageTabButton extends TabButton {
-        private final ItemStack itemIcon;
-        private final Icon nativeIcon;
+        private final TianshuWorkPage page;
 
-        WorkPageTabButton(ItemStack itemIcon, Icon nativeIcon, Component label, OnPress onPress) {
+        WorkPageTabButton(ItemStack itemIcon, TianshuWorkPage page, Component label, OnPress onPress) {
             super(itemIcon, label, onPress);
-            this.itemIcon = itemIcon;
-            this.nativeIcon = nativeIcon;
+            this.page = page;
         }
 
         @Override public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
             var background = isFocused() ? Icon.HORIZONTAL_TAB_FOCUS
                     : isSelected() ? Icon.HORIZONTAL_TAB_SELECTED : Icon.HORIZONTAL_TAB;
             background.getBlitter().dest(getX(), getY(), getWidth(), getHeight()).blit(graphics);
+            int iconX = getX() + 1;
             int iconY = getY() + (getHeight() - 16) / 2;
-            if (nativeIcon != null) {
-                nativeIcon.getBlitter().dest(getX() + 1, iconY).blit(graphics);
-            } else {
-                graphics.pose().pushPose();
-                graphics.pose().translate(0, 0, 100);
-                graphics.renderItem(itemIcon, getX() + 1, iconY);
-                graphics.pose().popPose();
+            switch (page) {
+                case CRAFTING -> Icon.TAB_CRAFTING.getBlitter().dest(iconX, iconY).blit(graphics);
+                case SMITHING -> Icon.TAB_SMITHING.getBlitter().dest(iconX, iconY).blit(graphics);
+                case STONECUTTING -> Icon.TAB_STONECUTTING.getBlitter().dest(iconX, iconY).blit(graphics);
+                case ANVIL -> GuiSprite.TIANSHU_TAB_ANVIL.overlay(graphics, iconX, iconY, 16, 16);
+                case CELL -> GuiSprite.TIANSHU_TAB_CELL.overlay(graphics, iconX, iconY, 16, 16);
+                case EXPERIENCE -> GuiSprite.TIANSHU_TAB_EXPERIENCE.overlay(graphics, iconX, iconY, 16, 16);
             }
         }
     }

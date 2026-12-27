@@ -21,7 +21,7 @@ final class SmartFilterGhostHandler implements IGhostIngredientHandler<SmartFilt
 
     @Override public <I> List<Target<I>> getTargetsTyped(SmartFilterSamplePanel screen, ITypedIngredient<I> ingredient, boolean start) {
         var stack = TianshuCraftingGhostHandler.mark(ingredient.getIngredient());
-        if (stack.isEmpty()) return List.of();
+        if (!screen.acceptsMark(stack)) return List.of();
         return List.of(new Target<>() {
             @Override public Rect2i getArea() { return screen.target(); }
             @Override public void accept(I value) { screen.mark(TianshuCraftingGhostHandler.mark(value)); }

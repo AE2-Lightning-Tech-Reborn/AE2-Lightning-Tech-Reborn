@@ -963,8 +963,8 @@ public final class TianshuCraftingGameTests {
             emptyFilter.set(com.moakiee.ae2lt.registry.ModDataComponents.SMART_FILTER.get(),
                     net.minecraft.world.item.component.CustomData.of(emptyTree.write()));
             player.getInventory().setItem(9, emptyFilter);
-            PersonalSupply.edit(a, new PersonalSupply.Edit("item", 9, 0, 0, 0, 0, 0, 0), 0);
-            require(!parseTag(PersonalSupply.summary(a, -1)).getBoolean("bulk"), "empty branches cannot enable bulk import");
+            PersonalSupply.edit(a, new PersonalSupply.Edit("item", 9, 0, 0, 0, 18, 0, 0), 0);
+            require(parseTag(PersonalSupply.summary(a, -1)).getInt("size") == 0, "empty branches cannot enable bulk import");
             player.getInventory().setItem(9,new ItemStack(Items.TORCH,28));
             PersonalSupply.edit(a,new PersonalSupply.Edit("item",9,32,64,80,19,0,0),0);
             PersonalSupply.edit(a,new PersonalSupply.Edit("once",0,0,0,0,0,0,1),0);
@@ -978,12 +978,17 @@ public final class TianshuCraftingGameTests {
             PersonalSupply.edit(a,new PersonalSupply.Edit("enable",0,0,0,0,0,0,4),0);
             player.getInventory().setItem(9,ItemStack.EMPTY);
             player.getInventory().setItem(10,ItemStack.EMPTY);
-            PersonalSupply.manual(a,appeng.api.stacks.AEItemKey.of(Items.TORCH),-64);
+            var legacy = player.getPersistentData().getCompound("ae2lt:supply").getCompound(a.id())
+                    .getList("items", net.minecraft.nbt.Tag.TAG_COMPOUND).getCompound(0);
+            legacy.putBoolean("hold", true);
+            legacy.putString("status", "heldItem");
             PersonalSupply.edit(a,new PersonalSupply.Edit("once",0,0,0,0,0,0,5),0);
-            require(store.items==24 && count(player,Items.TORCH)==0,"manual deposit held");
+            require(store.items==0 && count(player,Items.TORCH)==24 && !legacy.contains("hold")
+                    && !legacy.getString("status").equals("heldItem"),"retired hold must not prevent refill");
+            store.items=40;
             PersonalSupply.edit(a,new PersonalSupply.Edit("toggle",0,0,0,0,0,0,6),0);
             PersonalSupply.edit(a,new PersonalSupply.Edit("once",0,0,0,0,0,0,7),0);
-            require(store.items==0 && count(player,Items.TORCH)==24,"resume rule");
+            require(store.items==40 && count(player,Items.TORCH)==24,"explicit rule disable");
             PersonalSupply.edit(a,new PersonalSupply.Edit("pause",0,0,0,0,0,0,8),0);
 
             player.setExperienceLevels(600);
@@ -1152,7 +1157,6 @@ public final class TianshuCraftingGameTests {
                     require(s1.getLong("last") == 200 && s1.getLong("short") == 0,
                             "allOut must not report 2B shortfall: " + s1);
 
-                    // 3. Disabled item rule must not become held on manual transfers.
                     player.getInventory().clearContent();
                     player.getInventory().setItem(9, new ItemStack(Items.TORCH, 10));
                     m.supplyPage(0);
@@ -1161,31 +1165,16 @@ public final class TianshuCraftingGameTests {
                     PersonalSupply.edit(a, new PersonalSupply.Edit("item", 9, 32, 37, 64, 21, 0, rev++), 0);
                     PersonalSupply.edit(a, new PersonalSupply.Edit("toggle", -1, 0, 0, 0, 0, 0, rev++), 0); // disable
                     PersonalSupply.edit(a, new PersonalSupply.Edit("enable", -1, 0, 0, 0, 0, 0, rev++), 0);
-                    PersonalSupply.manual(a, AEItemKey.of(Items.TORCH), -5);
-                    var ruleAfterManual = parseTag(PersonalSupply.summary(a, 0)).getCompound("rule");
-                    require(!ruleAfterManual.getBoolean("hold") && (ruleAfterManual.getInt("flags") & 16) == 0,
-                            "disabled rule must ignore manual hold: " + ruleAfterManual);
+                    require((parseTag(PersonalSupply.summary(a, 0)).getCompound("rule").getInt("flags") & 16) == 0,
+                            "disabled rule remains disabled when enabling automatic supply");
                     PersonalSupply.edit(a, new PersonalSupply.Edit("toggle", -1, 0, 0, 0, 0, 0, rev++), 0); // re-enable on first click
                     var ruleReenabled = parseTag(PersonalSupply.summary(a, 0)).getCompound("rule");
                     require((ruleReenabled.getInt("flags") & 16) != 0, "single toggle must re-enable rule");
 
-                    // 4. Auto XP hysteresis clears stale direction when crossing target manually,
-                    //    and held state still reconciles pending fractional mB.
                     m.supplyPage(PersonalSupply.XP_PAGE);
                     PersonalSupply.edit(a, new PersonalSupply.Edit("xp", -1, 25, 30, 35, 3, PersonalSupply.XP_PAGE, rev++), 0);
                     player.setExperienceLevels(24);
                     player.setExperiencePoints(0);
-                    // Clear pause cooldown for deterministic ticking.
-                    player.tickCount = 20;
-                    PersonalSupply.tick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player));
-                    // Drain pause window: run again after advancing time via sequence.
-                })
-                .thenIdle(22)
-                .thenExecute(() -> {
-                    var m = holder[0];
-                    var a = m.supplyAccess();
-                    var grid = part.getMainNode().getGrid();
-                    // Tick 1: 24 < 25 with empty ME XP -> sets direction=+1, also starts multi-output torch calculation (need 27, batch of 4 -> 28).
                     player.tickCount = 20;
                     PersonalSupply.tick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player));
                     // Player manually levels to 31 (within [25, 35), above target 30) -> tick must clear stale +1 direction.
@@ -1203,16 +1192,15 @@ public final class TianshuCraftingGameTests {
                     require(player.experienceLevel == 28,
                             "stale XP direction must not trigger refill at level 28 (low=25): got " + player.experienceLevel);
 
-                    // Put player XP profile into hold with 9 mB escrow; tick must return escrow without moving player XP.
                     var profileTag = player.getPersistentData().getCompound("ae2lt:supply").getCompound(a.id());
+                    PersonalSupply.edit(a, new PersonalSupply.Edit("allIn", -1, 0, 0, 0, 0, -1, rev++), 0);
+                    require(player.experienceLevel == 0 && !profileTag.getBoolean("hold"), "manual XP deposit does not pause automation");
                     profileTag.putBoolean("hold", true);
                     profileTag.putLong("mb", 9);
-                    player.setExperienceLevels(20);
-                    player.setExperiencePoints(0);
                     player.tickCount = 80;
                     PersonalSupply.tick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player));
-                    require(profileTag.getLong("mb") == 0 && player.experienceLevel == 20,
-                            "held XP profile must still return fractional mB escrow without refilling player");
+                    require(profileTag.getLong("mb") == 0 && player.experienceLevel == 30 && !profileTag.contains("hold"),
+                            "XP must return escrow and refill despite legacy hold");
                 })
                 .thenWaitUntil(() -> {
                     var m = holder[0];
@@ -1231,7 +1219,7 @@ public final class TianshuCraftingGameTests {
                     var m = holder[0];
                     m.removed(player);
                     player.containerMenu = player.inventoryMenu;
-                    passed("max-level XP deposit, allOut shortfall=0, XP hysteresis reset, held escrow return, disabled rule manual guard, multi-output refill order");
+                    passed("max-level XP deposit, XP hysteresis reset, escrow return, explicit rule disable, multi-output refill order");
                     h.succeed();
                 });
     }
@@ -1255,17 +1243,29 @@ public final class TianshuCraftingGameTests {
         require(menu.supplyAccess() == null && !parseTag(menu.supplyState).getBoolean("online"), "unbound editor");
         player.getInventory().setItem(9, new ItemStack(Items.ARROW, 8));
         menu.supply(new PersonalSupply.Edit("item", 9, 16, 32, 64, 21, 0, 0));
+        require(parseTag(menu.supplyState).getInt("size") == 0, "edit page cannot create a rule");
+        menu.supplyPage(PersonalSupply.NEW_RULE_PAGE);
+        menu.supply(new PersonalSupply.Edit("item", 9, 16, 32, 64, 21, PersonalSupply.NEW_RULE_PAGE, 0));
+        require(!parseTag(menu.supplyState).contains("rule"), "new page must not load an existing row");
+        menu.supply(new PersonalSupply.Edit("drop", -1, 0, 0, 0, 0, 0, 1));
+        menu.supplyPage(0);
         menu.supply(new PersonalSupply.Edit("lock", 12, 0, 0, 0, 0, 0, 1));
+        for (long mask : new long[]{0, 1L << 41, Long.MIN_VALUE, -1L}) {
+            menu.supply(new PersonalSupply.Edit("update", -1, 1, 2, 3, 17, 0, 1, mask, ""));
+        }
+        require(parseTag(menu.supplyState).getInt("revision") == 1, "retired lock and invalid slot masks must be rejected");
+        menu.supply(new PersonalSupply.Edit("update", -1, 16, 32, 64, 21, 0, 1, 1L << 9, ""));
         var state = parseTag(menu.supplyState);
-        require(state.getInt("size") == 1 && state.getLong("locks") == 4096 && state.getInt("count") == 8
-                        && !state.contains("take") && !state.contains("order"), "offline sample and lock " + state);
+        require(state.getInt("size") == 1 && !state.contains("locks") && state.getInt("count") == 8
+                        && state.getCompound("rule").getLong("mask") == 512
+                        && !state.contains("take") && !state.contains("order"), "offline sample and mask " + state);
         for (var op : List.of("once", "enable", "item"))
             menu.supply(new PersonalSupply.Edit(op, -2, 16, 32, 64, 21, 0, 2));
         menu.supply(new PersonalSupply.Edit("drop", -1, 0, 0, 0, 0, 0, 1));
         require(parseTag(menu.supplyState).equals(state) && count(player, Items.ARROW) == 8,
                 "no offline transfer, grant, network sample or stale edit");
         player.getInventory().setItem(9, ItemStack.EMPTY);
-        menu.supply(new PersonalSupply.Edit("update", -1, 12, 24, 48, 17, 0, 2));
+        menu.supply(new PersonalSupply.Edit("update", -1, 12, 24, 48, 17, 0, 2, 512, ""));
         menu.supply(new PersonalSupply.Edit("toggle", -1, 0, 0, 0, 0, 0, 3));
         menu.supplyPage(PersonalSupply.XP_PAGE);
         menu.supply(new PersonalSupply.Edit("xp", -1, 15, 21, 28, 3, PersonalSupply.XP_PAGE, 4));
@@ -1273,10 +1273,11 @@ public final class TianshuCraftingGameTests {
         var filter = new ItemStack(ModItems.SMART_FILTER.get());
         filter.set(ModDataComponents.SMART_FILTER, net.minecraft.world.item.component.CustomData.of(
                 parseTag("{version:2,rules:[{kind:or,depth:1b},{kind:id,depth:2b,field:'minecraft:stone'},{kind:id,depth:2b,field:'minecraft:dirt'}]}")));
-        menu.supplyPage(0);
+        menu.supplyPage(PersonalSupply.NEW_RULE_PAGE);
         menu.setCarried(filter);
-        menu.supply(new PersonalSupply.Edit("item", -1, 0, 0, 0, 0, 0, 5));
-        require(parseTag(menu.supplyState).getBoolean("bulk") && menu.getCarried() == filter, "offline cursor filter");
+        menu.supply(new PersonalSupply.Edit("item", -1, 0, 0, 0, 18, PersonalSupply.NEW_RULE_PAGE, 5));
+        menu.supplyPage(1);
+        require(parseTag(menu.supplyState).getBoolean("filter") && menu.getCarried() == filter, "offline cursor filter");
         menu.setCarried(ItemStack.EMPTY);
         menu.supplyPage(-1);
         menu.setWorkPage(TianshuWorkPage.EXPERIENCE);
@@ -1287,21 +1288,22 @@ public final class TianshuCraftingGameTests {
         player.getInventory().clearContent();
         var saved = ItemStack.parseOptional(player.registryAccess(), (CompoundTag) terminal.save(player.registryAccess()));
         require(saved.has(ModDataComponents.SUPPLY_RULES), "wireless rule component persisted");
-        var savedFilter = saved.get(ModDataComponents.SUPPLY_RULES).copyTag().getCompound("bulk");
-        require(savedFilter.equals(SmartFilterItem.document(filter)), "offline filter tree persisted intact");
+        var savedFilter = saved.get(ModDataComponents.SUPPLY_RULES).copyTag().getList("items", 10).getCompound(1).getCompound("key");
+        require(AEItemKey.of(filter).equals(appeng.api.stacks.AEKey.fromTagGeneric(player.registryAccess(), savedFilter)),
+                "offline filter tree persisted intact");
         var other = player(h.getLevel(), "SupplyOther");
         saved.set(AEComponents.WIRELESS_LINK_TARGET, net.minecraft.core.GlobalPos.of(other.level().dimension(), h.absolutePos(BlockPos.ZERO)));
         var reopened = wirelessSupply(other, saved);
         state = parseTag(reopened.supplyState);
         require(!state.getBoolean("active") && !state.getBoolean("online") && state.getInt("target") == 21
-                        && state.getInt("revision") == 0 && state.getLong("locks") == 4096 && state.getBoolean("bulk")
+                        && state.getInt("revision") == 0 && state.getCompound("rule").getLong("mask") == 512 && state.getInt("size") == 2
                         && state.getCompound("rule").getInt("target") == 24 && state.getCompound("rule").getInt("flags") == 1,
                 "settings survive reload, binding and handoff, grant stays personal " + state);
         reopened.supply(new PersonalSupply.Edit("drop", -1, 0, 0, 0, 0, 0, 0));
-        require(parseTag(reopened.supplyState).getInt("size") == 0, "delete offline");
+        require(parseTag(reopened.supplyState).getInt("size") == 1 && parseTag(reopened.supplyState).getBoolean("filter"), "delete offline");
         var replacement = saved.copy();
         other.getInventory().setItem(0, replacement);
-        reopened.supply(new PersonalSupply.Edit("lock", 12, 0, 0, 0, 0, 0, 1));
+        reopened.supply(new PersonalSupply.Edit("drop", -1, 0, 0, 0, 0, 0, 1));
         require(ItemStack.matches(saved, replacement), "replaced stack rejects stale menu");
         reopened.removed(other);
         other.containerMenu = other.inventoryMenu;
@@ -1318,7 +1320,7 @@ public final class TianshuCraftingGameTests {
         terminal.set(ModDataComponents.SUPPLY_ID, id);
         terminal.set(AEComponents.WIRELESS_LINK_TARGET, target);
         var root = new CompoundTag();
-        var legacy = parseTag("{flags:1,low:10,target:15,high:20,revision:7,locks:4L,mb:9L,pendingCount:3,items:[{low:4,target:8,high:12,flags:17,status:done,last:3}]}");
+        var legacy = parseTag("{flags:1,low:10,target:15,high:20,revision:7,locks:516L,mb:9L,pendingCount:3,items:[{low:4,target:8,high:12,flags:25,status:done,last:3}]}");
         var item = legacy.getList("items", 10).getCompound(0);
         item.put("key", AEItemKey.of(Items.TORCH).toTagGeneric(player.registryAccess()));
         item.putUUID("uuid", UUID.randomUUID());
@@ -1329,7 +1331,8 @@ public final class TianshuCraftingGameTests {
         var migrated = terminal.get(ModDataComponents.SUPPLY_RULES).copyTag();
         var state = parseTag(menu.supplyState);
         require(state.getString("name").equals("minecraft:torch") && state.getCompound("rule").getInt("last") == 3
-                        && state.getInt("target") == 15 && state.getLong("locks") == 4, "existing settings migrated " + state);
+                        && state.getInt("target") == 15 && !migrated.contains("locks")
+                        && state.getCompound("rule").getLong("mask") == ((1L << 36) - 1 - 516), "existing settings migrated " + state);
         require(!migrated.contains("mb") && !migrated.contains("pending") && !migrated.contains("pendingCount")
                         && !migrated.getList("items", 10).getCompound(0).contains("uuid")
                         && !migrated.getList("items", 10).getCompound(0).contains("status")
@@ -1342,6 +1345,32 @@ public final class TianshuCraftingGameTests {
         player.containerMenu = player.inventoryMenu;
         passed("offline migration preserves personal pending items and XP");
         h.succeed();
+    }
+
+    @GameTest(template = "lt_empty", timeoutTicks = 80)
+    public static void wirelessMigrateFullSupplyList(GameTestHelper helper) {
+        var player = player(helper.getLevel(), "SupplyFull");
+        var terminal = new ItemStack(ModItems.TIANSHU_WIRELESS_CRAFTING_TERMINAL.get());
+        var old = parseTag("{locks:512L,bulk:{version:2,rules:[{kind:or,depth:1b},{kind:id,depth:2b,field:'minecraft:stone'}]}}");
+        var rows = new net.minecraft.nbt.ListTag();
+        for (int index = 0; index < PersonalSupply.MAX_RULES; index++) {
+            var row = parseTag("{low:4,target:8,high:12,flags:17}");
+            row.put("key", AEItemKey.of(Items.TORCH).toTagGeneric(player.registryAccess()));
+            rows.add(row);
+        }
+        old.put("items", rows);
+        terminal.set(ModDataComponents.SUPPLY_RULES, net.minecraft.world.item.component.CustomData.of(old));
+        var menu = wirelessSupply(player, terminal);
+        menu.supplyPage(PersonalSupply.MAX_RULES);
+        var state = parseTag(menu.supplyState);
+        require(state.getInt("size") == PersonalSupply.MAX_RULES + 1 && state.getBoolean("filter")
+                && state.getCompound("rule").getInt("flags") == 18
+                && state.getCompound("rule").getLong("mask") == ((1L << 36) - 1024), "legacy bulk moved after full list");
+        var saved = terminal.get(ModDataComponents.SUPPLY_RULES).copyTag();
+        require(!saved.contains("locks") && !saved.contains("bulk"), "no global lock or separate bulk state survives");
+        menu.removed(player);
+        player.containerMenu = player.inventoryMenu;
+        helper.succeed();
     }
 
     @GameTest(template = "lt_empty", timeoutTicks = 120)
