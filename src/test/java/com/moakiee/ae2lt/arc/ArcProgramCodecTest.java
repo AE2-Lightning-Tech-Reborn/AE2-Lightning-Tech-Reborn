@@ -1,0 +1,63 @@
+package com.moakiee.ae2lt.arc;
+
+import com.google.gson.JsonParser;
+import com.moakiee.ae2lt.arc.engine.*;
+import com.mojang.serialization.JsonOps;
+import io.netty.buffer.Unpooled;
+import net.minecraft.network.FriendlyByteBuf;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ArcProgramCodecTest {
+    static ArcProgram parse(String fields) {
+        var root = JsonParser.parseString("{'input_block':'test:a'," + fields + "}");
+        return ArcProgramCodec.INSTANCE.codec().parse(JsonOps.INSTANCE, root).getOrThrow();
+    }
+
+    static ArcProgram machine(String transitions, String options) {
+        return parse("'state_machine':{'initial':'a','states':{'a':{" + options + "'transitions':[" + transitions
+                + "]}},'results':{'b':'test:b','c':'test:c'}}");
+    }
+
+    @Test
+    void dataAndNetworkRoundTrip() {
+        var step = parse("'output_block':'test:b','length_groups':[[8]],'ingredients':[['iron_ingot','gold_ingot'],['gold_ingot']]");
+        var columns = step.transitions().findFirst().orElseThrow().columns();
+        assertEquals(ArcProgram.AIR, columns.getFirst().output());
+        assertTrue(columns.getLast().keep());
+        var loop = machine("{'length_groups':[[8],[9]],'axis_hold_ticks':3,'next':'a'},"
+                + "{'length_groups':[[8,8]],'next':'b'},{'idle':true,'next':null},{'fallback':true,'next':'c'}", "");
+        assertEquals(3, loop.states().get("a").maxHold());
+        for (var p : List.of(step, loop, parse("'state_machine':{'initial':'a','states':{'a':{'transitions':[{'length_groups':[[1]]}]}}}"))) {
+            var codec = ArcProgramCodec.INSTANCE.codec();
+            var json = codec.encodeStart(JsonOps.INSTANCE, p).getOrThrow();
+            assertEquals(p, codec.parse(JsonOps.INSTANCE, json).getOrThrow());
+            var buf = new FriendlyByteBuf(Unpooled.buffer());
+            try {
+                ArcProgramCodec.write(buf, p);
+                assertEquals(p, ArcProgramCodec.read(buf));
+            } finally {
+                buf.release();
+            }
+        }
+    }
+
+    @Test
+    void rejectsMixedFieldsBadShapesAndReferences() {
+        for (var suffix : List.of("'min_axes':1", "'allow_stepped_axes':false", "'cold_gap_exempt':true",
+                "'max_mse':1", "'factory':[]", "'no_factory':true,'factory':[{}]", "'ingredients':[[],[]]",
+                "'ingredients':[['air'],[]]", "'ingredients':[['iron_ingot']]", "'ingredients':[['iron_ingot'],['air','air']]")) {
+            assertThrows(RuntimeException.class, () -> parse("'output_block':'test:b','length_groups':[[8]]," + suffix));
+        }
+        for (var t : List.of("'length_groups':[[32]]", "'length_groups':[[1,4,3]]", "'length_groups':[[1]],'next':'d'",
+                "'length_groups':[[1]],'axis_hold_ticks':1", "'length_groups':[[1],[2]],'axis_hold_ticks':1.1",
+                "'length_groups':[[1],[2]],'axis_hold_ticks':1,'ticks':2", "'fallback':true,'priority':1",
+                "'idle':true,'require_surge':false", "'idle':true,'next':''")) {
+            assertThrows(RuntimeException.class, () -> machine("{" + t + "}", ""));
+        }
+        assertThrows(RuntimeException.class, () -> machine("{'idle':true}", "'max_hold':null,"));
+    }
+}
