@@ -184,12 +184,13 @@ public abstract class TerminalPanel extends Screen {
         AE2_HOTBAR_GRID.dest(absX, absY + 58).blit(g);
     }
 
-    /** Subtle translucent vanilla/AE2 slot hover and crisp AE2 blue selection highlight. */
+    /** Subtle translucent vanilla/AE2 slot hover and crisp interior AE2 blue selection tint. */
     protected static void drawSlotOverlay(GuiGraphics g, int absX, int absY, boolean hovered, boolean selected) {
         if (selected) {
-            GuiSprite.COMMON_ACCENT_WHITE.overlayTintedArgb(g, absX + 1, absY + 1, 16, 16, 0x3A9CD3FF);
-            GuiSprite.COMMON_OUTLINE.overlayTintedArgb(g, absX, absY, 18, 18, 0xFF4F8CC9);
-        } else if (hovered) {
+            GuiSprite.COMMON_ACCENT_WHITE.overlayTintedArgb(g, absX + 1, absY + 1, 16, 16, 0x5278C4FF);
+            GuiSprite.COMMON_ACCENT_WHITE.overlayTintedArgb(g, absX + 1, absY + 1, 16, 1, 0x802E6EB0);
+        }
+        if (hovered) {
             GuiSprite.COMMON_ACCENT_WHITE.overlayTintedArgb(g, absX + 1, absY + 1, 16, 16, 0x55FFFFFF);
         }
     }
@@ -242,7 +243,7 @@ public abstract class TerminalPanel extends Screen {
             g.renderItem(headerIcon, x + 8, y + 7);
             titleX = 27;
         }
-        line(g, titleX, 11, titleMaxWidth(titleX), title, ink, false);
+        line(g, titleX, 11, titleMaxWidth(titleX), getTitle(), ink, false);
         rule(g, 8, 25, panelWidth - 16);
     }
 

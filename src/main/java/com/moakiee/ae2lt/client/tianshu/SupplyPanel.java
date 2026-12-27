@@ -36,8 +36,8 @@ import net.minecraft.world.level.material.Fluids;
 public final class SupplyPanel extends SmartFilterSamplePanel {
     private static final int PULL = 1, PUT = 2, CRAFT = 4, ENABLED = 16, FUZZY = 32, EACH = 64, CONTENTS = 128;
     private static final int CURSOR = -1, NETWORK = -2, JEI = -3;
-    private static final int LIST_TOP = 48, ROW_HEIGHT = 20, VISIBLE_ROWS = 5;
-    private static final int FOOTER = 217;
+    private static final int LIST_TOP = 50, ROW_HEIGHT = 19, VISIBLE_ROWS = 5;
+    private static final int FOOTER = 219;
 
     private record Draft(String low, String goal, String high, int flags) {}
     private record Pending(String op, int version, int size) {}
@@ -64,7 +64,7 @@ public final class SupplyPanel extends SmartFilterSamplePanel {
     private Ae2ScrollbarWidget scrollbar;
 
     public SupplyPanel(TianshuCraftingTermMenu menu, AEKey key) {
-        super(menu, "supply", 280, 238);
+        super(menu, "supply", 304, 240);
         this.menu = menu;
         creating = key != null;
         if (creating) stage(NETWORK, key);
@@ -74,6 +74,8 @@ public final class SupplyPanel extends SmartFilterSamplePanel {
     public SupplyPanel(TianshuCraftingTermMenu menu) { this(menu, null); }
 
     @Override public Component getTitle() { return creating ? text("supply.newRule") : super.getTitle(); }
+
+    @Override protected int titleMaxWidth(int titleX) { return (creating ? 222 : 84) - titleX; }
 
     private int page() { return creating ? PersonalSupply.NEW_RULE_PAGE : xp ? PersonalSupply.XP_PAGE : index; }
     private boolean listing() { return !xp && !creating; }
@@ -107,7 +109,7 @@ public final class SupplyPanel extends SmartFilterSamplePanel {
         return basicKey(ResourceLocation.tryParse(row.getString("name")), row.getBoolean("fluid"));
     }
 
-    @Override public Rect2i target() { return new Rect2i(x + (creating ? 8 : 110), y + (creating ? 31 : 48), 18, 18); }
+    @Override public Rect2i target() { return new Rect2i(x + (creating ? 8 : 134), y + (creating ? 31 : 48), 18, 18); }
 
     @Override public boolean acceptsMark(ItemStack stack) {
         if (!editable() || stack.isEmpty()) return false;
@@ -352,7 +354,7 @@ public final class SupplyPanel extends SmartFilterSamplePanel {
     }
 
     private void preset(int left, int width, String name, long mask) {
-        slotButtons.add(button(left, 168, width, () -> text(name), () -> {
+        slotButtons.add(button(left, 167, width, () -> text(name), () -> {
             slots.mask = mask;
             updateControls();
         }).tab(() -> slots.mask == mask).tip(() -> List.of(tipInfo(text("supply.preset", text(name))),
@@ -371,9 +373,9 @@ public final class SupplyPanel extends SmartFilterSamplePanel {
                 ? new Draft("1000", "1000", "1000", PULL | ENABLED) : new Draft("32", "64", "64", PULL | ENABLED);
         flags = draft.flags();
         if (!creating) {
-            tabButton(119, 7, 61, () -> text("itemRules"), () -> !xp, this::switchPage).active = xp;
-            tabButton(182, 7, 68, () -> text("xpRules"), () -> xp, this::switchPage).active = !xp;
-            master = button(186, 29, 86, () -> text(active() ? "pause" : "enable"), () -> edit(active() ? "pause" : "enable"))
+            tabButton(140, 7, 65, () -> text("itemRules"), () -> !xp, this::switchPage).active = xp;
+            tabButton(207, 7, 67, () -> text("xpRules"), () -> xp, this::switchPage).active = !xp;
+            master = button(202, 29, 94, () -> text(active() ? "pause" : "enable"), () -> edit(active() ? "pause" : "enable"))
                     .accent(() -> active() ? GuiSprite.COMMON_ACCENT_EMERALD : null)
                     .tip(() -> List.of(tipInfo(text("supply.grant")), tipHint(text("supply.pauseTip"))));
         }
@@ -394,72 +396,85 @@ public final class SupplyPanel extends SmartFilterSamplePanel {
     }
 
     private void initExperience(Draft draft) {
-        experience = mode(8, 124, "experience", "supply.experience", "supply.experienceTip");
-        low = field(8, 119, 86, draft.low(), 5);
-        goal = field(97, 119, 86, draft.goal(), 5);
-        high = field(186, 119, 86, draft.high(), 5);
-        pull = option(8, 140, 86, PULL, "pull");
-        put = option(186, 140, 86, PUT, "put");
-        save = button(186, FOOTER, 86, () -> text(dirtyXp() ? "saveXP" : "saved"), () -> edit("xp"))
+        experience = mode(8, 142, "experience", "supply.experience", "supply.experienceTip");
+        low = field(8, 119, 94, draft.low(), 5);
+        goal = field(105, 119, 94, draft.goal(), 5);
+        high = field(202, 119, 94, draft.high(), 5);
+        pull = option(8, 140, 94, PULL, "pull");
+        put = option(202, 140, 94, PUT, "put");
+        save = button(202, FOOTER, 94, () -> text(dirtyXp() ? "saveXP" : "saved"), () -> edit("xp"))
                 .accent(() -> dirtyXp() && validRange() ? GuiSprite.COMMON_ACCENT_BLUE : null);
     }
 
     private void initCreate(Draft draft) {
-        low = field(8, 70, 96, draft.low(), 10);
-        goal = field(8, 101, 96, draft.goal(), 10);
-        high = field(8, 132, 96, draft.high(), 10);
-        pull = option(8, 150, 48, PULL, "pull");
-        put = option(56, 150, 48, PUT, "put");
-        craft = option(8, 169, 48, CRAFT, "craft");
-        fuzzy = option(56, 169, 48, FUZZY, "fuzzy");
-        cancel = button(8, FOOTER, 129, () -> text("supply.cancel"), this::onClose);
-        save = button(143, FOOTER, 129, () -> text("supply.create"), () -> edit("item"))
+        low = field(8, 69, 114, draft.low(), 10);
+        goal = field(8, 98, 114, draft.goal(), 10);
+        high = field(8, 127, 114, draft.high(), 10);
+        pull = option(8, 149, 56, PULL, "pull");
+        put = option(66, 149, 56, PUT, "put");
+        craft = option(8, 168, 56, CRAFT, "craft");
+        fuzzy = option(66, 168, 56, FUZZY, "fuzzy");
+        cancel = button(8, FOOTER, 141, () -> text("supply.cancel"), this::onClose);
+        save = button(155, FOOTER, 141, () -> text("supply.create"), () -> edit("item"))
                 .accent(() -> sample == null ? null : GuiSprite.COMMON_ACCENT_EMERALD).tip(this::saveTip);
     }
 
     private void initSupplies(Draft draft) {
-        regular = mode(8, 86, "regular", "supply.regular", "supply.regularTip");
-        configured = mode(97, 86, "configured", "supply.configured", "supply.configuredTip");
-        scrollbar = addRenderableWidget(Ae2ScrollbarWidget.small(x + 97, y + LIST_TOP, VISIBLE_ROWS * ROW_HEIGHT,
+        regular = mode(8, 94, "regular", "supply.regular", "supply.regularTip");
+        configured = mode(105, 94, "configured", "supply.configured", "supply.configuredTip");
+        scrollbar = addRenderableWidget(Ae2ScrollbarWidget.small(x + 115, y + 48, 98,
                 rows.size(), VISIBLE_ROWS, offset, true, position -> offset = position));
         scrollbar.visible = rows.size() > VISIBLE_ROWS;
-        up = button(8, 150, 22, () -> Component.literal("↑"), () -> edit("up"))
+        up = button(8, 148, 22, () -> Component.literal("↑"), () -> edit("up"))
                 .tip(() -> List.of(tipTitle(text("supply.up")), tipHint(text("supply.priority"))));
-        down = button(82, 150, 22, () -> Component.literal("↓"), () -> edit("down"))
+        down = button(100, 148, 22, () -> Component.literal("↓"), () -> edit("down"))
                 .tip(() -> List.of(tipTitle(text("supply.down")), tipHint(text("supply.priority"))));
-        toggle = button(8, 168, 47, () -> text(has(ENABLED) ? "supply.disable" : "supply.enable"), () -> edit("toggle"));
-        drop = button(57, 168, 47, () -> text("drop"), () -> edit("drop"));
-        pull = option(8, 187, 54, PULL, "pull");
-        put = option(62, 187, 54, PUT, "put");
-        craft = option(116, 187, 54, CRAFT, "craft");
-        fuzzy = option(170, 187, 54, FUZZY, "fuzzy");
-        low = field(25, 202, 70, draft.low(), 10);
-        goal = field(115, 202, 70, draft.goal(), 10);
-        high = field(205, 202, 70, draft.high(), 10);
-        add = button(8, FOOTER, 86, () -> text("item"), () -> select(PersonalSupply.NEW_RULE_PAGE))
+        toggle = button(8, 167, 56, () -> text(has(ENABLED) ? "supply.disable" : "supply.enable"), () -> edit("toggle"));
+        drop = button(66, 167, 56, () -> text("drop"), () -> edit("drop"));
+        pull = option(8, 189, 56, PULL, "pull");
+        put = option(66, 189, 56, PUT, "put");
+        craft = option(124, 189, 58, CRAFT, "craft");
+        fuzzy = option(184, 189, 58, FUZZY, "fuzzy");
+        low = field(31, 204, 71, draft.low(), 10);
+        goal = field(128, 204, 71, draft.goal(), 10);
+        high = field(225, 204, 71, draft.high(), 10);
+        add = button(8, FOOTER, 94, () -> text("item"), () -> select(PersonalSupply.NEW_RULE_PAGE))
                 .accent(() -> GuiSprite.COMMON_ACCENT_EMERALD).tip(() -> List.of(tipInfo(text("supply.newTip"))));
-        save = button(97, FOOTER, 86, () -> text(sample == null ? "updateRule" : "supply.replace"),
+        save = button(105, FOOTER, 94, () -> text(sample == null ? "updateRule" : "supply.replace"),
                 () -> edit(sample == null ? "update" : "replace"))
                 .accent(() -> selected() ? GuiSprite.COMMON_ACCENT_BLUE : null).tip(this::saveTip);
-        once = button(186, FOOTER, 86, () -> text("once"), () -> edit("once"))
+        once = button(202, FOOTER, 94, () -> text("once"), () -> edit("once"))
                 .tip(() -> List.of(tipInfo(text("supply.onceTip")), tipHint(text("supply.savedOnly"))));
     }
 
     private void initSlots() {
-        fluidMode = button(220, creating ? 32 : 49, 52, () -> text(useContents ? "itemType" : "fluid"), () -> {
+        fluidMode = button(244, creating ? 32 : 49, 52, () -> text(useContents ? "itemType" : "fluid"), () -> {
             boolean wasFluid = fluid();
             useContents = !useContents;
             markerChanged(wasFluid);
         }).tip(() -> List.of(tipInfo(text("supply.contents")), tipHint(text("supply.noCost"))));
-        slotButtons.add(button(208, 148, 64, () -> text(has(EACH) ? "supply.each" : "supply.total"), () -> {
+        slotButtons.add(button(232, 148, 64, () -> text(has(EACH) ? "supply.each" : "supply.total"), () -> {
             flags ^= EACH;
             updateControls();
         }).tab(() -> has(EACH)).tip(() -> List.of(tipInfo(text("supply.totalTip")), tipInfo(text("supply.eachTip")))));
-        preset(110, 23, "supply.all", SupplySlots.ALL);
-        preset(134, 29, "supply.none", 0);
-        preset(164, 23, "supply.bag", SupplySlots.BAG);
-        preset(188, 39, "bar", SupplySlots.BAR);
-        preset(228, 44, "supply.offhand", 1L << 40);
+        String[] presetKeys = {"supply.all", "supply.none", "supply.bag", "bar", "supply.offhand"};
+        long[] presetMasks = {SupplySlots.ALL, 0L, SupplySlots.BAG, SupplySlots.BAR, 1L << 40};
+        int[] widths = new int[presetKeys.length];
+        int totalMin = 0;
+        for (int i = 0; i < presetKeys.length; i++) {
+            widths[i] = Math.max(18, font.width(text(presetKeys[i])) + 4);
+            totalMin += widths[i];
+        }
+        int gap = 2;
+        int spare = Math.max(0, 162 - gap * (presetKeys.length - 1) - totalMin);
+        int extraEach = spare / presetKeys.length;
+        int remainder = spare % presetKeys.length;
+        int cursor = 134;
+        for (int i = 0; i < presetKeys.length; i++) {
+            int w = widths[i] + extraEach + (i < remainder ? 1 : 0);
+            preset(cursor, w, presetKeys[i], presetMasks[i]);
+            cursor += w + gap;
+        }
     }
 
     private List<Component> saveTip() {
@@ -512,7 +527,8 @@ public final class SupplyPanel extends SmartFilterSamplePanel {
     private int rowAt(double mouseX, double mouseY) {
         if (!listing()) return -1;
         double top = mouseY - y - LIST_TOP;
-        if (mouseX < x + 8 || mouseX >= x + (scrollbar.visible ? 96 : 104) || top < 0 || top >= ROW_HEIGHT * VISIBLE_ROWS)
+        int right = scrollbar.visible ? 112 : 120;
+        if (mouseX < x + 10 || mouseX >= x + right || top < 0 || top >= ROW_HEIGHT * VISIBLE_ROWS)
             return -1;
         int row = offset + (int) top / ROW_HEIGHT;
         return row < rows.size() ? row : -1;
@@ -520,7 +536,7 @@ public final class SupplyPanel extends SmartFilterSamplePanel {
 
     private boolean overMarker(double mouseX, double mouseY) {
         var area = target();
-        return mouseX >= area.getX() && mouseX < x + (fluidMode.visible ? 220 : 272)
+        return mouseX >= area.getX() && mouseX < x + (fluidMode.visible ? 242 : 296)
                 && mouseY >= area.getY() - 1 && mouseY < area.getY() + 19;
     }
 
@@ -587,7 +603,7 @@ public final class SupplyPanel extends SmartFilterSamplePanel {
 
     private void drawExperience(GuiGraphics graphics) {
         var player = menu.getPlayer();
-        inset(graphics, 8, 51, 264, 48);
+        inset(graphics, 8, 51, 288, 48);
         drawAe2Slot(graphics, x + 16, y + 66, false, false);
         graphics.renderItem(new ItemStack(Items.EXPERIENCE_BOTTLE), x + 17, y + 67);
         int level = player.experienceLevel;
@@ -595,47 +611,52 @@ public final class SupplyPanel extends SmartFilterSamplePanel {
         var summary = level < 0 || level > ExperienceBalance.MAX_LEVEL
                 ? Component.literal(level + " Lv · " + points + " XP")
                 : text("points", level, points - ExperienceBalance.start(level), ExperienceBalance.capacity(level), points);
-        line(graphics, 41, 58, 226, summary, ink, false);
-        line(graphics, 41, 71, 226, online() ? text("liquid", data.getLong("network")) : ready() ? text("editOffline") : waitingMessage(),
+        line(graphics, 41, 58, 248, summary, ink, false);
+        line(graphics, 41, 71, 248, online() ? text("liquid", data.getLong("network")) : ready() ? text("editOffline") : waitingMessage(),
                 online() ? INK_ACCENT : INK_WARN, false);
         long min = -Math.max(0, data.getLong("deposit")) / LiquidExperience.MB;
         long max = Math.max(0, data.getLong("network")) / LiquidExperience.MB;
         long delta = Math.clamp(data.getLong("autoXp"), min, max);
-        if (ready() && dirtyXp()) line(graphics, 41, 84, 226, text(validRange() ? "unsavedXP" : "thresholds"),
+        if (ready() && dirtyXp()) line(graphics, 41, 84, 248, text(validRange() ? "unsavedXP" : "thresholds"),
                 validRange() ? INK_WARN : INK_BAD, false);
-        else if (online() && data.getBoolean("experience")) line(graphics, 41, 84, 226,
+        else if (online() && data.getBoolean("experience")) line(graphics, 41, 84, 248,
                 text("quote", delta, delta * LiquidExperience.MB), delta == 0 ? INK_MUTED : INK_GOOD, false);
         line(graphics, 8, 107, text("xpLow"));
-        line(graphics, 97, 107, text("xpGoal"));
-        line(graphics, 186, 107, text("xpHigh"));
-        inset(graphics, 8, 161, 264, 42);
-        (has(PULL) ? GuiSprite.COMMON_ACCENT_EMERALD : GuiSprite.COMMON_ACCENT_GRAY).draw(graphics, x + 15, y + 168, 3, 10);
-        line(graphics, 22, 169, 244, text("xpPull", low.getValue(), goal.getValue()), has(PULL) ? INK_ACCENT : INK_MUTED, false);
-        (has(PUT) ? GuiSprite.COMMON_ACCENT_EMERALD : GuiSprite.COMMON_ACCENT_GRAY).draw(graphics, x + 15, y + 185, 3, 10);
-        line(graphics, 22, 186, 244, text("xpPut", high.getValue(), goal.getValue()), has(PUT) ? INK_ACCENT : INK_MUTED, false);
-        rule(graphics, 8, 210, 264);
+        line(graphics, 105, 107, text("xpGoal"));
+        line(graphics, 202, 107, text("xpHigh"));
+        inset(graphics, 8, 161, 288, 44);
+        (has(PULL) ? GuiSprite.COMMON_ACCENT_EMERALD : GuiSprite.COMMON_ACCENT_GRAY).draw(graphics, x + 15, y + 169, 3, 10);
+        line(graphics, 22, 170, 266, text("xpPull", low.getValue(), goal.getValue()), has(PULL) ? INK_ACCENT : INK_MUTED, false);
+        (has(PUT) ? GuiSprite.COMMON_ACCENT_EMERALD : GuiSprite.COMMON_ACCENT_GRAY).draw(graphics, x + 15, y + 186, 3, 10);
+        line(graphics, 22, 187, 266, text("xpPut", high.getValue(), goal.getValue()), has(PUT) ? INK_ACCENT : INK_MUTED, false);
+        rule(graphics, 8, 211, 288);
     }
 
     private void drawList(GuiGraphics graphics, int mouseX, int mouseY) {
-        int width = scrollbar.visible ? 88 : 96;
-        inset(graphics, 8, LIST_TOP, width, VISIBLE_ROWS * ROW_HEIGHT);
+        int boxWidth = scrollbar.visible ? 106 : 114;
+        int rowWidth = boxWidth - 4;
+        panel(graphics, 8, 48, boxWidth, 98);
         int hover = rowAt(mouseX, mouseY);
         for (int position = offset; position < Math.min(rows.size(), offset + VISIBLE_ROWS); position++) {
             var row = rows.getCompound(position);
             int top = LIST_TOP + (position - offset) * ROW_HEIGHT;
-            var background = position == index ? GuiSprite.COMMON_ROW_SELECTED
-                    : position == hover ? GuiSprite.COMMON_ROW_HOVER : GuiSprite.COMMON_ROW_NORMAL;
-            background.draw(graphics, x + 8, y + top, width, ROW_HEIGHT);
+            boolean activeRow = position == index;
+            boolean hoveredRow = position == hover;
+            if (activeRow) GuiSprite.COMMON_ROW_SELECTED.draw(graphics, x + 10, y + top, rowWidth, ROW_HEIGHT - 1);
+            else if (hoveredRow) GuiSprite.COMMON_ROW_HOVER.draw(graphics, x + 10, y + top, rowWidth, ROW_HEIGHT - 1);
+            else drawAe2Inset(graphics, x + 10, y + top, rowWidth, ROW_HEIGHT - 1);
             boolean enabled = (row.getInt("flags") & ENABLED) != 0;
             var stripe = !enabled ? GuiSprite.COMMON_ACCENT_GRAY : row.getBoolean("filter") ? GuiSprite.COMMON_ACCENT_AMBER
                     : row.getBoolean("fluid") ? GuiSprite.COMMON_ACCENT_BLUE : GuiSprite.COMMON_ACCENT_EMERALD;
-            stripe.draw(graphics, x + 10, y + top + 3, 2, 14);
+            stripe.draw(graphics, x + 11, y + top + 2, 2, 14);
             var key = icon(row);
-            if (key != null) AEKeyRendering.drawInGui(minecraft, graphics, x + 14, y + top + 2, key);
-            line(graphics, 32, top + 6, width - 27, key == null ? Component.literal(row.getString("name")) : key.getDisplayName(),
-                    enabled ? ink : INK_MUTED, false);
+            if (key != null) AEKeyRendering.drawInGui(minecraft, graphics, x + 15, y + top + 1, key);
+            int rowInk = !enabled ? INK_MUTED : (activeRow || hoveredRow) ? 0xff102840 : ink;
+            line(graphics, 34, top + 5, rowWidth - 26, key == null ? Component.literal(row.getString("name")) : key.getDisplayName(),
+                    rowInk, false);
         }
-        centered(graphics, 31, 154, 50, Component.literal((index + 1) + "/" + rows.size()), ink, false);
+        inset(graphics, 33, 148, 64, 16);
+        centered(graphics, 33, 152, 64, Component.literal((index + 1) + " / " + rows.size()), ink, false);
     }
 
     private String status() {
@@ -652,6 +673,18 @@ public final class SupplyPanel extends SmartFilterSamplePanel {
         };
     }
 
+    private int statusBadgeLeft() { return creating ? 226 : 88; }
+
+    private void drawStatusBadge(GuiGraphics graphics) {
+        int left = statusBadgeLeft();
+        inset(graphics, left, 7, 48, 16);
+        var accent = online() ? GuiSprite.COMMON_ACCENT_EMERALD
+                : ready() ? GuiSprite.COMMON_ACCENT_AMBER : GuiSprite.COMMON_ACCENT_GRAY;
+        accent.draw(graphics, x + left + 3, y + 10, 2, 10);
+        centered(graphics, left + 6, 11, 40, text(!ready() ? "syncRules" : online() ? "supply.online" : "supply.offline"),
+                online() ? INK_GOOD : ready() ? INK_WARN : INK_MUTED, false);
+    }
+
     private void drawMarker(GuiGraphics graphics, int mouseX, int mouseY) {
         var key = sample != null ? marker() : selected() ? icon(data) : null;
         var area = target();
@@ -659,7 +692,7 @@ public final class SupplyPanel extends SmartFilterSamplePanel {
         drawAe2Slot(graphics, area.getX(), area.getY(), overMarker(mouseX, mouseY), picking || sample != null);
         if (key != null) AEKeyRendering.drawInGui(minecraft, graphics, area.getX() + 1, area.getY() + 1, key);
         else centered(graphics, left - 22, top + 5, 18, Component.literal("+"), INK_ACCENT, false);
-        int width = (fluidMode.visible ? 218 : 272) - left;
+        int width = (fluidMode.visible ? 240 : 296) - left;
         line(graphics, left, top, width, key == null ? text("markSlot") : key.getDisplayName(), sample == null ? ink : INK_ACCENT, false);
         top += 10;
         var issue = problem();
@@ -682,41 +715,46 @@ public final class SupplyPanel extends SmartFilterSamplePanel {
     }
 
     private void drawCreate(GuiGraphics graphics) {
-        centered(graphics, 119, 11, 131, getTitle(), INK_ACCENT, false);
+        rule(graphics, 8, 52, 288);
+        GuiSprite.COMMON_SEPARATOR_V.draw(graphics, x + 127, y + 57, 2, 126);
         int color = validRange() ? ink : INK_BAD;
-        line(graphics, 8, 58, 96, text("low"), color, false);
-        line(graphics, 8, 89, 96, text("target"), color, false);
-        line(graphics, 8, 120, 96, text("high"), color, false);
-        centered(graphics, 110, 56, 162, text("supply.slots", Long.bitCount(slots.mask)),
+        line(graphics, 8, 58, 114, text("low"), color, false);
+        line(graphics, 8, 87, 114, text("target"), color, false);
+        line(graphics, 8, 116, 114, text("high"), color, false);
+        centered(graphics, 134, 57, 162, text("supply.slots", Long.bitCount(slots.mask)),
                 slots.mask == 0 ? INK_BAD : INK_ACCENT, false);
-        rule(graphics, 8, 189, 264);
-        centered(graphics, 8, 199, 264, text(sample == null ? "supply.shortcuts" : "supply.paint"), INK_MUTED, false);
+        rule(graphics, 8, 188, 288);
+        centered(graphics, 8, 199, 288, text(sample == null ? "supply.shortcuts" : "supply.paint"), INK_MUTED, false);
     }
 
     @Override public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.renderBackground(graphics, mouseX, mouseY, partialTick);
-        centered(graphics, 78, 11, 39, text(!ready() ? "syncRules" : online() ? "supply.online" : "supply.offline"),
-                online() ? INK_GOOD : INK_WARN, false);
+        drawStatusBadge(graphics);
         if (xp) {
             drawExperience(graphics);
             return;
         }
         if (creating) drawCreate(graphics);
         else if (rows.isEmpty()) {
-            inset(graphics, 8, LIST_TOP, 264, 162);
-            centered(graphics, 12, 114, 256, ready() ? text("emptyRules") : waitingMessage(), ink, false);
-            if (ready()) centered(graphics, 12, 131, 256, text("supply.emptyTip"), INK_ACCENT, false);
+            inset(graphics, 8, 48, 288, 164);
+            centered(graphics, 12, 114, 280, ready() ? text("emptyRules") : waitingMessage(), ink, false);
+            if (ready()) centered(graphics, 12, 131, 280, text("supply.emptyTip"), INK_ACCENT, false);
             return;
-        } else drawList(graphics, mouseX, mouseY);
+        } else {
+            drawList(graphics, mouseX, mouseY);
+            GuiSprite.COMMON_SEPARATOR_V.draw(graphics, x + 127, y + 48, 2, 135);
+        }
         drawMarker(graphics, mouseX, mouseY);
         slots.draw(graphics, x, y, SupplySlots.at(mouseX - x, mouseY - y), source);
         if (creating) return;
-        centered(graphics, 224, 190, 48, Component.literal(Long.bitCount(slots.mask) + " / 41"),
+        rule(graphics, 8, 185, 288);
+        inset(graphics, 244, 189, 52, 12);
+        centered(graphics, 244, 191, 52, Component.literal(Long.bitCount(slots.mask) + " / 41"),
                 slots.mask == 0 ? INK_BAD : INK_ACCENT, false);
         int color = validRange() ? ink : INK_BAD;
-        line(graphics, 6, 204, 18, text("low"), color, false);
-        line(graphics, 96, 204, 18, text("supply.goal"), color, false);
-        line(graphics, 186, 204, 18, text("high"), color, false);
+        line(graphics, 8, 206, 22, text("low"), color, false);
+        line(graphics, 105, 206, 22, text("supply.goal"), color, false);
+        line(graphics, 202, 206, 22, text("high"), color, false);
     }
 
     private static Component kind(boolean fluid, boolean filter) {
@@ -781,7 +819,8 @@ public final class SupplyPanel extends SmartFilterSamplePanel {
 
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
-        if (mouseX >= x + 78 && mouseX < x + 117 && mouseY >= y + 7 && mouseY < y + 23) {
+        int statusLeft = statusBadgeLeft();
+        if (mouseX >= x + statusLeft && mouseX < x + statusLeft + 48 && mouseY >= y + 7 && mouseY < y + 23) {
             graphics.renderTooltip(font, !ready() ? waitingMessage() : online() ? text("supply.grant") : text("editOffline"), mouseX, mouseY);
             return;
         }

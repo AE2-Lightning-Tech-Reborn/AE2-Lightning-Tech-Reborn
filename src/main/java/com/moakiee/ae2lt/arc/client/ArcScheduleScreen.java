@@ -10,6 +10,7 @@ import com.moakiee.ae2lt.client.gui.AE2GuiPalette;
 import com.moakiee.ae2lt.client.gui.FittingText;
 import com.moakiee.ae2lt.client.gui.SideButtonBar;
 import com.moakiee.ae2lt.client.widgets.IconActionButton;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractButton;
@@ -207,7 +208,7 @@ public abstract class ArcScheduleScreen<M extends AbstractContainerMenu> extends
         public List<Component> getTooltipMessage() {
             ArcSchedule.Mode mode = getSchedule().mode();
             return mode == ArcSchedule.Mode.CYCLE_PULSE
-                    ? List.of(modeLabel(mode), Component.translatable("gui.ae2lt.arc.schedule.cycle_pulse_hint"))
+                    ? List.of(modeLabel(mode), Component.translatable("gui.ae2lt.arc.schedule.cycle_pulse_hint").withStyle(ChatFormatting.GRAY))
                     : List.of(modeLabel(mode));
         }
     }

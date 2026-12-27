@@ -11,7 +11,7 @@ final class SupplySlots {
     static final long ALL = (1L << 41) - 1;
     static final long BAR = (1L << 9) - 1;
     static final long BAG = ((1L << 36) - 1) & ~BAR;
-    private static final int LEFT = 110, TOP = 68;
+    private static final int LEFT = 134, TOP = 68;
     private static final ResourceLocation[] EMPTY = {
             InventoryMenu.EMPTY_ARMOR_SLOT_BOOTS, InventoryMenu.EMPTY_ARMOR_SLOT_LEGGINGS,
             InventoryMenu.EMPTY_ARMOR_SLOT_CHESTPLATE, InventoryMenu.EMPTY_ARMOR_SLOT_HELMET,
@@ -70,12 +70,12 @@ final class SupplySlots {
             int left = originX + left(slot), top = originY + top(slot);
             var stack = inventory.getItem(slot);
             boolean selected = (mask & (1L << slot)) != 0;
-            if (selected) GuiSprite.COMMON_SLOT_SELECTED.draw(graphics, left, top, 18, 18);
             if (slot >= 36) {
-                if (!selected) TerminalPanel.drawAe2Slot(graphics, left, top, false, false);
+                TerminalPanel.drawAe2Slot(graphics, left, top, false, false);
                 if (stack.isEmpty()) graphics.blit(left + 1, top + 1, 0, 16, 16,
                         client.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(EMPTY[slot - 36]));
             }
+            if (selected) TerminalPanel.drawSlotOverlay(graphics, left, top, false, true);
             if (!stack.isEmpty()) {
                 graphics.renderItem(stack, left + 1, top + 1);
                 graphics.renderItemDecorations(client.font, stack, left + 1, top + 1);
