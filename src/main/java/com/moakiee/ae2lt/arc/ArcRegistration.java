@@ -101,7 +101,7 @@ public final class ArcRegistration {
                     .lightLevel(s -> s.getValue(ArcRedstoneBlock.ACTIVE) ? 7 : 0)));
 
     public static final DeferredBlock<ArcElectrodeBlock> BREAKDOWN_ARC_ELECTRODE = registerBlock("breakdown_arc_electrode",
-            () -> new ArcElectrodeBlock(metalProps(4.5F, 15.0F)
+            () -> new ArcElectrodeBlock(metalProps(4.5F, 15.0F).noOcclusion()
                     .lightLevel(s -> s.getValue(ArcElectrodeBlock.POWERED) ? 8 : 0), true));
 
     public static final DeferredBlock<ArcDeflectorBlock> ARC_DEFLECTOR = registerBlock("arc_deflector",
