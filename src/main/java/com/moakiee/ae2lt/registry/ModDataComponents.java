@@ -153,6 +153,8 @@ public final class ModDataComponents {
 
     // ---- 天工与相位系统组件 ----
 
+    public static final ComponentKey<com.moakiee.ae2lt.tiangong.HandheldSetup> HANDHELD_SETUP = codecKey(
+            TAG_PREFIX + "handheld_setup", com.moakiee.ae2lt.tiangong.HandheldSetup.CODEC, null);
     public static final ComponentKey<ToolSettings> TIANGONG = codecKey(
             TAG_PREFIX + "tiangong", ToolSettings.CODEC, ToolSettings.DEFAULT);
 

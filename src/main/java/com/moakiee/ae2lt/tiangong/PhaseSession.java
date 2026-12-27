@@ -336,7 +336,7 @@ public final class PhaseSession {
             store.setDirty();
             PhaseRuntime.refresh(player);
             var key = index < s.context.profile.wheel.size() ? s.context.profile.wheel.get(index) : "";
-            if (key.startsWith("p:") && row.state() >= 0 && s.context.profile.selected.equals(key.substring(2))) {
+            if (key.startsWith("p:") && row.state() >= 0 && s.context.selected(s.gear).equals(key.substring(2))) {
                 player.displayClientMessage(tr("applied_phase", key.substring(2)), true);
             } else if (!key.startsWith("f:")) {
                 var feedback = !s.status.getString().isBlank() ? s.status : row.title();
@@ -391,10 +391,11 @@ public final class PhaseSession {
         var rows = wheel ? builder.wheelPhases() : builder.build();
         var profile = context.profile;
         var tool = station == null ? context.current(Gear.TOOL).tool() : profile.get(Gear.TOOL).tool();
+        var phase = context.selected(gear);
         int custom = wheel ? action(request -> context.apply("", builder.customTargets(), request.shift())) : -1;
         var ask = confirm.isEmpty() ? Component.empty() : prompt;
         var view = new View(token, wheel, station != null, bankName(bank),
-                profile.selected.isEmpty() ? tr("custom") : Component.literal(profile.selected),
+                phase.isEmpty() ? tr("custom") : Component.literal(phase),
                 status, failed, ask, builder.gear(), rows, forms, custom,
                 Math.max(tool.a(), builder.minimumA), tool.b(), builder.minimumA, export,
                 groupEditor == null || wheel || station != null ? null : builder.groupPanel());
@@ -438,7 +439,8 @@ public final class PhaseSession {
         ModuleInventory.syncLinked(device, bank.originals);
         var profile = bank.profile(player);
         var slot = Gear.of(device);
-        var initial = PhaseResolver.capture(player.level().registryAccess(), slot, device, PhaseProfile.Setup.DEFAULT);
+        var initial = slot.armor() ? PhaseResolver.capture(player.level().registryAccess(), slot, device, PhaseProfile.Setup.DEFAULT)
+                : HandheldSetup.getOrCreate(device, slot, store.own(player).profile(player), store).current();
         profile.current.putIfAbsent(slot, initial);
         profile.custom.putIfAbsent(slot, initial);
         store.setDirty();
