@@ -159,6 +159,9 @@ public final class ArcRegistration {
             () -> new ArcScorchedBlock(BlockBehaviour.Properties.of()
                     .strength(3.5F, 8.0F).sound(SoundType.BASALT).requiresCorrectToolForDrops()));
 
+    public static final DeferredItem<Item> ARC_PROCESS_CORE = ITEMS.register("large_factory_arc_process_core",
+            () -> new Item(new Item.Properties().stacksTo(1)));
+
     // --- Handheld Tool ---
     public static final DeferredItem<ArcAnalyzerItem> ARC_ANALYZER = ITEMS.register("arc_analyzer",
             () -> new ArcAnalyzerItem(new Item.Properties()));
@@ -196,10 +199,12 @@ public final class ArcRegistration {
         BLOCK_ENTITIES.register(modEventBus);
         MENUS.register(modEventBus);
         modEventBus.addListener(ArcRegistration::registerCapabilities);
+        com.moakiee.ae2lt.arc.recipe.ArcFactoryOrders.register();
     }
 
     public static void populateCreativeTab(CreativeModeTab.Output output) {
         output.accept(ARC_ANALYZER);
+        output.accept(ARC_PROCESS_CORE);
         output.accept(ARC_DISCHARGER);
         output.accept(ARC_CONDUCTOR);
         output.accept(ARC_POSITIVE_ELECTRODE);

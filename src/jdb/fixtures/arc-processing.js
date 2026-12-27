@@ -18,6 +18,10 @@ ServerEvents.recipes(event => {
             return { state: state }
         })
     event.recipes.ae2lt.arc('minecraft:polished_diorite')
+        .factory({inputs: ['minecraft:polished_diorite', 'minecraft:iron_ingot', 'minecraft:diamond'],
+            outputs: ['minecraft:gold_ingot', 'minecraft:diamond'], energy: 240000, highVoltage: 1})
+        .factory({inputs: ['minecraft:polished_diorite', '2x minecraft:iron_ingot'],
+            outputs: ['minecraft:copper_ingot'], highVoltage: 2})
         .onCommit((state, arc) => {
             const inputs = ['minecraft:iron_ingot']
             const axis = arc.testIngredients(inputs)[0]

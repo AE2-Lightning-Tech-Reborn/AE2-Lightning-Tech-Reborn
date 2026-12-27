@@ -123,6 +123,10 @@ public final class LargeFactoryDisplayRecipes {
         }
 
         // 3. Process-bound custom recipes registered via LargeFactoryApi.addRecipe.
+        for (var definition : com.moakiee.ae2lt.arc.recipe.ArcRecipeIndex.display(manager).orders()) {
+            var view = convertDefinition(com.moakiee.ae2lt.arc.recipe.ArcFactoryOrders.PROCESS, definition);
+            if (view != null) result.add(view);
+        }
         for (var entry : LargeFactoryProcessRegistry.customRecipesSnapshot()) {
             try {
                 var view = convertDefinition(entry.getKey(), entry.getValue());

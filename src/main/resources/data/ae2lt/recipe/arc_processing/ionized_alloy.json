@@ -3,5 +3,8 @@
   "input_block": "ae2lt:ionized_alloy_blank",
   "output_block": "ae2lt:ionized_alloy_block",
   "length_groups": [[4]],
-  "match": "contains"
+  "match": "contains",
+  "factory": [
+    {"inputs": ["ae2lt:ionized_alloy_blank"], "outputs": ["ae2lt:ionized_alloy_block"]}
+  ]
 }

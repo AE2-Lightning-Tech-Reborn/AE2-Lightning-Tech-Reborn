@@ -57,3 +57,9 @@
 - `scriptedHeatFollowsGameTimeAndPaidBeats` 检查 20 刻两次提交、上拍长度、31 刻成型、移除弧源后停在 4 次更新、显式转化后拒绝提交。
 - `namedHooksForceRepairAndTntFallback` 检查强制跳转、空拍断计和连续错三拍移除 TNT。
 - `oscillatingCoreChargesAfterFourHits` 检查 6、12、6、12 的充电序列、容量上限和停弧后的六面输出。Rhino 下使用显式判空和逐方向函数调用，避免可选链丢失 Java 方法接收者以及循环中重复写入同一面。六台接收设备连续 5 刻各收到 5,000 RF。
+
+## P6　工厂与目录
+
+专用工艺 `ae2lt:arc_processing` 由电弧工艺核心授权。首枚核心暂在基础过载工艺消耗 256 个苍穹奇点核制作，使用原工厂最低费用规则。额外材料和独立费用另待定价。五个本体整单各随源配方登记，脚本和数据共用 `arc_order/<命名空间>/<路径>/<序号>`。客户端按批接收服务端筛选后的定义，末批到达时替换整份目录。工厂执行和展示共用显式清单，不遍历状态机。
+
+124 项电弧及工厂单测、42 项带脚本 GameTest 通过。`factoryOrdersAreExplicitStableAndBounded` 检查数量、费用、ID 与缺省行为。`factoryRequiresArcCoreAndExactReturns` 检查核心模式、255/256/512 个 T5、脚本双整单、漏报钻石返还。`reloadDropsOldOrdersAndBindings` 在独立 RecipeManager 上替换数据，检查旧绑定失效、整单撤销和世界配方保留。

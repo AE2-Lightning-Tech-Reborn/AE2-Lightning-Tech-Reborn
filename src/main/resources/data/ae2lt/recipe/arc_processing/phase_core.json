@@ -3,5 +3,8 @@
   "input_block": "ae2lt:phase_core_blank",
   "output_block": "ae2lt:phase_core_block",
   "length_groups": [[12], [12]],
-  "match": "contains"
+  "match": "contains",
+  "factory": [
+    {"inputs": ["ae2lt:phase_core_blank"], "outputs": ["ae2lt:phase_core_block"]}
+  ]
 }

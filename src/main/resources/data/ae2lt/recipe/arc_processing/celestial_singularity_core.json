@@ -21,5 +21,8 @@
       }
     },
     "results": {"formed": "ae2lt:celestial_singularity_core_block", "scorched": "ae2lt:scorched_celestial_blank"}
-  }
+  },
+  "factory": [
+    {"inputs": ["ae2lt:celestial_blank"], "outputs": ["ae2lt:celestial_singularity_core_block"]}
+  ]
 }

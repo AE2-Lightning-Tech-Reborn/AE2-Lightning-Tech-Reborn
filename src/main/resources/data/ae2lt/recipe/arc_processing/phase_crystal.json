@@ -4,5 +4,8 @@
   "output_block": "ae2lt:phase_crystal_block",
   "length_groups": [[12]],
   "match": "contains",
-  "require_surge": true
+  "require_surge": true,
+  "factory": [
+    {"inputs": ["ae2lt:phase_crystal_blank"], "outputs": ["ae2lt:phase_crystal_block"]}
+  ]
 }

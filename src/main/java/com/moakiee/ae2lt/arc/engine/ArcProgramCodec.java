@@ -203,10 +203,12 @@ public final class ArcProgramCodec extends MapCodec<ArcProgram> {
 
     private static List<Amount> amounts(JsonObject spec, String key) {
         List<Amount> list = new ArrayList<>();
-        for (var el : array(spec.get(key), key, 1, MAX_ENTRIES)) {
+        long total = 0;
+        for (var el : array(spec.get(key), key, 1, key.equals("inputs") ? 32 : 8)) {
             String[] parts = string(el, key).split("x\\s+", 2);
             long count = parts.length == 1 ? 1 : Long.parseLong(parts[0]);
             require(count > 0, "factory." + key + " count");
+            total = Math.addExact(total, count);
             list.add(new Amount(id(new JsonPrimitive(parts[parts.length - 1]), key, false), count));
         }
         return list;

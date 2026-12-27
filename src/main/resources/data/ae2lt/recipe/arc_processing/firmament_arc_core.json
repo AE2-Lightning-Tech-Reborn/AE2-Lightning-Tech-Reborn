@@ -21,5 +21,8 @@
       }
     },
     "results": {"formed": "ae2lt:firmament_arc_core_block", "scorched": "ae2lt:scorched_firmament_arc_blank"}
-  }
+  },
+  "factory": [
+    {"inputs": ["ae2lt:firmament_arc_blank"], "outputs": ["ae2lt:firmament_arc_core_block"]}
+  ]
 }

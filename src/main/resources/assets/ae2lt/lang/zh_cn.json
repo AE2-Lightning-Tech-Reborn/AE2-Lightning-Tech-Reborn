@@ -2519,6 +2519,7 @@
   "block.ae2lt.arc_sequencer": "步进红石器",
   "block.ae2lt.breakdown_arc_electrode": "击穿电极",
   "block.ae2lt.arc_breaker": "红石断弧器",
+  "item.ae2lt.large_factory_arc_process_core": "电弧工艺核心",
   "block.ae2lt.arc_stand": "电弧聚合支架",
   "block.ae2lt.arc_sensor": "电弧传感器",
   "advancements.ae2lt.static_arc.title": "静极生雷",

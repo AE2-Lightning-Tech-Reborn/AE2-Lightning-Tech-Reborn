@@ -2,6 +2,7 @@ package com.moakiee.ae2lt.arc.recipe;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import com.moakiee.ae2lt.registry.ModRecipeTypes;
+import com.moakiee.ae2lt.api.largefactory.LargeFactoryRecipeDefinition;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.level.Level;
@@ -32,9 +33,32 @@ public final class ArcRecipeIndex {
 
     public record Snapshot(
             Map<Block, ArcProcessingRecipe> byInputBlock,
-            List<ArcProcessingRecipe> all
+            List<ArcProcessingRecipe> all,
+            List<LargeFactoryRecipeDefinition> orders
     ) {
-        static final Snapshot EMPTY = new Snapshot(Map.of(), List.of());
+        static final Snapshot EMPTY = new Snapshot(Map.of(), List.of(), List.of());
+    }
+
+    private static final List<ArcCatalog.Entry> incoming = new ArrayList<>();
+    private static volatile Snapshot client;
+
+    public static void receive(boolean first, boolean last, List<ArcCatalog.Entry> entries) {
+        if (first) incoming.clear();
+        incoming.addAll(entries);
+        if (last) {
+            client = publish(incoming);
+            incoming.clear();
+        }
+    }
+
+    public static void disconnect() {
+        client = null;
+        incoming.clear();
+    }
+
+    public static Snapshot display(RecipeManager manager) {
+        var synced = client;
+        return synced == null ? get(manager) : synced;
     }
 
     private ArcRecipeIndex() {
@@ -68,13 +92,19 @@ public final class ArcRecipeIndex {
         entries.addAll(ArcScripts.definitions());
         var valid = ArcCatalog.resolve(entries, BuiltInRegistries.BLOCK::containsKey, BuiltInRegistries.ITEM::containsKey,
                 ArcScripts::hasTick, ArcScripts::hasCommit, LOG::error);
+        return publish(valid);
+    }
+
+    public static Snapshot publish(List<ArcCatalog.Entry> valid) {
         Map<Block, ArcProcessingRecipe> inputs = new IdentityHashMap<>();
+        List<LargeFactoryRecipeDefinition> orders = new ArrayList<>();
         List<ArcProcessingRecipe> all = new ArrayList<>();
         for (var entry : valid) {
             var recipe = new ArcProcessingRecipe(entry.id(), entry.program());
             inputs.put(recipe.resolveInputBlock(), recipe);
             all.add(recipe);
+            orders.addAll(ArcFactoryOrders.compile(entry.id(), entry.program()));
         }
-        return new Snapshot(Map.copyOf(inputs), List.copyOf(all));
+        return new Snapshot(Map.copyOf(inputs), List.copyOf(all), List.copyOf(orders));
     }
 }

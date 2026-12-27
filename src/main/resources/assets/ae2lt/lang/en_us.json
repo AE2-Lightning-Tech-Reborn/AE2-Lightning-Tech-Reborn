@@ -2519,6 +2519,7 @@
   "block.ae2lt.arc_sequencer": "Arc Sequencer",
   "block.ae2lt.breakdown_arc_electrode": "Breakdown Electrode",
   "block.ae2lt.arc_breaker": "Redstone Arc Breaker",
+  "item.ae2lt.large_factory_arc_process_core": "Arc Process Core",
   "block.ae2lt.arc_stand": "Arc Aggregation Stand",
   "block.ae2lt.arc_sensor": "Arc Sensor",
   "advancements.ae2lt.static_arc.title": "Stillness Before the Storm",

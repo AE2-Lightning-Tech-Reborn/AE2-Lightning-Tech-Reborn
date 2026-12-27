@@ -64,6 +64,24 @@ class ArcProgramCodecTest {
     }
 
     @Test
+    void factoryOrdersAreExplicitStableAndBounded() {
+        var id = ResourceLocation.parse("test:source");
+        var base = "'output_block':'test:b','length_groups':[[8]]";
+        var order = "{'inputs':['3x stone'],'outputs':['dirt','diamond'],'energy':30}";
+        assertTrue(parse(base).factory().isEmpty());
+        assertTrue(parse(base + ",'no_factory':true").factory().isEmpty());
+        var program = parse(base + ",'factory':[" + order + "," + order + "]");
+        var orders = com.moakiee.ae2lt.arc.recipe.ArcFactoryOrders.compile(id, program);
+        assertEquals(2, orders.size());
+        assertEquals("ae2lt:arc_order/test/source/1", orders.getLast().id().toString());
+        assertEquals(30, orders.getFirst().energy());
+        for (var invalid : List.of(order.replace("3x", "0x"), order.replace("3x", "9223372036854775808x"),
+                order.replace("30", "-1"), order.replace("30", "1.1"), order.replace("dirt", "air"))) {
+            assertThrows(RuntimeException.class, () -> parse(base + ",'factory':[" + invalid + "]"));
+        }
+    }
+
+    @Test
     void rejectsMixedFieldsBadShapesAndReferences() {
         for (var suffix : List.of("'min_axes':1", "'allow_stepped_axes':false", "'cold_gap_exempt':true",
                 "'max_mse':1", "'factory':[]", "'no_factory':true,'factory':[{}]", "'ingredients':[[],[]]",

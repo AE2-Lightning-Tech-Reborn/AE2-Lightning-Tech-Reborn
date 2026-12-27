@@ -12,6 +12,9 @@ import com.moakiee.ae2lt.arc.blockentity.ArcDischargerBlockEntity;
 import com.moakiee.ae2lt.arc.blockentity.ArcSequencerBlockEntity;
 import com.moakiee.ae2lt.arc.engine.ArcBlankState;
 import com.moakiee.ae2lt.arc.engine.ArcProgress;
+import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRecipeAccess;
+import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRecipes;
+import appeng.api.stacks.AEItemKey;
 import com.moakiee.ae2lt.arc.engine.ArcPrismKind;
 import com.moakiee.ae2lt.arc.engine.ArcRouteSelector;
 import com.moakiee.ae2lt.arc.engine.ArcSchedule;
@@ -607,6 +610,64 @@ public final class ArcProcessingGameTests {
     private static void breakdown(GameTestHelper helper, int x, int y, int z, Direction direction) {
         helper.setBlock(x, y, z, ArcRegistration.BREAKDOWN_ARC_ELECTRODE.get().defaultBlockState()
                 .setValue(ArcElectrodeBlock.FACING, direction));
+    }
+
+    @GameTest(template = "empty")
+    public static void factoryRequiresArcCoreAndExactReturns(GameTestHelper h) {
+        var manager = h.getLevel().getRecipeManager();
+        var process = com.moakiee.ae2lt.arc.recipe.ArcFactoryOrders.PROCESS;
+        var core = ArcRegistration.ARC_PROCESS_CORE.get();
+        var orders = LargeFactoryRecipes.get(manager).recipes();
+        var unlock = com.moakiee.ae2lt.machine.largeoverload.LargeFactoryProcessRegistry.matchProcess(new ItemStack(core));
+        var tier = com.moakiee.ae2lt.machine.largeoverload.LargeFactoryComponent.CORE_T1;
+        var firmament = com.moakiee.ae2lt.machine.largeoverload.LargeFactoryComponent.FIRMAMENT_CORE;
+        check(process.equals(unlock), "Core registration");
+        check(!LargeFactoryRecipeAccess.ofIds(tier, java.util.Set.of()).allows(process), "Core missing");
+        check(LargeFactoryRecipeAccess.ofIds(tier, java.util.Set.of(unlock)).allows(process), "Core installed");
+        check(!LargeFactoryRecipeAccess.ofIds(firmament, java.util.Set.of(unlock)).allows(process), "Firmament mode");
+        var bootstrap = orders.stream().filter(o -> o.id().equals(com.moakiee.ae2lt.arc.recipe.ArcFactoryOrders.CORE))
+                .findFirst().orElseThrow();
+        check(LargeFactoryRecipeAccess.ofIds(tier, java.util.Set.of()).allows(bootstrap.processId()), "Core depends on itself");
+        var t5 = AEItemKey.of(ArcRegistration.CELESTIAL_SINGULARITY_CORE_BLOCK.get());
+        var out = AEItemKey.of(core);
+        check(bootstrap.match(java.util.Map.of(t5, 255L), java.util.Map.of(out, 1L)) == 0
+                && bootstrap.match(java.util.Map.of(t5, 256L), java.util.Map.of(out, 1L)) == 1
+                && bootstrap.match(java.util.Map.of(t5, 512L), java.util.Map.of(out, 2L)) == 2, "T5 cost");
+        var registered = orders.stream().filter(o -> o.processId().equals(process)).toList();
+        boolean scripts = net.neoforged.fml.ModList.get().isLoaded("kubejs");
+        check(registered.size() == (scripts ? 7 : 5), "Unexpected explicit arc orders " + registered.size());
+        if (scripts) {
+            var order = registered.stream().filter(o -> o.energy() == 240000).findFirst().orElseThrow();
+            var diamond = AEItemKey.of(net.minecraft.world.item.Items.DIAMOND);
+            var gold = AEItemKey.of(net.minecraft.world.item.Items.GOLD_INGOT);
+            var in = java.util.Map.<appeng.api.stacks.AEKey, Long>of(AEItemKey.of(Blocks.POLISHED_DIORITE), 1L,
+                    AEItemKey.of(net.minecraft.world.item.Items.IRON_INGOT), 1L, diamond, 1L);
+            check(order.match(in, java.util.Map.of(gold, 1L)) == 0, "Missing return was accepted");
+            check(order.match(in, java.util.Map.of(gold, 1L, diamond, 1L)) == 1, "Complete order rejected");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "arc_reload")
+    public static void reloadDropsOldOrdersAndBindings(GameTestHelper h) {
+        var manager = new net.minecraft.world.item.crafting.RecipeManager(h.getLevel().registryAccess());
+        var recipe = ArcRecipeIndex.get(h.getLevel()).all().stream()
+                .filter(r -> !r.program().scripted() && !r.program().factory().isEmpty()).findFirst().orElseThrow();
+        var id = ResourceLocation.parse("test:reload");
+        manager.replaceRecipes(java.util.List.of(new net.minecraft.world.item.crafting.RecipeHolder<>(id, recipe)));
+        var before = LargeFactoryRecipes.get(manager);
+        var orderId = ResourceLocation.parse("ae2lt:arc_order/test/reload/0");
+        check(before.recipes().stream().anyMatch(o -> o.id().equals(orderId)), "Registered order missing");
+        var json = com.google.gson.JsonParser.parseString(recipe.program().source()).getAsJsonObject();
+        json.remove("factory");
+        json.addProperty("no_factory", true);
+        var after = new com.moakiee.ae2lt.arc.recipe.ArcProcessingRecipe(
+                com.moakiee.ae2lt.arc.engine.ArcProgramCodec.parse(json, false));
+        manager.replaceRecipes(java.util.List.of(new net.minecraft.world.item.crafting.RecipeHolder<>(id, after)));
+        check(!LargeFactoryRecipes.isCurrent(manager, before.generation()), "Binding survived reload");
+        check(LargeFactoryRecipes.get(manager).recipes().stream().noneMatch(o -> o.id().equals(orderId)), "Stale order");
+        check(ArcRecipeIndex.get(manager).byInputBlock().containsKey(recipe.resolveInputBlock()), "World recipe missing");
+        h.succeed();
     }
 
     @GameTest(template = "empty", batch = "arc_named_hooks")
