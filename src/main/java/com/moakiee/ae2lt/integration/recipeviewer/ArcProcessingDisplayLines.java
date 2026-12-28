@@ -94,8 +94,8 @@ public final class ArcProcessingDisplayLines {
             var step = steps.get(i);
             var lines = describe(step);
             var t = step.transition();
-            if (t.materials().findAny().isEmpty()) {
-                if (i + 1 < steps.size() && steps.get(i + 1).transition().materials().findAny().isEmpty())
+            if (!t.hasMaterials()) {
+                if (i + 1 < steps.size() && !steps.get(i + 1).transition().hasMaterials())
                     lines.addAll(describe(steps.get(++i)));
                 pages.add(new Page(id.withSuffix(Integer.toString(page++)), input, output, List.copyOf(lines), List.of()));
             } else {

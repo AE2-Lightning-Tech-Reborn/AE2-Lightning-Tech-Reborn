@@ -8,6 +8,10 @@ import com.moakiee.ae2lt.integration.jei.category.ArcProcessingCategory;
 import com.moakiee.ae2lt.integration.jei.category.LargeOverloadFactoryCategory;
 import com.moakiee.ae2lt.integration.recipeviewer.ArcProcessingDisplayLines;
 import com.moakiee.ae2lt.integration.recipeviewer.LargeFactoryDisplayRecipes;
+import com.moakiee.ae2lt.client.machine.LargeFactoryScreen;
+import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryAuxBlockEntity;
+import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryComponent;
+import com.moakiee.ae2lt.machine.largeoverload.LargeFactoryRegistration;
 import com.mojang.logging.LogUtils;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.recipe.RecipeIngredientRole;
@@ -36,6 +40,7 @@ public final class ArcViewerClientProbe {
     private static int phase, ticks;
     private static boolean opened, done;
     private static volatile BlockPos target;
+    private static volatile boolean coreRemoved;
     private static String original;
     private static Path script;
 
@@ -151,6 +156,50 @@ public final class ArcViewerClientProbe {
                     mc.player.connection.sendCommand("reload");
                 }
                 case 9 -> {
+                    mc.setScreen(null);
+                    var server = mc.getSingleplayerServer();
+                    var id = mc.player.getUUID();
+                    server.execute(() -> {
+                        var player = server.getPlayerList().getPlayer(id);
+                        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                        var level = player.serverLevel();
+                        var hatch = LargeFactoryRegistration.block(LargeFactoryComponent.PROCESS_CORE_HATCH);
+                        level.setBlockAndUpdate(target, hatch.defaultBlockState());
+                        var be = (LargeFactoryAuxBlockEntity) level.getBlockEntity(target);
+                        be.inventory().insertItem(0, new ItemStack(ArcRegistration.ARC_PROCESS_CORE.get()), false);
+                    });
+                }
+                case 10 -> {
+                    if (!(mc.level.getBlockEntity(target) instanceof LargeFactoryAuxBlockEntity)
+                            || !mc.player.getMainHandItem().isEmpty()) return;
+                    var hit = new net.minecraft.world.phys.BlockHitResult(target.getCenter().add(0, 0, -0.5),
+                            net.minecraft.core.Direction.NORTH, target, false);
+                    mc.gameMode.useItemOn(mc.player, net.minecraft.world.InteractionHand.MAIN_HAND, hit);
+                }
+                case 11 -> {
+                    if (!(mc.screen instanceof LargeFactoryScreen screen)) return;
+                    var slot = screen.getMenu().getSlot(0);
+                    if (!slot.getItem().is(ArcRegistration.ARC_PROCESS_CORE.get())) return;
+                    capture(mc, "arc-core");
+                    int x = screen.getGuiLeft() + slot.x + 8, y = screen.getGuiTop() + slot.y + 8;
+                    screen.mouseClicked(x, y, 0);
+                    screen.mouseReleased(x, y, 0);
+                }
+                case 12 -> {
+                    var menu = mc.player.containerMenu;
+                    if (!menu.getCarried().is(ArcRegistration.ARC_PROCESS_CORE.get()) || menu.getSlot(0).hasItem()) return;
+                    var server = mc.getSingleplayerServer();
+                    var id = mc.player.getUUID();
+                    server.execute(() -> {
+                        var player = server.getPlayerList().getPlayer(id);
+                        var be = (LargeFactoryAuxBlockEntity) player.serverLevel().getBlockEntity(target);
+                        coreRemoved = be.inventory().getStackInSlot(0).isEmpty()
+                                && player.containerMenu.getCarried().is(ArcRegistration.ARC_PROCESS_CORE.get());
+                    });
+                }
+                case 13 -> {
+                    if (!coreRemoved) throw new AssertionError("Server rejected core removal");
+                    mc.player.closeContainer();
                     LogUtils.getLogger().info("Arc QA PASS");
                     stop(mc);
                 }

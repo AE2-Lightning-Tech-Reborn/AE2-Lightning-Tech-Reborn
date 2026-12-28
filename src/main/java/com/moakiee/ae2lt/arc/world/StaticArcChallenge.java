@@ -138,6 +138,11 @@ final class StaticArcChallenge {
         if (run != null) run.self.fail(tick + 1, "timing", pos);
     }
 
+    void blockReplaced(long pos) {
+        // Piston movement can replace and restore a watched gap before any neighbor notification.
+        if (watchedBlocks.containsKey(pos)) changed(pos);
+    }
+
     void neighborUpdate(long pos, BlockState state) {
         // Ignore notifications from unchanged blocks and visual/redstone state updates.
         Block watched = watchedBlocks.get(pos);

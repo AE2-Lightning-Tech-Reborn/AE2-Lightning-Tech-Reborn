@@ -16,7 +16,7 @@ public record ArcMatchPlan(Transition winner, List<ArcHit> hits, List<Assignment
         /** Returns an exact allocation, or null when the selected paths cannot supply every column. */
         List<Assignment> assign(Transition transition, List<ArcHit> selected);
 
-        Materials EMPTY = (t, hits) -> t.materials().findAny().isPresent() ? null : List.of();
+        Materials EMPTY = (t, hits) -> t.hasMaterials() ? null : List.of();
     }
 
     public ArcMatchPlan {

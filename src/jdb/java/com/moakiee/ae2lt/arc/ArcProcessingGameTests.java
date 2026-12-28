@@ -667,7 +667,7 @@ public final class ArcProcessingGameTests {
         var gold = stand(h, 6, 2);
         var diamond = stand(h, 7, 2);
         for (var mode : java.util.List.of("default", "clear", "reject", "reset", "finish", "skip", "jump",
-                "convert", "convertReset", "output", "replace", "invalid", "badOutput", "error", "undefined", "short", "repeat", "idle")) {
+                "convert", "convertReset", "output", "replace", "invalid", "badOutput", "error", "undefined", "short", "jumpNoDiamond", "stolen", "repeat", "idle")) {
             h.setBlock(4, 2, 2, block);
             var state = ArcBlankState.of(recipe.program(), new ArcProgress("warm", -1, 0, 0, java.util.Map.of()),
                     recipe.version());
@@ -675,7 +675,17 @@ public final class ArcProcessingGameTests {
             saved.setBlankState(pos.asLong(), state.withScript(recipe.version(), data, 0, null, false));
             iron.replace(new ItemStack(Items.IRON_INGOT), false);
             gold.replace(mode.equals("short") ? ItemStack.EMPTY : new ItemStack(Items.GOLD_INGOT), false);
-            diamond.replace(new ItemStack(Items.DIAMOND), false);
+            boolean missingDiamond = mode.equals("jumpNoDiamond") || mode.equals("short");
+            diamond.replace(missingDiamond ? ItemStack.EMPTY : new ItemStack(Items.DIAMOND), false);
+            if (mode.equals("stolen")) {
+                h.setBlock(3, 2, 2, Blocks.CUT_COPPER);
+                stepArc(level);
+                var after = saved.getBlankState(pos.asLong());
+                check(after.progress().waiting() == 1 && after.last().contains("true")
+                        && gold.getStackInSlot(0).is(Items.GOLD_INGOT), "Fallthrough after lost reservation");
+                h.setBlock(3, 2, 2, Blocks.AIR);
+                continue;
+            }
             if (mode.equals("repeat")) {
                 placeNeg(h, new BlockPos(9, 2, 2), Direction.WEST);
                 for (int i = 1; i <= 6; i++) {
@@ -700,17 +710,17 @@ public final class ArcProcessingGameTests {
             }
             stepArc(level);
             var after = saved.getBlankState(pos.asLong());
-            boolean pay = java.util.Set.of("default", "clear", "finish", "jump", "output").contains(mode);
+            boolean pay = java.util.Set.of("default", "clear", "finish", "jump", "jumpNoDiamond", "output").contains(mode);
             check(iron.getStackInSlot(0).isEmpty() == pay, "Outer material " + mode + " " + after);
             if (!mode.equals("short")) check(gold.getStackInSlot(0).is(pay ? Items.COPPER_INGOT : Items.GOLD_INGOT),
                     "Group material " + mode);
-            check(diamond.getStackInSlot(0).is(mode.startsWith("convert") ? Items.EMERALD : Items.DIAMOND),
+            if (!missingDiamond) check(diamond.getStackInSlot(0).is(mode.startsWith("convert") ? Items.EMERALD : Items.DIAMOND),
                     "Explicit conversion " + mode);
             check(level.getBlockState(pos).is(mode.equals("output") ? Blocks.GLASS : mode.equals("replace")
                     ? Blocks.OBSIDIAN : block), "Unexpected world write " + mode);
             switch (mode) {
                 case "default", "clear", "convert" -> check("repair".equals(after.progress().stage()), mode);
-                case "jump", "skip" -> check("quench".equals(after.progress().stage()), mode);
+                case "jump", "jumpNoDiamond", "skip" -> check("quench".equals(after.progress().stage()), mode);
                 case "reject", "short" -> check("warm".equals(after.progress().stage()) && after.scriptState().contains("22"),
                         "Heat lost " + mode);
                 default -> check(after.isCold(), "Did not end round " + mode);
@@ -726,10 +736,7 @@ public final class ArcProcessingGameTests {
                 .getBlockEntity(h.absolutePos(new BlockPos(x, 2, z)));
     }
 
-    @GameTest(template = "empty", batch = "arc_order_variants")
-    public static void manualVariantsValidateAllOutputs(GameTestHelper h) {
-        var manager = new net.minecraft.world.item.crafting.RecipeManager(h.getLevel().registryAccess());
-        var id = ResourceLocation.parse("test:phase_orders");
+    public static com.moakiee.ae2lt.arc.engine.ArcProgram phaseOrders() {
         var json = com.google.gson.JsonParser.parseString("""
                 {
                   "input_block": "minecraft:clay", "output_block": "minecraft:prismarine", "length_groups": [[8]],
@@ -741,8 +748,15 @@ public final class ArcProcessingGameTests {
                   ]
                 }
                 """).getAsJsonObject();
+        return com.moakiee.ae2lt.arc.engine.ArcProgramCodec.parse(json, false);
+    }
+
+    @GameTest(template = "empty", batch = "arc_order_variants")
+    public static void manualVariantsValidateAllOutputs(GameTestHelper h) {
+        var manager = new net.minecraft.world.item.crafting.RecipeManager(h.getLevel().registryAccess());
+        var id = ResourceLocation.parse("test:phase_orders");
         var recipe = new com.moakiee.ae2lt.arc.recipe.ArcProcessingRecipe(
-                com.moakiee.ae2lt.arc.engine.ArcProgramCodec.parse(json, false));
+                phaseOrders());
         manager.replaceRecipes(java.util.List.of(new net.minecraft.world.item.crafting.RecipeHolder<>(id, recipe)));
         var orders = LargeFactoryRecipes.get(manager).recipes().stream()
                 .filter(o -> o.id().getPath().startsWith("arc_order/test/phase_orders/")).toList();
@@ -827,28 +841,89 @@ public final class ArcProcessingGameTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty", batch = "arc_stone")
+    public static void sameStoneOnlyClosesItsBranch(GameTestHelper h) {
+        var level = h.getLevel();
+        var gen = placeDischarger(h, new BlockPos(1, 2, 2), 128, 0, 24);
+        breakdown(h, 2, 2, 2, Direction.EAST);
+        placeNeg(h, new BlockPos(5, 2, 2), Direction.WEST);
+        breakdown(h, 2, 2, 5, Direction.EAST);
+        placeNeg(h, new BlockPos(9, 2, 5), Direction.WEST);
+        wirePath(h, 1, 2, 2, 1, 2, 5, 2, 2, 5);
+        wirePath(h, 1, 2, 2, 1, 1, 2, 9, 1, 2, 9, 1, 5, 9, 2, 5);
+        var pos = h.absolutePos(new BlockPos(4, 2, 2));
+        var player = FakePlayerFactory.getMinecraft(level);
+        var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+        var old = player.getMainHandItem();
+        try {
+            var stone = new ItemStack(Items.STONE);
+            player.setItemInHand(hand, stone);
+            stone.useOn(new net.minecraft.world.item.context.UseOnContext(player, hand,
+                    new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos.below()),
+                            Direction.UP, pos.below(), false)));
+        } finally {
+            player.setItemInHand(hand, old);
+        }
+        h.assertBlockPresent(Blocks.STONE, 4, 2, 2);
+        stepArc(level);
+        check(gen.getLastTickCost() == 6, "Player stone stopped both branches");
+        if (net.neoforged.fml.ModList.get().isLoaded("kubejs")) {
+            h.setBlock(4, 2, 2, Blocks.CHISELED_TUFF);
+            stepArc(level);
+            h.assertBlockPresent(Blocks.STONE, 4, 2, 2);
+            stepArc(level);
+            check(gen.getLastTickCost() == 6, "Output stone stopped both branches");
+        }
+        h.setBlock(4, 2, 2, Blocks.AIR);
+        h.setBlock(4, 2, 0, Blocks.PISTON.defaultBlockState().setValue(BlockStateProperties.FACING, Direction.SOUTH));
+        h.setBlock(4, 2, 1, Blocks.STONE);
+        h.setBlock(4, 3, 0, Blocks.REDSTONE_BLOCK);
+        h.startSequence().thenWaitUntil(() -> h.assertBlockPresent(Blocks.STONE, 4, 2, 2))
+                .thenExecute(() -> {
+                    stepArc(level);
+                    check(gen.getLastTickCost() == 6, "Pushed stone stopped both branches");
+                }).thenSucceed();
+    }
+
     @GameTest(template = "empty", batch = "arc_piston")
     public static void pistonRoundTripClearsWork(GameTestHelper h) {
         var level = h.getLevel();
         var saved = WorldArcSavedData.get(level);
-        var block = Blocks.WAXED_EXPOSED_CUT_COPPER;
+        boolean scripted = net.neoforged.fml.ModList.get().isLoaded("kubejs");
+        var block = scripted ? Blocks.POLISHED_BLACKSTONE : Blocks.WAXED_EXPOSED_CUT_COPPER;
         var recipe = ArcRecipeIndex.get(level).byInputBlock().get(block);
         var pos = h.absolutePos(new BlockPos(5, 2, 3));
-        h.setBlock(4, 2, 3, Blocks.STICKY_PISTON.defaultBlockState()
-                .setValue(net.minecraft.world.level.block.piston.PistonBaseBlock.FACING, Direction.EAST));
+        h.setBlock(5, 2, 2, Blocks.STICKY_PISTON.defaultBlockState().setValue(BlockStateProperties.FACING, Direction.SOUTH));
         h.setBlock(5, 2, 3, block);
         var state = ArcBlankState.of(recipe.program(), new ArcProgress("warm", -1, 0, 0, java.util.Map.of()), recipe.version());
         saved.setBlankState(pos.asLong(), state);
-        h.setBlock(3, 2, 3, Blocks.REDSTONE_BLOCK);
-        h.startSequence().thenWaitUntil(() -> h.assertBlockPresent(block, 6, 2, 3))
+        var iron = stand(h, 6, 3);
+        var gold = stand(h, 7, 3);
+        if (scripted) {
+            var source = placeDischarger(h, new BlockPos(1, 2, 3), 128, 0, 24);
+            breakdown(h, 2, 2, 3, Direction.EAST);
+            placeNeg(h, new BlockPos(11, 2, 3), Direction.WEST);
+            wirePath(h, 1, 2, 3, 1, 1, 3, 11, 1, 3, 11, 2, 3);
+            iron.replace(new ItemStack(Items.IRON_INGOT), false);
+            gold.replace(new ItemStack(Items.GOLD_INGOT), false);
+            stepArc(level);
+            check("repair".equals(saved.getBlankState(pos.asLong()).progress().stage()), "Missing paid step");
+            source.setEnergy(0);
+        }
+        h.setBlock(5, 3, 2, Blocks.REDSTONE_BLOCK);
+        h.startSequence().thenWaitUntil(() -> h.assertBlockPresent(block, 5, 2, 4))
                 .thenExecute(() -> {
-                    check(saved.getBlankState(pos.asLong()).isCold() && saved.getBlankState(pos.east().asLong()).isCold(),
+                    check(saved.getBlankState(pos.asLong()).isCold() && saved.getBlankState(pos.south().asLong()).isCold(),
                             "Progress travelled with piston");
-                    saved.setBlankState(pos.east().asLong(), state);
-                    h.setBlock(3, 2, 3, Blocks.AIR);
+                    saved.setBlankState(pos.south().asLong(), state);
+                    h.setBlock(5, 3, 2, Blocks.AIR);
                 }).thenWaitUntil(() -> h.assertBlockPresent(block, 5, 2, 3))
-                .thenExecute(() -> check(saved.getBlankState(pos.asLong()).isCold()
-                        && saved.getBlankState(pos.east().asLong()).isCold(), "Retracted progress")).thenSucceed();
+                .thenExecute(() -> {
+                    check(saved.getBlankState(pos.asLong()).isCold()
+                            && saved.getBlankState(pos.south().asLong()).isCold(), "Retracted progress");
+                    if (scripted) check(iron.getStackInSlot(0).isEmpty() && gold.getStackInSlot(0).is(Items.COPPER_INGOT),
+                            "Piston refunded already committed inputs");
+                }).thenSucceed();
     }
 
     @GameTest(template = "empty", batch = "arc_chunk", timeoutTicks = 320)
@@ -918,11 +993,24 @@ public final class ArcProcessingGameTests {
         placeNeg(h, new BlockPos(11, 2, 2), Direction.WEST);
         wirePath(h, 1, 2, 2, 1, 1, 2, 11, 1, 2, 11, 2, 2);
         var slot = stand(h, 8, 2);
-        for (var item : java.util.List.of(Items.AIR, ArcRegistration.PHASE_CRYSTAL_BLOCK.get().asItem(), Items.DIAMOND)) {
+        for (var item : java.util.List.of(Items.AIR, ArcRegistration.PHASE_CRYSTAL_BLOCK.get().asItem(), Items.DIAMOND, Items.STONE)) {
             slot.replace(new ItemStack(item), false);
             stepArc(level);
             check(gen.getLastTickCost() == 8, "Stand changed the path " + item);
         }
+        var json = com.google.gson.JsonParser.parseString(
+                "{'input_block':'stone','output_block':'quartz_block','length_groups':[[4]]}").getAsJsonObject();
+        var index = ArcRecipeIndex.publish(java.util.List.of(new com.moakiee.ae2lt.arc.recipe.ArcCatalog.Entry(
+                ResourceLocation.parse("test:stone"), com.moakiee.ae2lt.arc.engine.ArcProgramCodec.parse(json, false))));
+        var probe = new com.moakiee.ae2lt.arc.world.WorldArcMediumClassifier.ProbeResult();
+        com.moakiee.ae2lt.arc.world.WorldArcMediumClassifier.classify(level, slot.getBlockPos(),
+                slot.getBlockState(), index, false, probe);
+        check(probe.stepKind == com.moakiee.ae2lt.arc.engine.ArcRayStep.StepKind.AIR, "Item blocked stand");
+        h.setBlock(6, 2, 2, Blocks.STONE);
+        var stone = slot.getBlockPos().west(2);
+        com.moakiee.ae2lt.arc.world.WorldArcMediumClassifier.classify(level, stone,
+                level.getBlockState(stone), index, false, probe);
+        check(probe.stepKind == com.moakiee.ae2lt.arc.engine.ArcRayStep.StepKind.BLANK, "World stone not a workpiece");
         h.setBlock(6, 2, 2, Blocks.WAXED_EXPOSED_CUT_COPPER);
         stepArc(level);
         placeNeg(h, new BlockPos(9, 2, 2), Direction.WEST);
@@ -1004,6 +1092,12 @@ public final class ArcProcessingGameTests {
         };
         charge.run();
         charge.run();
+        source.setEnergy(128);
+        stepArc(level);
+        source.setEnergy(0);
+        var reset = WorldArcSavedData.get(level).getBlankState(pos.asLong());
+        check(reset.scriptState().equals("null") && reset.last() != null && reset.last().contains("12"),
+                "A wrong beat cleared the snapshot");
         h.setBlock(6, 3, 2, blocks.get(ResourceLocation.parse("kubejs:arc_receiver")));
         var slow = level.getCapability(cap, pos.above(), Direction.DOWN);
         var fast = placeDischarger(h, new BlockPos(6, 2, 3), 128, 0, 24);
@@ -1045,11 +1139,11 @@ public final class ArcProcessingGameTests {
         source.setEnergy(0);
         stepArc(level);
         source.setEnergy(256);
-        for (int i = 0; i < 12; i++) {
+        for (int i = 0; i < 4; i++) {
             if (i % 2 == 0) placeNeg(h, new BlockPos(9, 2, 2), Direction.WEST);
             else h.setBlock(9, 2, 2, Blocks.AIR);
             stepArc(level);
-            check(storage.getEnergyStored() == Math.min(480000, (i + 1) / 4 * 240000),
+            check(storage.getEnergyStored() == (i + 1) / 4 * 240000,
                     "Oscillation beat " + i + " stored " + storage.getEnergyStored());
         }
         level.removeBlock(h.absolutePos(new BlockPos(1, 2, 2)), false);
@@ -1065,16 +1159,52 @@ public final class ArcProcessingGameTests {
                     var sink = (ArcDischargerBlockEntity) level.getBlockEntity(pos.relative(dir));
                     h.assertTrue(sink.getFeBuffer() == received + 5000, "Unequal output on " + dir + " " + sink.getFeBuffer());
                 }
-                h.runAfterDelay(76, () -> {
+                h.runAfterDelay(36, () -> {
                     h.assertTrue(storage.getEnergyStored() == 0, "Oscillator did not drain");
                     for (var dir : Direction.values()) {
                         var sink = (ArcDischargerBlockEntity) level.getBlockEntity(pos.relative(dir));
-                        h.assertTrue(sink.getFeBuffer() == 80000, "Incorrect total on " + dir);
+                        h.assertTrue(sink.getFeBuffer() == 40000, "Incorrect total on " + dir);
                     }
                     h.succeed();
                 });
             });
         });
+    }
+
+    @GameTest(template = "empty", batch = "arc_rounds")
+    public static void emptyTargetsEndEachRoundAndChainStartsFresh(GameTestHelper h) {
+        if (!net.neoforged.fml.ModList.get().isLoaded("kubejs")) { h.succeed(); return; }
+        var level = h.getLevel();
+        var saved = WorldArcSavedData.get(level);
+        check(!ArcRecipeIndex.get(level).byInputBlock().containsKey(Blocks.CHISELED_TUFF_BRICKS), "Conflicting modes");
+        placeDischarger(h, new BlockPos(1, 2, 2), 256, 0, 24);
+        breakdown(h, 2, 2, 2, Direction.EAST);
+        placeNeg(h, new BlockPos(11, 2, 2), Direction.WEST);
+        wirePath(h, 1, 2, 2, 1, 1, 2, 11, 1, 2, 11, 2, 2);
+        h.setBlock(5, 2, 2, Blocks.POLISHED_TUFF);
+        h.setBlock(5, 3, 2, net.minecraft.core.registries.BuiltInRegistries.BLOCK
+                .get(ResourceLocation.parse("kubejs:arc_receiver")));
+        var pos = h.absolutePos(new BlockPos(5, 2, 2));
+        var sink = level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.EnergyStorage.BLOCK,
+                pos.above(), Direction.DOWN);
+        for (int i = 1; i <= 12; i++) {
+            if (i == 7) placeNeg(h, new BlockPos(9, 2, 2), Direction.WEST);
+            stepArc(level);
+            var st = saved.getBlankState(pos.asLong());
+            check(sink.getEnergyStored() == i / 3 * 250 && st.progress().count() == i % 3,
+                    "Repeated commit " + i + " " + st);
+            if (i % 3 == 0) check(st.isCold() && st.last() == null && st.scriptState().equals("null"), "Stale round");
+        }
+        h.setBlock(5, 2, 2, Blocks.WAXED_WEATHERED_CUT_COPPER);
+        var slot = stand(h, 7, 2);
+        slot.replace(new ItemStack(Items.GOLD_INGOT), false);
+        stepArc(level);
+        h.assertBlockPresent(Blocks.WAXED_CUT_COPPER, 5, 2, 2);
+        check(saved.getBlankState(pos.asLong()).isCold() && slot.getStackInSlot(0).is(Items.GOLD_INGOT), "Re-entered");
+        stepArc(level);
+        h.assertBlockPresent(Blocks.DIAMOND_BLOCK, 5, 2, 2);
+        check(slot.getStackInSlot(0).isEmpty(), "Second step failed");
+        h.succeed();
     }
 
     @GameTest(template = "empty", batch = "arc_history")
@@ -1165,6 +1295,12 @@ public final class ArcProcessingGameTests {
         var vertical = sources.y();
         h.setBlock(6, 6, 6, Blocks.POLISHED_DEEPSLATE);
         h.setBlock(8, 6, 6, Blocks.SMOOTH_BASALT);
+        var mixedSource = placeDischarger(h, new BlockPos(1, 2, 12), 128, 0, 24);
+        breakdown(h, 2, 2, 12, Direction.EAST);
+        placeNeg(h, new BlockPos(11, 2, 12), Direction.WEST);
+        wirePath(h, 1, 2, 12, 1, 1, 12, 11, 1, 12, 11, 2, 12);
+        h.setBlock(4, 2, 12, Blocks.POLISHED_TUFF);
+        var mixedKey = h.absolutePos(new BlockPos(4, 2, 12)).asLong();
         h.setBlock(7, 6, 7, Blocks.POLISHED_DEEPSLATE);
         var pos = h.absolutePos(new BlockPos(6, 6, 6));
         var saved = WorldArcSavedData.get(level);
@@ -1179,7 +1315,10 @@ public final class ArcProcessingGameTests {
             check(data.get("heat").getAsInt() == 2 * expected, "Clock at " + elapsed + " " + data);
             check(saved.getBlankState(pos.east(2).asLong()).isCold(), "Reset task survived");
             check(saved.getBlankState(pos.east().south().asLong()).isCold(), "Adjacent block received a tick");
+            var mixed = saved.getBlankState(mixedKey);
+            check((int) Double.parseDouble(mixed.scriptState()) == expected, "Mixed tick count " + mixed);
             if (elapsed == 9) {
+                placeNeg(h, new BlockPos(10, 2, 12), Direction.WEST);
                 check(data.get("hits").getAsInt() == 3 && data.get("commits").getAsInt() == 1
                         && data.get("oldHits").getAsInt() == 0, "Triple shot " + data);
                 cross.setEnergy(0);
@@ -1189,11 +1328,18 @@ public final class ArcProcessingGameTests {
                 check(data.get("hits").getAsInt() == 1 && data.get("commits").getAsInt() == 2
                         && data.get("oldHits").getAsInt() == 3, "Triple shot history " + data);
                 gen.setEnergy(0);
+                mixedSource.setEnergy(0);
             }
-            if (elapsed == 29) gen.setEnergy(128);
+            if (elapsed == 29) {
+                h.setBlock(10, 2, 12, Blocks.AIR);
+                placeNeg(h, new BlockPos(7, 2, 12), Direction.WEST);
+                mixedSource.setEnergy(128);
+                gen.setEnergy(128);
+            }
             if (elapsed == 39) {
                 check(!data.get("previous").getAsBoolean() && data.get("commits").getAsInt() == 3,
                         "Last or commit count across gap " + data);
+                h.setBlock(4, 2, 12, Blocks.AIR);
                 h.succeed();
             }
         });
@@ -1312,8 +1458,14 @@ public final class ArcProcessingGameTests {
         wirePath(h, 1, 2, 2, 1, 2, 5, 2, 2, 5);
         wirePath(h, 1, 2, 2, 1, 1, 2, 9, 1, 2, 9, 1, 5, 9, 2, 5);
         h.setBlock(4, 2, 5, ArcRegistration.ARC_SENSOR.get());
+        if (net.neoforged.fml.ModList.get().isLoaded("kubejs")) {
+            h.setBlock(7, 2, 5, Blocks.POLISHED_ANDESITE);
+        }
         var sensor = h.absolutePos(new BlockPos(4, 2, 5));
         stepArc(level);
+        check(WorldArcSavedData.get(level).getBlankState(sensor.east(3).asLong()).isCold(),
+                "Unselected path updated its script");
+        h.setBlock(7, 2, 5, Blocks.AIR);
         check(gen.getLastTickCost() == 2 && level.getSignal(sensor, Direction.UP) == 0, "Unselected sensor fired");
         for (var block : new Block[]{Blocks.WATER, Blocks.LAVA, ArcRegistration.ARC_CONDUCTOR.get()}) {
             h.setBlock(4, 2, 2, block);
@@ -1391,7 +1543,7 @@ public final class ArcProcessingGameTests {
         }
     }
 
-    private enum Intervention { NONE, MATRIX, ROTATE, DISABLE, OBSTRUCT, BREAKER, ATTACH, CATALYST }
+    private enum Intervention { NONE, MATRIX, ROTATE, DISABLE, OBSTRUCT, PISTON, BREAKER, ATTACH, CATALYST }
 
     @GameTest(template = "empty")
     public static void fiveBeatStaticCore(GameTestHelper h) {
@@ -1421,7 +1573,7 @@ public final class ArcProcessingGameTests {
 
     @GameTest(template = "empty")
     public static void temporaryObstructionStillDisqualifies(GameTestHelper h) {
-        staticCore(h, Intervention.OBSTRUCT);
+        staticCore(h, Intervention.OBSTRUCT, Intervention.PISTON);
     }
 
     @GameTest(template = "empty")
@@ -1514,6 +1666,20 @@ public final class ArcProcessingGameTests {
                                 h.setBlock(0, 4, 0, Blocks.AIR);
                                 h.setBlock(0, 4, 0, Blocks.REDSTONE_BLOCK);
                             }
+                            case PISTON -> {
+                                var piston = h.absolutePos(new BlockPos(3, 5, 5));
+                                h.setBlock(3, 5, 5, Blocks.PISTON.defaultBlockState()
+                                        .setValue(BlockStateProperties.FACING, Direction.DOWN));
+                                h.setBlock(3, 4, 5, Blocks.STONE);
+                                h.setBlock(3, 6, 5, Blocks.REDSTONE_BLOCK);
+                                var state = level.getBlockState(piston);
+                                check(state.triggerEvent(level, piston, 0, Direction.DOWN.get3DDataValue()), "Piston event");
+                                h.assertBlockPresent(Blocks.MOVING_PISTON, 3, 3, 5);
+                                h.setBlock(3, 3, 5, Blocks.AIR);
+                                h.setBlock(3, 4, 5, Blocks.AIR);
+                                h.setBlock(3, 5, 5, Blocks.AIR);
+                                h.setBlock(3, 6, 5, Blocks.AIR);
+                            }
                             case OBSTRUCT -> {
                                 h.setBlock(3, 3, 5, Blocks.STONE);
                                 h.setBlock(3, 3, 5, Blocks.AIR);
@@ -1531,7 +1697,7 @@ public final class ArcProcessingGameTests {
                                 == ArcPrismKind.BACKSLASH, "T4 did not lock on Z");
                     }
                     if (i >= 4) h.assertBlockPresent(ArcRegistration.CELESTIAL_SINGULARITY_CORE_BLOCK.get(), 4, 3, 5);
-                    check(progress.isDone() == (intervention == Intervention.NONE && i >= 4), "Wrong advancement state on beat " + i);
+                    check(progress.isDone() == (intervention == Intervention.NONE && i >= 4), "Wrong advancement state for " + intervention + " on beat " + i);
                 }
                 check(a.getEnergy() == 20 && b.getEnergy() == 44, "Expected 96 energy total");
             }

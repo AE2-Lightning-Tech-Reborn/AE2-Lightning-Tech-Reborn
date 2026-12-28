@@ -96,6 +96,11 @@ ArcEvents.onCommit('ae2lt:arc_idle', (state, arc) => {
     return { state: { idle: true } }
 })
 
+ArcEvents.onCommit('ae2lt:arc_unmatched', (state, arc) => {
+    if (arc.matched !== false || state.mode !== 'short') throw Error('Unexpected fallback')
+    return {}
+})
+
 ArcEvents.onCommit('ae2lt:arc_decision', (state, arc, block) => {
     if (!arc.matched || arc.testIngredients(['minecraft:iron_ingot']).length !== 0) throw Error('Reservation')
     if (state === null) return { state: null }
@@ -106,6 +111,7 @@ ArcEvents.onCommit('ae2lt:arc_decision', (state, arc, block) => {
         case 'reset': return null
         case 'finish': return { next: null }
         case 'skip': return { next: 'quench', consume: false }
+        case 'jumpNoDiamond':
         case 'jump': return { next: 'quench' }
         case 'invalid': return { next: 'undeclared' }
         case 'replace': block.set('minecraft:obsidian'); return {}
@@ -176,4 +182,26 @@ ServerEvents.recipes(event => {
             block.explode({ strength: 0.25, mode: 'tnt' })
             return null
         })
+})
+
+ArcEvents.onTick('ae2lt:arc_clock', (state, arc) => {
+    if (state === null && arc.last !== null) throw Error('Stale history at start')
+    return state === null ? 1 : state + 1
+})
+ArcEvents.onCommit('ae2lt:arc_clock', (state, arc, block) => {
+    if (state !== 3 || !arc.last || !arc.last.matched) throw Error('Round did not start cleanly')
+    const sink = block.level.getCapability(oscillationEnergy, block.pos.above(), Direction.DOWN)
+    if (sink) sink.receiveEnergy(250, false)
+    return {}
+})
+
+ServerEvents.recipes(event => {
+    event.recipes.ae2lt.arc('minecraft:chiseled_tuff')
+        .onCommit(() => ({ output: 'minecraft:stone' }))
+    event.recipes.ae2lt.arc('minecraft:waxed_weathered_cut_copper')
+        .onCommit(() => ({ output: 'minecraft:waxed_cut_copper' }))
+    event.recipes.ae2lt.arc('minecraft:chiseled_tuff_bricks')
+        .no_factory()
+        .factory({ inputs: ['minecraft:clay'], outputs: ['minecraft:iron_block'] })
+        .onCommit(() => false)
 })

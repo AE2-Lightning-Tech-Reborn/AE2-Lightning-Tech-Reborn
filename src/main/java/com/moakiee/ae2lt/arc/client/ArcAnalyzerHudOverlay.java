@@ -229,10 +229,10 @@ public final class ArcAnalyzerHudOverlay implements LayeredDraw.Layer {
 
             items.add(new SplitRow(Component.literal(hint.state()).withColor(COL_CYAN),
                     Component.literal(hint.selection()).withColor(COL_LABEL)));
-            if (hint.targetHeat() > 0) {
+            if (hint.requiredBeats() > 0) {
                 items.add(new TargetGaugeRow(Component.translatable("hud.ae2lt.arc.match.progress"), colIndent,
-                        Math.clamp((float) hint.heat() / hint.targetHeat(), 0F, 1F), COL_AMBER,
-                        Component.literal(hint.heat() + "/" + hint.targetHeat()).withColor(COL_VALUE)));
+                        Math.clamp((float) hint.consecutiveBeats() / hint.requiredBeats(), 0F, 1F), COL_AMBER,
+                        Component.literal(hint.consecutiveBeats() + "/" + hint.requiredBeats()).withColor(COL_VALUE)));
             }
             if (hint.maxHold() > 0) {
                 int remaining = Math.max(0, hint.maxHold() - hint.idleTicks());
@@ -241,7 +241,7 @@ public final class ArcAnalyzerHudOverlay implements LayeredDraw.Layer {
                         Component.literal(remaining + "/" + hint.maxHold()).withColor(COL_VALUE)));
             }
             if (hint.stepped()) items.add(new WrappedTextRow(Component.translatable("hud.ae2lt.arc.match.window",
-                    hint.failureParamB() - hint.failureParamA(), hint.failureParamB()), COL_LABEL, colIndent));
+                    hint.axisHold() - hint.axisAge(), hint.axisHold()), COL_LABEL, colIndent));
             if (!hint.missingItem().isEmpty()) items.add(new WrappedTextRow(
                     Component.translatable(hint.missingItem()).append(hint.stand() == null ? "" : " @ " + compactPos(hint.stand())),
                     COL_AMBER, colIndent));
@@ -264,10 +264,9 @@ public final class ArcAnalyzerHudOverlay implements LayeredDraw.Layer {
                 items.add(new AxesIndicatorRow(label, colIndent, hint.axesMask(), trailing));
             }
 
-            if (!hint.lastFailureKey().isEmpty()
-                    && !(hint.requiredAxes() == 3 && hint.lastFailureKey().endsWith(".missing_orthogonal_axis"))) {
+            if (!hint.lastFailureKey().isEmpty()) {
                 items.add(new WrappedTextRow(
-                        Component.translatable(hint.lastFailureKey(), hint.failureParamA(), hint.failureParamB()),
+                        Component.translatable(hint.lastFailureKey()),
                         COL_RED, 0));
             }
 

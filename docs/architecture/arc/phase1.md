@@ -73,7 +73,7 @@ JEI、EMI 读取生效目录，按终点分组、按步骤分页。展示每组�
 ## P8　游戏入口与回归
 
 - `ArcAcceptanceTest` 补齐连续计数、列对齐、历史路径、分支评分、状态与蓄轴宽限。电弧与工厂定向单测合计 130 项通过。
-- `ArcProcessingGameTests` 与 `ArcFactoryGameTests` 在 NeoForge 服务端跑通 54 项。包括单拍三轴、断弧、回调返回、交叉路径查料、同拍爆炸、活塞推拉、区块自然卸载、工厂工艺仓装卸及实际 AE2 样板执行。测试替身采用原版方块及物品，震荡核心和限流接收器由 KubeJS 启动脚本注册。
+- `ArcProcessingGameTests` 与 `ArcFactoryGameTests` 在 NeoForge 服务端首轮跑通 54 项。包括单拍三轴、断弧、回调返回、交叉路径查料、同拍爆炸、活塞推拉、区块自然卸载、工厂工艺仓装卸及实际 AE2 样板执行。测试替身采用原版方块及物品，震荡核心和限流接收器由 KubeJS 启动脚本注册。
 - `ArcViewerClientProbe` 通过真实客户端进入独立平坦世界，手持分析仪查看 T5 及待取金锭的支架。分别通过 EMI、JEI 的产物索引查到成品、失谐废块、支架金锭和循环配方铁块，打开金锭对应的世界加工页。两次均在脚本副本将两条整单改为 `.no_factory()` 后执行游戏内 `/reload`，工厂条目从 7 变为 5，世界页维持 15 页。探针退出时恢复副本。
 - 实测发现支架取料不应打断邻近工件的逐刻回调，已将取料取消进度和方块替换失效分开。导体断开时按所属电路撤销受影响的路径。分析仪新增支架物品、待取状态和上一拍有效弧信息。
 - 测试脚本与额外数据放在 `src/jdb`，只在电弧验收运行中启用。客户端运行目录为 `build/arc-client-emi` 和 `build/arc-client-jei`。
@@ -81,6 +81,7 @@ JEI、EMI 读取生效目录，按终点分组、按步骤分页。展示每组�
 ### 复现命令
 
 ```powershell
+.\gradlew.bat test
 .\gradlew.bat test --tests 'com.moakiee.ae2lt.arc.*' --tests 'com.moakiee.ae2lt.machine.largeoverload.*' --tests 'com.moakiee.ae2lt.recipe.LargeFactoryRecipeContractTest'
 .\gradlew.bat runArcGameTestServer -Pae2ltArcTestsOnly=true
 .\gradlew.bat runArcGameTestServer -Pae2ltArcTestsOnly=true -Pae2ltNoKjsForTest=true
@@ -89,3 +90,99 @@ JEI、EMI 读取生效目录，按终点分组、按步骤分页。展示每组�
 ```
 
 客户端以 `Arc QA PASS` 判定成功。服务端 `arc_test/settlement` 会故意返回未声明的目标，预期出现一次限频错误。去掉 KubeJS 和 Rhino 时，缺少回调的配方按 ID 停用，脚本专用测试跳过其脚本断言。
+
+### P8 复测与修复
+
+- 单独执行 `.\gradlew.bat test`，共 2,087 项，2,082 项通过，5 项跳过，零失败。跳过项来自 `EaepActualJarContractTest` 和 `AutoLoopEdgeCasesTest`。电弧 64 项、大型工厂 64 项、工厂配方契约 2 项均通过。
+- `ArcPerformanceBenchmarkTest` 与游戏服务端并行运行时出现过 0.540 ms/拍，超过 0.5 ms/拍阈值。按需创建蓄轴表，复用有序命中列表，省去无材料和无历史命中的流处理。全仓单独复测中，80 条弧、每拍 160 个相位核心的模拟器用例测得 0.257 ms/拍，P95 为 0.347 ms，堆增量 0 KB。性能断言保持原值。
+- `temporaryObstructionStillDisqualifies` 曾复现活塞瞬时切路后仍授予挑战。服务端现按已观察格的实际方块替换记录干预，正常相变由原写入标记豁免。玩家放石使用模拟玩家的原版物品放置入口，脚本造石和活塞推石在同一条支路复测。
+- `unloadedWorkPausesWithoutForcingChunks` 在远处区块自然卸载后观察 32 刻，工件不推进、不强载。重新加载后只推进一拍。更换支架物品单独取消该格进度。
+- 分析仪封包用连续拍、目标拍、蓄轴年龄与宽限传递状态。复测覆盖待取料、冷坯、方块产物和支架产物反查。手动脚本整单在查看器中带授权核心，脚本不发布普通世界页。
+- `arc_test/clock` 同时覆盖省略 `next` 和显式空目标，两种形式各跑六拍。冲突脚本 `chiseled_tuff_bricks` 同时调用两种工厂模式，预期报配置错误并禁用。无脚本环境停用 `history`、`clock`、`tnt`、`settlement` 和 `repair` 五份命名回调配方。
+- EMI 客户端重载后，通过方块交互打开独立工艺仓，点击第一格取出电弧工艺核心。核对客户端和集成服务器的仓位为空、光标持有核心。完整多方块的授权变化由服务端 `coreHatchControlsActualPatterns` 验证。
+- `executeAndWithdrawBothVariants` 在同一台工厂插入两条相同投入的 AE2 处理样板，各交付对应晶体、一份废铜和投入的钻石块。撤销两条整单后，仓内样板保留，两条绑定均失效。
+- `pistonRoundTripClearsWork` 先用铁锭、金锭完成一次转移，再用黏性活塞推走并收回工件。两处进度均清空，原支架只留下转化的铜锭。无脚本配置用本体工件检查推拉失效。
+- `oscillatorObeysReceiverRatesAndCapacity` 在错拍后逐刻核对两个接收器的用量。64 刻合计释放 80,000 RF，余量 400,000 RF。拆下负载后完成一轮只充至 480,000 RF。
+
+### 尚待定稿的参数
+
+支架暂按每架一件验收，合成、解锁阶段和最终容量待定。基础过载工厂制作每枚电弧工艺核心消耗 256 个 T5 成品。本体整单暂沿用原工厂 1 HV 最低收费。额外造价和独立加工费待定。
+
+## 一期逐项验收
+
+按《电弧加工魔改与配方状态机》第 7 节一期表顺序编号。结果按各行的行为判定，多项测试可共同覆盖一行。工厂自动推导属于后续阶段。
+
+最终服务端回归在安装 KubeJS 和移除 KubeJS 与 Rhino 两种配置下各通过 57 项必测。脚本行为以第一轮为准，第二轮验证无脚本启动、相关配方停用和本体运行。第 33、35 项用不同路径顺序和同坐标重复命中测试材料分配。物理自交另由 `t3PhaseCoreSelfIntersectionAndPermanentCatalystAura` 验证，未在客户端逐一搭建旋转、镜像与三次自交布局。第 67 项分开验证客户端脚本重载、服务端配方替换和插有两条样板的工厂撤销登记。
+
+| 序号 | 用例 | 结果 | 测试与证据 |
+| ---: | --- | --- | --- |
+| 1 | 三轴齐射，20 刻提交两次 | 通过 | `heatPausesAcrossUnpaidBeatAndNullCancelsTask` |
+| 2 | 第 4 刻前撤掉弧源 | 通过 | `scriptedHeatFollowsGameTimeAndPaidBeats` |
+| 3 | 返回 null 后撤销活动任务 | 通过 | `heatPausesAcrossUnpaidBeatAndNullCancelsTask` |
+| 4 | 邻格、未入选路径、拒付与余辉 | 通过 | `heatPausesAcrossUnpaidBeatAndNullCancelsTask`、`onlyForeignBlocksStopTheEntireCircuit` |
+| 5 | 错长、缺料和计拍中仅更新 | 通过 | `heatPausesAcrossUnpaidBeatAndNullCancelsTask` |
+| 6 | 连续空两拍只提交一次 | 通过 | `scriptDecisionsRespectReservedMaterials` |
+| 7 | 8、8、空、8 的热量曲线 | 通过 | `heatPausesAcrossUnpaidBeatAndNullCancelsTask` |
+| 8 | 持续加热，第 31 刻成型 | 通过 | `scriptedHeatFollowsGameTimeAndPaidBeats` |
+| 9 | 拒绝后保留热量 22 | 通过 | `scriptDecisionsRespectReservedMaterials` |
+| 10 | 连续三拍被拒后从 1 重计 | 通过 | `scriptDecisionsRespectReservedMaterials` |
+| 11 | 预热后重置，释放预留 | 通过 | `scriptDecisionsRespectReservedMaterials` |
+| 12 | 逐刻与提交分别清空脚本状态 | 通过 | `scriptDecisionsRespectReservedMaterials` |
+| 13 | 显式转化后重置 | 通过 | `scriptDecisionsRespectReservedMaterials`、`newStandOutputWaitsUntilNextBeat` |
+| 14 | 震荡核心断弧后重计 | 通过 | `oscillatingCoreChargesAfterFourHits` |
+| 15 | 清空脚本状态后保留上拍命中 | 通过 | `oscillatingCoreChargesAfterFourHits`、`oscillatorObeysReceiverRatesAndCapacity` |
+| 16 | 兜底、空拍、合格的快照 | 通过 | `fallbackIdleAndRegularSnapshots` |
+| 17 | 先供能与先引爆两种顺序 | 通过 | `explosionCannotResurrectEarlierOrPendingWork` |
+| 18 | 下一拍才允许使用新产物 | 通过 | `newStandOutputWaitsUntilNextBeat` |
+| 19 | T1 免冷格与两道连续工序 | 通过 | `t1StaticDirectBurn_alloyBlanksAreColdGapExempt_formedAlloyCountsColdGap`、`emptyTargetsEndEachRoundAndChainStartsFresh` |
+| 20 | 分布在 X 和 Z 上的材料 | 通过 | `scriptChoosesUnionOrIndividualAxis` |
+| 21 | 两轴各一套，只转化 Z | 通过 | `scriptChoosesUnionOrIndividualAxis` |
+| 22 | 两工件争用一次显式转化 | 通过 | `scriptedHeatFollowsGameTimeAndPaidBeats` |
+| 23 | 空架、绝缘物品、钻石的弧路 | 通过 | `newStandOutputWaitsUntilNextBeat` |
+| 24 | 玩家放置、脚本生成及活塞推石，挑战失格 | 通过 | `sameStoneOnlyClosesItsBranch`、`temporaryObstructionStillDisqualifies` |
+| 25 | 世界石头作为工件，台面石头透弧 | 通过 | `newStandOutputWaitsUntilNextBeat` |
+| 26 | 自定义工件推回原处 | 通过 | `pistonRoundTripClearsWork`、`silentReplacementInvalidatesWork` |
+| 27 | 四拍充电与六面连续放电 | 通过 | `oscillatingCoreChargesAfterFourHits` |
+| 28 | 两面分别接收 1,000 与 250 RF/t | 通过 | `oscillatorObeysReceiverRatesAndCapacity` |
+| 29 | 400,000 RF 加一次充电封顶 | 通过 | `oscillatorObeysReceiverRatesAndCapacity` |
+| 30 | 单值弧长与闭区间 | 通过 | `lengthsAndUnorderedAxes` |
+| 31 | 两行末尾对齐与全消耗 | 通过 | `columnsAlignFromEndRegardlessOfPathOrder` |
+| 32 | 材料形状、长度和引用错误 | 通过 | `rejectsMixedFieldsBadShapesAndReferences` |
+| 33 | 改变路径和列顺序 | 通过 | `columnsAlignFromEndRegardlessOfPathOrder`、`scriptChoosesUnionOrIndividualAxis` |
+| 34 | 等长路径只取有料一条 | 通过 | `equalLengthsCanOnlyDrawFromSelectedPaidPath` |
+| 35 | 三次自交同一支架 | 通过 | `columnsAlignFromEndRegardlessOfPathOrder` |
+| 36 | 多分支硬条件、分数与优先级 | 通过 | `minimumBeforeThresholdAndScoredBeforePriority` |
+| 37 | MSE 两端、越界与等值 | 通过 | `minimumBeforeThresholdAndScoredBeforePriority`、`noWorsePairingCanRescueMinimumScore` |
+| 38 | 最小值不合格时拒绝次优配轴 | 通过 | `noWorsePairingCanRescueMinimumScore` |
+| 39 | TNT 错错对错 | 通过 | `namedHooksForceRepairAndTntFallback`、`resetAndFallbackRestartCounts` |
+| 40 | TNT 断弧后连错三拍 | 通过 | `namedHooksForceRepairAndTntFallback` |
+| 41 | 省略目标与显式空目标 | 通过 | `emptyTargetsEndEachRoundAndChainStartsFresh` |
+| 42 | 默认目标、结束、拒绝、重置 | 通过 | `scriptDecisionsRespectReservedMaterials` |
+| 43 | 脚本替换与同拍爆炸 | 通过 | `scriptDecisionsRespectReservedMaterials`、`explosionCannotResurrectEarlierOrPendingWork` |
+| 44 | 只给实体充电，清空脚本状态 | 通过 | `oscillatingCoreChargesAfterFourHits` |
+| 45 | 抢料失败或拒绝均不转兜底 | 通过 | `scriptDecisionsRespectReservedMaterials` |
+| 46 | 带料强制跳转后下一拍再判定 | 通过 | `scriptDecisionsRespectReservedMaterials`、`namedHooksForceRepairAndTntFallback` |
+| 47 | 强制目标无直达、缺料和未声明 | 通过 | `scriptDecisionsRespectReservedMaterials`、`namedHooksForceRepairAndTntFallback` |
+| 48 | 取消自动扣料，同时保留两组原料 | 通过 | `scriptDecisionsRespectReservedMaterials` |
+| 49 | 显式转化与取消自动扣料并存 | 通过 | `scriptDecisionsRespectReservedMaterials` |
+| 50 | 覆盖默认目标输出成品 | 通过 | `scriptDecisionsRespectReservedMaterials` |
+| 51 | 缺失回调、异常、无返回值及非法目标 | 通过 | `conflictingInputsAndMissingHooksDisableOnlyTheirOwners`、`scriptDecisionsRespectReservedMaterials`、无脚本服务端 |
+| 52 | 负值、逆序及无最佳值的 MSE 门槛 | 通过 | `rejectsInvalidThresholdsHoldsAndMissingLengths` |
+| 53 | 计拍期间撤掉材料 | 通过 | `historicalPathsAndWithdrawnMaterialsCannotPay` |
+| 54 | 争抢最后一件料，补料后再做 | 通过 | `paidPathSharesOneStandAndOnlyOneWorkpieceWins`、`scriptDecisionsRespectReservedMaterials` |
+| 55 | 相变下一拍改变介质 | 通过 | `t2PhaseCrystalFormsOnlyDuringSurgeLongArcAndBecomesInsulator`、`t4FirmamentArcPreheatLockPolarizationAndColdScorch` |
+| 56 | 一步配方缺长度或混入旧字段 | 通过 | `rejectsInvalidThresholdsHoldsAndMissingLengths`、`rejectsMixedFieldsBadShapesAndReferences` |
+| 57 | T5 双轴再单轴、齐射或冷却 | 通过 | `celestialRequiresAllThreeOnOnePaidBeat` |
+| 58 | 省略蓄轴、显式 0 与 2 | 通过 | `simultaneousVersusStoredAndGraceWindows` |
+| 59 | 独立 2、5 拍蓄轴与默认状态宽限 | 通过 | `simultaneousVersusStoredAndGraceWindows` |
+| 60 | 覆盖状态宽限与非法空值 | 通过 | `simultaneousVersusStoredAndGraceWindows`、`rejectsMixedFieldsBadShapesAndReferences` |
+| 61 | 重复 X 超时，只清蓄轴 | 通过 | `simultaneousVersusStoredAndGraceWindows` |
+| 62 | 历史路径不能供料 | 通过 | `historicalPathsAndWithdrawnMaterialsCannotPay` |
+| 63 | 非法蓄轴组合 | 通过 | `rejectsInvalidThresholdsHoldsAndMissingLengths` |
+| 64 | 核心消耗 255、256、512 个 T5 | 通过 | `factoryRequiresArcCoreAndExactReturns`、`coreHatchControlsActualPatterns` |
+| 65 | 装入、执行、取出与绑定失效 | 通过 | `coreHatchControlsActualPatterns`、`ArcViewerClientProbe` |
+| 66 | 一步与带回路配方未登记工厂 | 通过 | `ArcViewerClientProbe`、`factoryOrdersAreExplicitStableAndBounded` |
+| 67 | 两条整单改为禁用 | 通过 | `ArcViewerClientProbe`、`reloadDropsOldOrdersAndBindings`、`executeAndWithdrawBothVariants` |
+| 68 | 相同投入区分两个相位及废铜 | 通过 | `manualVariantsValidateAllOutputs`、`executeAndWithdrawBothVariants` |
+| 69 | 同时声明禁用和整单 | 通过 | `emptyTargetsEndEachRoundAndChainStartsFresh`、`rejectsMixedFieldsBadShapesAndReferences` |
+| 70 | 缺钻石、漏报副产物与催化剂返还 | 通过 | `manualVariantsValidateAllOutputs`、`factoryRequiresArcCoreAndExactReturns`、`executeAndWithdrawBothVariants` |

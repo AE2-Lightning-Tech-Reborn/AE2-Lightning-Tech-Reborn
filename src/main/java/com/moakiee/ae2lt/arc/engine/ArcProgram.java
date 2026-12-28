@@ -30,6 +30,12 @@ public record ArcProgram(ResourceLocation input, String initial, Map<String, Sta
             groups = List.copyOf(groups);
             columns = List.copyOf(columns);
         }
+        public boolean hasMaterials() {
+            if (!columns.isEmpty()) return true;
+            for (var group : groups) if (!group.columns.isEmpty()) return true;
+            return false;
+        }
+
         public Stream<Column> materials() {
             return Stream.concat(groups.stream().flatMap(g -> g.columns().stream()), columns.stream());
         }

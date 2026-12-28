@@ -4,12 +4,16 @@ import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
+import com.moakiee.ae2lt.api.largefactory.LargeFactoryApi;
+import com.moakiee.ae2lt.arc.ArcProcessingGameTests;
 import com.moakiee.ae2lt.arc.ArcRegistration;
 import com.moakiee.ae2lt.arc.recipe.ArcFactoryOrders;
 import com.moakiee.ae2lt.me.key.LightningKey;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -18,6 +22,48 @@ import java.util.List;
 @GameTestHolder("ae2lt_arc")
 @PrefixGameTestTemplate(false)
 public final class ArcFactoryGameTests {
+    @GameTest(template = "empty", batch = "arc_factory_variants", timeoutTicks = 240)
+    public static void executeAndWithdrawBothVariants(GameTestHelper h) {
+        var process = ArcFactoryOrders.PROCESS;
+        var orders = ArcFactoryOrders.compile(ResourceLocation.parse("test:variants"), ArcProcessingGameTests.phaseOrders());
+        new LargeFactoryGameTests.Fixture(h, false, false).ready(f -> {
+            for (var order : orders) LargeFactoryApi.addRecipe(process, order);
+            var inputs = List.of(Items.CLAY, Items.GOLD_BLOCK, Items.COPPER_BLOCK, Items.DIAMOND_BLOCK).stream()
+                    .map(item -> new GenericStack(AEItemKey.of(item), 1)).toList();
+            var variants = List.of(Items.PRISMARINE, Items.DARK_PRISMARINE);
+            f.process.inventory().setStackInSlot(0, new ItemStack(ArcRegistration.ARC_PROCESS_CORE.get()));
+            f.store.put(LightningKey.HIGH_VOLTAGE, 2);
+            for (int i = 0; i < variants.size(); i++) {
+                var outputs = List.of(variants.get(i), Items.COPPER_INGOT, Items.DIAMOND_BLOCK).stream()
+                        .map(item -> new GenericStack(AEItemKey.of(item), 1)).toList();
+                f.hatch.inventory().setItemDirect(i, PatternDetailsHelper.encodeProcessingPattern(inputs, outputs));
+            }
+            h.startSequence().thenWaitUntil(() -> h.assertTrue(f.hatch.getAvailablePatterns().size() == 2
+                    && !f.hatch.patternIndexing(), "Waiting for both variants"))
+                    .thenExecute(() -> {
+                        try {
+                            for (var entry : f.hatch.entries()) {
+                                var template = inputs.stream().map(in -> LargeFactoryAmounts.counter(
+                                        java.util.Map.of(in.what(), in.amount()))).toArray(KeyCounter[]::new);
+                                var returned = new KeyCounter();
+                                h.assertTrue(f.hatch.pushPattern(entry.pattern, template, out -> {
+                                    out.forEach(e -> returned.add(e.getKey(), e.getLongValue()));
+                                    return true;
+                                }), "Dispatch " + entry.slot + " " + entry.status);
+                                h.assertTrue(returned.get(AEItemKey.of(variants.get(entry.slot))) == 1
+                                        && returned.get(AEItemKey.of(variants.get(1 - entry.slot))) == 0
+                                        && returned.get(AEItemKey.of(Items.COPPER_INGOT)) == 1
+                                        && returned.get(AEItemKey.of(Items.DIAMOND_BLOCK)) == 1, "Wrong return");
+                            }
+                        } finally {
+                            for (var order : orders) LargeFactoryApi.removeRecipe(process, order.id());
+                        }
+                    }).thenWaitUntil(() -> h.assertTrue(f.hatch.getAvailablePatterns().isEmpty()
+                            && f.hatch.entries().size() == 2 && f.hatch.entries().stream().allMatch(e -> e.bound() == null),
+                            "Removed orders left stale bindings")).thenSucceed();
+        });
+    }
+
     @GameTest(template = "empty", batch = "arc_factory_hatch", timeoutTicks = 240)
     public static void coreHatchControlsActualPatterns(GameTestHelper h) {
         new LargeFactoryGameTests.Fixture(h, false, false).ready(f -> {

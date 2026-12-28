@@ -23,8 +23,7 @@ public final class ArcMatcher {
         String current = before.current(program);
         var stage = program.states().get(current);
         var rejected = new LinkedHashMap<Integer, Reason>();
-        var holds = age(stage, before);
-        boolean added = false;
+        Map<Integer, Hold> holds = null;
         Candidate best = null;
         Transition fallback = null;
         Reason reason = hits.isEmpty() ? Reason.IDLE : Reason.LENGTH;
@@ -42,12 +41,12 @@ public final class ArcMatcher {
                 rejected.put(t.index(), search.reason);
                 if (search.reason.ordinal() > reason.ordinal()) reason = search.reason;
                 if (search.partial != null) {
+                    if (holds == null) holds = new TreeMap<>(age(stage, before));
                     holds.put(t.index(), new Hold(0, search.partial));
-                    added = true;
                 }
             }
         }
-        if (best == null && added) {
+        if (best == null && holds != null) {
             return new ArcMatchPlan(null, hits, List.of(), 0, 0,
                     new ArcProgress(current, -1, 0, 0, holds), null, Reason.HOLDING, rejected);
         }
@@ -71,6 +70,7 @@ public final class ArcMatcher {
     }
 
     private static Map<Integer, Hold> age(Stage stage, ArcProgress before) {
+        if (before.holds().isEmpty()) return Map.of();
         var holds = new TreeMap<Integer, Hold>();
         before.holds().forEach((index, hold) -> {
             if (hold.age() < stage.transitions().get(index).axisHold()) {
@@ -117,6 +117,7 @@ public final class ArcMatcher {
 
     /** Depth is limited to the three physical axes. Historical hits have no usable path. */
     private static final class Search {
+        static final Comparator<ArcHit> ORDER = Comparator.comparing(ArcHit::axis).thenComparingLong(ArcHit::path);
         final Transition t;
         final List<ArcHit> options;
         final int actual;
@@ -133,8 +134,12 @@ public final class ArcMatcher {
             this.actual = hits.size();
             this.materials = materials;
             chosen = new ArcHit[t.groups().size()];
-            options = new ArrayList<>(hits);
-            options.sort(Comparator.comparing(ArcHit::axis).thenComparingLong(ArcHit::path));
+            if (hold == null && (hits.size() < 2 || hits.size() == 2 && ORDER.compare(hits.get(0), hits.get(1)) <= 0)) {
+                options = hits;
+            } else {
+                options = new ArrayList<>(hits);
+                options.sort(ORDER);
+            }
             int mask = 0;
             if (hold != null) {
                 for (var h : hold.axes()) {
@@ -178,7 +183,8 @@ public final class ArcMatcher {
                     reason = Reason.MATERIAL;
                     return;
                 }
-                best = new Candidate(t, selected.stream().filter(h -> h.age() >= 0).toList(), allocation, squares, scored);
+                var real = count == selected.size() ? selected : selected.stream().filter(h -> h.age() >= 0).toList();
+                best = new Candidate(t, real, allocation, squares, scored);
                 return;
             }
             var group = t.groups().get(index);

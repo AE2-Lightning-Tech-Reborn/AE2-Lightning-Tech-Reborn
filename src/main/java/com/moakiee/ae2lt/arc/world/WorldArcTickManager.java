@@ -437,9 +437,7 @@ public final class WorldArcTickManager {
                 mask,
                 transition.axisHold() > 0,
                 transition.groups().size(),
-                transition.groups().stream().mapToInt(ArcProgram.Group::min).min().orElse(0),
                 transition.surge(),
-                block instanceof ArcBlankBlock blank && blank.coldGapExempt(),
                 diag == null ? "" : diag.diagnosticKey,
                 hold == null ? 0 : hold.age(),
                 transition.axisHold(),
@@ -550,6 +548,7 @@ public final class WorldArcTickManager {
         DimensionState dim = DIMENSIONS.get(level.dimension());
         if (dim == null) return;
         long key = pos.asLong();
+        dim.challenge.blockReplaced(key);
         dim.invalidatePaths(key);
         cancelWork(level, pos);
     }

@@ -22,7 +22,7 @@ public final class ArcMaterials implements ArcMatchPlan.Materials {
 
     @Override
     public List<Assignment> assign(Transition t, List<ArcHit> selected) {
-        if (t.columns().isEmpty() && t.groups().stream().allMatch(g -> g.columns().isEmpty())) return List.of();
+        if (!t.hasMaterials()) return List.of();
         return allocate(t.groups(), t.columns(), selected);
     }
 

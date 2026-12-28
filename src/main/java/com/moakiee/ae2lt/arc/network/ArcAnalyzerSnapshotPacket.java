@@ -161,19 +161,17 @@ public record ArcAnalyzerSnapshotPacket(
     public record TargetBlockHint(
             BlockPos pos,
             String blockKey,
-            int heat,
-            int targetHeat,
+            int consecutiveBeats,
+            int requiredBeats,
             int idleTicks,
             int maxHold,
             int axesMask,
             boolean stepped,
             int requiredAxes,
-            int minLength,
             boolean requireSurge,
-            boolean coldGapExempt,
             String lastFailureKey,
-            int failureParamA,
-            int failureParamB,
+            int axisAge,
+            int axisHold,
             String challengeStatus,
             int challengeTick,
             BlockPos challengePosition,
@@ -186,19 +184,17 @@ public record ArcAnalyzerSnapshotPacket(
         static void write(FriendlyByteBuf buf, TargetBlockHint h) {
             buf.writeBlockPos(h.pos);
             buf.writeUtf(h.blockKey, 128);
-            buf.writeVarInt(h.heat);
-            buf.writeVarInt(h.targetHeat);
+            buf.writeVarInt(h.consecutiveBeats);
+            buf.writeVarInt(h.requiredBeats);
             buf.writeVarInt(h.idleTicks);
             buf.writeVarInt(h.maxHold);
             buf.writeVarInt(h.axesMask);
             buf.writeBoolean(h.stepped);
             buf.writeVarInt(h.requiredAxes);
-            buf.writeVarInt(h.minLength);
             buf.writeBoolean(h.requireSurge);
-            buf.writeBoolean(h.coldGapExempt);
             buf.writeUtf(h.lastFailureKey, 128);
-            buf.writeVarInt(h.failureParamA);
-            buf.writeVarInt(h.failureParamB);
+            buf.writeVarInt(h.axisAge);
+            buf.writeVarInt(h.axisHold);
             buf.writeUtf(h.challengeStatus, 32);
             buf.writeVarInt(h.challengeTick);
             buf.writeBlockPos(h.challengePosition);
@@ -220,8 +216,6 @@ public record ArcAnalyzerSnapshotPacket(
                     buf.readVarInt(),
                     buf.readBoolean(),
                     buf.readVarInt(),
-                    buf.readVarInt(),
-                    buf.readBoolean(),
                     buf.readBoolean(),
                     buf.readUtf(128),
                     buf.readVarInt(),

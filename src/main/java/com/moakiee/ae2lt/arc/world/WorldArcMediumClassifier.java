@@ -220,7 +220,7 @@ public final class WorldArcMediumClassifier {
             return;
         }
 
-        // 9. Formed products (by product behavior, supporting both built-in and custom datapack outputs)
+        // 9. Built-in product media apply after any registered next-stage workpiece.
         if (block == ArcRegistration.IONIZED_ALLOY_BLOCK.get() || block == ArcRegistration.PHASE_CORE_BLOCK.get()) {
             boolean bridge = block == ArcRegistration.IONIZED_ALLOY_BLOCK.get();
             out.type = MediumType.PASS_THROUGH;

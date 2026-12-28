@@ -20,6 +20,8 @@
             "ingredients": [["iron_ingot"], []],
             "next": "repair", "on_commit": "ae2lt:arc_decision"
           },
+          {"length_groups": [[8,8]], "ingredients": [["diamond"], []], "priority": -1, "next": "quench"},
+          {"fallback": true, "next": "warm", "on_commit": "ae2lt:arc_unmatched"},
           {"idle": true, "ticks": 2, "next": "repair", "on_commit": "ae2lt:arc_idle"}
         ]
       },
