@@ -813,6 +813,7 @@ public final class TianshuSupplyClientProbe {
                         mc.gameMode.handleInventoryMouseClick(menu.containerId,source.index,0,ClickType.PICKUP,mc.player);
                         mc.gameMode.handleInventoryMouseClick(menu.containerId,target.index,0,ClickType.PICKUP,mc.player);
                     }
+                    click(mc, "闪电科技配置总览");
                     quickMove(mc,menu,ModItems.VACUUM_CARD.get());
                 }
                 case 27 -> {

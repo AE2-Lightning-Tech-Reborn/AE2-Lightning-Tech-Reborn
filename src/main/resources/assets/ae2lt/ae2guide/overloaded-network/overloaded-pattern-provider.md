@@ -23,6 +23,8 @@ item_ids:
 
 The **Overloaded Pattern Provider** holds **36 patterns** and supports adjacent or same-dimension wireless face dispatch, active output return, adaptive batching, and per-slot NBT-ignoring Overload Patterns. Use an **Overloaded Pattern Provider Upgrade** on an existing compatible provider to upgrade it in place while preserving supported inventory and settings.
 
+Click the gear on the left to open **Lightning Tech Settings**. You can bind a frequency, change the return and dispatch modes, or open advanced settings. Click the gear again to collapse the panel.
+
 <RecipeFor id="ae2lt:overloaded_pattern_provider_upgrade" />
 
 ## Overloaded Wireless Connect Tool
