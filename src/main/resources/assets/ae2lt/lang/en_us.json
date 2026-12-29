@@ -2706,7 +2706,7 @@
   "jei.ae2lt.arc_processing.scorched_tip": "Cold-quench waste; smelt/blast for 100% recovery",
   "jei.ae2lt.arc_processing.behavior.conductor_bridge": "Product: Conductor Bridge (R=1)",
   "jei.ae2lt.arc_processing.behavior.insulator": "Product: Insulator",
-  "jei.ae2lt.arc_processing.behavior.ionizing_catalyst": "Product: Catalyst (6-adj R=1)",
+  "jei.ae2lt.arc_processing.behavior.ionizing_catalyst": "Product: Ionizing Catalyst",
   "jei.ae2lt.arc_processing.behavior.phase_prism": "Product: Phase Prism (X:/ Z:\\ Y:X↗)",
   "death.attack.ae2lt.arc_shock": "%1$s was electrocuted by a high-voltage processing arc",
   "death.attack.ae2lt.arc_shock.player": "%1$s was electrocuted by a high-voltage arc while fighting %2$s",

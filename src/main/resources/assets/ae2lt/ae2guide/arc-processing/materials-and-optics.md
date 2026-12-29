@@ -20,11 +20,9 @@ item_ids:
 
 # Materials & Prism Optics
 
-This section documents Arc Prism optical rules alongside the exact transformation, preheat, and annealing rules for Tiers T2 through T5.
-
 ## Arc Prism Optics
 
-<ItemLink id="ae2lt:arc_prism" /> redirects an arc by **90°** in 3D space to fold path length or change beam axis.
+An <ItemLink id="ae2lt:arc_prism" /> turns an arc **90°** and adds a fixed **`R = 2` and one cold cell** per pass.
 
 <RecipeFor id="ae2lt:arc_prism" />
 
@@ -59,7 +57,7 @@ This section documents Arc Prism optical rules alongside the exact transformatio
 <RecipeFor id="ae2lt:phase_core_blank" />
 
 * **Condition**: At least **2 orthogonal axes** (such as X+Z, X+Y, or Z+Y) hitting the same <ItemLink id="ae2lt:phase_core_blank" /> on the **same Arc Tick**, each with **`L ≥ 12`** (Surge Pulse is not required).
-* **Behavior**: Acts as a **permanent ionizing catalyst** — self and all 6 direct neighbors permanently stay **`R = 1`** and **`0` cold air**.
+* Place a <ItemLink id="ae2lt:phase_core_block" /> beside the path. Ionizable cells such as air or blanks touching any face of the core stay at **`R = 1` and zero cold cells**.
 * **Design Note**: Orthogonal axes may come from separate synchronized circuits or from a single prism-folded arc exploiting orthogonal self-intersection.
 
 ---

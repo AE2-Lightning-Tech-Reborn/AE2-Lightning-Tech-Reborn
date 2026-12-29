@@ -2706,7 +2706,7 @@
   "jei.ae2lt.arc_processing.scorched_tip": "冷态长弧或多轴冷淬产生；熔炉退火 100% 复原",
   "jei.ae2lt.arc_processing.behavior.conductor_bridge": "成品：导体桥 (R=1)",
   "jei.ae2lt.arc_processing.behavior.insulator": "成品：绝缘体",
-  "jei.ae2lt.arc_processing.behavior.ionizing_catalyst": "成品：电离触媒 (6 邻格 R=1)",
+  "jei.ae2lt.arc_processing.behavior.ionizing_catalyst": "成品：永久电离触媒",
   "jei.ae2lt.arc_processing.behavior.phase_prism": "成品：折弧棱镜 (X:/ Z:\\ Y:X↗)",
   "death.attack.ae2lt.arc_shock": "%1$s 被高压加工电弧电击身亡",
   "death.attack.ae2lt.arc_shock.player": "%1$s 在与 %2$s 战斗时撞上了高压加工电弧",
