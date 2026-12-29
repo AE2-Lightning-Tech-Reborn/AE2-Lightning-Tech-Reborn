@@ -20,6 +20,7 @@ import com.moakiee.ae2lt.item.OverloadPatternItem;
 import com.moakiee.ae2lt.item.ClosedLoopPatternItem;
 import com.moakiee.ae2lt.item.OverloadedFilterComponentItem;
 import com.moakiee.ae2lt.item.OverloadedFrequencyCardItem;
+import com.moakiee.ae2lt.item.VacuumCardItem;
 import com.moakiee.ae2lt.item.ExtendedOverloadedPatternProviderUpgradeItem;
 import com.moakiee.ae2lt.item.OverloadedPatternProviderUpgradeItem;
 import com.moakiee.ae2lt.item.OverloadedWirelessConnectorItem;
@@ -312,8 +313,8 @@ public final class ModItems {
 
     public static final DeferredItem<com.moakiee.ae2lt.item.SmartFilterItem> SMART_FILTER = ITEMS.registerItem(
             "smart_overloaded_filter_component", com.moakiee.ae2lt.item.SmartFilterItem::new, new Item.Properties().stacksTo(1));
-    public static final DeferredItem<appeng.items.materials.UpgradeCardItem> VACUUM_CARD = ITEMS.registerItem(
-            "vacuum_card", appeng.items.materials.UpgradeCardItem::new, new Item.Properties());
+    public static final DeferredItem<VacuumCardItem> VACUUM_CARD = ITEMS.registerItem(
+            "vacuum_card", VacuumCardItem::new, new Item.Properties());
 
     // ── Celestweave Armor ──────────────────────────────────────────────────────
     public static final DeferredItem<CelestweaveOculusItem> CELESTWEAVE_OCULUS = ITEMS.registerItem(

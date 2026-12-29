@@ -7,9 +7,13 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.util.AEColor;
 import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEParts;
+import appeng.client.gui.Icon;
+import appeng.menu.slot.RestrictedInputSlot;
 import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuLocators;
 import com.moakiee.ae2lt.menu.*;
+import com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity;
+import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
 import com.moakiee.ae2lt.logic.VacuumCollector;
 import com.moakiee.ae2lt.logic.VacuumArea;
 import com.moakiee.ae2lt.logic.tianshu.terminal.ExperienceBalance;
@@ -30,6 +34,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.level.material.Fluids;
 import appeng.menu.SlotSemantics;
 import net.neoforged.api.distmarker.Dist;
@@ -63,6 +68,7 @@ public final class TianshuSupplyClientProbe {
                         phase = 13;
                         return;
                     }
+                    if (Boolean.getBoolean("ae2lt.vacuumOnly")) phase = 25;
                     server.execute(()->{
                         var player=server.getPlayerList().getPlayer(id);
                         player.getPersistentData().remove("ae2lt:supply");
@@ -75,6 +81,7 @@ public final class TianshuSupplyClientProbe {
                         player.setExperiencePoints(50);
                         player.teleportTo(0.5,101,2.5);
                         var level=player.serverLevel();
+                        level.setBlockAndUpdate(POS.above(),net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
                         level.setBlockAndUpdate(POS.east(),net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
                         level.setBlockAndUpdate(POS.west(),net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
                         level.setBlockAndUpdate(POS.west(),com.moakiee.ae2lt.registry.ModBlocks.OVERLOADED_PATTERN_PROVIDER.get().defaultBlockState());
@@ -801,32 +808,55 @@ public final class TianshuSupplyClientProbe {
                 });
                 case 26 -> {
                     var menu=(OverloadedPatternProviderMenu)mc.player.containerMenu;
-                    var slot=menu.getVacuumSlot();
-                    if (mc.player.getInventory().countItem(ModItems.VACUUM_CARD.get())!=2 || slot.hasItem())
+                    var slots=menu.getSlots(SlotSemantics.UPGRADE);
+                    if (mc.player.getInventory().countItem(ModItems.VACUUM_CARD.get())!=2 || slots.stream().anyMatch(Slot::hasItem))
                         throw new AssertionError("unexpected initial card count");
-                    if (slot.x<0 || slot.y<0 || slot.mayPlace(new ItemStack(net.minecraft.world.item.Items.DIRT))
-                            || slot.getMaxStackSize()!=1) throw new AssertionError("vacuum slot "+slot.x+" "+slot.y);
+                    if (slots.size()!=OverloadedPatternProviderBlockEntity.UPGRADE_SLOTS
+                            || slots.stream().map(s -> s.y).distinct().count()!=slots.size())
+                        throw new AssertionError("duplicate or missing upgrade slots");
+                    for (var slot : slots) {
+                        if (!(slot instanceof RestrictedInputSlot input) || input.getIcon()!=Icon.BACKGROUND_UPGRADE
+                                || input.getCustomTooltip(ItemStack.EMPTY)!=null || slot.x<0 || slot.y<0
+                                || slot.mayPlace(new ItemStack(Items.DIRT)) || slot.getMaxStackSize()!=1
+                                || !slot.mayPlace(new ItemStack(ModItems.VACUUM_CARD.get())))
+                            throw new AssertionError("standard upgrade slot "+slot.x+" "+slot.y);
+                    }
+                    checkVacuumButton(mc, false);
+                    hoverSlot(mc, slots.getFirst());
+                    phase = 260;
+                }
+                case 260 -> {
+                    shot(mc,"vacuumEmpty");
+                    var menu=(OverloadedPatternProviderMenu)mc.player.containerMenu;
                     var induction=com.moakiee.ae2lt.logic.energy.AppFluxBridge.getInductionCard();
                     if (induction!=null) {
-                        var source=menu.slots.stream().filter(s->menu.isPlayerSideSlot(s) && s.getItem().is(induction)).findFirst().orElseThrow();
-                        var target=menu.getSlots(SlotSemantics.UPGRADE).stream().filter(s->s.mayPlace(source.getItem())).findFirst().orElseThrow();
-                        mc.gameMode.handleInventoryMouseClick(menu.containerId,source.index,0,ClickType.PICKUP,mc.player);
-                        mc.gameMode.handleInventoryMouseClick(menu.containerId,target.index,0,ClickType.PICKUP,mc.player);
+                        quickMove(mc,menu,induction);
                     }
                     quickMove(mc,menu,ModItems.VACUUM_CARD.get());
+                    phase = 27;
                 }
                 case 27 -> {
                     var menu=(OverloadedPatternProviderMenu)mc.player.containerMenu;
-                    if (!menu.getVacuumSlot().getItem().is(ModItems.VACUUM_CARD.get())
-                            || mc.player.getInventory().countItem(ModItems.VACUUM_CARD.get())!=1)
-                        throw new AssertionError("vacuum shift-click "+menu.getVacuumSlot().getItem()+" "+menu.getItems());
+                    var slot=vacuumSlot(menu);
+                    if (mc.player.getInventory().countItem(ModItems.VACUUM_CARD.get())!=1)
+                        throw new AssertionError("vacuum shift-click "+menu.getItems());
                     var induction=com.moakiee.ae2lt.logic.energy.AppFluxBridge.getInductionCard();
                     if (induction!=null && menu.getSlots(SlotSemantics.UPGRADE).stream().noneMatch(
-                            s->s.getItem().is(induction) && s.y!=menu.getVacuumSlot().y))
+                            s->s.getItem().is(induction) && s.y!=slot.y))
                         throw new AssertionError("induction card conflict");
-                    shot(mc,induction!=null?"providerFlux":"provider");
+                    checkVacuumButton(mc, true);
+                    phase = 270;
+                }
+                case 270 -> {
+                    var menu=(OverloadedPatternProviderMenu)mc.player.containerMenu;
+                    shot(mc, com.moakiee.ae2lt.logic.energy.AppFluxBridge.getInductionCard()!=null?"providerFlux":"provider");
                     quickMove(mc,menu,ModItems.VACUUM_CARD.get());
-                    click(mc,"真空卡");
+                    hoverSlot(mc, vacuumSlot(menu));
+                }
+                case 271 -> {
+                    shot(mc, "vacuumCard");
+                    click(mc,"真空卡设置");
+                    phase = 28;
                 }
                 case 28 -> {
                     if ((((OverloadedPatternProviderMenu)mc.player.containerMenu).vacuumState&VacuumCollector.INSTALLED)==0
@@ -863,7 +893,10 @@ public final class TianshuSupplyClientProbe {
                     MenuOpener.open(OverloadedPatternProviderMenu.TYPE,player,
                             MenuLocators.forBlockEntity(player.level().getBlockEntity(POS.west())));
                 });
-                case 32 -> click(mc,"真空卡");
+                case 32 -> {
+                    ((OverloadedPatternProviderMenu)mc.player.containerMenu).clientToggleFilteredImport();
+                    click(mc,"真空卡设置");
+                }
                 case 33 -> {
                     var menu=(OverloadedPatternProviderMenu)mc.player.containerMenu;
                     for (int i=0; i<VacuumArea.VALUES; i++) {
@@ -879,9 +912,10 @@ public final class TianshuSupplyClientProbe {
                     click(mc,"重置范围");
                     mc.screen.onClose();
                     var menu=(OverloadedPatternProviderMenu)mc.player.containerMenu;
-                    mc.gameMode.handleInventoryMouseClick(menu.containerId,menu.getVacuumSlot().index,0,ClickType.QUICK_MOVE,mc.player);
+                    mc.gameMode.handleInventoryMouseClick(menu.containerId,vacuumSlot(menu).index,0,ClickType.QUICK_MOVE,mc.player);
                 }
                 case 35 -> {
+                    checkVacuumButton(mc, false);
                     long state=((OverloadedPatternProviderMenu)mc.player.containerMenu).vacuumState;
                     if ((state & VacuumCollector.INSTALLED)!=0 || VacuumCollector.showing(state)
                             || !VacuumCollector.area(state).equals(VacuumArea.DEFAULT))
@@ -899,24 +933,36 @@ public final class TianshuSupplyClientProbe {
                     MenuOpener.open(OverloadedInterfaceMenu.TYPE,player,
                             MenuLocators.forBlockEntity(player.level().getBlockEntity(POS.above())));
                 });
-                case 38 -> quickMove(mc,(OverloadedInterfaceMenu)mc.player.containerMenu,ModItems.VACUUM_CARD.get());
+                case 38 -> {
+                    checkVacuumButton(mc, false);
+                    quickMove(mc,(OverloadedInterfaceMenu)mc.player.containerMenu,ModItems.VACUUM_CARD.get());
+                }
                 case 39 -> {
                     var menu=(OverloadedInterfaceMenu)mc.player.containerMenu;
                     if ((menu.vacuumState&VacuumCollector.INSTALLED)==0)
                         throw new AssertionError("interface installation");
-                    shot(mc,"interface");
+                    checkVacuumButton(mc,true);
                     quickMove(mc,menu,ModItems.VACUUM_CARD.get());
-                    click(mc,"真空卡");
+                    phase = 390;
+                }
+                case 390 -> {
+                    var menu=(OverloadedInterfaceMenu)mc.player.containerMenu;
+                    if (menu.getAllConfigSlots().stream().anyMatch(Slot::hasItem))
+                        throw new AssertionError("vacuum quick move changed interface config");
+                    shot(mc,"interface");
+                    click(mc,"真空卡设置");
+                    phase = 40;
                 }
                 case 40 -> {
                     if (!(mc.screen instanceof VacuumPanel) || mc.player.getInventory().countItem(ModItems.VACUUM_CARD.get())!=1)
                         throw new AssertionError("interface overflow");
                     mc.screen.onClose();
                     var menu=(OverloadedInterfaceMenu)mc.player.containerMenu;
-                    var slot=menu.getSlots(SlotSemantics.UPGRADE).stream().filter(s->s.getItem().is(ModItems.VACUUM_CARD.get())).findFirst().orElseThrow();
+                    var slot=vacuumSlot(menu);
                     mc.gameMode.handleInventoryMouseClick(menu.containerId,slot.index,0,ClickType.QUICK_MOVE,mc.player);
                 }
                 case 41 -> {
+                    checkVacuumButton(mc, false);
                     if (mc.player.getInventory().countItem(ModItems.VACUUM_CARD.get())!=2)
                         throw new AssertionError("interface card removal");
                     mc.screen.onClose();
@@ -954,6 +1000,35 @@ public final class TianshuSupplyClientProbe {
             if (tip.size() < 2 || !tip.getFirst().getString().equals(ExperienceWorkPage.label(op, 0, false).getString()))
                 throw new AssertionError("unexpected XP tooltip " + tip);
         }
+    }
+
+    private static Slot vacuumSlot(appeng.menu.AEBaseMenu menu) {
+        return menu.getSlots(SlotSemantics.UPGRADE).stream()
+                .filter(s -> s.getItem().is(ModItems.VACUUM_CARD.get())).findFirst().orElseThrow();
+    }
+
+    private static void checkVacuumButton(Minecraft mc, boolean installed) throws ReflectiveOperationException {
+        var button = mc.screen.children().stream().filter(TextureToggleButton.class::isInstance)
+                .map(TextureToggleButton.class::cast).filter(b -> b.getMessage().getString().equals("真空卡设置"))
+                .findFirst().orElseThrow();
+        if (button.visible != installed || button.active != installed || button.isTooltipAreaVisible()!=installed
+                || button.getTooltip()!=null || !button.getTooltipMessage().equals(java.util.List.of(button.getMessage())))
+            throw new AssertionError("vacuum toolbar state or duplicate tooltip");
+        if (installed) hover(mc, button.getX()+8, button.getY()+8);
+    }
+
+    private static void hoverSlot(Minecraft mc, Slot slot) throws ReflectiveOperationException {
+        var screen = (appeng.client.gui.AEBaseScreen<?>)mc.screen;
+        hover(mc, screen.getGuiLeft()+slot.x+8, screen.getGuiTop()+slot.y+8);
+    }
+
+    private static void hover(Minecraft mc, int x, int y) throws ReflectiveOperationException {
+        var window = mc.getWindow();
+        var move = net.minecraft.client.MouseHandler.class.getDeclaredMethod("onMove", long.class, double.class, double.class);
+        move.setAccessible(true);
+        move.invoke(mc.mouseHandler, window.getWindow(),
+                x * (double) window.getScreenWidth() / window.getGuiScaledWidth(),
+                y * (double) window.getScreenHeight() / window.getGuiScaledHeight());
     }
 
     private static void quickMove(Minecraft mc,appeng.menu.AEBaseMenu menu,net.minecraft.world.item.Item item) {

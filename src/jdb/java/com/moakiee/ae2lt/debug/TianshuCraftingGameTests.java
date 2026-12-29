@@ -1016,7 +1016,7 @@ public final class TianshuCraftingGameTests {
             be.vacuum.save(state);
             require(state.getLong("vacuumRemainder")==109,"persisted 109 mB remainder");
             store.maximum=Long.MAX_VALUE;
-            var scanner = new com.moakiee.ae2lt.logic.VacuumCollector();
+            var scanner = new VacuumCollector();
             var drops = new java.util.ArrayList<net.minecraft.world.entity.item.ItemEntity>();
             for (int n=0; n<42; n++) {
                 var drop = new net.minecraft.world.entity.item.ItemEntity(level,pos.getX()+0.5,pos.getY()+0.5,
@@ -1026,14 +1026,13 @@ public final class TianshuCraftingGameTests {
                 drops.add(drop);
             }
             for (int i=0; i<8; i++) {
-                scanner.configure(1);
+                scanner.wake();
                 scanner.tick(level,pos,true,grid,src,appeng.api.stacks.AEItemKey.of(Items.DIAMOND)::equals,receipt->{},be::saveChanges);
             }
             require(drops.getLast().isRemoved() && store.items==5,"rejected drops must not starve later candidates");
             for (var drop : drops) drop.discard();
             // Twelve accepted drops in one section must clear in two consecutive scans without skipping entities.
-            var burst = new com.moakiee.ae2lt.logic.VacuumCollector();
-            burst.configure(1);
+            var burst = new VacuumCollector();
             var burstDrops = new java.util.ArrayList<net.minecraft.world.entity.item.ItemEntity>();
             for (int n = 0; n < 12; n++) {
                 var drop = new net.minecraft.world.entity.item.ItemEntity(level, pos.getX() + 0.5, pos.getY() + 0.5,
@@ -1051,12 +1050,8 @@ public final class TianshuCraftingGameTests {
             // Set the maximum Y extent 50 blocks above the device. The device itself is out of range.
             var moved = new VacuumCollector();
             var settings = new net.minecraft.nbt.CompoundTag();
-            settings.putInt("vacuum", 3 | 12 << 2 | 8 << 6);
-            moved.loadSettings(settings);
-            require(VacuumCollector.area(moved.status(false,false)).equals(new VacuumArea(25,17,25,0,0,0)),
-                    "legacy radii preserved");
             for (int i=0; i<10; i++) {
-                moved.action(VacuumCollector.step(1,5));
+                for (int axis = 0; axis < 3; axis++) moved.action(VacuumCollector.step(axis, 5));
                 moved.action(VacuumCollector.step(4,5));
             }
             moved.action(VacuumCollector.SHOW);

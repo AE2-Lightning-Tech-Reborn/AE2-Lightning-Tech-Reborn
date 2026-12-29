@@ -37,6 +37,7 @@
     "PatternMigrationEaeBatchMixin",
     "PatternMigrationEaepBatchMixin",
     "PatternProviderLogicMixin",
+    "ProviderUpgradeInventoryMixin",
     "EntityUndyingMixin",
     "LivingEntityUndyingMixin",
     "LivingEntityShieldHitFeedbackMixin",

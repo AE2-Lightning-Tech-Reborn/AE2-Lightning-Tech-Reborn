@@ -26,6 +26,7 @@ public final class VacuumCollector {
     public static final int INSTALLED = 4096, ALLOWED = 8192;
     private static final int DISPLAY = 1 << 14, AREA_SHIFT = 15, ADJUST = 100;
     private int config = ITEMS | EXPERIENCE;
+    private boolean wasInstalled;
     private VacuumArea area = VacuumArea.DEFAULT;
     private long pending;
     private final Lane items = new Lane(), experience = new Lane();
@@ -110,39 +111,33 @@ public final class VacuumCollector {
         if (moved) items.index = items.section = experience.index = experience.section = 0;
     }
 
-    /** Legacy saves used two symmetric radii in the low twelve bits. */
-    public void configure(int value) {
-        int h = value >> 2 & 15, v = value >> 6 & 15;
-        if (value < 0 || value > 4095 || h > 12 || v > 8 || redstone(value) > 2) return;
-        var next = new VacuumArea(2*h+1,2*v+1,2*h+1,0,0,0);
-        config = value & (3 | 3 << 10);
-        wake(!area.equals(next));
-        area = next;
-    }
-
     public void saveSettings(CompoundTag tag) {
         tag.putLong("vacuum", status(false,false));
     }
 
     public void loadSettings(CompoundTag tag) {
-        if (tag.contains("vacuum",net.minecraft.nbt.Tag.TAG_INT)) {
-            configure(tag.getInt("vacuum"));
-        } else if (tag.contains("vacuum",net.minecraft.nbt.Tag.TAG_LONG)) {
-            long state = tag.getLong("vacuum");
-            if (state >>> (AREA_SHIFT+VacuumArea.BITS) != 0 || redstone(state) > 2) return;
-            VacuumArea next;
-            try { next = area(state); }
-            catch (IllegalArgumentException invalid) { return; }
-            config = (int)state & (3 | 3 << 10 | DISPLAY);
-            wake(!area.equals(next));
-            area = next;
-        }
+        if (!tag.contains("vacuum", net.minecraft.nbt.Tag.TAG_LONG)) return;
+        long state = tag.getLong("vacuum");
+        if (state >>> (AREA_SHIFT + VacuumArea.BITS) != 0 || redstone(state) > 2) return;
+        VacuumArea next;
+        try { next = area(state); }
+        catch (IllegalArgumentException invalid) { return; }
+        config = (int) state & (3 | 3 << 10 | DISPLAY);
+        wake(!area.equals(next));
+        area = next;
     }
 
-    // An opt-in block-entity update keeps the world overlay alive after the menu closes.
-    public void writeOverlay(net.minecraft.network.RegistryFriendlyByteBuf data) {
-        data.writeBoolean(showing(config));
-        if (showing(config)) data.writeLong(area.pack());
+    public boolean updateInstallation(boolean installed) {
+        if (installed == wasInstalled) return false;
+        wasInstalled = installed;
+        wake();
+        return showing(config);
+    }
+
+    public void writeOverlay(net.minecraft.network.RegistryFriendlyByteBuf data, boolean installed) {
+        boolean visible = installed && showing(config);
+        data.writeBoolean(visible);
+        if (visible) data.writeLong(area.pack());
     }
 
     public static void readOverlay(net.minecraft.network.RegistryFriendlyByteBuf data,
